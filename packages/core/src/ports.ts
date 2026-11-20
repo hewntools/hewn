@@ -208,7 +208,8 @@ export interface Workbench {
   remove(buildId: string): Promise<void>;
   /**
    * Run a builder in the workspace. Throws; `notSignedIn: true` on the error means the builder isn't signed in on
-   * this Hewn (the message says where to go, in words); `unavailable: true` means retrying won't
+   * this Hewn (the message says where to go, in words), `signInUnused: true` that its CLI no longer lets builds use
+   * the sign-in (the message says what to do); `unavailable: true` means retrying won't
    * help, `refused: true` that the builder's host declined it (e.g. over quota; the message says why),
    * `paused: true` that the builder's host paused it part-way with its work kept (the owner continues
    * or stops it; the message says why), and `modelUnavailable: true` that the model asked for can't

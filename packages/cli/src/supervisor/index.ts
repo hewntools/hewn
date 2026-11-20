@@ -437,7 +437,7 @@ export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor>
         await workbench.build(job, { signal: abort.signal, onActivity: (activity) => send({ activity }), onModel: (model) => send({ model }), onCharge: (charge) => send({ charge }), ...(check === true ? { onCheck } : {}) });
         send({ done: true });
       } catch (e) {
-        send({ error: (e as Error).message, unavailable: (e as { unavailable?: boolean }).unavailable, refused: (e as { refused?: boolean }).refused, paused: (e as { paused?: boolean }).paused, modelUnavailable: (e as { modelUnavailable?: boolean }).modelUnavailable, notSignedIn: (e as { notSignedIn?: boolean }).notSignedIn });
+        send({ error: (e as Error).message, unavailable: (e as { unavailable?: boolean }).unavailable, refused: (e as { refused?: boolean }).refused, paused: (e as { paused?: boolean }).paused, modelUnavailable: (e as { modelUnavailable?: boolean }).modelUnavailable, notSignedIn: (e as { notSignedIn?: boolean }).notSignedIn, signInUnused: (e as { signInUnused?: boolean }).signInUnused });
       }
       // Checks still waiting when the build ends get no answer from the core: say so.
       for (const key of asked) {

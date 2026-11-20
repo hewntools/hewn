@@ -351,7 +351,7 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
       if (f.paused) return paused(f);
       const attempt = f.attempt && f.maxAttempts ? ` · attempt ${f.attempt} of ${f.maxAttempts}` : "";
       // Refused by the builder's host (e.g. over the month's builds), or the builder isn't signed in: asking it to fix can't help.
-      const refused = /^(refused|not signed in): /.test([...b.log].reverse().find((l) => /FAILED: /.test(l))?.split("FAILED: ")[1] ?? "");
+      const refused = /^(refused|not signed in|sign-in unused): /.test([...b.log].reverse().find((l) => /FAILED: /.test(l))?.split("FAILED: ")[1] ?? "");
       const fix = !refused && !noBuilder(b) && h("button", { class: "primary" }, "Ask builder to fix");
       const retry = retryable(b) && h("button", { class: refused || !fix ? "primary" : "" }, "Retry");
       const again = (path, btn) => async () => {

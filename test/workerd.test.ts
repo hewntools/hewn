@@ -9,6 +9,7 @@ import { after, before, describe, test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { CapabilityBuilder } from "@hewntools/cli/builders/types.ts";
+import { claudeSignInIgnored, notSignedIn } from "@hewntools/cli/builders/sign-in.ts";
 import { DOC_PAGES } from "@hewntools/core/docs.ts";
 import { openHome } from "@hewntools/cli/home.ts";
 import { startSupervisor, type Supervisor } from "@hewntools/cli/supervisor/index.ts";
@@ -115,6 +116,24 @@ describe("workerd host (integration)", () => {
     assert.equal(r.status, "failed");
     assert.match(r.log.join("\n"), /migration 003_size\.sql: nothing may follow the last statement; end it with `;`/);
     assert.doesNotMatch(r.log.join("\n"), /did not contain a statement/);
+  });
+
+  test("a builder that isn't signed in comes through the supervisor as that: the owner's words on the card, Retry only, no retry by Hewn", async () => {
+    let tries = 0;
+    const b = await modify("running-log", () => {
+      tries++;
+      throw notSignedIn("claude");
+    });
+    assert.equal(b.status, "failed");
+    assert.deepEqual(b.failure, { title: "The builder isn't signed in", detail: "Claude Code isn't signed in on this Hewn. Sign in from the terminal on the machine that runs it.", attempt: 1 });
+    assert.equal(tries, 1, "retrying can't help");
+    assert.ok(b.log.some((l: string) => l === "FAILED: not signed in: Claude Code isn't signed in on this Hewn. Sign in from the terminal on the machine that runs it."), b.log.join("\n"));
+    assert.ok(!b.log.some((l: string) => /hewn builder/.test(l)), "no command where the web shows it");
+    // The `claude -p` tripwire: its own end, its own words.
+    const unused = await modify("running-log", () => {
+      throw claudeSignInIgnored();
+    });
+    assert.deepEqual(unused.failure, { title: "Claude Code didn't use its sign-in", detail: "This Claude Code no longer lets Hewn's builds use its sign-in. Keep the Claude Code version you had until Hewn handles it.", attempt: 1 });
   });
 
   test("a build its builder's host pauses comes through the supervisor as paused, even without a note", async () => {

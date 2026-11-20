@@ -9,7 +9,6 @@ import {
   capRef,
   caps,
   chip,
-  commandBlock,
   confirmDialog,
   enc,
   fail,
@@ -151,7 +150,7 @@ async function buildJobs() {
  * Why an agent can't build yet: not installed (how to install it), or not signed in on this Hewn, where to go in
  * words (it signs in once, in the terminal, by its own sign-in; the command is the terminal's to name).
  */
-const notReadyWords = (t, machine) => (!t?.found ? t?.fix ?? "Not installed" : t.loggedIn === false ? `Not signed in · sign in from the terminal on ${machine.word}` : t.fix ?? "Not ready");
+const notReadyWords = (t, machine) => (!t?.found ? `Not installed on ${machine.word}` : t.loggedIn === false ? `Not signed in · sign in from the terminal on ${machine.word}` : "Not ready");
 
 /** Save who does these jobs (and that the owner chose them). */
 async function setJobs(keys, tool) {
@@ -579,7 +578,7 @@ function hewnAgentsSheet() {
               ready(t)
                 ? h("button", { class: "primary sm", onclick: () => pickJob(t) }, "Use")
                 : h("button", { class: "sm", onclick: () => put(detail, !t.found
-                    ? h("div", { class: "stack-sm" }, h("div", { class: "small" }, `${t.label}, in a terminal on ${machine.word}:`), commandBlock(t.fix?.replace(/^Install it: /, "") ?? t.name))
+                    ? h("div", { class: "small" }, `${t.label} isn't installed on ${machine.word}. Install it from its own site, sign it in from the terminal there, then Look again.`)
                     // Signing in is the terminal's: the builder signs in once for Hewn, by its own sign-in, and Hewn keeps no copy of it.
                     : h("div", { class: "small" }, `${t.label} isn't signed in on this Hewn. Sign in from the terminal on ${machine.word}: it signs in once for Hewn's builds, by ${t.label}'s own sign-in.`)) }, "How"),
             ),

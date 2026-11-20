@@ -35,7 +35,7 @@ Why: the vendors' terms allow your own subscription for your own use through the
 
 ### The `claude -p` line in `hewn doctor`
 
-Hewn runs Claude Code as `claude -p`. Anthropic has said `--bare`, which never reads the sign-in, will become the default for `-p`. `hewn doctor` reads Claude Code's own help for that change, and a build that fails to sign in while Claude Code says it is signed in says so too. If the line fails, keep the Claude Code version you had until a Hewn release handles it.
+Hewn runs Claude Code as `claude -p`. Anthropic has said `--bare`, which never reads the sign-in, will become the default for `-p`. `hewn doctor` reads Claude Code's own help for that change, and a build that fails to sign in while Claude Code says it's signed in reads the help too: when the help shows the change, the build stops saying so; otherwise the sign-in has stopped working (it expired, say) and the build asks you to sign in again. If the line fails, keep the Claude Code version you had until a Hewn release handles it.
 
 ## Building tools
 

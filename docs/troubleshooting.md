@@ -89,7 +89,11 @@ Then `hewn service restart` and `hewn doctor`. The blunt alternative allows user
 
 **"Claude Code isn't signed in on this Hewn"** (or Codex, or OpenCode): the builder signs in once for Hewn, in a home of its own. In a terminal on the machine that runs Hewn: `hewn builder sign-in claude` (or `codex`, or `opencode`). Then check Settings › AI, or run `hewn doctor`. See [Signing the builder in](models.md#signing-the-builder-in).
 
-**"Claude Code is signed in on this Hewn, but didn't use the sign-in"**: Claude Code may have made `claude -p` run without the sign-in. `hewn doctor`'s "Claude -p" line says more; keep the Claude Code version you had until a Hewn release handles it.
+**"Claude Code's sign-in on this Hewn didn't work"** (or Codex's): it says it's signed in, but its login was refused, usually because it expired or was signed out elsewhere. Sign in again: `hewn builder sign-in claude`.
+
+**"This Claude Code no longer lets Hewn's builds use its sign-in"**: Claude Code's own help says `claude -p` now runs without the sign-in (Anthropic's announced `--bare` change). `hewn doctor`'s "Claude -p" line says the same; keep the Claude Code version you had until a Hewn release handles it.
+
+**"Anthropic refused the API key from Settings › AI"** (or OpenAI): an agent's build ran on your key and the vendor refused it. Replace the key under Settings › AI › Models, or remove it so agents' builds run on the sign-in.
 
 **"opencode said nothing for 3 minutes, so Hewn stopped it (it never started)"**
 OpenCode sometimes never gets going (seen with 1.18.18, mostly when a model it can't resolve is involved). Hewn stops it after three silent minutes instead of waiting the whole build out. Retry the build; if it keeps happening, check that the model in Settings › AI is one `opencode models` lists.

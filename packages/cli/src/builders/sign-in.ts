@@ -32,11 +32,19 @@ export const notSignedInWords = (vendor: BuilderVendor) => `${LABEL[vendor]} isn
 export const notSignedIn = (vendor: BuilderVendor) => Object.assign(new Error(notSignedInWords(vendor)), { unavailable: true, notSignedIn: true });
 
 /**
- * Signed in, but `claude -p` didn't use the sign-in: Claude Code's announced change (`--bare`, which "never reads
- * OAuth credentials", becoming the default for `-p`) would do this. Loud, so it's noticed the day it lands.
+ * Signed in, but `claude -p` didn't use the sign-in, and Claude Code's own help says `--bare` (which "never reads OAuth
+ * credentials") is now the default for `-p`: Anthropic's announced change. Loud, so it's noticed the day it lands.
  */
 export const claudeSignInIgnored = () =>
-  Object.assign(new Error("Claude Code is signed in on this Hewn, but didn't use the sign-in. A newer Claude Code may no longer let Hewn's builds use it: keep the Claude Code version you had until Hewn handles it."), { unavailable: true });
+  Object.assign(new Error("This Claude Code no longer lets Hewn's builds use its sign-in. Keep the Claude Code version you had until Hewn handles it."), { unavailable: true, signInUnused: true });
+
+/** Signed in, as Claude Code or Codex says, but the run's login failed all the same: expired or signed out elsewhere. */
+export const signInFailed = (vendor: BuilderVendor) =>
+  Object.assign(new Error(`${LABEL[vendor]}'s sign-in on this Hewn didn't work (it may have expired). Sign in again from the terminal on the machine that runs it.`), { unavailable: true, notSignedIn: true });
+
+/** An unattended build's API key from Settings › AI, refused by the vendor. */
+export const keyRefused = (vendor: BuilderVendor, said: string) =>
+  Object.assign(new Error(`${vendor === "codex" ? "OpenAI" : "Anthropic"} refused the API key from Settings › AI (${said.trim().slice(0, 200)}). Replace it there, or remove it to build on the sign-in.`), { unavailable: true });
 
 /** Codex keeps its login in a file in its home, never the system keyring (a confined build can't reach that). */
 export const CODEX_FILE_LOGIN = ["-c", 'cli_auth_credentials_store="file"'];
@@ -115,7 +123,8 @@ export async function signedIn(vendor: BuilderVendor, platformHome: string, ask:
 
 /**
  * Builder homes as they were up to 0.4.12: one per build (`builder-home/<vendor>/<build>`) and per talk with the intake
- * (`builder-home/intake-*`), which held a copy of the login for a run. Removed when Hewn starts: no build runs then.
+ * (`builder-home/intake-*`), which held a copy of the login for a run; and OpenCode's per-run configs a crash left.
+ * Removed when Hewn starts: no build runs then.
  */
 export function removeOldBuilderHomes(platformHome: string) {
   const root = join(platformHome, "builder-home");
@@ -123,6 +132,8 @@ export function removeOldBuilderHomes(platformHome: string) {
   for (const e of readdirSync(root, { withFileTypes: true })) {
     if (!e.isDirectory()) continue;
     if (e.name.startsWith("intake-")) rmSync(join(root, e.name), { recursive: true, force: true });
+    // OpenCode's per-run configs (your providers, which may hold keys) left by a run that never ended.
+    else if (e.name === "opencode") rmSync(join(root, e.name, "runs"), { recursive: true, force: true });
     else if (isBuilderVendor(e.name)) for (const b of readdirSync(join(root, e.name))) if (/^b-[0-9a-f]+$/.test(b)) rmSync(join(root, e.name, b), { recursive: true, force: true });
   }
 }

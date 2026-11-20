@@ -94,10 +94,17 @@ describe("a builder home per vendor, signed in by the vendor's own flow", () => 
         throw signedOut;
       };
       await assert.rejects(inBuilderHome("claude", root, { note, log, ask: () => answer('{"loggedIn":false}', 1) }, fail), (e: Error & { notSignedIn?: boolean }) => e.notSignedIn === true);
-      // The tripwire: Claude Code says it's signed in, but `claude -p` didn't use the sign-in.
-      await assert.rejects(inBuilderHome("claude", root, { note, log, ask: () => answer('{"loggedIn":true}') }, fail), (e: Error & { notSignedIn?: boolean }) => !e.notSignedIn && /signed in on this Hewn, but didn't use the sign-in/.test(e.message) && !/hewn |`/.test(e.message));
-      assert.match(logged.at(-1)!, /didn't use the sign-in: see hewn doctor's "Claude -p" line/);
+      // Signed in as Claude Code says, but the login failed (expired, signed out elsewhere): sign in again; not the tripwire.
+      const today = async () => "  --bare    Minimal mode: OAuth and keychain are never read.\n  --betas   Beta headers\n";
+      await assert.rejects(inBuilderHome("claude", root, { note, log, ask: () => answer('{"loggedIn":true}'), help: today }, fail), (e: Error & { notSignedIn?: boolean; signInUnused?: boolean }) => e.notSignedIn === true && !e.signInUnused && e.message === "Claude Code's sign-in on this Hewn didn't work (it may have expired). Sign in again from the terminal on the machine that runs it.");
+      assert.match(logged.at(-1)!, /In a terminal there: hewn builder sign-in claude\. It said: Invalid API key/);
+      // The tripwire only on evidence about -p itself: Claude Code's own help.
+      const bare = async () => `${await today()}  --no-bare   Read the sign-in in -p mode\n`;
+      await assert.rejects(inBuilderHome("claude", root, { note, log, ask: () => answer('{"loggedIn":true}'), help: bare }, fail), (e: Error & { notSignedIn?: boolean; signInUnused?: boolean }) => e.signInUnused === true && !e.notSignedIn && /no longer lets Hewn's builds use its sign-in/.test(e.message) && !/hewn |`/.test(e.message));
+      assert.match(logged.at(-1)!, /didn't use the sign-in: Claude Code has a --no-bare option.*See hewn doctor's "Claude -p" line/);
       assert.ok(notes.every((l) => !/hewn /.test(l)), "no command in the build's log");
+      // An unattended build's key refused: the Settings › AI key, not the sign-in.
+      await assert.rejects(inBuilderHome("claude", root, { note, log, apiKey: "sk-ant-old" }, fail), (e: Error) => /^Anthropic refused the API key from Settings › AI \(Invalid API key · Please run \/login\)\. Replace it there/.test(e.message) && !/sk-ant-old/.test(e.message));
       // Anything else (a usage limit, a crash) is the run's own failure: the vendor isn't asked.
       let asked = 0;
       const limit = Object.assign(new Error("usage limit reached"), { unavailable: true });
@@ -108,10 +115,10 @@ describe("a builder home per vendor, signed in by the vendor's own flow", () => 
     }
   });
 
-  test("builder homes from before (one per build and per talk, which held a copy of the login) go when Hewn starts", () => {
+  test("builder homes from before (one per build and per talk, which held a copy of the login) and OpenCode's per-run configs a crash left go when Hewn starts", () => {
     const root = mkdtempSync(join(tmpdir(), "hewn-signin-"));
     try {
-      for (const d of ["builder-home/claude/b-0a1b2c3d", "builder-home/codex/b-12ab34cd/.codex", "builder-home/intake-claude/hewn-intake-x", "builder-home/intake-codex/.codex", "builder-home/intake-opencode-abc", "builder-home/claude/projects", "builder-home/opencode/builds"]) mkdirSync(join(root, d), { recursive: true });
+      for (const d of ["builder-home/claude/b-0a1b2c3d", "builder-home/codex/b-12ab34cd/.codex", "builder-home/intake-claude/hewn-intake-x", "builder-home/intake-codex/.codex", "builder-home/intake-opencode-abc", "builder-home/claude/projects", "builder-home/opencode/builds", "builder-home/opencode/runs"]) mkdirSync(join(root, d), { recursive: true });
       removeOldBuilderHomes(root);
       assert.deepEqual(readdirSync(join(root, "builder-home")).sort(), ["claude", "codex", "opencode"]);
       assert.deepEqual(readdirSync(join(root, "builder-home", "claude")), ["projects"], "the signed-in home's own folders stay");
@@ -225,6 +232,20 @@ describe("an unattended build's account", () => {
     assert.match(log(agents), /runs on your Anthropic API key \(Settings › AI\): an agent asked for it/);
     assert.doesNotMatch(log(agents), /sk-ant/, "never the key itself");
     assert.equal(t.platform.registry.buildModel(owners.buildId)?.ranOn, undefined, "the owner's build: the sign-in, nothing to say");
+  });
+
+  test("the host's builder never gets a key: an agent's build on it runs as before", async () => {
+    const jobs: { apiKey?: string }[] = [];
+    const t = setup({
+      modelFetch: async () => new Response(JSON.stringify({ data: [] }), { status: 200, headers: { "content-type": "application/json" } }),
+      builders: { remote: { name: "remote", build: async (job) => (jobs.push({ ...(job.apiKey ? { apiKey: job.apiKey } : {}) }), cpSync(SEED, job.workspace, { recursive: true }), editJson(join(job.workspace, "capability.json"), (m) => (m.id = job.capabilityId))) } },
+      builder: () => "remote",
+    });
+    await t.platform.setModelKey(USER, "anthropic", "sk-ant-api03-for-builds");
+    await t.platform.setModelKey(USER, "openai", "sk-proj-for-builds-0000");
+    const b = await t.platform.settle((await t.platform.create(t.claude, { name: "Log R", purpose: "Keep a running history.", requirements: "Runs." })).buildId);
+    assert.deepEqual(jobs, [{}]);
+    assert.equal(t.platform.registry.buildModel(b.buildId)?.ranOn, undefined);
   });
 });
 

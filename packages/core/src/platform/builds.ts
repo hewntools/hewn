@@ -1641,6 +1641,8 @@ export class Builds extends Domain {
       this.buildEvent(buildId, msg, tag);
       // The builder isn't signed in on this Hewn: its words say where to go (the build's log names the command).
       if ((e as { notSignedIn?: boolean }).notSignedIn) return { end: `not signed in: ${(e as Error).message}` };
+      // Claude Code no longer lets builds use its sign-in (the `claude -p` tripwire): its own end, its words.
+      if ((e as { signInUnused?: boolean }).signInUnused) return { end: `sign-in unused: ${(e as Error).message}` };
       // Retrying can't help (e.g. not logged in); stop now with a clear next step.
       if ((e as { unavailable?: boolean }).unavailable) return { end: `builder ${builder} is unavailable. Fix it, then retry this build.` };
       return "again";

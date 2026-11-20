@@ -12,7 +12,7 @@ import { MODEL_REJECTED, modelRejectReason, noteModelFailure, noteModelRan } fro
 import { OPENCODE_NO_UPDATE, opencodeUserDirs } from "./opencode-dirs.ts";
 import { wrapBuilder } from "./sandbox.ts";
 import { builderEnv, OPENCODE_PROVIDER_ENV } from "./env.ts";
-import { type AskCli, type BuilderVendor, builderHome, claudeEnv, claudeSignInIgnored, CODEX_FILE_LOGIN, codexEnv, notSignedIn, notSignedInWords, opencodeEnv, signedIn, signInCommand } from "./sign-in.ts";
+import { type AskCli, type BuilderVendor, builderHome, claudeBareDefault, claudeEnv, claudeSignInIgnored, CODEX_FILE_LOGIN, codexEnv, keyRefused, notSignedIn, notSignedInWords, opencodeEnv, signedIn, signInCommand, signInFailed } from "./sign-in.ts";
 import { CHECK_CLIENT_TIMEOUT_MS, CHECK_SERVER_NAME, type CheckServer, openCheck } from "./check.ts";
 import type { BuildJob, CapabilityBuilder } from "./types.ts";
 
@@ -406,13 +406,17 @@ const SIGNED_OUT = /failed to authenticate|not logged in|please (run \/login|log
 /** A line in hewn.log (the supervisor's log): where the terminal's commands go, never a build's log, which the web shows. */
 const hewnLog = (line: string) => console.error(`[${new Date().toISOString()}] ${line}`);
 
+/** `claude --help`, for the tripwire (undefined: it didn't answer). */
+const claudeHelpText = () => new Promise<string | undefined>((done) => execFile("claude", ["--help"], { encoding: "utf8", timeout: 20_000 }, (e, out) => done(e ? undefined : out)));
+
 /**
  * A run in the vendor's builder home, signed in by the vendor's own flow. Not signed in (no home yet, or the run's
  * login failed and the vendor's status says it's signed out): it stops with the owner's words, in `note` (the build's
- * log, which the web shows) too, and hewn.log (`log`) names the command. A login failure while Claude Code says it is
- * signed in is the `claude -p` tripwire. A run on an API key (`apiKey`) needs no sign-in.
+ * log, which the web shows) too, and hewn.log (`log`) names the command. A login failure while the vendor says it is
+ * signed in is a sign-in that stopped working (sign in again), unless Claude Code's own help says `-p` no longer reads
+ * it: the tripwire. A run on an API key (`apiKey`) needs no sign-in; a refused key says so.
  */
-export async function inBuilderHome<T>(vendor: BuilderVendor, platformHome: string, o: { apiKey?: string; note?: (line: string) => void; log?: (line: string) => void; ask?: AskCli }, run: (home: string) => Promise<T>): Promise<T> {
+export async function inBuilderHome<T>(vendor: BuilderVendor, platformHome: string, o: { apiKey?: string; note?: (line: string) => void; log?: (line: string) => void; ask?: AskCli; help?: () => Promise<string | undefined> }, run: (home: string) => Promise<T>): Promise<T> {
   const home = builderHome(platformHome, vendor);
   const log = o.log ?? hewnLog;
   const stop = () => (o.note?.(notSignedInWords(vendor)), log(`${notSignedInWords(vendor)} In a terminal there: ${signInCommand(vendor)}`), notSignedIn(vendor));
@@ -424,14 +428,20 @@ export async function inBuilderHome<T>(vendor: BuilderVendor, platformHome: stri
     return await run(home);
   } catch (e) {
     const err = e as Error & { unavailable?: boolean; notSignedIn?: boolean };
-    if (o.apiKey || err.notSignedIn || !SIGNED_OUT.test(err.message)) throw e;
+    if (err.notSignedIn || !SIGNED_OUT.test(err.message)) throw e;
+    if (o.apiKey && vendor !== "opencode") throw keyRefused(vendor, err.message);
     const now = await signedIn(vendor, platformHome, o.ask);
     if (now === false) throw stop();
-    if (now === true && vendor === "claude") {
-      log(`Claude Code says it is signed in (claude auth status), but \`claude -p\` didn't use the sign-in: see hewn doctor's "Claude -p" line. It said: ${err.message}`);
+    if (now !== true) throw e;
+    const help = vendor === "claude" ? await (o.help ?? claudeHelpText)() : undefined;
+    const why = help && claudeBareDefault(help);
+    if (why) {
+      log(`Claude Code says it is signed in, but \`claude -p\` didn't use the sign-in: ${why}. See hewn doctor's "Claude -p" line. It said: ${err.message}`);
       throw claudeSignInIgnored();
     }
-    throw e;
+    log(`${signInFailed(vendor).message} In a terminal there: ${signInCommand(vendor)}. It said: ${err.message}`);
+    o.note?.(signInFailed(vendor).message);
+    throw signInFailed(vendor);
   }
 }
 
