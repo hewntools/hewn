@@ -142,7 +142,7 @@ async function tryPage(id) {
     const min = Math.ceil((t.endsAt - Date.now()) / 60_000);
     put(left, min > 0 ? `Ends in ${min} min` : "Ended");
   };
-  const frame = h("iframe", { class: "app-frame", src: withTheme(`/try/${enc(id)}/auth?ticket=${enc(t.ticket)}`), title: `${c.name}, to try`, sandbox: "allow-scripts allow-forms allow-downloads allow-modals" });
+  const frame = h("iframe", { class: "app-frame", src: withTheme(`/try/${enc(id)}/auth?ticket=${enc(t.ticket)}`), title: `${c.name}, to try`, sandbox: "allow-scripts allow-forms allow-modals" });
   const bar = h("div", { class: "notice info try-bar" }, h("span", { class: "grow" }, `Trying ${b.kind === "create" ? "the new tool" : "the change"} on a copy of your data. Nothing you do here is kept.`), left, back());
   view(topBar(""), h("main", { class: "try-layout" }, bar, frame));
   tick();

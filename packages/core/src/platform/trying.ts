@@ -55,6 +55,18 @@ export class Trying extends Domain {
   }
 
   /**
+   * Change a Try it's entry as it is now (read and written with nothing in between): skipped when it's gone or is
+   * another Try it (its key changed), so a change worked out before an await never brings back what an end removed.
+   */
+  private update(buildId: string, key: string, change: (t: OneTry) => OneTry): OneTry | undefined {
+    const t = this.open()[buildId];
+    if (!t || t.key !== key) return undefined;
+    const next = change(t);
+    this.save(buildId, next);
+    return next;
+  }
+
+  /**
    * The Try it of a build, if it's open, its copy made and within its hour, and the build still waits for the owner.
    * One past its hour, or whose build was decided some other way, ends here, before anything is served from it.
    */
@@ -116,15 +128,18 @@ export class Trying extends Domain {
     const ticket = randomToken();
     const now = Date.now();
     // Tickets not used in time go as the next one is made.
-    const tickets = Object.fromEntries(Object.entries(t.tickets).filter(([, until]) => until > now));
-    this.save(buildId, { ...t, tickets: { ...tickets, [sha256(ticket)]: now + TICKET_MS } });
+    const fresh = (all: Record<string, number>) => Object.fromEntries(Object.entries(all).filter(([, until]) => until > now));
+    if (!this.update(buildId, t.key, (cur) => ({ ...cur, tickets: { ...fresh(cur.tickets), [sha256(ticket)]: now + TICKET_MS } }))) throw new PlatformError("not_found", "this Try it has ended");
     return { ticket, key: t.key, endsAt: t.endsAt };
   }
 
   /** The build's open Try it, or a new one: its entry first, then its copy; a copy that fails goes, entry and all. */
   private async made(buildId: string): Promise<OneTry> {
     const { b, manifest, files, code } = await this.candidate(buildId);
-    if (!manifest.ui?.available) throw new PlatformError("conflict", "it has no screen to try");
+    if (!manifest.ui?.available) {
+      this.candidates.delete(buildId);
+      throw new PlatformError("conflict", "it has no screen to try");
+    }
     const open = await this.alive(buildId);
     if (open) return open;
     const now = Date.now();
@@ -139,8 +154,13 @@ export class Trying extends Domain {
       await this.end(buildId, `its copy couldn't be made: ${(e as Error).message}`);
       throw e;
     }
-    const ready = { ...t, ready: true };
-    this.save(buildId, ready);
+    // Ended while its copy was made (the owner decided, the build was stopped, the start's sweep): the copy goes again.
+    const ready = this.registry.getBuild(buildId)?.status === "review" ? this.update(buildId, t.key, (cur) => ({ ...cur, ready: true })) : undefined;
+    if (!ready) {
+      await this.runtime.dropState(state).catch(() => {});
+      if (this.open()[buildId]?.key === t.key) await this.end(buildId, "the build was decided while its copy was made");
+      throw new PlatformError("conflict", `build ${buildId} isn't waiting for your review`);
+    }
     this.logger(`build ${buildId}: Try it opened on a copy of ${b.capabilityId}'s data, until ${new Date(t.endsAt).toISOString()}`);
     this.onAlarm();
     return ready;
@@ -149,12 +169,16 @@ export class Trying extends Domain {
   /** The page's way in: a ticket (used once) for a session as long as the Try it. */
   async redeem(ticket: string, buildId: string): Promise<string | undefined> {
     const t = await this.alive(buildId);
+    if (!t) return undefined;
     const hash = sha256(ticket);
-    if (!t || !((t.tickets[hash] ?? 0) > Date.now())) return undefined;
-    const { [hash]: _used, ...tickets } = t.tickets;
     const session = randomToken();
-    this.save(buildId, { ...t, tickets, sessions: [...t.sessions, sha256(session)] });
-    return session;
+    // The ticket as the entry holds it now: one used meanwhile (another tab's redeem) doesn't count again.
+    const done = this.update(buildId, t.key, (cur) => {
+      if (!((cur.tickets[hash] ?? 0) > Date.now())) return cur;
+      const { [hash]: _used, ...tickets } = cur.tickets;
+      return { ...cur, tickets, sessions: [...cur.sessions, sha256(session)] };
+    });
+    return done?.sessions.includes(sha256(session)) ? session : undefined;
   }
 
   /** The key of an open Try it's address (`/try/<build>/~<key>/`). */
@@ -228,18 +252,18 @@ export class Trying extends Domain {
    * if the drop fails, the entry stays, ended, and the next look or sweep tries again.
    */
   async end(buildId: string, why: string) {
-    const t = this.open()[buildId];
     this.candidates.delete(buildId);
-    const capabilityId = t?.capabilityId ?? this.registry.getBuild(buildId)?.capabilityId;
-    if (!capabilityId) return;
+    // Only a build that was tried: every copy has an entry until it's dropped (a decision asks for every build).
+    const t = this.open()[buildId];
+    if (!t) return;
     try {
-      await this.runtime.dropState(stateOf(capabilityId, buildId));
+      await this.runtime.dropState(stateOf(t.capabilityId, buildId));
     } catch (e) {
-      if (t) this.save(buildId, { ...t, endsAt: 0, tickets: {}, sessions: [] });
+      this.update(buildId, t.key, (cur) => ({ ...cur, endsAt: 0, tickets: {}, sessions: [] }));
       this.logger(`build ${buildId}: Try it ended (${why}), but its copy couldn't be dropped yet: ${(e as Error).message}`);
       return;
     }
-    if (!t) return;
+    if (this.open()[buildId]?.key !== t.key) return;
     const { [buildId]: _gone, ...rest } = this.open();
     this.registry.setKv(OPEN, rest);
     this.logger(`build ${buildId}: Try it ended (${why}); its copy is gone`);
@@ -253,6 +277,8 @@ export class Trying extends Domain {
 
   /** Whether the copy `try:<build>` is one an open Try it uses (the start's sweep keeps it). */
   keeps(buildId: string): boolean {
+    // One being made (a click just after start, while the sweep runs) is kept too.
+    if (this.starting.has(buildId)) return true;
     const t = this.open()[buildId];
     return !!t?.ready && Date.now() < t.endsAt && this.registry.getBuild(buildId)?.status === "review";
   }

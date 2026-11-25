@@ -62,8 +62,10 @@ export async function handleTry(platform: Platform, host: SurfaceHost, site: Sit
       if (path !== "/api/invoke") return api(404, { error: "not found" });
       if (req.method !== "POST") return api(405, { error: "POST only" });
       const b = await readJson(req);
-      host.log(`try-it ${buildId} invoke ${b.operation}`);
-      return api(200, await platform.tryInvoke(buildId, { operation: b.operation, operationVersion: b.operationVersion, input: b.input }));
+      const out = await platform.tryInvoke(buildId, { operation: b.operation, operationVersion: b.operationVersion, input: b.input });
+      // The operation as the candidate's manifest names it: nothing the screen wrote goes into Hewn's log.
+      host.log(`try-it ${buildId} invoke ${out.operation}`);
+      return api(200, out);
     } catch (e) {
       return api((e as { code?: string }).code === "not_found" ? 410 : 400, errorBody(e));
     }
@@ -78,6 +80,8 @@ export async function handleTry(platform: Platform, host: SurfaceHost, site: Sit
   const found = await platform.tryFile(buildId, file).catch(() => undefined);
   if (!found) return send(404, { error: "not found" });
   const type = typeOf(found.path);
-  if (type.startsWith("text/html") && !framed(req)) return send(403, { error: "Try it opens in Hewn's page only" });
+  // A page (HTML, or an SVG, which can script itself as one) only in the frame; an SVG also as an image in it.
+  const page = type.startsWith("text/html") || type.startsWith("image/svg+xml");
+  if (page && !framed(req) && !(type.startsWith("image/svg+xml") && req.headers.get("sec-fetch-dest") === "image")) return send(403, { error: "Try it opens in Hewn's page only" });
   return new Response(body(type.startsWith("text/html") ? withShim(text(found.data)) : found.data), { status: 200, headers: headers({ "content-type": type, ...CORS_FILES }) });
 }

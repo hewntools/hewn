@@ -154,11 +154,44 @@ describe("Try it on a held build", () => {
     } finally {
       runtime.dropState = drop;
     }
-    assert.equal(await t.platform.tryKey(id), undefined, "ended for the owner at once");
+    assert.equal((await tries()).length, 1, "the copy is still there");
+    assert.equal(record()[id]?.endsAt, 0, "its entry stays, ended");
     await t.platform.sweepTries();
     assert.deepEqual(await tries(), []);
     assert.deepEqual(record(), {});
     assert.equal(t.platform.nextTryEndAt(), null);
+  });
+
+  test("decided while its copy is made: the copy goes again and nothing comes back", async () => {
+    const id = await held();
+    const runtime = t.platform.runtime;
+    const migrate = runtime.migrate.bind(runtime);
+    runtime.migrate = async (...a: Parameters<typeof migrate>) => {
+      const ran = await migrate(...a);
+      await t.platform.rejectBuild(USER, id);
+      return ran;
+    };
+    try {
+      await assert.rejects(t.platform.tryBuild(USER, id), (e: any) => e.code === "conflict");
+    } finally {
+      runtime.migrate = migrate;
+    }
+    assert.deepEqual(await tries(), []);
+    assert.deepEqual(record(), {});
+  });
+
+  test("a decision on a build never tried asks nothing of the tools for it", async () => {
+    const id = await held();
+    const runtime = t.platform.runtime;
+    const drop = runtime.dropState.bind(runtime);
+    const dropped: string[] = [];
+    runtime.dropState = async (s) => (dropped.push(String(s.scratch)), drop(s));
+    try {
+      await t.platform.approveBuild(USER, id);
+    } finally {
+      runtime.dropState = drop;
+    }
+    assert.ok(!dropped.some((s) => s.startsWith("try")), dropped.join());
   });
 
   test("past its hour, it ends when it's next looked at, before anything is served", async () => {
@@ -253,13 +286,13 @@ describe("Try it's address", () => {
   const invoke = (id: string, key: string, session: string, headers: Record<string, string> = { "x-hewn-ui": "1" }) =>
     http(`/try/${id}/~${key}/api/invoke`, { method: "POST", headers: { authorization: `Hewn ${session}`, ...headers }, body: { operation: "get" } });
 
-  test("every answer is sandboxed with no popups, errors and the ticket page included; only Hewn frames it", async () => {
+  test("every answer is sandboxed with no popups or downloads, errors and the ticket page included; only Hewn frames it", async () => {
     const id = await held();
     const { key } = await signIn(id);
     for (const [path, headers] of [[`/try/${id}/~${key}/`, framed], [`/try/${id}/~${key}/nope.html`, framed], [`/try/${id}/auth?ticket=bogus`, framed], [`/try/${id}/auth?ticket=bogus`, {}], [`/try/${id}/~wrongkeywrongkey12/`, framed], [`/try/${id}/~${key}/api/manifest`, {}], [`/try/${id}/~${key}`, {}]] as const) {
       const csp = String((await http(path, { headers })).headers["content-security-policy"]);
       assert.match(csp, /^sandbox allow-scripts /, path);
-      assert.doesNotMatch(csp, /allow-popups|allow-same-origin/, path);
+      assert.doesNotMatch(csp, /allow-popups|allow-downloads|allow-same-origin/, path);
       assert.match(csp, new RegExp(`frame-ancestors http://hewn\\.localhost:${port};`), path);
     }
   });

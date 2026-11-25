@@ -672,8 +672,8 @@ export const operations = {
     await app.locator("#inc").click();
     await app.locator("#n", { hasText: String(before + 2) }).waitFor({ timeout: 10_000 });
     await page.screenshot({ path: "/tmp/e2e-fr-try-it.png" });
-    // No popups for code the owner hasn't allowed, in the frame's attribute and in its page's CSP.
-    if (/allow-popups/.test((await page.locator("iframe.app-frame").getAttribute("sandbox")) ?? "")) throw new Error("Try it's frame allows popups");
+    // No popups or downloads for code the owner hasn't allowed.
+    if (/allow-popups|allow-downloads/.test((await page.locator("iframe.app-frame").getAttribute("sandbox")) ?? "")) throw new Error("Try it's frame allows popups or downloads");
     // A reload goes on with the same copy: it doesn't make a new one.
     await page.reload();
     await page.frameLocator("iframe.app-frame").locator("#n", { hasText: String(before + 2) }).waitFor({ timeout: 10_000 });
