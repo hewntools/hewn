@@ -411,13 +411,20 @@ function workerdRuntime(env: Env, data: DataLimits, liveHosts: LiveHosts, tools:
     }
   };
   /**
-   * A state's size limit: the tool's, but three times it for a build's copy of the tool's data (`dryrun:`), where the
-   * no-loss check writes its snapshot of the keys beside the data (dropped with the copy). Every op on a state uses
-   * the same limit, as its isolate is keyed by it.
+   * The room a build's copy of the tool's data (`dryrun:`) keeps beyond the tool's limit for the no-loss check's
+   * snapshot of its keys: the bytes the snapshot took (markKeys), until it's dropped (keysSince).
+   */
+  const snapshotRoom = new Map<string, number>();
+  const roomKey = (state: StateRef) => `${state.capabilityId}/${state.scratch}`;
+  /**
+   * A state's size limit: the tool's; for a build's copy, three times it until the snapshot is taken, then the tool's
+   * plus the snapshot's bytes, so a migration that grows the data past the limit fails on the copy as it would live.
    */
   const limitOf = (state: StateRef) => {
     const limit = data.limit(state.capabilityId);
-    return limit > 0 && (state.scratch ?? "").startsWith("dryrun:") ? limit * 3 : limit;
+    if (!(limit > 0) || !(state.scratch ?? "").startsWith("dryrun:")) return limit;
+    const room = snapshotRoom.get(roomKey(state));
+    return room === undefined ? limit * 3 : limit + room;
   };
   /** Run against a state with its limit; a write past it fails saying so. */
   const limited = async <T>(state: StateRef, what: string, run: (limit: number) => Promise<T>): Promise<T> => {
@@ -495,12 +502,28 @@ function workerdRuntime(env: Env, data: DataLimits, liveHosts: LiveHosts, tools:
     migrate: (state, migrations, code) => limited(state, "migrating", (limit) => host(state.capabilityId).migrate({ scratch: state.scratch ?? null, migrations, code, limit, ...dataIsolate(state, code) })),
     hasState: (state) => toTools("reading its data", () => host(state.capabilityId).hasState({ scratch: state.scratch ?? null })),
     copyState: (from, to) => toTools("copying its data", () => host(from.capabilityId).copyState({ from: from.scratch ?? null, to: to.scratch ?? null })),
-    dropState: (state) => toTools("dropping its data", () => host(state.capabilityId).dropState({ scratch: state.scratch ?? null })),
+    dropState: (state) => (snapshotRoom.delete(roomKey(state)), toTools("dropping its data", () => host(state.capabilityId).dropState({ scratch: state.scratch ?? null }))),
     listStates: (capabilityId, prefix) => toTools("reading its data", () => host(capabilityId).listStates({ prefix })),
     dumpState: (state, code) => toTools("reading its data", () => host(state.capabilityId).dump({ scratch: state.scratch ?? null, code, limit: limitOf(state), ...dataIsolate(state, code) }), true),
     countState: (state, code) => toTools("reading its data", () => host(state.capabilityId).count({ scratch: state.scratch ?? null, code, limit: limitOf(state), ...dataIsolate(state, code) }), true),
-    markKeys: async (state, code) => void (await toTools("reading its data", () => host(state.capabilityId).keys({ scratch: state.scratch ?? null, code, limit: limitOf(state), ...dataIsolate(state, code), since: false }), true)),
-    keysSince: async (state, code) => (await toTools("reading its data", () => host(state.capabilityId).keys({ scratch: state.scratch ?? null, code, limit: limitOf(state), ...dataIsolate(state, code), since: true }), true)) as KeysSince,
+    markKeys: async (state, code) => {
+      try {
+        const r = (await toTools("reading its data", () => host(state.capabilityId).keys({ scratch: state.scratch ?? null, code, limit: limitOf(state), ...dataIsolate(state, code), since: false }), true)) as { bytes: number };
+        // A page's worth of slack beyond what it measured (its index, the pages' rounding).
+        snapshotRoom.set(roomKey(state), r.bytes + 64 * 1024);
+        return r;
+      } catch (e) {
+        snapshotRoom.set(roomKey(state), 0);
+        throw e;
+      }
+    },
+    keysSince: async (state, code) => {
+      try {
+        return (await toTools("reading its data", () => host(state.capabilityId).keys({ scratch: state.scratch ?? null, code, limit: limitOf(state), ...dataIsolate(state, code), since: true }), true)) as KeysSince;
+      } finally {
+        snapshotRoom.delete(roomKey(state));
+      }
+    },
     loadState: (state, tables, code) => limited(state, "loading its data", (limit) => host(state.capabilityId).load({ scratch: state.scratch ?? null, tables, code, limit, ...dataIsolate(state, code) })),
   };
 }

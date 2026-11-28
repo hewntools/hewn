@@ -318,7 +318,7 @@ export class CapabilityHost extends DurableObject<Env> {
     return this.on(scratch, code, hosts, named, limit, (f) => f.count());
   }
 
-  async keys(scratch: string | null, code: CodeRef, limit = 0, hosts: string[] = [], named = false, since = false): Promise<KeysSince | null> {
+  async keys(scratch: string | null, code: CodeRef, limit = 0, hosts: string[] = [], named = false, since = false): Promise<KeysSince | { bytes: number }> {
     return this.on(scratch, code, hosts, named, limit, (f) => f.keys(since));
   }
 

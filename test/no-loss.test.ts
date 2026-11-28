@@ -11,6 +11,7 @@ import { USER } from "@hewntools/core/auth.ts";
 import { keysSince, lostRows, markKeys } from "@hewntools/core/abi.ts";
 import { explainFailure } from "@hewntools/core/failure.ts";
 import { migrationProblems } from "@hewntools/core/migrations.ts";
+import { agentHand } from "@hewntools/core/platform/hands.ts";
 import { DRY_RUN_FAILED, idsIn, NO_LOSS_FAILED, type Validation } from "@hewntools/core/platform/validation.ts";
 import { abiDb } from "@hewntools/test-host/runtime.ts";
 import { DatabaseSync } from "node:sqlite";
@@ -66,6 +67,21 @@ test("the no-loss rules after the second review: each key as often as before, NU
   assert.deepEqual(measured("CREATE VIRTUAL TABLE search USING fts5(body); CREATE TABLE search_history (id TEXT PRIMARY KEY); INSERT INTO search_history VALUES ('a'), ('b');", "UPDATE search_history SET id = id || '-x';").lost, ["`search_history` would lose 2 of its 2 rows (their keys change)"], "a table named like the FTS index is measured");
   assert.deepEqual(measured("CREATE TABLE r (v); INSERT INTO r VALUES ('a'), ('b'), ('c'); DELETE FROM r WHERE v = 'a'; INSERT INTO r VALUES ('d');", "ALTER TABLE r RENAME TO r_v1; CREATE TABLE r (v); INSERT INTO r (v) SELECT v FROM r_v1;").lost, [], "a table without a key rebuilt, its rowids renumbered: counted");
   assert.deepEqual(measured("CREATE TABLE p (id INT PRIMARY KEY, v); INSERT INTO p VALUES (1, 'a'), (2, 'b');", "ALTER TABLE p RENAME TO p_v1; CREATE TABLE p (id REAL PRIMARY KEY, v); INSERT INTO p SELECT * FROM p_v1;").lost, [], "whole numbers keep their keys as REAL");
+  assert.deepEqual(measured("CREATE VIRTUAL TABLE notes USING fts5(body); CREATE TABLE notes_stat (id TEXT PRIMARY KEY); INSERT INTO notes_stat VALUES ('a'), ('b');", "UPDATE notes_stat SET id = id || '-x';").lost, ["`notes_stat` would lose 2 of its 2 rows (their keys change)"], "a table named like a shadow table its index doesn't have is measured");
+});
+
+test("an agent had a hand in a build that retries, carries on from or fixes one it asked for, however far back", () => {
+  const builds: Record<string, { requestedBy: string; request: object }> = {
+    a: { requestedBy: "agent-1", request: {} },
+    r1: { requestedBy: USER.id, request: { retryOf: "a" } },
+    r2: { requestedBy: USER.id, request: { autoRetryOf: "r1" } },
+    f: { requestedBy: USER.id, request: { fixOf: "a" } },
+    o: { requestedBy: USER.id, request: {} },
+    ro: { requestedBy: USER.id, request: { retryOf: "o" } },
+    lost: { requestedBy: USER.id, request: { retryOf: "gone" } },
+  };
+  const hand = (id: string) => agentHand(builds[id] as any, (x) => builds[x] as any);
+  assert.deepEqual(["a", "r1", "r2", "f", "o", "ro", "lost"].map(hand), [true, true, true, true, false, false, true]);
 });
 
 test("a read's ids are compared up to 10,000", () => {
@@ -205,7 +221,9 @@ describe("the no-loss check, after review", () => {
     await run(5, "boom");
     const b = await change(all(migration("ALTER TABLE runs ADD COLUMN shoes TEXT;\n", "002_shoes.sql"), (ws) => editText(join(ws, "src/index.ts"), (s) => s.replace(`"get_summary@1"(input: Range, { db }: Ctx) {`, `"get_summary@1"(input: Range, { db }: Ctx) {\n    if (db.prepare("SELECT 1 FROM runs WHERE notes = 'boom'").get()) throw new Error("bad row");`))));
     assert.equal(b.status, "failed", b.log.join("\n"));
-    assert.match(b.log.join("\n"), /- get_summary@1 fails after the migrations: get_summary@1 failed: bad row/);
+    assert.match(b.log.join("\n"), /- get_summary@1 fails after the migrations\n/);
+    assert.doesNotMatch(b.log.join("\n"), /bad row/, "its error is the candidate's code's words: the owner's build log only");
+    assert.match((await t.platform.workbench.transcript(b.buildId)) ?? "", /get_summary@1 fails after the migrations: get_summary@1 failed: bad row/);
     assert.equal(b.failure?.caught, true);
   });
 
@@ -226,6 +244,19 @@ describe("the no-loss check, after review", () => {
     assert.doesNotMatch(b.log.join("\n"), /bad row|get_summary@1 fails|boom/);
     assert.match(b.log.join("\n"), /rows gone or their keys changed, or a read that fails or returns fewer records/);
     assert.match((await t.platform.workbench.transcript(b.buildId)) ?? "", /get_summary@1 fails after the migrations: get_summary@1 failed: bad row/);
+  });
+
+  test("the owner's Retry of an agent's build runs the agent's work: its log is kept from agents too", async () => {
+    for (const km of [3, 4, 8]) await run(km);
+    const lossy = migration(rebuild(" WHERE NOT (distance_km < 5 AND date = '2026-10-01')"));
+    const b = await change(lossy, t.claude);
+    assert.equal(b.status, "failed", b.log.join("\n"));
+    t.queue(lossy);
+    const retried = await t.platform.settle((await t.platform.retryBuild(USER, b.buildId)).buildId);
+    assert.equal(retried.status, "failed", retried.log.join("\n"));
+    assert.doesNotMatch(retried.log.join("\n"), /`runs`|would lose \d|of its \d/);
+    assert.match(retried.log.join("\n"), /rows gone or their keys changed/);
+    assert.match((await t.platform.workbench.transcript(retried.buildId)) ?? "", /`runs` would lose 2 of its 3 rows/);
   });
 
   test("an FTS index rewritten by a migration isn't lost data", async () => {
@@ -279,6 +310,15 @@ test("the migration lint reads past comments, and a '--' in a string doesn't hid
   assert.match(lint("UPDATE _hewn_keys_before SET k = '1';").join(), /_hewn_ in them are Hewn's own/, "the no-loss check's snapshot is out of reach");
   assert.match(lint('CREATE TABLE "_HEWN_KEYS_BEFORE_k" (x);').join(), /_hewn_ in them are Hewn's own/);
   assert.deepEqual(lint("INSERT INTO t VALUES ('/* not a comment */');"), []);
+  assert.match(lint("ALTER TABLE runs DROP notes;").join(), /destructive/, "COLUMN is optional");
+  assert.match(lint('ALTER TABLE "my runs" DROP notes;').join(), /destructive/);
+  assert.deepEqual(lint("ALTER TABLE runs RENAME COLUMN drop_at TO dropped_at;"), []);
+  assert.deepEqual(lint("INSERT INTO links VALUES ('/x/_hewn_y');"), [], "in a string, it's data");
+  assert.deepEqual(lint("-- not _hewn_ itself\nCREATE TABLE a (x);"), [], "in a comment, it's words");
+  const shipped = { name: "001_init.sql", sql: "CREATE TABLE ask_hewn_q (id TEXT);" };
+  assert.deepEqual(migrationProblems([shipped], [shipped]), [], "a shipped one isn't held to a rule added after it");
+  assert.match(lint("ATTACH DATABASE 'x.db' AS x;").join(), /ATTACH, DETACH and PRAGMA writable_schema are not allowed/);
+  assert.match(lint("PRAGMA writable_schema = ON;").join(), /writable_schema are not allowed/);
   assert.deepEqual(lint("-- shoes per run\nALTER TABLE runs ADD COLUMN shoes TEXT;"), []);
 });
 

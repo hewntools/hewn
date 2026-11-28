@@ -175,8 +175,8 @@ Each handler gets `(input, ctx)`. The types are [`src/ctx.ts`](src/ctx.ts); `CTX
 The database schema is `migrations/NNN_name.sql` (`001_init.sql`, `002_add_notes.sql`): three digits, then snake_case. The host applies them in order, each atomically, and records each in a `_hewn_migrations` table.
 
 - **Append-only.** A new version adds files. It never edits or removes one that a previous version shipped.
-- **Never destroy data.** `DROP TABLE`, `DROP COLUMN`, `DELETE FROM` and `TRUNCATE` are refused, comments or not.
-- **Hewn's own names.** A name with `_hewn_` in it is Hewn's (its record of migrations, the no-loss check's notes); a migration that has one is refused.
+- **Never destroy data.** `DROP TABLE`, `DROP COLUMN` (or `ALTER TABLE … DROP`), `DELETE FROM` and `TRUNCATE` are refused, comments or not.
+- **Hewn's own names.** A name with `_hewn_` in it is Hewn's (its record of migrations, the no-loss check's notes); a new migration that uses one outside its strings and comments is refused. So are `ATTACH`, `DETACH` and `PRAGMA writable_schema`.
 - **No transaction statements** (`BEGIN`, `COMMIT`, `ROLLBACK`, `SAVEPOINT`, `RELEASE`): each file already runs atomically.
 - **End with the last statement's `;`.** Nothing may follow it, not a comment or a second `;`: workerd refuses the file ("SQL code did not contain a statement"), so validation does too. Comments before, between or inside statements are fine.
 - Before a version is promoted, its new migrations are dry-run on a copy of the live database, and the live database is backed up before they're applied.

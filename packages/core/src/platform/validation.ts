@@ -2,10 +2,10 @@
 // Validation: a build's candidate checked step by step (manifest, bundle, contracts, migrations,
 // tests, the UI and widgets, an upgrade dry run), then frozen and promoted, or held for the owner's
 // review. The check and the promotion are separate steps: a candidate can be checked and never promoted.
-import { USER, WEB_USER } from "../auth.ts";
 import { PlatformError } from "../errors.ts";
 import { dependencyProblems, readSample, SAMPLE_FILE } from "../bundle.ts";
-import { countsSince, lostRows, rowsSince } from "../abi.ts";
+import { countsSince, type KeysSince, lostRows, rowsSince } from "../abi.ts";
+import { agentHand, byOwner } from "./hands.ts";
 import { deadlineOf } from "../deadline.ts";
 import { bytes, contentHash, encodeVersion, text, versionFiles } from "../files.ts";
 import { abiAtLeast, type CapabilityManifest, contractBreaks, isConnection, type OperationManifest, opKey, sourceWords, stampSource, type ToolSource, validateManifest } from "../manifest.ts";
@@ -407,14 +407,15 @@ export class Validation extends Domain {
       stopIfStalled();
       const ownData = opts.liveData !== false && (await this.runtime.hasState({ capabilityId: id }));
       if (ownData) await this.runtime.copyState({ capabilityId: id }, dryRun);
-      // What it measures on the owner's data stays the owner's: an agent's build says only that rows would be lost, and
-      // the owner's build log has which and how many (an agent writes both the migration and the reads, so counts and
-      // ids would let it read the owner's data a bit at a time).
-      const hidden = ownData && !byOwner(build);
-      const tell = async (line: string) => {
-        if (!hidden) step(line);
-        else if (!opts.check) await this.workbench.note(build.id, `${new Date().toTimeString().slice(0, 8)} [platform] ${line}`).catch(() => {});
+      // What it measures on the owner's data stays the owner's: a build an agent had a hand in (hands.ts) says only that
+      // rows would be lost, and the owner's build log has which and how many (an agent writes both the migration and the
+      // reads, so counts and ids would let it read the owner's data a bit at a time).
+      const hidden = ownData && this.agentHand(build);
+      /** A line for the owner's build log only (a check has none). */
+      const note = async (line: string) => {
+        if (!opts.check) await this.workbench.note(build.id, `${new Date().toTimeString().slice(0, 8)} [platform] ${line}`).catch(() => {});
       };
+      const tell = async (line: string) => (hidden ? note(line) : step(line));
       // Measured only around new migrations (nothing else changes the data); a change without them calls none of its reads.
       const shipped = new Set(base ? migrationsOf(base.files).map((m) => m.name) : []);
       const changesData = migrations.some((m) => !shipped.has(m.name));
@@ -426,19 +427,22 @@ export class Validation extends Domain {
         // The keys are measured with the code of the version it replaces, never the candidate's (its isolate could
         // answer anything), into the copy itself; with no room left there, only the rows are counted.
         const keysCode = base?.code ?? code;
-        let counted: Record<string, number> | undefined;
+        // The rows per table first: with no room for the keys (markKeys or keysSince failing), they're what's compared.
+        const counted = measured ? await this.runtime.countState(dryRun, keysCode) : {};
+        let keyed = false;
         if (measured)
           try {
             await this.runtime.markKeys(dryRun, keysCode);
+            keyed = true;
           } catch (e) {
-            counted = await this.runtime.countState(dryRun, keysCode);
             await tell(`no-loss check: rows counted, not their keys (${(e as Error).message})`);
           }
         const start = Date.now();
         const readsBefore = measured && base ? await this.readIds(base.row.manifest, base.code, dryRun, { via: NO_LOSS_BASE_VIA, twice: true, until: start + (NO_LOSS_READS_MS * 2) / 3, onSkip: (line) => tell(`no-loss check: ${line}`) }) : new Map<string, ReadIds>();
         let applied: string[] | undefined;
         try {
-          applied = await this.runtime.migrate(dryRun, migrations, code);
+          // Measured, the copy is migrated with the keys' code too (the migrations are SQL, run by Hewn's own code there).
+          applied = await this.runtime.migrate(dryRun, migrations, measured ? keysCode : code);
         } catch (e) {
           const detail = `the upgrade dry run failed${ownData ? "" : ` on ${where}`}: ${(e as Error).message}`;
           const message = ownData ? await this.ownersDetail(build, detail, DRY_RUN_FAILED, { note: !opts.check }) : detail;
@@ -446,7 +450,14 @@ export class Validation extends Domain {
           softFail(message);
         }
         if (measured && applied) {
-          const since = counted ? countsSince(counted, await this.runtime.countState(dryRun, keysCode)) : await this.runtime.keysSince(dryRun, keysCode);
+          let since: KeysSince | undefined;
+          if (keyed)
+            try {
+              since = await this.runtime.keysSince(dryRun, keysCode);
+            } catch (e) {
+              await tell(`no-loss check: rows counted, not their keys (${(e as Error).message})`);
+            }
+          since ??= countsSince(counted, await this.runtime.countState(dryRun, keysCode));
           const lost = lostRows(since);
           const until = Math.max(start + NO_LOSS_READS_MS, Date.now() + NO_LOSS_READS_MS / 3);
           const readsAfter = readsBefore.size ? await this.readIds(manifest, code, dryRun, { via: NO_LOSS_VIA, only: new Set(readsBefore.keys()), until, onSkip: (line) => tell(`no-loss check: ${line}`) }) : new Map<string, ReadIds>();
@@ -454,8 +465,10 @@ export class Validation extends Domain {
             const now = readsAfter.get(op);
             if (!now || !("ids" in was)) continue;
             // A read that worked before and fails after: the breakage the copy is there to find.
+            // Its error is the candidate's code's to word, so it may carry rows: the owner's build log only.
             if ("error" in now) {
-              lost.push(`${op} fails after the migrations: ${now.error}`);
+              lost.push(`${op} fails after the migrations`);
+              await note(`no-loss check: ${op} fails after the migrations: ${now.error}`);
               continue;
             }
             // Only a read that returns fewer records: one that shows the latest few shows others once rows are added.
@@ -545,8 +558,8 @@ export class Validation extends Domain {
         if (signal.aborted) return refused("The build was cancelled.");
         if (++used > MAX_CHECKS) return refused(`No checks left: this attempt has had its ${MAX_CHECKS}. Fix what the last one showed and stop; Hewn validates your work when you do.`);
         note(`Checking its work (${used} of ${MAX_CHECKS})`);
-        // An agent's build checks on sample data: only each attempt's validation meets the owner's (validation.ts step 6).
-        const r = await this.check(build, byOwner(build) ? {} : { liveData: false });
+        // A build an agent had a hand in checks on sample data: only each attempt's validation meets the owner's (step 6).
+        const r = await this.check(build, this.agentHand(build) ? { liveData: false } : {});
         note(r.passed ? `Check passed${r.warnings.length ? ` with ${counted(r.warnings.length, "warning")}` : ""}${r.defects.length ? `, ${counted(r.defects.length, "thing")} measured on the screen to fix` : ""}` : `Check: ${counted(r.failures.length, "problem")} to fix`);
         return r;
       });
@@ -562,8 +575,13 @@ export class Validation extends Domain {
    * streams) says `generic`, and the error goes to the build's transcript, which only the owner reads
    * (`note`: a check's copy has none to keep).
    */
+  /** Whether an agent had a hand in `build`'s work (hands.ts). */
+  private agentHand(build: BuildRow): boolean {
+    return agentHand(build, (id) => this.registry.getBuild(id));
+  }
+
   private async ownersDetail(build: BuildRow, detail: string, generic: string, { note = true } = {}): Promise<string> {
-    if (byOwner(build)) return detail;
+    if (!this.agentHand(build)) return detail;
     if (note) await this.workbench.note(build.id, `${new Date().toTimeString().slice(0, 8)} [platform] ${detail}`).catch(() => {});
     return generic;
   }
@@ -873,7 +891,7 @@ export function matches(expected: unknown, actual: unknown): boolean {
 }
 
 /** A build the owner started (the web client or the CLI): never held, and its log says things as they are. */
-const byOwner = (build: BuildRow) => build.requestedBy === USER.id || build.requestedBy === WEB_USER.id;
+
 
 /** An agent's new tool held for the owner: everything in it is new. */
 const newToolReview = (manifest: CapabilityManifest, contentHash: string, views: Map<string, unknown>): BuildReview => ({ contentHash, connection: isConnection(manifest), newOperations: reviewOps(manifest.operations, views), approval: "wait" });

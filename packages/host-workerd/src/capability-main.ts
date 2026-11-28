@@ -73,11 +73,16 @@ export class Capability extends DurableObject {
     return countTables(this.db());
   }
 
-  /** The no-loss check (abi.ts): snapshot the keys (`since` unset), or compare with the snapshot (counts only). */
-  keys(since = false): KeysSince | null {
+  /**
+   * The no-loss check (abi.ts): snapshot the keys (`since` unset), answering how many bytes the snapshot takes (the
+   * platform keeps that much room in the copy beyond the tool's limit), or compare with it (counts only).
+   */
+  keys(since = false): KeysSince | { bytes: number } {
     if (since) return keysSince(this.db());
+    const size = () => Number((this.ctx.storage.sql as unknown as { databaseSize?: number }).databaseSize ?? 0);
+    const before = size();
     markKeys(this.db());
-    return null;
+    return { bytes: Math.max(0, size() - before) };
   }
 
   load(tables: Record<string, Record<string, unknown>[]>): number {

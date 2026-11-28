@@ -184,7 +184,13 @@ export function inProcessRuntime(home: { root: string; capabilities: string }): 
       return withDb(state, (db) => countTables(db));
     },
     async markKeys(state) {
-      if (existsSync(statePathOf(home.capabilities, state))) withDb(state, (db) => markKeys(db));
+      if (!existsSync(statePathOf(home.capabilities, state))) return { bytes: 0 };
+      return withDb(state, (db) => {
+        const size = () => Number(db.prepare("PRAGMA page_count").get()?.page_count ?? 0) * Number(db.prepare("PRAGMA page_size").get()?.page_size ?? 0);
+        const before = size();
+        markKeys(db);
+        return { bytes: Math.max(0, size() - before) };
+      });
     },
     async keysSince(state) {
       if (!existsSync(statePathOf(home.capabilities, state))) return { tables: {}, added: {}, rows: { before: 0, now: 0 } };

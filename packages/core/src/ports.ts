@@ -114,7 +114,7 @@ export interface CapabilityRuntime {
    * The no-loss invariant's measurement around a candidate's migrations, on a copy (abi.ts): `markKeys` snapshots
    * every table's keys into the copy itself, `keysSince` compares them there and answers counts only (`KeysSince`).
    */
-  markKeys(state: StateRef, code: CodeRef): Promise<void>;
+  markKeys(state: StateRef, code: CodeRef): Promise<{ bytes: number }>;
   keysSince(state: StateRef, code: CodeRef): Promise<KeysSince>;
 }
 

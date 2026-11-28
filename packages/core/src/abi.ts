@@ -177,8 +177,7 @@ export function loadTables(db: AbiDb, tables: Record<string, Record<string, unkn
 /** The no-loss check's snapshots of a copy's keys (markKeys, keysSince), kept in the copy itself. */
 const KEYS_META = "_hewn_keys_meta";
 const KEYS_BEFORE = "_hewn_keys_before";
-const KEYS_NOW = "_hewn_keys_now";
-const SNAPSHOTS = new Set([KEYS_META, KEYS_BEFORE, KEYS_NOW]);
+const SNAPSHOTS = new Set([KEYS_META, KEYS_BEFORE]);
 /** A state's own tables (not SQLite's, the host's, the migrations record or the no-loss check's snapshots), by name. */
 const userTables = (db: AbiDb) =>
   db
@@ -199,8 +198,30 @@ export function dumpTables(db: AbiDb): Record<string, Record<string, unknown>[]>
   return out;
 }
 
-/** The tables SQLite's own virtual tables keep beside them (FTS3/4/5, R*Tree): their names end so. */
-const SHADOW = ["_data", "_idx", "_content", "_docsize", "_config", "_segments", "_segdir", "_stat", "_node", "_parent", "_rowid"];
+/** The tables SQLite's own virtual tables keep beside them, by module (where PRAGMA table_list can't say). */
+const SHADOW: Record<string, string[]> = {
+  fts5: ["_data", "_idx", "_content", "_docsize", "_config"],
+  fts4: ["_content", "_segments", "_segdir", "_docsize", "_stat"],
+  fts3: ["_content", "_segments", "_segdir", "_docsize", "_stat"],
+  rtree: ["_node", "_parent", "_rowid"],
+  rtree_i32: ["_node", "_parent", "_rowid"],
+};
+/** Virtual tables and their shadow tables: PRAGMA table_list's word, else each module's own shadow tables. */
+function virtualTables(db: AbiDb): Set<string> {
+  try {
+    const listed = db.prepare("PRAGMA table_list").all();
+    if (listed.length && "type" in listed[0]) return new Set(listed.filter((r) => r.type === "virtual" || r.type === "shadow").map((r) => String(r.name)));
+  } catch {
+    // an older SQLite, or one that doesn't allow it: by module below
+  }
+  const out = new Set<string>();
+  for (const r of db.prepare("SELECT name, sql FROM sqlite_master WHERE type = 'table' AND sql LIKE 'CREATE VIRTUAL TABLE%'").all()) {
+    const name = String(r.name);
+    out.add(name);
+    for (const s of SHADOW[/USING\s+(\w+)/i.exec(String(r.sql))?.[1]?.toLowerCase() ?? ""] ?? []) out.add(`${name}${s}`);
+  }
+  return out;
+}
 /** One key column as text, the same whatever number type holds it (1, 1.0 and '1' alike, so a type change keeps it); NULL its own. */
 const keyText = (column: string) => {
   const c = quoted(column);
@@ -213,10 +234,7 @@ const keyText = (column: string) => {
  * its root page (`root`: a rename keeps it). Not a virtual table nor its shadow tables (an FTS index rewrites them).
  */
 function keyedTables(db: AbiDb): { name: string; cols: string; key: string | null; root: number | null }[] {
-  const virtual = db
-    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND sql LIKE 'CREATE VIRTUAL TABLE%'")
-    .all()
-    .map((r) => String(r.name));
+  const virtual = virtualTables(db);
   const roots = new Map(
     db
       .prepare("SELECT name, rootpage FROM sqlite_master WHERE type = 'table'")
@@ -224,7 +242,7 @@ function keyedTables(db: AbiDb): { name: string; cols: string; key: string | nul
       .map((r) => [String(r.name), Number(r.rootpage) || null]),
   );
   return userTables(db)
-    .filter((name) => !virtual.some((v) => name === v || SHADOW.some((s) => name === `${v}${s}`)))
+    .filter((name) => !virtual.has(name))
     .map((name) => {
       const pk = db
         .prepare(`PRAGMA table_info(${quoted(name)})`)
@@ -241,7 +259,7 @@ function dropSnapshots(db: AbiDb) {
   for (const t of SNAPSHOTS) db.exec(`DROP TABLE IF EXISTS ${quoted(t)}`);
 }
 
-/** Every keyed table's rows and keys, written into the state itself as `snap` (KEYS_BEFORE or KEYS_NOW). */
+/** Every keyed table's rows and keys, written into the state itself as `snap` (KEYS_BEFORE). */
 function snapshotKeys(db: AbiDb, snap: string) {
   const [M, S] = [quoted(KEYS_META), quoted(snap)];
   db.exec(`CREATE TABLE IF NOT EXISTS ${M} (snap TEXT NOT NULL, t INTEGER NOT NULL, tbl TEXT NOT NULL, cols TEXT NOT NULL, root INTEGER, n INTEGER NOT NULL, PRIMARY KEY (snap, t))`);
@@ -285,45 +303,44 @@ export interface KeysSince {
 }
 export function keysSince(db: AbiDb): KeysSince {
   try {
-    snapshotKeys(db, KEYS_NOW);
-    type Meta = { t: number; tbl: string; cols: string; root: number | null; n: number };
-    const meta = (snap: string): Meta[] =>
-      db
-        .prepare(`SELECT t, tbl, cols, root, n FROM ${quoted(KEYS_META)} WHERE snap = ? ORDER BY t`)
-        .all(snap)
-        .map((r) => ({ t: Number(r.t), tbl: String(r.tbl), cols: String(r.cols), root: r.root === null ? null : Number(r.root), n: Number(r.n) }));
-    const [before, now] = [meta(KEYS_BEFORE), meta(KEYS_NOW)];
-    const [B, N] = [quoted(KEYS_BEFORE), quoted(KEYS_NOW)];
-    // Each key of `t` before, counted as many times as it's still there in `into` now (at most as often as before).
-    const kept = (t: number, into: number[]) =>
+    type Before = { t: number; tbl: string; cols: string; root: number | null; n: number };
+    const before: Before[] = db
+      .prepare(`SELECT t, tbl, cols, root, n FROM ${quoted(KEYS_META)} WHERE snap = ? ORDER BY t`)
+      .all(KEYS_BEFORE)
+      .map((r) => ({ t: Number(r.t), tbl: String(r.tbl), cols: String(r.cols), root: r.root === null ? null : Number(r.root), n: Number(r.n) }));
+    // The tables now, read where they are: nothing more is written into a copy that may be near its limit.
+    const now = keyedTables(db).map((x) => ({ ...x, n: Number(db.prepare(`SELECT count(*) AS n FROM ${quoted(x.name)}`).get()?.n ?? 0) }));
+    const B = quoted(KEYS_BEFORE);
+    // Each key of `t` before, counted as many times as it's in the tables `into` now (at most as often as before).
+    const kept = (t: number, into: { name: string; key: string | null }[]) =>
       Number(
         db
-          .prepare(`SELECT coalesce(sum(min(b.n, coalesce(a.n, 0))), 0) AS n FROM (SELECT k, count(*) AS n FROM ${B} WHERE t = ? GROUP BY k) b LEFT JOIN (SELECT k, count(*) AS n FROM ${N} WHERE t IN (${into.map(() => "?").join(", ")}) GROUP BY k) a ON a.k = b.k`)
-          .get(t, ...into)?.n ?? 0,
+          .prepare(`SELECT coalesce(sum(min(b.n, coalesce(a.n, 0))), 0) AS n FROM (SELECT k, count(*) AS n FROM ${B} WHERE t = ? GROUP BY k) b LEFT JOIN (SELECT k, count(*) AS n FROM (${into.map((x) => `SELECT ${x.key} AS k FROM ${quoted(x.name)}`).join(" UNION ALL ")}) GROUP BY k) a ON a.k = b.k`)
+          .get(t)?.n ?? 0,
       );
     const had = new Set(before.map((x) => x.tbl));
-    const byName = new Map(now.map((x) => [x.tbl, x]));
-    const byRoot = new Map(now.filter((x) => x.root !== null && !had.has(x.tbl)).map((x) => [x.root, x]));
+    const byName = new Map(now.map((x) => [x.name, x]));
+    const byRoot = new Map(now.filter((x) => x.root !== null && !had.has(x.name)).map((x) => [x.root, x]));
     const out: KeysSince = { tables: {}, added: {}, rows: { before: before.reduce((n, x) => n + x.n, 0), now: now.reduce((n, x) => n + x.n, 0) } };
     const followed = new Set<string>();
-    const gone: Meta[] = [];
+    const gone: Before[] = [];
     for (const b of before) {
       const there = byName.get(b.tbl) ?? (b.root !== null ? byRoot.get(b.root) : undefined);
       if (!there) {
         gone.push(b);
         continue;
       }
-      followed.add(there.tbl);
+      followed.add(there.name);
       if (!b.n) continue;
-      out.tables[b.tbl] = { before: b.n, after: there.n, kept: b.cols && b.cols === there.cols ? kept(b.t, [there.t]) : null, ...(there.tbl !== b.tbl ? { renamed: there.tbl } : {}) };
+      out.tables[b.tbl] = { before: b.n, after: there.n, kept: b.cols && b.cols === there.cols ? kept(b.t, [there]) : null, ...(there.name !== b.tbl ? { renamed: there.name } : {}) };
     }
-    const fresh = now.filter((x) => !had.has(x.tbl) && !followed.has(x.tbl));
+    const fresh = now.filter((x) => !had.has(x.name) && !followed.has(x.name));
     for (const b of gone) {
       if (!b.n) continue;
       const into = fresh.filter((x) => b.cols && x.cols === b.cols);
-      out.tables[b.tbl] = { before: b.n, after: into.length ? into.reduce((n, x) => n + x.n, 0) : null, kept: into.length ? kept(b.t, into.map((x) => x.t)) : null, gone: true };
+      out.tables[b.tbl] = { before: b.n, after: into.length ? into.reduce((n, x) => n + x.n, 0) : null, kept: into.length ? kept(b.t, into) : null, gone: true };
     }
-    for (const x of fresh) out.added[x.tbl] = x.n;
+    for (const x of fresh) out.added[x.name] = x.n;
     return out;
   } finally {
     dropSnapshots(db);
