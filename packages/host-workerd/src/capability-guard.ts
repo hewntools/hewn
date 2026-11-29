@@ -21,6 +21,31 @@ import { DurableObject } from "cloudflare:workers";
 import LIMIT from "./hewn-limit.js";
 
 /** SQLite's page size in workerd. */
+/**
+ * The tool's fetch, wrapped here, before its code loads (this module is evaluated first), so a fetch it keeps from load
+ * time is seen too: capability-main tells the call that's running that it reached for the network (abi.ts Thrown).
+ */
+let onFetch: (() => void) | undefined;
+export function watchFetches(fn: () => void): void {
+  onFetch = fn;
+}
+{
+  // Where workerd put it (on globalThis's prototype), with its name and length, so the globals look as they did.
+  let owner: object | null = globalThis;
+  while (owner && !Object.prototype.hasOwnProperty.call(owner, "fetch")) owner = Object.getPrototypeOf(owner);
+  const found = owner ? Object.getOwnPropertyDescriptor(owner, "fetch") : undefined;
+  if (owner && found && typeof found.value === "function") {
+    const fetchOf = found.value as typeof fetch;
+    const watched = (...args: Parameters<typeof fetch>) => {
+      onFetch?.();
+      return Reflect.apply(fetchOf, globalThis, args);
+    };
+    Object.defineProperty(watched, "name", { value: fetchOf.name });
+    Object.defineProperty(watched, "length", { value: fetchOf.length });
+    Object.defineProperty(owner, "fetch", { ...found, value: watched });
+  }
+}
+
 const PAGE = 4096;
 
 const apply = Reflect.apply;

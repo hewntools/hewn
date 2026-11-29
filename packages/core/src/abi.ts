@@ -40,14 +40,19 @@ export async function runOperation(
   const updateSecret = (name: string, value: string) => void (env.readOnly || (secretUpdates[name] = value));
   const inserted = new Set<string>();
   const reached = env.reached ?? (() => {});
-  /** Its secrets or settings, telling `reached` when code reads one. */
+  /**
+   * Its secrets or settings: for validation's calls (the schema fuzz reads it), telling `reached` when code reads one,
+   * set or not. A live call's are plain objects, as a Proxy can't be cloned (into ctx.call, the model, structuredClone).
+   */
   const watched = (values: Record<string, string>) =>
-    new Proxy(values, {
-      get(target, name, receiver) {
-        if (typeof name === "string") reached();
-        return Reflect.get(target, name, receiver);
-      },
-    });
+    env.caller?.kind !== "test"
+      ? values
+      : new Proxy(values, {
+          get(target, name, receiver) {
+            if (typeof name === "string") reached();
+            return Reflect.get(target, name, receiver);
+          },
+        });
   const ctx: AbiContext = {
     // Only validation's calls (tests, sample data) note what they insert: the delete check reads it; live calls skip it.
     db: env.readOnly ? readOnlyDb(env.db) : env.caller?.kind === "test" ? insertsInto(env.db, inserted) : env.db,
@@ -352,7 +357,11 @@ export function keysSince(db: AbiDb): KeysSince {
         continue;
       }
       followed.add(there.name);
-      if (!b.n) continue;
+      // A table empty then: what it holds now was added (the schema fuzz's idempotency counts it).
+      if (!b.n) {
+        if (there.n) out.added[there.name] = there.n;
+        continue;
+      }
       out.tables[b.tbl] = { before: b.n, after: there.n, kept: b.cols && b.cols === there.cols ? kept(b.t, [there]) : null, ...(there.name !== b.tbl ? { renamed: there.name } : {}) };
     }
     const fresh = now.filter((x) => !had.has(x.name) && !followed.has(x.name));

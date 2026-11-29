@@ -133,7 +133,7 @@ export class Invocation extends Domain {
       }
       if (err.details && typeof err.details === "object" && "logs" in err.details) {
         // Capability logs are for the user, not agents; what it threw (abi.ts thrownOf) is the schema fuzz's.
-        const { logs: _omit, thrown: _thrown, reached: _reached, ...rest } = err.details as Record<string, unknown>;
+        const { logs: _omit, thrown: _thrown, reached: _reached, crashed: _crashed, ...rest } = err.details as Record<string, unknown>;
         err.details = Object.keys(rest).length ? rest : undefined;
       }
       throw e;
@@ -189,7 +189,8 @@ export class Invocation extends Domain {
     const logs = capLines(ran.logs);
     const checkOut = compileSchema(op.outputSchema);
     if (!checkOut(result)) {
-      throw new PlatformError("invalid_output", `implementation returned output violating ${key} outputSchema`, schemaErrors(checkOut));
+      // Whether the call reached past its input rides on the error, not in what an agent sees (the schema fuzz reads it).
+      throw Object.assign(new PlatformError("invalid_output", `implementation returned output violating ${key} outputSchema`, schemaErrors(checkOut)), ran.reached === true ? { reached: true } : {});
     }
     return { capabilityId: manifest.id, operation: key, result, secretUpdates, logs, inserted };
   }

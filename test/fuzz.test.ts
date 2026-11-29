@@ -5,7 +5,10 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
+import { DatabaseSync } from "node:sqlite";
+import { keysSince, markKeys } from "@hewntools/core/abi.ts";
 import { USER } from "@hewntools/core/auth.ts";
+import { abiDb } from "@hewntools/test-host/runtime.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
 import { FUZZ_INPUTS_PER_OPERATION, FUZZ_LONG_STRING, fuzz, fuzzInputs, keysChanged } from "@hewntools/core/fuzz.ts";
 import { compileSchema, type OperationManifest } from "@hewntools/core/manifest.ts";
@@ -35,9 +38,9 @@ describe("the fuzz's inputs", () => {
     // refuses (the empty title, 0 and -1 for a count from 1, any other string as a date) doesn't take a turn.
     assert.deepEqual(
       inputs.slice(2).map((i) => i.label),
-      ["the 10 KB input in `title`", "the maximum in `count` (100)", "null in `note`", "an empty list in `tags`", "unicode and emoji in `title`", "the empty string in `note`", "the 10 KB input in `note`", "unicode and emoji in `note`"],
+      ["the shortest string in `title` (1 characters)", "the maximum in `count` (100)", "null in `note`", "an empty list in `tags`", "the 10 KB input in `title`", "the empty string in `note`", "unicode and emoji in `title`", "the 10 KB input in `note`", "unicode and emoji in `note`"],
     );
-    assert.equal((inputs[2].input.title as string).length, FUZZ_LONG_STRING);
+    assert.equal((inputs[6].input.title as string).length, FUZZ_LONG_STRING);
     assert.deepEqual(inputs[4].input, { title: "sample", count: 1, note: null, tags: ["sample"], when: "2026-01-31" });
   });
 
@@ -73,6 +76,40 @@ describe("the fuzz's inputs", () => {
     const inputs = fuzzInputs({ type: "object", required: ["mode"], properties: { mode: { enum: ["a", "b", "c"] } } });
     assert.deepEqual(inputs.map((i) => i.input.mode), ["a", "b", "c"]);
     assert.deepEqual(fuzzInputs({ type: "object", required: ["x"], properties: { x: { not: {} } } }), []);
+  });
+});
+
+describe("the fuzz's inputs, after review", () => {
+  const quick = (schema: object) => {
+    const t = Date.now();
+    const inputs = fuzzInputs(schema);
+    assert.ok(Date.now() - t < 1000, `made in ${Date.now() - t} ms`);
+    return inputs;
+  };
+  test("a schema an agent wrote can't hold the platform up: huge lists and strings are left out, many properties capped", () => {
+    assert.deepEqual(quick({ type: "object", required: ["xs"], properties: { xs: { type: "array", minItems: 1_000_000, items: { type: "integer" } } } }), []);
+    assert.deepEqual(quick({ type: "object", required: ["s"], properties: { s: { type: "string", minLength: 540_000_000 } } }), []);
+    quick({ type: "object", properties: { a: { type: "array", minItems: 300, items: { type: "array", minItems: 300, items: { type: "array", minItems: 300, items: { type: "string" } } } } } });
+    const many = quick({ type: "object", properties: Object.fromEntries(Array.from({ length: 1500 }, (_, i) => [`p${i}`, { type: ["string", "null"] }])) });
+    assert.equal(many.length, FUZZ_INPUTS_PER_OPERATION);
+  });
+  test("null through a nullable anyOf; unicode cut by characters, never inside one; edges on the minimal input when every field set is refused", () => {
+    const labels = fuzzInputs({ type: "object", properties: { v: { anyOf: [{ type: "string" }, { type: "null" }] } } }).map((i) => i.label);
+    assert.ok(labels.includes("null in `v`"), labels.join(", "));
+    const short = fuzzInputs({ type: "object", properties: { s: { type: "string", maxLength: 3 } } }).find((i) => /unicode/.test(i.label))!;
+    assert.equal([...(short.input.s as string)].length, 3);
+    assert.doesNotMatch(short.input.s as string, /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+    const one = fuzzInputs({ type: "object", maxProperties: 1, properties: { a: { type: "string" }, b: { type: "string" } } });
+    assert.ok(one.some((i) => i.label === "the empty string in `a`" && JSON.stringify(i.input) === '{"a":""}'), JSON.stringify(one));
+  });
+  test("a table that was empty and fills counts as changed", () => {
+    const raw = new DatabaseSync(":memory:");
+    const db = abiDb(raw);
+    db.exec("CREATE TABLE log (id INTEGER PRIMARY KEY, at TEXT)");
+    markKeys(db);
+    db.exec("INSERT INTO log (at) VALUES ('now')");
+    assert.deepEqual(keysChanged(keysSince(db)), ["`log` went from 0 to 1 rows"]);
+    raw.close();
   });
 });
 
@@ -130,7 +167,7 @@ describe("the fuzz's run", () => {
       assert.deepEqual(report.problems, problem ? [problem] : [], String((e as Error).message));
     }
     const { report } = await run([op("x", "write")], () => thrown("TypeError", { reached: true }));
-    assert.deepEqual(report.notes, ["x@1 reached for the network, a secret, a setting, another tool or the model, which the fuzz doesn't give it: an error after that isn't judged"]);
+    assert.deepEqual(report.notes, ["x@1 reached for the network, a secret, a setting, another tool or the model, which the fuzz doesn't give it: what it did after that isn't judged"]);
   });
 
   test("one problem per operation, then the next operation", async () => {
@@ -143,7 +180,7 @@ describe("the fuzz's run", () => {
   test("a read that changes the tool's data when called again isn't idempotent; one that fills a cache once is", async () => {
     let rows = 0;
     const visits = await run([op("visit", "read")], () => void rows++, 0, () => ({ visits: rows }));
-    assert.deepEqual(visits.report.problems, ["visit@1 isn't idempotent: called again with the minimal input, it changed the tool's data (`visits` went from 1 to 2 rows)"]);
+    assert.deepEqual(visits.report.problems, ["visit@1 isn't idempotent: called again with the minimal input, it changed the tool's rows (`visits` went from 1 to 2 rows)"]);
     let cached = false;
     const cache = await run([op("cache", "read")], () => void (cached = true), 0, () => ({ cache: cached ? 1 : 0 }));
     assert.deepEqual(cache.report.problems, []);
@@ -170,6 +207,56 @@ describe("the fuzz's run", () => {
     const { report, calls } = await run([op("a", "write"), op("b", "write")], (name) => (name === "a" ? new PlatformError("operation_failed", "a@1 failed: stalled", { stalled: true }) : undefined));
     assert.equal(report.stalled, true);
     assert.deepEqual(calls, ["a the minimal input"]);
+  });
+});
+
+describe("the fuzz's run, after review", () => {
+  const op = (name: string, sideEffect: OperationManifest["sideEffect"] = "write", inputSchema: object = { type: "object", properties: { s: { type: "string" } } }): OperationManifest => ({ name, description: name, version: 1, sideEffect, inputSchema, outputSchema: { type: "object" } });
+  const run = async (ops: OperationManifest[], fail: (label: string, n: number, until: number, started: number) => unknown = () => undefined, opts: { ms?: number; skip?: Set<string>; mark?: () => Promise<unknown> } = {}) => {
+    let clock = 0;
+    let n = 0;
+    const report = await fuzz(ops, {
+      call: async (_o, f, until) => {
+        const started = clock;
+        clock += opts.ms ?? 0;
+        const e = fail(f.label, ++n, until, started);
+        if (e) throw e;
+      },
+      mark: opts.mark ?? (async () => {}),
+      since: async () => ({ tables: {}, added: {}, rows: { before: 0, now: 0 } }),
+      between: async () => {},
+      skip: opts.skip,
+      now: () => clock,
+    });
+    return report;
+  };
+  const once = (e: unknown) => (label: string) => (label === "the minimal input" ? e : undefined);
+
+  test("after reaching for a setting, a refused output and a deadline aren't the input's either; a stopped isolate is a crash", async () => {
+    const refused = Object.assign(new PlatformError("invalid_output", "implementation returned output violating x@1 outputSchema", ["/title required"]), { reached: true });
+    assert.deepEqual((await run([op("x")], once(refused))).problems, []);
+    assert.deepEqual((await run([op("x")], once(new PlatformError("operation_failed", "x@1 timed out (call chain deadline)", { reached: true })))).problems, []);
+    assert.deepEqual((await run([op("x")], once(new PlatformError("operation_failed", "x@1 failed: memory limit exceeded", { crashed: true })))).problems, ["x@1 crashed on the minimal input: its isolate stopped (x@1 failed: memory limit exceeded)"]);
+    // Only an engine error's own name counts as one.
+    assert.deepEqual((await run([op("x")], once(new PlatformError("operation_failed", "x@1 failed: boom", { thrown: "TypeError".padEnd(50, "x") })))).problems, []);
+  });
+
+  test("a call the tool's 60 s cut short is out of time, not past its deadline", async () => {
+    // Each call takes 29 s; the third starts at 58 s, so the tool's 60 s (and 5 s of grace) cut its deadline short.
+    const report = await run([op("a"), op("b"), op("c"), op("d")], (_l, _n, until, started) => (until < started + 30_000 ? new PlatformError("operation_failed", "c@1 timed out (call chain deadline)") : undefined), { ms: 29_000 });
+    assert.deepEqual(report.problems, []);
+    assert.ok(report.notes.some((l) => /^c@1: stopped on .+, at the fuzz's 60 s for the tool$/.test(l)), report.notes.join("\n"));
+    assert.ok(report.notes.some((l) => /not reached within the fuzz's 60 s for the tool: d@1/.test(l)), report.notes.join("\n"));
+  });
+
+  test("an operation that stalled before is left out; one no input can be made for is named, not counted; a failed measurement is noted and the fuzz goes on", async () => {
+    const skipped = await run([op("spin", "read"), op("x")], undefined, { skip: new Set(["spin@1"]) });
+    assert.ok(skipped.notes.includes("spin@1 left out (it stalled before)"));
+    const none = await run([op("odd", "write", { type: "object", required: ["p"], properties: { p: { type: "string", pattern: "^z+$" } } })]);
+    assert.deepEqual([none.operations, none.notes], [0, ["no input could be made for odd@1 from its inputSchema"]]);
+    const unmeasured = await run([op("r", "read"), op("w")], undefined, { mark: async () => { throw new Error("data limit"); } });
+    assert.ok(unmeasured.notes.some((l) => /wasn't measured \(data limit\)/.test(l)), unmeasured.notes.join("\n"));
+    assert.equal(unmeasured.operations, 2);
   });
 });
 
@@ -217,7 +304,7 @@ describe("the schema fuzz in validation", () => {
     assert.equal(cache.status, "promoted", cache.log.join("\n"));
     const b = await change(withOp(op("visit", "read", { type: "object" }), `"visit@1"(_: unknown, { db }: Ctx) { db.prepare("INSERT INTO visits (at) VALUES ('now')").run(); return {}; },`));
     assert.equal(b.status, "failed", b.log.join("\n"));
-    assert.match(b.log.join("\n"), /- visit@1 isn't idempotent: called again with the minimal input, it changed the tool's data \(`visits` went from \d+ to \d+ rows\)/);
+    assert.match(b.log.join("\n"), /- visit@1 isn't idempotent: called again with the minimal input, it changed the tool's rows \(`visits` went from \d+ to \d+ rows\)/);
   });
 
   test("an error the tool throws is its refusal, and one after reading a setting isn't judged: the build goes live, its log says what the fuzz did", async () => {
@@ -226,7 +313,7 @@ describe("the schema fuzz in validation", () => {
       withOp(op("site", "read", { type: "object" }), `"site@1"(_: unknown, ctx: any) { return { title: ctx.config.SITE.trim() }; },`)(ws);
     });
     assert.equal(b.status, "promoted", b.log.join("\n"));
-    assert.ok(b.log.some((l) => /schema fuzz: site@1 reached for the network, a secret, a setting, another tool or the model, which the fuzz doesn't give it: an error after that isn't judged/.test(l)), b.log.join("\n"));
+    assert.ok(b.log.some((l) => /schema fuzz: site@1 reached for the network, a secret, a setting, another tool or the model, which the fuzz doesn't give it: what it did after that isn't judged/.test(l)), b.log.join("\n"));
     assert.ok(b.log.some((l) => /schema fuzz: \d+ calls on 5 operations, nothing found/.test(l)), b.log.join("\n"));
   });
 
@@ -245,5 +332,21 @@ describe("the schema fuzz in validation", () => {
     const checked = await t.platform.checkFiles(t.claude, { files: edited, capabilityId: "running-log" });
     assert.equal(checked.passed, false, checked.text);
     assert.match(checked.failures.join("\n"), /- tag_run@1 crashed on null in `note`: TypeError/);
+  });
+  test("after review: an output refused after reading a setting, a fetch kept from load time, a destructive call on the copy, a live call cloning its settings", async () => {
+    await t.platform.invoke(USER, { capabilityId: "running-log", operation: "record_run", input: { distanceKm: 5, durationSeconds: 1500, date: "2026-10-01" } });
+    const b = await change((ws) => {
+      withOp(op("site", "read", { type: "object" }, { type: "object", required: ["title"], properties: { title: { type: "string" } } }), `"site@1"(_: unknown, ctx: any) { return { title: ctx.config.SITE }; },`)(ws);
+      withOp(op("ping", "read", { type: "object" }), `async "ping@1"() { const r = await keptFetch("http://127.0.0.1:9/"); return JSON.parse(await r.text()); },`)(ws);
+      withOp(op("wipe", "destructive", { type: "object" }), `"wipe@1"(_: unknown, { db }: Ctx) { db.prepare("DELETE FROM runs").run(); return {}; },`)(ws);
+      withOp(op("settings", "read", { type: "object" }), `"settings@1"(_: unknown, ctx: any) { return { copy: structuredClone(ctx.config) }; },`)(ws);
+      editText(join(ws, "src/index.ts"), (s) => s.replace("type Ctx = ", "const keptFetch = globalThis.fetch;\ntype Ctx = "));
+    });
+    assert.equal(b.status, "promoted", b.log.join("\n"));
+    assert.ok(b.log.some((l) => /schema fuzz: site@1 reached for/.test(l)), b.log.join("\n"));
+    assert.ok(b.log.some((l) => /schema fuzz: ping@1 reached for/.test(l)), b.log.join("\n"));
+    const runs = (await t.platform.invoke(USER, { capabilityId: "running-log", operation: "list_runs", input: {} })).result as { runs: unknown[] };
+    assert.equal(runs.runs.length, 1, "the fuzz's destructive call ran on the copy, never the tool's data");
+    assert.deepEqual((await t.platform.invoke(USER, { capabilityId: "running-log", operation: "settings", input: {} })).result, { copy: {} }, "a live call's settings are a plain object");
   });
 });

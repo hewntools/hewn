@@ -85,6 +85,8 @@ export interface InvocationResult {
   logs: string[];
   /** The tables a statement inserted into during the call, lowercased (validation's delete check). */
   inserted?: string[];
+  /** It reached past its input (abi.ts Thrown): the schema fuzz doesn't judge its output then. */
+  reached?: boolean;
 }
 
 export interface CapabilityRuntime {

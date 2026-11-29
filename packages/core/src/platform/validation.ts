@@ -560,17 +560,24 @@ export class Validation extends Domain {
         await this.runtime.dropState(sampleState);
         await this.runtime.migrate(sampleState, migrations, code);
       }
-      const fuzzTarget: ExecutionTarget = { ...sampleTarget, caller: { kind: "test", id: "fuzz" } };
-      const fuzzed = await fuzz(manifest.operations, {
-        call: (op, f) => this.replayCall(manifest, fuzzTarget, { operation: op.name, version: op.version, input: f.input }, `on ${f.label}`),
-        mark: () => this.runtime.markKeys(sampleState, code),
-        since: () => this.runtime.keysSince(sampleState, code),
-        between: async () => {
-          await breathe();
-          stopIfStalled();
+      // As the sample calls do (its code can't tell the fuzz from them), each by the deadline the fuzz gives it. A widgets
+      // build fuzzes only the operations it adds: the others went live with their own fuzz.
+      const had = new Set(build.kind === "widgets" && base ? base.row.manifest.operations.map((o) => opKey(o.name, o.version)) : []);
+      const fuzzed = await fuzz(
+        manifest.operations.filter((o) => !had.has(opKey(o.name, o.version))),
+        {
+          call: (op, f, until) => this.replayCall(manifest, { ...sampleTarget, deadline: deadlineOf(until, 0) }, { operation: op.name, version: op.version, input: f.input }, `on ${f.label}`),
+          mark: () => this.runtime.markKeys(sampleState, code),
+          since: () => this.runtime.keysSince(sampleState, code),
+          between: async () => {
+            await breathe();
+            stopIfStalled();
+          },
+          skip: this.d.stalls.stalledOps(id),
         },
-      });
+      );
       stopIfStalled();
+      if (fuzzed.stalled) throw new Error("the schema fuzz stopped at a call that worked too long without a pause");
       for (const n of fuzzed.notes) step(`schema fuzz: ${n}`);
       if (fuzzed.problems.length) softFail(FUZZ_FAILED, fuzzed.problems);
       else step(`schema fuzz: ${fuzzed.calls} calls on ${fuzzed.operations} operations, nothing found`);

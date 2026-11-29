@@ -50,16 +50,19 @@ export function abiDb(db: DatabaseSync): AbiDb {
 const logs = new AsyncLocalStorage<string[]>();
 /** The calls (their log sinks) that reached past their input, the network included: what one threw is read with that (abi.ts Thrown). */
 const reached = new WeakSet<string[]>();
-let consolePatched = false;
-function patchConsole() {
-  if (consolePatched) return;
-  consolePatched = true;
+// Patched as this module loads, before any tool's code does, so a fetch a tool keeps from load time is seen too.
+{
   const fetchOf = globalThis.fetch.bind(globalThis);
   globalThis.fetch = ((...args: Parameters<typeof fetch>) => {
     const sink = logs.getStore();
     if (sink) reached.add(sink);
     return fetchOf(...args);
   }) as typeof fetch;
+}
+let consolePatched = false;
+function patchConsole() {
+  if (consolePatched) return;
+  consolePatched = true;
   for (const [method, prefix] of [["log", "| "], ["info", "| "], ["debug", "| "], ["warn", "! "], ["error", "! "]] as const) {
     const original = console[method].bind(console);
     console[method] = (...args: unknown[]) => {
@@ -133,10 +136,10 @@ export function inProcessRuntime(home: { root: string; capabilities: string }): 
           }),
         );
         const { output, secretUpdates, inserted } = await Promise.race([run, timer.expired]);
-        return { output, secretUpdates, logs: capLines(lines), inserted };
+        return { output, secretUpdates, logs: capLines(lines), inserted, ...(reached.has(lines) ? { reached: true } : {}) };
       } catch (e) {
         if (e instanceof PlatformError && (e.details as { timeout?: boolean } | undefined)?.timeout) {
-          e.details = { logs: capLines(lines) };
+          e.details = { logs: capLines(lines), ...(reached.has(lines) ? { reached: true } : {}) };
           throw e;
         }
         // Anything the capability throws (including a refused nested call) is its failure, as it

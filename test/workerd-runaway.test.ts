@@ -180,6 +180,16 @@ describe("code that doesn't stop on its own (workerd host)", () => {
     assert.equal(h.sv.restarts(), before.platform, "the platform wasn't restarted");
     await h.invoke("runaway", "tick", { tag: "after-fuzz" });
     assert.equal(await rows("after-fuzz"), 1, "the live tool runs on");
+
+    // A fetch the code kept from load time is seen too (the guard wraps it before the code loads): the refused fetch's
+    // answer isn't JSON, and that SyntaxError isn't the input's.
+    h.queue((ws) => {
+      withOp("peek", { type: "object" }, `async "peek@1"() { const r = await keptFetch("https://example.com/"); return await r.json(); },`)(ws);
+      editText(join(ws, "src", "index.ts"), (t) => t.replace("type Db = ", "const keptFetch = globalThis.fetch;\ntype Db = "));
+    });
+    const peeked = await h.sv.admin("modify", { capabilityId: "runaway", request: "peek", wait: true });
+    assert.equal(peeked.status, "promoted", peeked.log.join("\n"));
+    assert.ok(peeked.log.some((l: string) => /schema fuzz: peek@1 reached for the network/.test(l)), peeked.log.join("\n"));
   });
 });
 

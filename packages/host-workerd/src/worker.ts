@@ -334,6 +334,8 @@ export interface ToolCall extends CallInFlight {
   model: ((req: GenerateRequest) => Promise<GenerateResult>) | null;
   /** Past its deadline: its callbacks are refused (it stays listed for a stall the stop may lead to). */
   over: boolean;
+  /** A fetch went out of its isolate while it ran (Egress's mark): it reached past its input (abi.ts Thrown). */
+  reached?: boolean;
 }
 
 /** What the runtime needs from the platform's DO besides the data limits. */
@@ -482,16 +484,25 @@ function workerdRuntime(env: Env, data: DataLimits, liveHosts: LiveHosts, tools:
       let sentAt = Number.POSITIVE_INFINITY;
       const started = (isolate: string) => Object.assign(running, { started: true, isolate });
       const send = () => host(target.capabilityId).invoke({ code: target.code, scratch: target.state.scratch ?? null, key, input, secrets: target.secrets ?? {}, hosts, caller: target.caller, config: target.config ?? {}, readOnly: !!target.readOnly, limit, named, call: token, model: !!onModel }, { started });
+      const sending = toolsAnswer().then(() => ((sentAt = Date.now()), send()));
       try {
-        const r = await Promise.race([toolsAnswer().then(() => ((sentAt = Date.now()), send())), expired]);
-        if (!r.ok) throw new PlatformError("operation_failed", isFull(r.error) ? data.full(target.capabilityId, limit) : `${key} failed: ${r.error}`, { logs: r.logs, ...(r.thrown ? { thrown: r.thrown } : {}), ...(r.reached ? { reached: true } : {}) });
-        return { output: r.output, secretUpdates: r.secretUpdates, logs: r.logs, inserted: r.inserted };
+        const r = await Promise.race([sending, expired]);
+        const reached = r.reached === true || running.reached === true;
+        if (!r.ok) throw new PlatformError("operation_failed", isFull(r.error) ? data.full(target.capabilityId, limit) : `${key} failed: ${r.error}`, { logs: r.logs, ...(typeof r.thrown === "string" && r.thrown.length <= 40 ? { thrown: r.thrown } : {}), ...(reached ? { reached: true } : {}) });
+        return { output: r.output, secretUpdates: r.secretUpdates, logs: r.logs, inserted: r.inserted, ...(reached ? { reached: true } : {}) };
       } catch (e) {
-        // Out of time: whatever came back once it was stopped, it timed out.
-        if (late) throw late;
+        // Out of time: whatever came back once it was stopped, it timed out. Validation's call waits a moment for its
+        // answer, for whether it reached past its input before (the schema fuzz reads that).
+        if (late) {
+          const r = target.caller?.kind === "test" ? await Promise.race([sending.catch(() => undefined), scheduler.wait(2000).then(() => undefined)]) : undefined;
+          if (late instanceof PlatformError && (running.reached || (r as { reached?: unknown } | undefined)?.reached === true)) late.details = { ...((late.details as object | undefined) ?? {}), reached: true };
+          throw late;
+        }
         if (e instanceof PlatformError) throw e;
         if (e instanceof ToolsUnreachable) throw lost(key, sentAt, e, token);
-        throw new PlatformError("operation_failed", isFull((e as Error).message) ? data.full(target.capabilityId, limit) : `${key} failed: ${(e as Error).message}`);
+        // Not the tool's error nor the channel's: its isolate couldn't finish the call (a memory limit, an eviction).
+        const message = (e as Error).message;
+        throw new PlatformError("operation_failed", isFull(message) ? data.full(target.capabilityId, limit) : `${key} failed: ${message}`, isFull(message) ? undefined : { crashed: true });
       } finally {
         timer.clear();
         tools.calls.delete(token);
@@ -674,6 +685,7 @@ export class HewnDO extends DurableObject<Env> {
 
   /** Egress's mark (ToolCalls): a fetch out of a tool isolate went out (1) or is over (-1). */
   async toolsFetch(mark: EgressMark): Promise<void> {
+    if (mark.delta > 0) for (const c of this.toolCalls.values()) if (c.isolate === mark.isolate) c.reached = true;
     const n = (this.fetchesOut.get(mark.isolate) ?? 0) + (mark.delta > 0 ? 1 : -1);
     if (n > 0) this.fetchesOut.set(mark.isolate, n);
     else this.fetchesOut.delete(mark.isolate);
