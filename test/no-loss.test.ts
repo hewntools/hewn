@@ -84,6 +84,21 @@ test("an agent had a hand in a build that retries, carries on from or fixes one 
   assert.deepEqual(["a", "r1", "r2", "f", "o", "ro", "lost"].map(hand), [true, true, true, true, false, false, true]);
 });
 
+test("20,000 keyed rows are compared in a moment (the join indexes the keys)", () => {
+  const t = Date.now();
+  const { lost } = measured(runs(20_000), "ALTER TABLE runs ADD COLUMN shoes TEXT;");
+  assert.deepEqual(lost, []);
+  assert.ok(Date.now() - t < 3000, `${Date.now() - t} ms`);
+});
+
+test("an owner's long chain of retries is still the owner's; an auto-retry's two marks are walked once", () => {
+  const builds: Record<string, { requestedBy: string; request: object }> = { b0: { requestedBy: USER.id, request: {} } };
+  for (let i = 1; i <= 40; i++) builds[`b${i}`] = { requestedBy: USER.id, request: { retryOf: `b${i - 1}`, autoRetryOf: `b${i - 1}` } };
+  let looked = 0;
+  assert.equal(agentHand(builds.b40 as any, (x) => (looked++, builds[x] as any)), false);
+  assert.equal(looked, 40);
+});
+
 test("a read's ids are compared up to 10,000", () => {
   assert.equal(idsIn({ items: Array.from({ length: 12_000 }, (_, i) => ({ id: i })) }).size, 10_000);
 });
@@ -319,6 +334,9 @@ test("the migration lint reads past comments, and a '--' in a string doesn't hid
   assert.deepEqual(migrationProblems([shipped], [shipped]), [], "a shipped one isn't held to a rule added after it");
   assert.match(lint("ATTACH DATABASE 'x.db' AS x;").join(), /ATTACH, DETACH and PRAGMA writable_schema are not allowed/);
   assert.match(lint("PRAGMA writable_schema = ON;").join(), /writable_schema are not allowed/);
+  for (const sql of ["ALTER TABLE [main].[runs] DROP notes;", "ALTER TABLE `main`.`runs` DROP notes;", "ALTER TABLE main.[runs] DROP notes;"]) assert.match(lint(sql).join(), /destructive/, sql);
+  for (const sql of ["DETACH x;", "ATTACH x AS y;", "ATTACH ('f') AS y;", 'PRAGMA "writable_schema"=1;', 'PRAGMA "main".writable_schema = 1;']) assert.match(lint(sql).join(), /ATTACH, DETACH and PRAGMA writable_schema are not allowed/, sql);
+  assert.deepEqual(lint("ALTER TABLE runs ADD COLUMN attach TEXT;"), [], "a column named attach");
   assert.deepEqual(lint("-- shoes per run\nALTER TABLE runs ADD COLUMN shoes TEXT;"), []);
 });
 

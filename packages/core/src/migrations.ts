@@ -19,10 +19,12 @@ const withoutComments = (sql: string) => sql.replace(LEXEMES, (m) => (isComment(
 const statementsOf = (sql: string) => sql.replace(LEXEMES, (m) => (isComment(m) ? " " : m.startsWith("'") ? "''" : m));
 /** Hewn's own tables (the migrations record, the no-loss check's notes): a migration never names one. */
 const HEWNS_OWN = /_hewn_/i;
+/** A name as SQLite takes it: "quoted", `quoted`, [quoted] or bare. */
+const NAME = String.raw`(?:"(?:[^"]|"")*"|\`(?:[^\`]|\`\`)*\`|\[[^\]]*\]|[^\s;."\`[]+)`;
 /** Another database attached, or the schema made writable: never a migration's to do (the copy's measurement relies on it). */
-const OUT_OF_BOUNDS = /\b(?:attach|detach)\s+(?:database\b|')|\bpragma\s+(?:\w+\s*\.\s*)?writable_schema\b/i;
+const OUT_OF_BOUNDS = new RegExp(String.raw`(?:^|;)\s*(?:attach|detach)\b|\bpragma\s+(?:${NAME}\s*\.\s*)?["\`[]?writable_schema\b`, "i");
 /** `ALTER TABLE t DROP c` drops a column too (COLUMN is optional). */
-const DROPS_COLUMN = /\balter\s+table\s+(?:"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]|[^\s;"`[]+)(?:\s*\.\s*(?:"(?:[^"]|"")*"|[^\s;"`[]+))?\s+drop\b/i;
+const DROPS_COLUMN = new RegExp(String.raw`\balter\s+table\s+${NAME}(?:\s*\.\s*${NAME})?\s+drop\b`, "i");
 
 /** The migrations/ directory of an implementation, in order. */
 export function migrationsOf(files: Files): Migration[] {

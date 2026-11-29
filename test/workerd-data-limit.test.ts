@@ -227,6 +227,9 @@ describe("each tool's data has a size limit (workerd)", () => {
     const noted = await h.sv.admin("modify", { capabilityId: "doubler", request: "a note", wait: true });
     assert.equal(noted.status, "promoted", noted.log.join("\n"));
     assert.ok(noted.log.some((l: string) => /no data lost by the migrations on a copy of the tool's data \(50000 rows kept\)/.test(l)), noted.log.join("\n"));
+    // Measured by their keys, not counted after a fallback: 50,000 keys compared in well under the tools' 10 seconds.
+    assert.ok(!noted.log.some((l: string) => /rows counted, not their keys/.test(l)), noted.log.join("\n"));
+    assert.equal((await h.sv.admin("logs", { capabilityId: "doubler", n: 50 })).lines.filter((l: string) => /stalled/.test(l)).length, 0);
   });
 
   test("a nearly full disk: tools can't add data, can read, and can again once there's room", async () => {

@@ -502,7 +502,8 @@ function workerdRuntime(env: Env, data: DataLimits, liveHosts: LiveHosts, tools:
     migrate: (state, migrations, code) => limited(state, "migrating", (limit) => host(state.capabilityId).migrate({ scratch: state.scratch ?? null, migrations, code, limit, ...dataIsolate(state, code) })),
     hasState: (state) => toTools("reading its data", () => host(state.capabilityId).hasState({ scratch: state.scratch ?? null })),
     copyState: (from, to) => toTools("copying its data", () => host(from.capabilityId).copyState({ from: from.scratch ?? null, to: to.scratch ?? null })),
-    dropState: (state) => (snapshotRoom.delete(roomKey(state)), toTools("dropping its data", () => host(state.capabilityId).dropState({ scratch: state.scratch ?? null }))),
+    // A copy whose snapshot failed keeps its "no room" (0) through being dropped and copied afresh (validation.ts).
+    dropState: (state) => (snapshotRoom.get(roomKey(state)) !== 0 && snapshotRoom.delete(roomKey(state)), toTools("dropping its data", () => host(state.capabilityId).dropState({ scratch: state.scratch ?? null }))),
     listStates: (capabilityId, prefix) => toTools("reading its data", () => host(capabilityId).listStates({ prefix })),
     dumpState: (state, code) => toTools("reading its data", () => host(state.capabilityId).dump({ scratch: state.scratch ?? null, code, limit: limitOf(state), ...dataIsolate(state, code) }), true),
     countState: (state, code) => toTools("reading its data", () => host(state.capabilityId).count({ scratch: state.scratch ?? null, code, limit: limitOf(state), ...dataIsolate(state, code) }), true),

@@ -436,6 +436,11 @@ export class Validation extends Domain {
             keyed = true;
           } catch (e) {
             await tell(`no-loss check: rows counted, not their keys (${(e as Error).message})`);
+            // A snapshot that failed part way leaves its pages in the copy's file (SQLite keeps a file's high-water mark,
+            // and a limit can't go below it): the copy is made afresh, so the migrations meet the tool's own limit.
+            await this.runtime.dropState(dryRun);
+            if (ownData) await this.runtime.copyState({ capabilityId: id }, dryRun);
+            else if (base) await this.fillWithSample(base, dryRun);
           }
         const start = Date.now();
         const readsBefore = measured && base ? await this.readIds(base.row.manifest, base.code, dryRun, { via: NO_LOSS_BASE_VIA, twice: true, until: start + (NO_LOSS_READS_MS * 2) / 3, onSkip: (line) => tell(`no-loss check: ${line}`) }) : new Map<string, ReadIds>();
@@ -569,17 +574,17 @@ export class Validation extends Domain {
     return { run, settled: async () => void (await queue) };
   }
 
-  /**
-   * A message about the candidate's code run on the tool's own data: the error may quote that data.
-   * The owner's build says it as it is; an agent's (whose log the agent reads, and builds_wait
-   * streams) says `generic`, and the error goes to the build's transcript, which only the owner reads
-   * (`note`: a check's copy has none to keep).
-   */
   /** Whether an agent had a hand in `build`'s work (hands.ts). */
   private agentHand(build: BuildRow): boolean {
     return agentHand(build, (id) => this.registry.getBuild(id));
   }
 
+  /**
+   * A message about the candidate's code run on the tool's own data: the error may quote that data.
+   * A build only the owner had a hand in says it as it is; one an agent had a hand in (whose log the
+   * agent reads, and builds_wait streams) says `generic`, and the error goes to the build's
+   * transcript, which only the owner reads (`note`: a check's copy has none to keep).
+   */
   private async ownersDetail(build: BuildRow, detail: string, generic: string, { note = true } = {}): Promise<string> {
     if (!this.agentHand(build)) return detail;
     if (note) await this.workbench.note(build.id, `${new Date().toTimeString().slice(0, 8)} [platform] ${detail}`).catch(() => {});
@@ -889,9 +894,6 @@ export function matches(expected: unknown, actual: unknown): boolean {
   }
   return expected === actual;
 }
-
-/** A build the owner started (the web client or the CLI): never held, and its log says things as they are. */
-
 
 /** An agent's new tool held for the owner: everything in it is new. */
 const newToolReview = (manifest: CapabilityManifest, contentHash: string, views: Map<string, unknown>): BuildReview => ({ contentHash, connection: isConnection(manifest), newOperations: reviewOps(manifest.operations, views), approval: "wait" });

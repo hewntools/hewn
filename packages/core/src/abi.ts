@@ -311,11 +311,12 @@ export function keysSince(db: AbiDb): KeysSince {
     // The tables now, read where they are: nothing more is written into a copy that may be near its limit.
     const now = keyedTables(db).map((x) => ({ ...x, n: Number(db.prepare(`SELECT count(*) AS n FROM ${quoted(x.name)}`).get()?.n ?? 0) }));
     const B = quoted(KEYS_BEFORE);
-    // Each key of `t` before, counted as many times as it's in the tables `into` now (at most as often as before).
+    // Each key of `t` before, counted as many times as it's in the tables `into` now (at most as often as before). The
+    // key is CAST to TEXT so the join has an affinity to index on (a bare expression has none: a nested-loop scan).
     const kept = (t: number, into: { name: string; key: string | null }[]) =>
       Number(
         db
-          .prepare(`SELECT coalesce(sum(min(b.n, coalesce(a.n, 0))), 0) AS n FROM (SELECT k, count(*) AS n FROM ${B} WHERE t = ? GROUP BY k) b LEFT JOIN (SELECT k, count(*) AS n FROM (${into.map((x) => `SELECT ${x.key} AS k FROM ${quoted(x.name)}`).join(" UNION ALL ")}) GROUP BY k) a ON a.k = b.k`)
+          .prepare(`SELECT coalesce(sum(min(b.n, coalesce(a.n, 0))), 0) AS n FROM (SELECT k, count(*) AS n FROM ${B} WHERE t = ? GROUP BY k) b LEFT JOIN (SELECT k, count(*) AS n FROM (${into.map((x) => `SELECT CAST(${x.key} AS TEXT) AS k FROM ${quoted(x.name)}`).join(" UNION ALL ")}) GROUP BY k) a ON a.k = b.k`)
           .get(t)?.n ?? 0,
       );
     const had = new Set(before.map((x) => x.tbl));
