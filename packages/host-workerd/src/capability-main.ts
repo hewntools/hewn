@@ -31,9 +31,16 @@ for (const [method, prefix] of [["log", "| "], ["info", "| "], ["debug", "| "], 
 // The calls (each one's console sink stands for it) that reached past their input, the network included: what one
 // threw is read with that (abi.ts Thrown).
 const reached = new WeakSet<string[]>();
+/** Each validation call's mark to the platform (once), so it knows even when the call is stopped before it answers. */
+const marks = new WeakMap<string[], () => Promise<unknown>>();
+const noteReach = (sink: string[]) => {
+  if (reached.has(sink)) return;
+  reached.add(sink);
+  void marks.get(sink)?.().catch(() => {});
+};
 watchFetches(() => {
   const sink = logs.getStore();
-  if (sink) reached.add(sink);
+  if (sink) noteReach(sink);
 });
 
 type SqlStorage = DurableObjectState["storage"]["sql"];
@@ -101,11 +108,12 @@ export class Capability extends DurableObject {
    * Run one operation. Errors come back as values (not throws) so the capability's log lines
    * survive the trip back to the platform.
    */
-  async invoke(key: string, input: unknown, secrets: Record<string, string>, caller: { kind: string; id: string } | undefined, call: (capabilityId: string, operation: string, input: unknown) => Promise<unknown>, config: Record<string, string> = {}, model: ((req: unknown) => Promise<any>) | null = null, readOnly = false) {
+  async invoke(key: string, input: unknown, secrets: Record<string, string>, caller: { kind: string; id: string } | undefined, call: (capabilityId: string, operation: string, input: unknown) => Promise<unknown>, config: Record<string, string> = {}, model: ((req: unknown) => Promise<any>) | null = null, readOnly = false, watch: { names: string[]; reached: () => Promise<unknown> } | null = null) {
     const lines: string[] = [];
+    if (watch) marks.set(lines, watch.reached);
     try {
       const { output, secretUpdates, inserted } = await logs.run(lines, () =>
-        runOperation(mod, key, input, { db: this.db(), secrets, config, caller, call: (id, op, i) => call(id, op, i), ...(model ? { model: (req) => model(req) } : {}), readOnly, reached: () => reached.add(lines) }),
+        runOperation(mod, key, input, { db: this.db(), secrets, config, caller, call: (id, op, i) => call(id, op, i), ...(model ? { model: (req) => model(req) } : {}), readOnly, reached: () => noteReach(lines), ...(watch ? { watch: watch.names } : {}) }),
       );
       return { ok: true as const, output, secretUpdates, logs: capLines(lines), inserted, ...(reached.has(lines) ? { reached: true as const } : {}) };
     } catch (e) {

@@ -17,6 +17,9 @@ export const FUZZ_LONG_STRING = 10 * 1024;
 const MAX_PROPERTIES = 64;
 const MAX_MIN_ITEMS = 100;
 const MAX_CHECKED = 200;
+/** The most one value may weigh as JSON, nested lists and objects counted whole (a bigger one isn't made). */
+const MAX_VALUE_BYTES = 1_000_000;
+const weight = (v: unknown) => (v === undefined ? 0 : (JSON.stringify(v)?.length ?? 0));
 
 /** One input, and how a person reads it ("the 10 KB input in `title`"): validation names it when the call fails. */
 export interface FuzzInput {
@@ -103,7 +106,10 @@ function typical(raw: unknown, depth = 0, every = false): unknown {
       const n = Math.max(num(s.minItems) ?? 0, every ? 1 : 0);
       if (n > MAX_MIN_ITEMS) return undefined;
       const item = typical(s.items, depth + 1, every);
-      return item === undefined ? [] : Array.from({ length: n }, () => item);
+      if (item === undefined) return n ? undefined : [];
+      // Within the budget, however deep the lists go: each level counts its items' weight.
+      if (n * (weight(item) + 1) > MAX_VALUE_BYTES) return undefined;
+      return Array.from({ length: n }, () => item);
     }
     case "object":
       return objectOf(s, depth, every);
@@ -112,16 +118,27 @@ function typical(raw: unknown, depth = 0, every = false): unknown {
   }
 }
 
-/** An object the schema accepts: its required properties, or (`every`) all of them, each a typical value. */
-function objectOf(s: Schema, depth: number, every: boolean): Record<string, unknown> {
+/**
+ * An object the schema accepts: its required properties, or (`every`) all of them, each a typical value, within the
+ * weight budget (an optional one past it is left out; a required one past it: none can be made).
+ */
+function objectOf(s: Schema, depth: number, every: boolean): Record<string, unknown> | undefined {
   const props = isSchema(s.properties) ? s.properties : {};
   const required = new Set(Array.isArray(s.required) ? (s.required as string[]) : []);
   const out: Record<string, unknown> = {};
   let optional = 0;
+  let total = 2;
   for (const [name, p] of Object.entries(props)) {
     if (!required.has(name) && (!every || ++optional > MAX_PROPERTIES)) continue;
     const v = typical(p, depth + 1, every);
-    if (v !== undefined) out[name] = v;
+    if (v === undefined) continue;
+    const w = weight(v) + name.length + 4;
+    if (total + w > MAX_VALUE_BYTES) {
+      if (required.has(name)) return undefined;
+      continue;
+    }
+    total += w;
+    out[name] = v;
   }
   return out;
 }
@@ -136,7 +153,8 @@ function edges(name: string, raw: unknown): { label: string; value: unknown }[] 
   // null through any branch that allows it (a nullable anyOf/oneOf included).
   if (branches(raw).some(nullable)) out.push({ label: `null ${at}`, value: null });
   if (Array.isArray(s.enum)) for (const v of s.enum.slice(1, MAX_PROPERTIES)) out.push({ label: `${JSON.stringify(v)} ${at}`, value: v });
-  if (types.includes("string") || (!types.length && (s.minLength !== undefined || s.maxLength !== undefined))) {
+  // A pattern is the schema's own word on its strings (and a regex given long input can take its time): none made here.
+  if (typeof s.pattern !== "string" && (types.includes("string") || (!types.length && (s.minLength !== undefined || s.maxLength !== undefined)))) {
     const min = num(s.minLength) ?? 0;
     const max = num(s.maxLength);
     out.push({ label: `the empty string ${at}`, value: "" });
@@ -166,6 +184,14 @@ function edges(name: string, raw: unknown): { label: string; value: unknown }[] 
  * property before the next of any, so every property gets some.
  */
 export function fuzzInputs(inputSchema: JSONSchema): FuzzInput[] {
+  return fuzzPlan(inputSchema).inputs;
+}
+
+/**
+ * fuzzInputs, with how many of the schema's properties had no edge tried: past the first 64, too big to make (a list
+ * needing over 100 items, a string over 10 KB, a value over 1 MB), or with a pattern (not the 12 inputs' cap).
+ */
+export function fuzzPlan(inputSchema: JSONSchema): { inputs: FuzzInput[]; untried: number } {
   const schema = isSchema(inputSchema) ? inputSchema : {};
   const accepts = compileSchema(inputSchema);
   const out: FuzzInput[] = [];
@@ -189,19 +215,26 @@ export function fuzzInputs(inputSchema: JSONSchema): FuzzInput[] {
   const full = objectOf(schema, 0, true);
   const tookFull = add("the input with every field set", full);
   // The edges go on the input with every field set, or on the minimal one when the schema refuses that.
-  const base = tookFull || !tookMinimal ? full : minimal;
-  const props = isSchema(schema.properties) ? Object.entries(schema.properties).slice(0, MAX_PROPERTIES) : [];
+  const base = (tookFull || !tookMinimal ? full : minimal) ?? {};
+  const all = isSchema(schema.properties) ? Object.entries(schema.properties) : [];
+  const props = all.slice(0, MAX_PROPERTIES);
   // One edge of each property per round, made as it's reached; one the schema refuses doesn't take the property's turn.
-  const pending = props.map(([name, p]) => ({ name, list: edges(name, p), next: 0 }));
+  const pending = props.map(([name, p]) => ({ name, list: edges(name, p), next: 0, took: false }));
   while (out.length < FUZZ_INPUTS_PER_OPERATION && checked < MAX_CHECKED && pending.some((x) => x.next < x.list.length)) {
     for (const x of pending) {
       while (x.next < x.list.length && out.length < FUZZ_INPUTS_PER_OPERATION && checked < MAX_CHECKED) {
         const e = x.list[x.next++];
-        if (add(e.label, { ...base, [x.name]: e.value })) break;
+        if (add(e.label, { ...base, [x.name]: e.value })) {
+          x.took = true;
+          break;
+        }
       }
     }
   }
-  return out;
+  // Left out by the bounds or the schema's own patterns: past the first 64, or every edge made for it gone through
+  // with none taken (none made, or the schema refused them all); not the ones the 12 inputs' cap stopped short of.
+  const untried = all.length - props.length + pending.filter((x) => !x.took && x.next >= x.list.length).length;
+  return { inputs: out, untried };
 }
 
 /** The fuzz's own bounds: a bound reached stops it there (what wasn't tried is named), and fails nothing. */
@@ -210,9 +243,9 @@ export const FUZZ_TOOL_MS = 60_000;
 /** A call started near the tool's bound may run this much past it before it's stopped (a stop there fails nothing). */
 const FUZZ_GRACE_MS = 5_000;
 /**
- * Whether what a call does after it reached past its input (the network, a secret, a setting, another tool, the
- * model) is judged: it gets none of those here, so its errors, a refused output and a deadline then aren't the input's.
- * The owner's ruling (0.4.13): off.
+ * Whether a call's errors, a refused output and its deadline are judged after it reached past its input (the network,
+ * a secret, a setting, another tool, the model): it gets none of those here, so they aren't the input's then. A read
+ * that adds or removes rows when called again is judged either way. The owner's ruling (0.4.13): off.
  */
 export const FUZZ_JUDGES_AFTER_REACH = false;
 
@@ -222,6 +255,8 @@ export const FUZZ_JUDGES_AFTER_REACH = false;
  * and the operations not to call (`skip`: they stalled before).
  */
 export interface FuzzDeps {
+  /** Only these operations' problems fail (the rest are noted); unset: every operation's. */
+  judge?: Set<string>;
   call(op: OperationManifest, input: FuzzInput, until: number): Promise<unknown>;
   mark(): Promise<unknown>;
   since(): Promise<KeysSince>;
@@ -269,7 +304,8 @@ function readError(e: PlatformError) {
  * outputSchema refuses, a crash (an error the JS engine raised, ENGINE_ERRORS, or the isolate stopping), a call past
  * its deadline, a read that adds or removes rows when called again. Not a failure: an error the tool threw itself
  * (its refusal), or anything after the call reached for the network, a secret, a setting, another tool or the model
- * (FUZZ_JUDGES_AFTER_REACH). One problem per operation is enough. A stall stops it (stalls.ts fails the run).
+ * (FUZZ_JUDGES_AFTER_REACH; a read is still held to its rows). One problem per operation is enough. A stall stops it
+ * (stalls.ts fails the run).
  */
 export async function fuzz(operations: OperationManifest[], d: FuzzDeps): Promise<FuzzReport> {
   const now = d.now ?? Date.now;
@@ -316,6 +352,8 @@ export async function fuzz(operations: OperationManifest[], d: FuzzDeps): Promis
   let over = false;
   for (const { op } of ops) {
     const key = opKey(op.name, op.version);
+    // A problem of an operation this build doesn't answer for (a widgets build's old ones) is noted, not failed.
+    const problem = (p: string) => (d.judge && !d.judge.has(key) ? report.notes.push(`not failed (it went live before): ${p}`) : report.problems.push(p));
     if (over || now() >= toolEnd) {
       notReached.push(key);
       continue;
@@ -324,7 +362,16 @@ export async function fuzz(operations: OperationManifest[], d: FuzzDeps): Promis
       report.notes.push(`${key} left out (it stalled before)`);
       continue;
     }
-    const inputs = fuzzInputs(op.inputSchema);
+    // Making the inputs runs here, in Hewn, on a schema anyone may have written: whatever it does, a note.
+    let plan: { inputs: FuzzInput[]; untried: number };
+    try {
+      plan = fuzzPlan(op.inputSchema);
+    } catch (e) {
+      report.notes.push(`no input could be made for ${key} from its inputSchema (${(e as Error).message})`);
+      continue;
+    }
+    const inputs = plan.inputs;
+    if (plan.untried) report.notes.push(`${key}: ${plan.untried} of its properties got no input of their own (past the first ${MAX_PROPERTIES}, too big to make, with a pattern, or every one refused)`);
     if (!inputs.length) {
       report.notes.push(`no input could be made for ${key} from its inputSchema`);
       continue;
@@ -346,7 +393,7 @@ export async function fuzz(operations: OperationManifest[], d: FuzzDeps): Promis
         break;
       }
       if (first.problem) {
-        report.problems.push(first.problem);
+        problem(first.problem);
         break;
       }
       if (op.sideEffect !== "read" || !first.ok || !measuring) continue;
@@ -374,15 +421,15 @@ export async function fuzz(operations: OperationManifest[], d: FuzzDeps): Promis
         break;
       }
       if (second.problem) {
-        report.problems.push(second.problem);
+        problem(second.problem);
         break;
       }
       if (changed.length) {
-        report.problems.push(`${key} isn't idempotent: called again with ${f.label}, it changed the tool's rows (${changed.join("; ")})`);
+        problem(`${key} isn't idempotent: called again with ${f.label}, it changed the tool's rows (${changed.join("; ")})`);
         break;
       }
     }
-    if (net.size) report.notes.push(`${key} reached for the network, a secret, a setting, another tool or the model, which the fuzz doesn't give it: what it did after that isn't judged`);
+    if (net.size) report.notes.push(`${key} reached for the network, a secret, a setting, another tool or the model, which the fuzz doesn't give it: its errors, output and deadline after that aren't judged`);
   }
   if (notReached.length) report.notes.push(`not reached within the fuzz's ${FUZZ_TOOL_MS / 1000} s for the tool: ${notReached.join(", ")}`);
   return report;

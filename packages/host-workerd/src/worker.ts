@@ -483,7 +483,7 @@ function workerdRuntime(env: Env, data: DataLimits, liveHosts: LiveHosts, tools:
       const named = live !== null && live.join(",") === hosts.join(",");
       let sentAt = Number.POSITIVE_INFINITY;
       const started = (isolate: string) => Object.assign(running, { started: true, isolate });
-      const send = () => host(target.capabilityId).invoke({ code: target.code, scratch: target.state.scratch ?? null, key, input, secrets: target.secrets ?? {}, hosts, caller: target.caller, config: target.config ?? {}, readOnly: !!target.readOnly, limit, named, call: token, model: !!onModel }, { started });
+      const send = () => host(target.capabilityId).invoke({ code: target.code, scratch: target.state.scratch ?? null, key, input, secrets: target.secrets ?? {}, hosts, caller: target.caller, config: target.config ?? {}, readOnly: !!target.readOnly, limit, named, call: token, model: !!onModel, watch: target.watch ?? null }, { started });
       const sending = toolsAnswer().then(() => ((sentAt = Date.now()), send()));
       try {
         const r = await Promise.race([sending, expired]);
@@ -491,18 +491,19 @@ function workerdRuntime(env: Env, data: DataLimits, liveHosts: LiveHosts, tools:
         if (!r.ok) throw new PlatformError("operation_failed", isFull(r.error) ? data.full(target.capabilityId, limit) : `${key} failed: ${r.error}`, { logs: r.logs, ...(typeof r.thrown === "string" && r.thrown.length <= 40 ? { thrown: r.thrown } : {}), ...(reached ? { reached: true } : {}) });
         return { output: r.output, secretUpdates: r.secretUpdates, logs: r.logs, inserted: r.inserted, ...(reached ? { reached: true } : {}) };
       } catch (e) {
-        // Out of time: whatever came back once it was stopped, it timed out. Validation's call waits a moment for its
-        // answer, for whether it reached past its input before (the schema fuzz reads that).
+        // Out of time: whatever came back once it was stopped, it timed out; whether it reached past its input before,
+        // its isolate told us as it did (toolCallback "reached", Egress's mark), for the schema fuzz.
         if (late) {
-          const r = target.caller?.kind === "test" ? await Promise.race([sending.catch(() => undefined), scheduler.wait(2000).then(() => undefined)]) : undefined;
-          if (late instanceof PlatformError && (running.reached || (r as { reached?: unknown } | undefined)?.reached === true)) late.details = { ...((late.details as object | undefined) ?? {}), reached: true };
+          if (late instanceof PlatformError && running.reached) late.details = { ...((late.details as object | undefined) ?? {}), reached: true };
           throw late;
         }
         if (e instanceof PlatformError) throw e;
         if (e instanceof ToolsUnreachable) throw lost(key, sentAt, e, token);
-        // Not the tool's error nor the channel's: its isolate couldn't finish the call (a memory limit, an eviction).
+        // Not the tool's error nor the channel's. Its isolate couldn't finish the call only when workerd says so (a memory
+        // or CPU limit, the script ending without an answer); a facet stopped for a new version or a dropped state isn't.
         const message = (e as Error).message;
-        throw new PlatformError("operation_failed", isFull(message) ? data.full(target.capabilityId, limit) : `${key} failed: ${message}`, isFull(message) ? undefined : { crashed: true });
+        const died = /exceeded (?:its )?(?:memory|cpu|resource)|memory limit|out of memory|will never generate a response|isolate (?:was )?(?:terminated|evicted)/i.test(message);
+        throw new PlatformError("operation_failed", isFull(message) ? data.full(target.capabilityId, limit) : `${key} failed: ${message}`, died ? { crashed: true } : undefined);
       } finally {
         timer.clear();
         tools.calls.delete(token);
@@ -557,7 +558,7 @@ export class ToolCalls extends WorkerEntrypoint<Env> {
       return Response.json({ ok: true });
     }
     const kind = path.slice(1) as CallbackKind;
-    if (request.method !== "POST" || (kind !== "call" && kind !== "model")) return Response.json({ error: "not_found" }, { status: 404 });
+    if (request.method !== "POST" || (kind !== "call" && kind !== "model" && kind !== "reached")) return Response.json({ error: "not_found" }, { status: 404 });
     const token = request.headers.get(CALL_TOKEN_HEADER) ?? "";
     const out = await owner.toolCallback(token, kind, await request.json());
     return Response.json(out, { status: out.refused ? 403 : 200 });
@@ -669,6 +670,9 @@ export class HewnDO extends DurableObject<Env> {
     this.idleGc.work();
     const running = this.toolCalls.get(token);
     if (!running || running.over) return { error: "this call isn't running", refused: true };
+    // It reached past its input: another tool, the model, or (a validation call) a setting, a secret, a fetch.
+    running.reached = true;
+    if (kind === "reached") return { result: null };
     // Waiting on Hewn meanwhile: not the code that holds the tools, if they stop responding.
     running.waiting++;
     try {

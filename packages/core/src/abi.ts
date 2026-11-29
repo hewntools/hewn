@@ -32,6 +32,8 @@ export async function runOperation(
     readOnly?: boolean;
     /** Told when its code reads a secret or a setting, or calls another tool or the model (abi.ts Thrown). */
     reached?: () => void;
+    /** Validation's call: the declared setting and secret names, read through getters that tell `reached` (ports.ts). */
+    watch?: string[];
   },
 ): Promise<{ output: unknown; secretUpdates: Record<string, string>; inserted: string[] }> {
   const fn = mod.operations?.[key];
@@ -41,18 +43,20 @@ export async function runOperation(
   const inserted = new Set<string>();
   const reached = env.reached ?? (() => {});
   /**
-   * Its secrets or settings: for validation's calls (the schema fuzz reads it), telling `reached` when code reads one,
-   * set or not. A live call's are plain objects, as a Proxy can't be cloned (into ctx.call, the model, structuredClone).
+   * Its secrets or settings. For validation's calls (`watch`), a plain object with a getter for each declared name and
+   * each value given, telling `reached` when code reads one, set or not: reading it directly, spreading it, its entries
+   * and cloning it all do. A plain object clones (into ctx.call, the model, structuredClone); a live call's are its values.
    */
-  const watched = (values: Record<string, string>) =>
-    env.caller?.kind !== "test"
-      ? values
-      : new Proxy(values, {
-          get(target, name, receiver) {
-            if (typeof name === "string") reached();
-            return Reflect.get(target, name, receiver);
-          },
-        });
+  const watched = (values: Record<string, string>) => {
+    if (!env.watch) return values;
+    const out: Record<string, string> = {};
+    for (const name of new Set([...env.watch, ...Object.keys(values)]))
+      Object.defineProperty(out, name, {
+        get: () => (reached(), values[name]),
+        enumerable: true,
+      });
+    return out;
+  };
   const ctx: AbiContext = {
     // Only validation's calls (tests, sample data) note what they insert: the delete check reads it; live calls skip it.
     db: env.readOnly ? readOnlyDb(env.db) : env.caller?.kind === "test" ? insertsInto(env.db, inserted) : env.db,

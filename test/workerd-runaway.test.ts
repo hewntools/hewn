@@ -185,11 +185,26 @@ describe("code that doesn't stop on its own (workerd host)", () => {
     // answer isn't JSON, and that SyntaxError isn't the input's.
     h.queue((ws) => {
       withOp("peek", { type: "object" }, `async "peek@1"() { const r = await keptFetch("https://example.com/"); return await r.json(); },`)(ws);
+      withOp("wrapped", { type: "object" }, `"wrapped@1"() { return { native: /\\[native code\\]/.test(String(globalThis.fetch)), name: globalThis.fetch.name }; },`)(ws);
       editText(join(ws, "src", "index.ts"), (t) => t.replace("type Db = ", "const keptFetch = globalThis.fetch;\ntype Db = "));
     });
     const peeked = await h.sv.admin("modify", { capabilityId: "runaway", request: "peek", wait: true });
     assert.equal(peeked.status, "promoted", peeked.log.join("\n"));
     assert.ok(peeked.log.some((l: string) => /schema fuzz: peek@1 reached for the network/.test(l)), peeked.log.join("\n"));
+    // The guard's wrap is there, seen from inside the isolate, under fetch's own name.
+    assert.deepEqual((await h.invoke("runaway", "wrapped")).result, { native: false, name: "fetch" });
+
+    // A setting it declares, read before a call runs past its deadline or returns what its schema refuses: the isolate
+    // says it reached (over the call's own channel), so neither is the input's. (Last: the tool now needs its setting.)
+    h.queue((ws) => {
+      editJson(join(ws, "capability.json"), (m) => Object.assign(m, { config: [{ name: "SITE", description: "The site" }] }));
+      withOp("waits", { type: "object" }, `async "waits@1"(_: unknown, ctx: any) { void ctx.config.SITE; await new Promise((r) => setTimeout(r, 40_000)); return {}; },`)(ws);
+      withOp("titled", { type: "object" }, `"titled@1"(_: unknown, ctx: any) { return { title: ctx.config.SITE }; },`)(ws);
+      editJson(join(ws, "capability.json"), (m) => (m.operations.find((o: { name: string }) => o.name === "titled").outputSchema = { type: "object", required: ["title"], properties: { title: { type: "string" } } }));
+    });
+    const reached = await h.sv.admin("modify", { capabilityId: "runaway", request: "a setting", wait: true });
+    assert.equal(reached.status, "promoted", reached.log.join("\n"));
+    for (const name of ["waits", "titled"]) assert.ok(reached.log.some((l: string) => new RegExp(`schema fuzz: ${name}@1 reached for`).test(l)), `${name}: ${reached.log.join("\n")}`);
   });
 });
 

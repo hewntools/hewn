@@ -259,7 +259,9 @@ export class Validation extends Domain {
     // A copy of the tool's own data, for a Polish the owner let see it (not a builder's check: those show sample data).
     const realState: StateRef = { capabilityId: id, scratch: `real:${build.id}` };
     // Sample calls run as they do after an install: nothing granted (no secrets, settings, hosts, other tools or model).
-    const sampleTarget: ExecutionTarget = { capabilityId: id, code, state: sampleState, secrets: {}, config: {}, caller: { kind: "test", id: "sample" } };
+    // Validation's calls read the tool's settings and secrets through getters (abi.ts), for the schema fuzz.
+    const watch = watchOf(manifest);
+    const sampleTarget: ExecutionTarget = { capabilityId: id, code, state: sampleState, secrets: {}, config: {}, caller: { kind: "test", id: "sample" }, watch };
     // Each operation's first passing result in the tests: the widget sheet draws these, and a review shows them.
     const views = new Map<string, unknown>();
     let rendered: { shots?: VisualShot[]; defects?: string[]; sampled?: boolean; real?: boolean } = {};
@@ -296,7 +298,7 @@ export class Validation extends Domain {
         try {
           const op = caseOperation(manifest, c);
           const before = await this.runtime.countState(testState, code);
-          const { result, inserted } = await this.runCase(manifest, { capabilityId: id, code, state: testState, secrets: c.secrets, config: c.config }, c);
+          const { result, inserted } = await this.runCase(manifest, { capabilityId: id, code, state: testState, secrets: c.secrets, config: c.config, watch }, c);
           // A case that passed (one that expects an error is about the error, not what the call left behind).
           if (op && !c.expectError) undeclaredDelete(op, { before, after: await this.runtime.countState(testState, code), inserted }, `test '${c.name}'`);
           if (op && !c.expectError && !views.has(opKey(op.name, op.version))) views.set(opKey(op.name, op.version), result);
@@ -382,7 +384,7 @@ export class Validation extends Domain {
               stopIfStalled();
               const { result } = await this.d.invocation.execute(
                 manifest,
-                { capabilityId: id, code, state, secrets, config, caller: { kind: "test", id: "visual-check" } },
+                { capabilityId: id, code, state, secrets, config, caller: { kind: "test", id: "visual-check" }, watch },
                 { capabilityId: id, operation: body.operation, operationVersion: body.operationVersion, input: body.input },
                 async (call) => {
                   throw new PlatformError("operation_failed", `calls to ${call.capabilityId} aren't available in the visual check`);
@@ -561,11 +563,12 @@ export class Validation extends Domain {
         await this.runtime.migrate(sampleState, migrations, code);
       }
       // As the sample calls do (its code can't tell the fuzz from them), each by the deadline the fuzz gives it. A widgets
-      // build fuzzes only the operations it adds: the others went live with their own fuzz.
+      // build fails only for the operations it adds (its code may change the others, so they're fuzzed and noted).
       const had = new Set(build.kind === "widgets" && base ? base.row.manifest.operations.map((o) => opKey(o.name, o.version)) : []);
       const fuzzed = await fuzz(
-        manifest.operations.filter((o) => !had.has(opKey(o.name, o.version))),
+        manifest.operations,
         {
+          ...(had.size ? { judge: new Set(manifest.operations.map((o) => opKey(o.name, o.version)).filter((k) => !had.has(k))) } : {}),
           call: (op, f, until) => this.replayCall(manifest, { ...sampleTarget, deadline: deadlineOf(until, 0) }, { operation: op.name, version: op.version, input: f.input }, `on ${f.label}`),
           mark: () => this.runtime.markKeys(sampleState, code),
           since: () => this.runtime.keysSince(sampleState, code),
@@ -786,7 +789,7 @@ export class Validation extends Domain {
     if (!calls?.length) return false;
     await this.runtime.dropState(state);
     await this.runtime.migrate(state, migrationsOf(base.files), base.code);
-    const target: ExecutionTarget = { capabilityId: state.capabilityId, code: base.code, state, secrets: {}, config: {}, caller: { kind: "test", id: "sample" } };
+    const target: ExecutionTarget = { capabilityId: state.capabilityId, code: base.code, state, secrets: {}, config: {}, caller: { kind: "test", id: "sample" }, watch: watchOf(base.row.manifest) };
     const stalled = this.d.stalls.stalledOps(state.capabilityId);
     for (const c of calls) {
       const op = caseOperation(base.row.manifest, c);
@@ -813,7 +816,7 @@ export class Validation extends Domain {
    */
   private async readIds(manifest: CapabilityManifest, code: CodeRef, state: StateRef, opts: { via: string; only?: Set<string>; twice?: boolean; until: number; onSkip?: (line: string) => Promise<void> | void }): Promise<Map<string, ReadIds>> {
     const out = new Map<string, ReadIds>();
-    const target: ExecutionTarget = { capabilityId: state.capabilityId, code, state, secrets: {}, config: {}, caller: { kind: "test", id: "no-loss" }, deadline: deadlineOf(opts.until, 0), ...(opts.twice ? { readOnly: true } : {}) };
+    const target: ExecutionTarget = { capabilityId: state.capabilityId, code, state, secrets: {}, config: {}, caller: { kind: "test", id: "no-loss" }, watch: watchOf(manifest), deadline: deadlineOf(opts.until, 0), ...(opts.twice ? { readOnly: true } : {}) };
     const stalled = this.d.stalls.stalledOps(state.capabilityId);
     const reads = manifest.operations
       .filter((op) => {
@@ -1055,6 +1058,9 @@ function shortJson(v: unknown, max = 1200): string {
 function installedFrom(build: BuildRow): ToolSource | undefined {
   return build.builder === "bundle" ? (build.request as { source?: ToolSource }).source : undefined;
 }
+
+/** A tool's declared settings and secrets, by name: validation's calls read them through getters (ExecutionTarget.watch). */
+const watchOf = (m: CapabilityManifest) => [...(m.config ?? []).map((c) => c.name), ...(m.requires?.secrets ?? []).map((s) => s.name)];
 
 /** A read's ids for the no-loss check, or the error it failed with. */
 type ReadIds = { ids: Set<string> } | { error: string };

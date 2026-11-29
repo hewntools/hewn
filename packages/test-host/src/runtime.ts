@@ -52,12 +52,15 @@ const logs = new AsyncLocalStorage<string[]>();
 const reached = new WeakSet<string[]>();
 // Patched as this module loads, before any tool's code does, so a fetch a tool keeps from load time is seen too.
 {
-  const fetchOf = globalThis.fetch.bind(globalThis);
-  globalThis.fetch = ((...args: Parameters<typeof fetch>) => {
+  const fetchOf = globalThis.fetch;
+  const watched = (...args: Parameters<typeof fetch>) => {
     const sink = logs.getStore();
     if (sink) reached.add(sink);
-    return fetchOf(...args);
-  }) as typeof fetch;
+    return Reflect.apply(fetchOf, globalThis, args);
+  };
+  Object.defineProperty(watched, "name", { value: fetchOf.name });
+  Object.defineProperty(watched, "length", { value: fetchOf.length });
+  globalThis.fetch = watched as typeof fetch;
 }
 let consolePatched = false;
 function patchConsole() {
@@ -133,6 +136,7 @@ export function inProcessRuntime(home: { root: string; capabilities: string }): 
             ...(onModel ? { model: onModel } : {}),
             readOnly: target.readOnly,
             reached: () => reached.add(lines),
+            ...(target.watch ? { watch: target.watch } : {}),
           }),
         );
         const { output, secretUpdates, inserted } = await Promise.race([run, timer.expired]);
