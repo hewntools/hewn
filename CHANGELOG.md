@@ -9,6 +9,11 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 - **A check can warn,** about something worth your look that doesn't fail the tool. A new tool or change waiting for you shows each warning on its card, its file and line open the file there, and **Ask builder to fix** puts the warnings in a message for you to send; the fix comes back to the card. This release's new checks are the first to warn. See [Changing a tool](docs/building-tools.md#changing-a-tool).
 - **A shared tool carries a license.** Share… has a License row: MIT (a tool built on your Hewn starts there), Apache 2.0, GPL 3.0 or later, CC0 or all rights reserved, each in a line of plain words. Hewn writes it into the file as the manifest's `license` (ABI 2.7) and a `LICENSE` file with a copyright line, never as a new version, and the install sheet shows it. See [License](docs/sharing.md#license).
 
+### Changes
+
+- **A changed tool lets go of its old version.** Until now each version of a tool kept its memory until Hewn restarted, so a tool changed often held one copy per change; now a tool holds its current version only, and Hewn lets the old one's memory go a few seconds after the change. The first call on a new version stops one still running on the old, as before. See [What the server needs](docs/remote-access.md#0-hewn-and-a-builder-on-the-server).
+- **Ask builder to fix on a failed build puts why it failed in the box,** in the change panel (for a new tool, New), and starts nothing until you send it. Until now it started a build at once. What you send carries on from the failed build's files. See [When a build fails](docs/building-tools.md#when-a-build-fails).
+
 ### Safety and limits
 
 - **A call may not work for more than 10 seconds without a pause.** Until now Hewn's tools were restarted after about 5 seconds of a call's code never letting go; now it's a rule at 10, and a build that breaks it fails saying which operation and on which test or sample call ("`import_feed@1` worked for more than 10 seconds without a pause, on test 'big feed'"). See [Runtime](spec/tools.md#runtime).
@@ -20,6 +25,11 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 - An open Home redrawing itself after its poll found a change no longer counts as your activity, so it doesn't delay Hewn giving memory back or a host suspending it.
 - A tool with a screen that adds or changes widgets now has them drawn and checked, beside its screenshot.
 - A migration with a comment or a second `;` after its last statement now fails validation by name, instead of passing the tests and failing at promotion. See [Migrations](spec/tools.md#migrations).
+- `hewn serve` no longer exits when its metrics port is asked for the status while workerd restarts.
+- On a machine short of CPU, an unresponsive workerd is restarted at growing intervals, up to 2 minutes, instead of about every 15 seconds. See [Troubleshooting](docs/troubleshooting.md#tools).
+- On Linux, a restart of Hewn's tools no longer leaves the old tools' workerd running in the background. See [Troubleshooting](docs/troubleshooting.md#tools).
+- Reading, copying or dropping a tool's data no longer fails with "Hewn's tools stopped (Network connection lost.)" when a kept-alive connection to the tools closes as the request goes out: it's sent once more. See [Troubleshooting](docs/troubleshooting.md#tools).
+- A build's cancel answers once the build's live log has ended, so the build page closing it no longer races its last lines (a "Broken pipe" error line in `hewn.log`). See [Troubleshooting](docs/troubleshooting.md#building).
 
 ## 0.4.12 (2026-11-19)
 
