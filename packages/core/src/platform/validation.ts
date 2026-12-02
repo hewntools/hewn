@@ -4,7 +4,7 @@
 // review. The check and the promotion are separate steps: a candidate can be checked and never promoted.
 import { USER, WEB_USER } from "../auth.ts";
 import { PlatformError } from "../errors.ts";
-import { dependencyProblems, readSample, SAMPLE_FILE } from "../bundle.ts";
+import { dependencyProblems, LOCKFILES, LONG_RANDOM, ownValuesIn, readSample, SAMPLE_FILE, scanFiles } from "../bundle.ts";
 import { bytes, contentHash, encodeVersion, text, versionFiles } from "../files.ts";
 import { abiAtLeast, type CapabilityManifest, contractBreaks, isConnection, type OperationManifest, opKey, sourceWords, stampSource, type ToolSource, validateManifest } from "../manifest.ts";
 import { viewErrors, widgetsBuildProblems } from "../widgets.ts";
@@ -13,6 +13,7 @@ import { migrationProblems, migrationsOf } from "../migrations.ts";
 import type { CallHandler, CheckResult, CheckWarning, CodeRef, ExecutionTarget, Files, StateRef, VisualCheckResult, VisualShot } from "../ports.ts";
 import type { BuildReview, BuildRow, GrantKind } from "../registry.ts";
 import type { SampleCall, TestCase } from "@hewntools/spec/cases.ts";
+import { KEY_LOCKED, OWNERS_WORK_LOCKED } from "./builds.ts";
 import { hostOf, resolveHosts, wantedGrants } from "./grants.ts";
 import { isPart, isPolish } from "../passes.ts";
 import { breather, Domain } from "./context.ts";
@@ -37,6 +38,9 @@ export interface Candidate {
   /** The build page's screenshot of it (light, dark): written again when it's promoted, so the page shows this candidate. */
   screenshot?: Uint8Array;
   screenshotDark?: Uint8Array;
+  /** The widget sheet, when the UI's screenshot was taken too (else it's the screenshot). */
+  widgetSheet?: Uint8Array;
+  widgetSheetDark?: Uint8Array;
   /** With `check`: what failed (validation stops at the first). Such a candidate is never promoted. */
   failures?: string[];
   /** What the checks found that doesn't fail it: kept on the build, and on its review card when it's held. */
@@ -61,6 +65,12 @@ export const DRY_RUN_FAILED = "the upgrade dry run failed on a copy of the tool'
 
 /** The most hosts the hosts report names, one warning each; the rest are counted in one more. */
 export const REPORTED_HOSTS = 20;
+
+/**
+ * What a build says when one of the owner's stored keys is in its files: never where, or which, which the
+ * owner's build log has. Any build's, the owner's too: an agent that can see a tool can read its builds.
+ */
+export const OWN_KEY_FOUND = "a file holds one of the owner's stored keys; the owner's build log says where";
 
 /** How many times a builder may check its work in one attempt. */
 export const MAX_CHECKS = 10;
@@ -188,6 +198,47 @@ export class Validation extends Domain {
     const migrationErrors = migrationProblems(migrations, base ? migrationsOf(base.files) : []);
     if (migrationErrors.length) softFail("migrations rejected", migrationErrors);
 
+    // 4b. the secret scan, of its own files: a known key shape fails, and so does one of the owner's stored
+    // keys; a long random string warns, since a hash looks the same (not in npm's lockfile, whose integrity
+    // hashes all look random). Each named by its file and line, never its value. The owner's keys are looked
+    // for in a pass of their own, so what's said of a key shape is the same whether or not it's one of them,
+    // and only where the answer stays the owner's (security-and-authority.md): never in an agent's check,
+    // which would say whether a guess is one; a build is failed with OWN_KEY_FOUND alone, and where and which
+    // go to the owner's build log (a build's log is one an agent may read). The owner's own builder learns
+    // where from its check, to take it out.
+    const found = scanFiles(files);
+    const shapes = found.filter((f) => f.kind === "key" && f.label !== LONG_RANDOM);
+    const random = found.filter((f) => f.kind === "key" && f.label === LONG_RANDOM && !LOCKFILES.includes(f.file));
+    // Whose work this is, at any remove (its requester, its retries and fixes, the versions it's built on). A build
+    // of, or carrying on from, a locked-out agent's work gets the lock's answer, whatever its files hold: nothing more
+    // is learned from it. Checked and set with nothing awaited between, so of builds validating at once, one at most
+    // finds one. The owner's builder learns where one is from its check, unless an agent had a hand in the work (it
+    // could read what the builder did with it) or a version came from a file.
+    const behind = this.d.builds.behind(build);
+    const locked = !opts.check && this.d.builds.lockedOut(build, behind);
+    const blind = behind.agents.size > 0 || behind.foreign;
+    const own = !locked && (!opts.check || !blind) ? this.d.sharing.ownValues().filter((o) => typeof o !== "string" && o.kind === "secret") : [];
+    const stored = ownValuesIn(files, own);
+    if (stored.length && !opts.check) this.d.builds.lockForKey(build, behind, stored.map((f) => f.label));
+    let storedFailure: string | undefined = locked ? (byOwner(build) ? OWNERS_WORK_LOCKED : KEY_LOCKED) : undefined;
+    if (stored.length) {
+      const detail = listed("one of the owner's stored keys is in its files (take it out: a tool gets its keys from its connection's secrets, never from its files)", stored.map((f) => `${f.file}:${f.line}: ${f.label}`));
+      if (opts.check) storedFailure = detail;
+      else {
+        await this.workbench.note(build.id, `${new Date().toTimeString().slice(0, 8)} [platform] ${detail}`).catch(() => {});
+        storedFailure = OWN_KEY_FOUND;
+      }
+    }
+    if (shapes.length) softFail(`a key in its files (a tool gets its keys from its connection's secrets, never from its files; a test's fake is a word like "fake")`, shapes.map((f) => `${f.file}:${f.line}: ${f.label[0].toLowerCase()}${f.label.slice(1)}`));
+    if (storedFailure) softFail(storedFailure);
+    // One warning a file, at its first: a fixture full of hashes is one thing to look at.
+    for (const file of new Set(random.map((f) => f.file))) {
+      const here = random.filter((f) => f.file === file);
+      const what = here.length === 1 ? "a long random string" : `${here.length} long random strings, the first here`;
+      warnings.push({ check: "secret-scan", message: `${what}: if it's a key, it belongs in a connection's secrets, not in the tool's files (a hash or an id can stay)`, file, line: here[0].line });
+    }
+    if (!shapes.length && !stored.length) step(`secret scan: no keys in its files${random.length ? ` (${counted(random.length, "long random string")} to look at)` : ""}`);
+
     // 5. candidate test cases against fresh state
     const testState: StateRef = { capabilityId: id, scratch: `test:${build.id}` };
     const visualState: StateRef = { capabilityId: id, scratch: `visual:${build.id}` };
@@ -213,7 +264,7 @@ export class Validation extends Domain {
       return op ? opKey(op.name, op.version) : c.operation;
     };
     let rendered: { shots?: VisualShot[]; defects?: string[]; sampled?: boolean; real?: boolean } = {};
-    let kept: { screenshot?: Uint8Array; screenshotDark?: Uint8Array } = {};
+    let kept: { screenshot?: Uint8Array; screenshotDark?: Uint8Array; widgetSheet?: Uint8Array; widgetSheetDark?: Uint8Array } = {};
     try {
       // One for all its loops of calls, so the time between them counts too.
       const breathe = breather();
@@ -304,8 +355,14 @@ export class Validation extends Domain {
       // what broke). "(screenshot attached" in the log is what tells the build page there's one.
       const keep = async (v: { screenshot?: Uint8Array; screenshotDark?: Uint8Array }) => {
         if (opts.check) return;
-        kept = { screenshot: v.screenshot, screenshotDark: v.screenshotDark };
+        kept = { ...kept, screenshot: v.screenshot, screenshotDark: v.screenshotDark };
         await this.keepScreenshots(build, v);
+      };
+      // The widget sheet beside the UI's screenshot: kept on its own. "(widget sheet attached" tells the build page.
+      const keepSheet = async (v: { screenshot?: Uint8Array; screenshotDark?: Uint8Array }) => {
+        if (opts.check) return;
+        kept = { ...kept, widgetSheet: v.screenshot, widgetSheetDark: v.screenshotDark };
+        await this.keepScreenshots(build, { widgetSheet: v.screenshot, widgetSheetDark: v.screenshotDark });
       };
 
       // 5b. the UI renders without errors on an empty tool, with a screenshot for the owner; with sample
@@ -377,11 +434,11 @@ export class Validation extends Domain {
         }
       }
 
-      // 5c. changed widgets, drawn in every size they offer (the screenshot, unless the UI's was taken):
-      // with sample data, what each shows on a tool filled with it; else its test case's output
+      // 5c. changed widgets, drawn in every size they offer (the screenshot; a sheet of its own when the UI's was
+      // taken): with sample data, what each shows on a tool filled with it; else its test case's output
       stopIfStalled();
       const widgetsChanged = !!manifest.widgets?.length && (build.kind === "widgets" || JSON.stringify(manifest.widgets) !== JSON.stringify(base?.row.manifest.widgets));
-      if (widgetsChanged && !shot && visualCheck && abiAtLeast(manifest, "2.3")) {
+      if (widgetsChanged && visualCheck && abiAtLeast(manifest, "2.3")) {
         const sampled = new Map<string, unknown>();
         if (sample)
           for (const w of manifest.widgets!) {
@@ -395,12 +452,13 @@ export class Validation extends Domain {
         const v = await visualCheck(build.id, { manifest, widgets, invoke: async () => ({ result: null }) });
         if (v.skipped) step(`widget check skipped: ${v.skipped}`);
         else {
-          await keep(v);
+          await (shot ? keepSheet(v) : keep(v));
           const filled = sampled.size ? ", with the sample data" : "";
+          const attached = shot ? "widget sheet attached" : "screenshot attached";
           if (v.errors.length) {
-            if (v.screenshot) step(`widgets rendered with errors (screenshot attached${filled})`);
+            if (v.screenshot) step(`widgets rendered with errors (${attached}${filled})`);
             softFail("widgets didn't render cleanly", v.errors);
-          } else step(`widgets render in every size (screenshot attached${filled})`);
+          } else step(`widgets render in every size (${attached}${filled})`);
         }
       }
 
@@ -441,6 +499,8 @@ export class Validation extends Domain {
       ...(rendered.real ? { real: true } : {}),
       ...(kept.screenshot ? { screenshot: kept.screenshot } : {}),
       ...(kept.screenshotDark ? { screenshotDark: kept.screenshotDark } : {}),
+      ...(kept.widgetSheet ? { widgetSheet: kept.widgetSheet } : {}),
+      ...(kept.widgetSheetDark ? { widgetSheetDark: kept.widgetSheetDark } : {}),
       ...(opts.check ? { failures } : {}),
       warnings,
     };
@@ -520,10 +580,12 @@ export class Validation extends Domain {
     return generic;
   }
 
-  /** The build page's screenshot of a build, light and dark. */
-  private async keepScreenshots(build: BuildRow, v: { screenshot?: Uint8Array; screenshotDark?: Uint8Array }) {
+  /** The build page's screenshot of a build, light and dark, and its widget sheet when it has its own. */
+  private async keepScreenshots(build: BuildRow, v: { screenshot?: Uint8Array; screenshotDark?: Uint8Array; widgetSheet?: Uint8Array; widgetSheetDark?: Uint8Array }) {
     if (v.screenshot) await this.blobs.put(`screenshots/${build.id}.png`, v.screenshot);
     if (v.screenshotDark) await this.blobs.put(`screenshots/${build.id}-dark.png`, v.screenshotDark);
+    if (v.widgetSheet) await this.blobs.put(`screenshots/${build.id}-widgets.png`, v.widgetSheet);
+    if (v.widgetSheetDark) await this.blobs.put(`screenshots/${build.id}-widgets-dark.png`, v.widgetSheetDark);
   }
 
   /**
@@ -731,7 +793,7 @@ export function matches(expected: unknown, actual: unknown): boolean {
 }
 
 /** A build the owner started (the web client or the CLI): never held, and its log says things as they are. */
-const byOwner = (build: BuildRow) => build.requestedBy === USER.id || build.requestedBy === WEB_USER.id;
+export const byOwner = (build: BuildRow) => build.requestedBy === USER.id || build.requestedBy === WEB_USER.id;
 
 /** An agent's new tool held for the owner: everything in it is new. */
 const newToolReview = (manifest: CapabilityManifest, contentHash: string, views: Map<string, unknown>): BuildReview => ({ contentHash, connection: isConnection(manifest), newOperations: reviewOps(manifest.operations, views), approval: "wait" });

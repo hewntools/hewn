@@ -101,6 +101,9 @@ The talk before a build had no answer after 15 minutes, which usually means it h
 **A build fails**
 The build says why (the failing test, the invalid manifest, the error on its screen), with its log, and offers **Ask builder to fix**. When the builder itself is unavailable (signed out, out of usage), Hewn stops instead of retrying.
 
+**`hewn.log`: `error: … disconnected: write(): Broken pipe` (or `Connection reset by peer`) right after you cancel a build**
+Harmless: the build's page closed its live log as the cancel answered while Hewn was still writing the log's last lines. Since 0.4.13 a cancel answers only once the live log has ended: with its last lines, or, if the build takes more than 2 seconds to stop, without them (the build's page shows the cancelled build either way).
+
 **"Model not available: … isn't available (…). Pick another model"**
 The model you pinned for building won't run, and the brackets carry the agent's reason: it's gone (retired, misspelled, or not on your account), or, on OpenCode's free tier, "Model is unavailable": that tier changes which models it serves, and its list can lag behind. Nothing was built. Pick another in the chat box's model menu or Settings › AI (**Builds tools › Model…**), where a model that failed in the last hour says so, or a family such as Fable, which follows the newest. Then retry the build.
 
@@ -138,7 +141,7 @@ Hewn's tools run in a process of their own, and since Hewn started it was restar
 Hewn's own process didn't answer its health check for more than 10 seconds, so it was restarted (the first time, the line ends at "restarting it"). On a machine short of CPU (a throttled shared CPU, a small server under a heavy build) a restart doesn't help and costs CPU the machine doesn't have, so each restart before Hewn has answered for a minute doubles the wait before the next one, up to 2 minutes. If these lines keep coming, the machine needs more CPU, or something else on it is using it.
 
 **A build fails with "It worked too long without a pause"**
-An operation worked for more than 10 seconds without a pause in its tests, its sample data or its screen, so Hewn restarted its tools. The failure names the operation and what it ran on ("`import_feed@1` worked for more than 10 seconds without a pause, on test 'big feed'"). Builds that failed before 0.4.13 say "Its code kept Hewn's tools from responding". The build isn't tried again by itself: it would do the same. **Ask builder to fix** starts a new attempt with that as the reason.
+An operation worked for more than 10 seconds without a pause in its tests, its sample data or its screen, so Hewn restarted its tools. The failure names the operation and what it ran on ("`import_feed@1` worked for more than 10 seconds without a pause, on test 'big feed'"). Builds that failed before 0.4.13 say "Its code kept Hewn's tools from responding". The build isn't tried again by itself: it would do the same. **Ask builder to fix** puts that in the change panel's box, for you to send.
 
 ## Agents
 
