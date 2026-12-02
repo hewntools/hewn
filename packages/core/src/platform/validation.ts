@@ -7,6 +7,7 @@ import { dependencyProblems, LOCKFILES, LONG_RANDOM, ownValuesIn, readSample, SA
 import { countsSince, type KeysSince, lostRows, rowsSince } from "../abi.ts";
 import { agentHand, byOwner } from "./hands.ts";
 import { deadlineOf } from "../deadline.ts";
+import { fuzz } from "../fuzz.ts";
 import { bytes, contentHash, encodeVersion, text, versionFiles } from "../files.ts";
 import { abiAtLeast, type CapabilityManifest, contractBreaks, isConnection, type OperationManifest, opKey, sourceWords, stampSource, type ToolSource, validateManifest } from "../manifest.ts";
 import { viewErrors, widgetsBuildProblems } from "../widgets.ts";
@@ -19,7 +20,7 @@ import { KEY_LOCKED, OWNERS_WORK_LOCKED } from "./builds.ts";
 import { wantedGrants } from "./grants.ts";
 import { isPart, isPolish } from "../passes.ts";
 import { breather, Domain } from "./context.ts";
-import { NO_LOSS_BASE_VIA, NO_LOSS_VIA, STALL_MS } from "./stalls.ts";
+import { FUZZ_OLD_VIA, NO_LOSS_BASE_VIA, NO_LOSS_VIA, STALL_MS } from "./stalls.ts";
 
 /** A candidate that passed validation, held in memory: nothing about the tool has changed yet. */
 export interface Candidate {
@@ -83,6 +84,8 @@ export const OWN_KEY_FOUND = "a file holds one of the owner's stored keys; the o
 
 /** How many times a builder may check its work in one attempt. */
 export const MAX_CHECKS = 10;
+/** Hewn's schema fuzz found something (fuzz.ts): the first line of its failure, the problems listed under it. */
+export const FUZZ_FAILED = "Hewn's own tests called each operation with inputs its inputSchema accepts, and found problems";
 /** The most a check's further parts of long pages may weigh (PNG bytes): 18 MB or less as JSON with its images. A page's parts are rarely over 2 MB. */
 export const MAX_PARTS_BYTES = 10_000_000;
 
@@ -256,7 +259,9 @@ export class Validation extends Domain {
     // A copy of the tool's own data, for a Polish the owner let see it (not a builder's check: those show sample data).
     const realState: StateRef = { capabilityId: id, scratch: `real:${build.id}` };
     // Sample calls run as they do after an install: nothing granted (no secrets, settings, hosts, other tools or model).
-    const sampleTarget: ExecutionTarget = { capabilityId: id, code, state: sampleState, secrets: {}, config: {}, caller: { kind: "test", id: "sample" } };
+    // Validation's calls read the tool's settings and secrets through getters (abi.ts), for the schema fuzz.
+    const watch = watchOf(manifest);
+    const sampleTarget: ExecutionTarget = { capabilityId: id, code, state: sampleState, secrets: {}, config: {}, caller: { kind: "test", id: "sample" }, watch };
     // Each operation's first passing result in the tests: the widget sheet draws these, and a review shows them.
     const views = new Map<string, unknown>();
     let rendered: { shots?: VisualShot[]; defects?: string[]; sampled?: boolean; real?: boolean } = {};
@@ -293,7 +298,7 @@ export class Validation extends Domain {
         try {
           const op = caseOperation(manifest, c);
           const before = await this.runtime.countState(testState, code);
-          const { result, inserted } = await this.runCase(manifest, { capabilityId: id, code, state: testState, secrets: c.secrets, config: c.config }, c);
+          const { result, inserted } = await this.runCase(manifest, { capabilityId: id, code, state: testState, secrets: c.secrets, config: c.config, watch }, c);
           // A case that passed (one that expects an error is about the error, not what the call left behind).
           if (op && !c.expectError) undeclaredDelete(op, { before, after: await this.runtime.countState(testState, code), inserted }, `test '${c.name}'`);
           if (op && !c.expectError && !views.has(opKey(op.name, op.version))) views.set(opKey(op.name, op.version), result);
@@ -379,7 +384,7 @@ export class Validation extends Domain {
               stopIfStalled();
               const { result } = await this.d.invocation.execute(
                 manifest,
-                { capabilityId: id, code, state, secrets, config, caller: { kind: "test", id: "visual-check" } },
+                { capabilityId: id, code, state, secrets, config, caller: { kind: "test", id: "visual-check" }, watch },
                 { capabilityId: id, operation: body.operation, operationVersion: body.operationVersion, input: body.input },
                 async (call) => {
                   throw new PlatformError("operation_failed", `calls to ${call.capabilityId} aren't available in the visual check`);
@@ -548,6 +553,37 @@ export class Validation extends Domain {
         } else if (applied && ownData) step(`upgrade dry-run ok (${added.length ? added.join(", ") : "no new migrations"})`);
       }
       stopIfStalled();
+
+      // 7. Hewn's schema fuzz: every operation called with inputs its schema accepts, the edges a tool's code most often
+      // forgets, on the candidate's sample data (a fresh state when it has none), a copy thrown away after. As for the
+      // sample calls nothing is granted: no secrets, settings, hosts, other tools or model (fuzz.ts doesn't judge an
+      // error after the call reached for one).
+      if (!sample) {
+        await this.runtime.dropState(sampleState);
+        await this.runtime.migrate(sampleState, migrations, code);
+      }
+      // As the sample calls do (its code can't tell the fuzz from them), each by the deadline the fuzz gives it. A widgets
+      // build fails only for the operations it adds (its code may change the others, so they're fuzzed and noted).
+      const had = new Set(build.kind === "widgets" && base ? base.row.manifest.operations.map((o) => opKey(o.name, o.version)) : []);
+      const fuzzed = await fuzz(
+        manifest.operations,
+        {
+          ...(had.size ? { judge: new Set(manifest.operations.map((o) => opKey(o.name, o.version)).filter((k) => !had.has(k))) } : {}),
+          call: (op, f, until, judged) => this.replayCall(manifest, { ...sampleTarget, deadline: deadlineOf(until, 0) }, { operation: op.name, version: op.version, input: f.input }, judged ? `on ${f.label}` : `${FUZZ_OLD_VIA}, ${f.label}`),
+          mark: () => this.runtime.markKeys(sampleState, code),
+          since: () => this.runtime.keysSince(sampleState, code),
+          between: async () => {
+            await breathe();
+            stopIfStalled();
+          },
+          skip: this.d.stalls.stalledOps(id),
+        },
+      );
+      stopIfStalled();
+      if (fuzzed.stalled) throw new Error("the schema fuzz stopped at a call that worked too long without a pause");
+      for (const n of fuzzed.notes) step(`schema fuzz: ${n}`);
+      if (fuzzed.problems.length) softFail(FUZZ_FAILED, fuzzed.problems);
+      else step(`schema fuzz: ${fuzzed.calls} calls on ${fuzzed.operations} operations, nothing found`);
     } finally {
       this.d.stalls.forgetRun(build.id);
       for (const s of buildStates(id, build.id)) await this.runtime.dropState(s).catch(() => {});
@@ -753,7 +789,7 @@ export class Validation extends Domain {
     if (!calls?.length) return false;
     await this.runtime.dropState(state);
     await this.runtime.migrate(state, migrationsOf(base.files), base.code);
-    const target: ExecutionTarget = { capabilityId: state.capabilityId, code: base.code, state, secrets: {}, config: {}, caller: { kind: "test", id: "sample" } };
+    const target: ExecutionTarget = { capabilityId: state.capabilityId, code: base.code, state, secrets: {}, config: {}, caller: { kind: "test", id: "sample" }, watch: watchOf(base.row.manifest) };
     const stalled = this.d.stalls.stalledOps(state.capabilityId);
     for (const c of calls) {
       const op = caseOperation(base.row.manifest, c);
@@ -780,7 +816,7 @@ export class Validation extends Domain {
    */
   private async readIds(manifest: CapabilityManifest, code: CodeRef, state: StateRef, opts: { via: string; only?: Set<string>; twice?: boolean; until: number; onSkip?: (line: string) => Promise<void> | void }): Promise<Map<string, ReadIds>> {
     const out = new Map<string, ReadIds>();
-    const target: ExecutionTarget = { capabilityId: state.capabilityId, code, state, secrets: {}, config: {}, caller: { kind: "test", id: "no-loss" }, deadline: deadlineOf(opts.until, 0), ...(opts.twice ? { readOnly: true } : {}) };
+    const target: ExecutionTarget = { capabilityId: state.capabilityId, code, state, secrets: {}, config: {}, caller: { kind: "test", id: "no-loss" }, watch: watchOf(manifest), deadline: deadlineOf(opts.until, 0), ...(opts.twice ? { readOnly: true } : {}) };
     const stalled = this.d.stalls.stalledOps(state.capabilityId);
     const reads = manifest.operations
       .filter((op) => {
@@ -908,7 +944,9 @@ export class Validation extends Domain {
     } catch (e) {
       if (e instanceof PlatformError && c.expectError) return { result: undefined, inserted: [] };
       if (e instanceof PlatformError) {
-        throw new Error(`${label}: ${e.code}: ${e.message}${e.details ? " " + JSON.stringify(e.details) : ""}`);
+        // Its details as a tool's author reads them: not what it threw, reached or whether its isolate stopped (fuzz.ts's).
+        const shown = e.details && typeof e.details === "object" && !Array.isArray(e.details) ? Object.fromEntries(Object.entries(e.details).filter(([k]) => !["thrown", "reached", "crashed", "neverAnswers"].includes(k))) : e.details;
+        throw new Error(`${label}: ${e.code}: ${e.message}${shown && (typeof shown !== "object" || Object.keys(shown).length) ? " " + JSON.stringify(shown) : ""}`);
       }
       throw e;
     }
@@ -1022,6 +1060,9 @@ function shortJson(v: unknown, max = 1200): string {
 function installedFrom(build: BuildRow): ToolSource | undefined {
   return build.builder === "bundle" ? (build.request as { source?: ToolSource }).source : undefined;
 }
+
+/** A tool's declared settings and secrets, by name: validation's calls read them through getters (ExecutionTarget.watch). */
+const watchOf = (m: CapabilityManifest) => ({ config: (m.config ?? []).map((c) => c.name), secrets: (m.requires?.secrets ?? []).map((s) => s.name) });
 
 /** A read's ids for the no-loss check, or the error it failed with. */
 type ReadIds = { ids: Set<string> } | { error: string };

@@ -113,7 +113,8 @@ function run(env: Env, host: CapabilityHost, method: HostMethod, b: any, code: C
       const c = b as HostCalls["invoke"];
       const call = (capabilityId: string, operation: string, input: unknown) => callback(env, c.call, "call", { capabilityId, operation, input });
       const model = c.model ? (req: GenerateRequest) => callback(env, c.call, "model", req) as Promise<GenerateResult> : null;
-      return host.invoke(code, c.scratch, c.key, c.input, c.secrets, c.hosts, c.caller, call, c.config, model, c.readOnly, c.limit, c.named);
+      const watch = c.watch ? { names: c.watch, reached: () => callback(env, c.call, "reached", {}) } : null;
+      return host.invoke(code, c.scratch, c.key, c.input, c.secrets, c.hosts, c.caller, call, c.config, model, c.readOnly, c.limit, c.named, watch);
     }
     case "stop":
       return host.stop(b.scratch, b.reason);
@@ -292,8 +293,8 @@ export class CapabilityHost extends DurableObject<Env> {
 
   // `limit`: how big the state may grow, in bytes (0: not at all; workerdRuntime passes the owner's).
   // `named`: the live tool's own isolate (see `worker`).
-  async invoke(code: CodeRef, scratch: string | null, key: string, input: unknown, secrets: Record<string, string>, hosts: string[], caller: { kind: string; id: string } | undefined, call: (capabilityId: string, operation: string, input: unknown) => Promise<unknown>, config: Record<string, string> = {}, model: ((req: GenerateRequest) => Promise<GenerateResult>) | null = null, readOnly = false, limit = 0, named = false) {
-    return this.on(scratch, code, hosts, named, limit, (f) => f.invoke(key, input, secrets, caller, call, config, model, readOnly));
+  async invoke(code: CodeRef, scratch: string | null, key: string, input: unknown, secrets: Record<string, string>, hosts: string[], caller: { kind: string; id: string } | undefined, call: (capabilityId: string, operation: string, input: unknown) => Promise<unknown>, config: Record<string, string> = {}, model: ((req: GenerateRequest) => Promise<GenerateResult>) | null = null, readOnly = false, limit = 0, named = false, watch: { names: { config: string[]; secrets: string[] }; reached: () => Promise<unknown> } | null = null) {
+    return this.on(scratch, code, hosts, named, limit, (f) => f.invoke(key, input, secrets, caller, call, config, model, readOnly, watch));
   }
 
   // Validation's: an unnamed isolate, gone once described (it opens no state, so no limit).

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { format } from "node:util";
 import { pathToFileURL } from "node:url";
-import { type AbiDb, applyMigrations, CALL_TIMEOUT_MS, capLines, countTables, dumpTables, exportedOperations, keysSince, loadTables, markKeys, runOperation } from "@hewntools/core/abi.ts";
+import { type AbiDb, applyMigrations, CALL_TIMEOUT_MS, capLines, countTables, dumpTables, exportedOperations, keysSince, loadTables, markKeys, runOperation, thrownOf } from "@hewntools/core/abi.ts";
 import { deadlineOf, deadlineTimer } from "@hewntools/core/deadline.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
 import type { CapabilityRuntime, CodeRef, StateRef } from "@hewntools/core/ports.ts";
@@ -48,6 +48,20 @@ export function abiDb(db: DatabaseSync): AbiDb {
 
 // Route console output of a call to that call's log (concurrent calls stay apart).
 const logs = new AsyncLocalStorage<string[]>();
+/** The calls (their log sinks) that reached past their input, the network included: what one threw is read with that (abi.ts Thrown). */
+const reached = new WeakSet<string[]>();
+// Patched as this module loads, before any tool's code does, so a fetch a tool keeps from load time is seen too.
+{
+  const fetchOf = globalThis.fetch;
+  const watched = (...args: Parameters<typeof fetch>) => {
+    const sink = logs.getStore();
+    if (sink) reached.add(sink);
+    return Reflect.apply(fetchOf, globalThis, args);
+  };
+  Object.defineProperty(watched, "name", { value: fetchOf.name });
+  Object.defineProperty(watched, "length", { value: fetchOf.length });
+  globalThis.fetch = watched as typeof fetch;
+}
 let consolePatched = false;
 function patchConsole() {
   if (consolePatched) return;
@@ -121,18 +135,20 @@ export function inProcessRuntime(home: { root: string; capabilities: string }): 
             },
             ...(onModel ? { model: onModel } : {}),
             readOnly: target.readOnly,
+            reached: () => reached.add(lines),
+            ...(target.watch ? { watch: target.watch } : {}),
           }),
         );
         const { output, secretUpdates, inserted } = await Promise.race([run, timer.expired]);
-        return { output, secretUpdates, logs: capLines(lines), inserted };
+        return { output, secretUpdates, logs: capLines(lines), inserted, ...(reached.has(lines) ? { reached: true } : {}) };
       } catch (e) {
         if (e instanceof PlatformError && (e.details as { timeout?: boolean } | undefined)?.timeout) {
-          e.details = { logs: capLines(lines) };
+          e.details = { logs: capLines(lines), ...(reached.has(lines) ? { reached: true } : {}) };
           throw e;
         }
         // Anything the capability throws (including a refused nested call) is its failure, as it
         // would be across an isolate boundary.
-        throw new PlatformError("operation_failed", `${key} failed: ${(e as Error).message}`, { logs: capLines(lines) });
+        throw new PlatformError("operation_failed", `${key} failed: ${(e as Error).message}`, { logs: capLines(lines), ...thrownOf(e, reached.has(lines)) });
       } finally {
         timer.clear();
         db.close();

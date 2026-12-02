@@ -67,6 +67,11 @@ export interface ExecutionTarget {
   deadline?: Deadline;
   /** A widget's call: statements that would write the state are refused and secret updates dropped. */
   readOnly?: boolean;
+  /**
+   * Validation's calls: the tool's declared settings and secrets, each read through a getter that tells the schema
+   * fuzz the call reached past its input (abi.ts runOperation). A live call's are plain values.
+   */
+  watch?: { config: string[]; secrets: string[] };
 }
 
 /** A capability → capability call made by running code, routed by the platform. */
@@ -85,6 +90,8 @@ export interface InvocationResult {
   logs: string[];
   /** The tables a statement inserted into during the call, lowercased (validation's delete check). */
   inserted?: string[];
+  /** It reached past its input (abi.ts Thrown): the schema fuzz doesn't judge its output then. */
+  reached?: boolean;
 }
 
 export interface CapabilityRuntime {
