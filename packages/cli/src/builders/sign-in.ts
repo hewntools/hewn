@@ -42,9 +42,9 @@ export const claudeSignInIgnored = () =>
 export const signInFailed = (vendor: BuilderVendor) =>
   Object.assign(new Error(`${LABEL[vendor]}'s sign-in on this Hewn didn't work (it may have expired). Sign in again from the terminal on the machine that runs it.`), { unavailable: true, notSignedIn: true });
 
-/** An unattended build's API key from Settings › AI, refused by the vendor. */
-export const keyRefused = (vendor: BuilderVendor, said: string) =>
-  Object.assign(new Error(`${vendor === "codex" ? "OpenAI" : "Anthropic"} refused the API key from Settings › AI (${said.trim().slice(0, 200)}). Replace it there, or remove it to build on the sign-in.`), { unavailable: true });
+/** The Anthropic API key a build ran on (Settings › AI › Runs on), refused by Anthropic. */
+export const keyRefused = (said: string) =>
+  Object.assign(new Error(`Anthropic refused your API key from Settings › AI (${said.trim().slice(0, 200)}). Replace it under Models, or set Runs on to Your sign-in.`), { unavailable: true });
 
 /** Codex keeps its login in a file in its home, never the system keyring (a confined build can't reach that). */
 export const CODEX_FILE_LOGIN = ["-c", 'cli_auth_credentials_store="file"'];

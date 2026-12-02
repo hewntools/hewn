@@ -45,19 +45,16 @@ describe("a later attempt resumes the builder's session", () => {
     assert.ok(!again.includes("--session-id"));
   });
 
-  test("Codex: exec's own options before `resume`, the shared ones after; no --ephemeral, so the thread is on disk", () => {
-    const first = codexArgs(job());
+  test("Codex: always a fresh thread, keeping no session (--ephemeral), its state database and logs in its runs folder", () => {
+    const first = codexArgs(job(), "/tmp/home/runs");
     assert.equal(first[0], "exec");
-    assert.ok(!first.includes("--ephemeral"));
-    assert.ok(!first.includes("resume"));
+    assert.ok(first.includes("--ephemeral"));
+    assert.ok(first.includes('sqlite_home="/tmp/home/runs"') && first.includes('log_dir="/tmp/home/runs"'));
     assert.deepEqual(first.slice(-7), ["-c", 'project_root_markers=["BUILDER.md"]', "-c", 'cli_auth_credentials_store="file"', "-C", "/tmp/ws", first.at(-1)]);
     assert.match(first.at(-1)!, /Read BUILDER\.md/);
-    const again = codexArgs(job({ attempt: 2, feedback: "nope" }), "01a15811-9c22-7611-80b3-3a87c3622bfd");
-    const at = again.indexOf("resume");
-    assert.ok(at > 0);
-    assert.deepEqual(again.slice(1, at), ["--sandbox", "danger-full-access", "-c", 'project_root_markers=["BUILDER.md"]', "-c", 'cli_auth_credentials_store="file"', "-C", "/tmp/ws"]);
-    assert.deepEqual(again.slice(at + 1, at + 4), ["--ignore-user-config", "--skip-git-repo-check", "--json"]);
-    assert.deepEqual(again.slice(-2), ["01a15811-9c22-7611-80b3-3a87c3622bfd", resumePrompt(job({ attempt: 2, feedback: "nope" }))]);
+    const again = codexArgs(job({ attempt: 2, feedback: "nope" }), "/tmp/home/runs");
+    assert.ok(!again.includes("resume"));
+    assert.equal(again.at(-1), builderPrompt(job({ attempt: 2, feedback: "nope" })));
   });
 
   test("what counts as having used a tool: Claude Code's tool calls, Codex's commands and file changes", () => {
@@ -104,7 +101,7 @@ describe("a later attempt resumes the builder's session", () => {
     forgetSession("b-8");
   });
 
-  test("Codex, through its CLI: a resume that fails after a command or edit is a failed attempt; one that fails before starts over", async () => {
+  test("Codex, through its CLI: every attempt a fresh thread that keeps nothing, its runs folder emptied, the logins untouched", async () => {
     const home = mkdtempSync(join(tmpdir(), "hewn-resume-"));
     const fake = fakeCli("codex", {
       worked: '{"type":"item.completed","item":{"type":"file_change","changes":[{"kind":"update","path":"/tmp/ws/src/index.ts"}]}}',
@@ -121,6 +118,9 @@ describe("a later attempt resumes the builder's session", () => {
     const own = builderHome(home, "codex");
     mkdirSync(join(own, ".codex"), { recursive: true });
     writeFileSync(join(own, ".codex", "auth.json"), '{"tokens":"the builder\'s"}');
+    // What an earlier run left behind (a crash): gone before this one starts.
+    mkdirSync(join(own, "runs"));
+    writeFileSync(join(own, "runs", "state_5.sqlite"), "old");
     try {
       const ws = join(home, "ws");
       const logPath = join(home, "builds", "b-7.log");
@@ -128,16 +128,12 @@ describe("a later attempt resumes the builder's session", () => {
       mkdirSync(dirname(logPath));
       const j = job({ buildId: "b-7", workspace: ws, logPath, platformRoot: undefined, attempt: 2, feedback: "nope" });
       noteSession("codex", "b-7", "t-old");
-      fake.mode("after");
-      await assert.rejects(codexBuilder.build(j), /codex exited with 1/);
-      assert.equal(fake.calls().length, 1, "no restart on a half-changed workspace");
-      assert.match(fake.calls()[0], /resume .*t-old/);
-      assert.equal(sessionOf("codex", j), "t-old", "the thread stays for the next attempt");
-      fake.mode("before");
       await codexBuilder.build(j);
-      assert.deepEqual(fake.calls().slice(1).map((c) => c.includes(" resume ")), [true, false], "resumed, then fresh");
-      assert.match(readFileSync(logPath, "utf8"), /couldn't resume the earlier session; starting over/);
-      assert.equal(sessionOf("codex", j), "t-new", "the fresh run's thread is the one to resume next");
+      assert.equal(fake.calls().length, 1);
+      assert.doesNotMatch(fake.calls()[0], / resume /, "never resumes, even with a thread from before");
+      assert.match(fake.calls()[0], /--ephemeral/);
+      assert.ok(fake.calls()[0].includes(`sqlite_home="${join(own, "runs")}"`));
+      assert.ok(!existsSync(join(own, "runs")), "its runs folder is emptied after the run");
       // Its builder home's login, kept in its file; neither it nor yours read, copied or written.
       assert.ok(fake.calls().every((c) => c.includes('cli_auth_credentials_store="file"')));
       assert.equal(readFileSync(join(own, ".codex", "auth.json"), "utf8"), '{"tokens":"the builder\'s"}');
@@ -148,22 +144,35 @@ describe("a later attempt resumes the builder's session", () => {
     }
   });
 
-  test("the workbench removes what a build's builder kept in its builder home (Claude Code's project folder, Codex's thread); the homes and other builds' stay", async () => {
-    const home = mkdtempSync(join(tmpdir(), "hewn-wb-"));
-    const wb = localWorkbench({ root: join(home, "builds"), builders: {} });
-    await wb.open("b-1", {});
-    const project = (b: string) => join(builderHome(home, "claude"), "projects", join(realpathSync(join(home, "builds")), b).replace(/[^a-zA-Z0-9]/g, "-"));
-    const rollouts = join(builderHome(home, "codex"), ".codex", "sessions", "2026", "11", "20");
-    for (const d of [project("b-1"), join(builderHome(home, "claude"), "projects", "other-build"), rollouts]) mkdirSync(d, { recursive: true });
-    writeFileSync(join(rollouts, "rollout-2026-11-20T10-00-00-t-mine.jsonl"), "");
-    writeFileSync(join(rollouts, "rollout-2026-11-20T10-00-00-t-theirs.jsonl"), "");
-    noteSession("claude", "b-1", "s");
-    noteSession("codex", "b-1", "t-mine");
-    await wb.remove("b-1");
-    assert.ok(!existsSync(project("b-1")) && !existsSync(join(rollouts, "rollout-2026-11-20T10-00-00-t-mine.jsonl")), "the build's sessions go");
-    assert.ok(existsSync(join(builderHome(home, "claude"), "projects", "other-build")) && existsSync(join(rollouts, "rollout-2026-11-20T10-00-00-t-theirs.jsonl")), "another build's stay");
-    assert.equal(sessionOf("claude", job({ buildId: "b-1", attempt: 2 })), undefined);
-    assert.equal(sessionOf("codex", job({ buildId: "b-1", attempt: 2 })), undefined);
+  test("Codex builds take turns: the second waits for the first, saying so; one cancelled while it waits never starts", async () => {
+    const home = mkdtempSync(join(tmpdir(), "hewn-turns-"));
+    const bin = mkdtempSync(join(tmpdir(), "hewn-fake-"));
+    writeFileSync(join(bin, "codex"), `#!/bin/sh\nd=$(dirname "$0")\necho start >> "$d/calls"\nsleep 0.3\necho end >> "$d/calls"\necho '{"type":"turn.completed"}'\n`, { mode: 0o755 });
+    const env = { PATH: process.env.PATH, HOME: process.env.HOME };
+    process.env.PATH = `${bin}:${process.env.PATH}`;
+    process.env.HOME = home;
+    mkdirSync(join(builderHome(home, "codex"), ".codex"), { recursive: true });
+    try {
+      const make = (id: string, signal?: AbortSignal) => {
+        const ws = join(home, id);
+        mkdirSync(ws);
+        // The platform's home is where its builds folder is: the logs' parent's parent.
+        mkdirSync(join(home, "builds"), { recursive: true });
+        return job({ buildId: id, workspace: ws, logPath: join(home, "builds", `${id}.log`), platformRoot: undefined, ...(signal ? { signal } : {}) });
+      };
+      const abort = new AbortController();
+      const [a, b, c] = [make("b-a"), make("b-b"), make("b-c", abort.signal)];
+      const runs = [codexBuilder.build(a), codexBuilder.build(b), codexBuilder.build(c).then(() => "ran", (e) => (e.cancelled ? "cancelled" : e.message))];
+      abort.abort();
+      const [, , third] = await Promise.all(runs);
+      assert.equal(third, "cancelled");
+      const calls = readFileSync(join(bin, "calls"), "utf8").trim().split("\n").map((l) => l.split(" ")[0]);
+      assert.deepEqual(calls, ["start", "end", "start", "end"], "one at a time, and the cancelled one never ran");
+      assert.match(readFileSync(b.logPath, "utf8"), /waiting for another Codex build to finish/);
+      assert.doesNotMatch(existsSync(a.logPath) ? readFileSync(a.logPath, "utf8") : "", /waiting/);
+    } finally {
+      Object.assign(process.env, env);
+    }
   });
 });
 

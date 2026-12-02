@@ -1772,18 +1772,16 @@ export class Builds extends Domain {
   }
 
   /**
-   * The account a build runs on. The owner's own build (from the web or the CLI) runs on the builder's sign-in. An
-   * unattended one, an agent's, with nobody necessarily watching, runs on the owner's API key for the builder's vendor
-   * when Settings › AI has one, else on the sign-in, and says so (a soft default: the vendors' terms allow the sign-in,
-   * and a refusal would stop the owner's own agents). Only a builder on this machine gets a key, never the host's.
+   * The login a build starts Claude Code with, the same for the owner's builds and agents' (Settings › AI › Runs on):
+   * its sign-in on this Hewn, or the owner's Anthropic API key from Models, the sign-in while there's none, saying
+   * so. Only Claude Code on this machine gets a key, never the host's builder; Codex and OpenCode always use their sign-in.
    */
-  private runsOn(build: BuildRow, builder: string): { apiKey?: string; ranOn?: "key" | "sign-in"; line: string } {
-    const v = BUILDER_KEYS[builder];
-    if (!v || build.requestedBy === "web" || build.requestedBy === "user") return { line: "" };
-    const key = this.secrets.get(MODEL_KEYS, v.provider);
+  private runsOn(builder: string): { apiKey?: string; ranOn?: "key" | "sign-in"; line: string } {
+    if (builder !== "claude" || this.platform.claudeRunsOn() !== "key") return { line: "" };
+    const key = this.secrets.get(MODEL_KEYS, "anthropic");
     return key
-      ? { apiKey: key, ranOn: "key", line: `runs on your ${v.label} API key (Settings › AI): an agent asked for it` }
-      : { ranOn: "sign-in", line: `runs on your ${v.subscription} sign-in (no ${v.label} API key set in Settings › AI)` };
+      ? { apiKey: key, ranOn: "key", line: "runs on your Anthropic API key (Settings › AI › Runs on)" }
+      : { ranOn: "sign-in", line: "runs on your Claude sign-in (no Anthropic API key set in Settings › AI › Models)" };
   }
 
   /** A line in a run's history, and on the platform log and the build's transcript. */
@@ -1825,7 +1823,7 @@ export class Builds extends Domain {
     const checks = this.d.validation.checksFor(build, signal, (line) => ((live.lastActivity = line), (live.lastActivityAt = Date.now()), this.events.emit(buildId, line)));
     try {
       const asked = this.registry.buildModel(buildId);
-      const on = this.runsOn(build, builder);
+      const on = this.runsOn(builder);
       // Said once, on the build's first run: the log and Activity say which account it ran on.
       if (on.ranOn && attempt === 1) {
         this.registry.setRanOn(buildId, on.ranOn);
@@ -2855,11 +2853,6 @@ Don't change existing operations, \`requires\`, migrations or the UI. Existing w
  * brief leaves a new tool's operations to the builder.
  */
 /** The vendor an unattended build's API key is for, by builder: its provider in Settings › AI, and the words. */
-const BUILDER_KEYS: Record<string, { provider: string; label: string; subscription: string }> = {
-  claude: { provider: "anthropic", label: "Anthropic", subscription: "Claude" },
-  codex: { provider: "openai", label: "OpenAI", subscription: "ChatGPT" },
-};
-
 const scheduledNote = (schedules: ApprovedSchedule[] | undefined, kind: BuildKind) =>
   schedules?.length
     ? `\n\nThe owner approved schedules that Hewn sets up once the ${kind === "create" ? "capability" : "change"} is live: ${schedules.map((x) => `\`${x.operation.split("@")[0]}\` (${x.cadence})`).join(", ")}. Each runs the operation of that exact name with no input, so ${kind === "create" ? "give the capability an operation by each name" : "the capability must have an operation by each name after this change"}: read or write (not destructive), accepting \`{}\`.`

@@ -85,6 +85,8 @@ export interface PlatformOptions {
   maxBuildAttempts?: () => number;
   /** The passes a new tool's build runs once it validates (Settings: buildPasses), in the order they run. Default: none. */
   buildPasses?: () => Pass[];
+  /** Which login a Claude Code build on this machine starts with (Settings: claudeRunsOn): its sign-in, or the owner's Anthropic key. Default: the sign-in. */
+  claudeRunsOn?: () => "sign-in" | "key";
   /** The owner's timezone (IANA name) for schedules. Default UTC. */
   timezone?: () => string;
   /** Called when the next schedule time may have changed (the host re-arms its timer). */
@@ -137,6 +139,7 @@ export class Platform {
   maxRunningBuilds: number;
   maxBuildAttempts: () => number;
   buildPasses: () => Pass[];
+  claudeRunsOn: () => "sign-in" | "key";
   secrets: SecretStore;
   schedules: ScheduleStore;
   timezone: () => string;
@@ -181,6 +184,7 @@ export class Platform {
     this.maxRunningBuilds = opts.maxRunningBuilds ?? MAX_RUNNING_BUILDS;
     this.maxBuildAttempts = opts.maxBuildAttempts ?? (() => 3);
     this.buildPasses = () => passesIn(opts.buildPasses?.());
+    this.claudeRunsOn = () => (opts.claudeRunsOn?.() === "key" ? "key" : "sign-in");
     this.secrets = opts.secrets ?? new MemorySecretStore();
     this.schedules = new ScheduleStore(opts.sql);
     this.timezone = opts.timezone ?? (() => "UTC");

@@ -15,6 +15,8 @@ import { runDoctor } from "@hewntools/cli/doctor.ts";
 import { openHome } from "@hewntools/cli/home.ts";
 import { USER } from "@hewntools/core/auth.ts";
 import { cpSync } from "node:fs";
+import { readConfig, writeConfig } from "@hewntools/cli/config.ts";
+import { settingsProblems } from "@hewntools/host-workerd/surface/host.ts";
 import { editJson, SEED, setup } from "./helpers.ts";
 
 const answer = (stdout: string, code = 0): ReturnType<AskCli> => Promise.resolve({ code, stdout, stderr: "" });
@@ -103,8 +105,8 @@ describe("a builder home per vendor, signed in by the vendor's own flow", () => 
       await assert.rejects(inBuilderHome("claude", root, { note, log, ask: () => answer('{"loggedIn":true}'), help: bare }, fail), (e: Error & { notSignedIn?: boolean; signInUnused?: boolean }) => e.signInUnused === true && !e.notSignedIn && /no longer lets Hewn's builds use its sign-in/.test(e.message) && !/hewn |`/.test(e.message));
       assert.match(logged.at(-1)!, /didn't use the sign-in: Claude Code has a --no-bare option.*See hewn doctor's "Claude -p" line/);
       assert.ok(notes.every((l) => !/hewn /.test(l)), "no command in the build's log");
-      // An unattended build's key refused: the Settings › AI key, not the sign-in.
-      await assert.rejects(inBuilderHome("claude", root, { note, log, apiKey: "sk-ant-old" }, fail), (e: Error) => /^Anthropic refused the API key from Settings › AI \(Invalid API key · Please run \/login\)\. Replace it there/.test(e.message) && !/sk-ant-old/.test(e.message));
+      // A build on the key refused: the key from Settings › AI, not the sign-in.
+      await assert.rejects(inBuilderHome("claude", root, { note, log, apiKey: "sk-ant-old" }, fail), (e: Error) => /^Anthropic refused your API key from Settings › AI \(Invalid API key · Please run \/login\)\. Replace it under Models, or set Runs on to Your sign-in\./.test(e.message) && !/sk-ant-old/.test(e.message));
       // Anything else (a usage limit, a crash) is the run's own failure: the vendor isn't asked.
       let asked = 0;
       const limit = Object.assign(new Error("usage limit reached"), { unavailable: true });
@@ -200,38 +202,65 @@ echo '{"type":"result","is_error":false,"result":"done"}'
   });
 });
 
-describe("an unattended build's account", () => {
-  test("an agent's build runs on the owner's API key for the builder's vendor when one is set, else on the sign-in, and says so; the owner's own build runs on the sign-in", async () => {
+describe("which login a build starts Claude Code with (Settings › AI › Runs on)", () => {
+  test("the same for the owner's builds and agents': the sign-in by default, saying nothing; on \"key\", the Anthropic key once set, else the sign-in, saying so; Codex never gets a key", async () => {
     const jobs: { capabilityId: string; apiKey?: string }[] = [];
+    let runsOn: "sign-in" | "key" = "sign-in";
+    let builder = "claude";
+    const fake = (name: string) => ({
+      name,
+      build: async (job: BuildJob) => {
+        jobs.push({ capabilityId: job.capabilityId, ...(job.apiKey ? { apiKey: job.apiKey } : {}) });
+        cpSync(SEED, job.workspace, { recursive: true });
+        editJson(join(job.workspace, "capability.json"), (m) => (m.id = job.capabilityId));
+      },
+    });
     const t = setup({
       modelFetch: async () => new Response(JSON.stringify({ data: [] }), { status: 200, headers: { "content-type": "application/json" } }),
-      builders: {
-        claude: {
-          name: "claude",
-          build: async (job) => {
-            jobs.push({ capabilityId: job.capabilityId, ...(job.apiKey ? { apiKey: job.apiKey } : {}) });
-            cpSync(SEED, job.workspace, { recursive: true });
-            editJson(join(job.workspace, "capability.json"), (m) => (m.id = job.capabilityId));
-          },
-        },
-      },
-      builder: () => "claude",
+      builders: { claude: fake("claude"), codex: fake("codex") },
+      builder: () => builder,
+      claudeRunsOn: () => runsOn,
     });
     const req = (name: string) => ({ name, purpose: "Keep a running history.", requirements: "Runs." });
     // The build's log, as the web shows it.
     const log = (b: { buildId: string }) => readFileSync(join(t.home.builds, `${b.buildId}.log`), "utf8");
-    // No key yet: an agent's build runs on the sign-in, and says so.
-    const noKey = await t.platform.settle((await t.platform.create(t.claude, req("Log A"))).buildId);
-    assert.equal(t.platform.registry.buildModel(noKey.buildId)?.ranOn, "sign-in");
-    assert.match(log(noKey), /runs on your Claude sign-in \(no Anthropic API key set in Settings › AI\)/);
+    const ranOn = (b: { buildId: string }) => t.platform.registry.buildModel(b.buildId)?.ranOn;
     await t.platform.setModelKey(USER, "anthropic", "sk-ant-api03-for-builds");
-    const agents = await t.platform.settle((await t.platform.create(t.claude, req("Log B"))).buildId);
-    const owners = await t.platform.settle((await t.platform.create(USER, req("Log C"))).buildId);
-    assert.deepEqual(jobs, [{ capabilityId: "log-a" }, { capabilityId: "log-b", apiKey: "sk-ant-api03-for-builds" }, { capabilityId: "log-c" }]);
-    assert.equal(t.platform.registry.buildModel(agents.buildId)?.ranOn, "key");
-    assert.match(log(agents), /runs on your Anthropic API key \(Settings › AI\): an agent asked for it/);
-    assert.doesNotMatch(log(agents), /sk-ant/, "never the key itself");
-    assert.equal(t.platform.registry.buildModel(owners.buildId)?.ranOn, undefined, "the owner's build: the sign-in, nothing to say");
+    await t.platform.setModelKey(USER, "openai", "sk-proj-for-builds-0000");
+    // The default, the sign-in: an agent's build and the owner's alike, nothing said.
+    const a = await t.platform.settle((await t.platform.create(t.claude, req("Log A"))).buildId);
+    const b = await t.platform.settle((await t.platform.create(USER, req("Log B"))).buildId);
+    assert.deepEqual([ranOn(a), ranOn(b)], [undefined, undefined]);
+    assert.doesNotMatch(log(a), /runs on your/);
+    // "Your API key": the owner's build and an agent's alike.
+    runsOn = "key";
+    const c = await t.platform.settle((await t.platform.create(USER, req("Log C"))).buildId);
+    const d = await t.platform.settle((await t.platform.create(t.claude, req("Log D"))).buildId);
+    assert.deepEqual([ranOn(c), ranOn(d)], ["key", "key"]);
+    assert.match(log(c), /runs on your Anthropic API key \(Settings › AI › Runs on\)/);
+    assert.doesNotMatch(log(c) + log(d), /sk-ant/, "never the key itself");
+    // The key removed: the sign-in, saying so.
+    await t.platform.setModelKey(USER, "anthropic", null);
+    const e = await t.platform.settle((await t.platform.create(USER, req("Log E"))).buildId);
+    assert.equal(ranOn(e), "sign-in");
+    assert.match(log(e), /runs on your Claude sign-in \(no Anthropic API key set in Settings › AI › Models\)/);
+    // Codex: its sign-in, whatever the setting, with an OpenAI key set.
+    builder = "codex";
+    const f = await t.platform.settle((await t.platform.create(t.claude, req("Log F"))).buildId);
+    assert.equal(ranOn(f), undefined);
+    assert.deepEqual(jobs, [{ capabilityId: "log-a" }, { capabilityId: "log-b" }, { capabilityId: "log-c", apiKey: "sk-ant-api03-for-builds" }, { capabilityId: "log-d", apiKey: "sk-ant-api03-for-builds" }, { capabilityId: "log-e" }, { capabilityId: "log-f" }]);
+  });
+
+  test("the setting: \"sign-in\" or \"key\", in both stores; anything else is refused, or read as unset", () => {
+    const base = { builder: "claude", intake: "claude", maxBuildAttempts: 3, sandbox: true, logRetentionDays: 14 };
+    assert.deepEqual(settingsProblems({ ...base, claudeRunsOn: "key" }), []);
+    assert.deepEqual(settingsProblems({ ...base, claudeRunsOn: "sign-in" }), []);
+    assert.match(settingsProblems({ ...base, claudeRunsOn: "subscription" }).join(), /claudeRunsOn must be "sign-in" or "key"/);
+    const t = setup();
+    assert.equal(readConfig(t.home).claudeRunsOn, undefined);
+    writeConfig(t.home, { claudeRunsOn: "key" });
+    assert.equal(readConfig(t.home).claudeRunsOn, "key");
+    assert.throws(() => writeConfig(t.home, { claudeRunsOn: "both" as never }), /claudeRunsOn must be/);
   });
 
   test("the host's builder never gets a key: an agent's build on it runs as before", async () => {

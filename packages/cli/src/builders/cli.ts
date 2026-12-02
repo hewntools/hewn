@@ -430,7 +430,7 @@ export async function inBuilderHome<T>(vendor: BuilderVendor, platformHome: stri
   } catch (e) {
     const err = e as Error & { unavailable?: boolean; notSignedIn?: boolean };
     if (err.notSignedIn || !SIGNED_OUT.test(err.message)) throw e;
-    if (o.apiKey && vendor !== "opencode") throw keyRefused(vendor, err.message);
+    if (o.apiKey) throw keyRefused(err.message);
     const now = await signedIn(vendor, platformHome, o.ask);
     if (now === false) throw stop();
     if (now !== true) throw e;
@@ -453,13 +453,14 @@ export const codexBuilder: CapabilityBuilder = {
 };
 
 /**
- * Codex's arguments for an attempt: fresh, or resuming the build's earlier thread with the failure.
- * Sessions stay on disk in its builder home (no --ephemeral), so a thread can be resumed. `exec`'s own
- * options (the sandbox, the project root, the directory) go before `resume`, the shared ones after.
+ * Codex's arguments for an attempt, always a fresh thread: its home is shared by every build and it has a shell, so
+ * it keeps no session (`--ephemeral`), and its state database and logs go to `runs` (`codexRunDir`), emptied after
+ * the run. A later attempt starts fresh in the same workspace with the failure.
  */
-export function codexArgs(job: BuildJob, resume?: string, check?: CheckServer): string[] {
-  const shared = ["--ignore-user-config", "--skip-git-repo-check", "--json", ...codexModelArgs(job)];
-  const where = [
+export function codexArgs(job: BuildJob, runDir: string, check?: CheckServer): string[] {
+  return [
+    "exec", "--ignore-user-config", "--ephemeral", "--skip-git-repo-check", "--json", ...codexModelArgs(job),
+    "-c", `sqlite_home=${JSON.stringify(runDir)}`, "-c", `log_dir=${JSON.stringify(runDir)}`,
     // Codex's own sandbox cannot nest inside ours. When the platform confines the
     // builder, ours is the boundary and Codex's commands inherit it.
     "--sandbox", job.platformRoot ? "danger-full-access" : "workspace-write",
@@ -472,8 +473,38 @@ export function codexArgs(job: BuildJob, resume?: string, check?: CheckServer): 
       ? ["-c", `mcp_servers.${CHECK_SERVER_NAME}.command=${JSON.stringify(check.command)}`, "-c", `mcp_servers.${CHECK_SERVER_NAME}.args=${JSON.stringify(check.args)}`, "-c", `mcp_servers.${CHECK_SERVER_NAME}.tool_timeout_sec=${CHECK_CLIENT_TIMEOUT_MS / 1000}`]
       : []),
     "-C", job.workspace,
+    builderPrompt(job),
   ];
-  return resume ? ["exec", ...where, "resume", ...shared, resume, resumePrompt(job)] : ["exec", ...shared, ...where, builderPrompt(job)];
+}
+
+/** Where a Codex run keeps its state database and logs: in its home, emptied before and after each run (they take turns). */
+export const codexRunDir = (home: string) => join(home, "runs");
+
+/**
+ * Codex builds take turns: its home is shared and writable (its login refreshes there), and it has a shell, so a
+ * build running next to another could leave instructions or skills for it. Waiting ends when the build is cancelled.
+ */
+let codexTurn: Promise<void> = Promise.resolve();
+let codexInLine = 0;
+export async function oneCodexAtATime<T>(job: Pick<BuildJob, "signal">, note: (line: string) => void, run: () => Promise<T>): Promise<T> {
+  const before = codexTurn;
+  let done!: () => void;
+  codexTurn = new Promise<void>((r) => (done = r));
+  const waits = codexInLine > 0;
+  codexInLine++;
+  try {
+    if (waits) {
+      note("waiting for another Codex build to finish (Codex builds take turns)");
+      const signal = job.signal;
+      const aborted = new Promise<false>((r) => (signal?.aborted ? r(false) : signal?.addEventListener("abort", () => r(false), { once: true })));
+      if (!(await Promise.race([before.then(() => true), aborted]))) throw Object.assign(new Error("cancelled"), { cancelled: true });
+      note("the other Codex build finished; starting");
+    }
+    return await run();
+  } finally {
+    // Our turn ends when our run does, or, if we stopped waiting, when the one before ours ends.
+    void before.then(() => (codexInLine--, done()));
+  }
 }
 
 /**
@@ -516,27 +547,31 @@ export async function withResume(builder: keyof typeof sessions, job: BuildJob, 
 
 async function codexRun(job: BuildJob) {
   const note = (line: string) => appendFileSync(job.logPath, `${stamp()} ${line}\n`);
-  // Codex's builder home, signed in by Codex's own flow; a build's thread is its own (by id), kept between attempts.
-  await inBuilderHome("codex", platformHomeOf(job), { apiKey: job.apiKey, note }, (home) =>
-    withResume("codex", job, async (resume, current) => {
-      clearCodexInstructions(home);
-      const check = job.check ? openCheck(job.workspace, job.check) : undefined;
-      try {
-        await runCli(
-          "codex",
-          codexArgs(current, resume, check?.server),
-          current,
-          codexActivity,
-          // Codex has a shell: no Keychain. Its login is a file in its home.
-          { ownState: [home], denyKeychain: true },
-          codexEnv(home, job.apiKey ? { ...builderEnv(), CODEX_API_KEY: job.apiKey } : builderEnv()),
-          // Its thread, for the next attempt to resume.
-          (e) => e?.type === "thread.started" && typeof e.thread_id === "string" && noteSession("codex", job.buildId, e.thread_id),
-        );
-      } finally {
-        check?.close();
-      }
-    }),
+  // Codex's builder home, signed in by Codex's own flow (never an API key); one build at a time, keeping no session.
+  await oneCodexAtATime(job, note, () =>
+    inBuilderHome("codex", platformHomeOf(job), { note }, (home) =>
+      withResume("codex", job, async (_resume, current) => {
+        clearCodexInstructions(home);
+        const runDir = codexRunDir(home);
+        rmSync(runDir, { recursive: true, force: true });
+        mkdirSync(runDir, { recursive: true, mode: 0o700 });
+        const check = job.check ? openCheck(job.workspace, job.check) : undefined;
+        try {
+          await runCli(
+            "codex",
+            codexArgs(current, runDir, check?.server),
+            current,
+            codexActivity,
+            // Codex has a shell: no Keychain. Its login is a file in its home.
+            { ownState: [home], denyKeychain: true },
+            codexEnv(home),
+          );
+        } finally {
+          check?.close();
+          rmSync(runDir, { recursive: true, force: true });
+        }
+      }),
+    ),
   );
 }
 
@@ -662,8 +697,7 @@ async function claudeRun(job: BuildJob) {
 
 /**
  * What a build kept in the builders' homes between its attempts, removed with its workspace: Claude Code's session
- * (its project folder, named after the workspace), Codex's thread (its rollout file, when this process ran it),
- * OpenCode's session database. Best effort: the homes are the vendors' to lay out.
+ * (its project folder, named after the workspace) and OpenCode's session database. Codex keeps none (`codexArgs`). Best effort: the homes are the vendors' to lay out.
  */
 export function forgetBuild(platformHome: string, buildId: string, workspace: string) {
   const claude = builderHome(platformHome, "claude");
@@ -674,21 +708,6 @@ export function forgetBuild(platformHome: string, buildId: string, workspace: st
     // Gone already: its path as given.
   }
   for (const ws of new Set([workspace, real])) rmSync(join(claude, "projects", ws.replace(/[^a-zA-Z0-9]/g, "-")), { recursive: true, force: true });
-  const thread = sessions.codex.get(buildId);
-  const rollouts = join(builderHome(platformHome, "codex"), ".codex", "sessions");
-  if (thread && existsSync(rollouts)) {
-    const walk = (dir: string, depth: number) => {
-      for (const e of readdirSync(dir, { withFileTypes: true })) {
-        if (e.isDirectory() && depth < 4) walk(join(dir, e.name), depth + 1);
-        else if (e.isFile() && e.name.includes(thread)) rmSync(join(dir, e.name), { force: true });
-      }
-    };
-    try {
-      walk(rollouts, 0);
-    } catch {
-      // A folder gone meanwhile: what's left stays.
-    }
-  }
   const db = opencodeBuildDb(builderHome(platformHome, "opencode"), buildId);
   for (const f of [db, `${db}-wal`, `${db}-shm`]) rmSync(f, { force: true });
   forgetSession(buildId);

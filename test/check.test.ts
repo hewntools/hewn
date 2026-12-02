@@ -264,14 +264,12 @@ describe("the check in each builder's CLI", () => {
     assert.deepEqual(allowed, ["Read", "Edit", "Write", "Glob", "Grep", "mcp__hewn__check"]);
   });
 
-  test("Codex: the server in its config, waited on as long as a check takes, before `resume`", () => {
-    assert.ok(!codexArgs(job).some((a) => a.includes("mcp_servers")));
-    for (const args of [codexArgs(job, undefined, server), codexArgs(job, "thread-1", server)]) {
-      assert.ok(args.includes(`mcp_servers.hewn.command="/usr/bin/node"`));
-      assert.ok(args.includes(`mcp_servers.hewn.args=["/ws/.hewn-check/shim.mjs","/ws/.hewn-check"]`));
-      assert.ok(args.includes("mcp_servers.hewn.tool_timeout_sec=315"));
-      if (args.includes("resume")) assert.ok(args.indexOf("mcp_servers.hewn.tool_timeout_sec=315") < args.indexOf("resume"));
-    }
+  test("Codex: the server in its config, waited on as long as a check takes", () => {
+    assert.ok(!codexArgs(job, "/runs").some((a) => a.includes("mcp_servers")));
+    const args = codexArgs(job, "/runs", server);
+    assert.ok(args.includes(`mcp_servers.hewn.command="/usr/bin/node"`));
+    assert.ok(args.includes(`mcp_servers.hewn.args=["/ws/.hewn-check/shim.mjs","/ws/.hewn-check"]`));
+    assert.ok(args.includes("mcp_servers.hewn.tool_timeout_sec=315"));
   });
 
   test("OpenCode: the server with a timeout above its 60 s default, and its tool allowed over the builder's rules", () => {
