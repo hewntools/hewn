@@ -12,6 +12,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 ### Changes
 
 - **A changed tool lets go of its old version.** Until now each version of a tool kept its memory until Hewn restarted, so a tool changed often held one copy per change; now a tool holds its current version only, and Hewn lets the old one's memory go a few seconds after the change. The first call on a new version stops one still running on the old, as before. See [What the server needs](docs/remote-access.md#0-hewn-and-a-builder-on-the-server).
+- **Ask builder to fix on a failed build puts why it failed in the box,** in the change panel (for a new tool, New), and starts nothing until you send it. Until now it started a build at once. What you send carries on from the failed build's files. See [When a build fails](docs/building-tools.md#when-a-build-fails).
 
 ### Safety and limits
 
