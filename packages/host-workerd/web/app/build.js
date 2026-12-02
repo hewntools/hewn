@@ -112,7 +112,7 @@ async function buildPage(id) {
   view(...moment({ left: "-60px", bottom: "-20px" }, topBar(""), sandboxNotice(), h("div", { class: "build-center" }, panel.el)));
 }
 
-/** Try it (the review card's, and an ended Try it's page): the only way a new copy is made; then its page. */
+/** Try it (the review card's, and an ended Try it's page): the only way a new one starts; then its page. */
 function tryButton(id) {
   const btn = h("button", {}, "Try it");
   btn.addEventListener("click", async () => {
@@ -129,10 +129,10 @@ function tryButton(id) {
 }
 
 /**
- * Try it: a held build's screen on a copy of the owner's data, for an hour (core platform/trying.ts). Framed as a
- * tool's own screen is (sandboxed, an opaque origin, no popups); what's done in it stays in the copy, which goes when
+ * Try it: a held build's screen on its own sample data, for an hour (core platform/trying.ts). Framed as a
+ * tool's own screen is (sandboxed, an opaque origin, no popups); what's done in it stays in its own state, which goes when
  * the owner decides or the hour is up. The page goes on with the open one (a reload, a restored tab) and never makes
- * a copy itself: with none open, it has the card's Try it button.
+ * a new one itself: with none open, it has the card's Try it button.
  */
 async function tryPage(id) {
   const back = () => h("a", { class: "btn", href: `#/b/${enc(id)}` }, "Back to the review");
@@ -151,7 +151,7 @@ async function tryPage(id) {
     put(left, min > 0 ? `Ends in ${min} min` : "Ended");
   };
   const frame = h("iframe", { class: "app-frame", src: withTheme(`/try/${enc(id)}/auth?ticket=${enc(t.ticket)}`), title: `${c.name}, to try`, sandbox: "allow-scripts allow-forms allow-modals" });
-  const bar = h("div", { class: "notice info try-bar" }, h("span", { class: "grow" }, `Trying ${b.kind === "create" ? "the new tool" : "the change"} on a copy of your data. Nothing you do here is kept.`), left, back());
+  const bar = h("div", { class: "notice info try-bar" }, h("span", { class: "grow" }, `Trying ${b.kind === "create" ? "the new tool" : "the change"} ${t.sample ? "on its sample data" : "empty: it has no sample data"}. Nothing you do here is kept.`), left, back());
   view(topBar(""), h("main", { class: "try-layout" }, bar, frame));
   tick();
   const timer = setInterval(tick, 30_000);
@@ -506,7 +506,7 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
       };
       const yes = h("button", { class: "primary" }, "Allow");
       const no = h("button", {}, "Don't allow");
-      // Its screen in your hands, on a copy of your data, before you decide.
+      // Its screen in your hands, on its sample data, before you decide.
       const tryIt = (b.review.shots?.length > 0 || b.screenshot) && tryButton(id);
       yes.addEventListener("click", decide(true, yes));
       no.addEventListener("click", decide(false, no));
@@ -551,6 +551,7 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
         shownFiles && files,
         reviewRequest(b, all),
         h("div", { class: "row tight wrap" }, yes, tryIt, fix, no, cap().version && h("a", { class: "btn", href: `#/${cap().ui ? "app" : "run"}/${enc(b.capabilityId)}` }, "Later")),
+        tryIt && b.review.sample === false && h("p", { class: "small muted" }, "It has no sample data, so Try it starts empty."),
         logBlock(false),
       );
     };

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Try it (core platform/trying.ts): a held build's screen at /try/<build>/~<key>/, served as a tool's UI is
 // (ui.ts: the same sandbox, an opaque origin, a bearer session, never a cookie), but with the candidate's own files,
-// and its calls run on the build's copy of the owner's data. The key and the session last as long as the Try it.
+// and its calls run on the build's own state, filled with its sample data. The key and the session last as long as the Try it.
 import { text } from "@hewntools/core/files.ts";
 import { sameDigest } from "@hewntools/core/sha256.ts";
 import type { Platform } from "@hewntools/core/platform.ts";

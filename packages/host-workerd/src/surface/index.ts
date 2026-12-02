@@ -54,7 +54,7 @@ function counted(activity: Platform["activity"], req: Request, url: URL, res: Re
   if (res.status >= 400 || OAUTH_PATHS.has(url.pathname) || url.pathname.startsWith("/.well-known/") || url.pathname === SKILL_URL || url.pathname === "/robots.txt" || PUBLIC_FILES.has(url.pathname.slice(1))) return res;
   if (req.method === "GET" && PAGE_OWN_FETCHES.test(url.pathname)) return res;
   activity.request();
-  // Opening a Try it isn't one: it works on a copy that goes.
+  // Opening a Try it isn't one: it works on sample data, in a state that goes.
   if (url.pathname.startsWith("/api/") && req.method !== "GET" && req.method !== "HEAD" && !TRY_OPEN.test(url.pathname)) activity.changed();
   if (!res.body || !/^(text\/event-stream|application\/x-ndjson)/.test(res.headers.get("content-type") ?? "")) return res;
   const reader = res.body.getReader();

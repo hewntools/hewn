@@ -667,7 +667,7 @@ export class HewnDO extends DurableObject<Env> {
 
   /** One DO alarm for the next due schedule or the end of a Try it, whichever is first (re-armed whenever that may change). */
   private async armAlarm() {
-    // A Try it's end no sooner than a minute from now: one whose copy couldn't be dropped stays ended (0) until a drop
+    // A Try it's end no sooner than a minute from now: one whose state couldn't be dropped stays ended (0) until a drop
     // works, and mustn't wake this over and over.
     const tryEnd = this.platform.nextTryEndAt();
     const ends = [this.platform.nextScheduleAt(), tryEnd === null ? null : Math.max(tryEnd, Date.now() + 60_000)].filter((t): t is number => t !== null);

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Try it: a held build's screen on a copy of the owner's data. Writes stay in the copy, no schedule runs on it, and it
-// goes when the owner decides or its hour is up (by the wall clock, also when the hour passed while Hewn was down).
+// Try it: a held build's screen on its own sample data, never the owner's. Writes stay in its state, nothing reaches out
+// (other tools, hosts, the model), no schedule runs on it, and it goes when the owner decides or its hour is up (by the
+// wall clock, also when the hour passed while Hewn was down).
 import assert from "node:assert/strict";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
@@ -28,13 +29,15 @@ describe("Try it on a held build", () => {
   });
   afterEach(() => t.cleanup());
 
-  /** An agent's change to the counter, held for the owner. */
-  const held = async () => {
-    t.queue((ws) => appendFileSync(join(ws, "src", "index.ts"), "\n// changed\n"));
+  /** An agent's change to the counter, held for the owner (`change`: what else it does to the workspace). */
+  const held = async (change: (ws: string) => void = () => {}) => {
+    t.queue((ws) => (appendFileSync(join(ws, "src", "index.ts"), "\n// changed\n"), change(ws)));
     const b = await t.platform.settle((await t.platform.modify(t.claude, { capabilityId: "ui-counter", request: "a comment" })).buildId);
     assert.equal(b.status, "review", b.log.join("\n"));
     return b.buildId;
   };
+  /** The counter in Try it (its sample data is three taps). */
+  const tried = async (id: string) => ((await t.platform.tryInvoke(id, { operation: "get" })).result as { count: number }).count;
   const count = async () => (await t.platform.invoke(USER, { capabilityId: "ui-counter", operation: "get" })).result as { count: number };
   const tries = async () => (await t.platform.runtime.listStates("ui-counter", "")).filter((s) => s.startsWith("try"));
   const open = async (id: string) => (await t.platform.tryBuild(USER, id)) as TryOpened;
@@ -42,21 +45,66 @@ describe("Try it on a held build", () => {
   const record = () => t.platform.registry.getKv<Record<string, { endsAt: number; ready?: boolean }>>("try:open") ?? {};
   const setRecord = (r: Record<string, unknown>) => t.platform.registry.setKv("try:open", r);
 
-  test("it runs the candidate on a copy of the owner's data: a write stays in the copy; only the owner opens it", async () => {
+  test("it runs the candidate on its sample data, never the owner's: a write stays there; only the owner opens it", async () => {
     const id = await held();
+    assert.equal(t.platform.getBuild(USER, id).review?.sample, true, "the card knows it has sample data");
     await assert.rejects(t.platform.tryBuild(t.claude, id), (e: any) => e.code === "forbidden");
     const opened = await open(id);
     assert.ok(opened.ticket && opened.key && opened.endsAt > Date.now() + TRY_MS - 60_000);
-    // The copy starts as the owner's data is: one tap.
-    assert.deepEqual((await t.platform.tryInvoke(id, { operation: "get" })).result, await count());
+    assert.equal(opened.sample, true);
+    // Its sample data (three taps), not the owner's one tap.
+    assert.equal(await tried(id), 3);
     await t.platform.tryInvoke(id, { operation: "increment" });
     await t.platform.tryInvoke(id, { operation: "increment" });
-    assert.equal(((await t.platform.tryInvoke(id, { operation: "get" })).result as { count: number }).count, (await count()).count + 2);
+    assert.equal(await tried(id), 5);
     assert.equal((await count()).count, 1, "the owner's own data is as it was");
-    // Opened again: the same copy, a new ticket.
+    // Opened again: the same state, a new ticket.
     const again = await open(id);
     assert.equal(again.key, opened.key);
-    assert.equal(((await t.platform.tryInvoke(id, { operation: "get" })).result as { count: number }).count, 3);
+    assert.equal(await tried(id), 5);
+  });
+
+  test("a tool with no sample data starts empty, and says so", async () => {
+    const id = await held((ws) => rmSync(join(ws, "sample"), { recursive: true, force: true }));
+    assert.equal(t.platform.getBuild(USER, id).review?.sample, false, "the card says it has none");
+    const opened = await open(id);
+    assert.equal(opened.sample, false);
+    assert.equal(await tried(id), 0, "empty: nothing of the owner's");
+  });
+
+  test("nothing it does reaches out: other tools refused, no hosts, stand-in settings and secrets", async () => {
+    const id = await held((ws) => {
+      appendFileSync(join(ws, "src", "index.ts"), `
+(operations as Record<string, unknown>)["reach@1"] = async (_: unknown, ctx: { call: (c: string, o: string, i: unknown) => Promise<unknown> }) => {
+  try {
+    await ctx.call("ui-counter", "increment", {});
+    return { reached: true };
+  } catch (e) {
+    return { refused: String((e as Error).message) };
+  }
+};
+`);
+      const m = JSON.parse(readFileSync(join(ws, "capability.json"), "utf8"));
+      m.operations.push({ name: "reach", description: "Try to reach another tool", version: 1, sideEffect: "read", inputSchema: { type: "object", additionalProperties: false, properties: {} }, outputSchema: { type: "object" } });
+      writeFileSync(join(ws, "capability.json"), JSON.stringify(m, null, 2));
+    });
+    await open(id);
+    const runtime = t.platform.runtime;
+    const invoke = runtime.invoke.bind(runtime);
+    const targets: Parameters<typeof invoke>[0][] = [];
+    runtime.invoke = (target, ...rest) => (targets.push(target), invoke(target, ...rest));
+    let out;
+    try {
+      out = (await t.platform.tryInvoke(id, { operation: "reach" })).result as { refused?: string; reached?: boolean };
+    } finally {
+      runtime.invoke = invoke;
+    }
+    assert.match(out.refused ?? "", /aren't available in Try it/, JSON.stringify(out));
+    assert.equal((await count()).count, 1, "the live tool wasn't touched");
+    assert.equal(targets.length, 1, "the refused call ran nothing else");
+    assert.deepEqual(targets[0].hosts ?? [], [], "no hosts: no network");
+    assert.deepEqual([targets[0].secrets, targets[0].config], [{}, {}], "nothing declared, nothing given");
+    assert.equal(targets[0].state.scratch, `try:${id}`);
   });
 
   test("a call in it is the owner's activity, and never a change a backup should keep", async () => {
@@ -66,16 +114,16 @@ describe("Try it on a held build", () => {
     await t.platform.tryInvoke(id, { operation: "increment" });
     const after = t.platform.idleActivity();
     assert.ok((after.lastCallAt ?? 0) >= Date.now() - 5000, "the call counts");
-    assert.equal(after.changedAt, before.changedAt, "the copy's write isn't one to back up");
+    assert.equal(after.changedAt, before.changedAt, "a write in it isn't one to back up");
   });
 
-  test("no schedule runs on the copy", async () => {
+  test("no schedule runs on it", async () => {
     const id = await held();
     await t.platform.tryBuild(USER, id);
     const s = t.platform.createSchedule(USER, { capabilityId: "ui-counter", operation: "increment", cadence: "daily 07:00" });
     await t.platform.runDueSchedules(Date.parse(s.nextRunAt as unknown as string) || (s.nextRunAt as number));
     assert.equal((await count()).count, 2, "it ran on the live tool");
-    assert.equal(((await t.platform.tryInvoke(id, { operation: "get" })).result as { count: number }).count, 1, "not on the copy");
+    assert.equal(await tried(id), 3, "not on Try it's state");
   });
 
   test("it goes when the owner decides: allowed, or not", async () => {
@@ -84,7 +132,7 @@ describe("Try it on a held build", () => {
       await t.platform.tryBuild(USER, id);
       assert.equal((await tries()).length, 1);
       await t.platform[decide](USER, id);
-      assert.deepEqual(await tries(), [], `${decide}: the copy is gone`);
+      assert.deepEqual(await tries(), [], `${decide}: its state is gone`);
       assert.equal(await t.platform.tryKey(id), undefined);
       await assert.rejects(t.platform.tryInvoke(id, { operation: "get" }), (e: any) => e.code === "not_found");
     }
@@ -100,7 +148,7 @@ describe("Try it on a held build", () => {
     assert.deepEqual(await tries(), []);
     assert.equal(await t.platform.tryKey(id), undefined);
   });
-  test("its page goes on with the open one and never makes a copy itself; two starts at once make one copy", async () => {
+  test("its page goes on with the open one and never starts one itself; two starts at once make one", async () => {
     const id = await held();
     assert.deepEqual(await t.platform.tryBuild(USER, id, { reopen: true }), { open: false });
     assert.deepEqual(await tries(), [], "a reload with none open makes none");
@@ -111,10 +159,10 @@ describe("Try it on a held build", () => {
     await t.platform.tryInvoke(id, { operation: "increment" });
     const reopened = (await t.platform.tryBuild(USER, id, { reopen: true })) as TryOpened;
     assert.equal(reopened.key, a.key);
-    assert.equal(((await t.platform.tryInvoke(id, { operation: "get" })).result as { count: number }).count, 2, "the same copy");
+    assert.equal(await tried(id), 4, "the same state");
   });
 
-  test("a copy that can't be made leaves nothing: no copy, no entry", async () => {
+  test("a state that can't be made leaves nothing: no state, no entry", async () => {
     const id = await held();
     const runtime = t.platform.runtime;
     const migrate = runtime.migrate;
@@ -135,13 +183,13 @@ describe("Try it on a held build", () => {
     const id = await held();
     await open(id);
     t.platform.cancelBuild(USER, id);
-    await until(async () => (await tries()).length === 0, "the copy goes");
+    await until(async () => (await tries()).length === 0, "its state goes");
     assert.equal(await t.platform.tryKey(id), undefined);
     assert.equal(await t.platform.tryFile(id, "/"), undefined);
     assert.deepEqual(record(), {});
   });
 
-  test("a copy that can't be dropped keeps its entry, ended, until a sweep drops it", async () => {
+  test("a state that can't be dropped keeps its entry, ended, until a sweep drops it", async () => {
     const id = await held();
     await open(id);
     const runtime = t.platform.runtime;
@@ -154,7 +202,7 @@ describe("Try it on a held build", () => {
     } finally {
       runtime.dropState = drop;
     }
-    assert.equal((await tries()).length, 1, "the copy is still there");
+    assert.equal((await tries()).length, 1, "its state is still there");
     assert.equal(record()[id]?.endsAt, 0, "its entry stays, ended");
     await t.platform.sweepTries();
     assert.deepEqual(await tries(), []);
@@ -162,7 +210,7 @@ describe("Try it on a held build", () => {
     assert.equal(t.platform.nextTryEndAt(), null);
   });
 
-  test("decided while its copy is made: the copy goes again and nothing comes back", async () => {
+  test("decided while its state is made: it goes again and nothing comes back", async () => {
     const id = await held();
     const runtime = t.platform.runtime;
     const migrate = runtime.migrate.bind(runtime);
@@ -204,18 +252,18 @@ describe("Try it on a held build", () => {
     assert.equal(t.platform.nextTryEndAt(), null);
   });
 
-  test("at start, a copy whose Try it is over goes (its entry lost, or past its hour); an open one stays", async () => {
+  test("at start, a state whose Try it is over goes (its entry lost, or past its hour); an open one stays", async () => {
     const id = await held();
     await open(id);
     await t.platform.recoverInterruptedBuilds();
     assert.equal((await tries()).length, 1, "open and within its hour: kept across a restart");
     setRecord({});
     await t.platform.recoverInterruptedBuilds();
-    assert.deepEqual(await tries(), [], "a copy with no entry goes");
+    assert.deepEqual(await tries(), [], "a state with no entry goes");
     await open(id);
     setRecord({ ...record(), [id]: { ...record()[id], ready: false } });
     await t.platform.recoverInterruptedBuilds();
-    assert.deepEqual(await tries(), [], "a copy Hewn stopped making goes");
+    assert.deepEqual(await tries(), [], "a state Hewn stopped making goes");
     assert.deepEqual(record(), {});
   });
 
@@ -225,7 +273,7 @@ describe("Try it on a held build", () => {
     t.platform.registry.codeStarted({ capabilityId: "ui-counter", state: `try:${id}`, what: "increment@1", caller: "ui:try-it" });
     const out = t.platform.recoverStall(new Date().toISOString());
     assert.deepEqual(out, { tools: [], suspended: [], builds: [] });
-    await until(async () => (await tries()).length === 0, "the copy goes");
+    await until(async () => (await tries()).length === 0, "its state goes");
     assert.match(t.platform.getBuild(USER, id).log.at(-1) ?? "", /^Try it: .*increment@1.*the Try it ended/);
     assert.equal(t.platform.registry.getKv("stalls:ui-counter"), undefined, "no strike on the tool");
     assert.equal(t.platform.getBuild(USER, id).status, "review", "the build still waits for the owner");

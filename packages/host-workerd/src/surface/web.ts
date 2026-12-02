@@ -536,8 +536,8 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     if (sub === "feedback" && method === "POST") return platform.setBuildFeedback(owner, id, pick(await readJson(req), ["score", "note"]));
     if (sub === "retry" && method === "POST") return platform.retryBuild(owner, id);
     if (sub === "fix" && method === "POST") return platform.retryBuild(owner, id, { fix: true });
-    // Try it: a held build's screen on a copy of the owner's data, for an hour (core platform/trying.ts).
-    // `reopen`: its page (a reload) goes on with one already open, never makes a new copy; only the button does.
+    // Try it: a held build's screen on its sample data, for an hour (core platform/trying.ts).
+    // `reopen`: its page (a reload) goes on with one already open, never starts a new one; only the button does.
     if (sub === "try" && method === "POST") return platform.tryBuild(owner, id, { reopen: (await readJson(req)).reopen === true });
     if (sub === "cancel" && method === "POST") {
       const cancelled = platform.cancelBuild(owner, id);
