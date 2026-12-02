@@ -311,6 +311,21 @@ describe("the owner's stored keys", () => {
     assert.equal(t.platform.registry.recentBuilds(500).length, builds, "no build opened");
   });
 
+  test("locked out: the owner's Ask builder to fix from the box, on its failed change or its failed new tool, is refused before anything runs", async () => {
+    const fellOver = () => {
+      throw new Error("the builder fell over");
+    };
+    t.queue(fellOver, fellOver);
+    const change = await t.platform.settle((await t.platform.modify(t.claude, { capabilityId: "running-log", request: "a change" })).buildId);
+    const tool = await t.platform.settle((await t.platform.create(t.claude, { name: "Agents Tool", purpose: "runs", requirements: "runs" })).buildId);
+    assert.deepEqual([change.status, tool.status], ["failed", "failed"]);
+    await lockAgent();
+    const builds = t.platform.registry.recentBuilds(500).length;
+    await assert.rejects(t.platform.modify(WEB_USER, { capabilityId: "running-log", request: "Fix what made the last build fail", failed: change.buildId }), ownersWorkLocked);
+    await assert.rejects(t.platform.create(WEB_USER, { name: "Agents Tool", purpose: "runs", requirements: "Fix what made the last build fail", failed: tool.buildId }), ownersWorkLocked);
+    assert.equal(t.platform.registry.recentBuilds(500).length, builds, "no build opened");
+  });
+
   test("locked out: the owner's fix of its held new tool (Ask builder to fix, from the New page) is refused; the tool stays held", async () => {
     const held = await t.platform.settle((await t.platform.submitFiles(t.claude, { files: [...renamed("ui-counter", "held-counter", "Held Counter"), { path: "tests/notes.txt", content: `hash: ${RANDOM}\n` }], request: "a counter" })).buildId);
     assert.equal(held.status, "review", held.log.join("\n"));
