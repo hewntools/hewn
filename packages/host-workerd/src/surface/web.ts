@@ -248,7 +248,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
   const n = Number(url.searchParams.get("n") ?? 100);
 
   if (resource === "capabilities" && !id) {
-    if (method === "POST") return platform.create(owner, pick(await readJson(req), ["name", "purpose", "requirements", "kind", "after", "widgets", "schedules", "model", "effort", "conversation", "held"]) as any);
+    if (method === "POST") return platform.create(owner, pick(await readJson(req), ["name", "purpose", "requirements", "kind", "after", "widgets", "schedules", "model", "effort", "conversation", "held", "failed"]) as any);
     if (url.searchParams.get("archived") === "1") return platform.archived(owner);
     return withEtag(req, await capabilityList(platform, owner));
   }
@@ -282,7 +282,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       case "POST modify": {
         const body = await readJson(req);
         // `held`: a change to the held change with that build id (its card's "Ask builder to fix"), not to the live version.
-        return platform.modify(owner, { capabilityId: id, request: body.request, ...(body.after ? { after: String(body.after) } : {}), ...(body.schedules !== undefined ? { schedules: body.schedules } : {}), ...(body.held !== undefined ? { held: body.held } : {}), ...pick(body, ["model", "effort", "conversation"]) });
+        return platform.modify(owner, { capabilityId: id, request: body.request, ...(body.after ? { after: String(body.after) } : {}), ...(body.schedules !== undefined ? { schedules: body.schedules } : {}), ...(body.held !== undefined ? { held: body.held } : {}), ...(body.failed !== undefined ? { failed: body.failed } : {}), ...pick(body, ["model", "effort", "conversation"]) });
       }
       // Polish: the passes on a tool already live (owner only). `realData`: the builder sees a copy of the tool's own data.
       case "POST polish": {
@@ -539,7 +539,11 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     // Try it: a held build's screen on a copy of the owner's data, for an hour (core platform/trying.ts).
     // `reopen`: its page (a reload) goes on with one already open, never makes a new copy; only the button does.
     if (sub === "try" && method === "POST") return platform.tryBuild(owner, id, { reopen: (await readJson(req)).reopen === true });
-    if (sub === "cancel" && method === "POST") return platform.cancelBuild(owner, id);
+    if (sub === "cancel" && method === "POST") {
+      const cancelled = platform.cancelBuild(owner, id);
+      await streamsEnded(id);
+      return cancelled;
+    }
     if (sub === "discard" && method === "POST") return platform.discardBuild(owner, id);
     if (sub === "approve" && method === "POST") return platform.approveBuild(owner, id);
     if (sub === "reject" && method === "POST") return platform.rejectBuild(owner, id);
@@ -551,8 +555,10 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     if (sub === "shots" && arg && method === "GET") return new Response(body(await platform.reviewShot(owner, id, arg)), { status: 200, headers: { "content-type": "image/png", "x-content-type-options": "nosniff", "cache-control": "no-store" } });
     if (sub === "screenshot") {
       platform.getBuild(owner, id);
-      // ?scheme=dark: the dark-mode render, if the build has one (older builds have only light).
-      const png = (url.searchParams.get("scheme") === "dark" ? await platform.blobs.get(`screenshots/${id}-dark.png`) : undefined) ?? (await platform.blobs.get(`screenshots/${id}.png`));
+      // ?scheme=dark: the dark-mode render, if the build has one (older builds have only light). ?sheet=widgets: the
+      // widgets' sheet, when it was drawn beside the UI's screenshot.
+      const name = url.searchParams.get("sheet") === "widgets" ? `${id}-widgets` : id;
+      const png = (url.searchParams.get("scheme") === "dark" ? await platform.blobs.get(`screenshots/${name}-dark.png`) : undefined) ?? (await platform.blobs.get(`screenshots/${name}.png`));
       if (!png) throw new PlatformError("not_found", "no screenshot for this build");
       return new Response(body(png), { status: 200, headers: { "content-type": "image/png", "x-content-type-options": "nosniff", "cache-control": "no-store" } });
     }
@@ -871,9 +877,40 @@ function earlierConversation(platform: Platform, owner: Agent, buildId: unknown)
   return { buildId, ...(b.resultVersion ? { version: b.resultVersion } : {}), messages: conversation, ...(asked ? { asked: { by: b.requestedBy, text: asked } } : {}) };
 }
 
+/**
+ * Each build's events streams that are open: `ended` settles once one has ended on this side, `stop` ends it now. A
+ * cancel answers only once they have ended: a client that closes its stream when the cancel answers (the build page
+ * does) would otherwise race the stream's last events, and workerd logs each write to a closed stream as an error
+ * (Broken pipe, Connection reset). A running build's end comes once its builder has exited and its transcript is kept,
+ * which under load can take a while: after 2 s the streams are ended without it (the page has the cancel's answer).
+ */
+type OpenStream = { ended: Promise<void>; stop: () => void };
+const openStreams = new Map<string, Set<OpenStream>>();
+const within = (ms: number, p: Promise<unknown>) => {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  return Promise.race([p, new Promise((r) => (timer = setTimeout(r, ms)))]).finally(() => timer !== null && clearTimeout(timer));
+};
+const streamsEnded = async (buildId: string) => {
+  const open = [...(openStreams.get(buildId) ?? [])];
+  if (!open.length) return;
+  const all = Promise.all(open.map((s) => s.ended));
+  await within(2000, all);
+  for (const s of open) s.stop();
+  await within(1000, all);
+};
+
 /** Server-sent events: replay the build transcript, then follow live until promoted/failed. */
 function streamBuild(platform: Platform, owner: Agent, buildId: string, clientSignal: AbortSignal): Response {
   platform.getBuild(owner, buildId); // exists
+  let ended!: () => void;
+  const stopped = new AbortController();
+  const entry: OpenStream = { ended: new Promise<void>((r) => (ended = r)), stop: () => stopped.abort() };
+  const open = openStreams.get(buildId) ?? new Set();
+  openStreams.set(buildId, open.add(entry));
+  void entry.ended.then(() => {
+    open.delete(entry);
+    if (!open.size && openStreams.get(buildId) === open) openStreams.delete(buildId);
+  });
   return sse(
     { "content-security-policy": WEB_CSP },
     async (event, signal) => {
@@ -890,7 +927,8 @@ function streamBuild(platform: Platform, owner: Agent, buildId: string, clientSi
       });
       if (!signal.aborted) event("done", final);
     },
-    clientSignal,
+    AbortSignal.any([clientSignal, stopped.signal]),
+    ended,
   );
 }
 
