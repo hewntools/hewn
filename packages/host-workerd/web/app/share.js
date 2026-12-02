@@ -9,7 +9,11 @@ import { plural } from "./intake.js";
 import { download, openChange } from "./tool-actions.js";
 import { segmented } from "./widgets.js";
 
-export { samplePage, shareButton, shareIcon, shareSheet };
+export { licenseWords, samplePage, shareButton, shareIcon, shareSheet };
+
+/** A license as the sheets say it, as the share sheet's choices do: its name, or "All rights reserved" (none); another id as it is. */
+const LICENSE_NAMES = { MIT: "MIT", "Apache-2.0": "Apache 2.0", "GPL-3.0-or-later": "GPL 3.0 or later", "CC0-1.0": "CC0", none: "All rights reserved" };
+const licenseWords = (id) => (!id ? LICENSE_NAMES.none : Object.hasOwn(LICENSE_NAMES, id) ? LICENSE_NAMES[id] : id);
 
 /** The share mark everyone knows: a box with an arrow out of it. */
 const shareIcon = () =>
@@ -25,6 +29,8 @@ const shareButton = (c, { version } = {}) => h("button", { class: "with-icon", o
 
 /** What Ask builder asks for: sample data, written the way the brief says. */
 const ASK_SAMPLE = "Add sample data: sample/calls.json with made-up entries that show what the tool does (it fills an empty tool when someone installs it, and its screenshots).";
+/** A finding that stops the share: one of your own keys, or anything shaped like a key (no Hewn would install it). */
+const blocks = (f) => !!f.blocks;
 
 async function shareSheet(c, { version } = {}) {
   let check = await api(`/capabilities/${enc(c.id)}/share${version ? `?version=${version}` : ""}`);
@@ -40,11 +46,12 @@ async function shareSheet(c, { version } = {}) {
           fail(e);
         }
       });
-      // One of your own keys is a danger row (it stops the share) and stays masked; the rest warn, with Show.
+      // One of your own keys, or anything shaped like a key, is a danger row (it stops the share); your own stays masked.
+      // The rest warn. Show reveals what isn't yours.
       const finding = (f) => {
-        const key = f.kind === "secret";
+        const key = blocks(f);
         const sub = h("span", { class: "sub" }, `${f.label} · ${f.masked}`);
-        const show = !key && h("button", { class: "ghost sm" }, "Show");
+        const show = f.kind !== "secret" && h("button", { class: "ghost sm" }, "Show");
         if (show)
           show.addEventListener("click", () => {
             const open = show.textContent === "Show";
@@ -63,10 +70,57 @@ async function shareSheet(c, { version } = {}) {
         await api(`/capabilities/${enc(c.id)}/links/${enc(l.id)}`, { method: "DELETE" });
         await reload();
       };
+      // Share… › License: one row, the five choices, each with its line; the copyright line under it, with an optional name. Remembered, no new version.
+      const setLicense = async (change) => {
+        try {
+          check = { ...check, license: await api(`/capabilities/${enc(c.id)}/share/license`, { method: "PUT", body: change }) };
+          draw();
+        } catch (e) {
+          fail(e);
+        }
+      };
+      const licenseSection = () => {
+        const l = check.license;
+        const chosen = l.choices.find((x) => x.id === l.id) ?? { id: l.id, label: l.id, line: "" };
+        const select = h("select", { class: "license-select", "aria-label": "License", onchange: (e) => setLicense({ license: e.target.value }) }, l.choices.map((x) => h("option", { value: x.id, selected: x.id === l.id }, x.label)));
+        // The line follows the name as it's typed; saving it redraws nothing, so a click on Download right after still counts.
+        const notice = h("span", { class: "sub mono" }, l.copyright);
+        const holder = h("input", { type: "text", value: l.holder ?? "", placeholder: `the ${check.name} authors`, maxLength: 80, "aria-label": "Your name, for the copyright line of all your tools" });
+        holder.addEventListener("input", () => {
+          const who = holder.value.trim() || `the ${check.name} authors`;
+          notice.textContent = l.id === "CC0-1.0" ? `To the extent possible under law, ${who} ${holder.value.trim() ? "has" : "have"} waived all copyright and related or neighboring rights to ${check.name}.` : l.copyright.replace(/^(Copyright \(c\) \d+ ).*$/, (_, head) => head + who);
+        });
+        holder.addEventListener("change", () =>
+          api(`/capabilities/${enc(c.id)}/share/license`, { method: "PUT", body: { holder: holder.value } }).then((next) => (check = { ...check, license: next }), fail),
+        );
+        const why = l.arrivedWithout ? "It arrived without a license. " : "";
+        return h(
+          "div",
+          {},
+          h("div", { class: "eyebrow share-eyebrow" }, "License"),
+          h(
+            "ul",
+            { class: "list" },
+            h("li", {}, h("div", { class: "grow" }, h("span", {}, chosen.label), h("span", { class: "sub" }, `${why}${chosen.line}`)), select),
+            l.id !== "none" &&
+              h(
+                "li",
+                {},
+                h(
+                  "div",
+                  { class: "grow stack-xs" },
+                  notice,
+                  // Someone else's work: never the owner's name, and the notice it came with travels on.
+                  l.elsewhere ? h("span", { class: "small faint" }, "Someone else's work: the notice it came with goes with it.") : h("label", { class: "field flush" }, h("span", { class: "label" }, "Your name, optional, for all your tools"), holder),
+                ),
+              ),
+          ),
+        );
+      };
       const draw = () => {
         put(pick, check.versions.map((v) => h("option", { value: v, selected: v === check.version }, `v${v}`)));
-        const keys = check.findings.filter((f) => f.kind === "secret");
-        const warnings = check.findings.filter((f) => f.kind !== "secret");
+        const keys = check.findings.filter(blocks);
+        const warnings = check.findings.filter((f) => !blocks(f));
         const where = [...new Set(keys.map((f) => `${f.file}:${f.line}`))];
         const sampleRow = check.sample
           ? h("li", {}, h("span", { class: "dot ok" }), h("div", { class: "grow" }, h("span", {}, "Sample data"), h("span", { class: "sub" }, `sample/calls.json · ${plural(check.sample.calls, "call")} · always included`)))
@@ -88,7 +142,7 @@ async function shareSheet(c, { version } = {}) {
             h(
               "div",
               { class: "notice danger info-notice" },
-              h("span", { class: "grow" }, keys.length === 1 ? [h("span", { class: "mono" }, where[0]), ` is ${keys[0].label}. Remove it, then share again.`] : `${keys.length} of your own keys are in it (below). Remove them, then share again.`),
+              h("span", { class: "grow" }, keys.length === 1 ? [h("span", { class: "mono" }, where[0]), keys[0].kind === "secret" ? ` is ${keys[0].label}. Remove it, then share again.` : ` ${keys[0].label[0].toLowerCase()}${keys[0].label.slice(1)}. Remove it, then share again.`] : `${keys.length} ${keys.every((f) => f.kind === "secret") ? "of your own keys are" : "keys are"} in it (below). Remove them, then share again.`),
               h("button", { class: "sm", onclick: () => (close(), openChange(c, { m: `Remove the ${where.length > 1 ? "values" : "value"} hard-coded in ${where.join(", ")}; ${where.length > 1 ? "they" : "it"} must not be in the code. Read ${where.length > 1 ? "them" : "it"} from a setting or a key the tool asks for instead.` })) }, "Change…"),
             ),
           h(
@@ -98,6 +152,7 @@ async function shareSheet(c, { version } = {}) {
             h("ul", { class: "list" }, keys.map(finding), warnings.map(finding), sampleRow),
             h("div", { class: "small faint share-never" }, "Never in it: your data, keys, settings, conversations, logs."),
           ),
+          licenseSection(),
           h(
             "div",
             { class: blocked ? "share-ways off" : "share-ways" },
@@ -107,7 +162,7 @@ async function shareSheet(c, { version } = {}) {
               { class: "list" },
               h("li", {}, h("div", { class: "grow" }, h("span", {}, "Download"), h("span", { class: "sub mono" }, name)), h("button", { class: "sm primary", disabled: blocked, onclick: () => download(`/api/capabilities/${enc(c.id)}/share/download?version=${check.version}`) }, "Download")),
               check.address
-                ? h("li", {}, h("div", { class: "grow" }, h("span", {}, "Link"), h("span", { class: "sub" }, "Anyone with it can install this version")), h("button", { class: "sm", disabled: blocked, onclick: () => linkSheet(c, check.version).then(reload).catch(fail) }, "Create…"))
+                ? h("li", {}, h("div", { class: "grow" }, h("span", {}, "Link"), h("span", { class: "sub" }, "Anyone with it can install this version")), h("button", { class: "sm", disabled: blocked, onclick: () => linkSheet(c, check.version, check.license).then(reload).catch(fail) }, "Create…"))
                 : h("li", {}, h("div", { class: "grow" }, h("span", {}, "Link"), h("span", { class: "sub" }, "Links need a public address")), h("button", { class: "link sm", onclick: () => (close(), go("#/settings/remote")) }, "Set up remote access ›")),
             ),
           ),
@@ -148,7 +203,7 @@ const EXPIRES = [
  * S3 a link to one version: pick how long it works (7 days unless you pick another), Create link,
  * then the link with Copy. Shown once: Hewn keeps only a fingerprint of it.
  */
-function linkSheet(c, version) {
+function linkSheet(c, version, license) {
   return modal(
     (close) => {
       let expires = "7d";
@@ -183,6 +238,7 @@ function linkSheet(c, version) {
       return [
         h("div", { class: "sheet-title" }, `Link to ${c.name} v${version}`),
         h("div", { class: "small muted" }, "A newer version needs a new link, so it's checked again."),
+        license && h("div", { class: "small faint" }, license.id === "none" ? "All rights reserved: no license goes with it." : `Under ${licenseWords(license.id)} · ${license.copyright}`),
         h("div", { class: "stack-sm" }, h("div", { class: "eyebrow" }, "Expires"), pick, line),
         result,
         status,

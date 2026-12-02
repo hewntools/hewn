@@ -35,6 +35,8 @@ const port = await freePort();
 
 // The builder: the Running Log seed, renamed to whatever was asked for; a change adds a line to it. It waits for `hold`.
 let hold = Promise.resolve();
+// Set: the next build's tests fail (on every attempt), and it's cleared.
+let failNext = false;
 const builder: CapabilityBuilder = {
   name: "claude",
   build: async (job) => {
@@ -45,6 +47,7 @@ const builder: CapabilityBuilder = {
       m.name = job.capabilityId.split("-").map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
     });
     if (job.kind === "modify") appendFileSync(join(job.workspace, "src", "index.ts"), "// Changed by request.\n");
+    if (failNext) editJson(join(job.workspace, "tests", "cases.json"), (cases) => (cases[0].expect = { never: "this" }));
   },
 };
 const real = process.env.E2E_REAL_BUILDER === "1";
@@ -212,6 +215,8 @@ try {
     await code.waitFor({ state: "detached" });
     await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
     const sheet = page.locator("dialog[open]", { hasText: "Install Plant Log" });
+    // Hewn's own tools are Apache-2.0: the sheet says so.
+    await sheet.getByText("License: Apache 2.0").waitFor();
     await sheet.getByText(/From Hewn's tools · Official/).waitFor();
     await page.screenshot({ path: "/tmp/e2e-fr-hub-install.png" });
     await sheet.getByRole("button", { name: "Cancel" }).click();
@@ -662,6 +667,14 @@ export const operations = {
     await sheet.getByText(/sample\/calls\.json · \d+ calls? · /).waitFor();
     if ((await sheet.getByLabel("Version").inputValue()) !== "2") throw new Error("Info's Share… isn't on the live version");
     if (await sheet.getByRole("button", { name: "Download" }).isDisabled()) throw new Error("Download is off");
+    // From a file without a license: all rights reserved, and the row says why; picking MIT shows the copyright line, never the owner's name on it.
+    await sheet.getByText("It arrived without a license.", { exact: false }).waitFor();
+    if ((await sheet.getByLabel("License").inputValue()) !== "none") throw new Error("a tool from a file without a license isn't at all rights reserved");
+    await sheet.getByLabel("License").selectOption("MIT");
+    await sheet.getByText(/^Copyright \(c\) \d{4} the .+ authors$/).waitFor();
+    await sheet.getByText("Someone else's work: the notice it came with goes with it.").waitFor();
+    await sheet.getByLabel("License").selectOption("none");
+    await sheet.getByText("It arrived without a license.", { exact: false }).waitFor();
     await page.screenshot({ path: "/tmp/e2e-fr-share.png" });
     await sheet.getByRole("button", { name: "Done" }).click();
     await page.goto(`${web}/#/c/shared-log/v/1`);
@@ -839,6 +852,42 @@ export const operations = {
     }
   });
 
+  await step("Home redrawn by its own poll (a tool added elsewhere) makes the page's own requests only: none counts as the owner's activity", async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1000, height: 900 } });
+    await ctx.addCookies(await page.context().cookies());
+    const p = await ctx.newPage();
+    try {
+      // The owner's requests: an API request without the refresh header, but for what the server leaves out itself
+      // (surface/index.ts's PAGE_OWN_FETCHES: a build's events, a tool's or a build's icon).
+      const PAGE_OWN_FETCHES = /^\/api\/(builds\/[^/]+\/events|(capabilities|builds)\/[^/]+\/icon)$/;
+      const owners: string[] = [];
+      p.on("request", (r: { url(): string; method(): string; headers(): Record<string, string> }) => {
+        const path = new URL(r.url()).pathname;
+        if (path.startsWith("/api/") && r.headers()["x-hewn-refresh"] !== "1" && !PAGE_OWN_FETCHES.test(path)) owners.push(`${r.method()} ${path}`);
+      });
+      await p.clock.install();
+      await p.goto(`${web}/#/`);
+      await p.locator(".home-grid").waitFor();
+      await p.waitForTimeout(1000);
+      owners.length = 0;
+      // A tool added elsewhere (an agent's, the CLI's): Home's next poll sees it and redraws.
+      const added = await sv.admin("install", { name: "Probe", purpose: "Probes", dir: join(FIX, "probe"), wait: true });
+      if (added.status !== "promoted") throw new Error(added.log.join("\n"));
+      for (let t = 0; t < 70_000; t += 5000) await p.clock.runFor(5000), await p.waitForTimeout(100);
+      await p.locator(".home-grid .tile", { hasText: "Probe" }).first().waitFor({ timeout: 5000 });
+      if (owners.length) throw new Error(`Home's own redraw asked as the owner: ${owners.join(", ")}`);
+      // The other way round: a redraw the owner causes (Edit Home, Done) asks as the owner.
+      await p.keyboard.press("e");
+      await p.getByRole("button", { name: "Done" }).click();
+      await p.waitForTimeout(1000);
+      if (!owners.includes("GET /api/home")) throw new Error(`the owner's redraw didn't ask as the owner: ${owners.join(", ")}`);
+    } finally {
+      // Gone again: the steps after this one see the tools they did before it.
+      await p.evaluate(() => fetch("/api/capabilities/probe", { method: "DELETE", headers: { "x-hewn-ui": "1" } })).catch(() => {});
+      await ctx.close();
+    }
+  });
+
   if (!real)
     await step("a build's page whose stream ends without done doesn't reconnect it; the page's tick opens it again after a minute and carries it to the end", async () => {
       let release!: () => void;
@@ -888,6 +937,43 @@ export const operations = {
       }
     });
 
+  await step("a failed change: Ask builder to fix opens the Change drawer with why it failed in the box, says what it fixes and starts nothing; closed unsent, the next Change is an ordinary one", async () => {
+    failNext = true;
+    const b = await sv.admin("modify", { capabilityId: "reading-list", request: "A change whose tests fail", wait: true });
+    failNext = false;
+    if (b.status !== "failed") throw new Error(`expected a failed build, got ${b.status}`);
+    let sent = 0;
+    // Anything that would start a build, or ask the intake: the intake, fix or retry, a new tool, a change.
+    const count = (r: any) => void (/\/api\/(intake|builds\/[^/]+\/(fix|retry)|capabilities|capabilities\/[^/]+\/modify)$/.test(new URL(r.url()).pathname) && r.method() === "POST" && sent++);
+    page.on("request", count);
+    try {
+      await page.goto(`${web}/#/b/${b.buildId}`);
+      await page.getByRole("button", { name: "Ask builder to fix" }).click();
+      await page.waitForURL(new RegExp(`#/(app|run)/reading-list\\?.*failed=${b.buildId}`));
+      await page.waitForFunction(() => /Fix what made the last build fail/.test((document.querySelector(".drawer textarea") as HTMLTextAreaElement | null)?.value ?? ""));
+      const text = await page.locator(".drawer textarea").first().inputValue();
+      if (!/test cases failed|didn't pass/.test(text)) throw new Error(`the box: ${text}`);
+      await page.locator(".drawer .held-context", { hasText: "it failed" }).waitFor();
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: "/tmp/e2e-fr-failed-fix.png" });
+      if (sent) throw new Error(`${sent} request(s) to the intake or the build before Send`);
+      const now = await page.evaluate(async (id: string) => (await (await fetch(`/api/builds/${id}`, { headers: { "x-hewn-ui": "1" } })).json()).retriedAs ?? null, b.buildId);
+      if (now) throw new Error(`a build started: ${now}`);
+      // Closed unsent: the next Change is an ordinary one.
+      await page.locator(".drawer").getByRole("button", { name: "Close" }).click();
+      await page.getByRole("button", { name: /^Change/ }).first().click();
+      await page.locator(".drawer textarea").first().waitFor();
+      if (await page.locator(".drawer .held-context").count()) throw new Error("the failed build's row came back");
+      if ((await page.locator(".drawer textarea").first().inputValue()).trim()) throw new Error("the box kept the fix");
+      if (/failed=/.test(page.url())) throw new Error(page.url());
+      await page.locator(".drawer").getByRole("button", { name: "Close" }).click();
+    } finally {
+      page.off("request", count);
+    }
+    // Off the Inbox for the steps after.
+    await page.evaluate(async (id: string) => fetch(`/api/builds/${id}/discard`, { method: "POST", headers: { "x-hewn-ui": "1" } }), b.buildId);
+  });
+
   await step("a failed build: Discard takes it off the Inbox; Activity keeps it, marked discarded", async () => {
     // A tool whose own tests fail: installed from a directory, it fails on its own (no builder to ask).
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-broken-"));
@@ -931,14 +1017,25 @@ export const operations = {
   await step("on a phone, an open tool's bar keeps ••• alone, which holds Change… (the drawer) and Share…, and the tool's name has the room (#116)", async () => {
     // What each tool bar shows (its items not hidden by the phone rule).
     const shown = () => page.locator(".tool-actions").first().locator(":scope > *").evaluateAll((els: Element[]) => els.filter((e) => getComputedStyle(e).display !== "none").map((e) => (e.textContent ?? "").trim()));
+    // The bar is drawn, then drawn again once the tool's state arrives: what it shows once that has held for 300 ms.
+    const settles = async (want: string, where: string) => {
+      let last = "";
+      let since = Date.now();
+      for (const end = Date.now() + 5000; Date.now() < end; await page.waitForTimeout(50)) {
+        const now = (await shown()).join("|");
+        if (now !== last) (last = now), (since = Date.now());
+        if (now === want && Date.now() - since >= 300) return;
+      }
+      throw new Error(`${where}: the bar shows ${last.split("|").join(", ")}, not ${want.split("|").join(", ")}`);
+    };
     await page.goto(`${web}/#/run/reading-list`);
     await page.locator(".tool-actions").waitFor();
-    if ((await shown()).join("|") !== "Change…|Share…|•••") throw new Error(`desktop: ${await shown()}`);
+    await settles("Change…|Share…|•••", "desktop");
     await page.setViewportSize({ width: 390, height: 844 });
     try {
       await page.goto(`${web}/#/run/reading-list`);
       await page.locator(".tool-actions").first().getByRole("button", { name: "More" }).waitFor();
-      if ((await shown()).join("|") !== "•••") throw new Error(`the bar shows ${(await shown()).join(", ")}`);
+      await settles("•••", "phone");
       await page.locator(".tool-actions").first().getByRole("button", { name: "More" }).click();
       await page.getByRole("menuitem", { name: "Share…" }).waitFor({ timeout: 3000 });
       // •••'s Change… opens the drawer, as the bar's did: the tool stays where it is (no new page).
