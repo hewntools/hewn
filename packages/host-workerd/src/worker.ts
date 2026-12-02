@@ -500,10 +500,12 @@ function workerdRuntime(env: Env, data: DataLimits, liveHosts: LiveHosts, tools:
         if (e instanceof PlatformError) throw e;
         if (e instanceof ToolsUnreachable) throw lost(key, sentAt, e, token);
         // Not the tool's error nor the channel's. Its isolate couldn't finish the call only when workerd says so (a memory
-        // or CPU limit, the script ending without an answer); a facet stopped for a new version or a dropped state isn't.
+        // or CPU limit); a facet stopped for a new version or a dropped state isn't. A promise nothing settles is the
+        // deadline's kind: workerd sees the call can never answer.
         const message = (e as Error).message;
-        const died = /exceeded (?:its )?(?:memory|cpu|resource)|memory limit|out of memory|will never generate a response|isolate (?:was )?(?:terminated|evicted)/i.test(message);
-        throw new PlatformError("operation_failed", isFull(message) ? data.full(target.capabilityId, limit) : `${key} failed: ${message}`, died ? { crashed: true } : undefined);
+        const died = /exceeded (?:its )?(?:memory|cpu|resource)|memory limit|out of memory|isolate (?:was )?(?:terminated|evicted)/i.test(message);
+        const hangs = /will never generate a response/i.test(message);
+        throw new PlatformError("operation_failed", isFull(message) ? data.full(target.capabilityId, limit) : `${key} failed: ${message}`, died ? { crashed: true } : hangs ? { neverAnswers: true } : undefined);
       } finally {
         timer.clear();
         tools.calls.delete(token);

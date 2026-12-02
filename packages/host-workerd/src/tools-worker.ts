@@ -293,7 +293,7 @@ export class CapabilityHost extends DurableObject<Env> {
 
   // `limit`: how big the state may grow, in bytes (0: not at all; workerdRuntime passes the owner's).
   // `named`: the live tool's own isolate (see `worker`).
-  async invoke(code: CodeRef, scratch: string | null, key: string, input: unknown, secrets: Record<string, string>, hosts: string[], caller: { kind: string; id: string } | undefined, call: (capabilityId: string, operation: string, input: unknown) => Promise<unknown>, config: Record<string, string> = {}, model: ((req: GenerateRequest) => Promise<GenerateResult>) | null = null, readOnly = false, limit = 0, named = false, watch: { names: string[]; reached: () => Promise<unknown> } | null = null) {
+  async invoke(code: CodeRef, scratch: string | null, key: string, input: unknown, secrets: Record<string, string>, hosts: string[], caller: { kind: string; id: string } | undefined, call: (capabilityId: string, operation: string, input: unknown) => Promise<unknown>, config: Record<string, string> = {}, model: ((req: GenerateRequest) => Promise<GenerateResult>) | null = null, readOnly = false, limit = 0, named = false, watch: { names: { config: string[]; secrets: string[] }; reached: () => Promise<unknown> } | null = null) {
     return this.on(scratch, code, hosts, named, limit, (f) => f.invoke(key, input, secrets, caller, call, config, model, readOnly, watch));
   }
 

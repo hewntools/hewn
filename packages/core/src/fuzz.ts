@@ -19,6 +19,10 @@ const MAX_MIN_ITEMS = 100;
 const MAX_CHECKED = 200;
 /** The most one value may weigh as JSON, nested lists and objects counted whole (a bigger one isn't made). */
 const MAX_VALUE_BYTES = 1_000_000;
+/** The edges go on a base at most this big (the input with every field set, else the minimal one, else none). */
+const MAX_BASE_BYTES = 64 * 1024;
+/** What one operation's candidates may weigh in all as they're checked against its schema (past it, the rest aren't made). */
+const MAX_CHECKED_BYTES = 4_000_000;
 const weight = (v: unknown) => (v === undefined ? 0 : (JSON.stringify(v)?.length ?? 0));
 
 /** One input, and how a person reads it ("the 10 KB input in `title`"): validation names it when the call fails. */
@@ -71,8 +75,8 @@ function branch(s: Schema): Schema {
 }
 
 /** An ordinary value the schema accepts (undefined when none can be made): its example, default, const or first enum value, else one by its type. */
-function typical(raw: unknown, depth = 0, every = false): unknown {
-  if (!isSchema(raw) || depth > 6) return undefined;
+function typical(raw: unknown, depth = 0, every = false, room = MAX_VALUE_BYTES): unknown {
+  if (!isSchema(raw) || depth > 6 || room <= 0) return undefined;
   const s = branch(raw);
   if (Array.isArray(s.examples) && s.examples.length) return s.examples[0];
   if ("default" in s) return s.default;
@@ -84,7 +88,7 @@ function typical(raw: unknown, depth = 0, every = false): unknown {
       if (typeof s.format === "string" && FORMATS[s.format]) return FORMATS[s.format];
       const min = num(s.minLength) ?? 0;
       const max = num(s.maxLength);
-      if (min > FUZZ_LONG_STRING) return undefined;
+      if (min > FUZZ_LONG_STRING || min + 2 > room) return undefined;
       const base = "sample".padEnd(min, "x");
       return max !== undefined ? base.slice(0, max) : base;
     }
@@ -105,14 +109,14 @@ function typical(raw: unknown, depth = 0, every = false): unknown {
       // With every field set, a list has one item at least (an empty one is an edge of its own).
       const n = Math.max(num(s.minItems) ?? 0, every ? 1 : 0);
       if (n > MAX_MIN_ITEMS) return undefined;
-      const item = typical(s.items, depth + 1, every);
+      // Each item gets its share of the room left, so nothing bigger than the room is ever made, however deep.
+      const item = typical(s.items, depth + 1, every, n ? Math.floor(room / n) - 1 : room);
       if (item === undefined) return n ? undefined : [];
-      // Within the budget, however deep the lists go: each level counts its items' weight.
-      if (n * (weight(item) + 1) > MAX_VALUE_BYTES) return undefined;
+      if (n * (weight(item) + 1) > room) return undefined;
       return Array.from({ length: n }, () => item);
     }
     case "object":
-      return objectOf(s, depth, every);
+      return objectOf(s, depth, every, room);
     default:
       return undefined;
   }
@@ -122,7 +126,7 @@ function typical(raw: unknown, depth = 0, every = false): unknown {
  * An object the schema accepts: its required properties, or (`every`) all of them, each a typical value, within the
  * weight budget (an optional one past it is left out; a required one past it: none can be made).
  */
-function objectOf(s: Schema, depth: number, every: boolean): Record<string, unknown> | undefined {
+function objectOf(s: Schema, depth: number, every: boolean, room = MAX_VALUE_BYTES): Record<string, unknown> | undefined {
   const props = isSchema(s.properties) ? s.properties : {};
   const required = new Set(Array.isArray(s.required) ? (s.required as string[]) : []);
   const out: Record<string, unknown> = {};
@@ -130,10 +134,11 @@ function objectOf(s: Schema, depth: number, every: boolean): Record<string, unkn
   let total = 2;
   for (const [name, p] of Object.entries(props)) {
     if (!required.has(name) && (!every || ++optional > MAX_PROPERTIES)) continue;
-    const v = typical(p, depth + 1, every);
+    // Made within the room left, so an optional property too big for it is never built in full.
+    const v = typical(p, depth + 1, every, room - total - name.length - 4);
     if (v === undefined) continue;
     const w = weight(v) + name.length + 4;
-    if (total + w > MAX_VALUE_BYTES) {
+    if (total + w > room) {
       if (required.has(name)) return undefined;
       continue;
     }
@@ -191,12 +196,13 @@ export function fuzzInputs(inputSchema: JSONSchema): FuzzInput[] {
  * fuzzInputs, with how many of the schema's properties had no edge tried: past the first 64, too big to make (a list
  * needing over 100 items, a string over 10 KB, a value over 1 MB), or with a pattern (not the 12 inputs' cap).
  */
-export function fuzzPlan(inputSchema: JSONSchema): { inputs: FuzzInput[]; untried: number } {
+export function fuzzPlan(inputSchema: JSONSchema): { inputs: FuzzInput[]; untried: number; cut?: true } {
   const schema = isSchema(inputSchema) ? inputSchema : {};
   const accepts = compileSchema(inputSchema);
   const out: FuzzInput[] = [];
   const seen = new Set<string>();
   let checked = 0;
+  let bytes = 0;
   /** True when it was taken (one the schema accepts, not seen yet). */
   const add = (label: string, input: unknown): boolean => {
     if (out.length >= FUZZ_INPUTS_PER_OPERATION || checked >= MAX_CHECKED || !input || typeof input !== "object" || Array.isArray(input)) return false;
@@ -204,6 +210,7 @@ export function fuzzPlan(inputSchema: JSONSchema): { inputs: FuzzInput[]; untrie
     if (seen.has(key)) return false;
     seen.add(key);
     checked++;
+    bytes += key.length;
     if (!accepts(input)) return false;
     out.push({ label, input: input as Record<string, unknown> });
     return true;
@@ -214,15 +221,17 @@ export function fuzzPlan(inputSchema: JSONSchema): { inputs: FuzzInput[]; untrie
   const tookMinimal = add("the minimal input", minimal);
   const full = objectOf(schema, 0, true);
   const tookFull = add("the input with every field set", full);
-  // The edges go on the input with every field set, or on the minimal one when the schema refuses that.
-  const base = (tookFull || !tookMinimal ? full : minimal) ?? {};
+  // The edges go on a small base, so each candidate is cheap to check: the input with every field set, or the minimal
+  // one when the schema refuses that or it's big, or none.
+  const small = (v: Record<string, unknown> | undefined) => v !== undefined && weight(v) <= MAX_BASE_BYTES;
+  const base = (tookFull && small(full) ? full : small(minimal) ? minimal : small(full) ? full : undefined) ?? {};
   const all = isSchema(schema.properties) ? Object.entries(schema.properties) : [];
   const props = all.slice(0, MAX_PROPERTIES);
   // One edge of each property per round, made as it's reached; one the schema refuses doesn't take the property's turn.
   const pending = props.map(([name, p]) => ({ name, list: edges(name, p), next: 0, took: false }));
-  while (out.length < FUZZ_INPUTS_PER_OPERATION && checked < MAX_CHECKED && pending.some((x) => x.next < x.list.length)) {
+  while (out.length < FUZZ_INPUTS_PER_OPERATION && checked < MAX_CHECKED && bytes < MAX_CHECKED_BYTES && pending.some((x) => x.next < x.list.length)) {
     for (const x of pending) {
-      while (x.next < x.list.length && out.length < FUZZ_INPUTS_PER_OPERATION && checked < MAX_CHECKED) {
+      while (x.next < x.list.length && out.length < FUZZ_INPUTS_PER_OPERATION && checked < MAX_CHECKED && bytes < MAX_CHECKED_BYTES) {
         const e = x.list[x.next++];
         if (add(e.label, { ...base, [x.name]: e.value })) {
           x.took = true;
@@ -234,7 +243,7 @@ export function fuzzPlan(inputSchema: JSONSchema): { inputs: FuzzInput[]; untrie
   // Left out by the bounds or the schema's own patterns: past the first 64, or every edge made for it gone through
   // with none taken (none made, or the schema refused them all); not the ones the 12 inputs' cap stopped short of.
   const untried = all.length - props.length + pending.filter((x) => !x.took && x.next >= x.list.length).length;
-  return { inputs: out, untried };
+  return { inputs: out, untried, ...(bytes >= MAX_CHECKED_BYTES || checked >= MAX_CHECKED ? { cut: true as const } : {}) };
 }
 
 /** The fuzz's own bounds: a bound reached stops it there (what wasn't tried is named), and fails nothing. */
@@ -257,7 +266,8 @@ export const FUZZ_JUDGES_AFTER_REACH = false;
 export interface FuzzDeps {
   /** Only these operations' problems fail (the rest are noted); unset: every operation's. */
   judge?: Set<string>;
-  call(op: OperationManifest, input: FuzzInput, until: number): Promise<unknown>;
+  /** `judged`: whether this operation's problems fail (validation excuses a stall in one that doesn't, stalls.ts). */
+  call(op: OperationManifest, input: FuzzInput, until: number, judged: boolean): Promise<unknown>;
   mark(): Promise<unknown>;
   since(): Promise<KeysSince>;
   between(): Promise<void>;
@@ -294,7 +304,7 @@ export function keysChanged(k: KeysSince): string[] {
 function readError(e: PlatformError) {
   const d = (e.details && typeof e.details === "object" && !Array.isArray(e.details) ? e.details : {}) as Record<string, unknown>;
   const thrown = typeof d.thrown === "string" && d.thrown.length <= 40 && ENGINE_ERRORS.includes(d.thrown) ? d.thrown : undefined;
-  return { stalled: d.stalled === true, heldUp: d.heldUp === true, crashed: d.crashed === true, reached: d.reached === true || (e as { reached?: unknown }).reached === true, thrown };
+  return { stalled: d.stalled === true, heldUp: d.heldUp === true, crashed: d.crashed === true, neverAnswers: d.neverAnswers === true, reached: d.reached === true || (e as { reached?: unknown }).reached === true, thrown };
 }
 
 /**
@@ -310,7 +320,9 @@ function readError(e: PlatformError) {
 export async function fuzz(operations: OperationManifest[], d: FuzzDeps): Promise<FuzzReport> {
   const now = d.now ?? Date.now;
   const report: FuzzReport = { problems: [], notes: [], operations: 0, calls: 0 };
-  const ops = operations.map((op, i) => ({ op, i })).sort((a, b) => (RANK[a.op.sideEffect] ?? 1) - (RANK[b.op.sideEffect] ?? 1) || a.i - b.i);
+  const judged = (op: OperationManifest) => !d.judge || d.judge.has(opKey(op.name, op.version));
+  // The operations this build answers for first (a widgets build's new ones), so the others can't use up the time.
+  const ops = operations.map((op, i) => ({ op, i })).sort((a, b) => Number(judged(b.op)) - Number(judged(a.op)) || (RANK[a.op.sideEffect] ?? 1) - (RANK[b.op.sideEffect] ?? 1) || a.i - b.i);
   const toolEnd = now() + FUZZ_TOOL_MS;
   const notReached: string[] = [];
   let measuring = true;
@@ -321,7 +333,7 @@ export async function fuzz(operations: OperationManifest[], d: FuzzDeps): Promis
     const until = Math.min(started + CALL_TIMEOUT_MS, toolEnd + FUZZ_GRACE_MS);
     report.calls++;
     try {
-      await d.call(op, f, until);
+      await d.call(op, f, until, judged(op));
       return { ok: true };
     } catch (e) {
       if (!(e instanceof PlatformError)) return { ok: false };
@@ -333,7 +345,7 @@ export async function fuzz(operations: OperationManifest[], d: FuzzDeps): Promis
       const timedOut = /timed out \(call chain deadline\)$/.test(e.message);
       // Stopped by the fuzz's own bound, not the call's deadline: out of time, nothing failed.
       if (timedOut && until < started + CALL_TIMEOUT_MS) return { ok: false, over: true };
-      if (excused && (timedOut || e.code === "invalid_output" || x.thrown)) {
+      if (excused && (timedOut || x.neverAnswers || e.code === "invalid_output" || x.thrown)) {
         net.add(key);
         return { ok: false };
       }
@@ -342,12 +354,19 @@ export async function fuzz(operations: OperationManifest[], d: FuzzDeps): Promis
         return { ok: false, problem: `${key} returned output its outputSchema refuses, on ${f.label}${why ? `: ${why}` : ""}` };
       }
       if (timedOut) return { ok: false, problem: `${key} ran past its deadline (${CALL_TIMEOUT_MS / 1000} s), on ${f.label}` };
+      if (x.neverAnswers) return { ok: false, problem: `${key} never answers, on ${f.label}: its code waits on a promise nothing settles` };
       if (x.thrown) {
         const what = e.message.replace(new RegExp(`^${key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} failed: `), "");
         return { ok: false, problem: `${key} crashed on ${f.label}: ${x.thrown}: ${what}` };
       }
       return { ok: false };
     }
+  };
+  /** A stall ends the fuzz: the build's (stalls.ts failed it), or, in an operation it doesn't answer for, a note. */
+  const stopped = (op: OperationManifest, f: FuzzInput): FuzzReport => {
+    if (judged(op)) return { ...report, stalled: true };
+    report.notes.push(`${opKey(op.name, op.version)} worked too long without a pause on ${f.label}; it went live before, so it doesn't fail this build, and the fuzz stopped there`);
+    return report;
   };
   let over = false;
   for (const { op } of ops) {
@@ -363,7 +382,7 @@ export async function fuzz(operations: OperationManifest[], d: FuzzDeps): Promis
       continue;
     }
     // Making the inputs runs here, in Hewn, on a schema anyone may have written: whatever it does, a note.
-    let plan: { inputs: FuzzInput[]; untried: number };
+    let plan: { inputs: FuzzInput[]; untried: number; cut?: true };
     try {
       plan = fuzzPlan(op.inputSchema);
     } catch (e) {
@@ -371,6 +390,7 @@ export async function fuzz(operations: OperationManifest[], d: FuzzDeps): Promis
       continue;
     }
     const inputs = plan.inputs;
+    if (plan.cut) report.notes.push(`${key}: its inputs stopped at what the fuzz checks against a schema (${MAX_CHECKED} candidates, ${MAX_CHECKED_BYTES / 1_000_000} MB)`);
     if (plan.untried) report.notes.push(`${key}: ${plan.untried} of its properties got no input of their own (past the first ${MAX_PROPERTIES}, too big to make, with a pattern, or every one refused)`);
     if (!inputs.length) {
       report.notes.push(`no input could be made for ${key} from its inputSchema`);
@@ -386,7 +406,7 @@ export async function fuzz(operations: OperationManifest[], d: FuzzDeps): Promis
       }
       await d.between();
       const first = await attempt(op, f, net);
-      if (first.stop) return { ...report, stalled: true };
+      if (first.stop) return stopped(op, f);
       if (first.over) {
         over = true;
         report.notes.push(`${key}: stopped on ${f.label}, at the fuzz's ${FUZZ_TOOL_MS / 1000} s for the tool`);
@@ -407,7 +427,7 @@ export async function fuzz(operations: OperationManifest[], d: FuzzDeps): Promis
       }
       await d.between();
       const second = await attempt(op, f, net);
-      if (second.stop) return { ...report, stalled: true };
+      if (second.stop) return stopped(op, f);
       let changed: string[] = [];
       try {
         changed = keysChanged(await d.since());

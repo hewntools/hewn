@@ -20,7 +20,7 @@ import { KEY_LOCKED, OWNERS_WORK_LOCKED } from "./builds.ts";
 import { wantedGrants } from "./grants.ts";
 import { isPart, isPolish } from "../passes.ts";
 import { breather, Domain } from "./context.ts";
-import { NO_LOSS_BASE_VIA, NO_LOSS_VIA, STALL_MS } from "./stalls.ts";
+import { FUZZ_OLD_VIA, NO_LOSS_BASE_VIA, NO_LOSS_VIA, STALL_MS } from "./stalls.ts";
 
 /** A candidate that passed validation, held in memory: nothing about the tool has changed yet. */
 export interface Candidate {
@@ -569,7 +569,7 @@ export class Validation extends Domain {
         manifest.operations,
         {
           ...(had.size ? { judge: new Set(manifest.operations.map((o) => opKey(o.name, o.version)).filter((k) => !had.has(k))) } : {}),
-          call: (op, f, until) => this.replayCall(manifest, { ...sampleTarget, deadline: deadlineOf(until, 0) }, { operation: op.name, version: op.version, input: f.input }, `on ${f.label}`),
+          call: (op, f, until, judged) => this.replayCall(manifest, { ...sampleTarget, deadline: deadlineOf(until, 0) }, { operation: op.name, version: op.version, input: f.input }, judged ? `on ${f.label}` : `${FUZZ_OLD_VIA}, ${f.label}`),
           mark: () => this.runtime.markKeys(sampleState, code),
           since: () => this.runtime.keysSince(sampleState, code),
           between: async () => {
@@ -944,7 +944,9 @@ export class Validation extends Domain {
     } catch (e) {
       if (e instanceof PlatformError && c.expectError) return { result: undefined, inserted: [] };
       if (e instanceof PlatformError) {
-        throw new Error(`${label}: ${e.code}: ${e.message}${e.details ? " " + JSON.stringify(e.details) : ""}`);
+        // Its details as a tool's author reads them: not what it threw, reached or whether its isolate stopped (fuzz.ts's).
+        const shown = e.details && typeof e.details === "object" && !Array.isArray(e.details) ? Object.fromEntries(Object.entries(e.details).filter(([k]) => !["thrown", "reached", "crashed", "neverAnswers"].includes(k))) : e.details;
+        throw new Error(`${label}: ${e.code}: ${e.message}${shown && (typeof shown !== "object" || Object.keys(shown).length) ? " " + JSON.stringify(shown) : ""}`);
       }
       throw e;
     }
@@ -1060,7 +1062,7 @@ function installedFrom(build: BuildRow): ToolSource | undefined {
 }
 
 /** A tool's declared settings and secrets, by name: validation's calls read them through getters (ExecutionTarget.watch). */
-const watchOf = (m: CapabilityManifest) => [...(m.config ?? []).map((c) => c.name), ...(m.requires?.secrets ?? []).map((s) => s.name)];
+const watchOf = (m: CapabilityManifest) => ({ config: (m.config ?? []).map((c) => c.name), secrets: (m.requires?.secrets ?? []).map((s) => s.name) });
 
 /** A read's ids for the no-loss check, or the error it failed with. */
 type ReadIds = { ids: Set<string> } | { error: string };

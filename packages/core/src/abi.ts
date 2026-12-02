@@ -33,7 +33,7 @@ export async function runOperation(
     /** Told when its code reads a secret or a setting, or calls another tool or the model (abi.ts Thrown). */
     reached?: () => void;
     /** Validation's call: the declared setting and secret names, read through getters that tell `reached` (ports.ts). */
-    watch?: string[];
+    watch?: { config: string[]; secrets: string[] };
   },
 ): Promise<{ output: unknown; secretUpdates: Record<string, string>; inserted: string[] }> {
   const fn = mod.operations?.[key];
@@ -43,25 +43,29 @@ export async function runOperation(
   const inserted = new Set<string>();
   const reached = env.reached ?? (() => {});
   /**
-   * Its secrets or settings. For validation's calls (`watch`), a plain object with a getter for each declared name and
-   * each value given, telling `reached` when code reads one, set or not: reading it directly, spreading it, its entries
-   * and cloning it all do. A plain object clones (into ctx.call, the model, structuredClone); a live call's are its values.
+   * Its secrets or settings. For validation's calls (`watch`), each declared name and each value given is a getter that
+   * tells `reached` when code reads it, set or not: reading it directly, spreading the object, its entries and cloning
+   * it all do. Every declared name is listed, set or not: live, a tool isn't called until its settings are saved and
+   * its secrets granted, so it always has them all. As live, code may set, assign or delete one (it becomes a plain
+   * value), and a plain object clones (into ctx.call, the model, structuredClone). Live, its values.
    */
-  const watched = (values: Record<string, string>) => {
-    if (!env.watch) return values;
+  const watched = (values: Record<string, string>, names: string[] | undefined) => {
+    if (!names) return values;
     const out: Record<string, string> = {};
-    for (const name of new Set([...env.watch, ...Object.keys(values)]))
+    for (const name of new Set([...names, ...Object.keys(values)]))
       Object.defineProperty(out, name, {
         get: () => (reached(), values[name]),
+        set: (v: string) => void Object.defineProperty(out, name, { value: v, writable: true, enumerable: true, configurable: true }),
         enumerable: true,
+        configurable: true,
       });
     return out;
   };
   const ctx: AbiContext = {
     // Only validation's calls (tests, sample data) note what they insert: the delete check reads it; live calls skip it.
     db: env.readOnly ? readOnlyDb(env.db) : env.caller?.kind === "test" ? insertsInto(env.db, inserted) : env.db,
-    secrets: watched({ ...(env.secrets ?? {}) }),
-    config: watched({ ...(env.config ?? {}) }),
+    secrets: watched({ ...(env.secrets ?? {}) }, env.watch?.secrets),
+    config: watched({ ...(env.config ?? {}) }, env.watch?.config),
     updateSecret,
     update_secret: updateSecret,
     call: (capabilityId, operation, callInput) => {

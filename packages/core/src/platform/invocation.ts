@@ -133,8 +133,8 @@ export class Invocation extends Domain {
       }
       // Capability logs are for the user, not agents; what it threw, reached and whether its isolate stopped (abi.ts
       // Thrown) are the schema fuzz's: whichever of them the details hold.
-      if (err.details && typeof err.details === "object" && !Array.isArray(err.details) && ["logs", "thrown", "reached", "crashed"].some((k) => k in (err.details as object))) {
-        const { logs: _omit, thrown: _thrown, reached: _reached, crashed: _crashed, ...rest } = err.details as Record<string, unknown>;
+      if (err.details && typeof err.details === "object" && !Array.isArray(err.details) && ["logs", "thrown", "reached", "crashed", "neverAnswers"].some((k) => k in (err.details as object))) {
+        const { logs: _omit, thrown: _thrown, reached: _reached, crashed: _crashed, neverAnswers: _never, ...rest } = err.details as Record<string, unknown>;
         err.details = Object.keys(rest).length ? rest : undefined;
       }
       throw e;

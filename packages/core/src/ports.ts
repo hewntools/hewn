@@ -71,7 +71,7 @@ export interface ExecutionTarget {
    * Validation's calls: the tool's declared settings and secrets, each read through a getter that tells the schema
    * fuzz the call reached past its input (abi.ts runOperation). A live call's are plain values.
    */
-  watch?: string[];
+  watch?: { config: string[]; secrets: string[] };
 }
 
 /** A capability → capability call made by running code, routed by the platform. */

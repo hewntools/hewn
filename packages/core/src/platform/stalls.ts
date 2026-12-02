@@ -62,6 +62,8 @@ const key = (capabilityId: string) => `stalls:${capabilityId}`;
  */
 export const NO_LOSS_VIA = "in the no-loss check";
 export const NO_LOSS_BASE_VIA = "in the no-loss check, on the version it replaces";
+/** What the schema fuzz's calls of an operation a widgets build didn't add start their `via` with (excused as above). */
+export const FUZZ_OLD_VIA = "in the schema fuzz, on an operation that went live before";
 /** A tool's operations that ever stalled, kept past the stall window: the no-loss check never calls them. */
 const stalledOpsKey = (capabilityId: string) => `stalled-ops:${capabilityId}`;
 
@@ -139,9 +141,10 @@ export class Stalls extends Domain {
         continue;
       }
       const build = BUILD_STATE.exec(r.state)?.[1];
-      // The no-loss check's read of the version the build replaces stalled: not the candidate's code, so the build goes
-      // on without it, and not the live tool's call, so no strike. That read is never called there again.
-      if (build && r.caller === NO_LOSS_BASE_VIA) {
+      // The no-loss check's read of the version the build replaces stalled, or the schema fuzz's call of an operation a
+      // widgets build didn't add: not this build's work, so it goes on without it, and not the live tool's call, so no
+      // strike. That operation is never called there again.
+      if (build && (r.caller === NO_LOSS_BASE_VIA || r.caller.startsWith(FUZZ_OLD_VIA))) {
         this.noteStalledOp(r.capabilityId, r.what);
         this.logger(`${r.capabilityId} (${r.what}, ${ranBy(r.caller)}) was running when Hewn's tools stopped responding: the check leaves it out from now on`);
         continue;

@@ -116,6 +116,14 @@ describe("the fuzz's inputs, after review", () => {
     assert.equal(fuzzPlan({ type: "object", properties: { id: { type: "string", pattern: "^r-\\d+$" } } }).untried, 1);
   });
 
+  test("a big required property doesn't make every edge's check big; many optional ones too big aren't built in full", () => {
+    const big = { type: "array", minItems: 100, items: { type: "array", minItems: 100, items: { type: "string", minLength: 100 } } };
+    const refused = Object.fromEntries(Array.from({ length: 63 }, (_, i) => [`e${i}`, { enum: ["a", "b", "c", "d", "e", "f", "g", "h"], not: { enum: ["b", "c", "d", "e", "f", "g", "h"] } }]));
+    quick({ type: "object", required: ["big"], properties: { big, ...refused } });
+    const optional = Object.fromEntries(Array.from({ length: 64 }, (_, i) => [`o${i}`, { type: "array", minItems: 100, items: { type: "string", minLength: 10_000 } }]));
+    quick({ type: "object", properties: optional });
+  });
+
   test("a table that was empty and fills counts as changed", () => {
     const raw = new DatabaseSync(":memory:");
     const db = abiDb(raw);
@@ -272,6 +280,32 @@ describe("the fuzz's run, after review", () => {
     assert.ok(report.notes.includes("not failed (it went live before): old@1 crashed on the minimal input: TypeError: x@1 failed: boom"), report.notes.join("\n"));
   });
 
+  test("the operations a build answers for go first; a stall in one it doesn't is a note that ends the fuzz", async () => {
+    const order: string[] = [];
+    let clock = 0;
+    const report = await fuzz([op("old"), op("new")], {
+      judge: new Set(["new@1"]),
+      call: async (o, _f, _until, judged) => {
+        clock += 1;
+        order.push(`${o.name}${judged ? "" : " (old)"}`);
+        if (o.name === "old") throw new PlatformError("operation_failed", "old@1 failed: stalled", { stalled: true });
+      },
+      mark: async () => {},
+      since: async () => ({ tables: {}, added: {}, rows: { before: 0, now: 0 } }),
+      between: async () => {},
+      now: () => clock,
+    });
+    assert.equal(order[0], "new");
+    assert.ok(order.includes("old (old)"));
+    assert.equal(report.stalled, undefined);
+    assert.ok(report.notes.some((l) => /^old@1 worked too long without a pause on the minimal input; it went live before, so it doesn't fail this build, and the fuzz stopped there$/.test(l)), report.notes.join("\n"));
+  });
+
+  test("a call that can never answer (a promise nothing settles) is a problem, unless it reached past its input first", async () => {
+    assert.deepEqual((await run([op("x")], once(new PlatformError("operation_failed", "x@1 failed: The script will never generate a response.", { neverAnswers: true })))).problems, ["x@1 never answers, on the minimal input: its code waits on a promise nothing settles"]);
+    assert.deepEqual((await run([op("x")], once(new PlatformError("operation_failed", "x@1 failed: The script will never generate a response.", { neverAnswers: true, reached: true })))).problems, []);
+  });
+
   test("a call the tool's 60 s cut short is out of time, not past its deadline", async () => {
     // Each call takes 29 s; the third starts at 58 s, so the tool's 60 s (and 5 s of grace) cut its deadline short.
     const report = await run([op("a"), op("b"), op("c"), op("d")], (_l, _n, until, started) => (until < started + 30_000 ? new PlatformError("operation_failed", "c@1 timed out (call chain deadline)") : undefined), { ms: 29_000 });
@@ -387,9 +421,25 @@ describe("the schema fuzz in validation", () => {
       withOp(op("spread", "read", { type: "object" }), `"spread@1"(_: unknown, ctx: any) { const all = { ...ctx.config }; return { title: all.SITE.trim() }; },`)(ws);
       withOp(op("listed", "read", { type: "object" }), `"listed@1"(_: unknown, ctx: any) { const [[, site]] = Object.entries(ctx.config) as [string, string][]; return { n: site.length }; },`)(ws);
       withOp(op("settings", "read", { type: "object" }), `"settings@1"(_: unknown, ctx: any) { return { copy: structuredClone(ctx.config) }; },`)(ws);
-      editJson(join(ws, "tests/cases.json"), (cases) => cases.push({ name: "clones its settings", operation: "settings", input: {}, config: { SITE: "x" }, expect: { copy: { SITE: "x" } } }));
+      withOp(op("tweak", "write", { type: "object" }), `"tweak@1"(_: unknown, ctx: any) { const keys = Object.keys(ctx.config); ctx.config.SITE ??= "x"; Object.assign(ctx.config, { SITE: "y" }); const after = ctx.config.SITE; delete ctx.config.SITE; return { keys, after, gone: !("SITE" in ctx.config) }; },`)(ws);
+      editJson(join(ws, "tests/cases.json"), (cases) => {
+        cases.push({ name: "clones its settings", operation: "settings", input: {}, config: { SITE: "x" }, expect: { copy: { SITE: "x" } } });
+        // As live: every declared setting is listed (a tool isn't called live until they're saved), and a tool may set,
+        // assign and delete them.
+        cases.push({ name: "changes its settings", operation: "tweak", input: {}, config: {}, expect: { keys: ["SITE"], after: "y", gone: true } });
+        cases.push({ name: "changes a given one", operation: "tweak", input: {}, config: { SITE: "s" }, expect: { keys: ["SITE"], after: "y", gone: true } });
+      });
     });
     assert.equal(b.status, "promoted", b.log.join("\n"));
     for (const name of ["site", "spread", "listed"]) assert.ok(b.log.some((l) => new RegExp(`schema fuzz: ${name}@1 reached for`).test(l)), `${name}: ${b.log.join("\n")}`);
+  });
+  test("a tool's own failing test says what failed without the fuzz's marks", async () => {
+    const b = await change((ws) => {
+      withOp(op("bad", "read", { type: "object" }), `"bad@1"(_: unknown) { return (null as any).x; },`)(ws);
+      editJson(join(ws, "tests/cases.json"), (cases) => cases.push({ name: "bad works", operation: "bad", input: {}, expect: {} }));
+    });
+    assert.equal(b.status, "failed", b.log.join("\n"));
+    assert.match(b.log.join("\n"), /test 'bad works': operation_failed: bad@1 failed: Cannot read properties of null/);
+    assert.doesNotMatch(b.log.join("\n"), /"thrown"|"reached"|"crashed"/);
   });
 });
