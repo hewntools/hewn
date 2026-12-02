@@ -23,8 +23,8 @@ import { Models } from "./platform/models.ts";
 import { Invocation, type InvokeRequest } from "./platform/invocation.ts";
 import { Schedules, type ApprovedSchedule } from "./platform/schedules.ts";
 import type { BundleSummary, ShelfTool } from "./bundle.ts";
-import { type BundleOrigin, type BundlePreview, type HubCard, type HubDetail, Sharing, type ShareCheck } from "./platform/sharing.ts";
-import { Builds, type BuildView, type BuildStepState, MAX_RUNNING_BUILDS, type ModelAsk, type BuildReport, type SubmitEntry } from "./platform/builds.ts";
+import { type BundleOrigin, type BundlePreview, type HubCard, type HubDetail, Sharing, type ShareCheck, type ShareLicense } from "./platform/sharing.ts";
+import { Builds, BUILDS_PER_HOUR, type BuildView, type BuildStepState, MAX_RUNNING_BUILDS, type ModelAsk, type BuildReport, type SubmitEntry } from "./platform/builds.ts";
 import { CHECKS_PER_HOUR, type ClientCheck, type Pack, PACK_LINK_MS, PACK_PAGE_BYTES, Submissions } from "./platform/submissions.ts";
 import type { CodeFile, CodeText } from "./code.ts";
 import { Validation } from "./platform/validation.ts";
@@ -47,7 +47,7 @@ export { type InvokeRequest, maskInput, CALL_DEADLINE_MS, MAX_CALL_DEPTH, type C
 export { WIDGET_DEADLINE_MS, type HomeEntry, type HomeEntryView, type WidgetResult } from "./platform/widgets.ts";
 export { LOG_RETENTION_DAYS } from "./platform/housekeeping.ts";
 export { type ApprovedSchedule } from "./platform/schedules.ts";
-export { type Suspension, STALLS_TO_SUSPEND, STALL_WINDOW_MS } from "./platform/stalls.ts";
+export { type Suspension, STALL_MS, STALLS_TO_SUSPEND, STALL_WINDOW_MS } from "./platform/stalls.ts";
 export { type SummaryInput } from "./platform/sharing.ts";
 export { type BuildView, type BuildProgress, type BuildStep, type BuildStepState, MAX_RUNNING_BUILDS, type ModelAsk, type BuildReportRow, type BuildReport, slugify, RESERVED_IDS, type SubmitEntry } from "./platform/builds.ts";
 export { CHECKS_PER_HOUR, type ClientCheck, type FileEntry, type Pack, candidateFiles, PACK_PATH } from "./platform/submissions.ts";
@@ -152,6 +152,8 @@ export class Platform {
   packPageBytes = PACK_PAGE_BYTES;
   /** How long a pack's download link works (once). */
   packLinkMs = PACK_LINK_MS;
+  /** The most builds and submissions an agent may start in an hour (tests make it small). */
+  buildsPerHour = BUILDS_PER_HOUR;
   /** Heartbeat interval for builder liveness logging. */
   heartbeatMs = 10_000;
   /** How long a build waits after losing its builder connection before counting the attempt. */
@@ -259,6 +261,7 @@ export class Platform {
   shareCheck(owner: Agent, capabilityId: string, version?: number): Promise<ShareCheck> { return this.d.sharing.shareCheck(owner, capabilityId, version); }
   shareBundle(owner: Agent, capabilityId: string, version?: number): Promise<{ name: string; bundle: Uint8Array }> { return this.d.sharing.shareBundle(owner, capabilityId, version); }
   createShareLink(owner: Agent, capabilityId: string, req: { version?: number; expires?: string }): Promise<{ token: string; link: ShareLink }> { return this.d.sharing.createShareLink(owner, capabilityId, req); }
+  setShareLicense(owner: Agent, capabilityId: string, req: { license?: string; holder?: string | null }): ShareLicense { return this.d.sharing.setShareLicense(owner, capabilityId, req); }
   shareLinks(owner: Agent, capabilityId: string): ShareLink[] { return this.d.sharing.shareLinks(owner, capabilityId); }
   revokeShareLink(owner: Agent, capabilityId: string, id: string) { return this.d.sharing.revokeShareLink(owner, capabilityId, id); }
   shareLinkWorks(token: string): boolean { return this.d.sharing.shareLinkWorks(token); }
@@ -398,7 +401,7 @@ export class Platform {
   deleteSchedule(owner: Agent, id: string) { return this.d.schedules.deleteSchedule(owner, id); }
   runScheduleNow(owner: Agent, id: string): Promise<{ ok: boolean; outcome: string }> { return this.d.schedules.runScheduleNow(owner, id); }
   nextScheduleAt(): number | null { return this.d.schedules.nextScheduleAt(); }
-  runDueSchedules(now?: number): Promise<{ id: string; ok: boolean }[]> { return this.d.schedules.runDueSchedules(now); }
+  runDueSchedules(now?: number): Promise<{ id: string; ok: boolean; what: string }[]> { return this.d.schedules.runDueSchedules(now); }
 
   // ---------- builds (platform/builds.ts) ----------
 
@@ -410,10 +413,10 @@ export class Platform {
   stepState(buildId: string): BuildStepState | undefined { return this.d.builds.stepState(buildId); }
   buildGlyph(buildId: string): Promise<{ svg: string; hue: number | null; saturation: number | null } | undefined> { return this.d.builds.buildGlyph(buildId); }
   activeBuilds(): { buildId: string; capabilityId: string; kind: BuildKind; name: string; purpose: string; connection: boolean; state: BuildStepState }[] { return this.d.builds.activeBuilds(); }
-  create(agent: Agent, req: { name: string; purpose: string; requirements: string; kind?: "capability" | "connection"; after?: string; widgets?: boolean; schedules?: ApprovedSchedule[]; conversation?: BuildTurn[] } & ModelAsk): Promise<BuildView & { widgetsBuildId?: string }> { return this.d.builds.create(agent, req); }
+  create(agent: Agent, req: { name: string; purpose: string; requirements: string; kind?: "capability" | "connection"; after?: string; widgets?: boolean; schedules?: ApprovedSchedule[]; conversation?: BuildTurn[]; held?: string; failed?: string } & ModelAsk): Promise<BuildView & { widgetsBuildId?: string }> { return this.d.builds.create(agent, req); }
   agentModelChoices(builder?: string): string[] { return this.d.builds.agentModelChoices(builder); }
   install(owner: Agent, req: { name: string; purpose: string; builder: string; id?: string; seed?: Files; requirements?: string }): Promise<BuildView> { return this.d.builds.install(owner, req); }
-  modify(agent: Agent, req: { capabilityId: string; request: string; after?: string; schedules?: ApprovedSchedule[]; conversation?: BuildTurn[] } & ModelAsk): Promise<BuildView> { return this.d.builds.modify(agent, req); }
+  modify(agent: Agent, req: { capabilityId: string; request: string; after?: string; schedules?: ApprovedSchedule[]; conversation?: BuildTurn[]; held?: string; failed?: string } & ModelAsk): Promise<BuildView> { return this.d.builds.modify(agent, req); }
   addWidgets(agent: Agent, req: { capabilityId: string; request?: string; after?: string; conversation?: BuildTurn[] } & ModelAsk): Promise<BuildView> { return this.d.builds.addWidgets(agent, req); }
   polish(owner: Agent, req: { capabilityId: string; note?: string; realData?: boolean; conversation?: BuildTurn[] } & ModelAsk): Promise<BuildView> { return this.d.builds.polish(owner, req); }
   changesComing(agent: Agent, capabilityId: string): { buildId: string; kind: BuildKind; status: BuildRow["status"]; request: string }[] { return this.d.builds.changesComing(agent, capabilityId); }
@@ -426,6 +429,8 @@ export class Platform {
   buildReport(owner: Agent, opts?: { days?: number }): BuildReport { return this.d.builds.buildReport(owner, opts); }
   buildTranscript(owner: Agent, buildId: string): Promise<string | undefined> { return this.d.builds.buildTranscript(owner, buildId); }
   buildsInReview(owner: Agent): BuildView[] { return this.d.builds.buildsInReview(owner); }
+  keyLocks(owner: Agent) { return this.d.builds.keyLocksFor(owner); }
+  acknowledgeKeyLock(owner: Agent, agentId: string) { return this.d.builds.acknowledgeKeyLock(owner, agentId); }
   approveBuild(owner: Agent, buildId: string): Promise<BuildView> { return this.d.builds.approveBuild(owner, buildId); }
   rejectBuild(owner: Agent, buildId: string): Promise<BuildView> { return this.d.builds.rejectBuild(owner, buildId); }
   reviewCode(owner: Agent, buildId: string): Promise<{ version: number; base: number | null; files: CodeFile[] }> { return this.d.builds.reviewCode(owner, buildId); }

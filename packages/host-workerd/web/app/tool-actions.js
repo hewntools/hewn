@@ -50,7 +50,7 @@ async function openCapability(c) {
 const suspendedText = (reason) => `Suspended: ${reason}. Its calls, schedules and widgets are refused until you resume it.`;
 
 /** Ask builder to fix: a Change with what happened in the box. */
-const fixSuspended = (c) => openChange(c, { m: "It kept Hewn's tools from responding while it ran (an endless loop?), so Hewn suspended it. Find what never lets go and fix it." });
+const fixSuspended = (c) => openChange(c, { m: "It worked for more than 10 seconds without a pause, 3 times within an hour, so Hewn suspended it. Find the code that runs that long without a pause (an endless loop?) and split the work across calls." });
 
 /** Resume: it runs again. Resolves whether it did. */
 const resumeSuspended = (c) =>
@@ -74,10 +74,10 @@ const suspendedSheet = (c) =>
 /**
  * Change… always opens the tool with the change drawer beside it (P1): its own UI, or the Run view
  * for a tool without one (P5). `m`: text to put in the composer; `send`: send it at once; `from`: the
- * build whose conversation the intake continues from.
+ * build whose conversation the intake continues from; `held`: a held change the change is made to.
  */
-function changeHref(c, { m, send, widget, from, fix, polish } = {}) {
-  const q = new URLSearchParams({ change: "1", ...(m ? { m } : {}), ...(send ? { send: "1" } : {}), ...(widget ? { widget } : {}), ...(from ? { from } : {}), ...(fix ? { fix } : {}), ...(polish ? { polish: "1" } : {}) });
+function changeHref(c, { m, send, widget, from, fix, polish, held, failed } = {}) {
+  const q = new URLSearchParams({ change: "1", ...(m ? { m } : {}), ...(send ? { send: "1" } : {}), ...(widget ? { widget } : {}), ...(from ? { from } : {}), ...(fix ? { fix } : {}), ...(polish ? { polish: "1" } : {}), ...(held ? { held } : {}), ...(failed ? { failed } : {}) });
   return `#/${c.ui ? "app" : "run"}/${enc(c.id)}?${q}`;
 }
 const openChange = (c, o) => go(changeHref(c, o));

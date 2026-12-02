@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { CapabilityManifest, ToolSource } from "./manifest.ts";
-import type { Sql } from "./ports.ts";
+import type { CheckWarning, Sql } from "./ports.ts";
 
 export interface CapabilityRow {
   id: string;
@@ -73,6 +73,8 @@ export interface BuildReview {
   };
   /** Held because the agent's changes wait for the owner's approval (its approval mode), whatever the change adds. */
   approval?: "wait";
+  /** What its checks found that didn't fail it (absent: none). The build's log has them too. */
+  warnings?: CheckWarning[];
   /** The candidate's screen as validation rendered it (`desktop-light`, `desktop-dark`, `mobile-light`, `mobile-dark`): blobs `screenshots/<build>/<name>.png`. */
   shots?: string[];
 }
@@ -567,6 +569,10 @@ export class Registry {
     return (this.db.prepare("SELECT value FROM platform_kv WHERE key = ?").get(key) as Row | undefined)?.value as string | undefined;
   }
 
+  deleteKv(key: string) {
+    this.db.prepare("DELETE FROM platform_kv WHERE key = ?").run(key);
+  }
+
   setKv(key: string, value: unknown) {
     this.db.prepare("INSERT INTO platform_kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, JSON.stringify(value));
   }
@@ -1037,6 +1043,22 @@ export class Registry {
     return row ? toBuild(row as Row) : undefined;
   }
 
+  /** A capability's builds that haven't ended (waiting, open, building, validating, in review) or failed and weren't put aside, newest first. */
+  buildsNotEnded(capabilityId: string): BuildRow[] {
+    return this.db
+      .prepare("SELECT * FROM builds WHERE capability_id = ? AND (status IN ('waiting', 'open', 'building', 'validating', 'review') OR (status = 'failed' AND discarded_at IS NULL)) ORDER BY rowid DESC")
+      .all(capabilityId)
+      .map((r) => toBuild(r as Row));
+  }
+
+  /** Every unfinished build (waiting, open, building, validating) of a capability, newest first. */
+  unfinishedBuilds(capabilityId: string): BuildRow[] {
+    return this.db
+      .prepare("SELECT * FROM builds WHERE capability_id = ? AND status IN ('waiting', 'open', 'building', 'validating') ORDER BY rowid DESC")
+      .all(capabilityId)
+      .map((r) => toBuild(r as Row));
+  }
+
   /** A capability's failed builds of one of `kinds` (a paused one is stored as failed), newest first. */
   failedBuilds(capabilityId: string, kinds: BuildKind[]): BuildRow[] {
     return this.db
@@ -1295,7 +1317,7 @@ export class Registry {
   }
 
   /** Lifecycle actions for the activity timeline: delete, restore, rollback, purge …, and Hewn's own (stalled, suspend). */
-  addLifecycleEvent(capabilityId: string, action: "delete" | "restore" | "rollback" | "purge" | "schedule" | "start-over" | "sample" | "share" | "stalled" | "held-up" | "suspend" | "resume" | "logs", detail: string, actor: string) {
+  addLifecycleEvent(capabilityId: string, action: "delete" | "restore" | "rollback" | "purge" | "schedule" | "start-over" | "sample" | "share" | "stalled" | "held-up" | "suspend" | "resume" | "logs" | "key-lock", detail: string, actor: string) {
     this.db.prepare("INSERT INTO lifecycle_events (capability_id, action, detail, actor, at) VALUES (?, ?, ?, ?, ?)").run(capabilityId, action, detail, actor, now());
   }
 
@@ -1332,8 +1354,8 @@ export class Registry {
       }
       this.db.prepare("DELETE FROM capabilities WHERE id = ?").run(id);
       this.versionRows.delete(id);
-      // Its failed calls (for "Ask builder to fix this") and the owner's rules for it go with it: a new tool under the id starts clean.
-      this.db.prepare("DELETE FROM platform_kv WHERE key IN (?, ?, ?)").run(`failures:${id}`, `instructions:${id}`, `stalls:${id}`);
+      // Its failed calls (for "Ask builder to fix this"), the owner's rules for it and the license it was shared under go with it: a new tool under the id starts clean.
+      this.db.prepare("DELETE FROM platform_kv WHERE key IN (?, ?, ?, ?)").run(`failures:${id}`, `instructions:${id}`, `stalls:${id}`, `share:license:${id}`);
     });
   }
 
@@ -1352,6 +1374,11 @@ export class Registry {
 
   buildIdsFor(capabilityId: string): string[] {
     return this.db.prepare("SELECT id FROM builds WHERE capability_id = ?").all(capabilityId).map((r) => (r as Row).id as string);
+  }
+
+  /** Who asked for a capability's builds, each once. */
+  buildRequesters(capabilityId: string): string[] {
+    return this.db.prepare("SELECT DISTINCT requested_by FROM builds WHERE capability_id = ?").all(capabilityId).map((r) => (r as Row).requested_by as string);
   }
 
   /** The most recent build per capability (for Home badges). */

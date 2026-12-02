@@ -11,9 +11,17 @@ import { codeBrowser } from "./files.js";
 import { route } from "./router.js";
 import { conversationThread } from "./intake.js";
 import { titleCase } from "./models.js";
-import { changeList, reviewChanges, reviewOp, reviewRequest, reviewTitle } from "./review.js";
-import { openCapability } from "./tool-actions.js";
+import { changeList, reviewChanges, reviewOp, reviewRequest, reviewTitle, reviewWarnings, warnedWords, warningsAsk } from "./review.js";
+import { openCapability, openChange } from "./tool-actions.js";
 import { addWidgetSheet, widgetPreview } from "./widgets.js";
+
+/** What a failed build's "Ask builder to fix" puts in the box: why it failed, as its log said it (else in words). */
+const failedAsk = (b, f) => {
+  const lines = b.log.map((l) => l.replace(/^attempt \d+: /, ""));
+  const at = lines.findLastIndex((l) => /^FAILED: /.test(l) && !/^FAILED: no valid candidate after/.test(l));
+  const why = at < 0 ? [] : lines.slice(at).filter((l) => !/^FAILED: no valid candidate after/.test(l));
+  return `Fix what made the last build fail (${f.title}):\n${why.length ? why.join("\n").replace(/^FAILED: /, "") : f.detail}`;
+};
 
 export { askedBy, buildModelWords, buildPage, buildPanel, chargeWords, installedFrom, kindWord, LIVE_BUILD, milestones, mmss, retryable, unresolvedFailures, waitingPill };
 
@@ -302,6 +310,7 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
         head(appIcon(c, { size: 64 }), `${c.name} is ready`, b.kind === "create" ? `Added to ${connection ? "Accounts" : "Home"}${tests ? ` · ${tests}` : ""}` : `Updated to v${b.resultVersion ?? "?"}${tests ? ` · ${tests}` : ""}`, h("button", { class: "primary lg", onclick: () => openCapability({ ...c, ready: true }).catch(fail) }, "Open")),
         builtWith(b),
         b.screenshot && h("img", { class: "build-shot", src: shotUrl(id), alt: `${c.name}, as rendered during validation` }),
+        b.widgetSheet && h("img", { class: "build-shot", src: shotUrl(id, "widgets"), alt: "Its widgets in every size, as drawn during validation" }),
         convoView,
         specView,
         logBlock(false),
@@ -352,7 +361,8 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
       const attempt = f.attempt && f.maxAttempts ? ` · attempt ${f.attempt} of ${f.maxAttempts}` : "";
       // Refused by the builder's host (e.g. over the month's builds), or the builder isn't signed in: asking it to fix can't help.
       const refused = /^(refused|not signed in|sign-in unused): /.test([...b.log].reverse().find((l) => /FAILED: /.test(l))?.split("FAILED: ")[1] ?? "");
-      const fix = !refused && !noBuilder(b) && h("button", { class: "primary" }, "Ask builder to fix");
+      // Not on one put aside: its files went with it.
+      const fix = !refused && !noBuilder(b) && !b.discardedAt && h("button", { class: "primary" }, "Ask builder to fix");
       const retry = retryable(b) && h("button", { class: refused || !fix ? "primary" : "" }, "Retry");
       const again = (path, btn) => async () => {
         btn.disabled = true;
@@ -367,7 +377,15 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
           if (now?.retriedAs) (b = now), failed();
         }
       };
-      if (fix) fix.addEventListener("click", again("fix", fix));
+      // "Ask builder to fix": why it failed goes in the box (the Change drawer; a new tool's, the New page), as a held
+      // build's does; nothing starts until you send it. What that builds carries on from this one's files.
+      if (fix)
+        fix.addEventListener("click", () => {
+          const create = b.kind === "create";
+          // The box picks it up (once) from here: too long for the address.
+          sessionStorage.setItem(`hewn.fix.${create ? id : b.capabilityId}`, JSON.stringify({ text: failedAsk(b, f) }));
+          create ? go(`#/new?${new URLSearchParams({ fix: "1", failed: id })}`) : openChange(cap(), { fix: "1", failed: id });
+        });
       if (retry) retry.addEventListener("click", again("retry", retry));
       // Discard: off the Inbox, kept in Activity. Nothing about the tool changes.
       const discard = !b.discardedAt && h("button", {}, "Discard");
@@ -399,6 +417,7 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
         f.detail && h("div", { class: "notice danger" }, h("span", {}, f.detail)),
         builtWith(b),
         b.screenshot && h("img", { class: "build-shot", src: shotUrl(id), alt: "The screen as rendered during validation" }),
+        b.widgetSheet && h("img", { class: "build-shot", src: shotUrl(id, "widgets"), alt: "Its widgets in every size, as drawn during validation" }),
         convoView,
         specView,
         controls(),
@@ -450,18 +469,40 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
       // The files against the version it's built on, opened on demand (the code browser).
       const create = b.kind === "create";
       const files = h("details", { class: "small review-files" }, h("summary", {}, create ? "Its files" : "The files it changes"));
-      files.addEventListener("toggle", () => files.open && !files.querySelector(".code-browser") && files.append(codeBrowser({ label: "the change", list: () => api(`/builds/${enc(id)}/code`), file: (p) => api(`/builds/${enc(id)}/code?path=${enc(p)}`) })), { once: false });
+      const code = { label: "the change", list: () => api(`/builds/${enc(id)}/code`), file: (p) => api(`/builds/${enc(id)}/code?path=${enc(p)}`) };
+      const showCode = (at) => (files.querySelector(".code-browser")?.remove(), files.append(codeBrowser(code, at ? { at } : {})));
+      files.addEventListener("toggle", () => files.open && !files.querySelector(".code-browser") && showCode(), { once: false });
+      const shownFiles = !!(b.review.changes || create);
+      // A warning's file and line: opened in the files below, at that line.
+      const openAt = (w) => {
+        showCode({ path: w.file, ...(w.line ? { line: w.line } : {}) });
+        files.open = true;
+        files.scrollIntoView({ block: "start", behavior: "smooth" });
+      };
+      // With warnings: the Change drawer (a new tool: the New page, it has no page yet) with them in its box; nothing
+      // goes until Send. What it builds carries on from this one's own files, and comes back here for you to allow.
+      const fix =
+        b.review.warnings?.length > 0 &&
+        h("button", {
+          onclick: () => {
+            // The box picks it up (once) from here, as "Ask builder to fix this" does: too long for the address.
+            sessionStorage.setItem(`hewn.fix.${create ? id : b.capabilityId}`, JSON.stringify({ text: warningsAsk(b, all) }));
+            create ? go(`#/new?${new URLSearchParams({ fix: "1", held: id })}`) : openChange(cap(), { fix: "1", held: id });
+          },
+        }, "Ask builder to fix");
       put(
         card,
-        head(appIcon(cap(), { size: compact ? 36 : 56, badge: "warn" }), reviewTitle(b, all), "It passed its checks. It goes live only if you allow it."),
+        head(appIcon(cap(), { size: compact ? 36 : 56, badge: "warn" }), reviewTitle(b, all), warnedWords(b.review.warnings)),
+        reviewWarnings(b.review.warnings, shownFiles ? { openAt } : {}),
         b.review.newOperations.length > 0 && h("div", { class: "eyebrow" }, create ? "What agents can do with it" : "New"),
         ...b.review.newOperations.map((o) => reviewOp(o, { full: true })),
         changes && [h("div", { class: "eyebrow" }, changes.every(([ok]) => ok) ? "Nothing else changes" : "Also"), changeList(changes)],
         shots.length > 0 && [h("div", { class: "eyebrow" }, create ? "Its screen" : "The screen after the change"), h("div", { class: "review-shots" }, shots.map((n) => h("a", { href: `/api/builds/${enc(id)}/shots/${enc(n)}`, target: "_blank", rel: "noopener" }, h("img", { class: "build-shot", src: `/api/builds/${enc(id)}/shots/${enc(n)}`, alt: `${create ? "Its screen" : "The screen after the change"}: ${n.replace("-", ", ")}`, loading: "lazy" }))))],
         shot && [h("div", { class: "eyebrow" }, "The screen after the change (rendered with no data)"), h("img", { class: "build-shot", src: shotUrl(id), alt: "The screen as rendered during validation" })],
-        (b.review.changes || create) && files,
+        b.widgetSheet && [h("div", { class: "eyebrow" }, "Its widgets"), h("img", { class: "build-shot", src: shotUrl(id, "widgets"), alt: "Its widgets in every size, as drawn during validation" })],
+        shownFiles && files,
         reviewRequest(b, all),
-        h("div", { class: "row tight" }, yes, no, cap().version && h("a", { class: "btn", href: `#/${cap().ui ? "app" : "run"}/${enc(b.capabilityId)}` }, "Later")),
+        h("div", { class: "row tight wrap" }, yes, fix, no, cap().version && h("a", { class: "btn", href: `#/${cap().ui ? "app" : "run"}/${enc(b.capabilityId)}` }, "Later")),
         logBlock(false),
       );
     };

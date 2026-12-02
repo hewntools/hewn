@@ -4,15 +4,16 @@
 // review. The check and the promotion are separate steps: a candidate can be checked and never promoted.
 import { USER, WEB_USER } from "../auth.ts";
 import { PlatformError } from "../errors.ts";
-import { dependencyProblems, readSample, SAMPLE_FILE } from "../bundle.ts";
+import { dependencyProblems, LOCKFILES, LONG_RANDOM, ownValuesIn, readSample, SAMPLE_FILE, scanFiles } from "../bundle.ts";
 import { bytes, contentHash, encodeVersion, text, versionFiles } from "../files.ts";
 import { abiAtLeast, type CapabilityManifest, contractBreaks, isConnection, type OperationManifest, opKey, sourceWords, stampSource, type ToolSource, validateManifest } from "../manifest.ts";
 import { viewErrors, widgetsBuildProblems } from "../widgets.ts";
 import { inspectRequest, type ModelHandler, structured } from "../models.ts";
 import { migrationProblems, migrationsOf } from "../migrations.ts";
-import type { CallHandler, CheckResult, CodeRef, ExecutionTarget, Files, StateRef, VisualCheckResult, VisualShot } from "../ports.ts";
+import type { CallHandler, CheckResult, CheckWarning, CodeRef, ExecutionTarget, Files, StateRef, VisualCheckResult, VisualShot } from "../ports.ts";
 import type { BuildReview, BuildRow, GrantKind } from "../registry.ts";
 import type { SampleCall, TestCase } from "@hewntools/spec/cases.ts";
+import { KEY_LOCKED, OWNERS_WORK_LOCKED } from "./builds.ts";
 import { wantedGrants } from "./grants.ts";
 import { isPart, isPolish } from "../passes.ts";
 import { breather, Domain } from "./context.ts";
@@ -37,9 +38,19 @@ export interface Candidate {
   /** The build page's screenshot of it (light, dark): written again when it's promoted, so the page shows this candidate. */
   screenshot?: Uint8Array;
   screenshotDark?: Uint8Array;
+  /** The widget sheet, when the UI's screenshot was taken too (else it's the screenshot). */
+  widgetSheet?: Uint8Array;
+  widgetSheetDark?: Uint8Array;
   /** With `check`: what failed (validation stops at the first). Such a candidate is never promoted. */
   failures?: string[];
+  /** What the checks found that doesn't fail it: kept on the build, and on its review card when it's held. */
+  warnings: CheckWarning[];
 }
+
+/** The kinds of scratch state a validation run makes on its tool, each named `<kind>:<run id>`. */
+export const SCRATCH_KINDS = ["test", "visual", "dryrun", "sample", "real"];
+/** The scratch states a validation run (a build's, a check's copy) makes on its tool: dropped when it's done, or swept at a restart. */
+export const buildStates = (capabilityId: string, buildId: string): StateRef[] => SCRATCH_KINDS.map((k) => ({ capabilityId, scratch: `${k}:${buildId}` }));
 
 /** The four renders of a candidate's screen a held build's review card shows (and a check returns): 1280 and 390 px, light and dark. */
 export const REVIEW_SHOTS = ["desktop-light", "desktop-dark", "mobile-light", "mobile-dark"];
@@ -51,6 +62,12 @@ export const reviewShotKey = (buildId: string, name: string) => `screenshots/${b
  * quote that data, so it goes to the build's transcript, which only the owner reads.
  */
 export const DRY_RUN_FAILED = "the upgrade dry run failed on a copy of the tool's data: a migration doesn't apply to the data it holds now (make each one safe for the rows already there; the owner's build log has the error)";
+
+/**
+ * What a build says when one of the owner's stored keys is in its files: never where, or which, which the
+ * owner's build log has. Any build's, the owner's too: an agent that can see a tool can read its builds.
+ */
+export const OWN_KEY_FOUND = "a file holds one of the owner's stored keys; the owner's build log says where";
 
 /** How many times a builder may check its work in one attempt. */
 export const MAX_CHECKS = 10;
@@ -74,6 +91,18 @@ export class Validation extends Domain {
    * client's check, whose migrations run there only once submitted.
    */
   async validate(build: BuildRow, step: (message: string) => void, opts: { onTests?: (passed: number, total: number) => void; measure?: boolean; check?: boolean; liveData?: boolean } = {}): Promise<Candidate> {
+    // What a check finds that doesn't fail the candidate. Every build's log keeps them, however validation ends (a
+    // builder's check has them in its text instead).
+    const warnings: CheckWarning[] = [];
+    try {
+      return await this.validateSteps(build, step, opts, warnings);
+    } finally {
+      if (!opts.check) for (const w of warnings) step(`warning: ${warningText(w)}`);
+    }
+  }
+
+  /** `validate`'s steps; the checks add what they find that doesn't fail the candidate to `warnings`. */
+  private async validateSteps(build: BuildRow, step: (message: string) => void, opts: { onTests?: (passed: number, total: number) => void; measure?: boolean; check?: boolean; liveData?: boolean }, warnings: CheckWarning[]): Promise<Candidate> {
     const onTests = opts.onTests ?? (() => {});
     const id = build.capabilityId;
     const fail = (msg: string, problems: string[] = []): never => {
@@ -128,7 +157,9 @@ export class Validation extends Domain {
       // Loading runs its top-level code: written down like a call, for a candidate that never lets go.
       exportedKeys = await this.d.stalls.running({ capabilityId: id, state: `test:${build.id}`, what: "load", caller: "validation" }, () => this.runtime.describe(code));
     } catch (e) {
-      return fail(`implementation failed to load: ${(e as Error).message}`);
+      const stalled = this.d.stalls.stalledRun(build.id);
+      this.d.stalls.forgetRun(build.id);
+      return fail(stalled ? `${stalled}, so Hewn's tools were restarted` : `implementation failed to load: ${(e as Error).message}`);
     }
     const exported = new Set(exportedKeys);
     const missing = manifest.operations.map((o) => opKey(o.name, o.version)).filter((k) => !exported.has(k));
@@ -164,6 +195,47 @@ export class Validation extends Domain {
     const migrationErrors = migrationProblems(migrations, base ? migrationsOf(base.files) : []);
     if (migrationErrors.length) softFail("migrations rejected", migrationErrors);
 
+    // 4b. the secret scan, of its own files: a known key shape fails, and so does one of the owner's stored
+    // keys; a long random string warns, since a hash looks the same (not in npm's lockfile, whose integrity
+    // hashes all look random). Each named by its file and line, never its value. The owner's keys are looked
+    // for in a pass of their own, so what's said of a key shape is the same whether or not it's one of them,
+    // and only where the answer stays the owner's (security-and-authority.md): never in an agent's check,
+    // which would say whether a guess is one; a build is failed with OWN_KEY_FOUND alone, and where and which
+    // go to the owner's build log (a build's log is one an agent may read). The owner's own builder learns
+    // where from its check, to take it out.
+    const found = scanFiles(files);
+    const shapes = found.filter((f) => f.kind === "key" && f.label !== LONG_RANDOM);
+    const random = found.filter((f) => f.kind === "key" && f.label === LONG_RANDOM && !LOCKFILES.includes(f.file));
+    // Whose work this is, at any remove (its requester, its retries and fixes, the versions it's built on). A build
+    // of, or carrying on from, a locked-out agent's work gets the lock's answer, whatever its files hold: nothing more
+    // is learned from it. Checked and set with nothing awaited between, so of builds validating at once, one at most
+    // finds one. The owner's builder learns where one is from its check, unless an agent had a hand in the work (it
+    // could read what the builder did with it) or a version came from a file.
+    const behind = this.d.builds.behind(build);
+    const locked = !opts.check && this.d.builds.lockedOut(build, behind);
+    const blind = behind.agents.size > 0 || behind.foreign;
+    const own = !locked && (!opts.check || !blind) ? this.d.sharing.ownValues().filter((o) => typeof o !== "string" && o.kind === "secret") : [];
+    const stored = ownValuesIn(files, own);
+    if (stored.length && !opts.check) this.d.builds.lockForKey(build, behind, stored.map((f) => f.label));
+    let storedFailure: string | undefined = locked ? (byOwner(build) ? OWNERS_WORK_LOCKED : KEY_LOCKED) : undefined;
+    if (stored.length) {
+      const detail = listed("one of the owner's stored keys is in its files (take it out: a tool gets its keys from its connection's secrets, never from its files)", stored.map((f) => `${f.file}:${f.line}: ${f.label}`));
+      if (opts.check) storedFailure = detail;
+      else {
+        await this.workbench.note(build.id, `${new Date().toTimeString().slice(0, 8)} [platform] ${detail}`).catch(() => {});
+        storedFailure = OWN_KEY_FOUND;
+      }
+    }
+    if (shapes.length) softFail(`a key in its files (a tool gets its keys from its connection's secrets, never from its files; a test's fake is a word like "fake")`, shapes.map((f) => `${f.file}:${f.line}: ${f.label[0].toLowerCase()}${f.label.slice(1)}`));
+    if (storedFailure) softFail(storedFailure);
+    // One warning a file, at its first: a fixture full of hashes is one thing to look at.
+    for (const file of new Set(random.map((f) => f.file))) {
+      const here = random.filter((f) => f.file === file);
+      const what = here.length === 1 ? "a long random string" : `${here.length} long random strings, the first here`;
+      warnings.push({ check: "secret-scan", message: `${what}: if it's a key, it belongs in a connection's secrets, not in the tool's files (a hash or an id can stay)`, file, line: here[0].line });
+    }
+    if (!shapes.length && !stored.length) step(`secret scan: no keys in its files${random.length ? ` (${counted(random.length, "long random string")} to look at)` : ""}`);
+
     // 5. candidate test cases against fresh state
     const testState: StateRef = { capabilityId: id, scratch: `test:${build.id}` };
     const visualState: StateRef = { capabilityId: id, scratch: `visual:${build.id}` };
@@ -176,13 +248,16 @@ export class Validation extends Domain {
     // Each operation's first passing result in the tests: the widget sheet draws these, and a review shows them.
     const views = new Map<string, unknown>();
     let rendered: { shots?: VisualShot[]; defects?: string[]; sampled?: boolean; real?: boolean } = {};
-    let kept: { screenshot?: Uint8Array; screenshotDark?: Uint8Array } = {};
+    let kept: { screenshot?: Uint8Array; screenshotDark?: Uint8Array; widgetSheet?: Uint8Array; widgetSheetDark?: Uint8Array } = {};
     try {
       // One for all its loops of calls, so the time between them counts too.
       const breathe = breather();
-      // Its code kept Hewn's tools from responding (stalls.ts failed the build): the rest isn't run.
+      // Its code broke the stall rule (stalls.ts failed the build, or noted a check's copy): the rest isn't run, so a
+      // build or a check restarts Hewn's tools once at most.
       const stopIfStalled = () => {
-        if (this.registry.getBuild(build.id)?.status === "failed") throw new Error("stopped: its code kept Hewn's tools from responding");
+        const stalled = this.d.stalls.stalledRun(build.id);
+        if (stalled) throw new Error(`${stalled}, so Hewn's tools were restarted; the rest wasn't run`);
+        if (this.registry.getBuild(build.id)?.status === "failed") throw new Error("stopped: the build failed");
       };
       await this.runtime.dropState(testState);
       await this.runtime.migrate(testState, migrations, code);
@@ -240,7 +315,7 @@ export class Validation extends Domain {
           const before = await this.runtime.countState(sampleState, code);
           let inserted: string[];
           try {
-            ({ inserted } = await this.replayCall(manifest, sampleTarget, c));
+            ({ inserted } = await this.replayCall(manifest, sampleTarget, c, `on sample call ${i + 1}`));
           } catch (e) {
             softFail(`${SAMPLE_FILE} doesn't replay`, [`call ${i + 1} (${c.operation}): ${(e as Error).message}`, "sample calls run before anything is granted: local operations only, no secrets, config values, network, other tools or model"]);
             replayed = false;
@@ -264,14 +339,21 @@ export class Validation extends Domain {
       // what broke). "(screenshot attached" in the log is what tells the build page there's one.
       const keep = async (v: { screenshot?: Uint8Array; screenshotDark?: Uint8Array }) => {
         if (opts.check) return;
-        kept = { screenshot: v.screenshot, screenshotDark: v.screenshotDark };
+        kept = { ...kept, screenshot: v.screenshot, screenshotDark: v.screenshotDark };
         await this.keepScreenshots(build, v);
+      };
+      // The widget sheet beside the UI's screenshot: kept on its own. "(widget sheet attached" tells the build page.
+      const keepSheet = async (v: { screenshot?: Uint8Array; screenshotDark?: Uint8Array }) => {
+        if (opts.check) return;
+        kept = { ...kept, widgetSheet: v.screenshot, widgetSheetDark: v.screenshotDark };
+        await this.keepScreenshots(build, { widgetSheet: v.screenshot, widgetSheetDark: v.screenshotDark });
       };
 
       // 5b. the UI renders without errors on an empty tool, with a screenshot for the owner; with sample
       // data, again on a tool filled with it, and that's the screenshot (the tool in use, not empty)
       let shot = false;
       const visualCheck = this.workbench.visualCheck;
+      stopIfStalled();
       if (manifest.ui?.available && visualCheck && build.kind !== "widgets") {
         await this.runtime.dropState(visualState);
         await this.runtime.migrate(visualState, migrations, code);
@@ -282,6 +364,7 @@ export class Validation extends Domain {
             ...(measure ? { measure } : {}),
             manifest: { ...manifest, status: { ready: true, missingSecrets: [], missingConfig: [], pendingGrants: [], missingDependencies: [] } },
             invoke: async (body) => {
+              stopIfStalled();
               const { result } = await this.d.invocation.execute(
                 manifest,
                 { capabilityId: id, code, state, secrets, config, caller: { kind: "test", id: "visual-check" } },
@@ -294,6 +377,7 @@ export class Validation extends Domain {
                       throw new PlatformError("operation_failed", "model calls aren't available in the visual check");
                     }
                   : undefined,
+                "in the visual check",
               );
               return { result };
             },
@@ -334,32 +418,36 @@ export class Validation extends Domain {
         }
       }
 
-      // 5c. changed widgets, drawn in every size they offer (the screenshot, unless the UI's was taken):
-      // with sample data, what each shows on a tool filled with it; else its test case's output
+      // 5c. changed widgets, drawn in every size they offer (the screenshot; a sheet of its own when the UI's was
+      // taken): with sample data, what each shows on a tool filled with it; else its test case's output
+      stopIfStalled();
       const widgetsChanged = !!manifest.widgets?.length && (build.kind === "widgets" || JSON.stringify(manifest.widgets) !== JSON.stringify(base?.row.manifest.widgets));
-      if (widgetsChanged && !shot && visualCheck && abiAtLeast(manifest, "2.3")) {
+      if (widgetsChanged && visualCheck && abiAtLeast(manifest, "2.3")) {
         const sampled = new Map<string, unknown>();
         if (sample)
           for (const w of manifest.widgets!) {
             await breathe();
+            stopIfStalled();
             const [operation, version] = w.operation.split("@");
-            const r = await this.replayCall(manifest, sampleTarget, { operation, version: Number(version) }).catch(() => undefined);
+            const r = await this.replayCall(manifest, sampleTarget, { operation, version: Number(version) }, "in the widget sheet").catch(() => undefined);
             if (r && !viewErrors(r.result).length) sampled.set(w.operation, r.result);
           }
         const widgets = manifest.widgets!.map((w) => ({ name: w.name, title: w.title, sizes: w.sizes, view: sampled.get(w.operation) ?? views.get(w.operation) ?? null }));
         const v = await visualCheck(build.id, { manifest, widgets, invoke: async () => ({ result: null }) });
         if (v.skipped) step(`widget check skipped: ${v.skipped}`);
         else {
-          await keep(v);
+          await (shot ? keepSheet(v) : keep(v));
           const filled = sampled.size ? ", with the sample data" : "";
+          const attached = shot ? "widget sheet attached" : "screenshot attached";
           if (v.errors.length) {
-            if (v.screenshot) step(`widgets rendered with errors (screenshot attached${filled})`);
+            if (v.screenshot) step(`widgets rendered with errors (${attached}${filled})`);
             softFail("widgets didn't render cleanly", v.errors);
-          } else step(`widgets render in every size (screenshot attached${filled})`);
+          } else step(`widgets render in every size (${attached}${filled})`);
         }
       }
 
       // 6. dry-run migrations against a copy of real state
+      stopIfStalled();
       if (opts.liveData !== false && (await this.runtime.hasState({ capabilityId: id }))) {
         await this.runtime.copyState({ capabilityId: id }, dryRun);
         try {
@@ -371,8 +459,10 @@ export class Validation extends Domain {
           softFail(message);
         }
       }
+      stopIfStalled();
     } finally {
-      for (const s of [testState, visualState, dryRun, sampleState, realState]) await this.runtime.dropState(s).catch(() => {});
+      this.d.stalls.forgetRun(build.id);
+      for (const s of buildStates(id, build.id)) await this.runtime.dropState(s).catch(() => {});
     }
     return {
       manifest,
@@ -386,7 +476,10 @@ export class Validation extends Domain {
       ...(rendered.real ? { real: true } : {}),
       ...(kept.screenshot ? { screenshot: kept.screenshot } : {}),
       ...(kept.screenshotDark ? { screenshotDark: kept.screenshotDark } : {}),
+      ...(kept.widgetSheet ? { widgetSheet: kept.widgetSheet } : {}),
+      ...(kept.widgetSheetDark ? { widgetSheetDark: kept.widgetSheetDark } : {}),
       ...(opts.check ? { failures } : {}),
+      warnings,
     };
   }
 
@@ -412,9 +505,11 @@ export class Validation extends Domain {
       // A step nothing after it can run without (the manifest, the bundle).
       failures = [(e as Error).message];
     } finally {
+      this.d.stalls.forgetRun(copy.id);
       await this.workbench.remove(copy.id).catch(() => {});
     }
     const defects = candidate?.defects ?? [];
+    const warnings = candidate?.warnings ?? [];
     // The top of a long page shown, four images a call whatever its length (a session keeps every image
     // it was shown); the rest in files beside them, to open when needed.
     const shots = candidate?.shots ?? [];
@@ -424,7 +519,7 @@ export class Validation extends Domain {
     const parts = shots.filter((s) => isPart(s.name) && (room -= s.png.length) >= 0);
     // Its UI renders unless it has none, or the build adds widgets only (they're drawn, but not shown back).
     const ui = candidate ? !!candidate.manifest.ui?.available && build.kind !== "widgets" : undefined;
-    return { passed: !failures.length, text: checkText({ failures, defects, images: images.map((i) => i.name), parts: parts.map((i) => i.name), passed, ui, sampled: !!candidate?.sampled, shown: opts.shots ?? "files" }), failures, defects, images, ...(parts.length ? { parts } : {}) };
+    return { passed: !failures.length, text: checkText({ failures, warnings, defects, images: images.map((i) => i.name), parts: parts.map((i) => i.name), passed, ui, sampled: !!candidate?.sampled, shown: opts.shots ?? "files" }), failures, warnings, defects, images, ...(parts.length ? { parts } : {}) };
   }
 
   /**
@@ -434,14 +529,14 @@ export class Validation extends Domain {
   checksFor(build: BuildRow, signal: AbortSignal, note: (line: string) => void): { run: (id: string) => Promise<CheckResult>; settled: () => Promise<void> } {
     let used = 0;
     let queue: Promise<unknown> = Promise.resolve();
-    const refused = (text: string): CheckResult => ({ passed: false, text, failures: [text], defects: [], images: [] });
+    const refused = (text: string): CheckResult => ({ passed: false, text, failures: [text], warnings: [], defects: [], images: [] });
     const run = (_id: string) => {
       const next = queue.then(async (): Promise<CheckResult> => {
         if (signal.aborted) return refused("The build was cancelled.");
         if (++used > MAX_CHECKS) return refused(`No checks left: this attempt has had its ${MAX_CHECKS}. Fix what the last one showed and stop; Hewn validates your work when you do.`);
         note(`Checking its work (${used} of ${MAX_CHECKS})`);
         const r = await this.check(build);
-        note(r.passed ? `Check passed${r.defects.length ? `, ${counted(r.defects.length, "thing")} measured on the screen to fix` : ""}` : `Check: ${counted(r.failures.length, "problem")} to fix`);
+        note(r.passed ? `Check passed${r.warnings.length ? ` with ${counted(r.warnings.length, "warning")}` : ""}${r.defects.length ? `, ${counted(r.defects.length, "thing")} measured on the screen to fix` : ""}` : `Check: ${counted(r.failures.length, "problem")} to fix`);
         return r;
       });
       queue = next.catch(() => {});
@@ -462,10 +557,12 @@ export class Validation extends Domain {
     return generic;
   }
 
-  /** The build page's screenshot of a build, light and dark. */
-  private async keepScreenshots(build: BuildRow, v: { screenshot?: Uint8Array; screenshotDark?: Uint8Array }) {
+  /** The build page's screenshot of a build, light and dark, and its widget sheet when it has its own. */
+  private async keepScreenshots(build: BuildRow, v: { screenshot?: Uint8Array; screenshotDark?: Uint8Array; widgetSheet?: Uint8Array; widgetSheetDark?: Uint8Array }) {
     if (v.screenshot) await this.blobs.put(`screenshots/${build.id}.png`, v.screenshot);
     if (v.screenshotDark) await this.blobs.put(`screenshots/${build.id}-dark.png`, v.screenshotDark);
+    if (v.widgetSheet) await this.blobs.put(`screenshots/${build.id}-widgets.png`, v.widgetSheet);
+    if (v.widgetSheetDark) await this.blobs.put(`screenshots/${build.id}-widgets-dark.png`, v.widgetSheetDark);
   }
 
   /**
@@ -477,6 +574,8 @@ export class Validation extends Domain {
     const id = build.capabilityId;
     const { manifest, files, code, base, views } = candidate;
     if (candidate.failures?.length) throw new Error("a candidate that failed its check isn't promoted");
+    // A held one's card shows its warnings (its log has them from validation).
+    const warnings = candidate.warnings ?? [];
     // A later check of the same build (another pass) may have drawn over the build page's screenshot.
     await this.keepScreenshots(build, candidate);
     await this.blobs.put(`versions/${code.hash}.json`, encodeVersion(code.hash, files, code.js));
@@ -486,13 +585,14 @@ export class Validation extends Domain {
     // an agent's waits for the owner all the same while its approval mode says so.
     const dep = build.dependsOn ? this.registry.getBuild(build.dependsOn) : undefined;
     const partOfCreate = dep?.kind === "create" && dep.capabilityId === id && dep.requestedBy === build.requestedBy;
-    const held = !byOwner(build) && this.agentStore.approvalMode(build.requestedBy) === "wait";
+    // A fix of a held change the owner asked for ("Ask builder to fix") is held again: they haven't allowed it yet.
+    const held = !!(build.request as { fixOf?: string }).fixOf || (!byOwner(build) && this.agentStore.approvalMode(build.requestedBy) === "wait");
     const review = partOfCreate && !held ? undefined : base ? reviewFor(build, base, { manifest, files }, code.hash, views, held) : held ? newToolReview(manifest, code.hash, views) : undefined;
     if (review) {
       const shots = (candidate.shots ?? []).filter((s) => REVIEW_SHOTS.includes(s.name));
       for (const s of shots) await this.blobs.put(reviewShotKey(build.id, s.name), s.png);
       await this.workbench.remove(build.id);
-      return { review: shots.length ? { ...review, shots: shots.map((s) => s.name) } : review };
+      return { review: { ...review, ...(shots.length ? { shots: shots.map((s) => s.name) } : {}), ...(warnings.length ? { warnings } : {}) } };
     }
     return { version: await this.promoteVersion(build, manifest, files, code, step) };
   }
@@ -546,9 +646,9 @@ export class Validation extends Domain {
   /**
    * One sample call (sample/calls.json), through the contract, with nothing granted: the target
    * has no hosts (no network), and other tools and the model refuse. Validation and installs both
-   * replay sample data this way.
+   * replay sample data this way. `via`: what a stall names it by ("on sample call 2").
    */
-  async replayCall(manifest: CapabilityManifest, target: ExecutionTarget, c: SampleCall) {
+  async replayCall(manifest: CapabilityManifest, target: ExecutionTarget, c: SampleCall, via?: string) {
     return this.d.invocation.execute(
       manifest,
       target,
@@ -561,6 +661,7 @@ export class Validation extends Domain {
             throw new PlatformError("forbidden", "sample data can't use the model");
           }
         : undefined,
+      via,
     );
   }
 
@@ -604,6 +705,7 @@ export class Validation extends Domain {
         { capabilityId: manifest.id, operation: c.operation, operationVersion: c.version, input: c.input },
         mock,
         fakeModel,
+        `on ${label}`,
       );
       if (c.expectError) throw new Error(`${label}: expected an error, got ${JSON.stringify(result)}`);
       const problems = widget ? viewErrors(result) : [];
@@ -665,7 +767,7 @@ export function matches(expected: unknown, actual: unknown): boolean {
 }
 
 /** A build the owner started (the web client or the CLI): never held, and its log says things as they are. */
-const byOwner = (build: BuildRow) => build.requestedBy === USER.id || build.requestedBy === WEB_USER.id;
+export const byOwner = (build: BuildRow) => build.requestedBy === USER.id || build.requestedBy === WEB_USER.id;
 
 /** An agent's new tool held for the owner: everything in it is new. */
 const newToolReview = (manifest: CapabilityManifest, contentHash: string, views: Map<string, unknown>): BuildReview => ({ contentHash, connection: isConnection(manifest), newOperations: reviewOps(manifest.operations, views), approval: "wait" });
@@ -683,7 +785,7 @@ function reviewOps(ops: OperationManifest[], views: Map<string, unknown>): Build
  * new tool waits while its mode says to: `promote`.)
  */
 function reviewFor(build: BuildRow, base: { manifest: CapabilityManifest; files: Files }, candidate: { manifest: CapabilityManifest; files: Files }, contentHash: string, views: Map<string, unknown>, held: boolean): BuildReview | undefined {
-  if (byOwner(build)) return undefined;
+  if (byOwner(build) && !held) return undefined;
   const key = (o: OperationManifest) => opKey(o.name, o.version);
   const had = new Map(base.manifest.operations.map((o) => [key(o), o]));
   const newOperations = reviewOps(candidate.manifest.operations.filter((o) => !had.has(key(o))), views);
@@ -755,19 +857,23 @@ function shotsText(images: string[], parts: string[], shown: ShotsShown): string
   return `${where}${rest} Open every one and fix what looks broken, cramped, cut off or unreadable.`;
 }
 
+/** A warning in one line: "secret-scan: a long random string (src/data.ts:12)". */
+export const warningText = (w: CheckWarning) => `${w.check}: ${w.message}${w.file ? ` (${w.file}${w.line ? `:${w.line}` : ""})` : ""}`;
+
 /**
  * What a builder reads back from its check. `images`: the renders' names; `passed`: the steps that
  * passed; `ui`: whether its UI should have rendered (unknown when validation stopped early);
  * `sampled`: whether the renders show the sample data; `parts`: the rest of a long page; `shown`:
  * where the renders are.
  */
-function checkText(c: { failures: string[]; defects: string[]; images: string[]; parts: string[]; passed: string[]; ui: boolean | undefined; sampled: boolean; shown: ShotsShown }): string {
-  const { failures, defects, images, parts, passed, ui, sampled, shown } = c;
+function checkText(c: { failures: string[]; warnings: CheckWarning[]; defects: string[]; images: string[]; parts: string[]; passed: string[]; ui: boolean | undefined; sampled: boolean; shown: ShotsShown }): string {
+  const { failures, warnings, defects, images, parts, passed, ui, sampled, shown } = c;
   const list = (lines: string[]) => lines.map((l) => `- ${l.replace(/ \(screenshot attached[^)]*\)/, "")}`).join("\n");
   const skipped = passed.find((l) => /visual check skipped/.test(l));
   return [
-    failures.length ? `FAIL: ${counted(failures.length, "problem")}. Fix ${failures.length === 1 ? "it" : "them"}, then check again.` : `PASS: validation would accept this.${defects.length || (images.length && shown !== "none") ? " Look at what follows before you stop." : ""}`,
+    failures.length ? `FAIL: ${counted(failures.length, "problem")}. Fix ${failures.length === 1 ? "it" : "them"}, then check again.` : `PASS: validation would accept this.${warnings.length || defects.length || (images.length && shown !== "none") ? " Look at what follows before you stop." : ""}`,
     failures.length ? `What failed:\n${list(failures)}` : "",
+    warnings.length ? `Warnings (they don't fail it; the owner sees each one on the build, so fix what you can):\n${list(warnings.map(warningText))}` : "",
     defects.length ? `Measured on the UI (fix these too: on the phone first, keep it working from 375 px up):\n${list(defects)}` : "",
     images.length
       ? `Your UI ${sampled ? "filled with your sample data" : "empty (there's no sample/calls.json to fill it)"}, at 1280 and 390 px wide, light and dark: ${shotsText(images, parts, shown)}`

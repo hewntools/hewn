@@ -24,7 +24,7 @@ ui/look.json         with a UI: its look (palette, type, layout; see "Design it 
 
 Capabilities run as JavaScript in a V8 isolate, like a Cloudflare Worker. The platform bundles `src/index.ts` and its imports into one module. Leave `"runtime"` out of capability.json.
 
-Call chains have 30 seconds, with up to 120 seconds of model waiting excluded; widgets have 15 seconds. Nothing runs after a call returns or runs out of time: await all work before returning. `ctx.call` chains reach at most three capabilities, with no cycles or self-calls. Batch long work and report progress for later calls.
+Call chains have 30 seconds, with up to 120 seconds of model waiting excluded; widgets have 15 seconds. A call may not work for more than 10 seconds without a pause (an `await` on a fetch, `ctx.call` or `ctx.model`); the build fails naming the operation and the test, so split heavy computation across calls. Nothing runs after a call returns or runs out of time: await all work before returning. `ctx.call` chains reach at most three capabilities, with no cycles or self-calls. Batch long work and report progress for later calls.
 
 ### capability.json
 
@@ -40,7 +40,7 @@ Set `"hue"` (integer 0–359, OKLCH) to the colour the subject is known for (e.g
 
 `"saturation"` (ABI 2.4; integer 0–150, default 100) is how colourful the tile is. Set it only for a brand, with the brand's hue: `0` for a black-and-white service (Ghost, Notion, the BBC: black or white on grey), 30–60 for a muted brand, up to 150 for a loud one (Todoist red).
 
-Never write `"source"` (ABI 2.5), or `hub` and `minVersion` in `requires.capabilities`: the platform writes them.
+Never write `"source"` (ABI 2.5), or `hub` and `minVersion` in `requires.capabilities`: the platform writes them. Leave `"license"` (ABI 2.7) as you found it, and a `LICENSE` file too: the owner picks the license when they share the tool.
 
 Read `capability.json` back whole after each edit: a trailing comma or unquoted key fails the first step.
 
@@ -113,7 +113,7 @@ A capability that needs the network declares its hosts:
 **Only connections hold credentials (ABI 2.1).** A service needing a key, token or login is wrapped by a *connection* (`"kind": "connection"`, see "Connections"); ordinary capabilities can't declare `secrets` and call its operations instead. A public keyless API (e.g. weather) is a plain host.
 
 - `fetch` reaches declared, owner-approved `hosts` only; anything else gets `403`.
-- Builders never see production credentials. At runtime a connection reads its secrets as `ctx.secrets.API_TOKEN` and saves a refreshed one with `ctx.updateSecret(name, value)`. Test cases pass fakes: `"secrets": { "API_TOKEN": "fake" }`.
+- Builders never see production credentials. At runtime a connection reads its secrets as `ctx.secrets.API_TOKEN` and saves a refreshed one with `ctx.updateSecret(name, value)`. Test cases pass fakes: `"secrets": { "API_TOKEN": "fake" }`. Never write anything shaped like a key into a tool's files, fakes included (`sk-…`, `ghp_…`, `AKIA…`, `xoxb-…`, a JWT, a private key block): validation fails it, naming the file and line. A long random string is a warning the owner sees on the build (a hash or an id can stay).
 - Operations that don't need the network work offline; network operations fail with a clear error when offline or missing secrets. Put pure logic (parsing, aggregation) in functions test cases can exercise.
 - **Readiness:** until every declared grant (hosts, other operations, model), secret and config value is in place, ordinary calls fail with `not_ready`, even for operations that don't use them. The owner approves new authority after promotion, so request the minimum and prefer other capabilities' read operations.
 
@@ -197,7 +197,7 @@ Name the operation `widget_<name>`, with `"outputSchema": { "type": "object" }` 
 },
 ```
 
-- `sizes`: `small` (1×1, ~110 px) holds one number; `medium` (2×1): a number with context, 3 list rows, a short chart; `large` (2×2): 5 rows or a taller chart. Offer only sizes the content fits (one is fine) and size each view yourself: Hewn draws them, and **fails one whose content (or revealed text) is cut off**, only in a widgets build or when a tool without a UI adds or changes `widgets` in capability.json. Use the room: a large widget repeating the medium's two lines wastes it. An interactive card (reveal, grading, buttons) suits `["large"]`, plus medium only if its text is short.
+- `sizes`: `small` (1×1, ~110 px) holds one number; `medium` (2×1): a number with context, 3 list rows, a short chart; `large` (2×2): 5 rows or a taller chart. Offer only sizes the content fits (one is fine) and size each view yourself: Hewn draws them, and **fails one whose content (or revealed text) is cut off**, whenever a build adds or changes `widgets` in capability.json. Use the room: a large widget repeating the medium's two lines wastes it. An interactive card (reveal, grading, buttons) suits `["large"]`, plus medium only if its text is short.
 - `refresh.every`: 5m–24h, while Home is open (default 30m).
 - `open` (needs a UI): where a tap lands; `"ui#section"` opens the UI with `location.hash` set to `#section`. Default: the capability.
 - Views (every template takes optional `buttons`; stat, list and text also take `reveal`):
@@ -368,6 +368,6 @@ Between 1 and 200 calls, in order; aim for 5–20 writes that fill the UI and wi
 
 ### Check your work: the `check` tool
 
-When you have a `check` tool, call it before you stop. It runs the platform's pre-promotion checks (manifest, bundling, contracts, migrations, `tests/cases.json`, `sample/calls.json`, widgets) and renders your UI headless, empty and with sample data, at 1280 and 390 px, light and dark. It answers PASS or FAIL with every failure, UI measurements (overflow past the phone edge, cut text, page errors, buttons that break the page) and four screenshots (also in `screenshots/`).
+When you have a `check` tool, call it before you stop. It runs the platform's pre-promotion checks (manifest, bundling, contracts, migrations, `tests/cases.json`, `sample/calls.json`, widgets) and renders your UI headless, empty and with sample data, at 1280 and 390 px, light and dark. It answers PASS or FAIL with every failure and warning, UI measurements (overflow past the phone edge, cut text, page errors, buttons that break the page) and four screenshots (also in `screenshots/`).
 
-Fix failures and measured defects, then open every screenshot (long pages come in further parts) and fix what looks broken, cramped, cut off or unreadable; check again until it passes. PASS can still come with visual defects: answer the UI checklist's questions before your last check. You have up to 10 checks per attempt; when they run out, fix the last findings and stop. Checks never promote: what you leave when you stop is what gets validated, so don't stop mid-experiment. `screenshots/` is workspace-only; don't link it from the UI.
+Fix failures and measured defects, and what you can of the warnings (they don't fail it, but the owner sees each one on the build), then open every screenshot (long pages come in further parts) and fix what looks broken, cramped, cut off or unreadable; check again until it passes. PASS can still come with visual defects: answer the UI checklist's questions before your last check. You have up to 10 checks per attempt; when they run out, fix the last findings and stop. Checks never promote: what you leave when you stop is what gets validated, so don't stop mid-experiment. `screenshots/` is workspace-only; don't link it from the UI.
