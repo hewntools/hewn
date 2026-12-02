@@ -39,6 +39,24 @@ describe("Try it on a held build", () => {
   /** The counter in Try it (its sample data is three taps). */
   const tried = async (id: string) => ((await t.platform.tryInvoke(id, { operation: "get" })).result as { count: number }).count;
   const count = async () => (await t.platform.invoke(USER, { capabilityId: "ui-counter", operation: "get" })).result as { count: number };
+  /** A held change that adds `reach@1`, which calls the live tool through ctx.call (`onRefused`: what it does when refused). */
+  const reaching = (onRefused: string, sample?: unknown[]) => (ws: string) => {
+    appendFileSync(join(ws, "src", "index.ts"), `
+(operations as Record<string, unknown>)["reach@1"] = async (_: unknown, ctx: { call: (c: string, o: string, i: unknown) => Promise<unknown> }) => {
+  try {
+    await ctx.call("ui-counter", "increment", {});
+    return { reached: true };
+  } catch (e) {
+    ${onRefused}
+  }
+};
+`);
+    const m = JSON.parse(readFileSync(join(ws, "capability.json"), "utf8"));
+    m.operations.push({ name: "reach", description: "Try to reach another tool", version: 1, sideEffect: "read", inputSchema: { type: "object", additionalProperties: false, properties: {} }, outputSchema: { type: "object" } });
+    writeFileSync(join(ws, "capability.json"), JSON.stringify(m, null, 2));
+    if (sample) writeFileSync(join(ws, "sample", "calls.json"), JSON.stringify(sample));
+  };
+
   const tries = async () => (await t.platform.runtime.listStates("ui-counter", "")).filter((s) => s.startsWith("try"));
   const open = async (id: string) => (await t.platform.tryBuild(USER, id)) as TryOpened;
   /** The open Try its' record, to move a clock or lose an entry as a crash would. */
@@ -73,21 +91,7 @@ describe("Try it on a held build", () => {
   });
 
   test("nothing it does reaches out: other tools refused, no hosts, stand-in settings and secrets", async () => {
-    const id = await held((ws) => {
-      appendFileSync(join(ws, "src", "index.ts"), `
-(operations as Record<string, unknown>)["reach@1"] = async (_: unknown, ctx: { call: (c: string, o: string, i: unknown) => Promise<unknown> }) => {
-  try {
-    await ctx.call("ui-counter", "increment", {});
-    return { reached: true };
-  } catch (e) {
-    return { refused: String((e as Error).message) };
-  }
-};
-`);
-      const m = JSON.parse(readFileSync(join(ws, "capability.json"), "utf8"));
-      m.operations.push({ name: "reach", description: "Try to reach another tool", version: 1, sideEffect: "read", inputSchema: { type: "object", additionalProperties: false, properties: {} }, outputSchema: { type: "object" } });
-      writeFileSync(join(ws, "capability.json"), JSON.stringify(m, null, 2));
-    });
+    const id = await held(reaching("return { refused: String((e as Error).message) };"));
     await open(id);
     const runtime = t.platform.runtime;
     const invoke = runtime.invoke.bind(runtime);
@@ -240,6 +244,69 @@ describe("Try it on a held build", () => {
       runtime.dropState = drop;
     }
     assert.ok(!dropped.some((s) => s.startsWith("try")), dropped.join());
+  });
+
+  test("its sample data replays on its own state with nothing granted", async () => {
+    const id = await held();
+    const runtime = t.platform.runtime;
+    const invoke = runtime.invoke.bind(runtime);
+    const targets: Parameters<typeof invoke>[0][] = [];
+    runtime.invoke = (target, ...rest) => (targets.push(target), invoke(target, ...rest));
+    try {
+      await open(id);
+    } finally {
+      runtime.invoke = invoke;
+    }
+    assert.equal(targets.length, 3, "its three sample calls");
+    for (const x of targets) {
+      assert.equal(x.state.scratch, `try:${id}`);
+      assert.deepEqual([x.hosts ?? [], x.secrets, x.config], [[], {}, {}]);
+      assert.ok(x.deadline, "all of them within one deadline");
+    }
+    assert.equal(new Set(targets.map((x) => x.deadline)).size, 1);
+  });
+
+  test("a sample call that reaches for another tool is refused; the start fails and leaves nothing", async () => {
+    // Validation replays the sample as Try it does, so this candidate wouldn't pass it: its sample goes in after.
+    const id = await held(reaching("throw e;"));
+    const b = t.platform.getBuild(USER, id);
+    const v = await (t.platform as any).d.builds.loadCandidate(b.review!.contentHash);
+    v.files["sample/calls.json"] = Buffer.from(JSON.stringify([{ operation: "increment" }, { operation: "reach" }]));
+    const load = (t.platform as any).d.builds.loadCandidate;
+    (t.platform as any).d.builds.loadCandidate = async () => v;
+    try {
+      await assert.rejects(t.platform.tryBuild(USER, id), /sample data can't call other tools/);
+    } finally {
+      (t.platform as any).d.builds.loadCandidate = load;
+    }
+    assert.equal((await count()).count, 1, "the live tool wasn't touched");
+    assert.deepEqual(await tries(), []);
+    assert.deepEqual(record(), {});
+  });
+
+  test("a stall in its sample data ends it before it opens; the card says so", async () => {
+    const id = await held();
+    const runtime = t.platform.runtime;
+    const invoke = runtime.invoke.bind(runtime);
+    let stalled = false;
+    runtime.invoke = async (target, ...rest) => {
+      const out = await invoke(target, ...rest);
+      if (!stalled) {
+        stalled = true;
+        t.platform.registry.codeStarted({ capabilityId: "ui-counter", state: `try:${id}`, what: "increment@1", caller: "test:try-it sample" });
+        t.platform.recoverStall(new Date().toISOString());
+      }
+      return out;
+    };
+    try {
+      await assert.rejects(t.platform.tryBuild(USER, id), (e: any) => e.code === "conflict");
+    } finally {
+      runtime.invoke = invoke;
+    }
+    await until(async () => (await tries()).length === 0, "its state goes");
+    assert.deepEqual(record(), {});
+    assert.match(t.platform.getBuild(USER, id).log.at(-1) ?? "", /^Try it: /);
+    assert.equal(t.platform.registry.getKv("stalls:ui-counter"), undefined, "no strike on the tool");
   });
 
   test("past its hour, it ends when it's next looked at, before anything is served", async () => {

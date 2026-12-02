@@ -323,7 +323,8 @@ export class Builds extends Domain {
    * since). A Try it's state (`try:<build>`) stays only while its Try it is open. Nothing else is named `<kind>:<id>`.
    */
   private async sweepScratch(alsoTools: string[]) {
-    const tools = new Set([...this.registry.listActiveCapabilities().map((c) => c.id), ...alsoTools, ...this.d.trying.tools()]);
+    // A Try it's state lives on a held build's tool (a new tool's isn't active), and every one whose drop failed keeps an entry.
+    const tools = new Set([...this.registry.listActiveCapabilities().map((c) => c.id), ...alsoTools, ...this.d.trying.tools(), ...this.registry.buildsInReview().map((b) => b.capabilityId)]);
     const scratch = new RegExp(`^(?:${SCRATCH_KINDS.join("|")}):(.+?)(?:-check)?$`);
     for (const id of tools) {
       const names = await this.runtime.listStates(id, "").catch(() => [] as string[]);

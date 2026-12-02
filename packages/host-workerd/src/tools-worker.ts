@@ -86,7 +86,7 @@ export default {
         // The answer can't be written (it doesn't serialize, the platform went): it ends, failed, rather than hanging.
         .catch((e: Error) => writer.abort(e).catch(() => {}));
       ctx.waitUntil(done);
-      return new Response(reply.readable, { headers: { "content-type": "application/json", [STARTED_HEADER]: "1", [ISOLATE_HEADER]: isolateKey(code!.hash, c.hosts, c.limit, c.named) } });
+      return new Response(reply.readable, { headers: { "content-type": "application/json", [STARTED_HEADER]: "1", [ISOLATE_HEADER]: isolateKey(code!.hash, c.hosts, c.limit, c.named, c.scratch) } });
     }
     try {
       return Response.json({ result: (await run(env, host, method, body, code!)) ?? null });
@@ -96,8 +96,13 @@ export default {
   },
 };
 
-/** The key of the isolate that runs `hash` with these hosts and limit (CapabilityHost.worker); `named`: the live tool's own. */
-const isolateKey = (hash: string, hosts: string[], limit: number, named: boolean) => `${hash}|${hosts.join(",")}|${limitBytes(limit)}${named ? "" : "|unnamed"}`;
+/**
+ * The key of the isolate that runs `hash` with these hosts and limit (CapabilityHost.worker); `named`: the live tool's
+ * own. A held build's Try it (`try:<build>`) gets one of its own: a validation of the same code (a dry run on a copy of
+ * the owner's data, a Polish's) must never share module state with it.
+ */
+const isolateKey = (hash: string, hosts: string[], limit: number, named: boolean, scratch: string | null = null) =>
+  `${hash}|${hosts.join(",")}|${limitBytes(limit)}${named ? "" : "|unnamed"}${scratch?.startsWith("try:") ? `|${scratch}` : ""}`;
 
 /** Tell the platform a fetch out of `isolate` went out (1) or is over (-1): its code waits on the network meanwhile. */
 const egressMark = (env: Env, isolate: string, delta: EgressMark["delta"]) =>
@@ -235,9 +240,9 @@ export class CapabilityHost extends DurableObject<Env> {
    * goes at this host's next `flush`. A build's states share one per code until they're dropped; on the
    * live state (code going live, sample data replayed) one is held only while it runs.
    */
-  private worker(name: string, code: CodeRef, hosts: string[], named: boolean, limit: number) {
+  private worker(name: string, code: CodeRef, hosts: string[], named: boolean, limit: number, scratch: string | null) {
     const bytes = limitBytes(limit);
-    const key = isolateKey(code.hash, hosts, limit, named);
+    const key = isolateKey(code.hash, hosts, limit, named, scratch);
     if (named) {
       if (this.liveIsolate?.key !== key) {
         if (this.liveIsolate) this.flush();
@@ -280,7 +285,7 @@ export class CapabilityHost extends DurableObject<Env> {
   /** The facet for a state, running `code` with `limit` (restarted if it was running other code or another limit). */
   private facet(scratch: string | null, code: CodeRef, hosts: string[], named: boolean, limit: number) {
     const name = facetName(scratch);
-    const w = this.worker(name, code, hosts, named, limit);
+    const w = this.worker(name, code, hosts, named, limit, scratch);
     if (this.running.has(name) && this.running.get(name) !== w.key) this.ctx.facets.abort(name, new Error("new version"));
     this.running.set(name, w.key);
     this.ctx.storage.sql.exec("INSERT OR IGNORE INTO states (name) VALUES (?)", name);

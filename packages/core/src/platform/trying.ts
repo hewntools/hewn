@@ -12,10 +12,11 @@ import { PlatformError } from "../errors.ts";
 import { text } from "../files.ts";
 import { type CapabilityManifest, opKey } from "../manifest.ts";
 import { readSample } from "../bundle.ts";
+import { Deadline } from "../deadline.ts";
 import { migrationsOf } from "../migrations.ts";
 import type { CodeRef, Files, StateRef } from "../ports.ts";
 import { randomToken, sha256 } from "../sha256.ts";
-import { Domain, type Shared } from "./context.ts";
+import { breather, Domain, type Shared } from "./context.ts";
 import { resolveOperation } from "./invocation.ts";
 import { readCases, refusedModel, standIns } from "./validation.ts";
 
@@ -31,6 +32,8 @@ const OPEN = "try:open";
 /** `sample`: whether it started with the candidate's sample data (else empty: it has none). */
 type OneTry = { capabilityId: string; startedAt: number; endsAt: number; key: string; tickets: Record<string, number>; sessions: string[]; sample?: boolean; ready?: boolean };
 type Open = Record<string, OneTry>;
+/** How long its sample data may take to replay, all its calls together (inside the owner's click). */
+export const TRY_REPLAY_MS = 60_000;
 /** A Try it's tickets last two minutes; its sessions as long as it does. */
 const TICKET_MS = 120_000;
 const stateOf = (capabilityId: string, buildId: string): StateRef => ({ capabilityId, scratch: `try:${buildId}` });
@@ -155,28 +158,63 @@ export class Trying extends Domain {
     try {
       await this.runtime.dropState(state);
       await this.runtime.migrate(state, migrationsOf(files), code);
-      // The sample calls, as validation and an install replay them: nothing granted (no settings, secrets, hosts, other tools or model).
+      // The sample calls, as validation and an install replay them: nothing granted (no settings, secrets, hosts, other
+      // tools or model), all of them within one deadline, a breath between them, stopping once its Try it has ended
+      // (a stall in one ends it).
       sample = readSample(files);
-      const target = { capabilityId: b.capabilityId, code, state, secrets: {}, config: {}, caller: { kind: "test" as const, id: "try-it sample" } };
-      for (const [i, c] of (sample ?? []).entries()) await this.d.validation.replayCall(manifest, target, c, `on sample call ${i + 1}, in Try it`);
+      const deadline = new Deadline(Date.now() + TRY_REPLAY_MS, 0);
+      const target = { capabilityId: b.capabilityId, code, state, secrets: {}, config: {}, caller: { kind: "test" as const, id: "try-it sample" }, deadline };
+      const breathe = breather();
+      for (const [i, c] of (sample ?? []).entries()) {
+        await breathe();
+        if (!this.making(buildId, t.key)) throw new PlatformError("conflict", "its Try it ended while its sample data was set up");
+        if (deadline.remaining() <= 0) throw new PlatformError("operation_failed", `its sample data took longer than ${TRY_REPLAY_MS / 1000} seconds to set up`);
+        await this.d.validation.replayCall(manifest, target, c, `on sample call ${i + 1}, in Try it`);
+      }
     } catch (e) {
-      // Its own state, whatever became of the entry (ended meanwhile, a replay made it again), then the entry.
-      await this.runtime.dropState(state).catch(() => {});
-      if (this.open()[buildId]?.key === t.key) await this.end(buildId, `its sample data couldn't be set up: ${(e as Error).message}`);
+      await this.giveUp(buildId, t, `its sample data couldn't be set up: ${(e as Error).message}`);
       // Decided meanwhile (its state dropped under the replay): that's what went wrong.
       if (this.registry.getBuild(buildId)?.status !== "review") throw new PlatformError("conflict", `build ${buildId} isn't waiting for your review`);
       throw e;
     }
     // Ended while its state was made (the owner decided, the build was stopped, the start's sweep): the state goes again.
-    const ready = this.registry.getBuild(buildId)?.status === "review" ? this.update(buildId, t.key, (cur) => ({ ...cur, sample: !!sample?.length, ready: true })) : undefined;
+    // Its hour starts now, with its state ready.
+    const at = Date.now();
+    const ready = this.registry.getBuild(buildId)?.status === "review" && this.making(buildId, t.key) ? this.update(buildId, t.key, (cur) => ({ ...cur, startedAt: at, endsAt: at + TRY_MS, sample: !!sample?.length, ready: true })) : undefined;
     if (!ready) {
-      await this.runtime.dropState(state).catch(() => {});
-      if (this.open()[buildId]?.key === t.key) await this.end(buildId, "the build was decided while its state was made");
+      await this.giveUp(buildId, t, "the build was decided while its state was made");
       throw new PlatformError("conflict", `build ${buildId} isn't waiting for your review`);
     }
-    this.logger(`build ${buildId}: Try it opened on ${sample?.length ? `its sample data (${sample.length} calls)` : "an empty tool (it has no sample data)"}, until ${new Date(t.endsAt).toISOString()}`);
+    this.logger(`build ${buildId}: Try it opened on ${sample?.length ? `its sample data (${sample.length} calls)` : "an empty tool (it has no sample data)"}, until ${new Date(ready.endsAt).toISOString()}`);
     this.onAlarm();
     return ready;
+  }
+
+  /** Whether the Try it being made (`key`) is still going: its entry is there and hasn't been ended. */
+  private making(buildId: string, key: string): boolean {
+    const cur = this.open()[buildId];
+    return cur?.key === key && cur.endsAt !== 0;
+  }
+
+  /**
+   * A start that didn't finish: its state goes, whatever became of its entry (ended meanwhile, a replay that made the
+   * state again), then the entry. If the drop fails, an ended entry stays (or is written again) for the sweep.
+   */
+  private async giveUp(buildId: string, t: OneTry, why: string) {
+    this.candidates.delete(buildId);
+    const dropped = await this.runtime.dropState(stateOf(t.capabilityId, buildId)).then(
+      () => true,
+      () => false,
+    );
+    const cur = this.open()[buildId];
+    if (cur?.key === t.key) await this.end(buildId, why);
+    else if (!dropped && !cur) this.save(buildId, { ...t, endsAt: 0, tickets: {}, sessions: [] });
+  }
+
+  /** Whether a Try it (`key`) is open: there, its state ready, within its hour. */
+  private isOpen(buildId: string, key: string): boolean {
+    const cur = this.open()[buildId];
+    return cur?.key === key && !!cur.ready && Date.now() < cur.endsAt;
   }
 
   /** The page's way in: a ticket (used once) for a session as long as the Try it. */
@@ -226,7 +264,8 @@ export class Trying extends Domain {
    * while it runs; it never asks for a backup (its state isn't kept).
    */
   async invoke(buildId: string, req: { operation: string; operationVersion?: number; input?: unknown }) {
-    if (!(await this.alive(buildId))) throw new PlatformError("not_found", "this Try it has ended");
+    const t = await this.alive(buildId);
+    if (!t) throw new PlatformError("not_found", "this Try it has ended");
     const { manifest, code, files, b } = await this.candidate(buildId);
     const op = resolveOperation(manifest, req.operation, req.operationVersion);
     let cases: ReturnType<typeof readCases> = [];
@@ -255,8 +294,9 @@ export class Trying extends Domain {
       return { capabilityId: out.capabilityId, operation: out.operation, result: out.result };
     } finally {
       end();
-      // It ended while this call ran: the call may have made its state again.
-      if (!this.open()[buildId]) await this.runtime.dropState(state).catch(() => {});
+      // It ended while this call ran (its entry gone, or marked ended while its state is dropped): the call may have
+      // made its state again.
+      if (!this.isOpen(buildId, t.key)) await this.runtime.dropState(state).catch(() => {});
     }
   }
 
@@ -269,10 +309,12 @@ export class Trying extends Domain {
     // Only a build that was tried: every state has an entry until it's dropped (a decision asks for every build).
     const t = this.open()[buildId];
     if (!t) return;
+    // Ended before its state is dropped: nothing is served from it meanwhile, and a call running across the drop
+    // sees it ended and drops what it made.
+    this.update(buildId, t.key, (cur) => ({ ...cur, endsAt: 0, tickets: {}, sessions: [] }));
     try {
       await this.runtime.dropState(stateOf(t.capabilityId, buildId));
     } catch (e) {
-      this.update(buildId, t.key, (cur) => ({ ...cur, endsAt: 0, tickets: {}, sessions: [] }));
       this.logger(`build ${buildId}: Try it ended (${why}), but its state couldn't be dropped yet: ${(e as Error).message}`);
       return;
     }
