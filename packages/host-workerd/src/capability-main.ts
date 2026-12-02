@@ -11,7 +11,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { lockStorage } from "./hewn-guard.js";
 // @ts-expect-error provided at load time: the capability's own bundle
 import * as capability from "./capability.js";
-import { type AbiDb, applyMigrations, capError, capLines, countTables, dumpTables, exportedOperations, loadTables, runOperation } from "@hewntools/core/abi.ts";
+import { type AbiDb, applyMigrations, capError, capLines, countTables, dumpTables, exportedOperations, keysSince, type KeysSince, loadTables, markKeys, runOperation } from "@hewntools/core/abi.ts";
 import type { Migration } from "@hewntools/core/migrations.ts";
 
 const mod = capability as { operations?: Record<string, any> };
@@ -71,6 +71,18 @@ export class Capability extends DurableObject {
 
   count() {
     return countTables(this.db());
+  }
+
+  /**
+   * The no-loss check (abi.ts): snapshot the keys (`since` unset), answering how many bytes the snapshot takes (the
+   * platform keeps that much room in the copy beyond the tool's limit), or compare with it (counts only).
+   */
+  keys(since = false): KeysSince | { bytes: number } {
+    if (since) return keysSince(this.db());
+    const size = () => Number((this.ctx.storage.sql as unknown as { databaseSize?: number }).databaseSize ?? 0);
+    const before = size();
+    markKeys(this.db());
+    return { bytes: Math.max(0, size() - before) };
   }
 
   load(tables: Record<string, Record<string, unknown>[]>): number {

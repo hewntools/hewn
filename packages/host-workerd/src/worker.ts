@@ -31,6 +31,7 @@ import BRIEF from "./builder-brief.md";
 import { type CallInFlight, stallRoles } from "./stall-blame.ts";
 import { IDLE_GC_BACKGROUND_EVERY_MS, IDLE_GC_QUIET_MS, IdleGc, tickCall } from "./idle-gc.ts";
 import { CALL_TOKEN_HEADER, type CallbackKind, type Callbacks, EGRESS_PATH, type EgressMark, TOOLS_TOKEN_HEADER, toolsChannel, ToolsUnreachable } from "./tools-channel.ts";
+import type { KeysSince } from "@hewntools/core/abi.ts";
 
 interface Env {
   HEWN: DurableObjectNamespace;
@@ -409,9 +410,26 @@ function workerdRuntime(env: Env, data: DataLimits, liveHosts: LiveHosts, tools:
       if (runsCode) tools.otherWork.running--;
     }
   };
+  /**
+   * The room a build's copy of the tool's data (`dryrun:`) keeps beyond the tool's limit for the no-loss check's
+   * snapshot of its keys: the bytes the snapshot took (markKeys), until it's dropped (keysSince).
+   */
+  const snapshotRoom = new Map<string, number>();
+  const roomKey = (state: StateRef) => `${state.capabilityId}/${state.scratch}`;
+  /**
+   * A state's size limit: the tool's; for a build's copy, three times it until the snapshot is taken, then the tool's
+   * plus the snapshot's bytes, so a migration that grows the data past the limit fails on the copy as it would live.
+   */
+  const limitOf = (state: StateRef) => {
+    const limit = data.limit(state.capabilityId);
+    if (!(limit > 0) || !(state.scratch ?? "").startsWith("dryrun:")) return limit;
+    const room = snapshotRoom.get(roomKey(state));
+    return room === undefined ? limit * 3 : limit + room;
+  };
   /** Run against a state with its limit; a write past it fails saying so. */
-  const limited = async <T>(capabilityId: string, what: string, run: (limit: number) => Promise<T>): Promise<T> => {
-    const limit = data.limit(capabilityId);
+  const limited = async <T>(state: StateRef, what: string, run: (limit: number) => Promise<T>): Promise<T> => {
+    const capabilityId = state.capabilityId;
+    const limit = limitOf(state);
     try {
       return await toTools(what, () => run(limit), true);
     } catch (e) {
@@ -456,7 +474,7 @@ function workerdRuntime(env: Env, data: DataLimits, liveHosts: LiveHosts, tools:
           });
         throw e;
       });
-      const limit = data.limit(target.capabilityId);
+      const limit = limitOf(target.state);
       const hosts = target.hosts ?? [];
       // A call on the live state with other hosts (sample data replayed, nothing granted yet) gets an isolate of its own.
       const live = liveOf(target.state, target.code);
@@ -481,14 +499,33 @@ function workerdRuntime(env: Env, data: DataLimits, liveHosts: LiveHosts, tools:
     },
     // Describing only loads code (in an isolate of its own, gone once described); any capability id's host can do it.
     describe: (code) => toTools("loading it", () => host("_describe").describe({ code }), true),
-    migrate: (state, migrations, code) => limited(state.capabilityId, "migrating", (limit) => host(state.capabilityId).migrate({ scratch: state.scratch ?? null, migrations, code, limit, ...dataIsolate(state, code) })),
+    migrate: (state, migrations, code) => limited(state, "migrating", (limit) => host(state.capabilityId).migrate({ scratch: state.scratch ?? null, migrations, code, limit, ...dataIsolate(state, code) })),
     hasState: (state) => toTools("reading its data", () => host(state.capabilityId).hasState({ scratch: state.scratch ?? null })),
     copyState: (from, to) => toTools("copying its data", () => host(from.capabilityId).copyState({ from: from.scratch ?? null, to: to.scratch ?? null })),
-    dropState: (state) => toTools("dropping its data", () => host(state.capabilityId).dropState({ scratch: state.scratch ?? null })),
+    // A copy whose snapshot failed keeps its "no room" (0) through being dropped and copied afresh (validation.ts).
+    dropState: (state) => (snapshotRoom.get(roomKey(state)) !== 0 && snapshotRoom.delete(roomKey(state)), toTools("dropping its data", () => host(state.capabilityId).dropState({ scratch: state.scratch ?? null }))),
     listStates: (capabilityId, prefix) => toTools("reading its data", () => host(capabilityId).listStates({ prefix })),
-    dumpState: (state, code) => toTools("reading its data", () => host(state.capabilityId).dump({ scratch: state.scratch ?? null, code, limit: data.limit(state.capabilityId), ...dataIsolate(state, code) }), true),
-    countState: (state, code) => toTools("reading its data", () => host(state.capabilityId).count({ scratch: state.scratch ?? null, code, limit: data.limit(state.capabilityId), ...dataIsolate(state, code) }), true),
-    loadState: (state, tables, code) => limited(state.capabilityId, "loading its data", (limit) => host(state.capabilityId).load({ scratch: state.scratch ?? null, tables, code, limit, ...dataIsolate(state, code) })),
+    dumpState: (state, code) => toTools("reading its data", () => host(state.capabilityId).dump({ scratch: state.scratch ?? null, code, limit: limitOf(state), ...dataIsolate(state, code) }), true),
+    countState: (state, code) => toTools("reading its data", () => host(state.capabilityId).count({ scratch: state.scratch ?? null, code, limit: limitOf(state), ...dataIsolate(state, code) }), true),
+    markKeys: async (state, code) => {
+      try {
+        const r = (await toTools("reading its data", () => host(state.capabilityId).keys({ scratch: state.scratch ?? null, code, limit: limitOf(state), ...dataIsolate(state, code), since: false }), true)) as { bytes: number };
+        // A page's worth of slack beyond what it measured (its index, the pages' rounding).
+        snapshotRoom.set(roomKey(state), r.bytes + 64 * 1024);
+        return r;
+      } catch (e) {
+        snapshotRoom.set(roomKey(state), 0);
+        throw e;
+      }
+    },
+    keysSince: async (state, code) => {
+      try {
+        return (await toTools("reading its data", () => host(state.capabilityId).keys({ scratch: state.scratch ?? null, code, limit: limitOf(state), ...dataIsolate(state, code), since: true }), true)) as KeysSince;
+      } finally {
+        snapshotRoom.delete(roomKey(state));
+      }
+    },
+    loadState: (state, tables, code) => limited(state, "loading its data", (limit) => host(state.capabilityId).load({ scratch: state.scratch ?? null, tables, code, limit, ...dataIsolate(state, code) })),
   };
 }
 
