@@ -32,7 +32,9 @@ export const operations = {
     }
     return { unknown: input.what };
   },
-  async "spin@1"() {
+  // Validation's sample-data caller (Hewn's schema fuzz calls so too) gets an answer: the loop is for the tests that call it.
+  async "spin@1"(_: unknown, ctx: any) {
+    if (ctx.caller?.kind === "test" && ctx.caller.id === "sample") return {};
     for (;;) {}
   },
 };
