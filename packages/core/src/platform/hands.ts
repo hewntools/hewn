@@ -4,30 +4,13 @@
 import { USER, WEB_USER } from "../auth.ts";
 import type { BuildRow } from "../registry.ts";
 
-type Hands = Pick<BuildRow, "requestedBy" | "request">;
-
 /** The owner asked for it (on the web or the command line). */
 export const byOwner = (build: Pick<BuildRow, "requestedBy">) => build.requestedBy === USER.id || build.requestedBy === WEB_USER.id;
 
 /**
- * Whether an agent had a hand in a build's work: it asked for it, or the build retries, carries on from or fixes one an
- * agent had a hand in (`retryOf`, `autoRetryOf`, `fixOf`: the owner's Retry of an agent's failed build, or Ask builder
- * to fix on an agent's held change, runs the agent's code as the owner's build). A build in the chain that's gone
- * counts as an agent's. Not followed yet: the version a build starts from. The owner's change of a version an agent
- * made, or the owner's install of a file an agent wrote, counts as the owner's own, though the old version's reads it
- * calls are the agent's; #152's behind() walks that chain too.
+ * Whether an agent had a hand in a build's work, by the builds behind it (Builds.behind: its requester, every build it
+ * retries or fixes, and the builds that made the versions it's built on; a walk cut short counts). What a build
+ * measures on the owner's data stays out of its log then (validation.ts, stalls.ts). A version installed from a file
+ * or a link (`foreign`) doesn't count here: whether it should is the owner's to say.
  */
-export function agentHand(build: Hands, getBuild: (id: string) => Hands | undefined): boolean {
-  const seen = new Set<string>();
-  const walk = (b: Hands): boolean => {
-    if (!byOwner(b)) return true;
-    const marks = (b.request ?? {}) as { retryOf?: string; autoRetryOf?: string; fixOf?: string };
-    return [marks.retryOf, marks.autoRetryOf, marks.fixOf].some((id) => {
-      if (!id || seen.has(id)) return false;
-      seen.add(id);
-      const prior = getBuild(id);
-      return !prior || walk(prior);
-    });
-  };
-  return walk(build);
-}
+export const agentHand = (behind: { agents: Set<string>; truncated: boolean }) => behind.agents.size > 0 || behind.truncated;

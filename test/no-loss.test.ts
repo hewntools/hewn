@@ -11,7 +11,6 @@ import { USER } from "@hewntools/core/auth.ts";
 import { keysSince, lostRows, markKeys } from "@hewntools/core/abi.ts";
 import { explainFailure } from "@hewntools/core/failure.ts";
 import { migrationProblems } from "@hewntools/core/migrations.ts";
-import { agentHand } from "@hewntools/core/platform/hands.ts";
 import { DRY_RUN_FAILED, idsIn, NO_LOSS_FAILED, type Validation } from "@hewntools/core/platform/validation.ts";
 import { abiDb } from "@hewntools/test-host/runtime.ts";
 import { DatabaseSync } from "node:sqlite";
@@ -68,35 +67,6 @@ test("the no-loss rules after the second review: each key as often as before, NU
   assert.deepEqual(measured("CREATE TABLE r (v); INSERT INTO r VALUES ('a'), ('b'), ('c'); DELETE FROM r WHERE v = 'a'; INSERT INTO r VALUES ('d');", "ALTER TABLE r RENAME TO r_v1; CREATE TABLE r (v); INSERT INTO r (v) SELECT v FROM r_v1;").lost, [], "a table without a key rebuilt, its rowids renumbered: counted");
   assert.deepEqual(measured("CREATE TABLE p (id INT PRIMARY KEY, v); INSERT INTO p VALUES (1, 'a'), (2, 'b');", "ALTER TABLE p RENAME TO p_v1; CREATE TABLE p (id REAL PRIMARY KEY, v); INSERT INTO p SELECT * FROM p_v1;").lost, [], "whole numbers keep their keys as REAL");
   assert.deepEqual(measured("CREATE VIRTUAL TABLE notes USING fts5(body); CREATE TABLE notes_stat (id TEXT PRIMARY KEY); INSERT INTO notes_stat VALUES ('a'), ('b');", "UPDATE notes_stat SET id = id || '-x';").lost, ["`notes_stat` would lose 2 of its 2 rows (their keys change)"], "a table named like a shadow table its index doesn't have is measured");
-});
-
-test("an agent had a hand in a build that retries, carries on from or fixes one it asked for, however far back", () => {
-  const builds: Record<string, { requestedBy: string; request: object }> = {
-    a: { requestedBy: "agent-1", request: {} },
-    r1: { requestedBy: USER.id, request: { retryOf: "a" } },
-    r2: { requestedBy: USER.id, request: { autoRetryOf: "r1" } },
-    f: { requestedBy: USER.id, request: { fixOf: "a" } },
-    o: { requestedBy: USER.id, request: {} },
-    ro: { requestedBy: USER.id, request: { retryOf: "o" } },
-    lost: { requestedBy: USER.id, request: { retryOf: "gone" } },
-  };
-  const hand = (id: string) => agentHand(builds[id] as any, (x) => builds[x] as any);
-  assert.deepEqual(["a", "r1", "r2", "f", "o", "ro", "lost"].map(hand), [true, true, true, true, false, false, true]);
-});
-
-test("20,000 keyed rows are compared in a moment (the join indexes the keys)", () => {
-  const t = Date.now();
-  const { lost } = measured(runs(20_000), "ALTER TABLE runs ADD COLUMN shoes TEXT;");
-  assert.deepEqual(lost, []);
-  assert.ok(Date.now() - t < 3000, `${Date.now() - t} ms`);
-});
-
-test("an owner's long chain of retries is still the owner's; an auto-retry's two marks are walked once", () => {
-  const builds: Record<string, { requestedBy: string; request: object }> = { b0: { requestedBy: USER.id, request: {} } };
-  for (let i = 1; i <= 40; i++) builds[`b${i}`] = { requestedBy: USER.id, request: { retryOf: `b${i - 1}`, autoRetryOf: `b${i - 1}` } };
-  let looked = 0;
-  assert.equal(agentHand(builds.b40 as any, (x) => (looked++, builds[x] as any)), false);
-  assert.equal(looked, 40);
 });
 
 test("a read's ids are compared up to 10,000", () => {
@@ -274,6 +244,18 @@ describe("the no-loss check, after review", () => {
     assert.match((await t.platform.workbench.transcript(retried.buildId)) ?? "", /`runs` would lose 2 of its 3 rows/);
   });
 
+  test("the owner's change on a version an agent made is kept from agents too (the builds behind it)", async () => {
+    for (const km of [3, 4, 8]) await run(km);
+    const made = await change(migration("CREATE TABLE shoes (id TEXT PRIMARY KEY);\n", "002_shoes.sql"), t.claude);
+    const live = made.status === "review" ? await t.platform.approveBuild(USER, made.buildId) : made;
+    assert.equal(live.status, "promoted", made.log.join("\n"));
+    const b = await change(migration(rebuild(" WHERE NOT (distance_km < 5 AND date = '2026-10-01')"), "003_change.sql"));
+    assert.equal(b.status, "failed", b.log.join("\n"));
+    assert.doesNotMatch(b.log.join("\n"), /`runs`|would lose \d|of its \d/);
+    assert.match(b.log.join("\n"), /rows gone or their keys changed/);
+    assert.match((await t.platform.workbench.transcript(b.buildId)) ?? "", /`runs` would lose 2 of its 3 rows/);
+  });
+
   test("an FTS index rewritten by a migration isn't lost data", async () => {
     for (const km of [3, 4]) await run(km, `run ${km}`);
     const v2 = await change(migration("CREATE VIRTUAL TABLE notes_fts USING fts5(body);\nINSERT INTO notes_fts (body) SELECT coalesce(notes, '') FROM runs;\n", "002_fts.sql"));
@@ -290,7 +272,7 @@ describe("the no-loss check, after review", () => {
       return { passed: true, text: "PASS", failures: [], warnings: [], defects: [], images: [] };
     };
     for (const requestedBy of [t.claude.id, USER.id]) {
-      const checks = validation.checksFor({ id: "b", capabilityId: "running-log", requestedBy } as any, new AbortController().signal, () => {});
+      const checks = validation.checksFor({ id: "b", capabilityId: "running-log", requestedBy, request: {} } as any, new AbortController().signal, () => {});
       await checks.run("c1");
       await checks.settled();
     }

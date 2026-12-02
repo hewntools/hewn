@@ -141,7 +141,7 @@ Hewn's tools run in a process of their own, and since Hewn started it was restar
 Hewn's own process didn't answer its health check for more than 10 seconds, so it was restarted (the first time, the line ends at "restarting it"). On a machine short of CPU (a throttled shared CPU, a small server under a heavy build) a restart doesn't help and costs CPU the machine doesn't have, so each restart before Hewn has answered for a minute doubles the wait before the next one, up to 2 minutes. If these lines keep coming, the machine needs more CPU, or something else on it is using it.
 
 **A build fails with "It worked too long without a pause"**
-An operation worked for more than 10 seconds without a pause in its tests, its sample data or its screen, so Hewn restarted its tools. The failure names the operation and what it ran on ("`import_feed@1` worked for more than 10 seconds without a pause, on test 'big feed'"). Builds that failed before 0.4.13 say "Its code kept Hewn's tools from responding". The build isn't tried again by itself: it would do the same. **Ask builder to fix** starts a new attempt with that as the reason.
+An operation worked for more than 10 seconds without a pause in its tests, its sample data or its screen, so Hewn restarted its tools. The failure names the operation and what it ran on ("`import_feed@1` worked for more than 10 seconds without a pause, on test 'big feed'"). Builds that failed before 0.4.13 say "Its code kept Hewn's tools from responding". The build isn't tried again by itself: it would do the same. **Ask builder to fix** puts that in the change panel's box, for you to send.
 
 ## Agents
 

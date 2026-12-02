@@ -150,7 +150,7 @@ export class Stalls extends Domain {
         // Which of its reads stalled on the owner's data is the owner's to know: an agent's build, whose reads they are,
         // is told only that one did (the owner's build log has which).
         const row = this.registry.getBuild(build);
-        const hide = r.caller === NO_LOSS_VIA && !!row && agentHand(row, (id) => this.registry.getBuild(id));
+        const hide = r.caller === NO_LOSS_VIA && !!row && agentHand(this.d.builds.behind(row));
         if (hide) void this.workbench.note(build, `${new Date().toTimeString().slice(0, 8)} [platform] ${stallLine(r.what, r.caller)}`).catch(() => {});
         const line = stallLine(hide ? "a read of it" : r.what, r.caller);
         this.runs.set(build, line);

@@ -248,7 +248,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
   const n = Number(url.searchParams.get("n") ?? 100);
 
   if (resource === "capabilities" && !id) {
-    if (method === "POST") return platform.create(owner, pick(await readJson(req), ["name", "purpose", "requirements", "kind", "after", "widgets", "schedules", "model", "effort", "conversation", "held"]) as any);
+    if (method === "POST") return platform.create(owner, pick(await readJson(req), ["name", "purpose", "requirements", "kind", "after", "widgets", "schedules", "model", "effort", "conversation", "held", "failed"]) as any);
     if (url.searchParams.get("archived") === "1") return platform.archived(owner);
     return withEtag(req, await capabilityList(platform, owner));
   }
@@ -282,7 +282,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       case "POST modify": {
         const body = await readJson(req);
         // `held`: a change to the held change with that build id (its card's "Ask builder to fix"), not to the live version.
-        return platform.modify(owner, { capabilityId: id, request: body.request, ...(body.after ? { after: String(body.after) } : {}), ...(body.schedules !== undefined ? { schedules: body.schedules } : {}), ...(body.held !== undefined ? { held: body.held } : {}), ...pick(body, ["model", "effort", "conversation"]) });
+        return platform.modify(owner, { capabilityId: id, request: body.request, ...(body.after ? { after: String(body.after) } : {}), ...(body.schedules !== undefined ? { schedules: body.schedules } : {}), ...(body.held !== undefined ? { held: body.held } : {}), ...(body.failed !== undefined ? { failed: body.failed } : {}), ...pick(body, ["model", "effort", "conversation"]) });
       }
       // Polish: the passes on a tool already live (owner only). `realData`: the builder sees a copy of the tool's own data.
       case "POST polish": {
@@ -552,8 +552,10 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     if (sub === "shots" && arg && method === "GET") return new Response(body(await platform.reviewShot(owner, id, arg)), { status: 200, headers: { "content-type": "image/png", "x-content-type-options": "nosniff", "cache-control": "no-store" } });
     if (sub === "screenshot") {
       platform.getBuild(owner, id);
-      // ?scheme=dark: the dark-mode render, if the build has one (older builds have only light).
-      const png = (url.searchParams.get("scheme") === "dark" ? await platform.blobs.get(`screenshots/${id}-dark.png`) : undefined) ?? (await platform.blobs.get(`screenshots/${id}.png`));
+      // ?scheme=dark: the dark-mode render, if the build has one (older builds have only light). ?sheet=widgets: the
+      // widgets' sheet, when it was drawn beside the UI's screenshot.
+      const name = url.searchParams.get("sheet") === "widgets" ? `${id}-widgets` : id;
+      const png = (url.searchParams.get("scheme") === "dark" ? await platform.blobs.get(`screenshots/${name}-dark.png`) : undefined) ?? (await platform.blobs.get(`screenshots/${name}.png`));
       if (!png) throw new PlatformError("not_found", "no screenshot for this build");
       return new Response(body(png), { status: 200, headers: { "content-type": "image/png", "x-content-type-options": "nosniff", "cache-control": "no-store" } });
     }
@@ -728,6 +730,8 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       const b = await readJson(req);
       return platform.updateAgent(owner, id, { ...(b.scopes ? { scopes: b.scopes as Scope[] } : {}), ...(b.capabilities ? { capabilities: b.capabilities } : {}), ...(b.approvalMode !== undefined ? { approvalMode: b.approvalMode } : {}) });
     }
+    // Its build held one of your stored keys, and you've looked: it may build again.
+    if (sub === "key-lock" && method === "DELETE") return (platform.acknowledgeKeyLock(owner, id), { ok: true });
     if (method === "DELETE") return platform.updateAgent(owner, id, "revoke");
   }
 
@@ -1043,10 +1047,12 @@ export const failureReason = (f?: { title: string; detail: string }) => (!f ? ""
 
 export interface InboxItem {
   /** "builder-model": the model the owner picked for building has a successor. "model-key": a provider's key the owner said expires. */
-  kind: "grant" | "build" | "review" | "agent" | "confirmation" | "schedule" | "model" | "model-key" | "spend" | "connection" | "builder-model" | "suspended";
+  kind: "grant" | "build" | "review" | "agent" | "confirmation" | "schedule" | "model" | "model-key" | "spend" | "connection" | "builder-model" | "suspended" | "key-lock";
   id: string;
   capabilityId?: string;
   agentId?: string;
+  /** "key-lock": the agent's name, for the dialog. */
+  agentName?: string;
   buildId?: string;
   title: string;
   detail: string;
@@ -1088,6 +1094,10 @@ async function inbox(platform: Platform, host: SurfaceHost, owner: Agent, recent
   // An agent's destructive call blocks that agent: the most urgent.
   for (const c of platform.confirmations(owner))
     needs.push({ kind: "confirmation", id: c.id, capabilityId: c.capabilityId, agentId: c.agentId, title: nameOf(c.capabilityId), detail: `${who(c.agentId)} wants to run ${c.operation.split("@")[0]}`, severity: "danger", action: "Review", at: c.createdAt });
+  // An agent whose work held one of your stored keys builds nothing until you look, connected or not (a lock stays
+  // with its id). Which keys: yours to change, since a hit confirms a guess.
+  for (const [agentId, l] of Object.entries(platform.keyLocks(owner)))
+    needs.push({ kind: "key-lock", id: agentId, agentId, agentName: who(agentId), buildId: l.buildId, capabilityId: l.capabilityId, title: nameOf(l.capabilityId), detail: `one of your stored keys${l.keys?.length ? ` (${l.keys.join(", ")})` : ""} turned up in work ${who(agentId)}${agents.has(agentId) ? "" : " (disconnected)"} had a hand in: change ${(l.keys?.length ?? 1) > 1 ? "them" : "it"}. ${who(agentId)} can't build, and your own changes to its work wait, until you look`, severity: "danger", action: "Look…", at: l.at });
   for (const p of platform.pendingAgents(owner))
     needs.push({ kind: "agent", id: p.id, title: p.clientName, detail: p.reconnects ? `wants to connect again as ${p.reconnects}` : "wants to connect", severity: "warn", action: "Review", at: p.createdAt });
   for (const b of builds.filter((x) => x.status === "review"))
