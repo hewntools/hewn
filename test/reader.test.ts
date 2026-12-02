@@ -10,7 +10,7 @@ import { USER } from "@hewntools/core/auth.ts";
 import type { BundleSummary } from "@hewntools/core/bundle.ts";
 import type { FileEntry, SummaryInput } from "@hewntools/core/platform.ts";
 import { settingsProblems } from "@hewntools/host-workerd/surface/host.ts";
-import { READS_PER_HOUR } from "@hewntools/core/platform/builds.ts";
+import { NO_READER_SET_UP, READS_PER_HOUR } from "@hewntools/core/platform/builds.ts";
 import { installSeed, SEED, setup } from "./helpers.ts";
 import { parse, startTestHost, waitBuild } from "./workerd-helpers.ts";
 
@@ -84,7 +84,13 @@ describe("the reader on a submission", () => {
     await withReader(undefined);
     const none = await submit();
     assert.equal(none.status, "review");
-    assert.match((t.platform.buildContext(USER, none.buildId).reading as { unread: string }).unread, /no builder is set up to read it/);
+    assert.equal((t.platform.buildContext(USER, none.buildId).reading as { unread: string }).unread, NO_READER_SET_UP);
+    // The host's reader with nothing to read with (no intake, its CLI gone) says why as it is, not as a read cut off.
+    t.cleanup();
+    await withReader(new Error(NO_READER_SET_UP));
+    const gone = await submit();
+    assert.equal(gone.status, "review");
+    assert.equal((t.platform.buildContext(USER, gone.buildId).reading as { unread: string }).unread, NO_READER_SET_UP);
   });
 
   test("only when the owner asks: nothing is read by itself; Check it yourself reads once and keeps it", async () => {

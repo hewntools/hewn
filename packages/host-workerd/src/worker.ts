@@ -18,6 +18,7 @@ import type { IntakeProgress } from "./surface/intake-types.ts";
 import { fromBase64, toBase64 } from "@hewntools/core/files.ts";
 import { checkToJson } from "@hewntools/core/checks.ts";
 import { Platform } from "@hewntools/core/platform.ts";
+import { NO_READER_SET_UP } from "@hewntools/core/platform/builds.ts";
 import { resolveHosts } from "@hewntools/core/platform/grants.ts";
 import type { Blobs, BuildJob, CapabilityRuntime, CodeRef, Files, SecretStore, Sql, StateRef, Workbench } from "@hewntools/core/ports.ts";
 import { randomToken, sameDigest } from "@hewntools/core/sha256.ts";
@@ -599,7 +600,7 @@ export class HewnDO extends DurableObject<Env> {
             const charge = (p as IntakeProgress).charge;
             if (charge !== undefined) this.platform.recordHostCharge(USER, "intake", charge);
           }, signal).catch((e: Error) => {
-            throw NO_READER.test(e.message) ? new Error("no builder is set up to read it (Settings › AI)") : e;
+            throw NO_READER.test(e.message) ? new Error(NO_READER_SET_UP) : e;
           });
           const summary = reply.kind === "summary" ? readSummary(reply) : null;
           if (!summary) throw new Error("the reading didn't come back as a summary");

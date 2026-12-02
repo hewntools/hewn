@@ -168,6 +168,8 @@ export const MAX_RUNNING_BUILDS = 5;
 export const READ_MS = 5 * 60_000;
 /** The most submissions of one agent's read in an hour (each a model call the owner pays for); past it, unread. */
 export const READS_PER_HOUR = 10;
+/** Why code wasn't read when there's nothing to read it with: said as it is, never as a read that didn't finish. */
+export const NO_READER_SET_UP = "no builder is set up to read it (Settings › AI)";
 /** What an agent is told while its last build, which held one of the owner's stored keys, waits for the owner's look. */
 export const KEY_LOCKED = "the owner needs to look at your last build first";
 /** What the owner is told of a build on work a locked-out agent had a hand in: it waits for their look too. */
@@ -2151,7 +2153,7 @@ export class Builds extends Domain {
     const unread = (why: string): BuildReading => ({ unread: why, at });
     if (!o.asked && !this.platform.readsCode()) return unread("Hewn reads code only when you ask (Settings › AI)");
     const read = this.platform.readCode;
-    if (!read) return unread("no builder is set up to read it (Settings › AI)");
+    if (!read) return unread(NO_READER_SET_UP);
     const stop = new AbortController();
     const timer = setTimeout(() => stop.abort(new Error(`it took longer than ${Math.round(this.platform.readMs / 60_000) || "a few"} minutes`)), this.platform.readMs);
     const cancelled = o.buildId ? this.aborts.get(o.buildId)?.signal : undefined;
@@ -2168,7 +2170,9 @@ export class Builds extends Domain {
       this.registry.setKv("code-reads", Object.fromEntries([...kept, [hash, reading]]));
       return reading;
     } catch (e) {
-      return unread(`the read didn't finish: ${(e as Error).message.slice(0, 200)}`);
+      // Nothing to read with (the host's reader says so) is why, not a read that stopped part-way.
+      const why = (e as Error).message;
+      return unread(why === NO_READER_SET_UP ? why : `the read didn't finish: ${why.slice(0, 200)}`);
     } finally {
       clearTimeout(timer);
     }
