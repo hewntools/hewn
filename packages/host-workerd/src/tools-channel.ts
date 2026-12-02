@@ -25,12 +25,13 @@ export type SentCode = { hash: string; js?: string };
 export interface HostCalls {
   // `hosts`: what the code may reach (a data op on the live tool gets its calls' hosts); `named`: it runs in
   // the live tool's own isolate (CapabilityHost.worker).
-  invoke: { code: SentCode; scratch: string | null; key: string; input: unknown; secrets: Record<string, string>; hosts: string[]; caller: { kind: string; id: string } | undefined; config: Record<string, string>; readOnly: boolean; limit: number; named: boolean; call: string; model: boolean };
+  invoke: { code: SentCode; scratch: string | null; key: string; input: unknown; secrets: Record<string, string>; hosts: string[]; caller: { kind: string; id: string } | undefined; config: Record<string, string>; readOnly: boolean; limit: number; named: boolean; call: string; model: boolean; watch: { config: string[]; secrets: string[] } | null };
   stop: { scratch: string | null; reason: string };
   describe: { code: SentCode };
   migrate: { scratch: string | null; migrations: Migration[]; code: SentCode; limit: number; hosts: string[]; named: boolean };
   dump: { scratch: string | null; code: SentCode; limit: number; hosts: string[]; named: boolean };
   count: { scratch: string | null; code: SentCode; limit: number; hosts: string[]; named: boolean };
+  keys: { scratch: string | null; code: SentCode; limit: number; hosts: string[]; named: boolean; since: boolean };
   load: { scratch: string | null; tables: Record<string, Record<string, unknown>[]>; code: SentCode; limit: number; hosts: string[]; named: boolean };
   hasState: { scratch: string | null };
   copyState: { from: string | null; to: string | null };
@@ -38,12 +39,14 @@ export interface HostCalls {
   listStates: { prefix: string };
 }
 export type HostMethod = keyof HostCalls;
-export const HOST_METHODS: HostMethod[] = ["invoke", "stop", "describe", "migrate", "dump", "count", "load", "hasState", "copyState", "dropState", "listStates"];
+export const HOST_METHODS: HostMethod[] = ["invoke", "stop", "describe", "migrate", "dump", "count", "keys", "load", "hasState", "copyState", "dropState", "listStates"];
 
 /** The callbacks a running call makes (the tools process → the platform). */
 export interface Callbacks {
   call: { capabilityId: string; operation: string; input: unknown };
   model: GenerateRequest;
+  /** A validation call reached past its input (once a call): the schema fuzz reads it, even after the call's stopped. */
+  reached: Record<string, never>;
 }
 export type CallbackKind = keyof Callbacks;
 
