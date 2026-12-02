@@ -13,6 +13,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 ### Changes
 
 - **A changed tool lets go of its old version.** Until now each version of a tool kept its memory until Hewn restarted, so a tool changed often held one copy per change; now a tool holds its current version only, and Hewn lets the old one's memory go a few seconds after the change. The first call on a new version stops one still running on the old, as before. See [What the server needs](docs/remote-access.md#0-hewn-and-a-builder-on-the-server).
+- **Ask builder to fix on a failed build puts why it failed in the box,** in the change panel (for a new tool, New), and starts nothing until you send it. Until now it started a build at once. What you send carries on from the failed build's files. See [When a build fails](docs/building-tools.md#when-a-build-fails).
 
 ### Safety and limits
 
@@ -23,10 +24,13 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 - Hewn notices a Mac's wake from sleep (it went unnoticed before), and `hewn.log` says what the catch-up ran.
 - With `HEWN_SCHEDULES=off`, a restored copy no longer starts the builds that were running or waiting when the backup was made: they stay stopped, saying why.
 - An open Home redrawing itself after its poll found a change no longer counts as your activity, so it doesn't delay Hewn giving memory back or a host suspending it.
+- A tool with a screen that adds or changes widgets now has them drawn and checked, beside its screenshot.
 - A migration with a comment or a second `;` after its last statement now fails validation by name, instead of passing the tests and failing at promotion. See [Migrations](spec/tools.md#migrations).
 - `hewn serve` no longer exits when its metrics port is asked for the status while workerd restarts.
 - On a machine short of CPU, an unresponsive workerd is restarted at growing intervals, up to 2 minutes, instead of about every 15 seconds. See [Troubleshooting](docs/troubleshooting.md#tools).
 - On Linux, a restart of Hewn's tools no longer leaves the old tools' workerd running in the background. See [Troubleshooting](docs/troubleshooting.md#tools).
+- Reading, copying or dropping a tool's data no longer fails with "Hewn's tools stopped (Network connection lost.)" when a kept-alive connection to the tools closes as the request goes out: it's sent once more. See [Troubleshooting](docs/troubleshooting.md#tools).
+- A build's cancel answers once the build's live log has ended, so the build page closing it no longer races its last lines (a "Broken pipe" error line in `hewn.log`). See [Troubleshooting](docs/troubleshooting.md#building).
 
 ## 0.4.12 (2026-11-19)
 
