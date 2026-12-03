@@ -689,7 +689,7 @@ export const operations = {
     await page.getByRole("button", { name: "Don't allow" }).click();
     await page.waitForTimeout(500);
     await tab.reload();
-    await tab.locator(".try-ended", { hasText: /^This preview has ended\.$/ }).waitFor();
+    await tab.locator(".try-ended strong", { hasText: /^This preview has ended\.$/ }).waitFor();
     if (await tab.locator(".try-ended a, .try-ended button").count()) throw new Error("the ended preview offers something");
     await tab.close();
     const after = await page.evaluate(async (id: string) => (await fetch(`/api/builds/${id}/try`, { method: "POST", headers: { "x-hewn-ui": "1" } })).status, held.buildId);
