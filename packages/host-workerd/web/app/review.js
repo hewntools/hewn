@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Review of an agent's change: what's new, and what else changes.
-import { actorLabel, ago, andList, builderLabel, capRef, h } from "../kit.js";
+import { actorLabel, ago, andList, builderLabel, capRef, h, pixelGlyph, rowCells } from "../kit.js";
+import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
 
 export { changeList, reviewChanges, reviewOp, reviewReading, reviewRequest, reviewTitle, reviewWarnings, warnedWords, warningsAsk };
 
@@ -83,39 +84,83 @@ const reviewWarnings = (ws = [], { openAt } = {}) =>
       }),
     ),
   ];
+/** The read panel's glyph inside a button ("Read the code"). */
+const readGlyph = () => {
+  const g = pixelGlyph(rowCells(PALETTE_GLYPHS.read));
+  g.classList.add("btn-glyph");
+  return g;
+};
+/** A reading's `unread`, as the platform words it (builds.ts: NO_READER_SET_UP, readCode, readSubmission). */
+const NO_READER = "no builder is set up to read it (Settings › AI)";
+const ONLY_ASKED = "Hewn reads code only when you ask (Settings › AI)";
+const DIDNT_FINISH = "the read didn't finish: ";
+/** Why the code wasn't read, as the read panel says it, and its button's words. */
+const unreadWords = (why) =>
+  why === NO_READER
+    ? { text: ["The code can't be read: no builder is set up to read it. Choose one in ", h("a", { href: "#/settings/ai" }, "Settings › AI"), "."], again: "Read the code" }
+    : why.startsWith(DIDNT_FINISH)
+      ? { text: [`The read didn't finish: ${why.slice(DIDNT_FINISH.length)}.`], again: "Read it again" }
+      : { text: [`The code wasn't read: ${why}.`], again: "Read the code" };
 /**
- * What your builder read in a submission's code, in a panel of its own saying who read it and when (as the install
- * sheet does): what it does, what it keeps and where data goes, then the hosts its checks saw it try (`tried`: what
- * was measured, beside what was read), then its warnings, each with why and opening its file at its line (`openAt`),
- * or that it found nothing to look at. Unread: why, and `check` (Check it yourself). Nothing yet (`reading`
- * undefined): only the eyebrow and `check`.
+ * What your builder read in a submission's code, a section of its own on the card (as the screen's is): its head
+ * says what it found (warnings, or all clear) and who read it when, and its edge takes that colour. Then what it
+ * does, what it keeps and where data goes, the hosts its checks saw it try (`tried`: what was measured, beside what
+ * was read), and each warning with why, opening its file at its line (`openAt`), with `fix` (Ask builder to fix)
+ * under them; ok findings stay out. Not read: why, and `read` (reads it now; `busy` while it does). `who`: the
+ * builder that reads code now, for a panel not read yet.
  */
-const reviewReading = (reading, { openAt, check, tried = [] } = {}) => {
-  const s = reading?.summary;
-  const who = reading?.by && reading.by !== "remote" ? builderLabel(reading.by) : null;
-  const triedLine = tried.length > 0 && h("div", { class: "small muted" }, `Its checks saw it try ${tried.join(", ")}, which it doesn't declare.`);
+const reviewReading = (reading, { openAt, read, busy = false, who = null, tried = [], fix } = {}) => {
+  const s = !busy && reading?.summary;
+  const by = reading?.by && reading.by !== "remote" ? builderLabel(reading.by) : null;
   const warns = (s?.findings ?? []).filter((f) => f.kind === "warn");
-  const found = warns.map((f) => {
-    const where = f.file && `${f.file}${f.line ? `:${f.line}` : ""}`;
-    const at = where && openAt ? h("button", { class: "link mono review-warning-at", type: "button", title: `Open ${f.file}${f.line ? ` at line ${f.line}` : ""}`, onclick: () => openAt(f) }, where) : where && h("span", { class: "mono faint" }, where);
-    return h("div", { class: "notice warn" }, h("span", { class: "grow stack-sm" }, h("span", {}, f.title, at && [h("span", { class: "faint" }, " · "), at]), f.detail && h("span", { class: "small" }, f.detail)));
-  });
+  const why = !busy && !s && reading?.unread;
+  const asked = !busy && !s && (!why || why === ONLY_ASKED);
+  const status = s && (warns.length ? h("span", { class: "pill warn with-dot" }, warns.length === 1 ? "1 warning" : `${warns.length} warnings`) : h("span", { class: "pill ok with-dot" }, "All clear"));
+  const byline = s ? `Read by your builder${by ? `, ${by}` : ""} · ${ago(reading.at)}` : busy ? `${who ?? "Your builder"} is reading it…` : asked ? "Not read yet: code is read when you ask" : "Not read";
+  const button = (words) => read && h("button", { type: "button", disabled: busy, onclick: () => read() }, readGlyph(), h("span", {}, words));
+  const body = s
+    ? [
+        h("div", { class: "pretty" }, s.message),
+        s.keeps && h("div", { class: "small muted" }, s.keeps),
+        s.reaches && h("div", { class: "small muted" }, s.reaches),
+        // What the reading left out or cut short, as the install sheet says it.
+        reading.cut?.length > 0 && h("div", { class: "notice info-notice" }, h("span", { class: "grow" }, `Not read: ${reading.cut.slice(0, 5).join(", ")}${reading.cut.length > 5 ? ` and ${reading.cut.length - 5} more` : ""}. The reading covers the rest; open the files for these.`)),
+        tried.length > 0 && h("div", { class: "small muted" }, `Its checks saw it try ${tried.join(", ")}, which it doesn't declare.`),
+        warns.map((f) => {
+          const where = f.file && `${f.file}${f.line ? `:${f.line}` : ""}`;
+          const at = where && openAt ? h("button", { class: "link mono review-warning-at", type: "button", title: `Open ${f.file}${f.line ? ` at line ${f.line}` : ""}`, onclick: () => openAt(f) }, where) : where && h("span", { class: "mono faint" }, where);
+          return h("div", { class: "notice warn" }, h("span", { class: "grow stack-sm" }, h("span", {}, h("span", { class: "finding-title" }, f.title), at && [h("span", { class: "faint" }, " · "), at]), f.detail && h("span", { class: "small" }, f.detail)));
+        }),
+        warns.length > 0 && fix && h("div", { class: "row tight" }, fix),
+        // Read, and nothing to warn of: said, so a quiet card isn't mistaken for one nobody read.
+        !warns.length && h("div", { class: "notice ok" }, h("span", {}, `All clear: ${by ?? "your builder"} found nothing to look at.`)),
+      ]
+    : busy
+      ? [h("div", { class: "row tight wrap" }, button("Reading the code…")), h("span", { class: "skeleton", style: { width: "92%" } }), h("span", { class: "skeleton", style: { width: "70%" } })]
+      : asked
+        ? h("div", { class: "row tight wrap" }, button("Read the code"), h("span", { class: "small muted" }, `Your builder${who ? `, ${who},` : ""} reads it and tells you what it does with your data.`))
+        : (() => {
+            const u = unreadWords(why);
+            return [h("div", { class: "small muted" }, ...u.text), read && h("div", { class: "row tight wrap" }, button(u.again))];
+          })();
   return h(
-    "div",
-    { class: "inset-block stack-sm" },
-    h("div", { class: "row between" }, h("div", { class: "eyebrow" }, "What it does"), check || (s && h("span", { class: "small faint" }, `${who ? `Read by ${who}` : "Read"} · ${ago(reading.at)}`))),
-    s ? [h("div", { class: "pretty" }, s.message), s.keeps && h("div", { class: "small muted" }, s.keeps), s.reaches && h("div", { class: "small muted" }, s.reaches)] : reading?.unread && h("div", { class: "small muted" }, `The code wasn't read: ${reading.unread}.`),
-    // What the reading left out or cut short, as the install sheet says it.
-    reading?.cut?.length > 0 && h("div", { class: "notice info-notice" }, h("span", { class: "grow" }, `Not read: ${reading.cut.slice(0, 5).join(", ")}${reading.cut.length > 5 ? ` and ${reading.cut.length - 5} more` : ""}. The reading covers the rest; open the files for these.`)),
-    triedLine,
-    found,
-    // Read, and nothing to warn of: said, so a quiet card isn't mistaken for one nobody read.
-    s && !warns.length && h("div", { class: "notice ok" }, h("span", {}, `${who ?? "Your builder"} found nothing to look at.`)),
+    "section",
+    { class: `look${s ? (warns.length ? " warn" : " ok") : ""}` },
+    h("div", { class: "look-head" }, glyphTile(PALETTE_GLYPHS.read, 32), h("div", { class: "col" }, h("span", { class: "look-title" }, h("span", { class: "strong" }, "What the code does"), status), h("span", { class: "small muted" }, byline))),
+    body,
   );
 };
-/** "Ask builder to fix" on a held change's warnings: what goes in the Change drawer's box (the owner sends it, and may add to it first). */
-const warningsAsk = (b, all) =>
-  `Fix what Hewn's checks warned about in ${b.request?.fixOf ? "this" : `${actorLabel(b.requestedBy, all)}'s`} ${b.kind === "create" ? "new tool" : "change"}, and change nothing else:\n${(b.review.warnings ?? []).map((w) => `- ${w.message}${w.file ? ` (${w.file}${w.line ? `:${w.line}` : ""})` : ""}`).join("\n")}`;
+/**
+ * "Ask builder to fix" on a held change's warnings, Hewn's checks' and the reading's (`findings`): what goes in the
+ * Change drawer's box (the owner sends it, and may add to it first).
+ */
+const warningsAsk = (b, all, findings = []) => {
+  const checks = b.review.warnings ?? [];
+  const what = [checks.length > 0 && "Hewn's checks", findings.length > 0 && "the reading of its code"].filter(Boolean).join(" and ");
+  const at = (x) => (x.file ? ` (${x.file}${x.line ? `:${x.line}` : ""})` : "");
+  const lines = [...checks.map((w) => `- ${w.message}${at(w)}`), ...findings.map((f) => `- ${f.title}${f.detail ? `: ${f.detail}` : ""}${at(f)}`)];
+  return `Fix what ${what} warned about in ${b.request?.fixOf ? "this" : `${actorLabel(b.requestedBy, all)}'s`} ${b.kind === "create" ? "new tool" : "change"}, and change nothing else:\n${lines.join("\n")}`;
+};
 /** The card's line under its title: "It passed its checks" (with 2 warnings). */
 const warnedWords = (ws = []) => `It passed its checks${ws.length ? ` with ${ws.length === 1 ? "a warning" : `${ws.length} warnings`}` : ""}. It goes live only if you allow it.`;
 const changeList = (items) => h("ul", { class: "small stack-sm change-list" }, items.map(([ok, text]) => h("li", { class: ok ? "muted" : "strong" }, `${ok ? "✓" : "•"} ${text}`)));
