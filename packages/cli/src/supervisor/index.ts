@@ -63,7 +63,7 @@ export interface SupervisorOptions {
   publicListen?: string;
   /**
    * Only requests carrying this in x-hewn-proxy-secret pass the public listener (a host behind its
-   * own proxy). Default: HEWN_PROXY_SECRET; unset or "" = off.
+   * own proxy). Default: the file HEWN_PROXY_SECRET_FILE names, else HEWN_PROXY_SECRET; unset or "" = off.
    */
   proxySecret?: string;
   /**
@@ -412,7 +412,8 @@ export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor>
   log(`secrets key: ${secretsKey.source}`);
   const supervisorToken = randomBytes(24).toString("hex");
   // Never logged: only whether it's on.
-  const proxySecret = o.proxySecret ?? process.env.HEWN_PROXY_SECRET ?? "";
+  // From a file (HEWN_PROXY_SECRET_FILE) when it's given: a process's environment can be read by other programs.
+  const proxySecret = o.proxySecret ?? (process.env.HEWN_PROXY_SECRET_FILE ? readFileSync(process.env.HEWN_PROXY_SECRET_FILE, "utf8").trim() : process.env.HEWN_PROXY_SECRET) ?? "";
   if (proxySecret) log("public listener: only requests from the trusted proxy (HEWN_PROXY_SECRET)");
   const proxyClientIp = !!proxySecret && (o.proxyClientIp ?? process.env.HEWN_PROXY_CLIENT_IP === "1");
   if (proxyClientIp) log("public listener: the visitor's address from the trusted proxy (HEWN_PROXY_CLIENT_IP)");
@@ -693,7 +694,7 @@ export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor>
    * One workerd: started, restarted when it exits (backing off from a crash loop), its pid on disk. `label` starts
    * its lines in the log; `onExit`, when it exits by itself (not stopped on purpose); `onStarted`, after each start.
    */
-  const workerdProcess = (o: { label: string; command: string[]; env: () => NodeJS.ProcessEnv; beforeStart?: () => void; pidFile: string; socket?: string; cwd: string; onExit?: () => void; onStarted?: () => void }) => {
+  const workerdProcess = (o: { label: string; command: string[]; env: () => NodeJS.ProcessEnv; beforeStart?: () => void; secretsDir?: string; pidFile: string; socket?: string; cwd: string; onExit?: () => void; onStarted?: () => void }) => {
     const p = {
       child: undefined as ChildProcess | undefined,
       restarts: 0,
@@ -729,6 +730,8 @@ export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor>
         child.on("exit", (code, signal) => {
           // Whatever it started and left (the inner bwrap and its workerd, when the outer one went first) goes too.
           if (child.pid) signalGroup(child.pid, "SIGKILL", true);
+          // Its secret files too (a crash before it answered; the next start writes them again).
+          if (o.secretsDir) rmSync(o.secretsDir, { recursive: true, force: true });
           if (stopping || p.held) return;
           // A crash loop (e.g. a bad config) backs off instead of spinning.
           p.quickExits = Date.now() - startedAt < 3000 ? p.quickExits + 1 : 0;
@@ -767,13 +770,18 @@ export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor>
     if (stopLeftover(old, config)) log(`stopped a workerd left over from a previous run (pid ${old})`);
   }
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  /** Platform starts so far (`healthy` tells an answer to this start from the one before). */
+  let platformStarts = 0;
+  // Any left by a supervisor that was killed: written again before each start.
+  for (const d of ["secrets", "tools-secrets"]) rmSync(join(data, d), { recursive: true, force: true });
   const platform = workerdProcess({
     label: "",
     command: platformCommand,
     // What workerd needs from the system and Hewn's settings; never a secret (`writeSecrets`), nor the rest of this
     // process's environment: another program can read a process's environment.
     env: () => ({ ...systemEnv(), HEWN_TIMEZONE: timezone, HEWN_PROXY_CLIENT_IP: proxyClientIp ? "1" : "", HEWN_REMOTE_JOBS: o.remote ? "1" : "", HEWN_HOSTED: o.hosted ? "1" : "", HEWN_HOST_SIGNIN_URL: o.hosted?.signInUrl ?? "" }),
-    beforeStart: () => writeSecrets(join(data, "secrets"), { "admin-token": adminToken, "supervisor-token": supervisorToken, "secrets-key": secretsKey.key, "tools-token": toolsToken, "proxy-secret": proxySecret }),
+    secretsDir: join(data, "secrets"),
+    beforeStart: () => (platformStarts++, writeSecrets(join(data, "secrets"), { "admin-token": adminToken, "supervisor-token": supervisorToken, "secrets-key": secretsKey.key, "tools-token": toolsToken, "proxy-secret": proxySecret })),
     pidFile: pidFiles.platform,
     socket: unix ? socketPath("calls") : undefined,
     cwd: data,
@@ -795,6 +803,7 @@ export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor>
     label: "tools: ",
     command: toolsCommand,
     env: toolsEnv,
+    secretsDir: join(data, "tools-secrets"),
     beforeStart: () => writeSecrets(join(data, "tools-secrets"), { "tools-token": toolsToken }),
     pidFile: pidFiles.tools,
     socket: unix ? socketPath("tools") : undefined,
@@ -815,10 +824,12 @@ export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor>
     },
   });
   const healthy = async (timeoutMs: number) => {
+    // An answer to a check sent before the latest start (the old process's) doesn't count for the new one's files.
+    const start = platformStarts;
     try {
       const ok = (await fetch(`${url}/health`, { signal: AbortSignal.timeout(timeoutMs) })).ok;
       // It has read its secrets by the time it answers: gone, so the key is never kept in the data dir.
-      if (ok) rmSync(join(data, "secrets"), { recursive: true, force: true });
+      if (ok && platformStarts === start) rmSync(join(data, "secrets"), { recursive: true, force: true });
       return ok;
     } catch {
       return false;
