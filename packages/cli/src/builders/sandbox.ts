@@ -128,7 +128,7 @@ export function builderProfile(o: BuilderSandboxOptions): string {
     "(allow file-read-metadata)",
     `(allow file-read* ${own([o.workspace, ...o.ownState])} ${sub(o.shared ?? [])})`,
     '(deny file-write* (subpath "/"))',
-    // Temp: $TMPDIR's per-user folder (its T/ and C/: temp and caches) and /tmp.
+    // Temp: $TMPDIR (on macOS the per-user T/ only) and /tmp; a run gets a temp folder of its own too (`runTemp`).
     `(allow file-write* ${sub([userTempRoot(), "/private/tmp", ...(o.shared ?? [])])} ${own(o.ownState)} (literal "/dev/null") (regex #"^/dev/tty"))`,
     // Later rules win: re-deny the platform home (it may sit under tmp), then open the workspace.
     `(deny file-write* ${sub([o.platformRoot])})`,
@@ -157,7 +157,7 @@ export function builderProfile(o: BuilderSandboxOptions): string {
     `(allow network-outbound (remote unix-socket (path-literal "/private/var/run/mDNSResponder")) (remote unix-socket (path-literal "/private/var/run/syslog")) ${[...new Set([o.workspace, ...o.ownState].flatMap((p) => [p, ownPath(p)]))].map((p) => `(remote unix-socket (subpath ${q(p)}))`).join(" ")})`,
     "(deny file-mount file-unmount file-mount-update)",
     '(deny process-exec (literal "/usr/bin/open") (literal "/usr/bin/osascript") (literal "/usr/bin/hdiutil") (literal "/usr/sbin/diskutil") (regex #"^/sbin/mount"))',
-    // Except a local model server's port (the owner's OpenCode provider config names it), over IPv4. Last: a later
+    // Except a local model server's port (the owner's OpenCode provider config names it), on 127.0.0.1 or ::1. Last: a later
     // network rule would close it again.
     ...(o.allowLoopback ?? []).filter((p) => Number.isInteger(p) && p > 0 && p < 65536).map((p) => `(allow network-outbound (remote ip "localhost:${p}"))`),
   ]
