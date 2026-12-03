@@ -12,7 +12,7 @@ import type { Migration } from "@hewntools/core/migrations.ts";
 import type { CodeRef } from "@hewntools/core/ports.ts";
 import { sameDigest } from "@hewntools/core/sha256.ts";
 import { gatedFetch, networkMode } from "./egress.ts";
-import { buildOf, CALL_TOKEN_HEADER, type CallbackKind, type Callbacks, CODES_KEPT, EGRESS_PATH, type EgressMark, HOST_METHODS, type HostCalls, type HostMethod, ISOLATE_HEADER, reportedHost, type SentCode, STARTED_HEADER, TOOLS_TOKEN_HEADER } from "./tools-channel.ts";
+import { CALL_TOKEN_HEADER, type CallbackKind, type Callbacks, CODES_KEPT, EGRESS_PATH, type EgressMark, HOST_METHODS, type HostCalls, type HostMethod, ISOLATE_HEADER, reportedHost, reportingBuild, type SentCode, STARTED_HEADER, TOOLS_TOKEN_HEADER } from "./tools-channel.ts";
 // Text modules, embedded by the supervisor's config.
 // @ts-expect-error text module
 import RUNTIME from "./capability-runtime.js";
@@ -104,8 +104,8 @@ export default {
  * run on a copy of the owner's data, a Polish's), and it reports nothing (its build's checks are over).
  */
 const isolateKey = (hash: string, hosts: string[], limit: number, named: boolean, build?: string) => `${hash}|${hosts.join(",")}|${limitBytes(limit)}${named ? "" : "|unnamed"}${build ? `|${build}` : ""}`;
-/** Whose isolate a scratch state runs in: its build's, or a Try it's own (`try:<build>`). */
-const isolateOf = (scratch: string | null | undefined) => (scratch?.startsWith("try:") ? scratch : buildOf(scratch));
+/** Whose isolate a scratch state runs in: a reporting build's (reportingBuild), a Try it's own (`try:<build>`), else the shared one. */
+const isolateOf = (scratch: string | null | undefined) => (scratch?.startsWith("try:") ? scratch : reportingBuild(scratch));
 
 /** Tell the platform a fetch out of `isolate` went out (1) or is over (-1), its code waiting on the network meanwhile; or was refused (`denied`: its host). */
 const egressMark = (env: Env, mark: EgressMark) =>

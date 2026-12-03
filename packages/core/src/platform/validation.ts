@@ -599,7 +599,8 @@ export class Validation extends Domain {
       this.d.stalls.forgetRun(build.id);
       // 6a. the hosts report, kept when a step above failed too: a host it tried beyond its declaration warns, never
       // fails (a tool may come to be allowed a new host; when it runs, a fetch to a host it isn't allowed is refused
-      // anyway). What its code fetched without waiting, after its last call, is collected here. At most REPORTED_HOSTS.
+      // anyway). A refusal told once its call was over is collected here (a fetch still going out when its call ends is
+      // cancelled with it). At most REPORTED_HOSTS.
       triedBy("its code, after a call")(this.runtime.refusedHosts?.(build.id) ?? []);
       const hosts = [...tried];
       for (const [host, by] of hosts.slice(0, REPORTED_HOSTS)) warnings.push({ check: "hosts", host, message: `tried to reach ${host}, a host it doesn't declare (${[...by].slice(0, 5).join(", ")}${by.size > 5 ? ` and ${by.size - 5} more` : ""}): when it runs, that's refused` });

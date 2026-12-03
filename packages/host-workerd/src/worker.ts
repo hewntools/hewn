@@ -30,7 +30,7 @@ import { fetchLink } from "./surface/fetch-link.ts";
 import BRIEF from "./builder-brief.md";
 import { type CallInFlight, stallRoles } from "./stall-blame.ts";
 import { IDLE_GC_BACKGROUND_EVERY_MS, IDLE_GC_QUIET_MS, IdleGc, tickCall } from "./idle-gc.ts";
-import { buildOf, CALL_TOKEN_HEADER, type CallbackKind, type Callbacks, EGRESS_PATH, type EgressMark, reportedHost, TOOLS_TOKEN_HEADER, toolsChannel, ToolsUnreachable } from "./tools-channel.ts";
+import { CALL_TOKEN_HEADER, type CallbackKind, type Callbacks, EGRESS_PATH, type EgressMark, reportedHost, reportingBuild, TOOLS_TOKEN_HEADER, toolsChannel, ToolsUnreachable } from "./tools-channel.ts";
 import type { KeysSince } from "@hewntools/core/abi.ts";
 
 interface Env {
@@ -514,12 +514,12 @@ function workerdRuntime(env: Env, data: DataLimits, liveHosts: LiveHosts, tools:
         timer.clear();
         tools.calls.delete(token);
         // Each refusal is marked before it's answered, so a call's own are in by the time it's over (a build's calls run one at a time).
-        const build = buildOf(target.state.scratch);
+        const build = reportingBuild(target.state.scratch);
         const refused = build ? tools.refused(build) : [];
         if (refused.length) target.onRefusedHosts?.(refused);
       }
     },
-    // What a build's isolates were refused after its last call ended (a fetch its code didn't wait for).
+    // What a build's isolates were refused that no call was told (a refusal told once its call was over).
     refusedHosts: (build) => tools.refused(build),
     // Describing only loads code (in an isolate of its own, gone once described); any capability id's host can do it.
     describe: (code) => toTools("loading it", () => host("_describe").describe({ code }), true),
