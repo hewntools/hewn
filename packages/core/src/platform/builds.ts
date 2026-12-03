@@ -260,7 +260,7 @@ export class Builds extends Domain {
   /** When each agent's submissions were read this past hour (in memory: a restart starts afresh). */
   private readsBy = new Map<string, number[]>();
   /** Check it yourself reads running now, by build: asking again gets the one running. */
-  private heldReads = new Map<string, Promise<BuildReading>>();
+  private askedReads = new Map<string, Promise<BuildReading>>();
   /** When each agent started its builds and submissions this past hour (`notKeyLocked`). */
   private buildsBy = new Map<string, number[]>();
   /** Retries that carry on from the build they retry (its workspace), by why that one ended: their builder's first attempt is told so. */
@@ -2123,23 +2123,27 @@ export class Builds extends Domain {
   }
 
   /**
-   * The owner's reader on a held build's code, asked for (*Check it yourself*): whatever the setting, read once and
-   * kept; one read at a time a build (asking again while one runs gets that one). A read that fails leaves an
-   * earlier one as it was, and that's what's returned. Owner only.
+   * The owner's reader on a build's code, asked for (*Check it yourself*): a held build's, or the version an agent's
+   * submission made once it went live. Whatever the setting, read once and kept; one read at a time a build (asking
+   * again while one runs gets that one). A read that fails leaves an earlier one as it was, and that's what's
+   * returned. Owner only.
    */
-  async readHeldBuild(owner: Agent, buildId: string): Promise<BuildReading> {
-    const b = this.heldBuild(owner, buildId);
-    const running = this.heldReads.get(b.id);
+  async readBuildCode(owner: Agent, buildId: string): Promise<BuildReading> {
+    requireOwner(owner);
+    const found = this.mustBuild(buildId);
+    const live = found.status === "promoted" && found.builder === "submitted" && found.resultVersion !== null ? found.resultVersion : null;
+    const b = live === null ? this.heldBuild(owner, buildId) : found;
+    const running = this.askedReads.get(b.id);
     if (running) return running;
     const read = (async () => {
-      const { files } = await this.loadCandidate(b.review.contentHash);
+      const { files } = live === null ? await this.loadCandidate(b.review!.contentHash) : await this.loadVersion(b.capabilityId, live, { keep: false });
       const reading = await this.readCode(JSON.parse(text(files["capability.json"])) as CapabilityManifest, files, { asked: true });
       const before = this.registry.buildContext(b.id)?.reading;
       if (!("summary" in reading) && before && "summary" in before) return before;
       this.registry.setBuildContext(b.id, { reading });
       return reading;
-    })().finally(() => this.heldReads.delete(b.id));
-    this.heldReads.set(b.id, read);
+    })().finally(() => this.askedReads.delete(b.id));
+    this.askedReads.set(b.id, read);
     return read;
   }
 

@@ -158,6 +158,34 @@ const builtWith = (b) =>
   !noBuilder(b) &&
   h("div", { class: "small faint" }, `Built with ${builderLabel(b.builder)}${buildModelWords(b) ? ` · ${buildModelWords(b)}` : ""}${b.charge ? ` · ${chargeWords(b.charge)}` : ""}`);
 
+/**
+ * What your builder read in an agent's submission (its build's context), or why it wasn't read and Check it yourself,
+ * which reads it now: a held build's code, or the version it made once it went live. `openAt`, `tried`: reviewReading's.
+ */
+const readingBlock = (id, opts = {}) => {
+  const block = h("div", {});
+  let read;
+  const draw = (busy = false) => {
+    const check = !read?.summary && h("button", { class: "link sm", disabled: busy, onclick: () => readNow() }, busy ? "Reading the code…" : "Check it yourself");
+    put(block, reviewReading(read, { ...opts, check }));
+  };
+  const readNow = async () => {
+    draw(true);
+    try {
+      read = await api(`/builds/${enc(id)}/read`, { method: "POST" });
+    } catch (e) {
+      // Cut off on the way (a proxy, a closed laptop): the read goes on, and is kept; what's kept now is shown.
+      read = (await api(`/builds/${enc(id)}/context`).catch(() => null))?.reading ?? read;
+      if (!read?.summary) fail(e);
+    }
+    draw();
+  };
+  api(`/builds/${enc(id)}/context`)
+    .then((c) => ((read = c.reading), draw()))
+    .catch(() => draw());
+  return block;
+};
+
 function buildPanel(id, { compact = false, onPromoted } = {}) {
   const card = h("div", { class: compact ? "build-panel stack-md" : "card build-card" }, skeleton("50%", "80%"));
   const cancelBtn = h("button", { class: "sm" }, "Cancel build");
@@ -305,12 +333,8 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
           h("div", { class: "row tight" }, h("a", { class: "btn", href: "#/accounts" }, "Later"), h("button", { class: "primary", onclick: () => (signIn && detail.status.pendingGrants.length === 0 ? signInDialog(c.id) : grantsSheet(c.id)).then(() => go(`#/c/${enc(c.id)}`)) }, signIn ? "Sign in" : "Set up")),
           logBlock(false),
         );
-      // An agent's own tool that went live: what your builder read in it, or why it wasn't read.
-      const reading = b.builder === "submitted" && h("div", {});
-      if (reading)
-        api(`/builds/${enc(id)}/context`)
-          .then((x) => x.reading && put(reading, reviewReading(x.reading)))
-          .catch(() => {});
+      // An agent's own tool that went live: what your builder read in it, or why it wasn't read and Check it yourself.
+      const reading = b.builder === "submitted" && readingBlock(id);
       put(
         card,
         head(appIcon(c, { size: 64 }), `${c.name} is ready`, b.kind === "create" ? `Added to ${connection ? "Accounts" : "Home"}${tests ? ` · ${tests}` : ""}` : `Updated to v${b.resultVersion ?? "?"}${tests ? ` · ${tests}` : ""}`, h("button", { class: "primary lg", onclick: () => openCapability({ ...c, ready: true }).catch(fail) }, "Open")),
@@ -498,29 +522,8 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
           },
         }, "Ask builder to fix");
       // A client's own code: what your builder read in it, or why it wasn't read and Check it yourself, which reads it now.
-      const reading = b.builder === "submitted" && h("div", {});
-      if (reading) {
-        const tried = (b.review.warnings ?? []).filter((w) => w.check === "hosts" && w.host).map((w) => w.host);
-        let read;
-        const draw = (busy = false) => {
-          const check = !read?.summary && h("button", { class: "link sm", disabled: busy, onclick: () => readNow() }, busy ? "Reading the code…" : "Check it yourself");
-          put(reading, reviewReading(read, { ...(shownFiles ? { openAt } : {}), check, tried }));
-        };
-        const readNow = async () => {
-          draw(true);
-          try {
-            read = await api(`/builds/${enc(id)}/read`, { method: "POST" });
-          } catch (e) {
-            // Cut off on the way (a proxy, a closed laptop): the read goes on, and is kept; what's kept now is shown.
-            read = (await api(`/builds/${enc(id)}/context`).catch(() => null))?.reading ?? read;
-            if (!read?.summary) fail(e);
-          }
-          draw();
-        };
-        api(`/builds/${enc(id)}/context`)
-          .then((c) => ((read = c.reading), draw()))
-          .catch(() => draw());
-      }
+      const tried = (b.review.warnings ?? []).filter((w) => w.check === "hosts" && w.host).map((w) => w.host);
+      const reading = b.builder === "submitted" && readingBlock(id, { ...(shownFiles ? { openAt } : {}), tried });
       put(
         card,
         head(appIcon(cap(), { size: compact ? 36 : 56, badge: "warn" }), reviewTitle(b, all), warnedWords(b.review.warnings)),

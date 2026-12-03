@@ -12,7 +12,7 @@ import type { FileEntry, SummaryInput } from "@hewntools/core/platform.ts";
 import { settingsProblems } from "@hewntools/host-workerd/surface/host.ts";
 import { NO_READER_SET_UP, READS_PER_HOUR } from "@hewntools/core/platform/builds.ts";
 import { installSeed, SEED, setup } from "./helpers.ts";
-import { parse, startTestHost, waitBuild } from "./workerd-helpers.ts";
+import { parse, signedIn, startTestHost, waitBuild } from "./workerd-helpers.ts";
 
 /** A folder's files as a client sends them. */
 function entriesOf(dir: string, rel = ""): FileEntry[] {
@@ -101,8 +101,8 @@ describe("the reader on a submission", () => {
     assert.equal(b.status, "review");
     assert.equal(asked.length, 0, "no model call");
     assert.match((t.platform.buildContext(USER, b.buildId).reading as { unread: string }).unread, /only when you ask/);
-    await assert.rejects(t.platform.readHeldBuild(t.claude, b.buildId), (e: { code?: string }) => e.code === "forbidden");
-    const read = await t.platform.readHeldBuild(USER, b.buildId);
+    await assert.rejects(t.platform.readBuildCode(t.claude, b.buildId), (e: { code?: string }) => e.code === "forbidden");
+    const read = await t.platform.readBuildCode(USER, b.buildId);
     assert.equal(asked.length, 1);
     assert.equal((read as { summary: BundleSummary }).summary.message, READING.message);
     assert.equal((t.platform.buildContext(USER, b.buildId).reading as { summary: BundleSummary }).summary.message, READING.message);
@@ -138,6 +138,23 @@ describe("the reader on a submission", () => {
     assert.match((t.platform.buildContext(USER, over.buildId).reading as { unread: string }).unread, new RegExp(`more than ${READS_PER_HOUR} tools to read this hour`));
   });
 
+  test("Check it yourself on an agent's tool that went live: the version it made is read and kept; a build that didn't go live isn't", async () => {
+    const asked = await withReader(READING, () => false);
+    const b = await submit();
+    await t.platform.approveBuild(USER, b.buildId);
+    assert.equal(t.platform.getBuild(USER, b.buildId).status, "promoted");
+    await assert.rejects(t.platform.readBuildCode(t.claude, b.buildId), (e: { code?: string }) => e.code === "forbidden");
+    const read = await t.platform.readBuildCode(USER, b.buildId);
+    assert.equal(asked.length, 1);
+    assert.equal(asked[0].manifest.purpose, "Runs, reworded.", "the version it made");
+    assert.equal((read as { summary: BundleSummary }).summary.message, READING.message);
+    assert.deepEqual(t.platform.buildContext(USER, b.buildId).reading, read, "kept, for its page");
+    const other = await submit();
+    await t.platform.rejectBuild(USER, other.buildId);
+    await assert.rejects(t.platform.readBuildCode(USER, other.buildId), (e: { code?: string }) => e.code === "not_found");
+    assert.equal(asked.length, 1);
+  });
+
   test("Check it yourself: one read at a time a build; a read that fails keeps, and answers with, the earlier one", async () => {
     let fail = false;
     let calls = 0;
@@ -153,7 +170,7 @@ describe("the reader on a submission", () => {
     });
     await installSeed(t.platform);
     const b = await submit();
-    const both = Promise.all([t.platform.readHeldBuild(USER, b.buildId), t.platform.readHeldBuild(USER, b.buildId)]);
+    const both = Promise.all([t.platform.readBuildCode(USER, b.buildId), t.platform.readBuildCode(USER, b.buildId)]);
     await new Promise((r) => setTimeout(r, 50));
     release();
     const [one, two] = await both;
@@ -161,7 +178,7 @@ describe("the reader on a submission", () => {
     assert.equal((one as { summary: BundleSummary }).summary.message, READING.message);
     assert.deepEqual(one, two);
     fail = true;
-    const after = await t.platform.readHeldBuild(USER, b.buildId);
+    const after = await t.platform.readBuildCode(USER, b.buildId);
     assert.equal(calls, 2);
     assert.equal((after as { summary: BundleSummary }).summary.message, READING.message, "the earlier reading, kept and returned");
   });
@@ -209,6 +226,8 @@ test("on the workerd host: the setting reaches the reader, and an agent's builds
     assert.equal(waited.status, "review");
     assert.equal(reads, 1);
     assert.ok(!JSON.stringify(waited).includes(READING.message), "the agent's view has no reading");
+    const first = (await h.sv.admin("call", { method: "buildsInReview", args: [] })).result.find((x: { buildId: string }) => x.buildId === submitted.buildId);
+    assert.equal(first.reading.by, "claude", "who read it: the agent the reader runs on");
     await h.sv.admin("call", { method: "rejectBuild", args: [submitted.buildId] });
     await h.sv.admin("settings", { codeReading: "asked" });
     const asked = parse(await claude.callTool({ name: "capabilities_submit", arguments: { files: reworded().map((f) => (f.path === "capability.json" ? { ...f, content: f.content.replace("Runs, reworded.", "Runs, asked.") } : f)), capabilityId: "running-log", request: "reword" } }));
@@ -216,6 +235,11 @@ test("on the workerd host: the setting reaches the reader, and an agent's builds
     assert.equal(reads, 1, "When I ask: no read");
     const held = (await h.sv.admin("call", { method: "buildsInReview", args: [] })).result.find((x: { buildId: string }) => x.buildId === asked.buildId);
     assert.match(held.reading.unread, /only when you ask/);
+    // Allowed without a read, then Check it yourself on the tool that went live.
+    await h.sv.admin("call", { method: "approveBuild", args: [asked.buildId] });
+    const read = await (await signedIn(h))(`/api/builds/${asked.buildId}/read`, "POST");
+    assert.equal(reads, 2);
+    assert.equal(read.summary.message, READING.message);
   } finally {
     await h.stop();
   }

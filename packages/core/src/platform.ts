@@ -448,7 +448,7 @@ export class Platform {
   buildReport(owner: Agent, opts?: { days?: number }): BuildReport { return this.d.builds.buildReport(owner, opts); }
   buildTranscript(owner: Agent, buildId: string): Promise<string | undefined> { return this.d.builds.buildTranscript(owner, buildId); }
   buildsInReview(owner: Agent): BuildView[] { return this.d.builds.buildsInReview(owner); }
-  readHeldBuild(owner: Agent, buildId: string): Promise<BuildReading> { return this.d.builds.readHeldBuild(owner, buildId); }
+  readBuildCode(owner: Agent, buildId: string): Promise<BuildReading> { return this.d.builds.readBuildCode(owner, buildId); }
   keyLocks(owner: Agent) { return this.d.builds.keyLocksFor(owner); }
   acknowledgeKeyLock(owner: Agent, agentId: string) { return this.d.builds.acknowledgeKeyLock(owner, agentId); }
   approveBuild(owner: Agent, buildId: string): Promise<BuildView> { return this.d.builds.approveBuild(owner, buildId); }
