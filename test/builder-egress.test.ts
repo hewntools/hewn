@@ -7,7 +7,7 @@ import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { allowedAddress, isPublicAddress, startEgress } from "@hewntools/cli/builders/egress.ts";
+import { allowedAddress, canonicalAddress, isPublicAddress, reachable, startEgress } from "@hewntools/cli/builders/egress.ts";
 import { mkdirSync, existsSync } from "node:fs";
 import { networkInterfaces } from "node:os";
 
@@ -101,4 +101,17 @@ test("the proxy never crashes Hewn: a socket path it can't listen on, or a folde
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("this machine's own public address is refused in every form it can be written in, and through a name", async () => {
+  // A server's own public IPv4 and global IPv6 (as networkInterfaces would list them).
+  const own = new Set(["1.2.3.4", "2a00:1450:4001:80b::200e"].map((a) => canonicalAddress(a)!));
+  for (const a of ["1.2.3.4", "::ffff:1.2.3.4", "::FFFF:102:304", "::ffff:0:1.2.3.4", "64:ff9b::1.2.3.4", "2002:102:304::1", "2a00:1450:4001:080b:0000:0000:0000:200e", "2A00:1450:4001:80B::200E"])
+    assert.equal(reachable(a, own), false, a);
+  assert.equal(reachable("1.2.3.5", own), true);
+  assert.equal(reachable("::ffff:1.2.3.5", own), true);
+  const resolvesTo = (address: string) => (async () => [{ address, family: 6 }]) as never;
+  assert.equal(await allowedAddress("mine.example", 443, [], own, resolvesTo("::ffff:1.2.3.4")), undefined, "a name for it");
+  assert.equal(await allowedAddress("[::ffff:1.2.3.4]", 443, [], own), undefined, "a literal");
+  assert.equal(await allowedAddress("other.example", 443, [], own, resolvesTo("::ffff:1.2.3.5")), "::ffff:1.2.3.5");
 });

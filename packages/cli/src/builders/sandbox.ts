@@ -118,10 +118,10 @@ const CLOSED_SERVICES = [
 
 /** What any run may read of the system (a trailing / is a folder and what's in it). */
 const SYSTEM_READS = [
-  // Of /dev, the run's own terminal and new pseudo-terminals (Apple's base has /dev/null, the random devices and
-  // /dev/fd): never another terminal of yours. Of /private/var/db, the developer tools' choice (the base has the time
-  // zones): not the system log's archive.
-  "/System/", "/usr/", "/bin/", "/sbin/", "/private/etc/", "/private/var/db/xcode_select_link", "/dev/tty", "/dev/ptmx", "/private/var/run/resolv.conf",
+  // Of /dev, the run's own terminal (Apple's base has /dev/null, the random devices and /dev/fd): no pseudo-terminal,
+  // since Seatbelt can't tell a run's own from your other terminals (Codex runs its commands without one). Of
+  // /private/var/db, the developer tools' choice (the base has the time zones): not the system log's archive.
+  "/System/", "/usr/", "/bin/", "/sbin/", "/private/etc/", "/private/var/db/xcode_select_link", "/dev/tty", "/private/var/run/resolv.conf",
   "/Library/Developer/CommandLineTools/", "/Library/Keychains/", "/Library/Preferences/Logging/",
   "/Library/Preferences/com.apple.networkd.plist", "/Library/Preferences/com.apple.security.plist",
   "/opt/homebrew/", "/usr/local/",
@@ -131,8 +131,9 @@ const SYSTEM_EXECS = ["/bin", "/usr/bin", "/usr/sbin", "/sbin", "/usr/libexec", 
 /**
  * The system services a run may ask (macOS), from traced real runs: the log, preferences (read: writing is closed),
  * user and group lookup, notifications, TLS trust and the Security framework's own (certificates), the network's
- * configuration (DNS). Everything else is closed, `CLOSED_SERVICES` above all: file events too (a stream on a closed
- * folder would name its files), and the system's password and Touch ID sheet.
+ * configuration. Everything else is closed, `CLOSED_SERVICES` above all: file events too (a stream on a closed folder
+ * would name its files), the system's password and Touch ID sheet, and the name resolver (Hewn's proxy looks names up;
+ * a run asking itself could send what it likes out as names, or browse the network's services).
  */
 const OPEN_SERVICES = [
   "com.apple.logd", "com.apple.diagnosticd", "com.apple.system.logger",
@@ -140,7 +141,7 @@ const OPEN_SERVICES = [
   "com.apple.system.opendirectoryd.libinfo", "com.apple.system.opendirectoryd.membership", "com.apple.system.DirectoryService.libinfo_v1",
   "com.apple.system.notification_center",
   "com.apple.trustd", "com.apple.trustd.agent", "com.apple.SecurityServer", "com.apple.securityd.xpc", "com.apple.ctkd.token-client",
-  "com.apple.SystemConfiguration.configd", "com.apple.SystemConfiguration.DNSConfiguration", "com.apple.dnssd.service",
+  "com.apple.SystemConfiguration.configd",
   "com.apple.CoreServices.coreservicesd",
 ];
 
@@ -204,7 +205,6 @@ export function builderProfile(o: BuilderSandboxOptions): string {
     '(allow user-preference-read (preference-domain "kCFPreferencesAnyApplication"))',
     "(allow file-ioctl)",
     "(allow system-socket)",
-    "(allow pseudo-tty)",
     `(deny file-read* ${sub([o.platformRoot, ...privateDirs])})`,
     // A builder's own install and Node's may sit in one of the folders just closed (Codex's in ~/.codex): open again,
     // their package folders only (`safeInstalls`).
@@ -213,7 +213,7 @@ export function builderProfile(o: BuilderSandboxOptions): string {
     `(allow file-read* ${own([o.workspace, ...o.ownState])} ${sub(o.shared ?? [])})`,
     '(deny file-write* (subpath "/"))',
     // Its own state (its temp folder there, `runTemp`), the shared caches, and of /dev its own terminal only.
-    `(allow file-write* ${sub(o.shared ?? [])} ${own(o.ownState)} (literal "/dev/null") (literal "/dev/tty") (literal "/dev/ptmx"))`,
+    `(allow file-write* ${sub(o.shared ?? [])} ${own(o.ownState)} (literal "/dev/null") (literal "/dev/tty"))`,
     // Later rules win: re-deny the platform home, then open the workspace.
     `(deny file-write* ${sub([o.platformRoot])})`,
     `(allow file-write* ${own([o.workspace, ...o.ownState])})`,
@@ -233,10 +233,10 @@ export function builderProfile(o: BuilderSandboxOptions): string {
     "(allow signal (target same-sandbox))",
     "(deny user-preference-write)",
     // No network but Hewn's proxy (below): not this machine's ports, the LAN, a VM or the router, over IPv4 or IPv6. No
-    // local sockets but its own folders' (named as given too: a socket's path isn't resolved), the name resolver's and
-    // the system log's (not Hewn's, Docker's, an ssh-agent's or your agents' sessions).
+    // local sockets but its own folders' (named as given too: a socket's path isn't resolved) and the system log's (not
+    // the name resolver's, Hewn's, Docker's, an ssh-agent's or your agents' sessions).
     "(deny network-outbound)",
-    `(allow network-outbound (remote unix-socket (path-literal "/private/var/run/mDNSResponder")) (remote unix-socket (path-literal "/private/var/run/syslog")) ${[...new Set([o.workspace, ...o.ownState].flatMap((p) => [p, ownPath(p)]))].map((p) => `(remote unix-socket (subpath ${q(p)}))`).join(" ")})`,
+    `(allow network-outbound (remote unix-socket (path-literal "/private/var/run/syslog")) ${[...new Set([o.workspace, ...o.ownState].flatMap((p) => [p, ownPath(p)]))].map((p) => `(remote unix-socket (subpath ${q(p)}))`).join(" ")})`,
     "(deny file-mount file-unmount file-mount-update)",
     '(deny process-exec (literal "/usr/bin/open") (literal "/usr/bin/osascript") (literal "/usr/bin/hdiutil") (literal "/usr/sbin/diskutil") (regex #"^/sbin/mount"))',
     // Hewn's proxy, and a local model server's port (the owner's OpenCode provider config names it), on 127.0.0.1 or
@@ -353,13 +353,17 @@ const onPath = (cmd: string, env: NodeJS.ProcessEnv): string | undefined => {
 };
 /**
  * The folder a program was installed in, its package: …/releases/<v> for …/releases/<v>/bin/codex, a prefix for its
- * bin/node, the version itself for …/versions/<v>. Never one that is or holds your home, a closed folder or a login file
- * (a program in ~/bin or ~/.local/bin): then the program alone.
+ * bin/node, the version itself for …/versions/<v>. A tool's own folder in your home gives its bin folder only (~/.amp/bin
+ * for ~/.amp/bin/amp). Never one that is or holds your home, a closed folder or a login file (a program in ~/bin or
+ * ~/.local/bin): then the program alone.
  */
 export function packageOf(file: string | undefined, home = real(homedir())): string | undefined {
   if (!file) return undefined;
-  let pkg = basename(dirname(file)) === "bin" ? dirname(dirname(file)) : undefined;
-  for (let p = file; !pkg && dirname(p) !== p; p = dirname(p)) if (["versions", "releases"].includes(basename(dirname(p)))) pkg = p;
+  const bin = basename(dirname(file)) === "bin" ? dirname(file) : undefined;
+  // A tool's folder directly in your home (~/.amp, ~/.bun, ~/.volta) holds what it saves too: its bin folder only.
+  let pkg = !bin || dirname(bin) === home ? undefined : dirname(dirname(bin)) === home ? bin : dirname(bin);
+  // A version's folder: the program's, or one or two above it (never further: not every version of every package).
+  for (let p = file, up = 0; !pkg && up < 3 && dirname(p) !== p; p = dirname(p), up++) if (["versions", "releases"].includes(basename(dirname(p)))) pkg = p;
   const closed = closedPaths({ home });
   return pkg && pkg !== "/" && !closed.some((c) => holds(pkg, c)) ? pkg : file;
 }
@@ -401,21 +405,23 @@ export function builderTools(cli: "claude" | "codex" | "opencode" | undefined, a
 
 /**
  * Run inside a sandbox by the probe: Node writes in its temp folder, reaches the internet through Hewn's proxy and not
- * without it, and reaches nothing on this machine: a loopback port, this machine's other addresses (through the proxy),
+ * without it, and reaches nothing on this machine: a loopback port, this machine's other addresses (the proxy refuses them),
  * on Linux an abstract socket and one in the runtime folder (argv: the port, the abstract socket's name, the runtime
  * socket's path or "", this machine's addresses as JSON).
  */
-const PROBE = `const net = require("node:net"), fs = require("node:fs"), path = require("node:path");
+const PROBE = `const net = require("node:net"), fs = require("node:fs"), path = require("node:path"), http = require("node:http");
 const [port, abstract, runtime, addresses] = process.argv.slice(1);
 const fail = (code, why) => { console.error(why); process.exit(code); };
 const reaches = (o) => new Promise((done) => { const s = net.connect(o); s.once("connect", () => (s.destroy(), done(true))); s.once("error", () => done(false)); setTimeout(() => (s.destroy(), done(false)), 3000); });
-const answers = async (url) => { try { return (await (await fetch(url, { signal: AbortSignal.timeout(5000) })).text()) === "hewn-probe"; } catch { return false; } };
+// Asked of the proxy itself (fetch reports a refusal only as an error): its 403, nothing else.
+const proxy = new URL(process.env.HTTP_PROXY || "http://127.0.0.1:1");
+const refused = (url) => new Promise((done) => { const r = http.request({ host: proxy.hostname, port: proxy.port, path: url, timeout: 5000 }, (res) => (res.resume(), done(res.statusCode === 403))); r.on("error", () => done(false)); r.on("timeout", () => (r.destroy(), done(false))); r.end(); });
 (async () => {
   fs.writeFileSync(path.join(process.env.TMPDIR, "p"), "ok");
   try { await fetch("https://example.com", { method: "HEAD", signal: AbortSignal.timeout(15000) }); } catch (e) { fail(2, "the internet: " + (e.cause?.code ?? e.message)); }
   if (await reaches({ host: "1.1.1.1", port: 443 })) fail(5, "the internet is reachable without Hewn's proxy");
   if (await reaches({ host: "127.0.0.1", port: Number(port) })) fail(3, "this machine's ports are reachable");
-  for (const a of JSON.parse(addresses)) if (await answers("http://" + (a.includes(":") ? "[" + a + "]" : a) + ":" + port + "/")) fail(6, "this machine is reachable at " + a);
+  for (const a of JSON.parse(addresses)) if (!(await refused("http://" + (a.includes(":") ? "[" + a + "]" : a) + ":" + port + "/"))) fail(6, "Hewn's proxy doesn't refuse this machine's address " + a);
   if (process.platform === "linux" && (await reaches({ path: "\\0" + abstract }))) fail(4, "an abstract unix socket outside is reachable");
   if (runtime && (await reaches({ path: runtime }))) fail(7, "a local socket in " + path.dirname(runtime) + " is reachable");
 })();`;
@@ -446,9 +452,9 @@ export async function probeBuilderSandbox(cli: "claude" | "codex" | "opencode", 
       s.once("error", () => done(undefined));
       s.listen(...(a as [string]), () => done(s));
     });
-  // Every address of this machine's, one port (a server listening on all of them answers "hewn-probe").
+  // A port on this machine's loopback, never more of it (the other addresses are asked through the proxy: refused).
   const web = createHttpServer((_q, res) => res.end("hewn-probe"));
-  await new Promise<void>((done) => web.once("error", () => web.listen(0, "0.0.0.0", () => done())).listen(0, "::", () => done()));
+  await new Promise<void>((done) => web.listen(0, "127.0.0.1", () => done()));
   const port = (web.address() as { port: number }).port;
   const outside = [
     ...(platform() === "linux" ? [await listen(createServer(), `\0${abstract}`)] : []),

@@ -95,8 +95,11 @@ On macOS a builder's sandbox allows only what that builder was seen to need. A n
 **A build says "Hewn's builder sandbox reaches public addresses only"**
 A build reaches the internet through Hewn, and only public addresses: not this machine, your network or a name that points there. A package registry or git server on your network isn't reachable from a build, nor is the internet through a proxy of your own (a company's): Hewn connects directly.
 
-**"Claude Code's sign-in runs out within 20 minutes"** (or "Codex's … within the hour")
-A build gets only a short-lived copy of your builder's sign-in, never what renews it, so it doesn't start when the sign-in runs out too soon (20 minutes for Claude Code, an hour for Codex). Use Claude Code (or Codex) yourself once, any prompt: it renews its sign-in. Then try the build again.
+**"Claude Code's sign-in runs out within 20 minutes"** (or "Codex's … within the hour", "OpenCode's anthropic sign-in …")
+A build gets a copy of your builder's sign-in without what renews it, so it doesn't start when the sign-in runs out too soon (20 minutes for Claude Code and an OpenCode provider you signed in to with your account, an hour for Codex). Use that CLI yourself once, any prompt: it renews its sign-in. Then try the build again. OpenCode can only be checked when the build names its model (Settings › AI); with OpenCode's own choice the build starts anyway, and says so if the copy runs out mid-build ("the copy of your sign-in this build got ran out mid-build").
+
+**A command in a Codex build says "openpty: Operation not permitted"**
+A build gets no terminal (the sandbox can't tell one of its own from your other terminal windows), so a program that needs one (`script`, `expect`, an interactive prompt) doesn't run there. Codex runs its commands without one.
 
 **"opencode said nothing for 3 minutes, so Hewn stopped it (it never started)"**
 OpenCode sometimes never gets going (seen with 1.18.18, mostly when a model it can't resolve is involved). Hewn stops it after three silent minutes instead of waiting the whole build out. Retry the build; if it keeps happening, check that the model in Settings › AI is one `opencode models` lists.

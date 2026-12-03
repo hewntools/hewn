@@ -432,7 +432,7 @@ export interface OpencodeHomeOptions {
  * ~/.claude's instructions or a project config (`OPENCODE_DISABLE_*`). What else it writes (a
  * build's session, for a later attempt to resume) stays until the dir goes.
  */
-export async function opencodeHome(dir: string, o: OpencodeHomeOptions): Promise<{ env: NodeJS.ProcessEnv; dir: string; loopback: number[]; done: () => void }> {
+export async function opencodeHome(dir: string, o: OpencodeHomeOptions): Promise<{ env: NodeJS.ProcessEnv; dir: string; loopback: number[]; until?: number; done: () => void }> {
   const yours = o.yours ?? opencodeUserDirs();
   realFolder(dir);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -456,8 +456,10 @@ export async function opencodeHome(dir: string, o: OpencodeHomeOptions): Promise
   removeInside(dir, runAuth);
   const givenAuth = existsSync(yourAuth) ? opencodeRunLogins(readFileSync(yourAuth), o.model) : undefined;
   if (givenAuth) writeNew(runAuth, givenAuth, 0o600, dir);
+  const until = givenAuth ? opencodeRunUntil(givenAuth, o.model) : undefined;
   return {
     dir,
+    ...(until !== undefined ? { until } : {}),
     loopback: loopbackPorts(providers),
     env: {
       ...builderEnv(process.env, OPENCODE_PROVIDER_ENV),
@@ -555,8 +557,10 @@ export function claudeRunLogin(oauth: unknown, now = Date.now()): string | undef
 /**
  * Your OpenCode logins as a run gets them: a provider signed in by OAuth keeps everything but its refresh token (its
  * access token, expiry, account); GitHub Copilot (and Copilot Enterprise) keeps its GitHub token, which it needs to work
- * at all (OpenCode has no shell and no web in a build); a key stays a key. An OAuth sign-in with under 20 minutes left
- * isn't given: for the provider the run's model is on (`using`, "provider/model"), that throws `signInRunsOut`.
+ * at all (OpenCode has no shell and no web in a build); a key stays a key. For a run on a named model (`using`,
+ * "provider/model"), an OAuth sign-in with under 20 minutes left: its provider's throws `signInRunsOut`, another's isn't
+ * given. With OpenCode's own choice of model Hewn can't tell which it needs: all are given (`opencodeRunUntil` says when
+ * the first runs out).
  */
 export function opencodeRunLogins(mine: Uint8Array, using?: string, now = Date.now()): string {
   const all = JSON.parse(Buffer.from(mine).toString("utf8")) as Record<string, any>;
@@ -566,14 +570,23 @@ export function opencodeRunLogins(mine: Uint8Array, using?: string, now = Date.n
       out[provider] = v;
       continue;
     }
-    if (typeof v.expires === "number" && v.expires - now < SIGN_IN_LEFT_MS.opencode) {
-      if (using?.split("/")[0] === provider) throw signInRunsOut("OpenCode", SIGN_IN_LEFT_MS.opencode, `OpenCode's ${provider} sign-in`);
+    if (using && typeof v.expires === "number" && v.expires - now < SIGN_IN_LEFT_MS.opencode) {
+      if (using.split("/")[0] === provider) throw signInRunsOut("OpenCode", SIGN_IN_LEFT_MS.opencode, `OpenCode's ${provider} sign-in`);
       continue;
     }
     const { refresh: _refresh, ...rest } = v;
     out[provider] = rest;
   }
   return JSON.stringify(out);
+}
+
+/** When the OAuth sign-in a run on `using` needs runs out (ms); without a model, the first of them to. */
+export function opencodeRunUntil(given: string, using?: string): number | undefined {
+  const all = JSON.parse(given) as Record<string, any>;
+  const times = Object.entries(all)
+    .filter(([provider, v]) => v?.type === "oauth" && !provider.startsWith("github-copilot") && typeof v.expires === "number" && (!using || using.split("/")[0] === provider))
+    .map(([, v]) => v.expires as number);
+  return times.length ? Math.min(...times) : undefined;
 }
 
 /**
@@ -659,6 +672,8 @@ export function codexArgs(job: BuildJob, resume?: string, check?: CheckServer): 
     "--sandbox", job.platformRoot ? "danger-full-access" : "workspace-write",
     // The workspace is the project root: never walk up looking for other AGENTS.md files.
     "-c", 'project_root_markers=["BUILDER.md"]',
+    // Commands without a terminal: the sandbox opens no pseudo-terminal (it couldn't tell a run's own from your others).
+    "-c", "features.unified_exec_tty=false",
     // Its `check` tool (no other MCP server: --ignore-user-config), waited on as long as a check takes.
     ...(check
       ? ["-c", `mcp_servers.${CHECK_SERVER_NAME}.command=${JSON.stringify(check.command)}`, "-c", `mcp_servers.${CHECK_SERVER_NAME}.args=${JSON.stringify(check.args)}`, "-c", `mcp_servers.${CHECK_SERVER_NAME}.tool_timeout_sec=${CHECK_CLIENT_TIMEOUT_MS / 1000}`]
@@ -762,7 +777,7 @@ async function opencodeRun(job: BuildJob) {
         current,
         opencodeActivity,
         // Its logins come as a file in its own home: no Keychain, none of your ~/.config/opencode. A local model server's port stays open.
-        { ownState: opencodeState(isolated.dir), denyKeychain: true, allowLoopback: isolated.loopback, ...builderTools("opencode") },
+        { ownState: opencodeState(isolated.dir), denyKeychain: true, allowLoopback: isolated.loopback, signInUntil: isolated.until, ...builderTools("opencode") },
         isolated.env,
         // Its session (every event names it), for the next attempt to resume.
         (e) => typeof e?.sessionID === "string" && e.sessionID && noteSession("opencode", job.buildId, e.sessionID),

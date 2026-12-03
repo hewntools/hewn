@@ -101,7 +101,7 @@ test("what an unfinished run left (a talk's home and workspace, validation's cop
 });
 
 test("a builder gets your OpenCode sign-ins' access tokens only: never a refresh token, but Copilot's GitHub token (it needs it) and your keys as they are", async () => {
-  const { opencodeRunLogins } = await import("@hewntools/cli/builders/cli.ts");
+  const { opencodeRunLogins, opencodeRunUntil } = await import("@hewntools/cli/builders/cli.ts");
   const now = 1_000_000_000_000;
   const hour = now + 3600_000;
   const yours = {
@@ -115,6 +115,11 @@ test("a builder gets your OpenCode sign-ins' access tokens only: never a refresh
   // A sign-in running out within 20 minutes isn't given; the one a build's model needs stops it, saying so.
   assert.deepEqual(logins("openai/gpt-5"), { openai: { type: "oauth", access: "a1", expires: hour, accountId: "acct" }, "github-copilot": yours["github-copilot"], "github-copilot-enterprise": yours["github-copilot-enterprise"], groq: yours.groq });
   assert.throws(() => logins("anthropic/claude-sonnet"), /OpenCode's anthropic sign-in runs out within 20 minutes: use OpenCode yourself once to renew it/);
+  // OpenCode's own choice of model: Hewn can't tell which it needs, so all are given, and the first to run out is known.
+  assert.equal(logins().anthropic.access, "a2");
+  assert.equal(logins().anthropic.refresh, undefined);
+  assert.equal(opencodeRunUntil(opencodeRunLogins(Buffer.from(JSON.stringify(yours)), undefined, now)), now + 60_000);
+  assert.equal(opencodeRunUntil(opencodeRunLogins(Buffer.from(JSON.stringify(yours)), "openai/gpt-5", now), "openai/gpt-5"), hour);
 });
 
 test("Hewn writes and removes in a builder's home through no link on the way", async () => {

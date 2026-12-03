@@ -708,7 +708,7 @@ export const codexIntake = (platformRoot: string, model: JobModel): Intake =>
     const args = [
       "exec", "--ignore-user-config", "--ephemeral", "--skip-git-repo-check", ...imageArgs,
       ...codexModelArgs(model),
-      "--sandbox", "danger-full-access", "-c", "project_doc_max_bytes=0",
+      "--sandbox", "danger-full-access", "-c", "project_doc_max_bytes=0", "-c", "features.unified_exec_tty=false",
       // A reading needs neither a shell nor the web: its code is in the prompt.
       ...(summarize ? ["-c", "features.shell_tool=false", "-c", 'web_search="disabled"'] : []),
       "-C", ws, "--output-schema", join(ws, "schema.json"), "-o", join(ws, "out.json"), "-",

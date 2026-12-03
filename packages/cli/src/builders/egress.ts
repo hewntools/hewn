@@ -52,24 +52,41 @@ export function isPublicAddress(ip: string): boolean {
   return true;
 }
 
-/** This machine's own addresses (every interface's): public ones too, a server's or a home's global IPv6. */
-const ownAddresses = () => new Set(Object.values(networkInterfaces()).flatMap((list) => (list ?? []).map((a) => a.address.toLowerCase().split("%")[0])));
-/** An address a builder may connect to: public, and not one of this machine's own. */
-const reachable = (ip: string) => isPublicAddress(ip) && !ownAddresses().has(ip.toLowerCase());
+/**
+ * An address in one form, to compare: an IPv4 one as itself, also when it comes in IPv6 clothing (mapped, compatible,
+ * translated, NAT64, 6to4: they all lead to it); an IPv6 one with every group spelled out. Nothing for what isn't one.
+ */
+export function canonicalAddress(ip: string): string | undefined {
+  const bare = ip.split("%")[0];
+  if (isIP(bare) === 4) return bare.split(".").map(Number).join(".");
+  if (isIP(bare) !== 6) return undefined;
+  const g = v6Groups(bare);
+  const v4 = (a: number, b: number) => `${a >> 8}.${a & 255}.${b >> 8}.${b & 255}`;
+  const zero = (from: number, to: number) => g.slice(from, to).every((x) => x === 0);
+  if (zero(0, 4) && ((g[4] === 0 && g[5] === 0xffff) || (g[4] === 0xffff && g[5] === 0) || (g[4] === 0 && g[5] === 0 && !(g[6] === 0 && g[7] <= 1)))) return v4(g[6], g[7]);
+  if (g[0] === 0x64 && g[1] === 0xff9b && zero(2, 6)) return v4(g[6], g[7]);
+  if (g[0] === 0x2002) return v4(g[1], g[2]);
+  return g.map((x) => x.toString(16)).join(":");
+}
+
+/** This machine's own addresses (every interface's, `canonicalAddress`): public ones too, a server's or a home's global IPv6. */
+const ownAddresses = () => new Set(Object.values(networkInterfaces()).flatMap((list) => (list ?? []).map((a) => canonicalAddress(a.address) ?? a.address)));
+/** An address a builder may connect to: public, and not one of this machine's own in any of its forms. */
+export const reachable = (ip: string, own: Set<string> = ownAddresses()) => isPublicAddress(ip) && !own.has(canonicalAddress(ip) ?? ip);
 
 /** Where a builder may connect: a public address, or this machine on a port it was given (a local model server's). */
-export async function allowedAddress(host: string, port: number, loopbackPorts: number[] = []): Promise<string | undefined> {
+export async function allowedAddress(host: string, port: number, loopbackPorts: number[] = [], own: Set<string> = ownAddresses(), resolve = lookup): Promise<string | undefined> {
   const name = host.replace(/^\[|\]$/g, "");
   if (!Number.isInteger(port) || port <= 0 || port > 65535) return undefined;
   if ((name === "localhost" || name === "127.0.0.1" || name === "::1") && loopbackPorts.includes(port)) return "127.0.0.1";
   let addresses: string[];
   try {
-    addresses = isIP(name) ? [name] : (await lookup(name, { all: true, verbatim: true })).map((a) => a.address);
+    addresses = isIP(name) ? [name] : (await resolve(name, { all: true, verbatim: true })).map((a) => a.address);
   } catch {
     return undefined;
   }
   // Every address the name has must be reachable: one that points at this machine or the LAN isn't followed at all.
-  return addresses.length && addresses.every(reachable) ? addresses[0] : undefined;
+  return addresses.length && addresses.every((a) => reachable(a, own)) ? addresses[0] : undefined;
 }
 
 /** How long a connection out may take to open, and how many a run may have open at once. */
@@ -125,7 +142,7 @@ export async function startEgress(socket: string | undefined, loopbackPorts: num
   server.on("connect", async (req: IncomingMessage, client: Socket, head: Buffer) => {
     const m = /^(\[[^\]]+\]|[^:]+):(\d+)$/.exec(req.url ?? "");
     const ip = m ? await allowedAddress(m[1], Number(m[2]), loopbackPorts) : undefined;
-    if (!m || !ip) return void client.end("HTTP/1.1 403 Forbidden\r\n\r\n");
+    if (!m || !ip) return void client.end("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
     if (client.destroyed) return;
     const upstream = connect({ port: Number(m[2]), host: ip, timeout: CONNECT_MS }, () => {
       upstream.setTimeout(0);

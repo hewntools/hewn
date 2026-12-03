@@ -353,9 +353,16 @@ print(cs.LSOpenCFURLRef(cf.CFURLCreateFromFileSystemRepresentation(None, p, len(
       for (const d of [".codex/packages/standalone/releases/1.0/bin", "bin", ".local/bin", ".local/share/claude/versions", ".claude/local", "prefix/bin"]) mkdirSync(at(d), { recursive: true });
       assert.equal(packageOf(at(".codex/packages/standalone/releases/1.0/bin/codex"), home), at(".codex/packages/standalone/releases/1.0"));
       assert.equal(packageOf(at(".local/share/claude/versions/2.1"), home), at(".local/share/claude/versions/2.1"));
-      assert.equal(packageOf(at("prefix/bin/node"), home), at("prefix"));
-      // A program in ~/bin, ~/.local/bin or ~/.claude/local: the program alone, not ~, ~/.local (OpenCode's logins) or ~/.claude.
-      for (const f of ["bin/codex", ".local/bin/codex", ".claude/local/claude"]) assert.equal(packageOf(at(f), home), at(f), f);
+      mkdirSync(at("opt/prefix/bin"), { recursive: true });
+      assert.equal(packageOf(at("opt/prefix/bin/node"), home), at("opt/prefix"));
+      assert.equal(packageOf(at("prefix/bin/node"), home), at("prefix/bin"), "directly in your home: its bin folder");
+      // A tool's own folder in your home (what it saves is there too): its bin folder only, however it's linked.
+      mkdirSync(at(".amp/bin"), { recursive: true });
+      assert.equal(packageOf(at(".amp/bin/amp"), home), at(".amp/bin"));
+      // ~/.local/bin/codex: that bin folder, never ~/.local (OpenCode's logins). ~/bin or ~/.claude/local: the program
+      // alone, not ~ or ~/.claude.
+      assert.equal(packageOf(at(".local/bin/codex"), home), at(".local/bin"));
+      for (const f of ["bin/codex", ".claude/local/claude"]) assert.equal(packageOf(at(f), home), at(f), f);
       // And the profile drops one that would open your home or a login's folder again.
       const profile = builderProfile({ ...opts, home, installs: [home, at(".codex"), at(".codex/packages/standalone/releases/1.0")] });
       const reopened = profile.split("\n").find((l) => l.startsWith("(allow file-read* process-exec") && l.includes("releases/1.0")) ?? "";
