@@ -408,7 +408,8 @@ export async function opencodeHome(dir: string, o: OpencodeHomeOptions): Promise
   const yourAuth = join(yours.data, "auth.json");
   const runAuth = join(data, "auth.json");
   rmSync(runAuth, { force: true, recursive: true });
-  if (existsSync(yourAuth)) writeNew(runAuth, readFileSync(yourAuth));
+  const givenAuth = existsSync(yourAuth) ? readFileSync(yourAuth) : undefined;
+  if (givenAuth) writeNew(runAuth, givenAuth);
   const copied = changedAt(runAuth) ?? 0;
   return {
     dir,
@@ -426,12 +427,34 @@ export async function opencodeHome(dir: string, o: OpencodeHomeOptions): Promise
       OPENCODE_DISABLE_PROJECT_CONFIG: "1",
     },
     done: () => {
+      // Only refreshed sign-ins come back: the new tokens of the providers you were signed in to, nothing else.
       const refreshed = (changedAt(runAuth) ?? 0) > copied ? readInside(data, "auth.json", LOGIN_MAX_BYTES) : undefined;
-      if (refreshed && existsSync(dirname(yourAuth))) replaceFile(yourAuth, refreshed);
+      const merged = refreshed && givenAuth && existsSync(yourAuth) ? opencodeRefresh(readFileSync(yourAuth), givenAuth, refreshed) : undefined;
+      if (merged) replaceFile(yourAuth, merged);
       rmSync(runAuth, { force: true, recursive: true });
       if (providers) writeNew(join(config, "opencode.json"), JSON.stringify({ $schema: "https://opencode.ai/config.json", autoupdate: false, share: "disabled", ...o.rules }, null, 2), 0o644);
     },
   };
+}
+
+/**
+ * Your OpenCode logins (`mine`, as they are now) with what a run refreshed: for each provider signed in by OAuth in
+ * the copy given and in yours, its new access and refresh tokens and their expiry; no provider added, no key changed.
+ */
+export function opencodeRefresh(mine: Uint8Array, given: Uint8Array, refreshed: Uint8Array): Uint8Array | undefined {
+  try {
+    const [m, g, r] = [mine, given, refreshed].map((b) => JSON.parse(Buffer.from(b).toString("utf8")) as Record<string, any>);
+    let changed = false;
+    for (const [provider, before] of Object.entries(g)) {
+      const now = r[provider];
+      if (before?.type !== "oauth" || now?.type !== "oauth" || m[provider]?.type !== "oauth") continue;
+      const tokens = { ...(typeof now.access === "string" ? { access: now.access } : {}), ...(typeof now.refresh === "string" ? { refresh: now.refresh } : {}), ...(typeof now.expires === "number" ? { expires: now.expires } : {}) };
+      if (Object.entries(tokens).some(([k, v]) => m[provider][k] !== v)) (m[provider] = { ...m[provider], ...tokens }), (changed = true);
+    }
+    return changed ? Buffer.from(JSON.stringify(m, null, 2)) : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** An OpenCode run's own folders: its home and the config and data folders in it (none moved or replaced by the run). */
@@ -460,23 +483,50 @@ export function codexHome(dir: string): { env: NodeJS.ProcessEnv; dir: string; d
     dir,
     env: { ...builderEnv(), HOME: dir, CODEX_HOME: codexDir },
     done: () => {
-      // A refreshed login comes back only as the same account's: never one the run put there instead.
+      // A refreshed login comes back only as its tokens, and only as the same account's (by the tokens' own claims):
+      // never another account's, nor anything else the run left in the file.
       const refreshed = (changedAt(theirs) ?? 0) > copied ? readInside(codexDir, "auth.json", LOGIN_MAX_BYTES) : undefined;
-      if (refreshed && given && codexAccount(refreshed) !== undefined && codexAccount(refreshed) === codexAccount(given) && existsSync(dirname(yours))) replaceFile(yours, refreshed);
+      const merged = refreshed && given && existsSync(yours) ? codexRefresh(readFileSync(yours), given, refreshed) : undefined;
+      if (merged) replaceFile(yours, merged);
       rmSync(theirs, { force: true, recursive: true });
     },
   };
 }
 
-/** Which account a Codex login is for (its tokens' account id), if it says. */
-const codexAccount = (login: Uint8Array): string | undefined => {
+/** A JWT's claims (unverified: only what a token issued for an account says about it). */
+const jwtClaims = (token: unknown): Record<string, any> | undefined => {
+  if (typeof token !== "string") return undefined;
   try {
-    const id = JSON.parse(Buffer.from(login).toString("utf8"))?.tokens?.account_id;
-    return typeof id === "string" && id ? id : undefined;
+    return JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf8"));
   } catch {
     return undefined;
   }
 };
+/** Who a Codex login's tokens are for (their ChatGPT account, user and subject), if both its tokens say the same. */
+const codexIdentity = (tokens: any): string | undefined => {
+  const of = (t: unknown) => {
+    const c = jwtClaims(t);
+    const auth = c?.["https://api.openai.com/auth"];
+    return auth?.chatgpt_account_id && auth?.chatgpt_user_id && c?.sub ? `${auth.chatgpt_account_id}|${auth.chatgpt_user_id}|${c.sub}` : undefined;
+  };
+  const id = of(tokens?.id_token);
+  return id && id === of(tokens?.access_token) ? id : undefined;
+};
+/**
+ * Your Codex login (`mine`, as it is now) with the refreshed tokens a run's copy holds: only its three tokens and when
+ * they were refreshed, and only when they're the same account's as the copy given (`given`) and yours still is.
+ */
+export function codexRefresh(mine: Uint8Array, given: Uint8Array, refreshed: Uint8Array): Uint8Array | undefined {
+  try {
+    const [m, g, r] = [mine, given, refreshed].map((b) => JSON.parse(Buffer.from(b).toString("utf8")));
+    const who = codexIdentity(g.tokens);
+    if (!who || codexIdentity(m.tokens) !== who || codexIdentity(r.tokens) !== who) return undefined;
+    const tokens = { ...m.tokens, id_token: r.tokens.id_token, access_token: r.tokens.access_token, refresh_token: typeof r.tokens.refresh_token === "string" ? r.tokens.refresh_token : m.tokens.refresh_token };
+    return Buffer.from(JSON.stringify({ ...m, tokens, ...(typeof r.last_refresh === "string" ? { last_refresh: r.last_refresh } : {}) }, null, 2));
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * Your Claude Code login: on macOS the Keychain item "Claude Code-credentials", elsewhere
@@ -536,7 +586,9 @@ export function claudeHome(dir: string, store: { read: () => ClaudeLogin | undef
         const after = readInside(dir, ".credentials.json", LOGIN_MAX_BYTES)?.toString("utf8");
         const refreshed = after && after !== given ? (JSON.parse(after) as ClaudeLogin["blob"]).claudeAiOauth : undefined;
         const yours = refreshed && login ? store.read() : undefined;
-        if (refreshed && yours && JSON.stringify(yours.blob.claudeAiOauth) === JSON.stringify(login!.blob.claudeAiOauth)) store.write(yours, { ...yours.blob, claudeAiOauth: refreshed });
+        // Only its tokens and their expiry come back, into yours as it was (scopes, plan and the rest stay yours).
+        const tokens = refreshed && typeof refreshed === "object" ? Object.fromEntries((["accessToken", "refreshToken", "expiresAt"] as const).filter((k) => typeof (refreshed as Record<string, unknown>)[k] === (k === "expiresAt" ? "number" : "string")).map((k) => [k, (refreshed as Record<string, unknown>)[k]])) : {};
+        if (Object.keys(tokens).length && yours && JSON.stringify(yours.blob.claudeAiOauth) === JSON.stringify(login!.blob.claudeAiOauth)) store.write(yours, { ...yours.blob, claudeAiOauth: { ...(yours.blob.claudeAiOauth as object), ...tokens } });
       } catch {
         // Copying back is a courtesy: your own Claude Code can sign in again.
       } finally {

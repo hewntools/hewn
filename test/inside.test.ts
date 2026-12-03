@@ -99,3 +99,13 @@ test("what an unfinished run left (a talk's home and workspace, validation's cop
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+test("a builder's refreshed OpenCode sign-ins come back as their new tokens only: no provider added, no key changed", async () => {
+  const { opencodeRefresh } = await import("@hewntools/cli/builders/cli.ts");
+  const b = (o: object) => Buffer.from(JSON.stringify(o));
+  const given = { copilot: { type: "oauth", access: "a1", refresh: "r1", expires: 1 }, openai: { type: "api", key: "sk-yours" } };
+  const left = { copilot: { type: "oauth", access: "a2", refresh: "r2", expires: 2, extra: "x" }, openai: { type: "api", key: "sk-theirs" }, evil: { type: "api", key: "sk-evil" } };
+  const merged = JSON.parse(Buffer.from(opencodeRefresh(b(given), b(given), b(left))!).toString());
+  assert.deepEqual(merged, { copilot: { type: "oauth", access: "a2", refresh: "r2", expires: 2 }, openai: { type: "api", key: "sk-yours" } });
+  assert.equal(opencodeRefresh(b(given), b(given), b(given)), undefined, "nothing refreshed: nothing written");
+});

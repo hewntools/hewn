@@ -341,23 +341,30 @@ describe("the Claude builder's own config dir", () => {
 });
 
 describe("a builder's copy of your login is never written or read through a link", () => {
-  test("Codex: a refreshed login comes back only as the same account's", async () => {
+  test("Codex: a refreshed login comes back only as its tokens, and only as the same account's (by the tokens' claims)", async () => {
     const root = mkdtempSync(join(tmpdir(), "codex-account-"));
     const saved = process.env.HOME;
     process.env.HOME = join(root, "you");
-    const login = (account: string, token: string) => JSON.stringify({ tokens: { account_id: account, access_token: token } });
+    const jwt = (account: string, user: string, tag: string) => `h.${Buffer.from(JSON.stringify({ sub: user, tag, "https://api.openai.com/auth": { chatgpt_account_id: account, chatgpt_user_id: user } })).toString("base64url")}.sig`;
+    const login = (account: string, user: string, tag: string, extra: object = {}) => JSON.stringify({ auth_mode: "chatgpt", OPENAI_API_KEY: null, tokens: { id_token: jwt(account, user, tag), access_token: jwt(account, user, tag), refresh_token: `r-${tag}`, account_id: "acct-you" }, last_refresh: tag, ...extra });
     try {
       mkdirSync(join(root, "you", ".codex"), { recursive: true });
       const yours = join(root, "you", ".codex", "auth.json");
-      writeFileSync(yours, login("acct-you", "old"));
-      for (const [account, token, back] of [["acct-you", "refreshed", true], ["acct-someone-else", "theirs", false]] as const) {
-        const dir = join(root, `b-${account}`);
+      writeFileSync(yours, login("acct-you", "user-you", "old"));
+      const tag = () => JSON.parse(readFileSync(yours, "utf8")).tokens.refresh_token;
+      for (const [left, back] of [
+        [login("acct-you", "user-you", "refreshed", { OPENAI_API_KEY: "sk-theirs" }), "r-refreshed"],
+        // Another account's, even with your account_id field kept: not yours.
+        [login("acct-them", "user-them", "theirs"), "r-refreshed"],
+      ] as const) {
+        const dir = join(root, `b-${back}-${left.length}`);
         const home = codexHome(dir);
         await new Promise((r) => setTimeout(r, 20));
-        writeFileSync(join(dir, ".codex", "auth.json"), login(account, token));
+        writeFileSync(join(dir, ".codex", "auth.json"), left);
         home.done();
-        assert.equal(JSON.parse(readFileSync(yours, "utf8")).tokens.access_token, back ? token : "refreshed", account);
+        assert.equal(tag(), back);
       }
+      assert.equal(JSON.parse(readFileSync(yours, "utf8")).OPENAI_API_KEY, null, "nothing but the tokens came back");
     } finally {
       process.env.HOME = saved;
       rmSync(root, { recursive: true, force: true });

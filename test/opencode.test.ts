@@ -167,7 +167,7 @@ describe("OpenCode's home", () => {
       assert.equal(JSON.parse(readFileSync(join(dir, "config", "opencode", "opencode.json"), "utf8")).provider, undefined);
       assert.deepEqual(again.loopback, []);
       // Refreshed by OpenCode: copied back to yours.
-      writeFileSync(join(dir, "data", "opencode", "auth.json"), '{"anthropic":{"type":"oauth","refreshed":true}}');
+      writeFileSync(join(dir, "data", "opencode", "auth.json"), '{"anthropic":{"type":"oauth","access":"refreshed"}}');
       const later = Date.now() / 1000 + 5;
       utimesSync(join(dir, "data", "opencode", "auth.json"), later, later);
       again.done();
