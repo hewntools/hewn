@@ -64,6 +64,9 @@ export const PRIVATE_HOME_FILES = [".npmrc", ".netrc", ".pypirc", ".git-credenti
  */
 const ownPath = (p: string) => join(real(dirname(p)), basename(p));
 
+/** A path and every folder above it, up to (not including) the root. */
+const withParents = (p: string): string[] => (dirname(p) === p ? [] : [p, ...withParents(dirname(p))]);
+
 /** A run's folder (its workspace, its own state) that is now a link: never followed, nor opened to a run. */
 export const folderReplaced = (p: string) => Object.assign(new Error(`${p} was replaced by a link: Hewn won't follow it`), { folderReplaced: true, unavailable: true });
 /** Throws `folderReplaced` when `p` is a link (missing is fine: nothing to follow). */
@@ -100,8 +103,9 @@ export function builderProfile(o: BuilderSandboxOptions): string {
     // Later rules win: re-deny the platform home (it may sit under tmp), then open the workspace.
     `(deny file-write* ${sub([o.platformRoot])})`,
     `(allow file-write* ${own([o.workspace, ...o.ownState])})`,
-    // Inside them, anything; the folders themselves, nothing.
-    `(deny file-write* ${[o.workspace, ...o.ownState].map((p) => `(literal ${q(ownPath(p))})`).join(" ")})`,
+    // Inside them, anything; the folders themselves and every folder above them, nothing: not moved, removed or
+    // replaced by a link (one above may be writable: the temp folder's).
+    `(deny file-write* ${[...new Set([o.workspace, ...o.ownState].flatMap((p) => withParents(ownPath(p))))].map((p) => `(literal ${q(p)})`).join(" ")})`,
     // The Security framework mach service stays reachable: TLS root certificates load through it
     // (codex fails with "UnknownIssuer" otherwise). Keychain files are unreadable (PRIVATE_HOME_DIRS)
     // and the `security` CLI is blocked; programmatic Security-framework access remains (an accepted gap).

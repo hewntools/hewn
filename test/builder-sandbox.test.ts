@@ -83,6 +83,22 @@ describe(`builder sandbox (${sb.how})`, { skip: !sb.ok && `${sb.how} isn't insta
     }
   });
 
+  test("with Hewn's home in the temp folder (whose folders a run may write), nothing above its workspace can be moved either", () => {
+    const outer = mkdtempSync(join(tmpdir(), "builder-outer-"));
+    try {
+      const home = join(outer, "home");
+      const workspace = join(home, "builds", "b-1");
+      mkdirSync(workspace, { recursive: true });
+      const o = { ...opts, workspace, platformRoot: home };
+      assert.notEqual(run("/bin/mv", [outer, `${outer}-moved`], o).status, 0, "the folder above Hewn's home");
+      assert.ok(existsSync(workspace));
+      assert.equal(run("/usr/bin/touch", [join(outer, "beside")], o).status, 0, "files beside it in the temp folder are still the run's to write");
+    } finally {
+      rmSync(outer, { recursive: true, force: true });
+      rmSync(`${outer}-moved`, { recursive: true, force: true });
+    }
+  });
+
   test("can't start a program outside the sandbox (an app through LaunchServices) or mount anything", { skip: !mac && "macOS's LaunchServices and disk images" }, () => {
     // An app the run could write: started by `open`, it would run outside the sandbox.
     const probe = mkdtempSync(join(tmpdir(), "builder-open-"));
