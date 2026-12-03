@@ -6,6 +6,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { claudeHome, claudeModelArgs, codexHome, codexModelArgs, OPENCODE_INTAKE_RULES, OPENCODE_QUIET_START_MS, OPENCODE_READER_RULES, opencodeHasModel, opencodeHome, opencodeModelArgs, opencodeModelRejected } from "./builders/cli.ts";
 import { errorText } from "./builders/activity.ts";
+import { readInside } from "./inside.ts";
 import { wrapBuilder } from "./builders/sandbox.ts";
 import { EFFORT, MODEL_NAME } from "@hewntools/core/build-models.ts";
 import { readSummary } from "@hewntools/core/bundle.ts";
@@ -610,11 +611,14 @@ interface IntakeRun {
  * where the CLI has web tools) and the attachments; `body` runs the CLI and returns its reply text,
  * parsed leniently as the draft. The owner reviews every draft before anything is built.
  */
-function intakeOn(model: JobModel, o: { web: boolean }, body: (x: IntakeRun) => Promise<string>): Intake {
+function intakeOn(platformRoot: string, model: JobModel, o: { web: boolean }, body: (x: IntakeRun) => Promise<string>): Intake {
   return async (req, onProgress, signal) => {
     if (model.model !== undefined && !MODEL_NAME.test(String(model.model))) throw new Error("intake: model must be a model name");
     if (model.effort !== undefined && !EFFORT.test(String(model.effort))) throw new Error("intake: effort must be a level such as low or high");
-    const ws = mkdtempSync(join(tmpdir(), "hewn-intake-"));
+    // In Hewn's home, whose folders a run can't write (unlike the temp folder's): its own folder stays its own.
+    const runs = join(platformRoot, "intake-runs");
+    mkdirSync(runs, { recursive: true, mode: 0o700 });
+    const ws = mkdtempSync(join(runs, "ws-"));
     try {
       const text = await body({ ws, prompt: await promptFor(req, o), summarize: req.mode === "summarize", schema: schemaFor(req), images: intakeImages(req), onProgress, signal });
       return parseIntake(text, req.mode, req.current);
@@ -662,7 +666,7 @@ const imageFiles = (ws: string, images: IntakeRun["images"]) =>
  * the run's last text part.
  */
 export const opencodeIntake = (platformRoot: string, model: JobModel): Intake =>
-  intakeOn(model, { web: true }, async ({ ws, prompt, summarize, images, onProgress, signal }) => {
+  intakeOn(platformRoot, model, { web: true }, async ({ ws, prompt, summarize, images, onProgress, signal }) => {
     const imageArgs = imageFiles(ws, images).flatMap((p) => ["-f", p]);
     const args = ["run", ...imageArgs, "--format", "json", "--pure", "--auto", ...opencodeModelArgs(model)];
     // Its own home, like the builder: none of your OpenCode config, plugins or sessions. One per intake (two at once would
@@ -693,7 +697,7 @@ export const opencodeIntake = (platformRoot: string, model: JobModel): Intake =>
 
 /** Codex: `codex exec` with the draft's schema as its output schema, in a home of its own; no web lookup; the prompt on stdin (`-`). */
 export const codexIntake = (platformRoot: string, model: JobModel): Intake =>
-  intakeOn(model, { web: false }, async ({ ws, prompt, summarize, schema, images, signal }) => {
+  intakeOn(platformRoot, model, { web: false }, async ({ ws, prompt, summarize, schema, images, signal }) => {
     writeFileSync(join(ws, "schema.json"), JSON.stringify(schema));
     // `-i` takes several files: it goes before another flag, never right before the prompt (it would take it).
     const imageArgs = imageFiles(ws, images).flatMap((p) => ["-i", p]);
@@ -705,20 +709,24 @@ export const codexIntake = (platformRoot: string, model: JobModel): Intake =>
       ...(summarize ? ["-c", "features.shell_tool=false", "-c", 'web_search="disabled"'] : []),
       "-C", ws, "--output-schema", join(ws, "schema.json"), "-o", join(ws, "out.json"), "-",
     ];
-    // Its own home, like the builder: none of your Codex config or instructions.
-    const isolated = codexHome(join(platformRoot, "builder-home", "intake-codex"));
+    // A home of its own for the talk, like the builder's: none of your Codex config or instructions; gone after.
+    mkdirSync(join(platformRoot, "builder-home"), { recursive: true, mode: 0o700 });
+    const isolated = codexHome(mkdtempSync(join(platformRoot, "builder-home", "intake-codex-")));
     try {
       const w = wrapBuilder("codex", args, { workspace: ws, platformRoot, ownState: [isolated.dir], denyKeychain: true });
       await run(w.command, w.args, ws, isolated.env, INTAKE_TIMEOUT_MS, undefined, signal, prompt);
     } finally {
       isolated.done();
+      rmSync(isolated.dir, { recursive: true, force: true });
     }
-    return readFileSync(join(ws, "out.json"), "utf8");
+    const out = readInside(ws, "out.json");
+    if (!out) throw new Error("intake failed: no reply");
+    return out.toString("utf8");
   });
 
 /** Claude Code: `claude -p` with web tools only (a reading: none), in a config dir of its own per request; the reply streams as it comes. */
 export const claudeIntake = (platformRoot: string, model: JobModel): Intake =>
-  intakeOn(model, { web: true }, async ({ ws, prompt, summarize, images, onProgress, signal }) => {
+  intakeOn(platformRoot, model, { web: true }, async ({ ws, prompt, summarize, images, onProgress, signal }) => {
     const h = homedir();
     // The prompt goes in on stdin as one user message, with any attached images as image blocks (stream-json input).
     const stdin = claudeIntakeInput(prompt, images.map((i) => ({ mediaType: i.mediaType, data: i.data! })));

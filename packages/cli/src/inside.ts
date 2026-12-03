@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Reading a builder's files from outside its sandbox: Hewn runs unconfined, so what it reads in a workspace it
 // reads as itself. Nothing on the way may be a link, and only a regular file is read.
-import { closeSync, constants, fstatSync, lstatSync, openSync, readSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readSync, rmSync, writeSync } from "node:fs";
+import { dirname } from "node:path";
 import { join } from "node:path";
 
 /** The most a file read this way may hold. */
@@ -41,3 +42,42 @@ export function readInside(root: string, rel: string, max = INSIDE_MAX_BYTES): B
   }
 }
 
+
+/**
+ * Write a file a builder's run can reach, as a new file: whatever was there (a link included) is removed, never
+ * followed, and the file is created afresh (no link followed on the way: its folder must be a real one).
+ */
+export function writeNew(file: string, data: string | Uint8Array, mode = 0o600) {
+  if (!lstatSync(dirname(file), { throwIfNoEntry: false })?.isDirectory()) throw new Error(`${dirname(file)} isn't a folder`);
+  rmSync(file, { force: true, recursive: true });
+  const fd = openSync(file, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, mode);
+  try {
+    writeSync(fd, typeof data === "string" ? Buffer.from(data) : data);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** When a builder's file was last changed, if it is a regular file (a link isn't followed): else undefined. */
+export const changedAt = (file: string) => {
+  const st = lstatSync(file, { throwIfNoEntry: false });
+  return st?.isFile() ? st.mtimeMs : undefined;
+};
+
+/**
+ * Folders inside `root` (a builder's home), made where missing, each a real folder: a link or a file a run left in one's
+ * place is removed, never followed. Their paths.
+ */
+export function realFolders(root: string, ...rels: string[]): string[] {
+  return rels.map((rel) => {
+    let dir = root;
+    for (const part of rel.split(/[\\/]+/).filter((p) => p && p !== ".")) {
+      if (part === "..") throw new Error(`bad path ${rel}`);
+      dir = join(dir, part);
+      const st = lstatSync(dir, { throwIfNoEntry: false });
+      if (st && !st.isDirectory()) rmSync(dir, { force: true });
+      if (!st?.isDirectory()) mkdirSync(dir, { mode: 0o700 });
+    }
+    return dir;
+  });
+}

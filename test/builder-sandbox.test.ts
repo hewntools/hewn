@@ -13,7 +13,7 @@ import { type BuilderSandboxOptions, wrapBuilder } from "@hewntools/cli/builders
 import { builderSandboxAvailable } from "@hewntools/cli/builders/sandbox.ts";
 import { writeInside } from "@hewntools/cli/builders/check.ts";
 import { readTree } from "@hewntools/cli/workbench.ts";
-import { builderEnv, type ClaudeLogin, claudeHome } from "@hewntools/cli/builders/cli.ts";
+import { builderEnv, type ClaudeLogin, claudeHome, codexHome } from "@hewntools/cli/builders/cli.ts";
 
 const sb = builderSandboxAvailable();
 const mac = process.platform === "darwin";
@@ -205,5 +205,41 @@ describe("the Claude builder's own config dir", () => {
     g.set({ ...yours, claudeAiOauth: { accessToken: "mine", refreshToken: "mine" } });
     home2.done();
     assert.deepEqual(g.writes, [], "your own newer login wins");
+  });
+});
+
+describe("a builder's copy of your login is never written or read through a link", () => {
+  test("Codex: a link where its login goes is replaced, not written through; a link left in its place isn't copied back over yours", () => {
+    const root = mkdtempSync(join(tmpdir(), "codex-home-"));
+    const saved = process.env.HOME;
+    process.env.HOME = join(root, "you");
+    try {
+      mkdirSync(join(root, "you", ".codex"), { recursive: true });
+      writeFileSync(join(root, "you", ".codex", "auth.json"), "YOUR-LOGIN");
+      const victim = join(root, "victim.txt");
+      writeFileSync(victim, "VICTIM");
+      const dir = join(root, "b-1");
+      mkdirSync(join(dir, ".codex"), { recursive: true });
+      symlinkSync(victim, join(dir, ".codex", "auth.json"));
+      const home = codexHome(dir);
+      assert.equal(readFileSync(victim, "utf8"), "VICTIM", "not written through the link");
+      assert.equal(readFileSync(join(dir, ".codex", "auth.json"), "utf8"), "YOUR-LOGIN");
+      // The run swaps its copy for a link to another file, newer than the copy: nothing of it reaches your login.
+      rmSync(join(dir, ".codex", "auth.json"));
+      writeFileSync(join(root, "elsewhere.txt"), "NOT-A-LOGIN");
+      symlinkSync(join(root, "elsewhere.txt"), join(dir, ".codex", "auth.json"));
+      home.done();
+      assert.equal(readFileSync(join(root, "you", ".codex", "auth.json"), "utf8"), "YOUR-LOGIN");
+      assert.equal(readFileSync(join(root, "elsewhere.txt"), "utf8"), "NOT-A-LOGIN");
+      // A link in .codex's own place is removed, not followed.
+      rmSync(join(dir, ".codex"), { recursive: true });
+      mkdirSync(join(root, "away"));
+      symlinkSync(join(root, "away"), join(dir, ".codex"));
+      codexHome(dir).done();
+      assert.deepEqual(readdirSync(join(root, "away")), []);
+    } finally {
+      process.env.HOME = saved;
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

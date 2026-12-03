@@ -11,7 +11,8 @@ import { isArtefact } from "@hewntools/core/files.ts";
 import { claudeActivity, codexActivity, opencodeActivity, USED_TOOL } from "./activity.ts";
 import { MODEL_REJECTED, modelRejectReason, noteModelFailure, noteModelRan } from "./models.ts";
 import { OPENCODE_NO_UPDATE, opencodeUserDirs } from "./opencode-dirs.ts";
-import { wrapBuilder } from "./sandbox.ts";
+import { changedAt, readInside, realFolders, writeNew } from "../inside.ts";
+import { realFolder, wrapBuilder } from "./sandbox.ts";
 import { CHECK_CLIENT_TIMEOUT_MS, CHECK_SERVER_NAME, type CheckServer, openCheck } from "./check.ts";
 import type { BuildJob, CapabilityBuilder } from "./types.ts";
 
@@ -381,10 +382,10 @@ export interface OpencodeHomeOptions {
  */
 export async function opencodeHome(dir: string, o: OpencodeHomeOptions): Promise<{ env: NodeJS.ProcessEnv; dir: string; loopback: number[]; done: () => void }> {
   const yours = o.yours ?? opencodeUserDirs();
-  const config = join(dir, "config", "opencode");
-  const data = join(dir, "data", "opencode");
-  const cache = join(dir, "cache", "opencode");
-  for (const d of [dir, config, data, cache, join(dir, "state")]) mkdirSync(d, { recursive: true, mode: 0o700 });
+  realFolder(dir);
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  // Each a real folder: a link a run left in one's place is removed, never followed.
+  const [config, data, cache] = realFolders(dir, "config/opencode", "data/opencode", "cache/opencode", "state");
   // Copies that may be big (the SDK is 60 MB in thousands of files): cloned where the file system can (APFS), and never a
   // synchronous wait, which once froze Hewn long enough for its watchdog to restart workerd under a running build.
   const clone = (from: string, to: string) => cp(from, to, { recursive: true, mode: constants.COPYFILE_FICLONE });
@@ -394,13 +395,15 @@ export async function opencodeHome(dir: string, o: OpencodeHomeOptions): Promise
   }
   for (const f of ["models.json", "bin"]) if (!existsSync(join(cache, f)) && existsSync(join(yours.cache, f))) await clone(join(yours.cache, f), join(cache, f));
   const providers = await (o.providers ?? opencodeProviders)();
-  writeFileSync(join(config, "opencode.json"), JSON.stringify({ $schema: "https://opencode.ai/config.json", autoupdate: false, share: "disabled", ...(providers ? { provider: providers } : {}), ...o.rules }, null, 2));
+  writeNew(join(config, "opencode.json"), JSON.stringify({ $schema: "https://opencode.ai/config.json", autoupdate: false, share: "disabled", ...(providers ? { provider: providers } : {}), ...o.rules }, null, 2), 0o644);
   // Your provider logins for the run: copied in, back if the run refreshed them, gone after (as is the run's copy of your
   // provider config, which may carry keys too; the next attempt writes both again).
+  // The run's side never followed: whatever is there is replaced, and only a regular file is copied back.
   const yourAuth = join(yours.data, "auth.json");
   const runAuth = join(data, "auth.json");
-  if (existsSync(yourAuth)) copyFileSync(yourAuth, runAuth);
-  const copied = existsSync(runAuth) ? statSync(runAuth).mtimeMs : 0;
+  rmSync(runAuth, { force: true, recursive: true });
+  if (existsSync(yourAuth)) writeNew(runAuth, readFileSync(yourAuth));
+  const copied = changedAt(runAuth) ?? 0;
   return {
     dir,
     loopback: loopbackPorts(providers),
@@ -416,9 +419,10 @@ export async function opencodeHome(dir: string, o: OpencodeHomeOptions): Promise
       OPENCODE_DISABLE_PROJECT_CONFIG: "1",
     },
     done: () => {
-      if (existsSync(runAuth) && statSync(runAuth).mtimeMs > copied && existsSync(dirname(yourAuth))) copyFileSync(runAuth, yourAuth);
-      rmSync(runAuth, { force: true });
-      if (providers) writeFileSync(join(config, "opencode.json"), JSON.stringify({ $schema: "https://opencode.ai/config.json", autoupdate: false, share: "disabled", ...o.rules }, null, 2));
+      const refreshed = (changedAt(runAuth) ?? 0) > copied ? readInside(data, "auth.json") : undefined;
+      if (refreshed && existsSync(dirname(yourAuth))) writeFileSync(yourAuth, refreshed, { mode: 0o600 });
+      rmSync(runAuth, { force: true, recursive: true });
+      if (providers) writeNew(join(config, "opencode.json"), JSON.stringify({ $schema: "https://opencode.ai/config.json", autoupdate: false, share: "disabled", ...o.rules }, null, 2), 0o644);
     },
   };
 }
@@ -431,18 +435,23 @@ export async function opencodeHome(dir: string, o: OpencodeHomeOptions): Promise
  * wrote there (a build's thread, for a later attempt to resume) stays until the dir goes.
  */
 export function codexHome(dir: string): { env: NodeJS.ProcessEnv; dir: string; done: () => void } {
-  const codexDir = join(dir, ".codex");
-  mkdirSync(codexDir, { recursive: true, mode: 0o700 });
+  realFolder(dir);
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  // A run may have left a link or a file in the folder's place: gone, never followed.
+  const [codexDir] = realFolders(dir, ".codex");
   const yours = join(homedir(), ".codex", "auth.json");
   const theirs = join(codexDir, "auth.json");
-  if (existsSync(yours)) copyFileSync(yours, theirs);
-  const copied = existsSync(theirs) ? statSync(theirs).mtimeMs : 0;
+  // The run's side never followed: whatever is there is replaced, and only a regular file is copied back.
+  rmSync(theirs, { force: true, recursive: true });
+  if (existsSync(yours)) writeNew(theirs, readFileSync(yours));
+  const copied = changedAt(theirs) ?? 0;
   return {
     dir,
     env: { ...builderEnv(), HOME: dir, CODEX_HOME: codexDir },
     done: () => {
-      if (existsSync(theirs) && statSync(theirs).mtimeMs > copied && existsSync(dirname(yours))) copyFileSync(theirs, yours);
-      rmSync(theirs, { force: true });
+      const refreshed = (changedAt(theirs) ?? 0) > copied ? readInside(codexDir, "auth.json") : undefined;
+      if (refreshed && existsSync(dirname(yours))) writeFileSync(yours, refreshed, { mode: 0o600 });
+      rmSync(theirs, { force: true, recursive: true });
     },
   };
 }
@@ -491,17 +500,18 @@ function writeClaudeLogin(login: ClaudeLogin, blob: ClaudeLogin["blob"]) {
  * workspace).
  */
 export function claudeHome(dir: string, store: { read: () => ClaudeLogin | undefined; write: (login: ClaudeLogin, blob: ClaudeLogin["blob"]) => void } = { read: readClaudeLogin, write: writeClaudeLogin }, opts: { keepSessions?: boolean } = {}): { env: NodeJS.ProcessEnv; dir: string; done: () => void } {
+  realFolder(dir);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const file = join(dir, ".credentials.json");
   const login = store.read();
   const given = login?.blob.claudeAiOauth ? JSON.stringify({ claudeAiOauth: login.blob.claudeAiOauth }) : undefined;
-  if (given) writeFileSync(file, given, { mode: 0o600 });
+  if (given) writeNew(file, given);
   return {
     dir,
     env: { ...builderEnv(), CLAUDE_CONFIG_DIR: dir },
     done: () => {
       try {
-        const after = existsSync(file) ? readFileSync(file, "utf8") : undefined;
+        const after = readInside(dir, ".credentials.json")?.toString("utf8");
         const refreshed = after && after !== given ? (JSON.parse(after) as ClaudeLogin["blob"]).claudeAiOauth : undefined;
         const yours = refreshed && login ? store.read() : undefined;
         if (refreshed && yours && JSON.stringify(yours.blob.claudeAiOauth) === JSON.stringify(login!.blob.claudeAiOauth)) store.write(yours, { ...yours.blob, claudeAiOauth: refreshed });
