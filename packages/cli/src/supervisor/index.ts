@@ -255,18 +255,19 @@ const hewn :Workerd.Worker = (
   bindings = [
     (name = "HEWN", durableObjectNamespace = "HewnDO"),
     (name = "TOOLS", service = "tools"),
-    (name = "TOOLS_TOKEN", fromEnvironment = "HEWN_TOOLS_TOKEN"),
+    (name = "TOOLS_TOKEN", text = embed "secrets/tools-token"),
     (name = "BLOBS", service = "blobs"),
     (name = "ASSETS_WEB", service = "assets-web"),
     (name = "ASSETS_UI", service = "assets-ui"),
     (name = "ASSETS_DOCS", service = "assets-docs"),
     (name = "ASSETS_SPEC", service = "assets-spec"),
     (name = "SUPERVISOR", service = "supervisor"),
-    (name = "ADMIN_TOKEN", fromEnvironment = "HEWN_ADMIN_TOKEN"),
-    (name = "SUPERVISOR_TOKEN", fromEnvironment = "HEWN_SUPERVISOR_TOKEN"),
-    (name = "SECRETS_KEY", fromEnvironment = "HEWN_SECRETS_KEY"),
+    # Secrets come from files only workerd reads (\`writeSecrets\`), never its environment, which other programs can read.
+    (name = "ADMIN_TOKEN", text = embed "secrets/admin-token"),
+    (name = "SUPERVISOR_TOKEN", text = embed "secrets/supervisor-token"),
+    (name = "SECRETS_KEY", text = embed "secrets/secrets-key"),
     (name = "TIMEZONE", fromEnvironment = "HEWN_TIMEZONE"),
-    (name = "PROXY_SECRET", fromEnvironment = "HEWN_PROXY_SECRET"),
+    (name = "PROXY_SECRET", text = embed "secrets/proxy-secret"),
     (name = "PROXY_CLIENT_IP", fromEnvironment = "HEWN_PROXY_CLIENT_IP"),
     (name = "REMOTE_JOBS", fromEnvironment = "HEWN_REMOTE_JOBS"),
     (name = "HOSTED", fromEnvironment = "HEWN_HOSTED"),
@@ -314,7 +315,7 @@ const tools :Workerd.Worker = (
     (name = "CAPS", durableObjectNamespace = "CapabilityHost"),
     (name = "LOADER", workerLoader = (id = "capabilities")),
     (name = "PLATFORM", service = "platform"),
-    (name = "TOOLS_TOKEN", fromEnvironment = "HEWN_TOOLS_TOKEN"),${o.network ? `\n    (name = "NETWORK", text = "${o.network}"),` : ""}
+    (name = "TOOLS_TOKEN", text = embed "tools-secrets/tools-token"),${o.network ? `\n    (name = "NETWORK", text = "${o.network}"),` : ""}
   ],
   durableObjectNamespaces = [
     (className = "CapabilityHost", uniqueKey = "${o.keys.capability}", enableSql = true, preventEviction = true),
@@ -354,12 +355,26 @@ export function sandboxed(cmd: string[], o: { readable: string[]; writable: stri
   ];
 }
 
+/** What a workerd process gets from this one's environment: what it needs from the system, nothing else. */
+export const systemEnv = (env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv =>
+  Object.fromEntries(["PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "TZ"].filter((k) => env[k] !== undefined).map((k) => [k, env[k]]));
+
+/**
+ * workerd's secrets, as files in a folder only this user can enter, which its config embeds as text: never in its
+ * environment (another program running as you can read a process's environment). Written before each start.
+ */
+export function writeSecrets(dir: string, files: Record<string, string>) {
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  for (const [name, value] of Object.entries(files)) writeFileSync(join(dir, name), value, { mode: 0o600, flag: "wx" });
+}
+
 /**
  * The tools' sandbox: their files, their storage and the sockets; nothing else of the data dir (not the owner's DO, the
  * blobs, the platform's files). Exported for tests.
  */
 export const toolsSandbox = (home: string, data: string, binDir: string) => ({
-  readable: [binDir, ...["tools.capnp", ...TOOLS_FILES].map((f) => join(data, f))],
+  readable: [binDir, ...["tools.capnp", ...TOOLS_FILES, "tools-secrets"].map((f) => join(data, f))],
   listable: [join(data, "do")],
   writable: [join(data, "do", STORAGE_KEYS.capability), join(data, "run")],
   hidden: [realpathSync(home), data],
@@ -677,7 +692,7 @@ export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor>
    * One workerd: started, restarted when it exits (backing off from a crash loop), its pid on disk. `label` starts
    * its lines in the log; `onExit`, when it exits by itself (not stopped on purpose); `onStarted`, after each start.
    */
-  const workerdProcess = (o: { label: string; command: string[]; env: () => NodeJS.ProcessEnv; pidFile: string; socket?: string; cwd: string; onExit?: () => void; onStarted?: () => void }) => {
+  const workerdProcess = (o: { label: string; command: string[]; env: () => NodeJS.ProcessEnv; beforeStart?: () => void; pidFile: string; socket?: string; cwd: string; onExit?: () => void; onStarted?: () => void }) => {
     const p = {
       child: undefined as ChildProcess | undefined,
       restarts: 0,
@@ -694,6 +709,8 @@ export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor>
         mkdirSync(toolsStorage, { recursive: true });
         // workerd doesn't remove its socket when it ends, and won't bind over one that's there.
         if (o.socket) rmSync(o.socket, { force: true });
+        // Its secrets, written again before every start (a restart, a restore).
+        o.beforeStart?.();
         const child = spawn(o.command[0], o.command.slice(1), {
           // workerd opens its working directory: one its sandbox allows (the data dir; the tools', their sockets' dir).
           cwd: o.cwd,
@@ -752,7 +769,10 @@ export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor>
   const platform = workerdProcess({
     label: "",
     command: platformCommand,
-    env: () => ({ ...process.env, HEWN_ADMIN_TOKEN: adminToken, HEWN_SUPERVISOR_TOKEN: supervisorToken, HEWN_SECRETS_KEY: secretsKey.key, HEWN_TOOLS_TOKEN: toolsToken, HEWN_TIMEZONE: timezone, HEWN_PROXY_SECRET: proxySecret, HEWN_PROXY_CLIENT_IP: proxyClientIp ? "1" : "", HEWN_REMOTE_JOBS: o.remote ? "1" : "", HEWN_HOSTED: o.hosted ? "1" : "", HEWN_HOST_SIGNIN_URL: o.hosted?.signInUrl ?? "" }),
+    // What workerd needs from the system and Hewn's settings; never a secret (`writeSecrets`), nor the rest of this
+    // process's environment: another program can read a process's environment.
+    env: () => ({ ...systemEnv(), HEWN_TIMEZONE: timezone, HEWN_PROXY_CLIENT_IP: proxyClientIp ? "1" : "", HEWN_REMOTE_JOBS: o.remote ? "1" : "", HEWN_HOSTED: o.hosted ? "1" : "", HEWN_HOST_SIGNIN_URL: o.hosted?.signInUrl ?? "" }),
+    beforeStart: () => writeSecrets(join(data, "secrets"), { "admin-token": adminToken, "supervisor-token": supervisorToken, "secrets-key": secretsKey.key, "tools-token": toolsToken, "proxy-secret": proxySecret }),
     pidFile: pidFiles.platform,
     socket: unix ? socketPath("calls") : undefined,
     cwd: data,
@@ -761,10 +781,7 @@ export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor>
   });
   // The tools' environment: their token, and what workerd needs from the system (PATH, HOME, TMPDIR, the locale, the
   // time zone); none of the supervisor's own variables (its secrets among them).
-  const toolsEnv = (): NodeJS.ProcessEnv => {
-    const keep = ["PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "TZ"];
-    return { ...Object.fromEntries(keep.filter((k) => process.env[k] !== undefined).map((k) => [k, process.env[k]])), TZ: process.env.TZ ?? timezone, HEWN_TOOLS_TOKEN: toolsToken };
-  };
+  const toolsEnv = (): NodeJS.ProcessEnv => ({ ...systemEnv(), TZ: process.env.TZ ?? timezone });
   /**
    * Tools processes started, and the latest that has answered (or been given up on): until the one running now has,
    * the watchdog doesn't count it as stalled. Its first answer to any health check ends that, not only the start's own
@@ -777,6 +794,7 @@ export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor>
     label: "tools: ",
     command: toolsCommand,
     env: toolsEnv,
+    beforeStart: () => writeSecrets(join(data, "tools-secrets"), { "tools-token": toolsToken }),
     pidFile: pidFiles.tools,
     socket: unix ? socketPath("tools") : undefined,
     cwd: run,
@@ -839,6 +857,10 @@ export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor>
     await tools.stop();
   };
   // This process exiting (a crash, a forced exit) takes workerd with it; after a kill -9, the pid files above.
+  /** workerd's secret files go when it does. */
+  const removeSecrets = () => {
+    for (const d of ["secrets", "tools-secrets"]) rmSync(join(data, d), { recursive: true, force: true });
+  };
   const killOnExit = () => {
     signalChild(platform.child, "SIGKILL");
     signalChild(tools.child, "SIGKILL");
@@ -846,6 +868,7 @@ export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor>
   /** Stop both for good (and a restart they had coming) and close the supervisor's channel. */
   const shutdown = async () => {
     stopping = true;
+    process.off("exit", removeSecrets);
     clearTimeout(platform.restartTimer);
     clearTimeout(tools.restartTimer);
     process.off("exit", killOnExit);
@@ -865,9 +888,11 @@ export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor>
     // Nothing of either outlives this: a tools workerd stuck in a loop ignores SIGTERM, and a sandbox's inner processes
     // may still be going. Their groups only: a leader's pid may be another process's by now.
     for (const c of [platformChild, toolsChild]) if (c?.pid) signalGroup(c.pid, "SIGKILL", true);
+    removeSecrets();
     await new Promise((r) => supervisorServer.close(r));
   };
   process.on("exit", killOnExit);
+  process.on("exit", removeSecrets);
   try {
     await startBoth((p) => p.start());
   } catch (e) {

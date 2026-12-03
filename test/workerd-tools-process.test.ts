@@ -192,17 +192,19 @@ describe("two processes on the real host", () => {
     assert.equal((await onSocket(join(run, "calls.sock"), "/api/capabilities")).status, 404);
   });
 
-  test("the tools' process doesn't get the platform's secrets in its environment", async (t) => {
+  test("neither workerd process has a secret in its environment (another program can read a process's environment)", async (t) => {
     const status = await (await fetch(`${h.sv.control.url}/control/status`, { method: "POST", headers: { "x-hewn-control": h.sv.control.token } })).json();
     assert.ok(status.toolsPid && status.toolsPid !== status.workerdPid);
-    let env: string;
-    try {
-      env = osPlatform() === "linux" ? readFileSync(`/proc/${status.toolsPid}/environ`, "utf8").replaceAll("\0", " ") : execFileSync("ps", ["eww", "-o", "command=", "-p", String(status.toolsPid)], { encoding: "utf8" });
-    } catch {
-      return t.skip("can't read the process's environment here");
+    for (const pid of [status.workerdPid, status.toolsPid]) {
+      let env: string;
+      try {
+        env = osPlatform() === "linux" ? readFileSync(`/proc/${pid}/environ`, "utf8").replaceAll("\0", " ") : execFileSync("ps", ["eww", "-o", "command=", "-p", String(pid)], { encoding: "utf8" });
+      } catch {
+        return t.skip("can't read the process's environment here");
+      }
+      assert.match(env, /PATH=/, "the environment is readable here");
+      for (const secret of ["HEWN_SECRETS_KEY", "HEWN_ADMIN_TOKEN", "HEWN_SUPERVISOR_TOKEN", "HEWN_PROXY_SECRET", "HEWN_TOOLS_TOKEN"]) assert.ok(!env.includes(`${secret}=`), `${secret} in ${pid}'s environment`);
     }
-    assert.match(env, /HEWN_TOOLS_TOKEN=/);
-    for (const secret of ["HEWN_SECRETS_KEY", "HEWN_ADMIN_TOKEN", "HEWN_SUPERVISOR_TOKEN", "HEWN_PROXY_SECRET"]) assert.ok(!env.includes(`${secret}=`), secret);
   });
 
   test("the platform going takes the tools with it: what ran there went with the platform that called it", async () => {
