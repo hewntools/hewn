@@ -286,25 +286,20 @@ describe(`builder sandbox (${sb.how})`, { skip: !sb.ok && `${sb.how} isn't insta
 });
 
 describe("the Claude builder's own config dir", () => {
-  const fake = (blob: ClaudeLogin["blob"]) => {
-    let current: ClaudeLogin = { blob, file: "/nowhere" };
-    const writes: ClaudeLogin["blob"][] = [];
-    return { writes, set: (b: ClaudeLogin["blob"]) => (current = { blob: b, file: "/nowhere" }), store: { read: () => current, write: (_: ClaudeLogin, b: ClaudeLogin["blob"]) => (writes.push(b), (current = { blob: b, file: "/nowhere" })) } };
-  };
-  const yours = { claudeAiOauth: { accessToken: "a1", refreshToken: "r1" }, mcpOAuth: { hewn: { accessToken: "HEWN-TOKEN" } } };
+  const fake = (blob: ClaudeLogin["blob"]) => ({ store: { read: (): ClaudeLogin => ({ blob, file: "/nowhere" }) } });
+  const later = Date.now() + 8 * 3600_000;
+  const yours = { claudeAiOauth: { accessToken: "a1", refreshToken: "r1", expiresAt: later, scopes: ["user:inference"], subscriptionType: "max", rateLimitTier: "x" }, mcpOAuth: { hewn: { accessToken: "HEWN-TOKEN" } } };
 
-  test("gets your model login only, never your MCP tokens; the dir goes after the run", () => {
+  test("gets your access token only: never the refresh token or your MCP tokens; the dir goes after the run, and nothing comes back", () => {
     const dir = join(mkdtempSync(join(tmpdir(), "cc-home-")), "b-1");
-    const f = fake(structuredClone(yours));
-    const home = claudeHome(dir, f.store);
+    const home = claudeHome(dir, fake(structuredClone(yours)).store);
     assert.equal(home.env.CLAUDE_CONFIG_DIR, dir);
     assert.equal(home.env.GIT_DIR, NO_GIT_DIR, "no git repository (its git runs in the workspace the build writes)");
     const given = JSON.parse(readFileSync(join(dir, ".credentials.json"), "utf8"));
-    assert.deepEqual(given, { claudeAiOauth: yours.claudeAiOauth });
-    assert.ok(!JSON.stringify(given).includes("HEWN-TOKEN"));
+    assert.deepEqual(given, { claudeAiOauth: { accessToken: "a1", expiresAt: later, scopes: ["user:inference"], subscriptionType: "max" } });
+    assert.ok(!JSON.stringify(given).includes("r1") && !JSON.stringify(given).includes("HEWN-TOKEN"));
     home.done();
     assert.ok(!existsSync(dir), "login copy deleted");
-    assert.deepEqual(f.writes, [], "nothing refreshed: nothing written back");
   });
 
   test("keepSessions (a build between attempts): the login goes after the run, the dir and its sessions stay", () => {
@@ -316,66 +311,45 @@ describe("the Claude builder's own config dir", () => {
     home.done();
     assert.ok(!existsSync(join(dir, ".credentials.json")), "login copy deleted");
     assert.ok(existsSync(join(dir, "projects", "ws", "s1.jsonl")), "the session stays for the next attempt");
-    // The next attempt gets the login again, in the same dir.
     claudeHome(dir, f.store, { keepSessions: true });
     assert.ok(existsSync(join(dir, ".credentials.json")));
   });
 
-  test("a refreshed login is copied back, keeping your MCP tokens; unless yours changed meanwhile", () => {
-    const refresh = (dir: string) => writeFileSync(join(dir, ".credentials.json"), JSON.stringify({ claudeAiOauth: { accessToken: "a2", refreshToken: "r2" } }));
-    const f = fake(structuredClone(yours));
-    const dir = join(mkdtempSync(join(tmpdir(), "cc-home-")), "b-2");
-    const home = claudeHome(dir, f.store);
-    refresh(dir);
-    home.done();
-    assert.deepEqual(f.writes, [{ claudeAiOauth: { accessToken: "a2", refreshToken: "r2" }, mcpOAuth: yours.mcpOAuth }]);
-
-    const g = fake(structuredClone(yours));
-    const dir2 = join(mkdtempSync(join(tmpdir(), "cc-home-")), "b-3");
-    const home2 = claudeHome(dir2, g.store);
-    refresh(dir2);
-    g.set({ ...yours, claudeAiOauth: { accessToken: "mine", refreshToken: "mine" } });
-    home2.done();
-    assert.deepEqual(g.writes, [], "your own newer login wins");
+  test("a sign-in with under an hour left stops the build, saying to renew it", () => {
+    const dir = join(mkdtempSync(join(tmpdir(), "cc-home-")), "b-5");
+    assert.throws(() => claudeHome(dir, fake({ claudeAiOauth: { ...yours.claudeAiOauth, expiresAt: Date.now() + 30 * 60_000 } }).store), /Claude Code's sign-in runs out within the hour: use Claude Code yourself once to renew it/);
   });
 });
 
 describe("a builder's copy of your login is never written or read through a link", () => {
-  test("Codex: a refreshed login comes back only as its tokens, and only as the same account's (by the tokens' claims)", async () => {
-    // The runs' temp folder: a throwaway one, so "your" files here aren't in it (on a real Mac they never are).
-    const realTmp = tmpdir();
-    const savedTmp = process.env.TMPDIR;
-    process.env.TMPDIR = mkdtempSync(join(tmpdir(), "runs-tmp-"));
-    const root = mkdtempSync(join(realTmp, "codex-account-"));
+  test("Codex: a run gets your access token only, never the refresh token or a key, and nothing it leaves comes back", async () => {
+    const root = mkdtempSync(join(tmpdir(), "codex-access-"));
     const saved = process.env.HOME;
     process.env.HOME = join(root, "you");
-    const jwt = (account: string, user: string, tag: string) => `h.${Buffer.from(JSON.stringify({ sub: user, tag, "https://api.openai.com/auth": { chatgpt_account_id: account, chatgpt_user_id: user } })).toString("base64url")}.sig`;
-    const login = (account: string, user: string, tag: string, extra: object = {}) => JSON.stringify({ auth_mode: "chatgpt", OPENAI_API_KEY: null, tokens: { id_token: jwt(account, user, tag), access_token: jwt(account, user, tag), refresh_token: `r-${tag}`, account_id: "acct-you" }, last_refresh: tag, ...extra });
+    const jwt = (exp: number) => `h.${Buffer.from(JSON.stringify({ exp: Math.floor(exp / 1000) })).toString("base64url")}.sig`;
+    const login = (exp: number) => JSON.stringify({ auth_mode: "chatgpt", OPENAI_API_KEY: "sk-yours", tokens: { id_token: jwt(exp), access_token: jwt(exp), refresh_token: "r-yours", account_id: "acct-you" }, last_refresh: "2026-01-01T00:00:00Z" });
     try {
       mkdirSync(join(root, "you", ".codex"), { recursive: true });
       const yours = join(root, "you", ".codex", "auth.json");
-      writeFileSync(yours, login("acct-you", "user-you", "old"));
-      const tag = () => JSON.parse(readFileSync(yours, "utf8")).tokens.refresh_token;
-      for (const [left, back] of [
-        [login("acct-you", "user-you", "refreshed", { OPENAI_API_KEY: "sk-theirs" }), "r-refreshed"],
-        // Another account's, even with your account_id field kept: not yours.
-        [login("acct-them", "user-them", "theirs"), "r-refreshed"],
-      ] as const) {
-        const dir = join(root, `b-${back}-${left.length}`);
-        const home = codexHome(dir);
-        await new Promise((r) => setTimeout(r, 20));
-        writeFileSync(join(dir, ".codex", "auth.json"), left);
-        home.done();
-        assert.equal(tag(), back);
-      }
-      assert.equal(JSON.parse(readFileSync(yours, "utf8")).OPENAI_API_KEY, null, "nothing but the tokens came back");
+      writeFileSync(yours, login(Date.now() + 10 * 86400_000));
+      const dir = join(root, "b-1");
+      const home = codexHome(dir);
+      const given = JSON.parse(readFileSync(join(dir, ".codex", "auth.json"), "utf8"));
+      assert.deepEqual(given.tokens, { id_token: given.tokens.id_token, access_token: given.tokens.access_token, refresh_token: "", account_id: "acct-you" }, "no refresh token (Codex wants the field: empty)");
+      assert.equal(given.OPENAI_API_KEY, null);
+      assert.ok(Date.now() - Date.parse(given.last_refresh) < 60_000, "marked just refreshed: Codex doesn't try to");
+      writeFileSync(join(dir, ".codex", "auth.json"), login(Date.now() + 20 * 86400_000).replace("r-yours", "r-theirs"));
+      home.done();
+      assert.equal(JSON.parse(readFileSync(yours, "utf8")).tokens.refresh_token, "r-yours", "yours untouched");
+      // Under an hour left: no build.
+      writeFileSync(yours, login(Date.now() + 30 * 60_000));
+      assert.throws(() => codexHome(join(root, "b-2")), /Codex's sign-in runs out within the hour/);
     } finally {
-      if (savedTmp === undefined) delete process.env.TMPDIR;
-      else process.env.TMPDIR = savedTmp;
       process.env.HOME = saved;
       rmSync(root, { recursive: true, force: true });
     }
   });
+
 
   test("Codex: a link where its login goes is replaced, not written through; a link left in its place isn't copied back over yours", () => {
     const root = mkdtempSync(join(tmpdir(), "codex-home-"));
@@ -383,7 +357,7 @@ describe("a builder's copy of your login is never written or read through a link
     process.env.HOME = join(root, "you");
     try {
       mkdirSync(join(root, "you", ".codex"), { recursive: true });
-      writeFileSync(join(root, "you", ".codex", "auth.json"), "YOUR-LOGIN");
+      writeFileSync(join(root, "you", ".codex", "auth.json"), '{"OPENAI_API_KEY":"YOUR-KEY"}');
       const victim = join(root, "victim.txt");
       writeFileSync(victim, "VICTIM");
       const dir = join(root, "b-1");
@@ -391,13 +365,13 @@ describe("a builder's copy of your login is never written or read through a link
       symlinkSync(victim, join(dir, ".codex", "auth.json"));
       const home = codexHome(dir);
       assert.equal(readFileSync(victim, "utf8"), "VICTIM", "not written through the link");
-      assert.equal(readFileSync(join(dir, ".codex", "auth.json"), "utf8"), "YOUR-LOGIN");
+      assert.equal(readFileSync(join(dir, ".codex", "auth.json"), "utf8"), '{"OPENAI_API_KEY":"YOUR-KEY"}');
       // The run swaps its copy for a link to another file, newer than the copy: nothing of it reaches your login.
       rmSync(join(dir, ".codex", "auth.json"));
       writeFileSync(join(root, "elsewhere.txt"), "NOT-A-LOGIN");
       symlinkSync(join(root, "elsewhere.txt"), join(dir, ".codex", "auth.json"));
       home.done();
-      assert.equal(readFileSync(join(root, "you", ".codex", "auth.json"), "utf8"), "YOUR-LOGIN");
+      assert.equal(readFileSync(join(root, "you", ".codex", "auth.json"), "utf8"), '{"OPENAI_API_KEY":"YOUR-KEY"}');
       assert.equal(readFileSync(join(root, "elsewhere.txt"), "utf8"), "NOT-A-LOGIN");
       // A link in .codex's own place is removed, not followed.
       rmSync(join(dir, ".codex"), { recursive: true });

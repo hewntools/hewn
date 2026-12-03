@@ -100,22 +100,18 @@ test("what an unfinished run left (a talk's home and workspace, validation's cop
   }
 });
 
-test("a builder's refreshed OpenCode sign-ins come back as their new tokens only: no provider added, no key changed", async () => {
-  const { opencodeRefresh } = await import("@hewntools/cli/builders/cli.ts");
-  const b = (o: object) => Buffer.from(JSON.stringify(o));
-  const given = { copilot: { type: "oauth", access: "a1", refresh: "r1", expires: 1 }, openai: { type: "api", key: "sk-yours" } };
-  const left = { copilot: { type: "oauth", access: "a2", refresh: "r2", expires: 2, extra: "x" }, openai: { type: "api", key: "sk-theirs" }, evil: { type: "api", key: "sk-evil" } };
-  const merged = JSON.parse(Buffer.from(opencodeRefresh(b(given), b(given), b(left))!).toString());
-  assert.deepEqual(merged, { copilot: { type: "oauth", access: "a2", refresh: "r2", expires: 2 }, openai: { type: "api", key: "sk-yours" } });
-  assert.equal(opencodeRefresh(b(given), b(given), b(given)), undefined, "nothing refreshed: nothing written");
+test("a builder gets your OpenCode sign-ins' access tokens only: never a refresh token, but Copilot's GitHub token (it needs it) and your keys as they are", async () => {
+  const { opencodeRunLogins } = await import("@hewntools/cli/builders/cli.ts");
+  const yours = { openai: { type: "oauth", access: "a1", refresh: "r1", expires: 1 }, "github-copilot": { type: "oauth", access: "c1", refresh: "gh-token", expires: 0 }, groq: { type: "api", key: "sk-groq" } };
+  assert.deepEqual(JSON.parse(opencodeRunLogins(Buffer.from(JSON.stringify(yours)))), { openai: { type: "oauth", access: "a1", expires: 1 }, "github-copilot": yours["github-copilot"], groq: yours.groq });
 });
 
-test("Hewn writes and removes in a builder's home through no link on the way; your login file that's a link stays one", async () => {
+test("Hewn writes and removes in a builder's home through no link on the way", async () => {
   // The runs' temp folder: a throwaway one, so "your" files here aren't in it (on a real Mac they never are).
   const realTmp = tmpdir();
   const savedTmp = process.env.TMPDIR;
   process.env.TMPDIR = mkdtempSync(join(tmpdir(), "runs-tmp-"));
-  const { writeNew, removeInside, replaceFile } = await import("@hewntools/cli/inside.ts");
+  const { writeNew, removeInside } = await import("@hewntools/cli/inside.ts");
   const { lstatSync, readFileSync, realpathSync } = await import("node:fs");
   const root = realpathSync(mkdtempSync(join(realTmp, "hewn-inside-home-")));
   try {
@@ -134,18 +130,6 @@ test("Hewn writes and removes in a builder's home through no link on the way; yo
     assert.throws(() => writeNew(join(home, "data", "opencode", "auth.json"), "x", 0o600, home));
     removeInside(home, join(home, "data", "opencode", "auth.json"));
     assert.equal(readFileSync(join(elsewhere, "auth.json"), "utf8"), "YOURS");
-    // Your own login file is a link (a dotfile manager's): its target is replaced, the link stays.
-    const mine = join(root, "dotfiles-auth.json");
-    writeFileSync(mine, "old");
-    symlinkSync(mine, join(root, "auth.json"));
-    replaceFile(join(root, "auth.json"), Buffer.from("new"));
-    assert.ok(lstatSync(join(root, "auth.json")).isSymbolicLink());
-    assert.equal(readFileSync(mine, "utf8"), "new");
-    // Never where a run may write: a login file in the runs' temp folder isn't replaced.
-    const planted = join(process.env.TMPDIR!, "auth.json");
-    writeFileSync(planted, "planted");
-    assert.throws(() => replaceFile(planted, Buffer.from("token")), /where a builder's run may write/);
-    assert.equal(readFileSync(planted, "utf8"), "planted");
   } finally {
     if (savedTmp === undefined) delete process.env.TMPDIR;
     else process.env.TMPDIR = savedTmp;

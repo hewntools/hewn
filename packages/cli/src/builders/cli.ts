@@ -11,7 +11,7 @@ import { isArtefact } from "@hewntools/core/files.ts";
 import { claudeActivity, codexActivity, opencodeActivity, USED_TOOL } from "./activity.ts";
 import { MODEL_REJECTED, modelRejectReason, noteModelFailure, noteModelRan } from "./models.ts";
 import { OPENCODE_NO_UPDATE, opencodeUserDirs } from "./opencode-dirs.ts";
-import { changedAt, LOGIN_MAX_BYTES, readInside, realFolders, removeInside, replaceFile, writeNew } from "../inside.ts";
+import { readInside, realFolders, removeInside, writeNew } from "../inside.ts";
 import { type BuilderSandboxOptions, builderSandboxAvailable, realFolder, spawnRun, stopRun, wrapBuilder } from "./sandbox.ts";
 import { CHECK_CLIENT_TIMEOUT_MS, CHECK_SERVER_NAME, type CheckServer, openCheck } from "./check.ts";
 import type { BuildJob, CapabilityBuilder } from "./types.ts";
@@ -426,9 +426,8 @@ export async function opencodeHome(dir: string, o: OpencodeHomeOptions): Promise
   const yourAuth = join(yours.data, "auth.json");
   const runAuth = join(data, "auth.json");
   removeInside(dir, runAuth);
-  const givenAuth = existsSync(yourAuth) ? readFileSync(yourAuth) : undefined;
+  const givenAuth = existsSync(yourAuth) ? opencodeRunLogins(readFileSync(yourAuth)) : undefined;
   if (givenAuth) writeNew(runAuth, givenAuth, 0o600, dir);
-  const copied = changedAt(runAuth) ?? 0;
   return {
     dir,
     loopback: loopbackPorts(providers),
@@ -445,34 +444,10 @@ export async function opencodeHome(dir: string, o: OpencodeHomeOptions): Promise
       OPENCODE_DISABLE_PROJECT_CONFIG: "1",
     },
     done: () => {
-      // Only refreshed sign-ins come back: the new tokens of the providers you were signed in to, nothing else.
-      const refreshed = (changedAt(runAuth) ?? 0) > copied ? readInside(data, "auth.json", LOGIN_MAX_BYTES) : undefined;
-      const merged = refreshed && givenAuth && existsSync(yourAuth) ? opencodeRefresh(readFileSync(yourAuth), givenAuth, refreshed) : undefined;
-      if (merged) replaceFile(yourAuth, merged);
       removeInside(dir, runAuth);
       if (providers) writeNew(join(config, "opencode.json"), JSON.stringify({ $schema: "https://opencode.ai/config.json", autoupdate: false, share: "disabled", ...o.rules }, null, 2), 0o644, dir);
     },
   };
-}
-
-/**
- * Your OpenCode logins (`mine`, as they are now) with what a run refreshed: for each provider signed in by OAuth in
- * the copy given and in yours, its new access and refresh tokens and their expiry; no provider added, no key changed.
- */
-export function opencodeRefresh(mine: Uint8Array, given: Uint8Array, refreshed: Uint8Array): Uint8Array | undefined {
-  try {
-    const [m, g, r] = [mine, given, refreshed].map((b) => JSON.parse(Buffer.from(b).toString("utf8")) as Record<string, any>);
-    let changed = false;
-    for (const [provider, before] of Object.entries(g)) {
-      const now = r[provider];
-      if (before?.type !== "oauth" || now?.type !== "oauth" || m[provider]?.type !== "oauth") continue;
-      const tokens = { ...(typeof now.access === "string" ? { access: now.access } : {}), ...(typeof now.refresh === "string" ? { refresh: now.refresh } : {}), ...(typeof now.expires === "number" ? { expires: now.expires } : {}) };
-      if (Object.entries(tokens).some(([k, v]) => m[provider][k] !== v)) (m[provider] = { ...m[provider], ...tokens }), (changed = true);
-    }
-    return changed ? Buffer.from(JSON.stringify(m, null, 2)) : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 /** An OpenCode run's own folders: its home and the config and data folders in it (none moved or replaced by the run). */
@@ -492,26 +467,18 @@ export function codexHome(dir: string): { env: NodeJS.ProcessEnv; dir: string; d
   const [codexDir] = realFolders(dir, ".codex");
   const yours = join(homedir(), ".codex", "auth.json");
   const theirs = join(codexDir, "auth.json");
-  // The run's side never followed: whatever is there is replaced, and only a regular file is copied back.
+  // The run's side never followed: whatever is there is replaced. It gets your access token only, and nothing comes back.
   removeInside(dir, theirs);
-  const given = existsSync(yours) ? readFileSync(yours) : undefined;
+  const given = existsSync(yours) ? codexRunLogin(readFileSync(yours)) : undefined;
   if (given) writeNew(theirs, given, 0o600, dir);
-  const copied = changedAt(theirs) ?? 0;
   return {
     dir,
     env: { ...builderEnv(), HOME: dir, CODEX_HOME: codexDir },
-    done: () => {
-      // A refreshed login comes back only as its tokens, and only when their claims (unverified) name the same account:
-      // nothing else the run left in the file. The run holds your refresh token, so this can't prove whose tokens they are.
-      const refreshed = (changedAt(theirs) ?? 0) > copied ? readInside(codexDir, "auth.json", LOGIN_MAX_BYTES) : undefined;
-      const merged = refreshed && given && existsSync(yours) ? codexRefresh(readFileSync(yours), given, refreshed) : undefined;
-      if (merged) replaceFile(yours, merged);
-      removeInside(dir, theirs);
-    },
+    done: () => removeInside(dir, theirs),
   };
 }
 
-/** A JWT's claims (unverified: only what a token issued for an account says about it). */
+/** A JWT's claims (unverified: only what the token says). */
 const jwtClaims = (token: unknown): Record<string, any> | undefined => {
   if (typeof token !== "string") return undefined;
   try {
@@ -520,30 +487,46 @@ const jwtClaims = (token: unknown): Record<string, any> | undefined => {
     return undefined;
   }
 };
-/** Who a Codex login's tokens are for (their ChatGPT account, user and subject), if both its tokens say the same. */
-const codexIdentity = (tokens: any): string | undefined => {
-  const of = (t: unknown) => {
-    const c = jwtClaims(t);
-    const auth = c?.["https://api.openai.com/auth"];
-    return auth?.chatgpt_account_id && auth?.chatgpt_user_id && c?.sub ? `${auth.chatgpt_account_id}|${auth.chatgpt_user_id}|${c.sub}` : undefined;
-  };
-  const id = of(tokens?.id_token);
-  return id && id === of(tokens?.access_token) ? id : undefined;
-};
+
+/** Below this much time left, a build doesn't start on a copy of your sign-in: it could run out mid-build, and a run can't renew it. */
+export const SIGN_IN_LEFT_MS = 60 * 60_000;
+/** A build stopped because the sign-in it would get runs out too soon: renewed by using the CLI yourself. */
+export const signInRunsOut = (cli: string) => Object.assign(new Error(`${cli}'s sign-in runs out within the hour: use ${cli} yourself once to renew it, then try again.`), { unavailable: true });
+
 /**
- * Your Codex login (`mine`, as it is now) with the refreshed tokens a run's copy holds: only its three tokens and when
- * they were refreshed, and only when they're the same account's as the copy given (`given`) and yours still is.
+ * Your Codex login as a run gets it: its access token (and the id token and account it goes with), never its refresh
+ * token, so nothing a run does can renew it or hand back another; marked just refreshed, so Codex doesn't try to. An
+ * API-key login gets its key, as before. Throws `signInRunsOut` when the access token has under an hour left.
  */
-export function codexRefresh(mine: Uint8Array, given: Uint8Array, refreshed: Uint8Array): Uint8Array | undefined {
-  try {
-    const [m, g, r] = [mine, given, refreshed].map((b) => JSON.parse(Buffer.from(b).toString("utf8")));
-    const who = codexIdentity(g.tokens);
-    if (!who || codexIdentity(m.tokens) !== who || codexIdentity(r.tokens) !== who) return undefined;
-    const tokens = { ...m.tokens, id_token: r.tokens.id_token, access_token: r.tokens.access_token, refresh_token: typeof r.tokens.refresh_token === "string" ? r.tokens.refresh_token : m.tokens.refresh_token };
-    return Buffer.from(JSON.stringify({ ...m, tokens, ...(typeof r.last_refresh === "string" ? { last_refresh: r.last_refresh } : {}) }, null, 2));
-  } catch {
-    return undefined;
-  }
+export function codexRunLogin(mine: Uint8Array, now = Date.now()): string | undefined {
+  const login = JSON.parse(Buffer.from(mine).toString("utf8"));
+  if (!login?.tokens) return typeof login?.OPENAI_API_KEY === "string" ? JSON.stringify({ OPENAI_API_KEY: login.OPENAI_API_KEY }) : undefined;
+  const exp = jwtClaims(login.tokens.access_token)?.exp;
+  if (typeof exp !== "number" || exp * 1000 - now < SIGN_IN_LEFT_MS) throw signInRunsOut("Codex");
+  const { id_token, access_token, account_id } = login.tokens;
+  // Codex wants the field there; empty, it has nothing to renew with.
+  return JSON.stringify({ auth_mode: login.auth_mode, OPENAI_API_KEY: null, tokens: { id_token, access_token, refresh_token: "", account_id }, last_refresh: new Date(now).toISOString() });
+}
+
+/**
+ * Your Claude Code login as a run gets it: its access token, when it expires and what it may do, never its refresh
+ * token. Throws `signInRunsOut` when it has under an hour left.
+ */
+export function claudeRunLogin(oauth: unknown, now = Date.now()): string | undefined {
+  const o = oauth as { accessToken?: unknown; expiresAt?: unknown; scopes?: unknown; subscriptionType?: unknown } | undefined;
+  if (typeof o?.accessToken !== "string") return undefined;
+  if (typeof o.expiresAt !== "number" || o.expiresAt - now < SIGN_IN_LEFT_MS) throw signInRunsOut("Claude Code");
+  return JSON.stringify({ claudeAiOauth: { accessToken: o.accessToken, expiresAt: o.expiresAt, ...(o.scopes !== undefined ? { scopes: o.scopes } : {}), ...(o.subscriptionType !== undefined ? { subscriptionType: o.subscriptionType } : {}) } });
+}
+
+/**
+ * Your OpenCode logins as a run gets them: a provider signed in by OAuth gets its access token and expiry only, never
+ * its refresh token; GitHub Copilot keeps its GitHub token, which it needs to work at all (OpenCode has no shell and
+ * no web in a build); a key stays a key.
+ */
+export function opencodeRunLogins(mine: Uint8Array): string {
+  const all = JSON.parse(Buffer.from(mine).toString("utf8")) as Record<string, any>;
+  return JSON.stringify(Object.fromEntries(Object.entries(all).map(([provider, v]) => [provider, v?.type === "oauth" && provider !== "github-copilot" ? { type: "oauth", access: v.access, expires: v.expires } : v])));
 }
 
 /**
@@ -572,13 +555,6 @@ function readClaudeLogin(): ClaudeLogin | undefined {
     return undefined;
   }
 }
-function writeClaudeLogin(login: ClaudeLogin, blob: ClaudeLogin["blob"]) {
-  const json = JSON.stringify(blob);
-  if (login.file) return writeFileSync(login.file, json, { mode: 0o600 });
-  // Through security's own prompt (stdin), so the token never shows in a process list.
-  const hex = Buffer.from(json, "utf8").toString("hex");
-  execFileSync("security", ["-i"], { input: `add-generic-password -U -a "${login.account}" -s "${KEYCHAIN_SERVICE}" -X ${hex}\n`, stdio: ["pipe", "ignore", "ignore"] });
-}
 
 /**
  * Claude runs with a config dir of its own for each run (`dir`, as CLAUDE_CONFIG_DIR): none of
@@ -589,30 +565,20 @@ function writeClaudeLogin(login: ClaudeLogin, blob: ClaudeLogin["blob"]) {
  * goes, so a build's later attempt can resume the session (the workbench removes the dir with the
  * workspace).
  */
-export function claudeHome(dir: string, store: { read: () => ClaudeLogin | undefined; write: (login: ClaudeLogin, blob: ClaudeLogin["blob"]) => void } = { read: readClaudeLogin, write: writeClaudeLogin }, opts: { keepSessions?: boolean } = {}): { env: NodeJS.ProcessEnv; dir: string; done: () => void } {
+export function claudeHome(dir: string, store: { read: () => ClaudeLogin | undefined } = { read: readClaudeLogin }, opts: { keepSessions?: boolean } = {}): { env: NodeJS.ProcessEnv; dir: string; done: () => void } {
   realFolder(dir);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const file = join(dir, ".credentials.json");
   const login = store.read();
-  const given = login?.blob.claudeAiOauth ? JSON.stringify({ claudeAiOauth: login.blob.claudeAiOauth }) : undefined;
+  // Your access token only (never the refresh token, never your MCP tokens); nothing comes back.
+  const given = claudeRunLogin(login?.blob.claudeAiOauth);
   if (given) writeNew(file, given, 0o600, dir);
   return {
     dir,
     env: { ...builderEnv(), CLAUDE_CONFIG_DIR: dir, GIT_DIR: NO_GIT_DIR },
     done: () => {
-      try {
-        const after = readInside(dir, ".credentials.json", LOGIN_MAX_BYTES)?.toString("utf8");
-        const refreshed = after && after !== given ? (JSON.parse(after) as ClaudeLogin["blob"]).claudeAiOauth : undefined;
-        const yours = refreshed && login ? store.read() : undefined;
-        // Only its tokens and their expiry come back, into yours as it was (scopes, plan and the rest stay yours).
-        const tokens = refreshed && typeof refreshed === "object" ? Object.fromEntries((["accessToken", "refreshToken", "expiresAt"] as const).filter((k) => typeof (refreshed as Record<string, unknown>)[k] === (k === "expiresAt" ? "number" : "string")).map((k) => [k, (refreshed as Record<string, unknown>)[k]])) : {};
-        if (Object.keys(tokens).length && yours && JSON.stringify(yours.blob.claudeAiOauth) === JSON.stringify(login!.blob.claudeAiOauth)) store.write(yours, { ...yours.blob, claudeAiOauth: { ...(yours.blob.claudeAiOauth as object), ...tokens } });
-      } catch {
-        // Copying back is a courtesy: your own Claude Code can sign in again.
-      } finally {
-        if (opts.keepSessions) removeInside(dir, file);
-        else rmSync(dir, { recursive: true, force: true });
-      }
+      if (opts.keepSessions) removeInside(dir, file);
+      else rmSync(dir, { recursive: true, force: true });
     },
   };
 }

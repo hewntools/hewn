@@ -115,7 +115,7 @@ describe("a later attempt resumes the builder's session", () => {
     process.env.PATH = `${fake.bin}:${process.env.PATH}`;
     process.env.HOME = home;
     mkdirSync(join(home, ".codex"));
-    writeFileSync(join(home, ".codex", "auth.json"), '{"tokens":"yours"}');
+    writeFileSync(join(home, ".codex", "auth.json"), '{"OPENAI_API_KEY":"yours"}');
     try {
       const ws = join(home, "ws");
       const logPath = join(home, "builds", "b-7.log");
@@ -137,7 +137,7 @@ describe("a later attempt resumes the builder's session", () => {
       const own = codexBuildHome(home, "b-7");
       assert.ok(existsSync(join(own, ".codex")));
       assert.ok(!existsSync(join(own, ".codex", "auth.json")));
-      assert.equal(readFileSync(join(home, ".codex", "auth.json"), "utf8"), '{"tokens":"yours"}');
+      assert.equal(readFileSync(join(home, ".codex", "auth.json"), "utf8"), '{"OPENAI_API_KEY":"yours"}');
     } finally {
       Object.assign(process.env, env);
       forgetSession("b-7");

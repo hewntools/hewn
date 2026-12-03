@@ -170,12 +170,10 @@ describe("OpenCode's home", () => {
       assert.ok(existsSync(join(dir, "data", "opencode", "auth.json")));
       assert.equal(JSON.parse(readFileSync(join(dir, "config", "opencode", "opencode.json"), "utf8")).provider, undefined);
       assert.deepEqual(again.loopback, []);
-      // Refreshed by OpenCode: copied back to yours.
+      // Whatever the run leaves in its copy (a refreshed token, another account's) stays there: nothing comes back.
       writeFileSync(join(dir, "data", "opencode", "auth.json"), '{"anthropic":{"type":"oauth","access":"refreshed"}}');
-      const later = Date.now() / 1000 + 5;
-      utimesSync(join(dir, "data", "opencode", "auth.json"), later, later);
       again.done();
-      assert.match(readFileSync(join(yours.data, "auth.json"), "utf8"), /refreshed/);
+      assert.equal(readFileSync(join(yours.data, "auth.json"), "utf8"), '{"anthropic":{"type":"oauth"}}');
     } finally {
       if (savedTmp === undefined) delete process.env.TMPDIR;
       else process.env.TMPDIR = savedTmp;
