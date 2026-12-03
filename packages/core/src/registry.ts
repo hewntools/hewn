@@ -136,8 +136,8 @@ export interface BuildContext {
   reading?: BuildReading;
 }
 
-/** What the reader said of a build's code (`summary`), or why the code wasn't read (`unread`), and when. */
-export type BuildReading = ({ summary: BundleSummary; cut?: string[] } | { unread: string }) & { at: string };
+/** What the reader said of a build's code (`summary`), or why the code wasn't read (`unread`), when, and who read it (`by`). */
+export type BuildReading = ({ summary: BundleSummary; cut?: string[] } | { unread: string }) & { at: string; by?: string };
 
 export interface BuildRow {
   id: string;

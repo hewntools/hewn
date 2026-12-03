@@ -607,6 +607,7 @@ export class HewnDO extends DurableObject<Env> {
           return summary;
         },
         readsCode: () => this.settings().codeReading !== "asked",
+        reader: () => intakeJob(this.settings()).agent,
         // Model providers are called from here (host-side), never from capability code.
         modelFetch: (url, init) => fetch(url, init),
         // Hosted: tools' model calls go to the host, through the supervisor (it holds the host's token).

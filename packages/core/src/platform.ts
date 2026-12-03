@@ -117,6 +117,8 @@ export interface PlatformOptions {
   readCode?: (input: SummaryInput, signal: AbortSignal) => Promise<BundleSummary>;
   /** Whether Hewn reads code by itself (Settings › AI: every time, the default) or only when the owner asks. */
   readsCode?: () => boolean;
+  /** Who reads it now (the agent the reader runs on), kept with each reading. */
+  reader?: () => string | undefined;
 }
 
 /** Secrets kept in memory (tests, and until the host provides a store). */
@@ -156,9 +158,10 @@ export class Platform {
   version?: string;
   /** `capabilities_check` calls a client may make in an hour (PlatformOptions.checksPerHour). */
   checksPerHour: number;
-  /** The reader and whether it reads by itself (PlatformOptions.readCode, readsCode). */
+  /** The reader, whether it reads by itself, and who it is (PlatformOptions.readCode, readsCode, reader). */
   readCode?: (input: SummaryInput, signal: AbortSignal) => Promise<BundleSummary>;
   readsCode: () => boolean;
+  reader?: () => string | undefined;
   /** The most of the pack's files one `capabilities_pack` call sends, in bytes (tests make it small). */
   packPageBytes = PACK_PAGE_BYTES;
   /** How long a pack's download link works (once). */
@@ -205,6 +208,7 @@ export class Platform {
     this.checksPerHour = opts.checksPerHour ?? CHECKS_PER_HOUR;
     this.readCode = opts.readCode;
     this.readsCode = opts.readsCode ?? (() => true);
+    this.reader = opts.reader;
     // The domains share the facade, the ports and the event bus, and reach each other through `d`.
     const d = (this.d = {} as Domains);
     const s: Shared = { platform: this, events: this.events, loaded: new Map(), d };

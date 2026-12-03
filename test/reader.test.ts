@@ -50,6 +50,7 @@ describe("the reader on a submission", () => {
           }
         : {}),
       readsCode: reads,
+      reader: () => "claude-code",
     });
     await installSeed(t.platform);
     return asked;
@@ -65,6 +66,7 @@ describe("the reader on a submission", () => {
     assert.ok(asked[0].files.some((f) => f.path === "src/index.ts" && /^\s*1\| /.test(f.text)), "lines numbered");
     const reading = t.platform.buildContext(USER, b.buildId).reading as { summary: BundleSummary };
     assert.equal(reading.summary.message, READING.message);
+    assert.equal((reading as { by?: string }).by, "claude-code", "who read it, for its card");
     assert.deepEqual(reading.summary.findings?.map((f) => f.file), ["src/index.ts", undefined], "a place it made up is dropped");
     assert.deepEqual(t.platform.buildsInReview(USER).find((x) => x.buildId === b.buildId)?.reading, reading);
     // The agent that wrote it sees that it was read, never what was said.

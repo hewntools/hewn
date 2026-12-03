@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Review of an agent's change: what's new, and what else changes.
-import { actorLabel, andList, capRef, h } from "../kit.js";
+import { actorLabel, ago, andList, builderLabel, capRef, h } from "../kit.js";
 
 export { changeList, reviewChanges, reviewOp, reviewReading, reviewRequest, reviewTitle, reviewWarnings, warnedWords, warningsAsk };
 
@@ -84,30 +84,33 @@ const reviewWarnings = (ws = [], { openAt } = {}) =>
     ),
   ];
 /**
- * What your builder read in a submission's code, as the install sheet says it: what it does, what it keeps and
- * where data goes, then the hosts its checks saw it try (`tried`: what was measured, beside what was read), then
- * its warnings, each opening its file at its line (`openAt`). Unread: why, and `check` (Check it yourself).
- * Nothing yet (`reading` undefined): only the eyebrow and `check`.
+ * What your builder read in a submission's code, in a panel of its own saying who read it and when (as the install
+ * sheet does): what it does, what it keeps and where data goes, then the hosts its checks saw it try (`tried`: what
+ * was measured, beside what was read), then its warnings, each with why and opening its file at its line (`openAt`),
+ * or that it found nothing to look at. Unread: why, and `check` (Check it yourself). Nothing yet (`reading`
+ * undefined): only the eyebrow and `check`.
  */
 const reviewReading = (reading, { openAt, check, tried = [] } = {}) => {
   const s = reading?.summary;
+  const who = reading?.by && reading.by !== "remote" ? builderLabel(reading.by) : null;
   const triedLine = tried.length > 0 && h("div", { class: "small muted" }, `Its checks saw it try ${tried.join(", ")}, which it doesn't declare.`);
-  const found = (s?.findings ?? [])
-    .filter((f) => f.kind === "warn")
-    .map((f) => {
-      const where = f.file && `${f.file}${f.line ? `:${f.line}` : ""}`;
-      const at = where && openAt ? h("button", { class: "link mono review-warning-at", type: "button", title: `Open ${f.file}${f.line ? ` at line ${f.line}` : ""}`, onclick: () => openAt(f) }, where) : where && h("span", { class: "mono faint" }, where);
-      return h("div", { class: "notice warn" }, h("span", { class: "grow" }, f.title, at && [h("span", { class: "faint" }, " · "), at]));
-    });
+  const warns = (s?.findings ?? []).filter((f) => f.kind === "warn");
+  const found = warns.map((f) => {
+    const where = f.file && `${f.file}${f.line ? `:${f.line}` : ""}`;
+    const at = where && openAt ? h("button", { class: "link mono review-warning-at", type: "button", title: `Open ${f.file}${f.line ? ` at line ${f.line}` : ""}`, onclick: () => openAt(f) }, where) : where && h("span", { class: "mono faint" }, where);
+    return h("div", { class: "notice warn" }, h("span", { class: "grow stack-sm" }, h("span", {}, f.title, at && [h("span", { class: "faint" }, " · "), at]), f.detail && h("span", { class: "small" }, f.detail)));
+  });
   return h(
     "div",
-    { class: "stack-sm" },
-    h("div", { class: "row between" }, h("div", { class: "eyebrow" }, "What it does"), check),
+    { class: "inset-block stack-sm" },
+    h("div", { class: "row between" }, h("div", { class: "eyebrow" }, "What it does"), check || (s && h("span", { class: "small faint" }, `${who ? `Read by ${who}` : "Read"} · ${ago(reading.at)}`))),
     s ? [h("div", { class: "pretty" }, s.message), s.keeps && h("div", { class: "small muted" }, s.keeps), s.reaches && h("div", { class: "small muted" }, s.reaches)] : reading?.unread && h("div", { class: "small muted" }, `The code wasn't read: ${reading.unread}.`),
     // What the reading left out or cut short, as the install sheet says it.
     reading?.cut?.length > 0 && h("div", { class: "notice info-notice" }, h("span", { class: "grow" }, `Not read: ${reading.cut.slice(0, 5).join(", ")}${reading.cut.length > 5 ? ` and ${reading.cut.length - 5} more` : ""}. The reading covers the rest; open the files for these.`)),
     triedLine,
     found,
+    // Read, and nothing to warn of: said, so a quiet card isn't mistaken for one nobody read.
+    s && !warns.length && h("div", { class: "notice ok" }, h("span", {}, `${who ?? "Your builder"} found nothing to look at.`)),
   );
 };
 /** "Ask builder to fix" on a held change's warnings: what goes in the Change drawer's box (the owner sends it, and may add to it first). */

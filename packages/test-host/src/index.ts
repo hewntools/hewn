@@ -49,6 +49,7 @@ export interface NodePlatformOptions {
   /** The reader on a submission's code, and whether it reads by itself (default: none here). */
   readCode?: PlatformOptions["readCode"];
   readsCode?: PlatformOptions["readsCode"];
+  reader?: PlatformOptions["reader"];
 }
 
 export function nodePlatform(home: Home, opts: NodePlatformOptions = {}): Platform {
@@ -82,5 +83,6 @@ export function nodePlatform(home: Home, opts: NodePlatformOptions = {}): Platfo
     schedulesOff: opts.schedulesOff,
     readCode: opts.readCode,
     readsCode: opts.readsCode,
+    reader: opts.reader,
   });
 }

@@ -2163,7 +2163,8 @@ export class Builds extends Domain {
       const gone = new Promise<never>((_, no) => signal.addEventListener("abort", () => no(signal.reason instanceof Error ? signal.reason : new Error("the build was cancelled")), { once: true }));
       const summary = readSummary(await Promise.race([read(input, signal), gone]));
       if (!summary) return unread("the reading came back empty");
-      const reading: BuildReading = { summary: placed(summary, files), ...(input.cut.length ? { cut: input.cut } : {}), at };
+      const by = this.platform.reader?.();
+      const reading: BuildReading = { summary: placed(summary, files), ...(input.cut.length ? { cut: input.cut } : {}), at, ...(by ? { by } : {}) };
       // The same files aren't read twice (a resubmission, a retried check): the last 50 readings, by content hash.
       const hash = contentHash(versionFiles(files), "");
       const kept = Object.entries(this.registry.getKv<Record<string, BuildReading>>("code-reads") ?? {}).slice(-49);
