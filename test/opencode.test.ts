@@ -12,6 +12,7 @@ import { opencodeActivity, USED_TOOL } from "@hewntools/cli/builders/activity.ts
 import {
   forgetSession,
   loopbackPorts,
+  NO_GIT_DIR,
   noteSession,
   OPENCODE_BUILDER_RULES,
   OPENCODE_INTAKE_RULES,
@@ -128,6 +129,7 @@ describe("OpenCode's home", () => {
       const h = await opencodeHome(dir, { rules: OPENCODE_BUILDER_RULES, yours, providers: () => providers });
       assert.equal(h.dir, dir);
       assert.equal(h.env.HOME, dir);
+      assert.equal(h.env.GIT_DIR, NO_GIT_DIR, "no git repository in the workspace for it");
       assert.equal(h.env.XDG_CONFIG_HOME, join(dir, "config"));
       assert.equal(h.env.XDG_DATA_HOME, join(dir, "data"));
       assert.equal(h.env.XDG_CACHE_HOME, join(dir, "cache"));

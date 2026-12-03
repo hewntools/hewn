@@ -13,7 +13,7 @@ import { type BuilderSandboxOptions, wrapBuilder } from "@hewntools/cli/builders
 import { builderSandboxAvailable } from "@hewntools/cli/builders/sandbox.ts";
 import { writeInside } from "@hewntools/cli/builders/check.ts";
 import { readTree } from "@hewntools/cli/workbench.ts";
-import { builderEnv, type ClaudeLogin, claudeHome, codexHome } from "@hewntools/cli/builders/cli.ts";
+import { builderEnv, type ClaudeLogin, claudeHome, codexHome, NO_GIT_DIR } from "@hewntools/cli/builders/cli.ts";
 
 const sb = builderSandboxAvailable();
 const mac = process.platform === "darwin";
@@ -139,7 +139,9 @@ describe(`builder sandbox (${sb.how})`, { skip: !sb.ok && `${sb.how} isn't insta
 
   test("the builder's environment keeps its login settings, not the rest", () => {
     const env = builderEnv({ PATH: "/bin", HOME: "/h", ANTHROPIC_API_KEY: "a", CLAUDE_CODE_OAUTH_TOKEN: "c", HTTPS_PROXY: "p", GITHUB_TOKEN: "g", AWS_SECRET_ACCESS_KEY: "s", HEWN_HOME: "x" });
-    assert.deepEqual(Object.keys(env).sort(), ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "HOME", "HTTPS_PROXY", "PATH"]);
+    assert.deepEqual(Object.keys(env).filter((k) => !k.startsWith("GIT_")).sort(), ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "HOME", "HTTPS_PROXY", "PATH"]);
+    // Git reads none of the machine's or your own config and attributes, whatever runs it.
+    assert.deepEqual([env.GIT_CONFIG_NOSYSTEM, env.GIT_CONFIG_GLOBAL, env.GIT_ATTR_NOSYSTEM], ["1", "/dev/null", "1"]);
   });
 
   test("cannot read the user's repositories", { skip: !existsSync(join(homedir(), "github")) && "no ~/github" }, () => {
@@ -167,6 +169,7 @@ describe("the Claude builder's own config dir", () => {
     const f = fake(structuredClone(yours));
     const home = claudeHome(dir, f.store);
     assert.equal(home.env.CLAUDE_CONFIG_DIR, dir);
+    assert.equal(home.env.GIT_DIR, NO_GIT_DIR, "no git repository (its git runs in the workspace the build writes)");
     const given = JSON.parse(readFileSync(join(dir, ".credentials.json"), "utf8"));
     assert.deepEqual(given, { claudeAiOauth: yours.claudeAiOauth });
     assert.ok(!JSON.stringify(given).includes("HEWN-TOKEN"));

@@ -87,7 +87,11 @@ interface Confine {
 const BUILDER_ENV = /^(PATH|HOME|USER|LOGNAME|SHELL|TERM|LANG|TZ|TMPDIR|LC_\w+|(ANTHROPIC|CLAUDE|OPENAI|CODEX)_\w+|(HTTPS?|NO|ALL)_PROXY|(https?|no|all)_proxy|NODE_EXTRA_CA_CERTS|SSL_CERT_(FILE|DIR))$/;
 /** The other providers' keys OpenCode reads from the environment: its run only, no other builder's. */
 export const OPENCODE_PROVIDER_ENV = /^((OPENROUTER|GEMINI|GOOGLE_GENERATIVE_AI|XAI|GROQ|MISTRAL|DEEPSEEK|OPENCODE)_API_KEY|OLLAMA_HOST)$/;
-export const builderEnv = (env: NodeJS.ProcessEnv = process.env, also?: RegExp): NodeJS.ProcessEnv => Object.fromEntries(Object.entries(env).filter(([k]) => BUILDER_ENV.test(k) || (also?.test(k) ?? false)));
+/** Git in any builder run reads none of this machine's or your own git config and attributes. */
+const GIT_GUARD = { GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_ATTR_NOSYSTEM: "1" };
+export const builderEnv = (env: NodeJS.ProcessEnv = process.env, also?: RegExp): NodeJS.ProcessEnv => ({ ...Object.fromEntries(Object.entries(env).filter(([k]) => BUILDER_ENV.test(k) || (also?.test(k) ?? false))), ...GIT_GUARD });
+/** Where Claude Code's and OpenCode's runs find a git repository: nowhere (they need none, and have no shell to want one). */
+export const NO_GIT_DIR = "/nonexistent/hewn-no-git";
 
 /** How long a builder may go with no activity (no output, no file change in its workspace) before it's stopped, unless platform.json says otherwise. */
 export const BUILDER_IDLE_MS = 15 * 60_000;
@@ -409,6 +413,7 @@ export async function opencodeHome(dir: string, o: OpencodeHomeOptions): Promise
     loopback: loopbackPorts(providers),
     env: {
       ...builderEnv(process.env, OPENCODE_PROVIDER_ENV),
+      GIT_DIR: NO_GIT_DIR,
       HOME: dir,
       XDG_CONFIG_HOME: join(dir, "config"),
       XDG_DATA_HOME: join(dir, "data"),
@@ -508,7 +513,7 @@ export function claudeHome(dir: string, store: { read: () => ClaudeLogin | undef
   if (given) writeNew(file, given);
   return {
     dir,
-    env: { ...builderEnv(), CLAUDE_CONFIG_DIR: dir },
+    env: { ...builderEnv(), CLAUDE_CONFIG_DIR: dir, GIT_DIR: NO_GIT_DIR },
     done: () => {
       try {
         const after = readInside(dir, ".credentials.json")?.toString("utf8");
