@@ -53,9 +53,28 @@ export type CallbackKind = keyof Callbacks;
 /** Bundles the tools process keeps by hash. */
 export const CODES_KEPT = 200;
 
-/** Egress's mark to the platform (POST `/egress`): a fetch out of `isolate` went out (1) or is over (-1). */
+/**
+ * Egress's mark to the platform (POST `/egress`): a fetch out of `isolate` went out (1) or is over (-1);
+ * or one was refused, and to which host (`denied`).
+ */
 export const EGRESS_PATH = "/egress";
-export type EgressMark = { isolate: string; delta: 1 | -1 };
+export type EgressMark = { isolate: string; delta: 1 | -1 } | { build: string; denied: string };
+
+/** The scratch states whose refused hosts the hosts report reads: the tests', the sample data's and the visual check's. */
+const REPORTING = new Set(["test", "sample", "visual"]);
+
+/**
+ * The build a scratch state reports the hosts it's refused to ("test:<build>", "sample:<build>", "visual:<build>"): its
+ * isolates are its own. Any other state's (a copy of the owner's data, `dryrun:` or `real:`) reports none, and shares
+ * isolates as before the report.
+ */
+export const reportingBuild = (scratch: string | null | undefined) => {
+  const at = scratch?.indexOf(":") ?? -1;
+  return at > 0 && REPORTING.has(scratch!.slice(0, at)) ? scratch!.slice(at + 1) : undefined;
+};
+
+/** A refused host as it's reported: a host name is at most 253 characters, so anything longer is cut there. */
+export const reportedHost = (host: string) => (host.length > 253 ? `${host.slice(0, 252)}…` : host);
 
 /** How a call to the tools process is sent: a bound on its answer, and `started` (an invoke started there, in this isolate). */
 export type SendOptions = { timeoutMs?: number; started?: (isolate: string) => void };
