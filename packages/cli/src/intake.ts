@@ -2,7 +2,7 @@
 import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { claudeCaches, claudeHome, claudeModelArgs, codexHome, codexModelArgs, OPENCODE_INTAKE_RULES, OPENCODE_QUIET_START_MS, OPENCODE_READER_RULES, opencodeHasModel, opencodeHome, opencodeModelArgs, opencodeModelRejected, opencodeState, runTemp } from "./builders/cli.ts";
+import { claudeCaches, claudeHome, claudeModelArgs, codexHome, codexModelArgs, OPENCODE_INTAKE_RULES, OPENCODE_QUIET_START_MS, OPENCODE_READER_RULES, opencodeHasModel, opencodeHome, opencodeModelArgs, opencodeModelRejected, opencodeModelsIn, opencodeState, runTemp } from "./builders/cli.ts";
 import { errorText } from "./builders/activity.ts";
 import { LOGIN_MAX_BYTES, readInside } from "./inside.ts";
 import { spawnRun, stopRun, wrapBuilder } from "./builders/sandbox.ts";
@@ -678,7 +678,7 @@ export const opencodeIntake = (platformRoot: string, model: JobModel): Intake =>
     });
     try {
       // A model OpenCode can't resolve hangs its run instead of failing it: ask first.
-      if (model.model && !(await opencodeHasModel(model.model, isolated.env, ws))) throw opencodeModelRejected(model.model);
+      if (model.model && !(await opencodeHasModel(model.model, isolated.env, ws, opencodeModelsIn(isolated.env, ws, { workspace: ws, platformRoot, ownState: opencodeState(isolated.dir), denyKeychain: true, allowLoopback: isolated.loopback })))) throw opencodeModelRejected(model.model);
       const w = wrapBuilder("opencode", args, { workspace: ws, platformRoot, ownState: opencodeState(isolated.dir), denyKeychain: true, allowLoopback: isolated.loopback });
       await run(w.command, w.args, ws, { ...isolated.env, TMPDIR: runTemp(isolated.dir) }, INTAKE_TIMEOUT_MS, out.line, signal, prompt, OPENCODE_QUIET_START_MS);
     } catch (e) {

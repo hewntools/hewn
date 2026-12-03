@@ -12,7 +12,7 @@ import { claudeActivity, codexActivity, opencodeActivity, USED_TOOL } from "./ac
 import { MODEL_REJECTED, modelRejectReason, noteModelFailure, noteModelRan } from "./models.ts";
 import { OPENCODE_NO_UPDATE, opencodeUserDirs } from "./opencode-dirs.ts";
 import { changedAt, LOGIN_MAX_BYTES, readInside, realFolders, removeInside, replaceFile, writeNew } from "../inside.ts";
-import { realFolder, spawnRun, stopRun, wrapBuilder } from "./sandbox.ts";
+import { type BuilderSandboxOptions, builderSandboxAvailable, realFolder, spawnRun, stopRun, wrapBuilder } from "./sandbox.ts";
 import { CHECK_CLIENT_TIMEOUT_MS, CHECK_SERVER_NAME, type CheckServer, openCheck } from "./check.ts";
 import type { BuildJob, CapabilityBuilder } from "./types.ts";
 
@@ -333,7 +333,12 @@ export function loopbackPorts(providers: Record<string, unknown> | undefined): n
 }
 
 /** `opencode <args>`, its stdout: asked without a synchronous wait (Hewn's own process keeps serving meanwhile). */
-const opencodeSays = (args: string[], o: { cwd: string; env: NodeJS.ProcessEnv; timeout: number }) => new Promise<string>((resolve, reject) => execFile("opencode", args, { ...o, encoding: "utf8", maxBuffer: 16 << 20 }, (e, out) => (e ? reject(e) : resolve(out))));
+const opencodeSays = (argv: string[], o: { cwd: string; env: NodeJS.ProcessEnv; timeout: number }, confine?: BuilderSandboxOptions) => {
+  const { command, args } = confine && builderSandboxAvailable().ok ? wrapBuilder("opencode", argv, confine) : { command: "opencode", args: argv };
+  return new Promise<string>((resolve, reject) => execFile(command, args, { ...o, encoding: "utf8", maxBuffer: 16 << 20 }, (e, out) => (e ? reject(e) : resolve(out))));
+};
+/** OpenCode's model list in a run's home, asked inside the run's sandbox (`opencodeHasModel`'s `list`). */
+export const opencodeModelsIn = (env: NodeJS.ProcessEnv, cwd: string, confine: BuilderSandboxOptions) => () => opencodeSays(["models", "--pure"], { cwd, env, timeout: 30_000 }, confine);
 
 /**
  * Your OpenCode's resolved config (`opencode debug config`), read with plugins off and nothing
@@ -732,7 +737,7 @@ async function opencodeRun(job: BuildJob) {
     const isolated = await opencodeHome(home, check ? opencodeCheck(check.server) : { rules: OPENCODE_BUILDER_RULES });
     try {
       // Asked from the run's own home, not the workspace (builder-written from the second attempt on).
-      if (job.model && !(await opencodeHasModel(job.model, isolated.env, isolated.dir))) throw opencodeModelRejected(job.model);
+      if (job.model && !(await opencodeHasModel(job.model, isolated.env, isolated.dir, job.platformRoot ? opencodeModelsIn(isolated.env, isolated.dir, { workspace: isolated.dir, platformRoot: job.platformRoot, ownState: opencodeState(isolated.dir), denyKeychain: true, allowLoopback: isolated.loopback }) : undefined))) throw opencodeModelRejected(job.model);
       await runCli(
         "opencode",
         opencodeArgs(current, resume),

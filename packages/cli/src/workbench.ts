@@ -88,8 +88,9 @@ const walk = (d) => {
 walk(root);
 process.stdout.write(JSON.stringify(out));`;
 
-/** How long copying a workspace through the builder's sandbox may take. */
+/** How long copying a workspace through the builder's sandbox may take, and the most its output may be. */
 const COPY_TIMEOUT_MS = 120_000;
+const COPY_MAX_BYTES = 512 << 20;
 
 /** A confined builder's workspace, read through its sandbox (COPIER). */
 function readConfined(workspace: string, platformRoot: string): Promise<Files> {
@@ -101,10 +102,17 @@ function readConfined(workspace: string, platformRoot: string): Promise<Files> {
     child.once("exit", () => clearTimeout(timer));
     const out: Buffer[] = [];
     let err = "";
-    child.stdout!.on("data", (d: Buffer) => out.push(d));
+    let size = 0;
+    child.stdout!.on("data", (d: Buffer) => {
+      // A workspace too big to copy is given up on (its files are capped when a version is made anyway).
+      if ((size += d.length) > COPY_MAX_BYTES) return stopRun(child, "SIGKILL");
+      out.push(d);
+    });
     child.stderr!.on("data", (d) => (err = (err + d).slice(-2000)));
     child.on("error", reject);
-    child.on("exit", (code) => {
+    // Its output read whole first ('close', after the streams end), then parsed.
+    child.on("close", (code) => {
+      if (size > COPY_MAX_BYTES) return reject(new Error("couldn't copy the workspace to check it: too big"));
       if (code !== 0) return reject(new Error(`couldn't copy the workspace to check it${err.trim() ? `: ${err.trim().split("\n").at(-1)}` : ""}`));
       try {
         const files: Files = {};
