@@ -198,7 +198,10 @@ describe("OpenCode's home", () => {
     assert.deepEqual(loopbackPorts({ a: { options: { baseURL: "http://localhost:11434/v1" } }, b: { options: { baseURL: "https://api.example.com/v1" } }, c: { options: { baseURL: "http://127.0.0.1:1234" } }, d: { options: { baseURL: "not a url" } }, e: {} }), [1234, 11434]);
     assert.deepEqual(loopbackPorts(undefined), []);
     const profile = builderProfile({ workspace: "/tmp/ws", platformRoot: "/tmp/home", ownState: [], denyKeychain: true, allowLoopback: [11434, 70000, -1] });
-    assert.match(profile, /\(deny network-outbound \(remote ip "localhost:\*"\)\)\n\(allow network-outbound \(remote ip "localhost:11434"\)\)/);
+    // After every network rule that closes something (a later one would close it again).
+    const rules = profile.split("\n");
+    const opened = rules.indexOf('(allow network-outbound (remote ip "localhost:11434"))');
+    assert.ok(opened > 0 && rules.every((r, i) => !r.startsWith("(deny network-outbound") || i < opened), profile);
     assert.doesNotMatch(profile, /70000|-1/);
     assert.ok(PRIVATE_HOME_DIRS.includes(".local/share/opencode"), "your OpenCode logins and sessions stay closed to builders");
   });

@@ -64,6 +64,22 @@ export const PRIVATE_HOME_FILES = [".npmrc", ".netrc", ".pypirc", ".git-credenti
  */
 const ownPath = (p: string) => join(real(dirname(p)), basename(p));
 
+/**
+ * The system services a run may not ask (macOS): ones that start apps outside its sandbox (LaunchServices, its
+ * quarantine resolver, RunningBoard), attach or mount disk images, read or write the clipboard, or run your Shortcuts.
+ */
+const CLOSED_SERVICES = [
+  "com.apple.coreservices.launchservicesd",
+  "com.apple.coreservices.quarantine-resolver",
+  "com.apple.runningboard",
+  "com.apple.DiskArbitration.diskarbitrationd",
+  "com.apple.diskimagesiod.xpc",
+  "com.apple.diskimagesiod.ram.xpc",
+  "com.apple.diskimagesiod.spb.xpc",
+  "com.apple.pasteboard.1",
+  "com.apple.siri.VoiceShortcuts.xpc",
+];
+
 /** A path and every folder above it, up to (not including) the root. */
 const withParents = (p: string): string[] => (dirname(p) === p ? [] : [p, ...withParents(dirname(p))]);
 
@@ -74,11 +90,8 @@ export function realFolder(p: string) {
   if (lstatSync(p, { throwIfNoEntry: false })?.isSymbolicLink()) throw folderReplaced(p);
 }
 
-/** The per-user folder $TMPDIR sits in on macOS (/private/var/folders/xx/yyyy, holding T/ and C/), else $TMPDIR. */
-function userTempRoot(): string {
-  const t = real(tmpdir());
-  return /^\/private\/var\/folders\/[^/]+\/[^/]+\/T$/.test(t) ? dirname(t) : t;
-}
+/** $TMPDIR, the temp folder (on macOS its T/ only: not the caches beside it, nor LaunchServices' database). */
+const userTempRoot = (): string => real(tmpdir());
 
 export function builderProfile(o: BuilderSandboxOptions): string {
   const home = real(o.home ?? homedir());
@@ -93,8 +106,6 @@ export function builderProfile(o: BuilderSandboxOptions): string {
     `(deny file-read* ${sub([o.platformRoot, ...privateDirs])})`,
     // Not Hewn's own ports (or anything else on this machine): builders only need their model API.
     '(deny network-outbound (remote ip "localhost:*"))',
-    // Except a local model server's port (the owner's OpenCode provider config names it).
-    ...(o.allowLoopback ?? []).filter((p) => Number.isInteger(p) && p > 0 && p < 65536).map((p) => `(allow network-outbound (remote ip "localhost:${p}"))`),
     "(allow file-read-metadata)",
     `(allow file-read* ${own([o.workspace, ...o.ownState])} ${sub(o.shared ?? [])})`,
     '(deny file-write* (subpath "/"))',
@@ -112,10 +123,23 @@ export function builderProfile(o: BuilderSandboxOptions): string {
     o.denyKeychain ? '(deny process-exec (literal "/usr/bin/security"))' : "",
     // Nothing reaches outside the sandbox through the system's own services: no app started for it (LaunchServices,
     // Apple Events), no disk image or volume mounted, wherever it would go.
-    '(deny mach-lookup (global-name "com.apple.coreservices.launchservicesd") (global-name "com.apple.DiskArbitration.diskarbitrationd"))',
+    `(deny mach-lookup ${CLOSED_SERVICES.map((n) => `(global-name "${n}")`).join(" ")})`,
     "(deny appleevent-send)",
+    // Signals only to its own processes; no preference written for another app (cfprefsd writes them outside).
+    "(deny signal)",
+    "(allow signal (target same-sandbox))",
+    "(deny user-preference-write)",
+    // No IPv6 (an IPv4-mapped loopback address would get round the localhost rule), and no local sockets but its own
+    // folders' (named as given too: a socket's path isn't resolved), the name resolver's and the system log's (not
+    // Hewn's, Docker's, an ssh-agent's or your agents' sessions).
+    '(deny network-outbound (remote tcp6 "*:*"))',
+    "(deny network-outbound (remote unix-socket))",
+    `(allow network-outbound (remote unix-socket (path-literal "/private/var/run/mDNSResponder")) (remote unix-socket (path-literal "/private/var/run/syslog")) ${[...new Set([o.workspace, ...o.ownState].flatMap((p) => [p, ownPath(p)]))].map((p) => `(remote unix-socket (subpath ${q(p)}))`).join(" ")})`,
     "(deny file-mount file-unmount file-mount-update)",
     '(deny process-exec (literal "/usr/bin/open") (literal "/usr/bin/osascript") (literal "/usr/bin/hdiutil") (literal "/usr/sbin/diskutil") (regex #"^/sbin/mount"))',
+    // Except a local model server's port (the owner's OpenCode provider config names it), over IPv4. Last: a later
+    // network rule would close it again.
+    ...(o.allowLoopback ?? []).filter((p) => Number.isInteger(p) && p > 0 && p < 65536).map((p) => `(allow network-outbound (remote ip "localhost:${p}"))`),
   ]
     .filter(Boolean)
     .join("\n");

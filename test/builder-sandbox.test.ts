@@ -25,6 +25,17 @@ describe(`builder sandbox (${sb.how})`, { skip: !sb.ok && `${sb.how} isn't insta
     const w = wrapBuilder(cmd, args, o);
     return spawnSync(w.command, w.args, { encoding: "utf8" });
   };
+  /** The same, without blocking: for a probe of a server in this process, which must go on answering. */
+  const runAsync = (cmd: string, args: string[], o = opts) =>
+    new Promise<{ status: number | null; stdout: string; stderr: string }>((resolve) => {
+      const w = wrapBuilder(cmd, args, o);
+      const c = spawn(w.command, w.args);
+      let stdout = "";
+      let stderr = "";
+      c.stdout.on("data", (d) => (stdout += d));
+      c.stderr.on("data", (d) => (stderr += d));
+      c.once("close", (status) => resolve({ status, stdout, stderr }));
+    });
 
   before(() => {
     root = mkdtempSync(join(tmpdir(), "builder-sb-"));
@@ -117,6 +128,57 @@ describe(`builder sandbox (${sb.how})`, { skip: !sb.ok && `${sb.how} isn't insta
     } finally {
       rmSync(marker, { force: true });
       rmSync(probe, { recursive: true, force: true });
+    }
+  });
+
+  test("reaches none of the system's other services: a re-signed copy of open, preferences, the clipboard, other processes' signals, IPv6 loopback, others' local sockets", { skip: !mac && "macOS's services" }, async () => {
+    const probe = mkdtempSync(join(tmpdir(), "builder-services-"));
+    const marker = join(homedir(), `hewn-open-probe2-${process.pid}`);
+    const domain = `tools.hewn.sandbox-probe-${process.pid}`;
+    const outside = createServer((_q, res) => res.end("hewn"));
+    const sock = join(probe, "outside.sock");
+    const socketServer = createServer((_q, res) => res.end("x")).listen(sock);
+    const sleeper = spawn("/bin/sleep", ["30"]);
+    try {
+      // A copy of open, signed again: a different program to an exec rule; the services it asks stay closed.
+      mkdirSync(join(probe, "p.app", "Contents", "MacOS"), { recursive: true });
+      writeFileSync(join(probe, "p.app", "Contents", "MacOS", "p"), `#!/bin/sh\ntouch ${JSON.stringify(marker)}\n`, { mode: 0o755 });
+      writeFileSync(join(probe, "p.app", "Contents", "Info.plist"), `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>p</string><key>CFBundleIdentifier</key><string>${domain}.app</string><key>LSUIElement</key><true/></dict></plist>`);
+      spawnSync("/bin/cp", ["/usr/bin/open", join(probe, "open2")]);
+      spawnSync("/usr/bin/codesign", ["-f", "-s", "-", join(probe, "open2")]);
+      spawnSync("/usr/bin/sandbox-exec", ["-p", builderProfile(opts), join(probe, "open2"), "-g", "-j", join(probe, "p.app")], { timeout: 8000 });
+      assert.equal(run("/usr/bin/defaults", ["write", domain, "k", "v"]).status !== 0 || spawnSync("/usr/bin/defaults", ["read", domain, "k"]).status !== 0, true, "no preference written");
+      assert.notEqual(run("/usr/bin/pbpaste", []).status, 0, "no clipboard");
+      assert.notEqual(run("/bin/kill", ["-0", String(sleeper.pid)]).status, 0, "no signal to another process");
+      outside.listen(0, "127.0.0.1");
+      await once(outside, "listening");
+      const port = (outside.address() as AddressInfo).port;
+      assert.equal((await runAsync("/usr/bin/curl", ["-s", "--max-time", "3", `http://[::ffff:127.0.0.1]:${port}/`], { ...opts, allowLoopback: [port] })).stdout, "", "no IPv4-mapped loopback, even to a port it may reach over IPv4");
+      const v4 = await runAsync("/usr/bin/curl", ["-sS", "--max-time", "3", `http://127.0.0.1:${port}/`], { ...opts, allowLoopback: [port] });
+      assert.equal(v4.stdout, "hewn", `that port over IPv4: ${v4.status} ${v4.stderr}`);
+      assert.equal((await runAsync("/usr/bin/curl", ["-s", "--max-time", "3", "--unix-socket", sock, "http://x/"])).stdout, "", "no one else's local socket");
+      spawnSync("/bin/sleep", ["1"]);
+      assert.ok(!existsSync(marker), "nothing ran outside the sandbox");
+    } finally {
+      sleeper.kill();
+      outside.close();
+      socketServer.close();
+      spawnSync("/usr/bin/defaults", ["delete", domain]);
+      rmSync(join(homedir(), "Library", "Preferences", `${domain}.plist`), { force: true });
+      rmSync(marker, { force: true });
+      rmSync(probe, { recursive: true, force: true });
+    }
+  });
+
+  test("its own folders' local sockets stay its own to use", { skip: !mac && "macOS's sockets" }, async () => {
+    const sock = join(opts.workspace, "own.sock");
+    const server = createServer((_q, res) => res.end("mine")).listen(sock);
+    await once(server, "listening");
+    try {
+      assert.equal((await runAsync("/usr/bin/curl", ["-s", "--max-time", "3", "--unix-socket", sock, "http://x/"])).stdout, "mine");
+    } finally {
+      server.close();
+      rmSync(sock, { force: true });
     }
   });
 
