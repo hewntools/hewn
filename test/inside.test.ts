@@ -35,3 +35,21 @@ test("a builder's file is read only when it's a regular file with no link on the
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("the workbench reads a build's file only when it is a regular file in its workspace: a pipe doesn't block it, a link isn't followed", async () => {
+  const { localWorkbench } = await import("@hewntools/cli/workbench.ts");
+  const root = mkdtempSync(join(tmpdir(), "hewn-wb-file-"));
+  try {
+    const wb = localWorkbench({ root: join(root, "builds"), builders: {} });
+    await wb.open("b-1", { "ui/icon.svg": new TextEncoder().encode("<svg/>") });
+    const ws = join(root, "builds", "b-1");
+    writeFileSync(join(root, "yours.txt"), "YOURS");
+    symlinkSync(join(root, "yours.txt"), join(ws, "link.txt"));
+    execFileSync("mkfifo", [join(ws, "ui", "pipe.svg")]);
+    assert.equal(new TextDecoder().decode(await wb.file("b-1", "ui/icon.svg")), "<svg/>");
+    assert.equal(await wb.file("b-1", "link.txt"), undefined);
+    assert.equal(await wb.file("b-1", "ui/pipe.svg"), undefined);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

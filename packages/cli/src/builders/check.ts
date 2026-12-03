@@ -138,6 +138,7 @@ export function writeInside(workspace: string, rel: string, data: Uint8Array | s
  */
 export function openCheck(workspace: string, run: (id: string) => Promise<CheckResult>): { server: CheckServer; close: () => void } {
   const dir = join(workspace, CHECK_DIR);
+  realFolder(workspace);
   rmSync(dir, { recursive: true, force: true });
   writeInside(workspace, join(CHECK_DIR, "shim.mjs"), CHECK_SHIM);
   folderInside(workspace, join(CHECK_DIR, "requests"));
@@ -156,6 +157,7 @@ export function openCheck(workspace: string, run: (id: string) => Promise<CheckR
       }
       // Also where file tools find them, for a builder whose MCP client drops images, with the rest of a
       // long page: this check's renders only, none left from an earlier one (or a pass) to mistake for them.
+      realFolder(workspace);
       rmSync(join(workspace, "screenshots"), { recursive: true, force: true });
       for (const img of [...r.images, ...(r.parts ?? [])]) writeInside(workspace, join("screenshots", fileName(img.name)), img.png);
       out = { passed: r.passed, text: r.text, images };
@@ -196,7 +198,7 @@ export function openCheck(workspace: string, run: (id: string) => Promise<CheckR
       closed = true;
       clearInterval(poll);
       watcher?.close();
-      rmSync(dir, { recursive: true, force: true });
+      if (!lstatSync(workspace, { throwIfNoEntry: false })?.isSymbolicLink()) rmSync(dir, { recursive: true, force: true });
     },
   };
 }

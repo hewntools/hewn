@@ -12,6 +12,7 @@ import { CLI_AGENTS } from "./builders/cli-agents.ts";
 import { forgetSession } from "./builders/cli.ts";
 import { CHECK_DIR, writeInside } from "./builders/check.ts";
 import { realFolder, wrapBuilder } from "./builders/sandbox.ts";
+import { readInside } from "./inside.ts";
 import { dependencyProblems } from "@hewntools/core/bundle.ts";
 import { ARTEFACTS, isArtefact } from "@hewntools/core/files.ts";
 import type { Advisory, Audit, BuildJob, Files, VisualCheckArgs, VisualCheckResult, Workbench } from "@hewntools/core/ports.ts";
@@ -432,6 +433,7 @@ export function localWorkbench(opts: LocalWorkbenchOptions): Workbench {
       // One folder at the workspace's top, by its plain name: nothing else is ever removed.
       if (!/^[A-Za-z0-9_-]+$/.test(folder)) throw new Error(`bad folder ${JSON.stringify(folder)}`);
       // The builder may have made the folder (or put a link there): gone first, then written only inside the workspace.
+      realFolder(ws(buildId));
       rmSync(join(ws(buildId), folder), { recursive: true, force: true });
       for (const [p, b] of Object.entries(files)) {
         if (!p.startsWith(`${folder}/`)) throw new Error(`${p} isn't in ${folder}/`);
@@ -439,9 +441,9 @@ export function localWorkbench(opts: LocalWorkbenchOptions): Workbench {
       }
     },
     async file(buildId, path) {
-      const p = join(ws(buildId), path);
-      if (!p.startsWith(ws(buildId) + "/") || !existsSync(p)) return undefined;
-      return new Uint8Array(readFileSync(p));
+      // A regular file inside the workspace only: never a link, a pipe (which would block) or one too big.
+      const b = readInside(ws(buildId), path);
+      return b && new Uint8Array(b);
     },
     async remove(buildId) {
       rmSync(ws(buildId), { recursive: true, force: true });
