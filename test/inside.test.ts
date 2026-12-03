@@ -53,3 +53,18 @@ test("the workbench reads a build's file only when it is a regular file in its w
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("on macOS the open itself refuses a link anywhere on the path (a folder swapped after Hewn's checks)", { skip: process.platform !== "darwin" && "O_NOFOLLOW_ANY is macOS's" }, async () => {
+  const { noLinkOpen } = await import("@hewntools/cli/inside.ts");
+  const { closeSync, constants, realpathSync } = await import("node:fs");
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "hewn-nofollow-")));
+  try {
+    mkdirSync(join(root, "real"));
+    writeFileSync(join(root, "real", "f"), "x");
+    symlinkSync(join(root, "real"), join(root, "swapped"));
+    closeSync(noLinkOpen(join(root, "real", "f"), constants.O_RDONLY));
+    assert.throws(() => noLinkOpen(join(root, "swapped", "f"), constants.O_RDONLY), { code: "ELOOP" });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

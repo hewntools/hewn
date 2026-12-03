@@ -8,6 +8,7 @@
 import { closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, readdirSync, realpathSync, renameSync, rmSync, watch, writeSync, type FSWatcher } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import type { CheckResult } from "@hewntools/core/ports.ts";
+import { noLinkOpen } from "../inside.ts";
 import { realFolder } from "./sandbox.ts";
 
 /** The scratch folder in the workspace: a dot-folder, so never part of a version (`isBuilderConfig`). */
@@ -123,7 +124,7 @@ function folderInside(workspace: string, rel: string): string {
 export function writeInside(workspace: string, rel: string, data: Uint8Array | string) {
   const target = join(folderInside(workspace, dirname(rel)), rel.split(sep).at(-1)!);
   if (lstatSync(target, { throwIfNoEntry: false })?.isSymbolicLink()) rmSync(target);
-  const fd = openSync(target, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW, 0o644);
+  const fd = noLinkOpen(target, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC, 0o644);
   try {
     writeSync(fd, typeof data === "string" ? Buffer.from(data) : data);
   } finally {

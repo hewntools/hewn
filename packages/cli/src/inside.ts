@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Reading a builder's files from outside its sandbox: Hewn runs unconfined, so what it reads in a workspace it
 // reads as itself. Nothing on the way may be a link, and only a regular file is read.
-import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readSync, renameSync, rmSync, writeSync } from "node:fs";
-import { dirname } from "node:path";
-import { join } from "node:path";
+import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readSync, realpathSync, renameSync, rmSync, writeSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+
+/**
+ * How a file a builder can reach is opened: on macOS with no link anywhere on its path (O_NOFOLLOW_ANY, checked by
+ * the system as it opens, so a folder swapped for a link between Hewn's checks and the open still isn't followed;
+ * the path's root must be its real path); elsewhere, no link at the file itself.
+ */
+const NO_LINK = process.platform === "darwin" ? 0x20000000 : constants.O_NOFOLLOW;
+export const noLinkOpen = (file: string, flags: number, mode?: number) => openSync(file, flags | NO_LINK, mode);
 
 /** The most a file read this way may hold. */
 export const INSIDE_MAX_BYTES = 64 << 20;
@@ -24,7 +31,7 @@ export function readInside(root: string, rel: string, max = INSIDE_MAX_BYTES): B
   for (const p of parts.slice(0, -1)) if (!folder((dir = join(dir, p)))) return undefined;
   let fd: number;
   try {
-    fd = openSync(join(root, ...parts), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    fd = noLinkOpen(join(realpathSync(root), ...parts), constants.O_RDONLY | constants.O_NONBLOCK);
   } catch {
     return undefined;
   }
@@ -52,7 +59,7 @@ export function readInside(root: string, rel: string, max = INSIDE_MAX_BYTES): B
 export function writeNew(file: string, data: string | Uint8Array, mode = 0o600) {
   if (!lstatSync(dirname(file), { throwIfNoEntry: false })?.isDirectory()) throw new Error(`${dirname(file)} isn't a folder`);
   rmSync(file, { force: true, recursive: true });
-  const fd = openSync(file, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, mode);
+  const fd = noLinkOpen(join(realpathSync(dirname(file)), basename(file)), constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, mode);
   try {
     writeSync(fd, typeof data === "string" ? Buffer.from(data) : data);
   } finally {
