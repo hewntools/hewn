@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { type ChildProcess, spawn, type SpawnOptions } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, realpathSync } from "node:fs";
 import { homedir, platform, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -193,3 +194,35 @@ export function builderSandboxAvailable(): { ok: boolean; how: string } {
   if (platform() === "darwin") return { ok: existsSync("/usr/bin/sandbox-exec"), how: "Seatbelt" };
   return { ok: ["/usr/bin/bwrap", "/bin/bwrap", "/usr/local/bin/bwrap"].some(existsSync), how: "bubblewrap" };
 }
+
+/** Process groups of builder runs still going: killed if Hewn exits first. */
+const groups = new Set<number>();
+process.once("exit", () => {
+  for (const g of groups) killGroup(g, "SIGKILL");
+});
+const killGroup = (g: number, signal: NodeJS.Signals) => {
+  try {
+    process.kill(-g, signal);
+  } catch {
+    // Gone already.
+  }
+};
+
+/**
+ * Spawn a builder's run in a process group of its own (POSIX), killed whole when the run ends: what it started in the
+ * background (`… &`, `nohup`) goes with it. A process that leaves the group itself (setsid) isn't caught on macOS
+ * (bubblewrap's pid namespace ends it on Linux); the sandbox still holds it.
+ */
+export function spawnRun(command: string, args: string[], opts: SpawnOptions): ChildProcess {
+  const group = process.platform !== "win32";
+  const child = spawn(command, args, { ...opts, detached: group });
+  const g = child.pid;
+  if (group && g) {
+    groups.add(g);
+    child.once("exit", () => (killGroup(g, "SIGKILL"), groups.delete(g)));
+  }
+  return child;
+}
+
+/** Stop a run started by `spawnRun`: its whole process group. */
+export const stopRun = (child: ChildProcess, signal: NodeJS.Signals = "SIGTERM") => (child.pid && process.platform !== "win32" ? killGroup(child.pid, signal) : child.kill(signal));

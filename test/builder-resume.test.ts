@@ -198,6 +198,22 @@ describe("a builder is stopped only when it does nothing (no time limit)", () =>
   };
   const failure = (p: Promise<unknown>) => p.then(() => ({}) as any, (e) => e);
 
+  test("what a run leaves running in the background ends with it", async () => {
+    const leaves = quiet("const c = require('child_process').spawn('sleep', ['30'], { stdio: 'ignore' }); c.unref(); require('fs').writeFileSync('left', String(c.pid)); console.log('{}');", 5_000);
+    await leaves.run();
+    const pid = Number(readFileSync(join(leaves.j.workspace, "left"), "utf8"));
+    const alive = () => {
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    for (let i = 0; i < 20 && alive(); i++) await new Promise((r) => setTimeout(r, 50));
+    assert.equal(alive(), false);
+  });
+
   test("a run that talks, or changes files, goes on past the idle time; one that falls silent is stopped, saying so", async () => {
     // 1.2 s of work against a 400 ms idle time: a line every 150 ms, then files every 150 ms.
     const talks = quiet("let n = 0; const t = setInterval(() => { console.log(JSON.stringify({ n })); if (++n === 8) clearInterval(t); }, 150);", 400);

@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { claudeCaches, claudeHome, claudeModelArgs, codexHome, codexModelArgs, OPENCODE_INTAKE_RULES, OPENCODE_QUIET_START_MS, OPENCODE_READER_RULES, opencodeHasModel, opencodeHome, opencodeModelArgs, opencodeModelRejected } from "./builders/cli.ts";
+import { claudeCaches, claudeHome, claudeModelArgs, codexHome, codexModelArgs, OPENCODE_INTAKE_RULES, OPENCODE_QUIET_START_MS, OPENCODE_READER_RULES, opencodeHasModel, opencodeHome, opencodeModelArgs, opencodeModelRejected, opencodeState } from "./builders/cli.ts";
 import { errorText } from "./builders/activity.ts";
 import { LOGIN_MAX_BYTES, readInside } from "./inside.ts";
-import { wrapBuilder } from "./builders/sandbox.ts";
+import { spawnRun, stopRun, wrapBuilder } from "./builders/sandbox.ts";
 import { EFFORT, MODEL_NAME } from "@hewntools/core/build-models.ts";
 import { readSummary } from "@hewntools/core/bundle.ts";
 import { docExcerpts, type DocPage } from "@hewntools/core/docs.ts";
@@ -550,16 +549,16 @@ export const INTAKE_TIMEOUT_MS = 15 * 60_000;
 export function run(command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, timeoutMs: number, onLine?: (line: string) => void, signal?: AbortSignal, stdin?: string, quietStartMs?: number): Promise<string> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(new Error("stopped"));
-    const child = spawn(command, args, { cwd, env, stdio: [stdin === undefined ? "ignore" : "pipe", "pipe", "pipe"] });
+    const child = spawnRun(command, args, { cwd, env, stdio: [stdin === undefined ? "ignore" : "pipe", "pipe", "pipe"] });
     // A CLI that stops before reading all of its prompt closes the pipe: that's its exit to report, not a crash here.
     if (stdin !== undefined) child.stdin!.on("error", () => {}).end(stdin);
-    signal?.addEventListener("abort", () => child.kill("SIGTERM"), { once: true });
+    signal?.addEventListener("abort", () => stopRun(child), { once: true });
     let out = "";
     let err = "";
     let pending = "";
     // A CLI that never says anything (OpenCode has been seen stuck before its first event): stop it early, with a reason.
     let stalled = false;
-    let quiet = quietStartMs ? setTimeout(() => ((stalled = true), child.kill("SIGTERM")), quietStartMs) : undefined;
+    let quiet = quietStartMs ? setTimeout(() => ((stalled = true), stopRun(child)), quietStartMs) : undefined;
     const spoke = () => (clearTimeout(quiet), (quiet = undefined));
     child.stdout!.on("data", (d) => {
       spoke();
@@ -572,7 +571,7 @@ export function run(command: string, args: string[], cwd: string, env: NodeJS.Pr
     });
     child.stderr!.on("data", (d) => (spoke(), (err += d)));
     let timedOut = false;
-    const timer = setTimeout(() => ((timedOut = true), child.kill("SIGTERM")), timeoutMs);
+    const timer = setTimeout(() => ((timedOut = true), stopRun(child)), timeoutMs);
     child.once("error", (e) => (clearTimeout(timer), spoke(), reject(e)));
     child.once("close", (code) => {
       clearTimeout(timer);
@@ -680,7 +679,7 @@ export const opencodeIntake = (platformRoot: string, model: JobModel): Intake =>
     try {
       // A model OpenCode can't resolve hangs its run instead of failing it: ask first.
       if (model.model && !(await opencodeHasModel(model.model, isolated.env, ws))) throw opencodeModelRejected(model.model);
-      const w = wrapBuilder("opencode", args, { workspace: ws, platformRoot, ownState: [isolated.dir], denyKeychain: true, allowLoopback: isolated.loopback });
+      const w = wrapBuilder("opencode", args, { workspace: ws, platformRoot, ownState: opencodeState(isolated.dir), denyKeychain: true, allowLoopback: isolated.loopback });
       await run(w.command, w.args, ws, isolated.env, INTAKE_TIMEOUT_MS, out.line, signal, prompt, OPENCODE_QUIET_START_MS);
     } catch (e) {
       // OpenCode says why it stopped (a model it won't run, a provider without a key) in an error event.
@@ -712,7 +711,7 @@ export const codexIntake = (platformRoot: string, model: JobModel): Intake =>
     mkdirSync(join(platformRoot, "builder-home"), { recursive: true, mode: 0o700 });
     const isolated = codexHome(mkdtempSync(join(platformRoot, "builder-home", "intake-codex-")));
     try {
-      const w = wrapBuilder("codex", args, { workspace: ws, platformRoot, ownState: [isolated.dir], denyKeychain: true });
+      const w = wrapBuilder("codex", args, { workspace: ws, platformRoot, ownState: [isolated.dir, join(isolated.dir, ".codex")], denyKeychain: true });
       await run(w.command, w.args, ws, isolated.env, INTAKE_TIMEOUT_MS, undefined, signal, prompt);
     } finally {
       isolated.done();

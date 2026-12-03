@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { execFile, execFileSync, spawn } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, constants, copyFileSync, createWriteStream, existsSync, type FSWatcher, mkdirSync, readdirSync, readFileSync, rmSync, statSync, watch, writeFileSync } from "node:fs";
 import { cp } from "node:fs/promises";
@@ -12,7 +12,7 @@ import { claudeActivity, codexActivity, opencodeActivity, USED_TOOL } from "./ac
 import { MODEL_REJECTED, modelRejectReason, noteModelFailure, noteModelRan } from "./models.ts";
 import { OPENCODE_NO_UPDATE, opencodeUserDirs } from "./opencode-dirs.ts";
 import { changedAt, LOGIN_MAX_BYTES, readInside, realFolders, replaceFile, writeNew } from "../inside.ts";
-import { realFolder, wrapBuilder } from "./sandbox.ts";
+import { realFolder, spawnRun, stopRun, wrapBuilder } from "./sandbox.ts";
 import { CHECK_CLIENT_TIMEOUT_MS, CHECK_SERVER_NAME, type CheckServer, openCheck } from "./check.ts";
 import type { BuildJob, CapabilityBuilder } from "./types.ts";
 
@@ -162,15 +162,15 @@ export function runCli(command: string, args: string[], job: BuildJob, format: F
     // Stopped before this run started (between an idle stop and its resume): don't start it.
     if (job.signal?.aborted) return reject(Object.assign(new Error("cancelled"), { cancelled: true }));
     const raw = createWriteStream(job.logPath.replace(/\.log$/, ".jsonl"), { flags: "a" });
-    const child = spawn(command, args, { cwd: job.workspace, env, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawnRun(command, args, { cwd: job.workspace, env, stdio: ["ignore", "pipe", "pipe"] });
     // A CLI that never says anything (OpenCode has been seen stuck before its first event): stop it early, with a reason.
     let stalled = false;
-    let quiet = quietStartMs ? setTimeout(() => ((stalled = true), child.kill("SIGTERM")), quietStartMs) : undefined;
+    let quiet = quietStartMs ? setTimeout(() => ((stalled = true), stopRun(child)), quietStartMs) : undefined;
     const spoke = () => (clearTimeout(quiet), (quiet = undefined));
     let idle = false;
     // Whether it did any work: a line of activity (its words, a tool) or a file written; not its start-up events.
     let active = false;
-    const stopIdle = () => ((idle = true), child.kill("SIGTERM"));
+    const stopIdle = () => ((idle = true), stopRun(child));
     // Never before the quiet start's own stop, which says better what happened.
     let idleTimer = setTimeout(stopIdle, Math.max(idleMs, quietStartMs ?? 0));
     /** Any sign of life puts the idle stop off; `work` also counts as having done something. */
@@ -190,7 +190,7 @@ export function runCli(command: string, args: string[], job: BuildJob, format: F
       }
     };
     const watchers = watchWorkspace(job.workspace, changed);
-    createInterface({ input: child.stdout }).on("line", (line) => {
+    createInterface({ input: child.stdout! }).on("line", (line) => {
       spoke();
       busy();
       raw.write(line + "\n");
@@ -212,7 +212,7 @@ export function runCli(command: string, args: string[], job: BuildJob, format: F
       for (const l of activity.split("\n")) write(l);
       job.onActivity?.(activity.split("\n").at(-1)!);
     });
-    createInterface({ input: child.stderr }).on("line", (line) => {
+    createInterface({ input: child.stderr! }).on("line", (line) => {
       if (!line.trim()) return;
       spoke();
       busy();
@@ -220,7 +220,7 @@ export function runCli(command: string, args: string[], job: BuildJob, format: F
       checkModel(line);
       write(`! ${line}`);
     });
-    const cancel = () => child.kill("SIGTERM");
+    const cancel = () => stopRun(child);
     const done = () => (clearTimeout(idleTimer), watchers.forEach((w) => w.close()), spoke());
     job.signal?.addEventListener("abort", cancel, { once: true });
     child.once("error", (e) => (done(), reject(e)));
@@ -434,6 +434,9 @@ export async function opencodeHome(dir: string, o: OpencodeHomeOptions): Promise
   };
 }
 
+/** An OpenCode run's own folders: its home and the config and data folders in it (none moved or replaced by the run). */
+export const opencodeState = (dir: string) => [dir, join(dir, "config", "opencode"), join(dir, "data", "opencode")];
+
 /**
  * Codex runs with its own HOME and CODEX_HOME (`dir`, one per build or per intake) holding your
  * auth.json for the run: none of your skills (~/.agents/skills), global AGENTS.md or config reach
@@ -632,7 +635,8 @@ async function codexRun(job: BuildJob) {
         current,
         codexActivity,
         // Codex has a shell: no Keychain. Its auth lives in its own home.
-        { ownState: [isolated.dir], denyKeychain: true },
+        // Its .codex too: the folder rules keep it from being moved or replaced.
+        { ownState: [isolated.dir, join(isolated.dir, ".codex")], denyKeychain: true },
         isolated.env,
         // Its thread, for the next attempt to resume.
         (e) => e?.type === "thread.started" && typeof e.thread_id === "string" && noteSession("codex", job.buildId, e.thread_id),
@@ -674,7 +678,7 @@ async function opencodeRun(job: BuildJob) {
         current,
         opencodeActivity,
         // Its logins come as a file in its own home: no Keychain, none of your ~/.config/opencode. A local model server's port stays open.
-        { ownState: [isolated.dir], denyKeychain: true, allowLoopback: isolated.loopback },
+        { ownState: opencodeState(isolated.dir), denyKeychain: true, allowLoopback: isolated.loopback },
         isolated.env,
         // Its session (every event names it), for the next attempt to resume.
         (e) => typeof e?.sessionID === "string" && e.sessionID && noteSession("opencode", job.buildId, e.sessionID),
