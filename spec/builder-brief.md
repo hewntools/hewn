@@ -335,6 +335,8 @@ Before you stop, answer these in a message (from your screenshots, when you have
 - No `DROP TABLE`, `DROP COLUMN`, `DELETE FROM`, `TRUNCATE` or `BEGIN`/`COMMIT` in migrations (each file already runs atomically).
 - A migration ends with its last statement's `;`: a comment or a second `;` after it fails ("SQL code did not contain a statement").
 - Before promotion, migrations dry-run on a copy of live state, and live state is backed up before they apply.
+- No row goes missing: around your migrations Hewn checks every table keeps each row's primary key (its `rowid` without one) and that no rows go in all, and that each `read` with no required input still returns every record (`id`) it did. Rebuild a table by copying every row with its key; a dedupe or a purge is a `destructive` operation, never a migration.
+- Any input your schema accepts may come: Hewn calls each operation on its sample data with the edges of its `inputSchema` (`null` where allowed, `""`, the shortest and longest strings, a 10 KB string, unicode, 0, −1, the minimum and maximum, empty lists) and fails a crash (an uncaught `TypeError` and the like), an output that breaks `outputSchema`, a call past its deadline, and a `read` that adds or removes rows when called again. Refuse what you can't handle with `throw new Error("…")`, or narrow the schema (`minLength`, `minimum`, no `null`).
 
 ### tests/cases.json
 
@@ -351,7 +353,7 @@ At least one case; cover every operation. `expect` matches object subsets; array
 
 Cases run on the real clock: give inputs fixed ISO dates (a month end, a DST change), never "today", and `expect` only what holds on any day (2020 is always past).
 
-**Validation is offline:** no network, no real secrets, no other capabilities, no model. Cases supply fakes via `secrets`, `config`, `calls`, `model` keys (examples in each section).
+**Validation is offline:** no network, no real secrets, no other capabilities, no model. Cases supply fakes via `secrets`, `config`, `calls`, `model` keys (examples in each section). Every fetch is refused here, and a host your code tries that `requires.hosts` doesn't declare is a warning the owner sees on the build.
 
 ### sample/calls.json (ABI 2.5)
 

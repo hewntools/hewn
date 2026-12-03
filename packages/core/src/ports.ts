@@ -2,6 +2,7 @@
 // What the core needs from a host. Node (tests, dev) and workerd each implement these;
 // the core itself never touches a filesystem, a process or a socket.
 import type { Agent, Scope } from "./auth.ts";
+import type { KeysSince } from "./abi.ts";
 import type { Deadline } from "./deadline.ts";
 import type { Migration } from "./migrations.ts";
 import type { ModelHandler } from "./models.ts";
@@ -66,6 +67,16 @@ export interface ExecutionTarget {
   deadline?: Deadline;
   /** A widget's call: statements that would write the state are refused and secret updates dropped. */
   readOnly?: boolean;
+  /**
+   * Told, once the call is over, the hosts its fetches were refused (validation's report of the hosts a
+   * candidate tried). Only a runtime that gates the network can tell: workerd's.
+   */
+  onRefusedHosts?: (hosts: string[]) => void;
+  /**
+   * Validation's calls: the tool's declared settings and secrets, each read through a getter that tells the schema
+   * fuzz the call reached past its input (abi.ts runOperation). A live call's are plain values.
+   */
+  watch?: { config: string[]; secrets: string[] };
 }
 
 /** A capability → capability call made by running code, routed by the platform. */
@@ -84,6 +95,8 @@ export interface InvocationResult {
   logs: string[];
   /** The tables a statement inserted into during the call, lowercased (validation's delete check). */
   inserted?: string[];
+  /** It reached past its input (abi.ts Thrown): the schema fuzz doesn't judge its output then. */
+  reached?: boolean;
 }
 
 export interface CapabilityRuntime {
@@ -91,6 +104,11 @@ export interface CapabilityRuntime {
   invoke(target: ExecutionTarget, operationKey: string, input: unknown, onCall?: CallHandler, onModel?: ModelHandler): Promise<InvocationResult>;
   /** Operation keys (`name@version`) the bundle actually exports. */
   describe(code: CodeRef): Promise<string[]>;
+  /**
+   * The hosts a build's calls were refused that no call was told of yet (`onRefusedHosts`): a fetch its code
+   * didn't wait for. Only a runtime that gates the network can tell: workerd's.
+   */
+  refusedHosts?(build: string): string[];
   /**
    * Apply not-yet-applied migrations to a state, each atomically. Returns the names applied.
    * `code` is the version the state is being prepared for (runtimes that keep state inside the
@@ -109,6 +127,12 @@ export interface CapabilityRuntime {
   dumpState(state: StateRef, code: CodeRef): Promise<Record<string, Record<string, unknown>[]>>;
   /** Rows per user table, without reading them (Info › Data). */
   countState(state: StateRef, code: CodeRef): Promise<Record<string, number>>;
+  /**
+   * The no-loss invariant's measurement around a candidate's migrations, on a copy (abi.ts): `markKeys` snapshots
+   * every table's keys into the copy itself, `keysSince` compares them there and answers counts only (`KeysSince`).
+   */
+  markKeys(state: StateRef, code: CodeRef): Promise<{ bytes: number }>;
+  keysSince(state: StateRef, code: CodeRef): Promise<KeysSince>;
 }
 
 // ---------- Workbench (where builders run: the Node process, or the supervisor) ----------
@@ -170,6 +194,8 @@ export interface CheckWarning {
   message: string;
   file?: string;
   line?: number;
+  /** The hosts report's: the host it names. */
+  host?: string;
 }
 
 /** A known vulnerability in a package a tool depends on, from npm's registry (`npm audit`): the package, the versions it's in. */
