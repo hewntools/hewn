@@ -111,9 +111,13 @@ test("a builder's refreshed OpenCode sign-ins come back as their new tokens only
 });
 
 test("Hewn writes and removes in a builder's home through no link on the way; your login file that's a link stays one", async () => {
+  // The runs' temp folder: a throwaway one, so "your" files here aren't in it (on a real Mac they never are).
+  const realTmp = tmpdir();
+  const savedTmp = process.env.TMPDIR;
+  process.env.TMPDIR = mkdtempSync(join(tmpdir(), "runs-tmp-"));
   const { writeNew, removeInside, replaceFile } = await import("@hewntools/cli/inside.ts");
   const { lstatSync, readFileSync, realpathSync } = await import("node:fs");
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "hewn-inside-home-")));
+  const root = realpathSync(mkdtempSync(join(realTmp, "hewn-inside-home-")));
   try {
     const home = join(root, "home");
     const elsewhere = join(root, "elsewhere");
@@ -137,6 +141,47 @@ test("Hewn writes and removes in a builder's home through no link on the way; yo
     replaceFile(join(root, "auth.json"), Buffer.from("new"));
     assert.ok(lstatSync(join(root, "auth.json")).isSymbolicLink());
     assert.equal(readFileSync(mine, "utf8"), "new");
+    // Never where a run may write: a login file in the runs' temp folder isn't replaced.
+    const planted = join(process.env.TMPDIR!, "auth.json");
+    writeFileSync(planted, "planted");
+    assert.throws(() => replaceFile(planted, Buffer.from("token")), /where a builder's run may write/);
+    assert.equal(readFileSync(planted, "utf8"), "planted");
+  } finally {
+    if (savedTmp === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = savedTmp;
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("the proxy's secret from a file: refused when empty or others can read it", async () => {
+  const { proxySecretFile } = await import("@hewntools/cli/supervisor/index.ts");
+  const { chmodSync } = await import("node:fs");
+  const dir = mkdtempSync(join(tmpdir(), "hewn-proxy-secret-"));
+  try {
+    const f = join(dir, "secret");
+    writeFileSync(f, "  s3cret\n", { mode: 0o600 });
+    assert.equal(proxySecretFile(f), "s3cret");
+    writeFileSync(f, " \n");
+    assert.throws(() => proxySecretFile(f), /is empty/);
+    writeFileSync(f, "s3cret");
+    chmodSync(f, 0o644);
+    assert.throws(() => proxySecretFile(f), /can be read by other users/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a workspace copy leaves out a file too big for any version, and gives up past its size", { skip: process.platform !== "darwin" && "Seatbelt here" }, async () => {
+  const { localWorkbench } = await import("@hewntools/cli/workbench.ts");
+  const root = mkdtempSync(join(tmpdir(), "hewn-wb-cap-"));
+  try {
+    const wb = localWorkbench({ root: join(root, "builds"), builders: {}, confineTo: () => root });
+    await wb.open("b-1", { "capability.json": new TextEncoder().encode("{}") });
+    writeFileSync(join(root, "builds", "b-1", "big.bin"), Buffer.alloc((16 << 20) + 1));
+    await wb.snapshot("b-1", "b-1-copy");
+    assert.deepEqual(Object.keys(await wb.read("b-1-copy")).sort(), ["capability.json"]);
+    for (let i = 0; i < 6; i++) writeFileSync(join(root, "builds", "b-1", `part${i}.bin`), Buffer.alloc(15 << 20));
+    await assert.rejects(wb.snapshot("b-1", "b-1-copy2"), /too big/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

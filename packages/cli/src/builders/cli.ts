@@ -235,6 +235,8 @@ export function runCli(command: string, args: string[], job: BuildJob, format: F
     child.once("error", (e) => (done(), reject(e)));
     child.once("close", (code, signal) => {
       done();
+      // Its temp folder emptied (its processes are gone by now: spawnRun), never following a link.
+      if (job.platformRoot && confine.ownState[0]) removeInside(confine.ownState[0], join(confine.ownState[0], "tmp"));
       job.signal?.removeEventListener("abort", cancel);
       if (job.signal?.aborted) return reject(Object.assign(new Error("cancelled"), { cancelled: true }));
       raw.end();
@@ -334,7 +336,9 @@ export function loopbackPorts(providers: Record<string, unknown> | undefined): n
 
 /** `opencode <args>`, its stdout: asked without a synchronous wait (Hewn's own process keeps serving meanwhile). */
 const opencodeSays = (argv: string[], o: { cwd: string; env: NodeJS.ProcessEnv; timeout: number }, confine?: BuilderSandboxOptions) => {
-  const { command, args } = confine && builderSandboxAvailable().ok ? wrapBuilder("opencode", argv, confine) : { command: "opencode", args: argv };
+  // Asked to run confined, it never runs without its sandbox.
+  if (confine && !builderSandboxAvailable().ok) return Promise.reject(new Error("the builders' sandbox isn't available here"));
+  const { command, args } = confine ? wrapBuilder("opencode", argv, confine) : { command: "opencode", args: argv };
   return new Promise<string>((resolve, reject) => execFile(command, args, { ...o, encoding: "utf8", maxBuffer: 16 << 20 }, (e, out) => (e ? reject(e) : resolve(out))));
 };
 /** OpenCode's model list in a run's home, asked inside the run's sandbox (`opencodeHasModel`'s `list`). */
@@ -497,8 +501,8 @@ export function codexHome(dir: string): { env: NodeJS.ProcessEnv; dir: string; d
     dir,
     env: { ...builderEnv(), HOME: dir, CODEX_HOME: codexDir },
     done: () => {
-      // A refreshed login comes back only as its tokens, and only as the same account's (by the tokens' own claims):
-      // never another account's, nor anything else the run left in the file.
+      // A refreshed login comes back only as its tokens, and only when their claims (unverified) name the same account:
+      // nothing else the run left in the file. The run holds your refresh token, so this can't prove whose tokens they are.
       const refreshed = (changedAt(theirs) ?? 0) > copied ? readInside(codexDir, "auth.json", LOGIN_MAX_BYTES) : undefined;
       const merged = refreshed && given && existsSync(yours) ? codexRefresh(readFileSync(yours), given, refreshed) : undefined;
       if (merged) replaceFile(yours, merged);

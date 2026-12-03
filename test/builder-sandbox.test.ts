@@ -342,7 +342,11 @@ describe("the Claude builder's own config dir", () => {
 
 describe("a builder's copy of your login is never written or read through a link", () => {
   test("Codex: a refreshed login comes back only as its tokens, and only as the same account's (by the tokens' claims)", async () => {
-    const root = mkdtempSync(join(tmpdir(), "codex-account-"));
+    // The runs' temp folder: a throwaway one, so "your" files here aren't in it (on a real Mac they never are).
+    const realTmp = tmpdir();
+    const savedTmp = process.env.TMPDIR;
+    process.env.TMPDIR = mkdtempSync(join(tmpdir(), "runs-tmp-"));
+    const root = mkdtempSync(join(realTmp, "codex-account-"));
     const saved = process.env.HOME;
     process.env.HOME = join(root, "you");
     const jwt = (account: string, user: string, tag: string) => `h.${Buffer.from(JSON.stringify({ sub: user, tag, "https://api.openai.com/auth": { chatgpt_account_id: account, chatgpt_user_id: user } })).toString("base64url")}.sig`;
@@ -366,6 +370,8 @@ describe("a builder's copy of your login is never written or read through a link
       }
       assert.equal(JSON.parse(readFileSync(yours, "utf8")).OPENAI_API_KEY, null, "nothing but the tokens came back");
     } finally {
+      if (savedTmp === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = savedTmp;
       process.env.HOME = saved;
       rmSync(root, { recursive: true, force: true });
     }

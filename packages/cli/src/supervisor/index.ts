@@ -355,6 +355,18 @@ export function sandboxed(cmd: string[], o: { readable: string[]; writable: stri
   ];
 }
 
+/**
+ * The proxy's secret from its file: refused when the file is empty (the check would be off) or others can read it.
+ * Exported for tests.
+ */
+export function proxySecretFile(file: string): string {
+  const st = statSync(file);
+  if (st.mode & 0o077) throw new Error(`HEWN_PROXY_SECRET_FILE (${file}) can be read by other users: make it yours alone (chmod 600)`);
+  const secret = readFileSync(file, "utf8").trim();
+  if (!secret) throw new Error(`HEWN_PROXY_SECRET_FILE (${file}) is empty: write the proxy's secret in it, or unset it`);
+  return secret;
+}
+
 /** What a workerd process gets from this one's environment: what it needs from the system, nothing else. */
 export const systemEnv = (env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv =>
   Object.fromEntries(["PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "TZ"].filter((k) => env[k] !== undefined).map((k) => [k, env[k]]));
@@ -413,8 +425,8 @@ export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor>
   const supervisorToken = randomBytes(24).toString("hex");
   // Never logged: only whether it's on.
   // From a file (HEWN_PROXY_SECRET_FILE) when it's given: a process's environment can be read by other programs.
-  const proxySecret = o.proxySecret ?? (process.env.HEWN_PROXY_SECRET_FILE ? readFileSync(process.env.HEWN_PROXY_SECRET_FILE, "utf8").trim() : process.env.HEWN_PROXY_SECRET) ?? "";
-  if (proxySecret) log("public listener: only requests from the trusted proxy (HEWN_PROXY_SECRET)");
+  const proxySecret = o.proxySecret ?? (process.env.HEWN_PROXY_SECRET_FILE ? proxySecretFile(process.env.HEWN_PROXY_SECRET_FILE) : process.env.HEWN_PROXY_SECRET) ?? "";
+  if (proxySecret) log(`public listener: only requests from the trusted proxy (${o.proxySecret ? "given" : process.env.HEWN_PROXY_SECRET_FILE ? "HEWN_PROXY_SECRET_FILE" : "HEWN_PROXY_SECRET"})`);
   const proxyClientIp = !!proxySecret && (o.proxyClientIp ?? process.env.HEWN_PROXY_CLIENT_IP === "1");
   if (proxyClientIp) log("public listener: the visitor's address from the trusted proxy (HEWN_PROXY_CLIENT_IP)");
   if (o.schedulesOff) log("schedules: off (HEWN_SCHEDULES=off): none runs");

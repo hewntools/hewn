@@ -2,6 +2,7 @@
 // Reading a builder's files from outside its sandbox: Hewn runs unconfined, so what it reads in a workspace it
 // reads as itself. Nothing on the way may be a link, and only a regular file is read.
 import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readSync, realpathSync, renameSync, rmSync, writeSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 
 /**
@@ -73,6 +74,7 @@ export function writeNew(file: string, data: string | Uint8Array, mode = 0o600, 
  * one isn't (or `file` isn't inside `root`).
  */
 export function insidePath(root: string, file: string): string {
+  if (!lstatSync(root, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`${root} isn't a folder`);
   const rel = relative(root, file);
   if (!rel || rel.startsWith("..") || isAbsolute(rel)) throw new Error(`${file} isn't inside ${root}`);
   const parts = rel.split(sep);
@@ -83,6 +85,9 @@ export function insidePath(root: string, file: string): string {
   }
   return join(dir, parts.at(-1)!);
 }
+
+/** Where any builder's run may write, besides its own folders: the temp folders. */
+const runWritable = () => [...new Set([tmpdir(), "/tmp"].map((d) => realpathSync(d)))];
 
 /** Remove a file inside `root` (`insidePath`): not if a folder on the way was replaced by a link (then nothing is touched). */
 export function removeInside(root: string, file: string) {
@@ -123,6 +128,8 @@ export function realFolders(root: string, ...rels: string[]): string[] {
 export function replaceFile(file: string, data: Uint8Array, mode = 0o600) {
   // A file that's a link (a dotfile manager's) stays one: its target is replaced, beside it.
   const target = lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink() ? realpathSync(file) : file;
+  // Never where a builder's run may write (the temp folders): it could have put the file, or the link's target, there.
+  for (const p of [realpathSync(dirname(file)), realpathSync(dirname(target))]) if (runWritable().some((r) => p === r || p.startsWith(r + sep))) throw new Error(`${file} is where a builder's run may write: not replaced`);
   const tmp = `${target}.hewn-${process.pid}-${Date.now()}`;
   writeNew(tmp, data, mode);
   try {

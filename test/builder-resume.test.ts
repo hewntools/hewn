@@ -208,6 +208,7 @@ describe("a builder is stopped only when it does nothing (no time limit)", () =>
     writeFileSync(j.logPath, "");
     await runCli(process.execPath, ["-e", "require('fs').writeFileSync('tmp.txt', require('os').tmpdir()); console.log('{}')"], j, () => null, { ownState: [own], denyKeychain: true }, { PATH: process.env.PATH });
     assert.equal(readFileSync(join(ws, "tmp.txt"), "utf8"), join(own, "tmp"));
+    assert.ok(!existsSync(join(own, "tmp")), "emptied after the run");
     rmSync(dir, { recursive: true, force: true });
   });
 

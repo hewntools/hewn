@@ -121,7 +121,11 @@ describe("OpenCode's home", () => {
   };
 
   test("its own HOME and XDG dirs, with your logins for the run, your providers, the plugin SDK copied from yours; never your config, plugins or MCP tokens", async () => {
-    const root = mkdtempSync(join(tmpdir(), "hewn-oc-home-"));
+    // The runs' temp folder: a throwaway one, so "your" files here aren't in it (on a real Mac they never are).
+    const realTmp = tmpdir();
+    const savedTmp = process.env.TMPDIR;
+    process.env.TMPDIR = mkdtempSync(join(tmpdir(), "runs-tmp-"));
+    const root = mkdtempSync(join(realTmp, "hewn-oc-home-"));
     try {
       const yours = yoursIn(root);
       const dir = join(root, "platform", "builder-home", "opencode", "b-1");
@@ -173,6 +177,8 @@ describe("OpenCode's home", () => {
       again.done();
       assert.match(readFileSync(join(yours.data, "auth.json"), "utf8"), /refreshed/);
     } finally {
+      if (savedTmp === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = savedTmp;
       rmSync(root, { recursive: true, force: true });
     }
   });

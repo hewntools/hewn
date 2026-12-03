@@ -12,7 +12,7 @@ import { CLI_AGENTS } from "./builders/cli-agents.ts";
 import { forgetSession } from "./builders/cli.ts";
 import { CHECK_DIR, writeInside } from "./builders/check.ts";
 import { realFolder, spawnRun, stopRun, wrapBuilder } from "./builders/sandbox.ts";
-import { readInside } from "./inside.ts";
+import { INSIDE_MAX_BYTES, readInside } from "./inside.ts";
 import { dependencyProblems } from "@hewntools/core/bundle.ts";
 import { ARTEFACTS, isArtefact } from "@hewntools/core/files.ts";
 import type { Advisory, Audit, BuildJob, Files, VisualCheckArgs, VisualCheckResult, Workbench } from "@hewntools/core/ports.ts";
@@ -64,6 +64,9 @@ export function writeTree(dir: string, files: Files) {
 /** Not copied for a check: its own scratch folder and the screenshots it wrote (neither is part of a version). */
 const notChecked = (rel: string) => [CHECK_DIR, "screenshots"].some((d) => rel === d || rel.startsWith(`${d}/`));
 
+/** The biggest single file a workspace copy takes (a bigger one is left out: no version holds one). */
+const COPY_FILE_MAX_BYTES = 16 << 20;
+
 /**
  * Run inside the builder's sandbox: the workspace's files as JSON on stdout (base64), with no links,
  * no artefacts and nothing `notChecked`. Reading with the builder's own eyes, a link swapped in
@@ -81,16 +84,16 @@ const walk = (d) => {
     else if (e.isFile()) try {
       // Never waiting on what took the file's place (a pipe), nor following a link: a regular file only.
       const fd = fs.openSync(p, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK | fs.constants.O_NOFOLLOW);
-      try { if (fs.fstatSync(fd).isFile()) out[rel] = fs.readFileSync(fd).toString("base64"); } finally { fs.closeSync(fd); }
+      try { const st = fs.fstatSync(fd); if (st.isFile() && st.size <= ${COPY_FILE_MAX_BYTES}) out[rel] = fs.readFileSync(fd).toString("base64"); } finally { fs.closeSync(fd); }
     } catch {}
   }
 };
 walk(root);
 process.stdout.write(JSON.stringify(out));`;
 
-/** How long copying a workspace through the builder's sandbox may take, and the most its output may be. */
+/** How long copying a workspace through the builder's sandbox may take, and the most its output may be (base64). */
 const COPY_TIMEOUT_MS = 120_000;
-const COPY_MAX_BYTES = 512 << 20;
+const COPY_MAX_BYTES = INSIDE_MAX_BYTES;
 
 /** A confined builder's workspace, read through its sandbox (COPIER). */
 function readConfined(workspace: string, platformRoot: string): Promise<Files> {
@@ -104,7 +107,7 @@ function readConfined(workspace: string, platformRoot: string): Promise<Files> {
     let err = "";
     let size = 0;
     child.stdout!.on("data", (d: Buffer) => {
-      // A workspace too big to copy is given up on (its files are capped when a version is made anyway).
+      // A workspace too big to copy (64 MB) is given up on: no version is that big.
       if ((size += d.length) > COPY_MAX_BYTES) return stopRun(child, "SIGKILL");
       out.push(d);
     });
