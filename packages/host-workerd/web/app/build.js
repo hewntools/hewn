@@ -516,6 +516,7 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
       const playGlyph = pixelGlyph(rowCells(PALETTE_GLYPHS.play));
       playGlyph.classList.add("btn-glyph");
       const hasScreen = shots.length > 0 || !!b.screenshot;
+      const previewOf = `A preview${b.previewVersion ? ` of v${b.previewVersion}` : ""}`;
       const tryIt =
         hasScreen &&
         h("a", { class: "btn", href: `#/b/${enc(id)}/try?start=1`, target: "_blank", rel: "noopener" }, playGlyph, h("span", {}, "Try it"), h("span", { "aria-hidden": "true" }, "↗"));
@@ -530,13 +531,13 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
             "div",
             { class: "col" },
             h("span", { class: "strong" }, hasScreen ? "See it run" : "No screen"),
-            h("span", { class: "small muted" }, !hasScreen ? "Agents use it through what it can do, below. There's nothing to try." : b.review.sample === false ? "Its real screen. It has no sample data, so it starts empty." : "Its real screen, on its sample data"),
+            h("span", { class: "small muted" }, !hasScreen ? "This tool doesn't have a screen, you or an agent can only reach it through its operations." : b.review.sample === false ? `${previewOf}. It has no sample data, so it starts empty.` : `${previewOf} on sample data`),
           ),
           tryIt,
         ),
         drawn.length > 0 && h("div", { class: "look-shots" }, drawn.map((n) => shotLink(`/api/builds/${enc(id)}/shots/${enc(n)}`, `Its screen, ${n.startsWith("desktop") ? "desktop" : "phone"}`))),
         !drawn.length && (shots.length > 0 || shot) && h("div", { class: "review-shots" }, (shots.length ? shots.map((n) => `/api/builds/${enc(id)}/shots/${enc(n)}`) : [shotUrl(id)]).map((src) => shotLink(src, "Its screen", "build-shot"))),
-        hasScreen && h("div", { class: "small muted" }, "Opens in a new tab, for up to an hour. Nothing you do there is kept."),
+        hasScreen && h("div", { class: "small muted" }, "Opens in a new tab. Nothing you do there is kept."),
       );
       // The files against the version it's built on, opened on demand (the code browser).
       const create = b.kind === "create";
