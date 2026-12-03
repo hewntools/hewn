@@ -25,12 +25,13 @@ export type SentCode = { hash: string; js?: string };
 export interface HostCalls {
   // `hosts`: what the code may reach (a data op on the live tool gets its calls' hosts); `named`: it runs in
   // the live tool's own isolate (CapabilityHost.worker).
-  invoke: { code: SentCode; scratch: string | null; key: string; input: unknown; secrets: Record<string, string>; hosts: string[]; caller: { kind: string; id: string } | undefined; config: Record<string, string>; readOnly: boolean; limit: number; named: boolean; call: string; model: boolean };
+  invoke: { code: SentCode; scratch: string | null; key: string; input: unknown; secrets: Record<string, string>; hosts: string[]; caller: { kind: string; id: string } | undefined; config: Record<string, string>; readOnly: boolean; limit: number; named: boolean; call: string; model: boolean; watch: { config: string[]; secrets: string[] } | null };
   stop: { scratch: string | null; reason: string };
   describe: { code: SentCode };
   migrate: { scratch: string | null; migrations: Migration[]; code: SentCode; limit: number; hosts: string[]; named: boolean };
   dump: { scratch: string | null; code: SentCode; limit: number; hosts: string[]; named: boolean };
   count: { scratch: string | null; code: SentCode; limit: number; hosts: string[]; named: boolean };
+  keys: { scratch: string | null; code: SentCode; limit: number; hosts: string[]; named: boolean; since: boolean };
   load: { scratch: string | null; tables: Record<string, Record<string, unknown>[]>; code: SentCode; limit: number; hosts: string[]; named: boolean };
   hasState: { scratch: string | null };
   copyState: { from: string | null; to: string | null };
@@ -38,21 +39,42 @@ export interface HostCalls {
   listStates: { prefix: string };
 }
 export type HostMethod = keyof HostCalls;
-export const HOST_METHODS: HostMethod[] = ["invoke", "stop", "describe", "migrate", "dump", "count", "load", "hasState", "copyState", "dropState", "listStates"];
+export const HOST_METHODS: HostMethod[] = ["invoke", "stop", "describe", "migrate", "dump", "count", "keys", "load", "hasState", "copyState", "dropState", "listStates"];
 
 /** The callbacks a running call makes (the tools process → the platform). */
 export interface Callbacks {
   call: { capabilityId: string; operation: string; input: unknown };
   model: GenerateRequest;
+  /** A validation call reached past its input (once a call): the schema fuzz reads it, even after the call's stopped. */
+  reached: Record<string, never>;
 }
 export type CallbackKind = keyof Callbacks;
 
 /** Bundles the tools process keeps by hash. */
 export const CODES_KEPT = 200;
 
-/** Egress's mark to the platform (POST `/egress`): a fetch out of `isolate` went out (1) or is over (-1). */
+/**
+ * Egress's mark to the platform (POST `/egress`): a fetch out of `isolate` went out (1) or is over (-1);
+ * or one was refused, and to which host (`denied`).
+ */
 export const EGRESS_PATH = "/egress";
-export type EgressMark = { isolate: string; delta: 1 | -1 };
+export type EgressMark = { isolate: string; delta: 1 | -1 } | { build: string; denied: string };
+
+/** The scratch states whose refused hosts the hosts report reads: the tests', the sample data's and the visual check's. */
+const REPORTING = new Set(["test", "sample", "visual"]);
+
+/**
+ * The build a scratch state reports the hosts it's refused to ("test:<build>", "sample:<build>", "visual:<build>"): its
+ * isolates are its own. Any other state's (a copy of the owner's data, `dryrun:` or `real:`) reports none, and shares
+ * isolates as before the report.
+ */
+export const reportingBuild = (scratch: string | null | undefined) => {
+  const at = scratch?.indexOf(":") ?? -1;
+  return at > 0 && REPORTING.has(scratch!.slice(0, at)) ? scratch!.slice(at + 1) : undefined;
+};
+
+/** A refused host as it's reported: a host name is at most 253 characters, so anything longer is cut there. */
+export const reportedHost = (host: string) => (host.length > 253 ? `${host.slice(0, 252)}…` : host);
 
 /** How a call to the tools process is sent: a bound on its answer, and `started` (an invoke started there, in this isolate). */
 export type SendOptions = { timeoutMs?: number; started?: (isolate: string) => void };

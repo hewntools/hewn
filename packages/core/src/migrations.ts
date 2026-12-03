@@ -10,6 +10,21 @@ export interface Migration {
 
 const MIGRATION_NAME = /^\d{3}_[a-z0-9_]+\.sql$/;
 const DESTRUCTIVE = /\b(drop\s+table|drop\s+column|delete\s+from|truncate)\b/i;
+/** String literals, quoted names, and comments, left to right: a "--" or "/*" inside a string or a name isn't a comment. */
+const LEXEMES = /'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]|\/\*[\s\S]*?(?:\*\/|$)|--[^\n]*/g;
+const isComment = (m: string) => m.startsWith("/*") || m.startsWith("--");
+/** The SQL with its comments as spaces (`DELETE/**\/FROM` is a DELETE). The lint reads both the SQL and this. */
+const withoutComments = (sql: string) => sql.replace(LEXEMES, (m) => (isComment(m) ? " " : m));
+/** The SQL with its comments as spaces and its string literals empty: its statements and names only. */
+const statementsOf = (sql: string) => sql.replace(LEXEMES, (m) => (isComment(m) ? " " : m.startsWith("'") ? "''" : m));
+/** Hewn's own tables (the migrations record, the no-loss check's notes): a migration never names one. */
+const HEWNS_OWN = /_hewn_/i;
+/** A name as SQLite takes it: "quoted", `quoted`, [quoted] or bare. */
+const NAME = String.raw`(?:"(?:[^"]|"")*"|\`(?:[^\`]|\`\`)*\`|\[[^\]]*\]|[^\s;."\`[]+)`;
+/** Another database attached, or the schema made writable: never a migration's to do (the copy's measurement relies on it). */
+const OUT_OF_BOUNDS = new RegExp(String.raw`(?:^|;)\s*(?:attach|detach)\b|\bpragma\s+(?:${NAME}\s*\.\s*)?["\`[]?writable_schema\b`, "i");
+/** `ALTER TABLE t DROP c` drops a column too (COLUMN is optional). */
+const DROPS_COLUMN = new RegExp(String.raw`\balter\s+table\s+${NAME}(?:\s*\.\s*${NAME})?\s+drop\b`, "i");
 
 /** The migrations/ directory of an implementation, in order. */
 export function migrationsOf(files: Files): Migration[] {
@@ -23,12 +38,15 @@ export function migrationProblems(migrations: Migration[], base: Migration[]): s
   const out: string[] = [];
   for (const m of migrations) {
     if (!MIGRATION_NAME.test(m.name)) out.push(`migration ${m.name}: name must match NNN_snake_case.sql`);
-    if (DESTRUCTIVE.test(m.sql)) out.push(`migration ${m.name}: destructive statements are not allowed`);
+    // A shipped one ran already; it can't be edited, so it isn't held to a rule added after it.
+    const shipped = base.some((b) => b.name === m.name && b.sql === m.sql);
+    if (DESTRUCTIVE.test(m.sql) || DESTRUCTIVE.test(withoutComments(m.sql)) || (!shipped && DROPS_COLUMN.test(statementsOf(m.sql)))) out.push(`migration ${m.name}: destructive statements are not allowed`);
+    if (!shipped && HEWNS_OWN.test(statementsOf(m.sql))) out.push(`migration ${m.name}: names with _hewn_ in them are Hewn's own; use another`);
+    if (!shipped && OUT_OF_BOUNDS.test(statementsOf(m.sql))) out.push(`migration ${m.name}: ATTACH, DETACH and PRAGMA writable_schema are not allowed`);
     // Durable Object SQL manages transactions itself (each migration is applied atomically).
     if (/^\s*(begin|commit|rollback|savepoint|release)\b/im.test(m.sql)) out.push(`migration ${m.name}: transaction statements (BEGIN/COMMIT) are not allowed; each migration already runs atomically`);
-    // A shipped one ran already; it can't be edited, so it isn't held to a rule added after it.
     const end = endProblem(m.sql);
-    if (end && !base.some((b) => b.name === m.name && b.sql === m.sql)) out.push(`migration ${m.name}: ${end}`);
+    if (end && !shipped) out.push(`migration ${m.name}: ${end}`);
   }
   for (const b of base) {
     const cur = migrations.find((m) => m.name === b.name);

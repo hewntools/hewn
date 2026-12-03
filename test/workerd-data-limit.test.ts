@@ -4,7 +4,7 @@
 // and nothing grows while the disk is nearly full.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
@@ -199,6 +199,37 @@ describe("each tool's data has a size limit (workerd)", () => {
     const build = await h.sv.admin("install", { name: "Hoarder", purpose: "blobs", dir, wait: true });
     assert.notEqual(build.status, "promoted");
     assert.match(build.log.join("\n"), /data is at its 2 MB limit/);
+  });
+
+  test("a change's migrations on the copy: growth past the limit fails there, as it would live; a tool near its limit with many small rows is still measured", async () => {
+    // A tool of its own: a file SQLite never grew past the limit (it can't set a limit below a file's size).
+    const dir = toolDir(dirs, "doubler", "Doubler", [{ name: "count", operation: "count", input: {}, expect: { rows: 0 } }]);
+    // And one more operation: many tiny rows (16 bytes each), so the keys' snapshot is about as big as the data.
+    const manifest = JSON.parse(readFileSync(join(dir, "capability.json"), "utf8"));
+    manifest.operations.push(op("tiny", "write", { rows: { type: "integer", minimum: 1 } }));
+    writeFileSync(join(dir, "capability.json"), JSON.stringify(manifest));
+    writeFileSync(join(dir, "src", "index.ts"), FILLER.replace("export const operations = {", `export const operations = {\n  "tiny@1"(input: { rows: number }, { db }: { db: Db }) {\n    const insert = db.prepare("INSERT INTO blobs (data) VALUES (randomblob(16))");\n    for (let i = 0; i < input.rows; i++) insert.run();\n    return count(db);\n  },`));
+    assert.equal((await h.sv.admin("install", { name: "Doubler", purpose: "blobs", dir, wait: true })).status, "promoted");
+    const rows = () => h.invoke("doubler", "count").then((r) => r.result as { rows: number; bytes: number });
+    await h.invoke("doubler", "add", { kb: 64, rows: 18 });
+    const held = (await rows()).bytes;
+    // Doubling 1.1 MB passes 2 MB: the dry run says so, before anything is backed up or migrated live.
+    h.queue((ws) => writeFileSync(join(ws, "migrations", "002_double.sql"), "INSERT INTO blobs (data) SELECT data FROM blobs;\n"));
+    const grew = await h.sv.admin("modify", { capabilityId: "doubler", request: "double", wait: true });
+    assert.equal(grew.status, "failed", grew.log.join("\n"));
+    assert.match(grew.log.join("\n"), /the upgrade dry run failed: .*limit/);
+    assert.equal((await rows()).bytes, held, "the tool's data as it was");
+    // 50,000 rows of 16 bytes, near the limit: their keys' snapshot is about as big again, beside the data on the copy,
+    // and comparing with it after the migrations writes nothing more there.
+    await h.invoke("doubler", "clear");
+    await h.invoke("doubler", "tiny", { rows: 50_000 });
+    h.queue((ws) => writeFileSync(join(ws, "migrations", "002_note.sql"), "ALTER TABLE blobs ADD COLUMN note TEXT;\n"));
+    const noted = await h.sv.admin("modify", { capabilityId: "doubler", request: "a note", wait: true });
+    assert.equal(noted.status, "promoted", noted.log.join("\n"));
+    assert.ok(noted.log.some((l: string) => /no data lost by the migrations on a copy of the tool's data \(50000 rows kept\)/.test(l)), noted.log.join("\n"));
+    // Measured by their keys, not counted after a fallback: 50,000 keys compared in well under the tools' 10 seconds.
+    assert.ok(!noted.log.some((l: string) => /rows counted, not their keys/.test(l)), noted.log.join("\n"));
+    assert.equal((await h.sv.admin("logs", { capabilityId: "doubler", n: 50 })).lines.filter((l: string) => /stalled/.test(l)).length, 0);
   });
 
   test("a nearly full disk: tools can't add data, can read, and can again once there's room", async () => {
