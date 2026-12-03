@@ -60,8 +60,18 @@ export const CODES_KEPT = 200;
 export const EGRESS_PATH = "/egress";
 export type EgressMark = { isolate: string; delta: 1 | -1 } | { build: string; denied: string };
 
-/** The build a scratch state is one of ("test:<build>", "visual:<build>" …): its isolates are its own, and report the hosts they're refused. */
-export const buildOf = (scratch: string | null | undefined) => (scratch ? scratch.slice(scratch.indexOf(":") + 1) : undefined);
+/** The scratch states whose refused hosts the hosts report reads: the tests', the sample data's and the visual check's. */
+const REPORTING = new Set(["test", "sample", "visual"]);
+
+/**
+ * The build a scratch state reports the hosts it's refused to ("test:<build>", "sample:<build>", "visual:<build>"): its
+ * isolates are its own. Any other state's (a copy of the owner's data, `dryrun:` or `real:`) reports none, and shares
+ * isolates as before the report.
+ */
+export const reportingBuild = (scratch: string | null | undefined) => {
+  const at = scratch?.indexOf(":") ?? -1;
+  return at > 0 && REPORTING.has(scratch!.slice(0, at)) ? scratch!.slice(at + 1) : undefined;
+};
 
 /** A refused host as it's reported: a host name is at most 253 characters, so anything longer is cut there. */
 export const reportedHost = (host: string) => (host.length > 253 ? `${host.slice(0, 252)}…` : host);

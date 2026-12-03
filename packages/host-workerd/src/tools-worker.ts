@@ -12,7 +12,7 @@ import type { Migration } from "@hewntools/core/migrations.ts";
 import type { CodeRef } from "@hewntools/core/ports.ts";
 import { sameDigest } from "@hewntools/core/sha256.ts";
 import { gatedFetch, networkMode } from "./egress.ts";
-import { buildOf, CALL_TOKEN_HEADER, type CallbackKind, type Callbacks, CODES_KEPT, EGRESS_PATH, type EgressMark, HOST_METHODS, type HostCalls, type HostMethod, ISOLATE_HEADER, reportedHost, type SentCode, STARTED_HEADER, TOOLS_TOKEN_HEADER } from "./tools-channel.ts";
+import { CALL_TOKEN_HEADER, type CallbackKind, type Callbacks, CODES_KEPT, EGRESS_PATH, type EgressMark, HOST_METHODS, type HostCalls, type HostMethod, ISOLATE_HEADER, reportedHost, reportingBuild, type SentCode, STARTED_HEADER, TOOLS_TOKEN_HEADER } from "./tools-channel.ts";
 // Text modules, embedded by the supervisor's config.
 // @ts-expect-error text module
 import RUNTIME from "./capability-runtime.js";
@@ -87,7 +87,7 @@ export default {
         // The answer can't be written (it doesn't serialize, the platform went): it ends, failed, rather than hanging.
         .catch((e: Error) => writer.abort(e).catch(() => {}));
       ctx.waitUntil(done);
-      return new Response(reply.readable, { headers: { "content-type": "application/json", [STARTED_HEADER]: "1", [ISOLATE_HEADER]: isolateKey(code!.hash, c.hosts, c.limit, c.named, c.named ? undefined : buildOf(c.scratch)) } });
+      return new Response(reply.readable, { headers: { "content-type": "application/json", [STARTED_HEADER]: "1", [ISOLATE_HEADER]: isolateKey(code!.hash, c.hosts, c.limit, c.named, c.named ? undefined : reportingBuild(c.scratch)) } });
     }
     try {
       return Response.json({ result: (await run(env, host, method, body, code!)) ?? null });
@@ -245,7 +245,7 @@ export class CapabilityHost extends DurableObject<Env> {
    */
   private worker(name: string, code: CodeRef, hosts: string[], named: boolean, limit: number) {
     const bytes = limitBytes(limit);
-    const build = named || name === LIVE ? undefined : buildOf(name.slice(2));
+    const build = named || name === LIVE ? undefined : reportingBuild(name.slice(2));
     const key = isolateKey(code.hash, hosts, limit, named, build);
     if (named) {
       if (this.liveIsolate?.key !== key) {
