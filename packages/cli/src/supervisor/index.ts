@@ -361,7 +361,8 @@ export const systemEnv = (env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessE
 
 /**
  * workerd's secrets, as files in a folder only this user can enter, which its config embeds as text: never in its
- * environment (another program running as you can read a process's environment). Written before each start.
+ * environment (another program running as you can read a process's environment). Written before each start, and
+ * removed once it answers (it has read them by then): the secrets key is never kept in the data dir.
  */
 export function writeSecrets(dir: string, files: Record<string, string>) {
   rmSync(dir, { recursive: true, force: true });
@@ -815,7 +816,10 @@ export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor>
   });
   const healthy = async (timeoutMs: number) => {
     try {
-      return (await fetch(`${url}/health`, { signal: AbortSignal.timeout(timeoutMs) })).ok;
+      const ok = (await fetch(`${url}/health`, { signal: AbortSignal.timeout(timeoutMs) })).ok;
+      // It has read its secrets by the time it answers: gone, so the key is never kept in the data dir.
+      if (ok) rmSync(join(data, "secrets"), { recursive: true, force: true });
+      return ok;
     } catch {
       return false;
     }
@@ -827,7 +831,10 @@ export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor>
       const start = toolsStarts;
       const req = httpRequest({ ...toolsAt, path: "/health", timeout: timeoutMs }, (res) => {
         res.resume();
-        if (res.statusCode === 200 && toolsStarts === start) toolsAnswered = start;
+        if (res.statusCode === 200 && toolsStarts === start) {
+          toolsAnswered = start;
+          rmSync(join(data, "tools-secrets"), { recursive: true, force: true });
+        }
         done(res.statusCode === 200);
       });
       req.on("timeout", () => (req.destroy(), done(false)));

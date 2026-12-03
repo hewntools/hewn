@@ -205,6 +205,8 @@ describe("two processes on the real host", () => {
       assert.match(env, /PATH=/, "the environment is readable here");
       for (const secret of ["HEWN_SECRETS_KEY", "HEWN_ADMIN_TOKEN", "HEWN_SUPERVISOR_TOKEN", "HEWN_PROXY_SECRET", "HEWN_TOOLS_TOKEN"]) assert.ok(!env.includes(`${secret}=`), `${secret} in ${pid}'s environment`);
     }
+    // The files they read them from went once each answered.
+    for (const d of ["secrets", "tools-secrets"]) assert.ok(!existsSync(join(h.root, "workerd", d)), d);
   });
 
   test("the platform going takes the tools with it: what ran there went with the platform that called it", async () => {
