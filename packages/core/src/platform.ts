@@ -8,7 +8,7 @@ import type { Deadline } from "./deadline.ts";
 import type { CapabilityManifest, ModelRequirement, WidgetManifest } from "./manifest.ts";
 import type { HostModels, ModelSettings } from "./models.ts";
 import type { Blobs, CapabilityRuntime, Files, SecretStore, Sql, Workbench } from "./ports.ts";
-import { type AttachmentRef, type BuildContext, type BuildFeedback, type BuildKind, type BuildRow, type BuildTurn, type Confirmation, Registry, type ShareLink } from "./registry.ts";
+import { type AttachmentRef, type BuildContext, type BuildFeedback, type BuildKind, type BuildReading, type BuildRow, type BuildTurn, type Confirmation, Registry, type ShareLink } from "./registry.ts";
 import type { AssertionResponse, RegistrationResponse } from "./webauthn.ts";
 import { type Schedule, ScheduleStore } from "./schedules.ts";
 import { Discovery, type CapabilitySummary } from "./platform/discovery.ts";
@@ -24,7 +24,7 @@ import { Invocation, type InvokeRequest } from "./platform/invocation.ts";
 import { Schedules, type ApprovedSchedule } from "./platform/schedules.ts";
 import type { BundleSummary, ShelfTool } from "./bundle.ts";
 import { type BundleOrigin, type BundlePreview, type HubCard, type HubDetail, Sharing, type ShareCheck, type ShareLicense } from "./platform/sharing.ts";
-import { Builds, BUILDS_PER_HOUR, type BuildView, type BuildStepState, MAX_RUNNING_BUILDS, type ModelAsk, type BuildReport, type SubmitEntry } from "./platform/builds.ts";
+import { Builds, BUILDS_PER_HOUR, type BuildView, type BuildStepState, MAX_RUNNING_BUILDS, type ModelAsk, READ_MS, type BuildReport, type SubmitEntry } from "./platform/builds.ts";
 import { CHECKS_PER_HOUR, type ClientCheck, type Pack, PACK_LINK_MS, PACK_PAGE_BYTES, Submissions } from "./platform/submissions.ts";
 import type { CodeFile, CodeText } from "./code.ts";
 import { Validation } from "./platform/validation.ts";
@@ -50,6 +50,7 @@ export { LOG_RETENTION_DAYS } from "./platform/housekeeping.ts";
 export { type ApprovedSchedule } from "./platform/schedules.ts";
 export { type Suspension, STALL_MS, STALLS_TO_SUSPEND, STALL_WINDOW_MS } from "./platform/stalls.ts";
 export { type SummaryInput } from "./platform/sharing.ts";
+import type { SummaryInput } from "./platform/sharing.ts";
 export { type BuildView, type BuildProgress, type BuildStep, type BuildStepState, MAX_RUNNING_BUILDS, type ModelAsk, type BuildReportRow, type BuildReport, slugify, RESERVED_IDS, type SubmitEntry } from "./platform/builds.ts";
 export { CHECKS_PER_HOUR, type ClientCheck, type FileEntry, type Pack, candidateFiles, PACK_PATH } from "./platform/submissions.ts";
 export { matches } from "./platform/validation.ts";
@@ -110,6 +111,15 @@ export interface PlatformOptions {
   version?: string;
   /** `capabilities_check` calls a client may make in an hour. Default 30. */
   checksPerHour?: number;
+  /**
+   * The reader: the owner's builder reading a tool's code (the intake's "summarize"), to say what it does
+   * with the owner's data and what it found. Throws when the read is refused or fails. Absent: nothing reads code here.
+   */
+  readCode?: (input: SummaryInput, signal: AbortSignal) => Promise<BundleSummary>;
+  /** Whether Hewn reads code by itself (Settings › AI: every time, the default) or only when the owner asks. */
+  readsCode?: () => boolean;
+  /** Who reads it now (the agent the reader runs on), kept with each reading. */
+  reader?: () => string | undefined;
 }
 
 /** Secrets kept in memory (tests, and until the host provides a store). */
@@ -149,10 +159,16 @@ export class Platform {
   version?: string;
   /** `capabilities_check` calls a client may make in an hour (PlatformOptions.checksPerHour). */
   checksPerHour: number;
+  /** The reader, whether it reads by itself, and who it is (PlatformOptions.readCode, readsCode, reader). */
+  readCode?: (input: SummaryInput, signal: AbortSignal) => Promise<BundleSummary>;
+  readsCode: () => boolean;
+  reader?: () => string | undefined;
   /** The most of the pack's files one `capabilities_pack` call sends, in bytes (tests make it small). */
   packPageBytes = PACK_PAGE_BYTES;
   /** How long a pack's download link works (once). */
   packLinkMs = PACK_LINK_MS;
+  /** The most a submission's read may take (tests make it short). */
+  readMs = READ_MS;
   /** The most builds and submissions an agent may start in an hour (tests make it small). */
   buildsPerHour = BUILDS_PER_HOUR;
   /** Heartbeat interval for builder liveness logging. */
@@ -191,6 +207,9 @@ export class Platform {
     this.hostModels = opts.hostModels;
     this.version = opts.version;
     this.checksPerHour = opts.checksPerHour ?? CHECKS_PER_HOUR;
+    this.readCode = opts.readCode;
+    this.readsCode = opts.readsCode ?? (() => true);
+    this.reader = opts.reader;
     // The domains share the facade, the ports and the event bus, and reach each other through `d`.
     const d = (this.d = {} as Domains);
     const s: Shared = { platform: this, events: this.events, loaded: new Map(), d };
@@ -444,6 +463,7 @@ export class Platform {
   buildReport(owner: Agent, opts?: { days?: number }): BuildReport { return this.d.builds.buildReport(owner, opts); }
   buildTranscript(owner: Agent, buildId: string): Promise<string | undefined> { return this.d.builds.buildTranscript(owner, buildId); }
   buildsInReview(owner: Agent): BuildView[] { return this.d.builds.buildsInReview(owner); }
+  readBuildCode(owner: Agent, buildId: string): Promise<BuildReading> { return this.d.builds.readBuildCode(owner, buildId); }
   keyLocks(owner: Agent) { return this.d.builds.keyLocksFor(owner); }
   acknowledgeKeyLock(owner: Agent, agentId: string) { return this.d.builds.acknowledgeKeyLock(owner, agentId); }
   approveBuild(owner: Agent, buildId: string): Promise<BuildView> { return this.d.builds.approveBuild(owner, buildId); }
