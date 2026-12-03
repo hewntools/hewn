@@ -11,15 +11,21 @@ import { runFailure } from "./schedules.js";
 import { shareButton } from "./share.js";
 import { askFix, capabilityMenu, fixButton, inlineRename, rollbackTo, wideOnly } from "./tool-actions.js";
 
-export { appPage, field, runnableOps, runPage, sidePill };
+export { appBar, appPage, field, runnableOps, runPage, sidePill };
 
 // ---------- A4 opened tool, A5 Run view, and the change drawer (P1–P5) ----------
 
 /**
  * Bar for an opened tool (its own UI, or the Run view): back, icon + name + version, Change… (pressed
  * while the drawer is open), Share… and •••, as Info has. On a phone, ••• alone (it holds the other two).
+ * `preview`: a held build's preview (its version to be, if known): the same header, marked "v<N> PREVIEW", with
+ * nothing that acts on the live tool.
  */
-function appBar(c, { onChange } = {}) {
+function appBar(c, { onChange, preview } = {}) {
+  if (preview !== undefined) {
+    const mark = h("span", { class: "pill warn" }, preview ? `v${preview} PREVIEW` : "PREVIEW");
+    return { el: bar({ center: h("div", { class: "app-title" }, appIcon(c, { size: 28 }), h("span", {}, c.name), mark) }) };
+  }
   const name = h("span", {}, c.name);
   // Its Change… (the bar's, or •••'s on a phone) opens the drawer: the tool stays as it is.
   const more = h("button", { "aria-label": "More", onclick: () => menuFrom(more, capabilityMenu(c, { rename: () => inlineRename(c, name), change: () => onChange?.() })) }, "•••");

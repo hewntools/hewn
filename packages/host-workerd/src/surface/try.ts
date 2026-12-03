@@ -39,9 +39,9 @@ export async function handleTry(platform: Platform, host: SurfaceHost, site: Sit
   const base = `${site.web}/try/${buildId}/~${key}/`;
 
   if (path === "/auth") {
-    if (!framed(req)) return send(403, { error: "Try it opens in Hewn's page only" });
+    if (!framed(req)) return send(403, { error: "a preview opens in Hewn's page only" });
     const session = key ? await platform.redeemTryTicket(url.searchParams.get("ticket") ?? "", buildId) : undefined;
-    if (!session) return send(401, { error: "this Try it has ended, or the link was used; open it again from the build" });
+    if (!session) return send(401, { error: "this preview has ended, or the link was used" });
     const theme = /^(?:light|dark)$/.exec(url.searchParams.get("theme") ?? "")?.[0];
     return new Response(`<!doctype html><meta http-equiv="refresh" content="0;url=${base}#hewn_session=${session}${theme ? `&theme=${theme}` : ""}"><title>Opening…</title>`, { status: 200, headers: headers({ "content-type": "text/html; charset=utf-8" }) });
   }
@@ -54,7 +54,7 @@ export async function handleTry(platform: Platform, host: SurfaceHost, site: Sit
   if (path.startsWith("/api/")) {
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: headers({ ...CORS_API, "access-control-allow-methods": "GET, POST", "access-control-allow-headers": "authorization, content-type, x-hewn-ui", "access-control-max-age": "600" }) });
     const api = (status: number, b: unknown) => send(status, b, CORS_API);
-    if (!(await platform.trySignedIn(sessionToken(req), buildId))) return api(401, { error: "this Try it has ended; open it again from the build" });
+    if (!(await platform.trySignedIn(sessionToken(req), buildId))) return api(401, { error: "this preview has ended" });
     const origin = req.headers.get("origin");
     if (req.headers.get("x-hewn-ui") !== "1" || (origin !== null && origin !== "null")) return api(403, { error: "cross-origin or missing X-Hewn-UI header" });
     try {
@@ -82,6 +82,6 @@ export async function handleTry(platform: Platform, host: SurfaceHost, site: Sit
   const type = typeOf(found.path);
   // A page (HTML, or an SVG, which can script itself as one) only in the frame; an SVG also as an image in it.
   const page = type.startsWith("text/html") || type.startsWith("image/svg+xml");
-  if (page && !framed(req) && !(type.startsWith("image/svg+xml") && req.headers.get("sec-fetch-dest") === "image")) return send(403, { error: "Try it opens in Hewn's page only" });
+  if (page && !framed(req) && !(type.startsWith("image/svg+xml") && req.headers.get("sec-fetch-dest") === "image")) return send(403, { error: "a preview opens in Hewn's page only" });
   return new Response(body(type.startsWith("text/html") ? withShim(text(found.data)) : found.data), { status: 200, headers: headers({ "content-type": type, ...CORS_FILES }) });
 }

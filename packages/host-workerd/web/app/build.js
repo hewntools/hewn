@@ -12,6 +12,7 @@ import { route } from "./router.js";
 import { conversationThread } from "./intake.js";
 import { titleCase } from "./models.js";
 import { changeList, reviewChanges, reviewOp, reviewRequest, reviewTitle, reviewWarnings, warnedWords, warningsAsk } from "./review.js";
+import { appBar } from "./tool.js";
 import { openCapability, openChange } from "./tool-actions.js";
 import { addWidgetSheet, widgetPreview } from "./widgets.js";
 
@@ -112,47 +113,38 @@ async function buildPage(id) {
   view(...moment({ left: "-60px", bottom: "-20px" }, topBar(""), sandboxNotice(), h("div", { class: "build-center" }, panel.el)));
 }
 
-/** Try it (the review card's, and an ended Try it's page): the only way a new one starts; then its page. */
-function tryButton(id) {
-  const btn = h("button", {}, "Try it");
-  btn.addEventListener("click", async () => {
-    btn.disabled = true;
-    try {
-      await api(`/builds/${enc(id)}/try`, { method: "POST" });
-      go(`#/b/${enc(id)}/try`);
-    } catch (e) {
-      btn.disabled = false;
-      fail(e);
-    }
-  });
-  return btn;
-}
-
 /**
- * Try it: a held build's screen on its own sample data, for an hour (core platform/trying.ts). Framed as a
- * tool's own screen is (sandboxed, an opaque origin, no popups); what's done in it stays in its own state, which goes when
- * the owner decides or the hour is up. The page goes on with the open one (a reload, a restored tab) and never makes
- * a new one itself: with none open, it has the card's Try it button.
+ * A held build's preview (the card's Try it; core platform/trying.ts): its screen on its own sample data, for an hour, in a tab
+ * of its own, under the tool's own header marked "v<N> PREVIEW". Framed as a tool's own screen is (sandboxed, an
+ * opaque origin, no popups); what's done in it stays in its own state, which goes when the owner decides or the hour is
+ * up. `?start=1` (the card's Try it link) starts it, then leaves the address without it, so a reload or a restored
+ * tab goes on with the open one and never starts another. Ended, it says so and nothing else: the tab can be closed.
  */
-async function tryPage(id) {
-  const back = () => h("a", { class: "btn", href: `#/b/${enc(id)}` }, "Back to the review");
+async function tryPage(id, q) {
+  document.body.classList.add("app-mode");
+  const start = q?.get("start") === "1";
   let t;
   try {
-    t = await api(`/builds/${enc(id)}/try`, { method: "POST", body: { reopen: true } });
+    t = await api(`/builds/${enc(id)}/try`, { method: "POST", ...(start ? {} : { body: { reopen: true } }) });
   } catch (e) {
-    return view(topBar(""), h("main", { class: "try-layout" }, errorBox(e), h("a", { class: "btn self-center", href: `#/b/${enc(id)}` }, "Back to the review")));
+    if (!start) return view(topBar(""), h("main", { class: "try-layout" }, errorBox(e)));
+    t = { open: false };
   }
-  if (!t.ticket) return view(topBar(""), h("main", { class: "try-layout" }, h("div", { class: "notice info try-bar" }, h("span", { class: "grow" }, "This Try it has ended. Nothing done in it was kept."), tryButton(id), back())));
-  const [b, all] = await Promise.all([api(`/builds/${enc(id)}`), caps().catch(() => new Map())]);
-  const c = all.get(b.capabilityId) ?? { id: b.capabilityId, name: b.request?.name ?? b.capabilityId };
+  if (start) history.replaceState(null, "", `#/b/${enc(id)}/try`);
+  const [b, all] = await Promise.all([api(`/builds/${enc(id)}`).catch(() => null), caps().catch(() => new Map())]);
+  const capId = b?.capabilityId ?? id;
+  const c = all.get(capId) ?? { id: capId, name: b?.request?.name ?? capId };
+  const header = appBar(c, { preview: b?.previewVersion ?? 0 }).el;
+  if (!t.ticket) return view(header, h("main", { class: "try-layout" }, h("div", { class: "notice info try-bar" }, h("span", { class: "grow" }, "This preview has ended."))));
   const left = h("span", { class: "small muted" });
   const tick = () => {
     const min = Math.ceil((t.endsAt - Date.now()) / 60_000);
     put(left, min > 0 ? `Ends in ${min} min` : "Ended");
   };
-  const frame = h("iframe", { class: "app-frame", src: withTheme(`/try/${enc(id)}/auth?ticket=${enc(t.ticket)}`), title: `${c.name}, to try`, sandbox: "allow-scripts allow-forms allow-modals" });
-  const bar = h("div", { class: "notice info try-bar" }, h("span", { class: "grow" }, `Trying ${b.kind === "create" ? "the new tool" : "the change"} ${t.sample ? "on its sample data" : "empty: it has no sample data"}. Nothing you do here is kept.`), left, back());
-  view(topBar(""), h("main", { class: "try-layout" }, bar, frame));
+  const frame = h("iframe", { class: "app-frame", src: withTheme(`/try/${enc(id)}/auth?ticket=${enc(t.ticket)}`), title: `${c.name}, a preview`, sandbox: "allow-scripts allow-forms allow-modals" });
+  const of = b?.previewVersion ? ` of v${b.previewVersion}` : "";
+  const words = `THIS IS A PREVIEW${of}. Nothing you do here is kept.${t.sample ? "" : " It has no sample data, so it starts empty."}`;
+  view(header, h("div", { class: "notice info try-bar" }, h("span", { class: "grow" }, words), left), frame);
   tick();
   const timer = setInterval(tick, 30_000);
   onLeave(() => clearInterval(timer));
@@ -506,8 +498,15 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
       };
       const yes = h("button", { class: "primary" }, "Allow");
       const no = h("button", {}, "Don't allow");
-      // Its screen in your hands, on its sample data, before you decide.
-      const tryIt = (b.review.shots?.length > 0 || b.screenshot) && tryButton(id);
+      // Try it: its screen in your hands, on its sample data, before you decide: a preview in a tab of its own.
+      const preview =
+        (b.review.shots?.length > 0 || b.screenshot) &&
+        h(
+          "div",
+          { class: "row tight wrap" },
+          h("a", { class: "btn", href: `#/b/${enc(id)}/try?start=1`, target: "_blank", rel: "noopener" }, h("span", {}, "Try it"), h("span", { "aria-hidden": "true" }, "↗")),
+          h("span", { class: "small muted" }, b.review.sample === false ? "Opens a preview in a new tab. It has no sample data, so it starts empty." : "Opens a preview in a new tab, on its sample data."),
+        );
       yes.addEventListener("click", decide(true, yes));
       no.addEventListener("click", decide(false, no));
       const changes = reviewChanges(b.review);
@@ -550,8 +549,8 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
         b.widgetSheet && [h("div", { class: "eyebrow" }, "Its widgets"), h("img", { class: "build-shot", src: shotUrl(id, "widgets"), alt: "Its widgets in every size, as drawn during validation" })],
         shownFiles && files,
         reviewRequest(b, all),
-        h("div", { class: "row tight wrap" }, yes, tryIt, fix, no, cap().version && h("a", { class: "btn", href: `#/${cap().ui ? "app" : "run"}/${enc(b.capabilityId)}` }, "Later")),
-        tryIt && b.review.sample === false && h("p", { class: "small muted" }, "It has no sample data, so Try it starts empty."),
+        preview,
+        h("div", { class: "row tight wrap" }, yes, fix, no, cap().version && h("a", { class: "btn", href: `#/${cap().ui ? "app" : "run"}/${enc(b.capabilityId)}` }, "Later")),
         logBlock(false),
       );
     };

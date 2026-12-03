@@ -103,7 +103,7 @@ describe("Try it on a held build", () => {
     } finally {
       runtime.invoke = invoke;
     }
-    assert.match(out.refused ?? "", /aren't available in Try it/, JSON.stringify(out));
+    assert.match(out.refused ?? "", /aren't available in a preview/, JSON.stringify(out));
     assert.equal((await count()).count, 1, "the live tool wasn't touched");
     assert.equal(targets.length, 1, "the refused call ran nothing else");
     assert.deepEqual(targets[0].hosts ?? [], [], "no hosts: no network");
@@ -305,7 +305,7 @@ describe("Try it on a held build", () => {
     }
     await until(async () => (await tries()).length === 0, "its state goes");
     assert.deepEqual(record(), {});
-    assert.match(t.platform.getBuild(USER, id).log.at(-1) ?? "", /^Try it: /);
+    assert.match(t.platform.getBuild(USER, id).log.at(-1) ?? "", /^Preview: /);
     assert.equal(t.platform.registry.getKv("stalls:ui-counter"), undefined, "no strike on the tool");
   });
 
@@ -341,7 +341,7 @@ describe("Try it on a held build", () => {
     const out = t.platform.recoverStall(new Date().toISOString());
     assert.deepEqual(out, { tools: [], suspended: [], builds: [] });
     await until(async () => (await tries()).length === 0, "its state goes");
-    assert.match(t.platform.getBuild(USER, id).log.at(-1) ?? "", /^Try it: .*increment@1.*the Try it ended/);
+    assert.match(t.platform.getBuild(USER, id).log.at(-1) ?? "", /^Preview: .*increment@1.*the preview ended/);
     assert.equal(t.platform.registry.getKv("stalls:ui-counter"), undefined, "no strike on the tool");
     assert.equal(t.platform.getBuild(USER, id).status, "review", "the build still waits for the owner");
   });

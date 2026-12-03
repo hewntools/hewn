@@ -137,7 +137,7 @@ export class Trying extends Domain {
     const now = Date.now();
     // Tickets not used in time go as the next one is made.
     const fresh = (all: Record<string, number>) => Object.fromEntries(Object.entries(all).filter(([, until]) => until > now));
-    if (!this.update(buildId, t.key, (cur) => ({ ...cur, tickets: { ...fresh(cur.tickets), [sha256(ticket)]: now + TICKET_MS } }))) throw new PlatformError("not_found", "this Try it has ended");
+    if (!this.update(buildId, t.key, (cur) => ({ ...cur, tickets: { ...fresh(cur.tickets), [sha256(ticket)]: now + TICKET_MS } }))) throw new PlatformError("not_found", "this preview has ended");
     return { ticket, key: t.key, endsAt: t.endsAt, sample: !!t.sample };
   }
 
@@ -167,9 +167,9 @@ export class Trying extends Domain {
       const breathe = breather();
       for (const [i, c] of (sample ?? []).entries()) {
         await breathe();
-        if (!this.making(buildId, t.key)) throw new PlatformError("conflict", "its Try it ended while its sample data was set up");
+        if (!this.making(buildId, t.key)) throw new PlatformError("conflict", "its preview ended while its sample data was set up");
         if (deadline.remaining() <= 0) throw new PlatformError("operation_failed", `its sample data took longer than ${TRY_REPLAY_MS / 1000} seconds to set up`);
-        await this.d.validation.replayCall(manifest, target, c, `on sample call ${i + 1}, in Try it`);
+        await this.d.validation.replayCall(manifest, target, c, `on sample call ${i + 1}, in a preview`);
       }
     } catch (e) {
       await this.giveUp(buildId, t, `its sample data couldn't be set up: ${(e as Error).message}`);
@@ -254,7 +254,7 @@ export class Trying extends Domain {
 
   /** The candidate's manifest, as the screen asks for it. */
   async manifest(buildId: string): Promise<CapabilityManifest> {
-    if (!(await this.alive(buildId))) throw new PlatformError("not_found", "this Try it has ended");
+    if (!(await this.alive(buildId))) throw new PlatformError("not_found", "this preview has ended");
     return (await this.candidate(buildId)).manifest;
   }
 
@@ -265,7 +265,7 @@ export class Trying extends Domain {
    */
   async invoke(buildId: string, req: { operation: string; operationVersion?: number; input?: unknown }) {
     const t = await this.alive(buildId);
-    if (!t) throw new PlatformError("not_found", "this Try it has ended");
+    if (!t) throw new PlatformError("not_found", "this preview has ended");
     const { manifest, code, files, b } = await this.candidate(buildId);
     const op = resolveOperation(manifest, req.operation, req.operationVersion);
     let cases: ReturnType<typeof readCases> = [];
@@ -276,7 +276,7 @@ export class Trying extends Domain {
     }
     const { secrets, config } = standIns(manifest, cases, "try-it");
     // Ended while the candidate was read: nothing may make its state again.
-    if (!(await this.alive(buildId))) throw new PlatformError("not_found", "this Try it has ended");
+    if (!(await this.alive(buildId))) throw new PlatformError("not_found", "this preview has ended");
     const state = stateOf(b.capabilityId, buildId);
     const end = this.platform.activity.call();
     try {
@@ -285,9 +285,9 @@ export class Trying extends Domain {
         { capabilityId: b.capabilityId, code, state, secrets, config, caller: { kind: "ui", id: "try-it" } },
         { capabilityId: b.capabilityId, operation: op.name, operationVersion: op.version, input: req.input ?? {} },
         async (call) => {
-          throw new PlatformError("operation_failed", `calls to ${call.capabilityId} aren't available in Try it`);
+          throw new PlatformError("operation_failed", `calls to ${call.capabilityId} aren't available in a preview`);
         },
-        refusedModel(manifest, "the model isn't available in Try it"),
+        refusedModel(manifest, "the model isn't available in a preview"),
         `try-it ${opKey(op.name, op.version)}`,
       );
       // What a tool's own screen gets back from a call (secret updates are dropped: its state has none).
@@ -352,7 +352,7 @@ export class Trying extends Domain {
   /** Its candidate's code held Hewn's tools (a stall): the Try it ends, and the review card's log says why. No strike on the tool. */
   stalled(buildId: string, line: string) {
     const b = this.registry.getBuild(buildId);
-    if (b) this.registry.updateBuild(buildId, { log: [...b.log, `Try it: ${line}, so Hewn's tools were restarted and the Try it ended`] });
+    if (b) this.registry.updateBuild(buildId, { log: [...b.log, `Preview: ${line}, so Hewn's tools were restarted and the preview ended`] });
     this.logger(`build ${buildId}: Try it stopped Hewn's tools: ${line}`);
     void this.end(buildId, "its code held Hewn's tools").catch(() => {});
   }

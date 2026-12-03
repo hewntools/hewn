@@ -49,6 +49,8 @@ export interface BuildView {
   progress?: BuildProgress;
   /** The version it produced, once promoted. */
   resultVersion?: number;
+  /** Held for the owner: the version it would be if allowed now (its preview is marked with it). */
+  previewVersion?: number;
   /** A screenshot of its UI from validation exists (GET /api/builds/:id/screenshot). */
   screenshot?: boolean;
   /** Its widgets' sheet, drawn beside the UI's screenshot (GET /api/builds/:id/screenshot?sheet=widgets). */
@@ -2391,6 +2393,7 @@ export class Builds extends Domain {
     }
     if (b.status === "review" && b.review) {
       view.review = b.review;
+      view.previewVersion = this.registry.latestVersionNumber(b.capabilityId) + 1;
       view.instructions = `The ${b.kind === "create" ? "new tool" : "change"} passed validation and waits for the owner's review in Hewn before it goes live (${reviewReason(b.review, b.kind, !!(b.request as RetryMarks).fixOf)}). Tell the owner; once they approve, it is promoted. Call builds_get later to see the outcome.`;
     }
     if (b.status === "building" || b.status === "validating") {

@@ -652,7 +652,7 @@ export const operations = {
     if (rejected !== 200) throw new Error(`reject: ${rejected}`);
   });
 
-  await step("Try it on a held change: its screen on its sample data, never yours; a write stays there; gone once you decide", async () => {
+  await step("Try it on a held change: a preview in a new tab, on its sample data, never yours; a write stays there; gone once you decide", async () => {
     const client = new Client({ name: "e2e", version: "0" });
     await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
     const parse = (r: any) => JSON.parse(r.content[0].text);
@@ -667,28 +667,33 @@ export const operations = {
     const live = async () => (await sv.admin("invoke", { capabilityId: "ui-counter", operation: "get", input: {} })).result.count as number;
     const before = await live();
     await page.goto(`${web}/#/b/${held.buildId}`);
-    await page.getByRole("button", { name: "Try it" }).click();
-    await page.waitForURL(new RegExp(`#/b/${held.buildId}/try$`));
-    await page.locator(".try-bar", { hasText: "on its sample data" }).waitFor();
-    const app = page.frameLocator("iframe.app-frame");
+    // Try it opens a preview in a tab of its own, under the tool's header marked "v<N> PREVIEW".
+    const [tab] = await Promise.all([page.context().waitForEvent("page"), page.getByRole("link", { name: /^Try it/ }).click()]);
+    await tab.waitForURL(new RegExp(`#/b/${held.buildId}/try$`));
+    await tab.locator(".topbar .pill", { hasText: /^v\d+ PREVIEW$/ }).waitFor();
+    await tab.locator(".try-bar", { hasText: /^THIS IS A PREVIEW of v\d+\. Nothing you do here is kept\./ }).waitFor();
+    const app = tab.frameLocator("iframe.app-frame");
     // Its sample data is three taps (the owner's count is whatever earlier steps left).
     await app.locator("#n", { hasText: /^3$/ }).waitFor({ timeout: 10_000 });
     await app.locator("#inc").click();
     await app.locator("#inc").click();
     await app.locator("#n", { hasText: /^5$/ }).waitFor({ timeout: 10_000 });
-    await page.screenshot({ path: "/tmp/e2e-fr-try-it.png" });
+    await tab.screenshot({ path: "/tmp/e2e-fr-try-it.png" });
     // No popups or downloads for code the owner hasn't allowed.
-    if (/allow-popups|allow-downloads/.test((await page.locator("iframe.app-frame").getAttribute("sandbox")) ?? "")) throw new Error("Try it's frame allows popups or downloads");
-    // A reload goes on with the same Try it: it doesn't start a new one.
-    await page.reload();
-    await page.frameLocator("iframe.app-frame").locator("#n", { hasText: /^5$/ }).waitFor({ timeout: 10_000 });
-    if ((await live()) !== before) throw new Error("a write in Try it reached the owner's data");
-    // Decided: its state goes, and its address with it.
-    await page.getByRole("link", { name: "Back to the review" }).click();
+    if (/allow-popups|allow-downloads/.test((await tab.locator("iframe.app-frame").getAttribute("sandbox")) ?? "")) throw new Error("the preview's frame allows popups or downloads");
+    // A reload goes on with the same preview: it doesn't start a new one.
+    await tab.reload();
+    await tab.frameLocator("iframe.app-frame").locator("#n", { hasText: /^5$/ }).waitFor({ timeout: 10_000 });
+    if ((await live()) !== before) throw new Error("a write in the preview reached the owner's data");
+    // Decided: its state goes, and its address with it; the tab says it ended, and offers nothing more.
     await page.getByRole("button", { name: "Don't allow" }).click();
     await page.waitForTimeout(500);
+    await tab.reload();
+    await tab.locator(".try-bar", { hasText: /^This preview has ended\.$/ }).waitFor();
+    if (await tab.locator(".try-bar a, .try-bar button").count()) throw new Error("the ended preview offers something");
+    await tab.close();
     const after = await page.evaluate(async (id: string) => (await fetch(`/api/builds/${id}/try`, { method: "POST", headers: { "x-hewn-ui": "1" } })).status, held.buildId);
-    if (after !== 409) throw new Error(`Try it after the decision: ${after}`);
+    if (after !== 409) throw new Error(`a preview after the decision: ${after}`);
     if ((await live()) !== before) throw new Error("the owner's data changed");
   });
 

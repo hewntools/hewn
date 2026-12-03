@@ -66,7 +66,7 @@ async function route() {
     if (p === "new" && id === "tools" && sub) return await hubToolPage(sub);
     if (p === "new" && id === "tools") return await hubPage(q);
     if (p === "new") return await intakePage(q);
-    if (p === "b" && sub === "try") return await tryPage(id);
+    if (p === "b" && sub === "try") return await tryPage(id, q);
     if (p === "b") return await buildPage(id);
     if (p === "activity") return await activityPage(q);
     if (p === "agents") return await agentsPage();
