@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
+import { createSocket } from "node:dgram";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -127,6 +128,7 @@ describe(`builder sandbox (${sb.how})`, { skip: !sb.ok && `${sb.how} isn't insta
       for (const rule of ['(global-name "com.apple.coreservices.launchservicesd")', '(global-name "com.apple.DiskArbitration.diskarbitrationd")', "(deny appleevent-send)", "(deny file-mount file-unmount file-mount-update)"]) assert.ok(profile.includes(rule), rule);
     } finally {
       rmSync(marker, { force: true });
+      spawnSync("/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister", ["-u", join(probe, "p.app")]);
       rmSync(probe, { recursive: true, force: true });
     }
   });
@@ -164,9 +166,37 @@ describe(`builder sandbox (${sb.how})`, { skip: !sb.ok && `${sb.how} isn't insta
       outside.close();
       socketServer.close();
       spawnSync("/usr/bin/defaults", ["delete", domain]);
+      spawnSync("/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister", ["-u", join(probe, "p.app")]);
       rmSync(join(homedir(), "Library", "Preferences", `${domain}.plist`), { force: true });
       rmSync(marker, { force: true });
       rmSync(probe, { recursive: true, force: true });
+    }
+  });
+
+  test("can't register an app as a link's or file's handler, nor reach loopback over UDP through IPv6", { skip: !mac && "macOS's LaunchServices" }, async () => {
+    const lsregister = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
+    const app = join(opts.workspace, "handler.app");
+    const id = `tools.hewn.sandbox-handler-${process.pid}`;
+    const udp = createSocket("udp4");
+    try {
+      mkdirSync(join(app, "Contents", "MacOS"), { recursive: true });
+      writeFileSync(join(app, "Contents", "MacOS", "h"), "#!/bin/sh\n", { mode: 0o755 });
+      writeFileSync(join(app, "Contents", "Info.plist"), `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>h</string><key>CFBundleIdentifier</key><string>${id}</string><key>CFBundleURLTypes</key><array><dict><key>CFBundleURLSchemes</key><array><string>hewnprobe${process.pid}</string></array></dict></array></dict></plist>`);
+      run(lsregister, ["-f", app]);
+      assert.ok(!spawnSync(lsregister, ["-dump"], { encoding: "utf8", maxBuffer: 256 << 20 }).stdout.includes(id), "not registered");
+      // UDP to loopback through an IPv4-mapped IPv6 address: nothing arrives.
+      let got = false;
+      udp.on("message", () => (got = true));
+      udp.bind(0, "127.0.0.1");
+      await once(udp, "listening");
+      const port = udp.address().port;
+      await runAsync("/usr/bin/python3", ["-c", `import socket; s=socket.socket(socket.AF_INET6, socket.SOCK_DGRAM)\ntry:\n  s.sendto(b"x", ("::ffff:127.0.0.1", ${port}))\nexcept OSError: pass`]);
+      await new Promise((r) => setTimeout(r, 300));
+      assert.equal(got, false, "no UDP to loopback over IPv6");
+    } finally {
+      udp.close();
+      spawnSync(lsregister, ["-u", app]);
+      rmSync(app, { recursive: true, force: true });
     }
   });
 

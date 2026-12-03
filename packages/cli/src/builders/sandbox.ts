@@ -67,10 +67,12 @@ const ownPath = (p: string) => join(real(dirname(p)), basename(p));
 
 /**
  * The system services a run may not ask (macOS): ones that start apps outside its sandbox (LaunchServices, its
- * quarantine resolver, RunningBoard), attach or mount disk images, read or write the clipboard, or run your Shortcuts.
+ * quarantine resolver, RunningBoard) or register one as a link's or file's handler, attach or mount disk images, read
+ * or write the clipboard, run your Shortcuts, add login or background items, or post notifications or Dock changes.
  */
 const CLOSED_SERVICES = [
   "com.apple.coreservices.launchservicesd",
+  "com.apple.lsd.modifydb",
   "com.apple.coreservices.quarantine-resolver",
   "com.apple.runningboard",
   "com.apple.DiskArbitration.diskarbitrationd",
@@ -79,6 +81,22 @@ const CLOSED_SERVICES = [
   "com.apple.diskimagesiod.spb.xpc",
   "com.apple.pasteboard.1",
   "com.apple.siri.VoiceShortcuts.xpc",
+  "com.apple.siriactionsd.xpc",
+  "com.apple.aps.siriactionsd",
+  "com.apple.coreservices.sharedfilelistd.xpc",
+  "com.apple.coreservices.uasharedpasteboardmanager.xpc",
+  "com.apple.coreservices.uasharedpasteboardaux.xpc",
+  "com.apple.coreservices.uasharedpasteboardcontroll.xpc",
+  "com.apple.coreservices.uasharedpasteboardprogressui.xpc",
+  "com.apple.backgroundtaskmanagement",
+  "com.apple.backgroundtaskmanagement.registrar",
+  "com.apple.backgroundtaskmanagement.sfl",
+  "com.apple.backgroundtaskmanagementagent",
+  "com.apple.xpc.smd",
+  "com.apple.dock.server",
+  "com.apple.usernoted.client",
+  "com.apple.usernoted.multi_client",
+  "com.apple.usernoted.daemon_client",
 ];
 
 /** A path and every folder above it, up to (not including) the root. */
@@ -134,6 +152,7 @@ export function builderProfile(o: BuilderSandboxOptions): string {
     // folders' (named as given too: a socket's path isn't resolved), the name resolver's and the system log's (not
     // Hewn's, Docker's, an ssh-agent's or your agents' sessions).
     '(deny network-outbound (remote tcp6 "*:*"))',
+    '(deny network-outbound (remote udp6 "*:*"))',
     "(deny network-outbound (remote unix-socket))",
     `(allow network-outbound (remote unix-socket (path-literal "/private/var/run/mDNSResponder")) (remote unix-socket (path-literal "/private/var/run/syslog")) ${[...new Set([o.workspace, ...o.ownState].flatMap((p) => [p, ownPath(p)]))].map((p) => `(remote unix-socket (subpath ${q(p)}))`).join(" ")})`,
     "(deny file-mount file-unmount file-mount-update)",
