@@ -92,8 +92,8 @@ Then `hewn service restart` and `hewn doctor`. The blunt alternative allows user
 **`hewn doctor`: "… doesn't run in its sandbox"**
 On macOS a builder's sandbox allows only what that builder was seen to need. A new version of Claude Code, Codex or OpenCode that needs something more fails there, and so do its builds. Update Hewn (a newer one may allow it), or pick another builder in Settings › AI until it does.
 
-**"Claude Code's sign-in runs out within the hour"** (or Codex's)
-A build gets only a short-lived copy of your builder's sign-in, never what renews it, so it doesn't start with less than an hour left. Use Claude Code (or Codex) yourself once, any prompt: it renews its sign-in. Then try the build again.
+**"Claude Code's sign-in runs out within 20 minutes"** (or "Codex's … within the hour")
+A build gets only a short-lived copy of your builder's sign-in, never what renews it, so it doesn't start when the sign-in runs out too soon (20 minutes for Claude Code, an hour for Codex). Use Claude Code (or Codex) yourself once, any prompt: it renews its sign-in. Then try the build again.
 
 **"opencode said nothing for 3 minutes, so Hewn stopped it (it never started)"**
 OpenCode sometimes never gets going (seen with 1.18.18, mostly when a model it can't resolve is involved). Hewn stops it after three silent minutes instead of waiting the whole build out. Retry the build; if it keeps happening, check that the model in Settings › AI is one `opencode models` lists.

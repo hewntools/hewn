@@ -491,10 +491,13 @@ const jwtClaims = (token: unknown): Record<string, any> | undefined => {
   }
 };
 
-/** Below this much time left, a build doesn't start on a copy of your sign-in: it could run out mid-build, and a run can't renew it. */
-export const SIGN_IN_LEFT_MS = 60 * 60_000;
+/**
+ * Below this much time left, a build doesn't start on a copy of your sign-in: it could run out mid-build, and a run
+ * can't renew it. Codex's lasts days; Claude Code's hours, renewed only once it has run out, so its margin is shorter.
+ */
+export const SIGN_IN_LEFT_MS = { codex: 60 * 60_000, claude: 20 * 60_000 };
 /** A build stopped because the sign-in it would get runs out too soon: renewed by using the CLI yourself. */
-export const signInRunsOut = (cli: string) => Object.assign(new Error(`${cli}'s sign-in runs out within the hour: use ${cli} yourself once to renew it, then try again.`), { unavailable: true });
+export const signInRunsOut = (cli: string, ms: number) => Object.assign(new Error(`${cli}'s sign-in runs out within ${ms >= 60 * 60_000 ? "the hour" : `${Math.round(ms / 60_000)} minutes`}: use ${cli} yourself once to renew it, then try again.`), { unavailable: true });
 
 /**
  * Your Codex login as a run gets it: its access token (and the id token and account it goes with), never its refresh
@@ -505,7 +508,7 @@ export function codexRunLogin(mine: Uint8Array, now = Date.now()): string | unde
   const login = JSON.parse(Buffer.from(mine).toString("utf8"));
   if (!login?.tokens) return typeof login?.OPENAI_API_KEY === "string" ? JSON.stringify({ OPENAI_API_KEY: login.OPENAI_API_KEY }) : undefined;
   const exp = jwtClaims(login.tokens.access_token)?.exp;
-  if (typeof exp !== "number" || exp * 1000 - now < SIGN_IN_LEFT_MS) throw signInRunsOut("Codex");
+  if (typeof exp !== "number" || exp * 1000 - now < SIGN_IN_LEFT_MS.codex) throw signInRunsOut("Codex", SIGN_IN_LEFT_MS.codex);
   const { id_token, access_token, account_id } = login.tokens;
   // Codex wants the field there; empty, it has nothing to renew with.
   return JSON.stringify({ auth_mode: login.auth_mode, OPENAI_API_KEY: null, tokens: { id_token, access_token, refresh_token: "", account_id }, last_refresh: new Date(now).toISOString() });
@@ -513,12 +516,12 @@ export function codexRunLogin(mine: Uint8Array, now = Date.now()): string | unde
 
 /**
  * Your Claude Code login as a run gets it: its access token, when it expires and what it may do, never its refresh
- * token. Throws `signInRunsOut` when it has under an hour left.
+ * token. Throws `signInRunsOut` when it has under 20 minutes left.
  */
 export function claudeRunLogin(oauth: unknown, now = Date.now()): string | undefined {
   const o = oauth as { accessToken?: unknown; expiresAt?: unknown; scopes?: unknown; subscriptionType?: unknown } | undefined;
   if (typeof o?.accessToken !== "string") return undefined;
-  if (typeof o.expiresAt !== "number" || o.expiresAt - now < SIGN_IN_LEFT_MS) throw signInRunsOut("Claude Code");
+  if (typeof o.expiresAt !== "number" || o.expiresAt - now < SIGN_IN_LEFT_MS.claude) throw signInRunsOut("Claude Code", SIGN_IN_LEFT_MS.claude);
   return JSON.stringify({ claudeAiOauth: { accessToken: o.accessToken, expiresAt: o.expiresAt, ...(o.scopes !== undefined ? { scopes: o.scopes } : {}), ...(o.subscriptionType !== undefined ? { subscriptionType: o.subscriptionType } : {}) } });
 }
 

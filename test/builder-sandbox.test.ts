@@ -337,9 +337,10 @@ describe("the Claude builder's own config dir", () => {
     assert.ok(existsSync(join(dir, ".credentials.json")));
   });
 
-  test("a sign-in with under an hour left stops the build, saying to renew it", () => {
+  test("a sign-in with under 20 minutes left stops the build, saying to renew it", () => {
     const dir = join(mkdtempSync(join(tmpdir(), "cc-home-")), "b-5");
-    assert.throws(() => claudeHome(dir, fake({ claudeAiOauth: { ...yours.claudeAiOauth, expiresAt: Date.now() + 30 * 60_000 } }).store), /Claude Code's sign-in runs out within the hour: use Claude Code yourself once to renew it/);
+    assert.throws(() => claudeHome(dir, fake({ claudeAiOauth: { ...yours.claudeAiOauth, expiresAt: Date.now() + 10 * 60_000 } }).store), /Claude Code's sign-in runs out within 20 minutes: use Claude Code yourself once to renew it/);
+    claudeHome(join(mkdtempSync(join(tmpdir(), "cc-home-")), "b-6"), fake({ claudeAiOauth: { ...yours.claudeAiOauth, expiresAt: Date.now() + 30 * 60_000 } }).store).done();
   });
 });
 
