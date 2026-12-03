@@ -140,8 +140,16 @@ describe("service and doctor", () => {
         browser: () => "/x/chrome-headless-shell",
         loggedIn: () => true,
         settings: async () => ({ builder: "claude", intake: "claude", jobModels: { builder: { claude: { model: "fable", effort: "high" } } } }),
+        builderSandbox: () => undefined,
       });
       assert.deepEqual(healthy.filter((c) => c.state !== "ok").map((c) => c.name), ["Backups"], "only 'no backup yet' remains");
+      assert.equal(healthy.find((c) => c.name === "Builder sandbox")?.detail, "Claude Code runs in its sandbox");
+      // A CLI update needing something its sandbox doesn't allow: said in words, with what to do.
+      const refused = await runDoctor({ home: t.home, port: 1, userHome: t.home.root, harnesses: [], which: () => true, health: async () => false, bundle: async () => undefined, hasWorkerd: () => true, sandbox: () => ({ ok: true, how: "Seatbelt" }), keySource: () => "file", browser: () => "x", loggedIn: () => true, settings: async () => ({ builder: "codex" }), builderSandbox: (cli) => `${cli} --version (Operation not permitted)` });
+      const line = refused.find((c) => c.name === "Builder sandbox")!;
+      assert.equal(line.state, "fail");
+      assert.equal(line.detail, "Codex doesn't run in its sandbox: codex --version (Operation not permitted)");
+      assert.match(line.fix!, /update Hewn.*or pick another builder in Settings › AI/);
       // One agent does both: one line, with the model it builds on.
       const builds = healthy.find((c) => c.name === "Builds tools");
       assert.match(builds!.detail, /Claude Code found, logged in · fable, high effort/);

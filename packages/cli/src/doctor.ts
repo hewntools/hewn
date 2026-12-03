@@ -4,8 +4,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { platform } from "node:os";
 import { join } from "node:path";
 import { backupLocation, listBackups } from "./backup.ts";
-import { CLI_AGENTS, isCliAgent } from "./builders/cli-agents.ts";
-import { builderSandboxAvailable } from "./builders/sandbox.ts";
+import { CLI_AGENTS, type CliAgentName, isCliAgent } from "./builders/cli-agents.ts";
+import { builderSandboxAvailable, probeBuilderSandbox } from "./builders/sandbox.ts";
 import { readConfig } from "./config.ts";
 import type { Home } from "./home.ts";
 import { busFix } from "./service.ts";
@@ -55,6 +55,8 @@ export interface DoctorDeps {
   settings?: () => Promise<{ builder: string; jobModels?: { builder?: Record<string, { model?: string; effort?: string }> } }>;
   service?: () => { installed: boolean; running: boolean; busLost?: boolean };
   hasWorkerd?: () => boolean;
+  /** The builder tried in its sandbox: what it was refused, or undefined (`probeBuilderSandbox`). */
+  builderSandbox?: (cli: CliAgentName) => string | undefined;
   /** Can this install build the workerd host? The first error, or undefined. */
   bundle?: () => Promise<string | undefined>;
   /** Can processes be confined here (and does it actually work)? */
@@ -153,6 +155,11 @@ export async function runDoctor(d: DoctorDeps): Promise<Check[]> {
     return { name, state: "ok", detail: `${label} found${li ? ", logged in" : ""}${model}` };
   };
   add(builds());
+  // Its sandbox: it still runs in it (a CLI update may need something it doesn't allow).
+  if (isCliAgent(agent) && which(CLI_AGENTS[agent].bin) && sb.ok) {
+    const refused = (d.builderSandbox ?? ((cli: CliAgentName) => probeBuilderSandbox(cli, d.home.root)))(agent);
+    add(refused ? { name: "Builder sandbox", state: "fail", detail: `${CLI_AGENTS[agent].label} doesn't run in its sandbox: ${refused}`, fix: "update Hewn (a newer one may allow what this version needs), or pick another builder in Settings › AI" } : { name: "Builder sandbox", state: "ok", detail: `${CLI_AGENTS[agent].label} runs in its sandbox` });
+  }
 
   // Visual check
   const browser = (d.browser ?? findBrowser)();

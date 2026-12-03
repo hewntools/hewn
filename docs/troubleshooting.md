@@ -89,6 +89,9 @@ Then `hewn service restart` and `hewn doctor`. The blunt alternative allows user
 
 **"Builder isn't logged in"**: run `claude` once and sign in, or `codex login`, or `opencode auth login`. Then check Settings › AI, or run `hewn doctor`.
 
+**`hewn doctor`: "… doesn't run in its sandbox"**
+On macOS a builder's sandbox allows only what that builder was seen to need. A new version of Claude Code, Codex or OpenCode that needs something more fails there, and so do its builds. Update Hewn (a newer one may allow it), or pick another builder in Settings › AI until it does.
+
 **"Claude Code's sign-in runs out within the hour"** (or Codex's)
 A build gets only a short-lived copy of your builder's sign-in, never what renews it, so it doesn't start with less than an hour left. Use Claude Code (or Codex) yourself once, any prompt: it renews its sign-in. Then try the build again.
 

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { type ChildProcess, spawn, type SpawnOptions } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, realpathSync } from "node:fs";
+import { type ChildProcess, spawn, type SpawnOptions, spawnSync } from "node:child_process";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { homedir, platform, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { opencodeUserDirs } from "./opencode-dirs.ts";
@@ -323,4 +323,33 @@ export function builderTools(cli: "claude" | "codex" | "opencode" | undefined, a
   // Read and started before the closed folders are closed again: what's in one of those stays closed.
   const tools = [installOf(real(process.execPath)), installOf(onPath("node", env)), install, ...path, ...also];
   return { tools: [...new Set(tools.filter((p): p is string => !!p && p !== home && p !== "/"))], ...(install ? { install } : {}) };
+}
+
+/**
+ * A builder's sandbox, tried (hewn doctor): its CLI answers `--version`, and Node resolves a name and writes in the
+ * run's temp folder, all inside the profile its runs get. A CLI update needing something the profile doesn't allow
+ * shows here. `undefined` when it all works, else what didn't.
+ */
+export function probeBuilderSandbox(cli: "claude" | "codex" | "opencode", platformRoot: string): string | undefined {
+  if (!builderSandboxAvailable().ok) return undefined;
+  const root = mkdtempSync(join(tmpdir(), "hewn-probe-"));
+  try {
+    const ws = join(root, "ws");
+    const own = join(root, "own");
+    mkdirSync(ws);
+    mkdirSync(own);
+    const o: BuilderSandboxOptions = { workspace: ws, platformRoot, ownState: [own], denyKeychain: true, ...builderTools(cli, cli === "codex" ? [ws, own] : []) };
+    const env = { PATH: process.env.PATH, HOME: own, TMPDIR: own };
+    const tryIt = (what: string, cmd: string, args: string[]) => {
+      const w = wrapBuilder(cmd, args, o);
+      const r = spawnSync(w.command, w.args, { cwd: ws, env, encoding: "utf8", timeout: 20_000 });
+      return r.status === 0 ? undefined : `${what} (${(r.stderr || r.stdout || `exit ${r.status ?? r.signal}`).trim().split("\n").at(-1)!.slice(0, 160)})`;
+    };
+    return (
+      tryIt(`${cli} --version`, cli, ["--version"]) ??
+      tryIt("a name lookup and a temp file", process.execPath, ["-e", "require('fs').writeFileSync(require('path').join(process.env.TMPDIR, 'p'), 'ok'); require('dns').lookup('example.com', (e) => process.exit(e ? 1 : 0))"])
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 }
