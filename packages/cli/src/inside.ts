@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Reading a builder's files from outside its sandbox: Hewn runs unconfined, so what it reads in a workspace it
 // reads as itself. Nothing on the way may be a link, and only a regular file is read.
-import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readSync, rmSync, writeSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readSync, renameSync, rmSync, writeSync } from "node:fs";
 import { dirname } from "node:path";
 import { join } from "node:path";
 
 /** The most a file read this way may hold. */
 export const INSIDE_MAX_BYTES = 64 << 20;
+/** The most a login, or a CLI's reply file, read back from a builder's run may hold. */
+export const LOGIN_MAX_BYTES = 1 << 20;
 
 /**
  * A file inside `root` (`rel`, relative), read without following a link: `root` and every folder on the way must be
@@ -80,4 +82,16 @@ export function realFolders(root: string, ...rels: string[]): string[] {
     }
     return dir;
   });
+}
+
+/** Replace one of your own files whole (a refreshed login): written beside it, then renamed over it. */
+export function replaceFile(file: string, data: Uint8Array, mode = 0o600) {
+  const tmp = `${file}.hewn-${process.pid}-${Date.now()}`;
+  writeNew(tmp, data, mode);
+  try {
+    renameSync(tmp, file);
+  } catch (e) {
+    rmSync(tmp, { force: true });
+    throw e;
+  }
 }

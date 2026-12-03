@@ -311,6 +311,29 @@ describe("the Claude builder's own config dir", () => {
 });
 
 describe("a builder's copy of your login is never written or read through a link", () => {
+  test("Codex: a refreshed login comes back only as the same account's", async () => {
+    const root = mkdtempSync(join(tmpdir(), "codex-account-"));
+    const saved = process.env.HOME;
+    process.env.HOME = join(root, "you");
+    const login = (account: string, token: string) => JSON.stringify({ tokens: { account_id: account, access_token: token } });
+    try {
+      mkdirSync(join(root, "you", ".codex"), { recursive: true });
+      const yours = join(root, "you", ".codex", "auth.json");
+      writeFileSync(yours, login("acct-you", "old"));
+      for (const [account, token, back] of [["acct-you", "refreshed", true], ["acct-someone-else", "theirs", false]] as const) {
+        const dir = join(root, `b-${account}`);
+        const home = codexHome(dir);
+        await new Promise((r) => setTimeout(r, 20));
+        writeFileSync(join(dir, ".codex", "auth.json"), login(account, token));
+        home.done();
+        assert.equal(JSON.parse(readFileSync(yours, "utf8")).tokens.access_token, back ? token : "refreshed", account);
+      }
+    } finally {
+      process.env.HOME = saved;
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   test("Codex: a link where its login goes is replaced, not written through; a link left in its place isn't copied back over yours", () => {
     const root = mkdtempSync(join(tmpdir(), "codex-home-"));
     const saved = process.env.HOME;

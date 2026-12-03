@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { basename, join } from "node:path";
 import { claudeCaches, claudeHome, claudeModelArgs, codexHome, codexModelArgs, OPENCODE_INTAKE_RULES, OPENCODE_QUIET_START_MS, OPENCODE_READER_RULES, opencodeHasModel, opencodeHome, opencodeModelArgs, opencodeModelRejected } from "./builders/cli.ts";
 import { errorText } from "./builders/activity.ts";
-import { readInside } from "./inside.ts";
+import { LOGIN_MAX_BYTES, readInside } from "./inside.ts";
 import { wrapBuilder } from "./builders/sandbox.ts";
 import { EFFORT, MODEL_NAME } from "@hewntools/core/build-models.ts";
 import { readSummary } from "@hewntools/core/bundle.ts";
@@ -718,7 +718,7 @@ export const codexIntake = (platformRoot: string, model: JobModel): Intake =>
       isolated.done();
       rmSync(isolated.dir, { recursive: true, force: true });
     }
-    const out = readInside(ws, "out.json");
+    const out = readInside(ws, "out.json", LOGIN_MAX_BYTES);
     if (!out) throw new Error("intake failed: no reply");
     return out.toString("utf8");
   });

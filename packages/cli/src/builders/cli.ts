@@ -11,7 +11,7 @@ import { isArtefact } from "@hewntools/core/files.ts";
 import { claudeActivity, codexActivity, opencodeActivity, USED_TOOL } from "./activity.ts";
 import { MODEL_REJECTED, modelRejectReason, noteModelFailure, noteModelRan } from "./models.ts";
 import { OPENCODE_NO_UPDATE, opencodeUserDirs } from "./opencode-dirs.ts";
-import { changedAt, readInside, realFolders, writeNew } from "../inside.ts";
+import { changedAt, LOGIN_MAX_BYTES, readInside, realFolders, replaceFile, writeNew } from "../inside.ts";
 import { realFolder, wrapBuilder } from "./sandbox.ts";
 import { CHECK_CLIENT_TIMEOUT_MS, CHECK_SERVER_NAME, type CheckServer, openCheck } from "./check.ts";
 import type { BuildJob, CapabilityBuilder } from "./types.ts";
@@ -426,8 +426,8 @@ export async function opencodeHome(dir: string, o: OpencodeHomeOptions): Promise
       OPENCODE_DISABLE_PROJECT_CONFIG: "1",
     },
     done: () => {
-      const refreshed = (changedAt(runAuth) ?? 0) > copied ? readInside(data, "auth.json") : undefined;
-      if (refreshed && existsSync(dirname(yourAuth))) writeFileSync(yourAuth, refreshed, { mode: 0o600 });
+      const refreshed = (changedAt(runAuth) ?? 0) > copied ? readInside(data, "auth.json", LOGIN_MAX_BYTES) : undefined;
+      if (refreshed && existsSync(dirname(yourAuth))) replaceFile(yourAuth, refreshed);
       rmSync(runAuth, { force: true, recursive: true });
       if (providers) writeNew(join(config, "opencode.json"), JSON.stringify({ $schema: "https://opencode.ai/config.json", autoupdate: false, share: "disabled", ...o.rules }, null, 2), 0o644);
     },
@@ -450,18 +450,30 @@ export function codexHome(dir: string): { env: NodeJS.ProcessEnv; dir: string; d
   const theirs = join(codexDir, "auth.json");
   // The run's side never followed: whatever is there is replaced, and only a regular file is copied back.
   rmSync(theirs, { force: true, recursive: true });
-  if (existsSync(yours)) writeNew(theirs, readFileSync(yours));
+  const given = existsSync(yours) ? readFileSync(yours) : undefined;
+  if (given) writeNew(theirs, given);
   const copied = changedAt(theirs) ?? 0;
   return {
     dir,
     env: { ...builderEnv(), HOME: dir, CODEX_HOME: codexDir },
     done: () => {
-      const refreshed = (changedAt(theirs) ?? 0) > copied ? readInside(codexDir, "auth.json") : undefined;
-      if (refreshed && existsSync(dirname(yours))) writeFileSync(yours, refreshed, { mode: 0o600 });
+      // A refreshed login comes back only as the same account's: never one the run put there instead.
+      const refreshed = (changedAt(theirs) ?? 0) > copied ? readInside(codexDir, "auth.json", LOGIN_MAX_BYTES) : undefined;
+      if (refreshed && given && codexAccount(refreshed) !== undefined && codexAccount(refreshed) === codexAccount(given) && existsSync(dirname(yours))) replaceFile(yours, refreshed);
       rmSync(theirs, { force: true, recursive: true });
     },
   };
 }
+
+/** Which account a Codex login is for (its tokens' account id), if it says. */
+const codexAccount = (login: Uint8Array): string | undefined => {
+  try {
+    const id = JSON.parse(Buffer.from(login).toString("utf8"))?.tokens?.account_id;
+    return typeof id === "string" && id ? id : undefined;
+  } catch {
+    return undefined;
+  }
+};
 
 /**
  * Your Claude Code login: on macOS the Keychain item "Claude Code-credentials", elsewhere
@@ -518,7 +530,7 @@ export function claudeHome(dir: string, store: { read: () => ClaudeLogin | undef
     env: { ...builderEnv(), CLAUDE_CONFIG_DIR: dir, GIT_DIR: NO_GIT_DIR },
     done: () => {
       try {
-        const after = readInside(dir, ".credentials.json")?.toString("utf8");
+        const after = readInside(dir, ".credentials.json", LOGIN_MAX_BYTES)?.toString("utf8");
         const refreshed = after && after !== given ? (JSON.parse(after) as ClaudeLogin["blob"]).claudeAiOauth : undefined;
         const yours = refreshed && login ? store.read() : undefined;
         if (refreshed && yours && JSON.stringify(yours.blob.claudeAiOauth) === JSON.stringify(login!.blob.claudeAiOauth)) store.write(yours, { ...yours.blob, claudeAiOauth: refreshed });
