@@ -19,12 +19,12 @@ export { appBar, appPage, field, runnableOps, runPage, sidePill };
  * Bar for an opened tool (its own UI, or the Run view): back, icon + name + version, Change… (pressed
  * while the drawer is open), Share… and •••, as Info has. On a phone, ••• alone (it holds the other two).
  * `preview`: a held build's preview (its version to be, if known): the same header, marked "v<N> PREVIEW", with
- * nothing that acts on the live tool.
+ * nothing that acts on the live tool; `back`: its review.
  */
-function appBar(c, { onChange, preview } = {}) {
+function appBar(c, { onChange, preview, back } = {}) {
   if (preview !== undefined) {
-    const mark = h("span", { class: "pill warn" }, preview ? `v${preview} PREVIEW` : "PREVIEW");
-    return { el: bar({ center: h("div", { class: "app-title" }, appIcon(c, { size: 28 }), h("span", {}, c.name), mark) }) };
+    const mark = h("span", { class: "pill info" }, preview ? `v${preview} PREVIEW` : "PREVIEW");
+    return { el: bar({ left: back && glassBack("Review", back), center: h("div", { class: "app-title" }, appIcon(c, { size: 28 }), h("span", {}, c.name), mark) }) };
   }
   const name = h("span", {}, c.name);
   // Its Change… (the bar's, or •••'s on a phone) opens the drawer: the tool stays as it is.

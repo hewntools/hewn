@@ -671,7 +671,7 @@ export const operations = {
     const [tab] = await Promise.all([page.context().waitForEvent("page"), page.getByRole("link", { name: /^Try it/ }).click()]);
     await tab.waitForURL(new RegExp(`#/b/${held.buildId}/try$`));
     await tab.locator(".topbar .pill", { hasText: /^v\d+ PREVIEW$/ }).waitFor();
-    await tab.locator(".try-bar", { hasText: /^THIS IS A PREVIEW of v\d+\. Nothing you do here is kept\./ }).waitFor();
+    await tab.locator(".try-strip", { hasText: /^THIS IS A PREVIEW of v\d+\. Nothing you do here is kept\./ }).waitFor();
     const app = tab.frameLocator("iframe.app-frame");
     // Its sample data is three taps (the owner's count is whatever earlier steps left).
     await app.locator("#n", { hasText: /^3$/ }).waitFor({ timeout: 10_000 });
@@ -689,8 +689,8 @@ export const operations = {
     await page.getByRole("button", { name: "Don't allow" }).click();
     await page.waitForTimeout(500);
     await tab.reload();
-    await tab.locator(".try-bar", { hasText: /^This preview has ended\.$/ }).waitFor();
-    if (await tab.locator(".try-bar a, .try-bar button").count()) throw new Error("the ended preview offers something");
+    await tab.locator(".try-ended", { hasText: /^This preview has ended\.$/ }).waitFor();
+    if (await tab.locator(".try-ended a, .try-ended button").count()) throw new Error("the ended preview offers something");
     await tab.close();
     const after = await page.evaluate(async (id: string) => (await fetch(`/api/builds/${id}/try`, { method: "POST", headers: { "x-hewn-ui": "1" } })).status, held.buildId);
     if (after !== 409) throw new Error(`a preview after the decision: ${after}`);

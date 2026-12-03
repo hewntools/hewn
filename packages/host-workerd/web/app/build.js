@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A build: its page, or the panel in the change drawer.
-import { actorLabel, api, appIcon, builderLabel, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, kindTag, setWallpaper, shown, skeleton, stepRow, tintOf, toast } from "../kit.js";
+import { actorLabel, api, appIcon, builderLabel, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, kindTag, pixelGlyph, rowCells, setWallpaper, shown, skeleton, stepRow, tintOf, toast } from "../kit.js";
 import { AGENT_CATALOG, agentTile, catalogOf } from "./agents.js";
-import { shotUrl, withTheme } from "./appearance.js";
+import { isDark, shotUrl, withTheme } from "./appearance.js";
+import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
 import { go, hues, moment, onLeave, put, sandboxNotice, topBar, view } from "./frame.js";
 import { grantsSheet, signInDialog } from "./grants.js";
 import { modelWords } from "./home.js";
@@ -134,17 +135,20 @@ async function tryPage(id, q) {
   const [b, all] = await Promise.all([api(`/builds/${enc(id)}`).catch(() => null), caps().catch(() => new Map())]);
   const capId = b?.capabilityId ?? id;
   const c = all.get(capId) ?? { id: capId, name: b?.request?.name ?? capId };
-  const header = appBar(c, { preview: b?.previewVersion ?? 0 }).el;
-  if (!t.ticket) return view(header, h("main", { class: "try-layout" }, h("div", { class: "notice info try-bar" }, h("span", { class: "grow" }, "This preview has ended."))));
-  const left = h("span", { class: "small muted" });
+  // The version it previews, kept in this tab: once decided, a held build has none to be (allowed: the one it made).
+  const kept = `hewn.preview.${id}`;
+  const version = b?.previewVersion ?? b?.resultVersion ?? (Number(sessionStorage.getItem(kept)) || undefined);
+  if (version) sessionStorage.setItem(kept, String(version));
+  const header = appBar(c, { preview: version ?? 0, back: `#/b/${enc(id)}` }).el;
+  if (!t.ticket) return view(header, h("main", { class: "try-ended" }, h("div", { class: "empty" }, appIcon(c, { size: 64 }), h("strong", {}, "This preview has ended."))));
+  const left = h("span", { class: "small muted try-left" });
   const tick = () => {
     const min = Math.ceil((t.endsAt - Date.now()) / 60_000);
     put(left, min > 0 ? `Ends in ${min} min` : "Ended");
   };
   const frame = h("iframe", { class: "app-frame", src: withTheme(`/try/${enc(id)}/auth?ticket=${enc(t.ticket)}`), title: `${c.name}, a preview`, sandbox: "allow-scripts allow-forms allow-modals" });
-  const of = b?.previewVersion ? ` of v${b.previewVersion}` : "";
-  const words = `THIS IS A PREVIEW${of}. Nothing you do here is kept.${t.sample ? "" : " It has no sample data, so it starts empty."}`;
-  view(header, h("div", { class: "notice info try-bar" }, h("span", { class: "grow" }, words), left), frame);
+  const strip = h("div", { class: "notice info try-strip" }, h("span", { class: "grow" }, h("strong", {}, `THIS IS A PREVIEW${version ? ` of v${version}` : ""}.`), ` Nothing you do here is kept.${t.sample ? "" : " It has no sample data, so it starts empty."}`), left);
+  view(header, strip, frame);
   tick();
   const timer = setInterval(tick, 30_000);
   onLeave(() => clearInterval(timer));
@@ -498,21 +502,42 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
       };
       const yes = h("button", { class: "primary" }, "Allow");
       const no = h("button", {}, "Don't allow");
-      // Try it: its screen in your hands, on its sample data, before you decide: a preview in a tab of its own.
-      const preview =
-        (b.review.shots?.length > 0 || b.screenshot) &&
-        h(
-          "div",
-          { class: "row tight wrap" },
-          h("a", { class: "btn", href: `#/b/${enc(id)}/try?start=1`, target: "_blank", rel: "noopener" }, h("span", {}, "Try it"), h("span", { "aria-hidden": "true" }, "↗")),
-          h("span", { class: "small muted" }, b.review.sample === false ? "Opens a preview in a new tab. It has no sample data, so it starts empty." : "Opens a preview in a new tab, on its sample data."),
-        );
       yes.addEventListener("click", decide(true, yes));
       no.addEventListener("click", decide(false, no));
       const changes = reviewChanges(b.review);
       // The four renders (1280 and 390 px, light and dark), as the checks drew it; older reviews: one screenshot, when the screen changed.
       const shots = b.review.shots ?? [];
       const shot = !shots.length && b.screenshot && (!changes || b.review.changes.ui);
+      // See it run: its screen as its checks drew it (a desktop and a phone, in this page's light or dark), and Try it,
+      // its real screen in a preview of its own, in a new tab, on its sample data. A tool without a screen says so.
+      const dark = isDark() ? "dark" : "light";
+      const drawn = ["desktop", "mobile"].map((d) => `${d}-${dark}`).filter((n) => shots.includes(n));
+      const shotLink = (src, alt, cls) => h("a", { href: src, target: "_blank", rel: "noopener" }, h("img", { ...(cls ? { class: cls } : {}), src, alt, loading: "lazy" }));
+      const playGlyph = pixelGlyph(rowCells(PALETTE_GLYPHS.play));
+      playGlyph.classList.add("btn-glyph");
+      const hasScreen = shots.length > 0 || !!b.screenshot;
+      const tryIt =
+        hasScreen &&
+        h("a", { class: "btn", href: `#/b/${enc(id)}/try?start=1`, target: "_blank", rel: "noopener" }, playGlyph, h("span", {}, "Try it"), h("span", { "aria-hidden": "true" }, "↗"));
+      const screen = h(
+        "section",
+        { class: "look" },
+        h(
+          "div",
+          { class: "look-head" },
+          glyphTile(PALETTE_GLYPHS.play, 32),
+          h(
+            "div",
+            { class: "col" },
+            h("span", { class: "strong" }, hasScreen ? "See it run" : "No screen"),
+            h("span", { class: "small muted" }, !hasScreen ? "Agents use it through what it can do, below. There's nothing to try." : b.review.sample === false ? "Its real screen. It has no sample data, so it starts empty." : "Its real screen, on its sample data"),
+          ),
+          tryIt,
+        ),
+        drawn.length > 0 && h("div", { class: "look-shots" }, drawn.map((n) => shotLink(`/api/builds/${enc(id)}/shots/${enc(n)}`, `Its screen, ${n.startsWith("desktop") ? "desktop" : "phone"}`))),
+        !drawn.length && (shots.length > 0 || shot) && h("div", { class: "review-shots" }, (shots.length ? shots.map((n) => `/api/builds/${enc(id)}/shots/${enc(n)}`) : [shotUrl(id)]).map((src) => shotLink(src, "Its screen", "build-shot"))),
+        hasScreen && h("div", { class: "small muted" }, "Opens in a new tab, for up to an hour. Nothing you do there is kept."),
+      );
       // The files against the version it's built on, opened on demand (the code browser).
       const create = b.kind === "create";
       const files = h("details", { class: "small review-files" }, h("summary", {}, create ? "Its files" : "The files it changes"));
@@ -541,16 +566,16 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
         card,
         head(appIcon(cap(), { size: compact ? 36 : 56, badge: "warn" }), reviewTitle(b, all), warnedWords(b.review.warnings)),
         reviewWarnings(b.review.warnings, shownFiles ? { openAt } : {}),
+        // Ask builder to fix: with the warnings it's about (the read panel takes it, #156).
+        fix && h("div", { class: "row tight" }, fix),
+        screen,
+        b.widgetSheet && [h("div", { class: "eyebrow" }, "Its widgets"), h("img", { class: "build-shot", src: shotUrl(id, "widgets"), alt: "Its widgets in every size, as drawn during validation" })],
         b.review.newOperations.length > 0 && h("div", { class: "eyebrow" }, create ? "What agents can do with it" : "New"),
         ...b.review.newOperations.map((o) => reviewOp(o, { full: true })),
         changes && [h("div", { class: "eyebrow" }, changes.every(([ok]) => ok) ? "Nothing else changes" : "Also"), changeList(changes)],
-        shots.length > 0 && [h("div", { class: "eyebrow" }, create ? "Its screen" : "The screen after the change"), h("div", { class: "review-shots" }, shots.map((n) => h("a", { href: `/api/builds/${enc(id)}/shots/${enc(n)}`, target: "_blank", rel: "noopener" }, h("img", { class: "build-shot", src: `/api/builds/${enc(id)}/shots/${enc(n)}`, alt: `${create ? "Its screen" : "The screen after the change"}: ${n.replace("-", ", ")}`, loading: "lazy" }))))],
-        shot && [h("div", { class: "eyebrow" }, "The screen after the change (rendered with no data)"), h("img", { class: "build-shot", src: shotUrl(id), alt: "The screen as rendered during validation" })],
-        b.widgetSheet && [h("div", { class: "eyebrow" }, "Its widgets"), h("img", { class: "build-shot", src: shotUrl(id, "widgets"), alt: "Its widgets in every size, as drawn during validation" })],
         shownFiles && files,
         reviewRequest(b, all),
-        preview,
-        h("div", { class: "row tight wrap" }, yes, fix, no, cap().version && h("a", { class: "btn", href: `#/${cap().ui ? "app" : "run"}/${enc(b.capabilityId)}` }, "Later")),
+        h("div", { class: "row tight wrap" }, yes, no, cap().version && h("a", { class: "btn", href: `#/${cap().ui ? "app" : "run"}/${enc(b.capabilityId)}` }, "Later")),
         logBlock(false),
       );
     };
