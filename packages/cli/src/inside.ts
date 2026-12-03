@@ -2,7 +2,7 @@
 // Reading a builder's files from outside its sandbox: Hewn runs unconfined, so what it reads in a workspace it
 // reads as itself. Nothing on the way may be a link, and only a regular file is read.
 import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readSync, realpathSync, renameSync, rmSync, writeSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
 
 /**
  * How a file a builder can reach is opened: on macOS with no link anywhere on its path (O_NOFOLLOW_ANY, checked by
@@ -56,15 +56,43 @@ export function readInside(root: string, rel: string, max = INSIDE_MAX_BYTES): B
  * Write a file a builder's run can reach, as a new file: whatever was there (a link included) is removed, never
  * followed, and the file is created afresh (no link followed on the way: its folder must be a real one).
  */
-export function writeNew(file: string, data: string | Uint8Array, mode = 0o600) {
-  if (!lstatSync(dirname(file), { throwIfNoEntry: false })?.isDirectory()) throw new Error(`${dirname(file)} isn't a folder`);
-  rmSync(file, { force: true, recursive: true });
-  const fd = noLinkOpen(join(realpathSync(dirname(file)), basename(file)), constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, mode);
+export function writeNew(file: string, data: string | Uint8Array, mode = 0o600, root = dirname(file)) {
+  const target = insidePath(root, file);
+  rmSync(target, { force: true, recursive: true });
+  const fd = noLinkOpen(target, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, mode);
   try {
     writeSync(fd, typeof data === "string" ? Buffer.from(data) : data);
   } finally {
     closeSync(fd);
   }
+}
+
+/**
+ * `file`'s path from `root`'s real path (`root`: Hewn's own, e.g. a builder's home), every folder on the way checked
+ * to be a real folder, not a link: what Hewn writes or removes there it reaches without following a link. Throws if
+ * one isn't (or `file` isn't inside `root`).
+ */
+export function insidePath(root: string, file: string): string {
+  const rel = relative(root, file);
+  if (!rel || rel.startsWith("..") || isAbsolute(rel)) throw new Error(`${file} isn't inside ${root}`);
+  const parts = rel.split(sep);
+  let dir = realpathSync(root);
+  for (const p of parts.slice(0, -1)) {
+    dir = join(dir, p);
+    if (!lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`${dir} isn't a folder`);
+  }
+  return join(dir, parts.at(-1)!);
+}
+
+/** Remove a file inside `root` (`insidePath`): not if a folder on the way was replaced by a link (then nothing is touched). */
+export function removeInside(root: string, file: string) {
+  let target: string;
+  try {
+    target = insidePath(root, file);
+  } catch {
+    return;
+  }
+  rmSync(target, { force: true, recursive: true });
 }
 
 /** When a builder's file was last changed, if it is a regular file (a link isn't followed): else undefined. */
@@ -93,10 +121,12 @@ export function realFolders(root: string, ...rels: string[]): string[] {
 
 /** Replace one of your own files whole (a refreshed login): written beside it, then renamed over it. */
 export function replaceFile(file: string, data: Uint8Array, mode = 0o600) {
-  const tmp = `${file}.hewn-${process.pid}-${Date.now()}`;
+  // A file that's a link (a dotfile manager's) stays one: its target is replaced, beside it.
+  const target = lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink() ? realpathSync(file) : file;
+  const tmp = `${target}.hewn-${process.pid}-${Date.now()}`;
   writeNew(tmp, data, mode);
   try {
-    renameSync(tmp, file);
+    renameSync(tmp, target);
   } catch (e) {
     rmSync(tmp, { force: true });
     throw e;

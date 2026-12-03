@@ -109,3 +109,35 @@ test("a builder's refreshed OpenCode sign-ins come back as their new tokens only
   assert.deepEqual(merged, { copilot: { type: "oauth", access: "a2", refresh: "r2", expires: 2 }, openai: { type: "api", key: "sk-yours" } });
   assert.equal(opencodeRefresh(b(given), b(given), b(given)), undefined, "nothing refreshed: nothing written");
 });
+
+test("Hewn writes and removes in a builder's home through no link on the way; your login file that's a link stays one", async () => {
+  const { writeNew, removeInside, replaceFile } = await import("@hewntools/cli/inside.ts");
+  const { lstatSync, readFileSync, realpathSync } = await import("node:fs");
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "hewn-inside-home-")));
+  try {
+    const home = join(root, "home");
+    const elsewhere = join(root, "elsewhere");
+    mkdirSync(join(home, "data", "opencode"), { recursive: true });
+    mkdirSync(elsewhere);
+    writeFileSync(join(elsewhere, "auth.json"), "YOURS");
+    writeNew(join(home, "data", "opencode", "auth.json"), "copy", 0o600, home);
+    assert.equal(readFileSync(join(home, "data", "opencode", "auth.json"), "utf8"), "copy");
+    // A run swaps a folder on the way for a link: Hewn neither writes nor removes through it.
+    rmSync(join(home, "data"), { recursive: true });
+    symlinkSync(root, join(home, "data"));
+    mkdirSync(join(root, "opencode"), { recursive: true });
+    symlinkSync(join(elsewhere, "auth.json"), join(root, "opencode", "auth.json"));
+    assert.throws(() => writeNew(join(home, "data", "opencode", "auth.json"), "x", 0o600, home));
+    removeInside(home, join(home, "data", "opencode", "auth.json"));
+    assert.equal(readFileSync(join(elsewhere, "auth.json"), "utf8"), "YOURS");
+    // Your own login file is a link (a dotfile manager's): its target is replaced, the link stays.
+    const mine = join(root, "dotfiles-auth.json");
+    writeFileSync(mine, "old");
+    symlinkSync(mine, join(root, "auth.json"));
+    replaceFile(join(root, "auth.json"), Buffer.from("new"));
+    assert.ok(lstatSync(join(root, "auth.json")).isSymbolicLink());
+    assert.equal(readFileSync(mine, "utf8"), "new");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

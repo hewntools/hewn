@@ -11,7 +11,7 @@ import { isArtefact } from "@hewntools/core/files.ts";
 import { claudeActivity, codexActivity, opencodeActivity, USED_TOOL } from "./activity.ts";
 import { MODEL_REJECTED, modelRejectReason, noteModelFailure, noteModelRan } from "./models.ts";
 import { OPENCODE_NO_UPDATE, opencodeUserDirs } from "./opencode-dirs.ts";
-import { changedAt, LOGIN_MAX_BYTES, readInside, realFolders, replaceFile, writeNew } from "../inside.ts";
+import { changedAt, LOGIN_MAX_BYTES, readInside, realFolders, removeInside, replaceFile, writeNew } from "../inside.ts";
 import { realFolder, spawnRun, stopRun, wrapBuilder } from "./sandbox.ts";
 import { CHECK_CLIENT_TIMEOUT_MS, CHECK_SERVER_NAME, type CheckServer, openCheck } from "./check.ts";
 import type { BuildJob, CapabilityBuilder } from "./types.ts";
@@ -401,15 +401,15 @@ export async function opencodeHome(dir: string, o: OpencodeHomeOptions): Promise
   }
   for (const f of ["models.json", "bin"]) if (!existsSync(join(cache, f)) && existsSync(join(yours.cache, f))) await clone(join(yours.cache, f), join(cache, f));
   const providers = await (o.providers ?? opencodeProviders)();
-  writeNew(join(config, "opencode.json"), JSON.stringify({ $schema: "https://opencode.ai/config.json", autoupdate: false, share: "disabled", ...(providers ? { provider: providers } : {}), ...o.rules }, null, 2), 0o644);
+  writeNew(join(config, "opencode.json"), JSON.stringify({ $schema: "https://opencode.ai/config.json", autoupdate: false, share: "disabled", ...(providers ? { provider: providers } : {}), ...o.rules }, null, 2), 0o644, dir);
   // Your provider logins for the run: copied in, back if the run refreshed them, gone after (as is the run's copy of your
   // provider config, which may carry keys too; the next attempt writes both again).
   // The run's side never followed: whatever is there is replaced, and only a regular file is copied back.
   const yourAuth = join(yours.data, "auth.json");
   const runAuth = join(data, "auth.json");
-  rmSync(runAuth, { force: true, recursive: true });
+  removeInside(dir, runAuth);
   const givenAuth = existsSync(yourAuth) ? readFileSync(yourAuth) : undefined;
-  if (givenAuth) writeNew(runAuth, givenAuth);
+  if (givenAuth) writeNew(runAuth, givenAuth, 0o600, dir);
   const copied = changedAt(runAuth) ?? 0;
   return {
     dir,
@@ -431,8 +431,8 @@ export async function opencodeHome(dir: string, o: OpencodeHomeOptions): Promise
       const refreshed = (changedAt(runAuth) ?? 0) > copied ? readInside(data, "auth.json", LOGIN_MAX_BYTES) : undefined;
       const merged = refreshed && givenAuth && existsSync(yourAuth) ? opencodeRefresh(readFileSync(yourAuth), givenAuth, refreshed) : undefined;
       if (merged) replaceFile(yourAuth, merged);
-      rmSync(runAuth, { force: true, recursive: true });
-      if (providers) writeNew(join(config, "opencode.json"), JSON.stringify({ $schema: "https://opencode.ai/config.json", autoupdate: false, share: "disabled", ...o.rules }, null, 2), 0o644);
+      removeInside(dir, runAuth);
+      if (providers) writeNew(join(config, "opencode.json"), JSON.stringify({ $schema: "https://opencode.ai/config.json", autoupdate: false, share: "disabled", ...o.rules }, null, 2), 0o644, dir);
     },
   };
 }
@@ -475,9 +475,9 @@ export function codexHome(dir: string): { env: NodeJS.ProcessEnv; dir: string; d
   const yours = join(homedir(), ".codex", "auth.json");
   const theirs = join(codexDir, "auth.json");
   // The run's side never followed: whatever is there is replaced, and only a regular file is copied back.
-  rmSync(theirs, { force: true, recursive: true });
+  removeInside(dir, theirs);
   const given = existsSync(yours) ? readFileSync(yours) : undefined;
-  if (given) writeNew(theirs, given);
+  if (given) writeNew(theirs, given, 0o600, dir);
   const copied = changedAt(theirs) ?? 0;
   return {
     dir,
@@ -488,7 +488,7 @@ export function codexHome(dir: string): { env: NodeJS.ProcessEnv; dir: string; d
       const refreshed = (changedAt(theirs) ?? 0) > copied ? readInside(codexDir, "auth.json", LOGIN_MAX_BYTES) : undefined;
       const merged = refreshed && given && existsSync(yours) ? codexRefresh(readFileSync(yours), given, refreshed) : undefined;
       if (merged) replaceFile(yours, merged);
-      rmSync(theirs, { force: true, recursive: true });
+      removeInside(dir, theirs);
     },
   };
 }
@@ -577,7 +577,7 @@ export function claudeHome(dir: string, store: { read: () => ClaudeLogin | undef
   const file = join(dir, ".credentials.json");
   const login = store.read();
   const given = login?.blob.claudeAiOauth ? JSON.stringify({ claudeAiOauth: login.blob.claudeAiOauth }) : undefined;
-  if (given) writeNew(file, given);
+  if (given) writeNew(file, given, 0o600, dir);
   return {
     dir,
     env: { ...builderEnv(), CLAUDE_CONFIG_DIR: dir, GIT_DIR: NO_GIT_DIR },
@@ -592,7 +592,7 @@ export function claudeHome(dir: string, store: { read: () => ClaudeLogin | undef
       } catch {
         // Copying back is a courtesy: your own Claude Code can sign in again.
       } finally {
-        if (opts.keepSessions) rmSync(file, { force: true });
+        if (opts.keepSessions) removeInside(dir, file);
         else rmSync(dir, { recursive: true, force: true });
       }
     },
