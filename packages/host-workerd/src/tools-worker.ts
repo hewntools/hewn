@@ -12,7 +12,7 @@ import type { Migration } from "@hewntools/core/migrations.ts";
 import type { CodeRef } from "@hewntools/core/ports.ts";
 import { sameDigest } from "@hewntools/core/sha256.ts";
 import { gatedFetch, networkMode } from "./egress.ts";
-import { CALL_TOKEN_HEADER, type CallbackKind, type Callbacks, CODES_KEPT, EGRESS_PATH, type EgressMark, HOST_METHODS, type HostCalls, type HostMethod, ISOLATE_HEADER, type SentCode, STARTED_HEADER, TOOLS_TOKEN_HEADER } from "./tools-channel.ts";
+import { buildOf, CALL_TOKEN_HEADER, type CallbackKind, type Callbacks, CODES_KEPT, EGRESS_PATH, type EgressMark, HOST_METHODS, type HostCalls, type HostMethod, ISOLATE_HEADER, reportedHost, type SentCode, STARTED_HEADER, TOOLS_TOKEN_HEADER } from "./tools-channel.ts";
 // Text modules, embedded by the supervisor's config.
 // @ts-expect-error text module
 import RUNTIME from "./capability-runtime.js";
@@ -87,7 +87,7 @@ export default {
         // The answer can't be written (it doesn't serialize, the platform went): it ends, failed, rather than hanging.
         .catch((e: Error) => writer.abort(e).catch(() => {}));
       ctx.waitUntil(done);
-      return new Response(reply.readable, { headers: { "content-type": "application/json", [STARTED_HEADER]: "1", [ISOLATE_HEADER]: isolateKey(code!.hash, c.hosts, c.limit, c.named, c.scratch) } });
+      return new Response(reply.readable, { headers: { "content-type": "application/json", [STARTED_HEADER]: "1", [ISOLATE_HEADER]: isolateKey(code!.hash, c.hosts, c.limit, c.named, c.named ? undefined : isolateOf(c.scratch)) } });
     }
     try {
       return Response.json({ result: (await run(env, host, method, body, code!)) ?? null });
@@ -99,15 +99,17 @@ export default {
 
 /**
  * The key of the isolate that runs `hash` with these hosts and limit (CapabilityHost.worker); `named`: the live tool's
- * own. A held build's Try it (`try:<build>`) gets one of its own: a validation of the same code (a dry run on a copy of
- * the owner's data, a Polish's) must never share module state with it.
+ * own; `build`: a build's, which no other build shares (each reports the hosts it was refused to its own build). A held
+ * build's Try it (`try:<build>`) has one of its own too: never shared with its build's validation or another's (a dry
+ * run on a copy of the owner's data, a Polish's), and it reports nothing (its build's checks are over).
  */
-const isolateKey = (hash: string, hosts: string[], limit: number, named: boolean, scratch: string | null = null) =>
-  `${hash}|${hosts.join(",")}|${limitBytes(limit)}${named ? "" : "|unnamed"}${scratch?.startsWith("try:") ? `|${scratch}` : ""}`;
+const isolateKey = (hash: string, hosts: string[], limit: number, named: boolean, build?: string) => `${hash}|${hosts.join(",")}|${limitBytes(limit)}${named ? "" : "|unnamed"}${build ? `|${build}` : ""}`;
+/** Whose isolate a scratch state runs in: its build's, or a Try it's own (`try:<build>`). */
+const isolateOf = (scratch: string | null | undefined) => (scratch?.startsWith("try:") ? scratch : buildOf(scratch));
 
-/** Tell the platform a fetch out of `isolate` went out (1) or is over (-1): its code waits on the network meanwhile. */
-const egressMark = (env: Env, isolate: string, delta: EgressMark["delta"]) =>
-  env.PLATFORM.fetch(`http://platform${EGRESS_PATH}`, { method: "POST", headers: { [TOOLS_TOKEN_HEADER]: env.TOOLS_TOKEN, "content-type": "application/json" }, body: JSON.stringify({ isolate, delta } satisfies EgressMark) }).then(
+/** Tell the platform a fetch out of `isolate` went out (1) or is over (-1), its code waiting on the network meanwhile; or was refused (`denied`: its host). */
+const egressMark = (env: Env, mark: EgressMark) =>
+  env.PLATFORM.fetch(`http://platform${EGRESS_PATH}`, { method: "POST", headers: { [TOOLS_TOKEN_HEADER]: env.TOOLS_TOKEN, "content-type": "application/json" }, body: JSON.stringify(mark) }).then(
     (r) => r.body?.cancel(),
     () => {},
   );
@@ -223,7 +225,7 @@ export class CapabilityHost extends DurableObject<Env> {
    * (capability-guard.ts) takes it, with what else the flag adds to storage, out of the
    * capability's reach before its code can use any.
    */
-  private workerCode(code: CodeRef, hosts: string[], bytes: number, key: string): WorkerLoaderWorkerCode {
+  private workerCode(code: CodeRef, hosts: string[], bytes: number, key: string, report?: string): WorkerLoaderWorkerCode {
     return {
       compatibilityDate: COMPAT_DATE,
       compatibilityFlags: ["nodejs_compat", "experimental"],
@@ -231,7 +233,8 @@ export class CapabilityHost extends DurableObject<Env> {
       mainModule: "hewn-runtime.js",
       modules: { "hewn-runtime.js": RUNTIME, "hewn-guard.js": GUARD, "hewn-limit.js": `export default ${bytes};`, "capability.js": code.js },
       env: {},
-      globalOutbound: (this.ctx as any).exports.Egress({ props: { hosts, isolate: key } }),
+      // A build's isolate reports the hosts it's refused, to that build (validation's hosts report); the live tool's don't.
+      globalOutbound: (this.ctx as any).exports.Egress({ props: { hosts, isolate: key, ...(report ? { report } : {}) } }),
     };
   }
 
@@ -244,9 +247,10 @@ export class CapabilityHost extends DurableObject<Env> {
    * goes at this host's next `flush`. A build's states share one per code until they're dropped; on the
    * live state (code going live, sample data replayed) one is held only while it runs.
    */
-  private worker(name: string, code: CodeRef, hosts: string[], named: boolean, limit: number, scratch: string | null) {
+  private worker(name: string, code: CodeRef, hosts: string[], named: boolean, limit: number) {
     const bytes = limitBytes(limit);
-    const key = isolateKey(code.hash, hosts, limit, named, scratch);
+    const build = named || name === LIVE ? undefined : isolateOf(name.slice(2));
+    const key = isolateKey(code.hash, hosts, limit, named, build);
     if (named) {
       if (this.liveIsolate?.key !== key) {
         if (this.liveIsolate) this.flush();
@@ -256,7 +260,7 @@ export class CapabilityHost extends DurableObject<Env> {
     }
     if (name === LIVE) return { key, stub: this.env.LOADER.load(this.workerCode(code, hosts, bytes, key)) };
     let entry = this.buildIsolates.get(key);
-    if (!entry) this.buildIsolates.set(key, (entry = { stub: this.env.LOADER.load(this.workerCode(code, hosts, bytes, key)), states: new Set() }));
+    if (!entry) this.buildIsolates.set(key, (entry = { stub: this.env.LOADER.load(this.workerCode(code, hosts, bytes, key, build?.startsWith("try:") ? undefined : build)), states: new Set() }));
     entry.states.add(name);
     return { key, stub: entry.stub };
   }
@@ -289,7 +293,7 @@ export class CapabilityHost extends DurableObject<Env> {
   /** The facet for a state, running `code` with `limit` (restarted if it was running other code or another limit). */
   private facet(scratch: string | null, code: CodeRef, hosts: string[], named: boolean, limit: number) {
     const name = facetName(scratch);
-    const w = this.worker(name, code, hosts, named, limit, scratch);
+    const w = this.worker(name, code, hosts, named, limit);
     if (this.running.has(name) && this.running.get(name) !== w.key) this.ctx.facets.abort(name, new Error("new version"));
     this.running.set(name, w.key);
     this.ctx.storage.sql.exec("INSERT OR IGNORE INTO states (name) VALUES (?)", name);
@@ -367,21 +371,22 @@ export class CapabilityHost extends DurableObject<Env> {
 
 // ---------- Egress: the only way out of a capability ----------
 
-export class Egress extends WorkerEntrypoint<Env, { hosts: string[]; isolate: string }> {
+export class Egress extends WorkerEntrypoint<Env, { hosts: string[]; isolate: string; report?: string }> {
   async fetch(request: Request): Promise<Response> {
     // While a tool's fetch is out, its code waits on the network: the platform is told before it goes and once it's
     // over (its body read, or dropped), so a tool waiting on a fetch isn't the one blamed when the tools stop
     // responding. Each mark is awaited (a loop that follows can't lose it), and kept alive past a stopped call.
-    const { hosts, isolate } = this.ctx.props;
+    const { hosts, isolate, report } = this.ctx.props;
     const over = () => {
-      const mark = egressMark(this.env, isolate, -1);
+      const mark = egressMark(this.env, { isolate, delta: -1 });
       this.ctx.waitUntil(mark);
       return mark;
     };
-    await egressMark(this.env, isolate, 1);
+    await egressMark(this.env, { isolate, delta: 1 });
     let res: Response;
     try {
-      res = await gatedFetch(request, hosts ?? [], fetch, networkMode(this.env.NETWORK));
+      // A build's refused host is told before the refusal is answered, so the call that tried it is still running.
+      res = await gatedFetch(request, hosts ?? [], fetch, networkMode(this.env.NETWORK), report ? (host) => egressMark(this.env, { build: report, denied: reportedHost(host) }) : undefined);
     } catch (e) {
       await over();
       throw e;
