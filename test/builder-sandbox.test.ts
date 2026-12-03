@@ -54,6 +54,40 @@ describe(`builder sandbox (${sb.how})`, { skip: !sb.ok && `${sb.how} isn't insta
     assert.ok(!existsSync(inHome));
   });
 
+  test("a folder closed inside its own state opens only its own entry (other builds' sessions stay closed)", () => {
+    const own = join(root, "builder-home", "opencode");
+    for (const b of ["b-1", "b-2"]) {
+      mkdirSync(join(own, "builds", b), { recursive: true });
+      writeFileSync(join(own, "builds", b, "opencode.db"), b);
+    }
+    const o = { ...opts, ownState: [own], closedInside: [{ dir: join(own, "builds"), open: join(own, "builds", "b-1") }] };
+    assert.equal(run("/bin/cat", [join(own, "builds", "b-1", "opencode.db")], o).stdout, "b-1");
+    assert.equal(run("/usr/bin/touch", [join(own, "builds", "b-1", "opencode.db-wal")], o).status, 0);
+    assert.notEqual(run("/bin/cat", [join(own, "builds", "b-2", "opencode.db")], o).status, 0, "another build's sessions");
+    assert.notEqual(run("/usr/bin/touch", [join(own, "builds", "b-2", "x")], o).status, 0);
+    assert.ok(!existsSync(join(own, "builds", "b-2", "x")));
+  });
+
+  test("with the builders' homes outside the platform home (the bench), another vendor's home stays closed", () => {
+    const homes = mkdtempSync(join(tmpdir(), "builder-homes-"));
+    const saved = process.env.HEWN_BUILDER_HOME;
+    process.env.HEWN_BUILDER_HOME = homes;
+    try {
+      for (const v of ["claude", "codex"]) {
+        mkdirSync(join(homes, v));
+        writeFileSync(join(homes, v, "login"), v);
+      }
+      const o = { ...opts, ownState: [join(homes, "codex")] };
+      assert.equal(run("/bin/cat", [join(homes, "codex", "login")], o).stdout, "codex");
+      assert.notEqual(run("/bin/cat", [join(homes, "claude", "login")], o).status, 0);
+      assert.notEqual(run("/usr/bin/touch", [join(homes, "claude", "x")], o).status, 0);
+    } finally {
+      if (saved === undefined) delete process.env.HEWN_BUILDER_HOME;
+      else process.env.HEWN_BUILDER_HOME = saved;
+      rmSync(homes, { recursive: true, force: true });
+    }
+  });
+
   test("cannot write outside the home either (a program on PATH would run unsandboxed)", { skip: !mac && "bubblewrap mounts / read-only" }, () => {
     // Places a user can usually write outside $HOME on macOS.
     for (const dir of ["/Users/Shared", "/opt/homebrew/bin", "/Applications"].filter(existsSync)) {
@@ -108,9 +142,9 @@ describe(`builder sandbox (${sb.how})`, { skip: !sb.ok && `${sb.how} isn't insta
     assert.notEqual(r, 0);
   });
 
-  test("the builder's environment keeps its login settings, not the rest", () => {
-    const env = builderEnv({ PATH: "/bin", HOME: "/h", ANTHROPIC_API_KEY: "a", CLAUDE_CODE_OAUTH_TOKEN: "c", HTTPS_PROXY: "p", GITHUB_TOKEN: "g", AWS_SECRET_ACCESS_KEY: "s", HEWN_HOME: "x" });
-    assert.deepEqual(Object.keys(env).sort(), ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "HOME", "HTTPS_PROXY", "PATH"]);
+  test("the builder's environment keeps its model settings and proxies, never a login, nor the rest", () => {
+    const env = builderEnv({ PATH: "/bin", HOME: "/h", ANTHROPIC_API_KEY: "a", ANTHROPIC_AUTH_TOKEN: "t", ANTHROPIC_CUSTOM_HEADERS: "Authorization: x", ANTHROPIC_BASE_URL: "u", ANTHROPIC_MODEL: "m", CLAUDE_CODE_OAUTH_TOKEN: "c", OPENAI_API_KEY: "o", CODEX_API_KEY: "k", HTTPS_PROXY: "p", GITHUB_TOKEN: "g", AWS_SECRET_ACCESS_KEY: "s", HEWN_HOME: "x" });
+    assert.deepEqual(Object.keys(env).sort(), ["ANTHROPIC_BASE_URL", "ANTHROPIC_MODEL", "HOME", "HTTPS_PROXY", "PATH"]);
   });
 
   test("cannot read the user's repositories", { skip: !existsSync(join(homedir(), "github")) && "no ~/github" }, () => {

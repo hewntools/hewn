@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { CLAUDE_KEYCHAIN, claudeCaches, claudeModelArgs, clearCodexInstructions, codexModelArgs, inBuilderHome, OPENCODE_INTAKE_RULES, OPENCODE_QUIET_START_MS, OPENCODE_READER_RULES, opencodeHasModel, opencodeHome, opencodeModelArgs, opencodeModelRejected } from "./builders/cli.ts";
+import { CLAUDE_KEYCHAIN, claudeCaches, claudeModelArgs, codexModelArgs, codexRunDir, inBuilderHome, oneCodexAtATime, OPENCODE_INTAKE_RULES, OPENCODE_QUIET_START_MS, OPENCODE_READER_RULES, opencodeHasModel, opencodeHome, opencodeModelArgs, opencodeModelRejected, resetCodexHome } from "./builders/cli.ts";
+import { builderEnv } from "./builders/env.ts";
 import { claudeEnv, CODEX_FILE_LOGIN, codexEnv, notSignedIn, signedIn, signInCommand } from "./builders/sign-in.ts";
 import { errorText } from "./builders/activity.ts";
 import { wrapBuilder } from "./builders/sandbox.ts";
@@ -692,25 +693,35 @@ export const codexIntake = (platformRoot: string, model: JobModel): Intake =>
     writeFileSync(join(ws, "schema.json"), JSON.stringify(schema));
     // `-i` takes several files: it goes before another flag, never right before the prompt (it would take it).
     const imageArgs = imageFiles(ws, images).flatMap((p) => ["-i", p]);
-    const args = [
-      "exec", "--ignore-user-config", "--ephemeral", "--skip-git-repo-check", ...imageArgs,
-      ...codexModelArgs(model),
-      "--sandbox", "danger-full-access", "-c", "project_doc_max_bytes=0", ...CODEX_FILE_LOGIN,
-      // A reading needs neither a shell nor the web: its code is in the prompt.
-      ...(summarize ? ["-c", "features.shell_tool=false", "-c", 'web_search="disabled"'] : []),
-      "-C", ws, "--output-schema", join(ws, "schema.json"), "-o", join(ws, "out.json"), "-",
-    ];
-    // Codex's builder home, like a build: none of your Codex config or instructions; nothing kept (--ephemeral).
-    await inBuilderHome("codex", platformRoot, {}, async (home) => {
-      clearCodexInstructions(home);
-      const w = wrapBuilder("codex", args, { workspace: ws, platformRoot, ownState: [home], denyKeychain: true });
-      await run(w.command, w.args, ws, codexEnv(home), INTAKE_TIMEOUT_MS, undefined, signal, prompt);
-    });
+    // Codex's builder home, like a build: none of your Codex config or instructions; nothing kept (--ephemeral), and
+    // the home emptied but for the login before and after; one Codex run at a time.
+    await oneCodexAtATime({ signal }, () => {}, () =>
+      inBuilderHome("codex", platformRoot, {}, async (home) => {
+        resetCodexHome(home);
+        const runDir = codexRunDir(home);
+        mkdirSync(runDir, { mode: 0o700 });
+        const args = [
+          "exec", "--ignore-user-config", "--ephemeral", "--skip-git-repo-check", ...imageArgs,
+          ...codexModelArgs(model),
+          "-c", `sqlite_home=${JSON.stringify(runDir)}`, "-c", `log_dir=${JSON.stringify(runDir)}`,
+          "--sandbox", "danger-full-access", "-c", "project_doc_max_bytes=0", ...CODEX_FILE_LOGIN,
+          // A reading needs neither a shell nor the web: its code is in the prompt.
+          ...(summarize ? ["-c", "features.shell_tool=false", "-c", 'web_search="disabled"'] : []),
+          "-C", ws, "--output-schema", join(ws, "schema.json"), "-o", join(ws, "out.json"), "-",
+        ];
+        try {
+          const w = wrapBuilder("codex", args, { workspace: ws, platformRoot, ownState: [home], denyKeychain: true });
+          await run(w.command, w.args, ws, codexEnv(home), INTAKE_TIMEOUT_MS, undefined, signal, prompt);
+        } finally {
+          resetCodexHome(home);
+        }
+      }),
+    );
     return readFileSync(join(ws, "out.json"), "utf8");
   });
 
 /** Claude Code: `claude -p` with web tools only (a reading: none), in its builder home, keeping no session; the reply streams as it comes. */
-export const claudeIntake = (platformRoot: string, model: JobModel): Intake =>
+export const claudeIntake = (platformRoot: string, model: JobModel, apiKey?: string): Intake =>
   intakeOn(model, { web: true }, async ({ ws, prompt, summarize, images, onProgress, signal }) => {
     // The prompt goes in on stdin as one user message, with any attached images as image blocks (stream-json input).
     const stdin = claudeIntakeInput(prompt, images.map((i) => ({ mediaType: i.mediaType, data: i.data! })));
@@ -751,10 +762,11 @@ export const claudeIntake = (platformRoot: string, model: JobModel): Intake =>
         onProgress({ activity: e.content_block.name === "WebSearch" ? "Searching the web" : "Reading a web page" });
       }
     };
-    await inBuilderHome("claude", platformRoot, {}, async (home) => {
+    // On the owner's key when Runs on says so, like builds.
+    await inBuilderHome("claude", platformRoot, { apiKey }, async (home) => {
       const w = wrapBuilder("claude", args, { workspace: ws, platformRoot, ownState: [home, ...claudeCaches()], denyKeychain: !CLAUDE_KEYCHAIN });
       try {
-        await run(w.command, w.args, ws, claudeEnv(home), INTAKE_TIMEOUT_MS, onLine, signal, stdin);
+        await run(w.command, w.args, ws, claudeEnv(home, apiKey ? { ...builderEnv(), ANTHROPIC_API_KEY: apiKey } : builderEnv()), INTAKE_TIMEOUT_MS, onLine, signal, stdin);
       } catch (e) {
         // Claude Code reports why it stopped (an API error, a rate limit, a sign-in) on stdout, as its result.
         if (out.result && !signal?.aborted) throw new Error(`intake failed: ${String(out.result).slice(0, 300)}`);

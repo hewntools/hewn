@@ -11,7 +11,6 @@ import { cellsFromSvg, glyphSvg } from "../glyph.ts";
 import type { BundleSummary } from "../bundle.ts";
 import { ABI, callableOperations, type CapabilityManifest, DEFAULT_ABI, isConnection, newestByName, offeredOperations, type OperationManifest, opKey, SIDE_EFFECTS, stampSource, type ToolSource } from "../manifest.ts";
 import { saneCharge } from "../models.ts";
-import { MODEL_KEYS } from "./models.ts";
 import { EFFORT, MODEL_NAME } from "../build-models.ts";
 import type { BuildPass, Files } from "../ports.ts";
 import { isPolish, type Pass, PASS_TRIES, PASSES, POLISH_KEEPS, passRequest } from "../passes.ts";
@@ -1778,7 +1777,7 @@ export class Builds extends Domain {
    */
   private runsOn(builder: string): { apiKey?: string; ranOn?: "key" | "sign-in"; line: string } {
     if (builder !== "claude" || this.platform.claudeRunsOn() !== "key") return { line: "" };
-    const key = this.secrets.get(MODEL_KEYS, "anthropic");
+    const key = this.platform.runsOnKey(builder);
     return key
       ? { apiKey: key, ranOn: "key", line: "runs on your Anthropic API key (Settings › AI › Runs on)" }
       : { ranOn: "sign-in", line: "runs on your Claude sign-in (no Anthropic API key set in Settings › AI › Models)" };
@@ -1875,6 +1874,8 @@ export class Builds extends Domain {
       if ((e as { notSignedIn?: boolean }).notSignedIn) return { end: `not signed in: ${(e as Error).message}` };
       // Claude Code no longer lets builds use its sign-in (the `claude -p` tripwire): its own end, its words.
       if ((e as { signInUnused?: boolean }).signInUnused) return { end: `sign-in unused: ${(e as Error).message}` };
+      // Anthropic refused the key the build ran on (Settings › AI › Runs on): its words, what to change.
+      if ((e as { keyRefused?: boolean }).keyRefused) return { end: `key refused: ${(e as Error).message}` };
       // Retrying can't help (e.g. not logged in); stop now with a clear next step.
       if ((e as { unavailable?: boolean }).unavailable) return { end: `builder ${builder} is unavailable. Fix it, then retry this build.` };
       return "again";
@@ -2852,7 +2853,6 @@ Don't change existing operations, \`requires\`, migrations or the UI. Existing w
  * live, each running an operation by name (one that doesn't fit is skipped then), and the intake's
  * brief leaves a new tool's operations to the builder.
  */
-/** The vendor an unattended build's API key is for, by builder: its provider in Settings › AI, and the words. */
 const scheduledNote = (schedules: ApprovedSchedule[] | undefined, kind: BuildKind) =>
   schedules?.length
     ? `\n\nThe owner approved schedules that Hewn sets up once the ${kind === "create" ? "capability" : "change"} is live: ${schedules.map((x) => `\`${x.operation.split("@")[0]}\` (${x.cadence})`).join(", ")}. Each runs the operation of that exact name with no input, so ${kind === "create" ? "give the capability an operation by each name" : "the capability must have an operation by each name after this change"}: read or write (not destructive), accepting \`{}\`.`

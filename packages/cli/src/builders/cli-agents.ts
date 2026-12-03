@@ -9,7 +9,7 @@ import { claudeIntake, codexIntake, opencodeIntake } from "../intake.ts";
 import { join } from "node:path";
 import { claudeBuilder, codexBuilder, modelUnavailableText, OPENCODE_READER_RULES, opencodeBuilder, opencodeHome } from "./cli.ts";
 import { claudeCatalog, codexCatalog, MODEL_REJECTED, modelRejectReason, noteModelFailure, noteModelRan, opencodeCatalog } from "./models.ts";
-import { builderHome, codexEnv, signedIn } from "./sign-in.ts";
+import { builderConfine, builderHome, codexEnv, signedIn } from "./sign-in.ts";
 import type { CapabilityBuilder } from "./types.ts";
 
 export type CliAgentName = "claude" | "codex" | "opencode";
@@ -32,7 +32,8 @@ export interface CliAgent {
    * itself. `cliIntake` below is the one to call: it adds what every CLI shares (a model that won't run stops it,
    * in the owner's words, and the lists remember).
    */
-  intake(platformRoot: string, model: JobModel): Intake;
+  /** `apiKey`: Claude Code's run on the owner's Anthropic key (Runs on); the others never get one. */
+  intake(platformRoot: string, model: JobModel, apiKey?: string): Intake;
 }
 
 export const CLI_AGENTS: Record<CliAgentName, CliAgent> = {
@@ -52,7 +53,8 @@ export const CLI_AGENTS: Record<CliAgentName, CliAgent> = {
     label: "Codex",
     bin: "codex",
     install: "npm install -g @openai/codex",
-    catalog: async (platformHome) => codexCatalog((await signedIn("codex", platformHome)) ? codexEnv(builderHome(platformHome, "codex"), process.env) : undefined),
+    // In its builder home once signed in, confined like its builds (they may write there); before, your own Codex's.
+    catalog: async (platformHome) => ((await signedIn("codex", platformHome)) ? codexCatalog(codexEnv(builderHome(platformHome, "codex")), builderConfine("codex", platformHome)) : codexCatalog()),
     builder: codexBuilder,
     intake: codexIntake,
   },
@@ -68,7 +70,7 @@ export const CLI_AGENTS: Record<CliAgentName, CliAgent> = {
       const home = builderHome(platformHome, "opencode");
       const run = await opencodeHome(home, { rules: OPENCODE_READER_RULES, db: join(home, "models.db") });
       try {
-        return await opencodeCatalog(run.env);
+        return await opencodeCatalog(run.env, builderConfine("opencode", platformHome));
       } finally {
         run.done();
       }
@@ -92,8 +94,8 @@ export const cliCatalogs = (platformHome: string): Record<string, () => Promise<
  * stops it with a reason the owner can act on (pick another), never a quiet switch to the default; the lists
  * remember which model failed.
  */
-export function cliIntake(which: CliAgentName, platformRoot: string, run: JobModel = {}): Intake {
-  const once = CLI_AGENTS[which].intake(platformRoot, run);
+export function cliIntake(which: CliAgentName, platformRoot: string, run: JobModel = {}, apiKey?: string): Intake {
+  const once = CLI_AGENTS[which].intake(platformRoot, run, which === "claude" ? apiKey : undefined);
   return async (req, onProgress, signal) => {
     try {
       const reply = await once(req, onProgress, signal);

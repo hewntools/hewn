@@ -127,7 +127,7 @@ function runsOnSheet(current, keySet) {
       save.addEventListener("click", () => {
         const chosen = radios.find((x) => x.r.checked);
         close();
-        if (chosen && chosen.value !== current) saveSettings({ claudeRunsOn: chosen.value }, `Builds run on ${chosen.text.toLowerCase()}`);
+        if (chosen && chosen.value !== current) saveSettings({ claudeRunsOn: chosen.value }, `Claude Code runs on ${chosen.value === "key" ? "your API key" : "your sign-in"}`);
       });
       return [h("div", { class: "stack-xs" }, radios.map((x) => x.row)), sheetActions(h("button", { onclick: () => close() }, "Cancel"), save)];
     },

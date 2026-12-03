@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { existsSync, realpathSync } from "node:fs";
 import { homedir, platform, tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { opencodeUserDirs } from "./opencode-dirs.ts";
 
 /**
@@ -18,6 +18,8 @@ export interface BuilderSandboxOptions {
   ownState: string[];
   /** For builders with a shell: block the `security` CLI and Keychain files (their auth must not need them). */
   denyKeychain: boolean;
+  /** Folders in the builder's own state closed to this run but for one entry each (other builds' sessions; it must exist). */
+  closedInside?: { dir: string; open: string }[];
   /** Ports on this machine the builder may reach (macOS; a local model server's). Everything else local stays closed. */
   allowLoopback?: number[];
   home?: string;
@@ -53,6 +55,12 @@ export const PRIVATE_HOME_DIRS = [
 /** Files directly under $HOME with credentials or history. */
 export const PRIVATE_HOME_FILES = [".npmrc", ".netrc", ".pypirc", ".git-credentials", ".zsh_history", ".bash_history", ".claude.json", ".claude.json.backup"];
 
+/**
+ * Closed like the platform home: the builders' homes when `HEWN_BUILDER_HOME` puts them outside it (the bench), so a
+ * build reads only its own vendor's (`ownState`).
+ */
+const builderHomesOutside = (env: NodeJS.ProcessEnv = process.env) => (env.HEWN_BUILDER_HOME ? [resolve(env.HEWN_BUILDER_HOME)] : []);
+
 /** The per-user folder $TMPDIR sits in on macOS (/private/var/folders/xx/yyyy, holding T/ and C/), else $TMPDIR. */
 function userTempRoot(): string {
   const t = real(tmpdir());
@@ -67,7 +75,7 @@ export function builderProfile(o: BuilderSandboxOptions): string {
   return [
     "(version 1)",
     "(allow default)",
-    `(deny file-read* ${sub([o.platformRoot, ...privateDirs])})`,
+    `(deny file-read* ${sub([o.platformRoot, ...builderHomesOutside(o.env), ...privateDirs])})`,
     // Not Hewn's own ports (or anything else on this machine): builders only need their model API.
     '(deny network-outbound (remote ip "localhost:*"))',
     // Except a local model server's port (the owner's OpenCode provider config names it).
@@ -78,8 +86,9 @@ export function builderProfile(o: BuilderSandboxOptions): string {
     // Temp: $TMPDIR's per-user folder (its T/ and C/: temp and caches) and /tmp.
     `(allow file-write* ${sub([userTempRoot(), "/private/tmp", ...o.ownState])} (literal "/dev/null") (regex #"^/dev/tty"))`,
     // Later rules win: re-deny the platform home (it may sit under tmp), then open the workspace.
-    `(deny file-write* ${sub([o.platformRoot])})`,
+    `(deny file-write* ${sub([o.platformRoot, ...builderHomesOutside(o.env)])})`,
     `(allow file-write* ${sub([o.workspace, ...o.ownState])})`,
+    ...(o.closedInside ?? []).flatMap((c) => [`(deny file-read* file-write* ${sub([c.dir])})`, `(allow file-read* file-write* ${sub([c.open])})`]),
     // The Security framework mach service stays reachable: TLS root certificates load through it
     // (codex fails with "UnknownIssuer" otherwise). Keychain files are unreadable (PRIVATE_HOME_DIRS)
     // and the `security` CLI is blocked; programmatic Security-framework access remains (an accepted gap).
@@ -107,7 +116,7 @@ export function bubblewrapArgs(o: BuilderSandboxOptions): string[] {
   const privateDirs = [...new Set([...PRIVATE_HOME_DIRS.filter((d) => !d.startsWith("Library/")).map((d) => join(home, d)), ...xdgOpencodeDirs(o)])];
   // A builder with a shell may not reach the desktop keyring over D-Bus either.
   const runtime = process.env.XDG_RUNTIME_DIR;
-  const hides = [...privateDirs.flatMap(hide), ...PRIVATE_HOME_FILES.map((f) => join(home, f)).flatMap(hideFile), ...hide(o.platformRoot), ...(o.denyKeychain && runtime ? hide(runtime) : [])];
+  const hides = [...privateDirs.flatMap(hide), ...PRIVATE_HOME_FILES.map((f) => join(home, f)).flatMap(hideFile), ...hide(o.platformRoot), ...builderHomesOutside(o.env).flatMap(hide), ...(o.denyKeychain && runtime ? hide(runtime) : [])];
   return [
     "--ro-bind", "/", "/",
     "--dev", "/dev",
@@ -117,6 +126,7 @@ export function bubblewrapArgs(o: BuilderSandboxOptions): string[] {
     // Mounted last, so they show through the hidden parents.
     ...o.ownState.flatMap(rw),
     ...rw(o.workspace),
+    ...(o.closedInside ?? []).flatMap((c) => (existsSync(c.dir) ? ["--tmpfs", real(c.dir), ...rw(c.open)] : [])),
     ...hidden.flatMap((p) => ["--remount-ro", p]),
     "--unshare-user-try", "--unshare-ipc", "--unshare-pid", "--unshare-uts", "--unshare-cgroup-try",
     "--die-with-parent", "--new-session",

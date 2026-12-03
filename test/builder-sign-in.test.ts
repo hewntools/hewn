@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The builder's sign-in: a home per vendor on this Hewn, signed in by the vendor's own flow, which Hewn never reads,
-// copies or writes; a build or a talk without it stops in the owner's words; an unattended build's API key; the
+// copies or writes; a build or a talk without it stops in the owner's words; Runs on (the sign-in or the owner's Anthropic key); the
 // `claude -p` tripwire.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -8,10 +8,11 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, test } from "node:test";
-import { claudeBuilder, forgetSession, inBuilderHome } from "@hewntools/cli/builders/cli.ts";
+import { CLAUDE_NO_GIT, claudeBuilder, forgetSession, inBuilderHome } from "@hewntools/cli/builders/cli.ts";
 import { type AskCli, builderHome, claudeBareDefault, notSignedInWords, removeOldBuilderHomes, signedIn, signIn } from "@hewntools/cli/builders/sign-in.ts";
 import type { BuildJob } from "@hewntools/cli/builders/types.ts";
 import { runDoctor } from "@hewntools/cli/doctor.ts";
+import { claudeIntake } from "@hewntools/cli/intake.ts";
 import { openHome } from "@hewntools/cli/home.ts";
 import { USER } from "@hewntools/core/auth.ts";
 import { cpSync } from "node:fs";
@@ -120,12 +121,12 @@ describe("a builder home per vendor, signed in by the vendor's own flow", () => 
   test("builder homes from before (one per build and per talk, which held a copy of the login) and OpenCode's per-run configs a crash left go when Hewn starts", () => {
     const root = mkdtempSync(join(tmpdir(), "hewn-signin-"));
     try {
-      for (const d of ["builder-home/claude/b-0a1b2c3d", "builder-home/codex/b-12ab34cd/.codex", "builder-home/intake-claude/hewn-intake-x", "builder-home/intake-codex/.codex", "builder-home/intake-opencode-abc", "builder-home/claude/projects", "builder-home/opencode/builds", "builder-home/opencode/runs"]) mkdirSync(join(root, d), { recursive: true });
+      for (const d of ["builder-home/claude/b-0a1b2c3d", "builder-home/codex/b-12ab34cd/.codex", "builder-home/intake-claude/hewn-intake-x", "builder-home/intake-codex/.codex", "builder-home/intake-opencode-abc", "builder-home/claude/projects", "builder-home/opencode/builds", "builder-home/opencode/runs", "builder-home/opencode/b-9f8e7d6c/config"]) mkdirSync(join(root, d), { recursive: true });
       removeOldBuilderHomes(root);
       assert.deepEqual(readdirSync(join(root, "builder-home")).sort(), ["claude", "codex", "opencode"]);
       assert.deepEqual(readdirSync(join(root, "builder-home", "claude")), ["projects"], "the signed-in home's own folders stay");
       assert.deepEqual(readdirSync(join(root, "builder-home", "codex")), []);
-      assert.deepEqual(readdirSync(join(root, "builder-home", "opencode")), ["builds"]);
+      assert.deepEqual(readdirSync(join(root, "builder-home", "opencode")), ["builds"], "0.4.12's per-build homes go too (each held a copy of OpenCode's SDK)");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -141,7 +142,7 @@ describe("Claude Code builds in its builder home", () => {
       `#!/bin/sh
 d=$(dirname "$0")
 if [ "$1" = auth ]; then cat "$d/status"; exit 0; fi
-echo "CLAUDE_CONFIG_DIR=$CLAUDE_CONFIG_DIR KEY=\${ANTHROPIC_API_KEY:-none}" >> "$d/env"
+echo "CLAUDE_CONFIG_DIR=$CLAUDE_CONFIG_DIR KEY=\${ANTHROPIC_API_KEY:-none} TOKEN=\${CLAUDE_CODE_OAUTH_TOKEN:-none} GIT_DIR=$GIT_DIR" >> "$d/env"
 if [ -f "$d/fail" ]; then echo '{"type":"result","is_error":true,"result":"Invalid API key · Please run /login"}'; exit 1; fi
 echo '{"type":"system","subtype":"init","session_id":"s-1","model":"claude-fable-5-1"}'
 echo '{"type":"result","is_error":false,"result":"done"}'
@@ -160,13 +161,15 @@ echo '{"type":"result","is_error":false,"result":"done"}'
   }
   const job = (root: string, extra: Partial<BuildJob> = {}): BuildJob => ({ buildId: "b-1", capabilityId: "notes", kind: "create", workspace: join(root, "builds", "b-1"), attempt: 1, logPath: join(root, "builds", "b-1.log"), ...extra });
 
-  test("the builder home holds the login: no token is ever read from your ~/.claude or the Keychain, nor written anywhere by Hewn; an unattended build's key goes in its environment", async () => {
+  test("the builder home holds the login: no token is ever read from your ~/.claude or the Keychain, nor written anywhere by Hewn; none from Hewn's environment either; a build on the key gets it in its environment", async () => {
     const root = mkdtempSync(join(tmpdir(), "hewn-cc-"));
     const f = fakes();
-    const saved = { PATH: process.env.PATH, HOME: process.env.HOME, ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY };
+    const saved = { PATH: process.env.PATH, HOME: process.env.HOME, ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY, CLAUDE_CODE_OAUTH_TOKEN: process.env.CLAUDE_CODE_OAUTH_TOKEN };
     process.env.PATH = `${f.bin}:${process.env.PATH}`;
     process.env.HOME = join(root, "you");
-    delete process.env.ANTHROPIC_API_KEY;
+    // Logins in the environment Hewn runs in: never a build's.
+    process.env.ANTHROPIC_API_KEY = "sk-ant-ambient";
+    process.env.CLAUDE_CODE_OAUTH_TOKEN = "ambient";
     mkdirSync(join(root, "you", ".claude"), { recursive: true });
     writeFileSync(join(root, "you", ".claude", ".credentials.json"), '{"claudeAiOauth":{"accessToken":"YOURS"}}');
     mkdirSync(join(root, "builds", "b-1"), { recursive: true });
@@ -180,10 +183,11 @@ echo '{"type":"result","is_error":false,"result":"done"}'
       const home = builderHome(root, "claude");
       mkdirSync(home, { recursive: true });
       await claudeBuilder.build(job(root));
-      assert.deepEqual(f.env(), [`CLAUDE_CONFIG_DIR=${home} KEY=none`]);
-      // An unattended build with a key set: the key, in its environment.
-      await claudeBuilder.build(job(root, { buildId: "b-2", apiKey: "sk-ant-unattended" }));
-      assert.equal(f.env().at(-1), `CLAUDE_CONFIG_DIR=${home} KEY=sk-ant-unattended`);
+      // No repository either: a .git/config the build wrote would have Claude Code's git run a command.
+      assert.deepEqual(f.env(), [`CLAUDE_CONFIG_DIR=${home} KEY=none TOKEN=none GIT_DIR=${CLAUDE_NO_GIT}`]);
+      // A build on the key (Runs on): the key, in its environment.
+      await claudeBuilder.build(job(root, { buildId: "b-2", apiKey: "sk-ant-runs-on" }));
+      assert.equal(f.env().at(-1), `CLAUDE_CONFIG_DIR=${home} KEY=sk-ant-runs-on TOKEN=none GIT_DIR=${CLAUDE_NO_GIT}`);
       // Signed out since: Claude Code's own status says so, and the build stops with the sign-in words.
       f.fail(true);
       f.status('{"loggedIn":false}');
@@ -249,6 +253,36 @@ describe("which login a build starts Claude Code with (Settings › AI › Runs 
     const f = await t.platform.settle((await t.platform.create(t.claude, req("Log F"))).buildId);
     assert.equal(ranOn(f), undefined);
     assert.deepEqual(jobs, [{ capabilityId: "log-a" }, { capabilityId: "log-b" }, { capabilityId: "log-c", apiKey: "sk-ant-api03-for-builds" }, { capabilityId: "log-d", apiKey: "sk-ant-api03-for-builds" }, { capabilityId: "log-e" }, { capabilityId: "log-f" }]);
+  });
+
+  test("a talk with the intake follows it too: Claude Code on the key when Runs on says so, never another agent", async () => {
+    let runsOn: "sign-in" | "key" = "sign-in";
+    const t = setup({ modelFetch: async () => new Response(JSON.stringify({ data: [] }), { status: 200, headers: { "content-type": "application/json" } }), claudeRunsOn: () => runsOn });
+    await t.platform.setModelKey(USER, "anthropic", "sk-ant-api03-for-talks");
+    assert.equal(t.platform.runsOnKey("claude"), undefined, "the sign-in by default");
+    runsOn = "key";
+    assert.equal(t.platform.runsOnKey("claude"), "sk-ant-api03-for-talks");
+    assert.equal(t.platform.runsOnKey("codex"), undefined);
+    await t.platform.setModelKey(USER, "anthropic", null);
+    assert.equal(t.platform.runsOnKey("claude"), undefined, "no key: the sign-in");
+    // The intake's run gets it in its environment, as a build does; Hewn's own environment's never.
+    const root = mkdtempSync(join(tmpdir(), "hewn-intake-key-"));
+    const bin = mkdtempSync(join(tmpdir(), "hewn-fake-claude-"));
+    writeFileSync(join(bin, "claude"), `#!/bin/sh\nif [ "$1" = auth ]; then echo '{"loggedIn":true}'; exit 0; fi\necho "KEY=\${ANTHROPIC_API_KEY:-none}" >> "$(dirname "$0")/env"\necho '{"type":"result","is_error":true,"result":"stop here"}'\nexit 1\n`, { mode: 0o755 });
+    const saved = { PATH: process.env.PATH, ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY };
+    process.env.PATH = `${bin}:${process.env.PATH}`;
+    process.env.ANTHROPIC_API_KEY = "sk-ant-ambient";
+    mkdirSync(builderHome(root, "claude"), { recursive: true });
+    try {
+      const talk = (apiKey?: string) => claudeIntake(root, {}, apiKey)({ mode: "create", messages: [{ role: "user", content: "A running log" }] });
+      await assert.rejects(talk("sk-ant-api03-for-talks"), /stop here/);
+      await assert.rejects(talk(), /stop here/);
+      assert.deepEqual(readFileSync(join(bin, "env"), "utf8").trim().split("\n"), ["KEY=sk-ant-api03-for-talks", "KEY=none"]);
+    } finally {
+      for (const [k, v] of Object.entries(saved)) v === undefined ? delete process.env[k] : (process.env[k] = v);
+      rmSync(root, { recursive: true, force: true });
+      rmSync(bin, { recursive: true, force: true });
+    }
   });
 
   test("the setting: \"sign-in\" or \"key\", in both stores; anything else is refused, or read as unset", () => {

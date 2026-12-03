@@ -9,7 +9,7 @@ import { createInterface } from "node:readline/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { backupLocation, backupNow, findBackup, listBackups, restoreBackup } from "./backup.ts";
 import { BUILDERS, cliIntake, isCliAgent } from "./builders/cli-agents.ts";
-import { BUILDER_VENDORS, CLAUDE_TERMS_ASK, isBuilderVendor, signedIn, signIn, signInCommand } from "./builders/sign-in.ts";
+import { BUILDER_VENDORS, CLAUDE_TERMS_ASK, CLAUDE_TERMS_URL, isBuilderVendor, signedIn, signIn, signInCommand } from "./builders/sign-in.ts";
 import { startMetrics } from "./supervisor/metrics.ts";
 import { idleLine } from "./supervisor/idle.ts";
 import { connect, type PlatformClient, supervisorInfo } from "./cli-client.ts";
@@ -158,13 +158,13 @@ async function main() {
         publicPort: process.env.HEWN_PUBLIC_PORT ? Number(process.env.HEWN_PUBLIC_PORT) : undefined,
         publicListen: readConfig(home).publicListen,
         builders: remote ? { ...BUILDERS, remote: remoteBuilder(remote) } : BUILDERS,
-        intake: (which, run) => {
+        intake: (which, run, apiKey) => {
           if (which === "remote") {
             if (!remote) throw new Error("the host's intake isn't configured here (HEWN_BUILD_URL); pick another in Settings › AI");
             return remoteIntake(remote, run);
           }
           if (!isCliAgent(which)) throw new Error(`no intake named ${which}; pick one in Settings › AI`);
-          return cliIntake(which, home.root, run);
+          return cliIntake(which, home.root, run, apiKey);
         },
         ...(remote ? { remote } : {}),
         ...(hosted ? { hosted } : {}),
@@ -338,7 +338,8 @@ async function main() {
         }
         // Running Claude Code in a product falls under Anthropic's Commercial Terms: accepted once per Hewn, and recorded.
         if (vendor === "claude" && !readConfig(home).claudeTermsAccepted) {
-          if (!flag("yes")) {
+          if (flag("yes")) console.log(`Accepting Anthropic's Commercial Terms for this Hewn (--yes):\n  ${CLAUDE_TERMS_URL}`);
+          else {
             const rl = createInterface({ input: process.stdin, output: process.stdout });
             const answer = await rl.question(CLAUDE_TERMS_ASK).finally(() => rl.close());
             if (!/^y(es)?$/i.test(answer.trim())) {

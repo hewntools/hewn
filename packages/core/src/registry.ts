@@ -86,7 +86,7 @@ export interface BuildModel {
   effort?: string;
   /** What the builder reported running on (a full name). */
   ran?: string;
-  /** An unattended build's account: the owner's API key from Settings › AI, or the builder's sign-in (no key set). Unset: the owner's own build, on the sign-in. */
+  /** What a Claude Code build ran on with Runs on set to the key: the owner's Anthropic key, or its sign-in (no key set). Unset: its sign-in, as Runs on said. */
   ranOn?: "key" | "sign-in";
 }
 
@@ -835,7 +835,7 @@ export class Registry {
     this.db.prepare("UPDATE build_models SET ran_model = ? WHERE build_id = ?").run(model, buildId);
   }
 
-  /** What an unattended build runs on: the owner's API key, or the builder's sign-in. */
+  /** What a build on Runs on's key ran on: the owner's Anthropic key, or the builder's sign-in (no key set). */
   setRanOn(buildId: string, on: "key" | "sign-in") {
     this.db.prepare("INSERT OR IGNORE INTO build_models (build_id) VALUES (?)").run(buildId);
     this.db.prepare("UPDATE build_models SET ran_on = ? WHERE build_id = ?").run(on, buildId);

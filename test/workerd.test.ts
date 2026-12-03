@@ -9,7 +9,7 @@ import { after, before, describe, test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { CapabilityBuilder } from "@hewntools/cli/builders/types.ts";
-import { claudeSignInIgnored, notSignedIn } from "@hewntools/cli/builders/sign-in.ts";
+import { claudeSignInIgnored, keyRefused, notSignedIn } from "@hewntools/cli/builders/sign-in.ts";
 import { DOC_PAGES } from "@hewntools/core/docs.ts";
 import { openHome } from "@hewntools/cli/home.ts";
 import { startSupervisor, type Supervisor } from "@hewntools/cli/supervisor/index.ts";
@@ -139,6 +139,11 @@ describe("workerd host (integration)", () => {
       throw claudeSignInIgnored();
     });
     assert.deepEqual(unused.failure, { title: "Claude Code didn't use its sign-in", detail: "This Claude Code no longer lets Hewn's builds use its sign-in. Keep the Claude Code version you had until Hewn handles it.", attempt: 1 });
+    // The key it ran on (Runs on), refused: its own end, what to change; nothing for the builder to fix.
+    const key = await modify("running-log", () => {
+      throw keyRefused("Invalid API key");
+    });
+    assert.deepEqual(key.failure, { title: "Anthropic refused your API key", detail: "Anthropic refused your API key from Settings › AI (Invalid API key). Replace it under Models, or set Runs on to Your sign-in.", attempt: 1 });
   });
 
   test("a build its builder's host pauses comes through the supervisor as paused, even without a note", async () => {

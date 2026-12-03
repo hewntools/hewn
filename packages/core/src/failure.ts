@@ -95,6 +95,8 @@ function explainLog(log: string[]): BuildFailure {
   if (signIn) return say("The builder isn't signed in", signIn[1].trim());
   const unused = /^sign-in unused: ([\s\S]*)$/.exec(msg);
   if (unused) return say("Claude Code didn't use its sign-in", unused[1].trim());
+  const key = /^key refused: ([\s\S]*)$/.exec(msg);
+  if (key) return say("Anthropic refused your API key", key[1].trim());
   if (/is unavailable/.test(msg)) {
     const name = /builder (\S+) is unavailable/.exec(msg)?.[1] ?? "The builder";
     return say("The builder isn't available", `${name} couldn't start. Check that it's installed and signed in.`);

@@ -3,12 +3,13 @@
 // Builds and the intake run in their vendor's home. Hewn never reads, copies or writes the login in it: whether a
 // builder is signed in is asked of the vendor's own CLI.
 import { execFile, spawn } from "node:child_process";
-import { constants, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { constants, existsSync, lstatSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { cp } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, platform, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { builderEnv, OPENCODE_PROVIDER_ENV } from "./env.ts";
 import { OPENCODE_NO_UPDATE, opencodeUserDirs } from "./opencode-dirs.ts";
+import { type BuilderSandboxOptions, builderSandboxAvailable, wrapBuilder } from "./sandbox.ts";
 
 export type BuilderVendor = "claude" | "codex" | "opencode";
 export const BUILDER_VENDORS: BuilderVendor[] = ["claude", "codex", "opencode"];
@@ -44,10 +45,20 @@ export const signInFailed = (vendor: BuilderVendor) =>
 
 /** The Anthropic API key a build ran on (Settings › AI › Runs on), refused by Anthropic. */
 export const keyRefused = (said: string) =>
-  Object.assign(new Error(`Anthropic refused your API key from Settings › AI (${said.trim().slice(0, 200)}). Replace it under Models, or set Runs on to Your sign-in.`), { unavailable: true });
+  Object.assign(new Error(`Anthropic refused your API key from Settings › AI (${said.trim().slice(0, 200)}). Replace it under Models, or set Runs on to Your sign-in.`), { unavailable: true, keyRefused: true });
 
 /** Codex keeps its login in a file in its home, never the system keyring (a confined build can't reach that). */
 export const CODEX_FILE_LOGIN = ["-c", 'cli_auth_credentials_store="file"'];
+
+/** Claude Code's caches outside its config dir, which it writes as it runs. */
+export const claudeCaches = () => [join(homedir(), "Library", "Caches", "claude-cli-nodejs"), join(homedir(), ".cache", "claude-cli-nodejs")];
+
+/**
+ * Claude Code without a shell may read the macOS Keychain, where its sign-in keeps the login (an item named after its
+ * builder home): its file tools can't run `security`, and the login is Claude Code's to read. Elsewhere the login is a
+ * file in the home.
+ */
+export const CLAUDE_KEYCHAIN = platform() === "darwin";
 
 /** Each vendor's CLI pointed at its home; `base` is the rest of its environment. */
 export const claudeEnv = (home: string, base: NodeJS.ProcessEnv = builderEnv()): NodeJS.ProcessEnv => ({ ...base, CLAUDE_CONFIG_DIR: home });
@@ -63,6 +74,23 @@ export const opencodeEnv = (home: string, base: NodeJS.ProcessEnv = builderEnv(p
   OPENCODE_DISABLE_CLAUDE_CODE: "1",
   OPENCODE_DISABLE_PROJECT_CONFIG: "1",
 });
+
+/**
+ * Codex's home as its sign-in left it: the login (`.codex/auth.json`, a real file) and nothing else. Codex has a shell
+ * and every build shares its home (it is the run's HOME), so a run could leave anything there for the next run, or for
+ * Hewn: instructions, skills, config, shell startup files, git config, a link in place of a folder. Before and after
+ * each run, everything else goes; links are removed as links, never followed.
+ */
+export function resetCodexHome(home: string) {
+  for (const e of readdirSync(home)) if (e !== ".codex") rmSync(join(home, e), { recursive: true, force: true });
+  const codex = join(home, ".codex");
+  if (!lstatSync(codex, { throwIfNoEntry: false })?.isDirectory()) {
+    rmSync(codex, { force: true });
+    mkdirSync(codex, { mode: 0o700 });
+    return;
+  }
+  for (const e of readdirSync(codex)) if (e !== "auth.json" || !lstatSync(join(codex, e)).isFile()) rmSync(join(codex, e), { recursive: true, force: true });
+}
 
 /**
  * OpenCode also runs on its free tier, local models and keys from the environment, so a home with no provider login
@@ -91,14 +119,24 @@ export interface CliAnswer {
   stdout: string;
   stderr: string;
 }
-export type AskCli = (command: string, args: string[], env: NodeJS.ProcessEnv) => Promise<CliAnswer>;
-/** A vendor's CLI asked a question (never a synchronous wait: Hewn keeps serving meanwhile). */
-const askCli: AskCli = (command, args, env) =>
-  new Promise((done) =>
+export type AskCli = (command: string, args: string[], env: NodeJS.ProcessEnv, confine?: BuilderSandboxOptions) => Promise<CliAnswer>;
+/**
+ * A vendor's CLI asked a question (never a synchronous wait: Hewn keeps serving meanwhile), confined like its builds
+ * (`confine`) where the machine can: it reads the builder's home, which its builds may write.
+ */
+export const askCli: AskCli = (cmd, argv, env, confine) =>
+  new Promise((done) => {
+    const { command, args } = confine && builderSandboxAvailable().ok ? wrapBuilder(cmd, argv, confine) : { command: cmd, args: argv };
     execFile(command, args, { env, cwd: tmpdir(), encoding: "utf8", timeout: 20_000 }, (e, stdout, stderr) =>
       done({ code: e ? (typeof (e as { code?: unknown }).code === "number" ? (e as { code: number }).code : 1) : 0, stdout: String(stdout ?? ""), stderr: String(stderr ?? "") }),
-    ),
-  );
+    );
+  });
+
+/** The sandbox a vendor's CLI runs in for a question about its builder home: its builds' own, the home its only workspace. */
+export const builderConfine = (vendor: BuilderVendor, platformHome: string): BuilderSandboxOptions => {
+  const home = builderHome(platformHome, vendor);
+  return { workspace: home, platformRoot: platformHome, ownState: vendor === "claude" ? [home, ...claudeCaches()] : [home], denyKeychain: vendor !== "claude" || !CLAUDE_KEYCHAIN };
+};
 
 /**
  * Whether a builder is signed in on this Hewn, as its own CLI says in its home: `claude auth status`, `codex login
@@ -109,14 +147,14 @@ export async function signedIn(vendor: BuilderVendor, platformHome: string, ask:
   if (!existsSync(home)) return false;
   if (vendor === "opencode") return existsSync(join(home, OPENCODE_READY));
   if (vendor === "claude") {
-    const r = await ask("claude", ["auth", "status", "--json"], claudeEnv(home));
+    const r = await ask("claude", ["auth", "status", "--json"], claudeEnv(home), builderConfine(vendor, platformHome));
     try {
       return JSON.parse(r.stdout).loggedIn === true;
     } catch {
       return undefined;
     }
   }
-  const r = await ask("codex", ["login", "status", ...CODEX_FILE_LOGIN], codexEnv(home));
+  const r = await ask("codex", ["login", "status", ...CODEX_FILE_LOGIN], codexEnv(home), builderConfine(vendor, platformHome));
   const said = r.stdout + r.stderr;
   return /not logged in/i.test(said) ? false : r.code === 0 && /logged in/i.test(said) ? true : undefined;
 }
@@ -132,9 +170,10 @@ export function removeOldBuilderHomes(platformHome: string) {
   for (const e of readdirSync(root, { withFileTypes: true })) {
     if (!e.isDirectory()) continue;
     if (e.name.startsWith("intake-")) rmSync(join(root, e.name), { recursive: true, force: true });
+    if (!isBuilderVendor(e.name)) continue;
     // OpenCode's per-run configs (your providers, which may hold keys) left by a run that never ended.
-    else if (e.name === "opencode") rmSync(join(root, e.name, "runs"), { recursive: true, force: true });
-    else if (isBuilderVendor(e.name)) for (const b of readdirSync(join(root, e.name))) if (/^b-[0-9a-f]+$/.test(b)) rmSync(join(root, e.name, b), { recursive: true, force: true });
+    if (e.name === "opencode") rmSync(join(root, e.name, "runs"), { recursive: true, force: true });
+    for (const b of readdirSync(join(root, e.name))) if (/^b-[0-9a-f]+$/.test(b)) rmSync(join(root, e.name, b), { recursive: true, force: true });
   }
 }
 
@@ -163,6 +202,8 @@ const runAttached: RunAttached = (command, args, env) =>
 export async function signIn(vendor: BuilderVendor, platformHome: string, o: { io: SignInIO; extra?: string[]; run?: RunAttached; ask?: AskCli }): Promise<boolean> {
   const home = builderHome(platformHome, vendor);
   mkdirSync(home, { recursive: true, mode: 0o700 });
+  // A fresh login in a home its runs may have left things in: nothing of theirs is read by the sign-in.
+  if (vendor === "codex") resetCodexHome(home);
   if (vendor === "opencode") {
     await prepareOpencodeHome(home);
     writeFileSync(join(home, OPENCODE_READY), "OpenCode's sign-in ran here: its builds may run on its free tier, local models or keys from the environment.\n");

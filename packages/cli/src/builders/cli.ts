@@ -10,13 +10,13 @@ import { isArtefact } from "@hewntools/core/files.ts";
 import { claudeActivity, codexActivity, opencodeActivity, USED_TOOL } from "./activity.ts";
 import { MODEL_REJECTED, modelRejectReason, noteModelFailure, noteModelRan } from "./models.ts";
 import { OPENCODE_NO_UPDATE, opencodeUserDirs } from "./opencode-dirs.ts";
-import { wrapBuilder } from "./sandbox.ts";
+import { type BuilderSandboxOptions, wrapBuilder } from "./sandbox.ts";
 import { builderEnv, OPENCODE_PROVIDER_ENV } from "./env.ts";
-import { type AskCli, type BuilderVendor, builderHome, claudeBareDefault, claudeEnv, claudeSignInIgnored, CODEX_FILE_LOGIN, codexEnv, keyRefused, notSignedIn, notSignedInWords, opencodeEnv, signedIn, signInCommand, signInFailed } from "./sign-in.ts";
+import { type AskCli, type BuilderVendor, builderHome, CLAUDE_KEYCHAIN, claudeBareDefault, claudeCaches, claudeEnv, claudeSignInIgnored, CODEX_FILE_LOGIN, codexEnv, keyRefused, resetCodexHome, notSignedIn, notSignedInWords, opencodeEnv, signedIn, signInCommand, signInFailed } from "./sign-in.ts";
 import { CHECK_CLIENT_TIMEOUT_MS, CHECK_SERVER_NAME, type CheckServer, openCheck } from "./check.ts";
 import type { BuildJob, CapabilityBuilder } from "./types.ts";
 
-export { builderEnv, OPENCODE_PROVIDER_ENV };
+export { builderEnv, CLAUDE_KEYCHAIN, claudeCaches, OPENCODE_PROVIDER_ENV, resetCodexHome };
 
 export function builderPrompt(job: BuildJob): string {
   const lines = [
@@ -74,12 +74,7 @@ const stamp = () => new Date().toTimeString().slice(0, 8);
  * Run a headless coding-agent CLI in the workspace. Its JSON event stream is formatted into
  * readable activity lines in job.logPath; raw events are kept in <logPath without .log>.jsonl.
  */
-interface Confine {
-  ownState: string[];
-  denyKeychain: boolean;
-  /** Ports on this machine the builder may reach (a local model server's). */
-  allowLoopback?: number[];
-}
+type Confine = Pick<BuilderSandboxOptions, "ownState" | "denyKeychain" | "allowLoopback" | "closedInside">;
 
 /** How long a builder may go with no activity (no output, no file change in its workspace) before it's stopped, unless platform.json says otherwise. */
 export const BUILDER_IDLE_MS = 15 * 60_000;
@@ -219,7 +214,7 @@ export function runCli(command: string, args: string[], job: BuildJob, format: F
       else if (idle && !stalled) reject(Object.assign(new Error(`no activity for ${minutesText(idleMs)}`), { idle: true, active, usedTools }));
       else if (stalled) reject(Object.assign(new Error(`${command} said nothing for ${minutesText(quietStartMs!)}, so Hewn stopped it (it never started); try again`), { usedTools }));
       else if (modelRejected) reject(Object.assign(new Error(modelRejected), { modelRejected: true }));
-      else if (unavailable) reject(Object.assign(new Error(`${unavailable} (log in to ${job.builderName ?? "the builder CLI"}, or switch "builder" in platform.json)`), { unavailable: true }));
+      else if (unavailable) reject(Object.assign(new Error(`${unavailable} (see the builder in Settings › AI)`), { unavailable: true }));
       else reject(Object.assign(new Error(`${command} exited with ${signal ?? code} (see ${job.logPath})`), { usedTools }));
     });
   });
@@ -387,16 +382,11 @@ export async function opencodeHome(home: string, o: OpencodeHomeOptions): Promis
   };
 }
 
-/** Where a build keeps its OpenCode sessions, in OpenCode's builder home: removed with the build's workspace. */
-export const opencodeBuildDb = (home: string, buildId: string) => join(home, "builds", `${buildId}.db`);
-
 /**
- * What Codex would load from its home besides the login: instructions (AGENTS.md) and skills. Codex has a shell, and its
- * home is the one every build shares, so a build could leave them for the next; they go before each run.
+ * Where a build keeps its OpenCode sessions, in OpenCode's builder home: a folder of its own, the only one in `builds`
+ * its runs may open (`opencodeRun`), removed with the build's workspace.
  */
-export function clearCodexInstructions(home: string) {
-  for (const p of [join(home, ".codex", "AGENTS.md"), join(home, ".codex", "AGENTS.override.md"), join(home, ".codex", "skills"), join(home, ".agents")]) rmSync(p, { recursive: true, force: true });
-}
+export const opencodeBuildDb = (home: string, buildId: string) => join(home, "builds", buildId, "opencode.db");
 
 /** The platform home a build runs under (its log is in `<home>/builds/`). */
 const platformHomeOf = (job: BuildJob) => dirname(dirname(job.logPath));
@@ -477,12 +467,13 @@ export function codexArgs(job: BuildJob, runDir: string, check?: CheckServer): s
   ];
 }
 
-/** Where a Codex run keeps its state database and logs: in its home, emptied before and after each run (they take turns). */
+/** Where a Codex run keeps its state database and logs: in its home, gone with the rest after the run (`resetCodexHome`). */
 export const codexRunDir = (home: string) => join(home, "runs");
 
 /**
- * Codex builds take turns: its home is shared and writable (its login refreshes there), and it has a shell, so a
- * build running next to another could leave instructions or skills for it. Waiting ends when the build is cancelled.
+ * Codex runs take turns, builds and talks with the intake alike: its home is shared and writable (its login refreshes
+ * there), and it has a shell, so a run next to another could leave something there for it while it runs (between runs,
+ * `resetCodexHome` clears it). Waiting ends when the run is cancelled.
  */
 let codexTurn: Promise<void> = Promise.resolve();
 let codexInLine = 0;
@@ -551,10 +542,9 @@ async function codexRun(job: BuildJob) {
   await oneCodexAtATime(job, note, () =>
     inBuilderHome("codex", platformHomeOf(job), { note }, (home) =>
       withResume("codex", job, async (_resume, current) => {
-        clearCodexInstructions(home);
+        resetCodexHome(home);
         const runDir = codexRunDir(home);
-        rmSync(runDir, { recursive: true, force: true });
-        mkdirSync(runDir, { recursive: true, mode: 0o700 });
+        mkdirSync(runDir, { mode: 0o700 });
         const check = job.check ? openCheck(job.workspace, job.check) : undefined;
         try {
           await runCli(
@@ -568,7 +558,7 @@ async function codexRun(job: BuildJob) {
           );
         } finally {
           check?.close();
-          rmSync(runDir, { recursive: true, force: true });
+          resetCodexHome(home);
         }
       }),
     ),
@@ -607,7 +597,8 @@ async function opencodeRun(job: BuildJob) {
           current,
           opencodeActivity,
           // Its logins are a file in its home: no Keychain, none of your ~/.config/opencode. A local model server's port stays open.
-          { ownState: [isolated.dir], denyKeychain: true, allowLoopback: isolated.loopback },
+          // Other builds' sessions stay closed.
+          { ownState: [isolated.dir], denyKeychain: true, allowLoopback: isolated.loopback, closedInside: [{ dir: join(home, "builds"), open: dirname(opencodeBuildDb(home, job.buildId)) }] },
           isolated.env,
           // Its session (every event names it), for the next attempt to resume.
           (e) => typeof e?.sessionID === "string" && e.sessionID && noteSession("opencode", job.buildId, e.sessionID),
@@ -636,7 +627,24 @@ export const claudeBuilder: CapabilityBuilder = {
 };
 
 /** Claude Code's arguments for an attempt: fresh with a session id of its own, or resuming the build's earlier session with the failure. */
-export function claudeArgs(job: BuildJob, session: { id: string; resume: boolean }, check?: CheckServer): string[] {
+/**
+ * Claude Code's file tools kept out of its builder home (`home`): every build shares it, with each one's session
+ * transcripts, its settings and its state; and, on Linux, out of /proc (the run's environment). Claude Code has no
+ * shell, so its tools are its only way to them.
+ */
+export const claudeClosedPaths = (home?: string): string[] => {
+  const homes = home ? [...new Set([home, realOr(home)])] : [];
+  return [...homes.flatMap((h) => ["Read", "Edit", "Write"].map((t) => `${t}(/${h}/**)`)), "Read(//proc/**)"];
+};
+const realOr = (p: string) => {
+  try {
+    return realpathSync(p);
+  } catch {
+    return p;
+  }
+};
+
+export function claudeArgs(job: BuildJob, session: { id: string; resume: boolean }, check?: CheckServer, home?: string): string[] {
   return [
     "-p", session.resume ? resumePrompt(job) : builderPrompt(job),
     ...(session.resume ? ["--resume", session.id] : ["--session-id", session.id]),
@@ -651,19 +659,12 @@ export function claudeArgs(job: BuildJob, session: { id: string; resume: boolean
     // File tools only: no shell now, and --restricted drops every code-running tool, also ones added later.
     "--restricted",
     "--allowedTools", "Read", "Edit", "Write", "Glob", "Grep", ...(check ? [`mcp__${CHECK_SERVER_NAME}__check`] : []),
-    "--disallowedTools", "Bash",
+    "--disallowedTools", "Bash", ...claudeClosedPaths(home),
   ];
 }
 
-/** Claude Code's caches outside its config dir, which it writes as it runs. */
-export const claudeCaches = () => [join(homedir(), "Library", "Caches", "claude-cli-nodejs"), join(homedir(), ".cache", "claude-cli-nodejs")];
-
-/**
- * Claude Code without a shell may read the macOS Keychain, where its sign-in keeps the login (an item named after its
- * builder home): its file tools can't run `security`, and the login is Claude Code's to read. Elsewhere the login is a
- * file in the home.
- */
-export const CLAUDE_KEYCHAIN = platform() === "darwin";
+/** Where Claude Code's builds find their repository: nowhere (`git` answers "not a git repository"). */
+export const CLAUDE_NO_GIT = "/nonexistent/hewn-no-git";
 
 async function claudeRun(job: BuildJob) {
   const note = (line: string) => appendFileSync(job.logPath, `${stamp()} ${line}\n`);
@@ -673,12 +674,14 @@ async function claudeRun(job: BuildJob) {
       const session = { id: resume ?? randomUUID(), resume: !!resume };
       // Known before it starts: a run stopped for no activity resumes it even if it never said so.
       noteSession("claude", job.buildId, session.id);
-      const env = claudeEnv(home, job.apiKey ? { ...builderEnv(), ANTHROPIC_API_KEY: job.apiKey } : builderEnv());
+      // No git: Claude Code runs it in the workspace, which the build writes, and a .git/config there (an fsmonitor,
+      // a pager) would have it run a command. A build needs no repository.
+      const env = claudeEnv(home, { ...builderEnv(), ...(job.apiKey ? { ANTHROPIC_API_KEY: job.apiKey } : {}), GIT_DIR: CLAUDE_NO_GIT });
       const check = job.check ? openCheck(job.workspace, job.check) : undefined;
       try {
         await runCli(
           "claude",
-          claudeArgs(current, session, check?.server),
+          claudeArgs(current, session, check?.server, home),
           current,
           claudeActivity,
           // Its home and caches; none of your ~/.claude.
@@ -708,7 +711,6 @@ export function forgetBuild(platformHome: string, buildId: string, workspace: st
     // Gone already: its path as given.
   }
   for (const ws of new Set([workspace, real])) rmSync(join(claude, "projects", ws.replace(/[^a-zA-Z0-9]/g, "-")), { recursive: true, force: true });
-  const db = opencodeBuildDb(builderHome(platformHome, "opencode"), buildId);
-  for (const f of [db, `${db}-wal`, `${db}-shm`]) rmSync(f, { force: true });
+  rmSync(dirname(opencodeBuildDb(builderHome(platformHome, "opencode"), buildId)), { recursive: true, force: true });
   forgetSession(buildId);
 }

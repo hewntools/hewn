@@ -333,11 +333,11 @@ echo '{"type":"step_finish","sessionID":"ses_new","part":{"type":"step-finish","
       const own = builderHome(home, "opencode");
       const mine = opencodeBuildDb(own, "b-1");
       const other = opencodeBuildDb(own, "b-2");
-      mkdirSync(dirname(mine), { recursive: true });
+      for (const db of [mine, other]) mkdirSync(dirname(db), { recursive: true });
       for (const f of [mine, `${mine}-wal`, other]) writeFileSync(f, "");
       noteSession("opencode", "b-1", "s");
       await wb.remove("b-1");
-      assert.ok(!existsSync(mine) && !existsSync(`${mine}-wal`) && existsSync(other) && existsSync(own));
+      assert.ok(!existsSync(dirname(mine)) && existsSync(other) && existsSync(own), "its own folder goes, another build's stays");
       assert.equal(sessionOf("opencode", job({ buildId: "b-1", attempt: 2 })), undefined);
     } finally {
       rmSync(home, { recursive: true, force: true });

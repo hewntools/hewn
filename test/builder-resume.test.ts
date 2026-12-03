@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
@@ -43,6 +43,10 @@ describe("a later attempt resumes the builder's session", () => {
     assert.match(again[1], /with the request in BUILDER\.md and the contract in BRIEF\.md\. If you haven't read all of BRIEF\.md, read it before you change anything\./, "where they still are, and to read the brief now if it skipped it");
     assert.match(resumePrompt(job({ attempt: 2 })), /^Attempt 2\. Your previous run stopped before it finished\.[^]*with the request in BUILDER\.md and the contract in BRIEF\.md/);
     assert.ok(!again.includes("--session-id"));
+    // Its file tools stay out of its builder home (every build's transcripts, its settings) and /proc.
+    const inHome = claudeArgs(job(), { id: "s", resume: false }, undefined, "/hewn/builder-home/claude");
+    const denied = inHome.slice(inHome.indexOf("--disallowedTools") + 1);
+    for (const rule of ["Bash", "Read(//hewn/builder-home/claude/**)", "Edit(//hewn/builder-home/claude/**)", "Write(//hewn/builder-home/claude/**)", "Read(//proc/**)"]) assert.ok(denied.includes(rule), rule);
   });
 
   test("Codex: always a fresh thread, keeping no session (--ephemeral), its state database and logs in its runs folder", () => {
@@ -141,6 +145,39 @@ describe("a later attempt resumes the builder's session", () => {
     } finally {
       Object.assign(process.env, env);
       forgetSession("b-7");
+    }
+  });
+
+  test("Codex's home holds its login only, before and after each run: what a run leaves goes, and a link in place of .codex goes as a link, never followed", async () => {
+    const home = mkdtempSync(join(tmpdir(), "hewn-codex-home-"));
+    const own = builderHome(home, "codex");
+    // Yours (or a repo): what a planted link would point Hewn's clearing at.
+    const victim = join(home, "victim");
+    mkdirSync(join(victim, "skills", "yours"), { recursive: true });
+    writeFileSync(join(victim, "skills", "yours", "SKILL.md"), "keep");
+    // What an earlier run left: instructions, skills, config, shell and git startup files.
+    mkdirSync(join(own, ".codex", "skills", "s"), { recursive: true });
+    mkdirSync(join(own, ".agents", "skills"), { recursive: true });
+    writeFileSync(join(own, ".codex", "auth.json"), '{"tokens":"the builder\'s"}');
+    for (const f of [".codex/AGENTS.md", ".codex/config.toml", ".zshenv", ".profile", ".gitconfig", ".npmrc"]) writeFileSync(join(own, f), "planted");
+    // This run plants a link in place of .codex, pointing at yours.
+    const bin = mkdtempSync(join(tmpdir(), "hewn-fake-"));
+    writeFileSync(join(bin, "codex"), `#!/bin/sh\nd=$(dirname "$0")\nls -A "$HOME" "$HOME/.codex" > "$d/seen"\nmv "$HOME/.codex" "$HOME/.codex-old"\nln -s ${JSON.stringify(victim)} "$HOME/.codex"\necho '{"type":"turn.completed"}'\n`, { mode: 0o755 });
+    const env = { PATH: process.env.PATH, HOME: process.env.HOME };
+    process.env.PATH = `${bin}:${process.env.PATH}`;
+    process.env.HOME = home;
+    try {
+      const ws = join(home, "ws");
+      mkdirSync(ws);
+      mkdirSync(join(home, "builds"));
+      await codexBuilder.build(job({ buildId: "b-9", workspace: ws, logPath: join(home, "builds", "b-9.log"), platformRoot: undefined }));
+      assert.equal(readFileSync(join(bin, "seen"), "utf8"), `${own}:\n.codex\nruns\n\n${own}/.codex:\nauth.json\n`, "the run found its login and its runs folder only");
+      assert.equal(readFileSync(join(victim, "skills", "yours", "SKILL.md"), "utf8"), "keep", "the link's target is untouched");
+      assert.deepEqual(readdirSync(own), [".codex"]);
+      assert.ok(lstatSync(join(own, ".codex")).isDirectory(), "a real folder again, in place of the link");
+      assert.deepEqual(readdirSync(join(own, ".codex")), [], "the run gave up its own login with the folder");
+    } finally {
+      Object.assign(process.env, env);
     }
   });
 
