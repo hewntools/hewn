@@ -95,6 +95,13 @@ export const builderEnv = (env: NodeJS.ProcessEnv = process.env, also?: RegExp):
 /** Where Claude Code's and OpenCode's runs find a git repository: nowhere (they need none, and have no shell to want one). */
 export const NO_GIT_DIR = "/nonexistent/hewn-no-git";
 
+/** A run's own temp folder, in its own state (made, and left to go with that state). */
+export const runTemp = (own: string) => {
+  const t = join(own, "tmp");
+  mkdirSync(t, { recursive: true, mode: 0o700 });
+  return t;
+};
+
 /** How long a builder may go with no activity (no output, no file change in its workspace) before it's stopped, unless platform.json says otherwise. */
 export const BUILDER_IDLE_MS = 15 * 60_000;
 
@@ -150,6 +157,8 @@ export function runCli(command: string, args: string[], job: BuildJob, format: F
   write(`===== attempt ${job.attempt}${job.pass ? `, the ${job.pass.name} pass` : ""}: ${command}${job.platformRoot ? " (sandboxed)" : ""} =====`);
   if (job.platformRoot) {
     ({ command, args } = wrapBuilder(command, args, { workspace: job.workspace, platformRoot: job.platformRoot, ...confine }));
+    // A temp folder of its own, in its own state: what it makes there (a socket included) stays its own.
+    if (confine.ownState[0]) env = { ...env, TMPDIR: runTemp(confine.ownState[0]) };
   }
   let unavailable: string | undefined;
   // Errors only (stderr, error and failed-result events), never the builder's own words about models.

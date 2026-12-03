@@ -2,7 +2,7 @@
 import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { claudeCaches, claudeHome, claudeModelArgs, codexHome, codexModelArgs, OPENCODE_INTAKE_RULES, OPENCODE_QUIET_START_MS, OPENCODE_READER_RULES, opencodeHasModel, opencodeHome, opencodeModelArgs, opencodeModelRejected, opencodeState } from "./builders/cli.ts";
+import { claudeCaches, claudeHome, claudeModelArgs, codexHome, codexModelArgs, OPENCODE_INTAKE_RULES, OPENCODE_QUIET_START_MS, OPENCODE_READER_RULES, opencodeHasModel, opencodeHome, opencodeModelArgs, opencodeModelRejected, opencodeState, runTemp } from "./builders/cli.ts";
 import { errorText } from "./builders/activity.ts";
 import { LOGIN_MAX_BYTES, readInside } from "./inside.ts";
 import { spawnRun, stopRun, wrapBuilder } from "./builders/sandbox.ts";
@@ -680,7 +680,7 @@ export const opencodeIntake = (platformRoot: string, model: JobModel): Intake =>
       // A model OpenCode can't resolve hangs its run instead of failing it: ask first.
       if (model.model && !(await opencodeHasModel(model.model, isolated.env, ws))) throw opencodeModelRejected(model.model);
       const w = wrapBuilder("opencode", args, { workspace: ws, platformRoot, ownState: opencodeState(isolated.dir), denyKeychain: true, allowLoopback: isolated.loopback });
-      await run(w.command, w.args, ws, isolated.env, INTAKE_TIMEOUT_MS, out.line, signal, prompt, OPENCODE_QUIET_START_MS);
+      await run(w.command, w.args, ws, { ...isolated.env, TMPDIR: runTemp(isolated.dir) }, INTAKE_TIMEOUT_MS, out.line, signal, prompt, OPENCODE_QUIET_START_MS);
     } catch (e) {
       // OpenCode says why it stopped (a model it won't run, a provider without a key) in an error event.
       if (out.error() && !signal?.aborted) throw new Error(`intake failed: ${out.error()!.slice(0, 300)}`);
@@ -712,7 +712,7 @@ export const codexIntake = (platformRoot: string, model: JobModel): Intake =>
     const isolated = codexHome(mkdtempSync(join(platformRoot, "builder-home", "intake-codex-")));
     try {
       const w = wrapBuilder("codex", args, { workspace: ws, platformRoot, ownState: [isolated.dir, join(isolated.dir, ".codex")], denyKeychain: true });
-      await run(w.command, w.args, ws, isolated.env, INTAKE_TIMEOUT_MS, undefined, signal, prompt);
+      await run(w.command, w.args, ws, { ...isolated.env, TMPDIR: runTemp(isolated.dir) }, INTAKE_TIMEOUT_MS, undefined, signal, prompt);
     } finally {
       isolated.done();
       rmSync(isolated.dir, { recursive: true, force: true });
@@ -773,7 +773,7 @@ export const claudeIntake = (platformRoot: string, model: JobModel): Intake =>
       }
     };
     try {
-      await run(w.command, w.args, ws, isolated.env, INTAKE_TIMEOUT_MS, onLine, signal, stdin);
+      await run(w.command, w.args, ws, { ...isolated.env, TMPDIR: runTemp(isolated.dir) }, INTAKE_TIMEOUT_MS, onLine, signal, stdin);
     } catch (e) {
       // Claude Code reports why it stopped (an API error, a rate limit, a sign-in) on stdout, as its result.
       if (out.result && !signal?.aborted) throw new Error(`intake failed: ${String(out.result).slice(0, 300)}`);

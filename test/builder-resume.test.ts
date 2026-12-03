@@ -198,6 +198,19 @@ describe("a builder is stopped only when it does nothing (no time limit)", () =>
   };
   const failure = (p: Promise<unknown>) => p.then(() => ({}) as any, (e) => e);
 
+  test("a sandboxed run gets a temp folder of its own, in its own state", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hewn-tmpdir-"));
+    const ws = join(dir, "home", "builds", "b-t");
+    const own = join(dir, "home", "builder-home", "codex", "b-t");
+    mkdirSync(ws, { recursive: true });
+    mkdirSync(own, { recursive: true });
+    const j = job({ buildId: "b-t", workspace: ws, logPath: join(dir, "b-t.log"), platformRoot: join(dir, "home") });
+    writeFileSync(j.logPath, "");
+    await runCli(process.execPath, ["-e", "require('fs').writeFileSync('tmp.txt', require('os').tmpdir()); console.log('{}')"], j, () => null, { ownState: [own], denyKeychain: true }, { PATH: process.env.PATH });
+    assert.equal(readFileSync(join(ws, "tmp.txt"), "utf8"), join(own, "tmp"));
+    rmSync(dir, { recursive: true, force: true });
+  });
+
   test("what a run leaves running in the background ends with it", async () => {
     const leaves = quiet("const c = require('child_process').spawn('sleep', ['30'], { stdio: 'ignore' }); c.unref(); require('fs').writeFileSync('left', String(c.pid)); console.log('{}');", 5_000);
     await leaves.run();
