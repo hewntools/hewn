@@ -134,9 +134,12 @@ describe("the builder's check", () => {
         // Another tool, built first: a request naming its build is still answered for this one.
         if (job.capabilityId === "widget-counter") return void cpSync(join(FIXTURES, "widget-counter"), job.workspace, { recursive: true });
         cpSync(join(FIXTURES, "ui-counter"), job.workspace, { recursive: true });
-        // What a CLI builder does (cli.ts): the scratch folder with the shim, its CLI starting it inside the sandbox.
+        // What a CLI builder does (cli.ts): the scratch folder, its CLI starting the shim inside the sandbox.
         const check = openCheck(job.workspace, async (id) => (ran.push(id), job.check!(id)));
         try {
+          // The shim's code is on Node's command line, never a file the builder could rewrite for its CLI to run.
+          assert.deepEqual(check.server.args.slice(0, 2), ["--input-type=module", "-e"]);
+          assert.ok(!readdirSync(join(job.workspace, CHECK_DIR), { recursive: true }).some((f) => String(f).endsWith(".mjs")));
           const client = mcp(check.server.command, check.server.args);
           await client.call("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "0" } });
           tools = (await client.call("tools/list")).result.tools;
@@ -251,7 +254,7 @@ describe("the builder's check", () => {
 
 describe("the check in each builder's CLI", () => {
   const job = { buildId: "b", capabilityId: "x", kind: "create" as const, workspace: "/ws", attempt: 1, logPath: "/l.log", platformRoot: "/home" };
-  const server = { command: "/usr/bin/node", args: ["/ws/.hewn-check/shim.mjs", "/ws/.hewn-check"] };
+  const server = { command: "/usr/bin/node", args: ["--input-type=module", "-e", "// the shim", "/ws/.hewn-check"] };
 
   test("Claude Code: Hewn's one MCP server, its tool allowed, nothing else", () => {
     const without = claudeArgs(job, { id: "s", resume: false });
@@ -264,14 +267,12 @@ describe("the check in each builder's CLI", () => {
     assert.deepEqual(allowed, ["Read", "Edit", "Write", "Glob", "Grep", "mcp__hewn__check"]);
   });
 
-  test("Codex: the server in its config, waited on as long as a check takes, before `resume`", () => {
-    assert.ok(!codexArgs(job).some((a) => a.includes("mcp_servers")));
-    for (const args of [codexArgs(job, undefined, server), codexArgs(job, "thread-1", server)]) {
-      assert.ok(args.includes(`mcp_servers.hewn.command="/usr/bin/node"`));
-      assert.ok(args.includes(`mcp_servers.hewn.args=["/ws/.hewn-check/shim.mjs","/ws/.hewn-check"]`));
-      assert.ok(args.includes("mcp_servers.hewn.tool_timeout_sec=315"));
-      if (args.includes("resume")) assert.ok(args.indexOf("mcp_servers.hewn.tool_timeout_sec=315") < args.indexOf("resume"));
-    }
+  test("Codex: the server in its config, waited on as long as a check takes", () => {
+    assert.ok(!codexArgs(job, "/runs").some((a) => a.includes("mcp_servers")));
+    const args = codexArgs(job, "/runs", server);
+    assert.ok(args.includes(`mcp_servers.hewn.command="/usr/bin/node"`));
+    assert.ok(args.includes(`mcp_servers.hewn.args=["--input-type=module","-e","// the shim","/ws/.hewn-check"]`));
+    assert.ok(args.includes("mcp_servers.hewn.tool_timeout_sec=315"));
   });
 
   test("OpenCode: the server with a timeout above its 60 s default, and its tool allowed over the builder's rules", () => {

@@ -11,7 +11,7 @@ import { after, before, describe, test } from "node:test";
 import { type BuilderSandboxOptions, wrapBuilder } from "@hewntools/cli/builders/sandbox.ts";
 
 import { builderSandboxAvailable } from "@hewntools/cli/builders/sandbox.ts";
-import { builderEnv, type ClaudeLogin, claudeHome } from "@hewntools/cli/builders/cli.ts";
+import { builderEnv } from "@hewntools/cli/builders/cli.ts";
 
 const sb = builderSandboxAvailable();
 const mac = process.platform === "darwin";
@@ -52,6 +52,40 @@ describe(`builder sandbox (${sb.how})`, { skip: !sb.ok && `${sb.how} isn't insta
     const inHome = join(homedir(), "hewn-builder-escape-test");
     assert.notEqual(run("/usr/bin/touch", [inHome]).status, 0);
     assert.ok(!existsSync(inHome));
+  });
+
+  test("a folder closed inside its own state opens only its own entry (other builds' sessions stay closed)", () => {
+    const own = join(root, "builder-home", "opencode");
+    for (const b of ["b-1", "b-2"]) {
+      mkdirSync(join(own, "builds", b), { recursive: true });
+      writeFileSync(join(own, "builds", b, "opencode.db"), b);
+    }
+    const o = { ...opts, ownState: [own], closedInside: [{ dir: join(own, "builds"), open: join(own, "builds", "b-1") }] };
+    assert.equal(run("/bin/cat", [join(own, "builds", "b-1", "opencode.db")], o).stdout, "b-1");
+    assert.equal(run("/usr/bin/touch", [join(own, "builds", "b-1", "opencode.db-wal")], o).status, 0);
+    assert.notEqual(run("/bin/cat", [join(own, "builds", "b-2", "opencode.db")], o).status, 0, "another build's sessions");
+    assert.notEqual(run("/usr/bin/touch", [join(own, "builds", "b-2", "x")], o).status, 0);
+    assert.ok(!existsSync(join(own, "builds", "b-2", "x")));
+  });
+
+  test("with the builders' homes outside the platform home (the bench), another vendor's home stays closed", () => {
+    const homes = mkdtempSync(join(tmpdir(), "builder-homes-"));
+    const saved = process.env.HEWN_BUILDER_HOME;
+    process.env.HEWN_BUILDER_HOME = homes;
+    try {
+      for (const v of ["claude", "codex"]) {
+        mkdirSync(join(homes, v));
+        writeFileSync(join(homes, v, "login"), v);
+      }
+      const o = { ...opts, ownState: [join(homes, "codex")] };
+      assert.equal(run("/bin/cat", [join(homes, "codex", "login")], o).stdout, "codex");
+      assert.notEqual(run("/bin/cat", [join(homes, "claude", "login")], o).status, 0);
+      assert.notEqual(run("/usr/bin/touch", [join(homes, "claude", "x")], o).status, 0);
+    } finally {
+      if (saved === undefined) delete process.env.HEWN_BUILDER_HOME;
+      else process.env.HEWN_BUILDER_HOME = saved;
+      rmSync(homes, { recursive: true, force: true });
+    }
   });
 
   test("cannot write outside the home either (a program on PATH would run unsandboxed)", { skip: !mac && "bubblewrap mounts / read-only" }, () => {
@@ -108,9 +142,9 @@ describe(`builder sandbox (${sb.how})`, { skip: !sb.ok && `${sb.how} isn't insta
     assert.notEqual(r, 0);
   });
 
-  test("the builder's environment keeps its login settings, not the rest", () => {
-    const env = builderEnv({ PATH: "/bin", HOME: "/h", ANTHROPIC_API_KEY: "a", CLAUDE_CODE_OAUTH_TOKEN: "c", HTTPS_PROXY: "p", GITHUB_TOKEN: "g", AWS_SECRET_ACCESS_KEY: "s", HEWN_HOME: "x" });
-    assert.deepEqual(Object.keys(env).sort(), ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "HOME", "HTTPS_PROXY", "PATH"]);
+  test("the builder's environment keeps its model settings and proxies, never a login, nor the rest", () => {
+    const env = builderEnv({ PATH: "/bin", HOME: "/h", ANTHROPIC_API_KEY: "a", ANTHROPIC_AUTH_TOKEN: "t", ANTHROPIC_CUSTOM_HEADERS: "Authorization: x", ANTHROPIC_BASE_URL: "u", ANTHROPIC_MODEL: "m", CLAUDE_CODE_OAUTH_TOKEN: "c", OPENAI_API_KEY: "o", CODEX_API_KEY: "k", HTTPS_PROXY: "p", GITHUB_TOKEN: "g", AWS_SECRET_ACCESS_KEY: "s", HEWN_HOME: "x" });
+    assert.deepEqual(Object.keys(env).sort(), ["ANTHROPIC_BASE_URL", "ANTHROPIC_MODEL", "HOME", "HTTPS_PROXY", "PATH"]);
   });
 
   test("cannot read the user's repositories", { skip: !existsSync(join(homedir(), "github")) && "no ~/github" }, () => {
@@ -125,56 +159,3 @@ describe(`builder sandbox (${sb.how})`, { skip: !sb.ok && `${sb.how} isn't insta
   });
 });
 
-describe("the Claude builder's own config dir", () => {
-  const fake = (blob: ClaudeLogin["blob"]) => {
-    let current: ClaudeLogin = { blob, file: "/nowhere" };
-    const writes: ClaudeLogin["blob"][] = [];
-    return { writes, set: (b: ClaudeLogin["blob"]) => (current = { blob: b, file: "/nowhere" }), store: { read: () => current, write: (_: ClaudeLogin, b: ClaudeLogin["blob"]) => (writes.push(b), (current = { blob: b, file: "/nowhere" })) } };
-  };
-  const yours = { claudeAiOauth: { accessToken: "a1", refreshToken: "r1" }, mcpOAuth: { hewn: { accessToken: "HEWN-TOKEN" } } };
-
-  test("gets your model login only, never your MCP tokens; the dir goes after the run", () => {
-    const dir = join(mkdtempSync(join(tmpdir(), "cc-home-")), "b-1");
-    const f = fake(structuredClone(yours));
-    const home = claudeHome(dir, f.store);
-    assert.equal(home.env.CLAUDE_CONFIG_DIR, dir);
-    const given = JSON.parse(readFileSync(join(dir, ".credentials.json"), "utf8"));
-    assert.deepEqual(given, { claudeAiOauth: yours.claudeAiOauth });
-    assert.ok(!JSON.stringify(given).includes("HEWN-TOKEN"));
-    home.done();
-    assert.ok(!existsSync(dir), "login copy deleted");
-    assert.deepEqual(f.writes, [], "nothing refreshed: nothing written back");
-  });
-
-  test("keepSessions (a build between attempts): the login goes after the run, the dir and its sessions stay", () => {
-    const dir = join(mkdtempSync(join(tmpdir(), "cc-home-")), "b-4");
-    const f = fake(structuredClone(yours));
-    const home = claudeHome(dir, f.store, { keepSessions: true });
-    mkdirSync(join(dir, "projects", "ws"), { recursive: true });
-    writeFileSync(join(dir, "projects", "ws", "s1.jsonl"), "{}");
-    home.done();
-    assert.ok(!existsSync(join(dir, ".credentials.json")), "login copy deleted");
-    assert.ok(existsSync(join(dir, "projects", "ws", "s1.jsonl")), "the session stays for the next attempt");
-    // The next attempt gets the login again, in the same dir.
-    claudeHome(dir, f.store, { keepSessions: true });
-    assert.ok(existsSync(join(dir, ".credentials.json")));
-  });
-
-  test("a refreshed login is copied back, keeping your MCP tokens; unless yours changed meanwhile", () => {
-    const refresh = (dir: string) => writeFileSync(join(dir, ".credentials.json"), JSON.stringify({ claudeAiOauth: { accessToken: "a2", refreshToken: "r2" } }));
-    const f = fake(structuredClone(yours));
-    const dir = join(mkdtempSync(join(tmpdir(), "cc-home-")), "b-2");
-    const home = claudeHome(dir, f.store);
-    refresh(dir);
-    home.done();
-    assert.deepEqual(f.writes, [{ claudeAiOauth: { accessToken: "a2", refreshToken: "r2" }, mcpOAuth: yours.mcpOAuth }]);
-
-    const g = fake(structuredClone(yours));
-    const dir2 = join(mkdtempSync(join(tmpdir(), "cc-home-")), "b-3");
-    const home2 = claudeHome(dir2, g.store);
-    refresh(dir2);
-    g.set({ ...yours, claudeAiOauth: { accessToken: "mine", refreshToken: "mine" } });
-    home2.done();
-    assert.deepEqual(g.writes, [], "your own newer login wins");
-  });
-});

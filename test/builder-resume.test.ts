@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 import { claudeActivity, codexActivity, USED_TOOL } from "@hewntools/cli/builders/activity.ts";
-import { builderPrompt, claudeArgs, claudeBuildHome, codexArgs, codexBuildHome, codexBuilder, forgetSession, noteSession, resumePrompt, runCli, sessionOf, withResume } from "@hewntools/cli/builders/cli.ts";
+import { builderPrompt, claudeArgs, codexArgs, codexBuilder, forgetSession, noteSession, resumePrompt, runCli, sessionOf, withResume } from "@hewntools/cli/builders/cli.ts";
+import { builderHome } from "@hewntools/cli/builders/sign-in.ts";
 import type { BuildJob } from "@hewntools/cli/builders/types.ts";
 import { readConfig } from "@hewntools/cli/config.ts";
 import { openHome } from "@hewntools/cli/home.ts";
@@ -42,21 +43,22 @@ describe("a later attempt resumes the builder's session", () => {
     assert.match(again[1], /with the request in BUILDER\.md and the contract in BRIEF\.md\. If you haven't read all of BRIEF\.md, read it before you change anything\./, "where they still are, and to read the brief now if it skipped it");
     assert.match(resumePrompt(job({ attempt: 2 })), /^Attempt 2\. Your previous run stopped before it finished\.[^]*with the request in BUILDER\.md and the contract in BRIEF\.md/);
     assert.ok(!again.includes("--session-id"));
+    // Its file tools stay out of its builder home (every build's transcripts, its settings) and /proc.
+    const inHome = claudeArgs(job(), { id: "s", resume: false }, undefined, "/hewn/builder-home/claude");
+    const denied = inHome.slice(inHome.indexOf("--disallowedTools") + 1);
+    for (const rule of ["Bash", "Read(//hewn/builder-home/claude/**)", "Edit(//hewn/builder-home/claude/**)", "Write(//hewn/builder-home/claude/**)", "Read(//proc/**)"]) assert.ok(denied.includes(rule), rule);
   });
 
-  test("Codex: exec's own options before `resume`, the shared ones after; no --ephemeral, so the thread is on disk", () => {
-    const first = codexArgs(job());
+  test("Codex: always a fresh thread, keeping no session (--ephemeral), its state database and logs in its runs folder", () => {
+    const first = codexArgs(job(), "/tmp/home/runs");
     assert.equal(first[0], "exec");
-    assert.ok(!first.includes("--ephemeral"));
-    assert.ok(!first.includes("resume"));
-    assert.deepEqual(first.slice(-5), ["-c", 'project_root_markers=["BUILDER.md"]', "-C", "/tmp/ws", first.at(-1)]);
+    assert.ok(first.includes("--ephemeral"));
+    assert.ok(first.includes('sqlite_home="/tmp/home/runs"') && first.includes('log_dir="/tmp/home/runs"'));
+    assert.deepEqual(first.slice(-7), ["-c", 'project_root_markers=["BUILDER.md"]', "-c", 'cli_auth_credentials_store="file"', "-C", "/tmp/ws", first.at(-1)]);
     assert.match(first.at(-1)!, /Read BUILDER\.md/);
-    const again = codexArgs(job({ attempt: 2, feedback: "nope" }), "01a15811-9c22-7611-80b3-3a87c3622bfd");
-    const at = again.indexOf("resume");
-    assert.ok(at > 0);
-    assert.deepEqual(again.slice(1, at), ["--sandbox", "danger-full-access", "-c", 'project_root_markers=["BUILDER.md"]', "-C", "/tmp/ws"]);
-    assert.deepEqual(again.slice(at + 1, at + 4), ["--ignore-user-config", "--skip-git-repo-check", "--json"]);
-    assert.deepEqual(again.slice(-2), ["01a15811-9c22-7611-80b3-3a87c3622bfd", resumePrompt(job({ attempt: 2, feedback: "nope" }))]);
+    const again = codexArgs(job({ attempt: 2, feedback: "nope" }), "/tmp/home/runs");
+    assert.ok(!again.includes("resume"));
+    assert.equal(again.at(-1), builderPrompt(job({ attempt: 2, feedback: "nope" })));
   });
 
   test("what counts as having used a tool: Claude Code's tool calls, Codex's commands and file changes", () => {
@@ -103,7 +105,7 @@ describe("a later attempt resumes the builder's session", () => {
     forgetSession("b-8");
   });
 
-  test("Codex, through its CLI: a resume that fails after a command or edit is a failed attempt; one that fails before starts over", async () => {
+  test("Codex, through its CLI: every attempt a fresh thread that keeps nothing, its runs folder emptied, the logins untouched", async () => {
     const home = mkdtempSync(join(tmpdir(), "hewn-resume-"));
     const fake = fakeCli("codex", {
       worked: '{"type":"item.completed","item":{"type":"file_change","changes":[{"kind":"update","path":"/tmp/ws/src/index.ts"}]}}',
@@ -116,6 +118,13 @@ describe("a later attempt resumes the builder's session", () => {
     process.env.HOME = home;
     mkdirSync(join(home, ".codex"));
     writeFileSync(join(home, ".codex", "auth.json"), '{"tokens":"yours"}');
+    // Signed in on this Hewn (its builder home), by Codex's own login.
+    const own = builderHome(home, "codex");
+    mkdirSync(join(own, ".codex"), { recursive: true });
+    writeFileSync(join(own, ".codex", "auth.json"), '{"tokens":"the builder\'s"}');
+    // What an earlier run left behind (a crash): gone before this one starts.
+    mkdirSync(join(own, "runs"));
+    writeFileSync(join(own, "runs", "state_5.sqlite"), "old");
     try {
       const ws = join(home, "ws");
       const logPath = join(home, "builds", "b-7.log");
@@ -123,20 +132,15 @@ describe("a later attempt resumes the builder's session", () => {
       mkdirSync(dirname(logPath));
       const j = job({ buildId: "b-7", workspace: ws, logPath, platformRoot: undefined, attempt: 2, feedback: "nope" });
       noteSession("codex", "b-7", "t-old");
-      fake.mode("after");
-      await assert.rejects(codexBuilder.build(j), /codex exited with 1/);
-      assert.equal(fake.calls().length, 1, "no restart on a half-changed workspace");
-      assert.match(fake.calls()[0], /resume .*t-old/);
-      assert.equal(sessionOf("codex", j), "t-old", "the thread stays for the next attempt");
-      fake.mode("before");
       await codexBuilder.build(j);
-      assert.deepEqual(fake.calls().slice(1).map((c) => c.includes(" resume ")), [true, false], "resumed, then fresh");
-      assert.match(readFileSync(logPath, "utf8"), /couldn't resume the earlier session; starting over/);
-      assert.equal(sessionOf("codex", j), "t-new", "the fresh run's thread is the one to resume next");
-      // Its home is the build's own; the login is there for a run only.
-      const own = codexBuildHome(home, "b-7");
-      assert.ok(existsSync(join(own, ".codex")));
-      assert.ok(!existsSync(join(own, ".codex", "auth.json")));
+      assert.equal(fake.calls().length, 1);
+      assert.doesNotMatch(fake.calls()[0], / resume /, "never resumes, even with a thread from before");
+      assert.match(fake.calls()[0], /--ephemeral/);
+      assert.ok(fake.calls()[0].includes(`sqlite_home="${join(own, "runs")}"`));
+      assert.ok(!existsSync(join(own, "runs")), "its runs folder is emptied after the run");
+      // Its builder home's login, kept in its file; neither it nor yours read, copied or written.
+      assert.ok(fake.calls().every((c) => c.includes('cli_auth_credentials_store="file"')));
+      assert.equal(readFileSync(join(own, ".codex", "auth.json"), "utf8"), '{"tokens":"the builder\'s"}');
       assert.equal(readFileSync(join(home, ".codex", "auth.json"), "utf8"), '{"tokens":"yours"}');
     } finally {
       Object.assign(process.env, env);
@@ -144,18 +148,68 @@ describe("a later attempt resumes the builder's session", () => {
     }
   });
 
-  test("the workbench removes what a build's builder kept: its home per build (Claude Code's config dir, Codex's)", async () => {
-    const home = mkdtempSync(join(tmpdir(), "hewn-wb-"));
-    const wb = localWorkbench({ root: join(home, "builds"), builders: {} });
-    const claude = claudeBuildHome(home, "b-1");
-    const codex = codexBuildHome(home, "b-1");
-    const other = codexBuildHome(home, "b-2");
-    for (const d of [join(claude, "projects"), join(codex, ".codex", "sessions"), join(other, ".codex")]) mkdirSync(d, { recursive: true });
-    noteSession("claude", "b-1", "s");
-    await wb.remove("b-1");
-    assert.ok(!existsSync(claude) && !existsSync(codex), "the build's homes go");
-    assert.ok(existsSync(other), "another build's stays");
-    assert.equal(sessionOf("claude", job({ buildId: "b-1", attempt: 2 })), undefined);
+  test("Codex's home holds its login only, before and after each run: what a run leaves goes, and a link in place of .codex goes as a link, never followed", async () => {
+    const home = mkdtempSync(join(tmpdir(), "hewn-codex-home-"));
+    const own = builderHome(home, "codex");
+    // Yours (or a repo): what a planted link would point Hewn's clearing at.
+    const victim = join(home, "victim");
+    mkdirSync(join(victim, "skills", "yours"), { recursive: true });
+    writeFileSync(join(victim, "skills", "yours", "SKILL.md"), "keep");
+    // What an earlier run left: instructions, skills, config, shell and git startup files.
+    mkdirSync(join(own, ".codex", "skills", "s"), { recursive: true });
+    mkdirSync(join(own, ".agents", "skills"), { recursive: true });
+    writeFileSync(join(own, ".codex", "auth.json"), '{"tokens":"the builder\'s"}');
+    for (const f of [".codex/AGENTS.md", ".codex/config.toml", ".zshenv", ".profile", ".gitconfig", ".npmrc"]) writeFileSync(join(own, f), "planted");
+    // This run plants a link in place of .codex, pointing at yours.
+    const bin = mkdtempSync(join(tmpdir(), "hewn-fake-"));
+    writeFileSync(join(bin, "codex"), `#!/bin/sh\nd=$(dirname "$0")\nls -A "$HOME" "$HOME/.codex" > "$d/seen"\nmv "$HOME/.codex" "$HOME/.codex-old"\nln -s ${JSON.stringify(victim)} "$HOME/.codex"\necho '{"type":"turn.completed"}'\n`, { mode: 0o755 });
+    const env = { PATH: process.env.PATH, HOME: process.env.HOME };
+    process.env.PATH = `${bin}:${process.env.PATH}`;
+    process.env.HOME = home;
+    try {
+      const ws = join(home, "ws");
+      mkdirSync(ws);
+      mkdirSync(join(home, "builds"));
+      await codexBuilder.build(job({ buildId: "b-9", workspace: ws, logPath: join(home, "builds", "b-9.log"), platformRoot: undefined }));
+      assert.equal(readFileSync(join(bin, "seen"), "utf8"), `${own}:\n.codex\nruns\n\n${own}/.codex:\nauth.json\n`, "the run found its login and its runs folder only");
+      assert.equal(readFileSync(join(victim, "skills", "yours", "SKILL.md"), "utf8"), "keep", "the link's target is untouched");
+      assert.deepEqual(readdirSync(own), [".codex"]);
+      assert.ok(lstatSync(join(own, ".codex")).isDirectory(), "a real folder again, in place of the link");
+      assert.deepEqual(readdirSync(join(own, ".codex")), [], "the run gave up its own login with the folder");
+    } finally {
+      Object.assign(process.env, env);
+    }
+  });
+
+  test("Codex builds take turns: the second waits for the first, saying so; one cancelled while it waits never starts", async () => {
+    const home = mkdtempSync(join(tmpdir(), "hewn-turns-"));
+    const bin = mkdtempSync(join(tmpdir(), "hewn-fake-"));
+    writeFileSync(join(bin, "codex"), `#!/bin/sh\nd=$(dirname "$0")\necho start >> "$d/calls"\nsleep 0.3\necho end >> "$d/calls"\necho '{"type":"turn.completed"}'\n`, { mode: 0o755 });
+    const env = { PATH: process.env.PATH, HOME: process.env.HOME };
+    process.env.PATH = `${bin}:${process.env.PATH}`;
+    process.env.HOME = home;
+    mkdirSync(join(builderHome(home, "codex"), ".codex"), { recursive: true });
+    try {
+      const make = (id: string, signal?: AbortSignal) => {
+        const ws = join(home, id);
+        mkdirSync(ws);
+        // The platform's home is where its builds folder is: the logs' parent's parent.
+        mkdirSync(join(home, "builds"), { recursive: true });
+        return job({ buildId: id, workspace: ws, logPath: join(home, "builds", `${id}.log`), platformRoot: undefined, ...(signal ? { signal } : {}) });
+      };
+      const abort = new AbortController();
+      const [a, b, c] = [make("b-a"), make("b-b"), make("b-c", abort.signal)];
+      const runs = [codexBuilder.build(a), codexBuilder.build(b), codexBuilder.build(c).then(() => "ran", (e) => (e.cancelled ? "cancelled" : e.message))];
+      abort.abort();
+      const [, , third] = await Promise.all(runs);
+      assert.equal(third, "cancelled");
+      const calls = readFileSync(join(bin, "calls"), "utf8").trim().split("\n").map((l) => l.split(" ")[0]);
+      assert.deepEqual(calls, ["start", "end", "start", "end"], "one at a time, and the cancelled one never ran");
+      assert.match(readFileSync(b.logPath, "utf8"), /waiting for another Codex build to finish/);
+      assert.doesNotMatch(existsSync(a.logPath) ? readFileSync(a.logPath, "utf8") : "", /waiting/);
+    } finally {
+      Object.assign(process.env, env);
+    }
   });
 });
 
@@ -278,12 +332,10 @@ test("a retry carries on from the failed build's workspace, the new request over
   const root = join(home, "builds");
   const wb = localWorkbench({ root, builders: {} });
   await wb.open("b-old", { "src/half.ts": new TextEncoder().encode("half"), "BUILDER.md": new TextEncoder().encode("old request") });
-  mkdirSync(claudeBuildHome(home, "b-old"), { recursive: true });
   noteSession("claude", "b-old", "s-old");
   assert.equal(await wb.carryOver("b-old", "b-new", { "BUILDER.md": new TextEncoder().encode("new request") }), true);
   assert.equal(readFileSync(join(root, "b-new", "src", "half.ts"), "utf8"), "half");
   assert.equal(readFileSync(join(root, "b-new", "BUILDER.md"), "utf8"), "new request");
-  assert.ok(!existsSync(claudeBuildHome(home, "b-new")), "no builder home carried");
   assert.equal(sessionOf("claude", job({ buildId: "b-new", attempt: 2 })), undefined, "nor its session");
   assert.match(builderPrompt(job({ buildId: "b-new", attempt: 1, carriesOn: "stopped" })), /an earlier build of the same request that the owner stopped before it finished: the workspace holds its work/);
   assert.match(builderPrompt(job({ buildId: "b-new", attempt: 1, carriesOn: "failed" })), /\nThis build carries on from an earlier build of the same request that didn't finish: the workspace holds its work\. Look at what's there before you write anything/);

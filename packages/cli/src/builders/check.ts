@@ -17,7 +17,10 @@ export const CHECK_CLIENT_TIMEOUT_MS = CHECK_WAIT_MS + 15_000;
 /** The MCP server and its one tool, as each builder's config names them (Claude Code: mcp__hewn__check; OpenCode: hewn_check). */
 export const CHECK_SERVER_NAME = "hewn";
 
-/** How a builder's CLI starts the shim: Hewn's own Node, the shim copied into the scratch folder (the sandbox can't read Hewn's install). */
+/**
+ * How a builder's CLI starts the shim: Hewn's own Node with the shim's code on its command line (`-e`). Never a file:
+ * one in the workspace the builder could rewrite, and its CLI would run what it wrote (outside the file tools).
+ */
 export interface CheckServer {
   command: string;
   args: string[];
@@ -29,11 +32,11 @@ const REQUEST = /^(c\d{1,6})\.json$/;
 const DESCRIPTION =
   "Check your work as Hewn will before it goes live: the manifest, bundling, contracts, migrations, tests/cases.json, the sample data, the widgets, and your UI rendered filled with the sample data at 1280 and 390 px wide, light and dark, with what to fix measured on it. Returns PASS or FAIL with every failure, and the four screenshots (also written to screenshots/). Call it before you stop, fix what it shows, and call it again until it passes.";
 
-/** The shim: plain JavaScript run by Hewn's Node, no dependencies. argv[2] is the scratch folder. */
+/** The shim: plain JavaScript run by Hewn's Node, no dependencies. Its last argument is the scratch folder. */
 export const CHECK_SHIM = `// Hewn's check tool for the builder: written by Hewn, run inside the builder's sandbox.
 import { existsSync, mkdirSync, readFileSync, renameSync, watch, writeFileSync } from "node:fs";
 import { join } from "node:path";
-const dir = process.argv[2];
+const dir = process.argv.at(-1);
 const WAIT_MS = ${CHECK_WAIT_MS};
 const DESCRIPTION = ${JSON.stringify(DESCRIPTION)};
 mkdirSync(join(dir, "requests"), { recursive: true });
@@ -130,14 +133,13 @@ export function writeInside(workspace: string, rel: string, data: Uint8Array | s
 }
 
 /**
- * Offer `check` to a builder on this machine: the scratch folder made afresh with the shim in it,
+ * Offer `check` to a builder on this machine: the scratch folder made afresh,
  * and Hewn watching for its requests. `run` checks this build's workspace (the request names nothing
  * else). `close` stops watching and removes the folder.
  */
 export function openCheck(workspace: string, run: (id: string) => Promise<CheckResult>): { server: CheckServer; close: () => void } {
   const dir = join(workspace, CHECK_DIR);
   rmSync(dir, { recursive: true, force: true });
-  writeInside(workspace, join(CHECK_DIR, "shim.mjs"), CHECK_SHIM);
   folderInside(workspace, join(CHECK_DIR, "requests"));
   folderInside(workspace, join(CHECK_DIR, "results"));
   const seen = new Set<string>();
@@ -189,7 +191,7 @@ export function openCheck(workspace: string, run: (id: string) => Promise<CheckR
   const poll = setInterval(scan, 250);
   poll.unref?.();
   return {
-    server: { command: process.execPath, args: [join(dir, "shim.mjs"), dir] },
+    server: { command: process.execPath, args: ["--input-type=module", "-e", CHECK_SHIM, dir] },
     close: () => {
       closed = true;
       clearInterval(poll);

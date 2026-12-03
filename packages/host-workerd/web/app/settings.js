@@ -4,7 +4,7 @@ import { ago, api, appIcon, BRAND, capRef, CLI, commandBlock, confirmDialog, enc
 import { installFromFileOrLink } from "./install.js";
 import { addPasskey, knownPasskeys, passkeyError, passkeysSupported } from "../passkey.js";
 import { deviceName } from "./add-passkey.js";
-import { addSheet, agentModelsSheet, agentTileOf, buildJobs, jobPicker, modelSheet, providerTile } from "./agents.js";
+import { addSheet, agentModelsSheet, agentTileOf, buildJobs, hewnAgentsSheet, jobPicker, modelSheet, notReadyWords, providerTile } from "./agents.js";
 import { applyTheme, THEME_KEY } from "./appearance.js";
 import { brandTile, browserZone, hewnMachine, hues, sandboxNotice, setSettings, settings, shortcutsDialog, stillHere, topBar, view } from "./frame.js";
 import { buildsChosen, jobModelOf, modelWords } from "./home.js";
@@ -109,6 +109,31 @@ function timeZoneSheet(current) {
   });
 }
 
+/** Which login Hewn starts Claude Code with for every build on this machine: its sign-in, or your Anthropic key from Models. */
+function runsOnSheet(current, keySet) {
+  const CHOICES = [
+    ["sign-in", "Your sign-in", "The Claude account Claude Code is signed in with on this Hewn."],
+    ["key", "Your API key", keySet ? "Your Anthropic key from Models, billed by Anthropic. Best for builds agents start while you're away." : "Add an Anthropic key under Models first."],
+  ];
+  return formSheet({
+    title: "Runs on",
+    sub: "Which login Hewn starts Claude Code with, for your builds and agents' alike",
+    build: (close) => {
+      const radios = CHOICES.map(([value, text, sub]) => {
+        const r = h("input", { type: "radio", name: "runs-on", value, checked: value === current, disabled: value === "key" && !keySet && current !== "key", "aria-label": text });
+        return { value, text, r, row: h("label", { class: `setting compact${r.disabled ? " faint" : ""}` }, h("div", { class: "grow stack-xs" }, h("span", {}, text), h("span", { class: "small faint" }, sub)), r) };
+      });
+      const save = h("button", { class: "primary" }, "Save");
+      save.addEventListener("click", () => {
+        const chosen = radios.find((x) => x.r.checked);
+        close();
+        if (chosen && chosen.value !== current) saveSettings({ claudeRunsOn: chosen.value }, `Claude Code runs on ${chosen.value === "key" ? "your API key" : "your sign-in"}`);
+      });
+      return [h("div", { class: "stack-xs" }, radios.map((x) => x.row)), sheetActions(h("button", { onclick: () => close() }, "Cancel"), save)];
+    },
+  });
+}
+
 /**
  * O1 Settings › AI: what Hewn runs AI for. Building tools (talking a request through, then building
  * it) runs one agent, on this machine and its own account, or the host's builder. Thinking inside
@@ -120,7 +145,7 @@ async function aiSection() {
   const tile = (t) => agentTileOf(t, 20);
   const builder = tools.find((x) => x.name === s.builder);
   const catalogs = new Map([[s.builder, await api(`/tools/${enc(s.builder)}/models`).catch(() => null)]]);
-  const agentWords = (t) => (t.remote && ready(t) ? t.label : `${t.label}${t.remote ? "" : ` on ${machine.word}`} · ${ready(t) ? "signed in" : t.fix ?? "not ready"}`);
+  const agentWords = (t) => (t.remote && ready(t) ? t.label : `${t.label}${t.remote ? "" : ` on ${machine.word}`} · ${ready(t) ? "signed in" : notReadyWords(t, machine)}`);
   /** Who builds tools, on which model; Change picks the agent, Model… the model and effort. */
   const buildsRow = () => {
     const chosen = buildsChosen(s);
@@ -142,6 +167,30 @@ async function aiSection() {
     h("button", { "aria-label": "More attempts", disabled: n >= 5, onclick: () => saveSettings({ maxBuildAttempts: n + 1 }, `Build attempts: ${n + 1}`) }, "+"),
   );
   const builds = buildsRow();
+  // Claude Code on this machine: which login its builds start with. Codex and OpenCode always use their sign-in.
+  const anthropicKey = !!m?.providers?.find((p) => p.id === "anthropic")?.keySet;
+  const runsOnKey = (s.claudeRunsOn ?? "sign-in") === "key";
+  const runsOn =
+    !s.hosted &&
+    builder?.name === "claude" &&
+    h(
+      "div",
+      { class: "setting" },
+      h("div", { class: "grow" }, h("span", { class: "strong" }, "Runs on"), h("span", { class: "sub" }, runsOnKey ? (anthropicKey ? "Your Anthropic API key" : "Your sign-in · no Anthropic key under Models") : "Your sign-in")),
+      h("button", { class: "sm", onclick: () => runsOnSheet(s.claudeRunsOn ?? "sign-in", anthropicKey) }, "Change…"),
+    );
+  // Each builder on this machine: signed in on this Hewn (in a home of its own), or not, or not installed.
+  const local = tools.filter((t) => !t.remote);
+  const stateWords = (t) => `${t.label}: ${!t.found ? "not installed" : ready(t) ? "signed in" : "not signed in"}`;
+  const builders =
+    !s.hosted &&
+    local.length > 0 &&
+    h(
+      "div",
+      { class: "setting" },
+      h("div", { class: "grow" }, h("span", { class: "strong" }, `Builders on ${machine.word}`), h("span", { class: "sub" }, local.map(stateWords).join(" · "))),
+      h("button", { class: "sm", onclick: () => hewnAgentsSheet().then(() => route()) }, "Details…"),
+    );
   // As the server has it (the owner's ticks, else its default for this agent).
   const allowed = catalogs.get(s.builder)?.agentModels ?? ["default"];
   const asks =
@@ -167,6 +216,8 @@ async function aiSection() {
     h("div", { class: "row between" }, h("h1", { class: "flush" }, "AI"), h("button", { onclick: () => addSheet().then(() => !location.hash.startsWith("#/settings/ai/models") && route()) }, "Add…")),
     settingsCard(
       h("div", { class: "setting-with-extra" }, builds, h("div", { class: "row tight attempts" }, h("span", { class: "small faint" }, "Build attempts"), attempts)),
+      runsOn,
+      builders,
       asks,
       instructions,
       h(
@@ -193,7 +244,7 @@ async function aiSection() {
         h("a", { class: "btn sm", href: "#/settings/ai/models" }, "Models ›"),
       ),
     ),
-    !builder?.remote && h("div", { class: "small faint" }, "Building runs on the agent's own account (a subscription, an API key or a cloud provider), including builds an agent asks for. Thinking inside tools uses your model key, metered."),
+    !builder?.remote && h("div", { class: "small faint" }, "Building runs on the agent's sign-in for this Hewn (a subscription, an API key or a cloud provider); Claude Code can run on your Anthropic key from Models instead (Runs on). Thinking inside tools uses your model key, metered."),
     h("div", { class: "small faint" }, "Agents that use your tools are on ", h("a", { href: "#/agents" }, "Agents"), "."),
   );
 }

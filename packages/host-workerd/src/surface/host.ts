@@ -35,7 +35,16 @@ export interface Settings {
   toolDataLimitMB: number;
   /** One tool's own limit instead, in MB, by tool id: `{ "plant-log": 500 }`. */
   toolDataLimitsMB?: Record<string, number>;
+  /**
+   * Which login Hewn starts Claude Code with for a build on this machine, yours or an agent's: its sign-in on this
+   * Hewn, or your Anthropic API key from Models ("key"; the sign-in while there's none). Unset: "sign-in".
+   */
+  claudeRunsOn?: RunsOn;
 }
+
+/** Which login a build on this machine starts Claude Code with (Settings › AI: Runs on). */
+export const RUNS_ON = ["sign-in", "key"] as const;
+export type RunsOn = (typeof RUNS_ON)[number];
 
 /** Each tool's data limit unless the owner changes it, in MB. */
 export const TOOL_DATA_LIMIT_MB = 100;
@@ -197,6 +206,7 @@ export function settingsProblems(next: Record<string, unknown>, opts: { remote?:
   if (!Number.isInteger(n) || n < 1 || n > 5) bad.push("maxBuildAttempts must be 1–5");
   if (typeof next.sandbox !== "boolean") bad.push("sandbox must be true or false");
   if (next.buildPasses !== undefined && (!Array.isArray(next.buildPasses) || next.buildPasses.some((p) => !(PASSES as readonly unknown[]).includes(p)))) bad.push(`buildPasses must be a list of ${PASSES.map((p) => `"${p}"`).join(" and ")}, or [] for none`);
+  if (next.claudeRunsOn !== undefined && !(RUNS_ON as readonly unknown[]).includes(next.claudeRunsOn)) bad.push(`claudeRunsOn must be ${RUNS_ON.map((r) => `"${r}"`).join(" or ")}`);
   if (next.firstRunDone !== undefined && typeof next.firstRunDone !== "boolean") bad.push("firstRunDone must be true or false");
   const days = next.logRetentionDays as number;
   if (!Number.isInteger(days) || days < 0 || days > 3650) bad.push("logRetentionDays must be 0 (forever) to 3650");

@@ -7,6 +7,7 @@ import { EFFORT } from "@hewntools/core/build-models.ts";
 import { type HostAllowance, saneAllowance } from "@hewntools/core/models.ts";
 import type { ModelCatalog, ModelChoice } from "@hewntools/host-workerd/surface/host.ts";
 import { OPENCODE_NO_UPDATE } from "./opencode-dirs.ts";
+import { type BuilderSandboxOptions, builderSandboxAvailable, wrapBuilder } from "./sandbox.ts";
 
 /** Claude Code's `--effort` levels. */
 export const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
@@ -115,13 +116,18 @@ export function opencodeCatalogFrom(raw: string): ModelCatalog {
   return { agent: "opencode", models: [defaultChoice([], "OpenCode's own choice"), ...models], other: true, otherHint: "provider/model" };
 }
 
-const run = (cmd: string, args: string[], env?: NodeJS.ProcessEnv) => new Promise<string>((resolve, reject) => execFile(cmd, args, { timeout: 15_000, encoding: "utf8", maxBuffer: 8 << 20, ...(env ? { env, cwd: tmpdir() } : {}) }, (e, out) => (e ? reject(e) : resolve(out))));
-/** `opencode models`, in your own OpenCode (its logins and providers), with plugins and the update check off. */
-const opencodeModels = () => run("opencode", ["models", "--verbose", "--pure"], { ...process.env, ...OPENCODE_NO_UPDATE });
-/** Codex's list, read from its CLI (the descriptor's `catalog`). */
-export const codexCatalog = async (): Promise<ModelCatalog> => codexCatalogFrom(await run("codex", ["debug", "models"]));
-/** OpenCode's list, read from your own OpenCode (the descriptor's `catalog`). */
-export const opencodeCatalog = async (): Promise<ModelCatalog> => opencodeCatalogFrom(await opencodeModels());
+/** A CLI's answer; confined like a build (`confine`, where the machine can) when it reads a builder home its builds may write. */
+const run = (cmd: string, argv: string[], env?: NodeJS.ProcessEnv, confine?: BuilderSandboxOptions) => {
+  const { command, args } = confine && builderSandboxAvailable().ok ? wrapBuilder(cmd, argv, confine) : { command: cmd, args: argv };
+  return new Promise<string>((resolve, reject) => execFile(command, args, { timeout: 15_000, encoding: "utf8", maxBuffer: 8 << 20, ...(env ? { env, cwd: tmpdir() } : {}) }, (e, out) => (e ? reject(e) : resolve(out))));
+};
+/** Codex's list, read from its CLI (the descriptor's `catalog`), in its builder home when `env` points there. */
+export const codexCatalog = async (env?: NodeJS.ProcessEnv, confine?: BuilderSandboxOptions): Promise<ModelCatalog> => codexCatalogFrom(await run("codex", ["debug", "models"], env, confine));
+/**
+ * OpenCode's list (`opencode models`, plugins and the update check off), read where `env` points: its builder home
+ * (the logins builds run on), else your own OpenCode. The descriptor's `catalog`.
+ */
+export const opencodeCatalog = async (env: NodeJS.ProcessEnv = process.env, confine?: BuilderSandboxOptions): Promise<ModelCatalog> => opencodeCatalogFrom(await run("opencode", ["models", "--verbose", "--pure"], { ...env, ...OPENCODE_NO_UPDATE }, confine));
 
 /** How long a remote builder's model list and allowance are kept before they're read again. */
 const KEPT_MS = 10 * 60_000;

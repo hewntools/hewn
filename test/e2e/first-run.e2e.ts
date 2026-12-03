@@ -153,7 +153,7 @@ try {
     await picker.waitFor();
     if (!real) {
       if (!(await picker.locator("label.job-option", { hasText: "Codex" }).locator("input").isDisabled())) throw new Error("Codex (not installed) can be picked");
-      await picker.getByText(/Install it/).waitFor();
+      await picker.getByText(/Not installed on/).waitFor();
     }
     await picker.locator("label.job-option", { hasText: "Claude Code" }).locator("input").check();
     await picker.getByRole("button", { name: "Use Claude Code" }).click();

@@ -334,7 +334,7 @@ describe("model lists and flags", () => {
 
   test("the other providers' keys reach the OpenCode run only; your OpenCode dirs stay closed where XDG puts them; only passable levels are offered", () => {
     const env = { PATH: "/bin", ANTHROPIC_API_KEY: "a", OPENROUTER_API_KEY: "r", GOOGLE_GENERATIVE_AI_API_KEY: "g", GOOGLE_CLOUD_PROJECT: "p", OLLAMA_HOST: "h", OPENCODE_API_KEY: "o", AWS_SECRET_ACCESS_KEY: "s" };
-    assert.deepEqual(Object.keys(builderEnv(env)).sort(), ["ANTHROPIC_API_KEY", "PATH"], "Claude Code's and Codex's runs see none of them");
+    assert.deepEqual(Object.keys(builderEnv(env)).sort(), ["PATH"], "Claude Code's and Codex's runs see none of them");
     assert.deepEqual(Object.keys(builderEnv(env, OPENCODE_PROVIDER_ENV)).sort(), ["ANTHROPIC_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY", "OLLAMA_HOST", "OPENCODE_API_KEY", "OPENROUTER_API_KEY", "PATH"], "never a cloud project or an AWS secret");
     // The sandbox: XDG-moved OpenCode directories are denied like the defaults (for your own home; another home isn't moved).
     const profile = builderProfile({ workspace: "/tmp/ws", platformRoot: "/tmp/home", ownState: [], denyKeychain: true, env: { XDG_DATA_HOME: "/x/data", XDG_CONFIG_HOME: "/x/cfg" } });

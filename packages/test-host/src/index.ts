@@ -28,6 +28,7 @@ export interface NodePlatformOptions {
   maxBuildAttempts?: () => number;
   /** The passes new tools' builds run (default: none, whatever the settings say: a test asks for them). */
   buildPasses?: () => Pass[];
+  claudeRunsOn?: () => "sign-in" | "key";
   logRetentionDays?: () => number;
   secrets?: SecretStore;
   logger?: (message: string) => void;
@@ -67,6 +68,7 @@ export function nodePlatform(home: Home, opts: NodePlatformOptions = {}): Platfo
     builder: opts.builder,
     maxBuildAttempts: opts.maxBuildAttempts,
     buildPasses: opts.buildPasses,
+    claudeRunsOn: opts.claudeRunsOn,
     logRetentionDays: opts.logRetentionDays,
     timezone: () => readConfig(home).timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
     modelFetch: opts.modelFetch,
