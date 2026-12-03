@@ -115,15 +115,21 @@ export class Validation extends Domain {
     // What a check finds that doesn't fail the candidate. Every build's log keeps them, however validation ends (a
     // builder's check has them in its text instead).
     const warnings: CheckWarning[] = [];
+    // Its files from a copy out of the builder's reach (read through its sandbox), never the workspace itself, which
+    // a run may still change, and which Hewn's own steps (npm, bundling, the screen check) would read as Hewn. A
+    // check validates such a copy already (`check`).
+    const copyId = opts.check ? build.id : `${build.id}-validate`;
     try {
-      return await this.validateSteps(build, step, opts, warnings);
+      if (!opts.check) await this.workbench.snapshot(build.id, copyId);
+      return await this.validateSteps(build, step, opts, warnings, copyId);
     } finally {
       if (!opts.check) for (const w of warnings) step(`warning: ${warningText(w)}`);
+      if (!opts.check) await this.workbench.remove(copyId).catch(() => {});
     }
   }
 
   /** `validate`'s steps; the checks add what they find that doesn't fail the candidate to `warnings`. */
-  private async validateSteps(build: BuildRow, step: (message: string) => void, opts: { onTests?: (passed: number, total: number) => void; measure?: boolean; check?: boolean; liveData?: boolean }, warnings: CheckWarning[]): Promise<Candidate> {
+  private async validateSteps(build: BuildRow, step: (message: string) => void, opts: { onTests?: (passed: number, total: number) => void; measure?: boolean; check?: boolean; liveData?: boolean }, warnings: CheckWarning[], copyId: string): Promise<Candidate> {
     const onTests = opts.onTests ?? (() => {});
     const id = build.capabilityId;
     const fail = (msg: string, problems: string[] = []): never => {
@@ -136,7 +142,7 @@ export class Validation extends Domain {
       if (!opts.check) fail(msg, problems);
       failures.push(listed(msg, problems));
     };
-    const workspace = await this.workbench.read(build.id);
+    const workspace = await this.workbench.read(copyId);
 
     // 1. manifest
     if (!workspace["capability.json"]) fail("capability.json missing");
@@ -167,7 +173,7 @@ export class Validation extends Domain {
     const files = versionFiles(workspace);
     let bundled: { js: string; log: string[]; audit?: Audit };
     try {
-      bundled = await this.workbench.bundle(build.id);
+      bundled = await this.workbench.bundle(copyId);
     } catch (e) {
       return fail(`bundling failed: ${(e as Error).message}`);
     }
@@ -412,7 +418,7 @@ export class Validation extends Domain {
         await this.runtime.migrate(visualState, migrations, code);
         const { secrets, config } = standIns(manifest, cases, "visual-check");
         const check = (state: StateRef, measure: boolean) =>
-          visualCheck(build.id, {
+          visualCheck(copyId, {
             ...(measure ? { measure } : {}),
             manifest: { ...manifest, status: { ready: true, missingSecrets: [], missingConfig: [], pendingGrants: [], missingDependencies: [] } },
             invoke: async (body) => {
@@ -481,7 +487,7 @@ export class Validation extends Domain {
             if (r && !viewErrors(r.result).length) sampled.set(w.operation, r.result);
           }
         const widgets = manifest.widgets!.map((w) => ({ name: w.name, title: w.title, sizes: w.sizes, view: sampled.get(w.operation) ?? views.get(w.operation) ?? null }));
-        const v = await visualCheck(build.id, { manifest, widgets, invoke: async () => ({ result: null }) });
+        const v = await visualCheck(copyId, { manifest, widgets, invoke: async () => ({ result: null }) });
         if (v.skipped) step(`widget check skipped: ${v.skipped}`);
         else {
           await (shot ? keepSheet(v) : keep(v));
