@@ -377,7 +377,7 @@ describe("approval mode: an agent's changes wait for the owner", () => {
 
   test("every agent starts at wait; go live can't be chosen yet", () => {
     assert.deepEqual(t.platform.agents(USER).map((a) => a.approvalMode), ["wait", "wait", "wait"]);
-    assert.throws(() => t.platform.updateAgent(USER, "claude-code", { approvalMode: "live" }), code("invalid_request", /0\.4\.12/));
+    assert.throws(() => t.platform.updateAgent(USER, "claude-code", { approvalMode: "live" }), code("invalid_request", /isn't available yet/));
     assert.throws(() => t.platform.updateAgent(USER, "claude-code", { approvalMode: "soon" as never }), code("invalid_request"));
     t.platform.updateAgent(USER, "claude-code", { approvalMode: "wait" });
     assert.equal(t.platform.agentStore.approvalMode("claude-code"), "wait");
