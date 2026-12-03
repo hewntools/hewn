@@ -11,7 +11,7 @@ import type { CapabilityBuilder } from "./builders/types.ts";
 import { CLI_AGENTS } from "./builders/cli-agents.ts";
 import { forgetSession } from "./builders/cli.ts";
 import { CHECK_DIR, writeInside } from "./builders/check.ts";
-import { realFolder, wrapBuilder } from "./builders/sandbox.ts";
+import { realFolder, spawnRun, stopRun, wrapBuilder } from "./builders/sandbox.ts";
 import { readInside } from "./inside.ts";
 import { dependencyProblems } from "@hewntools/core/bundle.ts";
 import { ARTEFACTS, isArtefact } from "@hewntools/core/files.ts";
@@ -78,21 +78,31 @@ const walk = (d) => {
     const rel = path.relative(root, p);
     if (artefacts.has(e.name) || skipped.has(rel.split(path.sep)[0])) continue;
     if (e.isDirectory()) walk(p);
-    else if (e.isFile()) try { out[rel] = fs.readFileSync(p).toString("base64"); } catch {}
+    else if (e.isFile()) try {
+      // Never waiting on what took the file's place (a pipe), nor following a link: a regular file only.
+      const fd = fs.openSync(p, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK | fs.constants.O_NOFOLLOW);
+      try { if (fs.fstatSync(fd).isFile()) out[rel] = fs.readFileSync(fd).toString("base64"); } finally { fs.closeSync(fd); }
+    } catch {}
   }
 };
 walk(root);
 process.stdout.write(JSON.stringify(out));`;
 
+/** How long copying a workspace through the builder's sandbox may take. */
+const COPY_TIMEOUT_MS = 120_000;
+
 /** A confined builder's workspace, read through its sandbox (COPIER). */
 function readConfined(workspace: string, platformRoot: string): Promise<Files> {
   const { command, args } = wrapBuilder(process.execPath, ["-e", COPIER, workspace, JSON.stringify([...ARTEFACTS]), JSON.stringify([CHECK_DIR, "screenshots"])], { workspace, platformRoot, ownState: [], denyKeychain: true });
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { cwd: workspace, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawnRun(command, args, { cwd: workspace, stdio: ["ignore", "pipe", "pipe"] });
+    // A copy that never ends (something in the workspace holding it up) is given up on.
+    const timer = setTimeout(() => stopRun(child, "SIGKILL"), COPY_TIMEOUT_MS);
+    child.once("exit", () => clearTimeout(timer));
     const out: Buffer[] = [];
     let err = "";
-    child.stdout.on("data", (d: Buffer) => out.push(d));
-    child.stderr.on("data", (d) => (err = (err + d).slice(-2000)));
+    child.stdout!.on("data", (d: Buffer) => out.push(d));
+    child.stderr!.on("data", (d) => (err = (err + d).slice(-2000)));
     child.on("error", reject);
     child.on("exit", (code) => {
       if (code !== 0) return reject(new Error(`couldn't copy the workspace to check it${err.trim() ? `: ${err.trim().split("\n").at(-1)}` : ""}`));

@@ -68,3 +68,20 @@ test("on macOS the open itself refuses a link anywhere on the path (a folder swa
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("copying a workspace through the builder's sandbox doesn't wait on a pipe in it, and leaves it out", { skip: process.platform !== "darwin" && "Seatbelt here" }, async () => {
+  const { localWorkbench } = await import("@hewntools/cli/workbench.ts");
+  const root = mkdtempSync(join(tmpdir(), "hewn-wb-copy-"));
+  try {
+    const wb = localWorkbench({ root: join(root, "builds"), builders: {}, confineTo: () => root });
+    await wb.open("b-1", { "capability.json": new TextEncoder().encode("{}") });
+    execFileSync("mkfifo", [join(root, "builds", "b-1", "pipe.txt")]);
+    const started = Date.now();
+    await wb.snapshot("b-1", "b-1-copy");
+    assert.ok(Date.now() - started < 30_000);
+    const copied = await wb.read("b-1-copy");
+    assert.deepEqual(Object.keys(copied).sort(), ["capability.json"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
