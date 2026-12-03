@@ -12,7 +12,7 @@ import { claudeActivity, codexActivity, opencodeActivity, USED_TOOL } from "./ac
 import { MODEL_REJECTED, modelRejectReason, noteModelFailure, noteModelRan } from "./models.ts";
 import { OPENCODE_NO_UPDATE, opencodeUserDirs } from "./opencode-dirs.ts";
 import { readInside, realFolders, removeInside, writeNew } from "../inside.ts";
-import { type BuilderSandboxOptions, builderSandboxAvailable, realFolder, spawnRun, stopRun, wrapBuilder } from "./sandbox.ts";
+import { type BuilderSandboxOptions, builderSandboxAvailable, builderTools, realFolder, spawnRun, stopRun, wrapBuilder } from "./sandbox.ts";
 import { CHECK_CLIENT_TIMEOUT_MS, CHECK_SERVER_NAME, type CheckServer, openCheck } from "./check.ts";
 import type { BuildJob, CapabilityBuilder } from "./types.ts";
 
@@ -79,6 +79,9 @@ interface Confine {
   allowLoopback?: number[];
   /** Folders it shares with your own copy of the builder (`BuilderSandboxOptions.shared`). */
   shared?: string[];
+  /** What it may start and read besides the system's (`BuilderSandboxOptions.tools`, `install`). */
+  tools?: string[];
+  install?: string;
 }
 
 /**
@@ -672,7 +675,7 @@ async function codexRun(job: BuildJob) {
         codexActivity,
         // Codex has a shell: no Keychain. Its auth lives in its own home.
         // Its .codex too: the folder rules keep it from being moved or replaced.
-        { ownState: [isolated.dir, join(isolated.dir, ".codex")], denyKeychain: true },
+        { ownState: [isolated.dir, join(isolated.dir, ".codex")], denyKeychain: true, ...builderTools("codex", [current.workspace, isolated.dir]) },
         isolated.env,
         // Its thread, for the next attempt to resume.
         (e) => e?.type === "thread.started" && typeof e.thread_id === "string" && noteSession("codex", job.buildId, e.thread_id),
@@ -707,14 +710,14 @@ async function opencodeRun(job: BuildJob) {
     const isolated = await opencodeHome(home, check ? opencodeCheck(check.server) : { rules: OPENCODE_BUILDER_RULES });
     try {
       // Asked from the run's own home, not the workspace (builder-written from the second attempt on).
-      if (job.model && !(await opencodeHasModel(job.model, isolated.env, isolated.dir, job.platformRoot ? opencodeModelsIn(isolated.env, isolated.dir, { workspace: isolated.dir, platformRoot: job.platformRoot, ownState: opencodeState(isolated.dir), denyKeychain: true, allowLoopback: isolated.loopback }) : undefined))) throw opencodeModelRejected(job.model);
+      if (job.model && !(await opencodeHasModel(job.model, isolated.env, isolated.dir, job.platformRoot ? opencodeModelsIn(isolated.env, isolated.dir, { workspace: isolated.dir, platformRoot: job.platformRoot, ownState: opencodeState(isolated.dir), denyKeychain: true, allowLoopback: isolated.loopback, ...builderTools("opencode") }) : undefined))) throw opencodeModelRejected(job.model);
       await runCli(
         "opencode",
         opencodeArgs(current, resume),
         current,
         opencodeActivity,
         // Its logins come as a file in its own home: no Keychain, none of your ~/.config/opencode. A local model server's port stays open.
-        { ownState: opencodeState(isolated.dir), denyKeychain: true, allowLoopback: isolated.loopback },
+        { ownState: opencodeState(isolated.dir), denyKeychain: true, allowLoopback: isolated.loopback, ...builderTools("opencode") },
         isolated.env,
         // Its session (every event names it), for the next attempt to resume.
         (e) => typeof e?.sessionID === "string" && e.sessionID && noteSession("opencode", job.buildId, e.sessionID),
@@ -780,7 +783,7 @@ async function claudeRun(job: BuildJob) {
         current,
         claudeActivity,
         // Its login comes as a file in its own dir: no Keychain, none of your ~/.claude.
-        { ownState: [isolated.dir], shared: claudeCaches(), denyKeychain: true },
+        { ownState: [isolated.dir], shared: claudeCaches(), denyKeychain: true, ...builderTools("claude") },
         // A check takes longer than an MCP call usually does.
         check ? { ...isolated.env, MCP_TOOL_TIMEOUT: String(CHECK_CLIENT_TIMEOUT_MS) } : isolated.env,
         // The session it ran as (the one asked for), for the next attempt to resume.

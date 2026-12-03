@@ -5,7 +5,7 @@ import { basename, join } from "node:path";
 import { claudeCaches, claudeHome, claudeModelArgs, codexHome, codexModelArgs, OPENCODE_INTAKE_RULES, OPENCODE_QUIET_START_MS, OPENCODE_READER_RULES, opencodeHasModel, opencodeHome, opencodeModelArgs, opencodeModelRejected, opencodeModelsIn, opencodeState, runTemp } from "./builders/cli.ts";
 import { errorText } from "./builders/activity.ts";
 import { LOGIN_MAX_BYTES, readInside } from "./inside.ts";
-import { spawnRun, stopRun, wrapBuilder } from "./builders/sandbox.ts";
+import { builderTools, spawnRun, stopRun, wrapBuilder } from "./builders/sandbox.ts";
 import { EFFORT, MODEL_NAME } from "@hewntools/core/build-models.ts";
 import { readSummary } from "@hewntools/core/bundle.ts";
 import { docExcerpts, type DocPage } from "@hewntools/core/docs.ts";
@@ -678,8 +678,8 @@ export const opencodeIntake = (platformRoot: string, model: JobModel): Intake =>
     });
     try {
       // A model OpenCode can't resolve hangs its run instead of failing it: ask first.
-      if (model.model && !(await opencodeHasModel(model.model, isolated.env, ws, opencodeModelsIn(isolated.env, ws, { workspace: ws, platformRoot, ownState: opencodeState(isolated.dir), denyKeychain: true, allowLoopback: isolated.loopback })))) throw opencodeModelRejected(model.model);
-      const w = wrapBuilder("opencode", args, { workspace: ws, platformRoot, ownState: opencodeState(isolated.dir), denyKeychain: true, allowLoopback: isolated.loopback });
+      if (model.model && !(await opencodeHasModel(model.model, isolated.env, ws, opencodeModelsIn(isolated.env, ws, { workspace: ws, platformRoot, ownState: opencodeState(isolated.dir), denyKeychain: true, allowLoopback: isolated.loopback, ...builderTools("opencode") })))) throw opencodeModelRejected(model.model);
+      const w = wrapBuilder("opencode", args, { workspace: ws, platformRoot, ownState: opencodeState(isolated.dir), denyKeychain: true, allowLoopback: isolated.loopback, ...builderTools("opencode") });
       await run(w.command, w.args, ws, { ...isolated.env, TMPDIR: runTemp(isolated.dir) }, INTAKE_TIMEOUT_MS, out.line, signal, prompt, OPENCODE_QUIET_START_MS);
     } catch (e) {
       // OpenCode says why it stopped (a model it won't run, a provider without a key) in an error event.
@@ -711,7 +711,7 @@ export const codexIntake = (platformRoot: string, model: JobModel): Intake =>
     mkdirSync(join(platformRoot, "builder-home"), { recursive: true, mode: 0o700 });
     const isolated = codexHome(mkdtempSync(join(platformRoot, "builder-home", "intake-codex-")));
     try {
-      const w = wrapBuilder("codex", args, { workspace: ws, platformRoot, ownState: [isolated.dir, join(isolated.dir, ".codex")], denyKeychain: true });
+      const w = wrapBuilder("codex", args, { workspace: ws, platformRoot, ownState: [isolated.dir, join(isolated.dir, ".codex")], denyKeychain: true, ...builderTools("codex", [ws, isolated.dir]) });
       await run(w.command, w.args, ws, { ...isolated.env, TMPDIR: runTemp(isolated.dir) }, INTAKE_TIMEOUT_MS, undefined, signal, prompt);
     } finally {
       isolated.done();
@@ -748,6 +748,7 @@ export const claudeIntake = (platformRoot: string, model: JobModel): Intake =>
       ownState: [isolated.dir],
       shared: claudeCaches(),
       denyKeychain: true,
+      ...builderTools("claude"),
     });
     // Stream: text deltas of the current assistant turn, parsed as they arrive; tool calls as activity.
     let text = "";

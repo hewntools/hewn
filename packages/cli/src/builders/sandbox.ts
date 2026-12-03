@@ -22,6 +22,13 @@ export interface BuilderSandboxOptions {
    * missing, and not held to a run's own folders' rules (they're yours to move or link).
    */
   shared?: string[];
+  /**
+   * What the run may start and read besides the system's own (macOS, which allows nothing else): its CLI's install,
+   * Node, and for a builder with a shell the folders on its PATH (`builderTools`). Folders or files.
+   */
+  tools?: string[];
+  /** Its CLI's own install, opened again even inside a closed folder (Codex's is in ~/.codex): itself only. */
+  install?: string;
   /** For builders with a shell: block the `security` CLI and Keychain files (their auth must not need them). */
   denyKeychain: boolean;
   /** Ports on this machine the builder may reach (macOS; a local model server's). Everything else local stays closed. */
@@ -99,6 +106,31 @@ const CLOSED_SERVICES = [
   "com.apple.usernoted.daemon_client",
 ];
 
+/** What any run may read of the system (a trailing / is a folder and what's in it). */
+const SYSTEM_READS = [
+  "/System/", "/usr/", "/bin/", "/sbin/", "/private/etc/", "/private/var/db/", "/dev/", "/private/var/run/resolv.conf",
+  "/Library/Developer/CommandLineTools/", "/Library/Keychains/", "/Library/Preferences/Logging/",
+  "/Library/Preferences/com.apple.networkd.plist", "/Library/Preferences/com.apple.security.plist",
+  "/opt/homebrew/", "/usr/local/",
+];
+/** What any run may start of the system's: its shells and command-line tools (a builder's own come from `tools`). */
+const SYSTEM_EXECS = ["/bin", "/usr/bin", "/usr/sbin", "/sbin", "/usr/libexec", "/Library/Developer/CommandLineTools", "/opt/homebrew", "/usr/local"];
+/**
+ * The system services a run may ask (macOS), from traced real runs: the log, preferences (read: writing is closed),
+ * user and group lookup, notifications, TLS trust and the Security framework's own (certificates), file events, the
+ * network's configuration (DNS, proxies). Everything else is closed, `CLOSED_SERVICES` above all.
+ */
+const OPEN_SERVICES = [
+  "com.apple.logd", "com.apple.diagnosticd", "com.apple.system.logger",
+  "com.apple.cfprefsd.daemon", "com.apple.cfprefsd.agent",
+  "com.apple.system.opendirectoryd.libinfo", "com.apple.system.opendirectoryd.membership", "com.apple.system.DirectoryService.libinfo_v1",
+  "com.apple.system.notification_center",
+  "com.apple.trustd", "com.apple.trustd.agent", "com.apple.SecurityServer", "com.apple.securityd.xpc", "com.apple.CoreAuthentication.agent", "com.apple.ctkd.token-client",
+  "com.apple.FSEvents",
+  "com.apple.SystemConfiguration.configd", "com.apple.SystemConfiguration.DNSConfiguration", "com.apple.dnssd.service",
+  "com.apple.CoreServices.coreservicesd",
+];
+
 /** A path and every folder above it, up to (not including) the root. */
 const withParents = (p: string): string[] => (dirname(p) === p ? [] : [p, ...withParents(dirname(p))]);
 
@@ -121,8 +153,27 @@ export function builderProfile(o: BuilderSandboxOptions): string {
   const privateDirs = [...[...PRIVATE_HOME_DIRS.filter((d) => o.denyKeychain || d !== "Library/Keychains"), ...PRIVATE_HOME_FILES].map((d) => join(home, d)), ...xdgOpencodeDirs(o)];
   return [
     "(version 1)",
-    "(allow default)",
+    // Nothing but what's allowed below: Apple's base for a command-line process (bsd.sb: the loader, libSystem, the
+    // log), then what a builder was seen to need (traced real runs of Claude Code, Codex and OpenCode).
+    "(deny default)",
+    '(import "bsd.sb")',
+    `(allow file-read* (literal "/") ${SYSTEM_READS.map((p) => (p.endsWith("/") ? `(subpath ${q(p.slice(0, -1))})` : `(literal ${q(p)})`)).join(" ")} (literal ${q(join(home, ".CFUserTextEncoding"))}) (subpath ${q(userTempRoot())}) (subpath "/private/tmp"))`,
+    ...(o.tools?.length ? [`(allow file-read* process-exec ${o.tools.map((p) => `(subpath ${q(real(p))})`).join(" ")})`] : []),
+    `(allow process-exec ${SYSTEM_EXECS.map((p) => `(subpath ${q(p)})`).join(" ")})`,
+    "(allow process-fork)",
+    `(allow mach-lookup ${OPEN_SERVICES.map((n) => `(global-name "${n}")`).join(" ")})`,
+    '(allow ipc-posix-shm-read-data (ipc-posix-name-prefix "apple.cfprefs.") (ipc-posix-name "apple.shm.notification_center") (ipc-posix-name "com.apple.AppleDatabaseChanged"))',
+    '(allow ipc-posix-shm-write-create ipc-posix-shm-write-data (ipc-posix-name "com.apple.AppleDatabaseChanged"))',
+    "(allow sysctl-read)",
+    // The global preferences (locale and the like): read only, nothing of another app's.
+    '(allow user-preference-read (preference-domain "kCFPreferencesAnyApplication"))',
+    "(allow file-ioctl)",
+    "(allow system-socket)",
+    "(allow pseudo-tty)",
+    "(allow network-outbound)",
     `(deny file-read* ${sub([o.platformRoot, ...privateDirs])})`,
+    // A builder's own install may sit in one of the folders just closed (Codex's in ~/.codex): open again, itself only.
+    ...(o.install ? [`(allow file-read* process-exec (subpath ${q(real(o.install))}))`] : []),
     // Not Hewn's own ports (or anything else on this machine): builders only need their model API.
     '(deny network-outbound (remote ip "localhost:*"))',
     "(allow file-read-metadata)",
@@ -136,9 +187,9 @@ export function builderProfile(o: BuilderSandboxOptions): string {
     // Inside them, anything; the folders themselves and every folder above them, nothing: not moved, removed or
     // replaced by a link (one above may be writable: the temp folder's).
     `(deny file-write* ${[...new Set([o.workspace, ...o.ownState].flatMap((p) => withParents(ownPath(p))))].map((p) => `(literal ${q(p)})`).join(" ")})`,
-    // The Security framework mach service stays reachable: TLS root certificates load through it
-    // (codex fails with "UnknownIssuer" otherwise). Keychain files are unreadable (PRIVATE_HOME_DIRS)
-    // and the `security` CLI is blocked; programmatic Security-framework access remains (an accepted gap).
+    // The Security framework's services stay open (`OPEN_SERVICES`): TLS root certificates load through them (Codex
+    // fails with "UnknownIssuer" otherwise). Your Keychain files are unreadable (PRIVATE_HOME_DIRS) and the `security`
+    // CLI is blocked; asking the Security framework itself for a Keychain item remains (an accepted gap).
     o.denyKeychain ? '(deny process-exec (literal "/usr/bin/security"))' : "",
     // Nothing reaches outside the sandbox through the system's own services: no app started for it (LaunchServices,
     // Apple Events), no disk image or volume mounted, wherever it would go.
@@ -245,3 +296,31 @@ export function spawnRun(command: string, args: string[], opts: SpawnOptions): C
 
 /** Stop a run started by `spawnRun`: its whole process group. */
 export const stopRun = (child: ChildProcess, signal: NodeJS.Signals = "SIGTERM") => (child.pid && process.platform !== "win32" ? killGroup(child.pid, signal) : child.kill(signal));
+
+/** A command's real path on `PATH` (links followed), or undefined. */
+const onPath = (cmd: string, env: NodeJS.ProcessEnv): string | undefined => {
+  for (const d of (env.PATH ?? "").split(":").filter(Boolean)) {
+    try {
+      return realpathSync(join(d, cmd));
+    } catch {
+      // Not in this one.
+    }
+  }
+  return undefined;
+};
+/** The folder a program was installed in: two up from its real path (…/versions/2.1, …/release/bin/codex, a prefix's bin/node). */
+const installOf = (file: string | undefined) => (file ? dirname(dirname(file)) : undefined);
+
+/**
+ * What a builder's run may start and read besides the system's (`BuilderSandboxOptions.tools`): Node (Hewn's, for its
+ * check tool and copier, and the one on PATH), the CLI's own install, and for Codex, which has a shell, the folders on
+ * its PATH (a `bin` folder's prefix, for what its links point into), never your home folder itself.
+ */
+export function builderTools(cli: "claude" | "codex" | "opencode" | undefined, also: string[] = [], env: NodeJS.ProcessEnv = process.env): { tools: string[]; install?: string } {
+  const home = real(homedir());
+  const install = cli && installOf(onPath(cli, env));
+  const path = cli === "codex" ? (env.PATH ?? "").split(":").filter((d) => d && existsSync(d)).map((d) => real(d)).map((d) => (basename(d) === "bin" && dirname(d) !== home && dirname(d) !== "/" ? dirname(d) : d)) : [];
+  // Read and started before the closed folders are closed again: what's in one of those stays closed.
+  const tools = [installOf(real(process.execPath)), installOf(onPath("node", env)), install, ...path, ...also];
+  return { tools: [...new Set(tools.filter((p): p is string => !!p && p !== home && p !== "/"))], ...(install ? { install } : {}) };
+}

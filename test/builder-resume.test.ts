@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 import { claudeActivity, codexActivity, USED_TOOL } from "@hewntools/cli/builders/activity.ts";
 import { builderPrompt, claudeArgs, claudeBuildHome, codexArgs, codexBuildHome, codexBuilder, forgetSession, noteSession, resumePrompt, runCli, sessionOf, withResume } from "@hewntools/cli/builders/cli.ts";
+import { builderTools } from "@hewntools/cli/builders/sandbox.ts";
 import type { BuildJob } from "@hewntools/cli/builders/types.ts";
 import { readConfig } from "@hewntools/cli/config.ts";
 import { openHome } from "@hewntools/cli/home.ts";
@@ -194,7 +195,7 @@ describe("a builder is stopped only when it does nothing (no time limit)", () =>
     writeFileSync(j.logPath, "");
     const [cmd, args] = node(code);
     j.idleMs = idleMs;
-    return { j, run: () => runCli(cmd, [...args], j, (e) => (e && typeof e === "object" ? "worked" : null), { ownState: [], denyKeychain: false }, process.env) };
+    return { j, run: () => runCli(cmd, [...args], j, (e) => (e && typeof e === "object" ? "worked" : null), { ownState: [], denyKeychain: false, ...builderTools(undefined) }, process.env) };
   };
   const failure = (p: Promise<unknown>) => p.then(() => ({}) as any, (e) => e);
 
@@ -206,7 +207,7 @@ describe("a builder is stopped only when it does nothing (no time limit)", () =>
     mkdirSync(own, { recursive: true });
     const j = job({ buildId: "b-t", workspace: ws, logPath: join(dir, "b-t.log"), platformRoot: join(dir, "home") });
     writeFileSync(j.logPath, "");
-    await runCli(process.execPath, ["-e", "require('fs').writeFileSync('tmp.txt', require('os').tmpdir()); console.log('{}')"], j, () => null, { ownState: [own], denyKeychain: true }, { PATH: process.env.PATH });
+    await runCli(process.execPath, ["-e", "require('fs').writeFileSync('tmp.txt', require('os').tmpdir()); console.log('{}')"], j, () => null, { ownState: [own], denyKeychain: true, ...builderTools(undefined) }, { PATH: process.env.PATH });
     assert.equal(readFileSync(join(ws, "tmp.txt"), "utf8"), join(own, "tmp"));
     assert.ok(!existsSync(join(own, "tmp")), "emptied after the run");
     rmSync(dir, { recursive: true, force: true });

@@ -149,6 +149,14 @@ describe(`builder sandbox (${sb.how})`, { skip: !sb.ok && `${sb.how} isn't insta
       spawnSync("/bin/cp", ["/usr/bin/open", join(probe, "open2")]);
       spawnSync("/usr/bin/codesign", ["-f", "-s", "-", join(probe, "open2")]);
       spawnSync("/usr/bin/sandbox-exec", ["-p", builderProfile(opts), join(probe, "open2"), "-g", "-j", join(probe, "p.app")], { timeout: 8000 });
+      // LaunchServices asked directly (no open at all), as any program could: Python's ctypes.
+      run("/usr/bin/python3", ["-c", `import ctypes, ctypes.util as u
+cf = ctypes.cdll.LoadLibrary(u.find_library("CoreFoundation")); cs = ctypes.cdll.LoadLibrary(u.find_library("CoreServices"))
+cf.CFURLCreateFromFileSystemRepresentation.restype = ctypes.c_void_p
+cf.CFURLCreateFromFileSystemRepresentation.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_long, ctypes.c_bool]
+cs.LSOpenCFURLRef.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+p = ${JSON.stringify(join(probe, "p.app"))}.encode()
+print(cs.LSOpenCFURLRef(cf.CFURLCreateFromFileSystemRepresentation(None, p, len(p), True), None))`]);
       assert.equal(run("/usr/bin/defaults", ["write", domain, "k", "v"]).status !== 0 || spawnSync("/usr/bin/defaults", ["read", domain, "k"]).status !== 0, true, "no preference written");
       assert.notEqual(run("/usr/bin/pbpaste", []).status, 0, "no clipboard");
       assert.notEqual(run("/bin/kill", ["-0", String(sleeper.pid)]).status, 0, "no signal to another process");
@@ -209,6 +217,20 @@ describe(`builder sandbox (${sb.how})`, { skip: !sb.ok && `${sb.how} isn't insta
     } finally {
       server.close();
       rmSync(sock, { force: true });
+    }
+  });
+
+  test("allows nothing it isn't given: the profile denies by default (macOS)", { skip: !mac && "Seatbelt" }, () => {
+    const profile = builderProfile(opts).split("\n");
+    assert.equal(profile[1], "(deny default)");
+    assert.ok(!profile.includes("(allow default)"));
+    // A program outside the system's and the run's tools isn't started.
+    const elsewhere = mkdtempSync(join(homedir(), ".hewn-exec-probe-"));
+    try {
+      spawnSync("/bin/cp", ["/bin/echo", join(elsewhere, "echo2")]);
+      assert.notEqual(run(join(elsewhere, "echo2"), ["hi"]).status, 0);
+    } finally {
+      rmSync(elsewhere, { recursive: true, force: true });
     }
   });
 

@@ -11,7 +11,7 @@ import type { CapabilityBuilder } from "./builders/types.ts";
 import { CLI_AGENTS } from "./builders/cli-agents.ts";
 import { forgetSession } from "./builders/cli.ts";
 import { CHECK_DIR, writeInside } from "./builders/check.ts";
-import { realFolder, spawnRun, stopRun, wrapBuilder } from "./builders/sandbox.ts";
+import { builderTools, realFolder, spawnRun, stopRun, wrapBuilder } from "./builders/sandbox.ts";
 import { INSIDE_MAX_BYTES, readInside } from "./inside.ts";
 import { dependencyProblems } from "@hewntools/core/bundle.ts";
 import { ARTEFACTS, isArtefact } from "@hewntools/core/files.ts";
@@ -97,7 +97,7 @@ const COPY_MAX_BYTES = INSIDE_MAX_BYTES;
 
 /** A confined builder's workspace, read through its sandbox (COPIER). */
 function readConfined(workspace: string, platformRoot: string): Promise<Files> {
-  const { command, args } = wrapBuilder(process.execPath, ["-e", COPIER, workspace, JSON.stringify([...ARTEFACTS]), JSON.stringify([CHECK_DIR, "screenshots"])], { workspace, platformRoot, ownState: [], denyKeychain: true });
+  const { command, args } = wrapBuilder(process.execPath, ["-e", COPIER, workspace, JSON.stringify([...ARTEFACTS]), JSON.stringify([CHECK_DIR, "screenshots"])], { workspace, platformRoot, ownState: [], denyKeychain: true, ...builderTools(undefined) });
   return new Promise((resolve, reject) => {
     const child = spawnRun(command, args, { cwd: workspace, stdio: ["ignore", "pipe", "pipe"] });
     // A copy that never ends (something in the workspace holding it up) is given up on.
