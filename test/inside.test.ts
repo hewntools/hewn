@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { readInside } from "@hewntools/cli/inside.ts";
+
+test("a builder's file is read only when it's a regular file with no link on the way: never a link, a pipe, a file elsewhere", () => {
+  const root = mkdtempSync(join(tmpdir(), "hewn-inside-"));
+  try {
+    const ui = join(root, "ui");
+    const elsewhere = join(root, "elsewhere");
+    mkdirSync(join(ui, "img"), { recursive: true });
+    mkdirSync(elsewhere);
+    writeFileSync(join(elsewhere, "yours.txt"), "YOURS");
+    writeFileSync(join(ui, "index.html"), "<p>hi</p>");
+    writeFileSync(join(ui, "img", "a.svg"), "<svg/>");
+    assert.equal(readInside(ui, "index.html")?.toString(), "<p>hi</p>");
+    assert.equal(readInside(ui, "img/a.svg")?.toString(), "<svg/>");
+    symlinkSync(join(elsewhere, "yours.txt"), join(ui, "k.txt"));
+    symlinkSync(elsewhere, join(ui, "dir"));
+    assert.equal(readInside(ui, "k.txt"), undefined, "a link to a file");
+    assert.equal(readInside(ui, "dir/yours.txt"), undefined, "a link on the way");
+    assert.equal(readInside(ui, "../elsewhere/yours.txt"), undefined);
+    assert.equal(readInside(join(root, "uilink"), "index.html"), undefined, "a folder that isn't there");
+    symlinkSync(elsewhere, join(root, "uilink"));
+    assert.equal(readInside(join(root, "uilink"), "yours.txt"), undefined, "the folder itself a link");
+    execFileSync("mkfifo", [join(ui, "pipe")]);
+    assert.equal(readInside(ui, "pipe"), undefined, "a pipe: not read, and nothing waits on it");
+    writeFileSync(join(ui, "big.bin"), Buffer.alloc(2048));
+    assert.equal(readInside(ui, "big.bin", 1024), undefined, "over the size");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
