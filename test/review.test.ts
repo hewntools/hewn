@@ -68,7 +68,7 @@ describe("agents' changes wait for the owner's review", () => {
   const warnWith = (...ws: CheckWarning[]) => {
     const v = (t.platform as any).d.validation;
     const steps = v.validateSteps.bind(v);
-    v.validateSteps = (b: unknown, s: unknown, o: unknown, w: CheckWarning[]) => (w.push(...ws), steps(b, s, o, w));
+    v.validateSteps = (b: unknown, s: unknown, o: unknown, w: CheckWarning[], ...rest: unknown[]) => (w.push(...ws), steps(b, s, o, w, ...rest));
   };
   const KEYISH: CheckWarning = { check: "test", message: "a string that looks like a key", file: "src/index.ts", line: 3 };
   const said = (log: string[]) => log.some((l) => l.endsWith("warning: test: a string that looks like a key (src/index.ts:3)"));
