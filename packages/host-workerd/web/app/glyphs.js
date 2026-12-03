@@ -25,6 +25,8 @@ const PALETTE_GLYPHS = {
   key: [".###.", ".#.#.", ".###.", "..#..", "..##."],
   settings: ["#.#.#", ".###.", "##.##", ".###.", "#.#.#"],
   chip: ["#####", "#...#", "#.#.#", "#...#", "#####"],
+  play: [".#...", ".##..", ".###.", ".##..", ".#..."],
+  read: ["#####", ".....", "####.", ".....", "###.."],
 };
 /** A small tile with a pixel glyph, for Hewn's own actions and places: ink on grey (saturation 0), like Home's New; colour is for tools. */
 const glyphTile = (rows, size) => h("span", { class: "app-icon", style: { "--size": `${size}px`, "--s": 0 }, "aria-hidden": "true" }, pixelGlyph(rowCells(rows)));

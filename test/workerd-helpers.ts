@@ -142,10 +142,10 @@ export async function startTestHost(opts: { attempts?: number; publicListen?: st
 }
 
 /** The web API as the signed-in owner (on Hewn's own host name, which fetch can't send). */
-export async function signedIn(h: TestHost): Promise<(path: string) => Promise<any>> {
-  const get = (path: string, cookie = "") =>
+export async function signedIn(h: TestHost): Promise<(path: string, method?: string) => Promise<any>> {
+  const get = (path: string, cookie = "", method = "GET") =>
     new Promise<{ status: number; headers: Record<string, any>; body: string }>((ok, fail) => {
-      const r = request({ host: "127.0.0.1", port: h.port, path, headers: { host: `hewn.localhost:${h.port}`, ...(cookie ? { cookie } : {}), "x-hewn-ui": "1" } }, (m) => {
+      const r = request({ host: "127.0.0.1", port: h.port, method, path, headers: { host: `hewn.localhost:${h.port}`, ...(cookie ? { cookie } : {}), "x-hewn-ui": "1" } }, (m) => {
         let body = "";
         m.on("data", (d) => (body += d));
         m.on("end", () => ok({ status: m.statusCode!, headers: m.headers, body }));
@@ -155,8 +155,8 @@ export async function signedIn(h: TestHost): Promise<(path: string) => Promise<a
     });
   const { ticket } = await h.sv.admin("web-ticket");
   const cookie = String((await get(`/auth?ticket=${ticket}`)).headers["set-cookie"]).split(";")[0];
-  return async (path) => {
-    const r = await get(path, cookie);
+  return async (path, method) => {
+    const r = await get(path, cookie, method);
     if (r.status !== 200) throw new Error(`${path}: HTTP ${r.status} ${r.body}`);
     return JSON.parse(r.body);
   };

@@ -3,7 +3,7 @@
 import { actorLabel, api, appIcon, builderLabel, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, kindTag, setWallpaper, shown, skeleton, stepRow, tintOf, toast } from "../kit.js";
 import { AGENT_CATALOG, agentTile, catalogOf } from "./agents.js";
 import { shotUrl } from "./appearance.js";
-import { go, hues, moment, onLeave, put, sandboxNotice, topBar, view } from "./frame.js";
+import { go, hues, moment, onLeave, put, sandboxNotice, settings, topBar, view } from "./frame.js";
 import { grantsSheet, signInDialog } from "./grants.js";
 import { modelWords } from "./home.js";
 import { pollInbox } from "./inbox.js";
@@ -11,7 +11,7 @@ import { codeBrowser } from "./files.js";
 import { route } from "./router.js";
 import { conversationThread } from "./intake.js";
 import { titleCase } from "./models.js";
-import { changeList, reviewChanges, reviewOp, reviewRequest, reviewTitle, reviewWarnings, warnedWords, warningsAsk } from "./review.js";
+import { changeList, reviewChanges, reviewOp, reviewReading, reviewRequest, reviewTitle, reviewWarnings, warnedWords, warningsAsk } from "./review.js";
 import { openCapability, openChange } from "./tool-actions.js";
 import { addWidgetSheet, widgetPreview } from "./widgets.js";
 
@@ -49,7 +49,7 @@ const installSteps = (b) => [
 ];
 /** A client wrote it and handed it over: its milestones are the submission's. */
 const submittedSteps = (b) => [
-  ["spec", `From ${b.submittedBy ?? actorLabel(b.requestedBy)}`],
+  ["spec", `From ${actorLabel(b.submittedBy ?? b.requestedBy)}`],
   ["code", "Received"],
   ["tests", "Running tests"],
   ["auth", "Your authorization"],
@@ -158,6 +158,40 @@ const builtWith = (b) =>
   !noBuilder(b) &&
   h("div", { class: "small faint" }, `Built with ${builderLabel(b.builder)}${buildModelWords(b) ? ` · ${buildModelWords(b)}` : ""}${b.charge ? ` · ${chargeWords(b.charge)}` : ""}`);
 
+/** Who reads code now: the agent that builds your tools (hosted: implied, so unnamed), as the install sheet says it. */
+const reader = () => (settings?.builder && settings.builder !== "remote" ? builderLabel(settings.builder) : null);
+
+/**
+ * The read panel of an agent's submission (its build's context): what your builder read in it, or why it wasn't read
+ * and Read the code, which reads it now: a held build's code, or the version it made once it went live. `fix`: Ask
+ * builder to fix, given the reading's warnings, under them; `onRead`: told each reading drawn. `openAt`, `tried`:
+ * reviewReading's.
+ */
+const readingBlock = (id, { fix, onRead, ...opts } = {}) => {
+  const block = h("div", {});
+  let read;
+  const draw = (busy = false) => {
+    const warns = (read?.summary?.findings ?? []).filter((f) => f.kind === "warn");
+    put(block, reviewReading(read, { ...opts, busy, who: reader(), read: () => readNow(), ...(fix && warns.length ? { fix: fix(warns) } : {}) }));
+    if (!busy) onRead?.(read);
+  };
+  const readNow = async () => {
+    draw(true);
+    try {
+      read = await api(`/builds/${enc(id)}/read`, { method: "POST" });
+    } catch (e) {
+      // Cut off on the way (a proxy, a closed laptop): the read goes on, and is kept; what's kept now is shown.
+      read = (await api(`/builds/${enc(id)}/context`).catch(() => null))?.reading ?? read;
+      if (!read?.summary) fail(e);
+    }
+    draw();
+  };
+  api(`/builds/${enc(id)}/context`)
+    .then((c) => ((read = c.reading), draw()))
+    .catch(() => draw());
+  return block;
+};
+
 function buildPanel(id, { compact = false, onPromoted } = {}) {
   const card = h("div", { class: compact ? "build-panel stack-md" : "card build-card" }, skeleton("50%", "80%"));
   const cancelBtn = h("button", { class: "sm" }, "Cancel build");
@@ -234,7 +268,7 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
           waitingAgent ? `Waiting for ${actorLabel(b.requestedBy, all)} to build it · you can leave` : null,
           clockEl,
         ),
-        !waitingAgent && (noBuilder(b) ? h("div", { class: "small faint" }, b.builder === "bundle" ? `Installed ${installedFrom(b)}: no builder runs. Its own tests run as for any build.` : b.builder === "submitted" ? `Submitted by ${b.submittedBy ?? actorLabel(b.requestedBy, all)}: no builder runs. Hewn checks it as any build.` : "No builder runs.") : buildMeta(b)),
+        !waitingAgent && (noBuilder(b) ? h("div", { class: "small faint" }, b.builder === "bundle" ? `Installed ${installedFrom(b)}: no builder runs. Its own tests run as for any build.` : b.builder === "submitted" ? `Submitted by ${actorLabel(b.submittedBy ?? b.requestedBy, all)}: no builder runs. Hewn checks it as any build.` : "No builder runs.") : buildMeta(b)),
         convoView,
         h("ol", { class: "steps" }, steps.map(([k, label], i) => {
           const row = stepRow(k === "spec" && specView ? specView : label, i < at ? "done" : i === at ? "live" : "todo", meta(k, i));
@@ -305,9 +339,12 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
           h("div", { class: "row tight" }, h("a", { class: "btn", href: "#/accounts" }, "Later"), h("button", { class: "primary", onclick: () => (signIn && detail.status.pendingGrants.length === 0 ? signInDialog(c.id) : grantsSheet(c.id)).then(() => go(`#/c/${enc(c.id)}`)) }, signIn ? "Sign in" : "Set up")),
           logBlock(false),
         );
+      // An agent's own tool that went live: what your builder read in it, or why it wasn't read and Check it yourself.
+      const reading = b.builder === "submitted" && readingBlock(id);
       put(
         card,
         head(appIcon(c, { size: 64 }), `${c.name} is ready`, b.kind === "create" ? `Added to ${connection ? "Accounts" : "Home"}${tests ? ` · ${tests}` : ""}` : `Updated to v${b.resultVersion ?? "?"}${tests ? ` · ${tests}` : ""}`, h("button", { class: "primary lg", onclick: () => openCapability({ ...c, ready: true }).catch(fail) }, "Open")),
+        reading,
         builtWith(b),
         b.screenshot && h("img", { class: "build-shot", src: shotUrl(id), alt: `${c.name}, as rendered during validation` }),
         b.widgetSheet && h("img", { class: "build-shot", src: shotUrl(id, "widgets"), alt: "Its widgets in every size, as drawn during validation" }),
@@ -407,7 +444,7 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
       const controls = () => {
         if (b.retriedAs) return takenOverLine("Retried as", b.retriedAs.id, ` · ${retryState(b.retriedAs)}`);
         if (retry) return h("div", { class: "row tight" }, fix, retry, discard);
-        const how = b.builder === "bundle" ? "No builder ran: install the file again to try once more." : b.builder === "submitted" ? `No builder ran: ${b.submittedBy ?? actorLabel(b.requestedBy, all)} submits it again to try once more.` : "No builder ran: make the change again to try once more.";
+        const how = b.builder === "bundle" ? "No builder ran: install the file again to try once more." : b.builder === "submitted" ? `No builder ran: ${actorLabel(b.submittedBy ?? b.requestedBy, all)} submits it again to try once more.` : "No builder ran: make the change again to try once more.";
         return [h("div", { class: "small muted" }, how), discard && h("div", { class: "row tight" }, discard)];
       };
       if (!compact) setWallpaper([25, 250]);
@@ -479,30 +516,43 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
         files.open = true;
         files.scrollIntoView({ block: "start", behavior: "smooth" });
       };
-      // With warnings: the Change drawer (a new tool: the New page, it has no page yet) with them in its box; nothing
-      // goes until Send. What it builds carries on from this one's own files, and comes back here for you to allow.
-      const fix =
-        b.review.warnings?.length > 0 &&
+      // With warnings, Hewn's checks' and the reading's (`findings`): the Change drawer (a new tool: the New page, it has
+      // no page yet) with them in its box; nothing goes until Send. What it builds carries on from this one's own
+      // files, and comes back here for you to allow.
+      const askFix = (findings = []) =>
         h("button", {
           onclick: () => {
             // The box picks it up (once) from here, as "Ask builder to fix this" does: too long for the address.
-            sessionStorage.setItem(`hewn.fix.${create ? id : b.capabilityId}`, JSON.stringify({ text: warningsAsk(b, all) }));
+            sessionStorage.setItem(`hewn.fix.${create ? id : b.capabilityId}`, JSON.stringify({ text: warningsAsk(b, all, findings) }));
             create ? go(`#/new?${new URLSearchParams({ fix: "1", held: id })}`) : openChange(cap(), { fix: "1", held: id });
           },
         }, "Ask builder to fix");
+      // Under Hewn's warnings, unless the reading warns too: then it's under the reading's, and asks for both.
+      const checksFix = h("div", { class: "row tight", hidden: true });
+      const underChecks = (read) => {
+        const here = b.review.warnings?.length > 0 && !(read?.summary?.findings ?? []).some((f) => f.kind === "warn");
+        put(checksFix, here && askFix());
+        checksFix.hidden = !here;
+      };
+      // A client's own code: what your builder read in it, or why it wasn't read and Read the code, which reads it now.
+      const tried = (b.review.warnings ?? []).filter((w) => w.check === "hosts" && w.host).map((w) => w.host);
+      const reading = b.builder === "submitted" && readingBlock(id, { ...(shownFiles ? { openAt } : {}), tried, fix: askFix, onRead: underChecks });
+      if (!reading) underChecks();
       put(
         card,
         head(appIcon(cap(), { size: compact ? 36 : 56, badge: "warn" }), reviewTitle(b, all), warnedWords(b.review.warnings)),
         reviewWarnings(b.review.warnings, shownFiles ? { openAt } : {}),
-        b.review.newOperations.length > 0 && h("div", { class: "eyebrow" }, create ? "What agents can do with it" : "New"),
-        ...b.review.newOperations.map((o) => reviewOp(o, { full: true })),
-        changes && [h("div", { class: "eyebrow" }, changes.every(([ok]) => ok) ? "Nothing else changes" : "Also"), changeList(changes)],
+        checksFix,
+        reading,
         shots.length > 0 && [h("div", { class: "eyebrow" }, create ? "Its screen" : "The screen after the change"), h("div", { class: "review-shots" }, shots.map((n) => h("a", { href: `/api/builds/${enc(id)}/shots/${enc(n)}`, target: "_blank", rel: "noopener" }, h("img", { class: "build-shot", src: `/api/builds/${enc(id)}/shots/${enc(n)}`, alt: `${create ? "Its screen" : "The screen after the change"}: ${n.replace("-", ", ")}`, loading: "lazy" }))))],
         shot && [h("div", { class: "eyebrow" }, "The screen after the change (rendered with no data)"), h("img", { class: "build-shot", src: shotUrl(id), alt: "The screen as rendered during validation" })],
         b.widgetSheet && [h("div", { class: "eyebrow" }, "Its widgets"), h("img", { class: "build-shot", src: shotUrl(id, "widgets"), alt: "Its widgets in every size, as drawn during validation" })],
+        b.review.newOperations.length > 0 && h("div", { class: "eyebrow" }, create ? "What agents can do with it" : "New"),
+        ...b.review.newOperations.map((o) => reviewOp(o, { full: true })),
+        changes && [h("div", { class: "eyebrow" }, changes.every(([ok]) => ok) ? "Nothing else changes" : "Also"), changeList(changes)],
         shownFiles && files,
         reviewRequest(b, all),
-        h("div", { class: "row tight wrap" }, yes, fix, no, cap().version && h("a", { class: "btn", href: `#/${cap().ui ? "app" : "run"}/${enc(b.capabilityId)}` }, "Later")),
+        h("div", { class: "row tight wrap" }, yes, no, cap().version && h("a", { class: "btn", href: `#/${cap().ui ? "app" : "run"}/${enc(b.capabilityId)}` }, "Later")),
         logBlock(false),
       );
     };
