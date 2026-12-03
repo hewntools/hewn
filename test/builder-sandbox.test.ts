@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { type BuilderSandboxOptions, wrapBuilder } from "@hewntools/cli/builders/sandbox.ts";
+import { type BuilderSandboxOptions, builderProfile, wrapBuilder } from "@hewntools/cli/builders/sandbox.ts";
 
 import { builderSandboxAvailable } from "@hewntools/cli/builders/sandbox.ts";
 import { writeInside } from "@hewntools/cli/builders/check.ts";
@@ -80,6 +80,27 @@ describe(`builder sandbox (${sb.how})`, { skip: !sb.ok && `${sb.how} isn't insta
       assert.deepEqual(readdirSync(elsewhere), ["yours"]);
     } finally {
       rmSync(elsewhere, { recursive: true, force: true });
+    }
+  });
+
+  test("can't start a program outside the sandbox (an app through LaunchServices) or mount anything", { skip: !mac && "macOS's LaunchServices and disk images" }, () => {
+    // An app the run could write: started by `open`, it would run outside the sandbox.
+    const probe = mkdtempSync(join(tmpdir(), "builder-open-"));
+    const marker = join(homedir(), `hewn-open-probe-${process.pid}`);
+    try {
+      mkdirSync(join(probe, "p.app", "Contents", "MacOS"), { recursive: true });
+      writeFileSync(join(probe, "p.app", "Contents", "MacOS", "p"), `#!/bin/sh\ntouch ${JSON.stringify(marker)}\n`, { mode: 0o755 });
+      writeFileSync(join(probe, "p.app", "Contents", "Info.plist"), `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>p</string><key>CFBundleIdentifier</key><string>tools.hewn.sandbox-probe.${process.pid}</string><key>LSUIElement</key><true/></dict></plist>`);
+      assert.notEqual(run("/usr/bin/open", ["-g", "-j", join(probe, "p.app")]).status, 0);
+      for (const tool of ["/usr/bin/osascript", "/usr/bin/hdiutil", "/usr/sbin/diskutil", "/sbin/mount"]) assert.match(run(tool, ["-h"]).stderr, /Operation not permitted/, tool);
+      spawnSync("/bin/sleep", ["1"]);
+      assert.ok(!existsSync(marker), "nothing ran outside the sandbox");
+      // And copies of those tools reach nothing: the services they ask are closed to the run.
+      const profile = builderProfile(opts);
+      for (const rule of ['(global-name "com.apple.coreservices.launchservicesd")', '(global-name "com.apple.DiskArbitration.diskarbitrationd")', "(deny appleevent-send)", "(deny file-mount file-unmount file-mount-update)"]) assert.ok(profile.includes(rule), rule);
+    } finally {
+      rmSync(marker, { force: true });
+      rmSync(probe, { recursive: true, force: true });
     }
   });
 

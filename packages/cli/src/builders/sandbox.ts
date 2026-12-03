@@ -101,6 +101,12 @@ export function builderProfile(o: BuilderSandboxOptions): string {
     // (codex fails with "UnknownIssuer" otherwise). Keychain files are unreadable (PRIVATE_HOME_DIRS)
     // and the `security` CLI is blocked; programmatic Security-framework access remains (an accepted gap).
     o.denyKeychain ? '(deny process-exec (literal "/usr/bin/security"))' : "",
+    // Nothing reaches outside the sandbox through the system's own services: no app started for it (LaunchServices,
+    // Apple Events), no disk image or volume mounted, wherever it would go.
+    '(deny mach-lookup (global-name "com.apple.coreservices.launchservicesd") (global-name "com.apple.DiskArbitration.diskarbitrationd"))',
+    "(deny appleevent-send)",
+    "(deny file-mount file-unmount file-mount-update)",
+    '(deny process-exec (literal "/usr/bin/open") (literal "/usr/bin/osascript") (literal "/usr/bin/hdiutil") (literal "/usr/sbin/diskutil") (regex #"^/sbin/mount"))',
   ]
     .filter(Boolean)
     .join("\n");
