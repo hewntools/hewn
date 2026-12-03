@@ -62,10 +62,10 @@ const SCOPES = [
   ["create", "Make new ones", "make tools"],
   ["modify", "Change existing ones", "change tools"],
 ];
-/** What happens to an agent's new tools and changes once they pass the checks (its approval mode); only "wait" can be chosen until 0.4.12. */
+/** What happens to an agent's new tools and changes once they pass the checks (its approval mode); only "wait" can be chosen for now. */
 const APPROVAL = [
   ["wait", "Wait for your approval", null],
-  ["live", "Go live after the checks", "From 0.4.12, once Hewn's own tests guard your data"],
+  ["live", "Go live after the checks", "Not available yet"],
 ];
 /** Scopes in words: "see, use, make". */
 const scopeWords = (scopes) => {

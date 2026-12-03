@@ -76,6 +76,8 @@ export interface BuildReview {
   approval?: "wait";
   /** What its checks found that didn't fail it (absent: none). The build's log has them too. */
   warnings?: CheckWarning[];
+  /** Whether the candidate has sample data (Try it starts with it; without, empty). Absent on reviews from before 0.4.13. */
+  sample?: boolean;
   /** The candidate's screen as validation rendered it (`desktop-light`, `desktop-dark`, `mobile-light`, `mobile-dark`): blobs `screenshots/<build>/<name>.png`. */
   shots?: string[];
 }

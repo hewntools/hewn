@@ -50,6 +50,8 @@ export interface BuildView {
   progress?: BuildProgress;
   /** The version it produced, once promoted. */
   resultVersion?: number;
+  /** Held for the owner: the version it would be if allowed now (its preview is marked with it). */
+  previewVersion?: number;
   /** A screenshot of its UI from validation exists (GET /api/builds/:id/screenshot). */
   screenshot?: boolean;
   /** Its widgets' sheet, drawn beside the UI's screenshot (GET /api/builds/:id/screenshot?sheet=widgets). */
@@ -335,14 +337,23 @@ export class Builds extends Domain {
    * restart interrupted (a new tool's, too: its host was made when its validation began, or is made empty here). A
    * build's, its builder's check's (`<build>-check`) and a client's check's (`chk-…`) are each a copy of tool data, a
    * Polish's of the owner's. Each is listed first and dropped unless its run is going on (a build, a check started
-   * since). Nothing else is named `<kind>:<id>`.
+   * since). A Try it's state (`try:<build>`) stays only while its Try it is open. Nothing else is named `<kind>:<id>`.
    */
   private async sweepScratch(alsoTools: string[]) {
-    const tools = new Set([...this.registry.listActiveCapabilities().map((c) => c.id), ...alsoTools]);
+    // A Try it's state lives on a held build's tool (a new tool's isn't active), and every one whose drop failed keeps an entry.
+    const tools = new Set([...this.registry.listActiveCapabilities().map((c) => c.id), ...alsoTools, ...this.d.trying.tools(), ...this.registry.buildsInReview().map((b) => b.capabilityId)]);
     const scratch = new RegExp(`^(?:${SCRATCH_KINDS.join("|")}):(.+?)(?:-check)?$`);
     for (const id of tools) {
       const names = await this.runtime.listStates(id, "").catch(() => [] as string[]);
       for (const name of names) {
+        // A Try it's state (try:<build>): kept while its Try it is open and within its hour, else it goes with its entry.
+        const tried = /^try:(.+)$/.exec(name)?.[1];
+        if (tried) {
+          if (this.d.trying.keeps(tried)) continue;
+          await this.runtime.dropState({ capabilityId: id, scratch: name }).catch(() => {});
+          await this.d.trying.end(tried, "it was over when Hewn started").catch(() => {});
+          continue;
+        }
         const run = scratch.exec(name)?.[1];
         if (!run || this.d.submissions.isChecking(run) || ["building", "validating"].includes(this.registry.getBuild(run)?.status ?? "")) continue;
         await this.runtime.dropState({ capabilityId: id, scratch: name }).catch(() => {});
@@ -1425,6 +1436,8 @@ export class Builds extends Domain {
     this.aborts.get(buildId)?.abort();
     // A stopped fix: what it carried on from goes (kept while the held build still waits, as when it hadn't opened yet).
     void this.dropFixSource(build);
+    // A held build stopped: as a decision, its renders and its Try it go.
+    if (build.status === "review") void this.dropReviewShots(build).catch(() => {});
     if (!this.running.has(buildId)) {
       // Not running (waiting): nothing else will announce the end.
       this.steps.delete(buildId);
@@ -2237,8 +2250,9 @@ export class Builds extends Domain {
     return this.buildView(this.mustBuild(buildId));
   }
 
-  /** The review card's renders go once the owner has decided. */
+  /** The review card's renders go once the owner has decided, and its Try it with them. */
   private async dropReviewShots(build: BuildRow) {
+    await this.d.trying.end(build.id, "the owner decided");
     for (const name of build.review?.shots ?? []) await this.blobs.delete(reviewShotKey(build.id, name)).catch(() => {});
   }
 
@@ -2278,7 +2292,7 @@ export class Builds extends Domain {
   }
 
   /** A frozen candidate, checked against its hash. */
-  private async loadCandidate(hash: string): Promise<{ files: Files; bundle: string }> {
+  async loadCandidate(hash: string): Promise<{ files: Files; bundle: string }> {
     const raw = await this.blobs.get(`versions/${hash}.json`);
     if (!raw) throw new Error("the candidate is missing from storage");
     const v = decodeVersion(raw);
@@ -2497,6 +2511,7 @@ export class Builds extends Domain {
     }
     if (b.status === "review" && b.review) {
       view.review = b.review;
+      view.previewVersion = this.registry.latestVersionNumber(b.capabilityId) + 1;
       view.instructions = `The ${b.kind === "create" ? "new tool" : "change"} passed validation and waits for the owner's review in Hewn before it goes live (${reviewReason(b.review, b.kind, !!(b.request as RetryMarks).fixOf)}). Tell the owner; once they approve, it is promoted. Call builds_get later to see the outcome.`;
     }
     if (b.status === "building" || b.status === "validating") {

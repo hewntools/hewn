@@ -87,7 +87,7 @@ export default {
         // The answer can't be written (it doesn't serialize, the platform went): it ends, failed, rather than hanging.
         .catch((e: Error) => writer.abort(e).catch(() => {}));
       ctx.waitUntil(done);
-      return new Response(reply.readable, { headers: { "content-type": "application/json", [STARTED_HEADER]: "1", [ISOLATE_HEADER]: isolateKey(code!.hash, c.hosts, c.limit, c.named, c.named ? undefined : reportingBuild(c.scratch)) } });
+      return new Response(reply.readable, { headers: { "content-type": "application/json", [STARTED_HEADER]: "1", [ISOLATE_HEADER]: isolateKey(code!.hash, c.hosts, c.limit, c.named, c.named ? undefined : isolateOf(c.scratch)) } });
     }
     try {
       return Response.json({ result: (await run(env, host, method, body, code!)) ?? null });
@@ -99,9 +99,13 @@ export default {
 
 /**
  * The key of the isolate that runs `hash` with these hosts and limit (CapabilityHost.worker); `named`: the live tool's
- * own; `build`: a build's, which no other build shares (each reports the hosts it was refused to its own build).
+ * own; `build`: a build's, which no other build shares (each reports the hosts it was refused to its own build). A held
+ * build's Try it (`try:<build>`) has one of its own too: never shared with its build's validation or another's (a dry
+ * run on a copy of the owner's data, a Polish's), and it reports nothing (its build's checks are over).
  */
 const isolateKey = (hash: string, hosts: string[], limit: number, named: boolean, build?: string) => `${hash}|${hosts.join(",")}|${limitBytes(limit)}${named ? "" : "|unnamed"}${build ? `|${build}` : ""}`;
+/** Whose isolate a scratch state runs in: a reporting build's (reportingBuild), a Try it's own (`try:<build>`), else the shared one. */
+const isolateOf = (scratch: string | null | undefined) => (scratch?.startsWith("try:") ? scratch : reportingBuild(scratch));
 
 /** Tell the platform a fetch out of `isolate` went out (1) or is over (-1), its code waiting on the network meanwhile; or was refused (`denied`: its host). */
 const egressMark = (env: Env, mark: EgressMark) =>
@@ -245,7 +249,7 @@ export class CapabilityHost extends DurableObject<Env> {
    */
   private worker(name: string, code: CodeRef, hosts: string[], named: boolean, limit: number) {
     const bytes = limitBytes(limit);
-    const build = named || name === LIVE ? undefined : reportingBuild(name.slice(2));
+    const build = named || name === LIVE ? undefined : isolateOf(name.slice(2));
     const key = isolateKey(code.hash, hosts, limit, named, build);
     if (named) {
       if (this.liveIsolate?.key !== key) {
@@ -256,7 +260,7 @@ export class CapabilityHost extends DurableObject<Env> {
     }
     if (name === LIVE) return { key, stub: this.env.LOADER.load(this.workerCode(code, hosts, bytes, key)) };
     let entry = this.buildIsolates.get(key);
-    if (!entry) this.buildIsolates.set(key, (entry = { stub: this.env.LOADER.load(this.workerCode(code, hosts, bytes, key, build)), states: new Set() }));
+    if (!entry) this.buildIsolates.set(key, (entry = { stub: this.env.LOADER.load(this.workerCode(code, hosts, bytes, key, build?.startsWith("try:") ? undefined : build)), states: new Set() }));
     entry.states.add(name);
     return { key, stub: entry.stub };
   }

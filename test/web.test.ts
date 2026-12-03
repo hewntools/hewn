@@ -325,7 +325,7 @@ describe("web client (owner surface)", () => {
       assert.equal((await api("/agents")).json.find((a: any) => a.id === "claude-code").approvalMode, "wait");
       const live = await api("/agents/claude-code", { method: "PUT", body: { approvalMode: "live" } });
       assert.equal(live.status, 400);
-      assert.match(live.json.message, /0\.4\.12/);
+      assert.match(live.json.message, /isn't available yet/);
       assert.equal((await api("/agents/claude-code", { method: "PUT", body: { approvalMode: "wait" } })).status, 200);
     });
 
