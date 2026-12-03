@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { type BuilderSandboxOptions, builderProfile, wrapBuilder } from "@hewntools/cli/builders/sandbox.ts";
+import { type BuilderSandboxOptions, builderProfile, runEgress, wrapBuilder } from "@hewntools/cli/builders/sandbox.ts";
 
 import { builderSandboxAvailable } from "@hewntools/cli/builders/sandbox.ts";
 import { writeInside } from "@hewntools/cli/builders/check.ts";
@@ -102,9 +102,11 @@ describe(`builder sandbox (${sb.how})`, { skip: !sb.ok && `${sb.how} isn't insta
       const workspace = join(home, "builds", "b-1");
       mkdirSync(workspace, { recursive: true });
       const o = { ...opts, workspace, platformRoot: home };
-      assert.notEqual(run("/bin/mv", [outer, `${outer}-moved`], o).status, 0, "the folder above Hewn's home");
-      assert.ok(existsSync(workspace));
-      assert.equal(run("/usr/bin/touch", [join(outer, "beside")], o).status, 0, "files beside it in the temp folder are still the run's to write");
+      // On Linux a run has a /tmp of its own: what it moves there is its own copy, never this folder.
+      const moved = run("/bin/mv", [outer, `${outer}-moved`], o).status;
+      if (mac) assert.notEqual(moved, 0, "the folder above Hewn's home");
+      assert.ok(existsSync(workspace) && !existsSync(`${outer}-moved`), "the folder above Hewn's home");
+      if (mac) assert.equal(run("/usr/bin/touch", [join(outer, "beside")], o).status, 0, "files beside it in the temp folder are still the run's to write");
     } finally {
       rmSync(outer, { recursive: true, force: true });
       rmSync(`${outer}-moved`, { recursive: true, force: true });
@@ -276,7 +278,7 @@ print(cs.LSOpenCFURLRef(cf.CFURLCreateFromFileSystemRepresentation(None, p, len(
     rmSync(fake, { recursive: true, force: true });
   });
 
-  test("cannot reach this machine over the network (Hewn's ports)", { skip: !mac && "bubblewrap shares loopback (a known gap on Linux)" }, async () => {
+  test("cannot reach this machine over the network (Hewn's ports)", async () => {
     const server = createServer((_req, res) => res.end("hewn")).listen(0, "127.0.0.1");
     await once(server, "listening");
     const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
@@ -286,6 +288,28 @@ print(cs.LSOpenCFURLRef(cf.CFURLCreateFromFileSystemRepresentation(None, p, len(
     });
     server.close();
     assert.notEqual(r, 0);
+  });
+
+  test("on Linux a run's network is its own: out only through Hewn's proxy, to a local model server's port but no other, never an abstract socket", { skip: mac && "Linux's network namespace" }, async () => {
+    const [model, other] = [createServer((_q, res) => res.end("model")), createServer((_q, res) => res.end("hewn"))];
+    for (const s of [model, other]) await once(s.listen(0, "127.0.0.1"), "listening");
+    const abstract = createServer((_q, res) => res.end("x")).listen(`\0hewn-test-${process.pid}`);
+    await once(abstract, "listening");
+    const port = (s: typeof model) => (s.address() as AddressInfo).port;
+    const own = join(root, "own-net");
+    mkdirSync(own, { recursive: true });
+    const o = { ...opts, ownState: [own], allowLoopback: [port(model)] };
+    const net = runEgress(o);
+    try {
+      const curl = (...a: string[]) => runAsync("/usr/bin/curl", ["-s", "--max-time", "3", ...a], { ...o, egress: net.egress });
+      assert.equal((await curl(`http://127.0.0.1:${port(model)}/`)).stdout, "model");
+      assert.match((await curl(`http://127.0.0.1:${port(other)}/`)).stdout, /public addresses only/);
+      assert.notEqual((await curl("--noproxy", "*", `http://127.0.0.1:${port(model)}/`)).status, 0);
+      assert.notEqual((await curl("--abstract-unix-socket", `hewn-test-${process.pid}`, "http://x/")).status, 0);
+    } finally {
+      net.done();
+      for (const s of [model, other, abstract]) s.close();
+    }
   });
 
   test("the builder's environment keeps its login settings, not the rest", () => {

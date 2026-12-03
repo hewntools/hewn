@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { type ChildProcess, spawn, type SpawnOptions, spawnSync } from "node:child_process";
+import { type ChildProcess, spawn, type SpawnOptions } from "node:child_process";
+import { createServer } from "node:net";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { homedir, platform, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { FORWARDER, startEgress } from "./egress.ts";
 import { opencodeUserDirs } from "./opencode-dirs.ts";
 
 /**
@@ -27,6 +29,11 @@ export interface BuilderSandboxOptions {
    * Node, and for a builder with a shell the folders on its PATH (`builderTools`). Folders or files.
    */
   tools?: string[];
+  /**
+   * Linux: the proxy's socket (`startEgress`) its way to the internet goes through; its own network has nothing else.
+   * Without one, a run has no network at all.
+   */
+  egress?: string;
   /** Its CLI's own install, opened again even inside a closed folder (Codex's is in ~/.codex): itself only. */
   install?: string;
   /** For builders with a shell: block the `security` CLI and Keychain files (their auth must not need them). */
@@ -246,7 +253,9 @@ export function bubblewrapArgs(o: BuilderSandboxOptions): string[] {
     ...(o.shared ?? []).flatMap((p) => (existsSync(p) ? ["--bind", real(p), real(p)] : [])),
     ...rw(o.workspace),
     ...hidden.flatMap((p) => ["--remount-ro", p]),
-    "--unshare-user-try", "--unshare-ipc", "--unshare-pid", "--unshare-uts", "--unshare-cgroup-try",
+    // A network of its own (only its loopback): nothing on this machine or its LAN, abstract unix sockets (an X server's,
+    // a D-Bus bus) included. The internet comes through Hewn's proxy (`egress`).
+    "--unshare-user-try", "--unshare-net", "--unshare-ipc", "--unshare-pid", "--unshare-uts", "--unshare-cgroup-try",
     "--die-with-parent", "--new-session",
     "--chdir", ownPath(o.workspace),
   ];
@@ -256,7 +265,8 @@ export function wrapBuilder(command: string, args: string[], o: BuilderSandboxOp
   for (const p of o.shared ?? []) mkdirSync(p, { recursive: true });
   for (const p of [o.workspace, ...o.ownState]) realFolder(p);
   if (platform() === "darwin") return { command: "/usr/bin/sandbox-exec", args: ["-p", builderProfile(o), command, ...args] };
-  return { command: "bwrap", args: [...bubblewrapArgs(o), command, ...args] };
+  // With a way out: Hewn's forwarder first, in the run's own network, starting the builder with the proxy set.
+  return { command: "bwrap", args: [...bubblewrapArgs(o), ...(o.egress ? [process.execPath, "-e", FORWARDER, o.egress] : []), command, ...args] };
 }
 
 /** Whether builders can be confined on this machine (and how). */
@@ -325,31 +335,67 @@ export function builderTools(cli: "claude" | "codex" | "opencode" | undefined, a
   return { tools: [...new Set(tools.filter((p): p is string => !!p && p !== home && p !== "/"))], ...(install ? { install } : {}) };
 }
 
+/** Run inside a sandbox by the probe: Node reaches the internet (directly, or through Hewn's proxy), writes in its temp folder, and reaches nothing on this machine (argv: an abstract socket's name, a loopback port). */
+const PROBE = `const net = require("node:net"), fs = require("node:fs"), path = require("node:path");
+const [abstract, port] = process.argv.slice(1);
+const reaches = (o) => new Promise((done) => { const s = net.connect(o); s.once("connect", () => (s.destroy(), done(true))); s.once("error", () => done(false)); setTimeout(() => (s.destroy(), done(false)), 3000); });
+(async () => {
+  fs.writeFileSync(path.join(process.env.TMPDIR, "p"), "ok");
+  try { await fetch("https://example.com", { method: "HEAD", signal: AbortSignal.timeout(15000) }); } catch (e) { console.error("the internet: " + (e.cause?.code ?? e.message)); process.exit(2); }
+  if (await reaches({ host: "127.0.0.1", port: Number(port) })) { console.error("this machine's ports are reachable"); process.exit(3); }
+  if (process.platform === "linux" && (await reaches({ path: "\\0" + abstract }))) { console.error("an abstract unix socket outside is reachable"); process.exit(4); }
+})();`;
+
 /**
- * A builder's sandbox, tried (hewn doctor): its CLI answers `--version`, and Node resolves a name and writes in the
- * run's temp folder, all inside the profile its runs get. A CLI update needing something the profile doesn't allow
- * shows here. `undefined` when it all works, else what didn't.
+ * A builder's sandbox, tried (hewn doctor): its CLI answers `--version`, and Node in the same sandbox reaches the
+ * internet and writes in its temp folder but reaches nothing on this machine (a port; on Linux an abstract unix socket,
+ * as an X server's). A CLI update needing something the profile doesn't allow shows here. `undefined` when it all
+ * works, else what didn't.
  */
-export function probeBuilderSandbox(cli: "claude" | "codex" | "opencode", platformRoot: string): string | undefined {
+export async function probeBuilderSandbox(cli: "claude" | "codex" | "opencode", platformRoot: string): Promise<string | undefined> {
   if (!builderSandboxAvailable().ok) return undefined;
   const root = mkdtempSync(join(tmpdir(), "hewn-probe-"));
+  const abstract = `hewn-probe-${process.pid}`;
+  const outside = [createServer().listen(0, "127.0.0.1"), ...(platform() === "linux" ? [createServer().listen(`\0${abstract}`)] : [])];
+  await Promise.all(outside.map((s) => new Promise((r) => s.once("listening", r))));
+  const port = (outside[0].address() as { port: number }).port;
   try {
     const ws = join(root, "ws");
     const own = join(root, "own");
     mkdirSync(ws);
     mkdirSync(own);
     const o: BuilderSandboxOptions = { workspace: ws, platformRoot, ownState: [own], denyKeychain: true, ...builderTools(cli, cli === "codex" ? [ws, own] : []) };
-    const env = { PATH: process.env.PATH, HOME: own, TMPDIR: own };
-    const tryIt = (what: string, cmd: string, args: string[]) => {
-      const w = wrapBuilder(cmd, args, o);
-      const r = spawnSync(w.command, w.args, { cwd: ws, env, encoding: "utf8", timeout: 20_000 });
-      return r.status === 0 ? undefined : `${what} (${(r.stderr || r.stdout || `exit ${r.status ?? r.signal}`).trim().split("\n").at(-1)!.slice(0, 160)})`;
+    const env = { PATH: process.env.PATH, HOME: own, TMPDIR: own, NODE_USE_ENV_PROXY: "1" };
+    const tryIt = async (what: string, cmd: string, args: string[]) => {
+      const net = runEgress(o);
+      try {
+        const w = wrapBuilder(cmd, args, { ...o, egress: net.egress });
+        const r = await new Promise<{ status: number | null; err: string }>((done) => {
+          const c = spawn(w.command, w.args, { cwd: ws, env, stdio: ["ignore", "ignore", "pipe"] });
+          let err = "";
+          c.stderr!.on("data", (d) => (err += d));
+          const t = setTimeout(() => c.kill("SIGKILL"), 30_000);
+          c.once("close", (status) => (clearTimeout(t), done({ status, err })));
+        });
+        return r.status === 0 ? undefined : `${what} (${(r.err.trim().split("\n").at(-1) || `exit ${r.status}`).slice(0, 160)})`;
+      } finally {
+        net.done();
+      }
     };
-    return (
-      tryIt(`${cli} --version`, cli, ["--version"]) ??
-      tryIt("a name lookup and a temp file", process.execPath, ["-e", "require('fs').writeFileSync(require('path').join(process.env.TMPDIR, 'p'), 'ok'); require('dns').lookup('example.com', (e) => process.exit(e ? 1 : 0))"])
-    );
+    return (await tryIt(`${cli} --version`, cli, ["--version"])) ?? (await tryIt("the network", process.execPath, ["-e", PROBE, abstract, String(port)]));
   } finally {
+    for (const s of outside) s.close();
     rmSync(root, { recursive: true, force: true });
   }
+}
+
+/**
+ * A run's way to the internet on Linux (`egress`): Hewn's proxy on a socket in its own state, closed with `done`. On
+ * macOS the run has the network itself (its sandbox profile decides where it may go): nothing to do.
+ */
+export function runEgress(o: Pick<BuilderSandboxOptions, "ownState" | "allowLoopback">): { egress?: string; done: () => void } {
+  if (platform() === "darwin" || !o.ownState[0]) return { done: () => {} };
+  const socket = join(o.ownState[0], ".hewn-egress.sock");
+  const proxy = startEgress(socket, o.allowLoopback ?? []);
+  return { egress: socket, done: proxy.close };
 }

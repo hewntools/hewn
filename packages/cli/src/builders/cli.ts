@@ -12,7 +12,7 @@ import { claudeActivity, codexActivity, opencodeActivity, USED_TOOL } from "./ac
 import { MODEL_REJECTED, modelRejectReason, noteModelFailure, noteModelRan } from "./models.ts";
 import { OPENCODE_NO_UPDATE, opencodeUserDirs } from "./opencode-dirs.ts";
 import { readInside, realFolders, removeInside, writeNew } from "../inside.ts";
-import { type BuilderSandboxOptions, builderSandboxAvailable, builderTools, realFolder, spawnRun, stopRun, wrapBuilder } from "./sandbox.ts";
+import { type BuilderSandboxOptions, builderSandboxAvailable, builderTools, realFolder, runEgress, spawnRun, stopRun, wrapBuilder } from "./sandbox.ts";
 import { CHECK_CLIENT_TIMEOUT_MS, CHECK_SERVER_NAME, type CheckServer, openCheck } from "./check.ts";
 import type { BuildJob, CapabilityBuilder } from "./types.ts";
 
@@ -158,8 +158,11 @@ export function runCli(command: string, args: string[], job: BuildJob, format: F
   const idleMs = job.idleMs ?? BUILDER_IDLE_MS;
   const write = (line: string) => appendFileSync(job.logPath, `${stamp()} ${line}\n`);
   write(`===== attempt ${job.attempt}${job.pass ? `, the ${job.pass.name} pass` : ""}: ${command}${job.platformRoot ? " (sandboxed)" : ""} =====`);
+  let net: { egress?: string; done: () => void } = { done: () => {} };
   if (job.platformRoot) {
-    ({ command, args } = wrapBuilder(command, args, { workspace: job.workspace, platformRoot: job.platformRoot, ...confine }));
+    // Linux: its way to the internet (Hewn's proxy), closed when the run ends.
+    net = runEgress(confine);
+    ({ command, args } = wrapBuilder(command, args, { workspace: job.workspace, platformRoot: job.platformRoot, ...confine, egress: net.egress }));
     // A temp folder of its own, in its own state: what it makes there (a socket included) stays its own.
     if (confine.ownState[0]) env = { ...env, TMPDIR: runTemp(confine.ownState[0]) };
   }
@@ -238,6 +241,7 @@ export function runCli(command: string, args: string[], job: BuildJob, format: F
     child.once("error", (e) => (done(), reject(e)));
     child.once("close", (code, signal) => {
       done();
+      net.done();
       // Its temp folder emptied (its processes are gone by now: spawnRun), never following a link.
       if (job.platformRoot && confine.ownState[0]) removeInside(confine.ownState[0], join(confine.ownState[0], "tmp"));
       job.signal?.removeEventListener("abort", cancel);
@@ -341,8 +345,9 @@ export function loopbackPorts(providers: Record<string, unknown> | undefined): n
 const opencodeSays = (argv: string[], o: { cwd: string; env: NodeJS.ProcessEnv; timeout: number }, confine?: BuilderSandboxOptions) => {
   // Asked to run confined, it never runs without its sandbox.
   if (confine && !builderSandboxAvailable().ok) return Promise.reject(new Error("the builders' sandbox isn't available here"));
-  const { command, args } = confine ? wrapBuilder("opencode", argv, confine) : { command: "opencode", args: argv };
-  return new Promise<string>((resolve, reject) => execFile(command, args, { ...o, encoding: "utf8", maxBuffer: 16 << 20 }, (e, out) => (e ? reject(e) : resolve(out))));
+  const net: { egress?: string; done: () => void } = confine ? runEgress(confine) : { done: () => {} };
+  const { command, args } = confine ? wrapBuilder("opencode", argv, { ...confine, egress: net.egress }) : { command: "opencode", args: argv };
+  return new Promise<string>((resolve, reject) => execFile(command, args, { ...o, encoding: "utf8", maxBuffer: 16 << 20 }, (e, out) => (net.done(), e ? reject(e) : resolve(out))));
 };
 /** OpenCode's model list in a run's home, asked inside the run's sandbox (`opencodeHasModel`'s `list`). */
 export const opencodeModelsIn = (env: NodeJS.ProcessEnv, cwd: string, confine: BuilderSandboxOptions) => () => opencodeSays(["models", "--pure"], { cwd, env, timeout: 30_000 }, confine);

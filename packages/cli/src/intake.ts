@@ -5,7 +5,7 @@ import { basename, join } from "node:path";
 import { claudeCaches, claudeHome, claudeModelArgs, codexHome, codexModelArgs, OPENCODE_INTAKE_RULES, OPENCODE_QUIET_START_MS, OPENCODE_READER_RULES, opencodeHasModel, opencodeHome, opencodeModelArgs, opencodeModelRejected, opencodeModelsIn, opencodeState, runTemp } from "./builders/cli.ts";
 import { errorText } from "./builders/activity.ts";
 import { LOGIN_MAX_BYTES, readInside } from "./inside.ts";
-import { builderTools, spawnRun, stopRun, wrapBuilder } from "./builders/sandbox.ts";
+import { builderTools, runEgress, spawnRun, stopRun, wrapBuilder } from "./builders/sandbox.ts";
 import { EFFORT, MODEL_NAME } from "@hewntools/core/build-models.ts";
 import { readSummary } from "@hewntools/core/bundle.ts";
 import { docExcerpts, type DocPage } from "@hewntools/core/docs.ts";
@@ -679,8 +679,14 @@ export const opencodeIntake = (platformRoot: string, model: JobModel): Intake =>
     try {
       // A model OpenCode can't resolve hangs its run instead of failing it: ask first.
       if (model.model && !(await opencodeHasModel(model.model, isolated.env, ws, opencodeModelsIn(isolated.env, ws, { workspace: ws, platformRoot, ownState: opencodeState(isolated.dir), denyKeychain: true, allowLoopback: isolated.loopback, ...builderTools("opencode") })))) throw opencodeModelRejected(model.model);
-      const w = wrapBuilder("opencode", args, { workspace: ws, platformRoot, ownState: opencodeState(isolated.dir), denyKeychain: true, allowLoopback: isolated.loopback, ...builderTools("opencode") });
-      await run(w.command, w.args, ws, { ...isolated.env, TMPDIR: runTemp(isolated.dir) }, INTAKE_TIMEOUT_MS, out.line, signal, prompt, OPENCODE_QUIET_START_MS);
+      // Linux: its way to the internet (Hewn's proxy).
+      const net = runEgress({ ownState: [isolated.dir], allowLoopback: isolated.loopback });
+      try {
+        const w = wrapBuilder("opencode", args, { workspace: ws, platformRoot, ownState: opencodeState(isolated.dir), denyKeychain: true, allowLoopback: isolated.loopback, ...builderTools("opencode"), egress: net.egress });
+        await run(w.command, w.args, ws, { ...isolated.env, TMPDIR: runTemp(isolated.dir) }, INTAKE_TIMEOUT_MS, out.line, signal, prompt, OPENCODE_QUIET_START_MS);
+      } finally {
+        net.done();
+      }
     } catch (e) {
       // OpenCode says why it stopped (a model it won't run, a provider without a key) in an error event.
       if (out.error() && !signal?.aborted) throw new Error(`intake failed: ${out.error()!.slice(0, 300)}`);
@@ -711,8 +717,13 @@ export const codexIntake = (platformRoot: string, model: JobModel): Intake =>
     mkdirSync(join(platformRoot, "builder-home"), { recursive: true, mode: 0o700 });
     const isolated = codexHome(mkdtempSync(join(platformRoot, "builder-home", "intake-codex-")));
     try {
-      const w = wrapBuilder("codex", args, { workspace: ws, platformRoot, ownState: [isolated.dir, join(isolated.dir, ".codex")], denyKeychain: true, ...builderTools("codex", [ws, isolated.dir]) });
-      await run(w.command, w.args, ws, { ...isolated.env, TMPDIR: runTemp(isolated.dir) }, INTAKE_TIMEOUT_MS, undefined, signal, prompt);
+      const net = runEgress({ ownState: [isolated.dir] });
+      try {
+        const w = wrapBuilder("codex", args, { workspace: ws, platformRoot, ownState: [isolated.dir, join(isolated.dir, ".codex")], denyKeychain: true, ...builderTools("codex", [ws, isolated.dir]), egress: net.egress });
+        await run(w.command, w.args, ws, { ...isolated.env, TMPDIR: runTemp(isolated.dir) }, INTAKE_TIMEOUT_MS, undefined, signal, prompt);
+      } finally {
+        net.done();
+      }
     } finally {
       isolated.done();
       rmSync(isolated.dir, { recursive: true, force: true });
@@ -742,6 +753,7 @@ export const claudeIntake = (platformRoot: string, model: JobModel): Intake =>
     ];
     // Its own config dir per request, with your model login only (never your MCP tokens).
     const isolated = claudeHome(join(platformRoot, "builder-home", "intake-claude", basename(ws)));
+    const net = runEgress({ ownState: [isolated.dir] });
     const w = wrapBuilder("claude", args, {
       workspace: ws,
       platformRoot,
@@ -749,6 +761,7 @@ export const claudeIntake = (platformRoot: string, model: JobModel): Intake =>
       shared: claudeCaches(),
       denyKeychain: true,
       ...builderTools("claude"),
+      egress: net.egress,
     });
     // Stream: text deltas of the current assistant turn, parsed as they arrive; tool calls as activity.
     let text = "";
@@ -780,6 +793,7 @@ export const claudeIntake = (platformRoot: string, model: JobModel): Intake =>
       if (out.result && !signal?.aborted) throw new Error(`intake failed: ${String(out.result).slice(0, 300)}`);
       throw e;
     } finally {
+      net.done();
       isolated.done();
     }
     if (out.is_error || !out.result) throw new Error(`intake failed: ${String(out.result ?? "no result").slice(0, 300)}`);
