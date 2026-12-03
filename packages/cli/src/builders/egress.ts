@@ -40,7 +40,8 @@ export function isPublicAddress(ip: string): boolean {
     if (g[4] === 0 && g[5] === 0 && g[6] === 0 && g[7] <= 1) return false; // :: and ::1
     if ((g[4] === 0 && (g[5] === 0xffff || g[5] === 0)) || (g[4] === 0xffff && g[5] === 0)) return v4Public(v4(g[6], g[7]));
   }
-  if (g[0] === 0x64 && g[1] === 0xff9b) return g[2] === 0 && v4Public(v4(g[6], g[7])); // 64:ff9b:1::/48 is local-use
+  // NAT64's well-known /96 only: the rest of 64:ff9b::/32 (64:ff9b:1::/48 is local-use) isn't the public internet.
+  if (g[0] === 0x64 && g[1] === 0xff9b) return g.slice(2, 6).every((x) => x === 0) && v4Public(v4(g[6], g[7]));
   if (g[0] === 0x2002) return v4Public(v4(g[1], g[2]));
   if (g[0] === 0x2001 && g[1] === 0) return false; // Teredo
   if (g[0] === 0x0100 && g[1] === 0 && g[2] === 0 && g[3] === 0) return false; // discard

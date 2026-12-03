@@ -338,6 +338,12 @@ print(cs.LSOpenCFURLRef(cf.CFURLCreateFromFileSystemRepresentation(None, p, len(
     }
   });
 
+  test("no system service that would fetch for a run: the certificate trust service and the name resolver are closed", { skip: !mac && "macOS's services" }, () => {
+    const allowed = builderProfile(opts).split("\n").filter((l) => l.startsWith("(allow mach-lookup")).join(" ");
+    for (const s of ["com.apple.trustd", "com.apple.trustd.agent", "com.apple.dnssd.service", "com.apple.SystemConfiguration.DNSConfiguration"]) assert.ok(!allowed.includes(`"${s}"`), s);
+    assert.ok(!builderProfile(opts).includes("mDNSResponder"), "the name resolver's socket");
+  });
+
   test("another terminal of yours can't be opened from a run", { skip: !mac && "bubblewrap gives a run its own /dev" }, () => {
     const uid = process.getuid?.();
     const tty = readdirSync("/dev").map((n) => `/dev/${n}`).find((p) => /^\/dev\/ttys\d+$/.test(p) && statSync(p).uid === uid);
@@ -383,6 +389,10 @@ print(cs.LSOpenCFURLRef(cf.CFURLCreateFromFileSystemRepresentation(None, p, len(
       const realTop = realpathSync(top);
       assert.ok(tools.includes(join(realTop, "tools", "bin")) && tools.includes(join(realTop, "pkg")), tools.join(" "));
       assert.ok(!tools.includes(join(realTop, "tools")), "not the folder above its bin");
+      // A link to a folder (~/.local/bin/p → ~/Projects) opens nothing.
+      mkdirSync(join(top, "Projects"));
+      symlinkSync(join(top, "Projects"), join(top, "tools", "bin", "p"));
+      assert.ok(!builderTools("codex", [], { PATH: join(top, "tools", "bin") }).tools.includes(join(realTop, "Projects")));
     } finally {
       rmSync(top, { recursive: true, force: true });
     }

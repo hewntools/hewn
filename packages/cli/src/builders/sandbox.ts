@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { type ChildProcess, spawn, type SpawnOptions } from "node:child_process";
 import { createServer } from "node:net";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync } from "node:fs";
 import { createServer as createHttpServer } from "node:http";
 import { homedir, networkInterfaces, platform, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -130,17 +130,18 @@ const SYSTEM_READS = [
 const SYSTEM_EXECS = ["/bin", "/usr/bin", "/usr/sbin", "/sbin", "/usr/libexec", "/Library/Developer/CommandLineTools", "/opt/homebrew", "/usr/local"];
 /**
  * The system services a run may ask (macOS), from traced real runs: the log, preferences (read: writing is closed),
- * user and group lookup, notifications, TLS trust and the Security framework's own (certificates), the network's
- * configuration. Everything else is closed, `CLOSED_SERVICES` above all: file events too (a stream on a closed folder
- * would name its files), the system's password and Touch ID sheet, and the name resolver (Hewn's proxy looks names up;
- * a run asking itself could send what it likes out as names, or browse the network's services).
+ * user and group lookup, notifications, the Security framework's own (certificates), the network's configuration.
+ * Everything else is closed, `CLOSED_SERVICES` above all: file events too (a stream on a closed folder would name its
+ * files), the system's password and Touch ID sheet, the certificate trust service (it fetches a certificate's URLs
+ * itself), and the name resolver (Hewn's proxy looks names up; a run asking itself could send what it likes out as
+ * names, or browse the network's services).
  */
 const OPEN_SERVICES = [
   "com.apple.logd", "com.apple.diagnosticd", "com.apple.system.logger",
   "com.apple.cfprefsd.daemon", "com.apple.cfprefsd.agent",
   "com.apple.system.opendirectoryd.libinfo", "com.apple.system.opendirectoryd.membership", "com.apple.system.DirectoryService.libinfo_v1",
   "com.apple.system.notification_center",
-  "com.apple.trustd", "com.apple.trustd.agent", "com.apple.SecurityServer", "com.apple.securityd.xpc", "com.apple.ctkd.token-client",
+  "com.apple.SecurityServer", "com.apple.securityd.xpc", "com.apple.ctkd.token-client",
   "com.apple.SystemConfiguration.configd",
   "com.apple.CoreServices.coreservicesd",
 ];
@@ -220,9 +221,10 @@ export function builderProfile(o: BuilderSandboxOptions): string {
     // Inside them, anything; the folders themselves and every folder above them, nothing: not moved, removed or
     // replaced by a link (one above may be writable: the temp folder's).
     `(deny file-write* ${[...new Set([o.workspace, ...o.ownState].flatMap((p) => withParents(ownPath(p))))].map((p) => `(literal ${q(p)})`).join(" ")})`,
-    // The Security framework's services stay open (`OPEN_SERVICES`): TLS root certificates load through them (Codex
-    // fails with "UnknownIssuer" otherwise). Your Keychain files are unreadable (PRIVATE_HOME_DIRS) and the `security`
-    // CLI is blocked; asking the Security framework itself for a Keychain item remains (an accepted gap).
+    // The Security framework's services stay open (`OPEN_SERVICES`), but its trust service (trustd), which fetches a
+    // certificate's issuer and revocation URLs itself, outside Hewn's proxy: no builder asks it (each checks
+    // certificates with roots of its own). Your Keychain files are unreadable (PRIVATE_HOME_DIRS) and the `security` CLI
+    // is blocked; asking the Security framework itself for a Keychain item remains (an accepted gap).
     o.denyKeychain ? '(deny process-exec (literal "/usr/bin/security"))' : "",
     // Nothing reaches outside the sandbox through the system's own services: no app started for it (LaunchServices,
     // Apple Events), no disk image or volume mounted, wherever it would go.
@@ -393,8 +395,15 @@ export function builderTools(cli: "claude" | "codex" | "opencode" | undefined, a
         // Unreadable: the folder itself only.
       }
       for (const n of names) {
+        // A program: a link to a folder (~/.local/bin/p → ~/Projects) opens nothing.
         const file = real(join(d, n));
-        if (!holds(d, file) && !systemOwn(file)) path.push(packageOf(file, home)!);
+        let program = false;
+        try {
+          program = statSync(file).isFile();
+        } catch {
+          // A broken link.
+        }
+        if (program && !holds(d, file) && !systemOwn(file)) path.push(packageOf(file, home)!);
       }
     }
   // Read and started before the closed folders are closed again: what's in one of those stays closed (but `installs`).
@@ -416,12 +425,16 @@ const reaches = (o) => new Promise((done) => { const s = net.connect(o); s.once(
 // Asked of the proxy itself (fetch reports a refusal only as an error): its 403, nothing else.
 const proxy = new URL(process.env.HTTP_PROXY || "http://127.0.0.1:1");
 const refused = (url) => new Promise((done) => { const r = http.request({ host: proxy.hostname, port: proxy.port, path: url, timeout: 5000 }, (res) => (res.resume(), done(res.statusCode === 403))); r.on("error", () => done(false)); r.on("timeout", () => (r.destroy(), done(false))); r.end(); });
+const tunnelRefused = (to) => new Promise((done) => { const s = net.connect({ host: proxy.hostname, port: Number(proxy.port) }); let got = ""; s.on("data", (d) => { got += d; if (got.includes("\\r\\n")) (s.destroy(), done(got.startsWith("HTTP/1.1 403"))); }); s.on("error", () => done(false)); s.setTimeout(5000, () => (s.destroy(), done(false))); s.write("CONNECT " + to + " HTTP/1.1\\r\\nHost: " + to + "\\r\\n\\r\\n"); });
 (async () => {
   fs.writeFileSync(path.join(process.env.TMPDIR, "p"), "ok");
   try { await fetch("https://example.com", { method: "HEAD", signal: AbortSignal.timeout(15000) }); } catch (e) { fail(2, "the internet: " + (e.cause?.code ?? e.message)); }
   if (await reaches({ host: "1.1.1.1", port: 443 })) fail(5, "the internet is reachable without Hewn's proxy");
   if (await reaches({ host: "127.0.0.1", port: Number(port) })) fail(3, "this machine's ports are reachable");
-  for (const a of JSON.parse(addresses)) if (!(await refused("http://" + (a.includes(":") ? "[" + a + "]" : a) + ":" + port + "/"))) fail(6, "Hewn's proxy doesn't refuse this machine's address " + a);
+  for (const a of JSON.parse(addresses)) {
+    const at = (a.includes(":") ? "[" + a + "]" : a) + ":" + port;
+    if (!(await refused("http://" + at + "/")) || !(await tunnelRefused(at))) fail(6, "Hewn's proxy doesn't refuse this machine's address " + a);
+  }
   if (process.platform === "linux" && (await reaches({ path: "\\0" + abstract }))) fail(4, "an abstract unix socket outside is reachable");
   if (runtime && (await reaches({ path: runtime }))) fail(7, "a local socket in " + path.dirname(runtime) + " is reachable");
 })();`;
@@ -431,8 +444,9 @@ const machineAddresses = () =>
   Object.values(networkInterfaces())
     .flatMap((l) => l ?? [])
     .filter((a) => !a.internal && !a.address.includes("%") && !a.address.toLowerCase().startsWith("fe80"))
-    .map((a) => a.address)
-    .slice(0, 8);
+    .slice(0, 8)
+    // An IPv4 one in its IPv6 form too.
+    .flatMap((a) => (a.family === "IPv4" ? [a.address, `::ffff:${a.address}`] : [a.address]));
 
 /**
  * A builder's sandbox, tried (hewn doctor), as its runs get it: its CLI answers `--version`, and Node in the same

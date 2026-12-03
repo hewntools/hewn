@@ -118,7 +118,10 @@ test("a builder gets your OpenCode sign-ins' access tokens only: never a refresh
   // OpenCode's own choice of model: Hewn can't tell which it needs, so all are given, and the first to run out is known.
   assert.equal(logins().anthropic.access, "a2");
   assert.equal(logins().anthropic.refresh, undefined);
-  assert.equal(opencodeRunUntil(opencodeRunLogins(Buffer.from(JSON.stringify(yours)), undefined, now)), now + 60_000);
+  // The first to run out of those it might be on: not one run out already, or within 20 minutes of the start.
+  assert.equal(opencodeRunUntil(opencodeRunLogins(Buffer.from(JSON.stringify(yours)), undefined, now), undefined, now), hour);
+  const stale = { ...yours, google: { type: "oauth", access: "g", refresh: "r", expires: now - 86_400_000 } };
+  assert.equal(opencodeRunUntil(opencodeRunLogins(Buffer.from(JSON.stringify(stale)), undefined, now), undefined, now), hour);
   assert.equal(opencodeRunUntil(opencodeRunLogins(Buffer.from(JSON.stringify(yours)), "openai/gpt-5", now), "openai/gpt-5"), hour);
 });
 

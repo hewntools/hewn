@@ -580,11 +580,14 @@ export function opencodeRunLogins(mine: Uint8Array, using?: string, now = Date.n
   return JSON.stringify(out);
 }
 
-/** When the OAuth sign-in a run on `using` needs runs out (ms); without a model, the first of them to. */
-export function opencodeRunUntil(given: string, using?: string): number | undefined {
+/**
+ * When the OAuth sign-in a run on `using` needs runs out (ms); without a model, the first of them to that had at least
+ * `SIGN_IN_LEFT_MS.opencode` left when it started (one run out already, or nearly, isn't what the run is on).
+ */
+export function opencodeRunUntil(given: string, using?: string, now = Date.now()): number | undefined {
   const all = JSON.parse(given) as Record<string, any>;
   const times = Object.entries(all)
-    .filter(([provider, v]) => v?.type === "oauth" && !provider.startsWith("github-copilot") && typeof v.expires === "number" && (!using || using.split("/")[0] === provider))
+    .filter(([provider, v]) => v?.type === "oauth" && !provider.startsWith("github-copilot") && typeof v.expires === "number" && (using ? using.split("/")[0] === provider : v.expires - now >= SIGN_IN_LEFT_MS.opencode))
     .map(([, v]) => v.expires as number);
   return times.length ? Math.min(...times) : undefined;
 }
