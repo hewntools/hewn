@@ -3,12 +3,13 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { homedir, platform, tmpdir } from "node:os";
+import { homedir, platform } from "node:os";
 import { extname, join } from "node:path";
 import type { VisualShot, VisualWidget } from "@hewntools/core/ports.ts";
 import { partName } from "@hewntools/core/passes.ts";
 import { sourceAsset } from "./assets.ts";
 import { readInside } from "./inside.ts";
+import { scratchDir } from "./scratch.ts";
 import { clickThrough, defectLines, layoutDefects, type MeasuredPage, onScreen, type ScreenDefects } from "./defects.ts";
 import { uiCsp, withShim } from "@hewntools/host-workerd/surface/ui.ts";
 
@@ -275,7 +276,7 @@ export interface Browser {
 export async function launchBrowser(binary: string, opts: { flags?: string[]; loadTimeoutMs?: number; callTimeoutMs?: number } = {}): Promise<Browser> {
   const loadTimeoutMs = opts.loadTimeoutMs ?? 30_000;
   const callTimeoutMs = opts.callTimeoutMs ?? 60_000;
-  const profile = mkdtempSync(join(tmpdir(), "hewn-browser-"));
+  const profile = mkdtempSync(join(scratchDir(), "hewn-browser-"));
   const child = spawn(binary, ["--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--disable-extensions", ...QUIET, ...(opts.flags ?? []), "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
   let stderr = "";
   let exited = false;

@@ -143,13 +143,18 @@ describe("service and doctor", () => {
         builderSandbox: () => undefined,
       });
       assert.deepEqual(healthy.filter((c) => c.state !== "ok").map((c) => c.name), ["Backups"], "only 'no backup yet' remains");
-      assert.equal(healthy.find((c) => c.name === "Builder sandbox")?.detail, "Claude Code runs in its sandbox");
+      assert.equal(healthy.find((c) => c.name === "Builder sandbox")?.detail, "Claude Code runs in its sandbox: the internet through Hewn only, nothing on this machine");
       // A CLI update needing something its sandbox doesn't allow: said in words, with what to do.
       const refused = await runDoctor({ home: t.home, port: 1, userHome: t.home.root, harnesses: [], which: () => true, health: async () => false, bundle: async () => undefined, hasWorkerd: () => true, sandbox: () => ({ ok: true, how: "Seatbelt" }), keySource: () => "file", browser: () => "x", loggedIn: () => true, settings: async () => ({ builder: "codex" }), builderSandbox: (cli) => `${cli} --version (Operation not permitted)` });
       const line = refused.find((c) => c.name === "Builder sandbox")!;
       assert.equal(line.state, "fail");
       assert.equal(line.detail, "Codex doesn't run in its sandbox: codex --version (Operation not permitted)");
       assert.match(line.fix!, /update Hewn.*or pick another builder in Settings › AI/);
+      // The intake's CLI is tried too, when it's another.
+      const tried: string[] = [];
+      const both = await runDoctor({ home: t.home, port: 1, userHome: t.home.root, harnesses: [], which: () => true, health: async () => false, bundle: async () => undefined, hasWorkerd: () => true, sandbox: () => ({ ok: true, how: "Seatbelt" }), keySource: () => "file", browser: () => "x", loggedIn: () => true, settings: async () => ({ builder: "claude", intake: "opencode" }), builderSandbox: (cli) => void tried.push(cli) });
+      assert.deepEqual(tried, ["claude", "opencode"]);
+      assert.match(both.find((c) => c.name === "Builder sandbox")!.detail, /^Claude Code and OpenCode run in their sandbox/);
       // One agent does both: one line, with the model it builds on.
       const builds = healthy.find((c) => c.name === "Builds tools");
       assert.match(builds!.detail, /Claude Code found, logged in · fable, high effort/);
@@ -254,7 +259,7 @@ test("WSL: a hidden user bus is explained, with the fix, in errors, status and d
   assert.match(busFix(true, { runtimeDir: "/run/user/1000", managerDir: true }), /WSLg hid systemd's user bus.*sudo systemctl restart user@\$\(id -u\)\.service/);
   const t = setup();
   try {
-    const checks = await runDoctor({ home: t.home, port: 1, userHome: t.home.root, harnesses: [], health: async () => false, service: () => ({ installed: false, running: false, busLost: true }), bundle: async () => undefined, hasWorkerd: () => true, sandbox: () => ({ ok: true, how: "x" }), keySource: () => "file", browser: () => "x", which: () => true, loggedIn: () => true });
+    const checks = await runDoctor({ home: t.home, port: 1, userHome: t.home.root, harnesses: [], health: async () => false, service: () => ({ installed: false, running: false, busLost: true }), bundle: async () => undefined, hasWorkerd: () => true, sandbox: () => ({ ok: true, how: "x" }), keySource: () => "file", browser: () => "x", which: () => true, loggedIn: () => true, builderSandbox: () => undefined });
     const svc = checks.find((c) => c.name === "Service")!;
     assert.equal(svc.state, "fail");
     assert.match(svc.fix!, /restart user@/);
@@ -268,7 +273,7 @@ test("doctor: an agent registered with another Hewn (another port) is a warning,
   try {
     const agent = (url: string) => ({ agentId: "claude-code", label: "Claude Code", detect: () => true, registered: () => true, registeredUrl: () => url }) as any;
     const run = (url: string) =>
-      runDoctor({ home: t.home, port: 7850, userHome: t.home.root, harnesses: [agent(url)], health: async () => false, service: () => ({ installed: false, running: false }), bundle: async () => undefined, hasWorkerd: () => true, sandbox: () => ({ ok: true, how: "x" }), keySource: () => "file", browser: () => "x", which: () => true, loggedIn: () => true });
+      runDoctor({ home: t.home, port: 7850, userHome: t.home.root, harnesses: [agent(url)], health: async () => false, service: () => ({ installed: false, running: false }), bundle: async () => undefined, hasWorkerd: () => true, sandbox: () => ({ ok: true, how: "x" }), keySource: () => "file", browser: () => "x", which: () => true, loggedIn: () => true, builderSandbox: () => undefined });
     const other = (await run("http://127.0.0.1:7717/mcp")).find((c) => c.name === "Claude Code")!;
     assert.equal(other.state, "warn");
     assert.match(other.detail, /another Hewn \(this one is on port 7850\)/);

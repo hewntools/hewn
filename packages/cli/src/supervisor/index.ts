@@ -44,6 +44,7 @@ import type { ActivityView } from "@hewntools/core/platform/activity.ts";
 import type { HostAllowance } from "@hewntools/core/models.ts";
 import { workerdBinary } from "../app-dir.ts";
 import { signalChild, signalGroup, stopLeftover } from "./group.ts";
+import { setScratch } from "../scratch.ts";
 
 /** The watchdog an owner's Hewn runs: a health check a second, and a restart past the stall rule's 10 s. */
 export const WATCHDOG = { intervalMs: 1000, stallMs: STALL_MS };
@@ -431,6 +432,8 @@ export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor>
   if (proxyClientIp) log("public listener: the visitor's address from the trusted proxy (HEWN_PROXY_CLIENT_IP)");
   if (o.schedulesOff) log("schedules: off (HEWN_SCHEDULES=off): none runs");
   if (o.network) log(`network: ${o.network === "off" ? "off (HEWN_NETWORK=off): nothing goes out" : "GET and HEAD only (HEWN_NETWORK=get)"}; the platform's own fetches are off`);
+  // Hewn's own temp work, in its home (out of the builders' reach), not the system's temp folder.
+  setScratch(join(o.home.root, "tmp"));
   const controlToken = randomBytes(24).toString("hex");
   const startedAt = Date.now();
   const backupDir = () => backupLocation(o.home, readConfig(o.home).backupDir).dir;

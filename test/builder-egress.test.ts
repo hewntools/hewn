@@ -8,12 +8,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { allowedAddress, isPublicAddress, startEgress } from "@hewntools/cli/builders/egress.ts";
+import { mkdirSync, existsSync } from "node:fs";
+import { networkInterfaces } from "node:os";
 
 test("a builder's way out reaches public addresses only: never this machine, a private network, link-local, or IPv6 dressed as one", () => {
   for (const ip of ["1.1.1.1", "93.184.215.14", "2606:4700:4700::1111", "2a00:1450:4001:80b::200e"]) assert.ok(isPublicAddress(ip), ip);
   for (const ip of [
     "127.0.0.1", "127.8.9.1", "0.0.0.0", "10.1.2.3", "172.16.0.1", "172.31.255.255", "192.168.1.1", "169.254.169.254", "100.64.0.1", "224.0.0.1", "255.255.255.255",
     "::1", "::", "fe80::1", "fd00::1", "fc12::5", "ff02::1", "::ffff:127.0.0.1", "::ffff:10.0.0.1", "::ffff:7f00:1", "64:ff9b::7f00:1", "::127.0.0.1", "not-an-ip",
+    // Translated, 6to4, site-local, Teredo, NAT64's local use, documentation.
+    "::ffff:0:127.0.0.1", "::ffff:0:a00:1", "2002:7f00:1::", "2002:c0a8:101::1", "fec0::1", "2001:0:4136:e378::1", "64:ff9b:1::a00:1", "3fff::1",
   ])
     assert.ok(!isPublicAddress(ip), ip);
 });
@@ -33,7 +37,7 @@ test("the proxy tunnels to what's allowed and refuses the rest", async () => {
   await once(target, "listening");
   const port = (target.address() as { port: number }).port;
   const sock = join(dir, "egress.sock");
-  const proxy = startEgress(sock, [port]);
+  const proxy = await startEgress(sock, [port]);
   const tunnel = (to: string) =>
     new Promise<string>((done) => {
       const c = connect(sock);
@@ -68,6 +72,33 @@ test("the proxy tunnels to what's allowed and refuses the rest", async () => {
   } finally {
     proxy.close();
     target.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("this machine's own addresses are refused, public ones too (a server's IPv4, a home's global IPv6)", async () => {
+  const own = Object.values(networkInterfaces()).flatMap((l) => l ?? []).map((a) => a.address).filter((a) => !a.includes("%"));
+  for (const a of own) assert.equal(await allowedAddress(a, 443), undefined, a);
+});
+
+test("the proxy never crashes Hewn: a socket path it can't listen on, or a folder a run put in the socket's place", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "hewn-egress-"));
+  try {
+    const long = await startEgress(join(dir, "x".repeat(200), "egress.sock"));
+    assert.equal(long.at, undefined, "no way out, no crash");
+    long.close();
+    const sock = join(dir, "egress.sock");
+    const proxy = await startEgress(sock);
+    assert.equal(proxy.at, sock);
+    rmSync(sock);
+    mkdirSync(sock);
+    proxy.close();
+    assert.ok(existsSync(sock), "what the run put there is left alone, and closing doesn't throw");
+    // On this machine's loopback (macOS): an address with its port.
+    const tcp = await startEgress(undefined);
+    assert.match(tcp.at ?? "", /^127\.0\.0\.1:\d+$/);
+    tcp.close();
+  } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });

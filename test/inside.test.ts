@@ -102,8 +102,19 @@ test("what an unfinished run left (a talk's home and workspace, validation's cop
 
 test("a builder gets your OpenCode sign-ins' access tokens only: never a refresh token, but Copilot's GitHub token (it needs it) and your keys as they are", async () => {
   const { opencodeRunLogins } = await import("@hewntools/cli/builders/cli.ts");
-  const yours = { openai: { type: "oauth", access: "a1", refresh: "r1", expires: 1 }, "github-copilot": { type: "oauth", access: "c1", refresh: "gh-token", expires: 0 }, groq: { type: "api", key: "sk-groq" } };
-  assert.deepEqual(JSON.parse(opencodeRunLogins(Buffer.from(JSON.stringify(yours)))), { openai: { type: "oauth", access: "a1", expires: 1 }, "github-copilot": yours["github-copilot"], groq: yours.groq });
+  const now = 1_000_000_000_000;
+  const hour = now + 3600_000;
+  const yours = {
+    openai: { type: "oauth", access: "a1", refresh: "r1", expires: hour, accountId: "acct" },
+    anthropic: { type: "oauth", access: "a2", refresh: "r2", expires: now + 60_000 },
+    "github-copilot": { type: "oauth", access: "c1", refresh: "gh-token", expires: 0 },
+    "github-copilot-enterprise": { type: "oauth", access: "c2", refresh: "gh-token-2", expires: 0, enterpriseUrl: "ghe.example" },
+    groq: { type: "api", key: "sk-groq" },
+  };
+  const logins = (using?: string) => JSON.parse(opencodeRunLogins(Buffer.from(JSON.stringify(yours)), using, now));
+  // A sign-in running out within 20 minutes isn't given; the one a build's model needs stops it, saying so.
+  assert.deepEqual(logins("openai/gpt-5"), { openai: { type: "oauth", access: "a1", expires: hour, accountId: "acct" }, "github-copilot": yours["github-copilot"], "github-copilot-enterprise": yours["github-copilot-enterprise"], groq: yours.groq });
+  assert.throws(() => logins("anthropic/claude-sonnet"), /OpenCode's anthropic sign-in runs out within 20 minutes: use OpenCode yourself once to renew it/);
 });
 
 test("Hewn writes and removes in a builder's home through no link on the way", async () => {

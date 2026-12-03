@@ -5,11 +5,11 @@ import { createSocket } from "node:dgram";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { type BuilderSandboxOptions, builderProfile, runEgress, wrapBuilder } from "@hewntools/cli/builders/sandbox.ts";
+import { type BuilderSandboxOptions, builderProfile, builderTools, packageOf, runEgress, wrapBuilder } from "@hewntools/cli/builders/sandbox.ts";
 
 import { builderSandboxAvailable } from "@hewntools/cli/builders/sandbox.ts";
 import { writeInside } from "@hewntools/cli/builders/check.ts";
@@ -95,7 +95,7 @@ describe(`builder sandbox (${sb.how})`, { skip: !sb.ok && `${sb.how} isn't insta
     }
   });
 
-  test("with Hewn's home in the temp folder (whose folders a run may write), nothing above its workspace can be moved either", () => {
+  test("with Hewn's home in the temp folder, nothing above its workspace can be moved, and nothing beside it written", () => {
     const outer = mkdtempSync(join(tmpdir(), "builder-outer-"));
     try {
       const home = join(outer, "home");
@@ -106,7 +106,8 @@ describe(`builder sandbox (${sb.how})`, { skip: !sb.ok && `${sb.how} isn't insta
       const moved = run("/bin/mv", [outer, `${outer}-moved`], o).status;
       if (mac) assert.notEqual(moved, 0, "the folder above Hewn's home");
       assert.ok(existsSync(workspace) && !existsSync(`${outer}-moved`), "the folder above Hewn's home");
-      if (mac) assert.equal(run("/usr/bin/touch", [join(outer, "beside")], o).status, 0, "files beside it in the temp folder are still the run's to write");
+      run("/usr/bin/touch", [join(outer, "beside")], o);
+      assert.ok(!existsSync(join(outer, "beside")), "the temp folder is yours, not the run's");
     } finally {
       rmSync(outer, { recursive: true, force: true });
       rmSync(`${outer}-moved`, { recursive: true, force: true });
@@ -243,8 +244,17 @@ print(cs.LSOpenCFURLRef(cf.CFURLCreateFromFileSystemRepresentation(None, p, len(
       assert.notEqual(run("/usr/bin/touch", [f]).status, 0, dir);
       assert.ok(!existsSync(f), dir);
     }
-    assert.equal(run("/usr/bin/touch", [join(tmpdir(), `hewn-sandbox-tmp-${process.pid}`)]).status, 0, "temp stays writable");
-    rmSync(join(tmpdir(), `hewn-sandbox-tmp-${process.pid}`), { force: true });
+    // Nor your temp folders, nor read them (Hewn's backups and others' files pass through them): a run has its own.
+    const yours = join(tmpdir(), `hewn-sandbox-tmp-${process.pid}`);
+    writeFileSync(yours, "yours");
+    try {
+      assert.notEqual(run("/bin/cat", [yours]).stdout, "yours", "your temp folder");
+      assert.notEqual(run("/usr/bin/touch", [`${yours}-2`]).status, 0, "your temp folder");
+      assert.notEqual(run("/usr/bin/touch", [`/private/tmp/hewn-sandbox-tmp-${process.pid}`]).status, 0, "/tmp");
+    } finally {
+      rmSync(yours, { force: true });
+      rmSync(`${yours}-2`, { force: true });
+    }
   });
 
   test("its own state may live inside the platform home (an isolated builder home) and stays usable", () => {
@@ -290,25 +300,84 @@ print(cs.LSOpenCFURLRef(cf.CFURLCreateFromFileSystemRepresentation(None, p, len(
     assert.notEqual(r, 0);
   });
 
-  test("on Linux a run's network is its own: out only through Hewn's proxy, to a local model server's port but no other, never an abstract socket", { skip: mac && "Linux's network namespace" }, async () => {
+  test("a run's only way out is Hewn's proxy: to a local model server's port but no other, never the internet without it, nor (Linux) an abstract socket", async () => {
     const [model, other] = [createServer((_q, res) => res.end("model")), createServer((_q, res) => res.end("hewn"))];
     for (const s of [model, other]) await once(s.listen(0, "127.0.0.1"), "listening");
-    const abstract = createServer((_q, res) => res.end("x")).listen(`\0hewn-test-${process.pid}`);
-    await once(abstract, "listening");
+    const abstract = createServer((_q, res) => res.end("x"));
+    if (!mac) await once(abstract.listen(`\0hewn-test-${process.pid}`), "listening");
     const port = (s: typeof model) => (s.address() as AddressInfo).port;
     const own = join(root, "own-net");
     mkdirSync(own, { recursive: true });
     const o = { ...opts, ownState: [own], allowLoopback: [port(model)] };
-    const net = runEgress(o);
+    const net = await runEgress(o);
     try {
       const curl = (...a: string[]) => runAsync("/usr/bin/curl", ["-s", "--max-time", "3", ...a], { ...o, egress: net.egress });
       assert.equal((await curl(`http://127.0.0.1:${port(model)}/`)).stdout, "model");
       assert.match((await curl(`http://127.0.0.1:${port(other)}/`)).stdout, /public addresses only/);
-      assert.notEqual((await curl("--noproxy", "*", `http://127.0.0.1:${port(model)}/`)).status, 0);
-      assert.notEqual((await curl("--abstract-unix-socket", `hewn-test-${process.pid}`, "http://x/")).status, 0);
+      assert.notEqual((await curl("--noproxy", "*", `http://127.0.0.1:${port(other)}/`)).status, 0, "this machine without the proxy");
+      assert.notEqual((await curl("--noproxy", "*", "-k", "https://1.1.1.1/")).status, 0, "the internet without the proxy");
+      if (!mac) assert.notEqual((await curl("--noproxy", "*", `http://127.0.0.1:${port(model)}/`)).status, 0);
+      if (!mac) assert.notEqual((await curl("--abstract-unix-socket", `hewn-test-${process.pid}`, "http://x/")).status, 0);
+      // Nor a local socket in /run or the runtime folder (Docker's, the system bus, a desktop's keyring), where it can listen.
+      for (const dir of mac ? [] : [process.env.XDG_RUNTIME_DIR, "/run"]) {
+        if (!dir || !existsSync(dir)) continue;
+        const sock = createServer((_q, res) => res.end("x"));
+        const path = join(dir, `hewn-test-${process.pid}.sock`);
+        const listening = await new Promise<boolean>((done) => sock.once("error", () => done(false)).listen(path, () => done(true)));
+        if (!listening) continue;
+        try {
+          assert.equal((await curl("--unix-socket", path, "http://x/")).stdout, "", path);
+        } finally {
+          sock.close();
+        }
+      }
     } finally {
       net.done();
-      for (const s of [model, other, abstract]) s.close();
+      for (const s of [model, other]) s.close();
+      if (!mac) abstract.close();
+    }
+  });
+
+  test("another terminal of yours can't be opened from a run", { skip: !mac && "bubblewrap gives a run its own /dev" }, () => {
+    const uid = process.getuid?.();
+    const tty = readdirSync("/dev").map((n) => `/dev/${n}`).find((p) => /^\/dev\/ttys\d+$/.test(p) && statSync(p).uid === uid);
+    if (!tty) return;
+    // Opened for reading and writing without reading (a read would wait for a key).
+    assert.notEqual(run("/bin/sh", ["-c", `: <> ${tty}`]).status, 0, tty);
+  });
+
+  test("an install opened again is its package's folder, never one holding your home, a closed folder or a login", () => {
+    const home = mkdtempSync(join(tmpdir(), "builder-pkg-"));
+    try {
+      const at = (p: string) => join(home, p);
+      for (const d of [".codex/packages/standalone/releases/1.0/bin", "bin", ".local/bin", ".local/share/claude/versions", ".claude/local", "prefix/bin"]) mkdirSync(at(d), { recursive: true });
+      assert.equal(packageOf(at(".codex/packages/standalone/releases/1.0/bin/codex"), home), at(".codex/packages/standalone/releases/1.0"));
+      assert.equal(packageOf(at(".local/share/claude/versions/2.1"), home), at(".local/share/claude/versions/2.1"));
+      assert.equal(packageOf(at("prefix/bin/node"), home), at("prefix"));
+      // A program in ~/bin, ~/.local/bin or ~/.claude/local: the program alone, not ~, ~/.local (OpenCode's logins) or ~/.claude.
+      for (const f of ["bin/codex", ".local/bin/codex", ".claude/local/claude"]) assert.equal(packageOf(at(f), home), at(f), f);
+      // And the profile drops one that would open your home or a login's folder again.
+      const profile = builderProfile({ ...opts, home, installs: [home, at(".codex"), at(".codex/packages/standalone/releases/1.0")] });
+      const reopened = profile.split("\n").find((l) => l.startsWith("(allow file-read* process-exec") && l.includes("releases/1.0")) ?? "";
+      assert.ok(reopened && !reopened.includes(`${JSON.stringify(home)})`) && !reopened.includes(JSON.stringify(at(".codex"))), reopened);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  test("Codex's PATH: its folders and their programs' packages, never the folder above one", () => {
+    const top = mkdtempSync(join(tmpdir(), "builder-path-"));
+    try {
+      mkdirSync(join(top, "tools", "bin"), { recursive: true });
+      mkdirSync(join(top, "pkg", "bin"), { recursive: true });
+      writeFileSync(join(top, "pkg", "bin", "tool"), "");
+      symlinkSync(join(top, "pkg", "bin", "tool"), join(top, "tools", "bin", "tool"));
+      const { tools } = builderTools("codex", [], { PATH: join(top, "tools", "bin") });
+      const realTop = realpathSync(top);
+      assert.ok(tools.includes(join(realTop, "tools", "bin")) && tools.includes(join(realTop, "pkg")), tools.join(" "));
+      assert.ok(!tools.includes(join(realTop, "tools")), "not the folder above its bin");
+    } finally {
+      rmSync(top, { recursive: true, force: true });
     }
   });
 

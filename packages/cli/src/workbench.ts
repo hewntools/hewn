@@ -4,7 +4,7 @@
 // supervisor on behalf of the workerd host.
 import { spawn } from "node:child_process";
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { scratchDir } from "./scratch.ts";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { build as esbuild, type Plugin } from "esbuild";
 import type { CapabilityBuilder } from "./builders/types.ts";
@@ -194,7 +194,7 @@ function npmProblems(cwd: string): string[] {
 export async function npmAudit(cwd: string, ms = AUDIT_MS): Promise<Audit> {
   const lock = [join(cwd, "node_modules", ".package-lock.json"), join(cwd, "npm-shrinkwrap.json"), join(cwd, "package-lock.json")].find(existsSync);
   if (!lock) return { unchecked: "there's no lockfile to check them by" };
-  const dir = mkdtempSync(join(tmpdir(), "hewn-audit-"));
+  const dir = mkdtempSync(join(scratchDir(), "hewn-audit-"));
   try {
     const pkg = readFileSync(join(cwd, "package.json"));
     if (dependencyProblems({ "package.json": new Uint8Array(pkg) }).length) return { unchecked: "npm won't run for this tool" };

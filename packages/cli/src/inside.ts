@@ -96,12 +96,6 @@ export function removeInside(root: string, file: string) {
   rmSync(target, { force: true, recursive: true });
 }
 
-/** When a builder's file was last changed, if it is a regular file (a link isn't followed): else undefined. */
-export const changedAt = (file: string) => {
-  const st = lstatSync(file, { throwIfNoEntry: false });
-  return st?.isFile() ? st.mtimeMs : undefined;
-};
-
 /**
  * Folders inside `root` (a builder's home), made where missing, each a real folder: a link or a file a run left in one's
  * place is removed, never followed. Their paths.

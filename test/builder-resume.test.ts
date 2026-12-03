@@ -199,6 +199,23 @@ describe("a builder is stopped only when it does nothing (no time limit)", () =>
   };
   const failure = (p: Promise<unknown>) => p.then(() => ({}) as any, (e) => e);
 
+  test("a run that fails on its sign-in after the copy it got ran out says so, not 'log in'", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hewn-signin-"));
+    try {
+      const j = job({ buildId: "b-s", workspace: dir, logPath: join(dir, "b-s.log") });
+      j.builderName = "Claude Code";
+      writeFileSync(j.logPath, "");
+      const [cmd, args] = node("console.error('API Error: 401 OAuth token has expired'); process.exit(1)");
+      const ran = (signInUntil?: number) => failure(runCli(cmd, [...args], j, () => null, { ownState: [], denyKeychain: false, signInUntil, ...builderTools(undefined) }, process.env));
+      const out = await ran(Date.now() - 1000);
+      assert.ok(out.unavailable && out.signInRanOut, out.message);
+      assert.match(out.message, /the copy of your sign-in this build got ran out mid-build .*use Claude Code yourself once to renew yours/);
+      assert.match((await ran(Date.now() + 3600_000)).message, /log in to Claude Code/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test("a sandboxed run gets a temp folder of its own, in its own state", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-tmpdir-"));
     const ws = join(dir, "home", "builds", "b-t");

@@ -2,7 +2,7 @@
 import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { claudeCaches, claudeHome, claudeModelArgs, codexHome, codexModelArgs, OPENCODE_INTAKE_RULES, OPENCODE_QUIET_START_MS, OPENCODE_READER_RULES, opencodeHasModel, opencodeHome, opencodeModelArgs, opencodeModelRejected, opencodeModelsIn, opencodeState, runTemp } from "./builders/cli.ts";
+import { claudeCaches, claudeHome, claudeModelArgs, codexHome, codexModelArgs, OPENCODE_INTAKE_RULES, OPENCODE_QUIET_START_MS, OPENCODE_READER_RULES, opencodeHasModel, opencodeHome, opencodeModelArgs, opencodeModelRejected, opencodeModelsIn, opencodeState, runTempEnv } from "./builders/cli.ts";
 import { errorText } from "./builders/activity.ts";
 import { LOGIN_MAX_BYTES, readInside } from "./inside.ts";
 import { builderTools, runEgress, spawnRun, stopRun, wrapBuilder } from "./builders/sandbox.ts";
@@ -670,7 +670,7 @@ export const opencodeIntake = (platformRoot: string, model: JobModel): Intake =>
     // Its own home, like the builder: none of your OpenCode config, plugins or sessions. One per intake (two at once would
     // share a session database and a login copy), gone after it: no session is resumed.
     mkdirSync(join(platformRoot, "builder-home"), { recursive: true, mode: 0o700 });
-    const isolated = await opencodeHome(mkdtempSync(join(platformRoot, "builder-home", "intake-opencode-")), { rules: summarize ? OPENCODE_READER_RULES : OPENCODE_INTAKE_RULES });
+    const isolated = await opencodeHome(mkdtempSync(join(platformRoot, "builder-home", "intake-opencode-")), { rules: summarize ? OPENCODE_READER_RULES : OPENCODE_INTAKE_RULES, model: model.model });
     const out = opencodeOutput((e) => {
       if (!onProgress) return;
       if (e.type === "step_start") onProgress({ activity: "Thinking" });
@@ -680,10 +680,10 @@ export const opencodeIntake = (platformRoot: string, model: JobModel): Intake =>
       // A model OpenCode can't resolve hangs its run instead of failing it: ask first.
       if (model.model && !(await opencodeHasModel(model.model, isolated.env, ws, opencodeModelsIn(isolated.env, ws, { workspace: ws, platformRoot, ownState: opencodeState(isolated.dir), denyKeychain: true, allowLoopback: isolated.loopback, ...builderTools("opencode") })))) throw opencodeModelRejected(model.model);
       // Linux: its way to the internet (Hewn's proxy).
-      const net = runEgress({ ownState: [isolated.dir], allowLoopback: isolated.loopback });
+      const net = await runEgress({ ownState: [isolated.dir], allowLoopback: isolated.loopback });
       try {
         const w = wrapBuilder("opencode", args, { workspace: ws, platformRoot, ownState: opencodeState(isolated.dir), denyKeychain: true, allowLoopback: isolated.loopback, ...builderTools("opencode"), egress: net.egress });
-        await run(w.command, w.args, ws, { ...isolated.env, TMPDIR: runTemp(isolated.dir) }, INTAKE_TIMEOUT_MS, out.line, signal, prompt, OPENCODE_QUIET_START_MS);
+        await run(w.command, w.args, ws, { ...isolated.env, ...runTempEnv(isolated.dir) }, INTAKE_TIMEOUT_MS, out.line, signal, prompt, OPENCODE_QUIET_START_MS);
       } finally {
         net.done();
       }
@@ -717,10 +717,10 @@ export const codexIntake = (platformRoot: string, model: JobModel): Intake =>
     mkdirSync(join(platformRoot, "builder-home"), { recursive: true, mode: 0o700 });
     const isolated = codexHome(mkdtempSync(join(platformRoot, "builder-home", "intake-codex-")));
     try {
-      const net = runEgress({ ownState: [isolated.dir] });
+      const net = await runEgress({ ownState: [isolated.dir] });
       try {
         const w = wrapBuilder("codex", args, { workspace: ws, platformRoot, ownState: [isolated.dir, join(isolated.dir, ".codex")], denyKeychain: true, ...builderTools("codex", [ws, isolated.dir]), egress: net.egress });
-        await run(w.command, w.args, ws, { ...isolated.env, TMPDIR: runTemp(isolated.dir) }, INTAKE_TIMEOUT_MS, undefined, signal, prompt);
+        await run(w.command, w.args, ws, { ...isolated.env, ...runTempEnv(isolated.dir) }, INTAKE_TIMEOUT_MS, undefined, signal, prompt);
       } finally {
         net.done();
       }
@@ -753,16 +753,15 @@ export const claudeIntake = (platformRoot: string, model: JobModel): Intake =>
     ];
     // Its own config dir per request, with your model login only (never your MCP tokens).
     const isolated = claudeHome(join(platformRoot, "builder-home", "intake-claude", basename(ws)));
-    const net = runEgress({ ownState: [isolated.dir] });
-    const w = wrapBuilder("claude", args, {
-      workspace: ws,
-      platformRoot,
-      ownState: [isolated.dir],
-      shared: claudeCaches(),
-      denyKeychain: true,
-      ...builderTools("claude"),
-      egress: net.egress,
-    });
+    const net = await runEgress({ ownState: [isolated.dir] });
+    let w: ReturnType<typeof wrapBuilder>;
+    try {
+      w = wrapBuilder("claude", args, { workspace: ws, platformRoot, ownState: [isolated.dir], shared: claudeCaches(), denyKeychain: true, ...builderTools("claude"), egress: net.egress });
+    } catch (e) {
+      net.done();
+      isolated.done();
+      throw e;
+    }
     // Stream: text deltas of the current assistant turn, parsed as they arrive; tool calls as activity.
     let text = "";
     let out: { result?: string; is_error?: boolean } = {};
@@ -787,7 +786,7 @@ export const claudeIntake = (platformRoot: string, model: JobModel): Intake =>
       }
     };
     try {
-      await run(w.command, w.args, ws, { ...isolated.env, TMPDIR: runTemp(isolated.dir) }, INTAKE_TIMEOUT_MS, onLine, signal, stdin);
+      await run(w.command, w.args, ws, { ...isolated.env, ...runTempEnv(isolated.dir) }, INTAKE_TIMEOUT_MS, onLine, signal, stdin);
     } catch (e) {
       // Claude Code reports why it stopped (an API error, a rate limit, a sign-in) on stdout, as its result.
       if (out.result && !signal?.aborted) throw new Error(`intake failed: ${String(out.result).slice(0, 300)}`);

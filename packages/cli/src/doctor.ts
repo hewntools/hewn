@@ -5,6 +5,7 @@ import { platform } from "node:os";
 import { join } from "node:path";
 import { backupLocation, listBackups } from "./backup.ts";
 import { CLI_AGENTS, type CliAgentName, isCliAgent } from "./builders/cli-agents.ts";
+import { claudeCaches } from "./builders/cli.ts";
 import { builderSandboxAvailable, probeBuilderSandbox } from "./builders/sandbox.ts";
 import { readConfig } from "./config.ts";
 import type { Home } from "./home.ts";
@@ -52,7 +53,7 @@ export interface DoctorDeps {
   /** The running supervisor's status (hewn serve), if any. */
   control?: () => Promise<{ restarts: number; toolsRestarts?: number; keySource: KeySource; sandbox: boolean } | undefined>;
   /** The owner's builder and intake settings (from the running Hewn, else platform.json). */
-  settings?: () => Promise<{ builder: string; jobModels?: { builder?: Record<string, { model?: string; effort?: string }> } }>;
+  settings?: () => Promise<{ builder: string; intake?: string; jobModels?: { builder?: Record<string, { model?: string; effort?: string }> } }>;
   service?: () => { installed: boolean; running: boolean; busLost?: boolean };
   hasWorkerd?: () => boolean;
   /** The builder tried in its sandbox: what it was refused, or undefined (`probeBuilderSandbox`). */
@@ -155,10 +156,17 @@ export async function runDoctor(d: DoctorDeps): Promise<Check[]> {
     return { name, state: "ok", detail: `${label} found${li ? ", logged in" : ""}${model}` };
   };
   add(builds());
-  // Its sandbox: it still runs in it (a CLI update may need something it doesn't allow).
-  if (isCliAgent(agent) && which(CLI_AGENTS[agent].bin) && sb.ok) {
-    const refused = await (d.builderSandbox ?? ((cli: CliAgentName) => probeBuilderSandbox(cli, d.home.root)))(agent);
-    add(refused ? { name: "Builder sandbox", state: "fail", detail: `${CLI_AGENTS[agent].label} doesn't run in its sandbox: ${refused}`, fix: "update Hewn (a newer one may allow what this version needs), or pick another builder in Settings › AI" } : { name: "Builder sandbox", state: "ok", detail: `${CLI_AGENTS[agent].label} runs in its sandbox` });
+  // Its sandbox, and the intake's: each CLI still runs in it (a CLI update may need something it doesn't allow).
+  const sandboxed = [...new Set([agent, cfg.intake])].filter((a): a is CliAgentName => !!a && isCliAgent(a) && which(CLI_AGENTS[a].bin));
+  if (sandboxed.length && sb.ok) {
+    const probe = d.builderSandbox ?? ((cli: CliAgentName) => probeBuilderSandbox(cli, d.home.root, cli === "claude" ? { shared: claudeCaches() } : {}));
+    let failed: Check | undefined;
+    for (const cli of sandboxed) {
+      const refused = await probe(cli);
+      if (refused) failed ??= { name: "Builder sandbox", state: "fail", detail: `${CLI_AGENTS[cli].label} doesn't run in its sandbox: ${refused}`, fix: "update Hewn (a newer one may allow what this version needs), or pick another builder in Settings › AI" };
+    }
+    const labels = sandboxed.map((a) => CLI_AGENTS[a].label);
+    add(failed ?? { name: "Builder sandbox", state: "ok", detail: `${labels.join(" and ")} ${labels.length > 1 ? "run in their" : "runs in its"} sandbox: the internet through Hewn only, nothing on this machine` });
   }
 
   // Visual check

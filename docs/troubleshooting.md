@@ -90,10 +90,10 @@ Then `hewn service restart` and `hewn doctor`. The blunt alternative allows user
 **"Builder isn't logged in"**: run `claude` once and sign in, or `codex login`, or `opencode auth login`. Then check Settings › AI, or run `hewn doctor`.
 
 **`hewn doctor`: "… doesn't run in its sandbox"**
-On macOS a builder's sandbox allows only what that builder was seen to need. A new version of Claude Code, Codex or OpenCode that needs something more fails there, and so do its builds. Update Hewn (a newer one may allow it), or pick another builder in Settings › AI until it does. The line also says when a build's sandbox can't reach the internet, or can reach this machine.
+On macOS a builder's sandbox allows only what that builder was seen to need. A new version of Claude Code, Codex or OpenCode that needs something more fails there, and so do its builds. Update Hewn (a newer one may allow it), or pick another builder in Settings › AI until it does. The line also says when a build's sandbox can't reach the internet, or can reach it or this machine without Hewn.
 
-**A build on Linux says "Hewn's builder sandbox reaches public addresses only"**
-A build reaches the internet through Hewn, and only public addresses: not this machine, your network or a name that points there. A package registry or git server on your network isn't reachable from a build.
+**A build says "Hewn's builder sandbox reaches public addresses only"**
+A build reaches the internet through Hewn, and only public addresses: not this machine, your network or a name that points there. A package registry or git server on your network isn't reachable from a build, nor is the internet through a proxy of your own (a company's): Hewn connects directly.
 
 **"Claude Code's sign-in runs out within 20 minutes"** (or "Codex's … within the hour")
 A build gets only a short-lived copy of your builder's sign-in, never what renews it, so it doesn't start when the sign-in runs out too soon (20 minutes for Claude Code, an hour for Codex). Use Claude Code (or Codex) yourself once, any prompt: it renews its sign-in. Then try the build again.
@@ -165,9 +165,6 @@ Add the Hewn pointer to its instructions (see [Connecting agents](agents.md)).
 
 **claude.ai stopped working after a restart**
 A quick tunnel gets a new address when it starts. Check `hewn tunnel status`, and update the connector. Use a named tunnel for a stable address.
-
-**Codex asks you to log in again after a Codex build**
-Hewn keeps the builder's own copy of your Codex login and syncs it back after a build. If you used Codex yourself during a build and both refreshed it, one copy loses. `codex login` fixes it. The same goes for OpenCode's provider logins (`opencode auth login`).
 
 **OpenCode doesn't offer the model you expect**
 Hewn lists what `opencode models` lists: the providers you're signed in to (`opencode auth list`), those in `~/.config/opencode/opencode.json`, and its free tier. A model from your own `opencode.json` under a project folder isn't there: Hewn runs OpenCode with your global config only.

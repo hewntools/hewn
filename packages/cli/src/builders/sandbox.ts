@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { type ChildProcess, spawn, type SpawnOptions } from "node:child_process";
 import { createServer } from "node:net";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
-import { homedir, platform, tmpdir } from "node:os";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import { createServer as createHttpServer } from "node:http";
+import { homedir, networkInterfaces, platform, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { FORWARDER, startEgress } from "./egress.ts";
+import { FORWARDER, proxyEnv, startEgress } from "./egress.ts";
 import { opencodeUserDirs } from "./opencode-dirs.ts";
 
 /**
- * Seatbelt profile for headless builders. Reads are deny-based (builders legitimately need their
- * own CLI install, auth files and model API): no reads of the platform home except the build
- * workspace, no reads of the user's repos and credential stores. Writes are allow-based: only the
- * workspace, temp and the builder's own state dirs, anywhere on the disk (a builder that could
- * write to /opt/homebrew/bin or /Applications could plant a program the user runs unsandboxed).
+ * The builders' sandbox. On macOS a Seatbelt profile that denies everything by default and allows what a builder was
+ * seen to need: the system's files and tools, its own install, its own folders, a short list of system services. On
+ * Linux bubblewrap: the filesystem read-only, the platform home and the private folders hidden. On both, writes only in
+ * the workspace and the builder's own state (its temp folder there), and no network but Hewn's proxy (`egress.ts`).
  */
 export interface BuilderSandboxOptions {
   workspace: string;
@@ -30,15 +30,18 @@ export interface BuilderSandboxOptions {
    */
   tools?: string[];
   /**
-   * Linux: the proxy's socket (`startEgress`) its way to the internet goes through; its own network has nothing else.
+   * Its way to the internet, Hewn's proxy (`runEgress`): on Linux the proxy's socket, on macOS `127.0.0.1:<port>`.
    * Without one, a run has no network at all.
    */
   egress?: string;
-  /** Its CLI's own install, opened again even inside a closed folder (Codex's is in ~/.codex): itself only. */
-  install?: string;
+  /**
+   * Its CLI's own install and Node's, opened again even inside a closed folder (Codex's is in ~/.codex): their package
+   * folders only, never one holding your home, a closed folder or a login (`builderTools`).
+   */
+  installs?: string[];
   /** For builders with a shell: block the `security` CLI and Keychain files (their auth must not need them). */
   denyKeychain: boolean;
-  /** Ports on this machine the builder may reach (macOS; a local model server's). Everything else local stays closed. */
+  /** Ports on this machine the builder may reach (a local model server's, through the proxy). Everything else local stays closed. */
   allowLoopback?: number[];
   home?: string;
   /** The environment whose XDG variables may move your OpenCode directories (default: this process's). */
@@ -115,7 +118,10 @@ const CLOSED_SERVICES = [
 
 /** What any run may read of the system (a trailing / is a folder and what's in it). */
 const SYSTEM_READS = [
-  "/System/", "/usr/", "/bin/", "/sbin/", "/private/etc/", "/private/var/db/", "/dev/", "/private/var/run/resolv.conf",
+  // Of /dev, the run's own terminal and new pseudo-terminals (Apple's base has /dev/null, the random devices and
+  // /dev/fd): never another terminal of yours. Of /private/var/db, the developer tools' choice (the base has the time
+  // zones): not the system log's archive.
+  "/System/", "/usr/", "/bin/", "/sbin/", "/private/etc/", "/private/var/db/xcode_select_link", "/dev/tty", "/dev/ptmx", "/private/var/run/resolv.conf",
   "/Library/Developer/CommandLineTools/", "/Library/Keychains/", "/Library/Preferences/Logging/",
   "/Library/Preferences/com.apple.networkd.plist", "/Library/Preferences/com.apple.security.plist",
   "/opt/homebrew/", "/usr/local/",
@@ -124,16 +130,16 @@ const SYSTEM_READS = [
 const SYSTEM_EXECS = ["/bin", "/usr/bin", "/usr/sbin", "/sbin", "/usr/libexec", "/Library/Developer/CommandLineTools", "/opt/homebrew", "/usr/local"];
 /**
  * The system services a run may ask (macOS), from traced real runs: the log, preferences (read: writing is closed),
- * user and group lookup, notifications, TLS trust and the Security framework's own (certificates), file events, the
- * network's configuration (DNS, proxies). Everything else is closed, `CLOSED_SERVICES` above all.
+ * user and group lookup, notifications, TLS trust and the Security framework's own (certificates), the network's
+ * configuration (DNS). Everything else is closed, `CLOSED_SERVICES` above all: file events too (a stream on a closed
+ * folder would name its files), and the system's password and Touch ID sheet.
  */
 const OPEN_SERVICES = [
   "com.apple.logd", "com.apple.diagnosticd", "com.apple.system.logger",
   "com.apple.cfprefsd.daemon", "com.apple.cfprefsd.agent",
   "com.apple.system.opendirectoryd.libinfo", "com.apple.system.opendirectoryd.membership", "com.apple.system.DirectoryService.libinfo_v1",
   "com.apple.system.notification_center",
-  "com.apple.trustd", "com.apple.trustd.agent", "com.apple.SecurityServer", "com.apple.securityd.xpc", "com.apple.CoreAuthentication.agent", "com.apple.ctkd.token-client",
-  "com.apple.FSEvents",
+  "com.apple.trustd", "com.apple.trustd.agent", "com.apple.SecurityServer", "com.apple.securityd.xpc", "com.apple.ctkd.token-client",
   "com.apple.SystemConfiguration.configd", "com.apple.SystemConfiguration.DNSConfiguration", "com.apple.dnssd.service",
   "com.apple.CoreServices.coreservicesd",
 ];
@@ -148,25 +154,47 @@ export function realFolder(p: string) {
   if (lstatSync(p, { throwIfNoEntry: false })?.isSymbolicLink()) throw folderReplaced(p);
 }
 
-/** $TMPDIR, the temp folder (on macOS its T/ only: not the caches beside it, nor LaunchServices' database). */
-const userTempRoot = (): string => real(tmpdir());
+/** The developer tools Xcode's command-line shims run when they're Xcode's (xcode-select), not the Command Line Tools'. */
+const developerDir = (): string | undefined => {
+  const d = real("/private/var/db/xcode_select_link");
+  return d.startsWith("/Applications/") && d.endsWith(".app/Contents/Developer") ? dirname(dirname(d)) : undefined;
+};
+
+/** A folder that is `p` or holds it. */
+const holds = (dir: string, p: string) => p === dir || p.startsWith(dir.endsWith("/") ? dir : `${dir}/`);
+/** Your home, a closed folder, a login file or Hewn's home: what a reopened install may never be or hold. */
+const closedPaths = (o: Pick<BuilderSandboxOptions, "home" | "env"> & { platformRoot?: string }) => {
+  const home = real(o.home ?? homedir());
+  return [home, ...[...PRIVATE_HOME_DIRS, ...PRIVATE_HOME_FILES].map((d) => real(join(home, d))), ...xdgOpencodeDirs(o).map(real), ...(o.platformRoot ? [real(o.platformRoot)] : [])];
+};
+/** The installs a run may have opened again: none that is, or holds, a closed path (`closedPaths`), nor the root. */
+const safeInstalls = (o: BuilderSandboxOptions) => {
+  const closed = closedPaths(o);
+  return [...new Set((o.installs ?? []).map(real))].filter((p) => p !== "/" && !closed.some((c) => holds(p, c)));
+};
 
 export function builderProfile(o: BuilderSandboxOptions): string {
   const home = real(o.home ?? homedir());
   const sub = (ps: string[]) => ps.map((p) => `(subpath ${q(real(p))})`).join(" ");
   // What the run may write: named by their parents' real paths (`ownPath`).
   const own = (ps: string[]) => ps.map((p) => `(subpath ${q(ownPath(p))})`).join(" ");
-  // Claude loads its own login from the Keychain; builders without a shell keep the Keychain dir readable.
+  // Your Keychain's folder is closed to a builder with a shell; any run reads its login from a file of its own.
   const privateDirs = [...[...PRIVATE_HOME_DIRS.filter((d) => o.denyKeychain || d !== "Library/Keychains"), ...PRIVATE_HOME_FILES].map((d) => join(home, d)), ...xdgOpencodeDirs(o)];
+  const installs = safeInstalls(o);
+  const dev = developerDir();
+  // Its way out: the proxy's port on this machine's loopback, and a local model server's.
+  const proxyPort = Number(/^127\.0\.0\.1:(\d+)$/.exec(o.egress ?? "")?.[1]);
+  const ports = [...(Number.isInteger(proxyPort) ? [proxyPort] : []), ...(o.allowLoopback ?? [])].filter((p) => Number.isInteger(p) && p > 0 && p < 65536);
   return [
     "(version 1)",
     // Nothing but what's allowed below: Apple's base for a command-line process (bsd.sb: the loader, libSystem, the
     // log), then what a builder was seen to need (traced real runs of Claude Code, Codex and OpenCode).
     "(deny default)",
     '(import "bsd.sb")',
-    `(allow file-read* (literal "/") ${SYSTEM_READS.map((p) => (p.endsWith("/") ? `(subpath ${q(p.slice(0, -1))})` : `(literal ${q(p)})`)).join(" ")} (literal ${q(join(home, ".CFUserTextEncoding"))}) (subpath ${q(userTempRoot())}) (subpath "/private/tmp"))`,
+    // Not the temp folders (yours, /tmp): a run has its own, in its own state (`runTemp`).
+    `(allow file-read* (literal "/") ${SYSTEM_READS.map((p) => (p.endsWith("/") ? `(subpath ${q(p.slice(0, -1))})` : `(literal ${q(p)})`)).join(" ")} (literal ${q(join(home, ".CFUserTextEncoding"))})${dev ? ` (subpath ${q(dev)})` : ""})`,
     ...(o.tools?.length ? [`(allow file-read* process-exec ${o.tools.map((p) => `(subpath ${q(real(p))})`).join(" ")})`] : []),
-    `(allow process-exec ${SYSTEM_EXECS.map((p) => `(subpath ${q(p)})`).join(" ")})`,
+    `(allow process-exec ${[...SYSTEM_EXECS, ...(dev ? [dev] : [])].map((p) => `(subpath ${q(p)})`).join(" ")})`,
     "(allow process-fork)",
     `(allow mach-lookup ${OPEN_SERVICES.map((n) => `(global-name "${n}")`).join(" ")})`,
     '(allow ipc-posix-shm-read-data (ipc-posix-name-prefix "apple.cfprefs.") (ipc-posix-name "apple.shm.notification_center") (ipc-posix-name "com.apple.AppleDatabaseChanged"))',
@@ -177,18 +205,16 @@ export function builderProfile(o: BuilderSandboxOptions): string {
     "(allow file-ioctl)",
     "(allow system-socket)",
     "(allow pseudo-tty)",
-    "(allow network-outbound)",
     `(deny file-read* ${sub([o.platformRoot, ...privateDirs])})`,
-    // A builder's own install may sit in one of the folders just closed (Codex's in ~/.codex): open again, itself only.
-    ...(o.install ? [`(allow file-read* process-exec (subpath ${q(real(o.install))}))`] : []),
-    // Not Hewn's own ports (or anything else on this machine): builders only need their model API.
-    '(deny network-outbound (remote ip "localhost:*"))',
+    // A builder's own install and Node's may sit in one of the folders just closed (Codex's in ~/.codex): open again,
+    // their package folders only (`safeInstalls`).
+    ...(installs.length ? [`(allow file-read* process-exec ${installs.map((p) => `(subpath ${q(p)})`).join(" ")})`] : []),
     "(allow file-read-metadata)",
     `(allow file-read* ${own([o.workspace, ...o.ownState])} ${sub(o.shared ?? [])})`,
     '(deny file-write* (subpath "/"))',
-    // Temp: $TMPDIR (on macOS the per-user T/ only) and /tmp; a run gets a temp folder of its own too (`runTemp`).
-    `(allow file-write* ${sub([userTempRoot(), "/private/tmp", ...(o.shared ?? [])])} ${own(o.ownState)} (literal "/dev/null") (regex #"^/dev/tty"))`,
-    // Later rules win: re-deny the platform home (it may sit under tmp), then open the workspace.
+    // Its own state (its temp folder there, `runTemp`), the shared caches, and of /dev its own terminal only.
+    `(allow file-write* ${sub(o.shared ?? [])} ${own(o.ownState)} (literal "/dev/null") (literal "/dev/tty") (literal "/dev/ptmx"))`,
+    // Later rules win: re-deny the platform home, then open the workspace.
     `(deny file-write* ${sub([o.platformRoot])})`,
     `(allow file-write* ${own([o.workspace, ...o.ownState])})`,
     // Inside them, anything; the folders themselves and every folder above them, nothing: not moved, removed or
@@ -206,28 +232,26 @@ export function builderProfile(o: BuilderSandboxOptions): string {
     "(deny signal)",
     "(allow signal (target same-sandbox))",
     "(deny user-preference-write)",
-    // No IPv6 (an IPv4-mapped loopback address would get round the localhost rule), and no local sockets but its own
-    // folders' (named as given too: a socket's path isn't resolved), the name resolver's and the system log's (not
-    // Hewn's, Docker's, an ssh-agent's or your agents' sessions).
-    '(deny network-outbound (remote tcp6 "*:*"))',
-    '(deny network-outbound (remote udp6 "*:*"))',
-    "(deny network-outbound (remote unix-socket))",
+    // No network but Hewn's proxy (below): not this machine's ports, the LAN, a VM or the router, over IPv4 or IPv6. No
+    // local sockets but its own folders' (named as given too: a socket's path isn't resolved), the name resolver's and
+    // the system log's (not Hewn's, Docker's, an ssh-agent's or your agents' sessions).
+    "(deny network-outbound)",
     `(allow network-outbound (remote unix-socket (path-literal "/private/var/run/mDNSResponder")) (remote unix-socket (path-literal "/private/var/run/syslog")) ${[...new Set([o.workspace, ...o.ownState].flatMap((p) => [p, ownPath(p)]))].map((p) => `(remote unix-socket (subpath ${q(p)}))`).join(" ")})`,
     "(deny file-mount file-unmount file-mount-update)",
     '(deny process-exec (literal "/usr/bin/open") (literal "/usr/bin/osascript") (literal "/usr/bin/hdiutil") (literal "/usr/sbin/diskutil") (regex #"^/sbin/mount"))',
-    // Except a local model server's port (the owner's OpenCode provider config names it), on 127.0.0.1 or ::1. Last: a later
-    // network rule would close it again.
-    ...(o.allowLoopback ?? []).filter((p) => Number.isInteger(p) && p > 0 && p < 65536).map((p) => `(allow network-outbound (remote ip "localhost:${p}"))`),
+    // Hewn's proxy, and a local model server's port (the owner's OpenCode provider config names it), on 127.0.0.1 or
+    // ::1. Last: a later network rule would close them again.
+    ...ports.map((p) => `(allow network-outbound (remote ip "localhost:${p}"))`),
   ]
     .filter(Boolean)
     .join("\n");
 }
 
 /**
- * The same deny model with bubblewrap (Linux, WSL): the filesystem is read-only, the platform home
- * and the private dirs are hidden behind empty tmpfs mounts, and only the workspace, temp and
- * the builder's own state are writable. Network is shared (builders need their model API), loopback
- * included: unlike Seatbelt, bubblewrap can't take loopback away and keep the rest (a known gap on Linux).
+ * The same with bubblewrap (Linux, WSL): the filesystem is read-only, the platform home and the private dirs are hidden
+ * behind empty tmpfs mounts, /tmp and /run are empty ones of its own (no other program's local socket: Docker's, the
+ * system bus, snapd), and only the workspace and the builder's own state are writable. Its network is its own: the
+ * internet only through Hewn's proxy (`egress`).
  */
 export function bubblewrapArgs(o: BuilderSandboxOptions): string[] {
   const home = real(o.home ?? homedir());
@@ -239,16 +263,21 @@ export function bubblewrapArgs(o: BuilderSandboxOptions): string[] {
   const hideFile = (p: string) => (existsSync(p) && !own.has(real(p)) ? ["--ro-bind", "/dev/null", real(p)] : []);
   const rw = (p: string) => (existsSync(p) ? ["--bind", ownPath(p), ownPath(p)] : []);
   const privateDirs = [...new Set([...PRIVATE_HOME_DIRS.filter((d) => !d.startsWith("Library/")).map((d) => join(home, d)), ...xdgOpencodeDirs(o)])];
-  // A builder with a shell may not reach the desktop keyring over D-Bus either.
+  // Nor the desktop's session bus or keyring (the runtime folder, wherever it is).
   const runtime = process.env.XDG_RUNTIME_DIR;
-  const hides = [...privateDirs.flatMap(hide), ...PRIVATE_HOME_FILES.map((f) => join(home, f)).flatMap(hideFile), ...hide(o.platformRoot), ...(o.denyKeychain && runtime ? hide(runtime) : [])];
+  const hides = [...privateDirs.flatMap(hide), ...PRIVATE_HOME_FILES.map((f) => join(home, f)).flatMap(hideFile), ...hide(o.platformRoot), ...(runtime && !holds("/run", real(runtime)) ? hide(runtime) : [])];
+  // /run's local sockets closed; NixOS's system profile (its programs) kept.
+  const run = ["/run", ...(lstatSync("/var/run", { throwIfNoEntry: false })?.isDirectory() ? ["/var/run"] : [])];
   return [
     "--ro-bind", "/", "/",
     "--dev", "/dev",
     "--proc", "/proc",
     "--tmpfs", "/tmp",
+    ...run.flatMap((p) => ["--tmpfs", p]),
+    "--ro-bind-try", "/run/current-system", "/run/current-system",
     ...hides,
-    // Mounted last, so they show through the hidden parents.
+    // Mounted last, so they show through the hidden parents: its CLI's and Node's installs (read-only), its own folders.
+    ...safeInstalls(o).filter(existsSync).flatMap((p) => ["--ro-bind", p, p]),
     ...o.ownState.flatMap(rw),
     ...(o.shared ?? []).flatMap((p) => (existsSync(p) ? ["--bind", real(p), real(p)] : [])),
     ...rw(o.workspace),
@@ -264,7 +293,11 @@ export function bubblewrapArgs(o: BuilderSandboxOptions): string[] {
 export function wrapBuilder(command: string, args: string[], o: BuilderSandboxOptions): { command: string; args: string[] } {
   for (const p of o.shared ?? []) mkdirSync(p, { recursive: true });
   for (const p of [o.workspace, ...o.ownState]) realFolder(p);
-  if (platform() === "darwin") return { command: "/usr/bin/sandbox-exec", args: ["-p", builderProfile(o), command, ...args] };
+  if (platform() === "darwin") {
+    // With a way out: the builder started with the proxy set (the profile allows its port only).
+    const proxy = o.egress ? ["/usr/bin/env", ...Object.entries(proxyEnv(`http://${o.egress}`)).map(([k, v]) => `${k}=${v}`)] : [];
+    return { command: "/usr/bin/sandbox-exec", args: ["-p", builderProfile(o), ...proxy, command, ...args] };
+  }
   // With a way out: Hewn's forwarder first, in the run's own network, starting the builder with the proxy set.
   return { command: "bwrap", args: [...bubblewrapArgs(o), ...(o.egress ? [process.execPath, "-e", FORWARDER, o.egress] : []), command, ...args] };
 }
@@ -318,63 +351,125 @@ const onPath = (cmd: string, env: NodeJS.ProcessEnv): string | undefined => {
   }
   return undefined;
 };
-/** The folder a program was installed in: two up from its real path (…/versions/2.1, …/release/bin/codex, a prefix's bin/node). */
-const installOf = (file: string | undefined) => (file ? dirname(dirname(file)) : undefined);
+/**
+ * The folder a program was installed in, its package: …/releases/<v> for …/releases/<v>/bin/codex, a prefix for its
+ * bin/node, the version itself for …/versions/<v>. Never one that is or holds your home, a closed folder or a login file
+ * (a program in ~/bin or ~/.local/bin): then the program alone.
+ */
+export function packageOf(file: string | undefined, home = real(homedir())): string | undefined {
+  if (!file) return undefined;
+  let pkg = basename(dirname(file)) === "bin" ? dirname(dirname(file)) : undefined;
+  for (let p = file; !pkg && dirname(p) !== p; p = dirname(p)) if (["versions", "releases"].includes(basename(dirname(p)))) pkg = p;
+  const closed = closedPaths({ home });
+  return pkg && pkg !== "/" && !closed.some((c) => holds(pkg, c)) ? pkg : file;
+}
+
+/** Folders the system's own rules already open to a run (`SYSTEM_EXECS`): nothing to add for what's in them. */
+const systemOwn = (p: string) => SYSTEM_EXECS.some((d) => holds(d, p)) || p.startsWith("/System/");
 
 /**
  * What a builder's run may start and read besides the system's (`BuilderSandboxOptions.tools`): Node (Hewn's, for its
  * check tool and copier, and the one on PATH), the CLI's own install, and for Codex, which has a shell, the folders on
- * its PATH (a `bin` folder's prefix, for what its links point into), never your home folder itself.
+ * its PATH themselves and the package of each program in them (never a folder above: not ~/.local for ~/.local/bin).
+ * `installs`, opened again inside a closed folder: the CLI's and Node's packages.
  */
-export function builderTools(cli: "claude" | "codex" | "opencode" | undefined, also: string[] = [], env: NodeJS.ProcessEnv = process.env): { tools: string[]; install?: string } {
+export function builderTools(cli: "claude" | "codex" | "opencode" | undefined, also: string[] = [], env: NodeJS.ProcessEnv = process.env): { tools: string[]; installs: string[] } {
   const home = real(homedir());
-  const install = cli && installOf(onPath(cli, env));
-  const path = cli === "codex" ? (env.PATH ?? "").split(":").filter((d) => d && existsSync(d)).map((d) => real(d)).map((d) => (basename(d) === "bin" && dirname(d) !== home && dirname(d) !== "/" ? dirname(d) : d)) : [];
-  // Read and started before the closed folders are closed again: what's in one of those stays closed.
-  const tools = [installOf(real(process.execPath)), installOf(onPath("node", env)), install, ...path, ...also];
-  return { tools: [...new Set(tools.filter((p): p is string => !!p && p !== home && p !== "/"))], ...(install ? { install } : {}) };
+  const install = cli && packageOf(onPath(cli, env), home);
+  const nodes = [packageOf(real(process.execPath), home), packageOf(onPath("node", env), home)];
+  const path: string[] = [];
+  if (cli === "codex")
+    for (const d of new Set((env.PATH ?? "").split(":").filter((d) => d && existsSync(d)).map(real))) {
+      if (holds(d, home) || systemOwn(d)) continue;
+      path.push(d);
+      let names: string[] = [];
+      try {
+        names = readdirSync(d).slice(0, 500);
+      } catch {
+        // Unreadable: the folder itself only.
+      }
+      for (const n of names) {
+        const file = real(join(d, n));
+        if (!holds(d, file) && !systemOwn(file)) path.push(packageOf(file, home)!);
+      }
+    }
+  // Read and started before the closed folders are closed again: what's in one of those stays closed (but `installs`).
+  const tools = [...nodes, install, ...path, ...also];
+  const installs = [...nodes, install].filter((p): p is string => !!p);
+  return { tools: [...new Set(tools.filter((p): p is string => !!p && !holds(p, home) && p !== "/"))], installs: [...new Set(installs)] };
 }
 
-/** Run inside a sandbox by the probe: Node reaches the internet (directly, or through Hewn's proxy), writes in its temp folder, and reaches nothing on this machine (argv: an abstract socket's name, a loopback port). */
+/**
+ * Run inside a sandbox by the probe: Node writes in its temp folder, reaches the internet through Hewn's proxy and not
+ * without it, and reaches nothing on this machine: a loopback port, this machine's other addresses (through the proxy),
+ * on Linux an abstract socket and one in the runtime folder (argv: the port, the abstract socket's name, the runtime
+ * socket's path or "", this machine's addresses as JSON).
+ */
 const PROBE = `const net = require("node:net"), fs = require("node:fs"), path = require("node:path");
-const [abstract, port] = process.argv.slice(1);
+const [port, abstract, runtime, addresses] = process.argv.slice(1);
+const fail = (code, why) => { console.error(why); process.exit(code); };
 const reaches = (o) => new Promise((done) => { const s = net.connect(o); s.once("connect", () => (s.destroy(), done(true))); s.once("error", () => done(false)); setTimeout(() => (s.destroy(), done(false)), 3000); });
+const answers = async (url) => { try { return (await (await fetch(url, { signal: AbortSignal.timeout(5000) })).text()) === "hewn-probe"; } catch { return false; } };
 (async () => {
   fs.writeFileSync(path.join(process.env.TMPDIR, "p"), "ok");
-  try { await fetch("https://example.com", { method: "HEAD", signal: AbortSignal.timeout(15000) }); } catch (e) { console.error("the internet: " + (e.cause?.code ?? e.message)); process.exit(2); }
-  if (await reaches({ host: "127.0.0.1", port: Number(port) })) { console.error("this machine's ports are reachable"); process.exit(3); }
-  if (process.platform === "linux" && (await reaches({ path: "\\0" + abstract }))) { console.error("an abstract unix socket outside is reachable"); process.exit(4); }
+  try { await fetch("https://example.com", { method: "HEAD", signal: AbortSignal.timeout(15000) }); } catch (e) { fail(2, "the internet: " + (e.cause?.code ?? e.message)); }
+  if (await reaches({ host: "1.1.1.1", port: 443 })) fail(5, "the internet is reachable without Hewn's proxy");
+  if (await reaches({ host: "127.0.0.1", port: Number(port) })) fail(3, "this machine's ports are reachable");
+  for (const a of JSON.parse(addresses)) if (await answers("http://" + (a.includes(":") ? "[" + a + "]" : a) + ":" + port + "/")) fail(6, "this machine is reachable at " + a);
+  if (process.platform === "linux" && (await reaches({ path: "\\0" + abstract }))) fail(4, "an abstract unix socket outside is reachable");
+  if (runtime && (await reaches({ path: runtime }))) fail(7, "a local socket in " + path.dirname(runtime) + " is reachable");
 })();`;
 
+/** This machine's own addresses but loopback's (a server's public one, a home's global IPv6, the LAN's). */
+const machineAddresses = () =>
+  Object.values(networkInterfaces())
+    .flatMap((l) => l ?? [])
+    .filter((a) => !a.internal && !a.address.includes("%") && !a.address.toLowerCase().startsWith("fe80"))
+    .map((a) => a.address)
+    .slice(0, 8);
+
 /**
- * A builder's sandbox, tried (hewn doctor): its CLI answers `--version`, and Node in the same sandbox reaches the
- * internet and writes in its temp folder but reaches nothing on this machine (a port; on Linux an abstract unix socket,
- * as an X server's). A CLI update needing something the profile doesn't allow shows here. `undefined` when it all
+ * A builder's sandbox, tried (hewn doctor), as its runs get it: its CLI answers `--version`, and Node in the same
+ * sandbox writes in its temp folder, reaches the internet through Hewn's proxy only, and reaches nothing on this
+ * machine (`PROBE`). A CLI update needing something the profile doesn't allow shows here. `undefined` when it all
  * works, else what didn't.
  */
-export async function probeBuilderSandbox(cli: "claude" | "codex" | "opencode", platformRoot: string): Promise<string | undefined> {
+export async function probeBuilderSandbox(cli: "claude" | "codex" | "opencode", platformRoot: string, also: Pick<BuilderSandboxOptions, "shared"> = {}): Promise<string | undefined> {
   if (!builderSandboxAvailable().ok) return undefined;
-  const root = mkdtempSync(join(tmpdir(), "hewn-probe-"));
+  const root = mkdtempSync(join(platformRoot && existsSync(platformRoot) ? platformRoot : tmpdir(), ".probe-"));
   const abstract = `hewn-probe-${process.pid}`;
-  const outside = [createServer().listen(0, "127.0.0.1"), ...(platform() === "linux" ? [createServer().listen(`\0${abstract}`)] : [])];
-  await Promise.all(outside.map((s) => new Promise((r) => s.once("listening", r))));
-  const port = (outside[0].address() as { port: number }).port;
+  // A local socket where a desktop's bus and keyring are (Linux), when there's one to listen in.
+  const runtimeDir = platform() === "linux" ? process.env.XDG_RUNTIME_DIR : undefined;
+  const runtime = runtimeDir && existsSync(runtimeDir) ? join(runtimeDir, `hewn-probe-${process.pid}.sock`) : "";
+  const listen = (s: ReturnType<typeof createServer>, ...a: unknown[]) =>
+    new Promise<ReturnType<typeof createServer> | undefined>((done) => {
+      s.once("error", () => done(undefined));
+      s.listen(...(a as [string]), () => done(s));
+    });
+  // Every address of this machine's, one port (a server listening on all of them answers "hewn-probe").
+  const web = createHttpServer((_q, res) => res.end("hewn-probe"));
+  await new Promise<void>((done) => web.once("error", () => web.listen(0, "0.0.0.0", () => done())).listen(0, "::", () => done()));
+  const port = (web.address() as { port: number }).port;
+  const outside = [
+    ...(platform() === "linux" ? [await listen(createServer(), `\0${abstract}`)] : []),
+    ...(runtime ? [await listen(createServer(), runtime)] : []),
+  ].filter((x) => !!x);
   try {
     const ws = join(root, "ws");
     const own = join(root, "own");
     mkdirSync(ws);
     mkdirSync(own);
-    const o: BuilderSandboxOptions = { workspace: ws, platformRoot, ownState: [own], denyKeychain: true, ...builderTools(cli, cli === "codex" ? [ws, own] : []) };
-    const env = { PATH: process.env.PATH, HOME: own, TMPDIR: own, NODE_USE_ENV_PROXY: "1" };
+    const o: BuilderSandboxOptions = { workspace: ws, platformRoot, ownState: [own], denyKeychain: true, ...also, ...builderTools(cli, cli === "codex" ? [ws, own] : []) };
+    const env = { PATH: process.env.PATH, HOME: own, TMPDIR: own };
     const tryIt = async (what: string, cmd: string, args: string[]) => {
-      const net = runEgress(o);
+      const net = await runEgress(o);
       try {
         const w = wrapBuilder(cmd, args, { ...o, egress: net.egress });
         const r = await new Promise<{ status: number | null; err: string }>((done) => {
           const c = spawn(w.command, w.args, { cwd: ws, env, stdio: ["ignore", "ignore", "pipe"] });
           let err = "";
           c.stderr!.on("data", (d) => (err += d));
-          const t = setTimeout(() => c.kill("SIGKILL"), 30_000);
+          const t = setTimeout(() => c.kill("SIGKILL"), 60_000);
           c.once("close", (status) => (clearTimeout(t), done({ status, err })));
         });
         return r.status === 0 ? undefined : `${what} (${(r.err.trim().split("\n").at(-1) || `exit ${r.status}`).slice(0, 160)})`;
@@ -382,20 +477,23 @@ export async function probeBuilderSandbox(cli: "claude" | "codex" | "opencode", 
         net.done();
       }
     };
-    return (await tryIt(`${cli} --version`, cli, ["--version"])) ?? (await tryIt("the network", process.execPath, ["-e", PROBE, abstract, String(port)]));
+    return (await tryIt(`${cli} --version`, cli, ["--version"])) ?? (await tryIt("the network", process.execPath, ["-e", PROBE, String(port), abstract, runtime, JSON.stringify(machineAddresses())]));
   } finally {
+    web.close();
+    web.closeAllConnections();
     for (const s of outside) s.close();
     rmSync(root, { recursive: true, force: true });
   }
 }
 
 /**
- * A run's way to the internet on Linux (`egress`): Hewn's proxy on a socket in its own state, closed with `done`. On
- * macOS the run has the network itself (its sandbox profile decides where it may go): nothing to do.
+ * A run's way to the internet (`egress`): Hewn's proxy, closed with `done` (never throws). On Linux on a socket in the
+ * run's own state, bound into its sandbox; on macOS on a port of this machine's loopback, the only one its profile
+ * allows. Nothing when it can't listen: the run then has no network.
  */
-export function runEgress(o: Pick<BuilderSandboxOptions, "ownState" | "allowLoopback">): { egress?: string; done: () => void } {
-  if (platform() === "darwin" || !o.ownState[0]) return { done: () => {} };
-  const socket = join(o.ownState[0], ".hewn-egress.sock");
-  const proxy = startEgress(socket, o.allowLoopback ?? []);
-  return { egress: socket, done: proxy.close };
+export async function runEgress(o: Pick<BuilderSandboxOptions, "ownState" | "allowLoopback">): Promise<{ egress?: string; done: () => void }> {
+  const linux = platform() !== "darwin";
+  if (linux && !o.ownState[0]) return { done: () => {} };
+  const proxy = await startEgress(linux ? join(o.ownState[0], ".hewn-egress.sock") : undefined, o.allowLoopback ?? []);
+  return { egress: proxy.at, done: proxy.close };
 }
