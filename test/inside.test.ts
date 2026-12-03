@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -83,5 +83,19 @@ test("copying a workspace through the builder's sandbox doesn't wait on a pipe i
     assert.deepEqual(Object.keys(copied).sort(), ["capability.json"]);
   } finally {
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("what an unfinished run left (a talk's home and workspace, validation's copy) goes when the workbench starts; builds stay", async () => {
+  const { localWorkbench } = await import("@hewntools/cli/workbench.ts");
+  const home = mkdtempSync(join(tmpdir(), "hewn-wb-left-"));
+  try {
+    for (const d of ["builds/b-1", "builds/b-1-validate", "builds/b-2-check", "intake-runs/ws-x", "builder-home/intake-codex-y/.codex", "builder-home/codex/b-1"]) mkdirSync(join(home, d), { recursive: true });
+    localWorkbench({ root: join(home, "builds"), builders: {} });
+    assert.deepEqual(readdirSync(join(home, "builds")), ["b-1"]);
+    assert.deepEqual(readdirSync(join(home, "builder-home")), ["codex"]);
+    assert.ok(!existsSync(join(home, "intake-runs")));
+  } finally {
+    rmSync(home, { recursive: true, force: true });
   }
 });

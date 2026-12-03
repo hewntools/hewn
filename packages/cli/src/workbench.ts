@@ -5,7 +5,7 @@
 import { spawn } from "node:child_process";
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative, sep } from "node:path";
+import { basename, dirname, join, relative, sep } from "node:path";
 import { build as esbuild, type Plugin } from "esbuild";
 import type { CapabilityBuilder } from "./builders/types.ts";
 import { CLI_AGENTS } from "./builders/cli-agents.ts";
@@ -391,11 +391,26 @@ export async function bundleWorkspace(ws: string): Promise<{ js: string; log: st
   return { js, log, ...(audit ? { audit } : {}) };
 }
 
+/**
+ * What a run that never finished (Hewn stopped or crashed) left: the talks' homes (a copy of a login among them) and
+ * workspaces, and validation's and checks' copies of a build. Removed when the workbench starts: nothing runs then.
+ */
+function removeLeftovers(buildsRoot: string) {
+  // Hewn's own layout only (<home>/builds): never what sits beside a workbench put anywhere else.
+  if (basename(buildsRoot) !== "builds") return;
+  const home = dirname(buildsRoot);
+  rmSync(join(home, "intake-runs"), { recursive: true, force: true });
+  const homes = join(home, "builder-home");
+  if (existsSync(homes)) for (const e of readdirSync(homes)) if (e.startsWith("intake-")) rmSync(join(homes, e), { recursive: true, force: true });
+  for (const e of readdirSync(buildsRoot, { withFileTypes: true })) if (e.isDirectory() && /-(validate|check)$/.test(e.name)) rmSync(join(buildsRoot, e.name), { recursive: true, force: true });
+}
+
 export function localWorkbench(opts: LocalWorkbenchOptions): Workbench {
   const ws = (buildId: string) => join(opts.root, buildId);
   const transcript = (buildId: string) => join(opts.root, `${buildId}.log`);
   const builders = () => (typeof opts.builders === "function" ? opts.builders() : opts.builders);
   mkdirSync(opts.root, { recursive: true });
+  removeLeftovers(opts.root);
   /** Build → its builder's run here, settled once the builder has exited (a Stop doesn't wait for that). */
   const runs = new Map<string, Promise<void>>();
   /**
