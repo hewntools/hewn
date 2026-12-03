@@ -11,7 +11,7 @@ import type { CapabilityBuilder } from "./builders/types.ts";
 import { CLI_AGENTS } from "./builders/cli-agents.ts";
 import { forgetSession } from "./builders/cli.ts";
 import { CHECK_DIR, writeInside } from "./builders/check.ts";
-import { wrapBuilder } from "./builders/sandbox.ts";
+import { realFolder, wrapBuilder } from "./builders/sandbox.ts";
 import { dependencyProblems } from "@hewntools/core/bundle.ts";
 import { ARTEFACTS, isArtefact } from "@hewntools/core/files.ts";
 import type { Advisory, Audit, BuildJob, Files, VisualCheckArgs, VisualCheckResult, Workbench } from "@hewntools/core/ports.ts";
@@ -36,6 +36,7 @@ export const STOP_WAIT_MS = 10_000;
 
 /** Files of a directory as a map, artefacts (node_modules …) excluded; `skip`: paths (files or folders) not to read either. */
 export function readTree(dir: string, skip: (rel: string) => boolean = () => false): Files {
+  realFolder(dir);
   const out: Files = {};
   const walk = (d: string) => {
     for (const e of readdirSync(d, { withFileTypes: true })) {

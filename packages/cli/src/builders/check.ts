@@ -8,6 +8,7 @@
 import { closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, readdirSync, realpathSync, renameSync, rmSync, watch, writeSync, type FSWatcher } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import type { CheckResult } from "@hewntools/core/ports.ts";
+import { realFolder } from "./sandbox.ts";
 
 /** The scratch folder in the workspace: a dot-folder, so never part of a version (`isBuilderConfig`). */
 export const CHECK_DIR = ".hewn-check";
@@ -101,6 +102,7 @@ process.stdin.on("end", () => process.exit(0));
 
 /** A folder inside the workspace, made where missing: each part a real folder, never a link. Its real path. */
 function folderInside(workspace: string, rel: string): string {
+  realFolder(workspace);
   const root = realpathSync(workspace);
   let dir = root;
   for (const part of rel.split(sep).filter((p) => p && p !== ".")) {

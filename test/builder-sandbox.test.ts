@@ -4,13 +4,15 @@ import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { type BuilderSandboxOptions, wrapBuilder } from "@hewntools/cli/builders/sandbox.ts";
 
 import { builderSandboxAvailable } from "@hewntools/cli/builders/sandbox.ts";
+import { writeInside } from "@hewntools/cli/builders/check.ts";
+import { readTree } from "@hewntools/cli/workbench.ts";
 import { builderEnv, type ClaudeLogin, claudeHome } from "@hewntools/cli/builders/cli.ts";
 
 const sb = builderSandboxAvailable();
@@ -52,6 +54,33 @@ describe(`builder sandbox (${sb.how})`, { skip: !sb.ok && `${sb.how} isn't insta
     const inHome = join(homedir(), "hewn-builder-escape-test");
     assert.notEqual(run("/usr/bin/touch", [inHome]).status, 0);
     assert.ok(!existsSync(inHome));
+  });
+
+  test("can't move, remove or replace its workspace or its own state folder, only what's inside; one that is a link is never opened, read or written by Hewn", () => {
+    const own = join(root, "builder-home", "codex", "b-1");
+    mkdirSync(own, { recursive: true });
+    const o = { ...opts, ownState: [own] };
+    const elsewhere = mkdtempSync(join(tmpdir(), "builder-elsewhere-"));
+    writeFileSync(join(elsewhere, "yours"), "YOURS");
+    try {
+      for (const dir of [opts.workspace, own]) {
+        assert.notEqual(run("/bin/mv", [dir, `${dir}-moved`], o).status, 0, `mv ${dir}`);
+        assert.notEqual(run("/bin/rmdir", [dir], o).status, 0, `rmdir ${dir}`);
+        assert.ok(existsSync(dir) && !existsSync(`${dir}-moved`));
+        assert.equal(run("/usr/bin/touch", [join(dir, "inside")], o).status, 0, "writes inside still work");
+        assert.equal(run("/bin/rm", [join(dir, "inside")], o).status, 0);
+      }
+      // A link in a run's folder's place all the same: no run gets its target, and Hewn neither reads nor writes through it.
+      const link = join(root, "builds", "b-link");
+      symlinkSync(elsewhere, link);
+      assert.throws(() => wrapBuilder("/bin/cat", ["x"], { ...opts, workspace: link }), /was replaced by a link/);
+      assert.throws(() => wrapBuilder("/bin/cat", ["x"], { ...opts, ownState: [link] }), /was replaced by a link/);
+      assert.throws(() => readTree(link), /was replaced by a link/);
+      assert.throws(() => writeInside(link, "screenshots/x.png", "png"), /was replaced by a link/);
+      assert.deepEqual(readdirSync(elsewhere), ["yours"]);
+    } finally {
+      rmSync(elsewhere, { recursive: true, force: true });
+    }
   });
 
   test("cannot write outside the home either (a program on PATH would run unsandboxed)", { skip: !mac && "bubblewrap mounts / read-only" }, () => {

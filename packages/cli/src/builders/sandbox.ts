@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, realpathSync } from "node:fs";
 import { homedir, platform, tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { opencodeUserDirs } from "./opencode-dirs.ts";
 
 /**
@@ -53,6 +53,19 @@ export const PRIVATE_HOME_DIRS = [
 /** Files directly under $HOME with credentials or history. */
 export const PRIVATE_HOME_FILES = [".npmrc", ".netrc", ".pypirc", ".git-credentials", ".zsh_history", ".bash_history", ".claude.json", ".claude.json.backup"];
 
+/**
+ * A folder a run may write, as the sandbox names it: its parent's real path (a run can't replace that) and its own
+ * name, never the folder's own real path.
+ */
+const ownPath = (p: string) => join(real(dirname(p)), basename(p));
+
+/** A run's folder (its workspace, its own state) that is now a link: never followed, nor opened to a run. */
+export const folderReplaced = (p: string) => Object.assign(new Error(`${p} was replaced by a link: Hewn won't follow it`), { folderReplaced: true, unavailable: true });
+/** Throws `folderReplaced` when `p` is a link (missing is fine: nothing to follow). */
+export function realFolder(p: string) {
+  if (lstatSync(p, { throwIfNoEntry: false })?.isSymbolicLink()) throw folderReplaced(p);
+}
+
 /** The per-user folder $TMPDIR sits in on macOS (/private/var/folders/xx/yyyy, holding T/ and C/), else $TMPDIR. */
 function userTempRoot(): string {
   const t = real(tmpdir());
@@ -62,6 +75,8 @@ function userTempRoot(): string {
 export function builderProfile(o: BuilderSandboxOptions): string {
   const home = real(o.home ?? homedir());
   const sub = (ps: string[]) => ps.map((p) => `(subpath ${q(real(p))})`).join(" ");
+  // What the run may write: named by their parents' real paths (`ownPath`).
+  const own = (ps: string[]) => ps.map((p) => `(subpath ${q(ownPath(p))})`).join(" ");
   // Claude loads its own login from the Keychain; builders without a shell keep the Keychain dir readable.
   const privateDirs = [...[...PRIVATE_HOME_DIRS.filter((d) => o.denyKeychain || d !== "Library/Keychains"), ...PRIVATE_HOME_FILES].map((d) => join(home, d)), ...xdgOpencodeDirs(o)];
   return [
@@ -73,13 +88,15 @@ export function builderProfile(o: BuilderSandboxOptions): string {
     // Except a local model server's port (the owner's OpenCode provider config names it).
     ...(o.allowLoopback ?? []).filter((p) => Number.isInteger(p) && p > 0 && p < 65536).map((p) => `(allow network-outbound (remote ip "localhost:${p}"))`),
     "(allow file-read-metadata)",
-    `(allow file-read* ${sub([o.workspace, ...o.ownState])})`,
+    `(allow file-read* ${own([o.workspace, ...o.ownState])})`,
     '(deny file-write* (subpath "/"))',
     // Temp: $TMPDIR's per-user folder (its T/ and C/: temp and caches) and /tmp.
-    `(allow file-write* ${sub([userTempRoot(), "/private/tmp", ...o.ownState])} (literal "/dev/null") (regex #"^/dev/tty"))`,
+    `(allow file-write* ${sub([userTempRoot(), "/private/tmp"])} ${own(o.ownState)} (literal "/dev/null") (regex #"^/dev/tty"))`,
     // Later rules win: re-deny the platform home (it may sit under tmp), then open the workspace.
     `(deny file-write* ${sub([o.platformRoot])})`,
-    `(allow file-write* ${sub([o.workspace, ...o.ownState])})`,
+    `(allow file-write* ${own([o.workspace, ...o.ownState])})`,
+    // Inside them, anything; the folders themselves, nothing.
+    `(deny file-write* ${[o.workspace, ...o.ownState].map((p) => `(literal ${q(ownPath(p))})`).join(" ")})`,
     // The Security framework mach service stays reachable: TLS root certificates load through it
     // (codex fails with "UnknownIssuer" otherwise). Keychain files are unreadable (PRIVATE_HOME_DIRS)
     // and the `security` CLI is blocked; programmatic Security-framework access remains (an accepted gap).
@@ -99,11 +116,11 @@ export function bubblewrapArgs(o: BuilderSandboxOptions): string[] {
   const home = real(o.home ?? homedir());
   // An empty tmpfs over the path (nothing to read), made read-only after the binds below are in place.
   const hidden: string[] = [];
-  const own = new Set(o.ownState.map(real));
+  const own = new Set(o.ownState.map(ownPath));
   const hide = (p: string) => (existsSync(p) && !own.has(real(p)) ? (hidden.push(real(p)), ["--tmpfs", real(p)]) : []);
   // A file: an empty one bound over it.
   const hideFile = (p: string) => (existsSync(p) && !own.has(real(p)) ? ["--ro-bind", "/dev/null", real(p)] : []);
-  const rw = (p: string) => (existsSync(p) ? ["--bind", real(p), real(p)] : []);
+  const rw = (p: string) => (existsSync(p) ? ["--bind", ownPath(p), ownPath(p)] : []);
   const privateDirs = [...new Set([...PRIVATE_HOME_DIRS.filter((d) => !d.startsWith("Library/")).map((d) => join(home, d)), ...xdgOpencodeDirs(o)])];
   // A builder with a shell may not reach the desktop keyring over D-Bus either.
   const runtime = process.env.XDG_RUNTIME_DIR;
@@ -120,11 +137,12 @@ export function bubblewrapArgs(o: BuilderSandboxOptions): string[] {
     ...hidden.flatMap((p) => ["--remount-ro", p]),
     "--unshare-user-try", "--unshare-ipc", "--unshare-pid", "--unshare-uts", "--unshare-cgroup-try",
     "--die-with-parent", "--new-session",
-    "--chdir", real(o.workspace),
+    "--chdir", ownPath(o.workspace),
   ];
 }
 
 export function wrapBuilder(command: string, args: string[], o: BuilderSandboxOptions): { command: string; args: string[] } {
+  for (const p of [o.workspace, ...o.ownState]) realFolder(p);
   if (platform() === "darwin") return { command: "/usr/bin/sandbox-exec", args: ["-p", builderProfile(o), command, ...args] };
   return { command: "bwrap", args: [...bubblewrapArgs(o), command, ...args] };
 }
