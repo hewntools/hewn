@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { existsSync, lstatSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, realpathSync } from "node:fs";
 import { homedir, platform, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { opencodeUserDirs } from "./opencode-dirs.ts";
@@ -16,6 +16,11 @@ export interface BuilderSandboxOptions {
   platformRoot: string;
   /** The builder's own state/auth locations under $HOME (writable). */
   ownState: string[];
+  /**
+   * Folders the run shares with your own copy of the builder (Claude Code's caches): writable, made beforehand when
+   * missing, and not held to a run's own folders' rules (they're yours to move or link).
+   */
+  shared?: string[];
   /** For builders with a shell: block the `security` CLI and Keychain files (their auth must not need them). */
   denyKeychain: boolean;
   /** Ports on this machine the builder may reach (macOS; a local model server's). Everything else local stays closed. */
@@ -88,10 +93,10 @@ export function builderProfile(o: BuilderSandboxOptions): string {
     // Except a local model server's port (the owner's OpenCode provider config names it).
     ...(o.allowLoopback ?? []).filter((p) => Number.isInteger(p) && p > 0 && p < 65536).map((p) => `(allow network-outbound (remote ip "localhost:${p}"))`),
     "(allow file-read-metadata)",
-    `(allow file-read* ${own([o.workspace, ...o.ownState])})`,
+    `(allow file-read* ${own([o.workspace, ...o.ownState])} ${sub(o.shared ?? [])})`,
     '(deny file-write* (subpath "/"))',
     // Temp: $TMPDIR's per-user folder (its T/ and C/: temp and caches) and /tmp.
-    `(allow file-write* ${sub([userTempRoot(), "/private/tmp"])} ${own(o.ownState)} (literal "/dev/null") (regex #"^/dev/tty"))`,
+    `(allow file-write* ${sub([userTempRoot(), "/private/tmp", ...(o.shared ?? [])])} ${own(o.ownState)} (literal "/dev/null") (regex #"^/dev/tty"))`,
     // Later rules win: re-deny the platform home (it may sit under tmp), then open the workspace.
     `(deny file-write* ${sub([o.platformRoot])})`,
     `(allow file-write* ${own([o.workspace, ...o.ownState])})`,
@@ -139,6 +144,7 @@ export function bubblewrapArgs(o: BuilderSandboxOptions): string[] {
     ...hides,
     // Mounted last, so they show through the hidden parents.
     ...o.ownState.flatMap(rw),
+    ...(o.shared ?? []).flatMap((p) => (existsSync(p) ? ["--bind", real(p), real(p)] : [])),
     ...rw(o.workspace),
     ...hidden.flatMap((p) => ["--remount-ro", p]),
     "--unshare-user-try", "--unshare-ipc", "--unshare-pid", "--unshare-uts", "--unshare-cgroup-try",
@@ -148,6 +154,7 @@ export function bubblewrapArgs(o: BuilderSandboxOptions): string[] {
 }
 
 export function wrapBuilder(command: string, args: string[], o: BuilderSandboxOptions): { command: string; args: string[] } {
+  for (const p of o.shared ?? []) mkdirSync(p, { recursive: true });
   for (const p of [o.workspace, ...o.ownState]) realFolder(p);
   if (platform() === "darwin") return { command: "/usr/bin/sandbox-exec", args: ["-p", builderProfile(o), command, ...args] };
   return { command: "bwrap", args: [...bubblewrapArgs(o), command, ...args] };

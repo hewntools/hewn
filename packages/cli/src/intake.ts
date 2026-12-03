@@ -2,9 +2,8 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { claudeHome, claudeModelArgs, codexHome, codexModelArgs, OPENCODE_INTAKE_RULES, OPENCODE_QUIET_START_MS, OPENCODE_READER_RULES, opencodeHasModel, opencodeHome, opencodeModelArgs, opencodeModelRejected } from "./builders/cli.ts";
+import { claudeCaches, claudeHome, claudeModelArgs, codexHome, codexModelArgs, OPENCODE_INTAKE_RULES, OPENCODE_QUIET_START_MS, OPENCODE_READER_RULES, opencodeHasModel, opencodeHome, opencodeModelArgs, opencodeModelRejected } from "./builders/cli.ts";
 import { errorText } from "./builders/activity.ts";
 import { readInside } from "./inside.ts";
 import { wrapBuilder } from "./builders/sandbox.ts";
@@ -727,7 +726,6 @@ export const codexIntake = (platformRoot: string, model: JobModel): Intake =>
 /** Claude Code: `claude -p` with web tools only (a reading: none), in a config dir of its own per request; the reply streams as it comes. */
 export const claudeIntake = (platformRoot: string, model: JobModel): Intake =>
   intakeOn(platformRoot, model, { web: true }, async ({ ws, prompt, summarize, images, onProgress, signal }) => {
-    const h = homedir();
     // The prompt goes in on stdin as one user message, with any attached images as image blocks (stream-json input).
     const stdin = claudeIntakeInput(prompt, images.map((i) => ({ mediaType: i.mediaType, data: i.data! })));
     const args = [
@@ -748,7 +746,8 @@ export const claudeIntake = (platformRoot: string, model: JobModel): Intake =>
     const w = wrapBuilder("claude", args, {
       workspace: ws,
       platformRoot,
-      ownState: [isolated.dir, join(h, "Library", "Caches", "claude-cli-nodejs"), join(h, ".cache", "claude-cli-nodejs")],
+      ownState: [isolated.dir],
+      shared: claudeCaches(),
       denyKeychain: true,
     });
     // Stream: text deltas of the current assistant turn, parsed as they arrive; tool calls as activity.

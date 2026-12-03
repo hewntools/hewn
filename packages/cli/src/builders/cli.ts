@@ -77,6 +77,8 @@ interface Confine {
   denyKeychain: boolean;
   /** Ports on this machine the builder may reach (a local model server's). */
   allowLoopback?: number[];
+  /** Folders it shares with your own copy of the builder (`BuilderSandboxOptions.shared`). */
+  shared?: string[];
 }
 
 /**
@@ -688,6 +690,9 @@ export const claudeBuilder: CapabilityBuilder = {
 };
 
 /** Claude Code's arguments for an attempt: fresh with a session id of its own, or resuming the build's earlier session with the failure. */
+/** Claude Code's cache outside its config dir, which it writes as it runs (and your own Claude Code too). */
+export const claudeCaches = () => [platform() === "darwin" ? join(homedir(), "Library", "Caches", "claude-cli-nodejs") : join(homedir(), ".cache", "claude-cli-nodejs")];
+
 export function claudeArgs(job: BuildJob, session: { id: string; resume: boolean }, check?: CheckServer): string[] {
   return [
     "-p", session.resume ? resumePrompt(job) : builderPrompt(job),
@@ -723,7 +728,7 @@ async function claudeRun(job: BuildJob) {
         current,
         claudeActivity,
         // Its login comes as a file in its own dir: no Keychain, none of your ~/.claude.
-        { ownState: [isolated.dir, join(homedir(), "Library", "Caches", "claude-cli-nodejs"), join(homedir(), ".cache", "claude-cli-nodejs")], denyKeychain: true },
+        { ownState: [isolated.dir], shared: claudeCaches(), denyKeychain: true },
         // A check takes longer than an MCP call usually does.
         check ? { ...isolated.env, MCP_TOOL_TIMEOUT: String(CHECK_CLIENT_TIMEOUT_MS) } : isolated.env,
         // The session it ran as (the one asked for), for the next attempt to resume.
