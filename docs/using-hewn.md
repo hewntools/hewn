@@ -8,7 +8,7 @@ The top bar has Search, **Home · Agents · Accounts · Settings**, and the **In
 
 Home holds your tools as icons, and the widgets you've put there. Click a tool to open it: its own screen if it has one, otherwise its [operations](concepts.md#tools) as forms. The **New** tile asks for a new tool ([Building tools](building-tools.md)), or installs one ([below](#hewns-own-tools)).
 
-![Home with seven tools as icons (Running Log, Reading List, Habits, Plant Log, Kid Quotes, Aurora Watch, Gift Ideas) Aurora Watch marked as waiting for you, and four widgets below them: today's habits, the book on the nightstand at 79%, a kid quote, and a plant that needs water](images/home.png)
+![Home with seven tools as icons (Running Log, Reading List, Habits, Plant Log, Kid Quotes, Aurora Watch, Gift Ideas), Aurora Watch marked as waiting for you, and four widgets below them: today's habits, the book on the nightstand at 79%, a kid quote, and a plant that needs water](images/home.png)
 
 Right-click a tool for its menu:
 - **Open**, **Change…**, **Polish…** (a tool with a screen of its own: a second look at its design, [below](#a-tools-page)) and **Info**

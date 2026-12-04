@@ -40,7 +40,7 @@ export const operations = {
 
 ## Changing one
 
-Ask for a change ([Changing a tool](building-tools.md#changing-a-tool)); the same checks apply. If it breaks something, restore the version before (`hewn rollback <id>`).
+Ask for a change ([Changing a tool](building-tools.md#changing-a-tool)); the same checks apply. If it breaks something, restore the version before (**Restore…** on its page under **All versions**, or `hewn rollback <id>`).
 
 ## Installing one you wrote
 

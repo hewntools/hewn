@@ -6,7 +6,7 @@
 
 ## Tools
 
-![Home with seven tools as icons (Running Log, Reading List, Habits, Plant Log, Kid Quotes, Aurora Watch, Gift Ideas) Aurora Watch marked as waiting for you, and four widgets below them: today's habits, the book on the nightstand at 79%, a kid quote, and a plant that needs water](images/home.png)
+![Home with seven tools as icons (Running Log, Reading List, Habits, Plant Log, Kid Quotes, Aurora Watch, Gift Ideas), Aurora Watch marked as waiting for you, and four widgets below them: today's habits, the book on the nightstand at 79%, a kid quote, and a plant that needs water](images/home.png)
 
 A **tool** is one small piece of software of your own: a Running Log, a Reading List, a weather app. Hewn's contracts and agents call it a *capability*.
 
@@ -61,9 +61,9 @@ Underneath, the **intake** talks a request through (quick, writes nothing) and t
 
 ## Builds
 
-A tool is written by an agent: the one you work in, [writing it itself](building-tools.md#tools-an-agent-writes-itself), or Hewn's builder, from a request in the web client. Either way, before anything goes live, Hewn [checks it](building-tools.md#the-build): the manifest and contracts, a scan for keys, its npm packages' advisories, the tests, the migrations on a copy of your data (no row may go missing), unusual inputs to every operation, and its screen on a desktop and a phone. A new tool from Hewn's builder also gets a [second look](building-tools.md#the-build) at its design.
+A tool is written by an agent: the one you work in, [writing it itself](building-tools.md#tools-an-agent-writes-itself), or Hewn's builder, from a request in the web client. Either way, before anything goes live, Hewn [checks it](building-tools.md#the-build): the manifest and contracts, a scan for keys, its npm packages' advisories, the tests, the migrations on a copy of your data (no row may go missing), unusual inputs to every operation, and its screen on a desktop and a phone. A new tool with a screen from Hewn's builder also gets a [second look](building-tools.md#the-build) at its design.
 
-What you ask for goes live after the checks. A new tool or a change from an **agent** waits for [your approval](building-tools.md#your-approval) (the Inbox, or `hewn review`), where **Try it** opens its screen on sample data, and a tool the agent wrote itself comes with your builder's reading of its code. [The build](building-tools.md#the-build) has a table of who gets what.
+What you ask for goes live after the checks. A new tool or a change from an **agent** waits for [your approval](building-tools.md#your-approval) (the Inbox, or `hewn review`). On its card, **Try it** opens its screen on sample data, and a tool the agent wrote itself comes with your builder's reading of its code. [The build](building-tools.md#the-build) has a table of who gets what.
 
 Either way, a tool reaches nothing new until you approve its [grants](#grants). If a build fails, you see why, and the builder can fix it. See [Building tools](building-tools.md).
 

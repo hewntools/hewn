@@ -338,7 +338,7 @@
     box-shadow: 2px 0 0 -0.5px var(--paper), 2.5px 0 0 -0.5px #0002, 1px 2px 3px #0003; }
   .sb-book .cover::after { content: ""; position: absolute; left: 7px; right: 4px; bottom: 6px; height: 4px; border-radius: 1px; background: color-mix(in srgb, var(--gilt) 45%, transparent); }
   .sb-book.f .cover { --cloth: var(--forest); }
-  .sb-book.p62 { --p: 62%; } .sb-book.p28 { --p: 28%; }
+  .sb-book.p79 { --p: 79%; } .sb-book.p35 { --p: 35%; }
   .sb-book strong { font-size: 10.5px; line-height: 1.2; color: var(--text); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sb-book em { font: 700 15px/1 ui-rounded, var(--font); font-style: normal; color: var(--binding); font-variant-numeric: tabular-nums; }
   .sb-book .track { height: 3px; border-radius: 2px; background: linear-gradient(90deg, var(--binding) var(--p), var(--border-strong) var(--p)); }

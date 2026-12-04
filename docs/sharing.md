@@ -84,7 +84,7 @@ Then one sheet shows:
 
 Installing runs the tool's own tests, as for any build, but no builder: the code is the file's, checked as a tool [an agent writes itself](building-tools.md#tools-an-agent-writes-itself) is. Then the tool opens and asks for what it needs.
 
-Info and [Activity](using-hewn.md#activity) show where it came from ("from a file · Plant Log v7", or "from a link · anna.example.com", the host the file was really served from). It's yours now: change it like any tool; nothing pulls updates from where it came.
+Info and [Activity](using-hewn.md#activity) show where it came from: Info says "from a file · Plant Log v7", or "from a link · anna.example.com" (the host the file was really served from); Activity says "Installed from a file", or "Installed from anna.example.com". It's yours now: change it like any tool; nothing pulls updates from where it came.
 
 A file is refused before anything installs, with the reason, if it:
 

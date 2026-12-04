@@ -89,8 +89,31 @@ try {
   const sheet = info.locator("dialog[open]").last();
   await sheet.waitFor();
   await info.waitForTimeout(1000);
-  await sheet.screenshot({ path: join(OUT, "grant.png") });
+  // The page behind the sheet is hidden (it shows through its frosted glass), and the sheet's corners (--radius-xl,
+  // 24px at 2×) are cut clear.
+  const hidden = (on: boolean) =>
+    info.evaluate((on: boolean) => {
+      const sheet = [...document.querySelectorAll("dialog[open]")].pop()!;
+      for (const e of document.querySelectorAll<HTMLElement>("body *")) if (!sheet.contains(e) && !e.contains(sheet)) e.style.visibility = on ? "hidden" : "";
+    }, on);
+  await hidden(true);
+  await info.waitForTimeout(300);
+  const shot = (await sheet.screenshot()).toString("base64");
+  const clear = await info.evaluate(async (b64: string) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${b64}`;
+    await img.decode();
+    const c = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height });
+    const g = c.getContext("2d")!;
+    g.beginPath();
+    g.roundRect(0, 0, img.width, img.height, 48);
+    g.clip();
+    g.drawImage(img, 0, 0);
+    return c.toDataURL("image/png").split(",")[1];
+  }, shot);
+  writeFileSync(join(OUT, "grant.png"), Buffer.from(clear, "base64"));
   console.log("✔ grant.png");
+  await hidden(false);
   await info.keyboard.press("Escape");
   // Running Log's schedules: one of yours, and one Claude Code proposed.
   await api("/schedules", "POST", { capabilityId: "running-log", operation: "get_summary", cadence: "weekly sun 18:00" });

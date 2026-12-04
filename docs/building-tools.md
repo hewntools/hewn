@@ -192,7 +192,6 @@ Edit them, one rule per line, in Settings › AI › **Instructions for building
 The build says why (a failing test, an invalid manifest, an error on its screen, with a screenshot), with its log open. A tool you already had keeps running its version.
 
 - **Ask builder to fix** opens the change panel (for a new tool, New) with why it failed in the box. Add to it or cut it; nothing starts until you send it. It can't once you've discarded the build, or once the tool has another version: ask for the change again then.
-
 - What you send, and **Retry**, carry on from the build's files for a day after it failed, with the failure as context, so they take a fraction of the first attempt. A Polish carries on the same way. A build you stopped carries on too.
 - A build gets up to three attempts on its own (Settings › AI › Build attempts).
 - **Discard** puts a failed build aside: it leaves the Inbox, Activity keeps it, nothing about the tool changes.

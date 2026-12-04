@@ -21,12 +21,12 @@ Building uses the model you pick for it in Settings › AI (**Builds tools › M
 
 Hewn remembers your choice for each agent. The box where you describe a tool shows the model (e.g. **Fable High ⌄**) and changes the same setting; a build goes with the model its box shows.
 
-**Reading code** (Settings › AI): before you allow a tool an agent wrote itself, or install one from a file or a link, the agent that builds your tools reads its code and says what it does with your data ([sharing](sharing.md#installing-a-tool-someone-shared), [agents](building-tools.md#tools-an-agent-writes-itself)). Each read is a model call: on a hosted Hewn it uses Credits, as a turn with the intake does.
+**Reading code** (Settings › AI): before you allow a tool an agent wrote itself, or install one from a file or a link, the agent that builds your tools reads its code and says what it does with your data ([sharing](sharing.md#installing-a-tool-someone-shared), [an agent's own tool](building-tools.md#what-the-code-does)). Each read is a model call: on a hosted Hewn it uses Credits, as a turn with the intake does.
 
 - **Every time** (the default) reads each one by itself, once. An agent's checks while it works are never read, only what it hands over. The same files are read once however often they're handed over, and an agent gets at most 10 reads an hour (past that, the card says the code wasn't read).
 - **When I ask** reads nothing by itself: the card or the install sheet says the code wasn't read, and **Read the code** (on the install sheet, **Check it yourself**) reads it then.
 
-Agents that ask Hewn's builder for a build can name a model too, but only one under **Agents may ask for** in Settings › AI (to start with: Default, and Claude Code's families). Anything else is refused, naming what's allowed. Each build says what it ran on.
+Agents that ask Hewn's builder for a build can name a model too, but only one under **Agents may ask for** in Settings › AI (to start with: Default, and Claude Code's families when Claude Code builds). Anything else is refused, naming what's allowed. Each build says what it ran on.
 
 ## Setting it up
 
