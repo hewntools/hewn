@@ -15,6 +15,7 @@ import { builderSandboxAvailable } from "@hewntools/cli/builders/sandbox.ts";
 import { writeInside } from "@hewntools/cli/builders/check.ts";
 import { readTree } from "@hewntools/cli/workbench.ts";
 import { builderEnv, type ClaudeLogin, claudeHome, codexHome, NO_GIT_DIR } from "@hewntools/cli/builders/cli.ts";
+import { makeSecretsFolder, secretsFolder } from "@hewntools/cli/secrets-dir.ts";
 
 const sb = builderSandboxAvailable();
 const mac = process.platform === "darwin";
@@ -57,6 +58,36 @@ describe(`builder sandbox (${sb.how})`, { skip: !sb.ok && `${sb.how} isn't insta
     const r = run("/bin/cat", [join(root, "agents.json")]);
     assert.notEqual(r.status, 0);
     assert.match(r.stderr, mac ? /Operation not permitted/ : /No such file or directory/);
+  });
+
+  test("cannot read workerd's secret files where they're kept outside Hewn's home (HEWN_SECRETS_DIR, the runtime folder)", () => {
+    const was = process.env.HEWN_SECRETS_DIR;
+    const chosen = mkdtempSync(join(tmpdir(), "builder-sb-secrets-"));
+    process.env.HEWN_SECRETS_DIR = chosen;
+    try {
+      const folder = makeSecretsFolder(secretsFolder(root)!);
+      mkdirSync(join(folder, "secrets"));
+      writeFileSync(join(folder, "secrets", "secrets-key"), "KEY");
+      const r = run("/bin/cat", [join(folder, "secrets", "secrets-key")]);
+      assert.notEqual(r.status, 0, r.stdout);
+      assert.ok(!r.stdout.includes("KEY"));
+    } finally {
+      if (was === undefined) delete process.env.HEWN_SECRETS_DIR;
+      else process.env.HEWN_SECRETS_DIR = was;
+      rmSync(chosen, { recursive: true, force: true });
+    }
+    // The runtime folder (Linux's default for them) is hidden from every run already.
+    const runtime = process.env.XDG_RUNTIME_DIR;
+    const own = !mac && runtime && secretsFolder(root);
+    if (own) {
+      const folder = makeSecretsFolder(own);
+      try {
+        writeFileSync(join(folder, "probe"), "KEY");
+        assert.notEqual(run("/bin/cat", [join(folder, "probe")]).status, 0);
+      } finally {
+        rmSync(folder, { recursive: true, force: true });
+      }
+    }
   });
 
   test("cannot write outside the workspace", () => {

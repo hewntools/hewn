@@ -3,13 +3,14 @@
 // them (its tokens, code by hash), and a tool that won't stop when its call's deadline comes.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, type FSWatcher, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, watch, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { platform as osPlatform, tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { config as platformConfig, sandboxed, toolsConfig, toolsSandbox } from "@hewntools/cli/supervisor/index.ts";
 import { workerdBinary } from "@hewntools/cli/app-dir.ts";
+import { secretsFolder } from "@hewntools/cli/secrets-dir.ts";
 import { restoreBackup } from "@hewntools/cli/backup.ts";
 import { openHome } from "@hewntools/cli/home.ts";
 import { STORAGE_KEYS } from "@hewntools/cli/supervisor/format.ts";
@@ -293,6 +294,83 @@ describe("both processes in their sandboxes", { skip: !canSandbox && "no OS sand
       assert.ok(theirs && existsSync(theirs), theirs);
       assert.ok(!readable(theirs), theirs);
     }
+  });
+});
+
+describe(`workerd's secret files in a folder of their own (HEWN_SECRETS_DIR)${canSandbox ? ", both processes sandboxed" : ""}`, () => {
+  let h: TestHost | undefined;
+  let chosen: string;
+  let folder: string;
+  let watcher: FSWatcher | undefined;
+  /** Every name that appeared in the data dir, from before the first start. */
+  const seen = new Set<string>();
+  const was = process.env.HEWN_SECRETS_DIR;
+  const status = async () => (await fetch(`${h!.sv.control.url}/control/status`, { method: "POST", headers: { "x-hewn-control": h!.sv.control.token } })).json();
+  const callable = async (tag: string) => {
+    for (const end = Date.now() + 15_000; Date.now() < end; await new Promise((r) => setTimeout(r, 200))) {
+      try {
+        await h!.invoke("runaway", "tick", { tag });
+        break;
+      } catch {
+        // Still starting.
+      }
+    }
+    assert.equal((await h!.invoke("runaway", "count")).result.rows[tag], 1);
+  };
+  const nothingInData = async () => {
+    for (const d of ["secrets", "tools-secrets"]) assert.ok(!seen.has(d), `${d} was written in the data dir`);
+    // Gone once each has answered Hewn's own health check (a moment after it answers the test's).
+    for (const end = Date.now() + 5000; readdirSync(folder).length && Date.now() < end; ) await new Promise((r) => setTimeout(r, 50));
+    assert.deepEqual(readdirSync(folder), [], "gone once each answered");
+  };
+  before(async () => {
+    chosen = mkdtempSync(join(tmpdir(), "hewn-secrets-"));
+    process.env.HEWN_SECRETS_DIR = chosen;
+    h = await startTestHost({
+      sandbox: canSandbox,
+      prepare: (root) => {
+        mkdirSync(join(root, "workerd"));
+        watcher = watch(join(root, "workerd"), (_e, f) => f && seen.add(String(f)));
+      },
+    });
+    folder = secretsFolder(h.root)!;
+    const r = await h.sv.admin("install", { name: "Runaway", purpose: "runs on", dir: join(FIXTURES, "runaway"), wait: true });
+    assert.equal(r.status, "promoted", r.log.join("\n"));
+  });
+  after(async () => {
+    watcher?.close();
+    await h?.stop();
+    if (was === undefined) delete process.env.HEWN_SECRETS_DIR;
+    else process.env.HEWN_SECRETS_DIR = was;
+    rmSync(chosen, { recursive: true, force: true });
+  });
+
+  test("workerd reads them from Hewn's folder there (only yours), they're gone once it answers, and none is ever in the data dir", async () => {
+    assert.equal(folder.startsWith(join(realpathSync(chosen), "hewn-")), true, folder);
+    assert.equal(statSync(folder).mode & 0o777, 0o700);
+    await callable("chosen");
+    await nothingInData();
+  });
+
+  test("each restart writes them there again: the tools alone, then the platform (which takes the tools with it)", async () => {
+    const before = { platform: h!.sv.restarts(), tools: h!.sv.toolsRestarts() };
+    process.kill((await status()).toolsPid, "SIGKILL");
+    for (const end = Date.now() + 15_000; h!.sv.toolsRestarts() === before.tools && Date.now() < end; ) await new Promise((r) => setTimeout(r, 50));
+    assert.equal(h!.sv.toolsRestarts(), before.tools + 1);
+    await callable("tools-again");
+    process.kill((await status()).workerdPid, "SIGKILL");
+    for (const end = Date.now() + 15_000; h!.sv.restarts() === before.platform && Date.now() < end; ) await new Promise((r) => setTimeout(r, 50));
+    assert.equal(h!.sv.restarts(), before.platform + 1);
+    for (const end = Date.now() + 15_000; !(await fetch(`${h!.sv.url}/health`).then((r) => r.ok, () => false)) && Date.now() < end; ) await new Promise((r) => setTimeout(r, 50));
+    await callable("both-again");
+    await nothingInData();
+  });
+
+  test("Hewn's folder goes when Hewn stops", async () => {
+    await h!.stop();
+    h = undefined;
+    assert.ok(!existsSync(folder), folder);
+    assert.ok(existsSync(chosen), "the folder you chose stays");
   });
 });
 
