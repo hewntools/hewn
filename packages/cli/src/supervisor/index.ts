@@ -351,7 +351,8 @@ export function sandboxed(cmd: string[], o: { readable: string[]; writable: stri
     "bwrap", "--ro-bind", "/usr", "/usr", "--ro-bind-try", "/lib", "/lib", "--ro-bind-try", "/lib64", "/lib64", "--ro-bind-try", "/bin", "/bin",
     "--ro-bind", "/etc/resolv.conf", "/etc/resolv.conf", "--ro-bind-try", "/etc/ssl", "/etc/ssl", "--ro-bind-try", "/etc/ca-certificates", "/etc/ca-certificates",
     "--ro-bind-try", "/etc/hosts", "/etc/hosts", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
-    ...o.readable.flatMap((p) => ["--ro-bind", p, p]), ...o.writable.flatMap((p) => ["--bind", p, p]),
+    // A readable path that isn't there (the tools' secrets, gone once workerd has read them) is left out, as on macOS.
+    ...o.readable.flatMap((p) => ["--ro-bind-try", p, p]), ...o.writable.flatMap((p) => ["--bind", p, p]),
     "--unshare-all", "--share-net", "--die-with-parent", ...cmd,
   ];
 }

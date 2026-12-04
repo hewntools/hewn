@@ -264,6 +264,24 @@ describe("both processes in their sandboxes", { skip: !canSandbox && "no OS sand
     assert.equal((await h.invoke("runaway", "count")).result.rows.boxed, 1);
   });
 
+  test("the tools' process comes back in its sandbox after it goes: its secrets are written again before each start", async () => {
+    const status = async () => (await fetch(`${h.sv.control.url}/control/status`, { method: "POST", headers: { "x-hewn-control": h.sv.control.token } })).json();
+    const before = h.sv.toolsRestarts();
+    process.kill((await status()).toolsPid, "SIGKILL");
+    for (const end = Date.now() + 15_000; h.sv.toolsRestarts() === before && Date.now() < end; ) await new Promise((r) => setTimeout(r, 50));
+    assert.equal(h.sv.toolsRestarts(), before + 1);
+    for (const end = Date.now() + 15_000; Date.now() < end; await new Promise((r) => setTimeout(r, 200))) {
+      try {
+        await h.invoke("runaway", "tick", { tag: "again" });
+        break;
+      } catch {
+        // Still starting.
+      }
+    }
+    assert.equal((await h.invoke("runaway", "count")).result.rows.again, 1);
+    assert.ok(!existsSync(join(data, "tools-secrets")), "gone again once it answered");
+  });
+
   test("in the tools' sandbox the secrets key, the owner's data, the blobs and the platform's files can't be read; the tools' own can", () => {
     const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : [join(dir, e.name)]));
     const rules = { ...toolsSandbox(h.root, data, realpathSync(join(workerdBinary(), "..", ".."))), profile: join(data, "workerd-tools-test.sb") };
