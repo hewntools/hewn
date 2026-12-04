@@ -12,8 +12,10 @@ export {
   brand,
   brandTile,
   browserZone,
+  forgetHanded,
   glassBack,
   go,
+  goWith,
   HEWNS_TOOLS,
   hewnMachine,
   holdDraws,
@@ -32,12 +34,33 @@ export {
   settings,
   shortcutsDialog,
   stillHere,
+  takeHanded,
   topBar,
   view,
 };
 
 const app = document.getElementById("app");
 const go = (hash) => (location.hash === hash ? route() : (location.hash = hash));
+
+/**
+ * What the page itself hands the intake box it opens: `target` ("new", "connection:<service>", "change:<tool id>"),
+ * the `text` for the box and whether to `send` it (Home's box, a tool's "Change it": the owner's own Send). Kept in
+ * memory for that one navigation, taken once; an address alone (a link, a paste, a reload, a new tab) carries none,
+ * so it opens an empty box and sends nothing.
+ */
+let handed = null;
+const goWith = (hash, give) => ((handed = { ...give, hash: new URL(hash, location.href).hash, routed: false }), go(hash));
+/** For the box `target` opens: what was handed to it, once. */
+const takeHanded = (target) => {
+  const x = handed;
+  handed = null;
+  return x?.target === target ? x : null;
+};
+/** On each route: what was handed lasts the navigation to its own address, not one after. */
+const forgetHanded = () => {
+  if (handed && !handed.routed && handed.hash === location.hash) handed.routed = true;
+  else handed = null;
+};
 
 // ---------- page frame ----------
 

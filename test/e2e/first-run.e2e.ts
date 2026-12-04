@@ -177,6 +177,47 @@ try {
     await page.goto(`${web}/#/`);
   });
 
+  // Requests to the intake from any of the page's tabs, and an empty box with nothing sent (an address alone).
+  let toIntake = 0;
+  page.context().on("request", (r: any) => void (new URL(r.url()).pathname === "/api/intake" && r.method() === "POST" && toIntake++));
+  const nothingPut = async (p: any, where: string, box = p.getByRole("textbox", { name: "Message" })) => {
+    await box.waitFor();
+    await p.waitForTimeout(600);
+    if (await box.inputValue()) throw new Error(`${where}: the box has ${JSON.stringify(await box.inputValue())}`);
+    if (toIntake) throw new Error(`${where}: ${toIntake} request(s) to the intake`);
+    if (await p.locator(".bubble.me").count()) throw new Error(`${where}: a message was sent`);
+  };
+  await step("Home's box sends what you typed, once; a link in the intake's reply to a Hewn address that asks to send opens an empty box and sends nothing", async () => {
+    const reply = { kind: "answer", message: `Here: [open it](${web}/#/new?m=Hello%20from%20a%20reply&send=1)` };
+    await page.context().route("**/api/intake", (r: any) => r.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: `event: reply\ndata: ${JSON.stringify(reply)}\n\n` }));
+    try {
+      toIntake = 0;
+      const ask = page.getByLabel("Describe it");
+      await ask.fill("Track my coffee beans");
+      await ask.press("Enter");
+      await page.waitForURL(/#\/new$/);
+      await page.locator(".bubble.me", { hasText: "Track my coffee beans" }).waitFor();
+      await page.getByRole("link", { name: "open it" }).waitFor();
+      await page.waitForTimeout(600);
+      if (toIntake !== 1) throw new Error(`Home's box sent ${toIntake} times`);
+      toIntake = 0;
+      const [tab] = await Promise.all([page.context().waitForEvent("page"), page.getByRole("link", { name: "open it" }).click()]);
+      await tab.waitForLoadState();
+      await nothingPut(tab, "a link in a reply");
+      await tab.close();
+      // A reload sends nothing again (the conversation comes back as it was).
+      await page.reload();
+      await page.locator(".bubble.me", { hasText: "Track my coffee beans" }).waitFor();
+      await page.waitForTimeout(600);
+      if (toIntake) throw new Error(`a reload sent ${toIntake} times`);
+    } finally {
+      await page.context().unroute("**/api/intake");
+      // The conversation kept for this tab goes, so New is empty again for the steps after.
+      await page.evaluate(() => sessionStorage.clear());
+      await page.goto(`${web}/#/`);
+    }
+  });
+
   await step("build a starter: the build runs on the chosen model and the tool lands on Home", async () => {
     await page.getByRole("button", { name: "Reading list" }).click();
     await page.waitForURL(/#\/b\//);
@@ -1263,6 +1304,61 @@ export const operations = {
     await page.waitForTimeout(500);
     if ((await box.inputValue()).includes("Hello from a tool")) throw new Error(`the tool wrote in the box: ${await box.inputValue()}`);
     if (await page.locator(".bubble.me").count()) throw new Error("a message was sent for the owner");
+  });
+
+  await step("an address alone never puts text in the intake's box or sends it: pasted, reloaded, a tool's change address, a connection, a failed or held build's fix; a tool's Change it sends once, and Add a connection fills the box", async () => {
+    await page.route("**/api/intake", (r: any) => r.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: `event: reply\ndata: ${JSON.stringify({ kind: "answer", message: "Noted." })}\n\n` }));
+    // Opened as a new page load each time (a pasted address), never from the page itself.
+    const paste = async (hash: string) => (await page.goto("about:blank"), await page.goto(`${web}/${hash}`));
+    try {
+      // What earlier steps typed and left in New's box comes back by design (this tab keeps it): not from an address.
+      await page.evaluate(() => sessionStorage.clear());
+      toIntake = 0;
+      await paste("#/new?m=Hello%20from%20an%20address&send=1");
+      await nothingPut(page, "a pasted address");
+      await page.reload();
+      await nothingPut(page, "a reload");
+      await paste("#/app/link-counter?change=1&m=Hello%20change&send=1");
+      await nothingPut(page, "a tool's change address", page.locator(".drawer").getByRole("textbox", { name: "Message" }));
+      await paste("#/new?connection=Strava");
+      await nothingPut(page, "a connection's address");
+      // What an older Ask builder to fix left in this tab for the box: an address doesn't bring it in.
+      await page.evaluate(() => ["x-failed", "x-held", "link-counter"].forEach((k) => sessionStorage.setItem(`hewn.fix.${k}`, JSON.stringify({ text: "Fix it" }))));
+      await paste("#/new?fix=1&failed=x-failed&m=Hello&send=1");
+      await nothingPut(page, "a failed build's fix address");
+      await paste("#/new?fix=1&held=x-held&m=Hello&send=1");
+      await nothingPut(page, "a held build's fix address");
+      await paste("#/app/link-counter?change=1&fix=1&send=1");
+      await nothingPut(page, "a tool's fix address", page.locator(".drawer").getByRole("textbox", { name: "Message" }));
+      await page.evaluate(() => sessionStorage.clear());
+      // The page's own: Add a connection puts its text in the box and waits for Send.
+      await paste("#/accounts");
+      await page.getByRole("button", { name: "Add a connection" }).click();
+      await page.getByLabel("Which service?").fill("Strava");
+      await page.getByRole("button", { name: "Next" }).click();
+      await page.waitForURL(/#\/new\?connection=Strava$/);
+      const box = page.getByRole("textbox", { name: "Message" });
+      await box.waitFor();
+      if (!(await box.inputValue()).includes("A connection to Strava")) throw new Error(`Add a connection's box has ${JSON.stringify(await box.inputValue())}`);
+      await page.waitForTimeout(600);
+      if (toIntake) throw new Error(`Add a connection sent ${toIntake} times`);
+      // A tool's Change it: the drawer sends what you typed, once; a reload doesn't send it again.
+      await paste("#/c/link-counter");
+      await page.getByLabel("Change it").fill("Count by twos");
+      await page.getByRole("button", { name: "Ask", exact: true }).click();
+      await page.locator(".drawer .bubble.me", { hasText: "Count by twos" }).waitFor();
+      await page.locator(".drawer .bubble.them", { hasText: "Noted." }).waitFor();
+      await page.waitForTimeout(600);
+      if (toIntake !== 1) throw new Error(`Change it sent ${toIntake} times`);
+      if (/[?&](m|send)=/.test(page.url())) throw new Error(`Change it put its text in the address: ${page.url()}`);
+      await page.reload();
+      await page.locator(".drawer .bubble.me", { hasText: "Count by twos" }).waitFor();
+      await page.waitForTimeout(600);
+      if (toIntake !== 1) throw new Error(`a reload sent Change it's text again (${toIntake})`);
+    } finally {
+      await page.unroute("**/api/intake");
+      await page.evaluate(() => sessionStorage.clear());
+    }
   });
 
   await step("a passkey sign-in goes back to the page it was asked on; from an address that isn't a page, Home (#114)", async () => {

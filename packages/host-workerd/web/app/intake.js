@@ -2,7 +2,7 @@
 // The intake (a page, or in the change drawer), its proposal card, and kept conversations.
 import { actorLabel, ago, api, appIcon, builderLabel, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, kindTag, markdown, postStream, setWallpaper, toast } from "../kit.js";
 import { briefParts } from "./brief.js";
-import { brandTile, go, HEWNS_TOOLS, hues, moment, onLeave, put, settings, stillHere, topBar, view } from "./frame.js";
+import { brandTile, go, HEWNS_TOOLS, hues, moment, onLeave, put, settings, stillHere, takeHanded, topBar, view } from "./frame.js";
 import { installFromFileOrLink } from "./install.js";
 import { jobModelOf, saveBuildModel } from "./home.js";
 import { cadenceText } from "./schedules.js";
@@ -100,19 +100,18 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
   };
   // The open conversation, kept for this tab per place (New, a tool's Change), so leaving and coming back
   // finds it as it was, its last proposal still buildable. Gone once something is built from it, or on + New.
-  // Not for a picked-up one (from=, or Continue), widgets or a connection. Opened with text put in (m=, or
+  // Not for a picked-up one (from=, or Continue), widgets or a connection. Opened with text put in (Home's box, or
   // "Ask builder to fix this"), it's a new conversation: the one kept stays until this one is sent, then it's replaced.
   const keepKey = `hewn.intake.${mode === "create" ? "new" : `change.${capId}`}`;
   const keepable = !widgetsMode && !polishMode && !connection;
-  // "Ask builder to fix this" left what failed here (too long for the address); it goes in the box below.
+  // What the page that opened this handed it (Home's box, "Change it", "Ask builder to fix this", a Polish…): the
+  // text for the box, and whether it goes. Never from the address: one alone opens an empty box.
+  const handed = takeHanded(mode === "create" ? (connection ? `connection:${connection}` : "new") : `change:${capId}`);
   // A build on held work (its card's "Ask builder to fix"): the intake sees what it is, the build carries on from it.
-  // A held new tool's text waits under the build's id (the New page has no tool yet).
   let held = q?.get("held") || null;
   // A failed build's "Ask builder to fix": why it failed waits in the box, and the build carries on from its files.
   let fixing = q?.get("failed") || null;
-  const fixKey = capId ? `hewn.fix.${capId}` : held || fixing ? `hewn.fix.${held ?? fixing}` : null;
-  const failure = fixKey && q?.get("fix") ? sessionStorage.getItem(fixKey) : null;
-  const prefilled = !!(q?.get("m") || failure);
+  const prefilled = !!handed?.text;
   // Whether this view keeps its conversation now: one put in, from its first send; not once it's built from.
   let keeps = keepable && !from && !prefilled;
   const kept = keeps ? readKept(keepKey) : null;
@@ -160,7 +159,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     placeholder: connection ? `What should your tools do with ${connection}?` : mode === "create" ? "Track my coffee beans and how I rated each brew" : widgetsMode ? "The next word to practise, with buttons to grade it" : polishMode ? "Anything in particular? e.g. Make the chart the main thing" : "e.g. show pace per km in the table",
     "aria-label": "Message",
   });
-  input.value = q?.get("m") || (widgetsMode ? "Suggest some widgets." : polishMode ? "Polish it." : connection ? `A connection to ${connection}, so my tools can use it.` : "");
+  input.value = handed ? handed.text || (widgetsMode ? "Suggest some widgets." : polishMode ? "Polish it." : connection ? `A connection to ${connection}, so my tools can use it.` : "") : "";
   const placeholder = input.placeholder;
   const grow = () => ((input.style.height = "auto"), (input.style.height = `${input.scrollHeight + input.offsetHeight - input.clientHeight}px`));
   input.addEventListener("input", grow);
@@ -212,12 +211,6 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     }
   };
   picker.addEventListener("change", () => (addFiles([...picker.files]), (picker.value = "")));
-  // "Ask builder to fix this": what failed goes in the box as text, as other pre-fills do; nothing sends until Send.
-  if (failure) {
-    sessionStorage.removeItem(fixKey);
-    input.value = JSON.parse(failure).text;
-    requestAnimationFrame(growWhenShown);
-  }
   input.addEventListener("paste", (e) => {
     const files = [...(e.clipboardData?.files ?? [])];
     if (files.length) (e.preventDefault(), addFiles(files));
@@ -359,14 +352,6 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     if (!text || input.disabled) return;
     // A message may be attachments alone ("like this", with a screenshot).
     if (!text && !pending.length) return;
-    // Text put in from the address (m=, "Ask builder to fix this") is sent: a redraw mustn't put it back, and
-    // Back or a reload brings this conversation back.
-    const [path, qs = ""] = location.hash.split("?");
-    const params = new URLSearchParams(qs);
-    if (params.has("m") || params.has("fix")) {
-      for (const k of ["m", "send", "fix"]) params.delete(k);
-      history.replaceState(null, "", `${path}${params.size ? `?${params}` : ""}`);
-    }
     if (focus === null && widgetParam && !widgetsMode && capId) focus = ((await api(`/capabilities/${enc(capId)}`).catch(() => null))?.widgets ?? []).find((w) => w.name === widgetParam) ?? false;
     // A new conversation is kept from its first message (one put in replaces the conversation kept before). Not one on
     // held work or a failed build: brought back later without it, its Build would make an ordinary change.
@@ -530,8 +515,8 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
   }
   // Opened with what the owner typed and sent elsewhere (Home's box, Info's "Change it"): sent. Text Hewn
   // puts in the box (a new widget, a Polish, a connection, "Ask builder to fix this") waits for the owner's
-  // Send, so they can add to it first (the owner, 2026-11-02).
-  if (q?.get("send") === "1" && input.value.trim()) setTimeout(ask);
+  // Send, so they can add to it first (the owner, 2026-11-02). Only ever a send the page handed over.
+  if (handed?.send && input.value.trim()) setTimeout(ask);
   return {
     el,
     // In a drawer, its head holds + New (the page has it in its heading).
