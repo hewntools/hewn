@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Renders the docs' diagrams (docs/images/diagrams/<name>.html on diagrams.css there) as the PNGs next to them, for
 // GitHub and the .md twins: light, at the docs' 680px, 2×, on ui.css. docs.hewn.tools shows the HTML in their place.
 // A by-hand tool: run it when a diagram changes and commit the PNGs with it.
