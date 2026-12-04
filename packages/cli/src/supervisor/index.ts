@@ -7,11 +7,11 @@
 import { performance as nodePerformance } from "node:perf_hooks";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statfsSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, statfsSync, statSync, writeFileSync } from "node:fs";
 import { createServer, request as httpRequest, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { type AddressInfo, createServer as createNetServer } from "node:net";
 import { hostname, platform as osPlatform } from "node:os";
-import { dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { CapabilityBuilder } from "../builders/types.ts";
 import { toBase64, fromBase64 } from "@hewntools/core/files.ts";
@@ -44,7 +44,7 @@ import type { ActivityView } from "@hewntools/core/platform/activity.ts";
 import type { HostAllowance } from "@hewntools/core/models.ts";
 import { workerdBinary } from "../app-dir.ts";
 import { signalChild, signalGroup, stopLeftover } from "./group.ts";
-import { makeSecretsFolder, secretsFolder } from "../secrets-dir.ts";
+import { makeSecretsFolder, secretsFolder, secretsFolderName } from "../secrets-dir.ts";
 import { setScratch } from "../scratch.ts";
 
 /** The watchdog an owner's Hewn runs: a health check a second, and a restart past the stall rule's 10 s. */
@@ -421,14 +421,74 @@ async function readBody(req: IncomingMessage): Promise<any> {
 }
 
 export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor> {
+  // What's opened before Hewn is up, closed again if it doesn't come up (a refused folder, workerd missing): nothing
+  // left holding `hewn serve` (or a test) open.
+  const undo: (() => unknown)[] = [];
+  try {
+    return await startSupervisorWith(o, undo);
+  } catch (e) {
+    for (const f of undo.reverse()) await f();
+    throw e;
+  }
+}
+
+async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]): Promise<Supervisor> {
   const log = o.log ?? ((l: string) => console.error(`[${new Date().toISOString()}] ${l}`));
   const publicPort = o.publicPort ?? o.port + 1;
   const tunnel = new Tunnel(o.home, publicPort, log);
+  undo.push(() => tunnel.halt());
   mkdirSync(resolve(o.home.root, "workerd"), { recursive: true });
   // Real paths: the OS sandbox matches them (on macOS /tmp is /private/tmp).
   const data = realpathSync(resolve(o.home.root, "workerd"));
   for (const d of ["blobs", "do"]) mkdirSync(join(data, d), { recursive: true });
   await buildHost(data);
+  // workerd's secret files (the secrets key among them), written before each start and gone once it answers: in the
+  // runtime folder on Linux (in memory) or HEWN_SECRETS_DIR, so they never reach the data disk; else in the data dir.
+  // Chosen and checked before anything is opened: a refusal leaves nothing running.
+  const secretsAt = secretsFolder(o.home.root);
+  const chosen = !!process.env.HEWN_SECRETS_DIR;
+  /** Hewn's own folder for them, once it has been made (removed when Hewn stops). */
+  let ownFolder: string | undefined;
+  /** Where the folder was, for the next start (one after a kill clears what that left). */
+  const folderNote = join(data, "secrets-folder");
+  {
+    // What a run that was killed left in its folder, wherever that was: only this home's own folder (a copied home's
+    // note names another's), a folder of yours, not a link.
+    const left = existsSync(folderNote) ? readFileSync(folderNote, "utf8") : "";
+    const st = basename(left) === secretsFolderName(o.home.root) ? lstatSync(left, { throwIfNoEntry: false }) : undefined;
+    if (st?.isDirectory() && st.uid === process.getuid?.()) rmSync(left, { recursive: true, force: true });
+    rmSync(folderNote, { force: true });
+  }
+  /**
+   * Where a start's secret files go: Hewn's folder, made again (and checked) if it went. If the runtime folder has gone
+   * since (logind removes it when you log out without lingering), or fails the checks, the data dir for that start, as
+   * before; never when it's HEWN_SECRETS_DIR, which is refused instead.
+   */
+  let fellBack = "";
+  const secretsHome = (): string => {
+    if (!secretsAt) return data;
+    const runtime = dirname(secretsAt);
+    const fallBack = (why: string) => {
+      // Said once, not at each process's start.
+      if (fellBack !== why) log(`workerd's secret files are in the data folder this time: ${why}; set HEWN_SECRETS_DIR to keep them off the disk`);
+      fellBack = why;
+      return data;
+    };
+    if (!chosen && !existsSync(runtime)) return fallBack(`${runtime} is gone (log out without lingering?)`);
+    try {
+      ownFolder = makeSecretsFolder(secretsAt);
+    } catch (e) {
+      if (chosen) throw e;
+      return fallBack(`${runtime} can't hold them (${(e as Error).message})`);
+    }
+    fellBack = "";
+    // Noted in the home, so a start after a crash finds it even if the folder has changed since (`leftFolder`).
+    if ((existsSync(folderNote) ? readFileSync(folderNote, "utf8") : "") !== ownFolder) writeFileSync(folderNote, ownFolder);
+    return ownFolder;
+  };
+  secretsHome();
+  /** Where they're kept outside the data dir (or would be: a start may fall back), for the workerd sandboxes. */
+  const secretsPlace = ownFolder ?? secretsAt;
   const adminToken = randomBytes(24).toString("hex");
   const secretsKey = masterKey(o.home.root, o.keySource);
   log(`secrets key: ${secretsKey.source}`);
@@ -630,6 +690,8 @@ export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor>
       toolsPid: tools.child?.pid ?? null,
       restarts: platform.restarts,
       toolsRestarts: tools.restarts,
+      // Where workerd's secret files go now, and why a start failed before workerd ran (if the last one did).
+      secrets: { folder: secretDirs.platform ? dirname(secretDirs.platform) : data, startError: platform.startError ?? tools.startError },
       upSeconds: Math.round((Date.now() - startedAt) / 1000),
       keySource: secretsKey.source,
       sandbox: !!o.sandbox,
@@ -672,6 +734,7 @@ export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor>
     }
   });
   await new Promise<void>((r) => supervisorServer.listen(0, "127.0.0.1", () => r()));
+  undo.push(() => new Promise((r) => supervisorServer.close(() => r(undefined))));
   const supervisorPort = (supervisorServer.address() as AddressInfo).port;
 
   // ---------- workerd: the platform's process and the tools' ----------
@@ -692,41 +755,6 @@ export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor>
   const toolsAt = ports ? { host: "127.0.0.1", port: ports.tools } : { socketPath: socketPath("tools") };
   if (!unix) log(`the data dir's path is too long for a socket: the platform and the tools talk over loopback ports`);
   const toolsToken = randomBytes(24).toString("hex");
-  // workerd's secret files (the secrets key among them), written before each start and gone once it answers: in the
-  // runtime folder on Linux (in memory) or HEWN_SECRETS_DIR, so they never reach the data disk; else in the data dir.
-  const secretsAt = secretsFolder(o.home.root);
-  const chosen = !!process.env.HEWN_SECRETS_DIR;
-  /** Hewn's own folder for them, once it has been made (removed when Hewn stops). */
-  let ownFolder: string | undefined;
-  /** Where the folder was, for the next start (one after a kill clears what that left). */
-  const folderNote = join(data, "secrets-folder");
-  {
-    // What a run that was killed left in its folder, wherever that was: only a folder of Hewn's, of yours.
-    const left = existsSync(folderNote) ? readFileSync(folderNote, "utf8") : "";
-    const st = /\/hewn-[0-9a-f]{12}$/.test(left) ? statSync(left, { throwIfNoEntry: false }) : undefined;
-    if (st?.isDirectory() && st.uid === process.getuid?.()) rmSync(left, { recursive: true, force: true });
-    rmSync(folderNote, { force: true });
-  }
-  /**
-   * Where a start's secret files go: Hewn's folder, made again if it went. If the runtime folder itself has gone since
-   * (logind removes it when you log out without lingering), the data dir for that start, as before; never when it's
-   * HEWN_SECRETS_DIR, which is refused instead.
-   */
-  let fellBack = false;
-  const secretsHome = (): string => {
-    if (!secretsAt) return data;
-    if (!chosen && !existsSync(dirname(secretsAt))) {
-      // Said once, not at each process's start.
-      if (!fellBack) log(`workerd's secret files are in the data folder this time: ${dirname(secretsAt)} is gone (log out without lingering?); set HEWN_SECRETS_DIR to keep them off the disk`);
-      fellBack = true;
-      return data;
-    }
-    fellBack = false;
-    ownFolder = makeSecretsFolder(secretsAt);
-    // Noted in the home, so a start after a crash finds it even if the folder has changed since (`leftFolder`).
-    if ((existsSync(folderNote) ? readFileSync(folderNote, "utf8") : "") !== ownFolder) writeFileSync(folderNote, ownFolder);
-    return ownFolder;
-  };
   /** Each process's folder for its secret files now, and what its config embeds. */
   const secretDirs = { platform: "", tools: "" };
   const writeConfig = {
@@ -746,8 +774,8 @@ export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor>
   const toolsStorage = join(data, "do", STORAGE_KEYS.capability);
   const platformBase = [bin, "serve", "--experimental", join(data, "config.capnp")];
   const toolsBase = [bin, "serve", "--experimental", join(data, "tools.capnp"), ...(o.toolsInspector ? ["--inspector-addr", o.toolsInspector] : [])];
-  const platformCommand = o.sandbox ? sandboxed(platformBase, { readable: [binDir, ...Object.values(assetDirs()).map((d) => realpathSync(d)), ...(ownFolder ? [secretDirs.platform] : [])], writable: [data], profile: join(data, "workerd.sb") }) : platformBase;
-  const toolsCommand = o.sandbox ? sandboxed(toolsBase, toolsSandbox(o.home.root, data, binDir, secretDirs.tools)) : toolsBase;
+  const platformCommand = o.sandbox ? sandboxed(platformBase, { readable: [binDir, ...Object.values(assetDirs()).map((d) => realpathSync(d)), ...(secretsPlace ? [join(secretsPlace, "secrets")] : [])], writable: [data], profile: join(data, "workerd.sb") }) : platformBase;
+  const toolsCommand = o.sandbox ? sandboxed(toolsBase, toolsSandbox(o.home.root, data, binDir, secretsPlace ? join(secretsPlace, "tools-secrets") : undefined)) : toolsBase;
   const url = `http://127.0.0.1:${o.port}`;
   /** The admin channel to the platform (as the owner). */
   const admin = async (path: string, body?: unknown, timeoutMs?: number) => {
@@ -776,6 +804,8 @@ export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor>
       held: false,
       /** Set when it's killed to be restarted at once (it stopped responding), not after the usual pause. */
       restartNow: false,
+      /** Why its last start failed before workerd ran (its secret files' folder refused), until one goes through. */
+      startError: null as { message: string; at: string } | null,
       start() {
         const startedAt = Date.now();
         // The sockets' directory and the tools' storage, again (a restore swaps do/ for the backup's).
@@ -794,7 +824,6 @@ export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor>
           detached: true,
         });
         p.child = child;
-        if (child.pid) writeFileSync(o.pidFile, String(child.pid));
         const forward = (b: Buffer) => b.toString().split("\n").filter(Boolean).forEach((l) => log(`${o.label}${l.replace(/^\[\S+\] /, "")}`));
         child.stdout!.on("data", forward);
         child.stderr!.on("data", forward);
@@ -814,14 +843,22 @@ export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor>
           p.restartTimer = setTimeout(() => p.again(), delay);
           o.onExit?.();
         });
+        // Its pid, for a supervisor after this one that finds it left behind; a disk that can't take it stops nothing.
+        try {
+          if (child.pid) writeFileSync(o.pidFile, String(child.pid));
+        } catch (e) {
+          log(`${o.label}couldn't note workerd's pid: ${(e as Error).message}`);
+        }
+        p.startError = null;
       },
       /** Stop it, held (no restart on exit, for a restore) or restarted at once. */
       stop(signal: NodeJS.Signals = "SIGTERM", then: "hold" | "restart now" = "hold") {
         return new Promise<void>((done) => {
           const c = p.child;
+          // Held even when nothing runs (a start being tried again, `again`): no start comes between this and resume().
+          if (then === "hold") (clearTimeout(p.restartTimer), (p.held = true));
           if (!c || c.exitCode !== null || c.signalCode !== null) return done();
-          if (then === "hold") p.held = true;
-          else p.restartNow = true;
+          if (then !== "hold") p.restartNow = true;
           c.once("exit", () => done());
           signalChild(c, signal);
         });
@@ -835,12 +872,14 @@ export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor>
        * logged and tried again, backing off, never thrown where nothing would catch it.
        */
       again() {
-        if (stopping) return;
+        if (stopping || p.held) return;
         try {
           p.start();
         } catch (e) {
           p.quickExits++;
           const delay = Math.min(30_000, 1000 * 2 ** Math.max(0, p.quickExits - 3));
+          // Kept for `hewn status` and `hewn doctor`, until a start goes through.
+          p.startError = { message: (e as Error).message, at: new Date().toISOString() };
           log(`${o.label}workerd couldn't start (${(e as Error).message}); trying again in ${Math.round(delay / 1000)}s`);
           p.restartTimer = setTimeout(() => p.again(), delay);
         }
