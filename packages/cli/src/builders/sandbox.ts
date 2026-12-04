@@ -174,7 +174,9 @@ const closedPaths = (o: Pick<BuilderSandboxOptions, "home" | "env"> & { platform
 /** The installs a run may have opened again: none that is, or holds, a closed path (`closedPaths`), nor the root. */
 const safeInstalls = (o: BuilderSandboxOptions) => {
   const closed = closedPaths(o);
-  return [...new Set((o.installs ?? []).map(real))].filter((p) => p !== "/" && !closed.some((c) => holds(p, c)));
+  // Nor one in Hewn's home or a copy of it (another build's folders are there); one in a private folder is fine.
+  const hewn = [real(o.platformRoot), ...backupDirs(o.platformRoot).map(real)];
+  return [...new Set((o.installs ?? []).map(real))].filter((p) => p !== "/" && !closed.some((c) => holds(p, c)) && !hewn.some((h) => holds(h, p)));
 };
 
 export function builderProfile(o: BuilderSandboxOptions): string {
@@ -250,10 +252,14 @@ export function builderProfile(o: BuilderSandboxOptions): string {
     ...ports.map((p) => `(allow network-outbound (remote ip "localhost:${p}"))`),
     // Last, so no rule above opens them again; not even whether a backup is there, or its date and size.
     `(deny file-read* file-read-metadata file-test-existence file-write* ${sub(backups)})`,
+    `(deny file-read* file-write* ${sub(BREW_DATA)})`,
   ]
     .filter(Boolean)
     .join("\n");
 }
+
+/** Homebrew's data (its services': Postgres, MySQL, Redis), closed though Homebrew's prefix is open (its etc/ stays). */
+const BREW_DATA = ["/opt/homebrew/var", "/usr/local/var", "/home/linuxbrew/.linuxbrew/var"];
 
 /** What a run sees of the system on Linux (read-only), where it's there: its programs, libraries and settings, Homebrew's. */
 const LINUX_SYSTEM = ["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32", "/etc", "/nix", "/home/linuxbrew/.linuxbrew"];
@@ -273,12 +279,25 @@ export function bubblewrapArgs(o: BuilderSandboxOptions): string[] {
   // A folder or file it may read, as itself: never your home or one holding it, nor one in a closed folder or Hewn's
   // backups. One holding a closed path is fine: that is emptied in it, below.
   const allowed = (p: string) => p !== "/" && !holds(p, home) && ![...closed, ...allBackups].some((c) => holds(c, p));
-  const tools = [...new Set((o.tools ?? []).map(real))].filter((p) => allowed(p) && existsSync(p));
+  // A closed path that isn't there yet would show through a folder bound over it once it's made (the first nightly
+  // backup during a build). Hewn's backup folders are made now, as a backup would, so they're emptied like the others;
+  // a folder holding any closed path still missing isn't bound at all.
+  const node = packageOf(real(process.execPath), home)!;
+  const wouldBind = [...LINUX_SYSTEM, ...(o.tools ?? []).map(real), ...safeInstalls(o), node];
+  for (const b of allBackups)
+    if (!existsSync(b) && wouldBind.some((p) => holds(p, b) && p !== b))
+      try {
+        mkdirSync(b, { recursive: true, mode: 0o700 });
+      } catch {
+        // Not Hewn's to make here: nor will a backup be, then.
+      }
+  const missing = [...closed, ...allBackups].filter((c) => !existsSync(c));
+  const bindable = (p: string) => !missing.some((c) => holds(p, c) && p !== c);
+  const tools = [...new Set((o.tools ?? []).map(real))].filter((p) => allowed(p) && bindable(p) && existsSync(p));
   // With a way out, Hewn's own Node too: the forwarder runs on it. Its package, unless that holds a closed path (Hewn's
   // home under it): then the program alone.
-  const node = packageOf(real(process.execPath), home)!;
-  const forwarder = o.egress ? [[...closedPaths(o), ...allBackups].some((c) => c !== home && holds(node, c)) ? real(process.execPath) : node] : [];
-  const installs = [...new Set([...safeInstalls(o), ...forwarder])].filter(existsSync);
+  const forwarder = o.egress ? [[...closedPaths(o), ...allBackups].some((c) => c !== home && holds(node, c)) || !bindable(node) ? real(process.execPath) : node] : [];
+  const installs = [...new Set([...safeInstalls(o), ...forwarder])].filter((p) => existsSync(p) && bindable(p));
   const rw = (p: string) => (existsSync(p) ? ["--bind", ownPath(p), ownPath(p)] : []);
   // A system folder that is a link (/bin → usr/bin) stays a link.
   const system = LINUX_SYSTEM.flatMap((p) => {
@@ -288,7 +307,11 @@ export function bubblewrapArgs(o: BuilderSandboxOptions): string[] {
   // What's bound read-only; a closed path inside one (Hewn's home, its backups, a private folder or file) is emptied
   // there, before the run's own folders (in Hewn's home) are bound on top.
   const readOnly = [...LINUX_SYSTEM, ...tools, ...installs];
-  const covered = [...new Set([...closed, ...allBackups])].filter((c) => existsSync(c) && readOnly.some((p) => holds(p, c) && p !== c));
+  // Your home too, should a system folder hold it (a service account's home under /usr or /etc); Homebrew's data.
+  const inSystem = LINUX_SYSTEM.some((p) => holds(p, home) && p !== home) ? [home] : [];
+  const closing = [...new Set([...closed, ...allBackups, ...inSystem, ...BREW_DATA])].filter((c) => existsSync(c) && readOnly.some((p) => holds(p, c) && p !== c));
+  // One inside another is emptied with it (emptying the inner one after the outer one would fail).
+  const covered = closing.filter((c) => !closing.some((d) => d !== c && holds(d, c)));
   const emptied = covered.flatMap((c) => (statSync(c).isDirectory() ? ["--tmpfs", c] : ["--ro-bind", "/dev/null", c]));
   return [
     ...system,
@@ -301,8 +324,8 @@ export function bubblewrapArgs(o: BuilderSandboxOptions): string[] {
     "--ro-bind-try", "/run/current-system", "/run/current-system",
     ...[...tools, ...installs].flatMap((p) => ["--ro-bind-try", p, p]),
     ...emptied,
-    // An install inside one just emptied (Codex's in ~/.codex, should that be inside a bound folder): itself again.
-    ...installs.filter((i) => covered.some((c) => holds(c, i))).flatMap((p) => ["--ro-bind-try", p, p]),
+    // A tool or install inside one just emptied (Codex's in ~/.codex, a tool in a home a system folder holds): itself again.
+    ...[...tools, ...installs].filter((i) => covered.some((c) => holds(c, i) && c !== i)).flatMap((p) => ["--ro-bind-try", p, p]),
     ...o.ownState.flatMap(rw),
     ...(o.shared ?? []).flatMap((p) => (existsSync(p) ? ["--bind", real(p), real(p)] : [])),
     ...rw(o.workspace),
@@ -396,11 +419,22 @@ export function packageOf(file: string | undefined, home = real(homedir())): str
   return pkg && pkg !== "/" && !closed.some((c) => holds(pkg, c)) ? pkg : file;
 }
 
-/** A version's folder a program is in: the program's own, or one or two above it (…/versions/<v>, …/releases/<v>). */
+/**
+ * A version's folder a program is in: nvm's Node version (…/versions/node/<v>, a global CLI's in its lib), a pipx or
+ * uv tool's own environment (…/pipx/venvs/<x>, …/uv/tools/<x>), or …/versions/<v>, …/releases/<v> at most two above.
+ */
 const versionFolder = (file: string): string | undefined => {
+  const layout = /^(.+\/(?:versions\/node|pipx\/venvs|uv\/tools)\/[^/]+)\//.exec(file);
+  if (layout) return layout[1];
   for (let p = file, up = 0; up < 3 && dirname(p) !== p; p = dirname(p), up++) if (["versions", "releases"].includes(basename(dirname(p)))) return p;
   return undefined;
 };
+
+/**
+ * The system's and the tools' folders a run reads (both systems): never a backup folder or one holding it, which would
+ * close them to every build.
+ */
+export const SYSTEM_FOLDERS = [...new Set([...LINUX_SYSTEM, ...SYSTEM_READS.filter((p) => p.endsWith("/")).map((p) => p.slice(0, -1)), ...SYSTEM_EXECS])];
 
 /** Folders the system's own rules already open to a run (`SYSTEM_EXECS`): nothing to add for what's in them. */
 const systemOwn = (p: string) => SYSTEM_EXECS.some((d) => holds(d, p)) || p.startsWith("/System/");

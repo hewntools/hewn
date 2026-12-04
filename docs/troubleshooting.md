@@ -105,7 +105,7 @@ A build sees the system's folders, the programs on its PATH and its own folders,
 A build may run a program on your PATH, but not read the project folder a link in your home points into (its other files, an `.env`). Install the tool (`npm install -g`) rather than linking it, for Codex to use it.
 
 **A command in a Codex build can't find `node` or `npm` (or another tool you installed with a version manager)**
-A build can start what's on your PATH, but not reach into a version manager's own folder in your home, where its shims lead (Volta's `~/.volta`, asdf's, mise's): those shims don't work in a build. nvm's do. Point Codex at a tool installed outside your home folder, or with nvm.
+A build can start what's on your PATH, but not reach into a version manager's own folder in your home, where its shims lead (Volta's `~/.volta`, asdf's, mise's, pyenv's, rbenv's), nor Rust's `~/.cargo` and `~/.rustup`: those don't work in a build. nvm's Node versions and their global tools do, and so do tools installed with pipx or uv. Point Codex at a tool installed outside your home folder, or with one of those.
 
 **A command in a Codex build says "openpty: Operation not permitted"**
 A build gets no terminal (the sandbox can't tell one of its own from your other terminal windows), so a program that needs one (`script`, `expect`, an interactive prompt) doesn't run there. Codex runs its commands without one.

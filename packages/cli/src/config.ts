@@ -5,6 +5,7 @@ import { PlatformError } from "@hewntools/core/errors.ts";
 import { type JobModel, modelPrefProblems, ownerPrefProblems, settingsProblems, TOOL_DATA_LIMIT_MB } from "@hewntools/host-workerd/surface/host.ts";
 import { defaultPasses, type Pass, passesIn } from "@hewntools/core/passes.ts";
 import type { Home } from "./home.ts";
+import { SYSTEM_FOLDERS } from "./builders/sandbox.ts";
 
 /** User-owned platform settings. Agents have no API to change them. */
 export interface PlatformConfig {
@@ -69,7 +70,7 @@ function stored(home: Home): Partial<Record<(typeof KEYS)[number], unknown>> {
 
 const IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
 
-/** Whether `dir` is /, Hewn's home or a folder holding it (links followed where they're there). */
+/** Whether `dir` is /, `homeRoot` (Hewn's home, or another folder) or a folder holding it (links followed where they're there). */
 function holdsHome(dir: string, homeRoot: string): boolean {
   const real = (p: string) => {
     try {
@@ -129,6 +130,7 @@ export function writeConfig(home: Home, change: Partial<Omit<PlatformConfig, "ba
     if (!backupDir) delete next.backupDir;
     else if (typeof backupDir !== "string" || !isAbsolute(backupDir)) bad.push("backupDir must be an absolute path");
     else if (holdsHome(backupDir, home.root)) bad.push("backupDir can't be / or a folder Hewn's home is in");
+    else if (SYSTEM_FOLDERS.some((f) => holdsHome(backupDir, f))) bad.push("backupDir can't be a system or tool folder (such as /usr/local or /opt/homebrew), or one holding one");
     else {
       try {
         mkdirSync(backupDir, { recursive: true });
@@ -148,7 +150,8 @@ export function writeConfig(home: Home, change: Partial<Omit<PlatformConfig, "ba
     if (next[k] === undefined) delete out[k];
     else out[k] = next[k];
   }
-  if (before && before !== next.backupDir) out.pastBackupDirs = [...new Set([...(Array.isArray(out.pastBackupDirs) ? out.pastBackupDirs : []), before])];
+  // Those gone since are left out: no backup is there to close.
+  if (before && before !== next.backupDir) out.pastBackupDirs = [...new Set([...(Array.isArray(out.pastBackupDirs) ? out.pastBackupDirs : []), before])].filter((d) => typeof d === "string" && existsSync(d));
   writeFileSync(path(home), JSON.stringify(out, null, 2) + "\n");
   return next;
 }
