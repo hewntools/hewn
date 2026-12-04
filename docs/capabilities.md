@@ -1,8 +1,8 @@
 # Writing and modifying tools
 
-You normally don't write tools by hand. You describe what you want (**New** on Home, or ask an agent), and Hewn's builder writes it ([Building tools](building-tools.md)). This page describes what the builder produces, for when you want to read it, change it, or write one yourself. In the manifest and the ABI, a tool is a *capability*.
+Usually an agent writes your tools ([Building tools](building-tools.md)). This page is what it produces, for when you want to read one, change it, or write one yourself. In the manifest and the ABI, a tool is a *capability*.
 
-**The full contract is [`spec/builder-brief.md`](../spec/builder-brief.md).** It's exactly what the builder reads. In short:
+**The full contract is [`spec/builder-brief.md`](../spec/builder-brief.md).** It's exactly what the builder reads. An agent that writes a tool itself works from the Skill [build a Hewn tool](building-tools.md#the-skill) ([on GitHub](https://github.com/hewntools/hewn/tree/main/skills/build-a-hewn-tool)). In short:
 
 ## Layout
 
@@ -40,7 +40,7 @@ export const operations = {
 
 ## Changing one
 
-Use **Change…** on the tool, or ask an agent ("add a weekly streak to the habit tracker"). The builder gets the current version and your request, and the same checks apply. If it breaks something you notice later, restore the version before it (**Versions**, or `hewn rollback <id>`).
+Ask for a change ([Changing a tool](building-tools.md#changing-a-tool)); the same checks apply. If it breaks something, restore the version before (**Restore…** on its page under **All versions**, or `hewn rollback <id>`).
 
 ## Installing one you wrote
 

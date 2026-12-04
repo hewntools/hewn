@@ -16,7 +16,8 @@
     "spec:schemas": "node --disable-warning=ExperimentalWarning spec/build-schemas.ts",
     "skill": "node --disable-warning=ExperimentalWarning scripts/build-skill.ts",
     "build:npm": "node --disable-warning=ExperimentalWarning scripts/build-npm.ts",
-    "smoke:copy": "node --disable-warning=ExperimentalWarning scripts/smoke-copy/smoke-copy.ts"
+    "smoke:copy": "node --disable-warning=ExperimentalWarning scripts/smoke-copy/smoke-copy.ts",
+    "diagrams": "node --disable-warning=ExperimentalWarning scripts/diagram-pngs.ts"
   },
   "dependencies": {
     "@cfworker/json-schema": "^4.1.1",
