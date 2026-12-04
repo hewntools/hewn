@@ -3,7 +3,7 @@
 import { empty, errorBox, h, setWallpaper } from "../kit.js";
 // No module reads another's binding as it loads, so the order below is free; the client starts at the end of this module.
 import "./appearance.js";
-import { holdDraws, hues, leaving, loadSettings, page, releaseHeld } from "./frame.js";
+import { forgetHanded, holdDraws, hues, leaving, loadSettings, page, releaseHeld } from "./frame.js";
 import { accountsPage } from "./accounts.js";
 import { activityPage } from "./activity.js";
 import { passkeyPage } from "./add-passkey.js";
@@ -42,6 +42,7 @@ const HOLD_MS = 600;
 const BAR_MS = 120;
 async function route() {
   for (const fn of leaving.splice(0)) fn();
+  forgetHanded();
   for (const d of document.querySelectorAll("dialog[open]")) d.close();
   const n = ++routing;
   const { page: p, id, sub, arg, q } = parseHash();
@@ -78,7 +79,7 @@ async function route() {
     if (n === routing) page("", 680, errorBox(e), h("a", { class: "btn self-start", href: "#/" }, "‹ Home"));
   } finally {
     clearTimeout(bar);
-    if (n === routing) (releaseHeld(n), document.body.classList.remove("routing"), (shown = location.hash));
+    if (n === routing) (releaseHeld(n), document.body.classList.remove("routing"), (shown = location.hash), forgetHanded(true));
   }
 }
 

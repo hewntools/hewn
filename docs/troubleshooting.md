@@ -102,8 +102,14 @@ A build reaches the internet through Hewn, and only public addresses: not this m
 **"Claude Code's sign-in runs out within 20 minutes"** (or "Codex's … within the hour", "OpenCode's anthropic sign-in …")
 A build gets a copy of your builder's sign-in without what renews it, so it doesn't start when the sign-in runs out too soon (20 minutes for Claude Code and an OpenCode provider you signed in to with your account, an hour for Codex). Use that CLI yourself once, any prompt: it renews its sign-in. Then try the build again. OpenCode can only be checked when the build names its model (Settings › AI); with OpenCode's own choice the build starts anyway, and says so if the copy runs out mid-build ("the copy of your sign-in this build got ran out mid-build").
 
+**A command in a Codex build can't find a file or folder of yours**
+A build sees the system's folders, the programs on its PATH and its own folders, nothing else of the machine: nothing else of your home, `/srv`, `/mnt` or another disk. What a tool needs from you goes in the request (attach it in the chat), not a path.
+
+**A tool you linked with `npm link` doesn't work in a Codex build**
+A build may run a program on your PATH, but not read the project folder a link in your home points into (its other files, an `.env`). Install the tool (`npm install -g`) rather than linking it, for Codex to use it.
+
 **A command in a Codex build can't find `node` or `npm` (or another tool you installed with a version manager)**
-A build can start what's on your PATH, but not reach into a version manager's own folder in your home, where its shims lead (Volta's `~/.volta`, asdf's, mise's): those shims don't work in a build. nvm's do. Point Codex at a tool installed outside your home folder, or with nvm.
+A build can start what's on your PATH, but not reach into a version manager's own folder in your home, where its shims lead (Volta's `~/.volta`, asdf's, mise's, pyenv's, rbenv's), nor Rust's `~/.cargo` and `~/.rustup`: those don't work in a build. nvm's Node versions and their global tools do, and so do tools installed with pipx or uv. Point Codex at a tool installed outside your home folder, or with one of those.
 
 **A command in a Codex build says "openpty: Operation not permitted"**
 A build gets no terminal (the sandbox can't tell one of its own from your other terminal windows), so a program that needs one (`script`, `expect`, an interactive prompt) doesn't run there. Codex runs its commands without one.
@@ -167,7 +173,7 @@ A tool named 3 times within an hour is suspended: its calls, [schedules](concept
 **`hewn doctor`: "the tools restarted 2× (a tool stuck in a loop, or a crash)"**
 The tools' process was restarted that many times since Hewn started: a tool held it (Activity names the tool, as above) or it exited ("tools: workerd exited" in `hewn.log`). `hewn status` shows `restarts: Hewn 0, tools 2`; Hewn's own restarts restart the tools too. If they keep restarting with no tool named, open an issue with those lines from `hewn.log`.
 
-On Linux, Hewn before 0.4.13 could leave one sandbox with its `workerd` running for each restart of its tools: in `ps -o pid,ppid,rss,args -C bwrap,workerd`, a `bwrap` whose parent is 1, with a `workerd` under it. Stop that `bwrap`, or reboot.
+On Linux, Hewn before 0.4.13 could leave one sandbox with its `workerd` running for each restart of its tools: in `ps -o pid,ppid,rss,args -C bwrap,workerd`, a `bwrap` whose parent is 1, with a `workerd` under it. Stop that `bwrap`, or reboot. Hewn looks for those itself at each start (from `/proc` on Linux, so a server without `ps` is fine).
 
 **`hewn.log`: "workerd unresponsive for 21s; restarting it (restarted again before it answered for a minute: the next restart waits for 40s without an answer)"**
 Hewn's own process didn't answer its health check for more than 10 seconds, so it was restarted (the first time, the line ends at "restarting it"). On a machine short of CPU, each restart before Hewn has answered for a minute doubles the wait before the next one, up to 2 minutes. If these lines keep coming, the machine needs more CPU, or something else on it is using it.

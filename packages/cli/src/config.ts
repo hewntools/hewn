@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { isAbsolute, join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { isAbsolute, join, resolve } from "node:path";
 import { PlatformError } from "@hewntools/core/errors.ts";
 import { type JobModel, modelPrefProblems, ownerPrefProblems, settingsProblems, TOOL_DATA_LIMIT_MB } from "@hewntools/host-workerd/surface/host.ts";
 import { defaultPasses, type Pass, passesIn } from "@hewntools/core/passes.ts";
 import type { Home } from "./home.ts";
+import { SYSTEM_FOLDERS } from "./builders/sandbox.ts";
 
 /** User-owned platform settings. Agents have no API to change them. */
 export interface PlatformConfig {
@@ -49,7 +50,7 @@ export const DEFAULT_CONFIG: PlatformConfig = { builder: "claude", maxBuildAttem
 /** The defaults here: a host that runs the builder and intake (HEWN_BUILD_URL) makes them the default. */
 const defaults = (): PlatformConfig => ({ ...DEFAULT_CONFIG, ...(process.env.HEWN_BUILD_URL ? { builder: "remote", intake: "remote" } : {}) });
 
-const KEYS = ["builder", "maxBuildAttempts", "sandbox", "intake", "backupDir", "firstRunDone", "logRetentionDays", "publicListen", "timeZone", "jobsChosen", "jobModels", "agentModels", "buildPasses", "toolDataLimitMB", "toolDataLimitsMB", "builderIdleMinutes"] as const;
+const KEYS = ["builder", "maxBuildAttempts", "sandbox", "intake", "backupDir", "pastBackupDirs", "firstRunDone", "logRetentionDays", "publicListen", "timeZone", "jobsChosen", "jobModels", "agentModels", "buildPasses", "toolDataLimitMB", "toolDataLimitsMB", "builderIdleMinutes"] as const;
 
 const path = (home: Home) => join(home.root, "platform.json");
 
@@ -68,6 +69,20 @@ function stored(home: Home): Partial<Record<(typeof KEYS)[number], unknown>> {
 }
 
 const IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
+
+/** Whether `dir` is /, `homeRoot` (Hewn's home, or another folder) or a folder holding it (links followed where they're there). */
+function holdsHome(dir: string, homeRoot: string): boolean {
+  const real = (p: string) => {
+    try {
+      return realpathSync(p);
+    } catch {
+      return resolve(p);
+    }
+  };
+  const d = real(dir);
+  const h = real(homeRoot);
+  return d === "/" || h === d || h.startsWith(`${d}/`);
+}
 
 /** Re-read on every call so edits apply without restarting Hewn. */
 export function readConfig(home: Home): PlatformConfig {
@@ -108,10 +123,14 @@ export function writeConfig(home: Home, change: Partial<Omit<PlatformConfig, "ba
     else if (publicListen.startsWith("127.")) delete next.publicListen;
     else next.publicListen = publicListen;
   }
-  // backupDir: "" or null goes back to the default; otherwise an absolute folder we can write to.
+  // backupDir: "" or null goes back to the default; otherwise an absolute folder we can write to, not / or one holding the
+  // home. The folder it leaves is remembered (`pastBackupDirs`): its backups stay closed to builds.
+  const before = next.backupDir;
   if (backupDir !== undefined) {
     if (!backupDir) delete next.backupDir;
     else if (typeof backupDir !== "string" || !isAbsolute(backupDir)) bad.push("backupDir must be an absolute path");
+    else if (holdsHome(backupDir, home.root)) bad.push("backupDir can't be / or a folder Hewn's home is in");
+    else if (SYSTEM_FOLDERS.some((f) => holdsHome(backupDir, f))) bad.push("backupDir can't be a system or tool folder (such as /usr/local or /opt/homebrew), or one holding one");
     else {
       try {
         mkdirSync(backupDir, { recursive: true });
@@ -131,6 +150,8 @@ export function writeConfig(home: Home, change: Partial<Omit<PlatformConfig, "ba
     if (next[k] === undefined) delete out[k];
     else out[k] = next[k];
   }
+  // Those gone since are left out: no backup is there to close.
+  if (before && before !== next.backupDir) out.pastBackupDirs = [...new Set([...(Array.isArray(out.pastBackupDirs) ? out.pastBackupDirs : []), before])].filter((d) => typeof d === "string" && existsSync(d));
   writeFileSync(path(home), JSON.stringify(out, null, 2) + "\n");
   return next;
 }

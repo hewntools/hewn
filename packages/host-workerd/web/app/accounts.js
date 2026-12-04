@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Accounts: the connections, and adding one.
 import { api, appIcon, capRef, caps, enc, formSheet, h, setWallpaper, sheetActions, skeleton } from "../kit.js";
-import { go, hues, onLeave, page, stillHere } from "./frame.js";
+import { go, goWith, hues, onLeave, page, stillHere } from "./frame.js";
 import { grantsSheet, signInDialog } from "./grants.js";
 import { buildingLabel } from "./home.js";
 import { route } from "./router.js";
@@ -96,7 +96,7 @@ function addConnectionSheet() {
       const input = h("input", { type: "text", placeholder: "Which service?", "aria-label": "Which service?", autocomplete: "off" });
       const next = h("button", { class: "primary", type: "submit", disabled: true }, "Next");
       input.addEventListener("input", () => (next.disabled = !input.value.trim()));
-      const submit = (e) => (e?.preventDefault(), input.value.trim() && (close(), go(`#/new?connection=${enc(input.value.trim())}`)));
+      const submit = (e) => (e?.preventDefault(), input.value.trim() && (close(), goWith(`#/new?connection=${enc(input.value.trim())}`, { target: `connection:${input.value.trim()}` })));
       setTimeout(() => input.focus());
       return h(
         "form",

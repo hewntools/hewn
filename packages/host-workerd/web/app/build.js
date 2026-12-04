@@ -4,7 +4,7 @@ import { actorLabel, api, appIcon, builderLabel, caps, confirmDialog, enc, error
 import { AGENT_CATALOG, agentTile, catalogOf } from "./agents.js";
 import { isDark, shotUrl, withTheme } from "./appearance.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
-import { go, hues, moment, onLeave, put, sandboxNotice, settings, topBar, view } from "./frame.js";
+import { go, goWith, hues, moment, onLeave, put, sandboxNotice, settings, topBar, view } from "./frame.js";
 import { grantsSheet, signInDialog } from "./grants.js";
 import { modelWords } from "./home.js";
 import { pollInbox } from "./inbox.js";
@@ -461,9 +461,8 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
       if (fix)
         fix.addEventListener("click", () => {
           const create = b.kind === "create";
-          // The box picks it up (once) from here: too long for the address.
-          sessionStorage.setItem(`hewn.fix.${create ? id : b.capabilityId}`, JSON.stringify({ text: failedAsk(b, f) }));
-          create ? go(`#/new?${new URLSearchParams({ fix: "1", failed: id })}`) : openChange(cap(), { fix: "1", failed: id });
+          const m = failedAsk(b, f);
+          create ? goWith(`#/new?${new URLSearchParams({ failed: id })}`, { target: "new", text: m }) : openChange(cap(), { m, failed: id });
         });
       if (retry) retry.addEventListener("click", again("retry", retry));
       // Discard: off the Inbox, kept in Activity. Nothing about the tool changes.
@@ -595,9 +594,8 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
       const askFix = (findings = []) =>
         h("button", {
           onclick: () => {
-            // The box picks it up (once) from here, as "Ask builder to fix this" does: too long for the address.
-            sessionStorage.setItem(`hewn.fix.${create ? id : b.capabilityId}`, JSON.stringify({ text: warningsAsk(b, all, findings) }));
-            create ? go(`#/new?${new URLSearchParams({ fix: "1", held: id })}`) : openChange(cap(), { fix: "1", held: id });
+            const m = warningsAsk(b, all, findings);
+            create ? goWith(`#/new?${new URLSearchParams({ held: id })}`, { target: "new", text: m }) : openChange(cap(), { m, held: id });
           },
         }, "Ask builder to fix");
       // Under Hewn's warnings, unless the reading warns too: then it's under the reading's, and asks for both.
