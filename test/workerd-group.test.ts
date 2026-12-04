@@ -112,3 +112,34 @@ test("a previous run's leftover: only this home's (its own config on the command
   await exited(other);
   assert.deepEqual(await gone(() => sleepers(m)), []);
 });
+
+test("a previous run's leftover with no `ps` on the PATH (a Linux without procps): found from /proc on Linux; elsewhere nothing found, never a throw", async () => {
+  const m = marker();
+  const config = join(tmpdir(), `hewn-noprocps-${process.pid}`, "data", "tools.capnp");
+  const leftover = spawn("sh", ["-c", `sleep ${m} & wait`, config], { detached: true, stdio: "ignore" });
+  await gone(() => (sleepers(m).length ? [] : [0]));
+  const path = process.env.PATH;
+  process.env.PATH = mkdtempSync(join(tmpdir(), "hewn-nops-")); // an empty directory: no ps, no anything
+  let stopped: boolean;
+  try {
+    stopped = stopLeftover(leftover.pid!, config);
+  } finally {
+    process.env.PATH = path;
+  }
+  if (platform() === "linux") {
+    assert.equal(stopped, true, "read from /proc, no ps needed");
+    await exited(leftover);
+    assert.deepEqual(await gone(() => sleepers(m)), []);
+  } else {
+    assert.equal(stopped, false, "no ps: nothing found");
+    signalChild(leftover, "SIGKILL");
+    await exited(leftover);
+  }
+});
+
+test("a stale pid file whose pid is gone: nothing found, never a throw", async () => {
+  const dead = spawn("sh", ["-c", "exit 0"], { stdio: "ignore" });
+  await exited(dead);
+  assert.equal(stopLeftover(dead.pid!, join(tmpdir(), "hewn-x", "data", "tools.capnp")), false);
+  assert.equal(stopLeftover(0, "x"), false);
+});
