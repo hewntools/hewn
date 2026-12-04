@@ -206,7 +206,7 @@ describe("OpenCode's home", () => {
     const rules = profile.split("\n");
     const opened = rules.indexOf('(allow network-outbound (remote ip "localhost:11434"))');
     assert.ok(opened > 0 && rules.every((r, i) => !r.startsWith("(deny network-outbound") || i < opened), profile);
-    assert.doesNotMatch(profile, /70000|-1/);
+    assert.doesNotMatch(profile, /remote ip "localhost:(70000|-1)"/, "only real ports");
     assert.ok(PRIVATE_HOME_DIRS.includes(".local/share/opencode"), "your OpenCode logins and sessions stay closed to builders");
   });
 

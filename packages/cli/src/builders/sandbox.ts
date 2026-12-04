@@ -8,6 +8,7 @@ import { basename, dirname, join } from "node:path";
 import { FORWARDER, proxyEnv, startEgress } from "./egress.ts";
 import { opencodeUserDirs } from "./opencode-dirs.ts";
 import { backupDirs } from "../backup-dir.ts";
+import { secretsFolder } from "../secrets-dir.ts";
 
 /**
  * The builders' sandbox. On macOS a Seatbelt profile that denies everything by default and allows what a builder was
@@ -164,12 +165,22 @@ const developerDir = (): string | undefined => {
   return d.startsWith("/Applications/") && d.endsWith(".app/Contents/Developer") ? dirname(dirname(d)) : undefined;
 };
 
+/** Hewn's folder for workerd's secret files (the secrets key) when it's outside Hewn's home (`secretsFolder`): closed too. */
+const secretFiles = (platformRoot?: string): string[] => {
+  try {
+    const d = platformRoot ? secretsFolder(platformRoot) : undefined;
+    return d ? [real(d)] : [];
+  } catch {
+    // HEWN_SECRETS_DIR that isn't absolute: Hewn doesn't start with it.
+    return [];
+  }
+};
 /** A folder that is `p` or holds it. */
 const holds = (dir: string, p: string) => p === dir || p.startsWith(dir.endsWith("/") ? dir : `${dir}/`);
 /** Your home, a closed folder, a login file or Hewn's home: what a reopened install may never be or hold. */
 const closedPaths = (o: Pick<BuilderSandboxOptions, "home" | "env"> & { platformRoot?: string }) => {
   const home = real(o.home ?? homedir());
-  return [home, ...[...PRIVATE_HOME_DIRS, ...PRIVATE_HOME_FILES].map((d) => real(join(home, d))), ...xdgOpencodeDirs(o).map(real), ...(o.platformRoot ? [real(o.platformRoot), ...backupDirs(o.platformRoot).map(real)] : [])];
+  return [home, ...[...PRIVATE_HOME_DIRS, ...PRIVATE_HOME_FILES].map((d) => real(join(home, d))), ...xdgOpencodeDirs(o).map(real), ...(o.platformRoot ? [real(o.platformRoot), ...backupDirs(o.platformRoot).map(real)] : []), ...secretFiles(o.platformRoot)];
 };
 /** The installs a run may have opened again: none that is, or holds, a closed path (`closedPaths`), nor the root. */
 const safeInstalls = (o: BuilderSandboxOptions) => {
@@ -212,7 +223,7 @@ export function builderProfile(o: BuilderSandboxOptions): string {
     '(allow user-preference-read (preference-domain "kCFPreferencesAnyApplication"))',
     "(allow file-ioctl)",
     "(allow system-socket)",
-    `(deny file-read* ${sub([o.platformRoot, ...backups, ...privateDirs])})`,
+    `(deny file-read* ${sub([o.platformRoot, ...backups, ...privateDirs, ...secretFiles(o.platformRoot)])})`,
     // A builder's own install and Node's may sit in one of the folders just closed (Codex's in ~/.codex): open again,
     // their package folders only (`safeInstalls`).
     ...(installs.length ? [`(allow file-read* process-exec ${installs.map((p) => `(subpath ${q(p)})`).join(" ")})`] : []),

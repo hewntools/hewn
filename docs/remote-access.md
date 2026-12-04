@@ -40,6 +40,8 @@ npm install -g @openai/codex && codex login --device-auth
 
 `hewn doctor` checks it.
 
+Each time workerd starts, it reads the secrets key and its tokens from short-lived files, removed once it answers. On Linux they're written to your runtime folder (`$XDG_RUNTIME_DIR`, usually `/run/user/<uid>`, kept in memory) when it's there and only you can open it; otherwise (and on macOS) to Hewn's data folder. If the runtime folder is gone by a later start (Linux removes it when you log out, unless lingering is on: `sudo loginctl enable-linger $USER`), that start uses the data folder and `hewn.log` says so; the same if the runtime folder doesn't pass the checks below. `hewn doctor` shows where they go, and why a start failed if one did. To choose where (on macOS too), set `HEWN_SECRETS_DIR` in `hewn serve`'s environment to an absolute path: on Linux, a folder of yours in memory (tmpfs) is a good choice. (macOS has no tmpfs, and a RAM disk there usually ignores ownership, so Hewn won't use one.) Hewn writes into a folder of its own inside it, which only you can open, and the builders can't read it. It won't start if others can open that folder, or change one above it (a folder others can write in needs the sticky bit, as `/tmp` has).
+
 ## 1. Set the public URL
 
 On the server:

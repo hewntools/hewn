@@ -7,11 +7,11 @@
 import { performance as nodePerformance } from "node:perf_hooks";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statfsSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, statfsSync, statSync, writeFileSync } from "node:fs";
 import { createServer, request as httpRequest, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { type AddressInfo, createServer as createNetServer } from "node:net";
 import { hostname, platform as osPlatform } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { CapabilityBuilder } from "../builders/types.ts";
 import { toBase64, fromBase64 } from "@hewntools/core/files.ts";
@@ -44,6 +44,7 @@ import type { ActivityView } from "@hewntools/core/platform/activity.ts";
 import type { HostAllowance } from "@hewntools/core/models.ts";
 import { workerdBinary } from "../app-dir.ts";
 import { signalChild, signalGroup, stopLeftover } from "./group.ts";
+import { makeSecretsFolder, secretsFolder, secretsFolderName } from "../secrets-dir.ts";
 import { setScratch } from "../scratch.ts";
 
 /** The watchdog an owner's Hewn runs: a health check a second, and a restart past the stall rule's 10 s. */
@@ -217,7 +218,9 @@ export interface Channel {
 }
 
 /** The platform's workerd config (capnp) for this home. Exported for tests. */
-export function config(o: { dir: string; keys: typeof STORAGE_KEYS; port: number; publicPort: number; publicListen?: string; supervisorPort: number; data: string; assets: { web: string; ui: string; docs: string; spec: string }; channel: Channel; schedulesOff?: boolean; network?: NetworkMode }) {
+export function config(o: { dir: string; keys: typeof STORAGE_KEYS; port: number; publicPort: number; publicListen?: string; supervisorPort: number; data: string; assets: { web: string; ui: string; docs: string; spec: string }; channel: Channel; schedulesOff?: boolean; network?: NetworkMode; secrets?: string }) {
+  // Its secret files' folder, relative to this config's (workerd reads no absolute path in an `embed`).
+  const secrets = o.secrets ?? "secrets";
   return `using Workerd = import "/workerd/workerd.capnp";
 const config :Workerd.Config = (
   services = [
@@ -256,7 +259,7 @@ const hewn :Workerd.Worker = (
   bindings = [
     (name = "HEWN", durableObjectNamespace = "HewnDO"),
     (name = "TOOLS", service = "tools"),
-    (name = "TOOLS_TOKEN", text = embed "secrets/tools-token"),
+    (name = "TOOLS_TOKEN", text = embed "${secrets}/tools-token"),
     (name = "BLOBS", service = "blobs"),
     (name = "ASSETS_WEB", service = "assets-web"),
     (name = "ASSETS_UI", service = "assets-ui"),
@@ -264,11 +267,11 @@ const hewn :Workerd.Worker = (
     (name = "ASSETS_SPEC", service = "assets-spec"),
     (name = "SUPERVISOR", service = "supervisor"),
     # Secrets come from files only workerd reads (\`writeSecrets\`), never its environment, which other programs can read.
-    (name = "ADMIN_TOKEN", text = embed "secrets/admin-token"),
-    (name = "SUPERVISOR_TOKEN", text = embed "secrets/supervisor-token"),
-    (name = "SECRETS_KEY", text = embed "secrets/secrets-key"),
+    (name = "ADMIN_TOKEN", text = embed "${secrets}/admin-token"),
+    (name = "SUPERVISOR_TOKEN", text = embed "${secrets}/supervisor-token"),
+    (name = "SECRETS_KEY", text = embed "${secrets}/secrets-key"),
     (name = "TIMEZONE", fromEnvironment = "HEWN_TIMEZONE"),
-    (name = "PROXY_SECRET", text = embed "secrets/proxy-secret"),
+    (name = "PROXY_SECRET", text = embed "${secrets}/proxy-secret"),
     (name = "PROXY_CLIENT_IP", fromEnvironment = "HEWN_PROXY_CLIENT_IP"),
     (name = "REMOTE_JOBS", fromEnvironment = "HEWN_REMOTE_JOBS"),
     (name = "HOSTED", fromEnvironment = "HEWN_HOSTED"),
@@ -288,7 +291,9 @@ const hewn :Workerd.Worker = (
  * The tools' workerd config: every tool's CapabilityHost (the same do/ directory, its own namespace in it), the
  * loader and Egress. No secrets key, no blobs, no assets, no owner DO. Exported for tests.
  */
-export function toolsConfig(o: { keys: typeof STORAGE_KEYS; data: string; channel: Channel; network?: NetworkMode }) {
+export function toolsConfig(o: { keys: typeof STORAGE_KEYS; data: string; channel: Channel; network?: NetworkMode; secrets?: string }) {
+  // Its secret files' folder, relative to this config's (as the platform's).
+  const secrets = o.secrets ?? "tools-secrets";
   return `using Workerd = import "/workerd/workerd.capnp";
 const config :Workerd.Config = (
   services = [
@@ -316,7 +321,7 @@ const tools :Workerd.Worker = (
     (name = "CAPS", durableObjectNamespace = "CapabilityHost"),
     (name = "LOADER", workerLoader = (id = "capabilities")),
     (name = "PLATFORM", service = "platform"),
-    (name = "TOOLS_TOKEN", text = embed "tools-secrets/tools-token"),${o.network ? `\n    (name = "NETWORK", text = "${o.network}"),` : ""}
+    (name = "TOOLS_TOKEN", text = embed "${secrets}/tools-token"),${o.network ? `\n    (name = "NETWORK", text = "${o.network}"),` : ""}
   ],
   durableObjectNamespaces = [
     (className = "CapabilityHost", uniqueKey = "${o.keys.capability}", enableSql = true, preventEviction = true),
@@ -376,23 +381,26 @@ export const systemEnv = (env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessE
 /**
  * workerd's secrets, as files in a folder only this user can enter, which its config embeds as text: never in its
  * environment (another program running as you can read a process's environment). Written before each start, and
- * removed once it answers (it has read them by then): the secrets key is never kept in the data dir.
+ * removed once it answers (it has read them by then): the secrets key isn't left on disk.
  */
 export function writeSecrets(dir: string, files: Record<string, string>) {
   rmSync(dir, { recursive: true, force: true });
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  // In a folder already checked (the data dir, or `makeSecretsFolder`'s): nothing above it is made here.
+  mkdirSync(dir, { mode: 0o700 });
   for (const [name, value] of Object.entries(files)) writeFileSync(join(dir, name), value, { mode: 0o600, flag: "wx" });
 }
 
 /**
- * The tools' sandbox: their files, their storage and the sockets; nothing else of the data dir (not the owner's DO, the
- * blobs, the platform's files). Exported for tests.
+ * The tools' sandbox: their files, their storage, their secret files (in the data dir, and `secrets` where they're kept
+ * elsewhere) and the sockets; nothing else of the data dir (not the owner's DO, the blobs, the platform's files), nor
+ * of the folder their secret files are kept in elsewhere (the platform's are there too). Exported for tests.
  */
-export const toolsSandbox = (home: string, data: string, binDir: string) => ({
-  readable: [binDir, ...["tools.capnp", ...TOOLS_FILES, "tools-secrets"].map((f) => join(data, f))],
+export const toolsSandbox = (home: string, data: string, binDir: string, secrets = join(data, "tools-secrets")) => ({
+  // The data dir's too: a start whose runtime folder has gone writes them there (`secretsHome`).
+  readable: [binDir, ...["tools.capnp", ...TOOLS_FILES, "tools-secrets"].map((f) => join(data, f)), ...(secrets === join(data, "tools-secrets") ? [] : [secrets])],
   listable: [join(data, "do")],
   writable: [join(data, "do", STORAGE_KEYS.capability), join(data, "run")],
-  hidden: [realpathSync(home), data],
+  hidden: [realpathSync(home), data, ...(secrets === join(data, "tools-secrets") ? [] : [dirname(secrets)])],
   profile: join(data, "workerd-tools.sb"),
 });
 
@@ -413,14 +421,74 @@ async function readBody(req: IncomingMessage): Promise<any> {
 }
 
 export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor> {
+  // What's opened before Hewn is up, closed again if it doesn't come up (a refused folder, workerd missing): nothing
+  // left holding `hewn serve` (or a test) open.
+  const undo: (() => unknown)[] = [];
+  try {
+    return await startSupervisorWith(o, undo);
+  } catch (e) {
+    for (const f of undo.reverse()) await f();
+    throw e;
+  }
+}
+
+async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]): Promise<Supervisor> {
   const log = o.log ?? ((l: string) => console.error(`[${new Date().toISOString()}] ${l}`));
   const publicPort = o.publicPort ?? o.port + 1;
   const tunnel = new Tunnel(o.home, publicPort, log);
+  undo.push(() => tunnel.halt());
   mkdirSync(resolve(o.home.root, "workerd"), { recursive: true });
   // Real paths: the OS sandbox matches them (on macOS /tmp is /private/tmp).
   const data = realpathSync(resolve(o.home.root, "workerd"));
   for (const d of ["blobs", "do"]) mkdirSync(join(data, d), { recursive: true });
   await buildHost(data);
+  // workerd's secret files (the secrets key among them), written before each start and gone once it answers: in the
+  // runtime folder on Linux (in memory) or HEWN_SECRETS_DIR, so they never reach the data disk; else in the data dir.
+  // Chosen and checked before anything is opened: a refusal leaves nothing running.
+  const secretsAt = secretsFolder(o.home.root);
+  const chosen = !!process.env.HEWN_SECRETS_DIR;
+  /** Hewn's own folder for them, once it has been made (removed when Hewn stops). */
+  let ownFolder: string | undefined;
+  /** Where the folder was, for the next start (one after a kill clears what that left). */
+  const folderNote = join(data, "secrets-folder");
+  {
+    // What a run that was killed left in its folder, wherever that was: only this home's own folder (a copied home's
+    // note names another's), a folder of yours, not a link.
+    const left = existsSync(folderNote) ? readFileSync(folderNote, "utf8") : "";
+    const st = basename(left) === secretsFolderName(o.home.root) ? lstatSync(left, { throwIfNoEntry: false }) : undefined;
+    if (st?.isDirectory() && st.uid === process.getuid?.()) rmSync(left, { recursive: true, force: true });
+    rmSync(folderNote, { force: true });
+  }
+  /**
+   * Where a start's secret files go: Hewn's folder, made again (and checked) if it went. If the runtime folder has gone
+   * since (logind removes it when you log out without lingering), or fails the checks, the data dir for that start, as
+   * before; never when it's HEWN_SECRETS_DIR, which is refused instead.
+   */
+  let fellBack = "";
+  const secretsHome = (): string => {
+    if (!secretsAt) return data;
+    const runtime = dirname(secretsAt);
+    const fallBack = (why: string) => {
+      // Said once, not at each process's start.
+      if (fellBack !== why) log(`workerd's secret files are in the data folder this time: ${why}; set HEWN_SECRETS_DIR to keep them off the disk`);
+      fellBack = why;
+      return data;
+    };
+    if (!chosen && !existsSync(runtime)) return fallBack(`${runtime} is gone (log out without lingering?)`);
+    try {
+      ownFolder = makeSecretsFolder(secretsAt);
+    } catch (e) {
+      if (chosen) throw e;
+      return fallBack(`${runtime} can't hold them (${(e as Error).message})`);
+    }
+    fellBack = "";
+    // Noted in the home, so a start after a crash finds it even if the folder has changed since (`leftFolder`).
+    if ((existsSync(folderNote) ? readFileSync(folderNote, "utf8") : "") !== ownFolder) writeFileSync(folderNote, ownFolder);
+    return ownFolder;
+  };
+  secretsHome();
+  /** Where they're kept outside the data dir (or would be: a start may fall back), for the workerd sandboxes. */
+  const secretsPlace = ownFolder ?? secretsAt;
   const adminToken = randomBytes(24).toString("hex");
   const secretsKey = masterKey(o.home.root, o.keySource);
   log(`secrets key: ${secretsKey.source}`);
@@ -622,6 +690,8 @@ export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor>
       toolsPid: tools.child?.pid ?? null,
       restarts: platform.restarts,
       toolsRestarts: tools.restarts,
+      // Where workerd's secret files go now, and why a start failed before workerd ran (if the last one did).
+      secrets: { folder: secretDirs.platform ? dirname(secretDirs.platform) : data, startError: platform.startError ?? tools.startError },
       upSeconds: Math.round((Date.now() - startedAt) / 1000),
       keySource: secretsKey.source,
       sandbox: !!o.sandbox,
@@ -664,6 +734,7 @@ export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor>
     }
   });
   await new Promise<void>((r) => supervisorServer.listen(0, "127.0.0.1", () => r()));
+  undo.push(() => new Promise((r) => supervisorServer.close(() => r(undefined))));
   const supervisorPort = (supervisorServer.address() as AddressInfo).port;
 
   // ---------- workerd: the platform's process and the tools' ----------
@@ -684,14 +755,27 @@ export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor>
   const toolsAt = ports ? { host: "127.0.0.1", port: ports.tools } : { socketPath: socketPath("tools") };
   if (!unix) log(`the data dir's path is too long for a socket: the platform and the tools talk over loopback ports`);
   const toolsToken = randomBytes(24).toString("hex");
-  writeFileSync(join(data, "config.capnp"), config({ dir: data, keys: STORAGE_KEYS, port: o.port, publicPort, publicListen: o.publicListen, supervisorPort, data, assets: assetDirs(), channel, schedulesOff: o.schedulesOff, network: o.network }));
-  writeFileSync(join(data, "tools.capnp"), toolsConfig({ keys: STORAGE_KEYS, data, channel, network: o.network }));
+  /** Each process's folder for its secret files now, and what its config embeds. */
+  const secretDirs = { platform: "", tools: "" };
+  const writeConfig = {
+    platform: () => writeFileSync(join(data, "config.capnp"), config({ dir: data, keys: STORAGE_KEYS, port: o.port, publicPort, publicListen: o.publicListen, supervisorPort, data, assets: assetDirs(), channel, schedulesOff: o.schedulesOff, network: o.network, secrets: relative(data, secretDirs.platform) })),
+    tools: () => writeFileSync(join(data, "tools.capnp"), toolsConfig({ keys: STORAGE_KEYS, data, channel, network: o.network, secrets: relative(data, secretDirs.tools) })),
+  };
+  /** The folder for this start of `which`: its config is written again when that changed (a fallback, or back from one). */
+  const placeSecrets = (which: "platform" | "tools") => {
+    const dir = join(secretsHome(), which === "platform" ? "secrets" : "tools-secrets");
+    if (dir !== secretDirs[which]) ((secretDirs[which] = dir), writeConfig[which]());
+    return dir;
+  };
+  placeSecrets("platform");
+  placeSecrets("tools");
+  if (ownFolder) log(`workerd's secret files: ${ownFolder}${chosen ? " (HEWN_SECRETS_DIR)" : ""}`);
   // The tools' own storage (made before each start): the tools process can write nowhere else in the data dir.
   const toolsStorage = join(data, "do", STORAGE_KEYS.capability);
   const platformBase = [bin, "serve", "--experimental", join(data, "config.capnp")];
   const toolsBase = [bin, "serve", "--experimental", join(data, "tools.capnp"), ...(o.toolsInspector ? ["--inspector-addr", o.toolsInspector] : [])];
-  const platformCommand = o.sandbox ? sandboxed(platformBase, { readable: [binDir, ...Object.values(assetDirs()).map((d) => realpathSync(d))], writable: [data], profile: join(data, "workerd.sb") }) : platformBase;
-  const toolsCommand = o.sandbox ? sandboxed(toolsBase, toolsSandbox(o.home.root, data, binDir)) : toolsBase;
+  const platformCommand = o.sandbox ? sandboxed(platformBase, { readable: [binDir, ...Object.values(assetDirs()).map((d) => realpathSync(d)), ...(secretsPlace ? [join(secretsPlace, "secrets")] : [])], writable: [data], profile: join(data, "workerd.sb") }) : platformBase;
+  const toolsCommand = o.sandbox ? sandboxed(toolsBase, toolsSandbox(o.home.root, data, binDir, secretsPlace ? join(secretsPlace, "tools-secrets") : undefined)) : toolsBase;
   const url = `http://127.0.0.1:${o.port}`;
   /** The admin channel to the platform (as the owner). */
   const admin = async (path: string, body?: unknown, timeoutMs?: number) => {
@@ -710,7 +794,7 @@ export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor>
    * One workerd: started, restarted when it exits (backing off from a crash loop), its pid on disk. `label` starts
    * its lines in the log; `onExit`, when it exits by itself (not stopped on purpose); `onStarted`, after each start.
    */
-  const workerdProcess = (o: { label: string; command: string[]; env: () => NodeJS.ProcessEnv; beforeStart?: () => void; secretsDir?: string; pidFile: string; socket?: string; cwd: string; onExit?: () => void; onStarted?: () => void }) => {
+  const workerdProcess = (o: { label: string; command: string[]; env: () => NodeJS.ProcessEnv; beforeStart?: () => void; secretsDir?: () => string; pidFile: string; socket?: string; cwd: string; onExit?: () => void; onStarted?: () => void }) => {
     const p = {
       child: undefined as ChildProcess | undefined,
       restarts: 0,
@@ -720,6 +804,8 @@ export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor>
       held: false,
       /** Set when it's killed to be restarted at once (it stopped responding), not after the usual pause. */
       restartNow: false,
+      /** Why its last start failed before workerd ran (its secret files' folder refused), until one goes through. */
+      startError: null as { message: string; at: string } | null,
       start() {
         const startedAt = Date.now();
         // The sockets' directory and the tools' storage, again (a restore swaps do/ for the backup's).
@@ -738,7 +824,6 @@ export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor>
           detached: true,
         });
         p.child = child;
-        if (child.pid) writeFileSync(o.pidFile, String(child.pid));
         const forward = (b: Buffer) => b.toString().split("\n").filter(Boolean).forEach((l) => log(`${o.label}${l.replace(/^\[\S+\] /, "")}`));
         child.stdout!.on("data", forward);
         child.stderr!.on("data", forward);
@@ -747,7 +832,7 @@ export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor>
           // Whatever it started and left (the inner bwrap and its workerd, when the outer one went first) goes too.
           if (child.pid) signalGroup(child.pid, "SIGKILL", true);
           // Its secret files too (a crash before it answered; the next start writes them again).
-          if (o.secretsDir) rmSync(o.secretsDir, { recursive: true, force: true });
+          if (o.secretsDir) rmSync(o.secretsDir(), { recursive: true, force: true });
           if (stopping || p.held) return;
           // A crash loop (e.g. a bad config) backs off instead of spinning.
           p.quickExits = Date.now() - startedAt < 3000 ? p.quickExits + 1 : 0;
@@ -755,24 +840,49 @@ export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor>
           p.restartNow = false;
           log(`${o.label}workerd exited (${signal ?? code}); restarting${delay > 200 ? ` in ${Math.round(delay / 1000)}s` : ""}`);
           p.restarts++;
-          p.restartTimer = setTimeout(() => p.start(), delay);
+          p.restartTimer = setTimeout(() => p.again(), delay);
           o.onExit?.();
         });
+        // Its pid, for a supervisor after this one that finds it left behind; a disk that can't take it stops nothing.
+        try {
+          if (child.pid) writeFileSync(o.pidFile, String(child.pid));
+        } catch (e) {
+          log(`${o.label}couldn't note workerd's pid: ${(e as Error).message}`);
+        }
+        p.startError = null;
       },
       /** Stop it, held (no restart on exit, for a restore) or restarted at once. */
       stop(signal: NodeJS.Signals = "SIGTERM", then: "hold" | "restart now" = "hold") {
         return new Promise<void>((done) => {
           const c = p.child;
+          // Held even when nothing runs (a start being tried again, `again`): no start comes between this and resume().
+          if (then === "hold") (clearTimeout(p.restartTimer), (p.held = true));
           if (!c || c.exitCode !== null || c.signalCode !== null) return done();
-          if (then === "hold") p.held = true;
-          else p.restartNow = true;
+          if (then !== "hold") p.restartNow = true;
           c.once("exit", () => done());
           signalChild(c, signal);
         });
       },
       resume() {
         p.held = false;
-        p.start();
+        p.again();
+      },
+      /**
+       * A start from a restart or a restore: one that fails before workerd runs (its secret files' folder refused) is
+       * logged and tried again, backing off, never thrown where nothing would catch it.
+       */
+      again() {
+        if (stopping || p.held) return;
+        try {
+          p.start();
+        } catch (e) {
+          p.quickExits++;
+          const delay = Math.min(30_000, 1000 * 2 ** Math.max(0, p.quickExits - 3));
+          // Kept for `hewn status` and `hewn doctor`, until a start goes through.
+          p.startError = { message: (e as Error).message, at: new Date().toISOString() };
+          log(`${o.label}workerd couldn't start (${(e as Error).message}); trying again in ${Math.round(delay / 1000)}s`);
+          p.restartTimer = setTimeout(() => p.again(), delay);
+        }
       },
     };
     return p;
@@ -788,16 +898,16 @@ export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor>
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   /** Platform starts so far (`healthy` tells an answer to this start from the one before). */
   let platformStarts = 0;
-  // Any left by a supervisor that was killed: written again before each start.
-  for (const d of ["secrets", "tools-secrets"]) rmSync(join(data, d), { recursive: true, force: true });
+  // Any left by a supervisor that was killed (or, in the data dir, by a Hewn that kept them there): written again before each start.
+  for (const d of new Set([join(data, "secrets"), join(data, "tools-secrets"), ...Object.values(secretDirs)])) rmSync(d, { recursive: true, force: true });
   const platform = workerdProcess({
     label: "",
     command: platformCommand,
     // What workerd needs from the system and Hewn's settings; never a secret (`writeSecrets`), nor the rest of this
     // process's environment: another program can read a process's environment.
     env: () => ({ ...systemEnv(), HEWN_TIMEZONE: timezone, HEWN_PROXY_CLIENT_IP: proxyClientIp ? "1" : "", HEWN_REMOTE_JOBS: o.remote ? "1" : "", HEWN_HOSTED: o.hosted ? "1" : "", HEWN_HOST_SIGNIN_URL: o.hosted?.signInUrl ?? "" }),
-    secretsDir: join(data, "secrets"),
-    beforeStart: () => (platformStarts++, writeSecrets(join(data, "secrets"), { "admin-token": adminToken, "supervisor-token": supervisorToken, "secrets-key": secretsKey.key, "tools-token": toolsToken, "proxy-secret": proxySecret })),
+    secretsDir: () => secretDirs.platform,
+    beforeStart: () => (platformStarts++, writeSecrets(placeSecrets("platform"), { "admin-token": adminToken, "supervisor-token": supervisorToken, "secrets-key": secretsKey.key, "tools-token": toolsToken, "proxy-secret": proxySecret })),
     pidFile: pidFiles.platform,
     socket: unix ? socketPath("calls") : undefined,
     cwd: data,
@@ -819,8 +929,8 @@ export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor>
     label: "tools: ",
     command: toolsCommand,
     env: toolsEnv,
-    secretsDir: join(data, "tools-secrets"),
-    beforeStart: () => writeSecrets(join(data, "tools-secrets"), { "tools-token": toolsToken }),
+    secretsDir: () => secretDirs.tools,
+    beforeStart: () => writeSecrets(placeSecrets("tools"), { "tools-token": toolsToken }),
     pidFile: pidFiles.tools,
     socket: unix ? socketPath("tools") : undefined,
     cwd: run,
@@ -844,8 +954,8 @@ export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor>
     const start = platformStarts;
     try {
       const ok = (await fetch(`${url}/health`, { signal: AbortSignal.timeout(timeoutMs) })).ok;
-      // It has read its secrets by the time it answers: gone, so the key is never kept in the data dir.
-      if (ok && platformStarts === start) rmSync(join(data, "secrets"), { recursive: true, force: true });
+      // It has read its secrets by the time it answers: gone, so the key is never kept there.
+      if (ok && platformStarts === start) rmSync(secretDirs.platform, { recursive: true, force: true });
       return ok;
     } catch {
       return false;
@@ -860,7 +970,7 @@ export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor>
         res.resume();
         if (res.statusCode === 200 && toolsStarts === start) {
           toolsAnswered = start;
-          rmSync(join(data, "tools-secrets"), { recursive: true, force: true });
+          rmSync(secretDirs.tools, { recursive: true, force: true });
         }
         done(res.statusCode === 200);
       });
@@ -893,7 +1003,10 @@ export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor>
   // This process exiting (a crash, a forced exit) takes workerd with it; after a kill -9, the pid files above.
   /** workerd's secret files go when it does. */
   const removeSecrets = () => {
-    for (const d of ["secrets", "tools-secrets"]) rmSync(join(data, d), { recursive: true, force: true });
+    for (const d of Object.values(secretDirs)) rmSync(d, { recursive: true, force: true });
+    // Hewn's own folder outside the data dir goes too (made again at the next start), and the note of it.
+    if (ownFolder) rmSync(ownFolder, { recursive: true, force: true });
+    rmSync(folderNote, { force: true });
   };
   const killOnExit = () => {
     signalChild(platform.child, "SIGKILL");

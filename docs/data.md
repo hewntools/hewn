@@ -1,6 +1,6 @@
 # Your data
 
-Everything lives in Hewn's home folder, `~/.hewn` (or wherever `HEWN_HOME` pointed when you ran `hewn service install`). Each [tool](concepts.md#tools) has its own SQLite database there. Hewn's log is `~/.hewn/logs/hewn.log`.
+Everything lives in Hewn's home folder, `~/.hewn` (or wherever `HEWN_HOME` pointed when you ran `hewn service install`). Each [tool](concepts.md#tools) has its own SQLite database there. Hewn's log is `~/.hewn/logs/hewn.log`. The short-lived files the secrets key reaches workerd through are kept elsewhere where they can be: on Linux in your runtime folder (in memory), or wherever `HEWN_SECRETS_DIR` says ([details](remote-access.md#0-hewn-and-a-builder-on-the-server)).
 
 Settings › Data has most of this page in one place:
 
