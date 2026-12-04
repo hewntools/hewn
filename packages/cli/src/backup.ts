@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { defaultBackupDir } from "./backup-dir.ts";
 import { scratchDir } from "./scratch.ts";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
@@ -29,9 +30,7 @@ export interface BackupInfo {
 
 /** Where backups go: `backupDir` from platform.json, else next to the home (see above). */
 export function backupLocation(home: Home, configured?: string): { dir: string } {
-  if (configured) return { dir: configured };
-  const name = basename(home.root);
-  return { dir: join(dirname(home.root), name === "data" ? "backups" : `${name}-backups`) };
+  return { dir: configured || defaultBackupDir(home.root) };
 }
 
 /**

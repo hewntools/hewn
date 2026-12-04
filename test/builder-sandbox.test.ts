@@ -344,6 +344,35 @@ print(cs.LSOpenCFURLRef(cf.CFURLCreateFromFileSystemRepresentation(None, p, len(
     assert.ok(!builderProfile(opts).includes("mDNSResponder"), "the name resolver's socket");
   });
 
+  test("Hewn's backups are closed wherever they are, even inside a folder a run may read; so are your other folders", () => {
+    // In your home, like a real Hewn's (the temp folder is a run's own on Linux, which would prove nothing).
+    const top = mkdtempSync(join(homedir(), ".hewn-sandbox-test-"));
+    try {
+      const root = join(top, "home");
+      const workspace = join(root, "builds", "b-1");
+      const tools = join(top, "tools");
+      mkdirSync(workspace, { recursive: true });
+      const marked = (dir: string) => (mkdirSync(dir, { recursive: true }), writeFileSync(join(dir, "marker"), "SECRET"), join(dir, "marker"));
+      const markers = [marked(join(top, "home-backups")), marked(join(tools, "backups")), marked(join(top, "Projects"))];
+      writeFileSync(join(tools, "tool"), "a tool");
+      // A backup folder set to one inside the run's tools: closed all the same.
+      writeFileSync(join(root, "platform.json"), JSON.stringify({ backupDir: join(tools, "backups") }));
+      const o = { workspace, platformRoot: root, ownState: [], denyKeychain: true, tools: [tools] };
+      assert.equal(run("/bin/cat", [join(tools, "tool")], o).stdout, "a tool", "its tools stay readable");
+      for (const m of markers) assert.notEqual(run("/bin/cat", [m], o).stdout, "SECRET", m);
+    } finally {
+      rmSync(top, { recursive: true, force: true });
+    }
+  });
+
+  test("on Linux a run sees only the system's folders, its tools and its own of the machine", { skip: mac && "Seatbelt (the profile test above)" }, () => {
+    const seen = run("/bin/ls", ["-A", "/"]).stdout.split("\n").filter(Boolean);
+    const top = (p: string) => realpathSync(p).split("/")[1];
+    const allowed = new Set(["usr", "bin", "sbin", "lib", "lib32", "lib64", "libx32", "etc", "nix", "dev", "proc", "tmp", "var", "run", top(opts.workspace)]);
+    assert.deepEqual(seen.filter((e) => !allowed.has(e)), [], seen.join(" "));
+    assert.notEqual(run("/bin/ls", [homedir()]).status, 0, "your home isn't there");
+  });
+
   test("another terminal of yours can't be opened from a run", { skip: !mac && "bubblewrap gives a run its own /dev" }, () => {
     const uid = process.getuid?.();
     const tty = readdirSync("/dev").map((n) => `/dev/${n}`).find((p) => /^\/dev\/ttys\d+$/.test(p) && statSync(p).uid === uid);
