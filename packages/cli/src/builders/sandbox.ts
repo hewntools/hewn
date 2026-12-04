@@ -12,8 +12,9 @@ import { backupDirs } from "../backup-dir.ts";
 /**
  * The builders' sandbox. On macOS a Seatbelt profile that denies everything by default and allows what a builder was
  * seen to need: the system's files and tools, its own install, its own folders, a short list of system services. On
- * Linux bubblewrap: the filesystem read-only, the platform home and the private folders hidden. On both, writes only in
- * the workspace and the builder's own state (its temp folder there), and no network but Hewn's proxy (`egress.ts`).
+ * Linux bubblewrap, allow-only too: an empty root with the system's folders, its tools and its own folders. On both,
+ * writes only in the workspace and the builder's own state (its temp folder there), and no network but Hewn's proxy
+ * (`egress.ts`).
  */
 export interface BuilderSandboxOptions {
   workspace: string;
@@ -26,8 +27,8 @@ export interface BuilderSandboxOptions {
    */
   shared?: string[];
   /**
-   * What the run may start and read besides the system's own (macOS, which allows nothing else): its CLI's install,
-   * Node, and for a builder with a shell the folders on its PATH (`builderTools`). Folders or files.
+   * What the run may start and read besides the system's own (nothing else is allowed): its CLI's install, Node, and for
+   * a builder with a shell the folders on its PATH and their programs (`builderTools`). Folders or files.
    */
   tools?: string[];
   /**
@@ -247,34 +248,36 @@ export function builderProfile(o: BuilderSandboxOptions): string {
     // Hewn's proxy, and a local model server's port (the owner's OpenCode provider config names it), on 127.0.0.1 or
     // ::1. Last: a later network rule would close them again.
     ...ports.map((p) => `(allow network-outbound (remote ip "localhost:${p}"))`),
-    // Last, so no rule above opens them again.
-    `(deny file-read* file-write* ${sub(backups)})`,
+    // Last, so no rule above opens them again; not even whether a backup is there, or its date and size.
+    `(deny file-read* file-read-metadata file-test-existence file-write* ${sub(backups)})`,
   ]
     .filter(Boolean)
     .join("\n");
 }
 
-/** What a run sees of the system on Linux (read-only), where it's there: its programs, libraries and settings. */
-const LINUX_SYSTEM = ["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32", "/etc", "/nix"];
+/** What a run sees of the system on Linux (read-only), where it's there: its programs, libraries and settings, Homebrew's. */
+const LINUX_SYSTEM = ["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32", "/etc", "/nix", "/home/linuxbrew/.linuxbrew"];
 
 /**
  * The same with bubblewrap (Linux, WSL), allow-only as on macOS: an empty root with only the system's folders
  * (`LINUX_SYSTEM`, read-only), the builder's tools and installs (read-only; never one in a closed folder but its own
- * install), its own folders and the workspace (writable). Nothing else of the machine: not your home, other users',
- * /srv, /mnt, /var or Hewn's backups (closed even inside a folder it may read). /tmp, /var/tmp and /run are empty ones
- * of its own, read-only but for what's bound in them (its temp folder is in its own state). Its network is its own: the
- * internet only through Hewn's proxy (`egress`).
+ * install), its own folders and the workspace (writable). Nothing else of the machine: nothing else of your home,
+ * other users', /srv, /mnt or /var. A closed path (Hewn's home, its backups, your private folders) inside a folder it
+ * may read is emptied there. /tmp, /var/tmp and /run are empty ones of its own, read-only but for what's bound in them
+ * (its temp folder is in its own state). Its network is its own: the internet only through Hewn's proxy (`egress`).
  */
 export function bubblewrapArgs(o: BuilderSandboxOptions): string[] {
   const home = real(o.home ?? homedir());
   const allBackups = backupDirs(o.platformRoot).map(real);
   const closed = closedPaths(o).filter((p) => p !== home && !allBackups.includes(p));
-  // A folder or file it may read, as itself: never your home or one holding it, in a closed folder or holding one, or in
-  // Hewn's backups (one holding them is fine: they're hidden in it, below).
-  const allowed = (p: string) => p !== "/" && !holds(p, home) && !closed.some((c) => holds(c, p) || holds(p, c)) && !allBackups.some((b) => holds(b, p));
+  // A folder or file it may read, as itself: never your home or one holding it, nor one in a closed folder or Hewn's
+  // backups. One holding a closed path is fine: that is emptied in it, below.
+  const allowed = (p: string) => p !== "/" && !holds(p, home) && ![...closed, ...allBackups].some((c) => holds(c, p));
   const tools = [...new Set((o.tools ?? []).map(real))].filter((p) => allowed(p) && existsSync(p));
-  // With a way out, Hewn's own Node too: the forwarder runs on it.
-  const forwarder = o.egress ? [packageOf(real(process.execPath), home)!] : [];
+  // With a way out, Hewn's own Node too: the forwarder runs on it. Its package, unless that holds a closed path (Hewn's
+  // home under it): then the program alone.
+  const node = packageOf(real(process.execPath), home)!;
+  const forwarder = o.egress ? [[...closedPaths(o), ...allBackups].some((c) => c !== home && holds(node, c)) ? real(process.execPath) : node] : [];
   const installs = [...new Set([...safeInstalls(o), ...forwarder])].filter(existsSync);
   const rw = (p: string) => (existsSync(p) ? ["--bind", ownPath(p), ownPath(p)] : []);
   // A system folder that is a link (/bin → usr/bin) stays a link.
@@ -282,9 +285,11 @@ export function bubblewrapArgs(o: BuilderSandboxOptions): string[] {
     const st = lstatSync(p, { throwIfNoEntry: false });
     return st?.isSymbolicLink() ? ["--symlink", readlinkSync(p), p] : st?.isDirectory() ? ["--ro-bind", p, p] : [];
   });
-  const bound = [...LINUX_SYSTEM, ...tools, ...installs, ...o.ownState.map(ownPath), ...(o.shared ?? []).map(real), ownPath(o.workspace)];
-  // Hewn's backups, should one be inside what's bound: empty.
-  const backups = allBackups.filter((b) => existsSync(b) && bound.some((p) => holds(p, b)));
+  // What's bound read-only; a closed path inside one (Hewn's home, its backups, a private folder or file) is emptied
+  // there, before the run's own folders (in Hewn's home) are bound on top.
+  const readOnly = [...LINUX_SYSTEM, ...tools, ...installs];
+  const covered = [...new Set([...closed, ...allBackups])].filter((c) => existsSync(c) && readOnly.some((p) => holds(p, c) && p !== c));
+  const emptied = covered.flatMap((c) => (statSync(c).isDirectory() ? ["--tmpfs", c] : ["--ro-bind", "/dev/null", c]));
   return [
     ...system,
     "--dev", "/dev",
@@ -295,12 +300,15 @@ export function bubblewrapArgs(o: BuilderSandboxOptions): string[] {
     // NixOS's system profile (its programs).
     "--ro-bind-try", "/run/current-system", "/run/current-system",
     ...[...tools, ...installs].flatMap((p) => ["--ro-bind-try", p, p]),
+    ...emptied,
+    // An install inside one just emptied (Codex's in ~/.codex, should that be inside a bound folder): itself again.
+    ...installs.filter((i) => covered.some((c) => holds(c, i))).flatMap((p) => ["--ro-bind-try", p, p]),
     ...o.ownState.flatMap(rw),
     ...(o.shared ?? []).flatMap((p) => (existsSync(p) ? ["--bind", real(p), real(p)] : [])),
     ...rw(o.workspace),
-    ...backups.flatMap((p) => ["--tmpfs", p, "--remount-ro", p]),
-    // Nothing more is made at its root or in the temp folders, as on macOS (its own temp folder is in its own state).
-    "--remount-ro", "/tmp", "--remount-ro", "/var/tmp", "--remount-ro", "/",
+    ...covered.filter((c) => statSync(c).isDirectory()).flatMap((c) => ["--remount-ro", c]),
+    // Nothing more is made at its root, in the temp folders or /run, as on macOS (its own temp folder is in its own state).
+    "--remount-ro", "/tmp", "--remount-ro", "/var/tmp", "--remount-ro", "/run", "--remount-ro", "/",
     // A network of its own (only its loopback): nothing on this machine or its LAN, abstract unix sockets (an X server's,
     // a D-Bus bus) included. The internet comes through Hewn's proxy (`egress`).
     "--unshare-user-try", "--unshare-net", "--unshare-ipc", "--unshare-pid", "--unshare-uts", "--unshare-cgroup-try",
@@ -383,11 +391,16 @@ export function packageOf(file: string | undefined, home = real(homedir())): str
   const bin = basename(dirname(file)) === "bin" ? dirname(file) : undefined;
   // A tool's folder directly in your home (~/.amp, ~/.bun, ~/.volta) holds what it saves too: its bin folder only.
   let pkg = !bin || dirname(bin) === home ? undefined : dirname(dirname(bin)) === home ? bin : dirname(bin);
-  // A version's folder: the program's, or one or two above it (never further: not every version of every package).
-  for (let p = file, up = 0; !pkg && up < 3 && dirname(p) !== p; p = dirname(p), up++) if (["versions", "releases"].includes(basename(dirname(p)))) pkg = p;
+  pkg ??= versionFolder(file);
   const closed = closedPaths({ home });
   return pkg && pkg !== "/" && !closed.some((c) => holds(pkg, c)) ? pkg : file;
 }
+
+/** A version's folder a program is in: the program's own, or one or two above it (…/versions/<v>, …/releases/<v>). */
+const versionFolder = (file: string): string | undefined => {
+  for (let p = file, up = 0; up < 3 && dirname(p) !== p; p = dirname(p), up++) if (["versions", "releases"].includes(basename(dirname(p)))) return p;
+  return undefined;
+};
 
 /** Folders the system's own rules already open to a run (`SYSTEM_EXECS`): nothing to add for what's in them. */
 const systemOwn = (p: string) => SYSTEM_EXECS.some((d) => holds(d, p)) || p.startsWith("/System/");
@@ -414,15 +427,19 @@ export function builderTools(cli: "claude" | "codex" | "opencode" | undefined, a
         // Unreadable: the folder itself only.
       }
       for (const n of names) {
-        // A program: a link to a folder (~/.local/bin/p → ~/Projects) opens nothing.
+        // A program (a file it may run): a link to a folder (~/.local/bin/p → ~/Projects) or to a plain file opens nothing.
         const file = real(join(d, n));
         let program = false;
         try {
-          program = statSync(file).isFile();
+          const st = statSync(file);
+          program = st.isFile() && (st.mode & 0o111) !== 0;
         } catch {
           // A broken link.
         }
-        if (program && !holds(d, file) && !systemOwn(file)) path.push(packageOf(file, home)!);
+        if (!program || holds(d, file) || systemOwn(file)) continue;
+        // In your home, a package only where it's a version's folder (…/versions/<v>, …/releases/<v>); else the program
+        // alone: `npm link` points into a project of yours, and its folder isn't the run's to read.
+        path.push(holds(home, file) ? (versionFolder(file) ?? file) : packageOf(file, home)!);
       }
     }
   // Read and started before the closed folders are closed again: what's in one of those stays closed (but `installs`).

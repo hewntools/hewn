@@ -360,6 +360,30 @@ print(cs.LSOpenCFURLRef(cf.CFURLCreateFromFileSystemRepresentation(None, p, len(
       const o = { workspace, platformRoot: root, ownState: [], denyKeychain: true, tools: [tools] };
       assert.equal(run("/bin/cat", [join(tools, "tool")], o).stdout, "a tool", "its tools stay readable");
       for (const m of markers) assert.notEqual(run("/bin/cat", [m], o).stdout, "SECRET", m);
+      // Not even whether a backup is there.
+      for (const m of markers.slice(0, 2)) assert.notEqual(run("/bin/test", ["-e", m], o).status, 0, m);
+      // A folder Hewn used for backups before, and left: closed too.
+      const old = marked(join(top, "old-backups"));
+      writeFileSync(join(root, "platform.json"), JSON.stringify({ backupDir: join(tools, "backups"), pastBackupDirs: [join(top, "old-backups")] }));
+      assert.notEqual(run("/bin/cat", [old], o).stdout, "SECRET", old);
+    } finally {
+      rmSync(top, { recursive: true, force: true });
+    }
+  });
+
+  test("Hewn's home inside a folder a run may read stays closed; the run's own folders in it work", () => {
+    const top = mkdtempSync(join(homedir(), ".hewn-sandbox-test-"));
+    try {
+      const tools = join(top, "opt");
+      const root = join(tools, "hewn");
+      const workspace = join(root, "builds", "b-1");
+      mkdirSync(workspace, { recursive: true });
+      writeFileSync(join(root, "master.key"), "SECRET");
+      writeFileSync(join(tools, "tool"), "a tool");
+      const o = { workspace, platformRoot: root, ownState: [], denyKeychain: true, tools: [tools] };
+      assert.equal(run("/bin/cat", [join(tools, "tool")], o).stdout, "a tool");
+      assert.notEqual(run("/bin/cat", [join(root, "master.key")], o).stdout, "SECRET");
+      assert.equal(run("/usr/bin/touch", [join(workspace, "ok")], o).status, 0, "its workspace in it");
     } finally {
       rmSync(top, { recursive: true, force: true });
     }
@@ -368,7 +392,7 @@ print(cs.LSOpenCFURLRef(cf.CFURLCreateFromFileSystemRepresentation(None, p, len(
   test("on Linux a run sees only the system's folders, its tools and its own of the machine", { skip: mac && "Seatbelt (the profile test above)" }, () => {
     const seen = run("/bin/ls", ["-A", "/"]).stdout.split("\n").filter(Boolean);
     const top = (p: string) => realpathSync(p).split("/")[1];
-    const allowed = new Set(["usr", "bin", "sbin", "lib", "lib32", "lib64", "libx32", "etc", "nix", "dev", "proc", "tmp", "var", "run", top(opts.workspace)]);
+    const allowed = new Set(["usr", "bin", "sbin", "lib", "lib32", "lib64", "libx32", "etc", "nix", "dev", "proc", "tmp", "var", "run", top(opts.workspace), ...(existsSync("/home/linuxbrew/.linuxbrew") ? ["home"] : [])]);
     assert.deepEqual(seen.filter((e) => !allowed.has(e)), [], seen.join(" "));
     assert.notEqual(run("/bin/ls", [homedir()]).status, 0, "your home isn't there");
   });
@@ -412,8 +436,12 @@ print(cs.LSOpenCFURLRef(cf.CFURLCreateFromFileSystemRepresentation(None, p, len(
     try {
       mkdirSync(join(top, "tools", "bin"), { recursive: true });
       mkdirSync(join(top, "pkg", "bin"), { recursive: true });
-      writeFileSync(join(top, "pkg", "bin", "tool"), "");
+      writeFileSync(join(top, "pkg", "bin", "tool"), "", { mode: 0o755 });
       symlinkSync(join(top, "pkg", "bin", "tool"), join(top, "tools", "bin", "tool"));
+      // A link to a plain file (not a program): nothing.
+      mkdirSync(join(top, "srv"));
+      writeFileSync(join(top, "srv", "secret"), "SECRET");
+      symlinkSync(join(top, "srv", "secret"), join(top, "tools", "bin", "evil"));
       const { tools } = builderTools("codex", [], { PATH: join(top, "tools", "bin") });
       const realTop = realpathSync(top);
       assert.ok(tools.includes(join(realTop, "tools", "bin")) && tools.includes(join(realTop, "pkg")), tools.join(" "));
@@ -422,6 +450,20 @@ print(cs.LSOpenCFURLRef(cf.CFURLCreateFromFileSystemRepresentation(None, p, len(
       mkdirSync(join(top, "Projects"));
       symlinkSync(join(top, "Projects"), join(top, "tools", "bin", "p"));
       assert.ok(!builderTools("codex", [], { PATH: join(top, "tools", "bin") }).tools.includes(join(realTop, "Projects")));
+      assert.ok(!tools.some((t) => t.startsWith(join(realTop, "srv"))), "a link to a plain file");
+      // In your home, a link into a project (`npm link`): the program alone, not the project's folder.
+      const mine = mkdtempSync(join(homedir(), ".hewn-path-test-"));
+      try {
+        mkdirSync(join(mine, "project", "bin"), { recursive: true });
+        writeFileSync(join(mine, "project", ".env"), "SECRET");
+        writeFileSync(join(mine, "project", "bin", "cli.js"), "", { mode: 0o755 });
+        symlinkSync(join(mine, "project", "bin", "cli.js"), join(top, "tools", "bin", "linked"));
+        const after = builderTools("codex", [], { PATH: join(top, "tools", "bin") }).tools;
+        const realMine = realpathSync(mine);
+        assert.ok(after.includes(join(realMine, "project", "bin", "cli.js")) && !after.includes(join(realMine, "project")), after.join(" "));
+      } finally {
+        rmSync(mine, { recursive: true, force: true });
+      }
     } finally {
       rmSync(top, { recursive: true, force: true });
     }

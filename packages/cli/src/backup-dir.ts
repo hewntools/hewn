@@ -6,15 +6,17 @@ import { basename, dirname, isAbsolute, join } from "node:path";
 export const defaultBackupDir = (root: string) => join(dirname(root), basename(root) === "data" ? "backups" : `${basename(root)}-backups`);
 
 /**
- * Every folder a Hewn home's backups may be in: the default, and the one platform.json names (Settings, `hewn backup
- * dir`). Closed to the builders wherever they are: a backup holds all of the home.
+ * Every folder a Hewn home's backups may be in: the default, the one platform.json names (Settings, `hewn backup dir`)
+ * and every one it named before (`pastBackupDirs`: their backups stay). Closed to the builders wherever they are: a
+ * backup holds all of the home.
  */
 export function backupDirs(root: string): string[] {
-  let configured: unknown;
+  let config: { backupDir?: unknown; pastBackupDirs?: unknown } = {};
   try {
-    configured = JSON.parse(readFileSync(join(root, "platform.json"), "utf8")).backupDir;
+    config = JSON.parse(readFileSync(join(root, "platform.json"), "utf8")) ?? {};
   } catch {
     // No config yet, or unreadable: the default only.
   }
-  return [defaultBackupDir(root), ...(typeof configured === "string" && isAbsolute(configured) ? [configured] : [])];
+  const named = [config.backupDir, ...(Array.isArray(config.pastBackupDirs) ? config.pastBackupDirs : [])];
+  return [...new Set([defaultBackupDir(root), ...named.filter((d): d is string => typeof d === "string" && isAbsolute(d))])];
 }
