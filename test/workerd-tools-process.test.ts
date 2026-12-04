@@ -3,10 +3,10 @@
 // them (its tokens, code by hash), and a tool that won't stop when its call's deadline comes.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, type FSWatcher, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, watch, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, type FSWatcher, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, watch, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { platform as osPlatform, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { config as platformConfig, sandboxed, toolsConfig, toolsSandbox } from "@hewntools/cli/supervisor/index.ts";
 import { workerdBinary } from "@hewntools/cli/app-dir.ts";
@@ -301,6 +301,10 @@ describe(`workerd's secret files in a folder of their own (HEWN_SECRETS_DIR)${ca
   let h: TestHost | undefined;
   let chosen: string;
   let folder: string;
+  let data: string;
+  /** A folder an earlier run used and left its files in (killed, then the folder changed): noted in the home. */
+  let stale: string;
+  const lines: string[] = [];
   let watcher: FSWatcher | undefined;
   /** Every name that appeared in the data dir, from before the first start. */
   const seen = new Set<string>();
@@ -325,15 +329,21 @@ describe(`workerd's secret files in a folder of their own (HEWN_SECRETS_DIR)${ca
   };
   before(async () => {
     chosen = mkdtempSync(join(tmpdir(), "hewn-secrets-"));
+    stale = join(realpathSync(mkdtempSync(join(tmpdir(), "hewn-secrets-old-"))), "hewn-0123456789ab");
+    mkdirSync(join(stale, "secrets"), { recursive: true, mode: 0o700 });
+    writeFileSync(join(stale, "secrets", "secrets-key"), "OLD");
     process.env.HEWN_SECRETS_DIR = chosen;
     h = await startTestHost({
       sandbox: canSandbox,
+      log: (l) => lines.push(l),
       prepare: (root) => {
         mkdirSync(join(root, "workerd"));
+        writeFileSync(join(root, "workerd", "secrets-folder"), stale);
         watcher = watch(join(root, "workerd"), (_e, f) => f && seen.add(String(f)));
       },
     });
     folder = secretsFolder(h.root)!;
+    data = realpathSync(join(h.root, "workerd"));
     const r = await h.sv.admin("install", { name: "Runaway", purpose: "runs on", dir: join(FIXTURES, "runaway"), wait: true });
     assert.equal(r.status, "promoted", r.log.join("\n"));
   });
@@ -343,6 +353,7 @@ describe(`workerd's secret files in a folder of their own (HEWN_SECRETS_DIR)${ca
     if (was === undefined) delete process.env.HEWN_SECRETS_DIR;
     else process.env.HEWN_SECRETS_DIR = was;
     rmSync(chosen, { recursive: true, force: true });
+    rmSync(dirname(stale), { recursive: true, force: true });
   });
 
   test("workerd reads them from Hewn's folder there (only yours), they're gone once it answers, and none is ever in the data dir", async () => {
@@ -350,6 +361,24 @@ describe(`workerd's secret files in a folder of their own (HEWN_SECRETS_DIR)${ca
     assert.equal(statSync(folder).mode & 0o777, 0o700);
     await callable("chosen");
     await nothingInData();
+  });
+
+  test("what a killed run left in the folder it used before is cleared at start, wherever that was", () => {
+    assert.ok(!existsSync(stale), stale);
+    assert.equal(readFileSync(join(data, "secrets-folder"), "utf8"), folder, "this run's folder, noted for the next");
+  });
+
+  test("in the tools' sandbox the platform's secret files there can't be read; the tools' own can", { skip: !canSandbox && "no OS sandbox here (sandbox-exec, bwrap)" }, () => {
+    // Files of their own (Hewn removes its real ones once each process answers).
+    const rules = { ...toolsSandbox(h!.root, data, realpathSync(join(workerdBinary(), "..", "..")), join(folder, "tools-probe")), profile: join(data, "workerd-tools-secrets-test.sb") };
+    const readable = (file: string) => spawnSync(sandboxed(["/bin/cat", file], rules)[0], sandboxed(["/bin/cat", file], rules).slice(1)).status === 0;
+    for (const d of ["tools-probe", "platform-probe"]) (mkdirSync(join(folder, d), { mode: 0o700 }), writeFileSync(join(folder, d, "key"), d));
+    try {
+      assert.ok(readable(join(folder, "tools-probe", "key")), "the tools' own");
+      assert.ok(!readable(join(folder, "platform-probe", "key")), "the platform's");
+    } finally {
+      for (const d of ["tools-probe", "platform-probe"]) rmSync(join(folder, d), { recursive: true, force: true });
+    }
   });
 
   test("each restart writes them there again: the tools alone, then the platform (which takes the tools with it)", async () => {
@@ -366,11 +395,113 @@ describe(`workerd's secret files in a folder of their own (HEWN_SECRETS_DIR)${ca
     await nothingInData();
   });
 
+  test("a start that's refused (its folder opened to others meanwhile) is logged and tried again, never thrown; the tools come back once it's fixed", async () => {
+    chmodSync(chosen, 0o777);
+    try {
+      const before = h!.sv.toolsRestarts();
+      process.kill((await status()).toolsPid, "SIGKILL");
+      for (const end = Date.now() + 15_000; !lines.some((l) => /^tools: workerd couldn't start \(.*can be written by others.*\); trying again in \d+s$/.test(l)) && Date.now() < end; ) await new Promise((r) => setTimeout(r, 50));
+      assert.ok(lines.some((l) => /^tools: workerd couldn.t start \(.*can be written by others/.test(l)), lines.slice(-5).join("\n"));
+      assert.equal(h!.sv.toolsRestarts(), before + 1);
+    } finally {
+      chmodSync(chosen, 0o700);
+    }
+    await callable("after-refusal");
+    await nothingInData();
+  });
+
   test("Hewn's folder goes when Hewn stops", async () => {
+    assert.ok(existsSync(folder), "there while Hewn runs");
     await h!.stop();
     h = undefined;
     assert.ok(!existsSync(folder), folder);
     assert.ok(existsSync(chosen), "the folder you chose stays");
+  });
+});
+
+describe("the runtime folder gone between two starts (logged out without lingering)", { skip: osPlatform() !== "linux" && "the runtime folder is Linux's" }, () => {
+  let h: TestHost | undefined;
+  let runtime: string;
+  let data: string;
+  const lines: string[] = [];
+  const was = { runtime: process.env.XDG_RUNTIME_DIR, chosen: process.env.HEWN_SECRETS_DIR };
+  const status = async () => (await fetch(`${h!.sv.control.url}/control/status`, { method: "POST", headers: { "x-hewn-control": h!.sv.control.token } })).json();
+  const callable = async (tag: string) => {
+    for (const end = Date.now() + 15_000; Date.now() < end; await new Promise((r) => setTimeout(r, 200))) {
+      try {
+        await h!.invoke("runaway", "tick", { tag });
+        break;
+      } catch {
+        // Still starting.
+      }
+    }
+    assert.equal((await h!.invoke("runaway", "count")).result.rows[tag], 1);
+  };
+  const restartTools = async () => {
+    const before = h!.sv.toolsRestarts();
+    process.kill((await status()).toolsPid, "SIGKILL");
+    for (const end = Date.now() + 15_000; h!.sv.toolsRestarts() === before && Date.now() < end; ) await new Promise((r) => setTimeout(r, 50));
+    assert.equal(h!.sv.toolsRestarts(), before + 1);
+  };
+  const gone = async (dir: string) => {
+    for (const end = Date.now() + 5000; existsSync(dir) && Date.now() < end; ) await new Promise((r) => setTimeout(r, 50));
+    assert.ok(!existsSync(dir), `${dir} once it answered`);
+  };
+  const fellBack = () => lines.filter((l) => /secret files are in the data folder this time: .* is gone \(log out without lingering\?\); set HEWN_SECRETS_DIR/.test(l)).length;
+  before(async () => {
+    runtime = realpathSync(mkdtempSync(join(tmpdir(), "hewn-runtime-")));
+    chmodSync(runtime, 0o700);
+    process.env.XDG_RUNTIME_DIR = runtime;
+    delete process.env.HEWN_SECRETS_DIR;
+    h = await startTestHost({ sandbox: canSandbox, log: (l) => lines.push(l) });
+    data = realpathSync(join(h.root, "workerd"));
+    const r = await h.sv.admin("install", { name: "Runaway", purpose: "runs on", dir: join(FIXTURES, "runaway"), wait: true });
+    assert.equal(r.status, "promoted", r.log.join("\n"));
+  });
+  after(async () => {
+    await h?.stop();
+    for (const [k, v] of [["XDG_RUNTIME_DIR", was.runtime], ["HEWN_SECRETS_DIR", was.chosen]] as const) v === undefined ? delete process.env[k] : (process.env[k] = v);
+    rmSync(runtime, { recursive: true, force: true });
+  });
+
+  test("a start then uses the data dir, saying so once; its config embeds them there; back in the runtime folder once it's there again", async () => {
+    const folder = secretsFolder(h!.root)!;
+    assert.equal(dirname(folder), runtime, "the runtime folder, while it's there");
+    assert.match(readFileSync(join(data, "tools.capnp"), "utf8"), /embed "\.\.\/.*hewn-[0-9a-f]{12}\/tools-secrets\/tools-token"/);
+    await callable("runtime");
+    rmSync(runtime, { recursive: true, force: true });
+    // The tools alone, then the platform (which takes the tools with it): both start from the data dir.
+    await restartTools();
+    await callable("tools-fell-back");
+    assert.match(readFileSync(join(data, "tools.capnp"), "utf8"), /embed "tools-secrets\/tools-token"/);
+    await gone(join(data, "tools-secrets"));
+    const platformBefore = h!.sv.restarts();
+    process.kill((await status()).workerdPid, "SIGKILL");
+    for (const end = Date.now() + 15_000; h!.sv.restarts() === platformBefore && Date.now() < end; ) await new Promise((r) => setTimeout(r, 50));
+    for (const end = Date.now() + 15_000; !(await fetch(`${h!.sv.url}/health`).then((r) => r.ok, () => false)) && Date.now() < end; ) await new Promise((r) => setTimeout(r, 50));
+    await callable("both-fell-back");
+    assert.match(readFileSync(join(data, "config.capnp"), "utf8"), /embed "secrets\/secrets-key"/);
+    await gone(join(data, "secrets"));
+    assert.equal(fellBack(), 1, lines.join("\n"));
+    // Logged in again: the next start is back in the runtime folder.
+    mkdirSync(runtime, { mode: 0o700 });
+    await restartTools();
+    await callable("back");
+    assert.match(readFileSync(join(data, "tools.capnp"), "utf8"), /embed "\.\.\/.*hewn-[0-9a-f]{12}\/tools-secrets\/tools-token"/);
+    assert.ok(!existsSync(join(data, "tools-secrets")));
+  });
+
+  test("HEWN_SECRETS_DIR never falls back: Hewn won't start without its folder there", async () => {
+    const parent = mkdtempSync(join(tmpdir(), "hewn-chosen-"));
+    const file = join(parent, "a-file");
+    writeFileSync(file, "");
+    process.env.HEWN_SECRETS_DIR = file;
+    try {
+      await assert.rejects(startTestHost({}), /ENOTDIR|not a directory|EEXIST/);
+    } finally {
+      delete process.env.HEWN_SECRETS_DIR;
+      rmSync(parent, { recursive: true, force: true });
+    }
   });
 });
 
