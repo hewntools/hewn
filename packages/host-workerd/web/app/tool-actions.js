@@ -21,7 +21,7 @@ import {
   sheetHead,
   toast,
 } from "../kit.js";
-import { go, put } from "./frame.js";
+import { go, goWith, put } from "./frame.js";
 import { grantsSheet } from "./grants.js";
 import { route } from "./router.js";
 import { shareSheet } from "./share.js";
@@ -73,14 +73,15 @@ const suspendedSheet = (c) =>
 
 /**
  * Change… always opens the tool with the change drawer beside it (P1): its own UI, or the Run view
- * for a tool without one (P5). `m`: text to put in the composer; `send`: send it at once; `from`: the
- * build whose conversation the intake continues from; `held`: a held change the change is made to.
+ * for a tool without one (P5). `from`: the build whose conversation the intake continues from; `held`:
+ * a held change the change is made to; `failed`: a failed build it carries on from.
  */
-function changeHref(c, { m, send, widget, from, fix, polish, held, failed } = {}) {
-  const q = new URLSearchParams({ change: "1", ...(m ? { m } : {}), ...(send ? { send: "1" } : {}), ...(widget ? { widget } : {}), ...(from ? { from } : {}), ...(fix ? { fix } : {}), ...(polish ? { polish: "1" } : {}), ...(held ? { held } : {}), ...(failed ? { failed } : {}) });
+function changeHref(c, { widget, from, polish, held, failed } = {}) {
+  const q = new URLSearchParams({ change: "1", ...(widget ? { widget } : {}), ...(from ? { from } : {}), ...(polish ? { polish: "1" } : {}), ...(held ? { held } : {}), ...(failed ? { failed } : {}) });
   return `#/${c.ui ? "app" : "run"}/${enc(c.id)}?${q}`;
 }
-const openChange = (c, o) => go(changeHref(c, o));
+/** Change… from the page itself: `m`, text for the box, and `send`, the owner's own Send, go to the drawer it opens (never in the address). */
+const openChange = (c, { m, send, ...o } = {}) => goWith(changeHref(c, o), { target: `change:${c.id}`, text: m, send });
 
 /**
  * "Ask builder to fix this" (V4): a Change to the tool with the failure as text in the box (what
@@ -94,11 +95,7 @@ const fixText = (f) => {
   const logs = f.logs?.length ? `\n\nLast log lines:\n${f.logs.join("\n")}` : "";
   return `${who} ran ${f.operation} and it failed:\n${f.error}${input}${logs}`;
 };
-const askFix = (c, f) => {
-  // The box picks it up (once) from here: too long for the address.
-  sessionStorage.setItem(`hewn.fix.${c.id}`, JSON.stringify({ text: `${fixText(f)}\n\nFix it so this works.` }));
-  openChange(c, { fix: "1" });
-};
+const askFix = (c, f) => openChange(c, { m: `${fixText(f)}\n\nFix it so this works.` });
 /** The newest recorded failure that matches (Hewn keeps the last ten per tool), else what's known here. */
 const askFixLatest = async (c, match, fallback) => askFix(c, (await api(`/capabilities/${enc(c.id)}/failures`).catch(() => [])).find(match) ?? fallback);
 const fixButton = (onclick, cls = "sm") => h("button", { class: cls, type: "button", onclick }, "Ask builder to fix this");

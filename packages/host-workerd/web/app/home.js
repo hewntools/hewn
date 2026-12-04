@@ -3,7 +3,7 @@
 import { api, appIcon, caps, enc, fail, glyphCells, h, invalidateCaps, menuFrom, openMenu, setWallpaper, skeleton, tintOf, withContextMenu } from "../kit.js";
 import { agentTile, agentTileOf, buildJobs, jobPicker } from "./agents.js";
 import { connectDialog } from "./connect.js";
-import { bar, brand, go, hewnMachine, leaving, loadSettings, moment, onKey, onLeave, put, sandboxNotice, setSettings, settings, stillHere, topBar, view } from "./frame.js";
+import { bar, brand, go, goWith, hewnMachine, leaving, loadSettings, moment, onKey, onLeave, put, sandboxNotice, setSettings, settings, stillHere, topBar, view } from "./frame.js";
 import { hubCard } from "./hub.js";
 import { inboxBtn } from "./inbox.js";
 import { modelChip } from "./intake.js";
@@ -359,7 +359,7 @@ async function firstRun() {
     const next = h("button", { type: "submit", class: "lg", disabled: !builderOk }, "Send");
     // A starter's build goes with the model on the chip.
     const chip = builderOk ? modelChip() : null;
-    const start = () => ask.value.trim() && go(`#/new?m=${enc(ask.value.trim())}&send=1`);
+    const start = () => ask.value.trim() && goWith("#/new", { target: "new", text: ask.value.trim(), send: true });
     ask.addEventListener("input", () => ((ask.style.height = "auto"), (ask.style.height = `${ask.scrollHeight + ask.offsetHeight - ask.clientHeight}px`)));
     ask.addEventListener("keydown", (e) => e.key === "Enter" && !e.shiftKey && !e.isComposing && (e.preventDefault(), start()));
     const starters = STARTERS.map((st) =>

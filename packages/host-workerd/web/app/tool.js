@@ -182,7 +182,7 @@ function withDrawer(c, q, main, { reload, noUi = false, api: drawerApi = {} }) {
   let drawer = null;
   const setUrl = (open) => {
     const p = new URLSearchParams(q);
-    if (open) p.set("change", "1");
+    if (open) (p.set("change", "1"), ["m", "send", "fix"].forEach((k) => p.delete(k)));
     else for (const k of ["change", "m", "send", "widget", "from", "fix", "polish", "held", "failed"]) p.delete(k);
     history.replaceState(null, "", `#/${noUi ? "run" : "app"}/${enc(c.id)}${[...p].length ? `?${p}` : ""}`);
   };
