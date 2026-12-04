@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from "node:assert/strict";
 import { createSocket } from "node:dgram";
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -282,6 +282,30 @@ describe("the eyes: a candidate checked without promoting it, rendered whole on 
     assert.equal(platform.registry.getCapability("ui-counter")?.name, "Tap Counter");
     assert.deepEqual((await platform.invoke(USER, { capabilityId: "ui-counter", operation: "get", input: {} })).result, { count: 1 }, "its data came along");
     platform.close();
+  });
+
+  test("Hewn's checks read a copy of the workspace out of the builder's reach: a link the build left isn't in it", async () => {
+    const yours = join(t.home.root, "..", `yours-${process.pid}.txt`);
+    writeFileSync(yours, "YOURS");
+    const seen: { uiDir: string; files: string[] }[] = [];
+    const leaky: CapabilityBuilder = {
+      name: "leaky",
+      build: async (job) => {
+        await counter().build(job);
+        symlinkSync(yours, join(job.workspace, "ui", "k.txt"));
+      },
+    };
+    const platform = platformWith(t.home, () => leaky, { visualCheck: async (req) => (seen.push({ uiDir: req.uiDir, files: readdirSync(req.uiDir) }), { errors: [], screenshot: Buffer.from("png") }), attempts: 1 });
+    try {
+      const b = await platform.settle((await platform.create(USER, { name: "UI Counter", purpose: "x", requirements: "x" })).buildId);
+      assert.equal(b.status, "promoted", b.log.join("\n"));
+      assert.ok(seen.length && seen.every((s) => s.uiDir.endsWith(`${b.buildId}-validate/ui`)), JSON.stringify(seen));
+      assert.ok(seen.every((s) => !s.files.includes("k.txt")), "the link stayed behind");
+      assert.ok(!existsSync(join(t.home.builds, `${b.buildId}-validate`)), "the copy goes after");
+    } finally {
+      platform.close();
+      rmSync(yours, { force: true });
+    }
   });
 
   test("a candidate that fails validation says why, and the tool keeps its version", async () => {

@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { execFile, execFileSync, spawn } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, constants, copyFileSync, createWriteStream, existsSync, type FSWatcher, mkdirSync, readdirSync, readFileSync, rmSync, statSync, watch, writeFileSync } from "node:fs";
 import { cp } from "node:fs/promises";
 import { createInterface } from "node:readline";
-import { homedir, platform, tmpdir } from "node:os";
+import { homedir, platform } from "node:os";
+import { scratchDir } from "../scratch.ts";
 import { dirname, join } from "node:path";
 import { EFFORT } from "@hewntools/core/build-models.ts";
 import { isArtefact } from "@hewntools/core/files.ts";
 import { claudeActivity, codexActivity, opencodeActivity, USED_TOOL } from "./activity.ts";
 import { MODEL_REJECTED, modelRejectReason, noteModelFailure, noteModelRan } from "./models.ts";
 import { OPENCODE_NO_UPDATE, opencodeUserDirs } from "./opencode-dirs.ts";
-import { wrapBuilder } from "./sandbox.ts";
+import { readInside, realFolders, removeInside, writeNew } from "../inside.ts";
+import { type BuilderSandboxOptions, builderSandboxAvailable, builderTools, realFolder, runEgress, spawnRun, stopRun, wrapBuilder } from "./sandbox.ts";
 import { CHECK_CLIENT_TIMEOUT_MS, CHECK_SERVER_NAME, type CheckServer, openCheck } from "./check.ts";
 import type { BuildJob, CapabilityBuilder } from "./types.ts";
 
@@ -76,6 +78,13 @@ interface Confine {
   denyKeychain: boolean;
   /** Ports on this machine the builder may reach (a local model server's). */
   allowLoopback?: number[];
+  /** Folders it shares with your own copy of the builder (`BuilderSandboxOptions.shared`). */
+  shared?: string[];
+  /** What it may start and read besides the system's (`BuilderSandboxOptions.tools`, `installs`). */
+  tools?: string[];
+  installs?: string[];
+  /** When the copy of your sign-in the run got runs out (ms): a run failing on its sign-in after that says so. */
+  signInUntil?: number;
 }
 
 /**
@@ -86,7 +95,23 @@ interface Confine {
 const BUILDER_ENV = /^(PATH|HOME|USER|LOGNAME|SHELL|TERM|LANG|TZ|TMPDIR|LC_\w+|(ANTHROPIC|CLAUDE|OPENAI|CODEX)_\w+|(HTTPS?|NO|ALL)_PROXY|(https?|no|all)_proxy|NODE_EXTRA_CA_CERTS|SSL_CERT_(FILE|DIR))$/;
 /** The other providers' keys OpenCode reads from the environment: its run only, no other builder's. */
 export const OPENCODE_PROVIDER_ENV = /^((OPENROUTER|GEMINI|GOOGLE_GENERATIVE_AI|XAI|GROQ|MISTRAL|DEEPSEEK|OPENCODE)_API_KEY|OLLAMA_HOST)$/;
-export const builderEnv = (env: NodeJS.ProcessEnv = process.env, also?: RegExp): NodeJS.ProcessEnv => Object.fromEntries(Object.entries(env).filter(([k]) => BUILDER_ENV.test(k) || (also?.test(k) ?? false)));
+/** Git in any builder run reads none of this machine's or your own git config and attributes. */
+const GIT_GUARD = { GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_ATTR_NOSYSTEM: "1" };
+export const builderEnv = (env: NodeJS.ProcessEnv = process.env, also?: RegExp): NodeJS.ProcessEnv => ({ ...Object.fromEntries(Object.entries(env).filter(([k]) => BUILDER_ENV.test(k) || (also?.test(k) ?? false))), ...GIT_GUARD });
+/** Where Claude Code's and OpenCode's runs find a git repository: nowhere (they need none, and have no shell to want one). */
+export const NO_GIT_DIR = "/nonexistent/hewn-no-git";
+
+/** A run's own temp folder, in its own state (made, and left to go with that state). */
+export const runTemp = (own: string) => {
+  const t = join(own, "tmp");
+  mkdirSync(t, { recursive: true, mode: 0o700 });
+  return t;
+};
+/** A run's temp folder for every way a CLI asks (Claude Code's own variable: else /tmp, which a run can't write). */
+export const runTempEnv = (own: string) => {
+  const t = runTemp(own);
+  return { TMPDIR: t, CLAUDE_CODE_TMPDIR: t };
+};
 
 /** How long a builder may go with no activity (no output, no file change in its workspace) before it's stopped, unless platform.json says otherwise. */
 export const BUILDER_IDLE_MS = 15 * 60_000;
@@ -137,12 +162,22 @@ function watchWorkspace(workspace: string, changed: (file: string | null) => voi
  * file changed in the workspace (a hung run: a prompt it can't answer, a dead network call). That rejects with
  * `idle`, and `active` says whether the run did anything at all before it went quiet.
  */
-export function runCli(command: string, args: string[], job: BuildJob, format: Formatter, confine: Confine, env: NodeJS.ProcessEnv = builderEnv(), onEvent?: (event: any) => void, quietStartMs?: number): Promise<void> {
+export async function runCli(command: string, args: string[], job: BuildJob, format: Formatter, confine: Confine, env: NodeJS.ProcessEnv = builderEnv(), onEvent?: (event: any) => void, quietStartMs?: number): Promise<void> {
   const idleMs = job.idleMs ?? BUILDER_IDLE_MS;
   const write = (line: string) => appendFileSync(job.logPath, `${stamp()} ${line}\n`);
   write(`===== attempt ${job.attempt}${job.pass ? `, the ${job.pass.name} pass` : ""}: ${command}${job.platformRoot ? " (sandboxed)" : ""} =====`);
+  let net: { egress?: string; done: () => void } = { done: () => {} };
   if (job.platformRoot) {
-    ({ command, args } = wrapBuilder(command, args, { workspace: job.workspace, platformRoot: job.platformRoot, ...confine }));
+    // Its way to the internet (Hewn's proxy), closed when the run ends.
+    net = await runEgress(confine);
+    try {
+      ({ command, args } = wrapBuilder(command, args, { workspace: job.workspace, platformRoot: job.platformRoot, ...confine, egress: net.egress }));
+    } catch (e) {
+      net.done();
+      throw e;
+    }
+    // A temp folder of its own, in its own state: what it makes there (a socket included) stays its own.
+    if (confine.ownState[0]) env = { ...env, ...runTempEnv(confine.ownState[0]) };
   }
   let unavailable: string | undefined;
   // Errors only (stderr, error and failed-result events), never the builder's own words about models.
@@ -153,17 +188,17 @@ export function runCli(command: string, args: string[], job: BuildJob, format: F
   const checkModel = (text: string) => job.model && !usedTools && !modelRejected && MODEL_REJECTED.test(text) && (modelRejected = text.trim().slice(0, 300));
   return new Promise((resolve, reject) => {
     // Stopped before this run started (between an idle stop and its resume): don't start it.
-    if (job.signal?.aborted) return reject(Object.assign(new Error("cancelled"), { cancelled: true }));
+    if (job.signal?.aborted) return (net.done(), reject(Object.assign(new Error("cancelled"), { cancelled: true })));
     const raw = createWriteStream(job.logPath.replace(/\.log$/, ".jsonl"), { flags: "a" });
-    const child = spawn(command, args, { cwd: job.workspace, env, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawnRun(command, args, { cwd: job.workspace, env, stdio: ["ignore", "pipe", "pipe"] });
     // A CLI that never says anything (OpenCode has been seen stuck before its first event): stop it early, with a reason.
     let stalled = false;
-    let quiet = quietStartMs ? setTimeout(() => ((stalled = true), child.kill("SIGTERM")), quietStartMs) : undefined;
+    let quiet = quietStartMs ? setTimeout(() => ((stalled = true), stopRun(child)), quietStartMs) : undefined;
     const spoke = () => (clearTimeout(quiet), (quiet = undefined));
     let idle = false;
     // Whether it did any work: a line of activity (its words, a tool) or a file written; not its start-up events.
     let active = false;
-    const stopIdle = () => ((idle = true), child.kill("SIGTERM"));
+    const stopIdle = () => ((idle = true), stopRun(child));
     // Never before the quiet start's own stop, which says better what happened.
     let idleTimer = setTimeout(stopIdle, Math.max(idleMs, quietStartMs ?? 0));
     /** Any sign of life puts the idle stop off; `work` also counts as having done something. */
@@ -183,7 +218,7 @@ export function runCli(command: string, args: string[], job: BuildJob, format: F
       }
     };
     const watchers = watchWorkspace(job.workspace, changed);
-    createInterface({ input: child.stdout }).on("line", (line) => {
+    createInterface({ input: child.stdout! }).on("line", (line) => {
       spoke();
       busy();
       raw.write(line + "\n");
@@ -205,7 +240,7 @@ export function runCli(command: string, args: string[], job: BuildJob, format: F
       for (const l of activity.split("\n")) write(l);
       job.onActivity?.(activity.split("\n").at(-1)!);
     });
-    createInterface({ input: child.stderr }).on("line", (line) => {
+    createInterface({ input: child.stderr! }).on("line", (line) => {
       if (!line.trim()) return;
       spoke();
       busy();
@@ -213,12 +248,15 @@ export function runCli(command: string, args: string[], job: BuildJob, format: F
       checkModel(line);
       write(`! ${line}`);
     });
-    const cancel = () => child.kill("SIGTERM");
+    const cancel = () => stopRun(child);
     const done = () => (clearTimeout(idleTimer), watchers.forEach((w) => w.close()), spoke());
     job.signal?.addEventListener("abort", cancel, { once: true });
-    child.once("error", (e) => (done(), reject(e)));
+    child.once("error", (e) => (done(), net.done(), reject(e)));
     child.once("close", (code, signal) => {
       done();
+      net.done();
+      // Its temp folder emptied (its processes are gone by now: spawnRun), never following a link.
+      if (job.platformRoot && confine.ownState[0]) removeInside(confine.ownState[0], join(confine.ownState[0], "tmp"));
       job.signal?.removeEventListener("abort", cancel);
       if (job.signal?.aborted) return reject(Object.assign(new Error("cancelled"), { cancelled: true }));
       raw.end();
@@ -226,6 +264,8 @@ export function runCli(command: string, args: string[], job: BuildJob, format: F
       else if (idle && !stalled) reject(Object.assign(new Error(`no activity for ${minutesText(idleMs)}`), { idle: true, active, usedTools }));
       else if (stalled) reject(Object.assign(new Error(`${command} said nothing for ${minutesText(quietStartMs!)}, so Hewn stopped it (it never started); try again`), { usedTools }));
       else if (modelRejected) reject(Object.assign(new Error(modelRejected), { modelRejected: true }));
+      else if (unavailable && confine.signInUntil !== undefined && Date.now() >= confine.signInUntil)
+        reject(Object.assign(new Error(`the copy of your sign-in this build got ran out mid-build (a build can't renew it): use ${job.builderName ?? "the builder CLI"} yourself once to renew yours, then retry the build`), { unavailable: true, signInRanOut: true }));
       else if (unavailable) reject(Object.assign(new Error(`${unavailable} (log in to ${job.builderName ?? "the builder CLI"}, or switch "builder" in platform.json)`), { unavailable: true }));
       else reject(Object.assign(new Error(`${command} exited with ${signal ?? code} (see ${job.logPath})`), { usedTools }));
     });
@@ -317,7 +357,18 @@ export function loopbackPorts(providers: Record<string, unknown> | undefined): n
 }
 
 /** `opencode <args>`, its stdout: asked without a synchronous wait (Hewn's own process keeps serving meanwhile). */
-const opencodeSays = (args: string[], o: { cwd: string; env: NodeJS.ProcessEnv; timeout: number }) => new Promise<string>((resolve, reject) => execFile("opencode", args, { ...o, encoding: "utf8", maxBuffer: 16 << 20 }, (e, out) => (e ? reject(e) : resolve(out))));
+const opencodeSays = (argv: string[], o: { cwd: string; env: NodeJS.ProcessEnv; timeout: number }, confine?: BuilderSandboxOptions) => {
+  // Asked to run confined, it never runs without its sandbox.
+  if (confine && !builderSandboxAvailable().ok) return Promise.reject(new Error("the builders' sandbox isn't available here"));
+  const go = (net: { egress?: string; done: () => void }) =>
+    new Promise<string>((resolve, reject) => {
+      const { command, args } = confine ? wrapBuilder("opencode", argv, { ...confine, egress: net.egress }) : { command: "opencode", args: argv };
+      execFile(command, args, { ...o, encoding: "utf8", maxBuffer: 16 << 20 }, (e, out) => (e ? reject(e) : resolve(out)));
+    }).finally(net.done);
+  return confine ? runEgress(confine).then(go) : go({ done: () => {} });
+};
+/** OpenCode's model list in a run's home, asked inside the run's sandbox (`opencodeHasModel`'s `list`). */
+export const opencodeModelsIn = (env: NodeJS.ProcessEnv, cwd: string, confine: BuilderSandboxOptions) => () => opencodeSays(["models", "--pure"], { cwd, env, timeout: 30_000 }, confine);
 
 /**
  * Your OpenCode's resolved config (`opencode debug config`), read with plugins off and nothing
@@ -325,7 +376,7 @@ const opencodeSays = (args: string[], o: { cwd: string; env: NodeJS.ProcessEnv; 
  * server, a provider with options). Kept for 10 minutes. Nothing when OpenCode can't say.
  */
 let providerCache: { at: number; providers?: Record<string, unknown> } | undefined;
-export async function opencodeProviders(read: () => Promise<string> | string = () => opencodeSays(["debug", "config", "--pure"], { cwd: tmpdir(), env: { ...process.env, ...OPENCODE_NO_UPDATE }, timeout: 20_000 })): Promise<Record<string, unknown> | undefined> {
+export async function opencodeProviders(read: () => Promise<string> | string = () => opencodeSays(["debug", "config", "--pure"], { cwd: scratchDir(), env: { ...process.env, ...OPENCODE_NO_UPDATE, OPENCODE_DISABLE_PROJECT_CONFIG: "1" }, timeout: 20_000 })): Promise<Record<string, unknown> | undefined> {
   if (providerCache && Date.now() - providerCache.at < 10 * 60_000) return providerCache.providers;
   let providers: Record<string, unknown> | undefined;
   try {
@@ -365,13 +416,15 @@ export interface OpencodeHomeOptions {
   providers?: () => Record<string, unknown> | undefined;
   /** MCP servers the run gets (a build's `check`), with the rules (above a project config). */
   mcp?: Record<string, unknown>;
+  /** The model the run uses ("provider/model"): its provider's sign-in must not run out too soon. */
+  model?: string;
 }
 
 /**
  * OpenCode runs with a HOME of its own (`dir`, one per build or for the intake) and its config, data,
  * cache and state directories under it: none of your config, plugins, skills (~/.agents/skills,
  * ~/.claude/skills), sessions or MCP logins reach it, and nothing it writes reaches yours. It gets
- * your provider logins (auth.json) for the run, copied back if it refreshed them and removed after;
+ * your provider logins (auth.json) for the run without their refresh tokens (`opencodeRunLogins`), removed after;
  * your custom providers (a local model server among them) are written into its config, with updates
  * and session sharing off, and the permissions on top as `OPENCODE_CONFIG_CONTENT` (above a project
  * config the builder could write). Its plugin SDK install is copied from yours when it's there (else
@@ -379,12 +432,12 @@ export interface OpencodeHomeOptions {
  * ~/.claude's instructions or a project config (`OPENCODE_DISABLE_*`). What else it writes (a
  * build's session, for a later attempt to resume) stays until the dir goes.
  */
-export async function opencodeHome(dir: string, o: OpencodeHomeOptions): Promise<{ env: NodeJS.ProcessEnv; dir: string; loopback: number[]; done: () => void }> {
+export async function opencodeHome(dir: string, o: OpencodeHomeOptions): Promise<{ env: NodeJS.ProcessEnv; dir: string; loopback: number[]; until?: number; done: () => void }> {
   const yours = o.yours ?? opencodeUserDirs();
-  const config = join(dir, "config", "opencode");
-  const data = join(dir, "data", "opencode");
-  const cache = join(dir, "cache", "opencode");
-  for (const d of [dir, config, data, cache, join(dir, "state")]) mkdirSync(d, { recursive: true, mode: 0o700 });
+  realFolder(dir);
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  // Each a real folder: a link a run left in one's place is removed, never followed.
+  const [config, data, cache] = realFolders(dir, "config/opencode", "data/opencode", "cache/opencode", "state");
   // Copies that may be big (the SDK is 60 MB in thousands of files): cloned where the file system can (APFS), and never a
   // synchronous wait, which once froze Hewn long enough for its watchdog to restart workerd under a running build.
   const clone = (from: string, to: string) => cp(from, to, { recursive: true, mode: constants.COPYFILE_FICLONE });
@@ -394,18 +447,23 @@ export async function opencodeHome(dir: string, o: OpencodeHomeOptions): Promise
   }
   for (const f of ["models.json", "bin"]) if (!existsSync(join(cache, f)) && existsSync(join(yours.cache, f))) await clone(join(yours.cache, f), join(cache, f));
   const providers = await (o.providers ?? opencodeProviders)();
-  writeFileSync(join(config, "opencode.json"), JSON.stringify({ $schema: "https://opencode.ai/config.json", autoupdate: false, share: "disabled", ...(providers ? { provider: providers } : {}), ...o.rules }, null, 2));
-  // Your provider logins for the run: copied in, back if the run refreshed them, gone after (as is the run's copy of your
-  // provider config, which may carry keys too; the next attempt writes both again).
+  writeNew(join(config, "opencode.json"), JSON.stringify({ $schema: "https://opencode.ai/config.json", autoupdate: false, share: "disabled", ...(providers ? { provider: providers } : {}), ...o.rules }, null, 2), 0o644, dir);
+  // Your provider logins for the run: copied in, nothing back, gone after (as is the run's copy of your provider config,
+  // which may carry keys too; the next attempt writes both again). The run's side never followed: whatever is there is
+  // replaced.
   const yourAuth = join(yours.data, "auth.json");
   const runAuth = join(data, "auth.json");
-  if (existsSync(yourAuth)) copyFileSync(yourAuth, runAuth);
-  const copied = existsSync(runAuth) ? statSync(runAuth).mtimeMs : 0;
+  removeInside(dir, runAuth);
+  const givenAuth = existsSync(yourAuth) ? opencodeRunLogins(readFileSync(yourAuth), o.model) : undefined;
+  if (givenAuth) writeNew(runAuth, givenAuth, 0o600, dir);
+  const until = givenAuth ? opencodeRunUntil(givenAuth, o.model) : undefined;
   return {
     dir,
+    ...(until !== undefined ? { until } : {}),
     loopback: loopbackPorts(providers),
     env: {
       ...builderEnv(process.env, OPENCODE_PROVIDER_ENV),
+      GIT_DIR: NO_GIT_DIR,
       HOME: dir,
       XDG_CONFIG_HOME: join(dir, "config"),
       XDG_DATA_HOME: join(dir, "data"),
@@ -416,35 +474,122 @@ export async function opencodeHome(dir: string, o: OpencodeHomeOptions): Promise
       OPENCODE_DISABLE_PROJECT_CONFIG: "1",
     },
     done: () => {
-      if (existsSync(runAuth) && statSync(runAuth).mtimeMs > copied && existsSync(dirname(yourAuth))) copyFileSync(runAuth, yourAuth);
-      rmSync(runAuth, { force: true });
-      if (providers) writeFileSync(join(config, "opencode.json"), JSON.stringify({ $schema: "https://opencode.ai/config.json", autoupdate: false, share: "disabled", ...o.rules }, null, 2));
+      removeInside(dir, runAuth);
+      if (providers) writeNew(join(config, "opencode.json"), JSON.stringify({ $schema: "https://opencode.ai/config.json", autoupdate: false, share: "disabled", ...o.rules }, null, 2), 0o644, dir);
     },
   };
 }
 
+/** An OpenCode run's own folders: its home and the config and data folders in it (none moved or replaced by the run). */
+export const opencodeState = (dir: string) => [dir, join(dir, "config", "opencode"), join(dir, "data", "opencode")];
+
 /**
  * Codex runs with its own HOME and CODEX_HOME (`dir`, one per build or per intake) holding your
  * auth.json for the run: none of your skills (~/.agents/skills), global AGENTS.md or config reach
- * it. auth.json is copied in before each run and, when done, copied back if Codex refreshed it
- * (your own Codex login and the builder's stay one and the same) and removed; what else Codex
- * wrote there (a build's thread, for a later attempt to resume) stays until the dir goes.
+ * it. auth.json (your access token only, `codexRunLogin`) is written before each run and removed when done, nothing
+ * copied back; what else Codex wrote there (a build's thread, for a later attempt to resume) stays until the dir goes.
+ * `until`: when that access token runs out.
  */
-export function codexHome(dir: string): { env: NodeJS.ProcessEnv; dir: string; done: () => void } {
-  const codexDir = join(dir, ".codex");
-  mkdirSync(codexDir, { recursive: true, mode: 0o700 });
+export function codexHome(dir: string): { env: NodeJS.ProcessEnv; dir: string; until?: number; done: () => void } {
+  realFolder(dir);
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  // A run may have left a link or a file in the folder's place: gone, never followed.
+  const [codexDir] = realFolders(dir, ".codex");
   const yours = join(homedir(), ".codex", "auth.json");
   const theirs = join(codexDir, "auth.json");
-  if (existsSync(yours)) copyFileSync(yours, theirs);
-  const copied = existsSync(theirs) ? statSync(theirs).mtimeMs : 0;
+  // The run's side never followed: whatever is there is replaced. It gets your access token only, and nothing comes back.
+  removeInside(dir, theirs);
+  const given = existsSync(yours) ? codexRunLogin(readFileSync(yours)) : undefined;
+  if (given) writeNew(theirs, given, 0o600, dir);
+  const exp = given ? jwtClaims(JSON.parse(given).tokens?.access_token)?.exp : undefined;
   return {
     dir,
+    ...(typeof exp === "number" ? { until: exp * 1000 } : {}),
     env: { ...builderEnv(), HOME: dir, CODEX_HOME: codexDir },
-    done: () => {
-      if (existsSync(theirs) && statSync(theirs).mtimeMs > copied && existsSync(dirname(yours))) copyFileSync(theirs, yours);
-      rmSync(theirs, { force: true });
-    },
+    done: () => removeInside(dir, theirs),
   };
+}
+
+/** A JWT's claims (unverified: only what the token says). */
+const jwtClaims = (token: unknown): Record<string, any> | undefined => {
+  if (typeof token !== "string") return undefined;
+  try {
+    return JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf8"));
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * Below this much time left, a build doesn't start on a copy of your sign-in: it could run out mid-build, and a run
+ * can't renew it. Codex's lasts days; Claude Code's hours, renewed only once it has run out, so its margin is shorter.
+ */
+export const SIGN_IN_LEFT_MS = { codex: 60 * 60_000, claude: 20 * 60_000, opencode: 20 * 60_000 };
+/** A build stopped because the sign-in it would get runs out too soon: renewed by using the CLI yourself. */
+export const signInRunsOut = (cli: string, ms: number, which = `${cli}'s sign-in`) => Object.assign(new Error(`${which} runs out within ${ms >= 60 * 60_000 ? "the hour" : `${Math.round(ms / 60_000)} minutes`}: use ${cli} yourself once to renew it, then try again.`), { unavailable: true });
+
+/**
+ * Your Codex login as a run gets it: its access token (and the id token and account it goes with), never its refresh
+ * token, so nothing a run does can renew it or hand back another; marked just refreshed, so Codex doesn't try to. An
+ * API-key login gets its key, as before. Throws `signInRunsOut` when the access token has under an hour left.
+ */
+export function codexRunLogin(mine: Uint8Array, now = Date.now()): string | undefined {
+  const login = JSON.parse(Buffer.from(mine).toString("utf8"));
+  if (!login?.tokens) return typeof login?.OPENAI_API_KEY === "string" ? JSON.stringify({ OPENAI_API_KEY: login.OPENAI_API_KEY }) : undefined;
+  const exp = jwtClaims(login.tokens.access_token)?.exp;
+  if (typeof exp !== "number" || exp * 1000 - now < SIGN_IN_LEFT_MS.codex) throw signInRunsOut("Codex", SIGN_IN_LEFT_MS.codex);
+  const { id_token, access_token, account_id } = login.tokens;
+  // Codex wants the field there; empty, it has nothing to renew with.
+  return JSON.stringify({ auth_mode: login.auth_mode, OPENAI_API_KEY: null, tokens: { id_token, access_token, refresh_token: "", account_id }, last_refresh: new Date(now).toISOString() });
+}
+
+/**
+ * Your Claude Code login as a run gets it: its access token, when it expires and what it may do, never its refresh
+ * token. Throws `signInRunsOut` when it has under 20 minutes left.
+ */
+export function claudeRunLogin(oauth: unknown, now = Date.now()): string | undefined {
+  const o = oauth as { accessToken?: unknown; expiresAt?: unknown; scopes?: unknown; subscriptionType?: unknown } | undefined;
+  if (typeof o?.accessToken !== "string") return undefined;
+  if (typeof o.expiresAt !== "number" || o.expiresAt - now < SIGN_IN_LEFT_MS.claude) throw signInRunsOut("Claude Code", SIGN_IN_LEFT_MS.claude);
+  return JSON.stringify({ claudeAiOauth: { accessToken: o.accessToken, expiresAt: o.expiresAt, ...(o.scopes !== undefined ? { scopes: o.scopes } : {}), ...(o.subscriptionType !== undefined ? { subscriptionType: o.subscriptionType } : {}) } });
+}
+
+/**
+ * Your OpenCode logins as a run gets them: a provider signed in by OAuth keeps everything but its refresh token (its
+ * access token, expiry, account); GitHub Copilot (and Copilot Enterprise) keeps its GitHub token, which it needs to work
+ * at all (OpenCode has no shell and no web in a build); a key stays a key. For a run on a named model (`using`,
+ * "provider/model"), an OAuth sign-in with under 20 minutes left: its provider's throws `signInRunsOut`, another's isn't
+ * given. With OpenCode's own choice of model Hewn can't tell which it needs: all are given (`opencodeRunUntil` says when
+ * the first runs out).
+ */
+export function opencodeRunLogins(mine: Uint8Array, using?: string, now = Date.now()): string {
+  const all = JSON.parse(Buffer.from(mine).toString("utf8")) as Record<string, any>;
+  const out: Record<string, unknown> = {};
+  for (const [provider, v] of Object.entries(all)) {
+    if (v?.type !== "oauth" || provider.startsWith("github-copilot")) {
+      out[provider] = v;
+      continue;
+    }
+    if (using && typeof v.expires === "number" && v.expires - now < SIGN_IN_LEFT_MS.opencode) {
+      if (using.split("/")[0] === provider) throw signInRunsOut("OpenCode", SIGN_IN_LEFT_MS.opencode, `OpenCode's ${provider} sign-in`);
+      continue;
+    }
+    const { refresh: _refresh, ...rest } = v;
+    out[provider] = rest;
+  }
+  return JSON.stringify(out);
+}
+
+/**
+ * When the OAuth sign-in a run on `using` needs runs out (ms); without a model, the first of them to that had at least
+ * `SIGN_IN_LEFT_MS.opencode` left when it started (one run out already, or nearly, isn't what the run is on).
+ */
+export function opencodeRunUntil(given: string, using?: string, now = Date.now()): number | undefined {
+  const all = JSON.parse(given) as Record<string, any>;
+  const times = Object.entries(all)
+    .filter(([provider, v]) => v?.type === "oauth" && !provider.startsWith("github-copilot") && typeof v.expires === "number" && (using ? using.split("/")[0] === provider : v.expires - now >= SIGN_IN_LEFT_MS.opencode))
+    .map(([, v]) => v.expires as number);
+  return times.length ? Math.min(...times) : undefined;
 }
 
 /**
@@ -473,44 +618,31 @@ function readClaudeLogin(): ClaudeLogin | undefined {
     return undefined;
   }
 }
-function writeClaudeLogin(login: ClaudeLogin, blob: ClaudeLogin["blob"]) {
-  const json = JSON.stringify(blob);
-  if (login.file) return writeFileSync(login.file, json, { mode: 0o600 });
-  // Through security's own prompt (stdin), so the token never shows in a process list.
-  const hex = Buffer.from(json, "utf8").toString("hex");
-  execFileSync("security", ["-i"], { input: `add-generic-password -U -a "${login.account}" -s "${KEYCHAIN_SERVICE}" -X ${hex}\n`, stdio: ["pipe", "ignore", "ignore"] });
-}
 
 /**
  * Claude runs with a config dir of its own for each run (`dir`, as CLAUDE_CONFIG_DIR): none of
  * your settings, sessions, history or MCP tokens, and nothing it writes reaches your own
- * ~/.claude. It gets your model login only (claudeAiOauth, as a file), never the MCP tokens kept
- * next to it; if Claude refreshed the login, the new one is copied back (unless yours changed
- * meanwhile). The dir, login included, is deleted after the run; with `keepSessions` only the login
- * goes, so a build's later attempt can resume the session (the workbench removes the dir with the
- * workspace).
+ * ~/.claude. It gets your model login's access token only (as a file, `claudeRunLogin`), never its refresh token or
+ * the MCP tokens kept next to it, and nothing is copied back. The dir, login included, is deleted after the run; with
+ * `keepSessions` only the login goes, so a build's later attempt can resume the session (the workbench removes the dir
+ * with the workspace). `until`: when that access token runs out.
  */
-export function claudeHome(dir: string, store: { read: () => ClaudeLogin | undefined; write: (login: ClaudeLogin, blob: ClaudeLogin["blob"]) => void } = { read: readClaudeLogin, write: writeClaudeLogin }, opts: { keepSessions?: boolean } = {}): { env: NodeJS.ProcessEnv; dir: string; done: () => void } {
+export function claudeHome(dir: string, store: { read: () => ClaudeLogin | undefined } = { read: readClaudeLogin }, opts: { keepSessions?: boolean } = {}): { env: NodeJS.ProcessEnv; dir: string; until?: number; done: () => void } {
+  realFolder(dir);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const file = join(dir, ".credentials.json");
   const login = store.read();
-  const given = login?.blob.claudeAiOauth ? JSON.stringify({ claudeAiOauth: login.blob.claudeAiOauth }) : undefined;
-  if (given) writeFileSync(file, given, { mode: 0o600 });
+  // Your access token only (never the refresh token, never your MCP tokens); nothing comes back.
+  const given = claudeRunLogin(login?.blob.claudeAiOauth);
+  if (given) writeNew(file, given, 0o600, dir);
+  const until = given ? JSON.parse(given).claudeAiOauth.expiresAt : undefined;
   return {
     dir,
-    env: { ...builderEnv(), CLAUDE_CONFIG_DIR: dir },
+    ...(typeof until === "number" ? { until } : {}),
+    env: { ...builderEnv(), CLAUDE_CONFIG_DIR: dir, GIT_DIR: NO_GIT_DIR },
     done: () => {
-      try {
-        const after = existsSync(file) ? readFileSync(file, "utf8") : undefined;
-        const refreshed = after && after !== given ? (JSON.parse(after) as ClaudeLogin["blob"]).claudeAiOauth : undefined;
-        const yours = refreshed && login ? store.read() : undefined;
-        if (refreshed && yours && JSON.stringify(yours.blob.claudeAiOauth) === JSON.stringify(login!.blob.claudeAiOauth)) store.write(yours, { ...yours.blob, claudeAiOauth: refreshed });
-      } catch {
-        // Copying back is a courtesy: your own Claude Code can sign in again.
-      } finally {
-        if (opts.keepSessions) rmSync(file, { force: true });
-        else rmSync(dir, { recursive: true, force: true });
-      }
+      if (opts.keepSessions) removeInside(dir, file);
+      else rmSync(dir, { recursive: true, force: true });
     },
   };
 }
@@ -543,6 +675,8 @@ export function codexArgs(job: BuildJob, resume?: string, check?: CheckServer): 
     "--sandbox", job.platformRoot ? "danger-full-access" : "workspace-write",
     // The workspace is the project root: never walk up looking for other AGENTS.md files.
     "-c", 'project_root_markers=["BUILDER.md"]',
+    // Commands without a terminal: the sandbox opens no pseudo-terminal (it couldn't tell a run's own from your others).
+    "-c", "features.unified_exec_tty=false",
     // Its `check` tool (no other MCP server: --ignore-user-config), waited on as long as a check takes.
     ...(check
       ? ["-c", `mcp_servers.${CHECK_SERVER_NAME}.command=${JSON.stringify(check.command)}`, "-c", `mcp_servers.${CHECK_SERVER_NAME}.args=${JSON.stringify(check.args)}`, "-c", `mcp_servers.${CHECK_SERVER_NAME}.tool_timeout_sec=${CHECK_CLIENT_TIMEOUT_MS / 1000}`]
@@ -603,7 +737,8 @@ async function codexRun(job: BuildJob) {
         current,
         codexActivity,
         // Codex has a shell: no Keychain. Its auth lives in its own home.
-        { ownState: [isolated.dir], denyKeychain: true },
+        // Its .codex too: the folder rules keep it from being moved or replaced.
+        { ownState: [isolated.dir, join(isolated.dir, ".codex")], denyKeychain: true, signInUntil: isolated.until, ...builderTools("codex", [current.workspace, isolated.dir]) },
         isolated.env,
         // Its thread, for the next attempt to resume.
         (e) => e?.type === "thread.started" && typeof e.thread_id === "string" && noteSession("codex", job.buildId, e.thread_id),
@@ -635,17 +770,17 @@ async function opencodeRun(job: BuildJob) {
   const home = opencodeBuildHome(dirname(dirname(job.logPath)), job.buildId);
   await withResume("opencode", job, async (resume, current) => {
     const check = job.check ? openCheck(job.workspace, job.check) : undefined;
-    const isolated = await opencodeHome(home, check ? opencodeCheck(check.server) : { rules: OPENCODE_BUILDER_RULES });
+    const isolated = await opencodeHome(home, { ...(check ? opencodeCheck(check.server) : { rules: OPENCODE_BUILDER_RULES }), model: job.model });
     try {
       // Asked from the run's own home, not the workspace (builder-written from the second attempt on).
-      if (job.model && !(await opencodeHasModel(job.model, isolated.env, isolated.dir))) throw opencodeModelRejected(job.model);
+      if (job.model && !(await opencodeHasModel(job.model, isolated.env, isolated.dir, job.platformRoot ? opencodeModelsIn(isolated.env, isolated.dir, { workspace: isolated.dir, platformRoot: job.platformRoot, ownState: opencodeState(isolated.dir), denyKeychain: true, allowLoopback: isolated.loopback, ...builderTools("opencode") }) : undefined))) throw opencodeModelRejected(job.model);
       await runCli(
         "opencode",
         opencodeArgs(current, resume),
         current,
         opencodeActivity,
         // Its logins come as a file in its own home: no Keychain, none of your ~/.config/opencode. A local model server's port stays open.
-        { ownState: [isolated.dir], denyKeychain: true, allowLoopback: isolated.loopback },
+        { ownState: opencodeState(isolated.dir), denyKeychain: true, allowLoopback: isolated.loopback, signInUntil: isolated.until, ...builderTools("opencode") },
         isolated.env,
         // Its session (every event names it), for the next attempt to resume.
         (e) => typeof e?.sessionID === "string" && e.sessionID && noteSession("opencode", job.buildId, e.sessionID),
@@ -673,6 +808,9 @@ export const claudeBuilder: CapabilityBuilder = {
 };
 
 /** Claude Code's arguments for an attempt: fresh with a session id of its own, or resuming the build's earlier session with the failure. */
+/** Claude Code's cache outside its config dir, which it writes as it runs (and your own Claude Code too). */
+export const claudeCaches = () => [platform() === "darwin" ? join(homedir(), "Library", "Caches", "claude-cli-nodejs") : join(homedir(), ".cache", "claude-cli-nodejs")];
+
 export function claudeArgs(job: BuildJob, session: { id: string; resume: boolean }, check?: CheckServer): string[] {
   return [
     "-p", session.resume ? resumePrompt(job) : builderPrompt(job),
@@ -708,7 +846,7 @@ async function claudeRun(job: BuildJob) {
         current,
         claudeActivity,
         // Its login comes as a file in its own dir: no Keychain, none of your ~/.claude.
-        { ownState: [isolated.dir, join(homedir(), "Library", "Caches", "claude-cli-nodejs"), join(homedir(), ".cache", "claude-cli-nodejs")], denyKeychain: true },
+        { ownState: [isolated.dir], shared: claudeCaches(), denyKeychain: true, signInUntil: isolated.until, ...builderTools("claude") },
         // A check takes longer than an MCP call usually does.
         check ? { ...isolated.env, MCP_TOOL_TIMEOUT: String(CHECK_CLIENT_TIMEOUT_MS) } : isolated.env,
         // The session it ran as (the one asked for), for the next attempt to resume.

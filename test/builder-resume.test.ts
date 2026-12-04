@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 import { claudeActivity, codexActivity, USED_TOOL } from "@hewntools/cli/builders/activity.ts";
 import { builderPrompt, claudeArgs, claudeBuildHome, codexArgs, codexBuildHome, codexBuilder, forgetSession, noteSession, resumePrompt, runCli, sessionOf, withResume } from "@hewntools/cli/builders/cli.ts";
+import { builderTools } from "@hewntools/cli/builders/sandbox.ts";
 import type { BuildJob } from "@hewntools/cli/builders/types.ts";
 import { readConfig } from "@hewntools/cli/config.ts";
 import { openHome } from "@hewntools/cli/home.ts";
@@ -49,12 +50,12 @@ describe("a later attempt resumes the builder's session", () => {
     assert.equal(first[0], "exec");
     assert.ok(!first.includes("--ephemeral"));
     assert.ok(!first.includes("resume"));
-    assert.deepEqual(first.slice(-5), ["-c", 'project_root_markers=["BUILDER.md"]', "-C", "/tmp/ws", first.at(-1)]);
+    assert.deepEqual(first.slice(-7), ["-c", 'project_root_markers=["BUILDER.md"]', "-c", "features.unified_exec_tty=false", "-C", "/tmp/ws", first.at(-1)]);
     assert.match(first.at(-1)!, /Read BUILDER\.md/);
     const again = codexArgs(job({ attempt: 2, feedback: "nope" }), "01a15811-9c22-7611-80b3-3a87c3622bfd");
     const at = again.indexOf("resume");
     assert.ok(at > 0);
-    assert.deepEqual(again.slice(1, at), ["--sandbox", "danger-full-access", "-c", 'project_root_markers=["BUILDER.md"]', "-C", "/tmp/ws"]);
+    assert.deepEqual(again.slice(1, at), ["--sandbox", "danger-full-access", "-c", 'project_root_markers=["BUILDER.md"]', "-c", "features.unified_exec_tty=false", "-C", "/tmp/ws"]);
     assert.deepEqual(again.slice(at + 1, at + 4), ["--ignore-user-config", "--skip-git-repo-check", "--json"]);
     assert.deepEqual(again.slice(-2), ["01a15811-9c22-7611-80b3-3a87c3622bfd", resumePrompt(job({ attempt: 2, feedback: "nope" }))]);
   });
@@ -115,7 +116,7 @@ describe("a later attempt resumes the builder's session", () => {
     process.env.PATH = `${fake.bin}:${process.env.PATH}`;
     process.env.HOME = home;
     mkdirSync(join(home, ".codex"));
-    writeFileSync(join(home, ".codex", "auth.json"), '{"tokens":"yours"}');
+    writeFileSync(join(home, ".codex", "auth.json"), '{"OPENAI_API_KEY":"yours"}');
     try {
       const ws = join(home, "ws");
       const logPath = join(home, "builds", "b-7.log");
@@ -137,7 +138,7 @@ describe("a later attempt resumes the builder's session", () => {
       const own = codexBuildHome(home, "b-7");
       assert.ok(existsSync(join(own, ".codex")));
       assert.ok(!existsSync(join(own, ".codex", "auth.json")));
-      assert.equal(readFileSync(join(home, ".codex", "auth.json"), "utf8"), '{"tokens":"yours"}');
+      assert.equal(readFileSync(join(home, ".codex", "auth.json"), "utf8"), '{"OPENAI_API_KEY":"yours"}');
     } finally {
       Object.assign(process.env, env);
       forgetSession("b-7");
@@ -194,9 +195,56 @@ describe("a builder is stopped only when it does nothing (no time limit)", () =>
     writeFileSync(j.logPath, "");
     const [cmd, args] = node(code);
     j.idleMs = idleMs;
-    return { j, run: () => runCli(cmd, [...args], j, (e) => (e && typeof e === "object" ? "worked" : null), { ownState: [], denyKeychain: false }, process.env) };
+    return { j, run: () => runCli(cmd, [...args], j, (e) => (e && typeof e === "object" ? "worked" : null), { ownState: [], denyKeychain: false, ...builderTools(undefined) }, process.env) };
   };
   const failure = (p: Promise<unknown>) => p.then(() => ({}) as any, (e) => e);
+
+  test("a run that fails on its sign-in after the copy it got ran out says so, not 'log in'", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hewn-signin-"));
+    try {
+      const j = job({ buildId: "b-s", workspace: dir, logPath: join(dir, "b-s.log") });
+      j.builderName = "Claude Code";
+      writeFileSync(j.logPath, "");
+      const [cmd, args] = node("console.error('API Error: 401 OAuth token has expired'); process.exit(1)");
+      const ran = (signInUntil?: number) => failure(runCli(cmd, [...args], j, () => null, { ownState: [], denyKeychain: false, signInUntil, ...builderTools(undefined) }, process.env));
+      const out = await ran(Date.now() - 1000);
+      assert.ok(out.unavailable && out.signInRanOut, out.message);
+      assert.match(out.message, /the copy of your sign-in this build got ran out mid-build .*use Claude Code yourself once to renew yours/);
+      assert.match((await ran(Date.now() + 3600_000)).message, /log in to Claude Code/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a sandboxed run gets a temp folder of its own, in its own state", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hewn-tmpdir-"));
+    const ws = join(dir, "home", "builds", "b-t");
+    const own = join(dir, "home", "builder-home", "codex", "b-t");
+    mkdirSync(ws, { recursive: true });
+    mkdirSync(own, { recursive: true });
+    const j = job({ buildId: "b-t", workspace: ws, logPath: join(dir, "b-t.log"), platformRoot: join(dir, "home") });
+    writeFileSync(j.logPath, "");
+    await runCli(process.execPath, ["-e", "require('fs').writeFileSync('tmp.txt', require('os').tmpdir()); console.log('{}')"], j, () => null, { ownState: [own], denyKeychain: true, ...builderTools(undefined) }, { PATH: process.env.PATH });
+    assert.equal(readFileSync(join(ws, "tmp.txt"), "utf8"), join(own, "tmp"));
+    assert.ok(!existsSync(join(own, "tmp")), "emptied after the run");
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  test("what a run leaves running in the background ends with it", async () => {
+    const leaves = quiet("const c = require('child_process').spawn('sleep', ['30'], { stdio: 'ignore' }); c.unref(); require('fs').writeFileSync('left', String(c.pid)); console.log('{}');", 5_000);
+    await leaves.run();
+    const pid = Number(readFileSync(join(leaves.j.workspace, "left"), "utf8"));
+    const alive = () => {
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    for (let i = 0; i < 20 && alive(); i++) await new Promise((r) => setTimeout(r, 50));
+    assert.equal(alive(), false);
+  });
 
   test("a run that talks, or changes files, goes on past the idle time; one that falls silent is stopped, saying so", async () => {
     // 1.2 s of work against a 400 ms idle time: a line every 150 ms, then files every 150 ms.

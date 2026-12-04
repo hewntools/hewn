@@ -89,6 +89,21 @@ Then `hewn service restart` and `hewn doctor`. The blunt alternative allows user
 
 **"Builder isn't logged in"**: run `claude` once and sign in, or `codex login`, or `opencode auth login`. Then check Settings › AI, or run `hewn doctor`.
 
+**`hewn doctor`: "… doesn't run in its sandbox"**
+On macOS a builder's sandbox allows only what that builder was seen to need. A new version of Claude Code, Codex or OpenCode that needs something more fails there, and so do its builds. Update Hewn (a newer one may allow it), or pick another builder in Settings › AI until it does. The line also says when a build's sandbox can't reach the internet, or can reach it or this machine without Hewn.
+
+**A build says "Hewn's builder sandbox reaches public addresses only"**
+A build reaches the internet through Hewn, and only public addresses: not this machine, your network or a name that points there. A package registry or git server on your network isn't reachable from a build, nor is the internet through a proxy of your own (a company's): Hewn connects directly.
+
+**"Claude Code's sign-in runs out within 20 minutes"** (or "Codex's … within the hour", "OpenCode's anthropic sign-in …")
+A build gets a copy of your builder's sign-in without what renews it, so it doesn't start when the sign-in runs out too soon (20 minutes for Claude Code and an OpenCode provider you signed in to with your account, an hour for Codex). Use that CLI yourself once, any prompt: it renews its sign-in. Then try the build again. OpenCode can only be checked when the build names its model (Settings › AI); with OpenCode's own choice the build starts anyway, and says so if the copy runs out mid-build ("the copy of your sign-in this build got ran out mid-build").
+
+**A command in a Codex build can't find `node` or `npm` (or another tool you installed with a version manager)**
+A build can start what's on your PATH, but not reach into a version manager's own folder in your home, where its shims lead (Volta's `~/.volta`, asdf's, mise's): those shims don't work in a build. nvm's do. Point Codex at a tool installed outside your home folder, or with nvm.
+
+**A command in a Codex build says "openpty: Operation not permitted"**
+A build gets no terminal (the sandbox can't tell one of its own from your other terminal windows), so a program that needs one (`script`, `expect`, an interactive prompt) doesn't run there. Codex runs its commands without one.
+
 **"opencode said nothing for 3 minutes, so Hewn stopped it (it never started)"**
 OpenCode sometimes never gets going (seen with 1.18.18, mostly when a model it can't resolve is involved). Hewn stops it after three silent minutes instead of waiting the whole build out. Retry the build; if it keeps happening, check that the model in Settings › AI is one `opencode models` lists.
 
@@ -156,9 +171,6 @@ Add the Hewn pointer to its instructions (see [Connecting agents](agents.md)).
 
 **claude.ai stopped working after a restart**
 A quick tunnel gets a new address when it starts. Check `hewn tunnel status`, and update the connector. Use a named tunnel for a stable address.
-
-**Codex asks you to log in again after a Codex build**
-Hewn keeps the builder's own copy of your Codex login and syncs it back after a build. If you used Codex yourself during a build and both refreshed it, one copy loses. `codex login` fixes it. The same goes for OpenCode's provider logins (`opencode auth login`).
 
 **OpenCode doesn't offer the model you expect**
 Hewn lists what `opencode models` lists: the providers you're signed in to (`opencode auth list`), those in `~/.config/opencode/opencode.json`, and its free tier. A model from your own `opencode.json` under a project folder isn't there: Hewn runs OpenCode with your global config only.

@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { claudeHome, claudeModelArgs, codexHome, codexModelArgs, OPENCODE_INTAKE_RULES, OPENCODE_QUIET_START_MS, OPENCODE_READER_RULES, opencodeHasModel, opencodeHome, opencodeModelArgs, opencodeModelRejected } from "./builders/cli.ts";
+import { claudeCaches, claudeHome, claudeModelArgs, codexHome, codexModelArgs, OPENCODE_INTAKE_RULES, OPENCODE_QUIET_START_MS, OPENCODE_READER_RULES, opencodeHasModel, opencodeHome, opencodeModelArgs, opencodeModelRejected, opencodeModelsIn, opencodeState, runTempEnv } from "./builders/cli.ts";
 import { errorText } from "./builders/activity.ts";
-import { wrapBuilder } from "./builders/sandbox.ts";
+import { LOGIN_MAX_BYTES, readInside } from "./inside.ts";
+import { builderTools, runEgress, spawnRun, stopRun, wrapBuilder } from "./builders/sandbox.ts";
 import { EFFORT, MODEL_NAME } from "@hewntools/core/build-models.ts";
 import { readSummary } from "@hewntools/core/bundle.ts";
 import { docExcerpts, type DocPage } from "@hewntools/core/docs.ts";
@@ -550,16 +549,16 @@ export const INTAKE_TIMEOUT_MS = 15 * 60_000;
 export function run(command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, timeoutMs: number, onLine?: (line: string) => void, signal?: AbortSignal, stdin?: string, quietStartMs?: number): Promise<string> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(new Error("stopped"));
-    const child = spawn(command, args, { cwd, env, stdio: [stdin === undefined ? "ignore" : "pipe", "pipe", "pipe"] });
+    const child = spawnRun(command, args, { cwd, env, stdio: [stdin === undefined ? "ignore" : "pipe", "pipe", "pipe"] });
     // A CLI that stops before reading all of its prompt closes the pipe: that's its exit to report, not a crash here.
     if (stdin !== undefined) child.stdin!.on("error", () => {}).end(stdin);
-    signal?.addEventListener("abort", () => child.kill("SIGTERM"), { once: true });
+    signal?.addEventListener("abort", () => stopRun(child), { once: true });
     let out = "";
     let err = "";
     let pending = "";
     // A CLI that never says anything (OpenCode has been seen stuck before its first event): stop it early, with a reason.
     let stalled = false;
-    let quiet = quietStartMs ? setTimeout(() => ((stalled = true), child.kill("SIGTERM")), quietStartMs) : undefined;
+    let quiet = quietStartMs ? setTimeout(() => ((stalled = true), stopRun(child)), quietStartMs) : undefined;
     const spoke = () => (clearTimeout(quiet), (quiet = undefined));
     child.stdout!.on("data", (d) => {
       spoke();
@@ -572,7 +571,7 @@ export function run(command: string, args: string[], cwd: string, env: NodeJS.Pr
     });
     child.stderr!.on("data", (d) => (spoke(), (err += d)));
     let timedOut = false;
-    const timer = setTimeout(() => ((timedOut = true), child.kill("SIGTERM")), timeoutMs);
+    const timer = setTimeout(() => ((timedOut = true), stopRun(child)), timeoutMs);
     child.once("error", (e) => (clearTimeout(timer), spoke(), reject(e)));
     child.once("close", (code) => {
       clearTimeout(timer);
@@ -610,11 +609,14 @@ interface IntakeRun {
  * where the CLI has web tools) and the attachments; `body` runs the CLI and returns its reply text,
  * parsed leniently as the draft. The owner reviews every draft before anything is built.
  */
-function intakeOn(model: JobModel, o: { web: boolean }, body: (x: IntakeRun) => Promise<string>): Intake {
+function intakeOn(platformRoot: string, model: JobModel, o: { web: boolean }, body: (x: IntakeRun) => Promise<string>): Intake {
   return async (req, onProgress, signal) => {
     if (model.model !== undefined && !MODEL_NAME.test(String(model.model))) throw new Error("intake: model must be a model name");
     if (model.effort !== undefined && !EFFORT.test(String(model.effort))) throw new Error("intake: effort must be a level such as low or high");
-    const ws = mkdtempSync(join(tmpdir(), "hewn-intake-"));
+    // In Hewn's home, whose folders a run can't write (unlike the temp folder's): its own folder stays its own.
+    const runs = join(platformRoot, "intake-runs");
+    mkdirSync(runs, { recursive: true, mode: 0o700 });
+    const ws = mkdtempSync(join(runs, "ws-"));
     try {
       const text = await body({ ws, prompt: await promptFor(req, o), summarize: req.mode === "summarize", schema: schemaFor(req), images: intakeImages(req), onProgress, signal });
       return parseIntake(text, req.mode, req.current);
@@ -662,13 +664,13 @@ const imageFiles = (ws: string, images: IntakeRun["images"]) =>
  * the run's last text part.
  */
 export const opencodeIntake = (platformRoot: string, model: JobModel): Intake =>
-  intakeOn(model, { web: true }, async ({ ws, prompt, summarize, images, onProgress, signal }) => {
+  intakeOn(platformRoot, model, { web: true }, async ({ ws, prompt, summarize, images, onProgress, signal }) => {
     const imageArgs = imageFiles(ws, images).flatMap((p) => ["-f", p]);
     const args = ["run", ...imageArgs, "--format", "json", "--pure", "--auto", ...opencodeModelArgs(model)];
     // Its own home, like the builder: none of your OpenCode config, plugins or sessions. One per intake (two at once would
     // share a session database and a login copy), gone after it: no session is resumed.
     mkdirSync(join(platformRoot, "builder-home"), { recursive: true, mode: 0o700 });
-    const isolated = await opencodeHome(mkdtempSync(join(platformRoot, "builder-home", "intake-opencode-")), { rules: summarize ? OPENCODE_READER_RULES : OPENCODE_INTAKE_RULES });
+    const isolated = await opencodeHome(mkdtempSync(join(platformRoot, "builder-home", "intake-opencode-")), { rules: summarize ? OPENCODE_READER_RULES : OPENCODE_INTAKE_RULES, model: model.model });
     const out = opencodeOutput((e) => {
       if (!onProgress) return;
       if (e.type === "step_start") onProgress({ activity: "Thinking" });
@@ -676,9 +678,15 @@ export const opencodeIntake = (platformRoot: string, model: JobModel): Intake =>
     });
     try {
       // A model OpenCode can't resolve hangs its run instead of failing it: ask first.
-      if (model.model && !(await opencodeHasModel(model.model, isolated.env, ws))) throw opencodeModelRejected(model.model);
-      const w = wrapBuilder("opencode", args, { workspace: ws, platformRoot, ownState: [isolated.dir], denyKeychain: true, allowLoopback: isolated.loopback });
-      await run(w.command, w.args, ws, isolated.env, INTAKE_TIMEOUT_MS, out.line, signal, prompt, OPENCODE_QUIET_START_MS);
+      if (model.model && !(await opencodeHasModel(model.model, isolated.env, ws, opencodeModelsIn(isolated.env, ws, { workspace: ws, platformRoot, ownState: opencodeState(isolated.dir), denyKeychain: true, allowLoopback: isolated.loopback, ...builderTools("opencode") })))) throw opencodeModelRejected(model.model);
+      // Linux: its way to the internet (Hewn's proxy).
+      const net = await runEgress({ ownState: [isolated.dir], allowLoopback: isolated.loopback });
+      try {
+        const w = wrapBuilder("opencode", args, { workspace: ws, platformRoot, ownState: opencodeState(isolated.dir), denyKeychain: true, allowLoopback: isolated.loopback, ...builderTools("opencode"), egress: net.egress });
+        await run(w.command, w.args, ws, { ...isolated.env, ...runTempEnv(isolated.dir) }, INTAKE_TIMEOUT_MS, out.line, signal, prompt, OPENCODE_QUIET_START_MS);
+      } finally {
+        net.done();
+      }
     } catch (e) {
       // OpenCode says why it stopped (a model it won't run, a provider without a key) in an error event.
       if (out.error() && !signal?.aborted) throw new Error(`intake failed: ${out.error()!.slice(0, 300)}`);
@@ -693,33 +701,41 @@ export const opencodeIntake = (platformRoot: string, model: JobModel): Intake =>
 
 /** Codex: `codex exec` with the draft's schema as its output schema, in a home of its own; no web lookup; the prompt on stdin (`-`). */
 export const codexIntake = (platformRoot: string, model: JobModel): Intake =>
-  intakeOn(model, { web: false }, async ({ ws, prompt, summarize, schema, images, signal }) => {
+  intakeOn(platformRoot, model, { web: false }, async ({ ws, prompt, summarize, schema, images, signal }) => {
     writeFileSync(join(ws, "schema.json"), JSON.stringify(schema));
     // `-i` takes several files: it goes before another flag, never right before the prompt (it would take it).
     const imageArgs = imageFiles(ws, images).flatMap((p) => ["-i", p]);
     const args = [
       "exec", "--ignore-user-config", "--ephemeral", "--skip-git-repo-check", ...imageArgs,
       ...codexModelArgs(model),
-      "--sandbox", "danger-full-access", "-c", "project_doc_max_bytes=0",
+      "--sandbox", "danger-full-access", "-c", "project_doc_max_bytes=0", "-c", "features.unified_exec_tty=false",
       // A reading needs neither a shell nor the web: its code is in the prompt.
       ...(summarize ? ["-c", "features.shell_tool=false", "-c", 'web_search="disabled"'] : []),
       "-C", ws, "--output-schema", join(ws, "schema.json"), "-o", join(ws, "out.json"), "-",
     ];
-    // Its own home, like the builder: none of your Codex config or instructions.
-    const isolated = codexHome(join(platformRoot, "builder-home", "intake-codex"));
+    // A home of its own for the talk, like the builder's: none of your Codex config or instructions; gone after.
+    mkdirSync(join(platformRoot, "builder-home"), { recursive: true, mode: 0o700 });
+    const isolated = codexHome(mkdtempSync(join(platformRoot, "builder-home", "intake-codex-")));
     try {
-      const w = wrapBuilder("codex", args, { workspace: ws, platformRoot, ownState: [isolated.dir], denyKeychain: true });
-      await run(w.command, w.args, ws, isolated.env, INTAKE_TIMEOUT_MS, undefined, signal, prompt);
+      const net = await runEgress({ ownState: [isolated.dir] });
+      try {
+        const w = wrapBuilder("codex", args, { workspace: ws, platformRoot, ownState: [isolated.dir, join(isolated.dir, ".codex")], denyKeychain: true, ...builderTools("codex", [ws, isolated.dir]), egress: net.egress });
+        await run(w.command, w.args, ws, { ...isolated.env, ...runTempEnv(isolated.dir) }, INTAKE_TIMEOUT_MS, undefined, signal, prompt);
+      } finally {
+        net.done();
+      }
     } finally {
       isolated.done();
+      rmSync(isolated.dir, { recursive: true, force: true });
     }
-    return readFileSync(join(ws, "out.json"), "utf8");
+    const out = readInside(ws, "out.json", LOGIN_MAX_BYTES);
+    if (!out) throw new Error("intake failed: no reply");
+    return out.toString("utf8");
   });
 
 /** Claude Code: `claude -p` with web tools only (a reading: none), in a config dir of its own per request; the reply streams as it comes. */
 export const claudeIntake = (platformRoot: string, model: JobModel): Intake =>
-  intakeOn(model, { web: true }, async ({ ws, prompt, summarize, images, onProgress, signal }) => {
-    const h = homedir();
+  intakeOn(platformRoot, model, { web: true }, async ({ ws, prompt, summarize, images, onProgress, signal }) => {
     // The prompt goes in on stdin as one user message, with any attached images as image blocks (stream-json input).
     const stdin = claudeIntakeInput(prompt, images.map((i) => ({ mediaType: i.mediaType, data: i.data! })));
     const args = [
@@ -737,12 +753,15 @@ export const claudeIntake = (platformRoot: string, model: JobModel): Intake =>
     ];
     // Its own config dir per request, with your model login only (never your MCP tokens).
     const isolated = claudeHome(join(platformRoot, "builder-home", "intake-claude", basename(ws)));
-    const w = wrapBuilder("claude", args, {
-      workspace: ws,
-      platformRoot,
-      ownState: [isolated.dir, join(h, "Library", "Caches", "claude-cli-nodejs"), join(h, ".cache", "claude-cli-nodejs")],
-      denyKeychain: true,
-    });
+    const net = await runEgress({ ownState: [isolated.dir] });
+    let w: ReturnType<typeof wrapBuilder>;
+    try {
+      w = wrapBuilder("claude", args, { workspace: ws, platformRoot, ownState: [isolated.dir], shared: claudeCaches(), denyKeychain: true, ...builderTools("claude"), egress: net.egress });
+    } catch (e) {
+      net.done();
+      isolated.done();
+      throw e;
+    }
     // Stream: text deltas of the current assistant turn, parsed as they arrive; tool calls as activity.
     let text = "";
     let out: { result?: string; is_error?: boolean } = {};
@@ -767,12 +786,13 @@ export const claudeIntake = (platformRoot: string, model: JobModel): Intake =>
       }
     };
     try {
-      await run(w.command, w.args, ws, isolated.env, INTAKE_TIMEOUT_MS, onLine, signal, stdin);
+      await run(w.command, w.args, ws, { ...isolated.env, ...runTempEnv(isolated.dir) }, INTAKE_TIMEOUT_MS, onLine, signal, stdin);
     } catch (e) {
       // Claude Code reports why it stopped (an API error, a rate limit, a sign-in) on stdout, as its result.
       if (out.result && !signal?.aborted) throw new Error(`intake failed: ${String(out.result).slice(0, 300)}`);
       throw e;
     } finally {
+      net.done();
       isolated.done();
     }
     if (out.is_error || !out.result) throw new Error(`intake failed: ${String(out.result ?? "no result").slice(0, 300)}`);

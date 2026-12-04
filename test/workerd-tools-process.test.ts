@@ -192,17 +192,21 @@ describe("two processes on the real host", () => {
     assert.equal((await onSocket(join(run, "calls.sock"), "/api/capabilities")).status, 404);
   });
 
-  test("the tools' process doesn't get the platform's secrets in its environment", async (t) => {
+  test("neither workerd process has a secret in its environment (another program can read a process's environment)", async (t) => {
     const status = await (await fetch(`${h.sv.control.url}/control/status`, { method: "POST", headers: { "x-hewn-control": h.sv.control.token } })).json();
     assert.ok(status.toolsPid && status.toolsPid !== status.workerdPid);
-    let env: string;
-    try {
-      env = osPlatform() === "linux" ? readFileSync(`/proc/${status.toolsPid}/environ`, "utf8").replaceAll("\0", " ") : execFileSync("ps", ["eww", "-o", "command=", "-p", String(status.toolsPid)], { encoding: "utf8" });
-    } catch {
-      return t.skip("can't read the process's environment here");
+    for (const pid of [status.workerdPid, status.toolsPid]) {
+      let env: string;
+      try {
+        env = osPlatform() === "linux" ? readFileSync(`/proc/${pid}/environ`, "utf8").replaceAll("\0", " ") : execFileSync("ps", ["eww", "-o", "command=", "-p", String(pid)], { encoding: "utf8" });
+      } catch {
+        return t.skip("can't read the process's environment here");
+      }
+      assert.match(env, /PATH=/, "the environment is readable here");
+      for (const secret of ["HEWN_SECRETS_KEY", "HEWN_ADMIN_TOKEN", "HEWN_SUPERVISOR_TOKEN", "HEWN_PROXY_SECRET", "HEWN_TOOLS_TOKEN"]) assert.ok(!env.includes(`${secret}=`), `${secret} in ${pid}'s environment`);
     }
-    assert.match(env, /HEWN_TOOLS_TOKEN=/);
-    for (const secret of ["HEWN_SECRETS_KEY", "HEWN_ADMIN_TOKEN", "HEWN_SUPERVISOR_TOKEN", "HEWN_PROXY_SECRET"]) assert.ok(!env.includes(`${secret}=`), secret);
+    // The files they read them from went once each answered.
+    for (const d of ["secrets", "tools-secrets"]) assert.ok(!existsSync(join(h.root, "workerd", d)), d);
   });
 
   test("the platform going takes the tools with it: what ran there went with the platform that called it", async () => {
@@ -258,6 +262,24 @@ describe("both processes in their sandboxes", { skip: !canSandbox && "no OS sand
   test("a tool is built, checked and called with both sandboxed", async () => {
     await h.invoke("runaway", "tick", { tag: "boxed" });
     assert.equal((await h.invoke("runaway", "count")).result.rows.boxed, 1);
+  });
+
+  test("the tools' process comes back in its sandbox after it goes: its secrets are written again before each start", async () => {
+    const status = async () => (await fetch(`${h.sv.control.url}/control/status`, { method: "POST", headers: { "x-hewn-control": h.sv.control.token } })).json();
+    const before = h.sv.toolsRestarts();
+    process.kill((await status()).toolsPid, "SIGKILL");
+    for (const end = Date.now() + 15_000; h.sv.toolsRestarts() === before && Date.now() < end; ) await new Promise((r) => setTimeout(r, 50));
+    assert.equal(h.sv.toolsRestarts(), before + 1);
+    for (const end = Date.now() + 15_000; Date.now() < end; await new Promise((r) => setTimeout(r, 200))) {
+      try {
+        await h.invoke("runaway", "tick", { tag: "again" });
+        break;
+      } catch {
+        // Still starting.
+      }
+    }
+    assert.equal((await h.invoke("runaway", "count")).result.rows.again, 1);
+    assert.ok(!existsSync(join(data, "tools-secrets")), "gone again once it answered");
   });
 
   test("in the tools' sandbox the secrets key, the owner's data, the blobs and the platform's files can't be read; the tools' own can", () => {

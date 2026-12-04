@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { scratchDir } from "./scratch.ts";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { Home } from "./home.ts";
@@ -94,9 +94,13 @@ export function prune(dir: string): string[] {
   return removed.map((b) => b.name);
 }
 
-/** A consistent copy of a SQLite file (safe while it's open elsewhere, WAL included). */
-function snapshotDb(path: string): Buffer {
-  const tmp = join(mkdtempSync(join(tmpdir(), "hewn-snap-")), "db");
+/**
+ * A consistent copy of a SQLite file (safe while it's open elsewhere, WAL included), made in `scratch` (`scratchDir`):
+ * while Hewn serves, a folder of its home, out of the builds' reach.
+ */
+function snapshotDb(path: string, scratch: string): Buffer {
+  mkdirSync(scratch, { recursive: true, mode: 0o700 });
+  const tmp = join(mkdtempSync(join(scratch, "hewn-snap-")), "db");
   try {
     const db = new DatabaseSync(path);
     try {
@@ -111,7 +115,7 @@ function snapshotDb(path: string): Buffer {
 }
 
 /** Files of a tree as zip entries (relative to `root`, prefixed with `prefix`). */
-function tree(root: string, prefix: string, skip: (rel: string) => boolean, entries: ZipEntry[], snapshotSqlite = false) {
+function tree(root: string, prefix: string, skip: (rel: string) => boolean, entries: ZipEntry[], scratch?: string) {
   const walk = (d: string) => {
     for (const e of readdirSync(d, { withFileTypes: true })) {
       const p = join(d, e.name);
@@ -120,7 +124,7 @@ function tree(root: string, prefix: string, skip: (rel: string) => boolean, entr
       if (e.isDirectory()) walk(p);
       else if (e.isFile()) {
         if (/-(wal|shm|journal)$/.test(e.name)) continue;
-        entries.push({ path: `${prefix}${rel}`, data: snapshotSqlite && e.name.endsWith(".sqlite") ? snapshotDb(p) : readFileSync(p) });
+        entries.push({ path: `${prefix}${rel}`, data: scratch && e.name.endsWith(".sqlite") ? snapshotDb(p, scratch) : readFileSync(p) });
       }
     }
   };
@@ -137,20 +141,22 @@ export function backupNow(home: Home, dir: string, now = new Date()): BackupInfo
   const workerd = join(home.root, "workerd");
   const kind = existsSync(join(workerd, "do")) ? "workerd" : "node";
   const capabilityIds: string[] = [];
+  // Hewn's own scratch folder (its home's while it serves, where builds run): never the home of a copy read alone.
+  const scratch = scratchDir();
   if (kind === "workerd") {
     // Generated files (worker.js, config, the sandbox profile) are rebuilt at start.
-    tree(join(workerd, "do"), "workerd/do/", () => false, entries, true);
+    tree(join(workerd, "do"), "workerd/do/", () => false, entries, scratch);
     tree(join(workerd, "blobs"), "workerd/blobs/", () => false, entries);
   } else {
     if (existsSync(join(home.root, "platform.json"))) entries.push({ path: "platform.json", data: readFileSync(join(home.root, "platform.json")) });
-    if (existsSync(home.db)) entries.push({ path: "platform.db", data: snapshotDb(home.db) });
+    if (existsSync(home.db)) entries.push({ path: "platform.db", data: snapshotDb(home.db, scratch) });
     for (const id of existsSync(home.capabilities) ? readdirSync(home.capabilities) : []) {
       const src = join(home.capabilities, id);
       if (!statSync(src).isDirectory()) continue;
       capabilityIds.push(id);
       // state.db is snapshotted consistently; per-promotion backups and scratch states are not needed.
       tree(src, `capabilities/${id}/`, (rel) => rel === "backups" || rel === "scratch" || /^state\.db/.test(rel), entries);
-      if (existsSync(join(src, "state.db"))) entries.push({ path: `capabilities/${id}/state.db`, data: snapshotDb(join(src, "state.db")) });
+      if (existsSync(join(src, "state.db"))) entries.push({ path: `capabilities/${id}/state.db`, data: snapshotDb(join(src, "state.db"), scratch) });
     }
     // Versions, owner icons and screenshots are blobs (content-addressed versions are the code itself).
     tree(join(home.root, "blobs"), "blobs/", () => false, entries);

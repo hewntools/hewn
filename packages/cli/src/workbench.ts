@@ -4,14 +4,15 @@
 // supervisor on behalf of the workerd host.
 import { spawn } from "node:child_process";
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join, relative, sep } from "node:path";
+import { scratchDir } from "./scratch.ts";
+import { basename, dirname, join, relative, sep } from "node:path";
 import { build as esbuild, type Plugin } from "esbuild";
 import type { CapabilityBuilder } from "./builders/types.ts";
 import { CLI_AGENTS } from "./builders/cli-agents.ts";
 import { forgetSession } from "./builders/cli.ts";
 import { CHECK_DIR, writeInside } from "./builders/check.ts";
-import { wrapBuilder } from "./builders/sandbox.ts";
+import { builderTools, realFolder, spawnRun, stopRun, wrapBuilder } from "./builders/sandbox.ts";
+import { INSIDE_MAX_BYTES, readInside } from "./inside.ts";
 import { dependencyProblems } from "@hewntools/core/bundle.ts";
 import { ARTEFACTS, isArtefact } from "@hewntools/core/files.ts";
 import type { Advisory, Audit, BuildJob, Files, VisualCheckArgs, VisualCheckResult, Workbench } from "@hewntools/core/ports.ts";
@@ -36,6 +37,7 @@ export const STOP_WAIT_MS = 10_000;
 
 /** Files of a directory as a map, artefacts (node_modules …) excluded; `skip`: paths (files or folders) not to read either. */
 export function readTree(dir: string, skip: (rel: string) => boolean = () => false): Files {
+  realFolder(dir);
   const out: Files = {};
   const walk = (d: string) => {
     for (const e of readdirSync(d, { withFileTypes: true })) {
@@ -62,6 +64,9 @@ export function writeTree(dir: string, files: Files) {
 /** Not copied for a check: its own scratch folder and the screenshots it wrote (neither is part of a version). */
 const notChecked = (rel: string) => [CHECK_DIR, "screenshots"].some((d) => rel === d || rel.startsWith(`${d}/`));
 
+/** The biggest single file a workspace copy takes (a bigger one is left out: no version holds one). */
+const COPY_FILE_MAX_BYTES = 16 << 20;
+
 /**
  * Run inside the builder's sandbox: the workspace's files as JSON on stdout (base64), with no links,
  * no artefacts and nothing `notChecked`. Reading with the builder's own eyes, a link swapped in
@@ -76,23 +81,41 @@ const walk = (d) => {
     const rel = path.relative(root, p);
     if (artefacts.has(e.name) || skipped.has(rel.split(path.sep)[0])) continue;
     if (e.isDirectory()) walk(p);
-    else if (e.isFile()) try { out[rel] = fs.readFileSync(p).toString("base64"); } catch {}
+    else if (e.isFile()) try {
+      // Never waiting on what took the file's place (a pipe), nor following a link: a regular file only.
+      const fd = fs.openSync(p, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK | fs.constants.O_NOFOLLOW);
+      try { const st = fs.fstatSync(fd); if (st.isFile() && st.size <= ${COPY_FILE_MAX_BYTES}) out[rel] = fs.readFileSync(fd).toString("base64"); } finally { fs.closeSync(fd); }
+    } catch {}
   }
 };
 walk(root);
 process.stdout.write(JSON.stringify(out));`;
 
+/** How long copying a workspace through the builder's sandbox may take, and the most its output may be (base64). */
+const COPY_TIMEOUT_MS = 120_000;
+const COPY_MAX_BYTES = INSIDE_MAX_BYTES;
+
 /** A confined builder's workspace, read through its sandbox (COPIER). */
 function readConfined(workspace: string, platformRoot: string): Promise<Files> {
-  const { command, args } = wrapBuilder(process.execPath, ["-e", COPIER, workspace, JSON.stringify([...ARTEFACTS]), JSON.stringify([CHECK_DIR, "screenshots"])], { workspace, platformRoot, ownState: [], denyKeychain: true });
+  const { command, args } = wrapBuilder(process.execPath, ["-e", COPIER, workspace, JSON.stringify([...ARTEFACTS]), JSON.stringify([CHECK_DIR, "screenshots"])], { workspace, platformRoot, ownState: [], denyKeychain: true, ...builderTools(undefined) });
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { cwd: workspace, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawnRun(command, args, { cwd: workspace, stdio: ["ignore", "pipe", "pipe"] });
+    // A copy that never ends (something in the workspace holding it up) is given up on.
+    const timer = setTimeout(() => stopRun(child, "SIGKILL"), COPY_TIMEOUT_MS);
+    child.once("exit", () => clearTimeout(timer));
     const out: Buffer[] = [];
     let err = "";
-    child.stdout.on("data", (d: Buffer) => out.push(d));
-    child.stderr.on("data", (d) => (err = (err + d).slice(-2000)));
+    let size = 0;
+    child.stdout!.on("data", (d: Buffer) => {
+      // A workspace too big to copy (64 MB) is given up on: no version is that big.
+      if ((size += d.length) > COPY_MAX_BYTES) return stopRun(child, "SIGKILL");
+      out.push(d);
+    });
+    child.stderr!.on("data", (d) => (err = (err + d).slice(-2000)));
     child.on("error", reject);
-    child.on("exit", (code) => {
+    // Its output read whole first ('close', after the streams end), then parsed.
+    child.on("close", (code) => {
+      if (size > COPY_MAX_BYTES) return reject(new Error("couldn't copy the workspace to check it: too big"));
       if (code !== 0) return reject(new Error(`couldn't copy the workspace to check it${err.trim() ? `: ${err.trim().split("\n").at(-1)}` : ""}`));
       try {
         const files: Files = {};
@@ -171,7 +194,7 @@ function npmProblems(cwd: string): string[] {
 export async function npmAudit(cwd: string, ms = AUDIT_MS): Promise<Audit> {
   const lock = [join(cwd, "node_modules", ".package-lock.json"), join(cwd, "npm-shrinkwrap.json"), join(cwd, "package-lock.json")].find(existsSync);
   if (!lock) return { unchecked: "there's no lockfile to check them by" };
-  const dir = mkdtempSync(join(tmpdir(), "hewn-audit-"));
+  const dir = mkdtempSync(join(scratchDir(), "hewn-audit-"));
   try {
     const pkg = readFileSync(join(cwd, "package.json"));
     if (dependencyProblems({ "package.json": new Uint8Array(pkg) }).length) return { unchecked: "npm won't run for this tool" };
@@ -379,11 +402,26 @@ export async function bundleWorkspace(ws: string): Promise<{ js: string; log: st
   return { js, log, ...(audit ? { audit } : {}) };
 }
 
+/**
+ * What a run that never finished (Hewn stopped or crashed) left: the talks' homes (a copy of a login among them) and
+ * workspaces, and validation's and checks' copies of a build. Removed when the workbench starts: nothing runs then.
+ */
+function removeLeftovers(buildsRoot: string) {
+  // Hewn's own layout only (<home>/builds): never what sits beside a workbench put anywhere else.
+  if (basename(buildsRoot) !== "builds") return;
+  const home = dirname(buildsRoot);
+  rmSync(join(home, "intake-runs"), { recursive: true, force: true });
+  const homes = join(home, "builder-home");
+  if (existsSync(homes)) for (const e of readdirSync(homes)) if (e.startsWith("intake-")) rmSync(join(homes, e), { recursive: true, force: true });
+  for (const e of readdirSync(buildsRoot, { withFileTypes: true })) if (e.isDirectory() && /-(validate|check)$/.test(e.name)) rmSync(join(buildsRoot, e.name), { recursive: true, force: true });
+}
+
 export function localWorkbench(opts: LocalWorkbenchOptions): Workbench {
   const ws = (buildId: string) => join(opts.root, buildId);
   const transcript = (buildId: string) => join(opts.root, `${buildId}.log`);
   const builders = () => (typeof opts.builders === "function" ? opts.builders() : opts.builders);
   mkdirSync(opts.root, { recursive: true });
+  removeLeftovers(opts.root);
   /** Build → its builder's run here, settled once the builder has exited (a Stop doesn't wait for that). */
   const runs = new Map<string, Promise<void>>();
   /**
@@ -431,6 +469,7 @@ export function localWorkbench(opts: LocalWorkbenchOptions): Workbench {
       // One folder at the workspace's top, by its plain name: nothing else is ever removed.
       if (!/^[A-Za-z0-9_-]+$/.test(folder)) throw new Error(`bad folder ${JSON.stringify(folder)}`);
       // The builder may have made the folder (or put a link there): gone first, then written only inside the workspace.
+      realFolder(ws(buildId));
       rmSync(join(ws(buildId), folder), { recursive: true, force: true });
       for (const [p, b] of Object.entries(files)) {
         if (!p.startsWith(`${folder}/`)) throw new Error(`${p} isn't in ${folder}/`);
@@ -438,9 +477,9 @@ export function localWorkbench(opts: LocalWorkbenchOptions): Workbench {
       }
     },
     async file(buildId, path) {
-      const p = join(ws(buildId), path);
-      if (!p.startsWith(ws(buildId) + "/") || !existsSync(p)) return undefined;
-      return new Uint8Array(readFileSync(p));
+      // A regular file inside the workspace only: never a link, a pipe (which would block) or one too big.
+      const b = readInside(ws(buildId), path);
+      return b && new Uint8Array(b);
     },
     async remove(buildId) {
       rmSync(ws(buildId), { recursive: true, force: true });
