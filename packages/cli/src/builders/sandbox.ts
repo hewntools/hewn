@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { type ChildProcess, spawn, type SpawnOptions } from "node:child_process";
 import { createServer } from "node:net";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readlinkSync, realpathSync, rmSync, statSync } from "node:fs";
 import { createServer as createHttpServer } from "node:http";
 import { homedir, networkInterfaces, platform, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { FORWARDER, proxyEnv, startEgress } from "./egress.ts";
 import { opencodeUserDirs } from "./opencode-dirs.ts";
+import { backupDirs } from "../backup-dir.ts";
 
 /**
  * The builders' sandbox. On macOS a Seatbelt profile that denies everything by default and allows what a builder was
  * seen to need: the system's files and tools, its own install, its own folders, a short list of system services. On
- * Linux bubblewrap: the filesystem read-only, the platform home and the private folders hidden. On both, writes only in
- * the workspace and the builder's own state (its temp folder there), and no network but Hewn's proxy (`egress.ts`).
+ * Linux bubblewrap, allow-only too: an empty root with the system's folders, its tools and its own folders. On both,
+ * writes only in the workspace and the builder's own state (its temp folder there), and no network but Hewn's proxy
+ * (`egress.ts`).
  */
 export interface BuilderSandboxOptions {
   workspace: string;
@@ -25,8 +27,8 @@ export interface BuilderSandboxOptions {
    */
   shared?: string[];
   /**
-   * What the run may start and read besides the system's own (macOS, which allows nothing else): its CLI's install,
-   * Node, and for a builder with a shell the folders on its PATH (`builderTools`). Folders or files.
+   * What the run may start and read besides the system's own (nothing else is allowed): its CLI's install, Node, and for
+   * a builder with a shell the folders on its PATH and their programs (`builderTools`). Folders or files.
    */
   tools?: string[];
   /**
@@ -167,12 +169,14 @@ const holds = (dir: string, p: string) => p === dir || p.startsWith(dir.endsWith
 /** Your home, a closed folder, a login file or Hewn's home: what a reopened install may never be or hold. */
 const closedPaths = (o: Pick<BuilderSandboxOptions, "home" | "env"> & { platformRoot?: string }) => {
   const home = real(o.home ?? homedir());
-  return [home, ...[...PRIVATE_HOME_DIRS, ...PRIVATE_HOME_FILES].map((d) => real(join(home, d))), ...xdgOpencodeDirs(o).map(real), ...(o.platformRoot ? [real(o.platformRoot)] : [])];
+  return [home, ...[...PRIVATE_HOME_DIRS, ...PRIVATE_HOME_FILES].map((d) => real(join(home, d))), ...xdgOpencodeDirs(o).map(real), ...(o.platformRoot ? [real(o.platformRoot), ...backupDirs(o.platformRoot).map(real)] : [])];
 };
 /** The installs a run may have opened again: none that is, or holds, a closed path (`closedPaths`), nor the root. */
 const safeInstalls = (o: BuilderSandboxOptions) => {
   const closed = closedPaths(o);
-  return [...new Set((o.installs ?? []).map(real))].filter((p) => p !== "/" && !closed.some((c) => holds(p, c)));
+  // Nor one in Hewn's home or a copy of it (another build's folders are there); one in a private folder is fine.
+  const hewn = [real(o.platformRoot), ...backupDirs(o.platformRoot).map(real)];
+  return [...new Set((o.installs ?? []).map(real))].filter((p) => p !== "/" && !closed.some((c) => holds(p, c)) && !hewn.some((h) => holds(h, p)));
 };
 
 export function builderProfile(o: BuilderSandboxOptions): string {
@@ -183,6 +187,8 @@ export function builderProfile(o: BuilderSandboxOptions): string {
   // Your Keychain's folder is closed to a builder with a shell; any run reads its login from a file of its own.
   const privateDirs = [...[...PRIVATE_HOME_DIRS.filter((d) => o.denyKeychain || d !== "Library/Keychains"), ...PRIVATE_HOME_FILES].map((d) => join(home, d)), ...xdgOpencodeDirs(o)];
   const installs = safeInstalls(o);
+  // Hewn's backups (all of its home), wherever they are: closed even inside a folder a run may read.
+  const backups = backupDirs(o.platformRoot);
   const dev = developerDir();
   // Its way out: the proxy's port on this machine's loopback, and a local model server's.
   const proxyPort = Number(/^127\.0\.0\.1:(\d+)$/.exec(o.egress ?? "")?.[1]);
@@ -206,7 +212,7 @@ export function builderProfile(o: BuilderSandboxOptions): string {
     '(allow user-preference-read (preference-domain "kCFPreferencesAnyApplication"))',
     "(allow file-ioctl)",
     "(allow system-socket)",
-    `(deny file-read* ${sub([o.platformRoot, ...privateDirs])})`,
+    `(deny file-read* ${sub([o.platformRoot, ...backups, ...privateDirs])})`,
     // A builder's own install and Node's may sit in one of the folders just closed (Codex's in ~/.codex): open again,
     // their package folders only (`safeInstalls`).
     ...(installs.length ? [`(allow file-read* process-exec ${installs.map((p) => `(subpath ${q(p)})`).join(" ")})`] : []),
@@ -244,46 +250,88 @@ export function builderProfile(o: BuilderSandboxOptions): string {
     // Hewn's proxy, and a local model server's port (the owner's OpenCode provider config names it), on 127.0.0.1 or
     // ::1. Last: a later network rule would close them again.
     ...ports.map((p) => `(allow network-outbound (remote ip "localhost:${p}"))`),
+    // Last, so no rule above opens them again; not even whether a backup is there, or its date and size.
+    `(deny file-read* file-read-metadata file-test-existence file-write* ${sub(backups)})`,
+    `(deny file-read* file-write* ${sub(BREW_DATA)})`,
   ]
     .filter(Boolean)
     .join("\n");
 }
 
+/** Homebrew's data (its services': Postgres, MySQL, Redis), closed though Homebrew's prefix is open (its etc/ stays). */
+const BREW_DATA = ["/opt/homebrew/var", "/usr/local/var", "/home/linuxbrew/.linuxbrew/var"];
+
+/** What a run sees of the system on Linux (read-only), where it's there: its programs, libraries and settings, Homebrew's. */
+const LINUX_SYSTEM = ["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32", "/etc", "/nix", "/home/linuxbrew/.linuxbrew"];
+
 /**
- * The same with bubblewrap (Linux, WSL): the filesystem is read-only, the platform home and the private dirs are hidden
- * behind empty tmpfs mounts, /tmp and /run are empty ones of its own (no other program's local socket: Docker's, the
- * system bus, snapd), and only the workspace and the builder's own state are writable. Its network is its own: the
- * internet only through Hewn's proxy (`egress`).
+ * The same with bubblewrap (Linux, WSL), allow-only as on macOS: an empty root with only the system's folders
+ * (`LINUX_SYSTEM`, read-only), the builder's tools and installs (read-only; never one in a closed folder but its own
+ * install), its own folders and the workspace (writable). Nothing else of the machine: nothing else of your home,
+ * other users', /srv, /mnt or /var. A closed path (Hewn's home, its backups, your private folders) inside a folder it
+ * may read is emptied there. /tmp, /var/tmp and /run are empty ones of its own, read-only but for what's bound in them
+ * (its temp folder is in its own state). Its network is its own: the internet only through Hewn's proxy (`egress`).
  */
 export function bubblewrapArgs(o: BuilderSandboxOptions): string[] {
   const home = real(o.home ?? homedir());
-  // An empty tmpfs over the path (nothing to read), made read-only after the binds below are in place.
-  const hidden: string[] = [];
-  const own = new Set(o.ownState.map(ownPath));
-  const hide = (p: string) => (existsSync(p) && !own.has(real(p)) ? (hidden.push(real(p)), ["--tmpfs", real(p)]) : []);
-  // A file: an empty one bound over it.
-  const hideFile = (p: string) => (existsSync(p) && !own.has(real(p)) ? ["--ro-bind", "/dev/null", real(p)] : []);
+  const allBackups = backupDirs(o.platformRoot).map(real);
+  const closed = closedPaths(o).filter((p) => p !== home && !allBackups.includes(p));
+  // A folder or file it may read, as itself: never your home or one holding it, nor one in a closed folder or Hewn's
+  // backups. One holding a closed path is fine: that is emptied in it, below.
+  const allowed = (p: string) => p !== "/" && !holds(p, home) && ![...closed, ...allBackups].some((c) => holds(c, p));
+  // A closed path that isn't there yet would show through a folder bound over it once it's made (the first nightly
+  // backup during a build). Hewn's backup folders are made now, as a backup would, so they're emptied like the others;
+  // a folder holding any closed path still missing isn't bound at all.
+  const node = packageOf(real(process.execPath), home)!;
+  const wouldBind = [...LINUX_SYSTEM, ...(o.tools ?? []).map(real), ...safeInstalls(o), node];
+  for (const b of allBackups)
+    if (!existsSync(b) && wouldBind.some((p) => holds(p, b) && p !== b))
+      try {
+        mkdirSync(b, { recursive: true, mode: 0o700 });
+      } catch {
+        // Not Hewn's to make here: nor will a backup be, then.
+      }
+  const missing = [...closed, ...allBackups].filter((c) => !existsSync(c));
+  const bindable = (p: string) => !missing.some((c) => holds(p, c) && p !== c);
+  const tools = [...new Set((o.tools ?? []).map(real))].filter((p) => allowed(p) && bindable(p) && existsSync(p));
+  // With a way out, Hewn's own Node too: the forwarder runs on it. Its package, unless that holds a closed path (Hewn's
+  // home under it): then the program alone.
+  const forwarder = o.egress ? [[...closedPaths(o), ...allBackups].some((c) => c !== home && holds(node, c)) || !bindable(node) ? real(process.execPath) : node] : [];
+  const installs = [...new Set([...safeInstalls(o), ...forwarder])].filter((p) => existsSync(p) && bindable(p));
   const rw = (p: string) => (existsSync(p) ? ["--bind", ownPath(p), ownPath(p)] : []);
-  const privateDirs = [...new Set([...PRIVATE_HOME_DIRS.filter((d) => !d.startsWith("Library/")).map((d) => join(home, d)), ...xdgOpencodeDirs(o)])];
-  // Nor the desktop's session bus or keyring (the runtime folder, wherever it is).
-  const runtime = process.env.XDG_RUNTIME_DIR;
-  const hides = [...privateDirs.flatMap(hide), ...PRIVATE_HOME_FILES.map((f) => join(home, f)).flatMap(hideFile), ...hide(o.platformRoot), ...(runtime && !holds("/run", real(runtime)) ? hide(runtime) : [])];
-  // /run's local sockets closed; NixOS's system profile (its programs) kept.
-  const run = ["/run", ...(lstatSync("/var/run", { throwIfNoEntry: false })?.isDirectory() ? ["/var/run"] : [])];
+  // A system folder that is a link (/bin → usr/bin) stays a link.
+  const system = LINUX_SYSTEM.flatMap((p) => {
+    const st = lstatSync(p, { throwIfNoEntry: false });
+    return st?.isSymbolicLink() ? ["--symlink", readlinkSync(p), p] : st?.isDirectory() ? ["--ro-bind", p, p] : [];
+  });
+  // What's bound read-only; a closed path inside one (Hewn's home, its backups, a private folder or file) is emptied
+  // there, before the run's own folders (in Hewn's home) are bound on top.
+  const readOnly = [...LINUX_SYSTEM, ...tools, ...installs];
+  // Your home too, should a system folder hold it (a service account's home under /usr or /etc); Homebrew's data.
+  const inSystem = LINUX_SYSTEM.some((p) => holds(p, home) && p !== home) ? [home] : [];
+  const closing = [...new Set([...closed, ...allBackups, ...inSystem, ...BREW_DATA])].filter((c) => existsSync(c) && readOnly.some((p) => holds(p, c) && p !== c));
+  // One inside another is emptied with it (emptying the inner one after the outer one would fail).
+  const covered = closing.filter((c) => !closing.some((d) => d !== c && holds(d, c)));
+  const emptied = covered.flatMap((c) => (statSync(c).isDirectory() ? ["--tmpfs", c] : ["--ro-bind", "/dev/null", c]));
   return [
-    "--ro-bind", "/", "/",
+    ...system,
     "--dev", "/dev",
     "--proc", "/proc",
     "--tmpfs", "/tmp",
-    ...run.flatMap((p) => ["--tmpfs", p]),
+    "--tmpfs", "/var/tmp",
+    "--tmpfs", "/run",
+    // NixOS's system profile (its programs).
     "--ro-bind-try", "/run/current-system", "/run/current-system",
-    ...hides,
-    // Mounted last, so they show through the hidden parents: its CLI's and Node's installs (read-only), its own folders.
-    ...safeInstalls(o).filter(existsSync).flatMap((p) => ["--ro-bind", p, p]),
+    ...[...tools, ...installs].flatMap((p) => ["--ro-bind-try", p, p]),
+    ...emptied,
+    // A tool or install inside one just emptied (Codex's in ~/.codex, a tool in a home a system folder holds): itself again.
+    ...[...tools, ...installs].filter((i) => covered.some((c) => holds(c, i) && c !== i)).flatMap((p) => ["--ro-bind-try", p, p]),
     ...o.ownState.flatMap(rw),
     ...(o.shared ?? []).flatMap((p) => (existsSync(p) ? ["--bind", real(p), real(p)] : [])),
     ...rw(o.workspace),
-    ...hidden.flatMap((p) => ["--remount-ro", p]),
+    ...covered.filter((c) => statSync(c).isDirectory()).flatMap((c) => ["--remount-ro", c]),
+    // Nothing more is made at its root, in the temp folders or /run, as on macOS (its own temp folder is in its own state).
+    "--remount-ro", "/tmp", "--remount-ro", "/var/tmp", "--remount-ro", "/run", "--remount-ro", "/",
     // A network of its own (only its loopback): nothing on this machine or its LAN, abstract unix sockets (an X server's,
     // a D-Bus bus) included. The internet comes through Hewn's proxy (`egress`).
     "--unshare-user-try", "--unshare-net", "--unshare-ipc", "--unshare-pid", "--unshare-uts", "--unshare-cgroup-try",
@@ -300,6 +348,8 @@ export function wrapBuilder(command: string, args: string[], o: BuilderSandboxOp
     const proxy = o.egress ? ["/usr/bin/env", ...Object.entries(proxyEnv(`http://${o.egress}`)).map(([k, v]) => `${k}=${v}`)] : [];
     return { command: "/usr/bin/sandbox-exec", args: ["-p", builderProfile(o), ...proxy, command, ...args] };
   }
+  // A command named, not a path: its real file (a link on your PATH, ~/.local/bin/claude, isn't in the sandbox).
+  if (!command.includes("/")) command = onPath(command, process.env) ?? command;
   // With a way out: Hewn's forwarder first, in the run's own network, starting the builder with the proxy set.
   return { command: "bwrap", args: [...bubblewrapArgs(o), ...(o.egress ? [process.execPath, "-e", FORWARDER, o.egress] : []), command, ...args] };
 }
@@ -364,11 +414,27 @@ export function packageOf(file: string | undefined, home = real(homedir())): str
   const bin = basename(dirname(file)) === "bin" ? dirname(file) : undefined;
   // A tool's folder directly in your home (~/.amp, ~/.bun, ~/.volta) holds what it saves too: its bin folder only.
   let pkg = !bin || dirname(bin) === home ? undefined : dirname(dirname(bin)) === home ? bin : dirname(bin);
-  // A version's folder: the program's, or one or two above it (never further: not every version of every package).
-  for (let p = file, up = 0; !pkg && up < 3 && dirname(p) !== p; p = dirname(p), up++) if (["versions", "releases"].includes(basename(dirname(p)))) pkg = p;
+  pkg ??= versionFolder(file);
   const closed = closedPaths({ home });
   return pkg && pkg !== "/" && !closed.some((c) => holds(pkg, c)) ? pkg : file;
 }
+
+/**
+ * A version's folder a program is in: nvm's Node version (…/versions/node/<v>, a global CLI's in its lib), a pipx or
+ * uv tool's own environment (…/pipx/venvs/<x>, …/uv/tools/<x>), or …/versions/<v>, …/releases/<v> at most two above.
+ */
+const versionFolder = (file: string): string | undefined => {
+  const layout = /^(.+\/(?:versions\/node|pipx\/venvs|uv\/tools)\/[^/]+)\//.exec(file);
+  if (layout) return layout[1];
+  for (let p = file, up = 0; up < 3 && dirname(p) !== p; p = dirname(p), up++) if (["versions", "releases"].includes(basename(dirname(p)))) return p;
+  return undefined;
+};
+
+/**
+ * The system's and the tools' folders a run reads (both systems): never a backup folder or one holding it, which would
+ * close them to every build.
+ */
+export const SYSTEM_FOLDERS = [...new Set([...LINUX_SYSTEM, ...SYSTEM_READS.filter((p) => p.endsWith("/")).map((p) => p.slice(0, -1)), ...SYSTEM_EXECS])];
 
 /** Folders the system's own rules already open to a run (`SYSTEM_EXECS`): nothing to add for what's in them. */
 const systemOwn = (p: string) => SYSTEM_EXECS.some((d) => holds(d, p)) || p.startsWith("/System/");
@@ -395,15 +461,19 @@ export function builderTools(cli: "claude" | "codex" | "opencode" | undefined, a
         // Unreadable: the folder itself only.
       }
       for (const n of names) {
-        // A program: a link to a folder (~/.local/bin/p → ~/Projects) opens nothing.
+        // A program (a file it may run): a link to a folder (~/.local/bin/p → ~/Projects) or to a plain file opens nothing.
         const file = real(join(d, n));
         let program = false;
         try {
-          program = statSync(file).isFile();
+          const st = statSync(file);
+          program = st.isFile() && (st.mode & 0o111) !== 0;
         } catch {
           // A broken link.
         }
-        if (program && !holds(d, file) && !systemOwn(file)) path.push(packageOf(file, home)!);
+        if (!program || holds(d, file) || systemOwn(file)) continue;
+        // In your home, a package only where it's a version's folder (…/versions/<v>, …/releases/<v>); else the program
+        // alone: `npm link` points into a project of yours, and its folder isn't the run's to read.
+        path.push(holds(home, file) ? (versionFolder(file) ?? file) : packageOf(file, home)!);
       }
     }
   // Read and started before the closed folders are closed again: what's in one of those stays closed (but `installs`).

@@ -98,8 +98,14 @@ A build reaches the internet through Hewn, and only public addresses: not this m
 **"Claude Code's sign-in runs out within 20 minutes"** (or "Codex's … within the hour", "OpenCode's anthropic sign-in …")
 A build gets a copy of your builder's sign-in without what renews it, so it doesn't start when the sign-in runs out too soon (20 minutes for Claude Code and an OpenCode provider you signed in to with your account, an hour for Codex). Use that CLI yourself once, any prompt: it renews its sign-in. Then try the build again. OpenCode can only be checked when the build names its model (Settings › AI); with OpenCode's own choice the build starts anyway, and says so if the copy runs out mid-build ("the copy of your sign-in this build got ran out mid-build").
 
+**A command in a Codex build can't find a file or folder of yours**
+A build sees the system's folders, the programs on its PATH and its own folders, nothing else of the machine: nothing else of your home, `/srv`, `/mnt` or another disk. What a tool needs from you goes in the request (attach it in the chat), not a path.
+
+**A tool you linked with `npm link` doesn't work in a Codex build**
+A build may run a program on your PATH, but not read the project folder a link in your home points into (its other files, an `.env`). Install the tool (`npm install -g`) rather than linking it, for Codex to use it.
+
 **A command in a Codex build can't find `node` or `npm` (or another tool you installed with a version manager)**
-A build can start what's on your PATH, but not reach into a version manager's own folder in your home, where its shims lead (Volta's `~/.volta`, asdf's, mise's): those shims don't work in a build. nvm's do. Point Codex at a tool installed outside your home folder, or with nvm.
+A build can start what's on your PATH, but not reach into a version manager's own folder in your home, where its shims lead (Volta's `~/.volta`, asdf's, mise's, pyenv's, rbenv's), nor Rust's `~/.cargo` and `~/.rustup`: those don't work in a build. nvm's Node versions and their global tools do, and so do tools installed with pipx or uv. Point Codex at a tool installed outside your home folder, or with one of those.
 
 **A command in a Codex build says "openpty: Operation not permitted"**
 A build gets no terminal (the sandbox can't tell one of its own from your other terminal windows), so a program that needs one (`script`, `expect`, an interactive prompt) doesn't run there. Codex runs its commands without one.
