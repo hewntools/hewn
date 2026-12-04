@@ -20,7 +20,8 @@
     "test",
     "seeds",
     "bench",
-    "scripts/smoke-copy"
+    "scripts/smoke-copy",
+    "scripts/diagram-pngs.ts"
   ],
   "exclude": [
     "packages/host-workerd"
