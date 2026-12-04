@@ -56,9 +56,12 @@ const takeHanded = (target) => {
   handed = null;
   return x?.target === target ? x : null;
 };
-/** On each route: what was handed lasts the navigation to its own address, not one after. */
-const forgetHanded = () => {
-  if (handed && !handed.routed && handed.hash === location.hash) handed.routed = true;
+/**
+ * What was handed lasts the navigation to its own address, until its page has drawn: not a route after, nor a box
+ * opened later on that page (a drawer that opened on a build in progress, then Change more). `drawn`: the page has.
+ */
+const forgetHanded = (drawn = false) => {
+  if (handed && !drawn && !handed.routed && handed.hash === location.hash) handed.routed = true;
   else handed = null;
 };
 

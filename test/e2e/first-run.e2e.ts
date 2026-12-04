@@ -11,7 +11,7 @@
 // With E2E_REAL_BUILDER=1 the starter is built by the real builder (Claude Code, signed in on this
 // machine) and the builder check is the real one: the first run as a new user has it.
 // A Chromium-based browser must be installed (see `hewn doctor`, Visual check). Screenshots go to /tmp/e2e-fr-*.png.
-import { appendFileSync, cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -37,12 +37,16 @@ const port = await freePort();
 let hold = Promise.resolve();
 // Set: the next build's tests fail (on every attempt), and it's cleared.
 let failNext = false;
+// Set: a change keeps the tool's screen (the seed has none).
+let keepUi = false;
 const builder: CapabilityBuilder = {
   name: "claude",
   build: async (job) => {
     await hold;
+    const ui = keepUi && job.kind === "modify" ? JSON.parse(readFileSync(join(job.workspace, "capability.json"), "utf8")).ui : undefined;
     cpSync(SEED, job.workspace, { recursive: true });
     editJson(join(job.workspace, "capability.json"), (m) => {
+      if (ui) m.ui = ui;
       m.id = job.capabilityId;
       m.name = job.capabilityId.split("-").map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
     });
@@ -205,6 +209,14 @@ try {
       await tab.waitForLoadState();
       await nothingPut(tab, "a link in a reply");
       await tab.close();
+      // Home, then Back: the conversation comes back as it was, and nothing is sent again.
+      await page.goto(`${web}/#/`);
+      await page.getByLabel("Describe it").waitFor();
+      await page.goBack();
+      await page.waitForURL(/#\/new$/);
+      await page.locator(".bubble.me", { hasText: "Track my coffee beans" }).waitFor();
+      await page.waitForTimeout(600);
+      if (toIntake) throw new Error(`Back sent ${toIntake} times`);
       // A reload sends nothing again (the conversation comes back as it was).
       await page.reload();
       await page.locator(".bubble.me", { hasText: "Track my coffee beans" }).waitFor();
@@ -1358,6 +1370,71 @@ export const operations = {
     } finally {
       await page.unroute("**/api/intake");
       await page.evaluate(() => sessionStorage.clear());
+    }
+  });
+
+  await step("what the page hands a box goes to the box it opens, once: a failed new tool's Ask builder to fix fills New's box and sends nothing; Polish from its address alone sends Polish it. on Send; Change it while the tool builds sends nothing, nor does Change more once it lands", async () => {
+    await page.route("**/api/intake", (r: any) => r.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: `event: reply\ndata: ${JSON.stringify({ kind: "answer", message: "Noted." })}\n\n` }));
+    const paste = async (hash: string) => (await page.goto("about:blank"), await page.goto(`${web}/${hash}`));
+    const drawerBox = () => page.locator(".drawer").getByRole("textbox", { name: "Message" });
+    let release = () => {};
+    let failedId = "";
+    try {
+      await page.evaluate(() => sessionStorage.clear());
+      // A new tool whose build failed: Ask builder to fix puts why in New's box, and nothing goes until Send.
+      failNext = true;
+      failedId = await page.evaluate(async () => (await (await fetch("/api/capabilities", { method: "POST", headers: { "content-type": "application/json", "x-hewn-ui": "1" }, body: JSON.stringify({ name: "Broken Thing", purpose: "A tool whose tests fail", requirements: "A list of things." }) })).json()).buildId);
+      await waitBuildDone(failedId);
+      failNext = false;
+      toIntake = 0;
+      await page.goto(`${web}/#/b/${failedId}`);
+      await page.getByRole("button", { name: "Ask builder to fix" }).click();
+      await page.waitForURL(new RegExp(`#/new\\?failed=${failedId}$`));
+      const box = page.getByRole("textbox", { name: "Message" });
+      await page.waitForFunction(() => /Fix what made the last build fail/.test((document.querySelector("textarea.composer-input") as HTMLTextAreaElement | null)?.value ?? ""));
+      await page.waitForTimeout(600);
+      if (toIntake) throw new Error(`a failed new tool's Ask builder to fix sent ${toIntake} times`);
+      if (!(await box.inputValue()).includes("Fix what made the last build fail")) throw new Error(`the box: ${await box.inputValue()}`);
+      // Polish opened from its address alone: an empty box, and Send asks for a Polish.
+      await page.evaluate(() => sessionStorage.clear());
+      await paste("#/app/link-counter?change=1&polish=1");
+      await nothingPut(page, "Polish from an address", drawerBox());
+      await page.locator(".drawer").getByRole("button", { name: "Send" }).click();
+      await page.locator(".drawer .bubble.me", { hasText: "Polish it." }).waitFor();
+      await page.waitForTimeout(600);
+      if (toIntake !== 1) throw new Error(`Polish's Send sent ${toIntake} times`);
+      await page.evaluate(() => sessionStorage.clear());
+      toIntake = 0;
+      // Change it while the tool builds: the drawer follows the build, and Change more once it lands is an empty box.
+      // A tool with a screen (Reload there reloads the screen, not the page): the seed, with one.
+      const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-screen-"));
+      cpSync(SEED, dir, { recursive: true });
+      editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "screen-log", name: "Screen Log", ui: { available: true } }));
+      mkdirSync(join(dir, "ui"));
+      writeFileSync(join(dir, "ui", "index.html"), `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Runs</title><link rel="stylesheet" href="/_platform/ui.css"></head><body><main class="page stack"><h1>Runs</h1><p>Your runs.</p></main></body></html>`);
+      const installed = await sv.admin("install", { name: "Screen Log", purpose: "A log with a screen", dir, wait: true });
+      if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+      keepUi = true;
+      hold = new Promise<void>((r) => (release = r));
+      const started = await sv.admin("modify", { capabilityId: "screen-log", request: "a version while Change it waits" });
+      await paste("#/c/screen-log");
+      await page.getByLabel("Change it").fill("Count by threes");
+      await page.getByRole("button", { name: "Ask", exact: true }).click();
+      await page.locator(".drawer").waitFor();
+      await page.waitForTimeout(600);
+      if (toIntake) throw new Error(`Change it on a tool that's building sent ${toIntake} times`);
+      release();
+      await waitBuildDone(started.buildId);
+      await page.locator(".drawer .drawer-ready").getByRole("button", { name: "Reload" }).click({ timeout: 20_000 });
+      await page.locator(".drawer").getByRole("button", { name: "Change more" }).click();
+      await nothingPut(page, "Change more after the build", drawerBox());
+    } finally {
+      release();
+      hold = Promise.resolve();
+      failNext = keepUi = false;
+      await page.unroute("**/api/intake");
+      await page.evaluate(() => sessionStorage.clear());
+      if (failedId) await page.evaluate(async (id: string) => fetch(`/api/builds/${id}/discard`, { method: "POST", headers: { "x-hewn-ui": "1" } }), failedId);
     }
   });
 

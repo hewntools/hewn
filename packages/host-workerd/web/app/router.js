@@ -79,7 +79,7 @@ async function route() {
     if (n === routing) page("", 680, errorBox(e), h("a", { class: "btn self-start", href: "#/" }, "‹ Home"));
   } finally {
     clearTimeout(bar);
-    if (n === routing) (releaseHeld(n), document.body.classList.remove("routing"), (shown = location.hash));
+    if (n === routing) (releaseHeld(n), document.body.classList.remove("routing"), (shown = location.hash), forgetHanded(true));
   }
 }
 

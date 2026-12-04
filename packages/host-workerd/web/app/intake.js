@@ -159,7 +159,9 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     placeholder: connection ? `What should your tools do with ${connection}?` : mode === "create" ? "Track my coffee beans and how I rated each brew" : widgetsMode ? "The next word to practise, with buttons to grade it" : polishMode ? "Anything in particular? e.g. Make the chart the main thing" : "e.g. show pace per km in the table",
     "aria-label": "Message",
   });
-  input.value = handed ? handed.text || (widgetsMode ? "Suggest some widgets." : polishMode ? "Polish it." : connection ? `A connection to ${connection}, so my tools can use it.` : "") : "";
+  // What Send on an empty box asks in widgets or Polish mode (opened from the address alone, its box is empty).
+  const modeText = widgetsMode ? "Suggest some widgets." : polishMode ? "Polish it." : "";
+  input.value = handed ? handed.text || modeText || (connection ? `A connection to ${connection}, so my tools can use it.` : "") : "";
   const placeholder = input.placeholder;
   const grow = () => ((input.style.height = "auto"), (input.style.height = `${input.scrollHeight + input.offsetHeight - input.clientHeight}px`));
   input.addEventListener("input", grow);
@@ -279,7 +281,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
   // Continue the last conversation? sits above the box, not in it.
   const el = embedded ? h("div", { class: "drawer-intake" }, heading, heldRow, thread, offer, composer) : h("div", { class: "stack-lg" }, heading, h("div", { class: "chat-col" }, heldRow, thread, offer, composer, installOptions));
   const say = (who, text, attachments) => (installOptions && (installOptions.hidden = true), thread.append(who === "them" ? themBubble(text) : h("div", { class: `bubble ${who}` }, text, attachmentsView(attachments))));
-  const syncSend = () => send.classList.toggle("primary", !!input.value.trim() || pending.length > 0);
+  const syncSend = () => send.classList.toggle("primary", !!(input.value.trim() || modeText) || pending.length > 0);
   input.addEventListener("input", syncSend);
   syncSend();
 
@@ -347,7 +349,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
   let stoppedNote = null;
   const ask = async (e) => {
     e?.preventDefault();
-    const text = input.value.trim();
+    const text = input.value.trim() || modeText;
     // One turn at a time: the box is disabled while the intake answers (Draft now submits through here too).
     if (!text || input.disabled) return;
     // A message may be attachments alone ("like this", with a screenshot).
