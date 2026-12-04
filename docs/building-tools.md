@@ -1,133 +1,228 @@
 # Building tools
 
-You don't write tools yourself. You describe what you want, Hewn might ask a few clarifying questions, then proposes a spec, and your coding agent builds it.
+You don't write tools by hand. You ask for one in plain words, and an AI agent writes it: the coding agent you already work in (Claude Code, Codex, OpenCode), in a folder of its own, or Hewn's own builder, from a conversation in the web client. Either way Hewn checks the tool before it goes live, and a tool an agent makes waits for your approval.
 
-## Asking for a tool
+![An agent writes a tool itself: 1, you ask Claude Code for a reading list in Hewn. 2, it takes the pack, a bundle of your rules and descriptions of your other tools. 3, it writes the tool in its own folder. 4, it asks Hewn to check its work until it passes: the tests, and screenshots at 1280 and 390 px, light and dark. 5, it submits. 6, Hewn checks it again (24 of 24 tests pass, migrations validated) and you approve it. 7, Reading List v1 is live.](images/diagrams/agent-build.png)
 
-In the web client: the **New** tile on Home, or press `n`. Describe it in plain words:
+## Tools an agent writes itself
+
+Ask the agent you're working with:
+
+> Make me a reading list in Hewn.
+
+An agent can write the tool in its own folder and hand it to Hewn, instead of asking [Hewn's builder](#asking-hewns-builder): Claude Code in a repo of yours, say, or an agent on another computer.
+
+It needs the **Make** [scope](agents.md#what-agents-can-do) for a new tool, **Change** for a change, and the Skill **build a Hewn tool** ([below](#the-skill)). Hewn checks its work exactly as it checks its own builder's, so the agent never decides what goes live.
+
+Three steps:
+
+1. **The pack** (`capabilities_pack`): what Hewn's builder would find in its workspace, besides your request.
+   - Your [instructions for building](#instructions), your other tools' contracts and looks (only tools the agent may see), and Hewn's design system.
+   - For a change, the tool's current files and its schedules.
+   - Never your conversations with Hewn or your data.
+
+   An agent with a shell downloads it as a zip (the link is made inside its signed-in call and works once, for 10 minutes); one without reads it a page at a time.
+
+2. **The check** (`capabilities_check`), as often as it likes, up to 30 an hour: the checks a build gets, with what failed and screenshots at 1280 and 390 px, light and dark. Nothing goes live. Migrations run on a copy of your data only once it submits.
+
+3. **The submission** (`capabilities_submit`): a build like any other, marked "submitted by" the agent. Once it passes, your builder reads its code ([below](#what-the-code-does)), and it waits for [your approval](#your-approval).
+
+### The Skill
+
+The Skill **build a Hewn tool** is the brief Hewn's own builder works from, with these three steps in place of its folder. To get it:
+
+- An agent you [set up from Hewn](agents.md#claude-code-codex-and-opencode-on-the-same-machine) has it already.
+- Any connected agent finds it through `hewn_docs`.
+- Any agent that reads Agent Skills can install it with `npx skills add hewntools/hewn`.
+- Its source is on [GitHub](https://github.com/hewntools/hewn/tree/main/skills/build-a-hewn-tool).
+- It's also at `<your Hewn>/_platform/skills/build-a-hewn-tool/SKILL.md`, and in the npm package (`dist/skills/`).
+
+### What a submission may carry
+
+The tool's own files only. Files a tool never keeps (a builder's settings such as `.claude/`, `CLAUDE.md` or `AGENTS.md`, other dotfiles, the pack's files, screenshots) are refused with the rule named, never dropped quietly. Limits: 5 MB of files, 8 MB as sent (base64 adds about a third, so send text files as text). A change is refused while another change to the tool is on its way, or if the tool has moved on since the pack.
+
+If one of the keys you stored in Hewn turns up in a tool an agent hands over or asks for (or in your own build of its work), the build fails, and the agent can't build or hand over anything more until you've looked:
+
+- The Inbox names the agent, the tool and the key, and **Let it build again** lifts it. Until then your own changes to work it had a hand in wait too.
+- Change that key where you got it: a key turning up there can be how an agent confirms a guess.
+- The agent is told only that a file held one of your keys, and then that you need to look. Where it was is in the builder's log on the build's page, for you.
+
+An agent also starts at most 30 builds and hand-overs an hour.
+
+### What the code does
+
+Once a tool an agent wrote itself passes its checks, the agent that builds your tools reads its code, as for a [tool from a file](sharing.md#installing-a-tool-someone-shared), and says what it does with your data. Its card has that in a section of its own, **What the code does**, with who read it and when: each warning with why, or **All clear**.
+
+- The reading is yours: the agent that wrote the tool never sees it.
+- A read that fails, or **Reading code: When I ask** in Settings › AI ([models](models.md#building-tools)), leaves the card saying the code wasn't read, with **Read the code**. Either way nothing waits on it.
+- Once it's live, its build's page shows the reading too, with **Read the code** if the code wasn't read.
+
+### Your approval
+
+A new tool an agent makes, or its change to one you have, waits for you once it passes its checks (the [Inbox](using-hewn.md#the-inbox), or `hewn review`), whether the agent wrote it or asked Hewn's builder. Its card shows:
+
+- any **warnings** its checks found ([The build](#the-build)): its file and line open the file there
+- for a tool the agent wrote itself, [What the code does](#what-the-code-does)
+- what it adds, what else changes, the files it changes and the screen after the change (desktop and phone, light and dark)
+
+**Allow** makes it live; **Don't allow** leaves the tool as it is. Opening the tool shows the card too.
+
+**Try it** (when it has a screen) opens a preview of that screen in a new tab, marked with the version it would be, on the tool's sample data, never yours, to use before you decide. A tool without sample data starts empty, and the card says so.
+
+- What you do in the preview stays there.
+- The tool's code reaches nothing else: no sites, other tools or model. Settings and keys it needs are stand-ins.
+- No schedule runs on it.
+- It goes when you decide or after an hour, whichever comes first.
+
+With warnings, **Ask builder to fix** opens the tool's Change drawer (for a new tool, the New page) with them in the box, Hewn's and the reading's. Add to it and send: what you build from it is made on that tool's or change's own files, then comes back to the card for you to allow.
+
+This is the agent's **approval mode**, on Agents: in this release everything waits; **go live after the checks** comes once Hewn's own tests guard your data. Either way, what a tool asks for (a host, a key, a model) still waits for you.
+
+## Asking Hewn's builder
+
+In the web client: the **New** tile on Home, or press `n`. Describe it:
 
 > A habit tracker. Ask me each evening which habits I did, and show the streak.
 
-Paste a screenshot (Ctrl+V / ⌘V), drop files on the box, or **Attach**: a screenshot of the screen to change or the look you mean, a sketch, a script to port, data to import. Images (up to 5 per message, resized before they go up) and text files (up to 256 KB each) go with your message to the intake and, when you build, to the builder, in its workspace. They stay with the build, like the conversation.
+Paste or drop a screenshot, a sketch, a script to port or data to import, or use **Attach**: up to 5 images and text files up to 256 KB each, per message. They go to the intake and the builder, and stay with the build.
 
-The agent that [builds your tools](concepts.md#hewns-two-jobs) (Settings › AI) first talks it through: it asks until the request is clear (when you'd use it, what it keeps, the main action), each question with the default it would assume, so "ok" answers them all; **Draft now** skips the rest and takes its assumptions, listed with the proposal. Then it makes a **spec proposal**: the tool, what it will do, what it needs (a site to reach, a key, another tool, a model: its [grants](concepts.md#grants)), and any widgets or [schedules](concepts.md#schedules). For a new tool the spec is a short brief, not a list of operations: what it's for, what it keeps, what you decided together, what it needs and how it should feel. The builder designs the operations and the screen from it and from your own words, so the card shows what it keeps and what's decided; **Show brief** has the whole brief. A big request can become a few small tools that work together; untick the ones you don't want. Reply to change it, or press **Build** (it says how many tools: "Build 1 tool").
+The agent that [builds your tools](concepts.md#hewns-two-jobs) (Settings › AI) first talks it through. Each question comes with the default it would assume, so "ok" answers them all; **Draft now** skips ahead with those assumptions.
+
+Then it proposes a **spec**: a short brief of what the tool is for, what it keeps, what you decided, what it needs (its [grants](concepts.md#grants)) and how it should feel, plus any [widgets](using-hewn.md#home) or [schedules](concepts.md#schedules). The builder designs the operations and the screen from it and from your words; **Show brief** has the whole brief.
+
+A big request can become a few small tools; untick the ones you don't want. Reply to change it, or press **Build**.
 
 ![A spec proposal for one tool, Bike Care, under the request and the intake's reply: what it's for, that it needs api.open-meteo.com, what it keeps and what's decided, a weekly schedule to approve and a widget, with Keep talking and Build 1 tool; the box below has Attach](images/spec-proposal.png)
 
-Leave in the middle (to look something up in Activity, say) and come back, with Back or **New**: the conversation is where you left it in that browser tab, with what you'd typed and not sent, its last proposal ready to build. A reply still on its way when you left arrives there (or why it failed). It stays until you build from it or start a new one with **+ New** (top right, and it asks first; in a tool's **Change…** panel, next to ×), which keeps its own the same way. Opening one with its text already in the box (Info's **Change it**, **Ask builder to fix this**, **Ask builder** in Share…, Home's box) starts a new conversation too: the one kept is replaced once you send it. A conversation picked up with **Continue** isn't kept. While the intake is answering, **Send** is a stop button: it ends the run there and then, and your message goes back in the box with **Stopped.** above it; the note goes once you send again.
+The conversation stays where you left it in that browser tab, unsent text and last proposal included, until you build or start another with **+ New**. Opening the box with text already in it (**Change it**, **Ask builder to fix this**) starts a new one. While the intake answers, **Send** is a stop button.
 
-You can ask the box about Hewn too ("can a tool read my calendar?", "how do I undo a change?"): it answers from Hewn's docs instead of drafting, and says so when they don't cover it. Reply to carry on ("ok, draft one"). It sticks to Hewn: trivia, or something Hewn doesn't build (a Claude skill, a browser extension), gets a line saying so, and a tool if one would do.
+You can ask the box about Hewn too ("can a tool read my calendar?"): it answers from these docs, and says when they don't cover it. Anything Hewn doesn't build (a browser extension, say) gets a line saying so.
 
-You can also ask an agent ("make me a reading list in Hewn"), if you allowed it to make tools ([scopes](agents.md#what-agents-can-do)). It shows up the same way.
+An agent can ask Hewn's builder too, instead of writing the tool itself. It waits for [your approval](#your-approval) the same way.
 
 ## The build
 
-The agent [builds it](concepts.md#hewns-two-jobs) (Claude Code, Codex or OpenCode on your machine, in a sandbox, on however it's signed in: a subscription, an API key, a cloud provider such as Amazon Bedrock or Google Vertex AI, or with OpenCode a local model server) writes the tool. It works from the spec and, for a tool you asked for in the chat, from your conversation with the intake too, in your own words: where the spec is silent or vague, or you changed your mind along the way, what you said wins, within your [instructions](#instructions) and Hewn's rules for tools. The request is in `BUILDER.md`, Hewn's brief (how to build a tool for Hewn) in `BRIEF.md` next to it, which the builder is told to read whole before it writes anything, and the conversation in `OWNERS_WORDS.md`: each a file of its own, so none pushes another out of what the builder reads.
+The builder (Claude Code, Codex or OpenCode on your machine, in a [sandbox](threat-model.md#the-builder), on however it's signed in) writes the tool from the spec and, for a tool you asked for in the chat, your conversation: where they differ, what you said wins, within your [instructions](#instructions) and Hewn's rules.
 
-The screen gets the most care. Before writing it, the builder works out when you'll open the tool and what you want to see first, and draws that big at the top. For a new screen or a requested redesign, it writes out a short design plan, explores three directions and picks a look of its own: a palette from its subject (green for plants or money, purple for sleep) for light and dark on a neutral page (white or pale grey, black or near-black grey in dark), its own type, a layout that suits the task, and your data drawn as a picture (a timeline, a ring, a calendar) rather than a form. It records the look in `ui/look.json`. A change keeps a tool's look unless you ask for a new one, but turns a tinted page neutral.
+The screen gets the most care. The builder works out when you'll open the tool and what you want to see first, and puts that big at the top.
 
-To tell a new tool apart, Hewn gives the builder each of your other tools, in a file next to its brief (`OTHER_TOOLS.md`): its colour on Home and the look its builder recorded in `ui/look.json`, up to 700 characters of it. The new one must look clearly different from them, by its concept, layout, type and signature visual. Its colour comes from its subject when the subject has one (green for plants, purple for sleep), even if another tool shares it; a tool whose subject has none (people, plans, words, time) gets a hue at least 40° from every other tool's (on a crowded Home, the middle of the widest gap between them), so its tile stands apart on Home. The builder draws that tile's icon (a 5×5 glyph) first, once it has read your words and the other tools' looks, so Home shows it while it builds; a retry or a change keeps the icon and colour a tool has unless you ask for new ones. A tool built before 0.4.10 has no recorded look, so it's listed with its colour only, until a change records its look. Connections have no screen, so they aren't listed.
+A new screen gets a look of its own: a palette from its subject (green for plants, purple for sleep) on a neutral page, its own type and layout, and your data drawn as a picture (a timeline, a ring) rather than a form. It records the look in `ui/look.json`; a change keeps it unless you ask.
 
-So it can build on your other tools (a Weekly Review reading Running Log's runs, say) instead of keeping copies, the builder also gets what each of them offers. Its brief names them; `CONTRACTS.md` next to it lists each one's operations (the newest version of each), and `.hewn-contracts/<id>.md` has each one's full contract, read when the builder calls that tool. A change also sees the older versions its tool calls today. No line in what Hewn writes for the builder is longer than 1,000 characters (OpenCode cuts a line at 2,000): a schema too long for one line is written over several, and any other long line is wrapped.
+It also gets your other tools' colours and looks, so the new one looks clearly different, and a tool whose subject has no colour gets a hue well away from the others on Home. It draws the tool's icon first, so Home shows it while it builds. And it gets each tool's operations, so it can build on them (a Weekly Review reading Running Log's runs) instead of keeping copies.
 
-As it works, the builder checks its own work: its `check` tool runs what Hewn runs below, without making anything live, and shows it its screen filled with its sample data on a desktop and a phone, light and dark (the top of a long page), with what to fix measured on it (what sticks out past the phone's edge, text cut short, things drawn over each other, buttons that break the page). It fixes what it finds and checks again until the check passes, so fewer builds need another attempt. The build's activity shows each check ("Checking its work (1 of 10)", "Check: 2 problems to fix"), up to 10 an attempt. The tool runs in the builder's sandbox and reaches Hewn only through files in the build's folder: no port, no key.
+As it works, its `check` tool runs Hewn's checks without making anything live, and shows it its screen on a desktop and a phone, light and dark, with problems measured on it (overflow, cut-off text, overlaps). It fixes them and checks again, up to 10 times an attempt; the build's log shows each check.
 
 Then Hewn:
 
-1. checks the manifest and the contracts, and looks for keys in its files (not its npm packages): anything shaped like a key (an API key, a GitHub, Slack or AWS token, a JWT, a private key) fails it, and so does one of the keys you stored in Hewn (never your settings); a long random string is a [warning](#changing-a-tool), since a hash looks the same. Each is named by its file and line, never by what it says. A build only says one of your keys is there, since agents may read builds; the builder's log on the build's page says where, and your own builder's check tells it, to take it out
-2. checks the npm packages it uses, if any, against the npm registry's advisories: a known vulnerability at high or critical fails it, naming the package; one below that, or advisories the registry couldn't be asked for, is a [warning](#changing-a-tool)
-3. runs the tool's tests, and its database migrations on a copy of your data, checking that no row of your data goes missing (an agent's own check, which never sees your data, does this on the old version filled with its sample data). If one would, the build stops before it goes live and says what would have been lost ("2 rows of runs would have been lost"). Then, on the tool's sample data (never yours), it calls each of its operations with unusual inputs they accept (empty, very long, null, emoji, 0 and -1) and stops a build that crashes on one, answers in a shape it didn't promise, or whose read adds or removes rows when asked twice, naming the operation and the input. Nothing goes out to the internet during any of its checks: a site its code tries to reach in its tests, on its sample data or on its screen (never on the copy of your data) that it doesn't name among its hosts is a [warning](#changing-a-tool), naming the site and what tried it (never a failure, since a site it isn't allowed is refused when it runs anyway; at most 20 sites are named)
-4. renders its screen, empty and filled with its sample data (a new tool with a screen needs some), on a desktop and a phone screen, and checks it loads without errors
-5. for a new tool with a screen (or a [Polish](#polishing-a-tool)), has the builder look at its screen again, twice (below)
-6. makes it live if all of that passes
+1. checks the manifest and the contracts
+2. **looks for keys** in its files (not its npm packages):
+   - Anything shaped like a key (an API key, a GitHub, Slack or AWS token, a JWT, a private key) fails it, and so does one of the keys you stored in Hewn (never your settings).
+   - A long random string is a warning, since a hash looks the same.
+   - Each is named by its file and line, never by what it says. A build only says one of your keys is there, since agents may read builds; the builder's log on the build's page says where, and your own builder's check tells it, to take it out.
+3. **checks its npm packages**, if any, against the npm registry's advisories: a known vulnerability at high or critical fails it, naming the package. One below that, or advisories the registry couldn't be asked for, is a warning.
+4. runs the tool's tests, and its database migrations on a copy of your data, checking that **no row of your data goes missing**. If one would, the build stops before it goes live and says what would have been lost ("2 rows of runs would have been lost"). An agent's own check, which never sees your data, does this on the old version filled with its sample data.
+5. **tries unusual inputs:** on the tool's sample data (never yours), it calls each operation with inputs it accepts (empty, very long, null, emoji, 0 and -1). A crash, an answer in a shape it didn't promise, or a read that adds or removes rows when asked twice stops the build, naming the operation and the input.
+6. renders its screen, empty and with [sample data](sharing.md#sample-data) (a new tool with a screen needs some), on a desktop and a phone, and checks it loads without errors
+7. for a new tool with a screen, has the builder take a second look (below)
+8. makes it live if all of that passes
 
-**A second look, for a new tool.** Once a new tool passes its checks, the builder carries on with screenshots of it filled with its sample data, on a desktop and a phone, light and dark, the whole page (a long one in parts it can read):
+**Nothing goes out to the internet** during any of these checks. A site its code tries to reach in its tests, on its sample data or on its screen (never on the copy of your data) that it doesn't name among its hosts is a warning, naming the site and what tried it. It never fails the tool, since a site it isn't allowed is refused when it runs anyway (at most 20 sites are named).
 
-- **Reviewing the design:** it writes down the five biggest problems it sees, as a demanding designer would (what the eye lands on first, how generic it looks, how the data is drawn, the phone, dark mode), and fixes them. It holds the screen against what you said and against your other tools' looks too.
-- **Fixing details:** fresh screenshots, with what Hewn measured on them (what sticks out past the phone's edge, text cut short, things drawn over each other, buttons that break the page): it fixes those without redesigning anything.
+A **warning** is something worth your look that doesn't fail the tool. A tool waiting for [your approval](#your-approval) shows each one on its card.
 
-Each goes through the same checks again, with a second try if it doesn't pass them. If it still doesn't, the build fails like any other: it says which step and what failed ("Reviewing the design: 1 of 6 tests didn't pass"), nothing goes live, and **Retry** builds it again, or **Ask builder to fix** puts why it failed in the box for you to send. A build the host pauses during one is paused as at any other point. Changes and installs don't get one; a tool you already have gets one when you [polish it](#polishing-a-tool). The build's steps show each as it runs ([A build](using-hewn.md#a-build)).
-What you ask for goes live right after the checks. A change an agent makes to a tool you have waits for your approval first: see [Changes made by agents](#changing-a-tool).
+**The second look.** On full-page screenshots with sample data, desktop and phone, light and dark:
 
-Builds show in Activity and the Inbox while they run, with their milestones. A build usually takes a few minutes; a new tool's second look adds about as much again, in time and in your builder's usage.
+- **Reviewing the design:** the builder lists the five biggest problems a demanding designer would see, against what you asked and your other tools, and fixes them.
+- **Fixing details:** fresh screenshots with Hewn's measurements; it fixes those without redesigning.
 
-When you next open the tool, a quiet strip at its foot asks once per version, within a week of the build: **Got what you asked for?** Yes, Not quite (which opens the change panel, so what's off becomes the next change), or skip. Your answer stays in your Hewn; nothing is sent anywhere. `hewn feedback` lists recent builds with your answers and what the record shows (a failed build whose retry went live; another change within a day of going live, which is what **Ask builder to fix this** makes; a restore within a week; the tool deleted within a day), so you can see which builds work out and which don't.
+Each pass goes through the checks again, with a second try. If it still fails, the build fails like any other: **Retry** builds it again, or **Ask builder to fix** puts why it failed in the box for you to send. Changes and installs don't get a second look; [Polish](#polishing-a-tool) gives one to a tool you have.
 
-The build page keeps what led to the build: **Spec agreed** opens the spec the builder works from, and **Conversation** what you and the intake said. Both stay with the version it made, along with the builder's log, for the tool's life. A failed or cancelled build's page shows them too.
+Who made a tool decides what it gets and when it goes live:
+
+| Made by | Hewn's checks | Its code read for you | Second look | Goes live |
+| --- | --- | --- | --- | --- |
+| You, asking Hewn's builder | yes | no | a new tool with a screen | right after the checks |
+| An agent, asking Hewn's builder | yes | no | a new tool with a screen | once [you approve it](#your-approval) |
+| An agent, [writing it itself](#tools-an-agent-writes-itself) | yes | [by your builder](#what-the-code-does) | no | once [you approve it](#your-approval) |
+| Someone else, as a [file or link](sharing.md#installing-a-tool-someone-shared) | yes, with no builder | by your builder | no | when you install it |
+| Hewn, as [one of its own tools](sharing.md#hewns-own-tools) | yes, with no builder | by Hewn, already | no | when you install it |
+
+Changes get the checks but no second look. Whoever made a tool, what it asks for (a host, a key, a model, another tool) waits for you.
+
+A build takes a few minutes; the second look adds about as much again, in time and builder usage. Builds show in [Activity](using-hewn.md#activity) and the Inbox while they run. The build page keeps **Spec agreed**, the **Conversation** and the builder's log, with the version, for the tool's life.
 
 ![Activity › Builds: a change to Reading List in progress (spec done, code being written, tests and you still to come), a failed change to Plant Care with Retry, and earlier builds with their versions](images/build-in-progress.png)
 
-When it's live, the tool may still need you: **Allowed to** on its Info lists the [grants](concepts.md#grants) it asked for (a host such as `api.met.no`, a key, another tool's operations, a model). It isn't ready until you authorize them, and the Inbox says so. You can revoke any of it later. A setting it asks for (a server address, a repository) may come with a suggested value already in its field: check it and save, or type another. Nothing is filled in for you until you save. (Builders write that value as `suggested` on the setting, never as a `default`.)
+Once it's live, the tool may still need you: it isn't ready until you authorize its [grants](concepts.md#grants) (**Allowed to** on its Info, and the Inbox). A setting may come with a suggested value in its field; nothing is saved until you save.
+
+Within a week of a build, the tool asks once: **Got what you asked for?** **Not quite** opens a change. Answers stay in your Hewn. `hewn feedback` lists recent builds with your answers and how they worked out (retried, fixed within a day, restored, deleted).
 
 ## Changing a tool
 
-**Change…** (in the tool's bar, its menu, or Info's **Change it** box) opens a panel next to the tool, so you can describe the change while you look at it; drag its left edge to make it wider. The tool keeps running its current version while the change builds. When the new version is live, **Reload** shows it, and **Undo** goes back to the one before. With the panel closed (or the change made in another tab, or by an agent), a note at the foot of the tool's page says **v3 is ready**, with **Reload**: the page never reloads by itself.
+**Change…** (the tool's bar, its menu, or Info's **Change it** box) opens a panel next to the tool. The tool keeps running while the change builds; then **Reload** shows the new version and **Undo** goes back. The page never reloads by itself: a change made elsewhere shows **v3 is ready** at its foot.
 
-The proposal for a change is a short brief too: what changes, what must keep working (the operations agents and other tools call today, and the data), what you decided, what it needs and what should look or feel different. The card shows what changes and what's decided; **Show brief** has the whole brief. The builder designs any new operations from it and from your own words, and must keep the existing ones working: Hewn's checks refuse a version that breaks one. A change to a connection still lists the operations it adds.
+The proposal is a short brief: what changes, what must keep working, what you decided. The builder must keep existing operations working; Hewn's checks refuse a version that breaks one.
 
-Changes to one tool take turns: ask for another while one builds (or an agent does) and it waits, then starts from the version the first one leaves, whether that one goes live or fails. An agent's change waiting for your approval doesn't hold the next one up. The box and your agents see the changes on their way, so the next one builds on them instead of asking for the same thing again.
+Changes to one tool take turns: a second one waits, then starts from whatever version the first leaves. An agent's change waiting for approval doesn't hold the next one up.
 
-Text Hewn puts in the box for you (**+ Ask for one** under Widgets puts "Suggest some widgets.", **Polish…** "Polish it.", **Ask builder to fix this** what failed, a failed build's **Ask builder to fix** why it failed) waits there for you to add to and send; nothing goes to the intake until you do.
+Text Hewn puts in the box for you ("Polish it.", what failed, why a build failed) waits for you to send it. A tool without a screen shows its operations as forms; **Give it a proper screen** asks for one. Some changes need no builder (another model [tier](models.md#tiers)) and are live at once.
 
-A tool without a screen of its own shows its operations as forms. **Give it a proper screen** asks for one.
-
-Some changes need no builder: picking another model tier, for example, is a new version right away.
-
-**New tools and changes made by agents:** a new tool an agent makes, or its change to a tool you have, waits for you once it passes its checks (the Inbox, or `hewn review`), whether Hewn's builder wrote it for the agent or the agent wrote it itself ([agents.md](agents.md#tools-an-agent-writes-itself)). Its card shows any warnings its checks found (something worth your look that doesn't fail it; its file and line open the file there); for a tool the agent wrote itself, **What it does**, your builder's reading of its code ([agents.md](agents.md#tools-an-agent-writes-itself)); what it adds, what else changes, the files it changes and the screen after the change (a desktop and a phone, light and dark); **Allow** makes it live, **Don't allow** leaves the tool as it is. **Try it** (when it has a screen) opens a preview of that screen in a new tab, marked with the version it would be, on the tool's sample data, never yours, to use before you decide; a tool without sample data starts empty, and the card says so. What you do in the preview stays there, the tool's code reaches nothing else (no sites, other tools or model; settings and keys it needs are stand-ins), no schedule runs on it, and it goes when you decide or after an hour, whichever comes first. With warnings, **Ask builder to fix** opens the tool's Change drawer (for a new tool, the New page) with them in the box: add to it and send, and what you build from it is made on that tool's or change's own files, then comes back to the card for you to allow. Opening the tool shows the card too. This is the agent's **approval mode**, under its row on Agents: in this release its new tools and changes always wait, and **go live after the checks** comes once Hewn's own tests guard your data. Whatever the mode, what a tool asks for (a host, a key, a model) still waits for you.
+A change an agent makes, or asks Hewn's builder for, waits for [your approval](#your-approval).
 
 ## Polishing a tool
 
-**Polish…** in the menu of a tool with a screen of its own gives a tool you already have the second look a new tool gets ([above](#the-build)): **Reviewing the design**, then **Fixing details**, on screenshots of its screen filled with its sample data. It's for tools built before 0.4.10, which never had one. The tool keeps what it does and its character (its concept, its colour and the palette in `ui/look.json`), though a tinted page turns neutral (white or pale grey, black or near-black grey in dark); the builder lifts what the eye lands on first, the details and how your data is drawn.
+**Polish…**, in the menu of a tool with a screen, gives a tool you have the [second look](#the-build) a new tool gets. It's for tools built before 0.4.10. The tool keeps what it does and its character (concept, colour, palette), though a tinted page turns neutral.
 
-It opens the tool with the [change panel](#changing-a-tool), "Polish it." in the box: add what you'd like ("the count should lead", "try a bolder, darker look") and send it. The intake answers with a **Polish** proposal: what it will look at, and a note for the builder with what you asked; a new look only when you ask for one. **Build polish** on the proposal starts it, and the panel follows the build as for any change. Ask for something that changes what the tool does and the intake drafts a change instead. A tool without a screen of its own has no **Polish…**: ask for a polish in its change panel and the intake says there's nothing to polish, and offers to give it a screen (a connection never has one).
+It opens the change panel with "Polish it." in the box: add what you'd like ("the count should lead") and send. The intake proposes a **Polish**; **Build polish** starts it. Ask for something that changes what the tool does and you get a change instead. The builder gets your past conversations about the tool (kept since 0.4.6), with this one last.
 
-The design review holds the screen against what you asked for: the builder gets your conversations with the intake that led to the tool as it is (the one that asked for it, then each change you talked through), oldest first, in `OWNERS_WORDS.md` as for a new tool, with the conversation that asked for the Polish last, as your latest word. A change you undid with **Restore** isn't in it. Hewn has kept conversations since 0.4.6 (late October 2026), so an older tool, or one an agent asked for, has none to give.
+A tool without sample data gets some first. A Polish takes about as long as a new tool's second look.
 
-A tool without sample data gets some first: the builder writes `sample/calls.json` (made-up entries that show what the tool does, as a new tool has), Hewn checks it, then the two passes carry on in the same session. A tool that has sample data goes straight to them. Either way it's a longer build than a change, about as long as a new tool's second look.
+**Show the builder my own data**, off unless you tick it, puts a copy of your entries in the screenshots instead of sample data. The builder's model then sees them; it's told to keep them out of the tool's files, and your data isn't touched.
 
-**Show the builder my own data**, on the proposal of a tool with data of its own, is off unless you tick it. Ticked, the screenshots show the tool filled with a copy of your own entries instead of its sample data, which can say more about a tool you use every day; the builder's AI model then sees them, as it sees everything else in the build. It's told they're private and to keep them out of the tool's files (its sample data, tests and text stay made up). Its own checks while it works still use the sample data, and your data itself isn't touched.
-
-If a pass fails, the build fails like any other: nothing goes live, the tool stays on the version it had, and **Retry** polishes it again, or **Ask builder to fix** puts why it failed in the box for you to send. Polish needs a tool with a screen, and only you can start it, since it costs more than a change and the choice about your data is yours: agents can't, though they can still ask for a change.
+If a pass fails, nothing goes live and the tool stays as it was: **Retry** polishes it again, or **Ask builder to fix** puts why it failed in the box for you to send. Only you can start a Polish: it costs more than a change, and the choice about your data is yours.
 
 ## Instructions
 
-Standing rules for how your tools are built, which the builder reads on every build: for every tool ("Swedish copy in every screen", "never a delete button without Undo") or for one tool ("keep it to a single screen"). Tell the intake a rule while you talk a request through and it remembers it: the chat shows **Saved as a rule:** (or **Saved as a rule for** the tool) with the rule as it was written down, and **Undo** if that's not what you meant. Withdraw a rule the same way.
+Standing rules the builder reads on every build: for every tool ("Swedish copy in every screen") or one ("keep it to a single screen"). Tell the intake a rule while you talk and it saves it (**Saved as a rule**, with **Undo**).
 
-They're yours to read and edit, one rule per line: Settings › AI › **Instructions for building** for every tool, and a tool's Info › **Instructions** for that tool, where **Remove** takes one out and the line under them adds one. Each build records the instructions it ran with (from 0.4.11), next to its conversation and spec. The builder finds them in files of their own in its folder (`owner-instructions/every-tool.md` and, for a change, `owner-instructions/this-tool.md`), and so does an agent that writes a tool itself: they come in its pack.
+Edit them, one rule per line, in Settings › AI › **Instructions for building** and a tool's Info › **Instructions**. Each build records the instructions it ran with. An agent that writes a tool itself gets them in its pack.
 
 ## When a build fails
 
-The build says why: a failing test, an invalid manifest, an error on its screen (with a screenshot of it as it broke). Its log is open below. **Ask builder to fix** opens the change panel (for a new tool, New) with why it failed in the box; add to it or cut it, and nothing starts until you send it. What you send carries on from the failed build's files. It can't once you've discarded the build, or once the tool has another version: ask for the change again then. Your tool, if it already existed, keeps running the version it had.
+The build says why (a failing test, an invalid manifest, an error on its screen, with a screenshot), with its log open. A tool you already had keeps running its version.
 
-**Discard** puts a failed build aside, when you'd rather not try again: it leaves the Inbox, and Activity keeps it, marked discarded. Nothing about the tool changes (a failed new tool installed nothing; a failed change left your tool on its version), and the files the build left go with it.
+- **Ask builder to fix** opens the change panel (for a new tool, New) with why it failed in the box. Add to it or cut it; nothing starts until you send it. It can't once you've discarded the build, or once the tool has another version: ask for the change again then.
 
-A build gets up to three attempts on its own (Settings › AI › Build attempts). A later attempt picks up where the builder left off, with the failure, instead of starting over, so it takes a fraction of the first. **Retry** and **Ask builder to fix** carry on from the files the failed build left, for a day after it failed: the builder starts again, told the work is there and what failed, fixes that first, and the build's log says "carrying on from its workspace". A Polish carries on the same way, and its passes run again once the fix passes the checks. A build you stopped carries on too when you start it again (**Retry**, **Start again**), told you stopped it, once its builder has finished stopping (up to 10 seconds), so its last changes come along; to start over instead, ask for it again. A change to a tool that has a newer version by then starts from that version instead, so nothing that went live since is undone. Once a build is retried, its card says by which build and how that one went ("Retried as … · live as v3"), instead of offering to retry it again.
+- What you send, and **Retry**, carry on from the build's files for a day after it failed, with the failure as context, so they take a fraction of the first attempt. A Polish carries on the same way. A build you stopped carries on too.
+- A build gets up to three attempts on its own (Settings › AI › Build attempts).
+- **Discard** puts a failed build aside: it leaves the Inbox, Activity keeps it, nothing about the tool changes.
+- A retried build's card says by which build and how that went.
 
-An attempt has no time limit. A builder on your machine is stopped only when it has done nothing for 15 minutes (no output, no file written), and then it carries on where it was, in the same attempt: the log says "no activity for 15 minutes; resuming". One that does nothing from the start fails the attempt. `builderIdleMinutes` in `platform.json` changes the 15. To end a build sooner, stop it.
+An attempt has no time limit. A builder that does nothing for 15 minutes (no output, no file written) is resumed where it was; one that never starts fails the attempt. `builderIdleMinutes` in `platform.json` changes the 15.
 
 ![A failed build: 1 of 3 tests didn't pass, the test that failed, the Conversation and Spec agreed expanders, Ask builder to fix and Retry, and the log open below with what the test expected and what it got](images/build-failed.png)
 
-A host's builder can also **pause** a build part-way, with its work kept: for example once the build has used its allowance. The build says so in the host's words, with **Continue** (it carries on from where it stopped) and **Stop**. It waits in the Inbox until you choose, and so do changes to that tool, also ones asked for after it paused (they queue behind it); Hewn doesn't carry on by itself, and an agent can't continue it for you. A new tool that's paused keeps its name: asking for it again (or installing one by that name) says it's paused.
+A host's builder can **pause** a build with its work kept, for example once it has used its allowance. It waits in the Inbox with **Continue** and **Stop**, and changes to that tool queue behind it. Only you can continue it.
 
 ![A paused change to Plant Care: the host's note that it has used its allowance and its work is kept, with Continue and Stop](images/build-paused.png)
 
-If the builder itself can't work (signed out, out of usage), Hewn stops instead of retrying. Sign it in again (`claude`, `codex login` or `opencode auth login`), then try again.
+If the builder can't work (signed out, out of usage), Hewn stops instead of retrying. Sign it in again (`claude`, `codex login` or `opencode auth login`), then retry.
 
-A new tool that failed or that you cancelled doesn't hold on to its name: ask for it again (or build the same proposal) and the new build takes it over. **Retry** on the old build is refused while the new one is being built, works again if the new one fails or you cancel it, and once the new one is live says the tool has been created since. A build that waited for the old one (a tool that calls it) follows the new one when you retry it.
+A new tool that failed or was cancelled doesn't keep its name: ask again and the new build takes it.
 
 ## Versions
 
-Every change is a new version. Your data stays and moves forward with each one. Info shows the last two; **All versions** (or **Versions** in the tool's menu) lists every one. **Details** opens a version; **Restore…** there makes it active again (it asks first), with the data kept. Restoring is refused if a newer version changed the data in a way the older code can't read.
+Every change is a new version, and your data moves forward with it. Info shows the last two; **All versions** lists every one. **Restore…** on a version makes it active again, data kept, unless a newer version changed the data in a way the older code can't read.
 
-A version's page shows what led to it: the conversation with the intake, the spec and the builder's log, each in the menu on the left, under the tool (back to its Info). **Files** shows its code: **Changes** lists what changed since the version it was built on (the one before, or the one restored before the change), each file as a diff (added lines green, removed lines red, with both line numbers), and **Source** shows every file as it is, in syntax colours (JSON written compactly is laid out, or **As written**). A long file shows its first 5,000 lines. **Continue from here** opens a change with that conversation on top, so you pick up where you left off instead of explaining the tool again; opening **Change…** on a tool offers the same ("Continue from the last conversation?").
+A version's page has its conversation, spec, log and **Files**: **Changes** as diffs against the version before, and **Source** for every file. **Continue from here** opens a change with that conversation, so you don't explain the tool again.
 
 ![A version's Files: what changed since the version before, as a diff with both line numbers](images/version-files.png)
 
-Operations are versioned too (`list_runs@1`). A breaking change adds `list_runs@2` next to the old one, so agents and other tools that use `@1` keep working.
+Operations are versioned too (`list_runs@1`). A breaking change adds `list_runs@2` next to the old one, so whatever uses `@1` keeps working.
 
 ## Deleting a tool
 
-**Delete…** in the tool's menu removes it from Hewn and from agents, but keeps its data (you type its id to confirm). Settings › Data › Deleted tools lists what you deleted: **Restore** brings it back with its data, and **Delete forever** removes the code, versions, data, logs and secrets (you type its name to confirm). After that, only a backup can bring it back. While it's deleted, its name stays its own: installing or building a tool by that name says so and points you to Deleted tools (or to `hewn restore`, `hewn purge` and `--name` in the terminal), or install the new one under another name.
+**Delete…** removes a tool from Hewn and your agents but keeps its data. Settings › Data › Deleted tools can **Restore** it, or **Delete forever** (code, versions, data, logs and secrets; only a [backup](data.md#backups) brings it back). A deleted tool keeps its name until then.
 
 ## From the terminal
 

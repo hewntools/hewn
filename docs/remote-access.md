@@ -1,22 +1,36 @@
 # Using Hewn from anywhere
 
-Hewn runs on your own machine, and that's where it's simplest: `hewn open` on that machine. This guide is for when that machine is always on (a Mac mini at home, a home server, a VPS) and you want access to Hewn from your phone and other computers too. You give Hewn an address you own (the **public URL**) and put HTTPS in front of it. You sign a device in once with a link from the server, and then the device signs itself in with a **passkey**.
+This guide is for a Hewn on an always-on machine (a Mac mini, a home server, a VPS) that you want to reach from your phone and other computers. You give Hewn an address you own (the **public URL**), put HTTPS in front of it, sign each device in once with a link from the server, and from then on with a **passkey**.
 
 It's a self-hosting setup: a domain, DNS and a reverse proxy. For access from anywhere without running a server, [Hewn Cloud](https://hewn.tools/#cloud), the hosted version (coming later), is the easy path.
 
 Without a public URL, the web client is only on the machine Hewn runs on (`hewn open`).
+
+![How the pieces connect: your phone and laptop, in a browser with a passkey, and cloud agents (claude.ai, Claude Desktop, ChatGPT) over MCP with OAuth reach https://hewn.example.com. Your reverse proxy (Caddy, nginx) serves HTTPS for your domain and forwards to Hewn's public listener, 127.0.0.1:7718, with the Host header; or a tunnel (cloudflared, Tailscale), for agents only. On your always-on machine, the public listener serves the web client, tool apps, MCP and sign-in on your public URL, rate limited and logged, and admin never answers there. The local port, 7717, is for this machine only: the web client at hewn.localhost and agents running there. A new device signs in once with a link from hewn open --print on the server, then with a passkey.](images/diagrams/remote.png)
+
+Ways to reach Hewn from elsewhere:
+
+| | Stable address | What answers | Needs |
+| --- | --- | --- | --- |
+| **Public URL** behind a reverse proxy (this guide) | yes | the web client, tool UIs, MCP | a domain, DNS and HTTPS |
+| **Public URL** on a [named cloudflared tunnel](#a-named-cloudflared-tunnel) | yes | the web client, tool UIs, MCP | a Cloudflare account and a domain |
+| [Named cloudflared tunnel](agents.md#without-a-public-url-a-tunnel), no public URL | yes | MCP only | a Cloudflare account and a domain |
+| [Tailscale Funnel](agents.md#without-a-public-url-a-tunnel) | yes | MCP only | Funnel enabled for your tailnet (not yet tested) |
+| [Quick tunnel](agents.md#without-a-public-url-a-tunnel) (`--quick`) | no: a new one on every start | MCP only | `cloudflared` |
+
+Admin never answers on any of them. "MCP only" also means the agents' sign-in pages, share links and a pack's download link ([what the public address exposes](#what-the-public-address-exposes)).
 
 ## 0. Hewn and a builder on the server
 
 What the server needs:
 
 - **Linux:** Ubuntu 22.04 or newer (24.04 is what Hewn is tested on), or another distribution with glibc 2.28 or newer. Older ones can't run Node 24 or Claude Code (`GLIBC_2.28' not found`).
-- **2 GB of memory or more**, 20 GB of disk. Hewn itself takes a few hundred MB while it's busy and gives most of it back half a minute after you or your agents last used it (every few minutes while a page stays open). Each tool holds memory for its current version only: one you change lets go of the old version's memory a few seconds later.
+- **2 GB of memory or more**, 20 GB of disk. Hewn takes a few hundred MB while busy and gives most of it back when idle. Each tool holds memory for its current version only: a changed one lets go of the old version's a few seconds later.
 - **A VM on Proxmox (or another hypervisor):** set the CPU type to `host` (or `x86-64-v3`), then stop and start the VM. The default type (`kvm64`, `x86-64-v2-AES`) hides CPU features such as AVX2 that some tools' binaries need.
 
 Install Hewn on the server with the [quickstart](quickstart.md) (`hewn service install` keeps it running after you log out and across reboots).
 
-The agent that [builds your tools](concepts.md#hewns-two-jobs) runs Claude Code or Codex **on the machine Hewn runs on**, so the server needs one of them installed and signed in (a subscription, an API key, or a cloud provider), as the same user that runs Hewn. Over SSH:
+The agent that [builds your tools](concepts.md#hewns-two-jobs) runs **on the machine Hewn runs on**, so the server needs Claude Code, Codex or OpenCode installed and signed in, as the user that runs Hewn. Over SSH:
 
 ```sh
 npm install -g @anthropic-ai/claude-code && claude   # follow the sign-in link on any device
@@ -73,17 +87,51 @@ In a container, or to answer on every interface, use `hewn url --listen 0.0.0.0`
 
 Then point the proxy at `192.168.1.50:7718`. Only the public listener goes on the network; the web client's local port and admin stay on `127.0.0.1`. To allow only the proxy: `sudo ufw allow from <proxy's address> to any port 7718 proto tcp` (with the firewall on). `hewn url --listen off` goes back to this machine only.
 
+### Settings for `hewn serve`
+
+For a public listener that others can reach, or a Hewn you run for someone else. Set these in `hewn serve`'s environment:
+
+| Variable | What it does |
+| --- | --- |
+| `HEWN_PUBLIC_PORT` | the public listener's port (default: the local port + 1) |
+| [`HEWN_PROXY_SECRET_FILE`](#only-through-your-proxy-hewn_proxy_secret) (or `HEWN_PROXY_SECRET`) | refuses requests that didn't come through your proxy |
+| [`HEWN_PROXY_CLIENT_IP=1`](#only-through-your-proxy-hewn_proxy_secret) | rate limits per visitor, from the address your proxy sends |
+| [`HEWN_HOSTED=1`](#running-hewn-for-someone-else-hewn_hosted) | runs Hewn for an owner with no terminal on the machine |
+| [`HEWN_BUILD_URL`](#running-hewn-for-someone-else-hewn_hosted) | your builder's service, for a hosted Hewn |
+| [`HEWN_HOST_SIGNIN_URL`](#running-hewn-for-someone-else-hewn_hosted) | where you sign the owner in, for a hosted Hewn (optional) |
+| [`HEWN_METRICS_PORT`](#metrics-hewn_metrics_port) | serves Prometheus metrics and the idle report on that port |
+
 ### Only through your proxy (`HEWN_PROXY_SECRET`)
 
-If the public listener can be reached without going through your proxy (a host with its own public address), put a secret in a file only you can read and name it in `HEWN_PROXY_SECRET_FILE` in `hewn serve`'s environment (or set `HEWN_PROXY_SECRET` itself, which any program running as you can read from `hewn serve`'s environment), and have the proxy send it on every request as the `x-hewn-proxy-secret` header. Requests without it, or with another value, get 403; the header is removed before anything else sees it, and `X-Forwarded-Host` / `X-Forwarded-For` only count on requests that had it. A tunnel (`hewn tunnel`) doesn't send the header, so don't combine the two. The local port is not affected. Unset (the default): no check.
+If the public listener can be reached without your proxy (a host with its own public address), put a secret in a file only you can read and name it in `HEWN_PROXY_SECRET_FILE` in `hewn serve`'s environment (or set `HEWN_PROXY_SECRET` itself, which any program running as you can read from `hewn serve`'s environment), and have the proxy send it as the `x-hewn-proxy-secret` header. Requests without it get 403, and `X-Forwarded-*` headers count only on requests that had it. A tunnel doesn't send the header, so don't combine the two. The local port isn't affected.
 
-Behind such a trusted reverse proxy, Hewn's limits per visitor (sign-in, agents registering, …) can count each visitor rather than the proxy: have the proxy set the visitor's address as `x-hewn-proxy-client-ip`, replacing any copy a client sent, and set `HEWN_PROXY_CLIENT_IP=1` in `hewn serve`'s environment. Set it only then: a proxy that passes client headers through as they are would let a visitor choose their own address. In Caddy, `header_up x-hewn-proxy-client-ip {remote_host}` inside `reverse_proxy`; in nginx, `proxy_set_header x-hewn-proxy-client-ip $remote_addr;`. Hewn reads the header only with `HEWN_PROXY_CLIENT_IP=1` on requests carrying the right secret, and removes it from every request; otherwise it uses the last `X-Forwarded-For` hop, as before. An IPv6 visitor counts by its /64 either way.
+To rate limit per visitor rather than per proxy:
+
+1. Have the proxy set the visitor's address as `x-hewn-proxy-client-ip`, overwriting any a client sent.
+   - Caddy: `header_up x-hewn-proxy-client-ip {remote_host}`
+   - nginx: `proxy_set_header x-hewn-proxy-client-ip $remote_addr;`
+2. Set `HEWN_PROXY_CLIENT_IP=1`.
+
+Only with a proxy that overwrites it: otherwise a visitor could choose their own address. Hewn reads it only on requests with the right secret; without it, it uses the last `X-Forwarded-For` hop. IPv6 visitors count by /64.
 
 ### Running Hewn for someone else (`HEWN_HOSTED`)
 
-If you run Hewn for its owner and they have no terminal on the machine (a hosting service), set `HEWN_HOSTED=1` in `hewn serve`'s environment, together with `HEWN_BUILD_URL` (your builder: there are no agents on the machine to build with). `HEWN_HOST_SIGNIN_URL`, an https link where you sign the owner in and send them back with a sign-in link, is optional. Hewn sends your builder's service each build as `POST /v1/builds` ([the request](internal/remote-builder.md)); a retry says which build it retries (`retryOf`, the first of the chain), so you can count the chain as one build.
+If you run Hewn for its owner and they have no terminal on the machine (a hosting service), set these in `hewn serve`'s environment:
 
-Then the web client and its pages never send the owner to a command: signed out, they get a **Sign in** button to `HEWN_HOST_SIGNIN_URL` (or passkey sign-in, once they've added one); an agent's sign-in page links to Hewn to approve it; the first run has no "who builds" step; and Settings hides what you manage (the address, the sandbox, the backup folder, upgrades, and which agent builds). Connecting agents is through the public address only. Tools that think (`ctx.model`) run on your models, through your builder's service (`/v1/generate`), so the owner needs no API key; Settings › AI › Models shows what each tier runs on and what you charged this month, and, if your builder's service answers `GET /v1/allowance`, the owner's allowance: used of how many, when it renews, where a build pauses, and where to get more, with Inbox notices at 80% and once it's used up. Unset (the default): nothing changes.
+- `HEWN_HOSTED=1`
+- `HEWN_BUILD_URL`: your builder. There are no agents on the machine to build with.
+- `HEWN_HOST_SIGNIN_URL` (optional): an https link where you sign the owner in and send them back with a sign-in link.
+
+Hewn sends your builder's service each build as `POST /v1/builds` ([the request](internal/remote-builder.md)); a retry says which build it retries (`retryOf`, the first of the chain), so you can count the chain as one build.
+
+Then Hewn never sends the owner to a command:
+
+- Signed out, they get **Sign in** (to `HEWN_HOST_SIGNIN_URL`) or a passkey.
+- The first run skips "who builds".
+- Settings hides what you manage (address, sandbox, backup folder, upgrades, builder).
+- Agents connect through the public address only.
+
+Tools that think run on your models through your builder's service (`/v1/generate`), so the owner needs no API key. If the service answers `GET /v1/allowance`, Settings › AI › Models shows the owner's allowance, with Inbox notices at 80% and when it's used up.
 
 #### Suspending Hewn when idle
 
@@ -95,16 +143,29 @@ If you run Hewn on a machine you can suspend and wake (a VM that sleeps when unu
   "lastRequestAt": "2026-11-09T14:02:10.000Z", "lastCallAt": "2026-11-09T14:02:11.000Z" }
 ```
 
-- **`idle`** is true when every reason is clear. **`busy`** names each one that isn't: `starting` (Hewn started or woke less than 10 minutes ago, whatever quiet time you ask for, so a Hewn you just woke isn't put back to sleep at once), `request` (you or an agent used Hewn in the last 10 minutes), `call` (a tool call, a schedule's run too), `build` (one queued or running; one paused for the owner isn't), `intake` (a reply on its way), `stream` (an open stream that wrote in the last 10 minutes), `backup` (something changed since the newest backup and none was made today) and `alarm-soon` (a schedule due within 2 minutes).
+- **`idle`** is true when every reason is clear. **`busy`** names each one that isn't (table below).
 - **`since`** is when the last activity ended (a request, a call, a stream's last write, a build or reply finishing, the start or a wake), so you can apply your own idle time; or ask with `?after=<seconds>` instead of the 10 minutes. It's null while a reason that isn't a clock holds (`build`, `intake`, `backup`, `alarm-soon`).
-- **`nextAlarmAt`** is when the next schedule runs, or null: wake Hewn before it. The daily backup isn't an alarm: **`backup`** says when the newest backup was made (any backup: the nightly one or `hewn backup now`) and whether anything changed since, and you choose whether to wake Hewn for one.
-- Your own traffic doesn't count: reading `/status` or `/metrics`, the `hewn` commands' own calls to Hewn (`hewn backup now`, `hewn status`), and Hewn's health checks. A page's own refreshes don't either (an open Home refreshing its widgets, or looking for changes once a minute while nothing builds, and redrawing itself when it finds one; an open build page following its build and redrawing the tool's icon), and a hidden browser tab makes no requests at all; a page open from before an upgrade stops refreshing itself until you reload it. A request Hewn refuses, or one anyone may make (the files the sign-in page loads, the [Agent Skill](agents.md#tools-an-agent-writes-itself), the OAuth endpoints, `robots.txt`), doesn't count: a scanner on your public address doesn't keep Hewn awake. A [share link](sharing.md#links)'s download does: someone was given the link.
-- A request to a suspended Hewn wakes it if your platform starts the machine on traffic. After a wake, Hewn catches up by itself: when more than 30 seconds passed between two of its looks at the clock (every 5 seconds) it runs every schedule that came due while it slept (once, however many times it was missed), and makes the day's backup if it's due; once more 15 seconds later, while the clock settles. The schedules after the wake run on time too: Hewn watches for each one's time by the wall clock, since the timer that waits for it stops while the machine sleeps. `hewn.log` says each: `… passed between two looks (… by the monotonic clock …): resumed`, `caught up after a resume: …` with what ran, and `the schedule due … ran by the wall clock (its alarm was late): …`.
+- **`nextAlarmAt`** is when the next schedule runs, or null: wake Hewn before it. The daily backup isn't an alarm: **`backup`** says when the newest [backup](data.md#backups) was made (any backup: the nightly one or `hewn backup now`) and whether anything changed since, and you choose whether to wake Hewn for one.
+- What doesn't count as activity: `/status`, `/metrics`, the `hewn` commands, health checks, an open page's own refreshes (Home redrawing itself after a change included), refused requests, and what anyone may fetch (the sign-in page's files, the [Agent Skill](building-tools.md#the-skill), OAuth endpoints, `robots.txt`), so a scanner doesn't keep Hewn awake. A [share link](sharing.md#links)'s download does count.
+- After a wake (more than 30 seconds between two of Hewn's looks at the clock, every 5 seconds), Hewn catches up: every schedule that came due runs once, and the day's backup if due. Later schedules run on time. `hewn.log` says what it caught up on.
 - `hewn status` shows the same in a line: `Idle since 14:02 · next alarm 06:00`.
+
+| `busy` reason | Holds while |
+| --- | --- |
+| `starting` | Hewn started or woke less than 10 minutes ago, whatever quiet time you ask for, so a Hewn you just woke isn't put back to sleep at once |
+| `request` | you or an agent used Hewn in the last 10 minutes |
+| `call` | a tool call runs, a schedule's run too |
+| `build` | one is queued or running (one paused for the owner isn't) |
+| `intake` | a reply is on its way |
+| `stream` | an open stream wrote in the last 10 minutes |
+| `backup` | something changed since the newest backup, and none was made today |
+| `alarm-soon` | a schedule is due within 2 minutes |
 
 ### Metrics (`HEWN_METRICS_PORT`)
 
-Set `HEWN_METRICS_PORT` in `hewn serve`'s environment to serve Prometheus text at `GET /metrics` on that port, for whoever runs Hewn to scrape. It listens on all interfaces, so let only your scraper reach it. Off unless set, and pulled only: Hewn sends it nowhere. It has counts and sums, never what's in your tools, and its labels are fixed categories: no tool, widget or agent is ever named, so what you called your tools stays with you, also in whatever stores the scraped series:
+Set `HEWN_METRICS_PORT` in `hewn serve`'s environment to serve Prometheus text at `GET /metrics` on that port, for whoever runs Hewn to scrape. It listens on all interfaces, so let only your scraper reach it. Off unless set, and pulled only: Hewn sends it nowhere.
+
+It has counts and sums, never what's in your tools, and its labels are fixed categories: no tool, widget or agent is ever named, so what you called your tools stays with you, also in whatever stores the scraped series:
 
 - `hewn_info` (the version), `hewn_tools` by state, `hewn_builds` by status, `hewn_builds_caught` (builds Hewn's checks on a copy stopped for the tool's data), and the time of builds promoted in the last 7 days.
 - `hewn_calls`: tool calls in the last 24 hours and 7 days, by the kind of caller that called them directly (`caller`): `user` (you), `agent` (any connected agent), `ui` (a tool's own page), `widget`, `schedule`, or `capability` (another tool); and how they went (`outcome`: `ok` or `error`).
@@ -134,7 +195,11 @@ On the server, over SSH:
 hewn open --print
 ```
 
-It prints a one-time link on the public URL and a QR code. Scan it with your phone (or open the link on your laptop). The link works once, for two minutes. You're signed in, and Hewn offers to **add a passkey** on the device: Face ID, a fingerprint or the screen lock. From then on, open `https://hewn.example.com` and tap **Sign in with a passkey**. A link to one of Hewn's pages (a bookmark, a tool's Info) asks for it too when the browser isn't signed in, and then opens that page.
+It prints a one-time link on the public URL and a QR code. Scan it with your phone (or open the link on your laptop). The link works once, for two minutes.
+
+You're signed in, and Hewn offers to **add a passkey** on the device: Face ID, a fingerprint or the screen lock. From then on, open `https://hewn.example.com` and tap **Sign in with a passkey**.
+
+A link to one of Hewn's pages (a bookmark, a tool's Info) asks for it too when the browser isn't signed in, and then opens that page.
 
 ![The sign-in page on the public URL, on a phone: Sign in with a passkey, and for a new device, hewn open --print on the server](images/passkey-sign-in.png)
 
@@ -144,9 +209,12 @@ New device, or lost the passkey? `hewn open --print` again.
 
 ## What the public address exposes
 
-On the public URL itself: the web client, tool apps, passkey sign-in, MCP and the OAuth sign-in agents use. On any other name that reaches the public listener (a tunnel's, say), only MCP, OAuth, the [Agent Skill](agents.md#tools-an-agent-writes-itself), a pack's download link, share links and `robots.txt`. Admin never answers there. Everything is rate limited per address, and logged.
+On the public URL itself: the web client, tool apps, passkey sign-in, MCP and the OAuth sign-in agents use. On any other name that reaches the public listener (a tunnel's, say), only MCP, OAuth, the [Agent Skill](building-tools.md#tools-an-agent-writes-itself), a pack's download link, share links and `robots.txt`. Admin never answers there. Everything is rate limited per address, and logged.
 
-Two things there serve something of yours without a sign-in. A pack's download link (`/_platform/pack/~<code>`) is made for an agent inside its own signed-in call, to fetch what it needs to [write a tool itself](agents.md#tools-an-agent-writes-itself); it works once, for 10 minutes. **Share links** (`/share/<code>`, [Sharing tools](sharing.md#links)) each serve one version of one tool as a file, to whoever has the link, until it expires or you revoke it. Nothing else answers under `/share/`: a code that isn't a working link gets the same 404 as one that never existed. The code is 192 random bits and never written to Hewn's log (it shows as `/share/…`), and links are rate limited per address and per link. Every answer under `/share/` carries `X-Robots-Tag: noindex, nofollow`, and `robots.txt` disallows `/share/`, so search engines keep out.
+Two things there serve something of yours without a sign-in:
+
+- **A pack's download link** (`/_platform/pack/~<code>`), made for an agent inside its signed-in call to [write a tool itself](building-tools.md#tools-an-agent-writes-itself); it works once, for 10 minutes.
+- **Share links** (`/share/<code>`, [Sharing tools](sharing.md#links)): one version of one tool, to whoever has the link, until it expires or you revoke it. The code is 192 random bits, never written to Hewn's log; a dead code gets the same 404 as one that never existed; links are rate limited per address and per link; and `X-Robots-Tag` and `robots.txt` keep search engines out.
 
 ## How it's protected
 

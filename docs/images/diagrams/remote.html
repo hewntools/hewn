@@ -1,0 +1,24 @@
+<div class="ra">
+  <div class="ra-row">
+    <div class="ra-card"><b>Your phone and laptop</b><small>In a browser: the web client and your tools, signed in with a passkey</small></div>
+    <div class="ra-card"><b>Cloud agents<span class="logos"><span class="logo logo-claude"></span><span class="logo logo-openai"></span></span></b><small>claude.ai, Claude Desktop, ChatGPT: MCP, signed in with OAuth</small></div>
+  </div>
+
+  <div class="ra-down"><span>https://hewn.example.com</span></div>
+
+  <div class="ra-row">
+    <div class="ra-card strong"><b>Your reverse proxy</b><small>HTTPS for your domain (Caddy, nginx), forwarding to the public listener with the <code>Host</code> header</small></div>
+    <div class="ra-card dashed"><b>Or a tunnel</b><small>cloudflared or Tailscale, instead of a proxy: for agents only, MCP and sign-in</small></div>
+  </div>
+
+  <div class="ra-down"><span>127.0.0.1:7718</span></div>
+
+  <div class="ra-hewn">
+    <p class="ra-name"><span class="mark"></span>Hewn, on your always-on machine</p>
+    <div class="ra-row">
+      <div class="ra-card"><b>Public listener<code>:7718</code></b><small>On your public URL: the web client, tool apps, MCP and sign-in. Rate limited, and logged. Admin never answers here.</small></div>
+      <div class="ra-card"><b>Local port<code>:7717</code></b><small>This machine only: the web client at <code>hewn.localhost</code> (<code>hewn open</code>), and agents running here.</small></div>
+    </div>
+    <p class="ra-foot">A new device signs in once with a link from <code>hewn open --print</code> on the server, then with a passkey.</p>
+  </div>
+</div>

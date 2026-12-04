@@ -4,22 +4,85 @@ What Hewn protects when it runs on your own machine, and what it doesn't. Short 
 
 ## What's protected
 
-| From | How |
-| --- | --- |
-| **Tool code** (written by a builder, i.e. an AI, or installed from a file someone shared) | Its code can import only its own files and its npm dependencies when it's bundled, never other files on your disk. npm installs those dependencies on your machine, outside the builder's sandbox, so they come from the npm registry only (no paths, links, git or URLs), and so do their own dependencies: npm never runs git, asks your registry for any tarball wherever its URL points, and a package it would take from your disk fails the install. A tool can't carry npm settings (`.npmrc`), and npm never runs their install scripts. Each tool runs in its own workerd isolate. Its calls and your reads of its data (the Data page, an export) share the live version's isolate, with the hosts you granted and nothing more, so opening or exporting its data never stops a call it's making. A build's candidates get isolates of their own, let go once the build is done with them. It has no filesystem, no processes and no environment. Its only state is its own SQLite database. Network access is limited to the hosts you granted, redirects included (everything else gets a 403). It gets secrets only if declared and granted, per call, and a result that contains one is withheld. It reaches other tools only through operations you granted. A call is stopped at its deadline, and nothing it leaves running outlives it. A tool stuck in a loop is cut off by a watchdog, and suspended if it does it 3 times within an hour. |
-| **workerd itself** | Hewn runs two workerd processes, the platform's and the tools' (below), both inside the OS sandbox (Seatbelt on macOS, bubblewrap on Linux): no reading your home directory, and writing only Hewn's data directory. |
-| **Hewn, from its tools** | Your tools run in a workerd process of their own, apart from the platform's (the web client, MCP, schedules, your Hewn's own database and the secrets key). It holds their code, their data and their network access (the hosts you granted), and nothing else of yours: not the secrets key, your Hewn's own database (your agents, their grants and tokens, sign-ins, call logs) or its files. Its sandbox hides the data directory but for the tools' own storage and the sockets to the platform, and it gets none of Hewn's environment. It reaches the platform only over those sockets, with a token; a running call's requests back (to another tool, or a model) carry that call's own token, good only while it runs. A secret reaches it inside a call it's granted to, never the key that stores it. A tool stuck in a loop stalls only this process: the watchdog restarts the tools alone, and the web client and your agents' connections keep answering meanwhile. |
-| **The builder** (Claude Code / Codex / OpenCode, headless) | It runs in the OS sandbox too: it can write inside its workspace and its own state only (its temp folder is there; not those folders themselves), and Claude Code's runs also the cache folder they share with your own Claude Code (`claude-cli-nodejs` in your caches folder), and can't read the rest of Hewn's data, your repositories, credential files (SSH, cloud, registry, `.npmrc`/`.netrc`), browser data, shell history or the other builders' logins. On macOS it also can't ask the system services that start apps or register one as a link's or file's handler, add login items, mount disk images, use the clipboard or run your Shortcuts, and can't signal other programs or write their preferences. On both systems it reaches the internet only through Hewn, and can't connect to this machine's ports, your network or other programs' local sockets, with one exception: a local model server you configured in OpenCode (Ollama, LM Studio) stays reachable on its own port. It gets a minimal environment. It also runs without your settings, hooks, skills, plugins or memory files, in a config folder of its own that holds only its model login (never your MCP tokens, Hewn's included), and a version never keeps builder configuration for the next build. Hewn validates, tests and renders what it wrote before anything is promoted. Its `check` tool runs inside the same sandbox and reaches Hewn only through files in the workspace (no port, no key). Hewn checks that build's workspace, whatever a request says, and validates it before it goes live, on a copy the builder can't reach (read through the builder's sandbox), so npm, the bundler and the screen check never run on files the builder is still writing; it writes its answer only into the workspace's own folders and doesn't follow links there (a folder swapped for a link at the very moment of a write is a narrow gap left; the file names are always Hewn's). |
-| **Agents over MCP** | OAuth with your approval for each one. Tokens are stored hashed and expire (1 hour, refreshed for up to 30 days of use). Agents get only the scopes you approve, and can't grant themselves anything. Destructive operations wait for your confirmation, also when the agent reaches them through another tool. Reconnecting an agent keeps what you narrowed it to. Disconnecting an agent takes effect on its next call. |
-| **The internet (with a tunnel or a public URL)** | The tunnel and the reverse proxy reach a separate listener. On any host there, only MCP and the agent sign-in endpoints answer. On the public URL's hosts (`hewn url`), the web client and tool UIs answer too, behind a passkey or a sign-in link printed on the server ([remote access](remote-access.md)). Admin never answers there. Requests are rate limited per address (as your proxy reports it) and logged. Anyone can *ask* to connect an agent, but nothing is granted without your approval. Pending requests are capped, separately from your local ones, and expire after 15 minutes. |
-| **Other websites in your browser** | Hewn's local port answers only its own names (`127.0.0.1`, `localhost`, `hewn.localhost`), so a page can't reach it by pointing its own name at your machine (DNS rebinding), and MCP refuses other sites' requests. The web client has its own origin (`hewn.localhost`, or the public URL); each tool UI runs sandboxed on an opaque origin (under `/tools/<id>/`), with a strict CSP and SameSite cookies (`__Host-` and `Secure` on the public URL). Sign-in links work once, for two minutes. Passkeys work only on the address they were made for. |
-| **A tool someone shared with you** (a file or a link) | It installs through the same checks as a tool your builder makes, and runs in the same sandbox. From a link, Hewn fetches only `https` from public addresses (redirects included, never one on your machine or its network, nor an internal name), up to 5 MB. Nothing in its file grants it anything: it asks for hosts, a model or your other tools after it's installed, one grant at a time. A file whose npm dependencies aren't all from the registry, or that carries an `.npmrc`, is refused, and code that imports anything outside the tool fails to install. Before you install it, your builder reads its code (with no tools and no web) and says what it does with your data. That reading is advice, and you can skip it: the code is what runs, and you can read all of it first. |
-| **Sharing one of yours by mistake** | Hewn never puts your data, keys or settings in a file it makes (or serves at a link): only the version's code, tests, migrations, screens and sample data. That code is what your builder wrote, though, so Share… checks it first: one of your own stored keys in it stops the share, and so does anything shaped like a key; anything else that looks personal (or matches one of your settings, or is a long random string) is a warning for you to read. The check finds your stored values and common shapes, so a clean result doesn't prove the file holds nothing of yours. |
-| **Lost data** | Versions are immutable, and migrations can't destroy data and are tested on a copy first. There's rollback, export, and nightly backups. Backups never contain secrets in plain text or usable tokens. |
+Each part below is what Hewn guards against, and how.
+
+### Tool code
+
+Written by a builder (an AI), or installed from a file someone shared.
+
+- **Files:** its code can import only its own files and npm dependencies, never other files on your disk.
+- **npm:** installed outside the builder's sandbox, from the npm registry only: no paths, links, git or URLs, no `.npmrc`, and no install scripts. The same goes for their dependencies.
+- **Isolation:** each tool runs in its own workerd isolate (a build's candidates in their own), with no filesystem, processes or environment. Its only state is its own SQLite database.
+- **Network:** only the hosts you granted, redirects included. Everything else gets a 403.
+- **Secrets:** only if declared and granted, per call. A result that contains one is withheld.
+- **Other tools:** only through operations you [granted](concepts.md#grants).
+- **Time:** a call is stopped at its deadline, and nothing it leaves running outlives it. A tool stuck in a loop is cut off by a watchdog, and suspended if it does it 3 times within an hour.
+
+### workerd itself
+
+Hewn runs two workerd processes, the platform's and the tools' (below). Both run inside the OS sandbox (Seatbelt on macOS, bubblewrap on Linux): no reading your home directory, and writing only Hewn's data directory.
+
+### Hewn, from its tools
+
+Your tools run in a workerd process of their own, apart from the platform's (the web client, MCP, schedules, your Hewn's own database and the secrets key).
+
+- **What it holds:** their code, their data and their network access (the hosts you granted), and nothing else of yours. Not the secrets key, your Hewn's own database (your agents, their grants and tokens, sign-ins, call logs) or its files.
+- **Its sandbox** hides the data directory but for the tools' own storage and the sockets to the platform. It gets none of Hewn's environment.
+- **Reaching the platform:** only over those sockets, with a token. A running call's requests back (to another tool, or a model) carry that call's own token, good only while it runs.
+- **Secrets:** one reaches it inside a call it's granted to, never the key that stores it.
+- **Stalls:** a tool stuck in a loop stalls only this process. The watchdog restarts the tools alone, and the web client and your agents' connections keep answering meanwhile.
+
+### The builder
+
+Claude Code, Codex or OpenCode, running headless.
+
+It runs in the OS sandbox too: it can write inside its workspace and its own state only (its temp folder is there; not those folders themselves), and Claude Code's runs also the cache folder they share with your own Claude Code (`claude-cli-nodejs` in your caches folder), and can't read the rest of Hewn's data, your repositories, credential files (SSH, cloud, registry, `.npmrc`/`.netrc`), browser data, shell history or the other builders' logins. On macOS it also can't ask the system services that start apps or register one as a link's or file's handler, add login items, mount disk images, use the clipboard or run your Shortcuts, and can't signal other programs or write their preferences. On both systems it reaches the internet only through Hewn, and can't connect to this machine's ports, your network or other programs' local sockets, with one exception: a local model server you configured in OpenCode (Ollama, LM Studio) stays reachable on its own port. It gets a minimal environment. It also runs without your settings, hooks, skills, plugins or memory files, in a config folder of its own that holds only its model login (never your MCP tokens, Hewn's included), and a version never keeps builder configuration for the next build. Hewn validates, tests and renders what it wrote before anything is promoted. Its `check` tool runs inside the same sandbox and reaches Hewn only through files in the workspace (no port, no key). Hewn checks that build's workspace, whatever a request says, and validates it before it goes live, on a copy the builder can't reach (read through the builder's sandbox), so npm, the bundler and the screen check never run on files the builder is still writing; it writes its answer only into the workspace's own folders and doesn't follow links there (a folder swapped for a link at the very moment of a write is a narrow gap left; the file names are always Hewn's).
+
+### Agents over MCP
+
+- **Sign-in:** OAuth, with your approval for each one. Tokens are stored hashed and expire (1 hour, refreshed for up to 30 days of use).
+- **[Scopes](agents.md#what-agents-can-do):** agents get only the ones you approve, and can't grant themselves anything. Reconnecting an agent keeps what you narrowed it to.
+- **Destructive operations** wait for your confirmation, also when the agent reaches them through another tool.
+- **Disconnecting** an agent takes effect on its next call.
+
+### The internet
+
+With a tunnel or a public URL ([remote access](remote-access.md)):
+
+- **A separate listener:** the tunnel and the reverse proxy reach it. On any host there, only MCP and the agent sign-in endpoints answer.
+- **The public URL's hosts** (`hewn url`) also answer with the web client and tool UIs, behind a passkey or a sign-in link printed on the server. Admin never answers there.
+- **Limits:** requests are rate limited per address (as your proxy reports it) and logged.
+- **Connecting:** anyone can *ask* to connect an agent, but nothing is granted without your approval. Pending requests are capped, separately from your local ones, and expire after 15 minutes.
+
+### Other websites in your browser
+
+- **Its own names only:** Hewn's local port answers only `127.0.0.1`, `localhost` and `hewn.localhost`, so a page can't reach it by pointing its own name at your machine (DNS rebinding). MCP refuses other sites' requests.
+- **Origins:** the web client has its own (`hewn.localhost`, or the public URL). Each tool UI runs sandboxed on an opaque origin (under `/tools/<id>/`), with a strict CSP and SameSite cookies (`__Host-` and `Secure` on the public URL).
+- **Sign-in:** links work once, for two minutes. Passkeys work only on the address they were made for.
+
+### A tool someone shared with you
+
+A file or a link.
+
+- **Same checks and sandbox** as a tool your builder makes, and the same npm rules.
+- **From a link,** Hewn fetches only `https` from public addresses (redirects included), up to 5 MB.
+- **No grants:** nothing in the file grants it anything. It asks after it's installed, one grant at a time.
+- **Your builder reads its code first** (with no tools and no web). That reading is advice, and the code is there to read.
+
+### Sharing one of yours by mistake
+
+Hewn never puts your data, keys or settings in a file it makes (or serves at a link): only the version's code, tests, migrations, screens and [sample data](sharing.md#sample-data).
+
+That code is what your builder wrote, though, so Share… checks it first. One of your own stored keys in it stops the share, and so does anything shaped like a key. Anything else that looks personal (or matches one of your settings, or is a long random string) is a warning for you to read. The check finds your stored values and common shapes, so a clean result doesn't prove the file holds nothing of yours.
+
+### Lost data
+
+Versions are immutable, and migrations can't destroy data and are tested on a copy first. There's [rollback](building-tools.md#versions), [export](data.md#export), and nightly [backups](data.md#backups). Backups never contain secrets in plain text or usable tokens.
 
 ## What isn't protected
 
 **Anything that runs as your OS user can act as you on Hewn.** That includes Claude Code or Codex when they run shell commands for you. Such a process can:
+
 - read `supervisor.json` in the Hewn home and use the admin channel, which is how the `hewn` CLI acts as you
 - read Hewn's data files directly (they're yours)
 - read the secrets master key:
@@ -31,20 +94,41 @@ What Hewn protects when it runs on your own machine, and what it doesn't. Short 
 So an agent you run in a terminal with shell access isn't confined by its scopes: it can run `hewn` itself. Scopes and approvals confine agents that reach Hewn *only* over MCP, such as claude.ai and ChatGPT, or local agents without shell access.
 
 Also:
+
 - **Your builders' sign-ins:** a build gets a copy of your builder's sign-in without the token that renews it, and nothing a build does to its copy comes back to yours. The copy works until it runs out, so a build can use your subscription that long: hours for Claude Code, up to days for Codex and for an OpenCode provider you signed in to with your account. A build doesn't start when its sign-in runs out too soon (20 minutes for Claude Code and OpenCode, an hour for Codex). GitHub Copilot through OpenCode is the exception: its build gets your GitHub token, which Copilot needs and which doesn't run out (OpenCode has no shell and no web there). A sign-in by API key is the key itself.
+
 - **On macOS the builders' sandbox allows only what a builder needs** (learned from real runs of Claude Code, Codex and OpenCode): the system's files and tools, the builder's own install, its own folders, and a short list of system services. Not your temp folders (a run has its own), your terminals (a run gets none), the system log's archive, file events, the system's password sheet, name lookups (Hewn's proxy looks names up), or the system's certificate service (it would fetch a certificate's addresses for the run). A builder with a shell (Codex) can still start the system's command-line tools and the programs on its PATH (their folders and packages, not the folders above them), and ask the Security framework for a Keychain item (it can't read your Keychain files). A process a build detaches from its run can outlive the run, still inside the sandbox, and can still reach the loopback port that run's proxy had: whatever listens there later. A new version of a builder that needs something more fails until Hewn allows it (`hewn doctor` says so). Local sockets are closed but those in the run's own folders and the system log's. A run can still list your processes, and read the arguments and environment of those that aren't Apple's (macOS allows that to any program of yours): Hewn keeps no secrets in its own processes' environments.
+
 - **A build's only way to the internet is Hewn,** on macOS and Linux: nothing on this machine (its ports, at any of its addresses), your network (the router, other machines, a VM) or another program's local socket is reachable from it. Hewn looks up each name itself and connects only to public addresses that aren't this machine's own. A builder or a command that ignores the standard proxy settings can't reach the internet at all, nor can anything but http and https (ssh to a git server, say). A local model server's port in your OpenCode config is the one exception. On Linux a build has a network of its own and empty `/tmp` and `/run` (not Docker's socket, the system bus or snapd's); a local socket in a folder of your home it can read (one Hewn doesn't close) stays reachable there.
+
 - **Your builder's account** (a subscription, an API key or a cloud provider) is what the builder runs on. An agent asking for a new tool spends it.
-- **What the builder's AI model sees:** the request (asked for in the chat: your conversation with the intake, and what you attached), your instructions, your other tools' names, contracts and looks, a changed tool's code, and screenshots of its screen with sample data. Not your tools' data, with two exceptions: when you tick **Show the builder my own data** on a [Polish](building-tools.md#polishing-a-tool), the screenshots show a copy of that tool's entries; and in a change you ask for yourself, when one of its migrations fails on a copy of the tool's data, the error it reads back may quote a row. A change an agent asks for, or writes and submits, says only that the migration failed on the data; the error stays in the build's log for you.
+
+- **What the builder's AI model sees:** the request (asked for in the chat: your conversation with the intake, and what you attached), your instructions, your other tools' names, contracts and looks, a changed tool's code, and screenshots of its screen with sample data.
+
+  Not your tools' data, with two exceptions:
+  - When you tick **Show the builder my own data** on a [Polish](building-tools.md#polishing-a-tool), the screenshots show a copy of that tool's entries.
+  - In a change you ask for yourself, when one of its migrations fails on a copy of the tool's data, the error it reads back may quote a row. A change an agent asks for, or writes and submits, says only that the migration failed on the data; the error stays in the build's log for you.
+
 - **Tool UIs** run in your browser in a sandbox, on an opaque origin of their own. They can call their own tool's operations, and nothing else: no access to the web client, its cookies or another UI. A link in one to a page of Hewn is opened by the web client on your click (so you're signed in there): it can take you to a page, never put words in your box or send anything. A UI can still navigate itself or open a popup, without a click, and its address can carry what it shows you: a UI built to misbehave could leave with that, whatever hosts its tool is granted. When Hewn checks a new version's screen on this machine, before it goes live, the page reaches nothing but its own files and API. **Try it** on a change waiting for you opens a preview of its screen on the tool's sample data, never yours, and the tool's code there reaches no sites, other tools or model. Their files are served under a secret address per tool (only the signed-in web client and `hewn open` lead there), so nobody can list your tools or read their code by guessing.
-- **Agents that can change tools** (`modify` scope): a change to a connection, or one that adds operations, waits for you to approve it (the Inbox, or `hewn review`). Other changes go live after their checks: the operations keep their contracts and new grants still wait, but the code behind them may change. Give `modify` to agents you trust with your tools' data.
+
+- **Agents that can make or change tools** (`create` and `modify` scopes): in this release every new tool and change from an agent waits for [your approval](building-tools.md#your-approval) (the Inbox, or `hewn review`), with its files and screen to look at. What you approve is code that will run on your tools' data, and its card can't show everything it does. Give these scopes to agents you trust with that data.
+
 - **Approval cards:** an agent's name is whatever it says. Approve only a request you just started, and check the code matches the one in its browser window.
-- **workerd** has no CPU limits standalone, and runs every tool on one thread, in the tools' process. That process runs with V8's `--expose-gc` (Hewn collects there to let go of a tool's replaced versions); no tool's code sees `gc`: the code that runs before each tool's takes it away. A call that waits (on a timer, the network, another tool) is stopped at its deadline. Code that never yields can't be: it holds up every tool until the supervisor's watchdog restarts the tools' process ([above](#whats-protected)): for more than 10 seconds no tool answers (the limit: a call may not work longer than that without a pause), and calls and builds running then fail. Hewn then names the tool that was running in its log and in Activity, and suspends one that does it 3 times within an hour until you resume it. That's the tool whose code was running at that moment: not one waiting on another tool, a model or the network, or one that hadn't started yet. It can't see a wait inside a tool (a timer), so such a tool still counts as running. And a tool built to cheat can make itself look like it's waiting (a fetch, or a call to another tool, it doesn't wait for, then a loop): if another tool was busy at that moment, that tool is blamed instead. So that a pattern shows, Activity names every tool that was there at each stall and what it was doing (running, waiting on a fetch, waiting on Hewn, queued), and a suspension says which stalls it came from. When Hewn can't tell (a tool was loading, migrating or having its data read at the time), every tool that was running is named. The tools' process answers the watchdog between a tool's calls when it runs many in a row (its test cases, its sample data, schedules that came due), so a long test suite isn't taken for a runaway tool; one call that works for more than 10 seconds without a pause still is.
+
+- **workerd** has no CPU limits standalone, and runs every tool on one thread, in the tools' process.
+  - A call that waits (on a timer, the network, another tool) is stopped at its deadline.
+  - Code that never yields can't be: it holds up every tool until the watchdog restarts the tools' process. For more than 10 seconds no tool answers (the limit: a call may not work longer than that without a pause), and running calls and builds fail.
+  - Hewn names the tool whose code was running in its log and [Activity](using-hewn.md#activity), and suspends one that does it 3 times within an hour ([Troubleshooting](troubleshooting.md#tools)).
+  - That process runs with V8's `--expose-gc` (Hewn collects there to let go of a tool's replaced versions); no tool's code sees `gc`: the code that runs before each tool's takes it away.
+  - The blame can be wrong: a tool waiting on a timer counts as running, and a tool built to cheat can look like it's waiting while another is blamed. So Activity lists every tool present at each stall and what it was doing, and a suspension names its stalls, so a pattern shows.
+
 - **Supply chain:** Hewn depends on npm packages (workerd, esbuild, the MCP SDK, zod). The npm package bundles its JavaScript dependencies when a release is built; only workerd and esbuild (native binaries) are installed from npm at install time, within a semver range. `hewn upgrade` checks that a new version starts before switching to it.
 
 ## Running Hewn as a separate user
 
 This separates Hewn's data, its key and its admin channel from your own processes. Agents then reach Hewn only over HTTP (OAuth), so their scopes really bind them. **This recipe isn't tested yet.**
+
+![Running Hewn as its own user: your agents reach Hewn only over MCP, signed in with OAuth and limited to the scopes you approve, whether they run in the cloud like claude.ai and ChatGPT or on your computer like Claude Code. Hewn runs as a separate user, hewn, whose Keychain holds the root secret. Hewn's supervisor, the one part that isn't sandboxed, loads it and gives it to the platform. The platform, the tools and the builders each run in an OS sandbox that lets them write only their own folder. The platform database holds the grants you approved and the secrets, such as Todoist's API token, encrypted with the root secret. A tool's call to another tool, and its request for a model, go over Unix sockets through the platform, which checks the grant and calls the model provider with your API key. Todoist gets its token only while a call is in flight, and tools reach the internet only through Egress, which lets out granted hosts and refuses the rest. Run as yourself instead, anything you run, such as Claude Code with a shell, can run the hewn command as you, read Hewn's files and read the root secret from your Keychain, so its scopes don't bind it.](images/diagrams/trust.png)
 
 **Linux** (systemd):
 ```sh

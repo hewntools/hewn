@@ -2,6 +2,10 @@
 
 Everything lives in Hewn's home folder, `~/.hewn` (or wherever `HEWN_HOME` pointed when you ran `hewn service install`). Each [tool](concepts.md#tools) has its own SQLite database there. Hewn's log is `~/.hewn/logs/hewn.log`.
 
+Settings › Data has most of this page in one place:
+
+![Settings › Data: a warning that backups are on the same disk as your data; Backups, last made just now, nightly, 7 daily and 4 weekly kept, with Back up now; the backup folder, ~/.hewn-backups, with Change; Keep call logs, 2 weeks; Each tool's data, up to 100 MB; Install from a file or link; and Deleted tools, Gift Ideas, with Delete forever and Restore](images/settings-data.png)
+
 ## Backups
 
 Hewn backs up every night: one zipped snapshot of all tools' data and Hewn's own state. It keeps the last 7 days, and one a week for 4 weeks before that. A backup never contains secrets in plain text or usable agent tokens.
@@ -24,26 +28,41 @@ Restoring replaces the data and keeps Hewn running: it stops and starts its runt
 
 ### Trying a backup without it acting for you
 
-To look at a backup in a second Hewn (another home, another machine) while yours keeps running, restore it there and start that one with schedules and the network off, so it can't run a schedule twice or post anything in your name:
+To look at a backup in a second Hewn (another home, another machine) while yours keeps running, restore it there and start that one with [schedules](concepts.md#schedules) and the network off, so it can't run a schedule twice or post anything in your name:
 
 ```sh
 HEWN_HOME=~/hewn-try HEWN_PORT=7727 hewn backup restore ~/hewn-backups/hewn-backup-2026-11-18.zip
 HEWN_HOME=~/hewn-try HEWN_PORT=7727 HEWN_SCHEDULES=off HEWN_NETWORK=off hewn serve
 ```
 
-`HEWN_NETWORK=get` lets your tools read from the sites they're allowed (GET and HEAD only). Its secrets were stored with your Hewn's key, so connections need signing in again there: skip that to keep it from touching your accounts. With `HEWN_SCHEDULES=off`, a build that was running when the backup was made stays stopped there, saying so, and one waiting behind another doesn't start: either would run on your builder and your plan. Without it, they start again. `HEWN_HOME=~/hewn-try hewn status` shows the switches: `schedules off · network off` (or `network GET only`).
+`HEWN_NETWORK=get` lets your tools read from the sites they're allowed (GET and HEAD only).
+
+Its secrets were stored with your Hewn's key, so [connections](connections.md) need signing in again there: skip that to keep it from touching your accounts.
+
+With `HEWN_SCHEDULES=off`, a build that was running when the backup was made stays stopped there, saying so, and one waiting behind another doesn't start: either would run on your builder and your plan. Without it, they start again.
+
+`HEWN_HOME=~/hewn-try hewn status` shows the switches: `schedules off · network off` (or `network GET only`).
 
 ## Export
 
-**Export data** in a tool's menu, or **Export** in Info › Data, downloads all its data as JSON. Or `hewn export <id> --out file.json`. Info › Data also shows how many rows the tool keeps, in how many tables, and when it last wrote. Neither stops a call the tool is making at the time.
+**Export data** in a tool's menu, or **Export** in Info › Data, downloads all its data as JSON. Or `hewn export <id> --out file.json`. Info › Data also shows how many rows the tool keeps and when it last wrote.
 
-Export is your data, for you. **Share…** is the tool, for someone else: its code and its made-up sample data, never your data ([Sharing tools](sharing.md)). To take your tools and their data to another machine, use a backup ([below](#moving-to-a-new-machine)).
+Export is your data, for you. A backup is all of Hewn, and **Share…** is the tool, for someone else ([Sharing tools](sharing.md)):
+
+| | [Backup](#backups) | Export | [Share…](sharing.md) |
+| --- | --- | --- | --- |
+| **For** | you: restoring, or [a new machine](#moving-to-a-new-machine) | you: one tool's data | someone else: one tool |
+| **Your data** | every tool's | that tool's, as JSON | never |
+| **Code** | every tool, with its versions | no | one version's code, tests, migrations and screens |
+| **[Sample data](sharing.md#sample-data)** | yes | no | yes |
+| **Secrets** | encrypted, with the key kept outside the backup | no | never |
+| **Hewn's own state** (agents, grants, settings, call logs) | yes, with agent tokens only as hashes | no | never |
 
 ## How big a tool's data can get
 
-Each tool's data has a size limit: 100 MB unless you change it, in Settings › Data › Each tool's data. A write that would take a tool past its limit fails, and so does the call that made it: "Plant Log's data is at its 100 MB limit, so it can't save more. The limit is in Settings › Data." Reading still works, and so does deleting: what a tool deletes makes room again. The error is in the tool's call log (`hewn logs <id>`) and in Hewn's log.
+Each tool's data has a size limit: 100 MB unless you change it (Settings › Data › Each tool's data). A write past it fails, with the call that made it ("Plant Log's data is at its 100 MB limit…"); reading and deleting still work.
 
-The limit holds for each copy of a tool's data on its own: its data, and the copies Hewn makes to test it while it installs or changes, and before an upgrade. A tool's tests and sample data have the same limit, so a tool that writes past it doesn't install. A tool that already holds more than a new, smaller limit keeps its data, and can't add more until it deletes some or you raise the limit.
+The limit applies to the test copies Hewn makes too, so a tool whose tests or sample data write past it doesn't install. A tool already over a new, lower limit keeps its data but can't add more.
 
 From the terminal:
 
@@ -69,7 +88,9 @@ Deleting a tool keeps its data. Settings › Data › Deleted tools brings it ba
 
 ## Call logs
 
-Every call to a tool is logged: who called it, when, and how it went, with up to 200 of the tool's own log lines (500 characters each) and, for a failed call, its error (1,000 characters). Settings › Data › Keep call logs sets how long (two weeks by default). Builds, grants and access changes are always kept. `hewn logs <id>` shows a tool's calls. Activity and the tool's Info page open each call to its lines ([Activity](using-hewn.md#activity)). An agent that may see a tool and use, make or change tools can read its log too (`capabilities_logs`), which shows in Activity. Stored secrets are never in it, and a connection's sign-in step keeps no lines.
+Every call to a tool is logged: who called it, when, how it went, up to 200 of its log lines (500 characters each) and a failed call's error. Stored secrets are never in them.
+
+Settings › Data › Keep call logs sets how long (two weeks by default); builds, [grants](concepts.md#grants) and access changes are always kept. See them with `hewn logs <id>` or in [Activity](using-hewn.md#activity). Agents can read them too ([A tool's log](agents.md#a-tools-log)).
 
 ## Moving to a new machine
 

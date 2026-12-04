@@ -1,0 +1,60 @@
+<div class="sb">
+  <div class="sb-term">
+    <div class="sb-step you r1"><b><i>1</i>You ask</b></div>
+    <div class="sb-log first r1"><div class="sb-bar"><span class="logo logo-claude"></span>Claude Code · ~/projects</div><span><span class="pr">&gt;</span> make me a reading list in hewn</span></div>
+
+    <div class="sb-step r2"><b><i>2</i>Pack</b><p>A bundle of your rules and descriptions of other tools.</p></div>
+    <div class="sb-log cont r2"><span class="tool">hewn · capabilities_pack</span><span class="out">your rules · 6 tools' contracts and looks</span><span><span class="pr">$</span> unzip pack.zip -d reading-list</span></div>
+
+    <div class="sb-step r3"><b><i>3</i>Writes</b><p>In its own folder</p></div>
+    <div class="sb-log cont r3"><span class="sb-spin"><i>✻</i> <em>Writing the tool…</em> <small>(2m 41s)</small></span>
+      <div class="files"><span>capability.json</span><span>src/index.ts</span><span>migrations/001_init.sql</span><span>tests/cases.json</span><span>ui/index.html</span></div></div>
+
+    <div class="sb-step r4"><b><i>4</i>Checks</b><p>Asks Hewn to check its work, until it passes.</p></div>
+    <div class="sb-log cont r4"><span class="tool">hewn · capabilities_check</span><span class="out"><span class="bad">✗ 23 of 24 tests</span> · set_progress@1</span>
+      <span class="tool">hewn · capabilities_check</span><span class="out"><span class="ok">✓ 24 tests</span> · screen loads</span>
+      <div class="sb-thumbs">
+        <div class="sb-th desk"><i class="h"></i><i class="c"></i><i class="c"></i><i class="l"></i></div>
+        <div class="sb-th desk dark"><i class="h"></i><i class="c"></i><i class="c"></i><i class="l"></i></div>
+        <div class="sb-th phone"><i class="h"></i><i class="c"></i><i class="c"></i><i class="l"></i></div>
+        <div class="sb-th phone dark"><i class="h"></i><i class="c"></i><i class="c"></i><i class="l"></i></div>
+        <span class="cap">1280 and 390 px,<br>light and dark</span>
+      </div></div>
+
+    <div class="sb-step r5"><b><i>5</i>Submits</b></div>
+    <div class="sb-log cont last r5"><span class="tool">hewn · capabilities_submit</span><span class="out">submitted · waiting for your approval</span></div>
+  </div>
+
+  <div class="sb-call" aria-hidden="true"><span>submit</span></div>
+
+  <div class="sb-hewn">
+    <p class="sb-lane-name"><span class="mark"></span>Hewn</p>
+    <div class="sb-panes">
+      <div>
+        <p class="sb-cap you"><i>6</i><b>You approve</b></p>
+        <div class="sb-inbox">
+          <div class="sb-row"><span class="app-icon hue-15"><svg class="glyph" viewBox="-0.2 -0.2 5.2 5.2" aria-hidden="true"><rect x="0" y="0" width="0.8" height="0.8"/><rect x="1" y="0" width="0.8" height="0.8"/><rect x="2" y="0" width="0.8" height="0.8"/><rect x="3" y="0" width="0.8" height="0.8"/><rect x="4" y="0" width="0.8" height="0.8"/><rect x="0" y="2" width="0.8" height="0.8"/><rect x="1" y="2" width="0.8" height="0.8"/><rect x="2" y="2" width="0.8" height="0.8"/><rect x="3" y="2" width="0.8" height="0.8"/><rect x="0" y="4" width="0.8" height="0.8"/><rect x="1" y="4" width="0.8" height="0.8"/><rect x="2" y="4" width="0.8" height="0.8"/></svg></span><div><b>Reading List</b><small class="by">New tool from <span class="logo logo-claude"></span>Claude Code</small></div></div>
+          <div class="sb-checks"><span>24/24 tests pass and migrations validated.</span></div>
+          <div class="sb-ops"><span class="pill">add_book</span><span class="pill">set_progress</span><span class="pill">list_books</span><span class="pill">+3</span></div>
+          <div class="btns"><button type="button" tabindex="-1">Don't allow</button><button type="button" class="primary" tabindex="-1">Allow</button></div>
+        </div>
+      </div>
+      <div class="sb-arrow" aria-hidden="true"></div>
+      <div>
+        <p class="sb-cap"><i>7</i><b>Live</b></p>
+        <div class="sb-win">
+          <div class="sb-win-bar">hewn.localhost/tools/reading-list</div>
+          <div class="sb-app">
+            <div class="sb-app-head"><span class="app-icon hue-15"><svg class="glyph" viewBox="-0.2 -0.2 5.2 5.2" aria-hidden="true"><rect x="0" y="0" width="0.8" height="0.8"/><rect x="1" y="0" width="0.8" height="0.8"/><rect x="2" y="0" width="0.8" height="0.8"/><rect x="3" y="0" width="0.8" height="0.8"/><rect x="4" y="0" width="0.8" height="0.8"/><rect x="0" y="2" width="0.8" height="0.8"/><rect x="1" y="2" width="0.8" height="0.8"/><rect x="2" y="2" width="0.8" height="0.8"/><rect x="3" y="2" width="0.8" height="0.8"/><rect x="0" y="4" width="0.8" height="0.8"/><rect x="1" y="4" width="0.8" height="0.8"/><rect x="2" y="4" width="0.8" height="0.8"/></svg></span><b>Reading List</b><span class="grow"></span><span class="pill">v1</span><span class="pill ok with-dot">live</span></div>
+            <h5>Reading now</h5>
+            <div class="sb-books">
+              <div class="sb-book p62"><i class="cover"></i><strong>Pachinko</strong><em>62%</em><i class="track"></i></div>
+              <div class="sb-book f p28"><i class="cover"></i><strong>Kindred</strong><em>28%</em><i class="track"></i></div>
+            </div>
+            <div class="sb-next"><div class="sb-shelf"><i></i><i></i><i></i></div><span>3 to read next</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

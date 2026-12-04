@@ -1,0 +1,99 @@
+<div class="ar">
+  <div class="t4-top">
+    <div class="t4-acct">
+      <span class="ar-lbl">In the cloud</span>
+      <span class="who"><span class="tm-pill"><span class="logo logo-claude"></span>claude.ai</span><span class="tm-pill"><span class="logo logo-openai"></span>ChatGPT</span></span>
+    </div>
+    <div class="t4-acct">
+      <span class="ar-lbl">Your user account</span>
+      <div class="tm-term"><div class="bar"><span class="logo logo-claude"></span>Claude Code, in your terminal</div><pre><span class="pr">&gt;</span> add Kindred to my reading list</pre></div>
+    </div>
+  </div>
+  <div class="t4-merge" aria-hidden="true"><i></i><span>MCP · OAuth · only the scopes you approve</span></div>
+
+  <div class="t4-hewnuser">
+    <span class="ar-lbl">User <code>hewn</code></span>
+    <div class="t5-keyrow">
+      <div class="tm-keych">
+        <b><span class="logo logo-apple"></span>hewn's Keychain</b>
+        <span class="secret"><svg class="lk" viewBox="0 0 12 14" aria-hidden="true"><rect x="1.5" y="6" width="9" height="7" rx="1.5"/><path d="M3.5 6V4.2a2.5 2.5 0 0 1 5 0V6"/></svg>root secret</span>
+        <small>On Linux: a keyring, or ~/.hewn/master.key</small>
+        <i class="t5-down" aria-hidden="true"></i>
+      </div>
+      <p class="t5-keynote">Only user <code>hewn</code> can read this Keychain, so nothing you run as yourself can reach the root secret.</p>
+    </div>
+
+    <div class="tm-hewn">
+      <div class="tm-head"><span class="mark"></span>Hewn<p class="ar-legend"><span class="sbx"></span>Sandbox: <span class="logo logo-apple"></span>Seatbelt / <span class="logo logo-linux"></span>Bubblewrap · writes only its folder</p></div>
+
+      <div class="t5-row">
+        <div class="ar-proc tm-sup">
+          <div class="ar-proc-h"><span class="logo logo-node"></span>Supervisor<small>hewn serve</small></div>
+          <span class="t5-nosb">not sandboxed</span>
+          <span class="ar-chip"><span>Loads the root secret<small>and gives it to the platform</small></span></span>
+        </div>
+        <div class="ar-proc">
+          <div class="ar-proc-h">Builders<span class="logos"><span class="logo logo-claude"></span><span class="logo logo-openai"></span><span class="logo logo-opencode"></span></span></div>
+          <span class="ar-sb">sandbox: ~/.hewn/builds/&lt;build&gt;/</span>
+        </div>
+      </div>
+
+      <div class="t5-main">
+        <div class="ar-proc">
+          <div class="ar-proc-h"><span class="logo logo-workerd"></span>workerd<small>platform</small></div>
+          <span class="ar-sb">sandbox: ~/.hewn/workerd/</span>
+          <div class="t4-db">
+            <div class="t4-db-h"><svg class="dbi" viewBox="0 0 12 14" aria-hidden="true"><ellipse cx="6" cy="3" rx="5" ry="2"/><path d="M1 3v8c0 1.1 2.2 2 5 2s5-.9 5-2V3M1 7c0 1.1 2.2 2 5 2s5-.9 5-2"/></svg>Platform database</div>
+            <span class="t4-sub">Grants</span>
+            <div class="t5-grants">
+              <span><b>Weekly Review</b><span class="ok">✓</span><span>call <code>list_books@1</code></span></span>
+              <span><b>Weekly Review</b><span class="ok">✓</span><span>use a model, light</span></span>
+              <span><b>Todoist</b><span class="ok">✓</span><span>reach <code>api.todoist.com</code></span></span>
+              <span><b>Todoist</b><span class="ok">✓</span><span>secret <code>API_TOKEN</code></span></span>
+            </div>
+            <span class="t4-sub">Secrets</span>
+            <div class="t5-sec"><b>Todoist</b><code>API_TOKEN</code><span class="enc"><svg class="lk" viewBox="0 0 12 14" aria-hidden="true"><rect x="1.5" y="6" width="9" height="7" rx="1.5"/><path d="M3.5 6V4.2a2.5 2.5 0 0 1 5 0V6"/></svg>encrypted with the root secret</span></div>
+          </div>
+        </div>
+
+        <div class="t5-sock" aria-hidden="true"><i></i><span>Unix sockets · ctx.call · ctx.model · grant checks</span></div>
+
+        <div class="ar-proc">
+          <div class="ar-proc-h"><span class="logo logo-workerd"></span>workerd<small>tools</small></div>
+          <div class="ar-sb t5-list">sandbox:<ul><li>~/.hewn/workerd/do/hewn-capability/</li><li>~/.hewn/workerd/run/</li></ul></div>
+          <div class="t5-tools">
+            <span class="ar-tool"><span class="app-icon hue-15"><svg class="glyph" viewBox="-0.2 -0.2 5.2 5.2" aria-hidden="true"><rect x="0" y="0" width="0.8" height="0.8"/><rect x="1" y="0" width="0.8" height="0.8"/><rect x="2" y="0" width="0.8" height="0.8"/><rect x="3" y="0" width="0.8" height="0.8"/><rect x="4" y="0" width="0.8" height="0.8"/><rect x="0" y="2" width="0.8" height="0.8"/><rect x="1" y="2" width="0.8" height="0.8"/><rect x="2" y="2" width="0.8" height="0.8"/><rect x="3" y="2" width="0.8" height="0.8"/><rect x="0" y="4" width="0.8" height="0.8"/><rect x="1" y="4" width="0.8" height="0.8"/><rect x="2" y="4" width="0.8" height="0.8"/></svg></span><b>Reading List</b><span class="sq"><svg class="dbi" viewBox="0 0 12 14" aria-hidden="true"><ellipse cx="6" cy="3" rx="5" ry="2"/><path d="M1 3v8c0 1.1 2.2 2 5 2s5-.9 5-2V3M1 7c0 1.1 2.2 2 5 2s5-.9 5-2"/></svg>database</span></span>
+            <span class="t4-arrow" aria-hidden="true"><i></i><span>grant</span></span>
+            <span class="ar-tool"><span class="app-icon hue-245"><svg class="glyph" viewBox="-0.2 -0.2 5.2 5.2" aria-hidden="true"><rect x="2" y="0" width="0.8" height="0.8"/><rect x="2" y="1" width="0.8" height="0.8"/><rect x="0" y="2" width="0.8" height="0.8"/><rect x="2" y="2" width="0.8" height="0.8"/><rect x="0" y="3" width="0.8" height="0.8"/><rect x="2" y="3" width="0.8" height="0.8"/><rect x="4" y="3" width="0.8" height="0.8"/><rect x="0" y="4" width="0.8" height="0.8"/><rect x="2" y="4" width="0.8" height="0.8"/><rect x="4" y="4" width="0.8" height="0.8"/></svg></span><b>Weekly Review</b><span class="sq"><svg class="dbi" viewBox="0 0 12 14" aria-hidden="true"><ellipse cx="6" cy="3" rx="5" ry="2"/><path d="M1 3v8c0 1.1 2.2 2 5 2s5-.9 5-2V3M1 7c0 1.1 2.2 2 5 2s5-.9 5-2"/></svg>database</span></span>
+            <span class="ar-tool wide"><span class="app-icon hue-25"><svg class="glyph" viewBox="-0.2 -0.2 5.2 5.2" aria-hidden="true"><rect x="4" y="0" width="0.8" height="0.8"/><rect x="3" y="1" width="0.8" height="0.8"/><rect x="0" y="2" width="0.8" height="0.8"/><rect x="2" y="2" width="0.8" height="0.8"/><rect x="1" y="3" width="0.8" height="0.8"/></svg></span><b>Todoist</b><span class="tm-act key"><svg class="lk" viewBox="0 0 12 14" aria-hidden="true"><rect x="1.5" y="6" width="9" height="7" rx="1.5"/><path d="M3.5 6V4.2a2.5 2.5 0 0 1 5 0V6"/></svg>API_TOKEN, in-flight only</span><span class="sq"><svg class="dbi" viewBox="0 0 12 14" aria-hidden="true"><ellipse cx="6" cy="3" rx="5" ry="2"/><path d="M1 3v8c0 1.1 2.2 2 5 2s5-.9 5-2V3M1 7c0 1.1 2.2 2 5 2s5-.9 5-2"/></svg>database</span></span>
+          </div>
+          <div class="tm-egress"><b>Egress</b><small>granted hosts; everything else: 403</small></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="t5-out">
+    <div><div class="t5-v"><span>model calls,<br>with your API key</span></div>
+      <div class="t5-net"><span class="ar-lbl">Model providers</span><span class="who"><span class="ar-chip"><span class="logo logo-anthropic"></span>Anthropic</span><span class="ar-chip"><span class="logo logo-openai"></span>OpenAI</span><span class="ar-chip"><span class="logo logo-openrouter"></span>OpenRouter</span></span></div></div>
+    <div><div class="t5-v grant"><span>granted hosts only</span></div>
+      <div class="t5-net"><span class="ar-lbl">Internet</span><span class="who"><span class="ar-chip ok"><span class="logo logo-todoist"></span>api.todoist.com</span></span></div></div>
+  </div>
+
+  <div class="t4-why">
+    <div class="t4-case bad">
+      <b>Running Hewn as yourself</b>
+      <div class="tm-term"><div class="bar"><span class="logo logo-claude"></span>Claude Code, in your terminal</div><pre><span class="pr">$</span> hewn agents approve …
+<span class="pr">$</span> cat ~/.hewn/workerd/…
+<span class="pr">$</span> security find-generic-password \
+    -s hewn-master -w
+<span class="bad">8f2c…  the root secret</span></pre></div>
+      <p>Anything you run can run <code>hewn</code> as you, read Hewn's files and read the root secret from your Keychain. An agent with a shell isn't bound by its scopes.</p>
+    </div>
+    <div class="t4-case good">
+      <b>Running Hewn as its own user</b>
+      <p>Hewn's files, its Keychain and the <code>hewn</code> command's admin channel belong to user <code>hewn</code>. Your agents, local ones too, reach Hewn only over MCP, so the scopes you approve really bind them.</p>
+      <p>The builder signs in again as <code>hewn</code> (<code>claude</code>, <code>codex login</code>).</p>
+    </div>
+  </div>
+</div>
