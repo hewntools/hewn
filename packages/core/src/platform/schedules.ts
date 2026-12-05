@@ -42,6 +42,8 @@ export class Schedules extends Domain {
 
   /** A tool restored: the schedules its deletion paused run again (one paused otherwise stays as it was). */
   resumeFor(capabilityId: string) {
+    // Schedules off (a copy, a drill): a paused schedule stays paused, whatever paused it.
+    if (this.off) return;
     const resumed = this.schedules.list(capabilityId).filter((s) => s.status === "paused" && s.pausedReason === TOOL_DELETED);
     for (const s of resumed) this.schedules.update(s.id, { status: "active", nextRunAt: nextRun(parseCron(toCron(s.cadence)), s.timezone, Date.now()), failures: 0, pausedReason: null });
     if (resumed.length) (this.logger(`${capabilityId}: ${resumed.length} schedule${resumed.length > 1 ? "s" : ""} resumed with the tool`), this.onSchedulesChanged());
@@ -58,9 +60,9 @@ export class Schedules extends Domain {
       const cap = this.registry.getCapability(s.capabilityId);
       if (!cap) {
         this.schedules.delete(s.id);
-        this.logger(`schedule ${s.id} deleted: no capability '${s.capabilityId}'`);
+        this.logger(`schedule ${s.id} deleted (${s.status}): ${s.capabilityId} ${s.operation}@${s.operationVersion} ${s.cadence}, no capability '${s.capabilityId}'`);
         changed++;
-      } else if (cap.archivedAt && (s.status === "active" || (s.status === "paused" && s.pausedReason?.includes(`not_found: no capability '${s.capabilityId}'`)))) {
+      } else if (cap.archivedAt && (s.status === "active" || (!this.off && s.status === "paused" && s.pausedReason?.includes(`not_found: no capability '${s.capabilityId}'`)))) {
         this.schedules.update(s.id, { status: "paused", nextRunAt: null, pausedReason: TOOL_DELETED });
         this.logger(`schedule ${s.id} paused: ${s.capabilityId} was deleted`);
         changed++;

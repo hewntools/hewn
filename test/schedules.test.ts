@@ -153,6 +153,27 @@ describe("a deleted tool's schedules", () => {
     assert.equal(t.platform.listSchedules(USER).length, 3);
   });
 
+  test("with schedules off (a copy, a drill), a restore resumes none, and the start leaves failing ones as they are", async () => {
+    const u = setup({ schedulesOff: true });
+    try {
+      await installSeed(u.platform);
+      const s = u.platform.createSchedule(USER, { capabilityId: "running-log", operation: "record_run", input: ok, cadence: "hourly" });
+      u.platform.archive(USER, "running-log");
+      u.platform.restore(USER, "running-log");
+      assert.deepEqual([u.platform.schedules.get(s.id)!.status, u.platform.schedules.get(s.id)!.pausedReason], ["paused", TOOL_DELETED], "it stays paused");
+    } finally {
+      u.cleanup();
+    }
+  });
+
+  test("deleting a tool stops its builds in flight, saying why", () => {
+    t.platform.registry.insertBuild({ id: "b-inflight", capabilityId: "running-log", kind: "modify", request: { request: "a change" }, requestedBy: "user", baseVersion: 1, builder: "script" });
+    t.platform.archive(USER, "running-log");
+    const b = t.platform.registry.getBuild("b-inflight")!;
+    assert.equal(b.status, "cancelled");
+    assert.equal(b.log.at(-1), "CANCELLED: the tool was deleted");
+  });
+
   test("the scheduler never runs a deleted tool's schedule (it pauses it) and deletes one whose tool is gone", async () => {
     const s = t.platform.createSchedule(USER, { capabilityId: "running-log", operation: "record_run", input: ok, cadence: "hourly" });
     // Archived without its schedules being paused (as an earlier Hewn did).
@@ -209,13 +230,22 @@ describe("a deleted tool's schedules", () => {
           r.end();
         });
       const cookie = String((await get(`/auth?ticket=${t.platform.createWebTicket(USER)}`)).headers["set-cookie"]).split(";")[0];
-      const notices = async () => (JSON.parse((await get("/api/inbox", cookie)).body).needs as { kind: string; capabilityId?: string }[]).filter((n) => n.capabilityId === "running-log");
-      assert.deepEqual((await notices()).map((n) => n.kind), ["schedule"], "it stopped running: you're told");
+      // Its failed change; an agent locked out over a key found in its work; and a new tool's failed build (no tool yet).
+      t.platform.registry.insertCapability({ id: "new-thing", name: "New Thing", purpose: "x", createdBy: "user" });
+      for (const [id, capabilityId, kind] of [["b-failed", "running-log", "modify"], ["b-new", "new-thing", "create"]] as const) {
+        t.platform.registry.insertBuild({ id, capabilityId, kind, request: { request: "x", name: "New Thing" }, requestedBy: "user", baseVersion: kind === "modify" ? 1 : null, builder: "script" });
+        t.platform.registry.updateBuild(id, { status: "failed", log: ["FAILED: 1 of 3 tests didn't pass"] });
+      }
+      t.platform.registry.setKv("keylocks", { [t.claude.id]: { buildId: "b-failed", capabilityId: "running-log", at: new Date().toISOString(), keys: [] } });
+      const needs = async () => JSON.parse((await get("/api/inbox", cookie)).body).needs as { kind: string; capabilityId?: string }[];
+      const kinds = async (id: string) => (await needs()).filter((n) => n.capabilityId === id).map((n) => n.kind).sort();
+      assert.deepEqual(await kinds("running-log"), ["build", "key-lock", "schedule"], "you're told");
       t.platform.archive(USER, "running-log");
-      assert.deepEqual(await notices(), [], "deleted: nothing to deal with");
+      assert.deepEqual(await kinds("running-log"), ["key-lock"], "deleted: nothing about the tool, but the agent is still locked out");
+      assert.deepEqual(await kinds("new-thing"), ["build"], "a new tool's failed build isn't a deleted tool's");
       assert.deepEqual(JSON.parse((await get("/api/schedules", cookie)).body), [], "nor in Settings › Schedules");
       t.platform.restore(USER, "running-log");
-      assert.deepEqual((await notices()).map((n) => n.kind), ["schedule"], "back with the tool (it failed before it was deleted)");
+      assert.deepEqual(await kinds("running-log"), ["build", "key-lock", "schedule"], "back with the tool (they failed before it was deleted)");
     } finally {
       server.close();
     }

@@ -38,6 +38,17 @@ export class Data extends Domain {
     this.registry.revokeShareLinks(capabilityId);
     // Its schedules pause with it (and their notices go): a restore resumes them.
     this.d.schedules.pauseFor(capabilityId);
+    // Its builds in flight stop: one that went on to wait for you, or fail, would do so out of sight.
+    for (const id of this.registry.recentBuilds(500)) {
+      const b = this.registry.getBuild(id);
+      if (b?.capabilityId !== capabilityId || !["open", "waiting", "building"].includes(b.status)) continue;
+      try {
+        this.d.builds.cancelBuild(owner, id, "the tool was deleted");
+        this.logger(`${capabilityId}: build ${id} cancelled, the tool was deleted`);
+      } catch {
+        // Ended meanwhile.
+      }
+    }
     this.registry.addLifecycleEvent(capabilityId, "delete", "", owner.id);
     this.logger(`${capabilityId} deleted (archived, data kept) by ${owner.id}`);
   }
