@@ -1190,6 +1190,8 @@ async function inbox(platform: Platform, host: SurfaceHost, owner: Agent, recent
   needs.push(...(await modelNotices(host)));
   needs.push(...(await allowanceNotices(platform, host)));
 
+  // Nothing of a deleted tool's: its page is gone, so a notice about it couldn't be dealt with (a restore brings them back).
+  for (let i = needs.length - 1; i >= 0; i--) if (needs[i].capabilityId && platform.registry.getCapability(needs[i].capabilityId!)?.archivedAt) needs.splice(i, 1);
   const order = { danger: 0, warn: 1 };
   needs.sort((a, b) => (a.kind === "confirmation" ? -1 : b.kind === "confirmation" ? 1 : 0) || order[a.severity] - order[b.severity] || (b.at ?? "").localeCompare(a.at ?? ""));
 
