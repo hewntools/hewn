@@ -211,14 +211,16 @@ function asksRows(a) {
 /**
  * Its code, before it's installed: the code browser, read-only. `code`: where its files are (the
  * staged file's, or one of Hewn's tools'); `at`: a file and line to show; `origin`: "Official" for Hewn's own.
+ * A held change's files open in it too: then `p` is null, and `src` (the code browser's source), `tile`,
+ * `title` and `sub` say what it shows.
  */
-async function sourceSheet(p, { code = `/bundles/${enc(p.token)}/code`, at, origin } = {}) {
+async function sourceSheet(p, { code = p && `/bundles/${enc(p.token)}/code`, at, origin, src, tile, title, sub } = {}) {
   // The sheet opens with its first file in (a moment at most), not a skeleton that then grows.
-  const browser = codeBrowser({ label: `v${p.version}`, list: () => api(code), file: (path) => api(`${code}?path=${enc(path)}`) }, { at });
+  const browser = codeBrowser(src ?? { label: `v${p.version}`, list: () => api(code), file: (path) => api(`${code}?path=${enc(path)}`) }, { at });
   await Promise.race([browser.ready, new Promise((r) => setTimeout(r, 800))]);
   const shown = modal(
     (close) => [
-      h("div", { class: "row sheet-head" }, bundleTile(p, 44), h("div", { class: "grow col" }, h("div", { class: "sheet-title" }, `Source code · v${p.version}`), h("div", { class: "small faint" }, [p.name, origin, "read-only"].filter(Boolean).join(" · ")))),
+      h("div", { class: "row sheet-head" }, tile ?? bundleTile(p, 44), h("div", { class: "grow col" }, h("div", { class: "sheet-title" }, title ?? `Source code · v${p.version}`), h("div", { class: "small faint" }, sub ?? [p.name, origin, "read-only"].filter(Boolean).join(" · ")))),
       browser,
       sheetActions(h("button", { onclick: () => close() }, "Done")),
     ],

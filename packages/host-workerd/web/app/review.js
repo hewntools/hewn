@@ -107,9 +107,10 @@ const unreadWords = (why) =>
  * does, what it keeps and where data goes, the hosts its checks saw it try (`tried`: what was measured, beside what
  * was read), and each warning with why, opening its file at its line (`openAt`), with `fix` (Ask builder to fix)
  * under them; ok findings stay out. Not read: why, and `read` (reads it now; `busy` while it does). `who`: the
- * builder that reads code now, for a panel not read yet.
+ * builder that reads code now, for a panel not read yet. `onToggle`: a reading folds to its head (what it found,
+ * who read it), opened and shut by it; `open` says which.
  */
-const reviewReading = (reading, { openAt, read, busy = false, who = null, tried = [], fix } = {}) => {
+const reviewReading = (reading, { openAt, read, busy = false, who = null, tried = [], fix, open = true, onToggle } = {}) => {
   const s = !busy && reading?.summary;
   const by = reading?.by && reading.by !== "remote" ? builderLabel(reading.by) : null;
   const warns = (s?.findings ?? []).filter((f) => f.kind === "warn");
@@ -143,11 +144,14 @@ const reviewReading = (reading, { openAt, read, busy = false, who = null, tried 
             const u = unreadWords(why);
             return [h("div", { class: "small muted" }, ...u.text), read && h("div", { class: "row tight wrap" }, button(u.again))];
           })();
+  // Folded, the head is the whole panel: a click anywhere on it, or its Show, opens it.
+  const folds = !!s && !!onToggle;
+  const toggle = folds && h("button", { type: "button", class: "link sm look-toggle", "aria-expanded": String(open), "aria-label": `${open ? "Hide" : "Show"} what the code does` }, open ? "Hide" : "Show");
   return h(
     "section",
-    { class: `look${s ? (warns.length ? " warn" : " ok") : ""}` },
-    h("div", { class: "look-head" }, glyphTile(PALETTE_GLYPHS.read, 32), h("div", { class: "col" }, h("span", { class: "look-title" }, h("span", { class: "strong" }, "What the code does"), status), h("span", { class: "small muted" }, byline))),
-    body,
+    { class: `look${s ? (warns.length ? " warn" : " ok") : ""}${folds ? " folds" : ""}` },
+    h("div", { class: "look-head", ...(folds ? { onclick: () => onToggle(!open) } : {}) }, glyphTile(PALETTE_GLYPHS.read, 32), h("div", { class: "col" }, h("span", { class: "look-title" }, h("span", { class: "strong" }, "What the code does"), status), h("span", { class: "small muted" }, byline)), toggle),
+    (!folds || open) && body,
   );
 };
 /**

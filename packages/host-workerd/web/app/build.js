@@ -6,9 +6,9 @@ import { isDark, shotUrl, withTheme } from "./appearance.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
 import { go, goWith, hues, moment, onLeave, put, sandboxNotice, settings, topBar, view } from "./frame.js";
 import { grantsSheet, signInDialog } from "./grants.js";
+import { sourceSheet } from "./install.js";
 import { modelWords } from "./home.js";
 import { pollInbox } from "./inbox.js";
-import { codeBrowser } from "./files.js";
 import { route } from "./router.js";
 import { conversationThread } from "./intake.js";
 import { titleCase } from "./models.js";
@@ -200,22 +200,27 @@ const builtWith = (b) =>
   !noBuilder(b) &&
   h("div", { class: "small faint" }, `Built with ${builderLabel(b.builder)}${buildModelWords(b) ? ` · ${buildModelWords(b)}` : ""}${b.charge ? ` · ${chargeWords(b.charge)}` : ""}`);
 
+/** The builds whose reading the owner opened: kept while the page is (a reload folds them again). */
+const readingsOpen = new Set();
+
 /** Who reads code now: the agent that builds your tools (hosted: implied, so unnamed), as the install sheet says it. */
 const reader = () => (settings?.builder && settings.builder !== "remote" ? builderLabel(settings.builder) : null);
 
 /**
  * The read panel of an agent's submission (its build's context): what your builder read in it, or why it wasn't read
  * and Read the code, which reads it now: a held build's code, or the version it made once it went live. `fix`: Ask
- * builder to fix, given the reading's warnings, under them; `onRead`: told each reading drawn. `openAt`, `tried`:
- * reviewReading's.
+ * builder to fix, given the reading's warnings, under them; `onRead(read, open)`: told each reading drawn, and whether
+ * it's open. `openAt`, `tried`: reviewReading's. A reading starts folded; opened, it stays open while the page does.
  */
 const readingBlock = (id, { fix, onRead, ...opts } = {}) => {
   const block = h("div", {});
   let read;
   const draw = (busy = false) => {
     const warns = (read?.summary?.findings ?? []).filter((f) => f.kind === "warn");
-    put(block, reviewReading(read, { ...opts, busy, who: reader(), read: () => readNow(), ...(fix && warns.length ? { fix: fix(warns) } : {}) }));
-    if (!busy) onRead?.(read);
+    const open = readingsOpen.has(id);
+    const onToggle = (o) => (o ? readingsOpen.add(id) : readingsOpen.delete(id), draw());
+    put(block, reviewReading(read, { ...opts, busy, who: reader(), read: () => readNow(), open, onToggle, ...(fix && warns.length ? { fix: fix(warns) } : {}) }));
+    if (!busy) onRead?.(read, open);
   };
   const readNow = async () => {
     draw(true);
@@ -548,21 +553,25 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
       // its real screen in a preview of its own, in a new tab, on its sample data. A tool without a screen says so.
       const dark = isDark() ? "dark" : "light";
       const drawn = ["desktop", "mobile"].map((d) => `${d}-${dark}`).filter((n) => shots.includes(n));
-      const shotLink = (src, alt, cls) => h("a", { href: src, target: "_blank", rel: "noopener" }, h("img", { ...(cls ? { class: cls } : {}), src, alt, loading: "lazy" }));
+      const hasScreen = shots.length > 0 || !!b.screenshot;
+      const tryHref = `#/b/${enc(id)}/try?start=1`;
+      // Where Try it is offered, the screenshots open the preview too (else the picture itself).
+      const shotLink = (src, alt, cls) => h("a", { href: hasScreen ? tryHref : src, target: "_blank", rel: "noopener" }, h("img", { ...(cls ? { class: cls } : {}), src, alt, loading: "lazy" }));
       const playGlyph = pixelGlyph(rowCells(PALETTE_GLYPHS.play));
       playGlyph.classList.add("btn-glyph");
-      const hasScreen = shots.length > 0 || !!b.screenshot;
       const previewOf = `A preview${b.previewVersion ? ` of v${b.previewVersion}` : ""}`;
       const tryIt =
         hasScreen &&
-        h("a", { class: "btn", href: `#/b/${enc(id)}/try?start=1`, target: "_blank", rel: "noopener" }, playGlyph, h("span", {}, "Try it"), h("span", { "aria-hidden": "true" }, "↗"));
+        h("a", { class: "btn", href: tryHref, target: "_blank", rel: "noopener" }, playGlyph, h("span", {}, "Try it"), h("span", { "aria-hidden": "true" }, "↗"));
+      // The head's play tile opens it as well: a larger target for the pointer, Try it's twin (so out of the tab order).
+      const playTile = hasScreen ? h("a", { class: "look-play", href: tryHref, target: "_blank", rel: "noopener", tabindex: "-1", "aria-hidden": "true", title: "Try it" }, glyphTile(PALETTE_GLYPHS.play, 32)) : glyphTile(PALETTE_GLYPHS.play, 32);
       const screen = h(
         "section",
         { class: "look" },
         h(
           "div",
           { class: "look-head" },
-          glyphTile(PALETTE_GLYPHS.play, 32),
+          playTile,
           h(
             "div",
             { class: "col" },
@@ -575,19 +584,14 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
         !drawn.length && (shots.length > 0 || shot) && h("div", { class: "review-shots" }, (shots.length ? shots.map((n) => `/api/builds/${enc(id)}/shots/${enc(n)}`) : [shotUrl(id)]).map((src) => shotLink(src, "Its screen", "build-shot"))),
         hasScreen && h("div", { class: "small muted" }, "Opens in a new tab. Nothing you do there is kept."),
       );
-      // The files against the version it's built on, opened on demand (the code browser).
+      // The files against the version it's built on, in the install sheet's Source code (the code browser, wide).
       const create = b.kind === "create";
-      const files = h("details", { class: "small review-files" }, h("summary", {}, create ? "Its files" : "The files it changes"));
       const code = { label: "the change", list: () => api(`/builds/${enc(id)}/code`), file: (p) => api(`/builds/${enc(id)}/code?path=${enc(p)}`) };
-      const showCode = (at) => (files.querySelector(".code-browser")?.remove(), files.append(codeBrowser(code, at ? { at } : {})));
-      files.addEventListener("toggle", () => files.open && !files.querySelector(".code-browser") && showCode(), { once: false });
+      const showCode = (at) => sourceSheet(null, { src: code, at, tile: appIcon(cap(), { size: 44 }), title: `Source code${b.previewVersion ? ` · v${b.previewVersion}` : ""}`, sub: `${cap().name} · waiting for you · read-only` }).catch(fail);
+      const files = h("button", { type: "button", class: "link small self-start review-files", onclick: () => showCode() }, `${create ? "Its files" : "The files it changes"} ›`);
       const shownFiles = !!(b.review.changes || create);
-      // A warning's file and line: opened in the files below, at that line.
-      const openAt = (w) => {
-        showCode({ path: w.file, ...(w.line ? { line: w.line } : {}) });
-        files.open = true;
-        files.scrollIntoView({ block: "start", behavior: "smooth" });
-      };
+      // A warning's file and line: the files, open at that line.
+      const openAt = (w) => showCode({ path: w.file, ...(w.line ? { line: w.line } : {}) });
       // With warnings, Hewn's checks' and the reading's (`findings`): the Change drawer (a new tool: the New page, it has
       // no page yet) with them in its box; nothing goes until Send. What it builds carries on from this one's own
       // files, and comes back here for you to allow.
@@ -598,11 +602,13 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
             create ? goWith(`#/new?${new URLSearchParams({ held: id })}`, { target: "new", text: m }) : openChange(cap(), { m, held: id });
           },
         }, "Ask builder to fix");
-      // Under Hewn's warnings, unless the reading warns too: then it's under the reading's, and asks for both.
+      // Under Hewn's warnings, unless the reading warns too and is open: then it's under the reading's. Either way it
+      // asks for both.
       const checksFix = h("div", { class: "row tight", hidden: true });
-      const underChecks = (read) => {
-        const here = b.review.warnings?.length > 0 && !(read?.summary?.findings ?? []).some((f) => f.kind === "warn");
-        put(checksFix, here && askFix());
+      const underChecks = (read, open) => {
+        const warns = (read?.summary?.findings ?? []).filter((f) => f.kind === "warn");
+        const here = b.review.warnings?.length > 0 && !(warns.length && open);
+        put(checksFix, here && askFix(warns));
         checksFix.hidden = !here;
       };
       // A client's own code: what your builder read in it, or why it wasn't read and Read the code, which reads it now.
