@@ -35,6 +35,8 @@ export function builderPrompt(job: BuildJob): string {
   }
   // Stopped for no activity with no session to resume: its work is in the workspace.
   if (job.resumedAfterIdle) lines.push(`\nHewn stopped an earlier run of this attempt after ${minutesText(job.idleMs ?? BUILDER_IDLE_MS)} with no activity. The workspace holds what it did: carry on from there rather than starting over.`);
+  // Stopped on its sign-in with no session to resume: likewise.
+  if (job.resumedAfterSignIn) lines.push(`\nAn earlier run of this attempt stopped when its sign-in did. The workspace holds what it did: carry on from there rather than starting over.`);
   return lines.join("\n");
 }
 
@@ -48,6 +50,8 @@ const BRIEF_IF_NOT_READ = "If you haven't read all of BRIEF.md, read it before y
 export function resumePrompt(job: BuildJob): string {
   // Stopped for no activity within this attempt: carry on, whatever it had been asked.
   if (job.resumedAfterIdle) return `Hewn stopped your previous run after ${minutesText(job.idleMs ?? BUILDER_IDLE_MS)} with no activity, before it finished. Carry on in place: the workspace is as you left it, with the request in BUILDER.md and the contract in BRIEF.md. ${BRIEF_IF_NOT_READ} Only change files inside this directory. When it's complete, stop.`;
+  // Its sign-in stopped working mid-run (renewed meanwhile): carry on, whatever it had been asked.
+  if (job.resumedAfterSignIn) return `Your previous run stopped when its sign-in did, before it finished; it works again now. Carry on where you were: the workspace is as you left it, with the request in BUILDER.md and the contract in BRIEF.md. ${BRIEF_IF_NOT_READ} Only change files inside this directory. When it's complete, stop.`;
   if (job.pass && !job.feedback) return `${job.pass.request}\n\n${BRIEF_IF_NOT_READ} Only change files inside this directory. When it's complete, stop.`;
   // The previous run stopped (crashed, timed out) before the platform could validate anything.
   if (!job.feedback) return `Attempt ${job.attempt}. Your previous run stopped before it finished. Carry on in place: the workspace is as you left it, with the request in BUILDER.md and the contract in BRIEF.md. ${BRIEF_IF_NOT_READ} Only change files inside this directory. When it's complete, stop.`;
@@ -231,7 +235,11 @@ export async function runCli(command: string, args: string[], job: BuildJob, for
         const event = JSON.parse(line);
         // Claude Code names the model it runs on first (a family resolves to a full name).
         if (event?.type === "system" && event.subtype === "init" && typeof event.model === "string") job.onModel?.(event.model);
-        if (event?.type === "error" || event?.type === "turn.failed" || (event?.type === "result" && event.is_error)) checkModel(JSON.stringify(event));
+        if (event?.type === "error" || event?.type === "turn.failed" || (event?.type === "result" && event.is_error)) {
+          checkModel(JSON.stringify(event));
+          // Its own error, not the model's words: the last one says whether it stopped on its sign-in.
+          signInFailed = SIGN_IN_FAILED.test(JSON.stringify(event));
+        }
         onEvent?.(event);
         activity = format(event, job.workspace);
       } catch {
@@ -241,7 +249,6 @@ export async function runCli(command: string, args: string[], job: BuildJob, for
       busy(true);
       if (USED_TOOL.test(activity)) usedTools = true;
       if (!unavailable && UNAVAILABLE.test(activity)) unavailable = activity.replace(/^\S+\s/, "");
-      if (SIGN_IN_FAILED.test(activity)) signInFailed = true;
       for (const l of activity.split("\n")) write(l);
       job.onActivity?.(activity.split("\n").at(-1)!);
     });
@@ -250,6 +257,7 @@ export async function runCli(command: string, args: string[], job: BuildJob, for
       spoke();
       busy();
       if (!unavailable && UNAVAILABLE.test(line)) unavailable = line.trim();
+      // The CLI's own words.
       if (SIGN_IN_FAILED.test(line)) signInFailed = true;
       checkModel(line);
       write(`! ${line}`);
@@ -283,9 +291,14 @@ export async function runCli(command: string, args: string[], job: BuildJob, for
  * saying what happened and what to do (`signIn`: the build's end says it in these words).
  */
 export function signInStopped(cli: string, confine: Pick<Confine, "signInRenewed">, o = { what: "this build ran", again: "retry the build" }): Error {
-  if (confine.signInRenewed?.())
-    return Object.assign(new Error(`${cli}'s sign-in was renewed while ${o.what}, so the copy it had stopped working; carrying on with the current one`), { unavailable: true, signIn: true, signInRenewed: true });
-  return Object.assign(new Error(`${cli}'s sign-in was renewed or ended while ${o.what}, and Hewn couldn't get a fresh copy: use ${cli} once to sign in, then ${o.again}`), { unavailable: true, signIn: true });
+  let renewed = false;
+  try {
+    renewed = confine.signInRenewed?.() ?? false;
+  } catch {
+    // Can't tell: not renewed.
+  }
+  if (renewed) return Object.assign(new Error(`${cli}'s sign-in was renewed while ${o.what}, so the copy it had stopped working; carrying on with the current one`), { unavailable: true, signIn: true, signInRenewed: true, cli });
+  return Object.assign(new Error(`${cli}'s sign-in was renewed or ended while ${o.what}, and Hewn couldn't get a fresh copy: use ${cli} once to sign in, then ${o.again}`), { unavailable: true, signIn: true, cli });
 }
 
 /** How long OpenCode gets to say its first word (its model list, then a step): a run stuck before that is stopped. */
@@ -322,13 +335,13 @@ export const codexModelArgs = (m: { model?: string; effort?: string }) => [...(m
 /** `-m provider/model` / `--variant` (the model's named reasoning levels) for OpenCode. */
 export const opencodeModelArgs = (m: { model?: string; effort?: string }) => [...(m.model ? ["-m", m.model] : []), ...(m.effort && EFFORT.test(m.effort) ? ["--variant", m.effort] : [])];
 
-/** Builder output meaning "retrying won't help": not logged in, revoked token, no quota, no key for the provider. */
 /**
  * Builder output meaning its sign-in stopped working: revoked (your own Claude Code or Codex renewed it meanwhile, which
  * ends the copy a run has), expired or refused. Not a key's or a quota's.
  */
 export const SIGN_IN_FAILED = /failed to authenticate|oauth token|token (has )?(been )?(revoked|expired)|token_(revoked|expired)|invalid_grant|authentication_error|unauthorized|\b401\b|ProviderAuthError|not authenticated/i;
 
+/** Builder output meaning "retrying won't help": not logged in, revoked token, no quota, no key for the provider. */
 export const UNAVAILABLE = /failed to authenticate|not logged in|please (run \/login|log in)|oauth token|invalid api key|unauthorized|401|usage limit|quota exceeded|ProviderAuthError|no (api key|credentials?) (found|configured|set)|not authenticated/i;
 
 /**
@@ -479,13 +492,14 @@ export async function opencodeHome(dir: string, o: OpencodeHomeOptions): Promise
   const givenAuth = existsSync(yourAuth) ? opencodeRunLogins(readFileSync(yourAuth), o.model) : undefined;
   if (givenAuth) writeNew(runAuth, givenAuth, 0o600, dir);
   const until = givenAuth ? opencodeRunUntil(givenAuth, o.model) : undefined;
-  // An OAuth sign-in's access token, by provider: the run's model's, or (OpenCode's own choice) any of them.
-  const accessOf = (logins: string | undefined) => {
+  // OAuth sign-ins' access tokens, by provider: the run's model's, or (OpenCode's own choice) any but Copilot's (its
+  // token turns over as you use OpenCode, and the run keeps the GitHub token that gets a new one).
+  const accessOf = (logins: string | undefined): Map<string, string> => {
     try {
       const all = JSON.parse(logins ?? "{}") as Record<string, { type?: string; access?: unknown }>;
-      return JSON.stringify(Object.entries(all).filter(([p, v]) => v?.type === "oauth" && (!o.model || o.model.split("/")[0] === p)).map(([p, v]) => [p, v.access]));
+      return new Map(Object.entries(all).filter(([p, v]) => v?.type === "oauth" && typeof v.access === "string" && !p.startsWith("github-copilot") && (!o.model || o.model.split("/")[0] === p)).map(([p, v]) => [p, v.access as string]));
     } catch {
-      return "[]";
+      return new Map();
     }
   };
   const gave = accessOf(givenAuth);
@@ -493,7 +507,15 @@ export async function opencodeHome(dir: string, o: OpencodeHomeOptions): Promise
     dir,
     ...(until !== undefined ? { until } : {}),
     loopback: loopbackPorts(providers),
-    renewed: () => gave !== "[]" && existsSync(yourAuth) && accessOf(readFileSync(yourAuth, "utf8")) !== gave,
+    // Renewed: one it got is there now with another token (signed out isn't renewed). Never throws: it's asked as the run ends.
+    renewed: () => {
+      try {
+        const now = accessOf(readFileSync(yourAuth, "utf8"));
+        return [...gave].some(([p, token]) => now.has(p) && now.get(p) !== token);
+      } catch {
+        return false;
+      }
+    },
     env: {
       ...builderEnv(process.env, OPENCODE_PROVIDER_ENV),
       GIT_DIR: NO_GIT_DIR,
@@ -686,8 +708,12 @@ export function claudeHome(dir: string, store: { read: () => ClaudeLogin | undef
     ...(typeof until === "number" ? { until } : {}),
     // Yours since renewed (another Claude Code of yours renewed it, which ends the run's copy): another access token.
     renewed: () => {
-      const now = (store.read()?.blob.claudeAiOauth as { accessToken?: unknown } | undefined)?.accessToken;
-      return typeof gave === "string" && typeof now === "string" && now !== gave;
+      try {
+        const now = (store.read()?.blob.claudeAiOauth as { accessToken?: unknown } | undefined)?.accessToken;
+        return typeof gave === "string" && typeof now === "string" && now !== gave;
+      } catch {
+        return false;
+      }
     },
     env: { ...builderEnv(), CLAUDE_CONFIG_DIR: dir, GIT_DIR: NO_GIT_DIR },
     done: () => {
@@ -768,9 +794,10 @@ export async function withResume(builder: keyof typeof sessions, job: BuildJob, 
       const err = e as { idle?: boolean; active?: boolean; signInRenewed?: boolean; message: string };
       if (err.signInRenewed && renewed < 2 && !job.signal?.aborted) {
         renewed++;
-        // Its own session, where it stopped, with the copy the next run makes of your current sign-in.
+        // Its own session, where it stopped, with the copy the next run makes of your current sign-in; told so.
         resume = sessions[builder].get(job.buildId);
         note(`${err.message}${resume ? "" : " (starting again in place)"}`);
+        current = { ...job, resumedAfterSignIn: true };
         continue;
       }
       if (err.signInRenewed) throw Object.assign(new Error(`${job.builderName ?? builder}'s sign-in kept being renewed while this build ran: retry the build`), { unavailable: true, signIn: true });

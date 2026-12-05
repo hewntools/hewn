@@ -40,6 +40,14 @@ test("intake: your sign-in renewed while it answered (its copy stopped working) 
       throw signInStopped("Claude Code", { signInRenewed: () => false }, words);
     });
     await assert.rejects(unchanged({ mode: "create", messages: [{ role: "user", content: "a tool" }] }), /^Error: Claude Code's sign-in was renewed or ended while it answered you, and Hewn couldn't get a fresh copy: use Claude Code once to sign in, then send your message again$/);
+    // Renewed again and again: three tries, then it says so (never "carrying on").
+    let tries = 0;
+    const always = intakeOn(root, {}, { web: false }, async () => {
+      tries++;
+      throw signInStopped("Claude Code", { signInRenewed: () => true }, words);
+    });
+    await assert.rejects(always({ mode: "create", messages: [{ role: "user", content: "a tool" }] }), (e: any) => e.signIn && /^Claude Code's sign-in kept being renewed while it answered you: send your message again$/.test(e.message));
+    assert.equal(tries, 3);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

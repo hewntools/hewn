@@ -601,6 +601,12 @@ interface IntakeRun {
 }
 
 /**
+ * A talk that stopped on its sign-in: said as such (`signInStopped`), else as it was. `said` is the CLI's own error (an
+ * error event, a failed result, its error lines), never the model's words or a command's output.
+ */
+const signInOr = (e: unknown, cli: string, renewed: () => boolean, said: string | undefined) => (said && SIGN_IN_FAILED.test(said) ? signInStopped(cli, { signInRenewed: renewed }, { what: "it answered you", again: "send your message again" }) : e);
+
+/**
  * The intake on a headless coding-agent CLI, confined by the builder sandbox profile, on the owner's
  * model for building (`model`, Settings › AI). Each CLI has its own below (`claudeIntake`, `codexIntake`,
  * `opencodeIntake`: the descriptor's `intake`); `cliIntake` in cli-agents.ts wraps them so a model the
@@ -609,9 +615,6 @@ interface IntakeRun {
  * where the CLI has web tools) and the attachments; `body` runs the CLI and returns its reply text,
  * parsed leniently as the draft. The owner reviews every draft before anything is built.
  */
-/** A talk that stopped on its sign-in (`SIGN_IN_FAILED`): said as such (`signInStopped`), else as it was. */
-const signInOr = (e: unknown, cli: string, renewed: () => boolean) => (SIGN_IN_FAILED.test(String((e as Error)?.message ?? "")) ? signInStopped(cli, { signInRenewed: renewed }, { what: "it answered you", again: "send your message again" }) : e);
-
 export function intakeOn(platformRoot: string, model: JobModel, o: { web: boolean }, body: (x: IntakeRun) => Promise<string>): Intake {
   return async (req, onProgress, signal) => {
     if (model.model !== undefined && !MODEL_NAME.test(String(model.model))) throw new Error("intake: model must be a model name");
@@ -628,7 +631,9 @@ export function intakeOn(platformRoot: string, model: JobModel, o: { web: boolea
           const text = await body({ ws, prompt, summarize: req.mode === "summarize", schema: schemaFor(req), images: intakeImages(req), onProgress, signal });
           return parseIntake(text, req.mode, req.current);
         } catch (e) {
-          if (!(e as { signInRenewed?: boolean }).signInRenewed || renewed >= 2 || signal?.aborted) throw e;
+          const err = e as { signInRenewed?: boolean; cli?: string };
+          if (!err.signInRenewed || signal?.aborted) throw e;
+          if (renewed >= 2) throw Object.assign(new Error(`${err.cli ?? "The builder"}'s sign-in kept being renewed while it answered you: send your message again`), { unavailable: true, signIn: true });
         }
       }
     } finally {
@@ -700,13 +705,13 @@ export const opencodeIntake = (platformRoot: string, model: JobModel): Intake =>
       }
     } catch (e) {
       // OpenCode says why it stopped (a model it won't run, a provider without a key) in an error event.
-      if (out.error() && !signal?.aborted) throw signInOr(new Error(`intake failed: ${out.error()!.slice(0, 300)}`), "OpenCode", isolated.renewed);
-      throw signInOr(e, "OpenCode", isolated.renewed);
+      if (out.error() && !signal?.aborted) throw signInOr(new Error(`intake failed: ${out.error()!.slice(0, 300)}`), "OpenCode", isolated.renewed, out.error());
+      throw e;
     } finally {
       isolated.done();
       rmSync(isolated.dir, { recursive: true, force: true });
     }
-    if (out.error() || !out.text()) throw signInOr(new Error(`intake failed: ${(out.error() ?? "no reply").slice(0, 300)}`), "OpenCode", isolated.renewed);
+    if (out.error() || !out.text()) throw signInOr(new Error(`intake failed: ${(out.error() ?? "no reply").slice(0, 300)}`), "OpenCode", isolated.renewed, out.error());
     return out.text()!;
   });
 
@@ -736,7 +741,8 @@ export const codexIntake = (platformRoot: string, model: JobModel): Intake =>
         net.done();
       }
     } catch (e) {
-      throw signInOr(e, "Codex", isolated.renewed);
+      // Codex's own error lines ("ERROR: …"), not the talk it prints beside them.
+      throw signInOr(e, "Codex", isolated.renewed, String((e as Error)?.message ?? "").split("\n").filter((l) => /^\s*(ERROR|error)\b[: ]/.test(l) || /^intake \S+ exited \d+: (ERROR|error)\b/.test(l)).join("\n") || undefined);
     } finally {
       isolated.done();
       rmSync(isolated.dir, { recursive: true, force: true });
@@ -802,12 +808,12 @@ export const claudeIntake = (platformRoot: string, model: JobModel): Intake =>
       await run(w.command, w.args, ws, { ...isolated.env, ...runTempEnv(isolated.dir) }, INTAKE_TIMEOUT_MS, onLine, signal, stdin);
     } catch (e) {
       // Claude Code reports why it stopped (an API error, a rate limit, a sign-in) on stdout, as its result.
-      if (out.result && !signal?.aborted) throw signInOr(new Error(`intake failed: ${String(out.result).slice(0, 300)}`), "Claude Code", isolated.renewed);
-      throw signInOr(e, "Claude Code", isolated.renewed);
+      if (out.result && !signal?.aborted) throw signInOr(new Error(`intake failed: ${String(out.result).slice(0, 300)}`), "Claude Code", isolated.renewed, out.is_error ? String(out.result) : undefined);
+      throw e;
     } finally {
       net.done();
       isolated.done();
     }
-    if (out.is_error || !out.result) throw signInOr(new Error(`intake failed: ${String(out.result ?? "no result").slice(0, 300)}`), "Claude Code", isolated.renewed);
+    if (out.is_error || !out.result) throw signInOr(new Error(`intake failed: ${String(out.result ?? "no result").slice(0, 300)}`), "Claude Code", isolated.renewed, out.is_error ? String(out.result) : undefined);
     return out.result;
   });

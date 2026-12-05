@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 import { claudeActivity, codexActivity, USED_TOOL } from "@hewntools/cli/builders/activity.ts";
-import { builderPrompt, claudeArgs, claudeBuildHome, claudeHome, codexArgs, codexBuildHome, codexBuilder, forgetSession, noteSession, resumePrompt, runCli, sessionOf, signInStopped, withResume } from "@hewntools/cli/builders/cli.ts";
+import { builderPrompt, claudeArgs, claudeBuildHome, claudeHome, OPENCODE_BUILDER_RULES, opencodeHome, codexArgs, codexBuildHome, codexBuilder, forgetSession, noteSession, resumePrompt, runCli, sessionOf, signInStopped, withResume } from "@hewntools/cli/builders/cli.ts";
 import { builderTools } from "@hewntools/cli/builders/sandbox.ts";
 import type { BuildJob } from "@hewntools/cli/builders/types.ts";
 import { readConfig } from "@hewntools/cli/config.ts";
@@ -290,6 +290,49 @@ describe("a builder is stopped only when it does nothing (no time limit)", () =>
       assert.match(out.message, /couldn't get a fresh copy: use Claude Code once to sign in, then retry the build/);
     } finally {
       forgetSession("b-revoked");
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("the model's own words about a 401 aren't the sign-in stopping: a run that then fails for another reason fails as that", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hewn-not-signin-"));
+    try {
+      const j = job({ buildId: "b-529", workspace: dir, logPath: join(dir, "b-529.log") });
+      j.builderName = "Claude Code";
+      writeFileSync(j.logPath, "");
+      const events = [
+        { type: "assistant", message: { content: [{ type: "text", text: "The API answers 401 Unauthorized when the key is wrong." }] } },
+        { type: "result", is_error: true, result: "API Error: 529 Overloaded" },
+      ];
+      const [cmd, args] = node(`for (const e of ${JSON.stringify(events)}) console.log(JSON.stringify(e)); process.exit(1)`);
+      const out = await failure(runCli(cmd, [...args], j, claudeActivity, { ownState: [], denyKeychain: false, signInRenewed: () => true, ...builderTools(undefined) }, process.env));
+      assert.ok(!out.signIn && !out.signInRenewed, out.message);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("OpenCode's home: renewed means a sign-in the run got now has another token; not Copilot's, not signing out, never a throw", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hewn-oc-renewed-"));
+    try {
+      const yours = { config: join(dir, "yours", "config"), data: join(dir, "yours", "data"), cache: join(dir, "yours", "cache") };
+      for (const d of Object.values(yours)) mkdirSync(d, { recursive: true });
+      const auth = join(yours.data, "auth.json");
+      const logins = (anthropic: string | undefined, copilot: string) =>
+        writeFileSync(auth, JSON.stringify({ ...(anthropic ? { anthropic: { type: "oauth", access: anthropic, refresh: "r", expires: Date.now() + 3600_000 } } : {}), "github-copilot": { type: "oauth", access: copilot, refresh: "gh", expires: 0 } }));
+      logins("a-1", "c-1");
+      const home = await opencodeHome(join(dir, "run"), { rules: OPENCODE_BUILDER_RULES, yours, providers: () => undefined });
+      logins("a-1", "c-2");
+      assert.equal(home.renewed(), false, "Copilot's token turned over");
+      logins(undefined, "c-1");
+      assert.equal(home.renewed(), false, "signed out of anthropic");
+      logins("a-2", "c-1");
+      assert.equal(home.renewed(), true, "anthropic renewed");
+      rmSync(auth);
+      mkdirSync(auth);
+      assert.equal(home.renewed(), false, "unreadable: no throw");
+      home.done();
+    } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   });
