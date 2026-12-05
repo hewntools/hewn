@@ -6,7 +6,7 @@ The top bar has Search, **Home · Agents · Accounts · Settings**, and the **In
 
 ## Home
 
-Home holds your tools as icons, and the widgets you've put there. Click a tool to open it: its own screen if it has one, otherwise its [operations](concepts.md#tools) as forms. The **New** tile asks for a new tool ([Building tools](building-tools.md)), or installs one ([below](#hewns-own-tools)).
+Home holds your tools as icons, and the widgets you've put there. Click a tool to open it: its own screen if it has one, otherwise its [operations](concepts.md#tools) as forms. A tool with a dot opens what the dot is about instead: a failed build's page (with a link to the tool), or what it waits for you on. The **New** tile asks for a new tool ([Building tools](building-tools.md)), or installs one ([below](#hewns-own-tools)).
 
 ![Home with seven tools as icons (Running Log, Reading List, Habits, Plant Log, Kid Quotes, Aurora Watch, Gift Ideas), Aurora Watch marked as waiting for you, and four widgets below them: today's habits, the book on the nightstand at 79%, a kid quote, and a plant that needs water](images/home.png)
 

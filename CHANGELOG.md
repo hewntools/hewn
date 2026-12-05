@@ -30,6 +30,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 ### Fixes
 
+- A tool's tile on Home with a red dot (its last build failed) opens that build, where the tool is a link, instead of the tool. See [Home](docs/using-hewn.md#home).
 - A deleted tool's schedules no longer keep running, failing and leaving notices in the Inbox you can't clear: they pause until you restore the tool, its builds in progress stop, and the Inbox shows no notices about a deleted tool's schedules or builds. Hewn sets right what an earlier version left at its next start. See [Deleting a tool](docs/building-tools.md#deleting-a-tool).
 - Hewn notices a Mac's wake from sleep (it went unnoticed before), and `hewn.log` says what the catch-up ran.
 - With `HEWN_SCHEDULES=off`, a restored copy no longer starts the builds that were running or waiting when the backup was made: they stay stopped, saying why.
