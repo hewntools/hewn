@@ -18,3 +18,29 @@ test("intake: the prompt goes in on stdin, so a big one fits (one argument is ca
   assert.equal(await run(process.execPath, echo, tmpdir(), process.env, 60_000, undefined, undefined, prompt), String(prompt.length));
   await assert.rejects(run(process.execPath, ["-e", "process.exit(2)"], tmpdir(), process.env, 60_000, undefined, undefined, prompt.repeat(10)), /exited 2/);
 });
+
+test("intake: your sign-in renewed while it answered (its copy stopped working) asks again with a fresh copy; not renewed, it says what to do", async () => {
+  const { intakeOn } = await import("@hewntools/cli/intake.ts");
+  const { signInStopped } = await import("@hewntools/cli/builders/cli.ts");
+  const { mkdtempSync, rmSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const root = mkdtempSync(join(tmpdir(), "hewn-intake-renewed-"));
+  try {
+    const words = { what: "it answered you", again: "send your message again" };
+    let calls = 0;
+    const renewedOnce = intakeOn(root, {}, { web: false }, async () => {
+      calls++;
+      if (calls === 1) throw signInStopped("Claude Code", { signInRenewed: () => true }, words);
+      return JSON.stringify({ kind: "questions", message: "", questions: ["Which feed?"] });
+    });
+    const reply = await renewedOnce({ mode: "create", messages: [{ role: "user", content: "a tool" }] });
+    assert.equal(calls, 2);
+    assert.equal(reply.kind, "questions");
+    const unchanged = intakeOn(root, {}, { web: false }, async () => {
+      throw signInStopped("Claude Code", { signInRenewed: () => false }, words);
+    });
+    await assert.rejects(unchanged({ mode: "create", messages: [{ role: "user", content: "a tool" }] }), /^Error: Claude Code's sign-in was renewed or ended while it answered you, and Hewn couldn't get a fresh copy: use Claude Code once to sign in, then send your message again$/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -2,7 +2,7 @@
 import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { claudeCaches, claudeHome, claudeModelArgs, codexHome, codexModelArgs, OPENCODE_INTAKE_RULES, OPENCODE_QUIET_START_MS, OPENCODE_READER_RULES, opencodeHasModel, opencodeHome, opencodeModelArgs, opencodeModelRejected, opencodeModelsIn, opencodeState, runTempEnv } from "./builders/cli.ts";
+import { claudeCaches, claudeHome, claudeModelArgs, codexHome, codexModelArgs, OPENCODE_INTAKE_RULES, OPENCODE_QUIET_START_MS, OPENCODE_READER_RULES, opencodeHasModel, opencodeHome, opencodeModelArgs, opencodeModelRejected, opencodeModelsIn, opencodeState, runTempEnv, SIGN_IN_FAILED, signInStopped } from "./builders/cli.ts";
 import { errorText } from "./builders/activity.ts";
 import { LOGIN_MAX_BYTES, readInside } from "./inside.ts";
 import { builderTools, runEgress, spawnRun, stopRun, wrapBuilder } from "./builders/sandbox.ts";
@@ -609,7 +609,10 @@ interface IntakeRun {
  * where the CLI has web tools) and the attachments; `body` runs the CLI and returns its reply text,
  * parsed leniently as the draft. The owner reviews every draft before anything is built.
  */
-function intakeOn(platformRoot: string, model: JobModel, o: { web: boolean }, body: (x: IntakeRun) => Promise<string>): Intake {
+/** A talk that stopped on its sign-in (`SIGN_IN_FAILED`): said as such (`signInStopped`), else as it was. */
+const signInOr = (e: unknown, cli: string, renewed: () => boolean) => (SIGN_IN_FAILED.test(String((e as Error)?.message ?? "")) ? signInStopped(cli, { signInRenewed: renewed }, { what: "it answered you", again: "send your message again" }) : e);
+
+export function intakeOn(platformRoot: string, model: JobModel, o: { web: boolean }, body: (x: IntakeRun) => Promise<string>): Intake {
   return async (req, onProgress, signal) => {
     if (model.model !== undefined && !MODEL_NAME.test(String(model.model))) throw new Error("intake: model must be a model name");
     if (model.effort !== undefined && !EFFORT.test(String(model.effort))) throw new Error("intake: effort must be a level such as low or high");
@@ -618,8 +621,16 @@ function intakeOn(platformRoot: string, model: JobModel, o: { web: boolean }, bo
     mkdirSync(runs, { recursive: true, mode: 0o700 });
     const ws = mkdtempSync(join(runs, "ws-"));
     try {
-      const text = await body({ ws, prompt: await promptFor(req, o), summarize: req.mode === "summarize", schema: schemaFor(req), images: intakeImages(req), onProgress, signal });
-      return parseIntake(text, req.mode, req.current);
+      const prompt = await promptFor(req, o);
+      // Your sign-in renewed while it talked (the copy it had then stops working): again, with a fresh copy (twice at most).
+      for (let renewed = 0; ; renewed++) {
+        try {
+          const text = await body({ ws, prompt, summarize: req.mode === "summarize", schema: schemaFor(req), images: intakeImages(req), onProgress, signal });
+          return parseIntake(text, req.mode, req.current);
+        } catch (e) {
+          if (!(e as { signInRenewed?: boolean }).signInRenewed || renewed >= 2 || signal?.aborted) throw e;
+        }
+      }
     } finally {
       rmSync(ws, { recursive: true, force: true });
     }
@@ -689,13 +700,13 @@ export const opencodeIntake = (platformRoot: string, model: JobModel): Intake =>
       }
     } catch (e) {
       // OpenCode says why it stopped (a model it won't run, a provider without a key) in an error event.
-      if (out.error() && !signal?.aborted) throw new Error(`intake failed: ${out.error()!.slice(0, 300)}`);
-      throw e;
+      if (out.error() && !signal?.aborted) throw signInOr(new Error(`intake failed: ${out.error()!.slice(0, 300)}`), "OpenCode", isolated.renewed);
+      throw signInOr(e, "OpenCode", isolated.renewed);
     } finally {
       isolated.done();
       rmSync(isolated.dir, { recursive: true, force: true });
     }
-    if (out.error() || !out.text()) throw new Error(`intake failed: ${(out.error() ?? "no reply").slice(0, 300)}`);
+    if (out.error() || !out.text()) throw signInOr(new Error(`intake failed: ${(out.error() ?? "no reply").slice(0, 300)}`), "OpenCode", isolated.renewed);
     return out.text()!;
   });
 
@@ -724,6 +735,8 @@ export const codexIntake = (platformRoot: string, model: JobModel): Intake =>
       } finally {
         net.done();
       }
+    } catch (e) {
+      throw signInOr(e, "Codex", isolated.renewed);
     } finally {
       isolated.done();
       rmSync(isolated.dir, { recursive: true, force: true });
@@ -789,12 +802,12 @@ export const claudeIntake = (platformRoot: string, model: JobModel): Intake =>
       await run(w.command, w.args, ws, { ...isolated.env, ...runTempEnv(isolated.dir) }, INTAKE_TIMEOUT_MS, onLine, signal, stdin);
     } catch (e) {
       // Claude Code reports why it stopped (an API error, a rate limit, a sign-in) on stdout, as its result.
-      if (out.result && !signal?.aborted) throw new Error(`intake failed: ${String(out.result).slice(0, 300)}`);
-      throw e;
+      if (out.result && !signal?.aborted) throw signInOr(new Error(`intake failed: ${String(out.result).slice(0, 300)}`), "Claude Code", isolated.renewed);
+      throw signInOr(e, "Claude Code", isolated.renewed);
     } finally {
       net.done();
       isolated.done();
     }
-    if (out.is_error || !out.result) throw new Error(`intake failed: ${String(out.result ?? "no result").slice(0, 300)}`);
+    if (out.is_error || !out.result) throw signInOr(new Error(`intake failed: ${String(out.result ?? "no result").slice(0, 300)}`), "Claude Code", isolated.renewed);
     return out.result;
   });

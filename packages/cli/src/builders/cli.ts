@@ -85,6 +85,8 @@ interface Confine {
   installs?: string[];
   /** When the copy of your sign-in the run got runs out (ms): a run failing on its sign-in after that says so. */
   signInUntil?: number;
+  /** Whether your sign-in has been renewed since the run got its copy (that copy then stops working). */
+  signInRenewed?: () => boolean;
 }
 
 /**
@@ -180,6 +182,8 @@ export async function runCli(command: string, args: string[], job: BuildJob, for
     if (confine.ownState[0]) env = { ...env, ...runTempEnv(confine.ownState[0]) };
   }
   let unavailable: string | undefined;
+  // Its sign-in stopped working (a line saying so).
+  let signInFailed = false;
   // Errors only (stderr, error and failed-result events), never the builder's own words about models.
   let modelRejected: string | undefined;
   // Whether the builder got as far as using its tools. A model that won't run fails at once (before);
@@ -237,6 +241,7 @@ export async function runCli(command: string, args: string[], job: BuildJob, for
       busy(true);
       if (USED_TOOL.test(activity)) usedTools = true;
       if (!unavailable && UNAVAILABLE.test(activity)) unavailable = activity.replace(/^\S+\s/, "");
+      if (SIGN_IN_FAILED.test(activity)) signInFailed = true;
       for (const l of activity.split("\n")) write(l);
       job.onActivity?.(activity.split("\n").at(-1)!);
     });
@@ -245,6 +250,7 @@ export async function runCli(command: string, args: string[], job: BuildJob, for
       spoke();
       busy();
       if (!unavailable && UNAVAILABLE.test(line)) unavailable = line.trim();
+      if (SIGN_IN_FAILED.test(line)) signInFailed = true;
       checkModel(line);
       write(`! ${line}`);
     });
@@ -264,12 +270,22 @@ export async function runCli(command: string, args: string[], job: BuildJob, for
       else if (idle && !stalled) reject(Object.assign(new Error(`no activity for ${minutesText(idleMs)}`), { idle: true, active, usedTools }));
       else if (stalled) reject(Object.assign(new Error(`${command} said nothing for ${minutesText(quietStartMs!)}, so Hewn stopped it (it never started); try again`), { usedTools }));
       else if (modelRejected) reject(Object.assign(new Error(modelRejected), { modelRejected: true }));
-      else if (unavailable && confine.signInUntil !== undefined && Date.now() >= confine.signInUntil)
-        reject(Object.assign(new Error(`the copy of your sign-in this build got ran out mid-build (a build can't renew it): use ${job.builderName ?? "the builder CLI"} yourself once to renew yours, then retry the build`), { unavailable: true, signInRanOut: true }));
+      else if (unavailable && (signInFailed || (confine.signInUntil !== undefined && Date.now() >= confine.signInUntil))) reject(signInStopped(job.builderName ?? "the builder CLI", confine));
       else if (unavailable) reject(Object.assign(new Error(`${unavailable} (log in to ${job.builderName ?? "the builder CLI"}, or switch "builder" in platform.json)`), { unavailable: true }));
       else reject(Object.assign(new Error(`${command} exited with ${signal ?? code} (see ${job.logPath})`), { usedTools }));
     });
   });
+}
+
+/**
+ * A run's copy of your sign-in stopped working mid-run. When yours has been renewed since (your own Claude Code renews
+ * it, which ends the copy) `signInRenewed`: the build carries on with a fresh copy (`withResume`). Otherwise it ends,
+ * saying what happened and what to do (`signIn`: the build's end says it in these words).
+ */
+export function signInStopped(cli: string, confine: Pick<Confine, "signInRenewed">, o = { what: "this build ran", again: "retry the build" }): Error {
+  if (confine.signInRenewed?.())
+    return Object.assign(new Error(`${cli}'s sign-in was renewed while ${o.what}, so the copy it had stopped working; carrying on with the current one`), { unavailable: true, signIn: true, signInRenewed: true });
+  return Object.assign(new Error(`${cli}'s sign-in was renewed or ended while ${o.what}, and Hewn couldn't get a fresh copy: use ${cli} once to sign in, then ${o.again}`), { unavailable: true, signIn: true });
 }
 
 /** How long OpenCode gets to say its first word (its model list, then a step): a run stuck before that is stopped. */
@@ -307,6 +323,12 @@ export const codexModelArgs = (m: { model?: string; effort?: string }) => [...(m
 export const opencodeModelArgs = (m: { model?: string; effort?: string }) => [...(m.model ? ["-m", m.model] : []), ...(m.effort && EFFORT.test(m.effort) ? ["--variant", m.effort] : [])];
 
 /** Builder output meaning "retrying won't help": not logged in, revoked token, no quota, no key for the provider. */
+/**
+ * Builder output meaning its sign-in stopped working: revoked (your own Claude Code or Codex renewed it meanwhile, which
+ * ends the copy a run has), expired or refused. Not a key's or a quota's.
+ */
+export const SIGN_IN_FAILED = /failed to authenticate|oauth token|token (has )?(been )?(revoked|expired)|token_(revoked|expired)|invalid_grant|authentication_error|unauthorized|\b401\b|ProviderAuthError|not authenticated/i;
+
 export const UNAVAILABLE = /failed to authenticate|not logged in|please (run \/login|log in)|oauth token|invalid api key|unauthorized|401|usage limit|quota exceeded|ProviderAuthError|no (api key|credentials?) (found|configured|set)|not authenticated/i;
 
 /**
@@ -432,7 +454,7 @@ export interface OpencodeHomeOptions {
  * ~/.claude's instructions or a project config (`OPENCODE_DISABLE_*`). What else it writes (a
  * build's session, for a later attempt to resume) stays until the dir goes.
  */
-export async function opencodeHome(dir: string, o: OpencodeHomeOptions): Promise<{ env: NodeJS.ProcessEnv; dir: string; loopback: number[]; until?: number; done: () => void }> {
+export async function opencodeHome(dir: string, o: OpencodeHomeOptions): Promise<{ env: NodeJS.ProcessEnv; dir: string; loopback: number[]; until?: number; renewed: () => boolean; done: () => void }> {
   const yours = o.yours ?? opencodeUserDirs();
   realFolder(dir);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -457,10 +479,21 @@ export async function opencodeHome(dir: string, o: OpencodeHomeOptions): Promise
   const givenAuth = existsSync(yourAuth) ? opencodeRunLogins(readFileSync(yourAuth), o.model) : undefined;
   if (givenAuth) writeNew(runAuth, givenAuth, 0o600, dir);
   const until = givenAuth ? opencodeRunUntil(givenAuth, o.model) : undefined;
+  // An OAuth sign-in's access token, by provider: the run's model's, or (OpenCode's own choice) any of them.
+  const accessOf = (logins: string | undefined) => {
+    try {
+      const all = JSON.parse(logins ?? "{}") as Record<string, { type?: string; access?: unknown }>;
+      return JSON.stringify(Object.entries(all).filter(([p, v]) => v?.type === "oauth" && (!o.model || o.model.split("/")[0] === p)).map(([p, v]) => [p, v.access]));
+    } catch {
+      return "[]";
+    }
+  };
+  const gave = accessOf(givenAuth);
   return {
     dir,
     ...(until !== undefined ? { until } : {}),
     loopback: loopbackPorts(providers),
+    renewed: () => gave !== "[]" && existsSync(yourAuth) && accessOf(readFileSync(yourAuth, "utf8")) !== gave,
     env: {
       ...builderEnv(process.env, OPENCODE_PROVIDER_ENV),
       GIT_DIR: NO_GIT_DIR,
@@ -490,7 +523,7 @@ export const opencodeState = (dir: string) => [dir, join(dir, "config", "opencod
  * copied back; what else Codex wrote there (a build's thread, for a later attempt to resume) stays until the dir goes.
  * `until`: when that access token runs out.
  */
-export function codexHome(dir: string): { env: NodeJS.ProcessEnv; dir: string; until?: number; done: () => void } {
+export function codexHome(dir: string): { env: NodeJS.ProcessEnv; dir: string; until?: number; renewed: () => boolean; done: () => void } {
   realFolder(dir);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   // A run may have left a link or a file in the folder's place: gone, never followed.
@@ -502,9 +535,20 @@ export function codexHome(dir: string): { env: NodeJS.ProcessEnv; dir: string; u
   const given = existsSync(yours) ? codexRunLogin(readFileSync(yours)) : undefined;
   if (given) writeNew(theirs, given, 0o600, dir);
   const exp = given ? jwtClaims(JSON.parse(given).tokens?.access_token)?.exp : undefined;
+  const access = (login: string | undefined) => (login ? JSON.parse(login).tokens?.access_token : undefined);
+  const gave = access(given);
   return {
     dir,
     ...(typeof exp === "number" ? { until: exp * 1000 } : {}),
+    // Yours since renewed: its access token isn't the one the run got.
+    renewed: () => {
+      try {
+        const now = access(readFileSync(yours, "utf8"));
+        return typeof gave === "string" && typeof now === "string" && now !== gave;
+      } catch {
+        return false;
+      }
+    },
     env: { ...builderEnv(), HOME: dir, CODEX_HOME: codexDir },
     done: () => removeInside(dir, theirs),
   };
@@ -526,7 +570,7 @@ const jwtClaims = (token: unknown): Record<string, any> | undefined => {
  */
 export const SIGN_IN_LEFT_MS = { codex: 60 * 60_000, claude: 20 * 60_000, opencode: 20 * 60_000 };
 /** A build stopped because the sign-in it would get runs out too soon: renewed by using the CLI yourself. */
-export const signInRunsOut = (cli: string, ms: number, which = `${cli}'s sign-in`) => Object.assign(new Error(`${which} runs out within ${ms >= 60 * 60_000 ? "the hour" : `${Math.round(ms / 60_000)} minutes`}: use ${cli} yourself once to renew it, then try again.`), { unavailable: true });
+export const signInRunsOut = (cli: string, ms: number, which = `${cli}'s sign-in`) => Object.assign(new Error(`${which} runs out within ${ms >= 60 * 60_000 ? "the hour" : `${Math.round(ms / 60_000)} minutes`}: use ${cli} yourself once to renew it, then try again.`), { unavailable: true, signIn: true });
 
 /**
  * Your Codex login as a run gets it: its access token (and the id token and account it goes with), never its refresh
@@ -627,7 +671,7 @@ function readClaudeLogin(): ClaudeLogin | undefined {
  * `keepSessions` only the login goes, so a build's later attempt can resume the session (the workbench removes the dir
  * with the workspace). `until`: when that access token runs out.
  */
-export function claudeHome(dir: string, store: { read: () => ClaudeLogin | undefined } = { read: readClaudeLogin }, opts: { keepSessions?: boolean } = {}): { env: NodeJS.ProcessEnv; dir: string; until?: number; done: () => void } {
+export function claudeHome(dir: string, store: { read: () => ClaudeLogin | undefined } = { read: readClaudeLogin }, opts: { keepSessions?: boolean } = {}): { env: NodeJS.ProcessEnv; dir: string; until?: number; renewed: () => boolean; done: () => void } {
   realFolder(dir);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const file = join(dir, ".credentials.json");
@@ -636,9 +680,15 @@ export function claudeHome(dir: string, store: { read: () => ClaudeLogin | undef
   const given = claudeRunLogin(login?.blob.claudeAiOauth);
   if (given) writeNew(file, given, 0o600, dir);
   const until = given ? JSON.parse(given).claudeAiOauth.expiresAt : undefined;
+  const gave = (login?.blob.claudeAiOauth as { accessToken?: unknown } | undefined)?.accessToken;
   return {
     dir,
     ...(typeof until === "number" ? { until } : {}),
+    // Yours since renewed (another Claude Code of yours renewed it, which ends the run's copy): another access token.
+    renewed: () => {
+      const now = (store.read()?.blob.claudeAiOauth as { accessToken?: unknown } | undefined)?.accessToken;
+      return typeof gave === "string" && typeof now === "string" && now !== gave;
+    },
     env: { ...builderEnv(), CLAUDE_CONFIG_DIR: dir, GIT_DIR: NO_GIT_DIR },
     done: () => {
       if (opts.keepSessions) removeInside(dir, file);
@@ -709,11 +759,21 @@ export async function withResume(builder: keyof typeof sessions, job: BuildJob, 
   };
   let resume = sessionOf(builder, job);
   let current = job;
+  // Fresh copies of your sign-in given to this run after it was renewed meanwhile (at most 2: not an attempt).
+  let renewed = 0;
   for (;;) {
     try {
       return await once(resume, current);
     } catch (e) {
-      const err = e as { idle?: boolean; active?: boolean; message: string };
+      const err = e as { idle?: boolean; active?: boolean; signInRenewed?: boolean; message: string };
+      if (err.signInRenewed && renewed < 2 && !job.signal?.aborted) {
+        renewed++;
+        // Its own session, where it stopped, with the copy the next run makes of your current sign-in.
+        resume = sessions[builder].get(job.buildId);
+        note(`${err.message}${resume ? "" : " (starting again in place)"}`);
+        continue;
+      }
+      if (err.signInRenewed) throw Object.assign(new Error(`${job.builderName ?? builder}'s sign-in kept being renewed while this build ran: retry the build`), { unavailable: true, signIn: true });
       if (!err.idle || !err.active) throw e;
       if (job.signal?.aborted) throw Object.assign(new Error("cancelled"), { cancelled: true });
       // Its own session, where it stopped: the prompt says so, not the failure it had already been given.
@@ -738,7 +798,7 @@ async function codexRun(job: BuildJob) {
         codexActivity,
         // Codex has a shell: no Keychain. Its auth lives in its own home.
         // Its .codex too: the folder rules keep it from being moved or replaced.
-        { ownState: [isolated.dir, join(isolated.dir, ".codex")], denyKeychain: true, signInUntil: isolated.until, ...builderTools("codex", [current.workspace, isolated.dir]) },
+        { ownState: [isolated.dir, join(isolated.dir, ".codex")], denyKeychain: true, signInUntil: isolated.until, signInRenewed: isolated.renewed, ...builderTools("codex", [current.workspace, isolated.dir]) },
         isolated.env,
         // Its thread, for the next attempt to resume.
         (e) => e?.type === "thread.started" && typeof e.thread_id === "string" && noteSession("codex", job.buildId, e.thread_id),
@@ -780,7 +840,7 @@ async function opencodeRun(job: BuildJob) {
         current,
         opencodeActivity,
         // Its logins come as a file in its own home: no Keychain, none of your ~/.config/opencode. A local model server's port stays open.
-        { ownState: opencodeState(isolated.dir), denyKeychain: true, allowLoopback: isolated.loopback, signInUntil: isolated.until, ...builderTools("opencode") },
+        { ownState: opencodeState(isolated.dir), denyKeychain: true, allowLoopback: isolated.loopback, signInUntil: isolated.until, signInRenewed: isolated.renewed, ...builderTools("opencode") },
         isolated.env,
         // Its session (every event names it), for the next attempt to resume.
         (e) => typeof e?.sessionID === "string" && e.sessionID && noteSession("opencode", job.buildId, e.sessionID),
@@ -846,7 +906,7 @@ async function claudeRun(job: BuildJob) {
         current,
         claudeActivity,
         // Its login comes as a file in its own dir: no Keychain, none of your ~/.claude.
-        { ownState: [isolated.dir], shared: claudeCaches(), denyKeychain: true, signInUntil: isolated.until, ...builderTools("claude") },
+        { ownState: [isolated.dir], shared: claudeCaches(), denyKeychain: true, signInUntil: isolated.until, signInRenewed: isolated.renewed, ...builderTools("claude") },
         // A check takes longer than an MCP call usually does.
         check ? { ...isolated.env, MCP_TOOL_TIMEOUT: String(CHECK_CLIENT_TIMEOUT_MS) } : isolated.env,
         // The session it ran as (the one asked for), for the next attempt to resume.

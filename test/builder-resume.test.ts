@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 import { claudeActivity, codexActivity, USED_TOOL } from "@hewntools/cli/builders/activity.ts";
-import { builderPrompt, claudeArgs, claudeBuildHome, codexArgs, codexBuildHome, codexBuilder, forgetSession, noteSession, resumePrompt, runCli, sessionOf, withResume } from "@hewntools/cli/builders/cli.ts";
+import { builderPrompt, claudeArgs, claudeBuildHome, claudeHome, codexArgs, codexBuildHome, codexBuilder, forgetSession, noteSession, resumePrompt, runCli, sessionOf, signInStopped, withResume } from "@hewntools/cli/builders/cli.ts";
 import { builderTools } from "@hewntools/cli/builders/sandbox.ts";
 import type { BuildJob } from "@hewntools/cli/builders/types.ts";
 import { readConfig } from "@hewntools/cli/config.ts";
@@ -199,18 +199,111 @@ describe("a builder is stopped only when it does nothing (no time limit)", () =>
   };
   const failure = (p: Promise<unknown>) => p.then(() => ({}) as any, (e) => e);
 
-  test("a run that fails on its sign-in after the copy it got ran out says so, not 'log in'", async () => {
+  test("a run whose copy of your sign-in stops working: renewed since, it says it carries on; else it says what happened, not 'log in'", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-signin-"));
     try {
       const j = job({ buildId: "b-s", workspace: dir, logPath: join(dir, "b-s.log") });
       j.builderName = "Claude Code";
       writeFileSync(j.logPath, "");
-      const [cmd, args] = node("console.error('API Error: 401 OAuth token has expired'); process.exit(1)");
-      const ran = (signInUntil?: number) => failure(runCli(cmd, [...args], j, () => null, { ownState: [], denyKeychain: false, signInUntil, ...builderTools(undefined) }, process.env));
-      const out = await ran(Date.now() - 1000);
-      assert.ok(out.unavailable && out.signInRanOut, out.message);
-      assert.match(out.message, /the copy of your sign-in this build got ran out mid-build .*use Claude Code yourself once to renew yours/);
-      assert.match((await ran(Date.now() + 3600_000)).message, /log in to Claude Code/);
+      const said = (line: string) => node(`console.error(${JSON.stringify(line)}); process.exit(1)`);
+      const ran = (line: string, confine: { signInUntil?: number; signInRenewed?: () => boolean } = {}) => {
+        const [cmd, args] = said(line);
+        return failure(runCli(cmd, [...args], j, () => null, { ownState: [], denyKeychain: false, ...confine, ...builderTools(undefined) }, process.env));
+      };
+      const revoked = "Failed to authenticate. API Error: 401 OAuth token revoked. Please log in again";
+      const renewed = await ran(revoked, { signInRenewed: () => true });
+      assert.ok(renewed.signIn && renewed.signInRenewed, renewed.message);
+      assert.match(renewed.message, /^Claude Code's sign-in was renewed while this build ran, so the copy it had stopped working; carrying on with the current one$/);
+      // Not renewed (or it ran out with yours): it ends, saying what happened and what to do.
+      for (const out of [await ran(revoked, { signInRenewed: () => false }), await ran("API Error: 401 OAuth token has expired", { signInUntil: Date.now() - 1000 })]) {
+        assert.ok(out.signIn && !out.signInRenewed, out.message);
+        assert.match(out.message, /^Claude Code's sign-in was renewed or ended while this build ran, and Hewn couldn't get a fresh copy: use Claude Code once to sign in, then retry the build$/);
+      }
+      // Something else that retrying won't help: as before.
+      assert.match((await ran("Claude AI usage limit reached")).message, /log in to Claude Code/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a build whose sign-in was renewed meanwhile carries on in its own session with a fresh copy, twice at most, not an attempt", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hewn-renewed-"));
+    try {
+      const j = job({ buildId: "b-renewed", workspace: dir, logPath: join(dir, "b-renewed.log") });
+      j.builderName = "Claude Code";
+      writeFileSync(j.logPath, "");
+      // Renewed once mid-run: the next run resumes its session (and makes a fresh copy, as every run does).
+      const resumes: (string | undefined)[] = [];
+      await withResume("claude", j, async (resume) => {
+        resumes.push(resume);
+        noteSession("claude", j.buildId, "session-1");
+        if (resumes.length === 1) throw signInStopped("Claude Code", { signInRenewed: () => true });
+      });
+      assert.deepEqual(resumes, [undefined, "session-1"]);
+      assert.match(readFileSync(j.logPath, "utf8"), /Claude Code's sign-in was renewed while this build ran, so the copy it had stopped working; carrying on with the current one/);
+      // Renewed again and again: it stops after two fresh copies, saying so.
+      forgetSession(j.buildId);
+      let runs = 0;
+      const out = await failure(withResume("claude", j, async () => {
+        runs++;
+        throw signInStopped("Claude Code", { signInRenewed: () => true });
+      }));
+      assert.equal(runs, 3);
+      assert.ok(out.signIn && !out.signInRenewed, out.message);
+      assert.match(out.message, /kept being renewed while this build ran: retry the build/);
+      // Not renewed: no second run.
+      runs = 0;
+      const plain = await failure(withResume("claude", j, async () => {
+        runs++;
+        throw signInStopped("Claude Code", { signInRenewed: () => false });
+      }));
+      assert.equal(runs, 1);
+      assert.match(plain.message, /couldn't get a fresh copy/);
+    } finally {
+      forgetSession("b-renewed");
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a CLI whose sign-in is revoked once, yours renewed meanwhile, carries on and finishes", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hewn-revoked-"));
+    try {
+      const j = job({ buildId: "b-revoked", workspace: dir, logPath: join(dir, "b-revoked.log") });
+      j.builderName = "Claude Code";
+      writeFileSync(j.logPath, "");
+      // Your sign-in as Hewn reads it, renewed by another Claude Code of yours while the first run goes (which revokes the
+      // run's copy).
+      const yours = join(dir, "your-sign-in");
+      writeFileSync(yours, "access-1");
+      const flag = join(dir, "ran-once");
+      const [cmd, args] = node(`const fs = require("fs"); if (!fs.existsSync(${JSON.stringify(flag)})) { fs.writeFileSync(${JSON.stringify(flag)}, ""); fs.writeFileSync(${JSON.stringify(yours)}, "access-2"); console.error("Failed to authenticate. API Error: 401 OAuth token revoked"); process.exit(1); } console.log("{}")`);
+      let runs = 0;
+      await withResume("claude", j, async () => {
+        runs++;
+        const gave = readFileSync(yours, "utf8");
+        await runCli(cmd, [...args], j, (e) => (e && typeof e === "object" ? "worked" : null), { ownState: [], denyKeychain: false, signInRenewed: () => readFileSync(yours, "utf8") !== gave, ...builderTools(undefined) }, process.env);
+      });
+      assert.equal(runs, 2);
+      // Unchanged (renewed by no one): it ends with what to do.
+      rmSync(flag);
+      const out = await failure(runCli(cmd, [...args], j, () => null, { ownState: [], denyKeychain: false, signInRenewed: () => false, ...builderTools(undefined) }, process.env));
+      assert.match(out.message, /couldn't get a fresh copy: use Claude Code once to sign in, then retry the build/);
+    } finally {
+      forgetSession("b-revoked");
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("Claude Code's home knows when your sign-in was renewed after it took its copy", () => {
+    const dir = mkdtempSync(join(tmpdir(), "hewn-renew-home-"));
+    try {
+      let token = "access-1";
+      const store = { read: () => ({ blob: { claudeAiOauth: { accessToken: token, expiresAt: Date.now() + 3600_000 } }, account: "x" }) };
+      const home = claudeHome(join(dir, "b-1"), store);
+      assert.equal(home.renewed(), false);
+      token = "access-2";
+      assert.equal(home.renewed(), true);
+      home.done();
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
