@@ -28,6 +28,11 @@ export interface Schedule {
 
 /** Consecutive failures that pause a schedule. */
 export const MAX_FAILURES = 3;
+/**
+ * Why a schedule is paused when its tool was deleted (archived): not a failure, so no notice; restoring the tool
+ * resumes the schedules paused this way, and only those.
+ */
+export const TOOL_DELETED = "its tool was deleted; restoring the tool resumes it";
 /** Schedules may not run more often than this. */
 export const MIN_INTERVAL_MS = 5 * 60_000;
 
