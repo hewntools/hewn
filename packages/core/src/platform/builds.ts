@@ -1884,6 +1884,8 @@ export class Builds extends Domain {
       const msg = `${o.label}: builder ${builder} failed: ${(e as Error).message}`;
       run.history.push(msg);
       this.buildEvent(buildId, msg, tag);
+      // The builder's sign-in (the copy a build gets of yours) stopped working: its own words say what happened and what to do.
+      if ((e as { signIn?: boolean }).signIn) return { end: (e as Error).message };
       // Retrying can't help (e.g. not logged in); stop now with a clear next step.
       if ((e as { unavailable?: boolean }).unavailable) return { end: `builder ${builder} is unavailable. Fix it, then retry this build.` };
       return "again";

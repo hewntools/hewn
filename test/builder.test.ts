@@ -323,6 +323,17 @@ describe("platform-assigned builder", () => {
     assert.match(done.log.at(-1)!, /unavailable.*retry this build/);
   });
 
+  test("a builder whose sign-in stopped working ends the build in its own words, at once", async () => {
+    const said = "Claude Code's sign-in was renewed or ended while this build ran, and Hewn couldn't get a fresh copy: use Claude Code once to sign in, then retry the build";
+    useBuilder(fakeBuilder("fake", () => {
+      throw Object.assign(new Error(said), { unavailable: true, signIn: true });
+    }));
+    const done = await settled(platform, (await platform.create(t.claude, { name: "Running Log", purpose: "p", requirements: "r" })).buildId);
+    assert.equal(done.status, "failed");
+    assert.equal(builder.jobs.length, 1);
+    assert.equal(done.log.at(-1), `FAILED: ${said}`);
+  });
+
   test("retry re-runs a failed build with the same request; create keeps the reserved id", async () => {
     let ok = false;
     useBuilder(fakeBuilder("fake", (job) => {
