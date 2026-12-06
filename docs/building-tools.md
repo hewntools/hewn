@@ -199,7 +199,7 @@ The build says why (a failing test, an invalid manifest, an error on its screen,
 
 An attempt has no time limit. A builder that does nothing for 15 minutes (no output, no file written) is resumed where it was; one that never starts fails the attempt. `builderIdleMinutes` in `platform.json` changes the 15.
 
-![A failed build: 1 of 3 tests didn't pass, the test that failed, the Conversation and Spec agreed expanders, Ask builder to fix and Retry, and the log open below with what the test expected and what it got](images/build-failed.png)
+![A failed build: 1 of 3 tests didn't pass, the test that failed, the Conversation and Spec agreed expanders, Ask builder to fix, Retry and Discard, and the log open below with what the test expected and what it got](images/build-failed.png)
 
 A host's builder can **pause** a build with its work kept, for example once it has used its allowance. It waits in the Inbox with **Continue** and **Stop**, and changes to that tool queue behind it. Only you can continue it.
 

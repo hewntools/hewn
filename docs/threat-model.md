@@ -2,6 +2,8 @@
 
 What Hewn protects when it runs on your own machine, and what it doesn't. Short version: **Hewn protects you from the code it runs and the agents it talks to over the network. It doesn't protect you from programs running as your own OS user.** For that, run Hewn as a separate user (recipe below).
 
+![Running Hewn as its own user: your agents reach Hewn only over MCP, signed in with OAuth and limited to the scopes you approve, whether they run in the cloud like claude.ai and ChatGPT or on your computer like Claude Code. Hewn runs as a separate user, hewn, whose Keychain holds the root secret. Hewn's supervisor, the one part that isn't sandboxed, loads it and gives it to the platform. The platform, the tools and the builders each run in an OS sandbox that lets them write only their own folder. The platform database holds the grants you approved and the secrets, such as Todoist's API token, encrypted with the root secret. A tool's call to another tool, and its request for a model, go over Unix sockets through the platform, which checks the grant and calls the model provider with your API key. the Todoist connection gets its token only while a call is in flight, and tools reach the internet only through Egress, which lets out granted hosts and refuses the rest. Run as yourself instead, anything you run, such as Claude Code with a shell, can run the hewn command as you, read Hewn's files and read the root secret from your Keychain, so its scopes don't bind it.](images/diagrams/trust.png)
+
 ## What's protected
 
 Each part below is what Hewn guards against, and how.
@@ -20,7 +22,7 @@ Written by a builder (an AI), or installed from a file someone shared.
 
 ### workerd itself
 
-Hewn runs two workerd processes, the platform's and the tools' (below). Both run inside the OS sandbox (Seatbelt on macOS, bubblewrap on Linux): no reading your home directory, and writing only Hewn's data directory.
+Hewn runs two workerd processes, the platform's and the tools' (below). Both run inside the OS sandbox (Seatbelt on macOS, bubblewrap on Linux): no reading your home directory, and writing only Hewn's data directory. See [how Hewn runs](concepts.md#where-it-runs).
 
 ### Hewn, from its tools
 
@@ -138,9 +140,7 @@ Also:
 
 ## Running Hewn as a separate user
 
-This separates Hewn's data, its key and its admin channel from your own processes. Agents then reach Hewn only over HTTP (OAuth), so their scopes really bind them. **This recipe isn't tested yet.**
-
-![Running Hewn as its own user: your agents reach Hewn only over MCP, signed in with OAuth and limited to the scopes you approve, whether they run in the cloud like claude.ai and ChatGPT or on your computer like Claude Code. Hewn runs as a separate user, hewn, whose Keychain holds the root secret. Hewn's supervisor, the one part that isn't sandboxed, loads it and gives it to the platform. The platform, the tools and the builders each run in an OS sandbox that lets them write only their own folder. The platform database holds the grants you approved and the secrets, such as Todoist's API token, encrypted with the root secret. A tool's call to another tool, and its request for a model, go over Unix sockets through the platform, which checks the grant and calls the model provider with your API key. the Todoist connection gets its token only while a call is in flight, and tools reach the internet only through Egress, which lets out granted hosts and refuses the rest. Run as yourself instead, anything you run, such as Claude Code with a shell, can run the hewn command as you, read Hewn's files and read the root secret from your Keychain, so its scopes don't bind it.](images/diagrams/trust.png)
+This separates Hewn's data, its key and its admin channel from your own processes. Agents then reach Hewn only over HTTP (OAuth), so their scopes really bind them. The diagram at the top of this page shows it. **This recipe isn't tested yet.**
 
 **Linux** (systemd):
 ```sh

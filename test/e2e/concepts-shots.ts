@@ -29,7 +29,7 @@ const t = setup({ modelFetch: async () => new Response(JSON.stringify({ data: []
 const server = await serve(t.platform, t.home);
 const web = `http://hewn.localhost:${(server.address() as AddressInfo).port}`;
 const browser = await pw.chromium.launch({ executablePath: findBrowser() });
-const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, colorScheme: "dark" });
 const api = (path: string, method = "GET", body?: unknown) =>
   page.evaluate(
     async ([path, method, body]: readonly [string, string, unknown]) => {
@@ -70,7 +70,7 @@ try {
   console.log("✔ home.png");
 
   // Cards shown at the docs column's full width are taken at 2×, so they stay sharp there.
-  const sharp = await browser.newContext({ viewport: { width: 1280, height: 1000 }, deviceScaleFactor: 2, storageState: await page.context().storageState() });
+  const sharp = await browser.newContext({ viewport: { width: 1280, height: 1000 }, deviceScaleFactor: 2, colorScheme: "dark", storageState: await page.context().storageState() });
   const info = await sharp.newPage();
   const card = async (tool: string, title: string, file: string) => {
     await info.goto(`${web}/#/c/${tool}`);
