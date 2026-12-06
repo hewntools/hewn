@@ -644,7 +644,7 @@ export const operations = {
     if (!/, and again$/.test(now?.purpose)) throw new Error(`purpose ${now?.purpose}`);
   });
 
-  await step("a held change with a warning: its file and line open the code at that line; Ask builder to fix opens the Change drawer with it in the box, says what it continues and sends nothing; closed unsent, the next Change is an ordinary one", async () => {
+  await step("a held change with a warning: the reading folds to its row, opens and stays open while the page does; a file and line, and the files it changes, open in the Source code sheet; Ask builder to fix opens the Change drawer with it in the box, says what it continues and sends nothing; closed unsent, the next Change is an ordinary one", async () => {
     const client = new Client({ name: "e2e", version: "0" });
     await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
     const parse = (r: any) => JSON.parse(r.content[0].text);
@@ -659,8 +659,26 @@ export const operations = {
     // Nothing warns yet (0.4.13's checks bring the warnings): the card's build is given one, on a line of its code, and
     // its stream is cut so the page keeps that view.
     const warning = { check: "secret-scan", message: "A long random string: a key, or a hash that looks like one.", file: "src/index.ts", line: 3 };
+    // And the reading of its code, two warnings and what checks out.
+    const reading = {
+      at: new Date().toISOString(),
+      by: "claude",
+      summary: {
+        message: "Counts taps and keeps the count.",
+        keeps: "Keeps one count.",
+        reaches: "",
+        findings: [
+          { kind: "warn", title: "Its purpose changes, its code doesn't", detail: "Only the description is new." },
+          { kind: "warn", title: "Resets the count without asking", file: "src/index.ts", line: 2 },
+          { kind: "ok", title: "Keeps your data inside the tool" },
+        ],
+      },
+    };
     const own = new RegExp(`/api/builds/${held.buildId}(\\?.*)?$`);
     const events = new RegExp(`/api/builds/${held.buildId}/events`);
+    const context = new RegExp(`/api/builds/${held.buildId}/context$`);
+    // The reading the page gets (changed below for All clear and Read in part).
+    let shown: typeof reading & { cut?: string[] } = reading;
     await page.route(own, async (r: any) => {
       const res = await r.fetch();
       const j = await res.json();
@@ -668,6 +686,10 @@ export const operations = {
       await r.fulfill({ response: res, json: j });
     });
     await page.route(events, (r: any) => r.abort());
+    await page.route(context, async (r: any) => {
+      const res = await r.fetch();
+      await r.fulfill({ response: res, json: { ...(await res.json()), reading: shown } });
+    });
     let sent = 0;
     const count = (r: any) => void (/\/api\/intake/.test(r.url()) && sent++);
     page.on("request", count);
@@ -675,16 +697,72 @@ export const operations = {
       await page.goto(`${web}/#/b/${held.buildId}`);
       const card = page.locator(".card", { hasText: "It passed its checks with a warning." });
       await card.waitFor();
+      // The reading starts folded: its row says what it found; Hewn's own warning stays in view, Ask builder to fix under it.
+      const look = card.locator("section.look", { hasText: "What the code does" });
+      await look.locator(".pill", { hasText: /^2 warnings$/ }).waitFor();
+      if (await look.locator(".finding-title").count()) throw new Error("the folded reading shows its findings");
+      if ((await look.getByRole("button", { name: "Show what the code does" }).getAttribute("aria-expanded")) !== "false") throw new Error("Show isn't marked folded");
+      await card.getByRole("button", { name: "Ask builder to fix" }).waitFor();
+      if (await look.getByRole("button", { name: "Ask builder to fix" }).count()) throw new Error("Ask builder to fix is in the folded reading");
+      await page.screenshot({ path: "/tmp/e2e-fr-held-folded.png" });
+      // A warning's file and line open the files in the Source code sheet, at that line; so does The files it changes.
       await card.locator(".review-warning-at", { hasText: "src/index.ts:3" }).click();
-      const line = card.locator(".review-files .code-line.hl");
+      const sheet = page.locator("dialog[open]", { hasText: "Source code" });
+      const line = sheet.locator(".code-line.hl");
       await line.waitFor();
       if ((await line.locator(".no").last().innerText()).trim() !== "3") throw new Error(`highlighted: ${await line.innerText()}`);
       await page.screenshot({ path: "/tmp/e2e-fr-held-warning.png" });
+      await sheet.getByRole("button", { name: "Done" }).click();
+      await sheet.waitFor({ state: "detached" });
+      await card.getByRole("button", { name: "The files it changes ›" }).click();
+      await sheet.locator(".code-browser .code-line").first().waitFor();
+      await sheet.getByRole("button", { name: "Done" }).click();
+      await sheet.waitFor({ state: "detached" });
+      // Opened from the keyboard (Show, which keeps the focus): every finding, and Ask builder to fix under the reading's,
+      // the only one. Its own finding's file and line open the sheet there too; its head folds and opens it. It stays
+      // open while the page does (away and back), and a reload folds it again.
+      await look.getByRole("button", { name: "Show what the code does" }).focus();
+      await page.keyboard.press("Enter");
+      await look.locator(".finding-title", { hasText: "Resets the count without asking" }).waitFor();
+      const focused = await page.evaluate(() => [document.activeElement?.classList.contains("look-toggle"), document.activeElement?.getAttribute("aria-expanded")].join());
+      if (focused !== "true,true") throw new Error(`the focus after Show: ${focused}`);
+      await look.getByRole("button", { name: "Ask builder to fix" }).waitFor();
+      if ((await card.getByRole("button", { name: "Ask builder to fix" }).count()) !== 1) throw new Error("Ask builder to fix isn't there once");
+      await page.screenshot({ path: "/tmp/e2e-fr-held-open.png" });
+      await look.locator(".review-warning-at", { hasText: "src/index.ts:2" }).click();
+      await sheet.locator(".code-line.hl .no", { hasText: /^2$/ }).waitFor();
+      await sheet.getByRole("button", { name: "Done" }).click();
+      await sheet.waitFor({ state: "detached" });
+      await look.locator(".look-head").click();
+      await look.locator(".finding-title").first().waitFor({ state: "detached" });
+      await look.locator(".look-head").click();
+      await look.locator(".finding-title").first().waitFor();
+      await page.evaluate(() => (location.hash = "#/"));
+      await page.locator("main.home:not([aria-busy]) .home-grid").waitFor();
+      await page.evaluate((id: string) => (location.hash = `#/b/${id}`), held.buildId);
+      await look.locator(".finding-title").first().waitFor();
+      await page.reload();
+      await look.locator(".pill", { hasText: /^2 warnings$/ }).waitFor();
+      if (await look.locator(".finding-title").count()) throw new Error("a reload left the reading open");
+      // Nothing to warn of: All clear, folded. Files left out: Read in part, with how many, never All clear.
+      shown = { ...reading, summary: { ...reading.summary, findings: reading.summary.findings.filter((f) => f.kind === "ok") } };
+      await page.reload();
+      await look.locator(".pill", { hasText: /^All clear$/ }).waitFor();
+      if (await look.locator(".notice").count()) throw new Error("the folded All clear shows its notice");
+      shown = { ...shown, cut: ["ui/index.html"] };
+      await page.reload();
+      await look.locator(".pill", { hasText: /^Read in part$/ }).waitFor();
+      await look.getByText(/ · 1 file not read$/).waitFor();
+      if (await look.getByText("All clear").count()) throw new Error("a reading in part says All clear");
+      shown = reading;
+      await page.reload();
+      await look.locator(".pill", { hasText: /^2 warnings$/ }).waitFor();
+      // Folded, the one under Hewn's warning asks for both.
       await card.getByRole("button", { name: "Ask builder to fix" }).click();
       await page.waitForURL(new RegExp(`#/app/ui-counter\\?.*held=${held.buildId}`));
       await page.waitForFunction(() => /A long random string/.test((document.querySelector(".drawer textarea") as HTMLTextAreaElement | null)?.value ?? ""));
       const text = await page.locator(".drawer textarea").first().inputValue();
-      if (!text.includes("(src/index.ts:3)")) throw new Error(text);
+      if (!text.includes("(src/index.ts:3)") || !text.includes("Resets the count without asking")) throw new Error(text);
       await page.locator(".drawer .held-context", { hasText: "waiting for you" }).waitFor();
       await page.waitForTimeout(500);
       if (sent) throw new Error(`${sent} intake request(s) before Send`);
@@ -699,6 +777,7 @@ export const operations = {
       page.off("request", count);
       await page.unroute(own);
       await page.unroute(events);
+      await page.unroute(context);
     }
     // Put aside.
     const rejected = await page.evaluate(async (id: string) => (await fetch(`/api/builds/${id}/reject`, { method: "POST", headers: { "x-hewn-ui": "1" } })).status, held.buildId);
@@ -721,7 +800,7 @@ export const operations = {
     const before = await live();
     await page.goto(`${web}/#/b/${held.buildId}`);
     // Try it opens a preview in a tab of its own, under the tool's header marked "v<N> PREVIEW".
-    const [tab] = await Promise.all([page.context().waitForEvent("page"), page.getByRole("link", { name: /^Try it/ }).click()]);
+    const [tab] = await Promise.all([page.context().waitForEvent("page"), page.getByRole("link", { name: "Try it", exact: true }).click()]);
     await tab.waitForURL(new RegExp(`#/b/${held.buildId}/try$`));
     await tab.locator(".topbar .pill", { hasText: /^v\d+ PREVIEW$/ }).waitFor();
     await tab.locator(".try-strip", { hasText: /^THIS IS A PREVIEW of v\d+\. Nothing you do here is kept\./ }).waitFor();
@@ -738,6 +817,16 @@ export const operations = {
     await tab.reload();
     await tab.frameLocator("iframe.app-frame").locator("#n", { hasText: /^5$/ }).waitFor({ timeout: 10_000 });
     if ((await live()) !== before) throw new Error("a write in the preview reached the owner's data");
+    // A screenshot and the play tile open the same preview, each in one tab of its own.
+    for (const opener of [page.getByRole("link", { name: /^Try it: its screen/ }).first(), page.locator("a.look-play")]) {
+      const tabs = page.context().pages().length;
+      const [more] = await Promise.all([page.context().waitForEvent("page"), opener.click()]);
+      await more.waitForURL(new RegExp(`#/b/${held.buildId}/try$`));
+      await more.locator(".topbar .pill", { hasText: /^v\d+ PREVIEW$/ }).waitFor();
+      await more.frameLocator("iframe.app-frame").locator("#n", { hasText: /^5$/ }).waitFor({ timeout: 10_000 });
+      if (page.context().pages().length !== tabs + 1) throw new Error(`${page.context().pages().length - tabs} tabs opened, not 1`);
+      await more.close();
+    }
     // Decided: its state goes, and its address with it; the tab says it ended, and offers nothing more.
     await page.getByRole("button", { name: "Don't allow" }).click();
     await page.waitForTimeout(500);

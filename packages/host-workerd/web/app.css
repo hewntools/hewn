@@ -38,6 +38,17 @@ body > .wallpaper { position: fixed; }
 .look-shots { display: grid; grid-template-columns: 1.6fr 0.462fr; gap: 8px; align-items: start; }
 .look-shots img { display: block; width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--border); }
 .look-shots a { display: block; }
+/* The play tile opens the preview, as Try it does. */
+.look-play { display: flex; flex: none; border-radius: 10px; }
+.look-play:hover .app-icon { filter: brightness(1.08); }
+/* The reading folds to its head: the head opens it, Show/Hide at its end. */
+.look.folds .look-head { cursor: pointer; }
+.look.folds > .look-head:last-child { margin-bottom: 0; }
+.look-toggle { flex: none; }
+/* The files it changes: a link to the Source code sheet, as the install sheet's. */
+.link.review-files { padding: 0; }
+/* On a phone the code browser stacks: its pane takes the width (sized to its lines, it ran past the sheet's edge). */
+@media (max-width: 760px) { .code-browser > .code-pane { align-self: stretch; } }
 /* ---- the preview page ---- */
 /* A: a full-width strip under the tool's own header (the notice, square and flush). */
 .try-strip { border-radius: 0; padding: 10px var(--s6); align-items: center; flex-wrap: wrap; }

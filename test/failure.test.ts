@@ -21,6 +21,10 @@ describe("plain-language build failures", () => {
 
   test("builder unavailable, restarts, contract breaks", () => {
     assert.equal(explainFailure(["attempt 1: builder codex failed: not logged in", "FAILED: builder codex is unavailable. Fix it, then retry this build."]).title, "The builder isn't available");
+    const renewed = explainFailure(["attempt 1: builder claude failed: …", "FAILED: Claude Code's sign-in was renewed or ended while this build ran, and Hewn couldn't get a fresh copy: use Claude Code once to sign in, then retry the build"]);
+    assert.deepEqual([renewed.title, renewed.detail], ["The builder's sign-in needs renewing", "Claude Code's sign-in was renewed or ended while this build ran, and Hewn couldn't get a fresh copy: use Claude Code once to sign in, then retry the build"]);
+    // At the start, OpenCode's provider's too.
+    assert.equal(explainFailure(["FAILED: OpenCode's anthropic sign-in runs out within 20 minutes: use OpenCode yourself once to renew it, then try again."]).title, "The builder's sign-in needs renewing");
     assert.equal(explainFailure(["FAILED: interrupted by platform restart"]).title, "Interrupted by a restart");
     const breaking = explainFailure(["FAILED: breaking change to a published operation contract (add a new operation version instead):\n  - record_run@1 input $.date: type changed"]);
     assert.equal(breaking.title, "It would break existing callers");

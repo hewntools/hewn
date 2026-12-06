@@ -258,8 +258,9 @@ export interface Workbench {
    * Run a builder in the workspace. Throws; `unavailable: true` on the error means retrying won't
    * help, `refused: true` that the builder's host declined it (e.g. over quota; the message says why),
    * `paused: true` that the builder's host paused it part-way with its work kept (the owner continues
-   * or stops it; the message says why), and `modelUnavailable: true` that the model asked for can't
-   * run (the owner picks another).
+   * or stops it; the message says why), `modelUnavailable: true` that the model asked for can't
+   * run (the owner picks another), and `signIn: true` that the builder's sign-in stopped working
+   * (the message says what happened and what to do, and ends the build in those words).
    */
   build(job: BuildJob, hooks: BuildHooks): Promise<void>;
   /**
