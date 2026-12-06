@@ -21,13 +21,14 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 ### Safety and limits
 
+- **Two security advisories are fixed:** [GHSA-7cp7-w27f-75pm](https://github.com/hewntools/hewn/security/advisories/GHSA-7cp7-w27f-75pm) (a local Codex build could get past the builder sandbox) and [GHSA-4wcj-79cq-vcvf](https://github.com/hewntools/hewn/security/advisories/GHSA-4wcj-79cq-vcvf) (a link could fill in and send a request as you). Upgrade to 0.4.13.
 - **Builders run in a tighter sandbox.** On macOS and Linux, a build now sees only the system's folders, its builder's own install and its own working folders: nothing else on your machine, and never Hewn's backups. It reaches the internet only through Hewn, and only public addresses, never your machine or your local network. See [What's protected](docs/threat-model.md#whats-protected).
 - **Builds get only a short-lived copy of your builder's sign-in.** A build gets the access token alone, not what renews it, and nothing comes back from the build. If your sign-in is renewed while a build runs (when you use Claude Code meanwhile, say), the build picks up the new one and carries on. See [Troubleshooting](docs/troubleshooting.md#building).
 - **A change can't lose rows of your data.** Before a change goes live, Hewn runs its database migrations on a copy of your data and checks that every row and every read is still there. If not, the change stops and says what would have been lost. See [The build](docs/building-tools.md#the-build).
 - **Fuzz testing.** Before a change goes live, Hewn calls each of its operations with unusual inputs (empty, very long, null, emoji, 0, -1) on the tool's sample data. A crash, or an answer in the wrong shape, stops the build and names the operation and the input. See [The build](docs/building-tools.md#the-build).
 - **Only you send requests to your builder.** Text goes into the box where you ask for a new tool or a change only from Hewn's own buttons, never from a link or a web address, and sending always takes your click. See [What's protected](docs/threat-model.md#whats-protected).
 - **The secrets key stays off the disk on Linux.** Each time Hewn's engine (workerd) starts, the files it reads the secrets key from now go to a folder in memory on Linux. `HEWN_SECRETS_DIR` chooses another folder, on macOS too. See [Hewn and a builder on the server](docs/remote-access.md#0-hewn-and-a-builder-on-the-server).
-- **A call may run at most 10 seconds without a pause.** Until now Hewn restarted a stuck tool after about 5 seconds. Now it's a stated rule at 10 seconds, and a build whose code breaks it fails, naming the operation and the test. See [Runtime](spec/tools.md#runtime).
+- **A call may run at most 10 seconds without a pause.** Until now Hewn restarted a stuck tool after about 5 seconds. Now it's a stated rule at 10 seconds, and a build whose code breaks it fails, naming the operation and the test. See [Troubleshooting](docs/troubleshooting.md#tools).
 
 ### Fixes
 
@@ -37,7 +38,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 - With `HEWN_SCHEDULES=off`, restoring a backup no longer restarts the builds that were running when it was made.
 - An open Home page refreshing itself no longer counts as you being active, so Hewn can free memory while you're away.
 - A change that adds or changes a tool's widgets now has the widgets drawn and checked too.
-- A migration with anything after its last `;` (a comment, a second `;`) now fails the build with a clear message, instead of passing the checks and failing when it goes live. See [Migrations](spec/tools.md#migrations).
+- A migration with anything after its last `;` (a comment, a second `;`) now fails the build with a clear message, instead of passing the checks and failing when it goes live.
 - `hewn serve` no longer quits when its status is asked for while workerd restarts.
 - On a busy machine, Hewn now waits longer between restarts of an unresponsive workerd (up to 2 minutes) instead of restarting it every 15 seconds. See [Troubleshooting](docs/troubleshooting.md#tools).
 - On Linux, restarting Hewn's tools no longer leaves the old process running.
