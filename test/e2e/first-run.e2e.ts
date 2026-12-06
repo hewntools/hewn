@@ -669,7 +669,7 @@ export const operations = {
         reaches: "",
         findings: [
           { kind: "warn", title: "Its purpose changes, its code doesn't", detail: "Only the description is new." },
-          { kind: "warn", title: "Resets the count without asking", file: "src/index.ts", line: 3 },
+          { kind: "warn", title: "Resets the count without asking", file: "src/index.ts", line: 2 },
           { kind: "ok", title: "Keeps your data inside the tool" },
         ],
       },
@@ -677,6 +677,8 @@ export const operations = {
     const own = new RegExp(`/api/builds/${held.buildId}(\\?.*)?$`);
     const events = new RegExp(`/api/builds/${held.buildId}/events`);
     const context = new RegExp(`/api/builds/${held.buildId}/context$`);
+    // The reading the page gets (changed below for All clear and Read in part).
+    let shown: typeof reading & { cut?: string[] } = reading;
     await page.route(own, async (r: any) => {
       const res = await r.fetch();
       const j = await res.json();
@@ -686,7 +688,7 @@ export const operations = {
     await page.route(events, (r: any) => r.abort());
     await page.route(context, async (r: any) => {
       const res = await r.fetch();
-      await r.fulfill({ response: res, json: { ...(await res.json()), reading } });
+      await r.fulfill({ response: res, json: { ...(await res.json()), reading: shown } });
     });
     let sent = 0;
     const count = (r: any) => void (/\/api\/intake/.test(r.url()) && sent++);
@@ -716,13 +718,25 @@ export const operations = {
       await sheet.locator(".code-browser .code-line").first().waitFor();
       await sheet.getByRole("button", { name: "Done" }).click();
       await sheet.waitFor({ state: "detached" });
-      // Opened (its head): every finding, and Ask builder to fix under the reading's, the only one. It stays open
-      // while the page does (away and back), and a reload folds it again.
-      await look.locator(".look-head").click();
+      // Opened from the keyboard (Show, which keeps the focus): every finding, and Ask builder to fix under the reading's,
+      // the only one. Its own finding's file and line open the sheet there too; its head folds and opens it. It stays
+      // open while the page does (away and back), and a reload folds it again.
+      await look.getByRole("button", { name: "Show what the code does" }).focus();
+      await page.keyboard.press("Enter");
       await look.locator(".finding-title", { hasText: "Resets the count without asking" }).waitFor();
+      const focused = await page.evaluate(() => [document.activeElement?.classList.contains("look-toggle"), document.activeElement?.getAttribute("aria-expanded")].join());
+      if (focused !== "true,true") throw new Error(`the focus after Show: ${focused}`);
       await look.getByRole("button", { name: "Ask builder to fix" }).waitFor();
       if ((await card.getByRole("button", { name: "Ask builder to fix" }).count()) !== 1) throw new Error("Ask builder to fix isn't there once");
       await page.screenshot({ path: "/tmp/e2e-fr-held-open.png" });
+      await look.locator(".review-warning-at", { hasText: "src/index.ts:2" }).click();
+      await sheet.locator(".code-line.hl .no", { hasText: /^2$/ }).waitFor();
+      await sheet.getByRole("button", { name: "Done" }).click();
+      await sheet.waitFor({ state: "detached" });
+      await look.locator(".look-head").click();
+      await look.locator(".finding-title").first().waitFor({ state: "detached" });
+      await look.locator(".look-head").click();
+      await look.locator(".finding-title").first().waitFor();
       await page.evaluate(() => (location.hash = "#/"));
       await page.locator("main.home:not([aria-busy]) .home-grid").waitFor();
       await page.evaluate((id: string) => (location.hash = `#/b/${id}`), held.buildId);
@@ -730,6 +744,19 @@ export const operations = {
       await page.reload();
       await look.locator(".pill", { hasText: /^2 warnings$/ }).waitFor();
       if (await look.locator(".finding-title").count()) throw new Error("a reload left the reading open");
+      // Nothing to warn of: All clear, folded. Files left out: Read in part, with how many, never All clear.
+      shown = { ...reading, summary: { ...reading.summary, findings: reading.summary.findings.filter((f) => f.kind === "ok") } };
+      await page.reload();
+      await look.locator(".pill", { hasText: /^All clear$/ }).waitFor();
+      if (await look.locator(".notice").count()) throw new Error("the folded All clear shows its notice");
+      shown = { ...shown, cut: ["ui/index.html"] };
+      await page.reload();
+      await look.locator(".pill", { hasText: /^Read in part$/ }).waitFor();
+      await look.getByText(/ · 1 file not read$/).waitFor();
+      if (await look.getByText("All clear").count()) throw new Error("a reading in part says All clear");
+      shown = reading;
+      await page.reload();
+      await look.locator(".pill", { hasText: /^2 warnings$/ }).waitFor();
       // Folded, the one under Hewn's warning asks for both.
       await card.getByRole("button", { name: "Ask builder to fix" }).click();
       await page.waitForURL(new RegExp(`#/app/ui-counter\\?.*held=${held.buildId}`));
@@ -773,7 +800,7 @@ export const operations = {
     const before = await live();
     await page.goto(`${web}/#/b/${held.buildId}`);
     // Try it opens a preview in a tab of its own, under the tool's header marked "v<N> PREVIEW".
-    const [tab] = await Promise.all([page.context().waitForEvent("page"), page.getByRole("link", { name: /^Try it/ }).click()]);
+    const [tab] = await Promise.all([page.context().waitForEvent("page"), page.getByRole("link", { name: "Try it", exact: true }).click()]);
     await tab.waitForURL(new RegExp(`#/b/${held.buildId}/try$`));
     await tab.locator(".topbar .pill", { hasText: /^v\d+ PREVIEW$/ }).waitFor();
     await tab.locator(".try-strip", { hasText: /^THIS IS A PREVIEW of v\d+\. Nothing you do here is kept\./ }).waitFor();
@@ -790,12 +817,14 @@ export const operations = {
     await tab.reload();
     await tab.frameLocator("iframe.app-frame").locator("#n", { hasText: /^5$/ }).waitFor({ timeout: 10_000 });
     if ((await live()) !== before) throw new Error("a write in the preview reached the owner's data");
-    // A screenshot and the play tile open the same preview, each in a tab of its own.
-    for (const opener of [page.locator(".look-shots a, .review-shots a").first(), page.locator("a.look-play")]) {
+    // A screenshot and the play tile open the same preview, each in one tab of its own.
+    for (const opener of [page.getByRole("link", { name: /^Try it: its screen/ }).first(), page.locator("a.look-play")]) {
+      const tabs = page.context().pages().length;
       const [more] = await Promise.all([page.context().waitForEvent("page"), opener.click()]);
       await more.waitForURL(new RegExp(`#/b/${held.buildId}/try$`));
       await more.locator(".topbar .pill", { hasText: /^v\d+ PREVIEW$/ }).waitFor();
       await more.frameLocator("iframe.app-frame").locator("#n", { hasText: /^5$/ }).waitFor({ timeout: 10_000 });
+      if (page.context().pages().length !== tabs + 1) throw new Error(`${page.context().pages().length - tabs} tabs opened, not 1`);
       await more.close();
     }
     // Decided: its state goes, and its address with it; the tab says it ended, and offers nothing more.

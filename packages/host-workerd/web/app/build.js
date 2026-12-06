@@ -218,11 +218,19 @@ const readingBlock = (id, { fix, onRead, ...opts } = {}) => {
   const draw = (busy = false) => {
     const warns = (read?.summary?.findings ?? []).filter((f) => f.kind === "warn");
     const open = readingsOpen.has(id);
-    const onToggle = (o) => (o ? readingsOpen.add(id) : readingsOpen.delete(id), draw());
+    // Drawn again: Show or Hide keeps the keyboard's focus.
+    const onToggle = (o) => {
+      const focused = document.activeElement?.classList.contains("look-toggle") && block.contains(document.activeElement);
+      o ? readingsOpen.add(id) : readingsOpen.delete(id);
+      draw();
+      if (focused) block.querySelector(".look-toggle")?.focus();
+    };
     put(block, reviewReading(read, { ...opts, busy, who: reader(), read: () => readNow(), open, onToggle, ...(fix && warns.length ? { fix: fix(warns) } : {}) }));
     if (!busy) onRead?.(read, open);
   };
+  // Asked for, the reading comes in open.
   const readNow = async () => {
+    readingsOpen.add(id);
     draw(true);
     try {
       read = await api(`/builds/${enc(id)}/read`, { method: "POST" });
@@ -555,8 +563,8 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
       const drawn = ["desktop", "mobile"].map((d) => `${d}-${dark}`).filter((n) => shots.includes(n));
       const hasScreen = shots.length > 0 || !!b.screenshot;
       const tryHref = `#/b/${enc(id)}/try?start=1`;
-      // Where Try it is offered, the screenshots open the preview too (else the picture itself).
-      const shotLink = (src, alt, cls) => h("a", { href: hasScreen ? tryHref : src, target: "_blank", rel: "noopener" }, h("img", { ...(cls ? { class: cls } : {}), src, alt, loading: "lazy" }));
+      // The screenshots open the preview too (a tool with a screenshot has a screen, so Try it).
+      const shotLink = (src, alt, cls) => h("a", { href: tryHref, target: "_blank", rel: "noopener", "aria-label": `Try it: ${alt[0].toLowerCase()}${alt.slice(1)} (opens in a new tab)`, title: "Try it" }, h("img", { ...(cls ? { class: cls } : {}), src, alt, loading: "lazy" }));
       const playGlyph = pixelGlyph(rowCells(PALETTE_GLYPHS.play));
       playGlyph.classList.add("btn-glyph");
       const previewOf = `A preview${b.previewVersion ? ` of v${b.previewVersion}` : ""}`;

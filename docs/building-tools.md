@@ -51,7 +51,7 @@ An agent also starts at most 30 builds and hand-overs an hour.
 
 ### What the code does
 
-Once a tool an agent wrote itself passes its checks, the agent that builds your tools reads its code, as for a [tool from a file](sharing.md#installing-a-tool-someone-shared), and says what it does with your data. Its card has that in a section of its own, **What the code does**, folded to one row: who read it and when, and how many warnings it found, or **All clear**. **Show** opens it: what the tool does, what it keeps and where data goes, and each warning with why. It stays open until you reload the page. Nothing that waits for you has a blocking finding: one of those fails the build.
+Once a tool an agent wrote itself passes its checks, the agent that builds your tools reads its code, as for a [tool from a file](sharing.md#installing-a-tool-someone-shared), and says what it does with your data. Its card has that in a section of its own, **What the code does**, folded to one row: who read it and when, and how many warnings it found, or **All clear** (**Read in part** when it left files out, with how many). **Show** opens it: what the tool does, what it keeps and where data goes, and each warning with why. It stays open until you reload the page.
 
 - The reading is yours: the agent that wrote the tool never sees it.
 - A read that fails, or **Reading code: When I ask** in Settings › AI ([models](models.md#building-tools)), leaves the card saying the code wasn't read, with **Read the code**. Either way nothing waits on it.
@@ -61,13 +61,13 @@ Once a tool an agent wrote itself passes its checks, the agent that builds your 
 
 A new tool an agent makes, or its change to one you have, waits for you once it passes its checks (the [Inbox](using-hewn.md#the-inbox), or `hewn review`), whether the agent wrote it or asked Hewn's builder. Its card shows:
 
-- any **warnings** its checks found ([The build](#the-build)), always in view: its file and line open the file there
+- any **warnings** its checks found ([The build](#the-build)), always in view: its file and line open the file there. A check that finds worse (a key, say) fails the build, so nothing waiting for you has one
 - for a tool the agent wrote itself, [What the code does](#what-the-code-does)
 - what it adds, what else changes, the screen after the change (desktop and phone, light and dark), and the files it changes, which open in a wide sheet, as a tool's source code does before you install it
 
 **Allow** makes it live; **Don't allow** leaves the tool as it is. Opening the tool shows the card too.
 
-**Try it** (when it has a screen), the play tile beside it and the screenshots open a preview of that screen in a new tab, marked with the version it would be, on the tool's sample data, never yours, to use before you decide. A tool without sample data starts empty, and the card says so.
+**Try it** (when it has a screen), the play tile at the start of its row and the screenshots open a preview of that screen in a new tab, marked with the version it would be, on the tool's sample data, never yours, to use before you decide. A tool without sample data starts empty, and the card says so.
 
 - What you do in the preview stays there.
 - The tool's code reaches nothing else: no sites, other tools or model. Settings and keys it needs are stand-ins.

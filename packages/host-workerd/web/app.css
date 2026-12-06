@@ -43,7 +43,7 @@ body > .wallpaper { position: fixed; }
 .look-play:hover .app-icon { filter: brightness(1.08); }
 /* The reading folds to its head: the head opens it, Show/Hide at its end. */
 .look.folds .look-head { cursor: pointer; }
-.look-head:last-child { margin-bottom: 0; }
+.look.folds > .look-head:last-child { margin-bottom: 0; }
 .look-toggle { flex: none; }
 /* The files it changes: a link to the Source code sheet, as the install sheet's. */
 .link.review-files { padding: 0; }
