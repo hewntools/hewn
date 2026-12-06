@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Renders the docs' diagrams (docs/images/diagrams/<name>.html on diagrams.css there) as the PNGs next to them, for
-// GitHub and the .md twins: light, at the docs' 680px, 2×, on ui.css. docs.hewn.tools shows the HTML in their place.
+// GitHub and the .md twins: dark, at the docs' 680px, 2×, on ui.css. docs.hewn.tools shows the HTML in their place.
 // A by-hand tool: run it when a diagram changes and commit the PNGs with it.
 //
 //   npm run diagrams [name…]                  the PNGs, next to the HTML
@@ -58,7 +58,7 @@ const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
 const shots = lookDir
   ? [{ suffix: "-light", scheme: "light", width: 680 }, { suffix: "-dark", scheme: "dark", width: 680 }, { suffix: "-phone", scheme: "light", width: 342 }] as const
-  : [{ suffix: "", scheme: "light", width: 680 }] as const;
+  : [{ suffix: "", scheme: "dark", width: 680 }] as const;
 const browser = await launchBrowser(browserBin);
 try {
   for (const name of names) {
