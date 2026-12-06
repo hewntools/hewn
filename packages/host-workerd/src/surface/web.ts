@@ -1190,6 +1190,10 @@ async function inbox(platform: Platform, host: SurfaceHost, owner: Agent, recent
   needs.push(...(await modelNotices(host)));
   needs.push(...(await allowanceNotices(platform, host)));
 
+  // Nothing about a deleted tool itself (its builds, schedules, settings, suspension, spend): its page is gone, so such a
+  // notice couldn't be dealt with (a restore brings them back). Never one about an agent (a key lock): that's still so.
+  const ABOUT_THE_TOOL = new Set(["schedule", "build", "review", "grant", "connection", "model", "suspended", "spend"]);
+  for (let i = needs.length - 1; i >= 0; i--) if (ABOUT_THE_TOOL.has(needs[i].kind) && needs[i].capabilityId && platform.registry.getCapability(needs[i].capabilityId!)?.archivedAt) needs.splice(i, 1);
   const order = { danger: 0, warn: 1 };
   needs.sort((a, b) => (a.kind === "confirmation" ? -1 : b.kind === "confirmation" ? 1 : 0) || order[a.severity] - order[b.severity] || (b.at ?? "").localeCompare(a.at ?? ""));
 

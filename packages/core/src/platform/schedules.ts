@@ -5,7 +5,7 @@ import { type Agent, canSee, requireOwner, requireScope, USER, WEB_USER } from "
 import { PlatformError } from "../errors.ts";
 import { compileSchema, connectOperation, opKey, schemaErrors } from "../manifest.ts";
 import type { BuildRow } from "../registry.ts";
-import { checkCadence, MAX_FAILURES, nextRun, type Schedule, toCron, parseCron } from "../schedules.ts";
+import { checkCadence, MAX_FAILURES, nextRun, type Schedule, TOOL_DELETED, toCron, parseCron } from "../schedules.ts";
 import { resolveOperation, inputMismatch } from "./invocation.ts";
 import { breather, Domain, type Shared } from "./context.ts";
 import type { PlatformOptions } from "../platform.ts";
@@ -19,12 +19,56 @@ export class Schedules extends Domain {
     super(s);
     this.onSchedulesChanged = opts.onSchedulesChanged ?? (() => {});
     this.off = opts.schedulesOff === true;
+    // What an earlier Hewn left (it kept a deleted tool's schedules running): set right at start. Not announced: the
+    // host arms its timer once the platform is up, and isn't yet.
+    this.tidy(false);
   }
 
-  /** Schedules of the capabilities this principal can see (all of them for the owner). */
+  /** Schedules of the capabilities this principal can see (all of them for the owner), none of a deleted tool's. */
   listSchedules(agent: Agent, capabilityId?: string): Schedule[] {
     requireScope(agent, "discover");
-    return this.schedules.list(capabilityId).filter((s) => canSee(agent, s.capabilityId) && this.registry.getCapability(s.capabilityId)?.activeVersion);
+    return this.schedules.list(capabilityId).filter((s) => {
+      const cap = this.registry.getCapability(s.capabilityId);
+      return canSee(agent, s.capabilityId) && cap?.activeVersion && !cap.archivedAt;
+    });
+  }
+
+  /** A tool deleted (archived): its running schedules pause, as `TOOL_DELETED` (no failure, no notice). */
+  pauseFor(capabilityId: string) {
+    const paused = this.schedules.list(capabilityId).filter((s) => s.status === "active");
+    for (const s of paused) this.schedules.update(s.id, { status: "paused", nextRunAt: null, pausedReason: TOOL_DELETED });
+    if (paused.length) (this.logger(`${capabilityId}: ${paused.length} schedule${paused.length > 1 ? "s" : ""} paused with the tool`), this.onSchedulesChanged());
+  }
+
+  /** A tool restored: the schedules its deletion paused run again (one paused otherwise stays as it was). */
+  resumeFor(capabilityId: string) {
+    // Schedules off (a copy, a drill): a paused schedule stays paused, whatever paused it.
+    if (this.off) return;
+    const resumed = this.schedules.list(capabilityId).filter((s) => s.status === "paused" && s.pausedReason === TOOL_DELETED);
+    for (const s of resumed) this.schedules.update(s.id, { status: "active", nextRunAt: nextRun(parseCron(toCron(s.cadence)), s.timezone, Date.now()), failures: 0, pausedReason: null });
+    if (resumed.length) (this.logger(`${capabilityId}: ${resumed.length} schedule${resumed.length > 1 ? "s" : ""} resumed with the tool`), this.onSchedulesChanged());
+  }
+
+  /**
+   * Every schedule as a deleted tool's should be: one of a deleted tool paused (`pauseFor`), and so is one that already
+   * paused itself failing because its tool was gone (so a restore resumes it); one whose tool doesn't exist at all
+   * (purged, or left behind) deleted.
+   */
+  tidy(announce = true) {
+    let changed = 0;
+    for (const s of this.schedules.list()) {
+      const cap = this.registry.getCapability(s.capabilityId);
+      if (!cap) {
+        this.schedules.delete(s.id);
+        this.logger(`schedule ${s.id} deleted (${s.status}): ${s.capabilityId} ${s.operation}@${s.operationVersion} ${s.cadence}, no capability '${s.capabilityId}'`);
+        changed++;
+      } else if (cap.archivedAt && (s.status === "active" || (!this.off && s.status === "paused" && s.pausedReason?.includes(`not_found: no capability '${s.capabilityId}'`)))) {
+        this.schedules.update(s.id, { status: "paused", nextRunAt: null, pausedReason: TOOL_DELETED });
+        this.logger(`schedule ${s.id} paused: ${s.capabilityId} was deleted`);
+        changed++;
+      }
+    }
+    if (changed && announce) this.onSchedulesChanged();
   }
 
   private scheduledOperation(capabilityId: string, operation: string, operationVersion?: number) {
@@ -130,6 +174,12 @@ export class Schedules extends Domain {
       // Another pass (the alarm, a resume) may have claimed it while this one awaited an earlier run.
       const s = this.schedules.get(listed.id);
       if (!s || s.status !== "active" || s.nextRunAt === null || s.nextRunAt > now) continue;
+      // Never a deleted tool's, nor one whose tool is gone: set as they should be instead (no failure, no notice).
+      const cap = this.registry.getCapability(s.capabilityId);
+      if (!cap || cap.archivedAt) {
+        this.tidy();
+        continue;
+      }
       const cron = parseCron(toCron(s.cadence));
       // Claim the slot first, so a slow run can't be started twice.
       this.schedules.update(s.id, { nextRunAt: nextRun(cron, s.timezone, Math.max(now, Date.now())) });
