@@ -1161,6 +1161,31 @@ export const operations = {
     await page.evaluate(async (id: string) => fetch(`/api/builds/${id}/discard`, { method: "POST", headers: { "x-hewn-ui": "1" } }), b.buildId);
   });
 
+  await step("Home: a tool whose last change failed has the red dot, and its tile opens that build, where the tool is a link; without a dot, the tile opens the tool", async () => {
+    failNext = true;
+    const b = await sv.admin("modify", { capabilityId: "reading-list", request: "A change whose tests fail", wait: true });
+    failNext = false;
+    if (b.status !== "failed") throw new Error(`expected a failed build, got ${b.status}`);
+    try {
+      const tile = page.locator(".tile", { has: page.locator(".tile-label", { hasText: "Reading List" }) });
+      await page.goto(`${web}/#/`);
+      await tile.and(page.locator('[aria-label$=", last build failed"]')).waitFor();
+      await tile.click();
+      await page.waitForURL(new RegExp(`#/b/${b.buildId}$`));
+      // The tool, one click away.
+      await page.locator(".build-head").getByRole("link", { name: "Reading List" }).click();
+      await page.waitForURL(/#\/run\/reading-list$/);
+    } finally {
+      await page.evaluate(async (id: string) => fetch(`/api/builds/${id}/discard`, { method: "POST", headers: { "x-hewn-ui": "1" } }), b.buildId);
+    }
+    // Discarded: no dot, and the tile opens the tool.
+    await page.goto(`${web}/#/`);
+    const tile = page.locator(".tile", { has: page.locator(".tile-label", { hasText: "Reading List" }) });
+    await tile.and(page.locator('[aria-label="Reading List"]')).waitFor();
+    await tile.click();
+    await page.waitForURL(/#\/run\/reading-list$/);
+  });
+
   await step("a failed build: Discard takes it off the Inbox; Activity keeps it, marked discarded", async () => {
     // A tool whose own tests fail: installed from a directory, it fails on its own (no builder to ask).
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-broken-"));

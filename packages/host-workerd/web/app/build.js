@@ -275,6 +275,9 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
     const [b0, all, context] = await Promise.all([api(`/builds/${enc(id)}`), caps(true).catch(() => new Map()), api(`/builds/${enc(id)}/context`).catch(() => ({}))]);
     let b = b0;
     const cap = () => all.get(b.capabilityId) ?? { id: b.capabilityId, name: b.request?.name ?? b.capabilityId };
+    // A change's tool, as a link to it: Home's tile opens this page while its dot says the build failed.
+    // Not in the change drawer: the tool is beside it there.
+    const toolLink = () => (!compact && b.kind !== "create" && all.has(b.capabilityId) ? h("a", { href: `#/${cap().ui ? "app" : "run"}/${enc(b.capabilityId)}` }, cap().name) : cap().name);
     if (!compact) setWallpaper(await hues([tintOf(cap()), 125]));
     // Elapsed time of the current attempt (the honest number while code is being written).
     let startedAt = Date.now() - (b0.progress?.elapsedSeconds ?? 0) * 1000;
@@ -435,7 +438,7 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
       });
       put(
         card,
-        head(appIcon(cap(), { size: compact ? 36 : 56, badge: "warn" }), "Paused", `${cap().name} · ${kindWord(b)}`),
+        head(appIcon(cap(), { size: compact ? 36 : 56, badge: "warn" }), "Paused", [toolLink(), ` · ${kindWord(b)}`]),
         h("div", { class: "notice warn" }, h("span", {}, f.detail)),
         builtWith(b),
         convoView,
@@ -504,7 +507,7 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
       if (!compact) setWallpaper([25, 250]);
       put(
         card,
-        head(appIcon(cap(), { size: compact ? 36 : 56, badge: "danger" }), f.title, `${cap().name} · ${kindWord(b)}${attempt}`),
+        head(appIcon(cap(), { size: compact ? 36 : 56, badge: "danger" }), f.title, [toolLink(), ` · ${kindWord(b)}${attempt}`]),
         f.detail && h("div", { class: "notice danger" }, h("span", {}, f.detail)),
         builtWith(b),
         b.screenshot && h("img", { class: "build-shot", src: shotUrl(id), alt: "The screen as rendered during validation" }),
