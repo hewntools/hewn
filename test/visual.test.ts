@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from "node:assert/strict";
 import { createSocket } from "node:dgram";
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -16,7 +16,7 @@ import type { Platform } from "@hewntools/core/platform.ts";
 import type { Home } from "@hewntools/cli/home.ts";
 import { chromiumCheck, findBrowser, type VisualCheck } from "@hewntools/cli/visual.ts";
 import type { Validation } from "@hewntools/core/platform/validation.ts";
-import { platformWith, setup } from "./helpers.ts";
+import { editJson, platformWith, setup } from "./helpers.ts";
 
 const FIX = resolve(import.meta.dirname, "fixtures");
 
@@ -284,6 +284,30 @@ describe("the eyes: a candidate checked without promoting it, rendered whole on 
     platform.close();
   });
 
+  test("Hewn's checks read a copy of the workspace out of the builder's reach: a link the build left isn't in it", async () => {
+    const yours = join(t.home.root, "..", `yours-${process.pid}.txt`);
+    writeFileSync(yours, "YOURS");
+    const seen: { uiDir: string; files: string[] }[] = [];
+    const leaky: CapabilityBuilder = {
+      name: "leaky",
+      build: async (job) => {
+        await counter().build(job);
+        symlinkSync(yours, join(job.workspace, "ui", "k.txt"));
+      },
+    };
+    const platform = platformWith(t.home, () => leaky, { visualCheck: async (req) => (seen.push({ uiDir: req.uiDir, files: readdirSync(req.uiDir) }), { errors: [], screenshot: Buffer.from("png") }), attempts: 1 });
+    try {
+      const b = await platform.settle((await platform.create(USER, { name: "UI Counter", purpose: "x", requirements: "x" })).buildId);
+      assert.equal(b.status, "promoted", b.log.join("\n"));
+      assert.ok(seen.length && seen.every((s) => s.uiDir.endsWith(`${b.buildId}-validate/ui`)), JSON.stringify(seen));
+      assert.ok(seen.every((s) => !s.files.includes("k.txt")), "the link stayed behind");
+      assert.ok(!existsSync(join(t.home.builds, `${b.buildId}-validate`)), "the copy goes after");
+    } finally {
+      platform.close();
+      rmSync(yours, { force: true });
+    }
+  });
+
   test("a candidate that fails validation says why, and the tool keeps its version", async () => {
     let broken = false;
     const platform = platformWith(t.home, () => counter(), { visualCheck: async () => ({ errors: broken ? ["uncaught: TypeError: x is undefined"] : [], screenshot: Buffer.from("png") }), attempts: 1 });
@@ -407,6 +431,34 @@ describe("visual validation: widgets", () => {
     assert.equal(seen[0].view.value, 4, "the sample's four taps, not the test case's one");
     assert.ok(done.log.some((l) => /widgets render in every size \(screenshot attached, with the sample data\)/.test(l)));
     assert.equal(done.screenshot, true, "the build page shows it");
+    platform.close();
+  });
+
+  test("a tool with a screen whose widgets change gets both: its screen's screenshot, and the widget sheet beside it", async () => {
+    const withScreen: CapabilityBuilder = {
+      name: "wc",
+      build: async (job) => {
+        cpSync(join(FIX, "widget-counter"), job.workspace, { recursive: true });
+        mkdirSync(join(job.workspace, "ui"), { recursive: true });
+        writeFileSync(join(job.workspace, "ui", "index.html"), "<!doctype html><main>Taps</main>");
+        editJson(join(job.workspace, "capability.json"), (m) => (m.ui = { available: true }));
+        mkdirSync(join(job.workspace, "sample"), { recursive: true });
+        writeFileSync(join(job.workspace, "sample", "calls.json"), taps(2));
+      },
+    };
+    const drawn: string[] = [];
+    const platform = platformWith(t.home, () => withScreen, { attempts: 1, visualCheck: async (req) => (drawn.push(req.widgets ? "sheet" : "ui"), { errors: [], screenshot: Buffer.from(req.widgets ? "sheet" : "ui") }) });
+    const done = await build(platform);
+    assert.equal(done.status, "promoted", done.log.join("\n"));
+    assert.ok(drawn.includes("ui") && drawn.at(-1) === "sheet", drawn.join(", "));
+    assert.ok(done.log.some((l) => /widgets render in every size \(widget sheet attached, with the sample data\)/.test(l)), done.log.join("\n"));
+    assert.deepEqual([done.screenshot, done.widgetSheet], [true, true]);
+    const blob = (name: string) => readFileSync(join(t.home.root, "blobs", "screenshots", name), "utf8");
+    assert.deepEqual([blob(`${done.buildId}.png`), blob(`${done.buildId}-widgets.png`)], ["ui", "sheet"], "the screen's screenshot stays the screen's");
+    // Purged, the tool takes all of them with it.
+    platform.archive(USER, done.capabilityId);
+    await platform.purge(USER, done.capabilityId, done.capabilityId);
+    assert.deepEqual(readdirSync(join(t.home.root, "blobs", "screenshots")).filter((f) => f.startsWith(done.buildId)), []);
     platform.close();
   });
 

@@ -1,21 +1,31 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A build: its page, or the panel in the change drawer.
-import { actorLabel, api, appIcon, builderLabel, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, kindTag, setWallpaper, shown, skeleton, stepRow, tintOf, toast } from "../kit.js";
+import { actorLabel, api, appIcon, builderLabel, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, kindTag, pixelGlyph, rowCells, setWallpaper, shown, skeleton, stepRow, tintOf, toast } from "../kit.js";
 import { AGENT_CATALOG, agentTile, catalogOf } from "./agents.js";
-import { shotUrl } from "./appearance.js";
-import { go, hues, moment, onLeave, put, sandboxNotice, topBar, view } from "./frame.js";
+import { isDark, shotUrl, withTheme } from "./appearance.js";
+import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
+import { go, goWith, hues, moment, onLeave, put, sandboxNotice, settings, topBar, view } from "./frame.js";
 import { grantsSheet, signInDialog } from "./grants.js";
+import { sourceSheet } from "./install.js";
 import { modelWords } from "./home.js";
 import { pollInbox } from "./inbox.js";
-import { codeBrowser } from "./files.js";
 import { route } from "./router.js";
 import { conversationThread } from "./intake.js";
 import { titleCase } from "./models.js";
-import { changeList, reviewChanges, reviewOp, reviewRequest, reviewTitle } from "./review.js";
-import { openCapability } from "./tool-actions.js";
+import { changeList, reviewChanges, reviewOp, reviewReading, reviewRequest, reviewTitle, reviewWarnings, warnedWords, warningsAsk } from "./review.js";
+import { appBar } from "./tool.js";
+import { openCapability, openChange } from "./tool-actions.js";
 import { addWidgetSheet, widgetPreview } from "./widgets.js";
 
-export { askedBy, buildModelWords, buildPage, buildPanel, chargeWords, installedFrom, kindWord, LIVE_BUILD, milestones, mmss, retryable, unresolvedFailures, waitingPill };
+/** What a failed build's "Ask builder to fix" puts in the box: why it failed, as its log said it (else in words). */
+const failedAsk = (b, f) => {
+  const lines = b.log.map((l) => l.replace(/^attempt \d+: /, ""));
+  const at = lines.findLastIndex((l) => /^FAILED: /.test(l) && !/^FAILED: no valid candidate after/.test(l));
+  const why = at < 0 ? [] : lines.slice(at).filter((l) => !/^FAILED: no valid candidate after/.test(l));
+  return `Fix what made the last build fail (${f.title}):\n${why.length ? why.join("\n").replace(/^FAILED: /, "") : f.detail}`;
+};
+
+export { askedBy, buildModelWords, buildPage, buildPanel, tryPage, chargeWords, installedFrom, kindWord, LIVE_BUILD, milestones, mmss, retryable, unresolvedFailures, waitingPill };
 
 // ---------- B3 / B4 / H2–H6: a build (its page, or in the change drawer) ----------
 
@@ -41,7 +51,7 @@ const installSteps = (b) => [
 ];
 /** A client wrote it and handed it over: its milestones are the submission's. */
 const submittedSteps = (b) => [
-  ["spec", `From ${b.submittedBy ?? actorLabel(b.requestedBy)}`],
+  ["spec", `From ${actorLabel(b.submittedBy ?? b.requestedBy)}`],
   ["code", "Received"],
   ["tests", "Running tests"],
   ["auth", "Your authorization"],
@@ -105,6 +115,46 @@ async function buildPage(id) {
 }
 
 /**
+ * A held build's preview (the card's Try it; core platform/trying.ts): its screen on its own sample data, for an hour, in a tab
+ * of its own, under the tool's own header marked "v<N> PREVIEW". Framed as a tool's own screen is (sandboxed, an
+ * opaque origin, no popups); what's done in it stays in its own state, which goes when the owner decides or the hour is
+ * up. `?start=1` (the card's Try it link) starts it, then leaves the address without it, so a reload or a restored
+ * tab goes on with the open one and never starts another. Ended, it says so and nothing else: the tab can be closed.
+ */
+async function tryPage(id, q) {
+  document.body.classList.add("app-mode");
+  const start = q?.get("start") === "1";
+  let t;
+  try {
+    t = await api(`/builds/${enc(id)}/try`, { method: "POST", ...(start ? {} : { body: { reopen: true } }) });
+  } catch (e) {
+    if (!start) return view(topBar(""), h("main", { class: "try-layout" }, errorBox(e)));
+    t = { open: false };
+  }
+  if (start) history.replaceState(null, "", `#/b/${enc(id)}/try`);
+  const [b, all] = await Promise.all([api(`/builds/${enc(id)}`).catch(() => null), caps().catch(() => new Map())]);
+  const capId = b?.capabilityId ?? id;
+  const c = all.get(capId) ?? { id: capId, name: b?.request?.name ?? capId };
+  // The version it previews, kept in this tab: once decided, a held build has none to be (allowed: the one it made).
+  const kept = `hewn.preview.${id}`;
+  const version = b?.previewVersion ?? b?.resultVersion ?? (Number(sessionStorage.getItem(kept)) || undefined);
+  if (version) sessionStorage.setItem(kept, String(version));
+  const header = appBar(c, { preview: version ?? 0, back: `#/b/${enc(id)}` }).el;
+  if (!t.ticket) return view(header, h("main", { class: "try-ended" }, h("div", { class: "empty" }, appIcon(c, { size: 64 }), h("strong", {}, "This preview has ended."))));
+  const left = h("span", { class: "small muted try-left" });
+  const tick = () => {
+    const min = Math.ceil((t.endsAt - Date.now()) / 60_000);
+    put(left, min > 0 ? `Ends in ${min} min` : "Ended");
+  };
+  const frame = h("iframe", { class: "app-frame", src: withTheme(`/try/${enc(id)}/auth?ticket=${enc(t.ticket)}`), title: `${c.name}, a preview`, sandbox: "allow-scripts allow-forms allow-modals" });
+  const strip = h("div", { class: "notice info try-strip" }, h("span", { class: "grow" }, h("strong", {}, `THIS IS A PREVIEW${version ? ` of v${version}` : ""}.`), ` Nothing you do here is kept.${t.sample ? "" : " It has no sample data, so it starts empty."}`), left);
+  view(header, strip, frame);
+  tick();
+  const timer = setInterval(tick, 30_000);
+  onLeave(() => clearInterval(timer));
+}
+
+/**
  * One build, live: the steps, then how it ended. The log is always there: following the builder
  * while it works, collapsed under "Show log" once it succeeds, open by default when it fails (H6).
  * `compact`: in the change drawer (P3); `onPromoted(b)`: what to show there when it's live (P4).
@@ -150,6 +200,53 @@ const builtWith = (b) =>
   !noBuilder(b) &&
   h("div", { class: "small faint" }, `Built with ${builderLabel(b.builder)}${buildModelWords(b) ? ` · ${buildModelWords(b)}` : ""}${b.charge ? ` · ${chargeWords(b.charge)}` : ""}`);
 
+/** The builds whose reading the owner opened: kept while the page is (a reload folds them again). */
+const readingsOpen = new Set();
+
+/** Who reads code now: the agent that builds your tools (hosted: implied, so unnamed), as the install sheet says it. */
+const reader = () => (settings?.builder && settings.builder !== "remote" ? builderLabel(settings.builder) : null);
+
+/**
+ * The read panel of an agent's submission (its build's context): what your builder read in it, or why it wasn't read
+ * and Read the code, which reads it now: a held build's code, or the version it made once it went live. `fix`: Ask
+ * builder to fix, given the reading's warnings, under them; `onRead(read, open)`: told each reading drawn, and whether
+ * it's open. `openAt`, `tried`: reviewReading's. A reading starts folded; opened, it stays open while the page does.
+ */
+const readingBlock = (id, { fix, onRead, ...opts } = {}) => {
+  const block = h("div", {});
+  let read;
+  const draw = (busy = false) => {
+    const warns = (read?.summary?.findings ?? []).filter((f) => f.kind === "warn");
+    const open = readingsOpen.has(id);
+    // Drawn again: Show or Hide keeps the keyboard's focus.
+    const onToggle = (o) => {
+      const focused = document.activeElement?.classList.contains("look-toggle") && block.contains(document.activeElement);
+      o ? readingsOpen.add(id) : readingsOpen.delete(id);
+      draw();
+      if (focused) block.querySelector(".look-toggle")?.focus();
+    };
+    put(block, reviewReading(read, { ...opts, busy, who: reader(), read: () => readNow(), open, onToggle, ...(fix && warns.length ? { fix: fix(warns) } : {}) }));
+    if (!busy) onRead?.(read, open);
+  };
+  // Asked for, the reading comes in open.
+  const readNow = async () => {
+    readingsOpen.add(id);
+    draw(true);
+    try {
+      read = await api(`/builds/${enc(id)}/read`, { method: "POST" });
+    } catch (e) {
+      // Cut off on the way (a proxy, a closed laptop): the read goes on, and is kept; what's kept now is shown.
+      read = (await api(`/builds/${enc(id)}/context`).catch(() => null))?.reading ?? read;
+      if (!read?.summary) fail(e);
+    }
+    draw();
+  };
+  api(`/builds/${enc(id)}/context`)
+    .then((c) => ((read = c.reading), draw()))
+    .catch(() => draw());
+  return block;
+};
+
 function buildPanel(id, { compact = false, onPromoted } = {}) {
   const card = h("div", { class: compact ? "build-panel stack-md" : "card build-card" }, skeleton("50%", "80%"));
   const cancelBtn = h("button", { class: "sm" }, "Cancel build");
@@ -178,6 +275,9 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
     const [b0, all, context] = await Promise.all([api(`/builds/${enc(id)}`), caps(true).catch(() => new Map()), api(`/builds/${enc(id)}/context`).catch(() => ({}))]);
     let b = b0;
     const cap = () => all.get(b.capabilityId) ?? { id: b.capabilityId, name: b.request?.name ?? b.capabilityId };
+    // A change's tool, as a link to it: Home's tile opens this page while its dot says the build failed.
+    // Not in the change drawer: the tool is beside it there.
+    const toolLink = () => (!compact && b.kind !== "create" && all.has(b.capabilityId) ? h("a", { href: `#/${cap().ui ? "app" : "run"}/${enc(b.capabilityId)}` }, cap().name) : cap().name);
     if (!compact) setWallpaper(await hues([tintOf(cap()), 125]));
     // Elapsed time of the current attempt (the honest number while code is being written).
     let startedAt = Date.now() - (b0.progress?.elapsedSeconds ?? 0) * 1000;
@@ -226,7 +326,7 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
           waitingAgent ? `Waiting for ${actorLabel(b.requestedBy, all)} to build it · you can leave` : null,
           clockEl,
         ),
-        !waitingAgent && (noBuilder(b) ? h("div", { class: "small faint" }, b.builder === "bundle" ? `Installed ${installedFrom(b)}: no builder runs. Its own tests run as for any build.` : b.builder === "submitted" ? `Submitted by ${b.submittedBy ?? actorLabel(b.requestedBy, all)}: no builder runs. Hewn checks it as any build.` : "No builder runs.") : buildMeta(b)),
+        !waitingAgent && (noBuilder(b) ? h("div", { class: "small faint" }, b.builder === "bundle" ? `Installed ${installedFrom(b)}: no builder runs. Its own tests run as for any build.` : b.builder === "submitted" ? `Submitted by ${actorLabel(b.submittedBy ?? b.requestedBy, all)}: no builder runs. Hewn checks it as any build.` : "No builder runs.") : buildMeta(b)),
         convoView,
         h("ol", { class: "steps" }, steps.map(([k, label], i) => {
           const row = stepRow(k === "spec" && specView ? specView : label, i < at ? "done" : i === at ? "live" : "todo", meta(k, i));
@@ -297,11 +397,15 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
           h("div", { class: "row tight" }, h("a", { class: "btn", href: "#/accounts" }, "Later"), h("button", { class: "primary", onclick: () => (signIn && detail.status.pendingGrants.length === 0 ? signInDialog(c.id) : grantsSheet(c.id)).then(() => go(`#/c/${enc(c.id)}`)) }, signIn ? "Sign in" : "Set up")),
           logBlock(false),
         );
+      // An agent's own tool that went live: what your builder read in it, or why it wasn't read and Check it yourself.
+      const reading = b.builder === "submitted" && readingBlock(id);
       put(
         card,
         head(appIcon(c, { size: 64 }), `${c.name} is ready`, b.kind === "create" ? `Added to ${connection ? "Accounts" : "Home"}${tests ? ` · ${tests}` : ""}` : `Updated to v${b.resultVersion ?? "?"}${tests ? ` · ${tests}` : ""}`, h("button", { class: "primary lg", onclick: () => openCapability({ ...c, ready: true }).catch(fail) }, "Open")),
+        reading,
         builtWith(b),
         b.screenshot && h("img", { class: "build-shot", src: shotUrl(id), alt: `${c.name}, as rendered during validation` }),
+        b.widgetSheet && h("img", { class: "build-shot", src: shotUrl(id, "widgets"), alt: "Its widgets in every size, as drawn during validation" }),
         convoView,
         specView,
         logBlock(false),
@@ -334,7 +438,7 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
       });
       put(
         card,
-        head(appIcon(cap(), { size: compact ? 36 : 56, badge: "warn" }), "Paused", `${cap().name} · ${kindWord(b)}`),
+        head(appIcon(cap(), { size: compact ? 36 : 56, badge: "warn" }), "Paused", [toolLink(), ` · ${kindWord(b)}`]),
         h("div", { class: "notice warn" }, h("span", {}, f.detail)),
         builtWith(b),
         convoView,
@@ -352,7 +456,8 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
       const attempt = f.attempt && f.maxAttempts ? ` · attempt ${f.attempt} of ${f.maxAttempts}` : "";
       // Refused by the builder's host (e.g. over the month's builds): asking it to fix can't help.
       const refused = /^refused: /.test([...b.log].reverse().find((l) => /FAILED: /.test(l))?.split("FAILED: ")[1] ?? "");
-      const fix = !refused && !noBuilder(b) && h("button", { class: "primary" }, "Ask builder to fix");
+      // Not on one put aside: its files went with it.
+      const fix = !refused && !noBuilder(b) && !b.discardedAt && h("button", { class: "primary" }, "Ask builder to fix");
       const retry = retryable(b) && h("button", { class: refused || !fix ? "primary" : "" }, "Retry");
       const again = (path, btn) => async () => {
         btn.disabled = true;
@@ -367,7 +472,14 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
           if (now?.retriedAs) (b = now), failed();
         }
       };
-      if (fix) fix.addEventListener("click", again("fix", fix));
+      // "Ask builder to fix": why it failed goes in the box (the Change drawer; a new tool's, the New page), as a held
+      // build's does; nothing starts until you send it. What that builds carries on from this one's files.
+      if (fix)
+        fix.addEventListener("click", () => {
+          const create = b.kind === "create";
+          const m = failedAsk(b, f);
+          create ? goWith(`#/new?${new URLSearchParams({ failed: id })}`, { target: "new", text: m }) : openChange(cap(), { m, failed: id });
+        });
       if (retry) retry.addEventListener("click", again("retry", retry));
       // Discard: off the Inbox, kept in Activity. Nothing about the tool changes.
       const discard = !b.discardedAt && h("button", {}, "Discard");
@@ -389,16 +501,17 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
       const controls = () => {
         if (b.retriedAs) return takenOverLine("Retried as", b.retriedAs.id, ` · ${retryState(b.retriedAs)}`);
         if (retry) return h("div", { class: "row tight" }, fix, retry, discard);
-        const how = b.builder === "bundle" ? "No builder ran: install the file again to try once more." : b.builder === "submitted" ? `No builder ran: ${b.submittedBy ?? actorLabel(b.requestedBy, all)} submits it again to try once more.` : "No builder ran: make the change again to try once more.";
+        const how = b.builder === "bundle" ? "No builder ran: install the file again to try once more." : b.builder === "submitted" ? `No builder ran: ${actorLabel(b.submittedBy ?? b.requestedBy, all)} submits it again to try once more.` : "No builder ran: make the change again to try once more.";
         return [h("div", { class: "small muted" }, how), discard && h("div", { class: "row tight" }, discard)];
       };
       if (!compact) setWallpaper([25, 250]);
       put(
         card,
-        head(appIcon(cap(), { size: compact ? 36 : 56, badge: "danger" }), f.title, `${cap().name} · ${kindWord(b)}${attempt}`),
+        head(appIcon(cap(), { size: compact ? 36 : 56, badge: "danger" }), f.title, [toolLink(), ` · ${kindWord(b)}${attempt}`]),
         f.detail && h("div", { class: "notice danger" }, h("span", {}, f.detail)),
         builtWith(b),
         b.screenshot && h("img", { class: "build-shot", src: shotUrl(id), alt: "The screen as rendered during validation" }),
+        b.widgetSheet && h("img", { class: "build-shot", src: shotUrl(id, "widgets"), alt: "Its widgets in every size, as drawn during validation" }),
         convoView,
         specView,
         controls(),
@@ -447,21 +560,86 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
       // The four renders (1280 and 390 px, light and dark), as the checks drew it; older reviews: one screenshot, when the screen changed.
       const shots = b.review.shots ?? [];
       const shot = !shots.length && b.screenshot && (!changes || b.review.changes.ui);
-      // The files against the version it's built on, opened on demand (the code browser).
+      // See it run: its screen as its checks drew it (a desktop and a phone, in this page's light or dark), and Try it,
+      // its real screen in a preview of its own, in a new tab, on its sample data. A tool without a screen says so.
+      const dark = isDark() ? "dark" : "light";
+      const drawn = ["desktop", "mobile"].map((d) => `${d}-${dark}`).filter((n) => shots.includes(n));
+      const hasScreen = shots.length > 0 || !!b.screenshot;
+      const tryHref = `#/b/${enc(id)}/try?start=1`;
+      // The screenshots open the preview too (a tool with a screenshot has a screen, so Try it).
+      const shotLink = (src, alt, cls) => h("a", { href: tryHref, target: "_blank", rel: "noopener", "aria-label": `Try it: ${alt[0].toLowerCase()}${alt.slice(1)} (opens in a new tab)`, title: "Try it" }, h("img", { ...(cls ? { class: cls } : {}), src, alt, loading: "lazy" }));
+      const playGlyph = pixelGlyph(rowCells(PALETTE_GLYPHS.play));
+      playGlyph.classList.add("btn-glyph");
+      const previewOf = `A preview${b.previewVersion ? ` of v${b.previewVersion}` : ""}`;
+      const tryIt =
+        hasScreen &&
+        h("a", { class: "btn", href: tryHref, target: "_blank", rel: "noopener" }, playGlyph, h("span", {}, "Try it"), h("span", { "aria-hidden": "true" }, "↗"));
+      // The head's play tile opens it as well: a larger target for the pointer, Try it's twin (so out of the tab order).
+      const playTile = hasScreen ? h("a", { class: "look-play", href: tryHref, target: "_blank", rel: "noopener", tabindex: "-1", "aria-hidden": "true", title: "Try it" }, glyphTile(PALETTE_GLYPHS.play, 32)) : glyphTile(PALETTE_GLYPHS.play, 32);
+      const screen = h(
+        "section",
+        { class: "look" },
+        h(
+          "div",
+          { class: "look-head" },
+          playTile,
+          h(
+            "div",
+            { class: "col" },
+            h("span", { class: "strong" }, hasScreen ? "See it run" : "No screen"),
+            h("span", { class: "small muted" }, !hasScreen ? "This tool doesn't have a screen, you or an agent can only reach it through its operations." : b.review.sample === false ? `${previewOf}. It has no sample data, so it starts empty.` : `${previewOf} on sample data`),
+          ),
+          tryIt,
+        ),
+        drawn.length > 0 && h("div", { class: "look-shots" }, drawn.map((n) => shotLink(`/api/builds/${enc(id)}/shots/${enc(n)}`, `Its screen, ${n.startsWith("desktop") ? "desktop" : "phone"}`))),
+        !drawn.length && (shots.length > 0 || shot) && h("div", { class: "review-shots" }, (shots.length ? shots.map((n) => `/api/builds/${enc(id)}/shots/${enc(n)}`) : [shotUrl(id)]).map((src) => shotLink(src, "Its screen", "build-shot"))),
+        hasScreen && h("div", { class: "small muted" }, "Opens in a new tab. Nothing you do there is kept."),
+      );
+      // The files against the version it's built on, in the install sheet's Source code (the code browser, wide).
       const create = b.kind === "create";
-      const files = h("details", { class: "small review-files" }, h("summary", {}, create ? "Its files" : "The files it changes"));
-      files.addEventListener("toggle", () => files.open && !files.querySelector(".code-browser") && files.append(codeBrowser({ label: "the change", list: () => api(`/builds/${enc(id)}/code`), file: (p) => api(`/builds/${enc(id)}/code?path=${enc(p)}`) })), { once: false });
+      const code = { label: "the change", list: () => api(`/builds/${enc(id)}/code`), file: (p) => api(`/builds/${enc(id)}/code?path=${enc(p)}`) };
+      const showCode = (at) => sourceSheet(null, { src: code, at, tile: appIcon(cap(), { size: 44 }), title: `Source code${b.previewVersion ? ` · v${b.previewVersion}` : ""}`, sub: `${cap().name} · waiting for you · read-only` }).catch(fail);
+      const files = h("button", { type: "button", class: "link small self-start review-files", onclick: () => showCode() }, `${create ? "Its files" : "The files it changes"} ›`);
+      const shownFiles = !!(b.review.changes || create);
+      // A warning's file and line: the files, open at that line.
+      const openAt = (w) => showCode({ path: w.file, ...(w.line ? { line: w.line } : {}) });
+      // With warnings, Hewn's checks' and the reading's (`findings`): the Change drawer (a new tool: the New page, it has
+      // no page yet) with them in its box; nothing goes until Send. What it builds carries on from this one's own
+      // files, and comes back here for you to allow.
+      const askFix = (findings = []) =>
+        h("button", {
+          onclick: () => {
+            const m = warningsAsk(b, all, findings);
+            create ? goWith(`#/new?${new URLSearchParams({ held: id })}`, { target: "new", text: m }) : openChange(cap(), { m, held: id });
+          },
+        }, "Ask builder to fix");
+      // Under Hewn's warnings, unless the reading warns too and is open: then it's under the reading's. Either way it
+      // asks for both.
+      const checksFix = h("div", { class: "row tight", hidden: true });
+      const underChecks = (read, open) => {
+        const warns = (read?.summary?.findings ?? []).filter((f) => f.kind === "warn");
+        const here = b.review.warnings?.length > 0 && !(warns.length && open);
+        put(checksFix, here && askFix(warns));
+        checksFix.hidden = !here;
+      };
+      // A client's own code: what your builder read in it, or why it wasn't read and Read the code, which reads it now.
+      const tried = (b.review.warnings ?? []).filter((w) => w.check === "hosts" && w.host).map((w) => w.host);
+      const reading = b.builder === "submitted" && readingBlock(id, { ...(shownFiles ? { openAt } : {}), tried, fix: askFix, onRead: underChecks });
+      if (!reading) underChecks();
       put(
         card,
-        head(appIcon(cap(), { size: compact ? 36 : 56, badge: "warn" }), reviewTitle(b, all), "It passed its checks. It goes live only if you allow it."),
+        head(appIcon(cap(), { size: compact ? 36 : 56, badge: "warn" }), reviewTitle(b, all), warnedWords(b.review.warnings)),
+        reviewWarnings(b.review.warnings, shownFiles ? { openAt } : {}),
+        checksFix,
+        reading,
+        screen,
+        b.widgetSheet && [h("div", { class: "eyebrow" }, "Its widgets"), h("img", { class: "build-shot", src: shotUrl(id, "widgets"), alt: "Its widgets in every size, as drawn during validation" })],
         b.review.newOperations.length > 0 && h("div", { class: "eyebrow" }, create ? "What agents can do with it" : "New"),
         ...b.review.newOperations.map((o) => reviewOp(o, { full: true })),
         changes && [h("div", { class: "eyebrow" }, changes.every(([ok]) => ok) ? "Nothing else changes" : "Also"), changeList(changes)],
-        shots.length > 0 && [h("div", { class: "eyebrow" }, create ? "Its screen" : "The screen after the change"), h("div", { class: "review-shots" }, shots.map((n) => h("a", { href: `/api/builds/${enc(id)}/shots/${enc(n)}`, target: "_blank", rel: "noopener" }, h("img", { class: "build-shot", src: `/api/builds/${enc(id)}/shots/${enc(n)}`, alt: `${create ? "Its screen" : "The screen after the change"}: ${n.replace("-", ", ")}`, loading: "lazy" }))))],
-        shot && [h("div", { class: "eyebrow" }, "The screen after the change (rendered with no data)"), h("img", { class: "build-shot", src: shotUrl(id), alt: "The screen as rendered during validation" })],
-        (b.review.changes || create) && files,
+        shownFiles && files,
         reviewRequest(b, all),
-        h("div", { class: "row tight" }, yes, no, cap().version && h("a", { class: "btn", href: `#/${cap().ui ? "app" : "run"}/${enc(b.capabilityId)}` }, "Later")),
+        h("div", { class: "row tight wrap" }, yes, no, cap().version && h("a", { class: "btn", href: `#/${cap().ui ? "app" : "run"}/${enc(b.capabilityId)}` }, "Later")),
         logBlock(false),
       );
     };

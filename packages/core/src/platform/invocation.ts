@@ -131,9 +131,11 @@ export class Invocation extends Domain {
         // Held up by another tool's code (Hewn's tools stopped responding): not this tool's failure to fix.
         if (!(err.details as { heldUp?: boolean } | undefined)?.heldUp) this.noteFailure(cap.id, { caller: trace[0], operation: req.operationVersion ? `${req.operation}@${req.operationVersion}` : req.operation, error: err.message, input: redact(JSON.stringify(maskInput(req.input ?? {})) ?? "{}"), logs });
       }
-      if (err.details && typeof err.details === "object" && "logs" in err.details) {
-        const { logs: _omit, ...rest } = err.details as Record<string, unknown>;
-        err.details = Object.keys(rest).length ? rest : undefined; // capability logs are for the user, not agents
+      // Capability logs are for the user, not agents; what it threw, reached and whether its isolate stopped (abi.ts
+      // Thrown) are the schema fuzz's: whichever of them the details hold.
+      if (err.details && typeof err.details === "object" && !Array.isArray(err.details) && ["logs", "thrown", "reached", "crashed", "neverAnswers"].some((k) => k in (err.details as object))) {
+        const { logs: _omit, thrown: _thrown, reached: _reached, crashed: _crashed, neverAnswers: _never, ...rest } = err.details as Record<string, unknown>;
+        err.details = Object.keys(rest).length ? rest : undefined;
       }
       throw e;
     } finally {
@@ -188,7 +190,8 @@ export class Invocation extends Domain {
     const logs = capLines(ran.logs);
     const checkOut = compileSchema(op.outputSchema);
     if (!checkOut(result)) {
-      throw new PlatformError("invalid_output", `implementation returned output violating ${key} outputSchema`, schemaErrors(checkOut));
+      // Whether the call reached past its input rides on the error, not in what an agent sees (the schema fuzz reads it).
+      throw Object.assign(new PlatformError("invalid_output", `implementation returned output violating ${key} outputSchema`, schemaErrors(checkOut)), ran.reached === true ? { reached: true } : {});
     }
     return { capabilityId: manifest.id, operation: key, result, secretUpdates, logs, inserted };
   }

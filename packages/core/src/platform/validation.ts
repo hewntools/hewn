@@ -2,20 +2,25 @@
 // Validation: a build's candidate checked step by step (manifest, bundle, contracts, migrations,
 // tests, the UI and widgets, an upgrade dry run), then frozen and promoted, or held for the owner's
 // review. The check and the promotion are separate steps: a candidate can be checked and never promoted.
-import { USER, WEB_USER } from "../auth.ts";
 import { PlatformError } from "../errors.ts";
-import { dependencyProblems, readSample, SAMPLE_FILE } from "../bundle.ts";
+import { dependencyProblems, LOCKFILES, LONG_RANDOM, ownValuesIn, readSample, SAMPLE_FILE, scanFiles } from "../bundle.ts";
+import { countsSince, type KeysSince, lostRows, rowsSince } from "../abi.ts";
+import { agentHand, byOwner } from "./hands.ts";
+import { deadlineOf } from "../deadline.ts";
+import { fuzz } from "../fuzz.ts";
 import { bytes, contentHash, encodeVersion, text, versionFiles } from "../files.ts";
 import { abiAtLeast, type CapabilityManifest, contractBreaks, isConnection, type OperationManifest, opKey, sourceWords, stampSource, type ToolSource, validateManifest } from "../manifest.ts";
 import { viewErrors, widgetsBuildProblems } from "../widgets.ts";
 import { inspectRequest, type ModelHandler, structured } from "../models.ts";
 import { migrationProblems, migrationsOf } from "../migrations.ts";
-import type { CallHandler, CheckResult, CodeRef, ExecutionTarget, Files, StateRef, VisualCheckResult, VisualShot } from "../ports.ts";
+import type { Advisory, Audit, CallHandler, CheckResult, CheckWarning, CodeRef, ExecutionTarget, Files, StateRef, VisualCheckResult, VisualShot } from "../ports.ts";
 import type { BuildReview, BuildRow, GrantKind } from "../registry.ts";
 import type { SampleCall, TestCase } from "@hewntools/spec/cases.ts";
-import { wantedGrants } from "./grants.ts";
+import { KEY_LOCKED, OWNERS_WORK_LOCKED } from "./builds.ts";
+import { hostOf, resolveHosts, wantedGrants } from "./grants.ts";
 import { isPart, isPolish } from "../passes.ts";
 import { breather, Domain } from "./context.ts";
+import { FUZZ_OLD_VIA, NO_LOSS_BASE_VIA, NO_LOSS_VIA, STALL_MS } from "./stalls.ts";
 
 /** A candidate that passed validation, held in memory: nothing about the tool has changed yet. */
 export interface Candidate {
@@ -37,9 +42,19 @@ export interface Candidate {
   /** The build page's screenshot of it (light, dark): written again when it's promoted, so the page shows this candidate. */
   screenshot?: Uint8Array;
   screenshotDark?: Uint8Array;
+  /** The widget sheet, when the UI's screenshot was taken too (else it's the screenshot). */
+  widgetSheet?: Uint8Array;
+  widgetSheetDark?: Uint8Array;
   /** With `check`: what failed (validation stops at the first). Such a candidate is never promoted. */
   failures?: string[];
+  /** What the checks found that doesn't fail it: kept on the build, and on its review card when it's held. */
+  warnings: CheckWarning[];
 }
+
+/** The kinds of scratch state a validation run makes on its tool, each named `<kind>:<run id>`. */
+export const SCRATCH_KINDS = ["test", "visual", "dryrun", "sample", "real"];
+/** The scratch states a validation run (a build's, a check's copy) makes on its tool: dropped when it's done, or swept at a restart. */
+export const buildStates = (capabilityId: string, buildId: string): StateRef[] => SCRATCH_KINDS.map((k) => ({ capabilityId, scratch: `${k}:${buildId}` }));
 
 /** The four renders of a candidate's screen a held build's review card shows (and a check returns): 1280 and 390 px, light and dark. */
 export const REVIEW_SHOTS = ["desktop-light", "desktop-dark", "mobile-light", "mobile-dark"];
@@ -47,13 +62,36 @@ export const REVIEW_SHOTS = ["desktop-light", "desktop-dark", "mobile-light", "m
 export const reviewShotKey = (buildId: string, name: string) => `screenshots/${buildId}/${name}.png`;
 
 /**
+ * What an agent's build that would lose the owner's data is told: rows gone or their keys changed, or a read that no
+ * longer works or returns fewer records. Which and how many go to the build's transcript, which only the owner reads.
+ */
+export const NO_LOSS_FAILED = "the migrations would lose data on a copy of the tool's data: rows gone or their keys changed, or a read that fails or returns fewer records after them (make each one keep every row with its key; the owner's build log has which and how many)";
+/** How long the no-loss check's reads may take in all; those before the migrations get two thirds, unless they leave more. */
+export const NO_LOSS_READS_MS = 30_000;
+/** At most this many ids of one read are compared. */
+const NO_LOSS_MAX_IDS = 10_000;
+/**
  * What an agent's build says when its migrations don't apply to the tool's data. The error itself may
  * quote that data, so it goes to the build's transcript, which only the owner reads.
  */
 export const DRY_RUN_FAILED = "the upgrade dry run failed on a copy of the tool's data: a migration doesn't apply to the data it holds now (make each one safe for the rows already there; the owner's build log has the error)";
 
+/** The most hosts the hosts report names, one warning each; the rest are counted in one more. */
+export const REPORTED_HOSTS = 20;
+
+/** The most advisories (failing) or packages (warning) the advisories check names; the rest are counted. */
+export const ADVISORIES_NAMED = 20;
+
+/**
+ * What a build says when one of the owner's stored keys is in its files: never where, or which, which the
+ * owner's build log has. Any build's, the owner's too: an agent that can see a tool can read its builds.
+ */
+export const OWN_KEY_FOUND = "a file holds one of the owner's stored keys; the owner's build log says where";
+
 /** How many times a builder may check its work in one attempt. */
 export const MAX_CHECKS = 10;
+/** Hewn's schema fuzz found something (fuzz.ts): the first line of its failure, the problems listed under it. */
+export const FUZZ_FAILED = "Hewn's own tests called each operation with inputs its inputSchema accepts, and found problems";
 /** The most a check's further parts of long pages may weigh (PNG bytes): 18 MB or less as JSON with its images. A page's parts are rarely over 2 MB. */
 export const MAX_PARTS_BYTES = 10_000_000;
 
@@ -74,6 +112,24 @@ export class Validation extends Domain {
    * client's check, whose migrations run there only once submitted.
    */
   async validate(build: BuildRow, step: (message: string) => void, opts: { onTests?: (passed: number, total: number) => void; measure?: boolean; check?: boolean; liveData?: boolean } = {}): Promise<Candidate> {
+    // What a check finds that doesn't fail the candidate. Every build's log keeps them, however validation ends (a
+    // builder's check has them in its text instead).
+    const warnings: CheckWarning[] = [];
+    // Its files from a copy out of the builder's reach (read through its sandbox), never the workspace itself, which
+    // a run may still change, and which Hewn's own steps (npm, bundling, the screen check) would read as Hewn. A
+    // check validates such a copy already (`check`).
+    const copyId = opts.check ? build.id : `${build.id}-validate`;
+    try {
+      if (!opts.check) await this.workbench.snapshot(build.id, copyId);
+      return await this.validateSteps(build, step, opts, warnings, copyId);
+    } finally {
+      if (!opts.check) for (const w of warnings) step(`warning: ${warningText(w)}`);
+      if (!opts.check) await this.workbench.remove(copyId).catch(() => {});
+    }
+  }
+
+  /** `validate`'s steps; the checks add what they find that doesn't fail the candidate to `warnings`. */
+  private async validateSteps(build: BuildRow, step: (message: string) => void, opts: { onTests?: (passed: number, total: number) => void; measure?: boolean; check?: boolean; liveData?: boolean }, warnings: CheckWarning[], copyId: string): Promise<Candidate> {
     const onTests = opts.onTests ?? (() => {});
     const id = build.capabilityId;
     const fail = (msg: string, problems: string[] = []): never => {
@@ -86,7 +142,7 @@ export class Validation extends Domain {
       if (!opts.check) fail(msg, problems);
       failures.push(listed(msg, problems));
     };
-    const workspace = await this.workbench.read(build.id);
+    const workspace = await this.workbench.read(copyId);
 
     // 1. manifest
     if (!workspace["capability.json"]) fail("capability.json missing");
@@ -115,20 +171,39 @@ export class Validation extends Domain {
     const npmProblems = dependencyProblems(workspace);
     if (npmProblems.length) fail("npm won't install this tool's dependencies", npmProblems);
     const files = versionFiles(workspace);
-    let bundled: { js: string; log: string[] };
+    let bundled: { js: string; log: string[]; audit?: Audit };
     try {
-      bundled = await this.workbench.bundle(build.id);
+      bundled = await this.workbench.bundle(copyId);
     } catch (e) {
       return fail(`bundling failed: ${(e as Error).message}`);
     }
     for (const line of bundled.log) step(line);
+    // 2a. npm's advisories on its dependencies: one at high or critical fails it, one below warns, and so do
+    // advisories that couldn't be checked (the registry out of reach). No dependencies, nothing to check.
+    const audit = bundled.audit;
+    if (audit && "unchecked" in audit) warnings.push({ check: "npm-advisories", message: `its dependencies weren't checked for known vulnerabilities: ${audit.unchecked}` });
+    else if (audit) {
+      const serious = audit.found.filter((a) => a.severity === "high" || a.severity === "critical");
+      if (serious.length) softFail("a known vulnerability in its dependencies, high or critical (update the package to a version without it, or use another; for one a dependency pulls in, update that dependency, or pin the package with overrides in package.json)", serious.slice(0, ADVISORIES_NAMED).map(advisoryWords).concat(serious.length > ADVISORIES_NAMED ? [`and ${serious.length - ADVISORIES_NAMED} more`] : []));
+      // One warning a package (its first advisory, and how many more), for at most ADVISORIES_NAMED packages.
+      const lesser = audit.found.filter((a) => !serious.includes(a));
+      const packages = [...new Set(lesser.map((a) => a.name))];
+      for (const name of packages.slice(0, ADVISORIES_NAMED)) {
+        const its = lesser.filter((a) => a.name === name);
+        warnings.push({ check: "npm-advisories", message: `a known vulnerability in a dependency: ${advisoryWords(its[0])}${its.length > 1 ? `, and ${its.length - 1} more for ${name}` : ""}` });
+      }
+      if (packages.length > ADVISORIES_NAMED) warnings.push({ check: "npm-advisories", message: `and known vulnerabilities in ${packages.length - ADVISORIES_NAMED} more of its dependencies` });
+      if (!audit.found.length) step("npm advisories: none known for its dependencies");
+    }
     const code: CodeRef = { hash: contentHash(files, bundled.js), js: bundled.js };
     let exportedKeys: string[];
     try {
       // Loading runs its top-level code: written down like a call, for a candidate that never lets go.
       exportedKeys = await this.d.stalls.running({ capabilityId: id, state: `test:${build.id}`, what: "load", caller: "validation" }, () => this.runtime.describe(code));
     } catch (e) {
-      return fail(`implementation failed to load: ${(e as Error).message}`);
+      const stalled = this.d.stalls.stalledRun(build.id);
+      this.d.stalls.forgetRun(build.id);
+      return fail(stalled ? `${stalled}, so Hewn's tools were restarted` : `implementation failed to load: ${(e as Error).message}`);
     }
     const exported = new Set(exportedKeys);
     const missing = manifest.operations.map((o) => opKey(o.name, o.version)).filter((k) => !exported.has(k));
@@ -164,6 +239,47 @@ export class Validation extends Domain {
     const migrationErrors = migrationProblems(migrations, base ? migrationsOf(base.files) : []);
     if (migrationErrors.length) softFail("migrations rejected", migrationErrors);
 
+    // 4b. the secret scan, of its own files: a known key shape fails, and so does one of the owner's stored
+    // keys; a long random string warns, since a hash looks the same (not in npm's lockfile, whose integrity
+    // hashes all look random). Each named by its file and line, never its value. The owner's keys are looked
+    // for in a pass of their own, so what's said of a key shape is the same whether or not it's one of them,
+    // and only where the answer stays the owner's (security-and-authority.md): never in an agent's check,
+    // which would say whether a guess is one; a build is failed with OWN_KEY_FOUND alone, and where and which
+    // go to the owner's build log (a build's log is one an agent may read). The owner's own builder learns
+    // where from its check, to take it out.
+    const found = scanFiles(files);
+    const shapes = found.filter((f) => f.kind === "key" && f.label !== LONG_RANDOM);
+    const random = found.filter((f) => f.kind === "key" && f.label === LONG_RANDOM && !LOCKFILES.includes(f.file));
+    // Whose work this is, at any remove (its requester, its retries and fixes, the versions it's built on). A build
+    // of, or carrying on from, a locked-out agent's work gets the lock's answer, whatever its files hold: nothing more
+    // is learned from it. Checked and set with nothing awaited between, so of builds validating at once, one at most
+    // finds one. The owner's builder learns where one is from its check, unless an agent had a hand in the work (it
+    // could read what the builder did with it) or a version came from a file.
+    const behind = this.d.builds.behind(build);
+    const locked = !opts.check && this.d.builds.lockedOut(build, behind);
+    const blind = behind.agents.size > 0 || behind.foreign;
+    const own = !locked && (!opts.check || !blind) ? this.d.sharing.ownValues().filter((o) => typeof o !== "string" && o.kind === "secret") : [];
+    const stored = ownValuesIn(files, own);
+    if (stored.length && !opts.check) this.d.builds.lockForKey(build, behind, stored.map((f) => f.label));
+    let storedFailure: string | undefined = locked ? (byOwner(build) ? OWNERS_WORK_LOCKED : KEY_LOCKED) : undefined;
+    if (stored.length) {
+      const detail = listed("one of the owner's stored keys is in its files (take it out: a tool gets its keys from its connection's secrets, never from its files)", stored.map((f) => `${f.file}:${f.line}: ${f.label}`));
+      if (opts.check) storedFailure = detail;
+      else {
+        await this.workbench.note(build.id, `${new Date().toTimeString().slice(0, 8)} [platform] ${detail}`).catch(() => {});
+        storedFailure = OWN_KEY_FOUND;
+      }
+    }
+    if (shapes.length) softFail(`a key in its files (a tool gets its keys from its connection's secrets, never from its files; a test's fake is a word like "fake")`, shapes.map((f) => `${f.file}:${f.line}: ${f.label[0].toLowerCase()}${f.label.slice(1)}`));
+    if (storedFailure) softFail(storedFailure);
+    // One warning a file, at its first: a fixture full of hashes is one thing to look at.
+    for (const file of new Set(random.map((f) => f.file))) {
+      const here = random.filter((f) => f.file === file);
+      const what = here.length === 1 ? "a long random string" : `${here.length} long random strings, the first here`;
+      warnings.push({ check: "secret-scan", message: `${what}: if it's a key, it belongs in a connection's secrets, not in the tool's files (a hash or an id can stay)`, file, line: here[0].line });
+    }
+    if (!shapes.length && !stored.length) step(`secret scan: no keys in its files${random.length ? ` (${counted(random.length, "long random string")} to look at)` : ""}`);
+
     // 5. candidate test cases against fresh state
     const testState: StateRef = { capabilityId: id, scratch: `test:${build.id}` };
     const visualState: StateRef = { capabilityId: id, scratch: `visual:${build.id}` };
@@ -172,17 +288,35 @@ export class Validation extends Domain {
     // A copy of the tool's own data, for a Polish the owner let see it (not a builder's check: those show sample data).
     const realState: StateRef = { capabilityId: id, scratch: `real:${build.id}` };
     // Sample calls run as they do after an install: nothing granted (no secrets, settings, hosts, other tools or model).
-    const sampleTarget: ExecutionTarget = { capabilityId: id, code, state: sampleState, secrets: {}, config: {}, caller: { kind: "test", id: "sample" } };
+    // Validation's calls read the tool's settings and secrets through getters (abi.ts), for the schema fuzz.
+    const watch = watchOf(manifest);
+    const sampleTarget: ExecutionTarget = { capabilityId: id, code, state: sampleState, secrets: {}, config: {}, caller: { kind: "test", id: "sample" }, watch };
     // Each operation's first passing result in the tests: the widget sheet draws these, and a review shows them.
     const views = new Map<string, unknown>();
+    // The hosts its code tried that it doesn't declare (no fetch goes out here: the runtime says which hosts were
+    // refused), each with what tried it: an operation, or its screen. `config`: the call's, for a config:NAME host.
+    const tried = new Map<string, Set<string>>();
+    const triedBy = (what: string, config: Record<string, string> = {}) => (hosts: string[]) => {
+      const declared = resolveHosts(manifest, config);
+      // A config:NAME host whose value the call didn't have (a placeholder, or none) is that host all the same.
+      const unresolved = (manifest.requires?.hosts ?? []).filter((x) => x.startsWith("config:")).flatMap((x) => [config[x.slice(7)] ?? "undefined", hostOf(config[x.slice(7)] ?? "") ?? ""]);
+      for (const h of hosts) if (!declares(declared, h) && !unresolved.includes(h)) tried.set(h, (tried.get(h) ?? new Set()).add(what));
+    };
+    const opOf = (c: { operation: string; version?: number }) => {
+      const op = caseOperation(manifest, c);
+      return op ? opKey(op.name, op.version) : c.operation;
+    };
     let rendered: { shots?: VisualShot[]; defects?: string[]; sampled?: boolean; real?: boolean } = {};
-    let kept: { screenshot?: Uint8Array; screenshotDark?: Uint8Array } = {};
+    let kept: { screenshot?: Uint8Array; screenshotDark?: Uint8Array; widgetSheet?: Uint8Array; widgetSheetDark?: Uint8Array } = {};
     try {
       // One for all its loops of calls, so the time between them counts too.
       const breathe = breather();
-      // Its code kept Hewn's tools from responding (stalls.ts failed the build): the rest isn't run.
+      // Its code broke the stall rule (stalls.ts failed the build, or noted a check's copy): the rest isn't run, so a
+      // build or a check restarts Hewn's tools once at most.
       const stopIfStalled = () => {
-        if (this.registry.getBuild(build.id)?.status === "failed") throw new Error("stopped: its code kept Hewn's tools from responding");
+        const stalled = this.d.stalls.stalledRun(build.id);
+        if (stalled) throw new Error(`${stalled}, so Hewn's tools were restarted; the rest wasn't run`);
+        if (this.registry.getBuild(build.id)?.status === "failed") throw new Error("stopped: the build failed");
       };
       await this.runtime.dropState(testState);
       await this.runtime.migrate(testState, migrations, code);
@@ -206,7 +340,7 @@ export class Validation extends Domain {
         try {
           const op = caseOperation(manifest, c);
           const before = await this.runtime.countState(testState, code);
-          const { result, inserted } = await this.runCase(manifest, { capabilityId: id, code, state: testState, secrets: c.secrets, config: c.config }, c);
+          const { result, inserted } = await this.runCase(manifest, { capabilityId: id, code, state: testState, secrets: c.secrets, config: c.config, watch, onRefusedHosts: triedBy(opOf(c), c.config) }, c);
           // A case that passed (one that expects an error is about the error, not what the call left behind).
           if (op && !c.expectError) undeclaredDelete(op, { before, after: await this.runtime.countState(testState, code), inserted }, `test '${c.name}'`);
           if (op && !c.expectError && !views.has(opKey(op.name, op.version))) views.set(opKey(op.name, op.version), result);
@@ -240,7 +374,7 @@ export class Validation extends Domain {
           const before = await this.runtime.countState(sampleState, code);
           let inserted: string[];
           try {
-            ({ inserted } = await this.replayCall(manifest, sampleTarget, c));
+            ({ inserted } = await this.replayCall(manifest, { ...sampleTarget, onRefusedHosts: triedBy(opOf(c)) }, c, `on sample call ${i + 1}`));
           } catch (e) {
             softFail(`${SAMPLE_FILE} doesn't replay`, [`call ${i + 1} (${c.operation}): ${(e as Error).message}`, "sample calls run before anything is granted: local operations only, no secrets, config values, network, other tools or model"]);
             replayed = false;
@@ -264,36 +398,40 @@ export class Validation extends Domain {
       // what broke). "(screenshot attached" in the log is what tells the build page there's one.
       const keep = async (v: { screenshot?: Uint8Array; screenshotDark?: Uint8Array }) => {
         if (opts.check) return;
-        kept = { screenshot: v.screenshot, screenshotDark: v.screenshotDark };
+        kept = { ...kept, screenshot: v.screenshot, screenshotDark: v.screenshotDark };
         await this.keepScreenshots(build, v);
+      };
+      // The widget sheet beside the UI's screenshot: kept on its own. "(widget sheet attached" tells the build page.
+      const keepSheet = async (v: { screenshot?: Uint8Array; screenshotDark?: Uint8Array }) => {
+        if (opts.check) return;
+        kept = { ...kept, widgetSheet: v.screenshot, widgetSheetDark: v.screenshotDark };
+        await this.keepScreenshots(build, { widgetSheet: v.screenshot, widgetSheetDark: v.screenshotDark });
       };
 
       // 5b. the UI renders without errors on an empty tool, with a screenshot for the owner; with sample
       // data, again on a tool filled with it, and that's the screenshot (the tool in use, not empty)
       let shot = false;
       const visualCheck = this.workbench.visualCheck;
+      stopIfStalled();
       if (manifest.ui?.available && visualCheck && build.kind !== "widgets") {
         await this.runtime.dropState(visualState);
         await this.runtime.migrate(visualState, migrations, code);
-        const secrets = cases.find((c) => c.secrets)?.secrets ?? Object.fromEntries((manifest.requires?.secrets ?? []).map((x) => [x.name, "visual-check"]));
-        const config = cases.find((c) => c.config)?.config ?? Object.fromEntries((manifest.config ?? []).map((x) => [x.name, "visual-check"]));
+        const { secrets, config } = standIns(manifest, cases, "visual-check");
         const check = (state: StateRef, measure: boolean) =>
-          visualCheck(build.id, {
+          visualCheck(copyId, {
             ...(measure ? { measure } : {}),
             manifest: { ...manifest, status: { ready: true, missingSecrets: [], missingConfig: [], pendingGrants: [], missingDependencies: [] } },
             invoke: async (body) => {
+              stopIfStalled();
               const { result } = await this.d.invocation.execute(
                 manifest,
-                { capabilityId: id, code, state, secrets, config, caller: { kind: "test", id: "visual-check" } },
+                { capabilityId: id, code, state, secrets, config, caller: { kind: "test", id: "visual-check" }, watch, onRefusedHosts: triedBy("its screen", config) },
                 { capabilityId: id, operation: body.operation, operationVersion: body.operationVersion, input: body.input },
                 async (call) => {
                   throw new PlatformError("operation_failed", `calls to ${call.capabilityId} aren't available in the visual check`);
                 },
-                manifest.requires?.model && abiAtLeast(manifest, "2.2")
-                  ? async () => {
-                      throw new PlatformError("operation_failed", "model calls aren't available in the visual check");
-                    }
-                  : undefined,
+                refusedModel(manifest, "model calls aren't available in the visual check"),
+                "in the visual check",
               );
               return { result };
             },
@@ -334,45 +472,166 @@ export class Validation extends Domain {
         }
       }
 
-      // 5c. changed widgets, drawn in every size they offer (the screenshot, unless the UI's was taken):
-      // with sample data, what each shows on a tool filled with it; else its test case's output
+      // 5c. changed widgets, drawn in every size they offer (the screenshot; a sheet of its own when the UI's was
+      // taken): with sample data, what each shows on a tool filled with it; else its test case's output
+      stopIfStalled();
       const widgetsChanged = !!manifest.widgets?.length && (build.kind === "widgets" || JSON.stringify(manifest.widgets) !== JSON.stringify(base?.row.manifest.widgets));
-      if (widgetsChanged && !shot && visualCheck && abiAtLeast(manifest, "2.3")) {
+      if (widgetsChanged && visualCheck && abiAtLeast(manifest, "2.3")) {
         const sampled = new Map<string, unknown>();
         if (sample)
           for (const w of manifest.widgets!) {
             await breathe();
+            stopIfStalled();
             const [operation, version] = w.operation.split("@");
-            const r = await this.replayCall(manifest, sampleTarget, { operation, version: Number(version) }).catch(() => undefined);
+            const r = await this.replayCall(manifest, { ...sampleTarget, onRefusedHosts: triedBy(w.operation) }, { operation, version: Number(version) }, "in the widget sheet").catch(() => undefined);
             if (r && !viewErrors(r.result).length) sampled.set(w.operation, r.result);
           }
         const widgets = manifest.widgets!.map((w) => ({ name: w.name, title: w.title, sizes: w.sizes, view: sampled.get(w.operation) ?? views.get(w.operation) ?? null }));
-        const v = await visualCheck(build.id, { manifest, widgets, invoke: async () => ({ result: null }) });
+        const v = await visualCheck(copyId, { manifest, widgets, invoke: async () => ({ result: null }) });
         if (v.skipped) step(`widget check skipped: ${v.skipped}`);
         else {
-          await keep(v);
+          await (shot ? keepSheet(v) : keep(v));
           const filled = sampled.size ? ", with the sample data" : "";
+          const attached = shot ? "widget sheet attached" : "screenshot attached";
           if (v.errors.length) {
-            if (v.screenshot) step(`widgets rendered with errors (screenshot attached${filled})`);
+            if (v.screenshot) step(`widgets rendered with errors (${attached}${filled})`);
             softFail("widgets didn't render cleanly", v.errors);
-          } else step(`widgets render in every size (screenshot attached${filled})`);
+          } else step(`widgets render in every size (${attached}${filled})`);
         }
       }
 
-      // 6. dry-run migrations against a copy of real state
-      if (opts.liveData !== false && (await this.runtime.hasState({ capabilityId: id }))) {
-        await this.runtime.copyState({ capabilityId: id }, dryRun);
+      // 6. the upgrade on the tool's data, and Hewn's own no-loss check around it: after the candidate's migrations
+      // every row keeps its key and none go in all, and the reads that take no input still return every record they
+      // did. On a copy of the tool's data in Hewn when there is some (not a client's check: its migrations run there
+      // only once submitted), else on the version it replaces, filled with that version's sample data.
+      stopIfStalled();
+      const ownData = opts.liveData !== false && (await this.runtime.hasState({ capabilityId: id }));
+      if (ownData) await this.runtime.copyState({ capabilityId: id }, dryRun);
+      // What it measures on the owner's data stays the owner's: a build an agent had a hand in (hands.ts) says only that
+      // rows would be lost, and the owner's build log has which and how many (an agent writes both the migration and the
+      // reads, so counts and ids would let it read the owner's data a bit at a time).
+      const hidden = ownData && this.agentHand(build);
+      /** A line for the owner's build log only (a check has none). */
+      const note = async (line: string) => {
+        if (!opts.check) await this.workbench.note(build.id, `${new Date().toTimeString().slice(0, 8)} [platform] ${line}`).catch(() => {});
+      };
+      const tell = async (line: string) => (hidden ? note(line) : step(line));
+      // Measured only around new migrations (nothing else changes the data); a change without them calls none of its reads.
+      const shipped = new Set(base ? migrationsOf(base.files).map((m) => m.name) : []);
+      const changesData = migrations.some((m) => !shipped.has(m.name));
+      const measured = changesData && (ownData || (base ? await this.fillWithSample(base, dryRun) : false));
+      if (ownData || measured) {
+        const where = ownData ? "a copy of the tool's data" : "its sample data in the version it replaces";
+        // The migrations Hewn sees as new (not what the candidate's code says it applied).
+        const added = migrations.filter((m) => !shipped.has(m.name)).map((m) => m.name);
+        // The keys are measured with the code of the version it replaces, never the candidate's (its isolate could
+        // answer anything), into the copy itself; with no room left there, only the rows are counted.
+        const keysCode = base?.code ?? code;
+        // The rows per table first: with no room for the keys (markKeys or keysSince failing), they're what's compared.
+        const counted = measured ? await this.runtime.countState(dryRun, keysCode) : {};
+        let keyed = false;
+        if (measured)
+          try {
+            await this.runtime.markKeys(dryRun, keysCode);
+            keyed = true;
+          } catch (e) {
+            await tell(`no-loss check: rows counted, not their keys (${(e as Error).message})`);
+            // A snapshot that failed part way leaves its pages in the copy's file (SQLite keeps a file's high-water mark,
+            // and a limit can't go below it): the copy is made afresh, so the migrations meet the tool's own limit.
+            await this.runtime.dropState(dryRun);
+            if (ownData) await this.runtime.copyState({ capabilityId: id }, dryRun);
+            else if (base) await this.fillWithSample(base, dryRun);
+          }
+        const start = Date.now();
+        const readsBefore = measured && base ? await this.readIds(base.row.manifest, base.code, dryRun, { via: NO_LOSS_BASE_VIA, twice: true, until: start + (NO_LOSS_READS_MS * 2) / 3, onSkip: (line) => tell(`no-loss check: ${line}`) }) : new Map<string, ReadIds>();
+        let applied: string[] | undefined;
         try {
-          const applied = await this.runtime.migrate(dryRun, migrations, code);
-          step(`upgrade dry-run ok (${applied.length ? applied.join(", ") : "no new migrations"})`);
+          // Measured, the copy is migrated with the keys' code too (the migrations are SQL, run by Hewn's own code there).
+          applied = await this.runtime.migrate(dryRun, migrations, measured ? keysCode : code);
         } catch (e) {
-          const message = await this.ownersDetail(build, `the upgrade dry run failed: ${(e as Error).message}`, DRY_RUN_FAILED, { note: !opts.check });
+          const detail = `the upgrade dry run failed${ownData ? "" : ` on ${where}`}: ${(e as Error).message}`;
+          const message = ownData ? await this.ownersDetail(build, detail, DRY_RUN_FAILED, { note: !opts.check }) : detail;
           if (!opts.check) throw new Error(message);
           softFail(message);
         }
+        if (measured && applied) {
+          let since: KeysSince | undefined;
+          if (keyed)
+            try {
+              since = await this.runtime.keysSince(dryRun, keysCode);
+            } catch (e) {
+              await tell(`no-loss check: rows counted, not their keys (${(e as Error).message})`);
+            }
+          since ??= countsSince(counted, await this.runtime.countState(dryRun, keysCode));
+          const lost = lostRows(since);
+          const until = Math.max(start + NO_LOSS_READS_MS, Date.now() + NO_LOSS_READS_MS / 3);
+          const readsAfter = readsBefore.size ? await this.readIds(manifest, code, dryRun, { via: NO_LOSS_VIA, only: new Set(readsBefore.keys()), until, onSkip: (line) => tell(`no-loss check: ${line}`) }) : new Map<string, ReadIds>();
+          for (const [op, was] of readsBefore) {
+            const now = readsAfter.get(op);
+            if (!now || !("ids" in was)) continue;
+            // A read that worked before and fails after: the breakage the copy is there to find.
+            // Its error is the candidate's code's to word, so it may carry rows: the owner's build log only.
+            if ("error" in now) {
+              lost.push(`${op} fails after the migrations`);
+              await note(`no-loss check: ${op} fails after the migrations: ${now.error}`);
+              continue;
+            }
+            // Only a read that returns fewer records: one that shows the latest few shows others once rows are added.
+            const gone = [...was.ids].filter((x) => !now.ids.has(x)).length;
+            if (gone && now.ids.size < was.ids.size) lost.push(`${op} would no longer return ${gone} of the ${was.ids.size} records it returned`);
+          }
+          const what = `${added.length === 1 ? `migration ${added[0]}` : `migrations ${added.join(", ")}`} would lose data on ${where}`;
+          if (lost.length && hidden) softFail(await this.ownersDetail(build, listed(what, lost), NO_LOSS_FAILED, { note: !opts.check }));
+          else if (lost.length) softFail(what, lost);
+          else {
+            if (ownData) step(`upgrade dry-run ok (${added.join(", ")})`);
+            step(`no data lost by the migrations on ${where}${hidden ? "" : ` (${rowsSince(since).before} rows kept)`}`);
+          }
+        } else if (applied && ownData) step(`upgrade dry-run ok (${added.length ? added.join(", ") : "no new migrations"})`);
       }
+      stopIfStalled();
+
+      // 7. Hewn's schema fuzz: every operation called with inputs its schema accepts, the edges a tool's code most often
+      // forgets, on the candidate's sample data (a fresh state when it has none), a copy thrown away after. As for the
+      // sample calls nothing is granted: no secrets, settings, hosts, other tools or model (fuzz.ts doesn't judge an
+      // error after the call reached for one).
+      if (!sample) {
+        await this.runtime.dropState(sampleState);
+        await this.runtime.migrate(sampleState, migrations, code);
+      }
+      // As the sample calls do (its code can't tell the fuzz from them), each by the deadline the fuzz gives it. A widgets
+      // build fails only for the operations it adds (its code may change the others, so they're fuzzed and noted).
+      const had = new Set(build.kind === "widgets" && base ? base.row.manifest.operations.map((o) => opKey(o.name, o.version)) : []);
+      const fuzzed = await fuzz(
+        manifest.operations,
+        {
+          ...(had.size ? { judge: new Set(manifest.operations.map((o) => opKey(o.name, o.version)).filter((k) => !had.has(k))) } : {}),
+          call: (op, f, until, judged) => this.replayCall(manifest, { ...sampleTarget, deadline: deadlineOf(until, 0) }, { operation: op.name, version: op.version, input: f.input }, judged ? `on ${f.label}` : `${FUZZ_OLD_VIA}, ${f.label}`),
+          mark: () => this.runtime.markKeys(sampleState, code),
+          since: () => this.runtime.keysSince(sampleState, code),
+          between: async () => {
+            await breathe();
+            stopIfStalled();
+          },
+          skip: this.d.stalls.stalledOps(id),
+        },
+      );
+      stopIfStalled();
+      if (fuzzed.stalled) throw new Error("the schema fuzz stopped at a call that worked too long without a pause");
+      for (const n of fuzzed.notes) step(`schema fuzz: ${n}`);
+      if (fuzzed.problems.length) softFail(FUZZ_FAILED, fuzzed.problems);
+      else step(`schema fuzz: ${fuzzed.calls} calls on ${fuzzed.operations} operations, nothing found`);
     } finally {
-      for (const s of [testState, visualState, dryRun, sampleState, realState]) await this.runtime.dropState(s).catch(() => {});
+      this.d.stalls.forgetRun(build.id);
+      // 6a. the hosts report, kept when a step above failed too: a host it tried beyond its declaration warns, never
+      // fails (a tool may come to be allowed a new host; when it runs, a fetch to a host it isn't allowed is refused
+      // anyway). A refusal told once its call was over is collected here (a fetch still going out when its call ends is
+      // cancelled with it). At most REPORTED_HOSTS.
+      triedBy("its code, after a call")(this.runtime.refusedHosts?.(build.id) ?? []);
+      const hosts = [...tried];
+      for (const [host, by] of hosts.slice(0, REPORTED_HOSTS)) warnings.push({ check: "hosts", host, message: `tried to reach ${host}, a host it doesn't declare (${[...by].slice(0, 5).join(", ")}${by.size > 5 ? ` and ${by.size - 5} more` : ""}): when it runs, that's refused` });
+      if (hosts.length > REPORTED_HOSTS) warnings.push({ check: "hosts", message: `and ${hosts.length - REPORTED_HOSTS} more hosts it doesn't declare` });
+      for (const s of buildStates(id, build.id)) await this.runtime.dropState(s).catch(() => {});
     }
     return {
       manifest,
@@ -386,7 +645,10 @@ export class Validation extends Domain {
       ...(rendered.real ? { real: true } : {}),
       ...(kept.screenshot ? { screenshot: kept.screenshot } : {}),
       ...(kept.screenshotDark ? { screenshotDark: kept.screenshotDark } : {}),
+      ...(kept.widgetSheet ? { widgetSheet: kept.widgetSheet } : {}),
+      ...(kept.widgetSheetDark ? { widgetSheetDark: kept.widgetSheetDark } : {}),
       ...(opts.check ? { failures } : {}),
+      warnings,
     };
   }
 
@@ -412,9 +674,11 @@ export class Validation extends Domain {
       // A step nothing after it can run without (the manifest, the bundle).
       failures = [(e as Error).message];
     } finally {
+      this.d.stalls.forgetRun(copy.id);
       await this.workbench.remove(copy.id).catch(() => {});
     }
     const defects = candidate?.defects ?? [];
+    const warnings = candidate?.warnings ?? [];
     // The top of a long page shown, four images a call whatever its length (a session keeps every image
     // it was shown); the rest in files beside them, to open when needed.
     const shots = candidate?.shots ?? [];
@@ -424,7 +688,7 @@ export class Validation extends Domain {
     const parts = shots.filter((s) => isPart(s.name) && (room -= s.png.length) >= 0);
     // Its UI renders unless it has none, or the build adds widgets only (they're drawn, but not shown back).
     const ui = candidate ? !!candidate.manifest.ui?.available && build.kind !== "widgets" : undefined;
-    return { passed: !failures.length, text: checkText({ failures, defects, images: images.map((i) => i.name), parts: parts.map((i) => i.name), passed, ui, sampled: !!candidate?.sampled, shown: opts.shots ?? "files" }), failures, defects, images, ...(parts.length ? { parts } : {}) };
+    return { passed: !failures.length, text: checkText({ failures, warnings, defects, images: images.map((i) => i.name), parts: parts.map((i) => i.name), passed, ui, sampled: !!candidate?.sampled, shown: opts.shots ?? "files" }), failures, warnings, defects, images, ...(parts.length ? { parts } : {}) };
   }
 
   /**
@@ -434,14 +698,15 @@ export class Validation extends Domain {
   checksFor(build: BuildRow, signal: AbortSignal, note: (line: string) => void): { run: (id: string) => Promise<CheckResult>; settled: () => Promise<void> } {
     let used = 0;
     let queue: Promise<unknown> = Promise.resolve();
-    const refused = (text: string): CheckResult => ({ passed: false, text, failures: [text], defects: [], images: [] });
+    const refused = (text: string): CheckResult => ({ passed: false, text, failures: [text], warnings: [], defects: [], images: [] });
     const run = (_id: string) => {
       const next = queue.then(async (): Promise<CheckResult> => {
         if (signal.aborted) return refused("The build was cancelled.");
         if (++used > MAX_CHECKS) return refused(`No checks left: this attempt has had its ${MAX_CHECKS}. Fix what the last one showed and stop; Hewn validates your work when you do.`);
         note(`Checking its work (${used} of ${MAX_CHECKS})`);
-        const r = await this.check(build);
-        note(r.passed ? `Check passed${r.defects.length ? `, ${counted(r.defects.length, "thing")} measured on the screen to fix` : ""}` : `Check: ${counted(r.failures.length, "problem")} to fix`);
+        // A build an agent had a hand in checks on sample data: only each attempt's validation meets the owner's (step 6).
+        const r = await this.check(build, this.agentHand(build) ? { liveData: false } : {});
+        note(r.passed ? `Check passed${r.warnings.length ? ` with ${counted(r.warnings.length, "warning")}` : ""}${r.defects.length ? `, ${counted(r.defects.length, "thing")} measured on the screen to fix` : ""}` : `Check: ${counted(r.failures.length, "problem")} to fix`);
         return r;
       });
       queue = next.catch(() => {});
@@ -450,22 +715,29 @@ export class Validation extends Domain {
     return { run, settled: async () => void (await queue) };
   }
 
+  /** Whether an agent had a hand in `build`'s work (hands.ts). */
+  private agentHand(build: BuildRow): boolean {
+    return agentHand(this.d.builds.behind(build));
+  }
+
   /**
    * A message about the candidate's code run on the tool's own data: the error may quote that data.
-   * The owner's build says it as it is; an agent's (whose log the agent reads, and builds_wait
-   * streams) says `generic`, and the error goes to the build's transcript, which only the owner reads
-   * (`note`: a check's copy has none to keep).
+   * A build only the owner had a hand in says it as it is; one an agent had a hand in (whose log the
+   * agent reads, and builds_wait streams) says `generic`, and the error goes to the build's
+   * transcript, which only the owner reads (`note`: a check's copy has none to keep).
    */
   private async ownersDetail(build: BuildRow, detail: string, generic: string, { note = true } = {}): Promise<string> {
-    if (byOwner(build)) return detail;
+    if (!this.agentHand(build)) return detail;
     if (note) await this.workbench.note(build.id, `${new Date().toTimeString().slice(0, 8)} [platform] ${detail}`).catch(() => {});
     return generic;
   }
 
-  /** The build page's screenshot of a build, light and dark. */
-  private async keepScreenshots(build: BuildRow, v: { screenshot?: Uint8Array; screenshotDark?: Uint8Array }) {
+  /** The build page's screenshot of a build, light and dark, and its widget sheet when it has its own. */
+  private async keepScreenshots(build: BuildRow, v: { screenshot?: Uint8Array; screenshotDark?: Uint8Array; widgetSheet?: Uint8Array; widgetSheetDark?: Uint8Array }) {
     if (v.screenshot) await this.blobs.put(`screenshots/${build.id}.png`, v.screenshot);
     if (v.screenshotDark) await this.blobs.put(`screenshots/${build.id}-dark.png`, v.screenshotDark);
+    if (v.widgetSheet) await this.blobs.put(`screenshots/${build.id}-widgets.png`, v.widgetSheet);
+    if (v.widgetSheetDark) await this.blobs.put(`screenshots/${build.id}-widgets-dark.png`, v.widgetSheetDark);
   }
 
   /**
@@ -477,6 +749,8 @@ export class Validation extends Domain {
     const id = build.capabilityId;
     const { manifest, files, code, base, views } = candidate;
     if (candidate.failures?.length) throw new Error("a candidate that failed its check isn't promoted");
+    // A held one's card shows its warnings (its log has them from validation).
+    const warnings = candidate.warnings ?? [];
     // A later check of the same build (another pass) may have drawn over the build page's screenshot.
     await this.keepScreenshots(build, candidate);
     await this.blobs.put(`versions/${code.hash}.json`, encodeVersion(code.hash, files, code.js));
@@ -486,13 +760,14 @@ export class Validation extends Domain {
     // an agent's waits for the owner all the same while its approval mode says so.
     const dep = build.dependsOn ? this.registry.getBuild(build.dependsOn) : undefined;
     const partOfCreate = dep?.kind === "create" && dep.capabilityId === id && dep.requestedBy === build.requestedBy;
-    const held = !byOwner(build) && this.agentStore.approvalMode(build.requestedBy) === "wait";
+    // A fix of a held change the owner asked for ("Ask builder to fix") is held again: they haven't allowed it yet.
+    const held = !!(build.request as { fixOf?: string }).fixOf || (!byOwner(build) && this.agentStore.approvalMode(build.requestedBy) === "wait");
     const review = partOfCreate && !held ? undefined : base ? reviewFor(build, base, { manifest, files }, code.hash, views, held) : held ? newToolReview(manifest, code.hash, views) : undefined;
     if (review) {
       const shots = (candidate.shots ?? []).filter((s) => REVIEW_SHOTS.includes(s.name));
       for (const s of shots) await this.blobs.put(reviewShotKey(build.id, s.name), s.png);
       await this.workbench.remove(build.id);
-      return { review: shots.length ? { ...review, shots: shots.map((s) => s.name) } : review };
+      return { review: { ...review, ...(shots.length ? { shots: shots.map((s) => s.name) } : {}), ...(warnings.length ? { warnings } : {}), sample: !!files[SAMPLE_FILE] } };
     }
     return { version: await this.promoteVersion(build, manifest, files, code, step) };
   }
@@ -544,11 +819,108 @@ export class Validation extends Domain {
   }
 
   /**
+   * The version a candidate replaces, its migrations applied and filled with its own sample data on `state`: the
+   * no-loss check's ground when Hewn holds no data of the tool (a client's check). False when it has no sample data.
+   * That version's code, as the no-loss check's reads of it: a call of an operation that ever stalled isn't made, and
+   * one that stalls now isn't the build's (stalls.ts) and ends the filling there.
+   */
+  private async fillWithSample(base: { row: { manifest: CapabilityManifest }; files: Files; code: CodeRef }, state: StateRef): Promise<boolean> {
+    let calls: SampleCall[] | null = null;
+    try {
+      calls = readSample(base.files);
+    } catch {
+      return false;
+    }
+    if (!calls?.length) return false;
+    await this.runtime.dropState(state);
+    await this.runtime.migrate(state, migrationsOf(base.files), base.code);
+    const target: ExecutionTarget = { capabilityId: state.capabilityId, code: base.code, state, secrets: {}, config: {}, caller: { kind: "test", id: "sample" }, watch: watchOf(base.row.manifest) };
+    const stalled = this.d.stalls.stalledOps(state.capabilityId);
+    for (const c of calls) {
+      const op = caseOperation(base.row.manifest, c);
+      if (op && stalled.has(opKey(op.name, op.version))) continue;
+      const stalledNow = await this.replayCall(base.row.manifest, target, c, NO_LOSS_BASE_VIA).then(
+        () => false,
+        (e: unknown) => !!(e instanceof PlatformError && (e.details as { stalled?: boolean } | undefined)?.stalled),
+      );
+      if (stalledNow) break;
+    }
+    return true;
+  }
+
+  /**
+   * What each read that takes no input returns on `state`, as the `id`s in it (the no-loss check's second signal:
+   * a record a read returned before the migrations should still be there after), or the error it failed with;
+   * `only`: these reads. `twice` (the old version's, between the keys' snapshot and the migrations): read-only, as a
+   * widget's call (a read that writes fails, and is left out), and called twice, keeping the ids both calls returned
+   * (a read that picks at random keeps none). One that ever stalled isn't called (`onSkip` says so): it would restart
+   * Hewn's tools, the live ones with them. One that stalls now (on workerd;
+   * `via` says whose code it is, stalls.ts) is left out with the reads after it, so the check restarts them once at
+   * most; one past its deadline, or held up by another tool, is left out. Each call ends by `until` (its deadline), and past it the rest aren't called. Read-only is the
+   * isolate's own wrapper (abi.ts readOnlyDb): it keeps honest code from writing, not an adversary.
+   */
+  private async readIds(manifest: CapabilityManifest, code: CodeRef, state: StateRef, opts: { via: string; only?: Set<string>; twice?: boolean; until: number; onSkip?: (line: string) => Promise<void> | void }): Promise<Map<string, ReadIds>> {
+    const out = new Map<string, ReadIds>();
+    const target: ExecutionTarget = { capabilityId: state.capabilityId, code, state, secrets: {}, config: {}, caller: { kind: "test", id: "no-loss" }, watch: watchOf(manifest), deadline: deadlineOf(opts.until, 0), ...(opts.twice ? { readOnly: true } : {}) };
+    const stalled = this.d.stalls.stalledOps(state.capabilityId);
+    const reads = manifest.operations
+      .filter((op) => {
+        const required = (op.inputSchema as { required?: unknown[] } | undefined)?.required;
+        return op.sideEffect === "read" && !(Array.isArray(required) && required.length);
+      })
+      .map((op) => ({ op, key: opKey(op.name, op.version) }))
+      .filter((r) => !opts.only || opts.only.has(r.key));
+    /** One call: its ids, its error, or why it's left out (`skip`, saying why; `stop`: a stall, nothing more is called). */
+    const call = async (op: OperationManifest): Promise<{ ids: Set<string> } | { error: string } | { skip: string; stop?: true }> => {
+      try {
+        const r = await this.replayCall(manifest, target, { operation: op.name, version: op.version }, opts.via);
+        return { ids: idsIn(r.result) };
+      } catch (e) {
+        const details = (e instanceof PlatformError ? e.details : undefined) as { stalled?: boolean; heldUp?: boolean } | undefined;
+        const message = (e as Error).message;
+        if (details?.stalled) return { skip: "stalled", stop: true };
+        if (details?.heldUp) return { skip: "another tool held Hewn's tools up while it ran" };
+        if (/timed out \(call chain deadline\)$/.test(message)) return { skip: `the reads' ${NO_LOSS_READS_MS / 1000} s were up` };
+        if (opts.twice && /read-only: refused/.test(message)) return { skip: "it writes when it reads" };
+        return { error: message };
+      }
+    };
+    for (const [i, { op, key }] of reads.entries()) {
+      if (stalled.has(key)) {
+        await opts.onSkip?.(`${key} left out (it stalled before)`);
+        continue;
+      }
+      if (Date.now() >= opts.until) {
+        await opts.onSkip?.(`${reads.slice(i).map((x) => x.key).join(", ")} not called (its reads' ${NO_LOSS_READS_MS / 1000} s were up)`);
+        break;
+      }
+      let r = await call(op);
+      if (opts.twice && "ids" in r) {
+        const again = Date.now() < opts.until ? await call(op) : { skip: `the reads' ${NO_LOSS_READS_MS / 1000} s were up` };
+        r = "ids" in again ? { ids: new Set([...r.ids].filter((x) => again.ids.has(x))) } : again;
+      }
+      if ("stop" in r && r.stop) {
+        const rest = reads.slice(i + 1).map((x) => x.key);
+        await opts.onSkip?.(`${key} left out (it worked for more than ${STALL_MS / 1000} seconds without a pause, so Hewn's tools were restarted)${rest.length ? `, and ${rest.join(", ")} not called` : ""}`);
+        break;
+      }
+      if ("skip" in r) {
+        await opts.onSkip?.(`${key} left out (${r.skip})`);
+        continue;
+      }
+      // Before the migrations a read that fails has nothing to compare (one that worked is called after, if only to see it still works).
+      if (opts.twice && "error" in r) continue;
+      out.set(key, r);
+    }
+    return out;
+  }
+
+  /**
    * One sample call (sample/calls.json), through the contract, with nothing granted: the target
    * has no hosts (no network), and other tools and the model refuse. Validation and installs both
-   * replay sample data this way.
+   * replay sample data this way. `via`: what a stall names it by ("on sample call 2").
    */
-  async replayCall(manifest: CapabilityManifest, target: ExecutionTarget, c: SampleCall) {
+  async replayCall(manifest: CapabilityManifest, target: ExecutionTarget, c: SampleCall, via?: string) {
     return this.d.invocation.execute(
       manifest,
       target,
@@ -561,6 +933,7 @@ export class Validation extends Domain {
             throw new PlatformError("forbidden", "sample data can't use the model");
           }
         : undefined,
+      via,
     );
   }
 
@@ -604,6 +977,7 @@ export class Validation extends Domain {
         { capabilityId: manifest.id, operation: c.operation, operationVersion: c.version, input: c.input },
         mock,
         fakeModel,
+        `on ${label}`,
       );
       if (c.expectError) throw new Error(`${label}: expected an error, got ${JSON.stringify(result)}`);
       const problems = widget ? viewErrors(result) : [];
@@ -615,7 +989,9 @@ export class Validation extends Domain {
     } catch (e) {
       if (e instanceof PlatformError && c.expectError) return { result: undefined, inserted: [] };
       if (e instanceof PlatformError) {
-        throw new Error(`${label}: ${e.code}: ${e.message}${e.details ? " " + JSON.stringify(e.details) : ""}`);
+        // Its details as a tool's author reads them: not what it threw, reached or whether its isolate stopped (fuzz.ts's).
+        const shown = e.details && typeof e.details === "object" && !Array.isArray(e.details) ? Object.fromEntries(Object.entries(e.details).filter(([k]) => !["thrown", "reached", "crashed", "neverAnswers"].includes(k))) : e.details;
+        throw new Error(`${label}: ${e.code}: ${e.message}${shown && (typeof shown !== "object" || Object.keys(shown).length) ? " " + JSON.stringify(shown) : ""}`);
       }
       throw e;
     }
@@ -639,11 +1015,33 @@ function undeclaredDelete(op: OperationManifest, call: { before: Record<string, 
   if (fewer.length) throw new Error(`${label ? `${label}: ` : ""}${op.name} leaves ${fewer.join(", ")} with fewer rows and adds none: declare it destructive`);
 }
 
+/** Whether `declared` has `host` ("*.example.com": any name under it), as the egress gate reads a tool's hosts. */
+const declares = (declared: string[], host: string): boolean => declared.some((h) => (h.startsWith("*.") ? host.endsWith(h.slice(1)) && host.length > h.length - 1 : host === h));
+
 /** The operation a test case or sample call runs: its version, or the highest. */
 const caseOperation = (m: CapabilityManifest, c: { operation: string; version?: number }) =>
   m.operations.filter((o) => o.name === c.operation && (c.version === undefined || o.version === c.version)).sort((a, b) => b.version - a.version)[0];
 
-function readCases(files: Files): TestCase[] {
+/**
+ * The settings and secrets a candidate's screen runs with where nothing of the owner's is given (the visual check, Try
+ * it): the test cases' own, else a placeholder for each it declares.
+ */
+export function standIns(manifest: CapabilityManifest, cases: TestCase[], word: string): { secrets: Record<string, string>; config: Record<string, string> } {
+  return {
+    secrets: cases.find((c) => c.secrets)?.secrets ?? Object.fromEntries((manifest.requires?.secrets ?? []).map((x) => [x.name, word])),
+    config: cases.find((c) => c.config)?.config ?? Object.fromEntries((manifest.config ?? []).map((x) => [x.name, word])),
+  };
+}
+
+/** A model handler that refuses, for a candidate that declares the model (ABI 2.2 on); none for one that doesn't. */
+export const refusedModel = (manifest: CapabilityManifest, why: string): ModelHandler | undefined =>
+  manifest.requires?.model && abiAtLeast(manifest, "2.2")
+    ? async () => {
+        throw new PlatformError("operation_failed", why);
+      }
+    : undefined;
+
+export function readCases(files: Files): TestCase[] {
   const raw = files["tests/cases.json"];
   if (!raw) return [];
   const cases = JSON.parse(text(raw));
@@ -664,8 +1062,8 @@ export function matches(expected: unknown, actual: unknown): boolean {
   return expected === actual;
 }
 
-/** A build the owner started (the web client or the CLI): never held, and its log says things as they are. */
-const byOwner = (build: BuildRow) => build.requestedBy === USER.id || build.requestedBy === WEB_USER.id;
+/** A build the owner started (the web client or the CLI): never held, and its log says things as they are (hands.ts). */
+export { byOwner };
 
 /** An agent's new tool held for the owner: everything in it is new. */
 const newToolReview = (manifest: CapabilityManifest, contentHash: string, views: Map<string, unknown>): BuildReview => ({ contentHash, connection: isConnection(manifest), newOperations: reviewOps(manifest.operations, views), approval: "wait" });
@@ -683,7 +1081,7 @@ function reviewOps(ops: OperationManifest[], views: Map<string, unknown>): Build
  * new tool waits while its mode says to: `promote`.)
  */
 function reviewFor(build: BuildRow, base: { manifest: CapabilityManifest; files: Files }, candidate: { manifest: CapabilityManifest; files: Files }, contentHash: string, views: Map<string, unknown>, held: boolean): BuildReview | undefined {
-  if (byOwner(build)) return undefined;
+  if (byOwner(build) && !held) return undefined;
   const key = (o: OperationManifest) => opKey(o.name, o.version);
   const had = new Map(base.manifest.operations.map((o) => [key(o), o]));
   const newOperations = reviewOps(candidate.manifest.operations.filter((o) => !had.has(key(o))), views);
@@ -730,6 +1128,25 @@ function installedFrom(build: BuildRow): ToolSource | undefined {
   return build.builder === "bundle" ? (build.request as { source?: ToolSource }).source : undefined;
 }
 
+/** A tool's declared settings and secrets, by name: validation's calls read them through getters (ExecutionTarget.watch). */
+const watchOf = (m: CapabilityManifest) => ({ config: (m.config ?? []).map((c) => c.name), secrets: (m.requires?.secrets ?? []).map((s) => s.name) });
+
+/** A read's ids for the no-loss check, or the error it failed with. */
+type ReadIds = { ids: Set<string> } | { error: string };
+
+/** Every `id` in a result (any depth), as strings: the records a read returned; at most NO_LOSS_MAX_IDS. */
+export function idsIn(v: unknown, out = new Set<string>()): Set<string> {
+  if (out.size >= NO_LOSS_MAX_IDS) return out;
+  if (Array.isArray(v)) for (const x of v) idsIn(x, out);
+  else if (v && typeof v === "object")
+    for (const [k, x] of Object.entries(v)) {
+      if (k === "id" && (typeof x === "string" || typeof x === "number")) {
+        if (out.size < NO_LOSS_MAX_IDS) out.add(String(x));
+      } else idsIn(x, out);
+    }
+  return out;
+}
+
 /** A message with its list under it, as validation reports a failure. */
 const listed = (msg: string, problems: string[]) => (problems.length ? `${msg}:\n  - ${problems.join("\n  - ")}` : msg);
 /** "1 problem", "3 problems". */
@@ -755,19 +1172,26 @@ function shotsText(images: string[], parts: string[], shown: ShotsShown): string
   return `${where}${rest} Open every one and fix what looks broken, cramped, cut off or unreadable.`;
 }
 
+/** An advisory in a line: "tiny-dep (<1.0.1): Prototype pollution (high, https://…)". */
+const advisoryWords = (a: Advisory) => `${a.name}${a.range ? ` (${a.range})` : ""}${a.through?.length ? `, through ${a.through.slice(0, 3).join(", ")}` : ""}: ${a.title} (${a.severity}${a.url ? `, ${a.url}` : ""})`;
+
+/** A warning in one line: "secret-scan: a long random string (src/data.ts:12)". */
+export const warningText = (w: CheckWarning) => `${w.check}: ${w.message}${w.file ? ` (${w.file}${w.line ? `:${w.line}` : ""})` : ""}`;
+
 /**
  * What a builder reads back from its check. `images`: the renders' names; `passed`: the steps that
  * passed; `ui`: whether its UI should have rendered (unknown when validation stopped early);
  * `sampled`: whether the renders show the sample data; `parts`: the rest of a long page; `shown`:
  * where the renders are.
  */
-function checkText(c: { failures: string[]; defects: string[]; images: string[]; parts: string[]; passed: string[]; ui: boolean | undefined; sampled: boolean; shown: ShotsShown }): string {
-  const { failures, defects, images, parts, passed, ui, sampled, shown } = c;
+function checkText(c: { failures: string[]; warnings: CheckWarning[]; defects: string[]; images: string[]; parts: string[]; passed: string[]; ui: boolean | undefined; sampled: boolean; shown: ShotsShown }): string {
+  const { failures, warnings, defects, images, parts, passed, ui, sampled, shown } = c;
   const list = (lines: string[]) => lines.map((l) => `- ${l.replace(/ \(screenshot attached[^)]*\)/, "")}`).join("\n");
   const skipped = passed.find((l) => /visual check skipped/.test(l));
   return [
-    failures.length ? `FAIL: ${counted(failures.length, "problem")}. Fix ${failures.length === 1 ? "it" : "them"}, then check again.` : `PASS: validation would accept this.${defects.length || (images.length && shown !== "none") ? " Look at what follows before you stop." : ""}`,
+    failures.length ? `FAIL: ${counted(failures.length, "problem")}. Fix ${failures.length === 1 ? "it" : "them"}, then check again.` : `PASS: validation would accept this.${warnings.length || defects.length || (images.length && shown !== "none") ? " Look at what follows before you stop." : ""}`,
     failures.length ? `What failed:\n${list(failures)}` : "",
+    warnings.length ? `Warnings (they don't fail it; the owner sees each one on the build, so fix what you can):\n${list(warnings.map(warningText))}` : "",
     defects.length ? `Measured on the UI (fix these too: on the phone first, keep it working from 375 px up):\n${list(defects)}` : "",
     images.length
       ? `Your UI ${sampled ? "filled with your sample data" : "empty (there's no sample/calls.json to fill it)"}, at 1280 and 390 px wide, light and dark: ${shotsText(images, parts, shown)}`

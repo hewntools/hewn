@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Accounts: the connections, and adding one.
 import { api, appIcon, capRef, caps, enc, formSheet, h, setWallpaper, sheetActions, skeleton } from "../kit.js";
-import { go, hues, onLeave, page, stillHere } from "./frame.js";
+import { go, goWith, hues, onLeave, page, stillHere } from "./frame.js";
 import { grantsSheet, signInDialog } from "./grants.js";
 import { buildingLabel } from "./home.js";
 import { route } from "./router.js";
@@ -18,10 +18,11 @@ const HEALTH = {
 };
 
 /** I1 Accounts: one row per connection; a button only when it needs you. */
-async function accountsPage() {
+/** `auto`: redrawn by the page's own poll (a connection's build moved on), not by the owner: its requests are the page's own. */
+async function accountsPage({ auto = false } = {}) {
   const here = stillHere();
   page("accounts", 720, h("h1", { class: "flush" }, "Accounts"), skeleton("60%", "90%", "70%"));
-  const [{ connections }, all] = await Promise.all([api("/accounts"), caps(true)]);
+  const [{ connections }, all] = await Promise.all([api("/accounts", { refresh: auto }), caps(true, { poll: auto })]);
   if (!here()) return;
   setWallpaper(await hues([260, 200]));
   if (!here()) return;
@@ -78,7 +79,7 @@ async function accountsPage() {
   const poll = async () => {
     if (!location.hash.startsWith("#/accounts")) return;
     const now = [...(await caps(true, { poll: true }).catch(() => new Map())).values()].filter((c) => c.kind === "connection");
-    if (signature(now) !== last) return accountsPage();
+    if (signature(now) !== last) return accountsPage({ auto: true });
     timer = setTimeout(poll, 2500);
   };
   let timer = setTimeout(poll, 2500);
@@ -95,7 +96,7 @@ function addConnectionSheet() {
       const input = h("input", { type: "text", placeholder: "Which service?", "aria-label": "Which service?", autocomplete: "off" });
       const next = h("button", { class: "primary", type: "submit", disabled: true }, "Next");
       input.addEventListener("input", () => (next.disabled = !input.value.trim()));
-      const submit = (e) => (e?.preventDefault(), input.value.trim() && (close(), go(`#/new?connection=${enc(input.value.trim())}`)));
+      const submit = (e) => (e?.preventDefault(), input.value.trim() && (close(), goWith(`#/new?connection=${enc(input.value.trim())}`, { target: `connection:${input.value.trim()}` })));
       setTimeout(() => input.focus());
       return h(
         "form",

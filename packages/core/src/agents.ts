@@ -23,12 +23,12 @@ const MAX_CLIENTS = 200;
  * What happens to an agent's new tools, and its changes to existing ones, once they pass validation:
  * they wait for the owner's approval, or go live after the checks (what a tool asks for, a host or a
  * key, waits for the owner either way). Only "wait" can be chosen until Hewn's own tests guard
- * the owner's data (0.4.12).
+ * the owner's data.
  */
 export type ApprovalMode = "wait" | "live";
 export const APPROVAL_MODES: ApprovalMode[] = ["wait", "live"];
 /** Why "live" can't be chosen yet, as the owner and an agent read it. */
-export const LIVE_NOT_YET = "going live after the checks comes in 0.4.12, once Hewn's own tests guard your data; until then an agent's new tools and changes wait for your approval";
+export const LIVE_NOT_YET = "going live after the checks isn't available yet; an agent's new tools and changes wait for your approval";
 
 /** OAuth protocol errors (RFC 6749 §5.2 codes), answered as `{error, error_description}`. */
 export class OAuthError extends Error {

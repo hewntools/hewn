@@ -3,11 +3,13 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { homedir, platform, tmpdir } from "node:os";
+import { homedir, platform } from "node:os";
 import { extname, join } from "node:path";
 import type { VisualShot, VisualWidget } from "@hewntools/core/ports.ts";
 import { partName } from "@hewntools/core/passes.ts";
 import { sourceAsset } from "./assets.ts";
+import { readInside } from "./inside.ts";
+import { scratchDir } from "./scratch.ts";
 import { clickThrough, defectLines, layoutDefects, type MeasuredPage, onScreen, type ScreenDefects } from "./defects.ts";
 import { uiCsp, withShim } from "@hewntools/host-workerd/surface/ui.ts";
 
@@ -210,11 +212,12 @@ async function serveCandidate(req: VisualRequest) {
     }
     if (path.startsWith("/api/")) return json(404, { error: "not found" });
     const rel = path === "/" ? "index.html" : decodeURIComponent(path.slice(1));
-    const file = join(req.uiDir, rel);
-    if (!file.startsWith(req.uiDir + "/") || !existsSync(file) || !statSync(file).isFile()) return json(404, { error: "not found" });
-    const type = TYPES[extname(file)] ?? "application/octet-stream";
+    // The builder's own files only: no link anywhere on the way, a regular file (Hewn reads it as itself).
+    const body = readInside(req.uiDir, rel);
+    if (!body) return json(404, { error: "not found" });
+    const type = TYPES[extname(rel)] ?? "application/octet-stream";
     res.writeHead(200, { "content-type": type, "content-security-policy": csp, "cache-control": "no-store", "access-control-allow-origin": "*" });
-    res.end(type.startsWith("text/html") ? withShim(readFileSync(file, "utf8")) : readFileSync(file));
+    res.end(type.startsWith("text/html") ? withShim(body.toString("utf8")) : body);
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   web = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -273,7 +276,7 @@ export interface Browser {
 export async function launchBrowser(binary: string, opts: { flags?: string[]; loadTimeoutMs?: number; callTimeoutMs?: number } = {}): Promise<Browser> {
   const loadTimeoutMs = opts.loadTimeoutMs ?? 30_000;
   const callTimeoutMs = opts.callTimeoutMs ?? 60_000;
-  const profile = mkdtempSync(join(tmpdir(), "hewn-browser-"));
+  const profile = mkdtempSync(join(scratchDir(), "hewn-browser-"));
   const child = spawn(binary, ["--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--disable-extensions", ...QUIET, ...(opts.flags ?? []), "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
   let stderr = "";
   let exited = false;

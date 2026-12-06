@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Start with `hewn doctor`. It checks Hewn, the service, the install, the sandbox, the secrets key, the agent that builds your tools, the browser for visual checks, your agents, approvals waiting, the tunnel and backups. Each problem comes with the fix.
+Start with `hewn doctor`. It checks Hewn, the service, the install, the sandbox, the secrets key, [the agent that builds your tools](concepts.md#hewns-two-jobs), the browser for visual checks, your agents, approvals waiting, the tunnel and backups. Each problem comes with the fix.
 
 For example, with Claude Code missing from `PATH` (trimmed):
 
@@ -38,13 +38,17 @@ The installer put `hewn` in npm's global bin or in `~/.local/bin`, and printed w
 The cause is usually in `<home>/logs/hewn.log.crash`.
 
 **`hewn service stop` or `uninstall` fails**
-It now says so, and leaves the service in place, instead of reporting ✔ while Hewn keeps running. On WSL the usual cause is the bus below. Fix that, then run the command again.
+On WSL the usual cause is the bus below. Fix that, then run the command again.
 
 **`hewn open` doesn't open a browser** (WSL, a server, an SSH session)
 It prints the link when it can't open one. On WSL it uses `wslview` if installed, else Windows' URL handler (`rundll32.exe url.dll,FileProtocolHandler`). `hewn open --print` only prints the link: on the public URL when one is set (with a QR code for a phone), else this machine's (`--local` forces that).
 
 **Can't sign in from the phone / "Sign in with a passkey" fails**
-The passkey must have been added on the current public URL (`hewn url`): passkeys made for an old address stop working. Sign in with `hewn open --print` on the server and add one again. "Passkeys need the public URL over HTTPS" means the page isn't on `https://` (check the reverse proxy). If the page loads but every request is refused, check that the proxy keeps the `Host` header and points at the public listener (port + 1), not the local port; see [remote access](remote-access.md).
+The [passkey](remote-access.md#4-sign-in-then-add-a-passkey) must have been added on the current public URL (`hewn url`): passkeys made for an old address stop working. Sign in with `hewn open --print` on the server and add one again.
+
+"Passkeys need the public URL over HTTPS" means the page isn't on `https://` (check the reverse proxy).
+
+If the page loads but every request is refused, check that the proxy keeps the `Host` header and points at the public listener (port + 1), not the local port; see [remote access](remote-access.md).
 
 **WSL: "Failed to connect to bus"**
 - systemd isn't enabled: add `[boot]` and `systemd=true` to `/etc/wsl.conf`, run `wsl --shutdown` from Windows, and reopen your distribution.
@@ -54,7 +58,7 @@ The passkey must have been added on the current public URL (`hewn url`): passkey
 Another Hewn is probably running. Choose another port: `HEWN_PORT=7727 hewn service install`. The tunnel listener uses the next port (7728). If something else holds the tunnel port, `hewn serve` stops with "workerd did not start" instead of staying up without it: free the port or choose another.
 
 **Hewn keeps restarting: "can't store the secrets key with secret-tool: … Could not connect"** (WSL, a server)
-`secret-tool` (from `libsecret-tools`) is installed, but there's no keyring for it to talk to. Hewn 0.4.0 tried to use it anyway; later versions don't. Remove it, or tell Hewn to use its key file, then restart:
+Hewn 0.4.0 used `secret-tool` (from `libsecret-tools`) even with no keyring to talk to. Upgrade, or remove it or tell Hewn to use its key file, then restart:
 
 ```sh
 sudo apt remove libsecret-tools    # or: set HEWN_KEY_SOURCE=file for the service
@@ -89,20 +93,52 @@ Then `hewn service restart` and `hewn doctor`. The blunt alternative allows user
 
 **"Builder isn't logged in"**: run `claude` once and sign in, or `codex login`, or `opencode auth login`. Then check Settings › AI, or run `hewn doctor`.
 
+**`hewn doctor`: "… doesn't run in its sandbox"**
+On macOS a builder's sandbox allows only what that builder was seen to need. A new version of Claude Code, Codex or OpenCode that needs something more fails there, and so do its builds. Update Hewn (a newer one may allow it), or pick another builder in Settings › AI until it does. The line also says when a build's sandbox can't reach the internet, or can reach it or this machine without Hewn.
+
+**A build says "Hewn's builder sandbox reaches public addresses only"**
+A build reaches the internet through Hewn, and only public addresses: not this machine, your network or a name that points there (a local model server's port in your OpenCode config is the one exception). A package registry or git server on your network isn't reachable from a build, nor is the internet through a proxy of your own (a company's): Hewn connects directly.
+
+**"Claude Code's sign-in runs out within 20 minutes"** (or "Codex's … within the hour", "OpenCode's anthropic sign-in …")
+A build gets a copy of your builder's sign-in without what renews it, so it doesn't start when the sign-in runs out too soon (20 minutes for Claude Code and an OpenCode provider you signed in to with your account, an hour for Codex). Use that CLI yourself once, any prompt: it renews its sign-in. Then try the build again. OpenCode can only be checked when the build names its model (Settings › AI); with OpenCode's own choice the build starts anyway.
+
+**"Claude Code's sign-in was renewed while this build ran … carrying on with the current one"**
+Using Claude Code (or Codex, or OpenCode) yourself while a build runs can renew your sign-in, which ends the copy the build had. The build then takes a copy of your current one and carries on where it was, at most twice; nothing to do. When Hewn can't get a fresh copy ("… renewed or ended while this build ran, and Hewn couldn't get a fresh copy"), your sign-in itself ended: use that CLI once to sign in, then retry the build. The intake says the same while it answers you, and asks again by itself when it can.
+
+**A command in a Codex build can't find a file or folder of yours**
+A build sees the system's folders, the programs on its PATH and its own folders, nothing else of the machine: nothing else of your home, `/srv`, `/mnt` or another disk. What a tool needs from you goes in the request (attach it in the chat), not a path.
+
+**A tool you linked with `npm link` doesn't work in a Codex build**
+A build may run a program on your PATH, but not read the project folder a link in your home points into (its other files, an `.env`). Install the tool (`npm install -g`) rather than linking it, for Codex to use it.
+
+**A command in a Codex build can't find `node` or `npm` (or another tool you installed with a version manager)**
+A build can start what's on your PATH, but not reach into a version manager's own folder in your home, where its shims lead (Volta's `~/.volta`, asdf's, mise's, pyenv's, rbenv's), nor Rust's `~/.cargo` and `~/.rustup`: those don't work in a build. nvm's Node versions and their global tools do, and so do tools installed with pipx or uv. Point Codex at a tool installed outside your home folder, or with one of those.
+
+**A command in a Codex build says "openpty: Operation not permitted"**
+A build gets no terminal (the sandbox can't tell one of its own from your other terminal windows), so a program that needs one (`script`, `expect`, an interactive prompt) doesn't run there. Codex runs its commands without one.
+
 **"opencode said nothing for 3 minutes, so Hewn stopped it (it never started)"**
 OpenCode sometimes never gets going (seen with 1.18.18, mostly when a model it can't resolve is involved). Hewn stops it after three silent minutes instead of waiting the whole build out. Retry the build; if it keeps happening, check that the model in Settings › AI is one `opencode models` lists.
 
 **"no activity for 15 minutes"** in a build's log
-The builder did nothing (no output, no file written) for 15 minutes. If it had been working, Hewn resumed it where it was (the log says "; resuming") and the attempt goes on. If it never did anything, it hung from the start, and the attempt failed: retry it, and if it keeps happening, check the builder's sign-in and the model in Settings › AI. To give a slow builder longer, set `builderIdleMinutes` in `platform.json`.
+The builder did nothing (no output, no file written) for 15 minutes.
+
+- If it had been working, Hewn resumed it where it was (the log says "; resuming") and the attempt goes on.
+- If it never did anything, it hung from the start, and the attempt failed: retry it, and if it keeps happening, check the builder's sign-in and the model in Settings › AI.
+
+To give a slow builder longer, set `builderIdleMinutes` in `platform.json`.
 
 **"intake took longer than 15 minutes, so Hewn stopped it"**
-The talk before a build had no answer after 15 minutes, which usually means it hung (a dropped connection, a stuck sign-in). Send your message again. If it keeps happening with a long brief, pick a faster model or a lower effort in the chat box's model menu.
+The talk before a build (the [intake](concepts.md#hewns-two-jobs)) had no answer after 15 minutes, which usually means it hung (a dropped connection, a stuck sign-in). Send your message again. If it keeps happening with a long brief, pick a faster model or a lower effort in the chat box's model menu.
 
 **A build fails**
 The build says why (the failing test, the invalid manifest, the error on its screen), with its log, and offers **Ask builder to fix**. When the builder itself is unavailable (signed out, out of usage), Hewn stops instead of retrying.
 
+**`hewn.log`: `error: … disconnected: write(): Broken pipe` (or `Connection reset by peer`) right after you cancel a build**
+Harmless: the build's page closed its live log as the cancel answered while Hewn was still writing the log's last lines. Since 0.4.13 a cancel answers only once the live log has ended: with its last lines, or, if the build takes more than 2 seconds to stop, without them (the build's page shows the cancelled build either way).
+
 **"Model not available: … isn't available (…). Pick another model"**
-The model you pinned for building won't run, and the brackets carry the agent's reason: it's gone (retired, misspelled, or not on your account), or, on OpenCode's free tier, "Model is unavailable": that tier changes which models it serves, and its list can lag behind. Nothing was built. Pick another in the chat box's model menu or Settings › AI (**Builds tools › Model…**), where a model that failed in the last hour says so, or a family such as Fable, which follows the newest. Then retry the build.
+The model you pinned for building won't run; the brackets carry the agent's reason (retired, misspelled, not on your account, or OpenCode's free tier no longer serving it). Nothing was built. Pick another model, or a family that follows the newest ([Models](models.md#building-tools)), and retry.
 
 **An agent's build fails with "the owner doesn't let agents ask for …"**
 The agent asked for a model you haven't allowed. Tick it under **Agents may ask for** in Settings › AI, or let the agent leave the model out (your choice is used then).
@@ -125,19 +161,33 @@ Better still, run Hewn as a user other than root.
 **A call fails with "timed out (call chain deadline)", or "stopped: … ran past its deadline"**
 A call chain has 30 seconds (a widget 15), and past that the call is stopped, code and all. Other calls running on the same tool then stop with it and say which call ran out of time. A tool with long work should do part of it per call ([Writing a tool](../spec/tools.md#runtime)): **Ask builder to fix this** on the failed call.
 
-**"Suspended: it kept Hewn's tools from responding 3 times within an hour"**
-A tool whose code never lets go (an endless loop) holds up all your tools, not only itself: Hewn restarts its tools about 5 seconds later, and tool calls and builds running then fail. Hewn itself (the web client, your agents' connections) keeps answering. Afterwards, the tool that was running has a line in its log (`hewn logs <id>`: `ERROR stalled: Hewn's tools stopped responding while this ran and were restarted`) and in Activity. Tools that were only waiting at that moment (on another tool, a model or the network) aren't blamed: their call fails saying another tool held Hewn's tools up, and Activity lists them as held up, with what they were doing. When Hewn can't tell (a tool was loading, migrating or having its data read at the time), every tool that was running has the line. A tool named 3 times within an hour is suspended (the suspension says which three stalls): its calls, schedules and widgets are refused, saying why, until you resume it. Its page has **Ask builder to fix** and **Resume**; `hewn resume <id>` does the same. A schedule refused while the tool is suspended doesn't count as a failure, and runs again once it's resumed.
+**A build or a call fails with "Hewn's tools stopped (Network connection lost.)"**
+The connection to Hewn's tools process broke before it answered. If the tools were restarted just then (`hewn.log` says why, a line or two before), that's the cause: try again.
+
+Otherwise a kept-alive connection closed as the request went out on it. Hewn sends such a request once more when it only reads a tool's data, or copies or drops it. A call that runs a tool's operation, a migration or a load of rows isn't sent twice, since it may already have run: that one can still fail this way, rarely, and trying again works.
+
+**"Suspended: it worked for more than 10 seconds without a pause 3 times within an hour"**
+A tool whose code never lets go (an endless loop) holds up all your tools: Hewn restarts them after 10 seconds (a call may not work longer than that without a pause), and calls and builds running then fail; the web client and agents' connections keep answering.
+
+The tool that was running gets `ERROR stalled: …` in its log (`hewn logs <id>`) and in [Activity](using-hewn.md#activity); tools only waiting at the time are listed as held up, not blamed.
+
+A tool named 3 times within an hour is suspended: its calls, [schedules](concepts.md#schedules) and widgets are refused until you **Resume** it (or `hewn resume <id>`), or **Ask builder to fix**. Schedules refused meanwhile don't count as failures.
 
 **`hewn doctor`: "the tools restarted 2× (a tool stuck in a loop, or a crash)"**
-Hewn's tools run in a process of their own, and since Hewn started it was restarted that many times: a tool's code held it (`hewn.log` says "Hewn's tools stopped responding … restarting them", and Activity names the tool, as above), or it exited ("tools: workerd exited"). Hewn itself kept answering. "workerd restarted N× (watchdog/crash)" on the same line is Hewn's own process; the tools restart with it, so they count that one too. `hewn status` shows both: `restarts: Hewn 0, tools 2`. If the tools keep restarting with no tool named in Activity, open an issue with those lines from `hewn.log`.
+The tools' process was restarted that many times since Hewn started: a tool held it (Activity names the tool, as above) or it exited ("tools: workerd exited" in `hewn.log`). `hewn status` shows `restarts: Hewn 0, tools 2`; Hewn's own restarts restart the tools too. If they keep restarting with no tool named, open an issue with those lines from `hewn.log`.
 
-**A build fails with "Its code kept Hewn's tools from responding"**
-Its tests, sample data or screen ran code that never let go, so Hewn restarted its tools. The build isn't tried again by itself: it would do the same. **Ask builder to fix** starts a new attempt with that as the reason.
+On Linux, Hewn before 0.4.13 could leave one sandbox with its `workerd` running for each restart of its tools: in `ps -o pid,ppid,rss,args -C bwrap,workerd`, a `bwrap` whose parent is 1, with a `workerd` under it. Stop that `bwrap`, or reboot. Hewn looks for those itself at each start (from `/proc` on Linux, so a server without `ps` is fine).
+
+**`hewn.log`: "workerd unresponsive for 21s; restarting it (restarted again before it answered for a minute: the next restart waits for 40s without an answer)"**
+Hewn's own process didn't answer its health check for more than 10 seconds, so it was restarted (the first time, the line ends at "restarting it"). On a machine short of CPU, each restart before Hewn has answered for a minute doubles the wait before the next one, up to 2 minutes. If these lines keep coming, the machine needs more CPU, or something else on it is using it.
+
+**A build fails with "It worked too long without a pause"**
+An operation worked for more than 10 seconds without a pause in its tests, its [sample data](sharing.md#sample-data) or its screen, so Hewn restarted its tools. The failure names the operation and what it ran on ("`import_feed@1` worked for more than 10 seconds without a pause, on test 'big feed'"); builds that failed before 0.4.13 say "Its code kept Hewn's tools from responding". The build isn't tried again by itself: it would do the same. **Ask builder to fix** puts that in the change panel's box, for you to send.
 
 ## Agents
 
 **An agent can't connect, or keeps asking to sign in**
-Check the **Inbox** in the web client (or `hewn agents pending`) for a request waiting for you. Requests expire after 15 minutes. Run `hewn setup` again for Claude Code, Codex or OpenCode.
+Check the **[Inbox](using-hewn.md#the-inbox)** in the web client (or `hewn agents pending`) for a request waiting for you. Requests expire after 15 minutes. Run `hewn setup` again for Claude Code, Codex or OpenCode.
 
 **Connect an agent (web) waits forever at "signs in"**
 The agent couldn't open a browser (WSL, or Hewn running as a service with no desktop session). Use **Open the sign-in page** in the dialog when it appears. Otherwise run the sign-in in a terminal yourself: `claude mcp login hewn`, and approve it in Hewn. It gives up after 15 minutes.
@@ -147,9 +197,6 @@ Add the Hewn pointer to its instructions (see [Connecting agents](agents.md)).
 
 **claude.ai stopped working after a restart**
 A quick tunnel gets a new address when it starts. Check `hewn tunnel status`, and update the connector. Use a named tunnel for a stable address.
-
-**Codex asks you to log in again after a Codex build**
-Hewn keeps the builder's own copy of your Codex login and syncs it back after a build. If you used Codex yourself during a build and both refreshed it, one copy loses. `codex login` fixes it. The same goes for OpenCode's provider logins (`opencode auth login`).
 
 **OpenCode doesn't offer the model you expect**
 Hewn lists what `opencode models` lists: the providers you're signed in to (`opencode auth list`), those in `~/.config/opencode/opencode.json`, and its free tier. A model from your own `opencode.json` under a project folder isn't there: Hewn runs OpenCode with your global config only.

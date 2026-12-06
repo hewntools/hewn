@@ -2618,7 +2618,7 @@
   }
  },
  {
-  "name": "a failing source errors (MET offline)",
+  "name": "a failing source errors (MET's forecast doesn't reach the night)",
   "operation": "fetch_tonight",
   "version": 1,
   "input": {
@@ -2636,7 +2636,24 @@
      "predicted",
      null
     ]
-   ]
+   ],
+   "met": {
+    "type": "Feature",
+    "properties": {
+     "timeseries": [
+      {
+       "time": "2026-12-10T00:00:00Z",
+       "data": {
+        "instant": {
+         "details": {
+          "cloud_area_fraction": 50
+         }
+        }
+       }
+      }
+     ]
+    }
+   }
   },
   "expectError": true
  },
@@ -2660,7 +2677,24 @@
      "predicted",
      null
     ]
-   ]
+   ],
+   "met": {
+    "type": "Feature",
+    "properties": {
+     "timeseries": [
+      {
+       "time": "2026-12-10T00:00:00Z",
+       "data": {
+        "instant": {
+         "details": {
+          "cloud_area_fraction": 50
+         }
+        }
+       }
+      }
+     ]
+    }
+   }
   },
   "expect": null
  },

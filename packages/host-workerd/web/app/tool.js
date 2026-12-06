@@ -11,15 +11,21 @@ import { runFailure } from "./schedules.js";
 import { shareButton } from "./share.js";
 import { askFix, capabilityMenu, fixButton, inlineRename, rollbackTo, wideOnly } from "./tool-actions.js";
 
-export { appPage, field, runnableOps, runPage, sidePill };
+export { appBar, appPage, field, runnableOps, runPage, sidePill };
 
 // ---------- A4 opened tool, A5 Run view, and the change drawer (P1–P5) ----------
 
 /**
  * Bar for an opened tool (its own UI, or the Run view): back, icon + name + version, Change… (pressed
  * while the drawer is open), Share… and •••, as Info has. On a phone, ••• alone (it holds the other two).
+ * `preview`: a held build's preview (its version to be, if known): the same header, marked "v<N> PREVIEW", with
+ * nothing that acts on the live tool; `back`: its review.
  */
-function appBar(c, { onChange } = {}) {
+function appBar(c, { onChange, preview, back } = {}) {
+  if (preview !== undefined) {
+    const mark = h("span", { class: "pill info" }, preview ? `v${preview} PREVIEW` : "PREVIEW");
+    return { el: bar({ left: back && glassBack("Review", back), center: h("div", { class: "app-title" }, appIcon(c, { size: 28 }), h("span", {}, c.name), mark) }) };
+  }
   const name = h("span", {}, c.name);
   // Its Change… (the bar's, or •••'s on a phone) opens the drawer: the tool stays as it is.
   const more = h("button", { "aria-label": "More", onclick: () => menuFrom(more, capabilityMenu(c, { rename: () => inlineRename(c, name), change: () => onChange?.() })) }, "•••");
@@ -142,9 +148,10 @@ function readyNote(c, { setVersion, reload, drawerSays }) {
     el = toast(`v${live} is ready`, { action: ["Reload", () => ((el = null), reload())], ms: Infinity, dismiss: true });
   };
   /** Read the tool's live version; `reloaded`: the screen shows it now. */
-  const refresh = async ({ reloaded = false } = {}) => {
+  // `auto`: the Inbox's poll saw a build end (the page's own look, not the owner's).
+  const refresh = async ({ reloaded = false, auto = false } = {}) => {
     invalidateCaps();
-    const now = (await caps(true).catch(() => new Map())).get(c.id);
+    const now = (await caps(true, { poll: auto }).catch(() => new Map())).get(c.id);
     if (!now?.version) return;
     live = now.version;
     setVersion(live);
@@ -158,7 +165,7 @@ function readyNote(c, { setVersion, reload, drawerSays }) {
     const now = new Set((e.detail?.building ?? []).filter((b) => b.capabilityId === c.id).map((b) => b.buildId));
     const ended = [...inFlight].some((id) => !now.has(id));
     inFlight = now;
-    if (ended) void refresh();
+    if (ended) void refresh({ auto: true });
   };
   const onVisible = () => !document.hidden && void refresh();
   window.addEventListener("hewn:inbox", onInbox);
@@ -175,8 +182,8 @@ function withDrawer(c, q, main, { reload, noUi = false, api: drawerApi = {} }) {
   let drawer = null;
   const setUrl = (open) => {
     const p = new URLSearchParams(q);
-    if (open) p.set("change", "1");
-    else for (const k of ["change", "m", "send", "widget", "from", "fix", "polish"]) p.delete(k);
+    if (open) (p.set("change", "1"), ["m", "send", "fix"].forEach((k) => p.delete(k)));
+    else for (const k of ["change", "m", "send", "widget", "from", "fix", "polish", "held", "failed"]) p.delete(k);
     history.replaceState(null, "", `#/${noUi ? "run" : "app"}/${enc(c.id)}${[...p].length ? `?${p}` : ""}`);
   };
   // Closing the drawer hides it: the conversation (and a build in progress) is there again on Change.
@@ -194,7 +201,10 @@ function withDrawer(c, q, main, { reload, noUi = false, api: drawerApi = {} }) {
     else if (!want && shown()) {
       drawer.el.style.display = "none";
       change.setAttribute("aria-pressed", "false");
-      for (const k of ["m", "send", "widget", "from", "fix", "polish"]) q.delete(k);
+      // Opened on held work, or a failed build, and closed unsent: the next Change is an ordinary one, not built on it.
+      const onHeld = q.has("held") || q.has("failed");
+      for (const k of ["m", "send", "widget", "from", "fix", "polish", "held", "failed"]) q.delete(k);
+      if (onHeld) (drawer.el.remove(), (drawer = null));
       setUrl(false);
       // Closed without Reload on a version it said was ready: the page says it now.
       note.show();

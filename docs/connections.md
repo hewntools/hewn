@@ -24,7 +24,7 @@ Keys are stored encrypted, with the secrets key in your Keychain (macOS) or keyr
 
 ## Health
 
-Each connection reports its health: **connected**, **expired** (sign in again) or **broken**. Accounts shows it for each, with the tools that use the connection. When one needs you, it's in the Inbox too.
+Each connection reports its health: **connected**, **expired** (sign in again) or **broken**. Accounts shows it for each, with the tools that use the connection. When one needs you, it's in the [Inbox](using-hewn.md#the-inbox) too.
 
 ![Accounts with two connections: Photo Library, expired and used by nothing yet, and Todo Service, connected and used by Tasks Today](images/accounts.png)
 
@@ -37,7 +37,7 @@ Click a connection on Accounts:
 
 ![Todo Service's page: connected and checked just now, its operations (list_tasks, complete_task, health) and the tool that uses it](images/connection-page.png)
 
-**Change…** works as for any tool ([Building tools](building-tools.md#changing-a-tool)). A change that an agent asks for to a connection always waits for your approval.
+**Change…** works as for any tool ([Building tools](building-tools.md#changing-a-tool)). A change that an agent asks for to a connection always waits for [your approval](building-tools.md#your-approval).
 
 ## From the terminal
 
@@ -51,4 +51,4 @@ hewn config <id> [NAME value]  a tool's settings that aren't secret
 
 `hewn secrets set` asks for the value with a hidden prompt, or reads it from a file with `--from`, so it never lands in your shell history.
 
-`hewn config <id>` lists a tool's settings, with the value a setting suggests if it has one. `hewn config <id> NAME` (and `hewn connect`) asks for the value and offers that suggestion in brackets: Enter takes it, or type another. Nothing is stored until you answer.
+`hewn config <id> NAME` (and `hewn connect`) asks for a value, offering a suggested one in brackets: Enter takes it.

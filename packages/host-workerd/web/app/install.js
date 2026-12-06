@@ -9,6 +9,7 @@ import { go, put, settings } from "./frame.js";
 import { codeBrowser } from "./files.js";
 import { reachText } from "./grants.js";
 import { titleCase } from "./models.js";
+import { licenseWords } from "./share.js";
 
 export { bundleTile, installFromFileOrLink, installSheet, sourceSheet };
 
@@ -92,7 +93,8 @@ async function installFromFileOrLink() {
  * reading (one of Hewn's tools) goes straight to the sheet, where Check it yourself reads it again.
  */
 async function readThenInstall(p, { from }) {
-  if (p.summaryBy === "hewn") return installSheet(p, { from });
+  // Hewn's own reading, or code read only when you ask (Settings › AI): the sheet, where Check it yourself reads it.
+  if (p.summaryBy === "hewn" || settings?.codeReading === "asked") return installSheet(p, { from });
   const read = await readingSheet(p, { from });
   // Cancelled (Cancel, Escape, a click outside): the staged file goes (it would anyway, after a day).
   if (!read) return void api(`/bundles/${enc(p.token)}`, { method: "DELETE" }).catch(() => {});
@@ -209,14 +211,16 @@ function asksRows(a) {
 /**
  * Its code, before it's installed: the code browser, read-only. `code`: where its files are (the
  * staged file's, or one of Hewn's tools'); `at`: a file and line to show; `origin`: "Official" for Hewn's own.
+ * A held change's files open in it too: then `p` is null, and `src` (the code browser's source), `tile`,
+ * `title` and `sub` say what it shows.
  */
-async function sourceSheet(p, { code = `/bundles/${enc(p.token)}/code`, at, origin } = {}) {
+async function sourceSheet(p, { code = p && `/bundles/${enc(p.token)}/code`, at, origin, src, tile, title, sub } = {}) {
   // The sheet opens with its first file in (a moment at most), not a skeleton that then grows.
-  const browser = codeBrowser({ label: `v${p.version}`, list: () => api(code), file: (path) => api(`${code}?path=${enc(path)}`) }, { at });
+  const browser = codeBrowser(src ?? { label: `v${p.version}`, list: () => api(code), file: (path) => api(`${code}?path=${enc(path)}`) }, { at });
   await Promise.race([browser.ready, new Promise((r) => setTimeout(r, 800))]);
   const shown = modal(
     (close) => [
-      h("div", { class: "row sheet-head" }, bundleTile(p, 44), h("div", { class: "grow col" }, h("div", { class: "sheet-title" }, `Source code · v${p.version}`), h("div", { class: "small faint" }, [p.name, origin, "read-only"].filter(Boolean).join(" · ")))),
+      h("div", { class: "row sheet-head" }, tile ?? bundleTile(p, 44), h("div", { class: "grow col" }, h("div", { class: "sheet-title" }, title ?? `Source code · v${p.version}`), h("div", { class: "small faint" }, sub ?? [p.name, origin, "read-only"].filter(Boolean).join(" · ")))),
       browser,
       sheetActions(h("button", { onclick: () => close() }, "Done")),
     ],
@@ -255,15 +259,18 @@ function installSheet(p, { from }) {
         }
       });
       const flags = (p.summary?.findings ?? []).filter((f) => f.kind === "warn");
-      // Hewn's own reading ships with one of Hewn's tools; Check it yourself has your builder read it too.
-      const check = p.summaryBy === "hewn" && h("button", { class: "link sm", onclick: () => ((checking = true), close()) }, "Check it yourself");
+      // Hewn's own reading ships with one of Hewn's tools; Check it yourself has your builder read it too, as it does
+      // a file or a link nobody read (code is read only when you ask).
+      const check = (p.summaryBy === "hewn" || !p.summary) && h("button", { class: "link sm", onclick: () => ((checking = true), close()) }, "Check it yourself");
       return [
         installHead(p, from),
-        h("div", { class: "stack-sm" }, h("div", { class: "row between" }, h("div", { class: "eyebrow" }, "What it does"), check), whatItDoes(p, p.summary)),
+        h("div", { class: "stack-sm" }, h("div", { class: "row between" }, h("div", { class: "eyebrow" }, "What it does"), check), whatItDoes(p, p.summary), !p.summary && p.summaryBy !== "hewn" && settings?.codeReading === "asked" && h("div", { class: "small muted" }, "The code wasn't read: Hewn reads code only when you ask (Settings › AI). This is what the tool says of itself.")),
         flags.map((f) => h("div", { class: "notice warn" }, h("span", { class: "grow" }, f.title, f.file && h("span", { class: "mono faint" }, ` · ${findingAt(f)}`)))),
         p.summaryBy === "yours" && unreadNote(p.unread),
         sourceLink(p),
         h("div", {}, h("div", { class: "eyebrow share-eyebrow" }, "It will ask for"), h("ul", { class: "list" }, asksRows(p.asks))),
+        // The license it comes with (its LICENSE file says the rest).
+        h("div", { class: "small faint" }, p.license ? `License: ${licenseWords(p.license)}` : "No license: all rights reserved by its authors"),
         h("label", { class: "field flush" }, h("span", { class: "label" }, "Name"), name),
         p.sample && h("label", { class: "check" }, sample, " Start with sample data ", h("span", { class: "faint" }, `· ${p.sample} example ${p.sample === 1 ? "entry" : "entries"}`)),
         status,

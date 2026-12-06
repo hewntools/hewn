@@ -2,6 +2,49 @@
 
 Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x line, and a new line (0.4 → 0.5) is a deliberate move. The tool contract (the ABI, [`spec/`](spec/README.md#versions)) is versioned separately as `major.minor`: minor versions only add, and a tool declares the lowest one it needs.
 
+## 0.4.13 (2026-12-06)
+
+### New
+
+- **Try a change before you allow it.** When an agent makes or changes a tool that has a screen, its card in your Inbox now has **Try it**. It opens the new version in a new tab, on the tool's sample data, never your own. Nothing you do there is kept, and the preview closes after an hour. See [Your approval](docs/building-tools.md#your-approval).
+- **Tools an agent writes are read for security issues.** Before you allow a tool an agent wrote itself, your builder now reads its code, as it already did for a tool installed from a file. The card says what the code does with your data and lists any warnings. **Settings › AI › Reading code** sets when this happens. See [What the code does](docs/building-tools.md#what-the-code-does).
+- **Checks can warn instead of fail.** Until now a check either passed a build or failed it. Now something worth a look that isn't a problem shows as a warning on the card, with its file and line, and **Ask builder to fix** writes a message about it for you to send. See [Your approval](docs/building-tools.md#your-approval).
+- **Builds are scanned for keys.** Every build now checks the tool's files for anything that looks like an API key, or matches one of the keys you've stored in Hewn. A match fails the build, naming the file and line, and an agent that put a key there can't build again until you've looked. Sharing a tool checks for keys too. See [The build](docs/building-tools.md#the-build).
+- **npm packages are checked for known vulnerabilities.** When a tool uses npm packages, the build checks them against npm's advisories: a high or critical one fails the build, a lower one is a warning. See [The build](docs/building-tools.md#the-build).
+- **See which sites a tool tried to reach.** Checks already run with no internet access. Now the build notes each site a tool's code tried to reach and warns about any the tool doesn't declare. See [The build](docs/building-tools.md#the-build).
+- **Shared tools carry a license.** When you share a tool you pick its license: MIT by default, Apache 2.0, GPL 3.0 or later, CC0, or all rights reserved. It's saved in the shared file and shown to whoever installs it. See [License](docs/sharing.md#license).
+
+### Changes
+
+- **Ask builder to fix no longer starts a build by itself.** On a failed build it now fills in the change box with why the build failed, and waits for you to send it. See [When a build fails](docs/building-tools.md#when-a-build-fails).
+- **Changed tools use less memory.** Until now Hewn kept every version of a changed tool in memory until it restarted. Now the old version is let go a few seconds after a change. See [Hewn and a builder on the server](docs/remote-access.md#0-hewn-and-a-builder-on-the-server).
+
+### Safety and limits
+
+- **Builders run in a tighter sandbox.** On macOS and Linux, a build now sees only the system's folders, its builder's own install and its own working folders: nothing else on your machine, and never Hewn's backups. It reaches the internet only through Hewn, and only public addresses, never your machine or your local network. See [What's protected](docs/threat-model.md#whats-protected).
+- **Builds get only a short-lived copy of your builder's sign-in.** A build gets the access token alone, not what renews it, and nothing comes back from the build. If your sign-in is renewed while a build runs (when you use Claude Code meanwhile, say), the build picks up the new one and carries on. See [Troubleshooting](docs/troubleshooting.md#building).
+- **A change can't lose rows of your data.** Before a change goes live, Hewn runs its database migrations on a copy of your data and checks that every row and every read is still there. If not, the change stops and says what would have been lost. See [The build](docs/building-tools.md#the-build).
+- **Fuzz testing.** Before a change goes live, Hewn calls each of its operations with unusual inputs (empty, very long, null, emoji, 0, -1) on the tool's sample data. A crash, or an answer in the wrong shape, stops the build and names the operation and the input. See [The build](docs/building-tools.md#the-build).
+- **Only you send requests to your builder.** Text goes into the box where you ask for a new tool or a change only from Hewn's own buttons, never from a link or a web address, and sending always takes your click. See [What's protected](docs/threat-model.md#whats-protected).
+- **The secrets key stays off the disk on Linux.** Each time Hewn's engine (workerd) starts, the files it reads the secrets key from now go to a folder in memory on Linux. `HEWN_SECRETS_DIR` chooses another folder, on macOS too. See [Hewn and a builder on the server](docs/remote-access.md#0-hewn-and-a-builder-on-the-server).
+- **A call may run at most 10 seconds without a pause.** Until now Hewn restarted a stuck tool after about 5 seconds. Now it's a stated rule at 10 seconds, and a build whose code breaks it fails, naming the operation and the test. See [Runtime](spec/tools.md#runtime).
+
+### Fixes
+
+- On Home, a tool whose last build failed (the red dot) now opens that build instead of the tool. See [Home](docs/using-hewn.md#home).
+- Deleting a tool now pauses its schedules. Before, they kept running and failing, and left Inbox notices you couldn't clear; those go at the next start. Restoring the tool starts its schedules again. See [Deleting a tool](docs/building-tools.md#deleting-a-tool).
+- Hewn now notices when a Mac wakes from sleep and runs the schedules it missed, saying so in `hewn.log`.
+- With `HEWN_SCHEDULES=off`, restoring a backup no longer restarts the builds that were running when it was made.
+- An open Home page refreshing itself no longer counts as you being active, so Hewn can free memory while you're away.
+- A change that adds or changes a tool's widgets now has the widgets drawn and checked too.
+- A migration with anything after its last `;` (a comment, a second `;`) now fails the build with a clear message, instead of passing the checks and failing when it goes live. See [Migrations](spec/tools.md#migrations).
+- `hewn serve` no longer quits when its status is asked for while workerd restarts.
+- On a busy machine, Hewn now waits longer between restarts of an unresponsive workerd (up to 2 minutes) instead of restarting it every 15 seconds. See [Troubleshooting](docs/troubleshooting.md#tools).
+- On Linux, restarting Hewn's tools no longer leaves the old process running.
+- Hewn starts again after a restart on a Linux without the `ps` command.
+- Reading, copying or deleting a tool's data no longer fails with "Network connection lost" when a connection drops at the wrong moment: Hewn sends it once more.
+- Cancelling a build no longer logs a "Broken pipe" error.
+
 ## 0.4.12 (2026-11-19)
 
 ### New
@@ -92,7 +135,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 - **Builders check their own work.** As it builds, the builder (Claude Code, Codex or OpenCode on your machine) has a `check` tool: what Hewn runs before a tool goes live (the manifest, code, contracts, migrations, tests, sample data and widgets), plus its screen on a desktop and a phone, light and dark, with what to fix measured on it. It fixes what it finds before it stops, so fewer builds fail their first attempt. A build's activity shows each check, up to 10 an attempt, and nothing it checks goes live. The tool runs inside the builder's sandbox and talks to Hewn through files in the build's folder only (no port, no key).
 - **Screens are checked on a phone too.** The visual check renders a build's screen 390 px wide as well as 1280, in light and dark, and an error only the phone shows fails the build. `alert()`, `confirm()` and `prompt()` no longer stall it, and a page that stops responding fails it after 60 s.
 - **The Hub's own tools, polished, and Aurora Watch for any place.** Every Official tool got this release's Polish and new card pictures; Habits, Reading List and Running Log first got a screen of their own. Aurora Watch is on the Hub: each evening it says whether it's worth looking for the aurora where you are, from NOAA's Kp forecast, MET Norway's cloud cover and whether it's dark, once you choose your place on its screen. How strong an aurora has to be follows your place's geomagnetic latitude. Choosing another place deletes the stored nights, so an agent asks you first. A book added to Reading List now gets an id from its title (`middlemarch`).
-- **The intake writes a brief, not a spec,** for a new tool and for a change: what it's for or what changes, what it keeps, what you decided, what it needs and how it should feel. The operations, tests and layout are left to the builder. The proposal card shows what it keeps and what's decided (**Show brief** has the rest); a connection still lists its operations. A schedule you approve with a tool or a change is named for the builder, so it builds that operation. See [Asking for a tool](docs/building-tools.md#asking-for-a-tool).
+- **The intake writes a brief, not a spec,** for a new tool and for a change: what it's for or what changes, what it keeps, what you decided, what it needs and how it should feel. The operations, tests and layout are left to the builder. The proposal card shows what it keeps and what's decided (**Show brief** has the rest); a connection still lists its operations. A schedule you approve with a tool or a change is named for the builder, so it builds that operation. See [Asking for a tool](docs/building-tools.md#asking-hewns-builder).
 - **The builder reads what you said.** A tool or change you asked for in the chat goes to the builder with your conversation with the intake, in your own words (`OWNERS_WORDS.md`, up to 40,000 bytes). Where the brief is silent, vague or differs, your words win, the latest where you changed your mind; your instructions and Hewn's rules for tools still hold. A build an agent asks for is unchanged.
 - **Builders read all of what Hewn writes for them.** A builder reads only so much of a file (OpenCode: 50 KB, and lines cut at 2,000 characters), so it used to miss the end of the brief and most of your other tools. Hewn's brief is now a file of its own, `BRIEF.md` (30 KB, down from 38), next to the request in `BUILDER.md`. Your other tools' contracts moved to `CONTRACTS.md` and `.hewn-contracts/<id>.md`, read when the builder calls one; with 31 tools, `BUILDER.md` had grown to 400 KB. No line is longer than 1,000 characters, and the builder's copy of the design system leaves out its comments to fit. See [The build](docs/building-tools.md#the-build).
 - **A new tool with a screen needs sample data,** so the second look sees it in use and every new tool can be shared. A tool with no data of its own can use a local read that shows an honest empty state. A tool installed from a file or a directory comes as it is.

@@ -13,6 +13,7 @@ import { backupNow, restoreBackup } from "@hewntools/cli/backup.ts";
 import { openHome } from "@hewntools/cli/home.ts";
 import { databases, hewnDatabases, makeCopy, makeSafe } from "../scripts/smoke-copy/copy.ts";
 import { assertSpare, copyPorts, LIVE_PORTS } from "../scripts/smoke-copy/ports.ts";
+import { TOOL_DELETED } from "@hewntools/core/schedules.ts";
 import { FIXTURES } from "./helpers.ts";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -50,7 +51,7 @@ const count = (file: string, sql: string) => {
 
 describe("a copy for a smoke run", () => {
   let dir: string;
-  /** A home as a live Hewn's: the 0.4.11 fixture with schedules (3 active), secrets and tokens added. */
+  /** A home as a live Hewn's: the 0.4.11 fixture with schedules (3 active, 1 paused with its deleted tool), secrets and tokens added. */
   let source: string;
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), "hewn-smoke-test-"));
@@ -58,6 +59,8 @@ describe("a copy for a smoke run", () => {
     restoreBackup(openHome(source), join(FIXTURES, "home-0.4.11.zip"));
     const db = new DatabaseSync(ownerDb(source));
     for (const [id, status] of [["s1", "active"], ["s2", "active"], ["s3", "active"], ["s4", "paused"], ["s5", "proposed"]]) insert(db, "schedules", { id, status, capability_id: "runaway", operation: "tick", input: "{}", cadence: "hourly" });
+    // Paused because its tool was deleted: a Restore in the copy would run it again.
+    insert(db, "schedules", { id: "s6", status: "paused", paused_reason: TOOL_DELETED, capability_id: "runaway", operation: "tick", input: "{}", cadence: "hourly" });
     insert(db, "secrets_enc", { capability_id: "runaway", name: "API_KEY" });
     insert(db, "secrets_enc", { capability_id: "hewn:models", name: "anthropic" });
     for (const t of ["oauth_tokens", "web_sessions"]) insert(db, t, {});
@@ -77,11 +80,12 @@ describe("a copy for a smoke run", () => {
     const zip = backupNow(openHome(source), join(dir, "zips")).file;
     const work = join(dir, "work");
     const facts = makeCopy(zip, work);
-    assert.equal(facts.paused, 3);
-    assert.deepEqual(facts.schedules, { paused: 4, proposed: 1 });
+    assert.equal(facts.paused, 4, "3 active, and 1 a Restore would resume");
+    assert.deepEqual(facts.schedules, { paused: 5, proposed: 1 });
     assert.deepEqual(facts.stripped, { secrets_enc: 2, oauth_tokens: 1, web_sessions: 1 });
     const owner = ownerDb(facts.home);
     assert.equal(count(owner, "SELECT COUNT(*) AS n FROM schedules WHERE status = 'active'"), 0);
+    assert.equal(count(owner, "SELECT COUNT(*) AS n FROM schedules WHERE paused_reason = 'paused in a copy'"), 1, "none a Restore would resume");
     for (const t of ["secrets_enc", "oauth_tokens", "web_sessions"]) assert.equal(count(owner, `SELECT COUNT(*) AS n FROM ${t}`), 0, t);
     assert.ok(!existsSync(join(facts.home, "master.key")), "the copy gets a key of its own at start, never the source's");
     assert.ok(!existsSync(join(facts.home, "tunnel.json")));
@@ -99,7 +103,7 @@ describe("a copy for a smoke run", () => {
     const listing = readdirSync(source).sort();
     const facts = makeCopy(source, join(dir, "work"));
     assert.equal(facts.source, "home");
-    assert.equal(facts.paused, 3);
+    assert.equal(facts.paused, 4);
     assert.equal(count(ownerDb(facts.home), "SELECT COUNT(*) AS n FROM secrets_enc"), 0);
     assert.ok(!existsSync(join(facts.home, "master.key")));
     assert.deepEqual(readdirSync(source).sort(), listing, "nothing made in the source");

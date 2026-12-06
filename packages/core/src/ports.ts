@@ -2,6 +2,7 @@
 // What the core needs from a host. Node (tests, dev) and workerd each implement these;
 // the core itself never touches a filesystem, a process or a socket.
 import type { Agent, Scope } from "./auth.ts";
+import type { KeysSince } from "./abi.ts";
 import type { Deadline } from "./deadline.ts";
 import type { Migration } from "./migrations.ts";
 import type { ModelHandler } from "./models.ts";
@@ -66,6 +67,16 @@ export interface ExecutionTarget {
   deadline?: Deadline;
   /** A widget's call: statements that would write the state are refused and secret updates dropped. */
   readOnly?: boolean;
+  /**
+   * Told, once the call is over, the hosts its fetches were refused (validation's report of the hosts a
+   * candidate tried). Only a runtime that gates the network can tell: workerd's.
+   */
+  onRefusedHosts?: (hosts: string[]) => void;
+  /**
+   * Validation's calls: the tool's declared settings and secrets, each read through a getter that tells the schema
+   * fuzz the call reached past its input (abi.ts runOperation). A live call's are plain values.
+   */
+  watch?: { config: string[]; secrets: string[] };
 }
 
 /** A capability → capability call made by running code, routed by the platform. */
@@ -84,6 +95,8 @@ export interface InvocationResult {
   logs: string[];
   /** The tables a statement inserted into during the call, lowercased (validation's delete check). */
   inserted?: string[];
+  /** It reached past its input (abi.ts Thrown): the schema fuzz doesn't judge its output then. */
+  reached?: boolean;
 }
 
 export interface CapabilityRuntime {
@@ -91,6 +104,11 @@ export interface CapabilityRuntime {
   invoke(target: ExecutionTarget, operationKey: string, input: unknown, onCall?: CallHandler, onModel?: ModelHandler): Promise<InvocationResult>;
   /** Operation keys (`name@version`) the bundle actually exports. */
   describe(code: CodeRef): Promise<string[]>;
+  /**
+   * The hosts a build's calls were refused that no call was told of yet (`onRefusedHosts`): a fetch its code
+   * didn't wait for. Only a runtime that gates the network can tell: workerd's.
+   */
+  refusedHosts?(build: string): string[];
   /**
    * Apply not-yet-applied migrations to a state, each atomically. Returns the names applied.
    * `code` is the version the state is being prepared for (runtimes that keep state inside the
@@ -109,6 +127,12 @@ export interface CapabilityRuntime {
   dumpState(state: StateRef, code: CodeRef): Promise<Record<string, Record<string, unknown>[]>>;
   /** Rows per user table, without reading them (Info › Data). */
   countState(state: StateRef, code: CodeRef): Promise<Record<string, number>>;
+  /**
+   * The no-loss invariant's measurement around a candidate's migrations, on a copy (abi.ts): `markKeys` snapshots
+   * every table's keys into the copy itself, `keysSince` compares them there and answers counts only (`KeysSince`).
+   */
+  markKeys(state: StateRef, code: CodeRef): Promise<{ bytes: number }>;
+  keysSince(state: StateRef, code: CodeRef): Promise<KeysSince>;
 }
 
 // ---------- Workbench (where builders run: the Node process, or the supervisor) ----------
@@ -134,8 +158,8 @@ export interface BuildJob {
    * with `request` when it can, else starts afresh with it after the usual prompt. Unset: an attempt.
    */
   pass?: BuildPass;
-  /** It carries on from the build it retries, which failed or which the owner stopped: the workspace holds that one's work (`Workbench.carryOver`). */
-  carriesOn?: "failed" | "stopped";
+  /** It carries on from the build it retries, which failed or which the owner stopped: the workspace holds that one's work (`Workbench.carryOver`). `held`: from work held for the owner's review (its card's "Ask builder to fix"). */
+  carriesOn?: "failed" | "stopped" | "held";
 }
 
 /** A pass's attempt: which pass, and what it asks. */
@@ -161,12 +185,41 @@ export interface BuildHooks {
   onCheck?: (id: string) => Promise<CheckResult>;
 }
 
+/**
+ * Something a check found that doesn't fail the candidate (`passed` stays "no failures"): the check's
+ * name, a sentence, and the file and line where there is one. The owner sees it on the build.
+ */
+export interface CheckWarning {
+  check: string;
+  message: string;
+  file?: string;
+  line?: number;
+  /** The hosts report's: the host it names. */
+  host?: string;
+}
+
+/** A known vulnerability in a package a tool depends on, from npm's registry (`npm audit`): the package, the versions it's in. */
+export interface Advisory {
+  name: string;
+  severity: "info" | "low" | "moderate" | "high" | "critical";
+  title: string;
+  url?: string;
+  range?: string;
+  /** Not a dependency of the tool's own: the ones that pull it in. */
+  through?: string[];
+}
+
+/** npm's advisories on a tool's dependencies: what was found, or why they weren't checked (the registry out of reach). */
+export type Audit = { found: Advisory[] } | { unchecked: string };
+
 /** What a builder's check of its work in progress found. */
 export interface CheckResult {
   passed: boolean;
-  /** What the builder reads: PASS or FAIL, every failure, what was measured on the UI, what passed. */
+  /** What the builder reads: PASS or FAIL, every failure and warning, what was measured on the UI, what passed. */
   text: string;
   failures: string[];
+  /** What the checks found that doesn't fail it. */
+  warnings: CheckWarning[];
   /** Measured on the UI: what sticks out or is cut short, page errors, controls that break the page. */
   defects: string[];
   /** The UI filled with its sample data: desktop-light, desktop-dark, mobile-light, mobile-dark (none when it didn't render), a long page's top part. */
@@ -205,12 +258,16 @@ export interface Workbench {
    * Run a builder in the workspace. Throws; `unavailable: true` on the error means retrying won't
    * help, `refused: true` that the builder's host declined it (e.g. over quota; the message says why),
    * `paused: true` that the builder's host paused it part-way with its work kept (the owner continues
-   * or stops it; the message says why), and `modelUnavailable: true` that the model asked for can't
-   * run (the owner picks another).
+   * or stops it; the message says why), `modelUnavailable: true` that the model asked for can't
+   * run (the owner picks another), and `signIn: true` that the builder's sign-in stopped working
+   * (the message says what happened and what to do, and ends the build in those words).
    */
   build(job: BuildJob, hooks: BuildHooks): Promise<void>;
-  /** Bundle the workspace's src/index.ts (and npm dependencies) into one ESM module. */
-  bundle(buildId: string): Promise<{ js: string; log: string[] }>;
+  /**
+   * Bundle the workspace's src/index.ts (and npm dependencies) into one ESM module. `audit`: what npm's
+   * advisories say of its dependencies (absent: it has none).
+   */
+  bundle(buildId: string): Promise<{ js: string; log: string[]; audit?: Audit }>;
   /** Append a line to the build's human-readable transcript. */
   note(buildId: string, line: string): Promise<void>;
   transcript(buildId: string): Promise<string | undefined>;

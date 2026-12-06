@@ -7,8 +7,23 @@
 // that does it 3 times within an hour is suspended until the owner resumes it. A build whose own code
 // did it fails, and isn't retried.
 import { type Agent, requireOwner } from "../auth.ts";
+import { agentHand } from "./hands.ts";
 import { PlatformError } from "../errors.ts";
 import { Domain } from "./context.ts";
+
+/** The rule: a call may not work longer than this without a pause. The host's watchdog restarts the tools after it. */
+export const STALL_MS = 10_000;
+/**
+ * The stall rule broken, in words: the operation (`what`, "load" for loading the code) and, where validation said it
+ * (`caller` "on test '…'", "in the visual check"), what it ran on.
+ */
+export function stallLine(what: string, caller: string): string {
+  const rule = `worked for more than ${STALL_MS / 1000} seconds without a pause`;
+  if (what === "load") return `Its code ${rule} while loading`;
+  return `${what} ${rule}${/^(on|in) /.test(caller) ? `, ${caller}` : ""}`;
+}
+/** Who ran it, for hewn.log: a caller, or what validation ran it on. */
+const ranBy = (caller: string) => (/^(on|in) /.test(caller) ? caller : `called by ${caller}`);
 
 /** Stalls within STALL_WINDOW_MS that suspend a tool. */
 export const STALLS_TO_SUSPEND = 3;
@@ -41,10 +56,47 @@ export type StallRole = (running: { capabilityId: string; state: string }) => { 
 /** The last stall told (not under `stalls:`, where a tool's id could be "last"). */
 const LAST_STALL = "stall:last";
 const key = (capabilityId: string) => `stalls:${capabilityId}`;
+/**
+ * What the no-loss check passes as its calls' `via` (validation's reads on a copy): the version a build replaces
+ * (`NO_LOSS_BASE_VIA`, not the candidate's code), and the candidate's own reads after its migrations (`NO_LOSS_VIA`).
+ */
+export const NO_LOSS_VIA = "in the no-loss check";
+export const NO_LOSS_BASE_VIA = "in the no-loss check, on the version it replaces";
+/** What the schema fuzz's calls of an operation a widgets build didn't add start their `via` with (excused as above). */
+export const FUZZ_OLD_VIA = "in the schema fuzz, on an operation that went live before";
+/** A tool's operations that ever stalled, kept past the stall window: the no-loss check never calls them. */
+const stalledOpsKey = (capabilityId: string) => `stalled-ops:${capabilityId}`;
+
 /** The build a scratch state is for ("test:<build>", "sample:<build>" …). */
 const BUILD_STATE = /^(?:test|visual|dryrun|sample|real):(.+)$/;
 
 export class Stalls extends Domain {
+  /** Validation runs whose own code stalled, with the line saying so: a check's copy isn't a build in the registry. */
+  private runs = new Map<string, string>();
+
+  /** The stall line of a validation run (a build's, a check's copy) whose code stalled, until it's forgotten. */
+  stalledRun(buildId: string): string | undefined {
+    return this.runs.get(buildId);
+  }
+
+  forgetRun(buildId: string) {
+    this.runs.delete(buildId);
+  }
+
+  /**
+   * A tool's operations ("spin@1") that ever stalled: in a call of the tool's own, or in the no-loss check's read of
+   * the version a build replaces. That check skips these, so an old read that loops restarts Hewn's tools once at
+   * most, and never again.
+   */
+  stalledOps(capabilityId: string): Set<string> {
+    return new Set(this.registry.getKv<string[]>(stalledOpsKey(capabilityId)) ?? []);
+  }
+
+  private noteStalledOp(capabilityId: string, what: string) {
+    const ops = this.stalledOps(capabilityId);
+    if (!ops.has(what)) this.registry.setKv(stalledOpsKey(capabilityId), [...ops, what]);
+  }
+
   /** Run tool code, written down while it runs. `state`: "" for the tool's own data, else the scratch state's name. */
   async running<T>(c: { capabilityId: string; state: string; what: string; caller: string }, run: () => Promise<T>): Promise<T> {
     let id: string | undefined;
@@ -84,13 +136,34 @@ export class Stalls extends Domain {
       // Activity names every tool there, with what it was doing ("spin@1 — waiting on a fetch"), so a pattern can be seen.
       const detail = part && part.doing !== "running" ? `${r.what} — ${part.doing}` : r.what;
       if (part && !part.caused) {
-        this.logger(`${r.capabilityId} (${r.what}, called by ${r.caller}) was ${part.doing} when Hewn's tools stopped responding: not the cause`);
+        this.logger(`${r.capabilityId} (${r.what}, ${ranBy(r.caller)}) was ${part.doing} when Hewn's tools stopped responding: not the cause`);
         if (!r.state && this.registry.getCapability(r.capabilityId)) this.registry.addLifecycleEvent(r.capabilityId, "held-up", detail, "hewn");
         continue;
       }
+      // A held build's Try it (try:<build>): it ends, its card says so, and the tool isn't struck for it.
+      const tried = /^try:(.+)$/.exec(r.state)?.[1];
+      if (tried) {
+        this.d.trying.stalled(tried, stallLine(r.what, r.caller));
+        continue;
+      }
       const build = BUILD_STATE.exec(r.state)?.[1];
+      // The no-loss check's read of the version the build replaces stalled, or the schema fuzz's call of an operation a
+      // widgets build didn't add: not this build's work, so it goes on without it, and not the live tool's call, so no
+      // strike. That operation is never called there again.
+      if (build && (r.caller === NO_LOSS_BASE_VIA || r.caller.startsWith(FUZZ_OLD_VIA))) {
+        this.noteStalledOp(r.capabilityId, r.what);
+        this.logger(`${r.capabilityId} (${r.what}, ${ranBy(r.caller)}) was running when Hewn's tools stopped responding: the check leaves it out from now on`);
+        continue;
+      }
       if (build) {
-        this.stalledBuild(build, r.what);
+        // Which of its reads stalled on the owner's data is the owner's to know: an agent's build, whose reads they are,
+        // is told only that one did (the owner's build log has which).
+        const row = this.registry.getBuild(build);
+        const hide = r.caller === NO_LOSS_VIA && !!row && agentHand(this.d.builds.behind(row));
+        if (hide) void this.workbench.note(build, `${new Date().toTimeString().slice(0, 8)} [platform] ${stallLine(r.what, r.caller)}`).catch(() => {});
+        const line = stallLine(hide ? "a read of it" : r.what, r.caller);
+        this.runs.set(build, line);
+        this.stalledBuild(build, line);
         if (!out.builds.includes(build)) out.builds.push(build);
       } else if (!r.state && this.registry.getCapability(r.capabilityId)) {
         // Its call's entry in the tool's log, as an ended call's would be.
@@ -108,6 +181,7 @@ export class Stalls extends Domain {
 
   /** One more stall for a tool (`what` of it was running): true when that suspends it. */
   private strike(capabilityId: string, at: string, what: string): boolean {
+    this.noteStalledOp(capabilityId, what);
     const old = this.registry.getKv<StallRecord>(key(capabilityId)) ?? {};
     const since = Date.parse(at) - STALL_WINDOW_MS;
     const stalls = [...stallsOf(old).filter((s) => Date.parse(s.at) > since), { at, what }];
@@ -116,7 +190,7 @@ export class Stalls extends Domain {
     if (suspend) {
       // Which stalls: the owner can see whether it was the same code each time.
       const which = stalls.map((s) => `${s.what ? `${s.what} at ` : ""}${this.clock(s.at)}`).join(", ");
-      rec.suspended = { at, reason: `it kept Hewn's tools from responding ${stalls.length} times within an hour (${which})` };
+      rec.suspended = { at, reason: `it worked for more than ${STALL_MS / 1000} seconds without a pause ${stalls.length} times within an hour (${which})` };
       this.registry.addLifecycleEvent(capabilityId, "suspend", rec.suspended.reason, "hewn");
       this.logger(`${capabilityId} suspended: ${rec.suspended.reason}; its calls, schedules and widgets are refused until the owner resumes it`);
     }
@@ -133,12 +207,12 @@ export class Stalls extends Domain {
     }
   }
 
-  /** A build's own code was running when Hewn stalled: it fails as it is (no retry, which would only do it again). */
-  private stalledBuild(buildId: string, what: string) {
+  /** A build's own code was running when Hewn stalled (`line`, the rule broken): it fails as it is (no retry, which would only do it again). */
+  private stalledBuild(buildId: string, line: string) {
     const b = this.registry.getBuild(buildId);
     if (!b || !["building", "validating"].includes(b.status)) return;
-    this.registry.updateBuild(buildId, { status: "failed", log: [...b.log, `FAILED: its code kept Hewn's tools from responding (${what === "load" ? "loading it" : `running ${what}`}), so Hewn's tools were restarted; not retried`] });
-    this.logger(`build ${buildId} failed: its code kept Hewn's tools from responding (${what})`);
+    this.registry.updateBuild(buildId, { status: "failed", log: [...b.log, `FAILED: ${line}, so Hewn's tools were restarted; not retried`] });
+    this.logger(`build ${buildId} failed: ${line}`);
     // What's left of its run (the rest of its tests, another attempt) stops here.
     this.d.builds.stopStalled(buildId);
   }

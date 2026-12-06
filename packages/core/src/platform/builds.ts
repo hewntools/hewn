@@ -2,28 +2,29 @@
 // Builds: every change to a capability. Requests (create, modify, widgets, install), the order they
 // run in, the builder's attempts with their live steps, retries and cancels, the owner's review, and
 // what a build shows and keeps.
-import { type Agent, canSee, requireOwner, requireScope, type Scope } from "../auth.ts";
+import { type Agent, canSee, requireOwner, requireScope, type Scope, USER, WEB_USER } from "../auth.ts";
 import { type CodeFile, codeFiles, type CodeText, codeText } from "../code.ts";
 import { PlatformError } from "../errors.ts";
 import { type BuildFailure, explainFailure, testCounts } from "../failure.ts";
 import { bytes, contentHash, CONTRACTS_DIR, decodeVersion, text, versionFiles } from "../files.ts";
 import { cellsFromSvg, glyphSvg } from "../glyph.ts";
-import type { BundleSummary } from "../bundle.ts";
+import { type BundleSummary, readSummary } from "../bundle.ts";
 import { ABI, callableOperations, type CapabilityManifest, DEFAULT_ABI, isConnection, newestByName, offeredOperations, type OperationManifest, opKey, SIDE_EFFECTS, stampSource, type ToolSource } from "../manifest.ts";
 import { saneCharge } from "../models.ts";
 import { EFFORT, MODEL_NAME } from "../build-models.ts";
 import type { BuildPass, Files } from "../ports.ts";
 import { isPolish, type Pass, PASS_TRIES, PASSES, POLISH_KEEPS, passRequest } from "../passes.ts";
 import { SAMPLE_FILE } from "../bundle.ts";
-import type { BuildContext, BuildFeedback, BuildKind, BuildModel, BuildReview, BuildRow, BuildTurn } from "../registry.ts";
+import type { BuildContext, BuildFeedback, BuildKind, BuildModel, BuildReading, BuildReview, BuildRow, BuildTurn } from "../registry.ts";
 import { sha256 } from "../sha256.ts";
 import { MAX_SATURATION } from "./presentation.ts";
 import { attachmentRefs } from "./attachments.ts";
 import { ownerInstructionFiles, ownerInstructionsNote } from "./instructions.ts";
 import type { ApprovedSchedule } from "./schedules.ts";
 import { Domain, type Shared } from "./context.ts";
-import { type Candidate, reviewShotKey } from "./validation.ts";
+import { byOwner, type Candidate, reviewShotKey, SCRATCH_KINDS, warningText } from "./validation.ts";
 import { candidateFiles } from "./submissions.ts";
+import { placed, readable, type SummaryInput } from "./sharing.ts";
 import { skillText } from "../skill.ts";
 import type { PlatformOptions } from "../platform.ts";
 import spec from "@hewntools/spec/package.json" with { type: "json" };
@@ -49,10 +50,16 @@ export interface BuildView {
   progress?: BuildProgress;
   /** The version it produced, once promoted. */
   resultVersion?: number;
+  /** Held for the owner: the version it would be if allowed now (its preview is marked with it). */
+  previewVersion?: number;
   /** A screenshot of its UI from validation exists (GET /api/builds/:id/screenshot). */
   screenshot?: boolean;
+  /** Its widgets' sheet, drawn beside the UI's screenshot (GET /api/builds/:id/screenshot?sheet=widgets). */
+  widgetSheet?: boolean;
   /** Where the build is in its pipeline, while in flight. */
   step?: BuildStepState;
+  /** The owner's review list only: what the reader said of a held submission's code, or why it wasn't read. */
+  reading?: BuildReading;
   /** Test cases of the latest validation. */
   tests?: { passed: number; total: number };
   /** Plain-language reason, when failed. */
@@ -154,10 +161,32 @@ export interface SubmitEntry {
 const MAX_SUBMIT_REQUEST = 20_000;
 
 /** What only Hewn writes on a build's request, never its requester: the build it retries. */
-type RetryMarks = { retryOf?: string; autoRetryOf?: string };
+/** `fixOf`, `fixFrom`: the owner's change to a held one ("Ask builder to fix" on its warnings), and the held candidate's hash it opens on. */
+type RetryMarks = { retryOf?: string; autoRetryOf?: string; fixOf?: string; fixFrom?: string };
 
 /** Builds that run at once (per Hewn, so per owner); more wait their turn. */
 export const MAX_RUNNING_BUILDS = 5;
+/** The most a submission's read may take (usually under a minute): past it, the code wasn't read. */
+export const READ_MS = 5 * 60_000;
+/** The most submissions of one agent's read in an hour (each a model call the owner pays for); past it, unread. */
+export const READS_PER_HOUR = 10;
+/** Why code wasn't read when there's nothing to read it with: said as it is, never as a read that didn't finish. */
+export const NO_READER_SET_UP = "no builder is set up to read it (Settings › AI)";
+/** What an agent is told while its last build, which held one of the owner's stored keys, waits for the owner's look. */
+export const KEY_LOCKED = "the owner needs to look at your last build first";
+/** What the owner is told of a build on work a locked-out agent had a hand in: it waits for their look too. */
+export const OWNERS_WORK_LOCKED = "an agent that worked on this tool is locked out: look at the Inbox first";
+/** The most builds and submissions an agent may start in an hour (counted in memory: a restart starts afresh). */
+export const BUILDS_PER_HOUR = 30;
+
+/** An agent whose build held one of the owner's stored keys: which build, of which tool, and when. */
+export interface KeyLock {
+  buildId: string;
+  capabilityId: string;
+  at: string;
+  /** Which of the owner's keys turned up (their labels: for the owner, to change them). */
+  keys?: string[];
+}
 
 /** What a build may be asked to run on: a model name as the builder's CLI takes it, and an effort. */
 export type ModelAsk = {
@@ -213,6 +242,9 @@ const MAX_REPLY_CHARS = 100_000;
 export const archivedConflict = (c: { id: string; name: string; displayName?: string | null }) =>
   new PlatformError("conflict", `'${c.id}' was deleted by the owner and is kept with its data; use another id, or ask the owner to restore it`, { archived: { id: c.id, name: c.displayName ?? c.name } });
 
+/** Why an interrupted build wasn't started again (its log line; failure.ts explains it). */
+export const NOT_IN_A_COPY = "not started again: schedules are off in this Hewn (HEWN_SCHEDULES=off), so it starts no build by itself";
+
 export class Builds extends Domain {
   private buildModelFor: (builder: string) => { model?: string; effort?: string };
   private agentBuildModels?: (builder: string) => string[];
@@ -225,8 +257,16 @@ export class Builds extends Domain {
   private running = new Map<string, Promise<void>>();
   /** Abort handles of in-flight builds (cancel). */
   private aborts = new Map<string, AbortController>();
+  /** Builds whose code is being read now (`readSubmission`): a cancel stops the read. */
+  private reading = new Set<string>();
+  /** When each agent's submissions were read this past hour (in memory: a restart starts afresh). */
+  private readsBy = new Map<string, number[]>();
+  /** Check it yourself reads running now, by build: asking again gets the one running. */
+  private askedReads = new Map<string, Promise<BuildReading>>();
+  /** When each agent started its builds and submissions this past hour (`notKeyLocked`). */
+  private buildsBy = new Map<string, number[]>();
   /** Retries that carry on from the build they retry (its workspace), by why that one ended: their builder's first attempt is told so. */
-  private carriedOn = new Map<string, "failed" | "stopped">();
+  private carriedOn = new Map<string, "failed" | "stopped" | "held">();
   private progress = new Map<
     string,
     { attempt: number; maxAttempts: number; startedAt: number; lastActivity?: string; lastActivityAt?: number }
@@ -234,8 +274,12 @@ export class Builds extends Domain {
   /** Pipeline step of each in-flight build (see BuildStep). */
   private steps = new Map<string, { capabilityId: string; step: BuildStep; tests?: { passed: number; total: number }; since: number; spent: Partial<Record<BuildStep, number>>; passes?: Pass[] }>();
 
-  constructor(s: Shared, opts: Pick<PlatformOptions, "brief" | "designSystem" | "buildModel" | "agentBuildModels" | "modelEfforts">) {
+  /** HEWN_SCHEDULES=off: a copy of someone's Hewn starts no build by itself (an interrupted one, a waiting one). */
+  private copy: boolean;
+
+  constructor(s: Shared, opts: Pick<PlatformOptions, "brief" | "designSystem" | "buildModel" | "agentBuildModels" | "modelEfforts" | "schedulesOff">) {
     super(s);
+    this.copy = opts.schedulesOff === true;
     this.brief = opts.brief;
     this.briefId = `${spec.version}+${sha256(opts.brief).slice(0, 12)}`;
     this.designSystem = opts.designSystem;
@@ -247,15 +291,24 @@ export class Builds extends Domain {
   /**
    * Call once at start: builds left mid-flight by a previous process are failed, and started
    * again once (not a retry that was itself interrupted). The retry runs as the original
-   * requester, with only the scope that request needed.
+   * requester, with only the scope that request needed. With schedules off (a copy of someone's
+   * Hewn, a restore drill) none is started again, and none waiting starts: each would run on
+   * their builder and their plan.
    */
   async recoverInterruptedBuilds(): Promise<string[]> {
     const retried: string[] = [];
-    for (const id of this.registry.failInterruptedBuilds()) {
+    const interrupted = this.registry.failInterruptedBuilds();
+    await this.sweepScratch(interrupted.map((id) => this.mustBuild(id).capabilityId));
+    for (const id of interrupted) {
       this.logger(`build ${id} marked failed: interrupted by restart`);
       const b = this.mustBuild(id);
       // An install from a file, or a client's submission, has no builder to run again: the file is installed again, the client submits again.
       if (!b.builder || b.builder === "bundle" || b.builder === "submitted" || (b.request as { autoRetryOf?: string }).autoRetryOf || !this.platform.builderFor()) continue;
+      if (this.copy) {
+        this.registry.updateBuild(id, { log: [...b.log.slice(0, -1), `FAILED: interrupted by platform restart; ${NOT_IN_A_COPY}`] });
+        this.logger(`build ${id} not retried: schedules are off (HEWN_SCHEDULES=off)`);
+        continue;
+      }
       const owner = b.requestedBy === "web" || b.requestedBy === "user";
       // An agent's retry sees only the tools it may use now: the owner may have switched it off for this one since.
       const now = owner ? undefined : this.agentStore.get(b.requestedBy);
@@ -268,8 +321,45 @@ export class Builds extends Domain {
         this.logger(`build ${id} not retried: ${(e as Error).message}`);
       }
     }
-    await this.resumeWaitingBuilds();
+    if (this.copy) {
+      // Nothing would release them (what they wait for won't run here), and a Retry or a new change would queue behind
+      // them: they fail as the interrupted ones do. Not through failBuild, which would start their own dependents.
+      for (const b of this.registry.waitingBuilds()) {
+        this.registry.updateBuild(b.id, { status: "failed", log: [...b.log, `FAILED: interrupted by platform restart; ${NOT_IN_A_COPY}`] });
+        this.logger(`build ${b.id} (waiting) not started: schedules are off (HEWN_SCHEDULES=off)`);
+      }
+    } else await this.resumeWaitingBuilds();
     return retried;
+  }
+
+  /**
+   * At start: the scratch states no validation runs on any more, on every live tool and on the tools of the builds the
+   * restart interrupted (a new tool's, too: its host was made when its validation began, or is made empty here). A
+   * build's, its builder's check's (`<build>-check`) and a client's check's (`chk-…`) are each a copy of tool data, a
+   * Polish's of the owner's. Each is listed first and dropped unless its run is going on (a build, a check started
+   * since). A Try it's state (`try:<build>`) stays only while its Try it is open. Nothing else is named `<kind>:<id>`.
+   */
+  private async sweepScratch(alsoTools: string[]) {
+    // A Try it's state lives on a held build's tool (a new tool's isn't active), and every one whose drop failed keeps an entry.
+    const tools = new Set([...this.registry.listActiveCapabilities().map((c) => c.id), ...alsoTools, ...this.d.trying.tools(), ...this.registry.buildsInReview().map((b) => b.capabilityId)]);
+    const scratch = new RegExp(`^(?:${SCRATCH_KINDS.join("|")}):(.+?)(?:-check)?$`);
+    for (const id of tools) {
+      const names = await this.runtime.listStates(id, "").catch(() => [] as string[]);
+      for (const name of names) {
+        // A Try it's state (try:<build>): kept while its Try it is open and within its hour, else it goes with its entry.
+        const tried = /^try:(.+)$/.exec(name)?.[1];
+        if (tried) {
+          if (this.d.trying.keeps(tried)) continue;
+          await this.runtime.dropState({ capabilityId: id, scratch: name }).catch(() => {});
+          await this.d.trying.end(tried, "it was over when Hewn started").catch(() => {});
+          continue;
+        }
+        const run = scratch.exec(name)?.[1];
+        if (!run || this.d.submissions.isChecking(run) || ["building", "validating"].includes(this.registry.getBuild(run)?.status ?? "")) continue;
+        await this.runtime.dropState({ capabilityId: id, scratch: name }).catch(() => {});
+        this.logger(`dropped ${id}'s scratch state ${name}: its validation was cut off by a restart`);
+      }
+    }
   }
 
   /** Waiting builds whose dependency ended (or was retried) while Hewn was down: start, fail or re-point them. */
@@ -430,6 +520,7 @@ export class Builds extends Domain {
   async manifestOnlyModify(owner: Agent, capabilityId: string, edit: (m: CapabilityManifest) => void, request: string): Promise<BuildView> {
     const cap = this.registry.getCapability(capabilityId);
     if (!cap?.activeVersion || cap.archivedAt) throw new PlatformError("not_found", `${capabilityId} is not active`);
+    this.ownersWorkNotLocked(owner, cap.id, cap.activeVersion);
     const base = await this.loadVersion(cap.id, cap.activeVersion);
     const manifest = JSON.parse(text(base.files["capability.json"])) as CapabilityManifest;
     edit(manifest);
@@ -452,6 +543,7 @@ export class Builds extends Domain {
     const cap = this.registry.getCapability(capabilityId);
     if (!cap?.activeVersion || cap.archivedAt) throw new PlatformError("not_found", `${capabilityId} is not active`);
     this.noChangeOnItsWay(capabilityId, "write the sample data");
+    this.ownersWorkNotLocked(owner, cap.id, cap.activeVersion);
     const base = await this.loadVersion(cap.id, cap.activeVersion);
     const buildId = newBuildId();
     this.registry.insertBuild({ id: buildId, capabilityId, kind: "modify", request: { capabilityId, request, filesOnly: Object.keys(changes) }, requestedBy: owner.id, baseVersion: cap.activeVersion, builder: "keep" });
@@ -469,10 +561,30 @@ export class Builds extends Domain {
    * for, e.g. the connection this capability will call; it starts once that one promotes.
    * `schedules`: the owner's approved schedules, set up once the build promotes (owner only).
    */
-  async create(agent: Agent, req: { name: string; purpose: string; requirements: string; kind?: "capability" | "connection"; after?: string; widgets?: boolean; schedules?: ApprovedSchedule[]; conversation?: BuildTurn[] } & ModelAsk): Promise<BuildView & { widgetsBuildId?: string }> {
+  async create(agent: Agent, req: { name: string; purpose: string; requirements: string; kind?: "capability" | "connection"; after?: string; widgets?: boolean; schedules?: ApprovedSchedule[]; conversation?: BuildTurn[]; held?: string; failed?: string } & ModelAsk): Promise<BuildView & { widgetsBuildId?: string }> {
+    // The owner's words on a new tool that failed to build (its "Ask builder to fix", sent from the New page). Owner
+    // only; `retryBuild` refuses it while an agent that worked on it is locked out (OWNERS_WORK_LOCKED).
+    if (req.failed !== undefined) return this.fixFailed(agent, req.failed, { kind: "create", text: req.requirements, ask: pickAsk(req), with: { after: req.after, schedules: req.schedules, conversation: req.conversation } });
+    this.notKeyLocked(agent);
     await this.checkEffort(agent, req);
     const conversation = this.checkConversation(agent, req.conversation);
     this.d.schedules.checkApprovedSchedules(agent, req.schedules);
+    // The owner's new tool made on a held one (its card's "Ask builder to fix", sent from the New page): it takes
+    // the held tool's id over, carries on from its files, and is held in turn.
+    // It keeps the held tool's name and purpose: what changes is what the owner asks for.
+    if (req.held !== undefined) {
+      if (typeof req.requirements !== "string" || !req.requirements.trim()) throw new PlatformError("invalid_request", "requirements: what to change in the held tool");
+      const { held, marks } = await this.heldFix(agent, req.held, { kind: "create" });
+      this.ownersWorkNotLocked(agent, held.capabilityId, null, marks);
+      const cap = this.registry.getCapability(held.capabilityId)!;
+      this.oneCreateAtATime(agent, cap.id, held.id);
+      const dependsOn = this.dependency(agent, req.after);
+      const r: CreateRequest = { name: cap.name, purpose: cap.purpose, requirements: req.requirements, ...(held.request.kind === "connection" ? { kind: "connection" as const } : {}), ...(req.schedules !== undefined ? { schedules: req.schedules } : {}), ...pickAsk(req), ...(dependsOn ? { after: dependsOn } : {}), ...marks };
+      const b = await this.openCreateBuild(agent, cap.id, r, false, undefined, undefined, dependsOn, conversation);
+      if (!req.widgets || held.request.kind === "connection") return b;
+      const w = await this.addWidgets(agent, { capabilityId: b.capabilityId, after: b.buildId, ...pickAsk(req), ...(conversation ? { conversation } : {}) });
+      return { ...b, widgetsBuildId: w.buildId };
+    }
     if (req.widgets && req.kind === "connection") throw new PlatformError("invalid_request", "a connection has no widgets");
     const b = await this.createBuild(agent, req, conversation);
     if (!req.widgets) return b;
@@ -552,17 +664,19 @@ export class Builds extends Domain {
    * owner, or paused with its work kept (taking the id over would strand it). Not a widgets build chained after it (create
    * with widgets): that one waits for it.
    */
-  private oneCreateAtATime(agent: Agent, id: string) {
+  private oneCreateAtATime(agent: Agent, id: string, fixing?: string) {
     const building = this.registry.unfinishedBuild(id, { kind: "create" });
     if (building) throw new PlatformError("conflict", `'${id}' is already being built${this.buildRef(agent, building)}; wait for it, or cancel it`);
-    this.notHeld(agent, id);
+    // `fixing`: the held one is what this build carries on from (its card's "Ask builder to fix").
+    if (!fixing) this.notHeld(agent, id);
     const paused = this.pausedBuild(id, "create");
     if (paused) throw this.pausedFirst(agent, `'${id}'`, paused);
   }
 
   /** Refused while a new tool of this id waits for the owner's approval: it keeps its id until they decide. */
-  private notHeld(agent: Agent, id: string) {
-    const held = this.registry.buildsInReview().find((b) => b.capabilityId === id && b.kind === "create");
+  private notHeld(agent: Agent, id: string, except?: string) {
+    // `except`: the held one a fix carries on from (its retry, when it failed before it opened).
+    const held = this.registry.buildsInReview().find((b) => b.capabilityId === id && b.kind === "create" && b.id !== except);
     if (held) throw new PlatformError("conflict", `'${id}' is built and waits for the owner's approval${this.buildRef(agent, held)}`);
   }
 
@@ -754,6 +868,7 @@ export class Builds extends Domain {
     const buildId = newBuildId();
     this.registry.transaction(() => {
       const reservation = { id, name: req.name, purpose: req.purpose, createdBy: agent.id };
+      if (req.fixOf) this.fixOnce(req.fixOf, id);
       if (reserve) this.registry.insertCapability(reservation);
       else this.registry.takeOverCapability(reservation);
       this.registry.insertBuild({ id: buildId, capabilityId: id, kind: "create", request: req, requestedBy: agent.id, baseVersion: null, builder, dependsOn });
@@ -761,7 +876,7 @@ export class Builds extends Domain {
       this.recordContext(buildId, undefined, conversation);
     });
     if (dependsOn) this.waitFor(buildId, id, dependsOn, `build ${buildId} [create ${id} by ${agent.id}]`);
-    else await this.startCreate(buildId, seed);
+    else await this.startCreate(buildId, seed).catch((e) => this.failBuild(buildId, `couldn't start: ${(e as Error).message}`));
     return this.buildView(this.registry.getBuild(buildId)!);
   }
 
@@ -775,6 +890,8 @@ export class Builds extends Domain {
   /** Open a create build's workspace (skeleton, or seeded files) and start its builder. */
   private async startCreate(buildId: string, seed?: Files) {
     const b = this.mustBuild(buildId);
+    // The owner's build that waited its turn: the lock may have come meanwhile (`ownersWorkNotLocked`, as in startModify).
+    if (byOwner(b) && this.lockedOut(b)) return this.failBuild(buildId, OWNERS_WORK_LOCKED);
     // Started: no longer waiting (as in startModify).
     this.registry.updateBuild(buildId, { status: "open" });
     const req = b.request as unknown as CreateRequest;
@@ -788,7 +905,7 @@ export class Builds extends Domain {
     // What a builder reads: written over a failed build's workspace when this retry carries on from it.
     const readFiles: Files = reads
       ? {
-          "BUILDER.md": bytes(this.builderText("create", id, `${connection ? 'Build a connection ("kind": "connection"; see "Connections" in `BRIEF.md`).\n\n' : ""}Requirements: ${req.requirements}${scheduledNote(req.schedules, "create")}${attached.note}`, this.registry.buildContext(buildId))),
+          "BUILDER.md": bytes(this.builderText("create", id, `${connection ? 'Build a connection ("kind": "connection"; see "Connections" in `BRIEF.md`).\n\n' : ""}Requirements: ${req.requirements}${req.fixOf ? HELD_NOTE : ""}${scheduledNote(req.schedules, "create")}${attached.note}`, this.registry.buildContext(buildId))),
           ...this.briefFile(),
           ...this.ownersWordsFile(buildId),
           ...ownerInstructionFiles(this.registry.buildContext(buildId)?.ownerInstructions),
@@ -844,6 +961,7 @@ export class Builds extends Domain {
   async submit(actor: Agent, entry: SubmitEntry): Promise<BuildView> {
     const change = entry.capabilityId !== undefined;
     requireScope(actor, change ? "modify" : "create");
+    this.notKeyLocked(actor);
     if (entry.builder === "bundle") requireOwner(actor);
     else if (entry.builder !== "submitted") throw new PlatformError("invalid_request", 'builder must be "submitted" or "bundle"');
     if (entry.builder === "submitted" && (entry.source || entry.sample || entry.summary)) throw new PlatformError("invalid_request", "only an install has a source, sample data to replay, or a reading");
@@ -916,12 +1034,19 @@ export class Builds extends Domain {
   }
 
   /** `after`: a build to wait for first (e.g. adding the operation this change needs to a connection). `marks`: a retry's, from `retryBuild`. */
-  async modify(agent: Agent, req: { capabilityId: string; request: string; after?: string; schedules?: ApprovedSchedule[]; conversation?: BuildTurn[] } & ModelAsk, marks: RetryMarks = {}): Promise<BuildView> {
+  async modify(agent: Agent, req: { capabilityId: string; request: string; after?: string; schedules?: ApprovedSchedule[]; conversation?: BuildTurn[]; held?: string; failed?: string } & ModelAsk, marks: RetryMarks = {}): Promise<BuildView> {
     requireScope(agent, "modify");
+    // The owner's words on a change that failed (its "Ask builder to fix", sent from the Change drawer). Owner only;
+    // `retryBuild` refuses it while an agent that worked on it is locked out (OWNERS_WORK_LOCKED).
+    if (req.failed !== undefined) return this.fixFailed(agent, req.failed, { kind: "change", capabilityId: req.capabilityId, text: req.request, ask: pickAsk(req), with: { after: req.after, schedules: req.schedules, conversation: req.conversation } });
+    this.notKeyLocked(agent);
     await this.checkEffort(agent, req);
     this.d.schedules.checkApprovedSchedules(agent, req.schedules);
     const conversation = this.checkConversation(agent, req.conversation) ?? this.retried(marks);
     const cap = this.visibleActive(agent, req.capabilityId);
+    // The owner's change to a held one: it carries on from that change's files, and is held in turn.
+    if (req.held !== undefined) marks = { ...marks, ...(await this.heldFix(agent, req.held, { kind: "modify", cap })).marks };
+    this.ownersWorkNotLocked(agent, cap.id, cap.activeVersion, marks);
     const builder = this.requireBuilder();
     const model = this.modelFor(agent, builder, req);
     const after = this.dependency(agent, req.after);
@@ -930,13 +1055,15 @@ export class Builds extends Domain {
     const request = { capabilityId: cap.id, request: req.request, ...(req.schedules !== undefined ? { schedules: req.schedules } : {}), ...pickAsk(req), ...(after ? { after } : {}), ...marks };
     const buildId = newBuildId();
     this.registry.transaction(() => {
+      if (marks.fixOf) this.fixOnce(marks.fixOf, cap.id);
       this.registry.insertBuild({ id: buildId, capabilityId: cap.id, kind: "modify", request, requestedBy: agent.id, baseVersion: dependsOn ? null : cap.activeVersion, builder, dependsOn });
       this.registry.setBuildModel(buildId, model);
       this.recordContext(buildId, cap.id, conversation);
       this.takePlace(buildId, marks);
     });
     if (dependsOn) this.waitFor(buildId, cap.id, dependsOn, `build ${buildId} [modify ${cap.id} by ${agent.id}]`, !after);
-    else await this.startModify(buildId);
+    // A start that fails (the tool archived meanwhile, a fix whose held work moved on) fails the build, never leaves it open.
+    else await this.startModify(buildId).catch((e) => this.failBuild(buildId, `couldn't start: ${(e as Error).message}`));
     return this.buildView(this.registry.getBuild(buildId)!);
   }
 
@@ -948,10 +1075,12 @@ export class Builds extends Domain {
    */
   async addWidgets(agent: Agent, req: { capabilityId: string; request?: string; after?: string; conversation?: BuildTurn[] } & ModelAsk, marks: RetryMarks = {}): Promise<BuildView> {
     requireScope(agent, "modify");
+    this.notKeyLocked(agent);
     await this.checkEffort(agent, req);
     const conversation = this.checkConversation(agent, req.conversation) ?? this.retried(marks);
     const after = this.dependency(agent, req.after);
     const cap = after ? this.registry.getCapability(req.capabilityId) : this.visibleActive(agent, req.capabilityId);
+    if (cap) this.ownersWorkNotLocked(agent, cap.id, cap.activeVersion, marks);
     if (!cap || cap.archivedAt || !canSee(agent, cap.id)) throw new PlatformError("not_found", `no capability ${req.capabilityId}`);
     if (cap.activeVersion && isConnection(this.activeManifest(cap.id))) throw new PlatformError("invalid_request", `${cap.id} is a connection; connections have no widgets`);
     const builder = this.requireBuilder();
@@ -986,6 +1115,7 @@ export class Builds extends Domain {
     if (req.note !== undefined && (typeof req.note !== "string" || (req.note.length > MAX_POLISH_NOTE && !marks.retryOf))) throw new PlatformError("invalid_request", `note: text of at most ${MAX_POLISH_NOTE} characters`);
     if (req.realData !== undefined && typeof req.realData !== "boolean") throw new PlatformError("invalid_request", "realData must be true or false");
     const cap = this.visibleActive(owner, req.capabilityId);
+    this.ownersWorkNotLocked(owner, cap.id, cap.activeVersion, marks);
     const manifest = this.activeManifest(cap.id);
     if (isConnection(manifest)) throw new PlatformError("invalid_request", `${cap.id} is a connection; it has no screen to polish`);
     if (!manifest.ui?.available) throw new PlatformError("invalid_request", `${cap.id} has no screen to polish`);
@@ -1024,6 +1154,9 @@ export class Builds extends Domain {
     this.registry.updateBuild(buildId, { status: "open" });
     const cap = this.registry.getCapability(b.capabilityId);
     if (!cap?.activeVersion || cap.archivedAt) throw new PlatformError("not_found", `${b.capabilityId} is no longer active`);
+    // The owner's build that waited its turn (queued, or after another): the lock may have come meanwhile. Refused
+    // before its builder runs, as `ownersWorkNotLocked` refuses a new one, on the version it would open from.
+    if (byOwner(b) && this.lockedOut({ ...b, baseVersion: cap.activeVersion })) return this.failBuild(buildId, OWNERS_WORK_LOCKED);
     const base = await this.loadVersion(cap.id, cap.activeVersion);
     this.registry.updateBuild(buildId, { baseVersion: cap.activeVersion });
     const request = (b.request as { request?: string }).request ?? "";
@@ -1044,7 +1177,7 @@ export class Builds extends Domain {
         })
       : b.kind === "widgets"
         ? widgetsRequest(request)
-        : `Requested change: ${request}`;
+        : `Requested change: ${request}${(b.request as RetryMarks).fixOf ? HELD_NOTE : ""}`;
     const ask = `${requestText}${scheduledNote((b.request as { schedules?: ApprovedSchedule[] }).schedules, b.kind)}${attached.note}`;
     // versionFiles: versions stored before builder configuration was dropped may still carry it. A Polish's
     // request says where its owner's words are (BUILDER.md's own note on them is for a single conversation).
@@ -1092,8 +1225,90 @@ export class Builds extends Domain {
       this.carriedOn.set(b.id, this.mustBuild(from).status === "cancelled" ? "stopped" : "failed");
       return true;
     }
-    await this.workbench.open(b.id, { ...files, ...readFiles });
+    const held = await this.fixSource(b, activeVersion);
+    await this.workbench.open(b.id, { ...(held ?? files), ...readFiles });
+    if (held) {
+      this.carriedOn.set(b.id, "held");
+      await this.replaceHeld(b);
+    }
     return false;
+  }
+
+  /**
+   * The marks of the owner's build on a held one (its card's "Ask builder to fix", sent from the Change
+   * drawer, or the New page for a new tool): the build opens on the held one's own files (`fixSource`)
+   * and is held for the owner in turn (`promote`). A change: to the tool it's for, as it is now (not built
+   * on an older version, which it would undo). A new tool: one still waiting, not live meanwhile.
+   */
+  private async heldFix(agent: Agent, heldId: unknown, want: { kind: "create" } | { kind: "modify"; cap: { id: string; activeVersion: number | null } }): Promise<{ held: BuildRow & { review: BuildReview }; marks: RetryMarks }> {
+    requireOwner(agent);
+    const held = typeof heldId === "string" ? this.registry.getBuild(heldId) : undefined;
+    const fits = !!held && held.status === "review" && !!held.review && (want.kind === "create" ? held.kind === "create" : held.kind !== "create" && held.capabilityId === want.cap.id);
+    if (!fits || !held?.review) throw new PlatformError("conflict", `${String(heldId)} isn't ${want.kind === "create" ? "a new tool" : `a change to ${want.cap.id}`} waiting for your review`);
+    if (!held.review.warnings?.length) throw new PlatformError("conflict", `${held.id} has no warnings to fix: allow it, or don't`);
+    const live = this.registry.getCapability(held.capabilityId)?.activeVersion ?? null;
+    if (want.kind === "modify" ? want.cap.activeVersion !== held.baseVersion : live !== null) throw new PlatformError("conflict", `${held.capabilityId} changed since that was built: don't allow it, and ask for it again`);
+    await this.loadCandidate(held.review.contentHash);
+    return { held: held as BuildRow & { review: BuildReview }, marks: { fixOf: held.id, fixFrom: held.review.contentHash } };
+  }
+
+  /**
+   * Once a change to a held one has opened on its files: the held one leaves the review card, replaced
+   * (its renders go). Its candidate stays until the fix is decided (`dropFixSource`): a retry may open on it again.
+   */
+  private async replaceHeld(b: BuildRow) {
+    const { fixOf } = b.request as RetryMarks;
+    const held = fixOf ? this.registry.getBuild(fixOf) : undefined;
+    if (held?.status === "review") {
+      const line = `REPLACED by ${b.requestedBy}: build ${b.id} carries on from it`;
+      this.registry.updateBuild(held.id, { status: "cancelled", review: null, log: [...held.log, line] });
+      this.buildEvent(held.id, line, `build ${held.id} [${held.kind} ${held.capabilityId}]`);
+      await this.dropReviewShots(held);
+      await this.keepTranscript(held.id);
+      this.buildEnded(held.id);
+      // A fix of a fix: what the replaced one carried on from is done with too.
+      await this.dropFixSource(held);
+    }
+  }
+
+  /** One build on held work at a time: a second "Ask builder to fix" sent meanwhile (or a retry while one runs) is refused. */
+  private fixOnce(heldId: string, capabilityId: string) {
+    const other = this.registry.unfinishedBuilds(capabilityId).find((x) => (x.request as RetryMarks).fixOf === heldId);
+    if (other) throw new PlatformError("conflict", `${heldId} is already being fixed in build ${other.id}; wait for it, or cancel it`);
+  }
+
+  /**
+   * The held work a fix carried on from goes once nothing can open on it or promote it any more: not while the held
+   * build still waits for the owner (a fix that failed before it opened), nor while another build that hasn't ended
+   * or been put aside carries on from it or holds it as its candidate. Called when a fix is decided (allowed, turned
+   * down, put aside, stopped) and when a fix of it replaces it.
+   */
+  private async dropFixSource(b: BuildRow) {
+    const { fixOf, fixFrom: hash } = b.request as RetryMarks;
+    if (!hash || this.registry.versionWithHash(hash)) return;
+    if (fixOf && this.registry.getBuild(fixOf)?.status === "review") return;
+    const uses = (x: BuildRow) => x.id !== b.id && ((x.request as RetryMarks).fixFrom === hash || x.review?.contentHash === hash);
+    // A failed one that was retried is done with it (its retry counts instead).
+    if (this.registry.buildsNotEnded(b.capabilityId).some((x) => uses(x) && !(x.status === "failed" && this.registry.retryOf(x.id)))) return;
+    this.loaded.delete(hash);
+    await this.blobs.delete(`versions/${hash}.json`).catch(() => {});
+  }
+
+  /**
+   * The files a fix of a held change opens on: that change's own (its candidate), never the live
+   * version's, which would drop it. Fails when they're gone, or when the tool changed since the held
+   * change was built (it would undo the newer version).
+   */
+  private async fixSource(b: BuildRow, activeVersion?: number): Promise<Files | undefined> {
+    const { fixOf, fixFrom } = b.request as RetryMarks;
+    if (!fixFrom) return undefined;
+    const held = fixOf ? this.registry.getBuild(fixOf) : undefined;
+    if (b.kind !== "create" && (held?.baseVersion ?? undefined) !== activeVersion) throw new PlatformError("conflict", `${b.capabilityId} changed since the held change was built on v${held?.baseVersion}: ask for the change again`);
+    if (b.kind === "create" && this.registry.getCapability(b.capabilityId)?.activeVersion) throw new PlatformError("conflict", `${b.capabilityId} went live meanwhile: change it instead`);
+    const candidate = await this.loadCandidate(fixFrom).catch(() => {
+      throw new PlatformError("not_found", "the held change's files are gone: ask for the change again");
+    });
+    return versionFiles(candidate.files);
   }
 
   /** Cancelled while its workspace was being opened (nothing to abort yet): don't start it. */
@@ -1105,12 +1320,38 @@ export class Builds extends Domain {
   }
 
   /**
+   * The owner's "Ask builder to fix" on a failed build: their words from the box (prefilled with why it failed), on a
+   * retry of it (`retryOf`, so it carries on from its files, and whose build it was stays traceable). Never started
+   * without them: the button fills the box, and Send is this. What the drawer decided goes with it (`with`: a build to
+   * wait for, the schedules ticked, the conversation). Not on a build put aside (its files are gone), nor on a change
+   * the tool has moved on from (it would open on the new version, not carry on).
+   */
+  private async fixFailed(
+    agent: Agent,
+    failedId: unknown,
+    want: ({ kind: "create" } | { kind: "change"; capabilityId: string }) & { text: unknown; ask: ModelAsk; with: { after?: string; schedules?: ApprovedSchedule[]; conversation?: BuildTurn[] } },
+  ): Promise<BuildView> {
+    requireOwner(agent);
+    const old = typeof failedId === "string" ? this.registry.getBuild(failedId) : undefined;
+    const fits = !!old && old.status === "failed" && (want.kind === "create" ? old.kind === "create" : old.kind !== "create" && old.capabilityId === want.capabilityId);
+    if (!fits) throw new PlatformError("conflict", `${String(failedId)} isn't ${want.kind === "create" ? "a new tool" : `a change to ${want.kind === "change" ? want.capabilityId : ""}`} that failed`);
+    if (old!.discardedAt) throw new PlatformError("conflict", `${old!.id} was put aside, and its files with it: ask for the change again`);
+    // (Fixed already: retryBuild says by which build.)
+    if (want.kind === "change" && !this.registry.retryOf(old!.id) && old!.baseVersion !== (this.registry.getCapability(old!.capabilityId)?.activeVersion ?? null)) throw new PlatformError("conflict", `${old!.capabilityId} changed since that was built: ask for the change again`);
+    if (typeof want.text !== "string" || !want.text.trim()) throw new PlatformError("invalid_request", "what to fix: the box is empty");
+    this.d.schedules.checkApprovedSchedules(agent, want.with.schedules);
+    return this.retryBuild(agent, old!.id, { fix: true, text: want.text, ask: want.ask, with: want.with });
+  }
+
+  /**
    * Re-run a failed build with the same request (e.g. after the builder's login expired),
    * from the capability's current state. Returns the new build.
    */
-  async retryBuild(agent: Agent, buildId: string, opts: { fix?: boolean; auto?: boolean } = {}): Promise<BuildView> {
+  async retryBuild(agent: Agent, buildId: string, opts: { fix?: boolean; auto?: boolean; text?: string; ask?: ModelAsk; with?: { after?: string; schedules?: ApprovedSchedule[]; conversation?: BuildTurn[] } } = {}): Promise<BuildView> {
     const old = this.visibleBuild(agent, buildId);
     requireScope(agent, scopeOf(old.kind));
+    this.notKeyLocked(agent);
+    this.ownersWorkNotLocked(agent, old.capabilityId, old.baseVersion, { retryOf: old.id });
     if (old.status !== "failed" && old.status !== "cancelled") throw new PlatformError("conflict", `only failed or cancelled builds can be retried (this one is ${old.status})`);
     if (opts.fix && old.status !== "failed") throw new PlatformError("conflict", "only failed builds can be fixed; retry it instead");
     // Retried already (by hand, or by Hewn after a restart): one retry at a time, or two builds of the same request run at once.
@@ -1128,21 +1369,31 @@ export class Builds extends Domain {
     const req: Record<string, any> = { ...old.request };
     delete req.retryOf;
     delete req.autoRetryOf;
-    const marks: RetryMarks = { retryOf: old.id, ...(opts.auto ? { autoRetryOf: old.id } : {}) };
+    // A fix of held work stays one: held for the owner again, whatever its retries make, and only the owner's to retry
+    // (it opens on work the owner hasn't allowed, and replaces it).
+    if (req.fixOf) requireOwner(agent);
+    const marks: RetryMarks = { retryOf: old.id, ...(opts.auto ? { autoRetryOf: old.id } : {}), ...(req.fixOf ? { fixOf: req.fixOf, fixFrom: req.fixFrom } : {}) };
     // An automatic retry (after a restart) runs on what was asked; an agent's own retry is checked
     // again, so a model the owner has unticked since isn't used.
     if (opts.auto) this.trustedAsks.add(req);
     if (opts.fix) {
-      // "Ask builder to fix": the same request plus why the last build failed.
-      const context = `${FIX_MARK}\n${failedChecks(old.log)}`;
+      // "Ask builder to fix": the same request plus why the last build failed, in the owner's words from the box (they
+      // started as that) or, for an agent's or the CLI's fix, as Hewn words it.
+      const context = `${FIX_MARK}\n${opts.text?.trim() ?? failedChecks(old.log)}`;
       const field = old.kind === "create" ? "requirements" : old.request.polish ? "note" : "request";
       req[field] = `${String(req[field] ?? "").split(FIX_MARK)[0].trimEnd()}\n\n${context}`;
+      if (opts.ask) Object.assign(req, opts.ask);
+      // The drawer's: a build to wait for (a connection it needs), the schedules ticked now.
+      if (opts.with?.after !== undefined) req.after = opts.with.after;
+      if (opts.with?.schedules !== undefined) req.schedules = opts.with.schedules;
     }
+    // The drawer's conversation goes with the build; else the one the failed build kept.
+    const kept = this.checkConversation(agent, opts.with?.conversation);
     if (old.kind === "modify" && old.request.manifestOnly) throw new PlatformError("conflict", "this was a model replacement; replace the model again instead of retrying");
     return (async () => {
       // A Polish again, with its conversation (`polish` takes it from the build it retries).
       if (old.kind === "modify" && isPolish(old.request)) return this.polish(agent, { capabilityId: old.capabilityId, ...(typeof req.note === "string" ? { note: req.note } : {}), ...(req.realData ? { realData: true } : {}), ...pickAsk(req) }, marks);
-      if (old.kind === "modify") return this.modify(agent, req as { capabilityId: string; request: string; after?: string }, marks);
+      if (old.kind === "modify") return this.modify(agent, { ...(req as { capabilityId: string; request: string; after?: string }), ...(kept ? { conversation: kept } : {}) }, marks);
       if (old.kind === "widgets") return this.addWidgets(agent, req as { capabilityId: string; request?: string; after?: string }, marks);
       const cap = this.registry.getCapability(old.capabilityId);
       if (cap?.activeVersion) throw new PlatformError("conflict", `${old.capabilityId} has been created since; request a modification instead`);
@@ -1150,7 +1401,7 @@ export class Builds extends Domain {
       // widgets build chained after this one (create with widgets): that one follows the retry.
       const building = this.registry.unfinishedBuild(old.capabilityId, { kind: "create" });
       if (building) throw new PlatformError("conflict", `'${old.capabilityId}' is being built again${this.buildRef(agent, building)}; wait for it`);
-      this.notHeld(agent, old.capabilityId);
+      this.notHeld(agent, old.capabilityId, req.fixOf);
       // Or took it over and paused, its work kept: retrying this one would strand it (unless this is its Continue).
       const paused = this.pausedBuild(old.capabilityId, "create");
       if (paused && paused.id !== old.id) throw this.pausedFirst(agent, `'${old.capabilityId}'`, paused);
@@ -1160,7 +1411,7 @@ export class Builds extends Domain {
       if (!dependsOn) delete req.after;
       else req.after = dependsOn;
       Object.assign(req, marks);
-      return this.openCreateBuild(agent, old.capabilityId, req as CreateRequest, !cap, builder, undefined, dependsOn, this.retried(marks));
+      return this.openCreateBuild(agent, old.capabilityId, req as CreateRequest, !cap, builder, undefined, dependsOn, kept ?? this.retried(marks));
     })();
   }
 
@@ -1168,20 +1419,25 @@ export class Builds extends Domain {
    * Stop a build: the builder is stopped and nothing is promoted. Allowed for the owner and the
    * agent that requested it. A candidate already being validated finishes first.
    */
-  cancelBuild(agent: Agent, buildId: string): BuildView {
+  cancelBuild(agent: Agent, buildId: string, reason?: string): BuildView {
     const build = this.mustBuild(buildId);
     requireScope(agent, scopeOf(build.kind));
     if (agent.kind !== "user" && agent.id !== build.requestedBy) throw new PlatformError("forbidden", `only the owner or ${build.requestedBy} can cancel this build`);
-    if (build.status === "validating") throw new PlatformError("conflict", "the candidate is being validated; it finishes in a moment");
+    // Its code being read (one model call, up to minutes) can be stopped; the rest of validation finishes first.
+    if (build.status === "validating" && !this.reading.has(buildId)) throw new PlatformError("conflict", "the candidate is being validated; it finishes in a moment");
     // Paused (its host kept the work for a Continue): Stop ends it, unless it was continued.
     const paused = isPaused(build);
     const continued = paused ? this.registry.retryOf(build.id) : undefined;
     if (continued) throw new PlatformError("conflict", `build ${buildId} was continued as ${continued}`);
-    if (!paused && build.status !== "building" && build.status !== "open" && build.status !== "waiting" && build.status !== "review") throw new PlatformError("conflict", `build is already ${build.status}`);
-    const line = paused ? `CANCELLED by ${agent.id} (stopped while paused)` : `CANCELLED by ${agent.id}`;
+    if (!paused && build.status !== "building" && build.status !== "open" && build.status !== "waiting" && build.status !== "review" && !(build.status === "validating" && this.reading.has(buildId))) throw new PlatformError("conflict", `build is already ${build.status}`);
+    const line = reason ? `CANCELLED: ${reason}` : paused ? `CANCELLED by ${agent.id} (stopped while paused)` : `CANCELLED by ${agent.id}`;
     this.registry.updateBuild(buildId, { status: "cancelled", log: [...build.log, line] });
     this.buildEvent(buildId, line, `build ${buildId} [${build.kind} ${build.capabilityId}]`);
     this.aborts.get(buildId)?.abort();
+    // A stopped fix: what it carried on from goes (kept while the held build still waits, as when it hadn't opened yet).
+    void this.dropFixSource(build);
+    // A held build stopped: as a decision, its renders and its Try it go.
+    if (build.status === "review") void this.dropReviewShots(build).catch(() => {});
     if (!this.running.has(buildId)) {
       // Not running (waiting): nothing else will announce the end.
       this.steps.delete(buildId);
@@ -1207,6 +1463,7 @@ export class Builds extends Domain {
     if (!build.discardedAt) {
       this.registry.discardBuild(buildId);
       await this.workbench.remove(buildId).catch(() => {});
+      await this.dropFixSource(build);
       this.logger(`build ${buildId} [${build.kind} ${build.capabilityId}] discarded by ${owner.id}`);
     }
     return this.buildView(this.mustBuild(buildId));
@@ -1369,9 +1626,12 @@ export class Builds extends Domain {
     const log: string[] = [];
     const step = this.stepLog(build, submitter, log);
     try {
+      // A client's submission is read before it's held or goes live; the read never holds it. Cancelled meanwhile: no more.
+      if (build.builder === "submitted") await this.readSubmission(build, candidate, step);
+      if (this.mustBuild(build.id).status === "cancelled") return { log };
       const r = await this.d.validation.promote(build, candidate, step);
       if ("review" in r) {
-        step(`passed; waiting for the owner's review before it goes live (${reviewReason(r.review, build.kind)})`);
+        step(`passed; waiting for the owner's review before it goes live (${reviewReason(r.review, build.kind, !!(build.request as RetryMarks).fixOf)})`);
         return { review: r.review, log };
       }
       step(`promoted: implementation v${r.version} is now active`);
@@ -1497,6 +1757,9 @@ export class Builds extends Domain {
       const v = await this.validateCandidate(build, submitter, { measure: passes[0] === "craft" });
       run.history.push(...v.log.map((l) => `${label}: ${l}`));
       if (!v.candidate) {
+        // A build that held one of the owner's keys (or ran into the lock) has no more attempts. Its last ends as
+        // any build's does, so the build itself says nothing the lock doesn't; the owner's says it in their words.
+        if (attempt < max && this.lockedOut(build)) return this.endRun(run, { end: byOwner(build) ? OWNERS_WORK_LOCKED : KEY_LOCKED });
         feedback = v.log.join("\n");
         continue;
       }
@@ -1521,9 +1784,10 @@ export class Builds extends Domain {
     if ("end" in best) return void this.endRun(run, best);
     const { version, review, log } = await this.promoteCandidate(build, `builder ${run.builder}`, best);
     run.history.push(...log.map((l) => `${best.label}: ${l}`));
+    if (this.mustBuild(build.id).status === "cancelled") return undefined;
     if (review) {
       this.registry.updateBuild(build.id, { status: "review", review, log: run.history });
-      this.logger(`${run.tag} waits for the owner's review (${reviewReason(review, build.kind)})`);
+      this.logger(`${run.tag} waits for the owner's review (${reviewReason(review, build.kind, !!(build.request as RetryMarks).fixOf)})`);
       return undefined;
     }
     if (version) {
@@ -1556,6 +1820,9 @@ export class Builds extends Domain {
     const { build, builder, signal, tag } = run;
     const buildId = build.id;
     if (signal.aborted) return "cancelled";
+    // Locked out since it was asked for (while it waited for a place, its workspace opened, or between attempts and
+    // passes): its builder doesn't run.
+    if (this.lockedOut(build)) return { end: byOwner(build) ? OWNERS_WORK_LOCKED : KEY_LOCKED };
     // Every run of the builder is a new attempt for it, a pass's too: the session it resumes is the build's.
     const attempt = ++run.runs;
     this.registry.updateBuild(buildId, { status: "building", log: run.history });
@@ -1617,6 +1884,8 @@ export class Builds extends Domain {
       const msg = `${o.label}: builder ${builder} failed: ${(e as Error).message}`;
       run.history.push(msg);
       this.buildEvent(buildId, msg, tag);
+      // The builder's sign-in (the copy a build gets of yours) stopped working: its own words say what happened and what to do.
+      if ((e as { signIn?: boolean }).signIn) return { end: (e as Error).message };
       // Retrying can't help (e.g. not logged in); stop now with a clear next step.
       if ((e as { unavailable?: boolean }).unavailable) return { end: `builder ${builder} is unavailable. Fix it, then retry this build.` };
       return "again";
@@ -1692,15 +1961,241 @@ export class Builds extends Domain {
       const v = await this.validateCandidate(run.build, `builder ${run.builder}`, { pass, measure });
       run.history.push(...v.log.map((l) => `${label}: ${l}`));
       if (v.candidate) return { candidate: v.candidate, label, ...(v.tests ? { tests: v.tests } : {}) };
+      if (this.lockedOut(run.build)) return { end: byOwner(run.build) ? OWNERS_WORK_LOCKED : KEY_LOCKED };
       feedback = v.log.join("\n");
     }
     return { end: `no valid candidate after ${max} ${max === 1 ? "try" : "tries"} of the ${pass} pass` };
   }
 
-  /** Builds waiting for the owner's review (owner only). */
+  // ---------- an agent whose build held one of the owner's keys ----------
+
+  /**
+   * One of the owner's stored keys turned up in a build (OWN_KEY_FOUND): every agent that had a hand in its work
+   * (`behind`), the owner's build of that work included, builds nothing more until the owner has looked
+   * (owner, 2026-11-21, "Lock the agent out"). One bit a submission is still a search, many guesses at a time (a
+   * whole PIN space fits in a file); this bounds it. Work no agent had a hand in locks nobody. A walk cut short
+   * can't name them all: then every agent that built this tool is locked out (as `lockedOut` fails closed).
+   */
+  lockForKey(build: BuildRow, behind: { agents: Set<string>; truncated: boolean }, keys: string[]) {
+    const locks = { ...this.keyLocks() };
+    const now = new Date().toISOString();
+    const agents = behind.truncated ? [...behind.agents, ...this.registry.buildRequesters(build.capabilityId).filter((a) => a !== USER.id && a !== WEB_USER.id)] : behind.agents;
+    const locked = [...new Set(agents)].filter((a) => !locks[a]);
+    if (!locked.length) return;
+    // Synchronously, before anything awaits: another validation of their builds sees the lock at once.
+    for (const a of locked) locks[a] = { buildId: build.id, capabilityId: build.capabilityId, at: now, keys: [...new Set(keys)] };
+    this.registry.setKv("keylocks", locks);
+    for (const a of locked) {
+      const name = this.agentStore.list().find((x) => x.id === a)?.name ?? a;
+      this.registry.addLifecycleEvent(build.capabilityId, "key-lock", `one of your stored keys turned up in work ${name} had a hand in: it can't build until you look`, a);
+      this.logger(`agent ${a} locked out of building: build ${build.id}, which carries on from its work, held one of the owner's stored keys`);
+    }
+    // Their other builds in flight stop (queued, waiting, building); one already validating meets the lock there.
+    for (const id of this.registry.recentBuilds(500)) {
+      const other = this.registry.getBuild(id);
+      if (!other || other.id === build.id || !locked.includes(other.requestedBy) || !["open", "waiting", "building"].includes(other.status)) continue;
+      try {
+        this.cancelBuild(USER, other.id, KEY_LOCKED);
+      } catch {
+        // ended meanwhile
+      }
+    }
+  }
+
+  /**
+   * Whether a build is, or carries on from, the work of an agent that's locked out (`lockForKey`). A walk cut short
+   * can't say whose work lies past it: while any agent is locked out, it might be that one's.
+   */
+  lockedOut(build: BuildRow, behind?: { agents: Set<string>; truncated: boolean }): boolean {
+    const locks = this.keyLocks();
+    // Nobody locked out, as nearly always: no walk.
+    if (!Object.keys(locks).length) return false;
+    const { agents, truncated } = behind ?? this.behind(build);
+    return truncated || [...agents].some((a) => !!locks[a]);
+  }
+
+  /**
+   * The owner's build on work a locked-out agent had a hand in waits until the owner has looked (the Inbox): it
+   * would only meet the lock at the end, after its builder ran in full. Also before anything else is changed for
+   * such a build (a model's grant).
+   */
+  ownersWorkNotLocked(actor: Agent, capabilityId: string, baseVersion: number | null, marks: RetryMarks = {}) {
+    if (actor.kind !== "user") return;
+    const probe = { id: "", capabilityId, kind: "modify", request: { ...marks }, requestedBy: actor.id, builder: null, baseVersion } as unknown as BuildRow;
+    if (this.lockedOut(probe)) throw new PlatformError("conflict", OWNERS_WORK_LOCKED);
+  }
+
+  /**
+   * Whose work a build carries on from, at any remove: the agents among its requester, every build it retries or
+   * fixes (each mark), and the builds that made the versions it's built on; `foreign`, a version installed from a
+   * file, a folder, given files or a link. The owner's builder on such a build doesn't learn where the owner's keys
+   * are, and a key found in it locks those agents: they can follow the chain and read what happened. `truncated`:
+   * the walk was cut short, so `agents` may miss some (`lockedOut` counts it as locked while anyone is).
+   */
+  behind(build: BuildRow): { agents: Set<string>; foreign: boolean; truncated: boolean } {
+    const agents = new Set<string>();
+    let foreign = false;
+    const seen = new Set<string>();
+    const todo: BuildRow[] = [build];
+    // Breadth first, its own marks before what it's built on; a walk cut short counts as foreign (blind), never as clean.
+    while (todo.length && seen.size < 2000) {
+      const b = todo.shift()!;
+      if (seen.has(b.id)) continue;
+      seen.add(b.id);
+      if (!byOwner(b)) agents.add(b.requestedBy);
+      // An install from given files ("keep" on a new tool) is as foreign as one from a folder; the owner's own edits
+      // (a "keep" change) aren't.
+      if (b.builder === "bundle" || b.builder?.startsWith("copy:") || (b.builder === "keep" && b.kind === "create")) foreign = true;
+      const r = b.request as RetryMarks & { autoRetryOf?: string };
+      for (const from of [r.retryOf, r.fixOf, r.autoRetryOf]) {
+        const x = from ? this.registry.getBuild(from) : undefined;
+        if (x) todo.push(x);
+      }
+      const made = b.baseVersion ? this.registry.getVersion(b.capabilityId, b.baseVersion)?.buildId : undefined;
+      const x = made ? this.registry.getBuild(made) : undefined;
+      if (x) todo.push(x);
+    }
+    const truncated = todo.some((b) => !seen.has(b.id));
+    return { agents, foreign: foreign || truncated, truncated };
+  }
+
+  /** The agents locked out, by id (`lockForKey`). */
+  keyLocks(): Record<string, KeyLock> {
+    return this.registry.getKv<Record<string, KeyLock>>("keylocks") ?? {};
+  }
+
+  /** The agents locked out, for the owner's Inbox. Owner only. */
+  keyLocksFor(owner: Agent): Record<string, KeyLock> {
+    requireOwner(owner);
+    return this.keyLocks();
+  }
+
+  /** The owner has looked: the agent may build again. Owner only. */
+  acknowledgeKeyLock(owner: Agent, agentId: string) {
+    requireOwner(owner);
+    const { [agentId]: lock, ...rest } = this.keyLocks();
+    if (!lock) throw new PlatformError("not_found", `${agentId} isn't locked out`);
+    this.registry.setKv("keylocks", rest);
+    const name = this.agentStore.list().find((a) => a.id === agentId)?.name ?? agentId;
+    this.registry.addLifecycleEvent(lock.capabilityId, "key-lock", `${name} may build again: you looked`, owner.id);
+  }
+
+  /**
+   * Refused, with nothing about why, while the agent is locked out; and past BUILDS_PER_HOUR of its builds and
+   * submissions (a build that fails costs it nothing else, so without a cap a sweep of them could still search).
+   */
+  private notKeyLocked(agent: Agent) {
+    if (agent.kind === "user") return;
+    if (this.keyLocks()[agent.id]) throw new PlatformError("forbidden", KEY_LOCKED);
+    const now = Date.now();
+    const recent = (this.buildsBy.get(agent.id) ?? []).filter((t) => now - t < 3600_000);
+    const limit = this.platform.buildsPerHour;
+    if (recent.length >= limit) throw new PlatformError("conflict", `No builds left this hour (${limit}). The next one frees up in ${Math.ceil((recent[0] + 3600_000 - now) / 60_000)} min.`);
+    this.buildsBy.set(agent.id, [...recent, now]);
+  }
+
+  /** Builds waiting for the owner's review (owner only), each with what the reader said of its code. */
   buildsInReview(owner: Agent): BuildView[] {
     requireOwner(owner);
-    return this.registry.buildsInReview().map((b) => this.buildView(b));
+    return this.registry.buildsInReview().map((b) => {
+      const reading = this.registry.buildContext(b.id)?.reading;
+      return { ...this.buildView(b), ...(reading ? { reading } : {}) };
+    });
+  }
+
+  /**
+   * A client's submission read by the owner's reader before it's held or goes live, as a tool from a file is before
+   * it's installed: what it does with the owner's data and what it found. Kept for the owner only
+   * (`build_context`): shown to the agent, it could write its code to the reader. It describes and warns, never
+   * gates: a read that's off, refused, failed, stopped or over its bounds is kept as why the code wasn't read, and
+   * the build carries on. Each read is a model call the owner pays for: the same files are read once
+   * (`codeReads`, by content hash), and an agent gets at most READS_PER_HOUR. Cancelling the build stops it.
+   */
+  private async readSubmission(build: BuildRow, candidate: Candidate, step: (message: string) => void) {
+    const at = new Date().toISOString();
+    let reading: BuildReading;
+    this.reading.add(build.id);
+    try {
+      const earlier = this.registry.getKv<Record<string, BuildReading>>("code-reads")?.[contentHash(versionFiles(candidate.files), "")];
+      const recent = (this.readsBy.get(build.requestedBy) ?? []).filter((t) => Date.now() - t < 3600_000);
+      if (!this.platform.readsCode()) reading = { unread: "Hewn reads code only when you ask (Settings › AI)", at };
+      else if (earlier && "summary" in earlier) reading = earlier;
+      else if (recent.length >= READS_PER_HOUR) reading = { unread: `it handed over more than ${READS_PER_HOUR} tools to read this hour`, at };
+      else {
+        this.readsBy.set(build.requestedBy, [...recent, Date.now()]);
+        step("reading the code (usually under a minute)");
+        const said = typeof build.request.requirements === "string" ? build.request.requirements : typeof build.request.request === "string" ? build.request.request : "";
+        const changed = candidate.base ? changedPaths(candidate.base.files, candidate.files) : undefined;
+        reading = await this.readCode(candidate.manifest, candidate.files, { asked: false, buildId: build.id, submitted: { by: String(build.request.submittedBy ?? build.requestedBy), says: said, ...(changed ? { changed } : {}) } });
+      }
+    } catch (e) {
+      reading = { unread: `the read didn't finish: ${(e as Error).message.slice(0, 200)}`, at };
+    } finally {
+      this.reading.delete(build.id);
+    }
+    this.registry.setBuildContext(build.id, { reading });
+    step("summary" in reading ? "code read by the owner's reader" : "the code wasn't read");
+  }
+
+  /**
+   * The owner's reader on a build's code, asked for (*Check it yourself*): a held build's, or the version an agent's
+   * submission made once it went live. Whatever the setting, read once and kept; one read at a time a build (asking
+   * again while one runs gets that one). A read that fails leaves an earlier one as it was, and that's what's
+   * returned. Owner only.
+   */
+  async readBuildCode(owner: Agent, buildId: string): Promise<BuildReading> {
+    requireOwner(owner);
+    const found = this.mustBuild(buildId);
+    const live = found.status === "promoted" && found.builder === "submitted" && found.resultVersion !== null ? found.resultVersion : null;
+    const b = live === null ? this.heldBuild(owner, buildId) : found;
+    const running = this.askedReads.get(b.id);
+    if (running) return running;
+    const read = (async () => {
+      const { files } = live === null ? await this.loadCandidate(b.review!.contentHash) : await this.loadVersion(b.capabilityId, live, { keep: false });
+      const reading = await this.readCode(JSON.parse(text(files["capability.json"])) as CapabilityManifest, files, { asked: true });
+      const before = this.registry.buildContext(b.id)?.reading;
+      if (!("summary" in reading) && before && "summary" in before) return before;
+      this.registry.setBuildContext(b.id, { reading });
+      return reading;
+    })().finally(() => this.askedReads.delete(b.id));
+    this.askedReads.set(b.id, read);
+    return read;
+  }
+
+  /**
+   * The reader on a tool's files: its reading, placed in them, with what it couldn't read (`cut`), or why the code
+   * wasn't read. `asked`: the owner asked, whatever the setting. `buildId`: the build whose cancel stops it.
+   * `submitted`: an agent's, and what it says the tool is or changes. Bounded at READ_MS here, whatever the host does.
+   */
+  private async readCode(manifest: CapabilityManifest, files: Files, o: { asked: boolean; buildId?: string; submitted?: SummaryInput["submitted"] }): Promise<BuildReading> {
+    const at = new Date().toISOString();
+    const unread = (why: string): BuildReading => ({ unread: why, at });
+    if (!o.asked && !this.platform.readsCode()) return unread("Hewn reads code only when you ask (Settings › AI)");
+    const read = this.platform.readCode;
+    if (!read) return unread(NO_READER_SET_UP);
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(new Error(`it took longer than ${Math.round(this.platform.readMs / 60_000) || "a few"} minutes`)), this.platform.readMs);
+    const cancelled = o.buildId ? this.aborts.get(o.buildId)?.signal : undefined;
+    const signal = cancelled ? AbortSignal.any([stop.signal, cancelled]) : stop.signal;
+    try {
+      const input = { manifest, ...readable(versionFiles(files)), ...(o.submitted ? { submitted: o.submitted } : {}) };
+      const gone = new Promise<never>((_, no) => signal.addEventListener("abort", () => no(signal.reason instanceof Error ? signal.reason : new Error("the build was cancelled")), { once: true }));
+      const summary = readSummary(await Promise.race([read(input, signal), gone]));
+      if (!summary) return unread("the reading came back empty");
+      const by = this.platform.reader?.();
+      const reading: BuildReading = { summary: placed(summary, files), ...(input.cut.length ? { cut: input.cut } : {}), at, ...(by ? { by } : {}) };
+      // The same files aren't read twice (a resubmission, a retried check): the last 50 readings, by content hash.
+      const hash = contentHash(versionFiles(files), "");
+      const kept = Object.entries(this.registry.getKv<Record<string, BuildReading>>("code-reads") ?? {}).slice(-49);
+      this.registry.setKv("code-reads", Object.fromEntries([...kept, [hash, reading]]));
+      return reading;
+    } catch (e) {
+      // Nothing to read with (the host's reader says so) is why, not a read that stopped part-way.
+      const why = (e as Error).message;
+      return unread(why === NO_READER_SET_UP ? why : `the read didn't finish: ${why.slice(0, 200)}`);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /**
@@ -1729,8 +2224,9 @@ export class Builds extends Domain {
       step(`FAILED: ${(e as Error).message}`);
       this.registry.updateBuild(buildId, { status: "failed", review: null, log });
     }
-    // Decided either way: the card's renders go.
+    // Decided either way: the card's renders go, and the held work a fix carried on from.
     await this.dropReviewShots(build);
+    await this.dropFixSource(build);
     await this.keepTranscript(buildId);
     this.buildEnded(buildId);
     return this.buildView(this.mustBuild(buildId));
@@ -1750,13 +2246,15 @@ export class Builds extends Domain {
       await this.blobs.delete(`versions/${build.review.contentHash}.json`);
     }
     await this.dropReviewShots(build);
+    await this.dropFixSource(build);
     await this.keepTranscript(buildId);
     this.buildEnded(buildId);
     return this.buildView(this.mustBuild(buildId));
   }
 
-  /** The review card's renders go once the owner has decided. */
+  /** The review card's renders go once the owner has decided, and its Try it with them. */
   private async dropReviewShots(build: BuildRow) {
+    await this.d.trying.end(build.id, "the owner decided");
     for (const name of build.review?.shots ?? []) await this.blobs.delete(reviewShotKey(build.id, name)).catch(() => {});
   }
 
@@ -1796,7 +2294,7 @@ export class Builds extends Domain {
   }
 
   /** A frozen candidate, checked against its hash. */
-  private async loadCandidate(hash: string): Promise<{ files: Files; bundle: string }> {
+  async loadCandidate(hash: string): Promise<{ files: Files; bundle: string }> {
     const raw = await this.blobs.get(`versions/${hash}.json`);
     if (!raw) throw new Error("the candidate is missing from storage");
     const v = decodeVersion(raw);
@@ -1980,6 +2478,7 @@ export class Builds extends Domain {
     if (b.discardedAt) view.discardedAt = b.discardedAt;
     // Builds made on a 0.4.9 pre-release logged "(screenshot with the sample data)", and their logs keep it.
     if (b.log.some((l) => /\(screenshot (attached|with the sample data)/.test(l))) view.screenshot = true;
+    if (b.log.some((l) => /\(widget sheet attached/.test(l))) view.widgetSheet = true;
     const step = this.stepState(b.id);
     if (step && (b.status === "waiting" || b.status === "open" || b.status === "building" || b.status === "validating")) view.step = step;
     const tests = testCounts(b.log);
@@ -2014,7 +2513,8 @@ export class Builds extends Domain {
     }
     if (b.status === "review" && b.review) {
       view.review = b.review;
-      view.instructions = `The ${b.kind === "create" ? "new tool" : "change"} passed validation and waits for the owner's review in Hewn before it goes live (${reviewReason(b.review, b.kind)}). Tell the owner; once they approve, it is promoted. Call builds_get later to see the outcome.`;
+      view.previewVersion = this.registry.latestVersionNumber(b.capabilityId) + 1;
+      view.instructions = `The ${b.kind === "create" ? "new tool" : "change"} passed validation and waits for the owner's review in Hewn before it goes live (${reviewReason(b.review, b.kind, !!(b.request as RetryMarks).fixOf)}). Tell the owner; once they approve, it is promoted. Call builds_get later to see the outcome.`;
     }
     if (b.status === "building" || b.status === "validating") {
       view.progress = this.progressOf(b.id);
@@ -2077,8 +2577,15 @@ export const RESERVED_IDS = new Set(["hewn", "www", "api", "platform"]);
 /** Why a build failed, and how its validation log ended: what its fix or a retry carrying on from it is told. */
 const failedChecks = (log: string[]) => {
   const f = explainFailure(log);
-  return `The previous build failed: ${f.title}. ${f.detail}\nIts validation log ended with:\n${log.slice(-8).join("\n")}`;
+  // Not the warnings (they come before the failure, and would push it out of the tail).
+  return `The previous build failed: ${f.title}. ${f.detail}\nIts validation log ended with:\n${log.filter((l) => !/(^|: )warning: /.test(l)).slice(-8).join("\n")}`;
 };
+
+/** The files that differ between a version and its change (added, changed or removed), for the reader. */
+function changedPaths(before: Files, after: Files): string[] {
+  const same = (a?: Uint8Array, b?: Uint8Array) => !!a && !!b && a.length === b.length && a.every((x, i) => x === b[i]);
+  return [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((p) => !same(before[p], after[p])).sort();
+}
 
 const noBuilderRuns = (builder: string) => builder === "keep" || builder === "bundle" || builder === "submitted" || builder.startsWith("copy:");
 
@@ -2469,8 +2976,12 @@ const scheduledNote = (schedules: ApprovedSchedule[] | undefined, kind: BuildKin
 
 /** Separates an owner's request from the failure context "Ask builder to fix" appends. */
 const FIX_MARK = "--- Fix request ---";
+/** BUILDER.md's word on a build made on a held one ("Ask builder to fix" on its warnings): its workspace is that one's files. */
+const HELD_NOTE = "\n\nThe workspace holds work that waits for the owner's review, not what is live: make this change to it, and keep the rest of it.";
 
-const reviewReason = (r: BuildReview, kind: BuildKind) =>
-  kind === "create"
+const reviewReason = (r: BuildReview, kind: BuildKind, fix = false) =>
+  fix
+    ? "the owner asked for this fix and allows it before it goes live"
+    : kind === "create"
     ? "the agent's new tools wait for the owner's approval"
     : [r.approval === "wait" && "the agent's changes wait for the owner's approval", r.connection && "it changes a connection", r.newOperations.length && `it adds ${r.newOperations.map((o) => `${o.key} (${o.sideEffect})`).join(", ")}`].filter(Boolean).join("; ");

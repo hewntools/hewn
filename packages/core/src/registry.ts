@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import type { BundleSummary } from "./bundle.ts";
 import type { CapabilityManifest, ToolSource } from "./manifest.ts";
-import type { Sql } from "./ports.ts";
+import type { CheckWarning, Sql } from "./ports.ts";
 
 export interface CapabilityRow {
   id: string;
@@ -73,6 +74,10 @@ export interface BuildReview {
   };
   /** Held because the agent's changes wait for the owner's approval (its approval mode), whatever the change adds. */
   approval?: "wait";
+  /** What its checks found that didn't fail it (absent: none). The build's log has them too. */
+  warnings?: CheckWarning[];
+  /** Whether the candidate has sample data (Try it starts with it; without, empty). Absent on reviews from before 0.4.13. */
+  sample?: boolean;
   /** The candidate's screen as validation rendered it (`desktop-light`, `desktop-dark`, `mobile-light`, `mobile-dark`): blobs `screenshots/<build>/<name>.png`. */
   shots?: string[];
 }
@@ -129,7 +134,12 @@ export interface BuildContext {
   ownerInstructions?: OwnerInstructions;
   /** Which brief it ran on: the spec's version and a short hash of spec/builder-brief.md, e.g. "2.3.2+a1b2c3d4e5f6". */
   brief?: string;
+  /** A client's submission as the owner's reader read it, or why the code wasn't read. The owner's only: never on the build an agent sees. */
+  reading?: BuildReading;
 }
+
+/** What the reader said of a build's code (`summary`), or why the code wasn't read (`unread`), when, and who read it (`by`). */
+export type BuildReading = ({ summary: BundleSummary; cut?: string[] } | { unread: string }) & { at: string; by?: string };
 
 export interface BuildRow {
   id: string;
@@ -340,12 +350,14 @@ CREATE TABLE IF NOT EXISTS build_charges (
 -- What led to a build, kept for the capability's life: the owner's conversation with the intake
 -- (the web client's turns), the owner's instructions it ran with (owner_instructions, the lines as
 -- JSON; a build from before 0.4.11 has BUILDER.md's section in instructions instead, not read), and
--- which brief it ran on (the spec's version and a short hash of spec/builder-brief.md as this Hewn had it).
+-- which brief it ran on (the spec's version and a short hash of spec/builder-brief.md as this Hewn had it);
+-- and a client's submission as the owner's reader read it, or why it wasn't (reading, JSON).
 CREATE TABLE IF NOT EXISTS build_context (
   build_id       TEXT PRIMARY KEY,
   conversation   TEXT,
   instructions   TEXT,
-  brief          TEXT
+  brief          TEXT,
+  reading        TEXT
 );
 -- Images and files the owner attached in the intake's box: the bytes are blobs (attachments/<ref>);
 -- these rows say what they are, which conversation (session) they came with, and which build they
@@ -509,6 +521,7 @@ const ADDED_COLUMNS: [string, string, string][] = [
   ["capabilities", "source", "TEXT"],
   ["builds", "discarded_at", "TEXT"],
   ["build_context", "owner_instructions", "TEXT"],
+  ["build_context", "reading", "TEXT"],
 ];
 
 /** Platform metadata store. Capability state lives elsewhere (one DB per capability). */
@@ -549,7 +562,12 @@ export class Registry {
     const model = one<{ usd: number | null; input: number | null; output: number | null; calls: number }>(`
       SELECT sum(cost_usd) AS usd, sum(input_tokens) AS input, sum(output_tokens) AS output, count(*) AS calls
       FROM model_calls WHERE month = ?`, month);
-    return { tools, builds, buildTime, calls24h: calls(since24h), calls7d: calls(since7d), model };
+    // Failed builds' logs, for the count of those Hewn's checks caught on a copy (`explainFailure(...).caught`): only
+    // those whose log has one of its causes (failure.ts), so a scrape doesn't read every failed build's log.
+    const failedLogs = all<{ log: string }>(
+      "SELECT log FROM builds WHERE status = 'failed' AND (log LIKE '%would lose data on %' OR log LIKE '%the upgrade dry run failed%' OR log LIKE '%declare it destructive%')",
+    ).map((r) => JSON.parse(r.log) as string[]);
+    return { tools, builds, buildTime, calls24h: calls(since24h), calls7d: calls(since7d), model, failedLogs };
   }
 
   // ---------- platform settings (JSON values) ----------
@@ -562,6 +580,10 @@ export class Registry {
   /** The stored JSON text, for callers that cache by it. */
   getKvRaw(key: string): string | undefined {
     return (this.db.prepare("SELECT value FROM platform_kv WHERE key = ?").get(key) as Row | undefined)?.value as string | undefined;
+  }
+
+  deleteKv(key: string) {
+    this.db.prepare("DELETE FROM platform_kv WHERE key = ?").run(key);
   }
 
   setKv(key: string, value: unknown) {
@@ -825,14 +847,14 @@ export class Registry {
   setBuildContext(buildId: string, c: BuildContext) {
     const next = { ...this.buildContext(buildId), ...c };
     this.db
-      .prepare("INSERT OR REPLACE INTO build_context (build_id, conversation, owner_instructions, brief) VALUES (?, ?, ?, ?)")
-      .run(buildId, next.conversation ? JSON.stringify(next.conversation) : null, next.ownerInstructions ? JSON.stringify(next.ownerInstructions) : null, next.brief ?? null);
+      .prepare("INSERT OR REPLACE INTO build_context (build_id, conversation, owner_instructions, brief, reading) VALUES (?, ?, ?, ?, ?)")
+      .run(buildId, next.conversation ? JSON.stringify(next.conversation) : null, next.ownerInstructions ? JSON.stringify(next.ownerInstructions) : null, next.brief ?? null, next.reading ? JSON.stringify(next.reading) : null);
   }
 
   buildContext(buildId: string): BuildContext | undefined {
-    const r = this.db.prepare("SELECT conversation, owner_instructions, brief FROM build_context WHERE build_id = ?").get(buildId) as Row | undefined;
+    const r = this.db.prepare("SELECT conversation, owner_instructions, brief, reading FROM build_context WHERE build_id = ?").get(buildId) as Row | undefined;
     if (!r) return undefined;
-    return { ...(r.conversation ? { conversation: JSON.parse(r.conversation) } : {}), ...(r.owner_instructions ? { ownerInstructions: JSON.parse(r.owner_instructions) } : {}), ...(r.brief ? { brief: r.brief } : {}) };
+    return { ...(r.conversation ? { conversation: JSON.parse(r.conversation) } : {}), ...(r.owner_instructions ? { ownerInstructions: JSON.parse(r.owner_instructions) } : {}), ...(r.brief ? { brief: r.brief } : {}), ...(r.reading ? { reading: JSON.parse(r.reading) } : {}) };
   }
 
   insertAttachment(a: AttachmentRef & { session: string }) {
@@ -1025,6 +1047,22 @@ export class Registry {
       .prepare(`SELECT * FROM builds WHERE capability_id = ? AND id != ? AND status IN (${statuses})${kind ? " AND kind = ?" : ""} ORDER BY rowid DESC LIMIT 1`)
       .get(capabilityId, except, ...(kind ? [kind] : []));
     return row ? toBuild(row as Row) : undefined;
+  }
+
+  /** A capability's builds that haven't ended (waiting, open, building, validating, in review) or failed and weren't put aside, newest first. */
+  buildsNotEnded(capabilityId: string): BuildRow[] {
+    return this.db
+      .prepare("SELECT * FROM builds WHERE capability_id = ? AND (status IN ('waiting', 'open', 'building', 'validating', 'review') OR (status = 'failed' AND discarded_at IS NULL)) ORDER BY rowid DESC")
+      .all(capabilityId)
+      .map((r) => toBuild(r as Row));
+  }
+
+  /** Every unfinished build (waiting, open, building, validating) of a capability, newest first. */
+  unfinishedBuilds(capabilityId: string): BuildRow[] {
+    return this.db
+      .prepare("SELECT * FROM builds WHERE capability_id = ? AND status IN ('waiting', 'open', 'building', 'validating') ORDER BY rowid DESC")
+      .all(capabilityId)
+      .map((r) => toBuild(r as Row));
   }
 
   /** A capability's failed builds of one of `kinds` (a paused one is stored as failed), newest first. */
@@ -1285,7 +1323,7 @@ export class Registry {
   }
 
   /** Lifecycle actions for the activity timeline: delete, restore, rollback, purge …, and Hewn's own (stalled, suspend). */
-  addLifecycleEvent(capabilityId: string, action: "delete" | "restore" | "rollback" | "purge" | "schedule" | "start-over" | "sample" | "share" | "stalled" | "held-up" | "suspend" | "resume" | "logs", detail: string, actor: string) {
+  addLifecycleEvent(capabilityId: string, action: "delete" | "restore" | "rollback" | "purge" | "schedule" | "start-over" | "sample" | "share" | "stalled" | "held-up" | "suspend" | "resume" | "logs" | "key-lock", detail: string, actor: string) {
     this.db.prepare("INSERT INTO lifecycle_events (capability_id, action, detail, actor, at) VALUES (?, ?, ?, ?, ?)").run(capabilityId, action, detail, actor, now());
   }
 
@@ -1322,8 +1360,8 @@ export class Registry {
       }
       this.db.prepare("DELETE FROM capabilities WHERE id = ?").run(id);
       this.versionRows.delete(id);
-      // Its failed calls (for "Ask builder to fix this") and the owner's rules for it go with it: a new tool under the id starts clean.
-      this.db.prepare("DELETE FROM platform_kv WHERE key IN (?, ?, ?)").run(`failures:${id}`, `instructions:${id}`, `stalls:${id}`);
+      // Its failed calls (for "Ask builder to fix this"), the owner's rules for it and the license it was shared under go with it: a new tool under the id starts clean.
+      this.db.prepare("DELETE FROM platform_kv WHERE key IN (?, ?, ?, ?, ?)").run(`failures:${id}`, `instructions:${id}`, `stalls:${id}`, `stalled-ops:${id}`, `share:license:${id}`);
     });
   }
 
@@ -1342,6 +1380,11 @@ export class Registry {
 
   buildIdsFor(capabilityId: string): string[] {
     return this.db.prepare("SELECT id FROM builds WHERE capability_id = ?").all(capabilityId).map((r) => (r as Row).id as string);
+  }
+
+  /** Who asked for a capability's builds, each once. */
+  buildRequesters(capabilityId: string): string[] {
+    return this.db.prepare("SELECT DISTINCT requested_by FROM builds WHERE capability_id = ?").all(capabilityId).map((r) => (r as Row).requested_by as string);
   }
 
   /** The most recent build per capability (for Home badges). */

@@ -8,6 +8,8 @@
 import { closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, readdirSync, realpathSync, renameSync, rmSync, watch, writeSync, type FSWatcher } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import type { CheckResult } from "@hewntools/core/ports.ts";
+import { noLinkOpen } from "../inside.ts";
+import { realFolder } from "./sandbox.ts";
 
 /** The scratch folder in the workspace: a dot-folder, so never part of a version (`isBuilderConfig`). */
 export const CHECK_DIR = ".hewn-check";
@@ -101,6 +103,7 @@ process.stdin.on("end", () => process.exit(0));
 
 /** A folder inside the workspace, made where missing: each part a real folder, never a link. Its real path. */
 function folderInside(workspace: string, rel: string): string {
+  realFolder(workspace);
   const root = realpathSync(workspace);
   let dir = root;
   for (const part of rel.split(sep).filter((p) => p && p !== ".")) {
@@ -121,7 +124,7 @@ function folderInside(workspace: string, rel: string): string {
 export function writeInside(workspace: string, rel: string, data: Uint8Array | string) {
   const target = join(folderInside(workspace, dirname(rel)), rel.split(sep).at(-1)!);
   if (lstatSync(target, { throwIfNoEntry: false })?.isSymbolicLink()) rmSync(target);
-  const fd = openSync(target, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW, 0o644);
+  const fd = noLinkOpen(target, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC, 0o644);
   try {
     writeSync(fd, typeof data === "string" ? Buffer.from(data) : data);
   } finally {
@@ -136,6 +139,7 @@ export function writeInside(workspace: string, rel: string, data: Uint8Array | s
  */
 export function openCheck(workspace: string, run: (id: string) => Promise<CheckResult>): { server: CheckServer; close: () => void } {
   const dir = join(workspace, CHECK_DIR);
+  realFolder(workspace);
   rmSync(dir, { recursive: true, force: true });
   writeInside(workspace, join(CHECK_DIR, "shim.mjs"), CHECK_SHIM);
   folderInside(workspace, join(CHECK_DIR, "requests"));
@@ -154,6 +158,7 @@ export function openCheck(workspace: string, run: (id: string) => Promise<CheckR
       }
       // Also where file tools find them, for a builder whose MCP client drops images, with the rest of a
       // long page: this check's renders only, none left from an earlier one (or a pass) to mistake for them.
+      realFolder(workspace);
       rmSync(join(workspace, "screenshots"), { recursive: true, force: true });
       for (const img of [...r.images, ...(r.parts ?? [])]) writeInside(workspace, join("screenshots", fileName(img.name)), img.png);
       out = { passed: r.passed, text: r.text, images };
@@ -194,7 +199,7 @@ export function openCheck(workspace: string, run: (id: string) => Promise<CheckR
       closed = true;
       clearInterval(poll);
       watcher?.close();
-      rmSync(dir, { recursive: true, force: true });
+      if (!lstatSync(workspace, { throwIfNoEntry: false })?.isSymbolicLink()) rmSync(dir, { recursive: true, force: true });
     },
   };
 }

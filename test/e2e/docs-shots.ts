@@ -110,7 +110,7 @@ const sv = await startSupervisor({
 });
 const web = `http://hewn.localhost:${port}`;
 const browser = await pw.chromium.launch({ executablePath: findBrowser() });
-const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, colorScheme: "dark" });
 const post = (path: string, body: unknown) =>
   page.evaluate(
     async ([path, body]: readonly [string, unknown]) => {

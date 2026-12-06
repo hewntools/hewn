@@ -29,13 +29,26 @@ export class Data extends Domain {
   /**
    * "Delete" archives: the capability disappears for the owner and every agent, its state and
    * versions are kept, and the id stays reserved. `hewn restore <id>` brings it back. Its share
-   * links stop for good (a restore doesn't bring them back).
+   * links stop for good (a restore doesn't bring them back); its schedules pause until a restore.
    */
   archive(owner: Agent, capabilityId: string) {
     requireOwner(owner);
     this.visibleActive(owner, capabilityId);
     this.registry.setOwnerPrefs(capabilityId, { archivedAt: new Date().toISOString() });
     this.registry.revokeShareLinks(capabilityId);
+    // Its schedules pause with it (and their notices go): a restore resumes them.
+    this.d.schedules.pauseFor(capabilityId);
+    // Its builds in flight stop: one that went on to wait for you, or fail, would do so out of sight.
+    for (const id of this.registry.recentBuilds(500)) {
+      const b = this.registry.getBuild(id);
+      if (b?.capabilityId !== capabilityId || !["open", "waiting", "building"].includes(b.status)) continue;
+      try {
+        this.d.builds.cancelBuild(owner, id, "the tool was deleted");
+        this.logger(`${capabilityId}: build ${id} cancelled, the tool was deleted`);
+      } catch {
+        // Ended meanwhile.
+      }
+    }
     this.registry.addLifecycleEvent(capabilityId, "delete", "", owner.id);
     this.logger(`${capabilityId} deleted (archived, data kept) by ${owner.id}`);
   }
@@ -93,6 +106,8 @@ export class Data extends Domain {
       await this.blobs.delete(`transcripts/${b}.log`);
       await this.blobs.delete(`screenshots/${b}.png`);
       await this.blobs.delete(`screenshots/${b}-dark.png`);
+      await this.blobs.delete(`screenshots/${b}-widgets.png`);
+      await this.blobs.delete(`screenshots/${b}-widgets-dark.png`);
       for (const name of REVIEW_SHOTS) await this.blobs.delete(reviewShotKey(b, name));
     }
     for (const h of hashes) await this.blobs.delete(`versions/${h}.json`);
@@ -240,6 +255,7 @@ export class Data extends Domain {
     requireOwner(owner);
     if (!this.registry.getCapability(capabilityId)?.archivedAt) throw new PlatformError("not_found", `${capabilityId} is not archived`);
     this.registry.setOwnerPrefs(capabilityId, { archivedAt: null });
+    this.d.schedules.resumeFor(capabilityId);
     this.registry.addLifecycleEvent(capabilityId, "restore", "", owner.id);
     this.logger(`${capabilityId} restored by ${owner.id}`);
   }

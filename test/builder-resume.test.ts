@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 import { claudeActivity, codexActivity, USED_TOOL } from "@hewntools/cli/builders/activity.ts";
-import { builderPrompt, claudeArgs, claudeBuildHome, codexArgs, codexBuildHome, codexBuilder, forgetSession, noteSession, resumePrompt, runCli, sessionOf, withResume } from "@hewntools/cli/builders/cli.ts";
+import { builderPrompt, claudeArgs, claudeBuildHome, claudeHome, OPENCODE_BUILDER_RULES, opencodeHome, codexArgs, codexBuildHome, codexBuilder, forgetSession, noteSession, resumePrompt, runCli, sessionOf, signInStopped, withResume } from "@hewntools/cli/builders/cli.ts";
+import { builderTools } from "@hewntools/cli/builders/sandbox.ts";
 import type { BuildJob } from "@hewntools/cli/builders/types.ts";
 import { readConfig } from "@hewntools/cli/config.ts";
 import { openHome } from "@hewntools/cli/home.ts";
@@ -49,12 +50,12 @@ describe("a later attempt resumes the builder's session", () => {
     assert.equal(first[0], "exec");
     assert.ok(!first.includes("--ephemeral"));
     assert.ok(!first.includes("resume"));
-    assert.deepEqual(first.slice(-5), ["-c", 'project_root_markers=["BUILDER.md"]', "-C", "/tmp/ws", first.at(-1)]);
+    assert.deepEqual(first.slice(-7), ["-c", 'project_root_markers=["BUILDER.md"]', "-c", "features.unified_exec_tty=false", "-C", "/tmp/ws", first.at(-1)]);
     assert.match(first.at(-1)!, /Read BUILDER\.md/);
     const again = codexArgs(job({ attempt: 2, feedback: "nope" }), "01a15811-9c22-7611-80b3-3a87c3622bfd");
     const at = again.indexOf("resume");
     assert.ok(at > 0);
-    assert.deepEqual(again.slice(1, at), ["--sandbox", "danger-full-access", "-c", 'project_root_markers=["BUILDER.md"]', "-C", "/tmp/ws"]);
+    assert.deepEqual(again.slice(1, at), ["--sandbox", "danger-full-access", "-c", 'project_root_markers=["BUILDER.md"]', "-c", "features.unified_exec_tty=false", "-C", "/tmp/ws"]);
     assert.deepEqual(again.slice(at + 1, at + 4), ["--ignore-user-config", "--skip-git-repo-check", "--json"]);
     assert.deepEqual(again.slice(-2), ["01a15811-9c22-7611-80b3-3a87c3622bfd", resumePrompt(job({ attempt: 2, feedback: "nope" }))]);
   });
@@ -115,7 +116,7 @@ describe("a later attempt resumes the builder's session", () => {
     process.env.PATH = `${fake.bin}:${process.env.PATH}`;
     process.env.HOME = home;
     mkdirSync(join(home, ".codex"));
-    writeFileSync(join(home, ".codex", "auth.json"), '{"tokens":"yours"}');
+    writeFileSync(join(home, ".codex", "auth.json"), '{"OPENAI_API_KEY":"yours"}');
     try {
       const ws = join(home, "ws");
       const logPath = join(home, "builds", "b-7.log");
@@ -137,7 +138,7 @@ describe("a later attempt resumes the builder's session", () => {
       const own = codexBuildHome(home, "b-7");
       assert.ok(existsSync(join(own, ".codex")));
       assert.ok(!existsSync(join(own, ".codex", "auth.json")));
-      assert.equal(readFileSync(join(home, ".codex", "auth.json"), "utf8"), '{"tokens":"yours"}');
+      assert.equal(readFileSync(join(home, ".codex", "auth.json"), "utf8"), '{"OPENAI_API_KEY":"yours"}');
     } finally {
       Object.assign(process.env, env);
       forgetSession("b-7");
@@ -194,9 +195,192 @@ describe("a builder is stopped only when it does nothing (no time limit)", () =>
     writeFileSync(j.logPath, "");
     const [cmd, args] = node(code);
     j.idleMs = idleMs;
-    return { j, run: () => runCli(cmd, [...args], j, (e) => (e && typeof e === "object" ? "worked" : null), { ownState: [], denyKeychain: false }, process.env) };
+    return { j, run: () => runCli(cmd, [...args], j, (e) => (e && typeof e === "object" ? "worked" : null), { ownState: [], denyKeychain: false, ...builderTools(undefined) }, process.env) };
   };
   const failure = (p: Promise<unknown>) => p.then(() => ({}) as any, (e) => e);
+
+  test("a run whose copy of your sign-in stops working: renewed since, it says it carries on; else it says what happened, not 'log in'", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hewn-signin-"));
+    try {
+      const j = job({ buildId: "b-s", workspace: dir, logPath: join(dir, "b-s.log") });
+      j.builderName = "Claude Code";
+      writeFileSync(j.logPath, "");
+      const said = (line: string) => node(`console.error(${JSON.stringify(line)}); process.exit(1)`);
+      const ran = (line: string, confine: { signInUntil?: number; signInRenewed?: () => boolean } = {}) => {
+        const [cmd, args] = said(line);
+        return failure(runCli(cmd, [...args], j, () => null, { ownState: [], denyKeychain: false, ...confine, ...builderTools(undefined) }, process.env));
+      };
+      const revoked = "Failed to authenticate. API Error: 401 OAuth token revoked. Please log in again";
+      const renewed = await ran(revoked, { signInRenewed: () => true });
+      assert.ok(renewed.signIn && renewed.signInRenewed, renewed.message);
+      assert.match(renewed.message, /^Claude Code's sign-in was renewed while this build ran, so the copy it had stopped working; carrying on with the current one$/);
+      // Not renewed (or it ran out with yours): it ends, saying what happened and what to do.
+      for (const out of [await ran(revoked, { signInRenewed: () => false }), await ran("API Error: 401 OAuth token has expired", { signInUntil: Date.now() - 1000 })]) {
+        assert.ok(out.signIn && !out.signInRenewed, out.message);
+        assert.match(out.message, /^Claude Code's sign-in was renewed or ended while this build ran, and Hewn couldn't get a fresh copy: use Claude Code once to sign in, then retry the build$/);
+      }
+      // Something else that retrying won't help: as before.
+      assert.match((await ran("Claude AI usage limit reached")).message, /log in to Claude Code/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a build whose sign-in was renewed meanwhile carries on in its own session with a fresh copy, twice at most, not an attempt", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hewn-renewed-"));
+    try {
+      const j = job({ buildId: "b-renewed", workspace: dir, logPath: join(dir, "b-renewed.log") });
+      j.builderName = "Claude Code";
+      writeFileSync(j.logPath, "");
+      // Renewed once mid-run: the next run resumes its session (and makes a fresh copy, as every run does).
+      const resumes: (string | undefined)[] = [];
+      await withResume("claude", j, async (resume) => {
+        resumes.push(resume);
+        noteSession("claude", j.buildId, "session-1");
+        if (resumes.length === 1) throw signInStopped("Claude Code", { signInRenewed: () => true });
+      });
+      assert.deepEqual(resumes, [undefined, "session-1"]);
+      assert.match(readFileSync(j.logPath, "utf8"), /Claude Code's sign-in was renewed while this build ran, so the copy it had stopped working; carrying on with the current one/);
+      // Renewed again and again: it stops after two fresh copies, saying so.
+      forgetSession(j.buildId);
+      let runs = 0;
+      const out = await failure(withResume("claude", j, async () => {
+        runs++;
+        throw signInStopped("Claude Code", { signInRenewed: () => true });
+      }));
+      assert.equal(runs, 3);
+      assert.ok(out.signIn && !out.signInRenewed, out.message);
+      assert.match(out.message, /kept being renewed while this build ran: retry the build/);
+      // Not renewed: no second run.
+      runs = 0;
+      const plain = await failure(withResume("claude", j, async () => {
+        runs++;
+        throw signInStopped("Claude Code", { signInRenewed: () => false });
+      }));
+      assert.equal(runs, 1);
+      assert.match(plain.message, /couldn't get a fresh copy/);
+    } finally {
+      forgetSession("b-renewed");
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a CLI whose sign-in is revoked once, yours renewed meanwhile, carries on and finishes", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hewn-revoked-"));
+    try {
+      const j = job({ buildId: "b-revoked", workspace: dir, logPath: join(dir, "b-revoked.log") });
+      j.builderName = "Claude Code";
+      writeFileSync(j.logPath, "");
+      // Your sign-in as Hewn reads it, renewed by another Claude Code of yours while the first run goes (which revokes the
+      // run's copy).
+      const yours = join(dir, "your-sign-in");
+      writeFileSync(yours, "access-1");
+      const flag = join(dir, "ran-once");
+      const [cmd, args] = node(`const fs = require("fs"); if (!fs.existsSync(${JSON.stringify(flag)})) { fs.writeFileSync(${JSON.stringify(flag)}, ""); fs.writeFileSync(${JSON.stringify(yours)}, "access-2"); console.error("Failed to authenticate. API Error: 401 OAuth token revoked"); process.exit(1); } console.log("{}")`);
+      let runs = 0;
+      await withResume("claude", j, async () => {
+        runs++;
+        const gave = readFileSync(yours, "utf8");
+        await runCli(cmd, [...args], j, (e) => (e && typeof e === "object" ? "worked" : null), { ownState: [], denyKeychain: false, signInRenewed: () => readFileSync(yours, "utf8") !== gave, ...builderTools(undefined) }, process.env);
+      });
+      assert.equal(runs, 2);
+      // Unchanged (renewed by no one): it ends with what to do.
+      rmSync(flag);
+      const out = await failure(runCli(cmd, [...args], j, () => null, { ownState: [], denyKeychain: false, signInRenewed: () => false, ...builderTools(undefined) }, process.env));
+      assert.match(out.message, /couldn't get a fresh copy: use Claude Code once to sign in, then retry the build/);
+    } finally {
+      forgetSession("b-revoked");
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("the model's own words about a 401 aren't the sign-in stopping: a run that then fails for another reason fails as that", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hewn-not-signin-"));
+    try {
+      const j = job({ buildId: "b-529", workspace: dir, logPath: join(dir, "b-529.log") });
+      j.builderName = "Claude Code";
+      writeFileSync(j.logPath, "");
+      const events = [
+        { type: "assistant", message: { content: [{ type: "text", text: "The API answers 401 Unauthorized when the key is wrong." }] } },
+        { type: "result", is_error: true, result: "API Error: 529 Overloaded" },
+      ];
+      const [cmd, args] = node(`for (const e of ${JSON.stringify(events)}) console.log(JSON.stringify(e)); process.exit(1)`);
+      const out = await failure(runCli(cmd, [...args], j, claudeActivity, { ownState: [], denyKeychain: false, signInRenewed: () => true, ...builderTools(undefined) }, process.env));
+      assert.ok(!out.signIn && !out.signInRenewed, out.message);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("OpenCode's home: renewed means a sign-in the run got now has another token; not Copilot's, not signing out, never a throw", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hewn-oc-renewed-"));
+    try {
+      const yours = { config: join(dir, "yours", "config"), data: join(dir, "yours", "data"), cache: join(dir, "yours", "cache") };
+      for (const d of Object.values(yours)) mkdirSync(d, { recursive: true });
+      const auth = join(yours.data, "auth.json");
+      const logins = (anthropic: string | undefined, copilot: string) =>
+        writeFileSync(auth, JSON.stringify({ ...(anthropic ? { anthropic: { type: "oauth", access: anthropic, refresh: "r", expires: Date.now() + 3600_000 } } : {}), "github-copilot": { type: "oauth", access: copilot, refresh: "gh", expires: 0 } }));
+      logins("a-1", "c-1");
+      const home = await opencodeHome(join(dir, "run"), { rules: OPENCODE_BUILDER_RULES, yours, providers: () => undefined });
+      logins("a-1", "c-2");
+      assert.equal(home.renewed(), false, "Copilot's token turned over");
+      logins(undefined, "c-1");
+      assert.equal(home.renewed(), false, "signed out of anthropic");
+      logins("a-2", "c-1");
+      assert.equal(home.renewed(), true, "anthropic renewed");
+      rmSync(auth);
+      mkdirSync(auth);
+      assert.equal(home.renewed(), false, "unreadable: no throw");
+      home.done();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("Claude Code's home knows when your sign-in was renewed after it took its copy", () => {
+    const dir = mkdtempSync(join(tmpdir(), "hewn-renew-home-"));
+    try {
+      let token = "access-1";
+      const store = { read: () => ({ blob: { claudeAiOauth: { accessToken: token, expiresAt: Date.now() + 3600_000 } }, account: "x" }) };
+      const home = claudeHome(join(dir, "b-1"), store);
+      assert.equal(home.renewed(), false);
+      token = "access-2";
+      assert.equal(home.renewed(), true);
+      home.done();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a sandboxed run gets a temp folder of its own, in its own state", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hewn-tmpdir-"));
+    const ws = join(dir, "home", "builds", "b-t");
+    const own = join(dir, "home", "builder-home", "codex", "b-t");
+    mkdirSync(ws, { recursive: true });
+    mkdirSync(own, { recursive: true });
+    const j = job({ buildId: "b-t", workspace: ws, logPath: join(dir, "b-t.log"), platformRoot: join(dir, "home") });
+    writeFileSync(j.logPath, "");
+    await runCli(process.execPath, ["-e", "require('fs').writeFileSync('tmp.txt', require('os').tmpdir()); console.log('{}')"], j, () => null, { ownState: [own], denyKeychain: true, ...builderTools(undefined) }, { PATH: process.env.PATH });
+    assert.equal(readFileSync(join(ws, "tmp.txt"), "utf8"), join(own, "tmp"));
+    assert.ok(!existsSync(join(own, "tmp")), "emptied after the run");
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  test("what a run leaves running in the background ends with it", async () => {
+    const leaves = quiet("const c = require('child_process').spawn('sleep', ['30'], { stdio: 'ignore' }); c.unref(); require('fs').writeFileSync('left', String(c.pid)); console.log('{}');", 5_000);
+    await leaves.run();
+    const pid = Number(readFileSync(join(leaves.j.workspace, "left"), "utf8"));
+    const alive = () => {
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    for (let i = 0; i < 20 && alive(); i++) await new Promise((r) => setTimeout(r, 50));
+    assert.equal(alive(), false);
+  });
 
   test("a run that talks, or changes files, goes on past the idle time; one that falls silent is stopped, saying so", async () => {
     // 1.2 s of work against a 400 ms idle time: a line every 150 ms, then files every 150 ms.
@@ -288,6 +472,11 @@ test("a retry carries on from the failed build's workspace, the new request over
   assert.match(builderPrompt(job({ buildId: "b-new", attempt: 1, carriesOn: "stopped" })), /an earlier build of the same request that the owner stopped before it finished: the workspace holds its work/);
   assert.match(builderPrompt(job({ buildId: "b-new", attempt: 1, carriesOn: "failed" })), /\nThis build carries on from an earlier build of the same request that didn't finish: the workspace holds its work\. Look at what's there before you write anything/);
   assert.doesNotMatch(builderPrompt(job({ buildId: "b-new", attempt: 2, carriesOn: "failed" })), /carries on from an earlier build/, "its first attempt only");
+  // A create on a held new tool ("Ask builder to fix" on its warnings): its icon is there already.
+  const onHeld = builderPrompt(job({ buildId: "b-new", attempt: 1, carriesOn: "held" }));
+  assert.match(onHeld, /\nThis build carries on from work that waits for the owner's review: the workspace holds it, its icon and hue too\./);
+  assert.doesNotMatch(onHeld, /write ui\/icon\.svg and set "hue"/, "not told to start with the icon");
+  assert.match(builderPrompt(job({ buildId: "b-new", attempt: 1 })), /write ui\/icon\.svg and set "hue"/, "a fresh create still is");
   // Nothing kept (the workspace cleaned up after a day): the retry opens afresh.
   assert.equal(await wb.carryOver("b-gone", "b-other", {}), false);
   for (const b of ["b-old", "b-new"]) await wb.remove(b);

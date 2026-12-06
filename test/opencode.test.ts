@@ -12,6 +12,7 @@ import { opencodeActivity, USED_TOOL } from "@hewntools/cli/builders/activity.ts
 import {
   forgetSession,
   loopbackPorts,
+  NO_GIT_DIR,
   noteSession,
   OPENCODE_BUILDER_RULES,
   OPENCODE_INTAKE_RULES,
@@ -120,7 +121,11 @@ describe("OpenCode's home", () => {
   };
 
   test("its own HOME and XDG dirs, with your logins for the run, your providers, the plugin SDK copied from yours; never your config, plugins or MCP tokens", async () => {
-    const root = mkdtempSync(join(tmpdir(), "hewn-oc-home-"));
+    // The runs' temp folder: a throwaway one, so "your" files here aren't in it (on a real Mac they never are).
+    const realTmp = tmpdir();
+    const savedTmp = process.env.TMPDIR;
+    process.env.TMPDIR = mkdtempSync(join(tmpdir(), "runs-tmp-"));
+    const root = mkdtempSync(join(realTmp, "hewn-oc-home-"));
     try {
       const yours = yoursIn(root);
       const dir = join(root, "platform", "builder-home", "opencode", "b-1");
@@ -128,6 +133,7 @@ describe("OpenCode's home", () => {
       const h = await opencodeHome(dir, { rules: OPENCODE_BUILDER_RULES, yours, providers: () => providers });
       assert.equal(h.dir, dir);
       assert.equal(h.env.HOME, dir);
+      assert.equal(h.env.GIT_DIR, NO_GIT_DIR, "no git repository in the workspace for it");
       assert.equal(h.env.XDG_CONFIG_HOME, join(dir, "config"));
       assert.equal(h.env.XDG_DATA_HOME, join(dir, "data"));
       assert.equal(h.env.XDG_CACHE_HOME, join(dir, "cache"));
@@ -164,13 +170,13 @@ describe("OpenCode's home", () => {
       assert.ok(existsSync(join(dir, "data", "opencode", "auth.json")));
       assert.equal(JSON.parse(readFileSync(join(dir, "config", "opencode", "opencode.json"), "utf8")).provider, undefined);
       assert.deepEqual(again.loopback, []);
-      // Refreshed by OpenCode: copied back to yours.
-      writeFileSync(join(dir, "data", "opencode", "auth.json"), '{"anthropic":{"type":"oauth","refreshed":true}}');
-      const later = Date.now() / 1000 + 5;
-      utimesSync(join(dir, "data", "opencode", "auth.json"), later, later);
+      // Whatever the run leaves in its copy (a refreshed token, another account's) stays there: nothing comes back.
+      writeFileSync(join(dir, "data", "opencode", "auth.json"), '{"anthropic":{"type":"oauth","access":"refreshed"}}');
       again.done();
-      assert.match(readFileSync(join(yours.data, "auth.json"), "utf8"), /refreshed/);
+      assert.equal(readFileSync(join(yours.data, "auth.json"), "utf8"), '{"anthropic":{"type":"oauth"}}');
     } finally {
+      if (savedTmp === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = savedTmp;
       rmSync(root, { recursive: true, force: true });
     }
   });
@@ -196,8 +202,11 @@ describe("OpenCode's home", () => {
     assert.deepEqual(loopbackPorts({ a: { options: { baseURL: "http://localhost:11434/v1" } }, b: { options: { baseURL: "https://api.example.com/v1" } }, c: { options: { baseURL: "http://127.0.0.1:1234" } }, d: { options: { baseURL: "not a url" } }, e: {} }), [1234, 11434]);
     assert.deepEqual(loopbackPorts(undefined), []);
     const profile = builderProfile({ workspace: "/tmp/ws", platformRoot: "/tmp/home", ownState: [], denyKeychain: true, allowLoopback: [11434, 70000, -1] });
-    assert.match(profile, /\(deny network-outbound \(remote ip "localhost:\*"\)\)\n\(allow network-outbound \(remote ip "localhost:11434"\)\)/);
-    assert.doesNotMatch(profile, /70000|-1/);
+    // After every network rule that closes something (a later one would close it again).
+    const rules = profile.split("\n");
+    const opened = rules.indexOf('(allow network-outbound (remote ip "localhost:11434"))');
+    assert.ok(opened > 0 && rules.every((r, i) => !r.startsWith("(deny network-outbound") || i < opened), profile);
+    assert.doesNotMatch(profile, /remote ip "localhost:(70000|-1)"/, "only real ports");
     assert.ok(PRIVATE_HOME_DIRS.includes(".local/share/opencode"), "your OpenCode logins and sessions stay closed to builders");
   });
 

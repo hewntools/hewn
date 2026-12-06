@@ -3,7 +3,8 @@
 import { api, appIcon, caps, enc, fail, glyphCells, h, invalidateCaps, menuFrom, openMenu, setWallpaper, skeleton, tintOf, withContextMenu } from "../kit.js";
 import { agentTile, agentTileOf, buildJobs, jobPicker } from "./agents.js";
 import { connectDialog } from "./connect.js";
-import { bar, brand, go, hewnMachine, leaving, loadSettings, moment, onKey, onLeave, put, sandboxNotice, setSettings, settings, stillHere, topBar, view } from "./frame.js";
+import { grantsSheet } from "./grants.js";
+import { bar, brand, go, goWith, hewnMachine, leaving, loadSettings, moment, onKey, onLeave, put, sandboxNotice, setSettings, settings, stillHere, topBar, view } from "./frame.js";
 import { hubCard } from "./hub.js";
 import { inboxBtn } from "./inbox.js";
 import { modelChip } from "./intake.js";
@@ -39,7 +40,8 @@ const modelWords = (m = {}, catalog) => {
   return m.effort ? `${name} · ${m.effort} effort` : name;
 };
 
-async function home({ editing = false } = {}) {
+/** `auto`: redrawn by Home's own poll (a build started or ended elsewhere), not by the owner: its requests are the page's own (see kit's api). */
+async function home({ editing = false, auto = false } = {}) {
   // Redrawn in place (a layout save, a build starting or ending): stop the last drawing's timers first.
   for (const fn of leaving.splice(0)) fn();
   const here = stillHere();
@@ -49,7 +51,7 @@ async function home({ editing = false } = {}) {
     view(topBar("home"), h("main", { class: "home", "aria-busy": "true" }, h("div", { class: "home-grid" }, Array.from({ length: 6 }, () => h("span", { class: "skeleton tile-skeleton" })))));
   // Connections live under Accounts, not on Home.
   const onHome = (cs) => [...cs.values()].filter((c) => c.kind !== "connection");
-  const [all0, homeData] = await Promise.all([caps(true), api("/home").catch(() => ({ layout: [], gallery: [] }))]);
+  const [all0, homeData] = await Promise.all([caps(true, { poll: auto }), api("/home", { refresh: auto }).catch(() => ({ layout: [], gallery: [] }))]);
   if (!here()) return;
   const list = onHome(all0);
   setWallpaper(list.map(tintOf), { dim: !list.length });
@@ -164,7 +166,7 @@ async function home({ editing = false } = {}) {
     if (!document.body.contains(grid)) return;
     const next = onHome(await caps(true, { poll: true }).catch(() => new Map()));
     const busy = grid.querySelector("input.rename") || document.querySelector(".menu.context") || grid.classList.contains("editing");
-    if (signature(next) !== last && !busy) return home();
+    if (signature(next) !== last && !busy) return home({ auto: true });
     for (const c of next) if (c.building) tiles.get(c.id)?.update(c);
     last = busy ? last : signature(next);
     timer = setTimeout(poll, list.some((c) => c.building) || next.some((c) => c.building) ? BUILDING_POLL : IDLE_POLL);
@@ -242,10 +244,17 @@ function tile(c, { hidden = false, editHome, show } = {}) {
     el.title = c.purpose ?? "";
   };
   const items = () => (unbuilt() ? [["Show build", () => go(`#/b/${unbuilt().buildId}`)]] : capabilityMenu(c, { rename: () => inlineRename(c, label), editHome, hidden, show }));
-  // While it builds, the tile opens the build.
-  const open = () => (c.building ? go(`#/b/${enc(c.building.buildId)}`) : openCapability(c).catch(fail));
-  el.addEventListener("click", open);
-  el.addEventListener("keydown", (e) => (e.key === "Enter" || e.key === " ") && e.target === el && (e.preventDefault(), open()));
+  // While it builds, the tile opens the build. With its dot, what the dot is about: a failed or paused build, its page
+  // (the tool is a link there); what an agent asks of it, the sheet; a change waiting for you, what it asks for or its
+  // suspension, as opening it says them (openCapability). Without one, the tool.
+  const open = async () => {
+    if (c.building) return go(`#/b/${enc(c.building.buildId)}`);
+    if (c.lastBuild?.status === "failed") return go(`#/b/${enc(c.lastBuild.buildId)}`);
+    if (c.ready && c.requests > 0 && !c.held) await grantsSheet(c.id);
+    return openCapability(c);
+  };
+  el.addEventListener("click", () => open().catch(fail));
+  el.addEventListener("keydown", (e) => (e.key === "Enter" || e.key === " ") && e.target === el && (e.preventDefault(), open().catch(fail)));
   withContextMenu(el, items);
   render(c);
   return { el, update: render };
@@ -358,7 +367,7 @@ async function firstRun() {
     const next = h("button", { type: "submit", class: "lg", disabled: !builderOk }, "Send");
     // A starter's build goes with the model on the chip.
     const chip = builderOk ? modelChip() : null;
-    const start = () => ask.value.trim() && go(`#/new?m=${enc(ask.value.trim())}&send=1`);
+    const start = () => ask.value.trim() && goWith("#/new", { target: "new", text: ask.value.trim(), send: true });
     ask.addEventListener("input", () => ((ask.style.height = "auto"), (ask.style.height = `${ask.scrollHeight + ask.offsetHeight - ask.clientHeight}px`)));
     ask.addEventListener("keydown", (e) => e.key === "Enter" && !e.shiftKey && !e.isComposing && (e.preventDefault(), start()));
     const starters = STARTERS.map((st) =>

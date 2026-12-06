@@ -13,10 +13,12 @@ import { deadlineOf, deadlineTimer } from "@hewntools/core/deadline.ts";
 import { DOC_NAME } from "@hewntools/core/docs.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
 import type { GenerateRequest, GenerateResult, HostAllowance, HostGenerateResult } from "@hewntools/core/models.ts";
-import type { ShelfTool } from "@hewntools/core/bundle.ts";
+import { readSummary, type ShelfTool } from "@hewntools/core/bundle.ts";
+import type { IntakeProgress } from "./surface/intake-types.ts";
 import { fromBase64, toBase64 } from "@hewntools/core/files.ts";
 import { checkToJson } from "@hewntools/core/checks.ts";
 import { Platform } from "@hewntools/core/platform.ts";
+import { NO_READER_SET_UP } from "@hewntools/core/platform/builds.ts";
 import { resolveHosts } from "@hewntools/core/platform/grants.ts";
 import type { Blobs, BuildJob, CapabilityRuntime, CodeRef, Files, SecretStore, Sql, StateRef, Workbench } from "@hewntools/core/ports.ts";
 import { randomToken, sameDigest } from "@hewntools/core/sha256.ts";
@@ -25,12 +27,14 @@ import { defaultPasses } from "@hewntools/core/passes.ts";
 import { agentModels, intakeJob, jobModel, type ModelCatalog, type Settings, settingsProblems, type SurfaceHost, TOOL_DATA_LIMIT_MB, toolDataLimitMB } from "./surface/host.ts";
 import { CLIENT_IP_HEADER, gatePublic, PROXY_CLIENT_IP_HEADER, PROXY_SECRET_HEADER, PUBLIC_HEADER, RateLimiter } from "./surface/public.ts";
 import { fetchLink } from "./surface/fetch-link.ts";
+import { NO_READER } from "./surface/web.ts";
 // Text modules, embedded by the supervisor's config.
 // @ts-expect-error text module
 import BRIEF from "./builder-brief.md";
 import { type CallInFlight, stallRoles } from "./stall-blame.ts";
 import { IDLE_GC_BACKGROUND_EVERY_MS, IDLE_GC_QUIET_MS, IdleGc, tickCall } from "./idle-gc.ts";
-import { CALL_TOKEN_HEADER, type CallbackKind, type Callbacks, EGRESS_PATH, type EgressMark, TOOLS_TOKEN_HEADER, toolsChannel, ToolsUnreachable } from "./tools-channel.ts";
+import { CALL_TOKEN_HEADER, type CallbackKind, type Callbacks, EGRESS_PATH, type EgressMark, reportedHost, reportingBuild, TOOLS_TOKEN_HEADER, toolsChannel, ToolsUnreachable } from "./tools-channel.ts";
+import type { KeysSince } from "@hewntools/core/abi.ts";
 
 interface Env {
   HEWN: DurableObjectNamespace;
@@ -263,7 +267,7 @@ function remoteWorkbench(env: Env, visualInvokers: Map<string, VisualInvoke>): W
     carryOver: async (from, to, overlay) => (await sv.json<{ carried: boolean }>("/workbench/carry-over", { from, to, overlay: encodeFiles(overlay) })).carried,
     writeFolder: async (buildId, folder, files) => void (await sv.json("/workbench/write-folder", { buildId, folder, files: encodeFiles(files) })),
     build: async (job: BuildJob, hooks) => {
-      let failure: { error: string; unavailable?: boolean; refused?: boolean; paused?: boolean; modelUnavailable?: boolean } | undefined;
+      let failure: { error: string; unavailable?: boolean; refused?: boolean; paused?: boolean; modelUnavailable?: boolean; signIn?: boolean } | undefined;
       // The builder's checks, run here (the core) and answered to the supervisor, where the builder waits.
       const answer = (id: string) =>
         hooks.onCheck!(id)
@@ -284,7 +288,7 @@ function remoteWorkbench(env: Env, visualInvokers: Map<string, VisualInvoke>): W
         if (!hooks.signal.aborted && !(e as { unavailable?: boolean }).unavailable && !/supervisor .*HTTP/.test((e as Error).message)) throw Object.assign(e as Error, { interrupted: true });
         throw e;
       }
-      if (failure) throw Object.assign(new Error(failure.error), { unavailable: failure.unavailable, refused: failure.refused, paused: failure.paused, modelUnavailable: failure.modelUnavailable });
+      if (failure) throw Object.assign(new Error(failure.error), { unavailable: failure.unavailable, refused: failure.refused, paused: failure.paused, modelUnavailable: failure.modelUnavailable, signIn: failure.signIn });
     },
     bundle: (buildId) => sv.json("/workbench/bundle", { buildId }),
     note: async (buildId, line) => void (await sv.json("/workbench/note", { buildId, line })),
@@ -333,6 +337,8 @@ export interface ToolCall extends CallInFlight {
   model: ((req: GenerateRequest) => Promise<GenerateResult>) | null;
   /** Past its deadline: its callbacks are refused (it stays listed for a stall the stop may lead to). */
   over: boolean;
+  /** A fetch went out of its isolate while it ran (Egress's mark): it reached past its input (abi.ts Thrown). */
+  reached?: boolean;
 }
 
 /** What the runtime needs from the platform's DO besides the data limits. */
@@ -350,8 +356,12 @@ interface ToolsSide {
   away(): boolean;
   /** The tools process won't stop a call (code that never yields): have the supervisor restart it. */
   stuck(reason: string): Promise<void>;
+  /** The hosts fetches out of a build's isolates were refused since this was last asked (Egress's marks), forgotten once told. */
+  refused(build: string): string[];
 }
 
+/** The most refused hosts kept per build, and builds with some, until a call collects them. */
+const REFUSED_KEPT = 32;
 /** How long a stop may take before the tools process counts as stuck. */
 const STOP_TIMEOUT_MS = 1000;
 /** How long a call waits for the tools to answer again after they stopped responding. */
@@ -365,12 +375,13 @@ const RESTART_WAIT_MS = 10_000;
  * sent until a new one answers.
  */
 function workerdRuntime(env: Env, data: DataLimits, liveHosts: LiveHosts, tools: ToolsSide): CapabilityRuntime {
-  const host = toolsChannel(env.TOOLS, env.TOOLS_TOKEN);
+  // A dropped read is sent once more only while the tools aren't away (tools-channel.ts).
+  const host = toolsChannel(env.TOOLS, env.TOOLS_TOKEN, { retry: () => !tools.away() });
   /** The tool's calls' hosts when this is its live state running its active version (null: it isn't). */
   const liveOf = (state: StateRef, code: CodeRef) => (state.scratch ? null : liveHosts(state.capabilityId, code));
   // Data ops run with the hosts the tool's calls have, so on the live state they share the calls' isolate
-  // and never stop a call in progress; a build's states run with none, as validation's calls do. Only the
-  // live tool's own isolate is named (workerd keeps it): `named`.
+  // and never stop a call in progress; a build's states run with none, as validation's calls do. `named`: the
+  // live tool's own isolate, which its CapabilityHost holds (one per tool).
   const dataIsolate = (state: StateRef, code: CodeRef) => {
     const live = liveOf(state, code);
     return { hosts: live ?? [], named: live !== null };
@@ -408,9 +419,26 @@ function workerdRuntime(env: Env, data: DataLimits, liveHosts: LiveHosts, tools:
       if (runsCode) tools.otherWork.running--;
     }
   };
+  /**
+   * The room a build's copy of the tool's data (`dryrun:`) keeps beyond the tool's limit for the no-loss check's
+   * snapshot of its keys: the bytes the snapshot took (markKeys), until it's dropped (keysSince).
+   */
+  const snapshotRoom = new Map<string, number>();
+  const roomKey = (state: StateRef) => `${state.capabilityId}/${state.scratch}`;
+  /**
+   * A state's size limit: the tool's; for a build's copy, three times it until the snapshot is taken, then the tool's
+   * plus the snapshot's bytes, so a migration that grows the data past the limit fails on the copy as it would live.
+   */
+  const limitOf = (state: StateRef) => {
+    const limit = data.limit(state.capabilityId);
+    if (!(limit > 0) || !(state.scratch ?? "").startsWith("dryrun:")) return limit;
+    const room = snapshotRoom.get(roomKey(state));
+    return room === undefined ? limit * 3 : limit + room;
+  };
   /** Run against a state with its limit; a write past it fails saying so. */
-  const limited = async <T>(capabilityId: string, what: string, run: (limit: number) => Promise<T>): Promise<T> => {
-    const limit = data.limit(capabilityId);
+  const limited = async <T>(state: StateRef, what: string, run: (limit: number) => Promise<T>): Promise<T> => {
+    const capabilityId = state.capabilityId;
+    const limit = limitOf(state);
     try {
       return await toTools(what, () => run(limit), true);
     } catch (e) {
@@ -455,39 +483,76 @@ function workerdRuntime(env: Env, data: DataLimits, liveHosts: LiveHosts, tools:
           });
         throw e;
       });
-      const limit = data.limit(target.capabilityId);
+      const limit = limitOf(target.state);
       const hosts = target.hosts ?? [];
       // A call on the live state with other hosts (sample data replayed, nothing granted yet) gets an isolate of its own.
       const live = liveOf(target.state, target.code);
       const named = live !== null && live.join(",") === hosts.join(",");
       let sentAt = Number.POSITIVE_INFINITY;
       const started = (isolate: string) => Object.assign(running, { started: true, isolate });
-      const send = () => host(target.capabilityId).invoke({ code: target.code, scratch: target.state.scratch ?? null, key, input, secrets: target.secrets ?? {}, hosts, caller: target.caller, config: target.config ?? {}, readOnly: !!target.readOnly, limit, named, call: token, model: !!onModel }, { started });
+      const send = () => host(target.capabilityId).invoke({ code: target.code, scratch: target.state.scratch ?? null, key, input, secrets: target.secrets ?? {}, hosts, caller: target.caller, config: target.config ?? {}, readOnly: !!target.readOnly, limit, named, call: token, model: !!onModel, watch: target.watch ?? null }, { started });
+      const sending = toolsAnswer().then(() => ((sentAt = Date.now()), send()));
       try {
-        const r = await Promise.race([toolsAnswer().then(() => ((sentAt = Date.now()), send())), expired]);
-        if (!r.ok) throw new PlatformError("operation_failed", isFull(r.error) ? data.full(target.capabilityId, limit) : `${key} failed: ${r.error}`, { logs: r.logs });
-        return { output: r.output, secretUpdates: r.secretUpdates, logs: r.logs, inserted: r.inserted };
+        const r = await Promise.race([sending, expired]);
+        const reached = r.reached === true || running.reached === true;
+        if (!r.ok) throw new PlatformError("operation_failed", isFull(r.error) ? data.full(target.capabilityId, limit) : `${key} failed: ${r.error}`, { logs: r.logs, ...(typeof r.thrown === "string" && r.thrown.length <= 40 ? { thrown: r.thrown } : {}), ...(reached ? { reached: true } : {}) });
+        return { output: r.output, secretUpdates: r.secretUpdates, logs: r.logs, inserted: r.inserted, ...(reached ? { reached: true } : {}) };
       } catch (e) {
-        // Out of time: whatever came back once it was stopped, it timed out.
-        if (late) throw late;
+        // Out of time: whatever came back once it was stopped, it timed out; whether it reached past its input before,
+        // its isolate told us as it did (toolCallback "reached", Egress's mark), for the schema fuzz.
+        if (late) {
+          if (late instanceof PlatformError && running.reached) late.details = { ...((late.details as object | undefined) ?? {}), reached: true };
+          throw late;
+        }
         if (e instanceof PlatformError) throw e;
         if (e instanceof ToolsUnreachable) throw lost(key, sentAt, e, token);
-        throw new PlatformError("operation_failed", isFull((e as Error).message) ? data.full(target.capabilityId, limit) : `${key} failed: ${(e as Error).message}`);
+        // Not the tool's error nor the channel's. Its isolate couldn't finish the call only when workerd says so (a memory
+        // or CPU limit); a facet stopped for a new version or a dropped state isn't. A promise nothing settles is the
+        // deadline's kind: workerd sees the call can never answer.
+        const message = (e as Error).message;
+        const died = /exceeded (?:its )?(?:memory|cpu|resource)|memory limit|out of memory|isolate (?:was )?(?:terminated|evicted)/i.test(message);
+        const hangs = /will never generate a response/i.test(message);
+        throw new PlatformError("operation_failed", isFull(message) ? data.full(target.capabilityId, limit) : `${key} failed: ${message}`, died ? { crashed: true } : hangs ? { neverAnswers: true } : undefined);
       } finally {
         timer.clear();
         tools.calls.delete(token);
+        // Each refusal is marked before it's answered, so a call's own are in by the time it's over (a build's calls run one at a time).
+        const build = reportingBuild(target.state.scratch);
+        const refused = build ? tools.refused(build) : [];
+        if (refused.length) target.onRefusedHosts?.(refused);
       }
     },
+    // What a build's isolates were refused that no call was told (a refusal told once its call was over).
+    refusedHosts: (build) => tools.refused(build),
     // Describing only loads code (in an isolate of its own, gone once described); any capability id's host can do it.
     describe: (code) => toTools("loading it", () => host("_describe").describe({ code }), true),
-    migrate: (state, migrations, code) => limited(state.capabilityId, "migrating", (limit) => host(state.capabilityId).migrate({ scratch: state.scratch ?? null, migrations, code, limit, ...dataIsolate(state, code) })),
+    migrate: (state, migrations, code) => limited(state, "migrating", (limit) => host(state.capabilityId).migrate({ scratch: state.scratch ?? null, migrations, code, limit, ...dataIsolate(state, code) })),
     hasState: (state) => toTools("reading its data", () => host(state.capabilityId).hasState({ scratch: state.scratch ?? null })),
     copyState: (from, to) => toTools("copying its data", () => host(from.capabilityId).copyState({ from: from.scratch ?? null, to: to.scratch ?? null })),
-    dropState: (state) => toTools("dropping its data", () => host(state.capabilityId).dropState({ scratch: state.scratch ?? null })),
+    // A copy whose snapshot failed keeps its "no room" (0) through being dropped and copied afresh (validation.ts).
+    dropState: (state) => (snapshotRoom.get(roomKey(state)) !== 0 && snapshotRoom.delete(roomKey(state)), toTools("dropping its data", () => host(state.capabilityId).dropState({ scratch: state.scratch ?? null }))),
     listStates: (capabilityId, prefix) => toTools("reading its data", () => host(capabilityId).listStates({ prefix })),
-    dumpState: (state, code) => toTools("reading its data", () => host(state.capabilityId).dump({ scratch: state.scratch ?? null, code, limit: data.limit(state.capabilityId), ...dataIsolate(state, code) }), true),
-    countState: (state, code) => toTools("reading its data", () => host(state.capabilityId).count({ scratch: state.scratch ?? null, code, limit: data.limit(state.capabilityId), ...dataIsolate(state, code) }), true),
-    loadState: (state, tables, code) => limited(state.capabilityId, "loading its data", (limit) => host(state.capabilityId).load({ scratch: state.scratch ?? null, tables, code, limit, ...dataIsolate(state, code) })),
+    dumpState: (state, code) => toTools("reading its data", () => host(state.capabilityId).dump({ scratch: state.scratch ?? null, code, limit: limitOf(state), ...dataIsolate(state, code) }), true),
+    countState: (state, code) => toTools("reading its data", () => host(state.capabilityId).count({ scratch: state.scratch ?? null, code, limit: limitOf(state), ...dataIsolate(state, code) }), true),
+    markKeys: async (state, code) => {
+      try {
+        const r = (await toTools("reading its data", () => host(state.capabilityId).keys({ scratch: state.scratch ?? null, code, limit: limitOf(state), ...dataIsolate(state, code), since: false }), true)) as { bytes: number };
+        // A page's worth of slack beyond what it measured (its index, the pages' rounding).
+        snapshotRoom.set(roomKey(state), r.bytes + 64 * 1024);
+        return r;
+      } catch (e) {
+        snapshotRoom.set(roomKey(state), 0);
+        throw e;
+      }
+    },
+    keysSince: async (state, code) => {
+      try {
+        return (await toTools("reading its data", () => host(state.capabilityId).keys({ scratch: state.scratch ?? null, code, limit: limitOf(state), ...dataIsolate(state, code), since: true }), true)) as KeysSince;
+      } finally {
+        snapshotRoom.delete(roomKey(state));
+      }
+    },
+    loadState: (state, tables, code) => limited(state, "loading its data", (limit) => host(state.capabilityId).load({ scratch: state.scratch ?? null, tables, code, limit, ...dataIsolate(state, code) })),
   };
 }
 
@@ -508,7 +573,7 @@ export class ToolCalls extends WorkerEntrypoint<Env> {
       return Response.json({ ok: true });
     }
     const kind = path.slice(1) as CallbackKind;
-    if (request.method !== "POST" || (kind !== "call" && kind !== "model")) return Response.json({ error: "not_found" }, { status: 404 });
+    if (request.method !== "POST" || (kind !== "call" && kind !== "model" && kind !== "reached")) return Response.json({ error: "not_found" }, { status: 404 });
     const token = request.headers.get(CALL_TOKEN_HEADER) ?? "";
     const out = await owner.toolCallback(token, kind, await request.json());
     return Response.json(out, { status: out.refused ? 403 : 200 });
@@ -539,6 +604,8 @@ export class HewnDO extends DurableObject<Env> {
   private toolsOtherWork = { running: 0 };
   /** Fetches out of each tool isolate in the tools process (Egress's marks), by isolate key. */
   private fetchesOut = new Map<string, number>();
+  /** The hosts fetches out of each build's isolates were refused (Egress's marks), until its calls are told (at most REFUSED_KEPT of each). */
+  private refusedHosts = new Map<string, Set<string>>();
   /** When the supervisor last said the tools process went away (stalled or exited), and when one answered again (ms). */
   private toolsGoneAt = 0;
   private toolsBackAt = 0;
@@ -566,6 +633,11 @@ export class HewnDO extends DurableObject<Env> {
             away: () => this.toolsGoneAt > this.toolsBackAt,
             // The supervisor tells this DO what's stalled (/_admin/tools-stalled), then restarts the tools process.
             stuck: async (reason) => void (await supervisor(env).json("/tools/stalled", { reason })),
+            refused: (build) => {
+              const hosts = this.refusedHosts.get(build);
+              this.refusedHosts.delete(build);
+              return hosts ? [...hosts] : [];
+            },
           },
         ),
         workbench: remoteWorkbench(env, this.visualInvokers),
@@ -588,6 +660,22 @@ export class HewnDO extends DurableObject<Env> {
         timezone: () => this.settings().timeZone || env.TIMEZONE || "UTC",
         onSchedulesChanged: () => void this.armAlarm(),
         schedulesOff: env.SCHEDULES === "off",
+        // The reader on an agent's submission: the intake's "summarize", as for a file the owner installs (hosted, a charge).
+        readCode: async (bundle, signal) => {
+          const intake = this.surfaceHost().intake!;
+          // No agent to read with (none set up, or its CLI gone) says so in words, as the install sheet does.
+          const reply = await intake({ mode: "summarize", messages: [], bundle }, (p) => {
+            const charge = (p as IntakeProgress).charge;
+            if (charge !== undefined) this.platform.recordHostCharge(USER, "intake", charge);
+          }, signal).catch((e: Error) => {
+            throw NO_READER.test(e.message) ? new Error(NO_READER_SET_UP) : e;
+          });
+          const summary = reply.kind === "summary" ? readSummary(reply) : null;
+          if (!summary) throw new Error("the reading didn't come back as a summary");
+          return summary;
+        },
+        readsCode: () => this.settings().codeReading !== "asked",
+        reader: () => intakeJob(this.settings()).agent,
         // Model providers are called from here (host-side), never from capability code.
         modelFetch: (url, init) => fetch(url, init),
         // Hosted: tools' model calls go to the host, through the supervisor (it holds the host's token).
@@ -620,6 +708,9 @@ export class HewnDO extends DurableObject<Env> {
     this.idleGc.work();
     const running = this.toolCalls.get(token);
     if (!running || running.over) return { error: "this call isn't running", refused: true };
+    // It reached past its input: another tool, the model, or (a validation call) a setting, a secret, a fetch.
+    running.reached = true;
+    if (kind === "reached") return { result: null };
     // Waiting on Hewn meanwhile: not the code that holds the tools, if they stop responding.
     running.waiting++;
     try {
@@ -634,8 +725,19 @@ export class HewnDO extends DurableObject<Env> {
     }
   }
 
-  /** Egress's mark (ToolCalls): a fetch out of a tool isolate went out (1) or is over (-1). */
+  /** Egress's mark (ToolCalls): a fetch out of a tool isolate went out (1) or is over (-1), or was refused. */
   async toolsFetch(mark: EgressMark): Promise<void> {
+    if ("denied" in mark) {
+      // Kept for the build's call to be told (or validation, at its end); bounded in hosts, and in each host's length.
+      const hosts = this.refusedHosts.get(mark.build) ?? new Set<string>();
+      if (hosts.size < REFUSED_KEPT) hosts.add(reportedHost(mark.denied));
+      this.refusedHosts.delete(mark.build);
+      this.refusedHosts.set(mark.build, hosts);
+      if (this.refusedHosts.size > REFUSED_KEPT) this.refusedHosts.delete(this.refusedHosts.keys().next().value!);
+      return;
+    }
+    // A fetch going out, refused or not (its own +1 mark comes first): the call reached past its input.
+    if (mark.delta > 0) for (const c of this.toolCalls.values()) if (c.isolate === mark.isolate) c.reached = true;
     const n = (this.fetchesOut.get(mark.isolate) ?? 0) + (mark.delta > 0 ? 1 : -1);
     if (n > 0) this.fetchesOut.set(mark.isolate, n);
     else this.fetchesOut.delete(mark.isolate);
@@ -664,9 +766,13 @@ export class HewnDO extends DurableObject<Env> {
     return message;
   }
 
-  /** One DO alarm for the next due schedule (re-armed whenever that may change). */
+  /** One DO alarm for the next due schedule or the end of a Try it, whichever is first (re-armed whenever that may change). */
   private async armAlarm() {
-    const next = this.platform.nextScheduleAt();
+    // A Try it's end no sooner than a minute from now: one whose state couldn't be dropped stays ended (0) until a drop
+    // works, and mustn't wake this over and over.
+    const tryEnd = this.platform.nextTryEndAt();
+    const ends = [this.platform.nextScheduleAt(), tryEnd === null ? null : Math.max(tryEnd, Date.now() + 60_000)].filter((t): t is number => t !== null);
+    const next = ends.length ? Math.min(...ends) : null;
     if (next === null) await this.ctx.storage.deleteAlarm();
     else await this.ctx.storage.setAlarm(Math.max(next, Date.now()));
   }
@@ -675,13 +781,21 @@ export class HewnDO extends DurableObject<Env> {
   private catchingUp: Promise<void> = Promise.resolve();
 
   async alarm() {
+    await this.runDue();
+  }
+
+  /** Run what's due and re-arm the alarm, one pass at a time: what it ran. */
+  private runDue() {
     this.idleGc.work();
     const pass = this.catchingUp.then(async () => {
-      await this.platform.runDueSchedules();
+      const ran = await this.platform.runDueSchedules();
+      // A Try it past its hour (by the wall clock, also across a suspend) goes; one looked at goes before it's served anyway.
+      await this.platform.sweepTries().catch((e) => console.log(`[${new Date().toISOString()}] Try it sweep: ${(e as Error).message}`));
       await this.secrets.flush();
       await this.armAlarm();
+      return ran;
     });
-    this.catchingUp = pass.catch(() => {});
+    this.catchingUp = pass.then(() => {}, () => {});
     return pass;
   }
 
@@ -700,7 +814,7 @@ export class HewnDO extends DurableObject<Env> {
     const next = { ...this.settings(), ...change } as Settings;
     const bad = settingsProblems(next as unknown as Record<string, unknown>, { remote: this.env.REMOTE_JOBS === "1", changed: Object.keys(change) });
     if (bad.length) throw new PlatformError("invalid_request", bad.join("; "));
-    for (const k of ["builder", "intake", "maxBuildAttempts", "sandbox", "firstRunDone", "logRetentionDays", "timeZone", "jobsChosen", "jobModels", "agentModels", "buildPasses", "toolDataLimitMB", "toolDataLimitsMB"] as const)
+    for (const k of ["builder", "intake", "maxBuildAttempts", "sandbox", "firstRunDone", "logRetentionDays", "timeZone", "jobsChosen", "jobModels", "agentModels", "buildPasses", "toolDataLimitMB", "toolDataLimitsMB", "codeReading"] as const)
       if (k in change && next[k] !== undefined) this.sql.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)").run(k, JSON.stringify(next[k]));
     return next;
   }
@@ -813,11 +927,12 @@ export class HewnDO extends DurableObject<Env> {
     if (request.method === "POST" && adminChanges(url.pathname, body)) this.platform.activity.changed();
     try {
       switch (url.pathname) {
-        case "/_admin/resumed":
-          // The supervisor saw the wall clock jump (a suspended machine woke), or a schedule's time come by it: run
-          // what became due, re-arm the alarm.
-          await this.alarm();
-          return Response.json({ ok: true, nextAlarmAt: this.platform.nextScheduleAt() });
+        case "/_admin/resumed": {
+          // The supervisor saw time pass while it didn't run (a suspended machine woke), or a schedule's time come by
+          // the wall clock: run what became due, re-arm the alarm, and say what ran.
+          const ran = await this.runDue();
+          return Response.json({ ok: true, nextAlarmAt: this.platform.nextScheduleAt(), ran });
+        }
         case "/_admin/changed":
           // A restore swapped the data in (adminChanges counts it).
           return Response.json({ ok: true });
@@ -846,6 +961,7 @@ export class HewnDO extends DurableObject<Env> {
           // The supervisor: a new tools process answers. Nothing of the old one's fetches is out any more.
           this.toolsBackAt = Date.now();
           this.fetchesOut.clear();
+          this.refusedHosts.clear();
           return Response.json({ ok: true });
         case "/_admin/visual-invoke": {
           // The supervisor's headless browser calling the candidate UI's API.

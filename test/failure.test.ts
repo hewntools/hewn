@@ -21,13 +21,25 @@ describe("plain-language build failures", () => {
 
   test("builder unavailable, restarts, contract breaks", () => {
     assert.equal(explainFailure(["attempt 1: builder codex failed: not logged in", "FAILED: builder codex is unavailable. Fix it, then retry this build."]).title, "The builder isn't available");
+    const renewed = explainFailure(["attempt 1: builder claude failed: …", "FAILED: Claude Code's sign-in was renewed or ended while this build ran, and Hewn couldn't get a fresh copy: use Claude Code once to sign in, then retry the build"]);
+    assert.deepEqual([renewed.title, renewed.detail], ["The builder's sign-in needs renewing", "Claude Code's sign-in was renewed or ended while this build ran, and Hewn couldn't get a fresh copy: use Claude Code once to sign in, then retry the build"]);
+    // At the start, OpenCode's provider's too.
+    assert.equal(explainFailure(["FAILED: OpenCode's anthropic sign-in runs out within 20 minutes: use OpenCode yourself once to renew it, then try again."]).title, "The builder's sign-in needs renewing");
     assert.equal(explainFailure(["FAILED: interrupted by platform restart"]).title, "Interrupted by a restart");
     const breaking = explainFailure(["FAILED: breaking change to a published operation contract (add a new operation version instead):\n  - record_run@1 input $.date: type changed"]);
     assert.equal(breaking.title, "It would break existing callers");
     assert.equal(breaking.detail, "record_run@1 input $.date: type changed");
   });
 
-  test("code that never let go: today's log line and one from before the tools ran in a process of their own", () => {
+  test("the stall rule: the operation and what it ran on, or loading the code", () => {
+    const say = (line: string) => explainFailure([line]);
+    const t = say("FAILED: import_feed@1 worked for more than 10 seconds without a pause, on sample call 2, so Hewn's tools were restarted; not retried");
+    assert.equal(t.title, "It worked too long without a pause");
+    assert.match(t.detail, /^import_feed@1 worked for more than 10 seconds without a pause, on sample call 2, so Hewn's tools were restarted\. Split the work across calls\. It wasn't tried again/);
+    assert.match(say("FAILED: Its code worked for more than 10 seconds without a pause while loading, so Hewn's tools were restarted; not retried").detail, /^Its code worked for more than 10 seconds without a pause while loading, so/);
+  });
+
+  test("code that never let go: log lines from before the stall rule (0.4.12, and before the tools ran in a process of their own)", () => {
     for (const line of ["FAILED: its code kept Hewn's tools from responding (running tick@1), so Hewn's tools were restarted; not retried", "FAILED: its code kept Hewn from responding (running tick@1), so Hewn was restarted; not retried"]) {
       assert.equal(explainFailure([line]).title, "Its code kept Hewn's tools from responding", line);
     }

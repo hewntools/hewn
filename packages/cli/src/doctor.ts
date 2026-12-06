@@ -2,15 +2,17 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { platform } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { backupLocation, listBackups } from "./backup.ts";
-import { CLI_AGENTS, isCliAgent } from "./builders/cli-agents.ts";
-import { builderSandboxAvailable } from "./builders/sandbox.ts";
+import { CLI_AGENTS, type CliAgentName, isCliAgent } from "./builders/cli-agents.ts";
+import { claudeCaches } from "./builders/cli.ts";
+import { builderSandboxAvailable, probeBuilderSandbox } from "./builders/sandbox.ts";
 import { readConfig } from "./config.ts";
 import type { Home } from "./home.ts";
 import { busFix } from "./service.ts";
 import type { Harness } from "./setup/harnesses.ts";
 import { defaultKeySource, type KeySource } from "./supervisor/master-key.ts";
+import { checkSecretsFolder, secretsFolder } from "./secrets-dir.ts";
 import { findBrowser } from "./visual.ts";
 import { loggedIn as toolLoggedIn } from "./setup/tools.ts";
 import { APP_DIR, BUNDLED, workerdBinary } from "./app-dir.ts";
@@ -50,11 +52,13 @@ export interface DoctorDeps {
   /** Hewn answering on its port. */
   health?: () => Promise<boolean>;
   /** The running supervisor's status (hewn serve), if any. */
-  control?: () => Promise<{ restarts: number; toolsRestarts?: number; keySource: KeySource; sandbox: boolean } | undefined>;
+  control?: () => Promise<{ restarts: number; toolsRestarts?: number; keySource: KeySource; sandbox: boolean; secrets?: { folder: string; startError: { message: string } | null } } | undefined>;
   /** The owner's builder and intake settings (from the running Hewn, else platform.json). */
-  settings?: () => Promise<{ builder: string; jobModels?: { builder?: Record<string, { model?: string; effort?: string }> } }>;
+  settings?: () => Promise<{ builder: string; intake?: string; jobModels?: { builder?: Record<string, { model?: string; effort?: string }> } }>;
   service?: () => { installed: boolean; running: boolean; busLost?: boolean };
   hasWorkerd?: () => boolean;
+  /** The builder tried in its sandbox: what it was refused, or undefined (`probeBuilderSandbox`). */
+  builderSandbox?: (cli: CliAgentName) => string | undefined | Promise<string | undefined>;
   /** Can this install build the workerd host? The first error, or undefined. */
   bundle?: () => Promise<string | undefined>;
   /** Can processes be confined here (and does it actually work)? */
@@ -88,6 +92,8 @@ export async function runDoctor(d: DoctorDeps): Promise<Check[]> {
   // Hewn itself
   const up = await (d.health ?? (() => fetch(`http://127.0.0.1:${d.port}/health`).then((r) => r.ok, () => false)))();
   const status = up ? await (d.control ?? (async () => undefined))().catch(() => undefined) : undefined;
+  // The supervisor may be up with workerd not (a start refused, tried again): asked anyway for why.
+  const supervisor = status ?? (await (d.control ?? (async () => undefined))().catch(() => undefined));
   add(
     up
       ? { name: "Hewn", state: "ok", detail: `running on port ${d.port}${status?.restarts ? ` · workerd restarted ${status.restarts}× (watchdog/crash)` : ""}${status?.toolsRestarts ? ` · the tools restarted ${status.toolsRestarts}× (a tool stuck in a loop, or a crash)` : ""}` }
@@ -130,6 +136,7 @@ export async function runDoctor(d: DoctorDeps): Promise<Check[]> {
       ? { name: "Secrets key", state: "warn", detail: "kept in a file (master.key) in the Hewn home: anyone who can read the home as you can decrypt secrets", fix: "keep the Hewn home private to you (chmod 700). On a Linux desktop with a keyring (GNOME Keyring, KWallet), a new Hewn home keeps its key there if libsecret-tools is installed before its first start; not on WSL or a server" }
       : { name: "Secrets key", state: "ok", detail: key === "keychain" ? "in the macOS Keychain" : "in the desktop keyring (libsecret)" },
   );
+  add(secretFiles(d.home.root, supervisor?.secrets));
   const lost = up ? await d.unreadableSecrets?.().catch(() => []) : [];
   if (lost?.length) {
     add({ name: "Secrets", state: "warn", detail: `${lost.length} can't be read with this home's key (restored from another machine or home?): ${lost.map((s) => `${s.capabilityId} ${s.name}`).join(", ")}`, fix: "set them again (open each tool), or start Hewn with the old key: see docs/data.md" });
@@ -153,6 +160,18 @@ export async function runDoctor(d: DoctorDeps): Promise<Check[]> {
     return { name, state: "ok", detail: `${label} found${li ? ", logged in" : ""}${model}` };
   };
   add(builds());
+  // Its sandbox, and the intake's: each CLI still runs in it (a CLI update may need something it doesn't allow).
+  const sandboxed = [...new Set([agent, cfg.intake])].filter((a): a is CliAgentName => !!a && isCliAgent(a) && which(CLI_AGENTS[a].bin));
+  if (sandboxed.length && sb.ok) {
+    const probe = d.builderSandbox ?? ((cli: CliAgentName) => probeBuilderSandbox(cli, d.home.root, cli === "claude" ? { shared: claudeCaches() } : {}));
+    let failed: Check | undefined;
+    for (const cli of sandboxed) {
+      const refused = await probe(cli);
+      if (refused) failed ??= { name: "Builder sandbox", state: "fail", detail: `${CLI_AGENTS[cli].label} doesn't run in its sandbox: ${refused}`, fix: "update Hewn (a newer one may allow what this version needs), or pick another builder in Settings › AI" };
+    }
+    const labels = sandboxed.map((a) => CLI_AGENTS[a].label);
+    add(failed ?? { name: "Builder sandbox", state: "ok", detail: `${labels.join(" and ")} ${labels.length > 1 ? "run in their" : "runs in its"} sandbox: the internet through Hewn only, nothing on this machine` });
+  }
 
   // Visual check
   const browser = (d.browser ?? findBrowser)();
@@ -189,6 +208,26 @@ export async function runDoctor(d: DoctorDeps): Promise<Check[]> {
   if (!last) add({ name: "Backups", state: "warn", detail: `none yet (${dir})`, fix: "hewn backup now" });
   else add(ageDays < 2 ? { name: "Backups", state: "ok", detail: `last ${last.date} · ${dir}` } : { name: "Backups", state: "warn", detail: `last one is from ${last.date} (${dir})`, fix: "keep Hewn running (hewn service install), or hewn backup now" });
   return checks;
+}
+
+/**
+ * Where workerd's secret files go at each start (`secrets-dir.ts`): the running Hewn's word for it, and why a start
+ * failed if one did; else this shell's choice, checked without making anything.
+ */
+function secretFiles(root: string, running?: { folder: string; startError: { message: string } | null }): Check {
+  const name = "Secret files";
+  const fix = "make that folder yours alone (chmod 700, and no folder above it writable by others), or set HEWN_SECRETS_DIR to a folder of your own; then restart Hewn";
+  if (running?.startError) return { name, state: "fail", detail: `workerd can't start: ${running.startError.message}`, fix };
+  const where = (folder: string) => (/^hewn-[0-9a-f]{12}$/.test(basename(folder)) ? `kept in ${dirname(folder)}, not on the data disk` : "in the data folder at each workerd start; HEWN_SECRETS_DIR keeps them off the disk");
+  if (running) return { name, state: "ok", detail: where(running.folder) };
+  try {
+    const folder = secretsFolder(root);
+    if (!folder) return { name, state: "ok", detail: where(root) };
+    checkSecretsFolder(folder);
+    return { name, state: "ok", detail: where(folder) };
+  } catch (e) {
+    return { name, state: process.env.HEWN_SECRETS_DIR ? "fail" : "warn", detail: (e as Error).message, fix };
+  }
 }
 
 export function formatChecks(checks: Check[]): string {

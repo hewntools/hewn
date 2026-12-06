@@ -14,6 +14,7 @@ import { DatabaseSync } from "node:sqlite";
 import { backupNow, restoreBackup } from "../../packages/cli/src/backup.ts";
 import type { Home } from "../../packages/cli/src/home.ts";
 import { STORAGE_KEYS } from "../../packages/cli/src/supervisor/format.ts";
+import { TOOL_DELETED } from "../../packages/core/src/schedules.ts";
 
 /** Tables whose rows a copy never keeps: the owner's secrets (ciphertext), and sign-in tokens (hashes). */
 export const STRIPPED_TABLES = ["secrets_enc", "oauth_tokens", "web_sessions"] as const;
@@ -88,12 +89,18 @@ export function makeSafe(home: string): Omit<CopyFacts, "home" | "backupDir" | "
         if (!tables.has(t)) continue;
         stripped[t] = (stripped[t] ?? 0) + Number(db.prepare(`DELETE FROM ${t}`).run().changes);
       }
-      if (tables.has("schedules")) paused += Number(db.prepare("UPDATE schedules SET status = 'paused' WHERE status = 'active'").run().changes);
+      if (tables.has("schedules")) {
+        paused += Number(db.prepare("UPDATE schedules SET status = 'paused' WHERE status = 'active'").run().changes);
+        // One paused because its tool was deleted would run again on a Restore in the copy: paused for the copy instead.
+        paused += Number(db.prepare("UPDATE schedules SET paused_reason = 'paused in a copy' WHERE paused_reason = ?").run(TOOL_DELETED).changes);
+      }
       // Checked on the same file, after the writes: nothing active, nothing stripped left.
       if (tables.has("schedules")) {
         for (const r of db.prepare("SELECT status, COUNT(*) AS n FROM schedules GROUP BY status").all() as { status: string; n: number }[]) schedules[r.status] = (schedules[r.status] ?? 0) + Number(r.n);
         const active = Number((db.prepare("SELECT COUNT(*) AS n FROM schedules WHERE status = 'active'").get() as { n: number }).n);
         if (active) throw new Error(`${active} schedule(s) still active in ${file} after the pause`);
+        const resumable = Number((db.prepare("SELECT COUNT(*) AS n FROM schedules WHERE paused_reason = ?").get(TOOL_DELETED) as { n: number }).n);
+        if (resumable) throw new Error(`${resumable} schedule(s) in ${file} a Restore would resume, after the pause`);
       }
       for (const t of STRIPPED_TABLES) {
         if (tables.has(t) && Number((db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get() as { n: number }).n)) throw new Error(`${t} still has rows in ${file}`);

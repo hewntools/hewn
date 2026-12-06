@@ -8,7 +8,7 @@ import { MAX_BUNDLE_BYTES, MAX_BUNDLE_FILES, writeZip } from "../bundle.ts";
 import { PlatformError } from "../errors.ts";
 import { bytes, CONTRACTS_DIR, fromBase64, isArtefact, isBuilderConfig, isWorkspaceOnly, OWNER_INSTRUCTIONS_DIR, toBase64 } from "../files.ts";
 import { randomToken, sha256 } from "../sha256.ts";
-import type { CheckResult, Files } from "../ports.ts";
+import type { CheckResult, CheckWarning, Files } from "../ports.ts";
 import type { BuildRow } from "../registry.ts";
 import { archivedConflict, type BuildView } from "./builds.ts";
 import { Domain } from "./context.ts";
@@ -69,6 +69,8 @@ export interface ClientCheck {
   passed: boolean;
   text: string;
   failures: string[];
+  /** What the checks found that doesn't fail it. */
+  warnings: CheckWarning[];
   defects: string[];
   images: { name: string; png: Uint8Array }[];
 }
@@ -158,6 +160,13 @@ export class Submissions extends Domain {
   private checked = new Map<string, number[]>();
   /** Each client's checks run one at a time. */
   private checking = new Map<string, Promise<unknown>>();
+  /** Client checks running now, by their run's id (`chk-…`): a restart's sweep leaves their scratch states alone. */
+  private running = new Set<string>();
+
+  /** Whether a client check with this run id is going on. */
+  isChecking(runId: string): boolean {
+    return this.running.has(runId);
+  }
   /** The pack's download links, by their token's hash, in memory: a restart ends them. */
   private links = new Map<string, PackLink>();
 
@@ -262,21 +271,23 @@ export class Submissions extends Domain {
     const limit = this.platform.checksPerHour;
     const now = Date.now();
     const recent = (this.checked.get(agent.id) ?? []).filter((t) => now - t < HOUR);
-    if (recent.length >= limit) throw new PlatformError("conflict", `No checks left this hour (${limit}). The next one frees up in ${Math.ceil((recent[0] + HOUR - now) / 60_000)} min; capabilities_submit runs the same validation.`);
+    if (recent.length >= limit) throw new PlatformError("conflict", `No checks left this hour (${limit}). The next one frees up in ${Math.ceil((recent[0] + HOUR - now) / 60_000)} min.`);
     this.checked.set(agent.id, [...recent, now]);
     const run = async (): Promise<ClientCheck> => {
       const build: BuildRow = { id: `chk-${crypto.randomUUID().slice(0, 8)}`, capabilityId: id, kind: cap ? "modify" : "create", request: {}, requestedBy: agent.id, builder: "submitted", status: "open", baseVersion: cap?.activeVersion ?? null, resultVersion: null, dependsOn: null, review: null, discardedAt: null, log: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
       await this.workbench.open(build.id, files);
+      this.running.add(build.id);
       let r: CheckResult;
       try {
         // Not the upgrade dry run: a client's migrations run on a copy of the owner's data only once submitted.
         r = await this.d.validation.check(build, { liveData: false, shots });
       } finally {
+        this.running.delete(build.id);
         await this.workbench.remove(build.id).catch(() => {});
       }
       this.logger(`check by ${agent.id} of ${cap ? `a change to ${id}` : `new tool ${id}`}: ${r.passed ? "passed" : `${r.failures.length} problem(s)`}`);
       const later = cap && (await this.runtime.hasState({ capabilityId: cap.id })) ? `\n\nNot in a check: the upgrade dry run, your migrations on a copy of ${cap.id}'s data. It runs when you submit.` : "";
-      return { passed: r.passed, text: r.text + later, failures: r.failures, defects: r.defects, images: shots === "none" ? [] : shots === "all" ? [...r.images, ...(r.parts ?? [])] : r.images };
+      return { passed: r.passed, text: r.text + later, failures: r.failures, warnings: r.warnings, defects: r.defects, images: shots === "none" ? [] : shots === "all" ? [...r.images, ...(r.parts ?? [])] : r.images };
     };
     const prev = this.checking.get(agent.id) ?? Promise.resolve();
     const next = prev.then(run, run);

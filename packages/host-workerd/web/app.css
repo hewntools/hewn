@@ -21,6 +21,47 @@ body > .wallpaper { position: fixed; }
 .glass-bar > a { display: inline-flex; align-items: center; text-decoration: none; font-size: var(--fs-sm); font-weight: 550; }
 .glass-bar > a:hover, .glass-bar > button:hover { color: var(--text); }
 .notice > span { min-width: 0; overflow-wrap: anywhere; }
+/* ---- both looks: a panel with a head (glyph tile, title + byline, status) ---- */
+.look { display: flex; flex-direction: column; gap: var(--s2); padding: 14px 16px 16px; border-radius: 14px; background: var(--surface-2); }
+.look-head { display: flex; align-items: center; gap: var(--s3); margin-bottom: 4px; }
+.look-head > .col { flex: 1; min-width: 0; }
+.look-head .strong { font-size: var(--fs); }
+.look-title { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; }
+/* The reading's verdict, on its edge: warnings amber, all clear green (as .model-row.current marks with an inset rule). */
+.look.warn { box-shadow: inset 3px 0 0 var(--warn); }
+.look.ok { box-shadow: inset 3px 0 0 var(--ok); }
+/* A finding: title and file:line, then why. */
+.finding-title { font-weight: 600; }
+/* A pixel glyph inside a button (as the Inbox button has one). */
+.btn-glyph { width: 12px; height: 12px; fill: currentColor; flex: none; }
+/* Its screen: the desktop and the phone render side by side, the same height. */
+.look-shots { display: grid; grid-template-columns: 1.6fr 0.462fr; gap: 8px; align-items: start; }
+.look-shots img { display: block; width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--border); }
+.look-shots a { display: block; }
+/* The play tile opens the preview, as Try it does. */
+.look-play { display: flex; flex: none; border-radius: 10px; }
+.look-play:hover .app-icon { filter: brightness(1.08); }
+/* The reading folds to its head: the head opens it, Show/Hide at its end. */
+.look.folds .look-head { cursor: pointer; }
+.look.folds > .look-head:last-child { margin-bottom: 0; }
+.look-toggle { flex: none; }
+/* The files it changes: a link to the Source code sheet, as the install sheet's. */
+.link.review-files { padding: 0; }
+/* On a phone the code browser stacks: its pane takes the width (sized to its lines, it ran past the sheet's edge). */
+@media (max-width: 760px) { .code-browser > .code-pane { align-self: stretch; } }
+/* ---- the preview page ---- */
+/* A: a full-width strip under the tool's own header (the notice, square and flush). */
+.try-strip { border-radius: 0; padding: 10px var(--s6); align-items: center; flex-wrap: wrap; }
+.try-strip::before { margin-top: 0; }
+.try-strip .try-left { white-space: nowrap; }
+/* Ended: the empty state, centred where the screen was. */
+.try-ended { flex: 1; display: grid; place-items: center; padding: var(--s6) var(--s4); }
+.try-ended .empty { border: 0; padding: var(--s6); }
+.try-ended .app-icon { opacity: .55; filter: grayscale(1); }
+@media (max-width: 640px) {
+  .look { padding: 12px 12px 14px; }
+  .try-strip { padding: 10px var(--s4); }
+}
 .sandbox-off { margin: 0 var(--s6) var(--s4); }
 .glass-bar > a, .glass-bar > button { font: 550 var(--fs-sm)/1 var(--font); }
 
@@ -134,6 +175,8 @@ a.spec-name:hover { text-decoration: underline; }
 body.app-mode #app { height: 100vh; }
 .app-title input.rename { max-width: 260px; min-height: 28px; padding: 2px 8px; }
 .app-frame { display: block; width: 100%; flex: 1; min-height: 0; border: 0; border-top: 1px solid var(--border); background: var(--bg); }
+/* Try it (build.js tryPage): the bar, then the candidate's screen filling the rest. */
+.try-layout { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .run { flex: 1; display: flex; gap: var(--s5); padding: var(--s6); max-width: 1040px; width: 100%; margin: 0 auto; }
 .run-main { flex: 1; display: flex; flex-direction: column; gap: var(--s4); min-width: 0; }
 .run-form, .result { padding: 20px; }
@@ -146,7 +189,7 @@ body.app-mode #app { height: 100vh; }
 
 /* W1–W3 Info: everything on the page. One column in the order you use it (each section has an
    `order`); from 1100px two columns: using it and what it may touch left, how it behaves and its history right. */
-.info { gap: 18px; padding-top: var(--s5); }
+.column.info { gap: 18px; padding-top: var(--s5); }
 .info-page { --w: 1100px; }
 .info-head { display: flex; align-items: center; gap: 20px; }
 @media (max-width: 760px) { .info-head { flex-wrap: wrap; } }
@@ -204,6 +247,7 @@ label.field.flush { margin: 0; }
 .share-never { padding-top: 6px; }
 .share-ways.off { opacity: .45; }
 .share-version { width: 90px; }
+.license-select { width: 190px; flex: none; }
 .install-source { padding: 0; }
 .drop-zone { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 140px; border: 1.5px dashed var(--border-strong, var(--border)); border-radius: var(--radius-lg); background: var(--surface-2); }
 .drop-zone.over { border-color: var(--accent); background: var(--accent-soft); }

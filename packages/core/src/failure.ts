@@ -14,6 +14,12 @@ export interface BuildFailure {
   maxAttempts?: number;
   /** Not a failure: the builder's host paused it part-way with its work kept, for the owner to Continue (a retry) or Stop. */
   paused?: true;
+  /**
+   * Hewn's checks on a copy stopped it for the tool's data: it would have lost rows (the no-loss check), a migration
+   * didn't apply to the data it holds, or an operation deletes rows without saying so. The build-quality count of how
+   * often the copy saved the owner's data.
+   */
+  caught?: true;
 }
 
 const clip = (s: string, n = 220) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -73,18 +79,45 @@ function explainLog(log: string[]): BuildFailure {
   // Paused by the builder's host (the last word on the build): its own message says why and what's kept.
   const last = [...log].reverse().find((l) => /^(FAILED|PAUSED): /.test(l));
   if (last?.startsWith("PAUSED: ")) return { ...say("Paused", last.slice("PAUSED: ".length).trim() || "The builder paused it."), paused: true };
+  if (/interrupted by platform restart; not started again: schedules are off/.test(msg)) return say("Interrupted by a restart", "Hewn restarted before this finished, and didn't start it again: schedules are off in this Hewn (a copy), so it starts no build by itself.");
   if (/interrupted by platform restart/.test(msg)) return say("Interrupted by a restart", "The platform restarted while this was building.");
-  // Builds failed before 0.4.12 say "kept Hewn from responding".
+  // The stall rule (since 0.4.13): the operation and what it ran on, as validation said it.
+  const stalled = /^(.+ worked for more than \d+ seconds without a pause.*?), so Hewn's tools were restarted/.exec(msg);
+  if (stalled) return say("It worked too long without a pause", `${clip(stalled[1], 110)}, so Hewn's tools were restarted. Split the work across calls. It wasn't tried again: it would do the same.`);
+  // Builds failed before 0.4.13 say "kept Hewn's tools from responding", and before 0.4.12 "kept Hewn from responding".
   const hung = /^its code kept Hewn(?:'s tools)? from responding \((.+)\)/.exec(msg);
   if (hung) return say("Its code kept Hewn's tools from responding", `${hung[1][0].toUpperCase()}${hung[1].slice(1)} never let go (an endless loop?), so Hewn's tools were restarted. It wasn't tried again: it would do the same.`);
   const noModel = /^model unavailable: ([\s\S]*)$/.exec(msg);
   if (noModel) return say("Model not available", noModel[1].trim());
   const refused = /^refused: ([\s\S]*)$/.exec(msg);
   if (refused) return say("Not built", refused[1].trim() || "The builder declined it.");
+  // The builder's sign-in (a build's copy of yours) stopped working, or runs out too soon to start: its own words say what to do.
+  if (/sign-in (was renewed|kept being renewed|runs out within)/.test(msg)) return say("The builder's sign-in needs renewing", msg.trim());
   if (/is unavailable/.test(msg)) {
     const name = /builder (\S+) is unavailable/.exec(msg)?.[1] ?? "The builder";
     return say("The builder isn't available", `${name} couldn't start. Check that it's installed and signed in.`);
   }
+  // An agent's build told only that (the owner's build log has which rows): still the copy saving the owner's data.
+  if (/^the migrations would lose data on a copy of the tool's data: rows gone or their keys changed/.test(msg)) return { ...say("Stopped before it went live", "Rows of the tool's data would have been lost or changed, or one of its reads broken; the owner's build log says which."), caught: true };
+  // Caught on a copy: what the tool's data would have suffered, in words.
+  const lost = /would lose data on /.test(msg) ? first(msg) : "";
+  if (lost) {
+    const table = /^`([^`]+)` would lose (\d+) of its/.exec(lost);
+    const total = /^(\d+) fewer rows across/.exec(lost);
+    const read = /^(\S+) would no longer return (\d+) of the/.exec(lost);
+    const words = table ? `${table[2]} ${table[2] === "1" ? "row" : "rows"} of ${table[1]} would have been lost.` : total ? `${total[1]} rows would have been lost.` : read ? `${read[1]} would no longer have returned ${read[2]} of its records.` : `${lost}.`;
+    return { ...say("Stopped before it went live", words), caught: true };
+  }
+  // On the old version's sample data (Hewn holds none of the tool's): the migration's fault, but no data was at risk.
+  const sampleRun = /^the upgrade dry run failed on its sample data in the version it replaces: ([\s\S]*)$/.exec(msg);
+  if (sampleRun) return say("A migration didn't apply", `To the tool's sample data: ${first(sampleRun[1])}`);
+  const dryRun = /^the upgrade dry run failed: ([\s\S]*)$/.exec(msg);
+  if (dryRun) return { ...say("Stopped before it went live", `A migration didn't apply to the data the tool holds now: ${first(dryRun[1])}`), caught: true };
+  if (/the upgrade dry run failed/.test(msg)) return { ...say("Stopped before it went live", "A migration didn't apply to the data the tool holds now."), caught: true };
+  const deletes = /(\S+) leaves .+ with fewer rows and adds none: declare it destructive/.exec(msg);
+  if (deletes) return { ...say("Stopped before it went live", `${deletes[1]} deletes rows without saying so: it must be declared destructive, so the owner confirms it.`), caught: true };
+  // Hewn's schema fuzz (fuzz.ts): its first problem names the operation and the input.
+  if (/^Hewn's own tests called each operation with inputs/.test(msg)) return say("Hewn's own tests found a problem", `${first(msg)}.`);
   const tests = /(\d+) of (\d+) test cases failed/.exec(msg);
   if (tests) return say(`${tests[1]} of ${tests[2]} tests didn't pass`, testDetail(first(msg)));
   if (/^test '/.test(msg)) return say("A test didn't pass", testDetail(msg));

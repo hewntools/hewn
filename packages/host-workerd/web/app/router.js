@@ -3,12 +3,12 @@
 import { empty, errorBox, h, setWallpaper } from "../kit.js";
 // No module reads another's binding as it loads, so the order below is free; the client starts at the end of this module.
 import "./appearance.js";
-import { holdDraws, hues, leaving, loadSettings, page, releaseHeld } from "./frame.js";
+import { forgetHanded, holdDraws, hues, leaving, loadSettings, page, releaseHeld } from "./frame.js";
 import { accountsPage } from "./accounts.js";
 import { activityPage } from "./activity.js";
 import { passkeyPage } from "./add-passkey.js";
 import { agentsPage } from "./agents.js";
-import { buildPage } from "./build.js";
+import { buildPage, tryPage } from "./build.js";
 import { home } from "./home.js";
 import { pollInbox } from "./inbox.js";
 import { infoPage } from "./info.js";
@@ -42,6 +42,7 @@ const HOLD_MS = 600;
 const BAR_MS = 120;
 async function route() {
   for (const fn of leaving.splice(0)) fn();
+  forgetHanded();
   for (const d of document.querySelectorAll("dialog[open]")) d.close();
   const n = ++routing;
   const { page: p, id, sub, arg, q } = parseHash();
@@ -66,6 +67,7 @@ async function route() {
     if (p === "new" && id === "tools" && sub) return await hubToolPage(sub);
     if (p === "new" && id === "tools") return await hubPage(q);
     if (p === "new") return await intakePage(q);
+    if (p === "b" && sub === "try") return await tryPage(id, q);
     if (p === "b") return await buildPage(id);
     if (p === "activity") return await activityPage(q);
     if (p === "agents") return await agentsPage();
@@ -77,7 +79,7 @@ async function route() {
     if (n === routing) page("", 680, errorBox(e), h("a", { class: "btn self-start", href: "#/" }, "‹ Home"));
   } finally {
     clearTimeout(bar);
-    if (n === routing) (releaseHeld(n), document.body.classList.remove("routing"), (shown = location.hash));
+    if (n === routing) (releaseHeld(n), document.body.classList.remove("routing"), (shown = location.hash), forgetHanded(true));
   }
 }
 

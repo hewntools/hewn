@@ -22,7 +22,7 @@ It checks Node.js, installs Hewn with npm (`@hewntools/cli`) and puts `hewn` on 
 
 Installed Hewn before? Remove the old installation first: `hewn uninstall` (see [Uninstall](#uninstall)).
 
-Your data lives in `~/.hewn`, and nightly backups in `~/.hewn-backups`. To keep the data somewhere else, set `HEWN_HOME` before you run `hewn service install` (e.g. `HEWN_HOME=~/Documents/hewn hewn service install`). To put backups somewhere else, e.g. a synced folder: **Settings › Data › Folder** in the web client, or `hewn backup dir <path>`. See [Your data](data.md).
+Your data lives in `~/.hewn`, and nightly [backups](data.md#backups) in `~/.hewn-backups`. To keep the data somewhere else, set `HEWN_HOME` before you run `hewn service install` (e.g. `HEWN_HOME=~/Documents/hewn hewn service install`). To put backups somewhere else, e.g. a synced folder: **Settings › Data › Folder** in the web client, or `hewn backup dir <path>`. See [Your data](data.md).
 
 ## Start it
 
@@ -58,15 +58,29 @@ The first run has three steps:
 
 ![The first run: Make your own tools. Step 1 lists the agents found on this Mac (Claude Code, Codex) with Connect, step 2 who builds tools, and step 3 a box to describe the first tool](images/first-run.png)
 
+Each agent you connect asks to be approved. Check that the code matches the one in its browser window, choose what it may do, and **Approve** ([Connecting agents](agents.md)):
+
+![Codex wants to connect: switches for what it may do (see your tools, use them, make new ones, change existing ones), Only some tools, its name, the code to check, and Decline or Approve](images/agent-approval.png)
+
+## Your first tool
+
+Start a new session in Claude Code, Codex or OpenCode, and ask:
+
+> Make me a reading list in Hewn.
+
+The agent builds it, writing it itself or asking Hewn's builder, and Hewn checks it. A tool an agent makes waits for you: open the [Inbox](using-hewn.md#the-inbox) (or run `hewn review`), look at what it adds and its screen (**Try it** opens it on made-up data), and **Allow** it. From then on it's on Home, and every agent you connect can use it.
+
+![Your first tool: 1, you ask Claude Code to make a reading list in Hewn. 2, it builds the tool, itself or with Hewn's builder, and Hewn checks it: 24 tests pass and the screen loads, and Reading List v1 waits for your approval. 3, in Hewn, you allow it: the card shows the new tool from Claude Code, its checks and operations, with Don't allow and Allow. 4, it's yours: Reading List v1 is live, showing the books you're reading.](images/diagrams/first-tool.png)
+
+Or ask in the web client, in the **New** tile on Home: what you ask for there goes live right after its checks. See [Building tools](building-tools.md).
+
 ## Upgrade
 
 ```sh
 hewn upgrade
 ```
 
-It installs the newest release in your minor line (e.g. 0.4.x) with npm, into the same place as before, checks that it starts (and goes back if it doesn't), backs up your data, and restarts Hewn. The new version migrates your data at start. If npm needs `sudo` there, it prints the command to run, then `hewn upgrade --restart-only` does the backup and restart. `hewn version` shows what you're on. A new minor release (e.g. 0.4 → 0.5) is a deliberate move: `hewn upgrade --to 0.5.0`.
-
-A page you had open from before the upgrade says **Hewn was updated**, with **Reload**, and stops refreshing itself until you reload it. It never reloads by itself, so nothing you typed in it is lost.
+It installs the newest release in your minor line (e.g. 0.4.x), checks that it starts (and goes back if it doesn't), backs up your data, and restarts Hewn. If npm needs `sudo`, it prints the command, then `hewn upgrade --restart-only` finishes. A new minor release is a deliberate move: `hewn upgrade --to 0.5.0`. `hewn version` shows what you're on. Open pages say **Hewn was updated**, with **Reload**.
 
 ## Uninstall
 
@@ -75,7 +89,7 @@ hewn uninstall          # lists what it would remove
 hewn uninstall --yes    # the service, Hewn in Claude Code / Codex / OpenCode, the pointer blocks, the Skill, the hewn command
 ```
 
-Your data, backups, Hewn itself (`npm uninstall -g @hewntools/cli`) and the secrets key stay. It prints how to remove each of them. (Hewn's entry in an `opencode.jsonc` with comments stays too, listed with them: Hewn doesn't rewrite a file it can't keep intact.)
+Your data, backups, Hewn itself (`npm uninstall -g @hewntools/cli`) and the secrets key stay; it prints how to remove each.
 
 ## Next
 

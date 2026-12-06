@@ -211,10 +211,10 @@ describe("the builder's check", () => {
       most = Math.max(most, ++running);
       await new Promise((r) => setTimeout(r, 5));
       running--;
-      return { passed: true, text: "PASS", failures: [], defects: [], images: [] };
+      return { passed: true, text: "PASS", failures: [], warnings: [], defects: [], images: [] };
     };
     const notes: string[] = [];
-    const checks = validation.checksFor({ id: "b", capabilityId: "x" } as any, new AbortController().signal, (l) => notes.push(l));
+    const checks = validation.checksFor({ id: "b", capabilityId: "x", request: {} } as any, new AbortController().signal, (l) => notes.push(l));
     const results = await Promise.all(Array.from({ length: MAX_CHECKS + 1 }, (_, i) => checks.run(`c${i + 1}`)));
     await checks.settled();
     assert.equal(most, 1);
@@ -224,7 +224,7 @@ describe("the builder's check", () => {
     assert.equal(notes[1], "Check passed");
     // Cancelled: a check waiting its turn doesn't run.
     const cancel = new AbortController();
-    const after = validation.checksFor({ id: "b", capabilityId: "x" } as any, cancel.signal, () => {});
+    const after = validation.checksFor({ id: "b", capabilityId: "x", request: {} } as any, cancel.signal, () => {});
     cancel.abort();
     assert.equal((await after.run("c1")).text, "The build was cancelled.");
     platform.close();

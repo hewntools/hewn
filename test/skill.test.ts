@@ -81,7 +81,7 @@ describe("a Hewn serves the Skill", () => {
     assert.ok((await text({ page: SKILL_PATH })).includes("capabilities_submit"));
     const found = await text({ query: "write a tool yourself and submit it" });
     assert.ok(!found.includes(`--- ${SKILL_PATH}`), "no section of the Skill in a search");
-    assert.match(found, /--- docs\/agents\.md#tools-an-agent-writes-itself/, "the docs' section on it is");
+    assert.match(found, /--- docs\/building-tools\.md#tools-an-agent-writes-itself/, "the docs' section on it is");
     const { tools } = await client.listTools();
     assert.ok(client.getInstructions()?.includes(SKILL_PATH));
     assert.equal(tools.find((x) => x.name === "capabilities_pack"), undefined, "codex can't build");

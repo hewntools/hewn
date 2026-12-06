@@ -2,7 +2,7 @@
 // The models each agent's CLI offers, for Settings › AI and the model menu in the intake's chat box. Read from the CLI where it
 // can say (Codex's catalog, OpenCode's list); Claude Code has no list, so its families stand in (they follow the newest).
 import { execFile } from "node:child_process";
-import { tmpdir } from "node:os";
+import { scratchDir } from "../scratch.ts";
 import { EFFORT } from "@hewntools/core/build-models.ts";
 import { type HostAllowance, saneAllowance } from "@hewntools/core/models.ts";
 import type { ModelCatalog, ModelChoice } from "@hewntools/host-workerd/surface/host.ts";
@@ -115,9 +115,10 @@ export function opencodeCatalogFrom(raw: string): ModelCatalog {
   return { agent: "opencode", models: [defaultChoice([], "OpenCode's own choice"), ...models], other: true, otherHint: "provider/model" };
 }
 
-const run = (cmd: string, args: string[], env?: NodeJS.ProcessEnv) => new Promise<string>((resolve, reject) => execFile(cmd, args, { timeout: 15_000, encoding: "utf8", maxBuffer: 8 << 20, ...(env ? { env, cwd: tmpdir() } : {}) }, (e, out) => (e ? reject(e) : resolve(out))));
+const run = (cmd: string, args: string[], env?: NodeJS.ProcessEnv) => new Promise<string>((resolve, reject) => execFile(cmd, args, { timeout: 15_000, encoding: "utf8", maxBuffer: 8 << 20, ...(env ? { env, cwd: scratchDir() } : {}) }, (e, out) => (e ? reject(e) : resolve(out))));
 /** `opencode models`, in your own OpenCode (its logins and providers), with plugins and the update check off. */
-const opencodeModels = () => run("opencode", ["models", "--verbose", "--pure"], { ...process.env, ...OPENCODE_NO_UPDATE });
+// Your config only, never a project's: a folder Hewn asks from may hold an opencode.json it didn't write.
+const opencodeModels = () => run("opencode", ["models", "--verbose", "--pure"], { ...process.env, ...OPENCODE_NO_UPDATE, OPENCODE_DISABLE_PROJECT_CONFIG: "1" });
 /** Codex's list, read from its CLI (the descriptor's `catalog`). */
 export const codexCatalog = async (): Promise<ModelCatalog> => codexCatalogFrom(await run("codex", ["debug", "models"]));
 /** OpenCode's list, read from your own OpenCode (the descriptor's `catalog`). */
