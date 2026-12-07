@@ -345,32 +345,35 @@ export const SIGN_IN_FAILED = /failed to authenticate|oauth token|token (has )?(
 export const UNAVAILABLE = /failed to authenticate|not logged in|please (run \/login|log in)|oauth token|invalid api key|unauthorized|401|usage limit|quota exceeded|ProviderAuthError|no (api key|credentials?) (found|configured|set)|not authenticated/i;
 
 /**
- * What an OpenCode run may do, set above anything in the workspace (`OPENCODE_CONFIG_CONTENT` wins
- * over a project `opencode.json`, which the builder could write). The builder: read and write the
- * workspace, nothing else (no shell, no web, no subagents, no skills, no questions: the run can't
- * answer them). The intake: read, and fetch web pages to check what the owner mentions, nothing else.
- * The intake reading a tool someone shared: nothing at all (its code is in the prompt, and nothing in
- * that code may send it to the web). Both names of the shell permission, for OpenCode versions on
- * either side of its rename.
+ * What an OpenCode run may do, in `OPENCODE_CONFIG_CONTENT`, which OpenCode merges last (a project config isn't read at
+ * all: `OPENCODE_DISABLE_PROJECT_CONFIG`). An allow-list: every tool is refused, then the ones a run gets are named, so
+ * a tool a later OpenCode adds, or a plugin's or an MCP server's, stays refused until Hewn names it. `*` comes first:
+ * OpenCode goes by the last rule that matches, and an allow before it would be undone. After the allows, the tools
+ * a run must never get are refused by name too: a value merged last replaces one a config file loaded earlier set, though
+ * the file's key keeps its place (`opencodeHome` also removes such files before each run). The builder: read, edit and
+ * write (both `edit`; so is `apply_patch`, which GPT models get instead), glob, grep, and `check` (`opencodeCheck`). The
+ * intake: read, glob, grep, and fetch web pages to check what the owner mentions. The intake reading a tool someone
+ * shared: nothing at all (its code is in the prompt, and nothing in that code may send it to the web). Questions are
+ * refused (the run can't answer them), and so is a path outside the workspace (`external_directory`), but for the
+ * folder of OpenCode's own long tool output, which OpenCode allows after every rule. `doom_loop` isn't a tool: the
+ * same call repeated goes on rather than waiting for an answer.
  */
 export interface OpencodeRules {
   permission: Record<string, string>;
-  tools: Record<string, boolean>;
 }
-const deny = (names: string[]): Record<string, string> => Object.fromEntries(names.map((n) => [n, "deny"]));
-const off = (names: string[]): Record<string, boolean> => Object.fromEntries(names.map((n) => [n, false]));
-export const OPENCODE_BUILDER_RULES: OpencodeRules = {
-  permission: { read: "allow", edit: "allow", glob: "allow", grep: "allow", doom_loop: "allow", ...deny(["bash", "shell", "webfetch", "websearch", "task", "skill", "lsp", "question", "external_directory"]) },
-  tools: off(["bash", "shell", "webfetch", "websearch", "task", "skill", "question"]),
-};
-export const OPENCODE_INTAKE_RULES: OpencodeRules = {
-  permission: { read: "allow", glob: "allow", grep: "allow", webfetch: "allow", doom_loop: "allow", ...deny(["edit", "bash", "shell", "websearch", "task", "skill", "lsp", "question", "external_directory"]) },
-  tools: off(["edit", "write", "patch", "bash", "shell", "websearch", "task", "skill", "question"]),
-};
-export const OPENCODE_READER_RULES: OpencodeRules = {
-  permission: deny(["read", "glob", "grep", "list", "webfetch", "edit", "bash", "shell", "websearch", "task", "skill", "lsp", "question", "external_directory"]),
-  tools: off(["read", "glob", "grep", "list", "webfetch", "edit", "write", "patch", "bash", "shell", "websearch", "task", "skill", "question"]),
-};
+/** Never a run's, whatever else changes: refused by name after the allows. */
+const NEVER = ["bash", "shell", "task", "skill", "question", "lsp", "websearch", "todowrite", "list", "patch", "external_directory"];
+const only = (allowed: string[], refused: string[]): Record<string, string> => ({
+  "*": "deny",
+  ...Object.fromEntries(allowed.map((n) => [n, "allow"])),
+  ...Object.fromEntries([...NEVER, ...refused].map((n) => [n, "deny"])),
+});
+export const OPENCODE_BUILDER_RULES: OpencodeRules = { permission: only(["read", "edit", "glob", "grep", "doom_loop"], ["webfetch"]) };
+export const OPENCODE_INTAKE_RULES: OpencodeRules = { permission: only(["read", "glob", "grep", "webfetch", "doom_loop"], ["edit"]) };
+export const OPENCODE_READER_RULES: OpencodeRules = { permission: only([], ["read", "glob", "grep", "webfetch", "edit"]) };
+
+/** What stays in a run's OpenCode config folder between runs: Hewn's own files. */
+const OPENCODE_CONFIG_KEPT = new Set(["opencode.json", "package.json", "package-lock.json", "node_modules"]);
 
 /** Your own OpenCode directories (XDG, honoured for your own home only), where its logins, config and caches live. */
 export { opencodeUserDirs };
@@ -473,6 +476,10 @@ export async function opencodeHome(dir: string, o: OpencodeHomeOptions): Promise
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   // Each a real folder: a link a run left in one's place is removed, never followed.
   const [config, data, cache] = realFolders(dir, "config/opencode", "data/opencode", "cache/opencode", "state");
+  // Where OpenCode looks for config, what a run may have left (a build's home is kept between attempts): gone, all but
+  // Hewn's own files. A rules file there loads before Hewn's rules, and a permission they don't name would win.
+  for (const f of readdirSync(config)) if (!OPENCODE_CONFIG_KEPT.has(f)) removeInside(dir, join(config, f));
+  removeInside(dir, join(dir, ".opencode"));
   // Copies that may be big (the SDK is 60 MB in thousands of files): cloned where the file system can (APFS), and never a
   // synchronous wait, which once froze Hewn long enough for its watchdog to restart workerd under a running build.
   const clone = (from: string, to: string) => cp(from, to, { recursive: true, mode: constants.COPYFILE_FICLONE });
@@ -883,7 +890,7 @@ async function opencodeRun(job: BuildJob) {
 /** OpenCode's rules and MCP servers with `check` offered: its one tool allowed, waited on as long as a check takes. */
 export function opencodeCheck(check: CheckServer): { rules: OpencodeRules; mcp: Record<string, unknown> } {
   return {
-    rules: { ...OPENCODE_BUILDER_RULES, permission: { ...OPENCODE_BUILDER_RULES.permission, [`${CHECK_SERVER_NAME}_*`]: "allow" } },
+    rules: { ...OPENCODE_BUILDER_RULES, permission: { ...OPENCODE_BUILDER_RULES.permission, [`${CHECK_SERVER_NAME}_check`]: "allow" } },
     mcp: { [CHECK_SERVER_NAME]: { type: "local", command: [check.command, ...check.args], enabled: true, timeout: CHECK_CLIENT_TIMEOUT_MS } },
   };
 }
