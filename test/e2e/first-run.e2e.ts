@@ -202,8 +202,9 @@ try {
     }
     await row().getByRole("button", { name: "Critique and craft", exact: true }).click();
     await row().locator('button[aria-pressed="true"]', { hasText: "Critique and craft" }).waitFor();
-    if (await row().getByRole("button", { name: "Craft only" }).count()) throw new Error("Craft only stays once another is chosen");
     for (let i = 0; i < 50 && (await passes()) !== '["critique","craft"]'; i++) await page.waitForTimeout(100);
+    // Saved, the page draws the row again: Craft only has gone.
+    await row().getByRole("button", { name: "Craft only" }).waitFor({ state: "detached", timeout: 5000 });
     // On a phone its choice goes under its words, as wide as its buttons (as Reading code's), inside the page.
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
     await ctx.addCookies(await page.context().cookies());
