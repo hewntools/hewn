@@ -8,6 +8,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 - **Settings fits a phone's screen.** On a narrow screen Settings no longer runs off the right edge, and a long backup folder breaks onto a second line.
 - **The Change drawer covers a tool's "got what you asked for?" strip on a phone.** The strip used to show through under the drawer's box; it waits until the drawer is closed.
+- **The whole H shows on the sign-in page on a phone.** On the public address's sign-in page, the mark's right column was cut off below about 420 px wide; it's centred now, and a size smaller from 380 px down.
 
 ## 0.4.13 (2026-12-06)
 
