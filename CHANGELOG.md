@@ -2,6 +2,17 @@
 
 Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x line, and a new line (0.4 → 0.5) is a deliberate move. The tool contract (the ABI, [`spec/`](spec/README.md#versions)) is versioned separately as `major.minor`: minor versions only add, and a tool declares the lowest one it needs.
 
+## 0.4.14 (unreleased)
+
+### Changes
+
+- **A starved Hewn isn't restarted.** When Hewn stops answering, it now checks whether Hewn got any CPU meanwhile. On a busy machine that gave it next to none, a restart wouldn't help: Hewn waits for it, up to 2 minutes, says so in `hewn.log`, and no tool is blamed. Code stuck in a loop is restarted as before. See [Troubleshooting](docs/troubleshooting.md#tools).
+- A read that stalled before is left out of a change's checks only while the tool's code stays the same. A change to the code, which may have fixed it, has it checked again. See [Migrations](spec/tools.md#migrations).
+
+### Fixes
+
+- Cancelling a build no longer logs "Broken pipe" in `hewn.log` now and then.
+
 ## 0.4.13 (2026-12-06)
 
 ### New
