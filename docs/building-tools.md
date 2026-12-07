@@ -98,6 +98,8 @@ The conversation stays where you left it in that browser tab, unsent text and la
 
 You can ask the box about Hewn too ("can a tool read my calendar?"): it answers from these docs, and says when they don't cover it. Anything Hewn doesn't build (a browser extension, say) gets a line saying so.
 
+On Claude Code the intake can also open a page you paste in and search the web, to check a service you mention: whether it exists and what it offers. Those are the only tools it has there. It reaches the internet only through Hewn, and only public sites, never your machine (Hewn itself included) or your network: see [What's protected](threat-model.md#whats-protected).
+
 An agent can ask Hewn's builder too, instead of writing the tool itself. It waits for [your approval](#your-approval) the same way.
 
 ## The build
