@@ -12,83 +12,11 @@ import { USER } from "@hewntools/core/auth.ts";
 import { readConfig, writeConfig } from "@hewntools/cli/config.ts";
 import { openHome } from "@hewntools/cli/home.ts";
 import { normalizePublicUrl } from "@hewntools/core/platform.ts";
-import { sha256 } from "@hewntools/core/sha256.ts";
-import { b64url, fromB64url, verifyAssertion, verifyRegistration } from "@hewntools/core/webauthn.ts";
+import { b64url, verifyAssertion, verifyRegistration } from "@hewntools/core/webauthn.ts";
 import { linkOrigin } from "@hewntools/host-workerd/surface/index.ts";
 import { startPublicServer } from "@hewntools/test-host/server.ts";
+import { FakeAuthenticator } from "./fake-authenticator.ts";
 import { FIXTURES, installFrom, installSeed, serve, setup } from "./helpers.ts";
-
-// ---------- a software authenticator (ES256, like a phone's passkey) ----------
-
-const concat = (...parts: (Uint8Array | number[])[]) => {
-  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
-  let at = 0;
-  for (const p of parts) out.set(p, (at += p.length) - p.length);
-  return out;
-};
-
-function cbor(v: unknown): Uint8Array {
-  const head = (major: number, n: number) => (n < 24 ? [(major << 5) | n] : n < 256 ? [(major << 5) | 24, n] : [(major << 5) | 25, n >> 8, n & 255]);
-  if (typeof v === "number") return Uint8Array.from(v >= 0 ? head(0, v) : head(1, -1 - v));
-  if (typeof v === "string") {
-    const b = new TextEncoder().encode(v);
-    return concat(head(3, b.length), b);
-  }
-  if (v instanceof Uint8Array) return concat(head(2, v.length), v);
-  if (v instanceof Map) return concat(head(5, v.size), ...[...v].flatMap(([k, x]) => [cbor(k), cbor(x)]));
-  throw new Error("cbor: unsupported");
-}
-
-/** WebCrypto signs ECDSA as r || s; authenticators send DER. */
-function rawToDer(raw: Uint8Array) {
-  const int = (b: Uint8Array) => {
-    let i = 0;
-    while (i < b.length - 1 && b[i] === 0) i++;
-    b = b.slice(i);
-    return b[0] & 0x80 ? concat([2, b.length + 1, 0], b) : concat([2, b.length], b);
-  };
-  const r = int(raw.slice(0, 32));
-  const s = int(raw.slice(32));
-  return concat([0x30, r.length + s.length], r, s);
-}
-
-const hexBytes = (hex: string) => Uint8Array.from(hex.match(/../g)!.map((x) => parseInt(x, 16)));
-const json = (o: unknown) => new TextEncoder().encode(JSON.stringify(o));
-
-class FakeAuthenticator {
-  id = crypto.getRandomValues(new Uint8Array(16));
-  counter = 0;
-  flags = 0x05; // user present + verified
-  private keys!: CryptoKeyPair;
-
-  static async make() {
-    const a = new FakeAuthenticator();
-    a.keys = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])) as CryptoKeyPair;
-    return a;
-  }
-
-  private counterBytes() {
-    const n = this.counter;
-    return [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
-  }
-
-  async create(o: { challenge: string; rp: { id: string } }, origin: string) {
-    const jwk = await crypto.subtle.exportKey("jwk", this.keys.publicKey);
-    const cose = new Map<number, unknown>([[1, 2], [3, -7], [-1, 1], [-2, fromB64url(jwk.x!)], [-3, fromB64url(jwk.y!)]]);
-    const authData = concat(hexBytes(sha256(o.rp.id)), [this.flags | 0x40], this.counterBytes(), new Uint8Array(16), [this.id.length >> 8, this.id.length & 255], this.id, cbor(cose));
-    const attestation = cbor(new Map<string, unknown>([["fmt", "none"], ["attStmt", new Map()], ["authData", authData]]));
-    return { id: b64url(this.id), clientDataJSON: b64url(json({ type: "webauthn.create", challenge: o.challenge, origin })), attestationObject: b64url(attestation) };
-  }
-
-  async get(challenge: string, rpId: string, origin: string) {
-    if (this.counter) this.counter++;
-    const clientData = json({ type: "webauthn.get", challenge, origin });
-    const authData = concat(hexBytes(sha256(rpId)), [this.flags], this.counterBytes());
-    const signed = concat(authData, new Uint8Array(await crypto.subtle.digest("SHA-256", clientData)));
-    const raw = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, this.keys.privateKey, signed));
-    return { id: b64url(this.id), clientDataJSON: b64url(clientData), authenticatorData: b64url(authData), signature: b64url(rawToDer(raw)) };
-  }
-}
 
 const SITE = { origin: "https://hewn.example.com", rpId: "hewn.example.com" };
 
@@ -184,7 +112,7 @@ describe("remote web access: the public listener on the public URL", () => {
   const port = (s: Server) => (s.address() as AddressInfo).port;
 
   /** A request as the reverse proxy forwards it: the browser's Host, Origin and cookie. */
-  const http = (to: Server, path: string, o: { method?: string; host?: string; cookie?: string; origin?: string; body?: unknown } = {}) =>
+  const http = (to: Server, path: string, o: { method?: string; host?: string; cookie?: string; origin?: string; fetchSite?: string; body?: unknown } = {}) =>
     new Promise<Res>((res, rej) => {
       const body = o.body !== undefined ? JSON.stringify(o.body) : undefined;
       const r = request(
@@ -197,6 +125,7 @@ describe("remote web access: the public listener on the public URL", () => {
             host: o.host ?? "hewn.example.com",
             ...(o.cookie ? { cookie: o.cookie } : {}),
             ...(o.origin ? { origin: o.origin } : {}),
+            ...(o.fetchSite ? { "sec-fetch-site": o.fetchSite } : {}),
             ...(path.startsWith("/api/") || path.startsWith("/passkey/") ? { "x-hewn-ui": "1" } : {}),
             ...(body ? { "content-type": "application/json", "content-length": String(Buffer.byteLength(body)) } : {}),
           },
@@ -267,6 +196,20 @@ describe("remote web access: the public listener on the public URL", () => {
     const page = await web("/", { cookie });
     assert.equal(page.status, 200);
     assert.match(String(page.headers["content-security-policy"]), /frame-src https:\/\/hewn\.example\.com\/tools\/ https:\/\/hewn\.example\.com\/try\/;/);
+  });
+
+  test("the signed-out page asks whether this browser is signed in after all: only Hewn's own page is answered, only with a session", async () => {
+    const page = await web("/");
+    assert.equal(page.status, 401);
+    assert.match(page.body, /<main class="signin" id="signed-out">/);
+    assert.match(page.body, /<script type="module" src="\/passkey.js"><\/script>/);
+    assert.equal((await web("/api/session", { fetchSite: "same-origin" })).status, 401, "no session: nothing");
+    const cookie = await signInWithLink();
+    const yes = await web("/api/session", { cookie, fetchSite: "same-origin" });
+    assert.equal(yes.status, 200);
+    assert.deepEqual(JSON.parse(yes.body), { signedIn: true });
+    assert.equal((await web("/api/session", { cookie, origin: "https://evil.example" })).status, 403, "another site's page");
+    assert.equal((await web("/api/session", { cookie, origin: "", fetchSite: "cross-site" })).status, 403, "another site's link");
   });
 
   test("add a passkey from the device, then sign in with it", async () => {

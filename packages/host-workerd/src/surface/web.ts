@@ -53,7 +53,8 @@ const send = (status: number, body: unknown, headers: Record<string, string> = {
  * The page a signed-out browser sees: what to do, nothing else. A moment screen (the ASCII H behind
  * a bottom-anchored column, phone-width first), static HTML on the design system; no inline script,
  * so the strict CSP holds (and on this machine no script at all). On the public URL with a passkey it offers passkey sign-in (passkey.js);
- * a sign-in link from the server is the other way in.
+ * a sign-in link from the server is the other way in. On the public URL passkey.js also asks whether this browser is
+ * signed in after all (a link from another site arrives without the Strict cookie) and goes on if it is.
  */
 function signedOutPage(site: Site, status: number, title: string, line: string, command = "hewn open", passkey = false, hosted?: Hosted): Response {
   // Hosted: the owner has no terminal; the host signs them in (a link, when it gives one).
@@ -83,10 +84,11 @@ function signedOutPage(site: Site, status: number, title: string, line: string, 
   <div class="wallpaper dim" aria-hidden="true"><i class="signin-spot"></i></div>
   <div id="app">
     <div class="ascii-field" aria-hidden="true"><pre id="ascii" class="signin-ascii"></pre></div>
-    <main class="signin">
+    <main class="signin" id="signed-out">
       <div class="signin-brand"><img src="/hewn-mark.svg" alt="" width="36" height="36"><span class="brand-name">Hewn</span></div>
       ${passkey ? "" : `<div class="display signin-title">${title}</div>`}
       ${action}
+      <div id="signed-out-note" class="small danger-text" role="alert" hidden></div>
     </main>
   </div>
 </body>
@@ -246,6 +248,10 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
   const [, , resource, id, sub, arg] = url.pathname.split("/").map(decodeURIComponent); // /api/<resource>/<id>/<sub>/<arg>
   const method = req.method;
   const n = Number(url.searchParams.get("n") ?? 100);
+
+  // Whether this browser is signed in, for the signed-out page (passkey.js): it got here, so it is. Like every API
+  // answer, only to Hewn's own pages (401 without a session, 403 from another site).
+  if (resource === "session" && !id && method === "GET") return { signedIn: true };
 
   if (resource === "capabilities" && !id) {
     if (method === "POST") return platform.create(owner, pick(await readJson(req), ["name", "purpose", "requirements", "kind", "after", "widgets", "schedules", "model", "effort", "conversation", "held", "failed"]) as any);

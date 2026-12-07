@@ -2,6 +2,12 @@
 
 Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x line, and a new line (0.4 → 0.5) is a deliberate move. The tool contract (the ABI, [`spec/`](spec/README.md#versions)) is versioned separately as `major.minor`: minor versions only add, and a tool declares the lowest one it needs.
 
+## 0.4.14 (unreleased)
+
+### Fixes
+
+- **A passkey sign-in works in Firefox on a page another site opened,** and **a link to Hewn from another site opens it signed in,** in every browser. Before, the first showed the sign-in page again after signing in, and the second showed it to someone already signed in. Hewn's cookie stays as strict as it was: the sign-in page now asks Hewn whether you're signed in, and goes on to the page if you are. See [Sign in, then add a passkey](docs/remote-access.md#4-sign-in-then-add-a-passkey).
+
 ## 0.4.13 (2026-12-06)
 
 ### New
