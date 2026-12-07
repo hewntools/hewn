@@ -303,6 +303,29 @@ export class Platform {
   hubImage(owner: Agent, shelf: ShelfTool[], id: string, name: string): { id: string; name: string } { return this.d.sharing.hubImage(owner, shelf, id, name); }
   hubStage(owner: Agent, shelf: ShelfTool[], id: string): Promise<BundlePreview> { return this.d.sharing.hubStage(owner, shelf, id); }
 
+  // ---------- one version going live at a time, per tool ----------
+
+  /** Per tool, the promotion making a version live now (Validation.promote and promoteVersion). */
+  private promoting = new Map<string, Promise<unknown>>();
+  /**
+   * Run `fn` holding the tool's promotion lock: promotions of one tool take turns, and a rollback waits for it (a
+   * delete or a restore is refused meanwhile: `isPromoting`). In memory: one process runs a Hewn's promotions.
+   */
+  async promotionLock<T>(capabilityId: string, fn: () => Promise<T>): Promise<T> {
+    while (this.promoting.has(capabilityId)) await this.promoting.get(capabilityId)!.catch(() => {});
+    const run = fn();
+    this.promoting.set(capabilityId, run);
+    try {
+      return await run;
+    } finally {
+      if (this.promoting.get(capabilityId) === run) this.promoting.delete(capabilityId);
+    }
+  }
+  /** Whether a version of the tool is being made live now. */
+  isPromoting(capabilityId: string): boolean {
+    return this.promoting.has(capabilityId);
+  }
+
   // ---------- grants, secrets, config, agents, confirmations (platform/grants.ts) ----------
 
   readiness(capabilityId: string): Readiness { return this.d.grants.readiness(capabilityId); }

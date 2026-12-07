@@ -34,6 +34,7 @@ export class Data extends Domain {
   archive(owner: Agent, capabilityId: string) {
     requireOwner(owner);
     this.visibleActive(owner, capabilityId);
+    this.notPromoting(capabilityId);
     this.registry.setOwnerPrefs(capabilityId, { archivedAt: new Date().toISOString() });
     this.registry.revokeShareLinks(capabilityId);
     // Its schedules pause with it (and their notices go): a restore resumes them.
@@ -60,6 +61,12 @@ export class Data extends Domain {
    */
   async rollback(owner: Agent, capabilityId: string, version?: number): Promise<{ from: number; to: number }> {
     requireOwner(owner);
+    this.visibleActive(owner, capabilityId);
+    // After a version going live now, never during it (its migrations, then its activation, are one step).
+    return this.platform.promotionLock(capabilityId, () => this.rollbackNow(owner, capabilityId, version));
+  }
+
+  private async rollbackNow(owner: Agent, capabilityId: string, version?: number): Promise<{ from: number; to: number }> {
     const cap = this.visibleActive(owner, capabilityId);
     const from = cap.activeVersion!;
     const to = version ?? from - 1;
@@ -251,9 +258,15 @@ export class Data extends Domain {
       .map((c) => ({ id: c.id, name: c.displayName ?? c.name, archivedAt: c.archivedAt! }));
   }
 
+  /** A delete or a restore while a version of the tool goes live: refused, to be done again in a moment. */
+  private notPromoting(capabilityId: string) {
+    if (this.platform.isPromoting(capabilityId)) throw new PlatformError("conflict", `a version of ${capabilityId} is going live right now; try again in a moment`);
+  }
+
   restore(owner: Agent, capabilityId: string) {
     requireOwner(owner);
     if (!this.registry.getCapability(capabilityId)?.archivedAt) throw new PlatformError("not_found", `${capabilityId} is not archived`);
+    this.notPromoting(capabilityId);
     this.registry.setOwnerPrefs(capabilityId, { archivedAt: null });
     this.d.schedules.resumeFor(capabilityId);
     this.registry.addLifecycleEvent(capabilityId, "restore", "", owner.id);
