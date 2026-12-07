@@ -482,11 +482,13 @@ describe("Full auto decides on the live version as it is when the checks pass", 
       if (!state.scratch) order.push("migrate live");
       return migrate(state, ...rest);
     };
-    p.promotionLock = (id: string, fn: () => Promise<unknown>) => (asked++, lock(id, fn));
+    p.promotionLock = (id: string, fn: () => Promise<unknown>, what?: string) => (asked++, lock(id, fn, what));
     try {
       const over = t.platform.startOver(USER, "running-log", { confirm: "running-log", sample: true });
       await started;
       order.length = 0;
+      // A delete meanwhile is refused, saying what's going on.
+      assert.throws(() => t.platform.archive(USER, "running-log"), code("conflict", /^running-log is being started over right now; try again in a moment$/));
       t.queue(column("c"));
       const b = await t.platform.modify(WEB_USER, { capabilityId: "running-log", request: "a column" });
       while (asked < 2) await new Promise((r) => setTimeout(r, 20));
