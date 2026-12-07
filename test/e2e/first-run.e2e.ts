@@ -11,7 +11,7 @@
 // With E2E_REAL_BUILDER=1 the starter is built by the real builder (Claude Code, signed in on this
 // machine) and the builder check is the real one: the first run as a new user has it.
 // A Chromium-based browser must be installed (see `hewn doctor`, Visual check). Screenshots go to /tmp/e2e-fr-*.png.
-import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -27,6 +27,7 @@ import { findBrowser } from "@hewntools/cli/visual.ts";
 import { readTree } from "@hewntools/cli/workbench.ts";
 import { editJson, SEED } from "../helpers.ts";
 import { freePort } from "../workerd-helpers.ts";
+import { publicSignInSteps } from "./public-sign-in.ts";
 
 const FIX = resolve(import.meta.dirname, "../fixtures");
 const pw = createRequire(process.env.PLAYWRIGHT_NODE_MODULES ?? import.meta.url)("playwright-core");
@@ -859,6 +860,21 @@ export const operations = {
     await tab.reload();
     await tab.frameLocator("iframe.app-frame").locator("#n", { hasText: /^5$/ }).waitFor({ timeout: 10_000 });
     if ((await live()) !== before) throw new Error("a write in the preview reached the owner's data");
+    // A preview's session isn't renewed: with it run out, its call fails and nothing asks the web client.
+    const tryFrame = tab.frames().find((f: { url(): string }) => /\/try\/b-/.test(f.url()));
+    if (!tryFrame) throw new Error("no preview frame");
+    const renewals: string[] = [];
+    const renewalsSeen = (r: { url(): string }) => /\/renew$|\/api\/session$/.test(new URL(r.url()).pathname) && renewals.push(r.url());
+    tab.on("request", renewalsSeen);
+    await tryFrame.evaluate(() => {
+      window.name = window.name.replace(/[^:]+$/, "ran-out");
+      location.reload();
+    });
+    await tryFrame.waitForLoadState();
+    await tab.waitForTimeout(1500);
+    tab.off("request", renewalsSeen);
+    if (renewals.length) throw new Error(`a preview renewed its session: ${renewals.join(", ")}`);
+    if ((await tab.frameLocator("iframe.app-frame").locator("#n").textContent()) !== "…") throw new Error("a preview's call went through with a session that ran out");
     // A screenshot and the play tile open the same preview, each in one tab of its own.
     for (const opener of [page.getByRole("link", { name: /^Try it: its screen/ }).first(), page.locator("a.look-play")]) {
       const tabs = page.context().pages().length;
@@ -994,6 +1010,191 @@ export const operations = {
     const r = await asked;
     if (r.headers()["x-hewn-refresh"] !== "1") throw new Error("a refresh without the x-hewn-refresh header");
     page.off("request", watch);
+  });
+
+  await step("a tool's screen whose session ran out: its next call gets a new one through the web client and goes through, with no reload; an open page doesn't ask for one by itself", async () => {
+    // A counter whose screen doesn't call by itself (it only calls when told to here), so each check starts from a
+    // session that ran out.
+    const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-quiet-"));
+    cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
+    editJson(join(dir, "capability.json"), (m) => ((m.id = "quiet-counter"), (m.name = "Quiet Counter")));
+    writeFileSync(join(dir, "ui", "index.html"), readFileSync(join(dir, "ui", "index.html"), "utf8").replace('call("get").then(show);', ""));
+    const installed = await sv.admin("install", { name: "Quiet Counter", purpose: "Counts", dir, wait: true });
+    if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    try {
+      await page.goto(`${web}/#/app/quiet-counter`);
+      await page.locator("iframe.app-frame").waitFor();
+      let frame: any;
+      for (let i = 0; i < 50 && !(frame = page.frames().find((f: { url(): string }) => /\/tools\/quiet-counter\/~/.test(f.url()))); i++) await page.waitForTimeout(100);
+      if (!frame) throw new Error("no frame for the tool's screen");
+      await frame.waitForLoadState();
+      const seen: { what: string; refresh: boolean }[] = [];
+      const session = /^POST \/(api\/capabilities\/quiet-counter\/(open|renew)|tools\/quiet-counter\/~[^/]+\/api\/session)$/;
+      const watch = (r: { url(): string; method(): string; headers(): Record<string, string> }) => {
+        const what = `${r.method()} ${new URL(r.url()).pathname}`;
+        if (session.test(what)) seen.push({ what, refresh: r.headers()["x-hewn-refresh"] === "1" });
+      };
+      const count = (end: string) => seen.filter((x) => x.what.endsWith(end)).length;
+      page.on("request", watch);
+      await page.waitForTimeout(2000);
+      if (seen.length) throw new Error(`an open page asked by itself: ${seen.map((x) => x.what).join(", ")}`);
+      await page.evaluate(() => ((window as any).__stayed = true));
+      /** As after its 5 minutes: the page holds a session Hewn no longer knows (it reloads itself here, quietly). */
+      const ranOut = async () => {
+        await frame.evaluate(() => {
+          window.name = window.name.replace(/[^:]+$/, "ran-out");
+          location.reload();
+        });
+        await frame.waitForLoadState();
+        // Past the web client's least gap between two renewals.
+        await page.waitForTimeout(3100);
+        seen.length = 0;
+      };
+      const inFrame = (body: string) => frame.evaluate((b: string) => fetch("/api/invoke", { method: "POST", headers: { "content-type": "application/json" }, body: b }).then((r) => r.status), body);
+      const get = JSON.stringify({ operation: "get", input: {} });
+      // Three calls at once: one renewal, one exchange, all three go through.
+      await ranOut();
+      const statuses = await frame.evaluate((b: string) => Promise.all([1, 2, 3].map(() => fetch("/api/invoke", { method: "POST", headers: { "content-type": "application/json" }, body: b }).then((r) => r.status))), get);
+      if (statuses.join() !== "200,200,200") throw new Error(`calls at once: ${statuses}`);
+      if (count("/renew") !== 1 || count("/api/session") !== 1 || !seen.find((x) => x.what.endsWith("/renew"))?.refresh) throw new Error(`renewals: ${JSON.stringify(seen)}`);
+      if (count("/open")) throw new Error("a renewal used the frame's way in (a ticket for /auth)");
+      // A Request with a body is sent again with it: the count goes up once.
+      await ranOut();
+      const before = (await sv.admin("invoke", { capabilityId: "quiet-counter", operation: "get", input: {} })).result.count as number;
+      const inc = await frame.evaluate(() => fetch(new Request("/api/invoke", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ operation: "increment", input: {} }) })).then((r) => r.status));
+      const after = (await sv.admin("invoke", { capabilityId: "quiet-counter", operation: "get", input: {} })).result.count as number;
+      if (inc !== 200 || after !== before + 1) throw new Error(`a Request's body sent again: ${inc}, ${before} → ${after}`);
+      // Hidden, it waits to be shown before it asks.
+      await ranOut();
+      await frame.evaluate(() => {
+        let hidden = true;
+        Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+        (window as any).__show = () => ((hidden = false), document.dispatchEvent(new Event("visibilitychange")));
+        (window as any).__waiting = fetch("/api/invoke", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ operation: "get", input: {} }) }).then((r) => r.status);
+      });
+      await page.waitForTimeout(1500);
+      if (count("/renew")) throw new Error("a hidden page asked for a renewal");
+      const shownStatus = await frame.evaluate(() => ((window as any).__show(), (window as any).__waiting));
+      if (shownStatus !== 200 || count("/renew") !== 1) throw new Error(`shown: ${shownStatus}, ${JSON.stringify(seen)}`);
+      // No answer within 10 s: the 401 stands, and the page goes on.
+      await ranOut();
+      const hang = /\/api\/capabilities\/quiet-counter\/renew$/;
+      await page.route(hang, () => {});
+      try {
+        const t0 = Date.now();
+        const status = await inFrame(get);
+        if (status !== 401 || Date.now() - t0 < 9000) throw new Error(`unanswered renewal: ${status} after ${Date.now() - t0} ms`);
+      } finally {
+        await page.unroute(hang);
+      }
+      // Only the tool's own frame is answered, and only it gets the answer: not a frame inside it, which hears nothing.
+      await ranOut();
+      await frame.evaluate(() => {
+        const inner = document.createElement("iframe");
+        inner.srcdoc = "<p>inner</p>";
+        document.body.append(inner);
+      });
+      let nested: any;
+      for (let i = 0; i < 50 && !(nested = frame.childFrames()[0]); i++) await page.waitForTimeout(100);
+      if (!nested) throw new Error("no frame inside the tool's");
+      await nested.waitForLoadState();
+      await nested.evaluate(() => {
+        (window as any).__heard = [];
+        addEventListener("message", (e) => (window as any).__heard.push(e.data));
+        window.top!.postMessage({ hewn: 1, type: "session" }, "*");
+      });
+      await page.waitForTimeout(1500);
+      if (count("/renew")) throw new Error(`a frame inside the tool's was answered: ${JSON.stringify(seen)}`);
+      if ((await inFrame(get)) !== 200 || count("/renew") !== 1) throw new Error(`the tool's own renewal: ${JSON.stringify(seen)}`);
+      const heard = await nested.evaluate(() => (window as any).__heard);
+      if (heard.length) throw new Error(`the frame inside heard ${JSON.stringify(heard)}`);
+      await frame.evaluate(() => document.querySelector("iframe")?.remove());
+      // A message naming another tool still gets this tool's renewal.
+      await page.waitForTimeout(3100);
+      seen.length = 0;
+      await frame.evaluate(() => window.parent.postMessage({ hewn: 1, type: "session", capabilityId: "running-log", id: "running-log" }, "*"));
+      for (let i = 0; i < 50 && !seen.length; i++) await page.waitForTimeout(100);
+      if (seen.length !== 1 || seen[0].what !== "POST /api/capabilities/quiet-counter/renew") throw new Error(`asked for ${JSON.stringify(seen)}`);
+      // A page the frame was sent to that isn't the screen (the web client's frame-src keeps it on Hewn's /tools/ and
+      // /try/ pages: here one without the key) can ask too, and what it gets opens nothing without the tool's key.
+      await page.waitForTimeout(3100);
+      const elsewhere = `${web}/tools/quiet-counter/auth?ticket=not-one`;
+      await frame.evaluate((u: string) => (location.href = u), elsewhere);
+      await frame.waitForURL(elsewhere);
+      const got = await frame.evaluate(
+        () =>
+          new Promise((resolve) => {
+            addEventListener("message", (e) => e.data?.type === "session" && resolve(e.data.ticket));
+            window.parent.postMessage({ hewn: 1, type: "session" }, "*");
+            setTimeout(() => resolve("none"), 5000);
+          }),
+      );
+      if (typeof got !== "string" || got === "none") throw new Error(`the page elsewhere got ${JSON.stringify(got)}`);
+      const opened = await page.evaluate((t: string) => fetch(`/tools/quiet-counter/auth?ticket=${t}`).then(async (r) => [r.status, await r.text()]), got);
+      if (opened[0] !== 401 || /hewn_session|~/.test(String(opened[1]))) throw new Error(`a renewal opened /auth: ${JSON.stringify(opened).slice(0, 200)}`);
+      page.off("request", watch);
+      if (!(await page.evaluate(() => (window as any).__stayed))) throw new Error("the web client's page reloaded");
+      // Asked twice while one renewal runs (the frame reloaded meanwhile, say): both get its answer, neither waits it out.
+      await page.reload();
+      frame = undefined;
+      for (let i = 0; i < 50 && !(frame = page.frames().find((f: { url(): string }) => /\/tools\/quiet-counter\/~/.test(f.url()))); i++) await page.waitForTimeout(100);
+      await frame.waitForLoadState();
+      const slow = /\/api\/capabilities\/quiet-counter\/renew$/;
+      await page.route(slow, async (route: any) => (await new Promise((r) => setTimeout(r, 1500)), route.continue()));
+      try {
+        const answers = await frame.evaluate(
+          () =>
+            new Promise((resolve) => {
+              const t0 = Date.now();
+              const got: [number, boolean][] = [];
+              addEventListener("message", (e) => e.data?.type === "session" && got.push([Date.now() - t0, typeof e.data.ticket === "string"]) && got.length === 2 && resolve(got));
+              window.parent.postMessage({ hewn: 1, type: "session" }, "*");
+              setTimeout(() => window.parent.postMessage({ hewn: 1, type: "session" }, "*"), 300);
+              setTimeout(() => resolve(got), 8000);
+            }),
+        );
+        if ((answers as [number, boolean][]).length !== 2 || (answers as [number, boolean][]).some(([ms, ok]) => !ok || ms > 4000)) throw new Error(`two asks during one renewal: ${JSON.stringify(answers)}`);
+      } finally {
+        await page.unroute(slow);
+      }
+      // A page from before an update renews nothing, and offers the reload once, however often its screen asks.
+      const ctx = await browser.newContext({ viewport: { width: 1000, height: 900 } });
+      await ctx.addCookies(await page.context().cookies());
+      const old = await ctx.newPage();
+      try {
+        let updated = false;
+        await old.route(`${web}/api/**`, async (r: any) => {
+          const res = await r.fetch();
+          await r.fulfill({ response: res, headers: { ...res.headers(), ...(updated ? { "x-hewn-web": "0123456789abcdef" } : {}) } });
+        });
+        await old.goto(`${web}/#/app/quiet-counter`);
+        let f: any;
+        for (let i = 0; i < 50 && !(f = old.frames().find((x: { url(): string }) => /\/tools\/quiet-counter\/~/.test(x.url()))); i++) await old.waitForTimeout(100);
+        await f.waitForLoadState();
+        updated = true;
+        await old.evaluate(async () => {
+          const kit = "/kit.js";
+          await (await import(kit)).api("/capabilities");
+        });
+        const replies = await f.evaluate(
+          () =>
+            new Promise((resolve) => {
+              const got: unknown[] = [];
+              addEventListener("message", (e) => e.data?.type === "session" && got.push(e.data.ticket) && got.length === 3 && resolve(got));
+              for (let i = 0; i < 3; i++) setTimeout(() => window.parent.postMessage({ hewn: 1, type: "session" }, "*"), i * 200);
+              setTimeout(() => resolve(got), 5000);
+            }),
+        );
+        if (JSON.stringify(replies) !== "[null,null,null]") throw new Error(`an outdated page answered ${JSON.stringify(replies)}`);
+        const toasts = await old.locator(".toast", { hasText: "was updated" }).count();
+        if (toasts !== 1) throw new Error(`${toasts} "was updated" toasts, not 1`);
+      } finally {
+        await ctx.close();
+      }
+    } finally {
+      await page.evaluate(() => fetch("/api/capabilities/quiet-counter", { method: "DELETE", headers: { "x-hewn-ui": "1" } })).catch(() => {});
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   await step("a page from before an update stops its own refreshes: it says Hewn was updated, with Reload; the owner's own requests still go, and Reload brings the refreshes back", async () => {
@@ -1785,34 +1986,20 @@ export const operations = {
     }
   });
 
-  await step("a passkey sign-in goes back to the page it was asked on; from an address that isn't a page, Home (#114)", async () => {
-    // The signed-out page with passkey sign-in (the public URL's), its server and the device stubbed.
-    const ctx = await browser.newContext();
-    const p = await ctx.newPage();
-    const loads: string[] = [];
-    const signedOut = `<!doctype html><html><body><button id="passkey">Sign in with a passkey</button><p id="passkey-error" hidden></p><script type="module" src="/passkey.js"></script></body></html>`;
-    await p.route(/\/(nowhere)?$/, (r: any) => (loads.push(new URL(r.request().url()).pathname), r.fulfill({ status: 401, contentType: "text/html", body: signedOut })));
-    await p.route("**/passkey/options", (r: any) => r.fulfill({ json: { challenge: "AAAA", rpId: "hewn.localhost", userVerification: "preferred", timeout: 1000 } }));
-    await p.route("**/passkey/signin", (r: any) => r.fulfill({ json: { ok: true } }));
-    await p.addInitScript(() => {
-      const fake = { id: "x", response: { clientDataJSON: new ArrayBuffer(1), authenticatorData: new ArrayBuffer(1), signature: new ArrayBuffer(1) } };
-      (window as any).PublicKeyCredential ??= function () {};
-      Object.defineProperty(navigator, "credentials", { value: { get: async () => fake, create: async () => fake } });
-    });
+  // The public address with the browser's own cookie rules: links from another site, a passkey sign-in (#166, #114).
+  await publicSignInSteps({ browser, step, sv, publicPort });
+  // The same in Playwright's Firefox where it's installed (CI has none): Firefox shows the routing its own Fetch
+  // Metadata, so Hewn's rule for page loads from elsewhere meets the browser's real headers on every load there.
+  if (existsSync(pw.firefox.executablePath())) {
+    const firefox = await pw.firefox.launch();
     try {
-      await p.goto(`${web}/#/c/reading-list`);
-      await p.locator("#passkey").click();
-      for (let i = 0; i < 40 && loads.length < 2; i++) await p.waitForTimeout(100);
-      if (loads.join(" ") !== "/ /" || !p.url().endsWith("/#/c/reading-list")) throw new Error(`loads ${loads.join(" ")}, at ${p.url()}`);
-      loads.length = 0;
-      await p.goto(`${web}/nowhere`);
-      await p.locator("#passkey").click();
-      for (let i = 0; i < 40 && loads.length < 2; i++) await p.waitForTimeout(100);
-      if (loads.join(" ") !== "/nowhere /") throw new Error(`loads ${loads.join(" ")}, at ${p.url()}`);
+      // Another visitor to the public listener: its rate limits count per address, and the steps above used most of
+      // one's sign-ins.
+      await publicSignInSteps({ browser: firefox, step: (name, fn) => step(`Firefox: ${name}`, fn), sv, publicPort, visitor: "192.0.2.11" });
     } finally {
-      await ctx.close();
+      await firefox.close();
     }
-  });
+  } else console.log("- Firefox isn't installed here: its public sign-in steps are skipped");
 } finally {
   await browser.close();
   await sv.stop();

@@ -42,6 +42,12 @@ const sessionCookie = (site: Site, session: string, maxAge = SESSION_MAX_AGE) =>
 const webCsp = (site: Site) =>
   `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src ${site.web}/tools/ ${site.web}/try/; frame-ancestors 'none'; form-action 'self'; base-uri 'none'`;
 export const WEB_CSP = webCsp(localSite(0));
+/**
+ * The web client and the signed-out page keep no window handle for the page that opened them: an opener can't move
+ * them to an address of its choosing afterwards (frame-ancestors covers frames, not windows). What Hewn opens itself
+ * opens without one too (noopener).
+ */
+const COOP = { "cross-origin-opener-policy": "same-origin" };
 
 export const webOrigin = (port: number) => localSite(port).web;
 
@@ -53,7 +59,9 @@ const send = (status: number, body: unknown, headers: Record<string, string> = {
  * The page a signed-out browser sees: what to do, nothing else. A moment screen (the ASCII H behind
  * a bottom-anchored column, phone-width first), static HTML on the design system; no inline script,
  * so the strict CSP holds (and on this machine no script at all). On the public URL with a passkey it offers passkey sign-in (passkey.js);
- * a sign-in link from the server is the other way in.
+ * a sign-in link from the server is the other way in. On the public URL passkey.js also asks whether this browser is
+ * signed in after all (a link from another site arrives without the Strict cookie, or is answered as signed out)
+ * and goes on to Home if it is.
  */
 function signedOutPage(site: Site, status: number, title: string, line: string, command = "hewn open", passkey = false, hosted?: Hosted): Response {
   // Hosted: the owner has no terminal; the host signs them in (a link, when it gives one).
@@ -83,15 +91,16 @@ function signedOutPage(site: Site, status: number, title: string, line: string, 
   <div class="wallpaper dim" aria-hidden="true"><i class="signin-spot"></i></div>
   <div id="app">
     <div class="ascii-field" aria-hidden="true"><pre id="ascii" class="signin-ascii"></pre></div>
-    <main class="signin">
+    <main class="signin" id="signed-out">
       <div class="signin-brand"><img src="/hewn-mark.svg" alt="" width="36" height="36"><span class="brand-name">Hewn</span></div>
       ${passkey ? "" : `<div class="display signin-title">${title}</div>`}
       ${action}
+      <div id="signed-out-note" class="small danger-text" role="alert" hidden></div>
     </main>
   </div>
 </body>
 </html>`,
-    { status, headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": webCsp(site), "cache-control": "no-store" } },
+    { status, headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": webCsp(site), "cache-control": "no-store", ...COOP } },
   );
 }
 
@@ -136,10 +145,10 @@ function webBuildOf(host: SurfaceHost): Promise<string> {
 async function serveStatic(host: SurfaceHost, site: Site, path: string, setCookie?: string): Promise<Response> {
   const name = path === "/" ? "index.html" : path.slice(1);
   const data = name.includes("..") ? undefined : await host.asset(`web/${name}`);
-  if (!data) return new Response("not found", { status: 404, headers: { "content-security-policy": webCsp(site) } });
+  if (!data) return new Response("not found", { status: 404, headers: { "content-security-policy": webCsp(site), ...COOP } });
   return new Response(body(data), {
     status: 200,
-    headers: { "content-type": typeOf(name), "content-security-policy": webCsp(site), "x-content-type-options": "nosniff", "cache-control": "no-store", ...(setCookie ? { "set-cookie": setCookie } : {}) },
+    headers: { "content-type": typeOf(name), "content-security-policy": webCsp(site), "x-content-type-options": "nosniff", "cache-control": "no-store", ...COOP, ...(setCookie ? { "set-cookie": setCookie } : {}) },
   });
 }
 
@@ -174,8 +183,10 @@ export async function handleWeb(platform: Platform, host: SurfaceHost, site: Sit
     if (!session) return signIn(401, "This link has expired.", "Sign-in links work once, for two minutes. Get a new one in a terminal:", command, "Sign-in links work once, for two minutes. ");
     // Signed in to approve an agent: to Agents, where its request waits.
     if (cookieValue(req, nextName(site)) === "agents") return signedIn([sessionCookie(site, session), nextCookie(site, 0)], "/#/agents");
-    // On the public URL a link is how a device gets in the first time: offer it a passkey.
-    return signedIn(sessionCookie(site, session), site.kind === "public" ? "/#/passkey" : "/");
+    // `app` (hewn open <id>): that tool's page, as clicking it opens it.
+    const tool = toolPage(platform, url.searchParams.get("app"));
+    // On the public URL a link is how a device gets in the first time: offer it a passkey (then the tool's page).
+    return signedIn(sessionCookie(site, session), site.kind === "public" ? `/#/passkey${tool ? `?then=${tool}` : ""}` : `/${tool ? `#/${tool}` : ""}`);
   }
   if (PUBLIC_FILES.has(path.slice(1))) return serveStatic(host, site, path);
 
@@ -197,14 +208,23 @@ export async function handleWeb(platform: Platform, host: SurfaceHost, site: Sit
   }
 
   const current = cookieValue(req, cookieName(site));
-  const owner = platform.webPrincipal(current);
+  // On the public URL a page load another site started is answered as signed out, one from a site under the same
+  // domain (`blog.example.com` beside `hewn.example.com`) too, though SameSite lets the cookie come from there: the
+  // signed-out page asks whether this browser is signed in, and opens Home. No other site chooses the page the owner
+  // lands on. Hewn's own loads are same-origin; an address typed, a bookmark and an app's link, none.
+  const fromElsewhere = site.kind === "public" && !path.startsWith("/api/") && req.headers.get("sec-fetch-dest") === "document" && ["same-site", "cross-site"].includes(req.headers.get("sec-fetch-site") ?? "");
+  const session = platform.webPrincipal(current);
+  const owner = fromElsewhere ? undefined : session;
   // From an agent's sign-in page ("Open Hewn to approve"). That page may open in a browser that
   // isn't signed in to Hewn: then say how to approve from a terminal instead of a dead end.
   if (path === "/approve") {
     if (owner) return new Response(null, { status: 302, headers: { location: "/#/agents" } });
-    if (site.kind === "public" && (platform.hasPasskeys(site.rpId!) || host.hosted)) return withNext(site, publicSignIn(platform, site, 401, "Sign in to approve it.", host.hosted));
+    // After a sign-in link, to Agents: only for a browser that isn't signed in (one that is, here from elsewhere, goes
+    // there on its own, and its next sign-in link should offer a passkey as usual).
+    const next = (res: Response) => (session ? res : withNext(site, res));
+    if (site.kind === "public" && (platform.hasPasskeys(site.rpId!) || host.hosted)) return next(publicSignIn(platform, site, 401, "Sign in to approve it.", host.hosted));
     const code = /^[A-Z0-9]{3}-[A-Z0-9]{3}$/.test(url.searchParams.get("code") ?? "") ? url.searchParams.get("code")! : undefined;
-    if (host.hosted) return withNext(site, signIn(401, "Sign in to approve it.", "", ""));
+    if (host.hosted) return next(signIn(401, "Sign in to approve it.", "", ""));
     return signedOutPage(site, 401, "Approve it in a terminal.", "This browser isn't signed in to Hewn. Approve the agent with:", code ? `hewn agents approve ${code}` : "hewn agents pending");
   }
   if (!owner) {
@@ -246,6 +266,11 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
   const [, , resource, id, sub, arg] = url.pathname.split("/").map(decodeURIComponent); // /api/<resource>/<id>/<sub>/<arg>
   const method = req.method;
   const n = Number(url.searchParams.get("n") ?? 100);
+
+  // Whether this browser is signed in, for the signed-out page (passkey.js): it got here, so it is. Like every API
+  // answer, only to Hewn's own pages (401 without a session, 403 from another site). Signed in, it has no use for a
+  // note to go to Agents after the next sign-in link (an agent's /approve from another site leaves one, not knowing).
+  if (resource === "session" && !id && method === "GET") return send(200, { signedIn: true }, { "set-cookie": nextCookie(site, 0) });
 
   if (resource === "capabilities" && !id) {
     if (method === "POST") return platform.create(owner, pick(await readJson(req), ["name", "purpose", "requirements", "kind", "after", "widgets", "schedules", "model", "effort", "conversation", "held", "failed"]) as any);
@@ -295,6 +320,10 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
         const body = await readJson(req);
         return platform.addWidgets(owner, { capabilityId: id, ...(body.request ? { request: String(body.request) } : {}), ...(body.after ? { after: String(body.after) } : {}), ...pick(body, ["model", "effort", "conversation"]) });
       }
+      // A renewal for the open page's frame whose session ran out (only its api/session, under the UI key, takes it).
+      case "POST renew":
+        platform.get(owner, id); // visibility
+        return { ticket: platform.createUiRenewal(id) };
       case "POST open": {
         platform.get(owner, id); // visibility
         // `section`: where a widget's tap lands ("ui#today" → the UI opens at #today).
@@ -1312,4 +1341,11 @@ async function setupRoute(platform: Platform, host: SurfaceHost, owner: Agent, r
   const h = row.via ? all.find((x) => x.agentId === row.via) : row;
   if (!h?.found) throw new PlatformError("not_found", row.via ? `${row.label} uses the ${h?.label ?? row.via} CLI's settings to connect; install it, then connect again` : `${row.label} was not found on this computer`);
   return sse({ "content-security-policy": WEB_CSP }, (event) => setup.connect(h.agentId, mcpUrl, event));
+}
+
+/** A tool's page in the web client for `/auth?app=<id>`: "app/<id>" (its screen) or "run/<id>" (its operations, without one); none for an id it doesn't know. */
+function toolPage(platform: Platform, raw: string | null): string | undefined {
+  const id = /^[a-z0-9][a-z0-9-]{0,63}$/.exec(raw ?? "")?.[0];
+  if (!id || !platform.registry.getCapability(id)?.activeVersion) return undefined;
+  return `${platform.activeManifest(id).ui?.available ? "app" : "run"}/${id}`;
 }

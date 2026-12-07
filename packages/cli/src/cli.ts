@@ -48,7 +48,7 @@ Run Hewn
                       (data is migrated at start); --restart-only skips the move
 
 Use it (as the owner; talks to the running Hewn)
-  open [id]           open Hewn in the browser, or a tool's UI directly
+  open [id]           open Hewn in the browser (at a tool's page, with its id)
                       --print: print a sign-in link instead (on the public URL, with a QR code; --local for this machine's)
   url [<https://…> | --clear] [--listen <address> | --listen off]
                       the public URL: use Hewn from your phone or anywhere (prints the DNS records and proxy setup)
@@ -327,19 +327,23 @@ async function main() {
       const id = positional()[0];
       await owner(async (c) => {
         const p = c.url ? Number(new URL(c.url).port) : port;
-        const ticket = () => (id ? c.call("createUiTicket", id) : c.call("createWebTicket"));
+        // A tool opens on its page in the web client, as clicking it does: signed in by the same link.
+        if (id) await c.call("get", id);
+        const ticket = () => c.call("createWebTicket");
+        const app = id ? `&app=${encodeURIComponent(id)}` : "";
         // --print is for another device (over SSH): the public URL's link when there is one.
         const publicUrl: string | null = flag("print") && !flag("local") ? await c.call("publicUrl") : null;
         if (publicUrl) {
           const site = publicSite(publicUrl);
-          const target = `${id ? site.ui(id) : site.web}/auth?ticket=${await ticket()}`;
+          const target = `${site.web}/auth?ticket=${await ticket()}${app}`;
           console.log(renderUnicodeCompact(target, { border: 2 }));
-          console.log(`Scan it with your phone, or open the link below on any device. It works once, for 2 minutes;${id ? "" : " then add a passkey there to sign in without a link."}\n`);
+          console.log("Scan it with your phone, or open the link below on any device. It signs that device in to Hewn as you. It works once and expires in 2 minutes; then add a passkey there to sign in without a link.\n");
           return console.log(target);
         }
         const site = localSite(p);
-        const target = `${id ? site.ui(id) : site.web}/auth?ticket=${await ticket()}`;
-        if (!flag("print")) console.log(`Opening ${id ? site.ui(id) : site.web} (link valid 2 minutes, single use)`);
+        const target = `${site.web}/auth?ticket=${await ticket()}${app}`;
+        if (flag("print")) console.log("This link signs a browser on this machine in to Hewn as you. It works once and expires in 2 minutes.");
+        else console.log(`Opening ${id ? `${id} in ` : ""}${site.web} (link valid 2 minutes, single use)`);
         openUrl(target);
       });
       return;
@@ -837,7 +841,7 @@ async function urlCommand(c: PlatformClient) {
   const listener = network ? `${network}:${port + 1}` : `127.0.0.1:${port + 1}`;
   const host = new URL(url).host;
   const [record] = dnsRecords(url);
-  console.log(`Public URL: ${url}  (tool apps: hewn open <id> --print)\n`);
+  console.log(`Public URL: ${url}  (sign another device in to Hewn as you: hewn open --print, or hewn open <id> --print at a tool's page)\n`);
   console.log(`1. DNS: ${record.name} → ${record.value} (an A record at your DNS provider).\n`);
   console.log(`2. HTTPS: a reverse proxy for ${host}, forwarding to ${listener} (keep the Host header). Caddy:\n`);
   console.log(`     ${host} {\n       reverse_proxy ${listener}\n     }\n`);
