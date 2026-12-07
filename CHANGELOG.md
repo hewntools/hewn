@@ -28,6 +28,9 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 - Coming back to a tool's tab while a change builds in its change panel no longer reloads the whole page, so what you'd typed in the tool's screen stays. Only the panel catches up with the build. See [Changing a tool](docs/building-tools.md#changing-a-tool).
 - A passkey sign-in in Firefox on a page another site opened now goes on to that page. Before, the sign-in page came straight back. See [Sign in, then add a passkey](docs/remote-access.md#4-sign-in-then-add-a-passkey).
 - A link to Hewn on another website now opens Home when you're already signed in, whichever page it points to, so the other site can't choose where you land, and it can no longer steer a Hewn window it opened. See [How it's protected](docs/remote-access.md#how-its-protected).
+- **Settings fits a phone's screen.** On a narrow screen Settings no longer runs off the right edge, and a long backup folder breaks onto a second line.
+- **The Change drawer covers a tool's "got what you asked for?" strip on a phone.** The strip used to show through under the drawer's box; it waits until the drawer is closed.
+- **The whole H shows on the sign-in pages.** On the public address's sign-in page, the mark's right column was cut off below about 420 px wide, and on the page that adds a passkey at every width. It's centred now, and a size smaller from 380 px down.
 
 ## 0.4.13 (2026-12-06)
 

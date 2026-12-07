@@ -193,6 +193,7 @@ function withDrawer(c, q, main, { reload, noUi = false, api: drawerApi = {} }) {
       drawer = changeDrawer(c, q, { onReload: reload, onClose: () => toggle(false), onPromoted: () => void note.refresh(), noUi });
       layout.append(drawer.el);
     } else drawer.el.style.display = "";
+    layout.classList.add("drawer-open");
     change.setAttribute("aria-pressed", "true");
     setUrl(true);
   };
@@ -200,6 +201,7 @@ function withDrawer(c, q, main, { reload, noUi = false, api: drawerApi = {} }) {
     if (want && !shown()) open();
     else if (!want && shown()) {
       drawer.el.style.display = "none";
+      layout.classList.remove("drawer-open");
       change.setAttribute("aria-pressed", "false");
       // Opened on held work, or a failed build, and closed unsent: the next Change is an ordinary one, not built on it.
       const onHeld = q.has("held") || q.has("failed");
