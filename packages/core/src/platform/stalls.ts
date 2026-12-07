@@ -10,6 +10,8 @@ import { type Agent, requireOwner } from "../auth.ts";
 import { agentHand } from "./hands.ts";
 import { PlatformError } from "../errors.ts";
 import { Domain } from "./context.ts";
+import type { CodeRef } from "../ports.ts";
+import { Sha256 } from "../sha256.ts";
 
 /** The rule: a call may not work longer than this without a pause. The host's watchdog restarts the tools after it. */
 export const STALL_MS = 10_000;
@@ -64,8 +66,30 @@ export const NO_LOSS_VIA = "in the no-loss check";
 export const NO_LOSS_BASE_VIA = "in the no-loss check, on the version it replaces";
 /** What the schema fuzz's calls of an operation a widgets build didn't add start their `via` with (excused as above). */
 export const FUZZ_OLD_VIA = "in the schema fuzz, on an operation that went live before";
-/** A tool's operations that ever stalled, kept past the stall window: the no-loss check never calls them. */
+/**
+ * A tool's operations that stalled, each with the code it stalled in (its hash), kept past the stall window: validation
+ * (the no-loss check's reads, the sample calls that fill its copy, the schema fuzz) doesn't call them in that code again.
+ */
 const stalledOpsKey = (capabilityId: string) => `stalled-ops:${capabilityId}`;
+/** `live`: it stalled in the tool's live version (a call of its own, or the no-loss check's read of the version a build replaces). */
+type StalledOp = { op: string; hash: string; live?: true };
+/** At most this many of candidates' code are kept per tool, the newest: the rest are of code long gone. */
+const STALLED_OPS_KEPT = 20;
+const codeKeys = new Map<string, string>();
+/**
+ * The hash of a version's code alone (its bundle), what a stalled operation is kept with: a change that adds only a
+ * migration or a test runs the same code, and leaves the stalled operation out as before; one that changes the code
+ * (and may have fixed it) has it called again. Worked out once per version.
+ */
+export function codeKey(code: CodeRef): string {
+  let k = codeKeys.get(code.hash);
+  if (!k) {
+    k = new Sha256().update(code.js).hex();
+    if (codeKeys.size >= 200) codeKeys.delete(codeKeys.keys().next().value!);
+    codeKeys.set(code.hash, k);
+  }
+  return k;
+}
 
 /** The build a scratch state is for ("test:<build>", "sample:<build>" …). */
 const BUILD_STATE = /^(?:test|visual|dryrun|sample|real):(.+)$/;
@@ -84,21 +108,36 @@ export class Stalls extends Domain {
   }
 
   /**
-   * A tool's operations ("spin@1") that ever stalled: in a call of the tool's own, or in the no-loss check's read of
-   * the version a build replaces. That check skips these, so an old read that loops restarts Hewn's tools once at
-   * most, and never again.
+   * A tool's operations ("spin@1") that stalled in the code with this hash: in a call of the tool's own, in the no-loss
+   * check's read of the version a build replaces, or in the schema fuzz's call of one a widgets build didn't add.
+   * Validation skips these in that code (`codeKey`), so a read that loops restarts Hewn's tools once at most; other
+   * code (a change that may have fixed it) is called again. One rule for the no-loss check and the fuzz.
    */
-  stalledOps(capabilityId: string): Set<string> {
-    return new Set(this.registry.getKv<string[]>(stalledOpsKey(capabilityId)) ?? []);
+  stalledOps(capabilityId: string, hash: string): Set<string> {
+    return new Set(this.stalledOpsOf(capabilityId).filter((s) => s.hash === hash).map((s) => s.op));
   }
 
-  private noteStalledOp(capabilityId: string, what: string) {
-    const ops = this.stalledOps(capabilityId);
-    if (!ops.has(what)) this.registry.setKv(stalledOpsKey(capabilityId), [...ops, what]);
+  private stalledOpsOf(capabilityId: string): StalledOp[] {
+    const kept = this.registry.getKv<unknown[]>(stalledOpsKey(capabilityId)) ?? [];
+    // Before 0.4.14 an entry was the operation alone, without its code: those go.
+    return kept.filter((s): s is StalledOp => !!s && typeof s === "object" && typeof (s as StalledOp).op === "string" && typeof (s as StalledOp).hash === "string");
+  }
+
+  /**
+   * `what` stalled in the code with `hash` (`codeKey`); `live`, in the tool's live version. The live version's entries
+   * are never pushed out by candidates' (each build's no-loss check reads that version): only a later live version's
+   * replace them. Of candidates' code, the newest STALLED_OPS_KEPT are kept.
+   */
+  private noteStalledOp(capabilityId: string, what: string, hash: string | undefined, live: boolean) {
+    if (!hash) return;
+    const ops = [...this.stalledOpsOf(capabilityId).filter((s) => !(s.op === what && s.hash === hash)), { op: what, hash, ...(live ? { live: true as const } : {}) }];
+    const lives = ops.filter((s) => s.live && (!live || s.hash === hash));
+    const others = ops.filter((s) => !s.live).slice(-STALLED_OPS_KEPT);
+    this.registry.setKv(stalledOpsKey(capabilityId), [...lives, ...others]);
   }
 
   /** Run tool code, written down while it runs. `state`: "" for the tool's own data, else the scratch state's name. */
-  async running<T>(c: { capabilityId: string; state: string; what: string; caller: string }, run: () => Promise<T>): Promise<T> {
+  async running<T>(c: { capabilityId: string; state: string; what: string; caller: string; hash?: string }, run: () => Promise<T>): Promise<T> {
     let id: string | undefined;
     try {
       id = this.registry.codeStarted(c);
@@ -130,7 +169,7 @@ export class Stalls extends Domain {
     this.registry.setKv(LAST_STALL, stalledAt);
     if (!left.length) this.logger(`Hewn's tools stopped responding and were restarted (${stalledAt}); no tool code was running`);
     // Each tool counts the stall once, however many of its calls were running: what of it is named.
-    const struck = new Map<string, string>();
+    const struck = new Map<string, { what: string; hash?: string }>();
     for (const r of left) {
       const part = role?.(r);
       // Activity names every tool there, with what it was doing ("spin@1 — waiting on a fetch"), so a pattern can be seen.
@@ -149,9 +188,9 @@ export class Stalls extends Domain {
       const build = BUILD_STATE.exec(r.state)?.[1];
       // The no-loss check's read of the version the build replaces stalled, or the schema fuzz's call of an operation a
       // widgets build didn't add: not this build's work, so it goes on without it, and not the live tool's call, so no
-      // strike. That operation is never called there again.
+      // strike. That operation isn't called there again while its code stays the same.
       if (build && (r.caller === NO_LOSS_BASE_VIA || r.caller.startsWith(FUZZ_OLD_VIA))) {
-        this.noteStalledOp(r.capabilityId, r.what);
+        this.noteStalledOp(r.capabilityId, r.what, r.hash, r.caller === NO_LOSS_BASE_VIA);
         this.logger(`${r.capabilityId} (${r.what}, ${ranBy(r.caller)}) was running when Hewn's tools stopped responding: the check leaves it out from now on`);
         continue;
       }
@@ -172,16 +211,16 @@ export class Stalls extends Domain {
         this.registry.addLifecycleEvent(r.capabilityId, "stalled", detail, "hewn");
         this.logger(`${r.capabilityId} (${r.what}, called by ${r.caller}) was running when Hewn's tools stopped responding`);
         if (!out.tools.includes(r.capabilityId)) out.tools.push(r.capabilityId);
-        if (!struck.has(r.capabilityId)) struck.set(r.capabilityId, r.what);
+        if (!struck.has(r.capabilityId)) struck.set(r.capabilityId, r);
       }
     }
-    for (const [id, what] of struck) if (this.strike(id, stalledAt, what)) out.suspended.push(id);
+    for (const [id, r] of struck) if (this.strike(id, stalledAt, r.what, r.hash)) out.suspended.push(id);
     return out;
   }
 
   /** One more stall for a tool (`what` of it was running): true when that suspends it. */
-  private strike(capabilityId: string, at: string, what: string): boolean {
-    this.noteStalledOp(capabilityId, what);
+  private strike(capabilityId: string, at: string, what: string, hash: string | undefined): boolean {
+    this.noteStalledOp(capabilityId, what, hash, true);
     const old = this.registry.getKv<StallRecord>(key(capabilityId)) ?? {};
     const since = Date.parse(at) - STALL_WINDOW_MS;
     const stalls = [...stallsOf(old).filter((s) => Date.parse(s.at) > since), { at, what }];
