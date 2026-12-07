@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { startMetrics } from "@hewntools/cli/supervisor/metrics.ts";
-import { allowedStall, BACKOFF_MAX_MS, watchHealth } from "@hewntools/cli/supervisor/watch.ts";
+import { allowedStall, BACKOFF_MAX_MS, cpuTimeMs, parseCpuTime, watchHealth } from "@hewntools/cli/supervisor/watch.ts";
 
 const listening = (server: ReturnType<typeof startMetrics>) =>
   new Promise<number>((resolve) => (server.listening ? resolve((server.address() as { port: number }).port) : server.once("listening", () => resolve((server.address() as { port: number }).port))));
@@ -47,13 +47,14 @@ test("watchdog: the allowed stall doubles with each restart, up to 2 minutes", (
 });
 
 /** The watch loop on a fake clock: each health check takes a second of it. `answers` says, by the fake time, whether it answers. */
-async function run(o: { backoff: boolean; answers: (t: number) => boolean; until: number; ready?: (t: number) => boolean }) {
+async function run(o: { backoff: boolean; answers: (t: number) => boolean; until: number; ready?: (t: number) => boolean; cpu?: (t: number) => number | undefined; busy?: (t: number) => boolean; starved?: { at: number; seconds: number; cpuMs: number }[] }) {
   let clock = 0;
   const stalls: { at: number; seconds: number; next: number; again: boolean }[] = [];
   let done!: () => void;
   const finished = new Promise<void>((r) => (done = r));
   const timer = watchHealth({
     intervalMs: 1, stallMs: 10_000, backoff: o.backoff, now: () => clock, ...(o.ready ? { ready: () => o.ready!(clock) } : {}),
+    ...(o.cpu ? { cpu: async () => o.cpu!(clock), busy: () => o.busy?.(clock) ?? true, onStarved: (seconds: number, cpuMs: number) => void o.starved?.push({ at: clock, seconds, cpuMs }) } : {}),
     check: async () => { clock += 1000; if (clock >= o.until) done(); return o.answers(clock); },
     onStall: (seconds, next, again) => void stalls.push({ at: clock, seconds, next, again }),
   });
@@ -98,6 +99,44 @@ test("watchdog: a process that hasn't answered since it started isn't counted as
   const silent = await run({ backoff: false, answers: () => false, ready: (t) => t >= 30_000, until: 50_000 });
   assert.equal(silent.length, 1);
   assert.ok(silent[0].at >= 39_000 && silent[0].seconds <= 12, JSON.stringify(silent));
+});
+
+test("watchdog: a silent process that got next to no CPU while the machine was busy is starved: waited for, up to 2 minutes, and said once", async () => {
+  // No CPU at all, never answering, the machine busy: no restart until 2 minutes without an answer.
+  const starved: { at: number; seconds: number; cpuMs: number }[] = [];
+  const stalls = await run({ backoff: false, answers: () => false, cpu: () => 5000, until: 125_000, starved });
+  assert.equal(starved.length, 1, JSON.stringify(starved));
+  assert.ok(starved[0].seconds >= 10 && starved[0].seconds <= 12 && starved[0].cpuMs === 0, JSON.stringify(starved));
+  assert.ok(stalls.length >= 1 && stalls[0].seconds > BACKOFF_MAX_MS / 1000 && stalls[0].seconds <= BACKOFF_MAX_MS / 1000 + 2, JSON.stringify(stalls));
+  // Starved, then it answers: nothing restarted.
+  assert.deepEqual(await run({ backoff: false, answers: (t) => t >= 40_000, cpu: () => 0, until: 60_000 }), []);
+});
+
+test("watchdog: a silent process that burns CPU is stuck, and so is one that got none on a quiet machine: restarted as before", async () => {
+  // Burning a core the whole time: the stall rule's 10 s.
+  const burning = await run({ backoff: false, answers: () => false, cpu: (t) => t, until: 30_000 });
+  assert.ok(burning.length >= 1 && burning[0].seconds <= 12, JSON.stringify(burning));
+  // No CPU, but the machine isn't busy (a process waiting on itself): stuck.
+  const quiet = await run({ backoff: false, answers: () => false, cpu: () => 0, busy: () => false, until: 30_000 });
+  assert.ok(quiet.length >= 1 && quiet[0].seconds <= 12, JSON.stringify(quiet));
+  // Its CPU time can't be read (it's gone): as before.
+  const gone = await run({ backoff: false, answers: () => false, cpu: () => undefined, until: 30_000 });
+  assert.ok(gone.length >= 1 && gone[0].seconds <= 12, JSON.stringify(gone));
+});
+
+test("watchdog: a process's CPU time counts the processes under it (workerd under its sandbox), and ps's times read", async () => {
+  const { spawn } = await import("node:child_process");
+  // A shell (next to no CPU of its own) with a busy child.
+  const sh = spawn("sh", ["-c", "node -e 'const e = Date.now() + 5000; while (Date.now() < e);'; sleep 5"], { stdio: "ignore" });
+  try {
+    await new Promise((r) => setTimeout(r, 2500));
+    const ms = await cpuTimeMs(sh.pid);
+    assert.ok(ms !== undefined && ms >= 1000, `${ms} ms`);
+  } finally {
+    sh.kill();
+  }
+  assert.equal(await cpuTimeMs(2 ** 22 + 12345), undefined);
+  assert.deepEqual(["1:02.34", "01:02:03", "2-01:02:03", "nope"].map(parseCpuTime), [62_340, 3_723_000, 176_523_000, undefined]);
 });
 
 test("metrics: a platform that doesn't answer gets a 503 after 5 s, not a scrape that hangs", async (t) => {

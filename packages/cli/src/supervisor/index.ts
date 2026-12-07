@@ -39,7 +39,7 @@ import { networkMode, type NetworkMode } from "@hewntools/host-workerd/egress.ts
 import { readShelf, shelfImage } from "../shelf.ts";
 import { DATA_FORMAT, STORAGE_KEYS, VERSION } from "./format.ts";
 import { afterParam, idleStatus, type IdleStatus } from "./idle.ts";
-import { watchHealth } from "./watch.ts";
+import { cpuTimeMs, watchHealth } from "./watch.ts";
 import type { ActivityView } from "@hewntools/core/platform/activity.ts";
 import type { HostAllowance } from "@hewntools/core/models.ts";
 import { workerdBinary } from "../app-dir.ts";
@@ -1091,8 +1091,12 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
     const { intervalMs, stallMs } = o.watchdog ?? WATCHDOG;
     // A tools process that's starting (after a stall, or with the platform) isn't stalled: on a machine short of CPU
     // its start can take longer than the stall rule, and restarting it then would only start it again.
-    timers.push(watchHealth({ intervalMs, stallMs, check: toolsHealthy, ready: () => !toolsStarting(), onStall: (seconds) => toolsStalled(`no answer for ${seconds} s`) }));
-    timers.push(watchHealth({ intervalMs, stallMs, backoff: true, check: healthy, onStall: (seconds, next, again) => {
+    // A silence in which the process got next to no CPU while the machine was busy is the machine's (starved), not its
+    // code's (stuck, which burns CPU): it's waited for, up to 2 minutes, and no tool is blamed for it (watch.ts).
+    const starvedLine = (what: string) => (seconds: number, cpuMs: number) =>
+      log(`${what} hasn't answered for ${seconds}s but had only ${(cpuMs / 1000).toFixed(1)}s of CPU meanwhile, with the machine busy: waiting for it, not restarting it`);
+    timers.push(watchHealth({ intervalMs, stallMs, check: toolsHealthy, ready: () => !toolsStarting(), cpu: () => cpuTimeMs(tools.child?.pid), onStarved: starvedLine("the tools' workerd"), onStall: (seconds) => toolsStalled(`no answer for ${seconds} s`) }));
+    timers.push(watchHealth({ intervalMs, stallMs, backoff: true, check: healthy, cpu: () => cpuTimeMs(platform.child?.pid), onStarved: starvedLine("workerd"), onStall: (seconds, next, again) => {
       log(`workerd unresponsive for ${seconds}s; restarting it${again ? ` (restarted again before it answered for a minute: the next restart waits for ${Math.round(next / 1000)}s without an answer)` : ""}`);
       signalChild(platform.child, "SIGKILL");
     } }));
