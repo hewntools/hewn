@@ -284,7 +284,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       case "POST modify": {
         const body = await readJson(req);
         // `held`: a change to the held change with that build id (its card's "Ask builder to fix"), not to the live version.
-        return platform.modify(owner, { capabilityId: id, request: body.request, ...(body.after ? { after: String(body.after) } : {}), ...(body.schedules !== undefined ? { schedules: body.schedules } : {}), ...(body.held !== undefined ? { held: body.held } : {}), ...(body.failed !== undefined ? { failed: body.failed } : {}), ...(body.wordsFrom !== undefined ? { wordsFrom: body.wordsFrom } : {}), ...pick(body, ["model", "effort", "conversation"]) });
+        return platform.modify(owner, { capabilityId: id, request: body.request, ...(body.after ? { after: String(body.after) } : {}), ...(body.schedules !== undefined ? { schedules: body.schedules } : {}), ...(body.held !== undefined ? { held: body.held } : {}), ...(body.failed !== undefined ? { failed: body.failed } : {}), ...pick(body, ["model", "effort", "conversation"]) });
       }
       // Polish: the passes on a tool already live (owner only). `realData`: the builder sees a copy of the tool's own data.
       case "POST polish": {

@@ -385,7 +385,7 @@ describe("Checking required: an agent's changes wait for the owner (Full auto: f
     const b = await t.platform.settle((await t.platform.modify(t.claude, { capabilityId: "running-log", request: "reword" })).buildId);
     assert.equal(b.status, "review", b.log.join("\n"));
     assert.equal(b.review!.approval, "wait");
-    assert.match(b.instructions!, /the agent is on Checking required: its new tools and changes wait for the owner's approval/);
+    assert.match(b.instructions!, /an agent's new tools and changes wait for the owner's approval/);
   });
 });
 

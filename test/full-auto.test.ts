@@ -135,8 +135,8 @@ describe("approval mode: Checking required and Full auto", () => {
     assert.equal(host.status, "review", host.log.join("\n"));
     assert.deepEqual(host.review!.asks, { grants: ["host:api.example.com"], settings: [] });
     assert.equal(host.review!.approval, undefined, "not the mode: what it asks for");
-    assert.match(host.log.join("\n"), /waiting for the owner's review before it goes live \(on Full auto, new access and new settings wait for the owner, and it asks for new access \(host:api\.example\.com\)\)/);
-    assert.match(host.instructions!, /on Full auto, new access and new settings wait for the owner/);
+    assert.match(host.log.join("\n"), /waiting for the owner's review before it goes live \(it asks for new access \(host:api\.example\.com\), which waits for the owner\)/);
+    assert.match(host.instructions!, /it asks for new access \(host:api\.example\.com\), which waits for the owner/);
     assert.equal((await t.platform.rejectBuild(USER, host.buildId)).status, "cancelled");
     const setting = await modify(t.claude, asking({ hosts: ["api.example.com"], config: ["CITY"] }));
     assert.equal(setting.status, "review", setting.log.join("\n"));
@@ -179,7 +179,7 @@ describe("approval mode: Checking required and Full auto", () => {
     const held = await modify(t.claude, reword);
     assert.equal(held.status, "review", held.log.join("\n"));
     assert.deepEqual([held.review!.approval, held.review!.asks], ["wait", undefined]);
-    assert.match(held.log.join("\n"), /\(the agent is on Checking required: its new tools and changes wait for the owner's approval\)/);
+    assert.match(held.log.join("\n"), /\(an agent's new tools and changes wait for the owner's approval\)/);
     assert.equal((await t.platform.rejectBuild(USER, held.buildId)).status, "cancelled");
     t.queue((ws) => cpSync(join(FIXTURES, "ui-counter"), ws, { recursive: true }));
     const created = await t.platform.settle((await t.platform.create(t.claude, { name: "UI Counter", purpose: "Count taps.", requirements: "A counter." })).buildId);
@@ -363,6 +363,73 @@ describe("Full auto decides on the live version as it is when the checks pass", 
     assert.equal((await t.platform.approveBuild(WEB_USER, b.buildId)).status, "failed", "Allow refuses it as for any build the tool moved under");
   });
 
+  test("deleted while it's checked: it waits (Full auto), and Allow refuses it", async () => {
+    const { t, mode, active } = h;
+    mode(t.claude, "live");
+    const v = (t.platform as any).d.validation;
+    const steps = v.validateSteps.bind(v);
+    let deleted = false;
+    v.validateSteps = async (...a: unknown[]) => {
+      if (!deleted) (deleted = true), await t.platform.archive(USER, "running-log");
+      return steps(...a);
+    };
+    t.queue(reword);
+    const b = await t.platform.modify(t.claude, { capabilityId: "running-log", request: "reword" });
+    const done = await t.platform.settle(b.buildId);
+    assert.equal(done.status, "review", done.log.join("\n"));
+    assert.equal(done.review!.moved, true);
+    assert.equal(active(), 1);
+    assert.equal((await t.platform.approveBuild(WEB_USER, b.buildId)).status, "failed");
+  });
+
+  test("rolled back while its migrations run: nothing goes live, the data goes back to its backup; for an Allow too", async () => {
+    const { t, mode, active } = h;
+    /** A change with a migration (a new column), and a rollback to v1 while it migrates the live data. */
+    const migrating = (ws: string) => writeFileSync(join(ws, "migrations", "002_note.sql"), "ALTER TABLE runs ADD COLUMN note TEXT;\n");
+    const rollbackDuring = () => {
+      const rt = (t.platform as any).runtime;
+      const migrate = rt.migrate.bind(rt);
+      let once = false;
+      rt.migrate = async (state: { scratch?: string }, ...rest: unknown[]) => {
+        const r = await migrate(state, ...rest);
+        if (!state.scratch && !once) (once = true), await t.platform.rollback(USER, "running-log", 1);
+        return r;
+      };
+      return () => (rt.migrate = migrate);
+    };
+    // Make v2 first, so a rollback to v1 is there to make.
+    mode(t.claude, "live");
+    assert.equal((await h.modify(t.claude, reword)).status, "promoted");
+    assert.equal(active(), 2);
+    let undo = rollbackDuring();
+    try {
+      t.queue(migrating);
+      const b = await t.platform.settle((await t.platform.modify(t.claude, { capabilityId: "running-log", request: "a note" })).buildId);
+      assert.notEqual(b.status, "promoted", b.log.join("\n"));
+      assert.match(b.log.join("\n"), /the tool changed while this went live/);
+      assert.match(b.log.join("\n"), /state restored from its backup/);
+      assert.equal(active(), 1, "the rollback stands");
+      await t.platform.invoke(USER, { capabilityId: "running-log", operation: "list_runs" });
+    } finally {
+      undo();
+    }
+    // An Allow (Checking required) the same way: built on a version made after the rollback, rolled back as it migrates.
+    t.queue(reword);
+    assert.equal((await t.platform.settle((await t.platform.modify(WEB_USER, { capabilityId: "running-log", request: "reword" })).buildId)).status, "promoted");
+    mode(t.claude, "wait");
+    t.queue(migrating);
+    const held = await t.platform.settle((await t.platform.modify(t.claude, { capabilityId: "running-log", request: "a note" })).buildId);
+    assert.equal(held.status, "review", held.log.join("\n"));
+    undo = rollbackDuring();
+    try {
+      const allowed = await t.platform.approveBuild(WEB_USER, held.buildId);
+      assert.equal(allowed.status, "failed", allowed.log.join("\n"));
+      assert.match(allowed.log.join("\n"), /the tool changed while this went live/);
+    } finally {
+      undo();
+    }
+  });
+
   test("new access of every kind waits: another tool's operation, a model, a host made wider, a host removed then asked for again", async () => {
     const { t, mode, active, modify } = h;
     await installFrom(t.platform, join(FIXTURES, "ui-counter"));
@@ -452,7 +519,7 @@ describe("Full auto decides on the live version as it is when the checks pass", 
   });
 });
 
-describe("whose mode: a create's retry, an agent gone, the owner's change from an agent's failed call", () => {
+describe("whose mode: a create's retry, an agent gone, another agent's view", () => {
   let h: ReturnType<typeof harness>;
   beforeEach(async () => {
     h = harness();
@@ -482,22 +549,6 @@ describe("whose mode: a create's retry, an agent gone, the owner's change from a
     assert.equal(retried.status, "review", retried.log.join("\n"));
   });
 
-  test("the owner's change sent from Ask builder to fix this on an agent's failed call follows that agent's mode (wordsFrom); only the owner sends one", async () => {
-    const { t, mode } = h;
-    const send = async () => {
-      t.queue(reword);
-      return t.platform.settle((await t.platform.modify(USER, { capabilityId: "running-log", request: "claude-code ran list_runs and it failed …\n\nFix it so this works.", wordsFrom: "claude-code" })).buildId);
-    };
-    const held = await send();
-    assert.equal(held.status, "review", held.log.join("\n"));
-    assert.equal((held.request as { wordsFrom?: string }).wordsFrom, "claude-code");
-    await t.platform.rejectBuild(USER, held.buildId);
-    mode(t.claude, "live");
-    assert.equal((await send()).status, "promoted");
-    await assert.rejects(t.platform.modify(t.claude, { capabilityId: "running-log", request: "x", wordsFrom: "codex" }), code("forbidden"));
-    await assert.rejects(t.platform.modify(USER, { capabilityId: "running-log", request: "x", wordsFrom: "a b" }), code("invalid_request"));
-  });
-
   test("an agent sees why a build is held only for its own: another's says only that it waits for the owner", async () => {
     const { t, second } = h;
     const other = second();
@@ -506,7 +557,7 @@ describe("whose mode: a create's retry, an agent gone, the owner's change from a
     assert.equal(held.status, "review");
     const own = t.platform.getBuild(t.claude, held.buildId);
     assert.equal(own.review!.approval, "wait");
-    assert.match(own.instructions!, /Checking required/);
+    assert.match(own.instructions!, /an agent's new tools and changes wait for the owner's approval/);
     const seen = t.platform.getBuild(other, held.buildId);
     assert.equal(seen.review!.approval, undefined);
     assert.equal(seen.review!.asks, undefined);

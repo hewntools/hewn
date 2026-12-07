@@ -23,6 +23,9 @@ import { isPart, isPolish } from "../passes.ts";
 import { breather, Domain } from "./context.ts";
 import { codeKey, FUZZ_OLD_VIA, NO_LOSS_BASE_VIA, NO_LOSS_VIA, STALL_MS } from "./stalls.ts";
 
+/** Why a version didn't go live: the tool moved under it while it was made active. */
+export const MOVED_UNDER_IT = "the tool changed while this went live (a rollback, another change, or it was deleted): nothing went live; retry it to build on the version live now";
+
 /** A candidate that passed validation, held in memory: nothing about the tool has changed yet. */
 export interface Candidate {
   manifest: CapabilityManifest;
@@ -727,8 +730,7 @@ export class Validation extends Domain {
    * Whose say a build goes live on: undefined for the owner's own; else the approval mode of the agents whose build it
    * is, the strictest of them. That's its requester, and for a retry the requester of every build it retries
    * (`retryOf`: the owner's Retry, Continue or "Ask builder to fix" on a failed build; with `autoRetryOf`, Hewn's own
-   * after a restart): the owner's retry of an agent's build is that agent's build. So is the owner's change sent from a
-   * failure an agent's call met (`wordsFrom`: its input was in the box). Not the builds that made the
+   * after a restart): the owner's retry of an agent's build is that agent's build. Not the builds that made the
    * versions it's built on: those went live already. A walk that can't be followed to its end waits.
    */
   private approvalOf(build: BuildRow): ApprovalMode | undefined {
@@ -738,9 +740,7 @@ export class Validation extends Domain {
       if (seen.has(b.id) || seen.size >= 2000) return "wait";
       seen.add(b.id);
       if (!byOwner(b)) agents.add(b.requestedBy);
-      const { retryOf, autoRetryOf, wordsFrom } = b.request as { retryOf?: string; autoRetryOf?: string; wordsFrom?: string };
-      // The owner's change from a failure an agent's call met ("Ask builder to fix this"): its box carried that agent's input.
-      if (wordsFrom) agents.add(wordsFrom);
+      const { retryOf, autoRetryOf } = b.request as { retryOf?: string; autoRetryOf?: string };
       const from = retryOf ?? autoRetryOf;
       if (!from) break;
       b = this.registry.getBuild(from);
@@ -790,7 +790,7 @@ export class Validation extends Domain {
     const mode = (build.request as { fixOf?: string }).fixOf ? "wait" : this.approvalOf(build);
     const cap = this.registry.getCapability(build.capabilityId);
     const builtOn = this.registry.getBuild(build.id)?.baseVersion ?? build.baseVersion;
-    const moved = mode === "live" && (builtOn ?? null) !== (cap?.activeVersion ?? null);
+    const moved = mode === "live" && ((builtOn ?? null) !== (cap?.activeVersion ?? null) || !!cap?.archivedAt);
     const live = cap?.activeVersion ? this.registry.getVersion(build.capabilityId, cap.activeVersion)?.manifest : undefined;
     const asks = mode === "live" ? asksOf(live, manifest) : undefined;
     const review =
@@ -803,17 +803,23 @@ export class Validation extends Domain {
       await this.workbench.remove(build.id);
       return { review: { ...review, ...(shots.length ? { shots: shots.map((s) => s.name) } : {}), ...(warnings.length ? { warnings } : {}), sample: !!files[SAMPLE_FILE] } };
     }
-    return { version: await this.promoteVersion(build, manifest, files, code, step) };
+    return { version: await this.promoteVersion(build, manifest, files, code, step, builtOn ?? null) };
   }
 
-  /** 8. promote a frozen candidate: back up live state, migrate it, make the version active. */
-  async promoteVersion(build: BuildRow, manifest: CapabilityManifest, files: Files, code: CodeRef, step: (message: string) => void): Promise<number> {
+  /**
+   * 8. promote a frozen candidate: back up live state, migrate it, make the version active. `builtOn`: the version it
+   * was built on, which must still be the live one, on a tool not deleted, when it's made active (a rollback, another
+   * change or a delete while it migrated: nothing goes live, and the data goes back to its backup).
+   */
+  async promoteVersion(build: BuildRow, manifest: CapabilityManifest, files: Files, code: CodeRef, step: (message: string) => void, builtOn?: number | null): Promise<number> {
     const id = build.capabilityId;
     const migrations = migrationsOf(files);
     const next = this.registry.latestVersionNumber(id) + 1;
     const live: StateRef = { capabilityId: id };
+    let backup: StateRef | undefined;
     if (await this.runtime.hasState(live)) {
-      await this.runtime.copyState(live, { capabilityId: id, scratch: `backup:before-v${next}-${Date.now()}` });
+      backup = { capabilityId: id, scratch: `backup:before-v${next}-${Date.now()}` };
+      await this.runtime.copyState(live, backup);
       // Per-promotion backups are a safety net for this step; nightly backups are the archive. Keep 3.
       const backups = (await this.runtime.listStates(id, "backup:before-v")).sort((a, b) => Number(b.split("-").at(-1)) - Number(a.split("-").at(-1)));
       for (const old of backups.slice(3)) await this.runtime.dropState({ capabilityId: id, scratch: old });
@@ -829,12 +835,20 @@ export class Validation extends Domain {
 
     const before = this.registry.getCapability(id)?.activeVersion ?? null;
     const installed = installedFrom(build);
-    this.registry.transaction(() => {
-      this.registry.insertVersion({ capabilityId: id, version: next, manifest, contentHash: code.hash, buildId: build.id });
+    try {
+      this.registry.transaction(() => {
+        const now = this.registry.getCapability(id);
+        if (builtOn !== undefined && ((now?.activeVersion ?? null) !== builtOn || now?.archivedAt)) throw new Error(MOVED_UNDER_IT);
+        this.registry.insertVersion({ capabilityId: id, version: next, manifest, contentHash: code.hash, buildId: build.id });
       this.registry.promote({ id, name: manifest.name, purpose: manifest.purpose, version: next });
-      // Installed from a file: where it came from becomes the record every later version is stamped from.
-      if (installed && !this.registry.getCapability(id)?.source) this.registry.setSource(id, installed);
-    });
+        // Installed from a file: where it came from becomes the record every later version is stamped from.
+        if (installed && !this.registry.getCapability(id)?.source) this.registry.setSource(id, installed);
+      });
+    } catch (e) {
+      // Migrated for a version that doesn't go live: the data as it was before.
+      if (backup && applied.length) await this.runtime.copyState(backup, live).then(() => step("state restored from its backup"), () => {});
+      throw e;
+    }
     this.platform.activity.changed();
     // Grants this version no longer asks for go: asking again later means asking the owner again.
     const wanted = new Set(wantedGrants(manifest));

@@ -105,7 +105,7 @@ A failed call is an MCP tool result with `isError: true` and JSON text `{ error,
 An agent with `create` or `modify` asks the host's builder for a new tool or a change, or writes it itself and submits it (below). Either way it can't promote anything: the host validates every result (see [tools.md](tools.md#tests-and-promotion)), and what passes goes live or waits for the owner by the agent's **approval mode**, which the owner chooses for each agent:
 
 - **Checking required** (`wait`, the default): every new tool and change waits for the owner's approval (status `review`, `review.approval: "wait"`).
-- **Full auto** (`live`): it goes live once it passes, unless it asks for what the version it replaces doesn't (a new tool: anything): new access (a host, a key, another tool's operations, a model) or a new setting. That waits for the owner (status `review`, `review.asks: { grants, settings }`).
+- **Full auto** (`live`): it goes live once the automated checks pass, unless it asks for what the version it replaces doesn't (a new tool: anything): new access (a host, a key, another tool's operations, a model) or a new setting. That waits for the owner (status `review`, `review.asks: { grants, settings }`).
 
 In both, a failing check fails the build, and grants wait for the owner. The owner's retry of an agent's build (Retry, Continue, or "Ask builder to fix" on a failed one) is that agent's build, and follows its mode.
 

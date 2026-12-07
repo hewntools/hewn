@@ -65,7 +65,7 @@ const SCOPES = [
 /** What happens to an agent's new tools and changes once they pass the checks (its approval mode): its name, and a line under it. */
 const APPROVAL = [
   ["wait", "Checking required", ["Everything waits for your approval."]],
-  ["live", "Full auto", ["Goes live once the checks pass.", "New access and new settings still wait for you."]],
+  ["live", "Full auto", ["Goes live once the automated checks pass.", "New access and new settings still wait for you."]],
 ];
 /** Scopes in words: "see, use, make". */
 const scopeWords = (scopes) => {

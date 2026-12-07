@@ -79,9 +79,9 @@ With warnings, **Ask builder to fix** opens the tool's Change drawer (for a new 
 Each agent has one of two modes, on its sheet on Agents (**New tools and changes**):
 
 - **Checking required** (the default): everything it makes or changes waits for you, as above.
-- **Full auto**: it goes live once the checks pass, with warnings too (they stay in the build's log). New access (a host, a key, another tool's operations, a model) and new settings still wait for you, on the same card, which says what it asks for.
+- **Full auto**: it goes live once the automated checks pass, with warnings too (they stay in the build's log). New access (a host, a key, another tool's operations, a model) and new settings still wait for you, on the same card, which says what it asks for.
 
-In both, a check that fails fails the build, and what a tool asks for still needs your grant. Your Retry, Continue or **Ask builder to fix** on an agent's failed build counts as that agent's build, and follows its mode, as does a change you send from **Ask builder to fix this** on a call of the agent's that failed.
+In both, a check that fails fails the build, and what a tool asks for still needs your grant. Your Retry, Continue or **Ask builder to fix** on an agent's failed build counts as that agent's build, and follows its mode.
 
 ## Asking Hewn's builder
 

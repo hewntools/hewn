@@ -82,7 +82,7 @@ export interface AgentDetails extends AgentInfo {
   address: string | null;
   createdAt: string;
   lastUsedAt: string | null;
-  /** Its new tools and changes: wait for the owner's approval (Checking required), or go live once the checks pass (Full auto). */
+  /** Its new tools and changes: wait for the owner's approval (Checking required), or go live once the automated checks pass (Full auto). */
   approvalMode: ApprovalMode;
 }
 

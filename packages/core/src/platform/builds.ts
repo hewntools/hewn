@@ -1036,14 +1036,8 @@ export class Builds extends Domain {
   }
 
   /** `after`: a build to wait for first (e.g. adding the operation this change needs to a connection). `marks`: a retry's, from `retryBuild`. */
-  async modify(agent: Agent, req: { capabilityId: string; request: string; after?: string; schedules?: ApprovedSchedule[]; conversation?: BuildTurn[]; held?: string; failed?: string; wordsFrom?: string } & ModelAsk, marks: RetryMarks = {}): Promise<BuildView> {
+  async modify(agent: Agent, req: { capabilityId: string; request: string; after?: string; schedules?: ApprovedSchedule[]; conversation?: BuildTurn[]; held?: string; failed?: string } & ModelAsk, marks: RetryMarks = {}): Promise<BuildView> {
     requireScope(agent, "modify");
-    // The owner's change sent from a failure an agent's call met ("Ask builder to fix this"): its box carried that
-    // agent's input, so it goes live by that agent's approval mode (validation.ts approvalOf). Owner only.
-    if (req.wordsFrom !== undefined) {
-      requireOwner(agent);
-      if (typeof req.wordsFrom !== "string" || !/^[\w.:-]{1,100}$/.test(req.wordsFrom)) throw new PlatformError("invalid_request", "wordsFrom: the id of the agent whose call failed");
-    }
     // The owner's words on a change that failed (its "Ask builder to fix", sent from the Change drawer). Owner only;
     // `retryBuild` refuses it while an agent that worked on it is locked out (OWNERS_WORK_LOCKED).
     if (req.failed !== undefined) return this.fixFailed(agent, req.failed, { kind: "change", capabilityId: req.capabilityId, text: req.request, ask: pickAsk(req), with: { after: req.after, schedules: req.schedules, conversation: req.conversation } });
@@ -1060,7 +1054,7 @@ export class Builds extends Domain {
     const after = this.dependency(agent, req.after);
     const dependsOn = after ?? this.queueBehind(cap.id, marks);
     // What a change asks for, and nothing else (as in createBuild).
-    const request = { capabilityId: cap.id, request: req.request, ...(req.schedules !== undefined ? { schedules: req.schedules } : {}), ...pickAsk(req), ...(after ? { after } : {}), ...(req.wordsFrom && req.wordsFrom !== USER.id && req.wordsFrom !== WEB_USER.id ? { wordsFrom: req.wordsFrom } : {}), ...marks };
+    const request = { capabilityId: cap.id, request: req.request, ...(req.schedules !== undefined ? { schedules: req.schedules } : {}), ...pickAsk(req), ...(after ? { after } : {}), ...marks };
     const buildId = newBuildId();
     this.registry.transaction(() => {
       if (marks.fixOf) this.fixOnce(marks.fixOf, cap.id);
@@ -2224,7 +2218,7 @@ export class Builds extends Domain {
       const v = await this.loadCandidate(build.review.contentHash);
       const manifest = JSON.parse(text(v.files["capability.json"])) as CapabilityManifest;
       step(`approved by ${owner.id}`);
-      const version = await this.d.validation.promoteVersion(build, manifest, v.files, { hash: build.review.contentHash, js: v.bundle }, step);
+      const version = await this.d.validation.promoteVersion(build, manifest, v.files, { hash: build.review.contentHash, js: v.bundle }, step, build.baseVersion);
       step(`promoted: implementation v${version} is now active`);
       this.d.schedules.applyApprovedSchedules(build, step);
       this.registry.updateBuild(buildId, { status: "promoted", resultVersion: version, review: null, log });
@@ -2987,15 +2981,18 @@ const FIX_MARK = "--- Fix request ---";
 /** BUILDER.md's word on a build made on a held one ("Ask builder to fix" on its warnings): its workspace is that one's files. */
 const HELD_NOTE = "\n\nThe workspace holds work that waits for the owner's review, not what is live: make this change to it, and keep the rest of it.";
 
-/** Why a build waits for the owner, as its log and the agent read it (the agent's approval mode, or what it asks for on Full auto). */
+/**
+ * Why a build waits for the owner, as its log and the agent read it: never naming an agent's approval mode (another
+ * agent may have retried this one's build), only what holds it.
+ */
 const reviewReason = (r: BuildReview, fix = false) =>
   fix
     ? "the owner asked for this fix and allows it before it goes live"
     : r.moved
       ? "the tool changed while this was built and checked (a rollback or another change), so the owner decides"
       : r.asks
-      ? `on Full auto, new access and new settings wait for the owner, and it asks for ${[r.asks.grants.length && `new access (${r.asks.grants.join(", ")})`, r.asks.settings.length && `${r.asks.settings.length === 1 ? "a new or changed setting" : "new or changed settings"} (${r.asks.settings.join(", ")})`].filter(Boolean).join(" and ")}`
-      : "the agent is on Checking required: its new tools and changes wait for the owner's approval";
+      ? `it asks for ${[r.asks.grants.length && `new access (${r.asks.grants.join(", ")})`, r.asks.settings.length && `${r.asks.settings.length === 1 ? "a new or changed setting" : "new or changed settings"} (${r.asks.settings.join(", ")})`].filter(Boolean).join(" and ")}, which waits for the owner`
+      : "an agent's new tools and changes wait for the owner's approval";
 
 /** The line a held build's log says why in (`reviewReason`, in parentheses). */
 const WHY_HELD = /(waiting for the owner's review before it goes live) \(.*\)$/;

@@ -74,7 +74,9 @@ In both, a failing check fails the build, the reader's findings never hold one, 
 - "Ask builder to fix" on a failed build (`fixFailed`): `retryOf`.
 - Hewn's own retry after a restart, as the requester it had: `retryOf` and `autoRetryOf`.
 - "Ask builder to fix" on a held build (a change, or a new tool: `carriesOn: "held"`): `fixOf`, `fixFrom`. Held whatever the mode: the owner hasn't allowed what it carries on from.
-- "Ask builder to fix this" on a failure an Agent's call met (its input and the tool's log lines go in the box): `wordsFrom`, that Agent's id (owner only).
+Known edges, without a mark:
+- No page offers "Ask builder to fix this" on a failure an Agent's call met (the tool's screen, a widget, a schedule and the Run view do, all the owner's own). Were one added, its box would carry the Agent's input, and the build from it would need that Agent's mark.
+- "Ask builder to fix this" puts the failure's error and the tool's last log lines in the box: on a tool an Agent wrote, that is the Agent's code talking. The owner reads the box before Send; the build is the owner's.
 
 An Agent's build view shows why one is held (its mode, what it asks for) only for its own builds; another Agent's says only that it waits for the owner.
 
