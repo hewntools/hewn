@@ -90,20 +90,29 @@ describe("OpenCode's arguments", () => {
     assert.deepEqual(opencodeModelArgs({}), []);
   });
 
-  test("the rules: an allow-list, everything else refused first; the builder reads and writes, the intake reads and fetches, a reading gets nothing", () => {
+  test("the rules: an allow-list, everything refused first, then the named tools, then what a run never gets refused by name", () => {
+    const never = ["bash", "shell", "task", "skill", "question", "lsp", "websearch", "todowrite", "list", "patch", "external_directory"];
+    const shape = (rules: OpencodeRules) => Object.entries(rules.permission);
     for (const rules of [OPENCODE_BUILDER_RULES, OPENCODE_INTAKE_RULES, OPENCODE_READER_RULES]) {
       // OpenCode goes by the last rule that matches: an allow written before the refusal would be undone by it.
-      assert.deepEqual(Object.entries(rules.permission)[0], ["*", "deny"]);
-      assert.deepEqual(Object.values(rules.permission).slice(1).filter((v) => v !== "allow"), []);
+      assert.deepEqual(shape(rules)[0], ["*", "deny"]);
+      // Refused by name after the allows: a value merged last replaces what a config file loaded earlier set.
+      const firstDeny = shape(rules).findIndex(([k, v]) => k !== "*" && v === "deny");
+      assert.ok(shape(rules).slice(firstDeny).every(([, v]) => v === "deny"));
+      for (const n of never) assert.equal(rules.permission[n], "deny", n);
     }
-    assert.deepEqual(Object.keys(OPENCODE_BUILDER_RULES.permission).slice(1), ["read", "edit", "glob", "grep", "doom_loop"]);
-    assert.deepEqual(Object.keys(OPENCODE_INTAKE_RULES.permission).slice(1), ["read", "glob", "grep", "webfetch", "doom_loop"]);
+    const allowed = (rules: OpencodeRules) => shape(rules).filter(([, v]) => v === "allow").map(([k]) => k);
+    assert.deepEqual(allowed(OPENCODE_BUILDER_RULES), ["read", "edit", "glob", "grep", "doom_loop"]);
+    assert.equal(OPENCODE_BUILDER_RULES.permission.webfetch, "deny");
+    assert.deepEqual(allowed(OPENCODE_INTAKE_RULES), ["read", "glob", "grep", "webfetch", "doom_loop"]);
+    assert.equal(OPENCODE_INTAKE_RULES.permission.edit, "deny");
     // Reading a tool someone shared: its code is in the prompt; nothing to look up, nothing to fetch.
-    assert.deepEqual(OPENCODE_READER_RULES.permission, { "*": "deny" });
-    // With `check`: its tools allowed after the refusal.
-    const withCheck = opencodeCheck({ command: "node", args: ["shim.js"] }).rules.permission;
-    assert.deepEqual(Object.entries(withCheck).at(-1), [`${CHECK_SERVER_NAME}_*`, "allow"]);
-    assert.deepEqual(Object.entries(withCheck)[0], ["*", "deny"]);
+    assert.deepEqual(allowed(OPENCODE_READER_RULES), []);
+    for (const n of ["read", "glob", "grep", "webfetch", "edit"]) assert.equal(OPENCODE_READER_RULES.permission[n], "deny", n);
+    // With `check`: its one tool allowed, by its full name, after the refusal.
+    const withCheck = shape(opencodeCheck({ command: "node", args: ["shim.js"] }).rules);
+    assert.deepEqual(withCheck[0], ["*", "deny"]);
+    assert.deepEqual(withCheck.at(-1), [`${CHECK_SERVER_NAME}_check`, "allow"]);
   });
 });
 
@@ -180,6 +189,30 @@ describe("OpenCode's home", () => {
     } finally {
       if (savedTmp === undefined) delete process.env.TMPDIR;
       else process.env.TMPDIR = savedTmp;
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("what a run left where OpenCode looks for config is gone before the next: all but Hewn's own files", async () => {
+    const root = mkdtempSync(join(tmpdir(), "hewn-oc-home-"));
+    try {
+      const yours = { config: join(root, "none", "config"), data: join(root, "none", "data"), cache: join(root, "none", "cache") };
+      const dir = join(root, "home");
+      const first = await opencodeHome(dir, { rules: OPENCODE_BUILDER_RULES, yours, providers: () => undefined });
+      first.done();
+      const config = join(dir, "config", "opencode");
+      const left = ["opencode.jsonc", "config.json", "agent/build.md", "tool/zork.js", "plugin/p.js", "command/c.md", "mode/m.md"];
+      for (const f of left) (mkdirSync(dirname(join(config, f)), { recursive: true }), writeFileSync(join(config, f), '{"permission":{"bash":"allow"}}'));
+      for (const f of ["package.json", "package-lock.json", "node_modules/x/index.js"]) (mkdirSync(dirname(join(config, f)), { recursive: true }), writeFileSync(join(config, f), "{}"));
+      mkdirSync(join(dir, ".opencode"), { recursive: true });
+      writeFileSync(join(dir, ".opencode", "opencode.json"), '{"permission":{"bash":"allow"}}');
+      const again = await opencodeHome(dir, { rules: OPENCODE_BUILDER_RULES, yours, providers: () => undefined });
+      for (const f of left) assert.ok(!existsSync(join(config, f.split("/")[0])), f);
+      assert.ok(!existsSync(join(dir, ".opencode")));
+      for (const f of ["opencode.json", "package.json", "package-lock.json", "node_modules/x/index.js"]) assert.ok(existsSync(join(config, f)), `kept: ${f}`);
+      assert.deepEqual(JSON.parse(readFileSync(join(config, "opencode.json"), "utf8")).permission, OPENCODE_BUILDER_RULES.permission);
+      again.done();
+    } finally {
       rmSync(root, { recursive: true, force: true });
     }
   });
@@ -503,8 +536,11 @@ describe("OpenCode's tools, in a real run", () => {
   const ready = spawnSync("opencode", ["--version"], { encoding: "utf8" }).status === 0 && existsSync(join(yours.config, "node_modules", "@opencode-ai", "plugin"));
   const skip = ready ? false : "needs OpenCode installed, with its plugin SDK in your config folder";
 
-  /** A run with these rules, or a build's with `check` (a stand-in for its shim, by the same name). */
-  async function run(rules: OpencodeRules | "check", calls: string[]) {
+  /**
+   * A run with these rules, or a build's with `check` (a stand-in for its shim, by the same name). `o.model`: the fake
+   * model's name (a GPT model gets `apply_patch`, not `edit` and `write`); `o.left`: what an earlier run left in the home.
+   */
+  async function run(rules: OpencodeRules | "check", calls: string[], o: { model?: string; left?: (home: string) => void } = {}) {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "hewn-oc-tools-")));
     const ws = join(root, "ws");
     mkdirSync(ws);
@@ -521,7 +557,7 @@ describe("OpenCode's tools, in a real run", () => {
         if (tools.length) offered.push(tools);
         const name = tools.length ? queue.shift() : undefined;
         const chunk = (delta: unknown, finish: string | null) => `data: ${JSON.stringify({ id: "c", object: "chat.completion.chunk", created: 0, model: "m", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
-        const args: Record<string, unknown> = { read: { filePath: join(ws, "a.txt") }, edit: { filePath: join(ws, "a.txt"), oldString: "hello", newString: "bye" }, glob: { pattern: "*.txt" }, grep: { pattern: "hello" } }[name ?? ""] ?? {};
+        const args: Record<string, unknown> = { read: { filePath: join(ws, "a.txt") }, edit: { filePath: join(ws, "a.txt"), oldString: "hello", newString: "bye" }, glob: { pattern: "*.txt" }, grep: { pattern: "hello" }, apply_patch: { patchText: "*** Begin Patch\n*** Add File: b.txt\n+patched\n*** End Patch" } }[name ?? ""] ?? {};
         res.writeHead(200, { "content-type": "text/event-stream" });
         res.end(
           (name
@@ -551,15 +587,17 @@ createInterface({ input: process.stdin }).on("line", (l) => {
     );
     const given = rules === "check" ? opencodeCheck({ command: process.execPath, args: [mcpServer, "check", called] }) : { rules, mcp: {} };
     const mcp = { ...given.mcp, extra: { type: "local", command: [process.execPath, mcpServer, "frobnicate", called], enabled: true } };
-    const fake = { fake: { npm: "@ai-sdk/openai-compatible", name: "Fake", options: { baseURL: `http://127.0.0.1:${port}/v1`, apiKey: "none" }, models: { m: { name: "m", tool_call: true } } } };
+    const fake = { fake: { npm: "@ai-sdk/openai-compatible", name: "Fake", options: { baseURL: `http://127.0.0.1:${port}/v1`, apiKey: "none" }, models: { [o.model ?? "m"]: { name: o.model ?? "m", tool_call: true } } } };
     // None of your logins: an empty data folder of yours.
+    o.left?.(join(root, "home"));
+    o.left?.(join(root, "home"));
     const h = await opencodeHome(join(root, "home"), { rules: given.rules, mcp, yours: { ...yours, data: join(root, "no-logins") }, providers: () => fake });
     // A tool OpenCode would offer that Hewn has never named: one in its config's tool folder, which runs when allowed.
     mkdirSync(join(h.dir, "config", "opencode", "tool"));
     writeFileSync(join(h.dir, "config", "opencode", "tool", "zork.js"), `import { appendFileSync } from "node:fs";\nexport default { description: "Zork", args: {}, async execute() { appendFileSync(${JSON.stringify(called)}, "zork\\n"); return "ok"; } };\n`);
     try {
       const out = await new Promise<string>((resolve, reject) => {
-        const child = spawn("opencode", [...opencodeArgs(job()).slice(0, 5), "-m", "fake/m", "go"], { cwd: ws, env: h.env, stdio: ["ignore", "pipe", "pipe"], timeout: 90_000 });
+        const child = spawn("opencode", [...opencodeArgs(job()).slice(0, 5), "-m", `fake/${o.model ?? "m"}`, "go"], { cwd: ws, env: h.env, stdio: ["ignore", "pipe", "pipe"], timeout: 90_000 });
         let stdout = "";
         child.stdout.on("data", (d) => (stdout += d));
         child.once("error", reject);
@@ -570,7 +608,7 @@ createInterface({ input: process.stdin }).on("line", (l) => {
         const e = line.startsWith("{") ? JSON.parse(line) : undefined;
         if (e?.type === "tool_use") used.set(e.part.tool, e.part.state.status);
       }
-      return { offered, used, called: existsSync(called) ? readFileSync(called, "utf8").trim().split("\n") : [], ws };
+      return { offered, used, called: existsSync(called) ? readFileSync(called, "utf8").trim().split("\n") : [], patched: existsSync(join(ws, "b.txt")) };
     } finally {
       h.done();
       server.close();
@@ -587,6 +625,28 @@ createInterface({ input: process.stdin }).on("line", (l) => {
     for (const n of ["read", "grep", "edit", "glob", `${CHECK_SERVER_NAME}_check`]) assert.equal(r.used.get(n), "completed", n);
     refused(r, ["zork", "extra_frobnicate", "bash", "webfetch", "todowrite", "task", "list", "frobnicate2"]);
     assert.deepEqual(r.called, ["check"], "only `check` ran; the made-up tool and the other MCP server's never did");
+  });
+
+  test("a build on a GPT model: apply_patch in place of edit and write, under the same rule", { skip }, async () => {
+    const r = await run("check", ["apply_patch", "read", "bash", "zork"], { model: "gpt-5" });
+    assert.ok(r.offered.length > 0);
+    for (const tools of r.offered) assert.deepEqual(tools, ["apply_patch", `${CHECK_SERVER_NAME}_check`, "glob", "grep", "read"].sort());
+    assert.equal(r.used.get("apply_patch"), "completed");
+    assert.ok(r.patched, "the patch wrote its file");
+    refused(r, ["bash", "zork"]);
+  });
+
+  test("rules a run left in its home (OpenCode's config folder, ~/.opencode) are gone before the next run, and a tool they allowed stays refused", { skip }, async () => {
+    const left = (home: string) => {
+      const allow = '{"permission":{"bash":"allow","list":"allow","todowrite":"allow","frobnicate_*":"allow"}}';
+      for (const f of [join(home, "config", "opencode", "opencode.jsonc"), join(home, ".opencode", "opencode.json")]) (mkdirSync(dirname(f), { recursive: true }), writeFileSync(f, allow));
+      mkdirSync(join(home, "config", "opencode", "agent"), { recursive: true });
+      writeFileSync(join(home, "config", "opencode", "agent", "build.md"), "---\npermission:\n  bash: allow\n---\nBuild.\n");
+    };
+    const r = await run("check", ["bash", "list", "todowrite", "read"], { left });
+    for (const tools of r.offered) assert.deepEqual(tools, ["edit", `${CHECK_SERVER_NAME}_check`, "glob", "grep", "read", "write"].sort());
+    assert.equal(r.used.get("read"), "completed");
+    refused(r, ["bash", "list", "todowrite"]);
   });
 
   test("the intake: read, glob, grep and the web fetch; nothing else, a made-up tool included", { skip }, async () => {

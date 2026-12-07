@@ -277,9 +277,10 @@ describe("the check in each builder's CLI", () => {
   test("OpenCode: the server with a timeout above its 60 s default, and its tool allowed over the builder's rules", () => {
     const { rules, mcp: servers } = opencodeCheck(server);
     assert.deepEqual(servers, { hewn: { type: "local", command: ["/usr/bin/node", ...server.args], enabled: true, timeout: 315_000 } });
-    assert.equal(rules.permission["hewn_*"], "allow");
-    // Allowed after everything else is refused (OpenCode goes by the last rule that matches).
+    // Its one tool, by its full name, allowed after everything else is refused (OpenCode goes by the last rule that matches).
+    assert.deepEqual(Object.entries(rules.permission).at(-1), ["hewn_check", "allow"]);
     assert.deepEqual(Object.entries(rules.permission)[0], ["*", "deny"]);
-    assert.equal(rules.permission.bash, undefined, "refused with the rest");
+    assert.equal(rules.permission["hewn_*"], undefined);
+    assert.equal(rules.permission.bash, "deny");
   });
 });

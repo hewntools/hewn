@@ -6,7 +6,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 ### Safety and limits
 
-- **OpenCode gets only the tools Hewn names.** Until now Hewn listed the tools an OpenCode run may not use, so a tool a newer OpenCode added was allowed until Hewn named it. Now everything is refused except: for a build, reading, editing and writing files, finding them, searching them and Hewn's `check`; for the talk before a build, reading, finding, searching and fetching web pages. A plugin's or an MCP server's tool is refused too. See [The builder](docs/threat-model.md#the-builder).
+- **OpenCode gets only the tools Hewn names.** A build gets file tools and `check`, the talk before it reads files and web pages, and every other tool is refused, one a newer OpenCode adds included. A build no longer has `todowrite` or `list`. See [The builder](docs/threat-model.md#the-builder).
 
 ## 0.4.13 (2026-12-06)
 
