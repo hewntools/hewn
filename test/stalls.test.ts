@@ -9,10 +9,16 @@ import { afterEach, beforeEach, describe, test } from "node:test";
 import { USER } from "@hewntools/core/auth.ts";
 import type { Platform } from "@hewntools/core/platform.ts";
 import { nodePlatform } from "@hewntools/test-host/index.ts";
-import { NO_LOSS_BASE_VIA, NO_LOSS_VIA } from "@hewntools/core/platform/stalls.ts";
+import { FUZZ_OLD_VIA, NO_LOSS_BASE_VIA, NO_LOSS_VIA } from "@hewntools/core/platform/stalls.ts";
 import { FIXTURES, installFrom, installSeed, setup } from "./helpers.ts";
 
-const code = (p: Platform, capabilityId: string, what: string, state = "", caller = "codex") => p.registry.codeStarted({ capabilityId, state, what, caller });
+const code = (p: Platform, capabilityId: string, what: string, state = "", caller = "codex", hash = liveHash(p, capabilityId)) => p.registry.codeStarted({ capabilityId, state, what, caller, hash });
+/** The hash of a tool's live version's code (none when it isn't installed). */
+const liveHash = (p: Platform, capabilityId: string) => {
+  const active = p.registry.getCapability(capabilityId)?.activeVersion;
+  return active ? p.registry.getVersion(capabilityId, active)?.contentHash : undefined;
+};
+const stalledOps = (p: Platform, capabilityId: string, hash = liveHash(p, capabilityId)) => [...(p as any).d.stalls.stalledOps(capabilityId, hash)];
 const running = (p: Platform) => p.registry.db.prepare("SELECT capability_id, state, what, caller FROM running_code").all().map((r) => ({ ...r }));
 const stalled = (p: Platform, id: string) => p.logLines(id, 100).filter((l) => / ERROR stalled: /.test(l));
 /** A suspension's reason: its count, and which stalls (what was running, when). */
@@ -87,7 +93,7 @@ describe("stalls", () => {
     assert.equal((p as any).d.stalls.stalledRun("b-1"), undefined);
     assert.deepEqual(stalled(p, "runaway"), [], "nothing in the live tool's log");
     assert.equal(p.registry.getKv("stalls:runaway"), undefined, "no strike toward suspending it");
-    assert.deepEqual([...(p as any).d.stalls.stalledOps("runaway")], ["spin@1"]);
+    assert.deepEqual(stalledOps(p, "runaway"), ["spin@1"]);
   });
 
   test("a stall in the candidate's own read in the no-loss check is the build's, as any of its code's", () => {
@@ -96,7 +102,7 @@ describe("stalls", () => {
     assert.deepEqual(out, { tools: [], suspended: [], builds: ["b-1"] });
     assert.equal((p as any).d.stalls.stalledRun("b-1"), "spin@1 worked for more than 10 seconds without a pause, in the no-loss check");
     assert.equal(p.registry.getKv("stalls:runaway"), undefined, "no strike toward suspending it");
-    assert.deepEqual([...(p as any).d.stalls.stalledOps("runaway")], [], "the live version's read isn't marked for it");
+    assert.deepEqual(stalledOps(p, "runaway"), [], "the live version's read isn't marked for it");
   });
 
   test("a stall in an agent's build's own read in the no-loss check doesn't name the read: the owner's build log does", async () => {
@@ -111,7 +117,29 @@ describe("stalls", () => {
   test("a live call that stalls is remembered past the stall window, for the no-loss check to leave out", () => {
     code(t.platform, "runaway", "spin@1");
     const { p } = restart(min(0));
-    assert.deepEqual([...(p as any).d.stalls.stalledOps("runaway")], ["spin@1"]);
+    assert.deepEqual(stalledOps(p, "runaway"), ["spin@1"]);
+  });
+
+  test("what stalled is kept with its code: other code is called again, and entries of code that's neither live nor the one that stalled go", () => {
+    code(t.platform, "runaway", "spin@1");
+    const { p } = restart(min(0));
+    assert.deepEqual(stalledOps(p, "runaway"), ["spin@1"]);
+    assert.deepEqual(stalledOps(p, "runaway", "a-change"), [], "a change's code (which may have fixed it) is called again");
+    // A widgets build's fuzz stalls in an operation from before, in its candidate's code: kept for that code.
+    code(p, "runaway", "count@1", "sample:b-1", `${FUZZ_OLD_VIA}, the empty input`, "candidate-1");
+    const second = restart(min(1)).p;
+    assert.deepEqual(stalledOps(second, "runaway", "candidate-1"), ["count@1"]);
+    // The next build's candidate: the first one's entry goes, the live version's stays.
+    code(second, "runaway", "count@1", "sample:b-2", `${FUZZ_OLD_VIA}, the empty input`, "candidate-2");
+    const third = restart(min(2)).p;
+    assert.deepEqual(stalledOps(third, "runaway", "candidate-1"), []);
+    assert.deepEqual(stalledOps(third, "runaway", "candidate-2"), ["count@1"]);
+    assert.deepEqual(stalledOps(third, "runaway"), ["spin@1"]);
+  });
+
+  test("an entry from before 0.4.14 (the operation alone, no code) is let go", () => {
+    t.platform.registry.setKv("stalled-ops:runaway", ["spin@1"]);
+    assert.deepEqual(stalledOps(t.platform, "runaway"), []);
   });
 
   test("when the host can tell which code held the tools, only that tool is told and struck; the rest was waiting", () => {

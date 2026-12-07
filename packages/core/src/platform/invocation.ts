@@ -180,7 +180,7 @@ export class Invocation extends Domain {
     if (!checkIn(input)) throw inputMismatch(key, schemaErrors(checkIn));
     // The runtime caps the error and console lines next to the tool's code, which can change them:
     // capped again here, before anything is kept or passed on.
-    const ran = await this.d.stalls.running({ capabilityId: target.capabilityId, state: target.state.scratch ?? "", what: key, caller: via }, () => this.runtime.invoke(target, key, input, onCall, onModel)).catch((e: unknown) => {
+    const ran = await this.d.stalls.running({ capabilityId: target.capabilityId, state: target.state.scratch ?? "", what: key, caller: via, hash: target.code.hash }, () => this.runtime.invoke(target, key, input, onCall, onModel)).catch((e: unknown) => {
       if (e instanceof Error) e.message = capError(e.message);
       const details = e instanceof PlatformError ? (e.details as { logs?: unknown } | undefined) : undefined;
       if (details && typeof details === "object" && "logs" in details) (e as PlatformError).details = { ...details, logs: capLines(details.logs) };
