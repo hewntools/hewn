@@ -1,6 +1,6 @@
 # Building tools
 
-You don't write tools by hand. You ask for one in plain words, and an AI agent writes it: the coding agent you already work in (Claude Code, Codex, OpenCode), in a folder of its own, or Hewn's own builder, from a conversation in the web client. Either way Hewn checks the tool before it goes live, and a tool an agent makes waits for your approval.
+You don't write tools by hand. You ask for one in plain words, and an AI agent writes it: the coding agent you already work in (Claude Code, Codex, OpenCode), in a folder of its own, or Hewn's own builder, from a conversation in the web client. Either way Hewn checks the tool before it goes live, and a tool an agent makes waits for your approval, unless you've put that agent on [Full auto](#your-approval).
 
 ![An agent writes a tool itself: 1, you ask Claude Code for a reading list in Hewn. 2, it takes the pack, a bundle of your rules and descriptions of your other tools. 3, it writes the tool in its own folder. 4, it asks Hewn to check its work until it passes: the tests, and screenshots at 1280 and 390 px, light and dark. 5, it submits. 6, Hewn checks it again (24 of 24 tests pass, migrations validated) and you approve it. 7, Reading List v1 is live.](images/diagrams/agent-build.png)
 
@@ -147,12 +147,12 @@ Who made a tool decides what it gets and when it goes live:
 | Made by | Hewn's checks | Its code read for you | Second look | Goes live |
 | --- | --- | --- | --- | --- |
 | You, asking Hewn's builder | yes | no | a new tool with a screen | right after the checks |
-| An agent, asking Hewn's builder | yes | no | a new tool with a screen | once [you approve it](#your-approval) |
-| An agent, [writing it itself](#tools-an-agent-writes-itself) | yes | [by your builder](#what-the-code-does) | no | once [you approve it](#your-approval) |
+| An agent, asking Hewn's builder | yes | no | a new tool with a screen | once [you approve it](#your-approval); on Full auto, right after the checks |
+| An agent, [writing it itself](#tools-an-agent-writes-itself) | yes | [by your builder](#what-the-code-does) | no | once [you approve it](#your-approval); on Full auto, right after the checks |
 | Someone else, as a [file or link](sharing.md#installing-a-tool-someone-shared) | yes, with no builder | by your builder | no | when you install it |
 | Hewn, as [one of its own tools](sharing.md#hewns-own-tools) | yes, with no builder | by Hewn, already | no | when you install it |
 
-Changes get the checks but no second look. Whoever made a tool, what it asks for (a host, a key, a model, another tool) waits for you.
+Changes get the checks but no second look. Whoever made a tool, what it asks for (a host, a key, a model, another tool) waits for you; on Full auto, a new tool or change that asks for it waits too.
 
 A build takes a few minutes; the second look adds about as much again, in time and builder usage. Builds show in [Activity](using-hewn.md#activity) and the Inbox while they run. The build page keeps **Spec agreed**, the **Conversation** and the builder's log, with the version, for the tool's life.
 
