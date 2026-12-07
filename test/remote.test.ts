@@ -210,6 +210,7 @@ describe("remote web access: the public listener on the public URL", () => {
     assert.equal(yes.status, 200);
     assert.deepEqual(JSON.parse(yes.body), { signedIn: true });
     assert.equal(yes.headers["cache-control"], "no-store");
+    assert.match(String(yes.headers["set-cookie"]), /^__Host-hewn_next=agents;.*Max-Age=0/, "no note to go to Agents after the next sign-in link");
     assert.equal(yes.headers["access-control-allow-origin"], undefined);
     assert.equal((await web("/api/session", { cookie, origin: "https://evil.example" })).status, 403, "another site's page");
     assert.equal((await web("/api/session", { cookie, origin: "", fetchSite: "cross-site" })).status, 403, "another site's link");

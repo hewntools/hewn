@@ -211,14 +211,18 @@ export async function handleWeb(platform: Platform, host: SurfaceHost, site: Sit
   // signed-out page asks whether this browser is signed in, and opens Home. No other site chooses the page the owner
   // lands on. Hewn's own loads are same-origin; an address typed, a bookmark and an app's link, none.
   const fromElsewhere = site.kind === "public" && !path.startsWith("/api/") && req.headers.get("sec-fetch-dest") === "document" && ["same-site", "cross-site"].includes(req.headers.get("sec-fetch-site") ?? "");
-  const owner = fromElsewhere ? undefined : platform.webPrincipal(current);
+  const session = platform.webPrincipal(current);
+  const owner = fromElsewhere ? undefined : session;
   // From an agent's sign-in page ("Open Hewn to approve"). That page may open in a browser that
   // isn't signed in to Hewn: then say how to approve from a terminal instead of a dead end.
   if (path === "/approve") {
     if (owner) return new Response(null, { status: 302, headers: { location: "/#/agents" } });
-    if (site.kind === "public" && (platform.hasPasskeys(site.rpId!) || host.hosted)) return withNext(site, publicSignIn(platform, site, 401, "Sign in to approve it.", host.hosted));
+    // After a sign-in link, to Agents: only for a browser that isn't signed in (one that is, here from elsewhere, goes
+    // there on its own, and its next sign-in link should offer a passkey as usual).
+    const next = (res: Response) => (session ? res : withNext(site, res));
+    if (site.kind === "public" && (platform.hasPasskeys(site.rpId!) || host.hosted)) return next(publicSignIn(platform, site, 401, "Sign in to approve it.", host.hosted));
     const code = /^[A-Z0-9]{3}-[A-Z0-9]{3}$/.test(url.searchParams.get("code") ?? "") ? url.searchParams.get("code")! : undefined;
-    if (host.hosted) return withNext(site, signIn(401, "Sign in to approve it.", "", ""));
+    if (host.hosted) return next(signIn(401, "Sign in to approve it.", "", ""));
     return signedOutPage(site, 401, "Approve it in a terminal.", "This browser isn't signed in to Hewn. Approve the agent with:", code ? `hewn agents approve ${code}` : "hewn agents pending");
   }
   if (!owner) {
@@ -262,8 +266,9 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
   const n = Number(url.searchParams.get("n") ?? 100);
 
   // Whether this browser is signed in, for the signed-out page (passkey.js): it got here, so it is. Like every API
-  // answer, only to Hewn's own pages (401 without a session, 403 from another site).
-  if (resource === "session" && !id && method === "GET") return { signedIn: true };
+  // answer, only to Hewn's own pages (401 without a session, 403 from another site). Signed in, it has no use for a
+  // note to go to Agents after the next sign-in link (an agent's /approve from another site leaves one, not knowing).
+  if (resource === "session" && !id && method === "GET") return send(200, { signedIn: true }, { "set-cookie": nextCookie(site, 0) });
 
   if (resource === "capabilities" && !id) {
     if (method === "POST") return platform.create(owner, pick(await readJson(req), ["name", "purpose", "requirements", "kind", "after", "widgets", "schedules", "model", "effort", "conversation", "held", "failed"]) as any);

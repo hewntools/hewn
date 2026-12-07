@@ -139,6 +139,8 @@ export async function publicSignInSteps({ browser, step, sv, publicPort }: { bro
         await settle(2);
         expectLoads(loads, ["/approve?code=ABC-123 without", "/?signed-in with"]);
         if (page.url() !== `${PUBLIC}/#/agents`) throw new Error(`at ${page.url()}`);
+        // Signed in already: no note to go to Agents after the next sign-in link (that one offers a passkey as usual).
+        if ((await ctx.cookies()).some((c: { name: string }) => c.name === "__Host-hewn_next")) throw new Error("set to go to Agents after a sign-in");
         // From a site under the same domain the cookie comes along, and Hewn answers the load as signed out all the same.
         loads.length = 0;
         await follow(`${PUBLIC}/#/run/a-tool?op=delete`, SIBLING);

@@ -11,7 +11,7 @@
 // With E2E_REAL_BUILDER=1 the starter is built by the real builder (Claude Code, signed in on this
 // machine) and the builder check is the real one: the first run as a new user has it.
 // A Chromium-based browser must be installed (see `hewn doctor`, Visual check). Screenshots go to /tmp/e2e-fr-*.png.
-import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -1555,6 +1555,16 @@ export const operations = {
 
   // The public address with the browser's own cookie rules: links from another site, a passkey sign-in (#166, #114).
   await publicSignInSteps({ browser, step, sv, publicPort });
+  // The same in Playwright's Firefox where it's installed (CI has none): Firefox shows the routing its own Fetch
+  // Metadata, so Hewn's rule for page loads from elsewhere meets the browser's real headers on every load there.
+  if (existsSync(pw.firefox.executablePath())) {
+    const firefox = await pw.firefox.launch();
+    try {
+      await publicSignInSteps({ browser: firefox, step: (name, fn) => step(`Firefox: ${name}`, fn), sv, publicPort });
+    } finally {
+      await firefox.close();
+    }
+  } else console.log("- Firefox isn't installed here: its public sign-in steps are skipped");
 } finally {
   await browser.close();
   await sv.stop();
