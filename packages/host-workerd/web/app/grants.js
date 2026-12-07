@@ -32,8 +32,9 @@ const reachText = (x, host) => (x.startsWith("config:") ? `the host in ${x.slice
  * value; `model`: no model set up for it. One line each; none when it lacks nothing.
  */
 function wontRun(name, { wants = [], unset = [], model = false, change = false }, all) {
-  // A change to a tool that works now: what it waits for stops the whole tool (a tool not ready takes no calls).
-  const until = change ? `${name} stops working until` : `${name} won't run until`;
+  // A change to a tool that works now: once it's live, what it waits for stops the whole tool (a tool not ready takes
+  // no calls).
+  const until = change ? `Once it's live, ${name} stops working until` : `${name} won't run until`;
   const does = (i) =>
     i.kind === "host"
       ? `reach ${i.host ?? (i.grant.startsWith("host:config:") ? `the host in ${i.grant.slice(12)}` : reachText(i.grant.slice(5)))}`

@@ -838,8 +838,8 @@ export class Validation extends Domain {
     const next = this.registry.latestVersionNumber(id) + 1;
     const live: StateRef = { capabilityId: id };
     let backup: StateRef | null = null;
-    // Calls aren't held meanwhile: if it has to go back to the backup, it says how many calls changed the data since.
-    const writes = this.platform.writesTo(id);
+    // Calls aren't held meanwhile: if it has to go back to the backup, it says that calls since may have been undone.
+    const from = new Date();
     if (await this.runtime.hasState(live)) {
       backup = { capabilityId: id, scratch: `backup:before-v${next}-${Date.now()}` };
       await this.runtime.copyState(live, backup);
@@ -873,8 +873,10 @@ export class Validation extends Domain {
       if (applied.length || !backup) {
         await (backup ? this.runtime.copyState(backup, live) : this.runtime.dropState(live));
         if (applied.length) {
-          const n = this.platform.writesTo(id) - writes;
-          const said = `the update failed: its data went back to the backup from just before it${n ? `, and up to ${n} ${n === 1 ? "call" : "calls"} that changed it meanwhile ${n === 1 ? "was" : "were"} undone` : ""}`;
+          const c = this.registry.getCapability(id);
+          const name = c?.displayName ?? c?.name ?? id;
+          const hm = (d: Date) => d.toISOString().slice(11, 19);
+          const said = `the update failed: its data went back to the backup from just before it, so calls that changed ${name} while it was updating (${hm(from)}–${hm(new Date())} UTC) may have been undone`;
           step(said);
           // The tool's own log and the owner's Activity say it too: data written then is gone.
           const at = new Date().toISOString();

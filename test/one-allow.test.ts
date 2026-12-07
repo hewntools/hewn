@@ -328,7 +328,7 @@ describe("one Allow", () => {
     }
     assert.equal(done.status, "failed", done.log.join("\n"));
     assert.ok(done.log.some((l) => /migrations applied: 002_note/.test(l)), done.log.join("\n"));
-    assert.ok(done.log.some((l) => /^the update failed: its data went back to the backup from just before it$/.test(l)), done.log.join("\n"));
+    assert.ok(done.log.some((l) => UNDONE.test(l)), done.log.join("\n"));
     assert.equal(active(), 1);
     assert.ok(!reg.grants("running-log").has("host:api.example.com"));
     assert.deepEqual(reg.config("running-log"), {});
@@ -350,6 +350,50 @@ describe("one Allow", () => {
     assert.deepEqual([r.ready, r.pendingGrants, r.declinedGrants, r.onlySaidNo], [false, ["host:b.example.com"], ["host:b.example.com"], true]);
     assert.ok(t.platform.registry.grants("running-log").has("host:a.example.com"));
   });
+  /** What an update that went back to its backup says: never a count (calls aren't transactional), always the time. */
+  const UNDONE = /^the update failed: its data went back to the backup from just before it, so calls that changed Running Log while it was updating \(\d\d:\d\d:\d\d–\d\d:\d\d:\d\d UTC\) may have been undone$/;
+  /** ui-counter plus a destructive `reset` whose code sets the count to `to` plus `add`. */
+  const counterWithReset = (add = 0) => (ws: string) => {
+    editJson(join(ws, "capability.json"), (m) => {
+      if (!m.operations.some((o: { name: string }) => o.name === "reset")) m.operations.push({ name: "reset", description: "Set the count back", version: 1, sideEffect: "destructive", inputSchema: { type: "object", additionalProperties: false, properties: { to: { type: "integer" } } }, outputSchema: { type: "object", required: ["count"], properties: { count: { type: "integer" } } } });
+    });
+    writeFileSync(
+      join(ws, "src", "index.ts"),
+      `import type { DatabaseSync } from "node:sqlite";
+type Ctx = { db: DatabaseSync };
+const count = (db: DatabaseSync) => (db.prepare("SELECT n FROM counter WHERE id = 1").get() as { n: number }).n;
+export const operations = {
+  "increment@1": (_: unknown, { db }: Ctx) => (db.prepare("UPDATE counter SET n = n + 1 WHERE id = 1").run(), { count: count(db) }),
+  "get@1": (_: unknown, { db }: Ctx) => ({ count: count(db) }),
+  "reset@1": (i: { to?: number }, { db }: Ctx) => (db.prepare("UPDATE counter SET n = ? WHERE id = 1").run((i.to ?? 0) + ${add}), { count: count(db) }),
+};
+`,
+    );
+  };
+  /** Hold a call on its first `loadVersion` (and its second, with `twice`) until released. */
+  const holdLoad = () => {
+    const inv = (t.platform as any).d.invocation;
+    const load = inv.loadVersion.bind(inv);
+    const gates: { release: () => void; reached: Promise<void> }[] = [];
+    let n = 0;
+    const next = () => {
+      let release!: () => void;
+      let reach!: () => void;
+      const g = { release: () => {}, reached: new Promise<void>((r) => (reach = r)), gate: new Promise<void>((r) => (release = r)) };
+      g.release = release;
+      gates.push(g);
+      return { g, reach };
+    };
+    const pending = [next(), next()];
+    inv.loadVersion = async (...a: unknown[]) => {
+      const v = await load(...a);
+      const p = pending[n++];
+      if (p) p.reach(), await (p.g as any).gate;
+      return v;
+    };
+    return { first: gates[0], second: gates[1], undo: () => (inv.loadVersion = load) };
+  };
+
   /** Hold the next migration of a tool's live data until released (a change's own data checks run on copies). */
   const holdMigration = () => {
     const rt = (t.platform as any).runtime;
@@ -413,8 +457,8 @@ describe("one Allow", () => {
       reg.setConfig = setConfig;
     }
     assert.equal(done.status, "failed", done.log.join("\n"));
-    const said = "the update failed: its data went back to the backup from just before it, and up to 1 call that changed it meanwhile was undone";
-    assert.ok(done.log.includes(said), done.log.join("\n"));
+    const said = done.log.find((l) => UNDONE.test(l))!;
+    assert.ok(said, done.log.join("\n"));
     assert.ok(reg.capabilityLogHeaders("running-log", 20).some((l) => l.endsWith(`hewn ${said}`)), "the tool's log says it");
     assert.ok((reg as any).db.prepare("SELECT detail FROM lifecycle_events WHERE capability_id = ? AND action = 'update-undone'").all("running-log").some((r: { detail: string }) => r.detail === said), "Activity says it");
     const runs = ((await t.platform.invoke(USER, { capabilityId: "running-log", operation: "list_runs" })).result as { runs: unknown[] }).runs;
@@ -495,5 +539,91 @@ describe("one Allow", () => {
     const r = ready();
     assert.equal(r.ready, false);
     assert.deepEqual([...(r.declinedGrants ?? [])].sort(), ["capability:ui-counter/increment@1", "model:light"]);
+  });
+  test("a write still running when an update goes back to its backup lands after it: the log says calls may have been undone, never how many", async () => {
+    mode("live");
+    const held = await modify(t.claude, (ws) => (asking({ config: [{ name: "CITY" }] })(ws), withColumn(ws)));
+    assert.equal(held.status, "review", held.log.join("\n"));
+    const reg = t.platform.registry;
+    const setConfig = reg.setConfig.bind(reg);
+    reg.setConfig = () => {
+      throw new Error("disk I/O error");
+    };
+    const rt = (t.platform as any).runtime;
+    const run = rt.invoke.bind(rt);
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let inFlight!: () => void;
+    const started = new Promise<void>((r) => (inFlight = r));
+    rt.invoke = async (target: { state: { scratch?: string } }, key: string, ...rest: unknown[]) => {
+      if (!target.state.scratch && key === "record_run@1") inFlight(), await gate;
+      return run(target, key, ...rest);
+    };
+    const hold = holdMigration();
+    let done;
+    let write;
+    try {
+      const allowing = t.platform.approveBuild(WEB_USER, held.buildId, { settings: { CITY: "Umeå" } });
+      await hold.migrating;
+      write = t.platform.invoke(USER, { capabilityId: "running-log", operation: "record_run", input: { date: "2026-12-03", distanceKm: 3, durationSeconds: 900 } });
+      await started;
+      hold.release();
+      done = await allowing;
+      release();
+      await write;
+    } finally {
+      hold.undo();
+      rt.invoke = run;
+      reg.setConfig = setConfig;
+    }
+    assert.equal(done.status, "failed", done.log.join("\n"));
+    assert.ok(done.log.some((l) => UNDONE.test(l)), done.log.join("\n"));
+    const runs = ((await t.platform.invoke(USER, { capabilityId: "running-log", operation: "list_runs" })).result as { runs: unknown[] }).runs;
+    assert.equal(runs.length, 1, "the write that finished after the restore is there: a count would have said 0");
+  });
+
+  test("a call reloaded once whose version changes again meanwhile is refused, to be called again; not the tool's failure", async () => {
+    const hold = holdLoad();
+    try {
+      const call = t.platform.invoke(USER, { capabilityId: "running-log", operation: "list_runs" });
+      const settled = call.then(
+        () => null,
+        (e) => e,
+      );
+      await hold.first.reached;
+      assert.equal((await modify(WEB_USER, reword)).status, "promoted");
+      hold.first.release();
+      await hold.second.reached;
+      assert.equal((await modify(WEB_USER, (ws) => editJson(join(ws, "capability.json"), (m) => (m.purpose = `${m.purpose} Again.`)))).status, "promoted");
+      hold.second.release();
+      const e = await settled;
+      assert.ok(e instanceof PlatformError && e.code === "conflict" && /^running-log was updated twice while this call waited; call it again$/.test(e.message), String(e));
+    } finally {
+      hold.undo();
+    }
+    assert.equal(active(), 3);
+    assert.deepEqual(t.platform.recentFailures(USER, "running-log"), [], "not the tool's failure");
+  });
+
+  test("an agent's destructive call: the owner's yes stands on a reload only for the same code; new code asks again", async () => {
+    t.platform.confirmWaitMs = 5000;
+    await installFrom(t.platform, join(FIXTURES, "ui-counter"));
+    assert.equal((await modify(WEB_USER, counterWithReset(0), "ui-counter")).status, "promoted");
+    t.platform.approveGrants(USER, "ui-counter");
+    const call = t.platform.invoke(t.claude, { capabilityId: "ui-counter", operation: "reset", input: { to: 2 } });
+    const settled = call.then(
+      (r) => r,
+      (e) => e,
+    );
+    let pending: ReturnType<typeof t.platform.confirmations> = [];
+    while (!(pending = t.platform.confirmations(USER)).length) await new Promise((r) => setTimeout(r, 10));
+    // The owner's change to its reset goes live while the yes is asked for; then the owner says yes (to what they saw).
+    assert.equal((await modify(WEB_USER, counterWithReset(100), "ui-counter")).status, "promoted");
+    t.platform.confirmWaitMs = 200;
+    t.platform.decideConfirmation(WEB_USER, pending[0].id, true);
+    const e = await settled;
+    assert.ok(e instanceof PlatformError && e.code === "awaiting_confirmation", `asked again: ${String(e)}`);
+    assert.equal(t.platform.confirmations(USER).length, 1, "a new request, for the new code");
+    assert.equal(((await t.platform.invoke(USER, { capabilityId: "ui-counter", operation: "get" })).result as { count: number }).count, 0, "nothing ran");
   });
 });

@@ -117,14 +117,16 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
     // A model switched off needs no model set up for it.
     modelSlot.hidden = picks.get(a.grants.find((g) => g.startsWith("model:")))?.checked === false;
     const empty = unset();
+    const stops = wontRun(name, { wants: off.map(item), model: !modelSlot.hidden && !!a.model && !modelReady, change: isChange }, all);
     const lines = [
-      ...wontRun(name, { wants: off.map(item), model: !modelSlot.hidden && !!a.model && !modelReady, change: isChange }, all),
+      ...stops,
       // Allow waits for a value it can't run without: the warning says why the button is off. A change waits, and the
       // version live now keeps working meanwhile.
       ...(empty.length
         ? [
             isChange
-              ? `This change goes live once ${andList(empty)} ${empty.length === 1 ? "is" : "are"} filled in, so Allow waits until ${empty.length === 1 ? "it is" : "they are"}. ${name} keeps working as it is.`
+              ? // The version live now keeps working while it waits, unless what's switched off stops it once it's live.
+                `This change goes live once ${andList(empty)} ${empty.length === 1 ? "is" : "are"} filled in, so Allow waits until ${empty.length === 1 ? "it is" : "they are"}.${stops.length ? "" : ` ${name} keeps working as it is.`}`
               : `${wontRun(name, { unset: empty }, all)[0]} Allow waits until ${empty.length === 1 ? "it is" : "they are"}.`,
           ]
         : []),

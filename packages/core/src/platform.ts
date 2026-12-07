@@ -327,15 +327,6 @@ export class Platform {
     return this.promoting.get(capabilityId)?.what;
   }
 
-  /** Calls that changed a tool's data (write or destructive, finished), counted since Hewn started: an update that has to go back to its backup says how many it may have undone. */
-  private writes = new Map<string, number>();
-  noteWrite(capabilityId: string) {
-    this.writes.set(capabilityId, (this.writes.get(capabilityId) ?? 0) + 1);
-  }
-  writesTo(capabilityId: string): number {
-    return this.writes.get(capabilityId) ?? 0;
-  }
-
   // ---------- grants, secrets, config, agents, confirmations (platform/grants.ts) ----------
 
   readiness(capabilityId: string): Readiness { return this.d.grants.readiness(capabilityId); }

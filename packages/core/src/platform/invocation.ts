@@ -43,7 +43,7 @@ export class Invocation extends Domain {
     req: InvokeRequest,
     trace: string[] = [agent.id],
     within: Deadline | number = Date.now() + CALL_DEADLINE_MS,
-    { record = true, readOnly = false, readChain = readOnly, origin = agent, reloaded = false, confirmed }: { record?: boolean; readOnly?: boolean; readChain?: boolean; origin?: Agent; reloaded?: boolean; confirmed?: string } = {},
+    { record = true, readOnly = false, readChain = readOnly, origin = agent, reloaded = false, confirmed }: { record?: boolean; readOnly?: boolean; readChain?: boolean; origin?: Agent; reloaded?: boolean; confirmed?: { op: string; code: string } } = {},
   ): Promise<{ capabilityId: string; operation: string; result: unknown; deprecated?: string }> {
     const deadline = deadlineOf(within, CALL_DEADLINE_MS);
     requireScope(agent, "invoke");
@@ -64,12 +64,20 @@ export class Invocation extends Domain {
     let yes = confirmed;
     if (origin.kind === "agent" || readChain) {
       const op = resolveOperation(manifest, req.operation, req.operationVersion);
-      if (readChain && op.sideEffect !== "read") throw new PlatformError("forbidden", `widgets are read-only: ${cap.id}/${opKey(op.name, op.version)} is a ${op.sideEffect} operation`);
-      if (op.sideEffect === "destructive" && origin.kind === "agent" && confirmed !== opKey(op.name, op.version)) await this.d.grants.confirmDestructive(origin, cap.id, opKey(op.name, op.version), req.input ?? {}, trace.slice(1), deadline), (yes = opKey(op.name, op.version));
+      const key = opKey(op.name, op.version);
+      if (readChain && op.sideEffect !== "read") throw new PlatformError("forbidden", `widgets are read-only: ${cap.id}/${key} is a ${op.sideEffect} operation`);
+      // A yes is for what the owner saw: on a call that started again on another version, it stands only for the same
+      // operation in the same code.
+      const saidYes = confirmed?.op === key && confirmed.code === version.code.hash;
+      if (op.sideEffect === "destructive" && origin.kind === "agent" && !saidYes) await this.d.grants.confirmDestructive(origin, cap.id, key, req.input ?? {}, trace.slice(1), deadline), (yes = { op: key, code: version.code.hash });
     }
-    // Another version went live while this call loaded its code or waited for the owner's yes: it starts again on that
-    // one, once (the yes it got stands for the same operation), never the old code on data migrated for the new one.
-    if (!reloaded && this.registry.getCapability(cap.id)?.activeVersion !== cap.activeVersion) return this.invoke(agent, req, trace, deadline, { record, readOnly, readChain, origin, reloaded: true, confirmed: yes });
+    // Another version went live while this call loaded its code or waited for the owner's yes, before its code
+    // started: it starts again on that one, once. (A call whose code is already running finishes on the old code.)
+    // Changed again by then: refused, to be called again; not the tool's failure.
+    if (this.registry.getCapability(cap.id)?.activeVersion !== cap.activeVersion) {
+      if (reloaded) throw new PlatformError("conflict", `${cap.id} was updated twice while this call waited; call it again`);
+      return this.invoke(agent, req, trace, deadline, { record, readOnly, readChain, origin, reloaded: true, confirmed: yes });
+    }
     // Only what is declared, granted and stored reaches the capability.
     const declared = manifest.requires?.secrets?.map((s) => s.name) ?? [];
     const secrets = Object.fromEntries(declared.flatMap((n) => (this.secrets.get(cap.id, n) === undefined ? [] : [[n, this.secrets.get(cap.id, n)!]])));
@@ -147,7 +155,6 @@ export class Invocation extends Domain {
       endCall?.();
       if (sideEffect !== "read") this.platform.activity.changed();
     }
-    if (sideEffect !== "read") this.platform.noteWrite(cap.id);
     // `inserted` is validation's, not the caller's.
     const { secretUpdates, logs: rawLogs, inserted: _inserted, ...rest } = executed;
     for (const [name, value] of Object.entries(secretUpdates)) {
