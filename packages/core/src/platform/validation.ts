@@ -725,7 +725,8 @@ export class Validation extends Domain {
    * Whose say a build goes live on: undefined for the owner's own; else the approval mode of the agents whose build it
    * is, the strictest of them. That's its requester, and for a retry the requester of every build it retries
    * (`retryOf`: the owner's Retry, Continue or "Ask builder to fix" on a failed build; with `autoRetryOf`, Hewn's own
-   * after a restart): the owner's retry of an agent's build is that agent's build. Not the builds that made the
+   * after a restart): the owner's retry of an agent's build is that agent's build. So is the owner's change sent from a
+   * failure an agent's call met (`wordsFrom`: its input was in the box). Not the builds that made the
    * versions it's built on: those went live already. A walk that can't be followed to its end waits.
    */
   private approvalOf(build: BuildRow): ApprovalMode | undefined {
@@ -735,7 +736,9 @@ export class Validation extends Domain {
       if (seen.has(b.id) || seen.size >= 2000) return "wait";
       seen.add(b.id);
       if (!byOwner(b)) agents.add(b.requestedBy);
-      const { retryOf, autoRetryOf } = b.request as { retryOf?: string; autoRetryOf?: string };
+      const { retryOf, autoRetryOf, wordsFrom } = b.request as { retryOf?: string; autoRetryOf?: string; wordsFrom?: string };
+      // The owner's change from a failure an agent's call met ("Ask builder to fix this"): its box carried that agent's input.
+      if (wordsFrom) agents.add(wordsFrom);
       const from = retryOf ?? autoRetryOf;
       if (!from) break;
       b = this.registry.getBuild(from);
@@ -767,10 +770,11 @@ export class Validation extends Domain {
 
   /**
    * 7. freeze a validated candidate, then promote it (8) or hold it for the owner's review. The owner's own build
-   * goes live. An agent's, or the owner's retry of one (`approvalOf`), follows the agent's approval mode: on
-   * Checking required ("wait") everything waits; on Full auto ("live") only what asks for new access or a new
-   * setting waits (`asksOf`). A fix the owner asked for of a held build ("Ask builder to fix") waits again: they
-   * haven't allowed it yet. A held one keeps its four renders for the review card.
+   * goes live. An agent's, or the owner's retry of one (`approvalOf`), follows the agent's approval mode, as it is
+   * now: on Checking required ("wait") everything waits; on Full auto ("live") what asks for new access or a new
+   * setting against the live version as it is now waits (`asksOf`), as does a build whose version moved under it (a
+   * rollback, another change: the owner's Allow refuses it, approveBuild). A fix the owner asked for of a held build
+   * ("Ask builder to fix") waits again: they haven't allowed it yet. A held one keeps its four renders for the card.
    */
   async promote(build: BuildRow, candidate: Candidate, step: (message: string) => void): Promise<{ version: number } | { review: BuildReview }> {
     const { manifest, files, code, base, views } = candidate;
@@ -782,8 +786,15 @@ export class Validation extends Domain {
     await this.blobs.put(`versions/${code.hash}.json`, encodeVersion(code.hash, files, code.js));
     this.loaded.set(code.hash, { files, bundle: code.js });
     const mode = (build.request as { fixOf?: string }).fixOf ? "wait" : this.approvalOf(build);
-    const asks = mode === "live" ? asksOf(base?.manifest, manifest) : undefined;
-    const review = mode === "wait" || asks ? { ...(base ? reviewOf(base, { manifest, files }, code.hash, views) : newToolReview(manifest, code.hash, views)), ...(asks ? { asks } : { approval: "wait" as const }) } : undefined;
+    const cap = this.registry.getCapability(build.capabilityId);
+    const builtOn = this.registry.getBuild(build.id)?.baseVersion ?? build.baseVersion;
+    const moved = mode === "live" && (builtOn ?? null) !== (cap?.activeVersion ?? null);
+    const live = cap?.activeVersion ? this.registry.getVersion(build.capabilityId, cap.activeVersion)?.manifest : undefined;
+    const asks = mode === "live" ? asksOf(live, manifest) : undefined;
+    const review =
+      mode === "wait" || asks || moved
+        ? { ...(base ? reviewOf(base, { manifest, files }, code.hash, views) : newToolReview(manifest, code.hash, views)), ...(mode === "wait" ? { approval: "wait" as const } : {}), ...(asks ? { asks } : {}), ...(moved ? { moved: true as const } : {}) }
+        : undefined;
     if (review) {
       const shots = (candidate.shots ?? []).filter((s) => REVIEW_SHOTS.includes(s.name));
       for (const s of shots) await this.blobs.put(reviewShotKey(build.id, s.name), s.png);
@@ -1090,14 +1101,20 @@ export { byOwner };
 const newToolReview = (manifest: CapabilityManifest, contentHash: string, views: Map<string, unknown>): BuildReview => ({ contentHash, connection: isConnection(manifest), newOperations: reviewOps(manifest.operations, views) });
 
 /**
- * What a candidate asks for that the version it replaces doesn't (a new tool: all of it): grants (a host, a key,
- * another tool's operations, a model) and settings. On Full auto these wait for the owner; undefined, nothing new.
+ * What a candidate asks for that the live version doesn't (a new tool: all of it): grants (a host, a key, another
+ * tool's operations, a model) and settings, a setting or a key whose description, label or kind changed among them
+ * (its words ask the owner for a value). On Full auto these wait for the owner; undefined, nothing new.
  */
-function asksOf(base: CapabilityManifest | undefined, candidate: CapabilityManifest): BuildReview["asks"] {
-  const had = new Set(base ? wantedGrants(base) : []);
-  const hadSettings = new Set((base?.config ?? []).map((c) => c.name));
+function asksOf(live: CapabilityManifest | undefined, candidate: CapabilityManifest): BuildReview["asks"] {
+  const had = new Set(live ? wantedGrants(live) : []);
   const grants = wantedGrants(candidate).filter((g) => !had.has(g));
-  const settings = (candidate.config ?? []).map((c) => c.name).filter((n) => !hadSettings.has(n));
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const hadSettings = new Map((live?.config ?? []).map((c) => [c.name, c]));
+  const hadKeys = new Map((live?.requires?.secrets ?? []).map((s) => [s.name, s]));
+  const settings = [
+    ...(candidate.config ?? []).filter((c) => !hadSettings.has(c.name) || !same(hadSettings.get(c.name), c)).map((c) => c.name),
+    ...(candidate.requires?.secrets ?? []).filter((s) => hadKeys.has(s.name) && !same(hadKeys.get(s.name), s)).map((s) => s.name),
+  ];
   return grants.length || settings.length ? { grants, settings } : undefined;
 }
 

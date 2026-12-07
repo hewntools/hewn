@@ -141,7 +141,7 @@ describe("approval mode: Checking required and Full auto", () => {
     const setting = await modify(t.claude, asking({ hosts: ["api.example.com"], config: ["CITY"] }));
     assert.equal(setting.status, "review", setting.log.join("\n"));
     assert.deepEqual(setting.review!.asks, { grants: ["host:api.example.com"], settings: ["CITY"] });
-    assert.match(setting.log.join("\n"), /it asks for new access \(host:api\.example\.com\) and a new setting \(CITY\)/);
+    assert.match(setting.log.join("\n"), /it asks for new access \(host:api\.example\.com\) and a new or changed setting \(CITY\)/);
     assert.equal(active(), 1, "nothing went live");
     // Allowed: live, and what it asks for still waits for the owner's grant and value (grants block in both modes).
     assert.equal((await t.platform.approveBuild(WEB_USER, setting.buildId)).status, "promoted");
@@ -320,5 +320,198 @@ describe("a retry follows the mode of the agent whose build it carries on", () =
     assert.equal(carried, "held");
     assert.equal(toolFix.status, "review", toolFix.log.join("\n"));
     assert.equal(toolFix.review!.approval, "wait");
+  });
+});
+
+describe("Full auto decides on the live version as it is when the checks pass", () => {
+  let h: ReturnType<typeof harness>;
+  beforeEach(async () => {
+    h = harness();
+    await installSeed(h.t.platform);
+  });
+  afterEach(() => h.t.cleanup());
+  /** A change that asks for host X, allowed by the owner and granted: live as the next version. */
+  const withHost = async (host = "api.example.com") => {
+    const { t, modify } = h;
+    const held = await modify(t.claude, asking({ hosts: [host] }));
+    assert.equal(held.status, "review", held.log.join("\n"));
+    assert.equal((await t.platform.approveBuild(WEB_USER, held.buildId)).status, "promoted");
+    t.platform.approveGrants(USER, "running-log");
+  };
+
+  test("a rollback while it's checked: it waits (the tool moved under it), and what it asks for is new against the version now live", async () => {
+    const { t, mode, active } = h;
+    mode(t.claude, "live");
+    await withHost();
+    assert.equal(active(), 2);
+    // The owner rolls back while the build's checks run (after its builder, before it would go live).
+    const v = (t.platform as any).d.validation;
+    const steps = v.validateSteps.bind(v);
+    let rolled = false;
+    v.validateSteps = async (...a: unknown[]) => {
+      if (!rolled) (rolled = true), await t.platform.rollback(USER, "running-log", 1);
+      return steps(...a);
+    };
+    t.queue(reword);
+    const b = await t.platform.modify(t.claude, { capabilityId: "running-log", request: "reword" });
+    const done = await t.platform.settle(b.buildId);
+    assert.equal(done.status, "review", done.log.join("\n"));
+    assert.equal(done.review!.moved, true);
+    assert.deepEqual(done.review!.asks?.grants, ["host:api.example.com"], "v1 doesn't ask for it");
+    assert.match(done.log.join("\n"), /the tool changed while this was built and checked/);
+    assert.equal(active(), 1, "the rollback stands");
+    assert.equal((await t.platform.approveBuild(WEB_USER, b.buildId)).status, "failed", "Allow refuses it as for any build the tool moved under");
+  });
+
+  test("new access of every kind waits: another tool's operation, a model, a host made wider, a host removed then asked for again", async () => {
+    const { t, mode, active, modify } = h;
+    await installFrom(t.platform, join(FIXTURES, "ui-counter"));
+    mode(t.claude, "live");
+    const another = await modify(t.claude, (ws) => editJson(join(ws, "capability.json"), (m) => ((m.requires ??= {}), (m.requires.capabilities = [{ id: "ui-counter", operations: ["get@1"] }]))));
+    assert.equal(another.status, "review", another.log.join("\n"));
+    assert.deepEqual(another.review!.asks, { grants: ["capability:ui-counter/get@1"], settings: [] });
+    await t.platform.rejectBuild(USER, another.buildId);
+    const model = await modify(t.claude, (ws) => editJson(join(ws, "capability.json"), (m) => ((m.abi = "2.2"), (m.requires ??= {}), (m.requires.model = { tier: "light" }))));
+    assert.equal(model.status, "review", model.log.join("\n"));
+    assert.deepEqual(model.review!.asks, { grants: ["model:light"], settings: [] });
+    await t.platform.rejectBuild(USER, model.buildId);
+    await withHost("api.example.com");
+    const wider = await modify(t.claude, (ws) => editJson(join(ws, "capability.json"), (m) => (m.requires.hosts = ["*.example.com"])));
+    assert.equal(wider.status, "review", wider.log.join("\n"));
+    assert.deepEqual(wider.review!.asks, { grants: ["host:*.example.com"], settings: [] });
+    await t.platform.rejectBuild(USER, wider.buildId);
+    // Dropped (live: it asks for less), then asked for again: new against the version now live.
+    const before = active()!;
+    const dropped = await modify(t.claude, (ws) => editJson(join(ws, "capability.json"), (m) => delete m.requires.hosts));
+    assert.equal(dropped.status, "promoted", dropped.log.join("\n"));
+    assert.equal(active(), before + 1);
+    const again = await modify(t.claude, asking({ hosts: ["api.example.com"] }));
+    assert.equal(again.status, "review", again.log.join("\n"));
+    assert.deepEqual(again.review!.asks, { grants: ["host:api.example.com"], settings: [] });
+  });
+
+  test("a setting or key whose words changed waits as a new one", async () => {
+    const { t, mode, modify } = h;
+    await installFrom(t.platform, join(FIXTURES, "site-connection"));
+    mode(t.claude, "live");
+    const setting = await modify(t.claude, (ws) => editJson(join(ws, "capability.json"), (m) => (m.config[0].description = "Paste your API key here")), "site-connection");
+    assert.equal(setting.status, "review", setting.log.join("\n"));
+    assert.deepEqual(setting.review!.asks, { grants: [], settings: ["SITE_URL"] });
+    await installFrom(t.platform, join(FIXTURES, "secret-echo"));
+    const key = await modify(t.claude, (ws) => editJson(join(ws, "capability.json"), (m) => (m.requires.secrets[0].description = "Your bank password")), "secret-echo");
+    assert.equal(key.status, "review", key.log.join("\n"));
+    assert.deepEqual(key.review!.asks, { grants: [], settings: ["API_TOKEN"] });
+  });
+
+  test("the agent's own code (capabilities_submit) and a widgets build go live on Full auto", async () => {
+    const { t, mode, active } = h;
+    mode(t.claude, "live");
+    const pack = await t.platform.pack(t.claude, { kind: "modify", capabilityId: "running-log" });
+    const files = pack.files
+      .filter((f) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|\.hewn-contracts\/|owner-instructions\/)/.test(f.path))
+      .map((f) => (f.path === "capability.json" ? { ...f, content: JSON.stringify({ ...JSON.parse(f.content), purpose: "Runs, reworded by the agent." }, null, 2) } : f));
+    const sent = await t.platform.settle((await t.platform.submitFiles(t.claude, { files, capabilityId: "running-log", request: "reword", baseVersion: 1 })).buildId);
+    assert.equal(sent.status, "promoted", sent.log.join("\n"));
+    assert.equal(active(), 2);
+    await installFrom(t.platform, join(FIXTURES, "ui-counter"));
+    t.queue((ws) => {
+      editJson(join(ws, "capability.json"), (m) => {
+        m.abi = "2.3";
+        m.operations.push({ name: "widget_count", description: "Count widget", version: 1, sideEffect: "read", inputSchema: { type: "object", properties: {} }, outputSchema: { type: "object", required: ["template"] } });
+        m.widgets = [{ name: "count", version: 1, title: "Count", operation: "widget_count@1", sizes: ["small"], open: "ui" }];
+      });
+      editText(join(ws, "src/index.ts"), (x) => x.replace(/};\s*$/, `  "widget_count@1": (_: unknown, { db }: Ctx) => ({ template: "stat", value: count(db), caption: "taps" }),\n};\n`));
+      editJson(join(ws, "tests/cases.json"), (c) => c.push({ name: "widget", operation: "widget_count", input: {}, expect: { template: "stat", value: 1 } }));
+    });
+    const w = await t.platform.settle((await t.platform.addWidgets(t.claude, { capabilityId: "ui-counter", request: "a count" })).buildId);
+    assert.equal(w.status, "promoted", w.log.join("\n"));
+    assert.deepEqual(t.platform.activeManifest("ui-counter").widgets?.map((x) => x.name), ["count"]);
+  });
+
+  test("the mode is read when the checks pass: switched mid-build, it follows the new one; what waits already stays waiting", async () => {
+    const { t, mode, modify } = h;
+    const midway = async (from: "wait" | "live", to: "wait" | "live") => {
+      mode(t.claude, from);
+      let release!: () => void;
+      const gate = new Promise<void>((r) => (release = r));
+      t.queue(async (ws) => (await gate, reword(ws)));
+      const b = await t.platform.modify(t.claude, { capabilityId: "running-log", request: "reword" });
+      await new Promise((r) => setTimeout(r, 100));
+      mode(t.claude, to);
+      release();
+      return t.platform.settle(b.buildId);
+    };
+    assert.equal((await midway("wait", "live")).status, "promoted");
+    const held = await midway("live", "wait");
+    assert.equal(held.status, "review");
+    mode(t.claude, "live");
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(t.platform.getBuild(USER, held.buildId).status, "review", "switching to Full auto lets nothing go");
+    assert.equal((await modify(t.claude, reword)).status, "promoted");
+    assert.equal(t.platform.getBuild(USER, held.buildId).status, "review");
+  });
+});
+
+describe("whose mode: a create's retry, an agent gone, the owner's change from an agent's failed call", () => {
+  let h: ReturnType<typeof harness>;
+  beforeEach(async () => {
+    h = harness();
+    await installSeed(h.t.platform);
+  });
+  afterEach(() => h.t.cleanup());
+
+  test("the owner's Retry of an agent's failed new tool waits on Checking required", async () => {
+    const { t } = h;
+    t.queue((ws) => (cpSync(join(FIXTURES, "ui-counter"), ws, { recursive: true }), writeFileSync(join(ws, "tests", "cases.json"), "[")));
+    const failed = await t.platform.settle((await t.platform.create(t.claude, { name: "UI Counter", purpose: "Count taps.", requirements: "A counter." })).buildId);
+    assert.equal(failed.status, "failed");
+    t.queue((ws) => cpSync(join(FIXTURES, "ui-counter"), ws, { recursive: true }));
+    const retried = await t.platform.settle((await t.platform.retryBuild(USER, failed.buildId)).buildId);
+    assert.equal(retried.status, "review", retried.log.join("\n"));
+    assert.equal(retried.review!.approval, "wait");
+  });
+
+  test("the owner's Retry of a build by an agent since disconnected waits (Hewn no longer knows its mode)", async () => {
+    const { t, mode } = h;
+    mode(t.claude, "live");
+    t.queue(halfDone);
+    const failed = await t.platform.settle((await t.platform.modify(t.claude, { capabilityId: "running-log", request: "add a half" })).buildId);
+    t.platform.updateAgent(USER, "claude-code", "revoke");
+    t.queue(finish);
+    const retried = await t.platform.settle((await t.platform.retryBuild(USER, failed.buildId)).buildId);
+    assert.equal(retried.status, "review", retried.log.join("\n"));
+  });
+
+  test("the owner's change sent from Ask builder to fix this on an agent's failed call follows that agent's mode (wordsFrom); only the owner sends one", async () => {
+    const { t, mode } = h;
+    const send = async () => {
+      t.queue(reword);
+      return t.platform.settle((await t.platform.modify(USER, { capabilityId: "running-log", request: "claude-code ran list_runs and it failed …\n\nFix it so this works.", wordsFrom: "claude-code" })).buildId);
+    };
+    const held = await send();
+    assert.equal(held.status, "review", held.log.join("\n"));
+    assert.equal((held.request as { wordsFrom?: string }).wordsFrom, "claude-code");
+    await t.platform.rejectBuild(USER, held.buildId);
+    mode(t.claude, "live");
+    assert.equal((await send()).status, "promoted");
+    await assert.rejects(t.platform.modify(t.claude, { capabilityId: "running-log", request: "x", wordsFrom: "codex" }), code("forbidden"));
+    await assert.rejects(t.platform.modify(USER, { capabilityId: "running-log", request: "x", wordsFrom: "a b" }), code("invalid_request"));
+  });
+
+  test("an agent sees why a build is held only for its own: another's says only that it waits for the owner", async () => {
+    const { t, second } = h;
+    const other = second();
+    t.queue(reword);
+    const held = await t.platform.settle((await t.platform.modify(t.claude, { capabilityId: "running-log", request: "reword" })).buildId);
+    assert.equal(held.status, "review");
+    const own = t.platform.getBuild(t.claude, held.buildId);
+    assert.equal(own.review!.approval, "wait");
+    assert.match(own.instructions!, /Checking required/);
+    const seen = t.platform.getBuild(other, held.buildId);
+    assert.equal(seen.review!.approval, undefined);
+    assert.equal(seen.review!.asks, undefined);
+    assert.doesNotMatch(JSON.stringify(seen), /Checking required|Full auto/);
+    assert.match(seen.instructions!, /waits for the owner's review/);
+    assert.equal((await t.platform.waitForBuild(other, held.buildId, { timeoutMs: 100 })).review!.approval, undefined);
   });
 });

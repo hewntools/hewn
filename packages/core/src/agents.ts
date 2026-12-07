@@ -28,8 +28,6 @@ const MAX_CLIENTS = 200;
  */
 export type ApprovalMode = "wait" | "live";
 export const APPROVAL_MODES: ApprovalMode[] = ["wait", "live"];
-/** The two modes as the owner and agents read them: on an agent's row, in the docs and over MCP. */
-export const APPROVAL_NAMES: Record<ApprovalMode, string> = { wait: "Checking required", live: "Full auto" };
 
 /** OAuth protocol errors (RFC 6749 §5.2 codes), answered as `{error, error_description}`. */
 export class OAuthError extends Error {

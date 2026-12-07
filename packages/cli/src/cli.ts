@@ -443,7 +443,8 @@ async function main() {
             console.log(`    what it does: ${read.summary.message}`);
             for (const f of (read.summary.findings ?? []).filter((x: any) => x.kind === "warn")) console.log(`    ! ${f.title}${f.file ? `  (${f.file}${f.line ? `:${f.line}` : ""})` : ""}`);
           } else if (read?.unread) console.log(`    the code wasn't read: ${read.unread}`);
-          if (r.asks) console.log(`    waits on Full auto: it asks for ${[r.asks.grants.length && `new access (${r.asks.grants.join(", ")})`, r.asks.settings.length && `new settings (${r.asks.settings.join(", ")})`].filter(Boolean).join(" and ")}`);
+          if (r.asks) console.log(`    it asks for ${[r.asks.grants.length && `new access (${r.asks.grants.join(", ")})`, r.asks.settings.length && `new or changed settings (${r.asks.settings.join(", ")})`].filter(Boolean).join(" and ")}`);
+          if (r.moved) console.log("    the tool changed while this was built (a rollback or another change)");
           if (r.connection) console.log("    it's a connection: this code holds your sign-in for that service");
           for (const o of r.newOperations) {
             console.log(`    + ${o.key}: agents can then ${verb[o.sideEffect] ?? o.sideEffect}: ${o.description}`);

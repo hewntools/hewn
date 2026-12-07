@@ -391,7 +391,9 @@ export class Builds extends Domain {
   ): Promise<BuildView & { waitTimedOut?: boolean }> {
     const view = this.getBuild(agent, buildId);
     if (!this.running.has(buildId) && view.status !== "waiting") return view;
-    const onEvent = opts.onEvent ?? (() => {});
+    const send = opts.onEvent ?? (() => {});
+    const others = agent.kind !== "user" && view.requestedBy !== agent.id;
+    const onEvent = (line: string) => send(others ? withoutMode(line) : line);
     const onStep = opts.onStep ?? (() => {});
     let timedOut = false;
     await new Promise<void>((resolve) => {
@@ -1034,8 +1036,14 @@ export class Builds extends Domain {
   }
 
   /** `after`: a build to wait for first (e.g. adding the operation this change needs to a connection). `marks`: a retry's, from `retryBuild`. */
-  async modify(agent: Agent, req: { capabilityId: string; request: string; after?: string; schedules?: ApprovedSchedule[]; conversation?: BuildTurn[]; held?: string; failed?: string } & ModelAsk, marks: RetryMarks = {}): Promise<BuildView> {
+  async modify(agent: Agent, req: { capabilityId: string; request: string; after?: string; schedules?: ApprovedSchedule[]; conversation?: BuildTurn[]; held?: string; failed?: string; wordsFrom?: string } & ModelAsk, marks: RetryMarks = {}): Promise<BuildView> {
     requireScope(agent, "modify");
+    // The owner's change sent from a failure an agent's call met ("Ask builder to fix this"): its box carried that
+    // agent's input, so it goes live by that agent's approval mode (validation.ts approvalOf). Owner only.
+    if (req.wordsFrom !== undefined) {
+      requireOwner(agent);
+      if (typeof req.wordsFrom !== "string" || !/^[\w.:-]{1,100}$/.test(req.wordsFrom)) throw new PlatformError("invalid_request", "wordsFrom: the id of the agent whose call failed");
+    }
     // The owner's words on a change that failed (its "Ask builder to fix", sent from the Change drawer). Owner only;
     // `retryBuild` refuses it while an agent that worked on it is locked out (OWNERS_WORK_LOCKED).
     if (req.failed !== undefined) return this.fixFailed(agent, req.failed, { kind: "change", capabilityId: req.capabilityId, text: req.request, ask: pickAsk(req), with: { after: req.after, schedules: req.schedules, conversation: req.conversation } });
@@ -1052,7 +1060,7 @@ export class Builds extends Domain {
     const after = this.dependency(agent, req.after);
     const dependsOn = after ?? this.queueBehind(cap.id, marks);
     // What a change asks for, and nothing else (as in createBuild).
-    const request = { capabilityId: cap.id, request: req.request, ...(req.schedules !== undefined ? { schedules: req.schedules } : {}), ...pickAsk(req), ...(after ? { after } : {}), ...marks };
+    const request = { capabilityId: cap.id, request: req.request, ...(req.schedules !== undefined ? { schedules: req.schedules } : {}), ...pickAsk(req), ...(after ? { after } : {}), ...(req.wordsFrom && req.wordsFrom !== USER.id && req.wordsFrom !== WEB_USER.id ? { wordsFrom: req.wordsFrom } : {}), ...marks };
     const buildId = newBuildId();
     this.registry.transaction(() => {
       if (marks.fixOf) this.fixOnce(marks.fixOf, cap.id);
@@ -1471,7 +1479,7 @@ export class Builds extends Domain {
 
   getBuild(agent: Agent, buildId: string): BuildView {
     requireScope(agent, "create", "modify");
-    return this.buildView(this.visibleBuild(agent, buildId));
+    return seenBy(agent, this.buildView(this.visibleBuild(agent, buildId)));
   }
 
   /** What led to a build (the owner's conversation with the intake, the instructions, the brief) and what the owner said of it once live. Owner only. */
@@ -2983,6 +2991,27 @@ const HELD_NOTE = "\n\nThe workspace holds work that waits for the owner's revie
 const reviewReason = (r: BuildReview, fix = false) =>
   fix
     ? "the owner asked for this fix and allows it before it goes live"
-    : r.asks
-      ? `on Full auto, new access and new settings wait for the owner, and it asks for ${[r.asks.grants.length && `new access (${r.asks.grants.join(", ")})`, r.asks.settings.length && `${r.asks.settings.length === 1 ? "a new setting" : "new settings"} (${r.asks.settings.join(", ")})`].filter(Boolean).join(" and ")}`
+    : r.moved
+      ? "the tool changed while this was built and checked (a rollback or another change), so the owner decides"
+      : r.asks
+      ? `on Full auto, new access and new settings wait for the owner, and it asks for ${[r.asks.grants.length && `new access (${r.asks.grants.join(", ")})`, r.asks.settings.length && `${r.asks.settings.length === 1 ? "a new or changed setting" : "new or changed settings"} (${r.asks.settings.join(", ")})`].filter(Boolean).join(" and ")}`
       : "the agent is on Checking required: its new tools and changes wait for the owner's approval";
+
+/** The line a held build's log says why in (`reviewReason`, in parentheses). */
+const WHY_HELD = /(waiting for the owner's review before it goes live) \(.*\)$/;
+/** A log line without why a build is held: that says the requesting agent's approval mode, which is the owner's to know. */
+const withoutMode = (line: string) => line.replace(WHY_HELD, "$1");
+
+/**
+ * A build as an agent sees it: why one is held (its agent's approval mode, what it asks for) only when it's its own.
+ * The owner sees it all.
+ */
+function seenBy(agent: Agent, view: BuildView): BuildView {
+  if (agent.kind === "user" || view.requestedBy === agent.id) return view;
+  const { approval: _approval, asks: _asks, moved: _moved, ...review } = view.review ?? ({} as BuildReview);
+  return {
+    ...view,
+    log: view.log.map(withoutMode),
+    ...(view.review ? { review: review as BuildReview, instructions: `The ${view.kind === "create" ? "new tool" : "change"} passed validation and waits for the owner's review in Hewn before it goes live. Call builds_get later to see the outcome.` } : {}),
+  };
+}

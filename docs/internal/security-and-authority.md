@@ -68,12 +68,15 @@ The important invariant is:
 - **Checking required** (`wait`, the default): every new tool and change it makes is held for the owner.
 - **Full auto** (`live`): it goes live once it passes validation, with warnings too, a new or changed screen, an added operation or a change to a connection. Held for the owner: a candidate that asks for what the version it replaces doesn't (a new tool: anything it asks for), new access (a host, a key, another tool's operations, a model: `wantedGrants`) or a new setting (`asksOf`, `review.asks`). Anything new a connection reaches is a new host, and held.
 
-In both, a failing check fails the build, the reader's findings never hold one, and every grant still waits for the owner (readiness), so the invariant above holds in both. The owner's retry of an Agent's build counts as that Agent's: every path that carries an Agent's request or code into a build the owner starts carries a mark, and `approvalOf` follows the marks to the Agents' modes, the strictest of them:
+In both, a failing check fails the build, the reader's findings never hold one, and every grant still waits for the owner (readiness), so the invariant above holds in both. The owner's retry of an Agent's build counts as that Agent's, as does the owner's change that carries an Agent's words: every path that carries an Agent's request, code or input into a build the owner starts carries a mark, and `approvalOf` follows the marks to the Agents' modes, the strictest of them (an Agent Hewn no longer knows: Checking required):
 
 - Retry, and Continue of a paused build: `retryOf`.
 - "Ask builder to fix" on a failed build (`fixFailed`): `retryOf`.
 - Hewn's own retry after a restart, as the requester it had: `retryOf` and `autoRetryOf`.
 - "Ask builder to fix" on a held build (a change, or a new tool: `carriesOn: "held"`): `fixOf`, `fixFrom`. Held whatever the mode: the owner hasn't allowed what it carries on from.
+- "Ask builder to fix this" on a failure an Agent's call met (its input and the tool's log lines go in the box): `wordsFrom`, that Agent's id (owner only).
+
+An Agent's build view shows why one is held (its mode, what it asks for) only for its own builds; another Agent's says only that it waits for the owner.
 
 The versions a build is built on don't count: they went live under the owner's say already.
 

@@ -54,12 +54,12 @@ function reviewOp(o, { full }) {
   );
 }
 
-/** Held on Full auto: what it asks for that waits for you (new access, new settings). Nothing for a build held for another reason. */
+/** Held on Full auto: what it asks for that waits for you (new access, new or changed settings), or that the tool changed under it. Nothing otherwise. */
 function reviewAsks(r) {
   const a = r.asks;
-  if (!a) return null;
-  const what = [a.grants.length && `new access (${a.grants.join(", ")})`, a.settings.length && `${a.settings.length === 1 ? "a new setting" : "new settings"} (${a.settings.join(", ")})`].filter(Boolean);
-  return h("div", { class: "small muted" }, `It waits for you on Full auto: it asks for ${andList(what)}.`);
+  const what = a && [a.grants.length && `new access (${a.grants.join(", ")})`, a.settings.length && `${a.settings.length === 1 ? "a new or changed setting" : "new or changed settings"} (${a.settings.join(", ")})`].filter(Boolean);
+  const lines = [what?.length && `It asks for ${andList(what)}, which waits for you.`, r.moved && "The tool changed while this was built (a rollback or another change), so it waits for you."].filter(Boolean);
+  return lines.length ? h("div", { class: "small muted" }, lines.join(" ")) : null;
 }
 
 /** Everything else about the change, from the diff with the live version: [ok, text]. Null for reviews from before this was recorded. */

@@ -74,10 +74,11 @@ const suspendedSheet = (c) =>
 /**
  * Change… always opens the tool with the change drawer beside it (P1): its own UI, or the Run view
  * for a tool without one (P5). `from`: the build whose conversation the intake continues from; `held`:
- * a held change the change is made to; `failed`: a failed build it carries on from.
+ * a held change the change is made to; `failed`: a failed build it carries on from; `words`: the agent whose call
+ * failed, when its input is in the box ("Ask builder to fix this"): the change goes live by that agent's mode.
  */
-function changeHref(c, { widget, from, polish, held, failed } = {}) {
-  const q = new URLSearchParams({ change: "1", ...(widget ? { widget } : {}), ...(from ? { from } : {}), ...(polish ? { polish: "1" } : {}), ...(held ? { held } : {}), ...(failed ? { failed } : {}) });
+function changeHref(c, { widget, from, polish, held, failed, words } = {}) {
+  const q = new URLSearchParams({ change: "1", ...(widget ? { widget } : {}), ...(from ? { from } : {}), ...(polish ? { polish: "1" } : {}), ...(held ? { held } : {}), ...(failed ? { failed } : {}), ...(words ? { words } : {}) });
   return `#/${c.ui ? "app" : "run"}/${enc(c.id)}?${q}`;
 }
 /** Change… from the page itself: `m`, text for the box, and `send`, the owner's own Send, go to the drawer it opens (never in the address). */
@@ -95,7 +96,9 @@ const fixText = (f) => {
   const logs = f.logs?.length ? `\n\nLast log lines:\n${f.logs.join("\n")}` : "";
   return `${who} ran ${f.operation} and it failed:\n${f.error}${input}${logs}`;
 };
-const askFix = (c, f) => openChange(c, { m: `${fixText(f)}\n\nFix it so this works.` });
+/** The agent whose call met a failure (its input goes in the box), not the owner, a widget, a schedule or the tool's screen. */
+const agentOf = (f) => (f.caller && !/^(user|web|ui:|widget:|schedule:)/.test(f.caller) ? f.caller : undefined);
+const askFix = (c, f) => openChange(c, { m: `${fixText(f)}\n\nFix it so this works.`, words: agentOf(f) });
 /** The newest recorded failure that matches (Hewn keeps the last ten per tool), else what's known here. */
 const askFixLatest = async (c, match, fallback) => askFix(c, (await api(`/capabilities/${enc(c.id)}/failures`).catch(() => [])).find(match) ?? fallback);
 const fixButton = (onclick, cls = "sm") => h("button", { class: cls, type: "button", onclick }, "Ask builder to fix this");
