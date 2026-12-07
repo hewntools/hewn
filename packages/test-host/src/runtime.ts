@@ -19,16 +19,20 @@ import type { CapabilityRuntime, CodeRef, StateRef } from "@hewntools/core/ports
  */
 const MAX_PARAMS = 100;
 
+/** SQLite's IdChar: a letter, digit, `_`, `$`, or any byte past ASCII (tokenize.c). */
+const idChar = (c: string | undefined) => !!c && /[A-Za-z0-9_$\u0080-\uffff]/.test(c);
+
 /**
- * A statement's parameters as SQLite numbers them: the highest number (`count`; a `?` takes the next, `?NNN` that one,
- * a `:name`, `@name` or `$name` the next the first time it's seen) and the highest `?NNN` (`numbered`). Strings,
- * quoted names and comments are skipped.
+ * A statement's parameters as SQLite's tokenizer (tokenize.c) finds and numbers them: the highest number (`count`; a
+ * `?` takes the next, `?NNN` that one, a `$`, `@`, `:` or `#` name the next the first time it's seen, Tcl's `::` and
+ * `(…)` suffixes part of the name) and the highest `?NNN` (`numbered`). Strings, quoted names, comments and words
+ * (`price$usd`) are skipped. The first statement only: node:sqlite prepares no more, so the rest never runs here, and
+ * counting less than workerd might never refuses what it takes.
  */
 export function sqlParams(sql: string): { count: number; numbered: number } {
   let count = 0;
   let numbered = 0;
   const names = new Set<string>();
-  const word = /[A-Za-z0-9_\u0080-\uffff]/;
   for (let i = 0; i < sql.length; ) {
     const c = sql[i];
     const close = c === "'" || c === '"' || c === "`" ? c : c === "[" ? "]" : null;
@@ -36,7 +40,8 @@ export function sqlParams(sql: string): { count: number; numbered: number } {
       // To the closing quote; a doubled one is part of it.
       for (i++; i < sql.length; i++) if (sql[i] === close && !(close !== "]" && sql[i + 1] === close && ++i)) break;
       i++;
-    } else if (c === "-" && sql[i + 1] === "-") i = sql.includes("\n", i) ? sql.indexOf("\n", i) + 1 : sql.length;
+    } else if (c === ";") break;
+    else if (c === "-" && sql[i + 1] === "-") i = sql.includes("\n", i) ? sql.indexOf("\n", i) + 1 : sql.length;
     else if (c === "/" && sql[i + 1] === "*") i = sql.includes("*/", i + 2) ? sql.indexOf("*/", i + 2) + 2 : sql.length;
     else if (c === "?") {
       let j = i + 1;
@@ -47,12 +52,25 @@ export function sqlParams(sql: string): { count: number; numbered: number } {
         count = Math.max(count, n);
       } else count++;
       i = j;
-    } else if ((c === ":" || c === "@" || c === "$") && word.test(sql[i + 1] ?? "")) {
+    } else if (c === "$" || c === "@" || c === ":" || c === "#") {
+      // As tokenize.c's CC_VARALPHA: IdChars, `::` inside, and a `(…)` suffix after at least one.
       let j = i + 1;
-      while (word.test(sql[j] ?? "")) j++;
+      let n = 0;
+      for (; j < sql.length; j++) {
+        if (idChar(sql[j])) n++;
+        else if (sql[j] === "(" && n > 0) {
+          while (++j < sql.length && !/\s/.test(sql[j]) && sql[j] !== ")");
+          if (sql[j] === ")") j++;
+          break;
+        } else if (sql[j] === ":" && sql[j + 1] === ":") j++;
+        else break;
+      }
       const name = sql.slice(i, j);
-      if (!names.has(name)) (names.add(name), count++);
-      i = j;
+      if (n > 0 && !names.has(name)) (names.add(name), count++);
+      i = Math.max(j, i + 1);
+    } else if (idChar(c)) {
+      // A word or a number, `$` and all.
+      while (idChar(sql[i])) i++;
     } else i++;
   }
   return { count, numbered };

@@ -328,7 +328,8 @@ interface DataLimits {
 const isFull = (message: string | undefined) => /SQLITE_FULL/.test(message ?? "");
 /**
  * SQLite's error for a statement with more parameters than it takes (100 on Durable Object SQL), in either of its
- * wordings: too many, or a `?NNN` past the limit. SQLite's own message, whole: not a tool's text that quotes it.
+ * wordings: too many, or a `?NNN` past the limit. SQLite's own message, whole: not a tool's text that quotes it. (A `?0`
+ * gets the second wording too, and is told as too many values: a slip of the same kind, in the tool's code.)
  */
 const isTooMany = (message: string | undefined) => /^(?:too many SQL variables|variable number must be between \?1 and \?\d+)(?: at offset \d+)?: SQLITE_ERROR$/.test(message ?? "");
 

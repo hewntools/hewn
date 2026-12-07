@@ -741,7 +741,7 @@ export class Registry {
       rows.push(...this.db.prepare(`SELECT rowid AS id, at, entry FROM capability_logs WHERE capability_id = ? AND rowid IN (${some.map(() => "?").join(", ")})`).all(capabilityId, ...some));
     }
     return rows
-      .sort((a, b) => String(b.at).localeCompare(String(a.at)) || Number(b.id) - Number(a.id))
+      .sort((a, b) => (a.at === b.at ? Number(b.id) - Number(a.id) : String(a.at) < String(b.at) ? 1 : -1))
       .map((r) => ({ id: Number(r.id), entry: String(r.entry) }));
   }
 

@@ -131,10 +131,36 @@ describe("the db facade on the Node host", () => {
     raw.close();
   });
 
-  test("what isn't a parameter: in strings, quoted names and comments", () => {
-    assert.deepEqual(sqlParams("SELECT '?', \"?x\", `:y`, [@z], 'it''s ?' -- ?\n/* ?999 */ FROM t WHERE a = ? AND b = ?3 AND c = :c AND d = :c AND e = ?"), { count: 5, numbered: 3 });
-    assert.deepEqual(sqlParams("SELECT ?, ?, ?"), { count: 3, numbered: 0 });
+  test("parameters counted as SQLite counts them: its tokenizer's names, suffixes and words; strings, comments and later statements left out", () => {
+    // SQLite 3.51.0's own counts (sqlite3_bind_parameter_count, read through Python's sqlite3), the version workerd has.
+    const sqlite: [string, number][] = [
+      ["SELECT price$usd, ? FROM t", 1],
+      ["SELECT 1 AS a$b", 0],
+      ["SELECT :a$b", 1],
+      ["SELECT :$a, $a", 2],
+      ["SELECT $a::b", 1],
+      ["SELECT :a::b", 1],
+      ["SELECT $a(?)", 1],
+      ["SELECT $a(1), $a(2)", 2],
+      ["SELECT #a", 1],
+      ["SELECT ?3, ?", 4],
+      ["SELECT ?, :c, :c, ?", 3],
+      ["SELECT '?', X'00', \"price$usd\" -- ?\n, ? FROM t", 1],
+      ["SELECT [a] /* ?9 */, ? FROM t", 1],
+      ["SELECT ?0001", 1],
+      ["SELECT :é, :é", 1],
+      ["SELECT @a, :a, $a, #a", 4],
+      ["SELECT '?', \"?x\", `:y`, [@z], 'it''s ?' -- ?\n/* ?999 */ FROM t WHERE a = ? AND b = ?3 AND c = :c AND d = :c AND e = ?", 5],
+    ];
+    for (const [sql, n] of sqlite) assert.equal(sqlParams(sql).count, n, sql);
+    // node:sqlite prepares the first statement only: the rest isn't counted (never more than workerd).
+    assert.equal(sqlParams("SELECT ?; SELECT ?, ?").count, 1);
     assert.deepEqual(sqlParams("SELECT $a, @b, :c, ?10, ?"), { count: 11, numbered: 10 });
+    // A column named with a $ is a word, not a parameter: 100 ? after it still go.
+    const raw = new DatabaseSync(":memory:");
+    raw.exec("CREATE TABLE t (price$usd)");
+    assert.deepEqual(abiDb(raw).prepare(`SELECT price$usd, ${Array(100).fill("?").join(", ")} FROM t`).all(...Array(100).fill(1)), []);
+    raw.close();
   });
 
   test("a tool's call past it fails on the Node host as on workerd", async () => {
