@@ -116,7 +116,7 @@ describe("stalls", () => {
     assert.deepEqual(stalledOps(p, "runaway"), ["spin@1"]);
   });
 
-  test("what stalled is kept with its code: other code is called again, and the newest 20 are kept", () => {
+  test("what stalled is kept with its code: other code is called again; the live version's is kept, and candidates' newest 20", () => {
     code(t.platform, "runaway", "spin@1");
     const { p } = restart(min(0));
     assert.deepEqual(stalledOps(p, "runaway"), ["spin@1"]);
@@ -126,10 +126,18 @@ describe("stalls", () => {
     const second = restart(min(1)).p;
     assert.deepEqual(stalledOps(second, "runaway", "candidate-code"), ["count@1"]);
     assert.deepEqual(stalledOps(second, "runaway"), ["spin@1"]);
-    for (let i = 0; i < 25; i++) (second as any).d.stalls.noteStalledOp("runaway", "spin@1", `code-${i}`);
-    assert.equal((second.registry.getKv("stalled-ops:runaway") as unknown[]).length, 20);
-    assert.deepEqual(stalledOps(second, "runaway", "code-24"), ["spin@1"]);
-    assert.deepEqual(stalledOps(second, "runaway"), [], "the oldest expired");
+    // 25 candidates' entries (a widgets build's attempts, each stalling the fuzz): the newest 20 of them are kept, and
+    // the live version's is never pushed out, so the next build's no-loss check still leaves its read out.
+    for (let i = 0; i < 25; i++) (second as any).d.stalls.noteStalledOp("runaway", "count@1", `code-${i}`, false);
+    assert.equal((second.registry.getKv("stalled-ops:runaway") as unknown[]).length, 21);
+    assert.deepEqual(stalledOps(second, "runaway", "code-24"), ["count@1"]);
+    assert.deepEqual(stalledOps(second, "runaway", "code-4"), [], "the oldest candidates' expired");
+    assert.deepEqual(stalledOps(second, "runaway"), ["spin@1"], "the live version's stays");
+    // A new live version's entry replaces the old live version's.
+    (second as any).d.stalls.noteStalledOp("runaway", "tick@1", "next-live", true);
+    assert.deepEqual(stalledOps(second, "runaway"), []);
+    assert.deepEqual(stalledOps(second, "runaway", "next-live"), ["tick@1"]);
+    assert.equal((second.registry.getKv("stalled-ops:runaway") as unknown[]).length, 21);
   });
 
   test("an entry from before 0.4.14 (the operation alone, no code) is let go", () => {

@@ -71,8 +71,9 @@ export const FUZZ_OLD_VIA = "in the schema fuzz, on an operation that went live 
  * (the no-loss check's reads, the sample calls that fill its copy, the schema fuzz) doesn't call them in that code again.
  */
 const stalledOpsKey = (capabilityId: string) => `stalled-ops:${capabilityId}`;
-type StalledOp = { op: string; hash: string };
-/** At most this many are kept per tool, the newest: the rest are of code long replaced. */
+/** `live`: it stalled in the tool's live version (a call of its own, or the no-loss check's read of the version a build replaces). */
+type StalledOp = { op: string; hash: string; live?: true };
+/** At most this many of candidates' code are kept per tool, the newest: the rest are of code long gone. */
 const STALLED_OPS_KEPT = 20;
 const codeKeys = new Map<string, string>();
 /**
@@ -122,11 +123,17 @@ export class Stalls extends Domain {
     return kept.filter((s): s is StalledOp => !!s && typeof s === "object" && typeof (s as StalledOp).op === "string" && typeof (s as StalledOp).hash === "string");
   }
 
-  /** `what` stalled in the code with `hash` (`codeKey`). The newest STALLED_OPS_KEPT are kept: the rest expire. */
-  private noteStalledOp(capabilityId: string, what: string, hash: string | undefined) {
+  /**
+   * `what` stalled in the code with `hash` (`codeKey`); `live`, in the tool's live version. The live version's entries
+   * are never pushed out by candidates' (each build's no-loss check reads that version): only a later live version's
+   * replace them. Of candidates' code, the newest STALLED_OPS_KEPT are kept.
+   */
+  private noteStalledOp(capabilityId: string, what: string, hash: string | undefined, live: boolean) {
     if (!hash) return;
-    const ops = this.stalledOpsOf(capabilityId).filter((s) => !(s.op === what && s.hash === hash));
-    this.registry.setKv(stalledOpsKey(capabilityId), [...ops, { op: what, hash }].slice(-STALLED_OPS_KEPT));
+    const ops = [...this.stalledOpsOf(capabilityId).filter((s) => !(s.op === what && s.hash === hash)), { op: what, hash, ...(live ? { live: true as const } : {}) }];
+    const lives = ops.filter((s) => s.live && (!live || s.hash === hash));
+    const others = ops.filter((s) => !s.live).slice(-STALLED_OPS_KEPT);
+    this.registry.setKv(stalledOpsKey(capabilityId), [...lives, ...others]);
   }
 
   /** Run tool code, written down while it runs. `state`: "" for the tool's own data, else the scratch state's name. */
@@ -181,9 +188,9 @@ export class Stalls extends Domain {
       const build = BUILD_STATE.exec(r.state)?.[1];
       // The no-loss check's read of the version the build replaces stalled, or the schema fuzz's call of an operation a
       // widgets build didn't add: not this build's work, so it goes on without it, and not the live tool's call, so no
-      // strike. That operation is never called there again.
+      // strike. That operation isn't called there again while its code stays the same.
       if (build && (r.caller === NO_LOSS_BASE_VIA || r.caller.startsWith(FUZZ_OLD_VIA))) {
-        this.noteStalledOp(r.capabilityId, r.what, r.hash);
+        this.noteStalledOp(r.capabilityId, r.what, r.hash, r.caller === NO_LOSS_BASE_VIA);
         this.logger(`${r.capabilityId} (${r.what}, ${ranBy(r.caller)}) was running when Hewn's tools stopped responding: the check leaves it out from now on`);
         continue;
       }
@@ -213,7 +220,7 @@ export class Stalls extends Domain {
 
   /** One more stall for a tool (`what` of it was running): true when that suspends it. */
   private strike(capabilityId: string, at: string, what: string, hash: string | undefined): boolean {
-    this.noteStalledOp(capabilityId, what, hash);
+    this.noteStalledOp(capabilityId, what, hash, true);
     const old = this.registry.getKv<StallRecord>(key(capabilityId)) ?? {};
     const since = Date.parse(at) - STALL_WINDOW_MS;
     const stalls = [...stallsOf(old).filter((s) => Date.parse(s.at) > since), { at, what }];

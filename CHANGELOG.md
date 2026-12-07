@@ -6,8 +6,11 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 ### Changes
 
-- **A starved Hewn isn't restarted.** When Hewn stops answering, it now checks whether Hewn got any CPU meanwhile. On a busy machine that gave it next to none, a restart wouldn't help: Hewn waits for it, up to 2 minutes, says so in `hewn.log`, and no tool is blamed. Code stuck in a loop is restarted as before. See [Troubleshooting](docs/troubleshooting.md#tools).
-- A read that stalled before is left out of a change's checks only while the tool's code stays the same. A change to the code, which may have fixed it, has it checked again. See [Migrations](spec/tools.md#migrations).
+- A read that ran too long without a pause is left out of a change's checks only while the tool's code stays the same. A change to the code, which may have fixed it, has it tried once more, so a read that still loops restarts Hewn's tools once per new version of the tool. See [Migrations](spec/tools.md#migrations).
+
+### Safety and limits
+
+- The no-loss check doesn't compare a read whose result has more than 500,000 values, and the build's log says so. On a tool that big, the check still makes sure every row is kept, but a change that keeps the rows and empties what a read shows can get past it. See [The build](docs/building-tools.md#the-build).
 
 ### Fixes
 
