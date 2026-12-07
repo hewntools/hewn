@@ -678,7 +678,13 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
     cancelBtn.addEventListener("click", async () => {
       if (!(await confirmDialog({ title: "Cancel this build?", body: "The builder stops and nothing changes. You can start it again later.", confirm: "Cancel build", cancel: "Keep building", danger: true }))) return;
       try {
-        end(await api(`/builds/${enc(id)}/cancel`, { method: "POST" }));
+        const v = await api(`/builds/${enc(id)}/cancel`, { method: "POST" });
+        // The stream's own end ends the card: closed as the cancel answers, it could race the stream's last events, and
+        // workerd logs a write to a closed stream as an error ("Broken pipe"). The answer ends it when no stream is open,
+        // or when the stream says nothing within 3 s.
+        if (!es) return end(v);
+        const t = setTimeout(() => end(v), 3000);
+        onLeave(() => clearTimeout(t));
       } catch (e) {
         fail(e);
       }
