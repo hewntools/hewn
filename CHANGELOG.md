@@ -18,6 +18,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 - The same limit in Hewn's own code: an agent reading a tool's last 100 calls, and deleting a tool for good that had more than 100 builds and an attached file, failed with SQLite's words. Both work now.
 - **Claude Code opens web pages again in the box where you ask for a new tool or a change.** Since Claude Code 2.1.333 it could search the web there but not open a page you pasted, and said so. It opens pages again, keeps to what Hewn gives it, and reaches only public sites, never your machine or your network. See [Asking Hewn's builder](docs/building-tools.md#asking-hewns-builder).
 - Cancelling a build no longer logs "Broken pipe" in `hewn.log` now and then.
+- Coming back to a tool's tab while a change builds in its change panel no longer reloads the whole page, so what you'd typed in the tool's screen stays. Only the panel catches up with the build. See [Changing a tool](docs/building-tools.md#changing-a-tool).
 
 ## 0.4.13 (2026-12-06)
 
