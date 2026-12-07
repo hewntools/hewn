@@ -1091,6 +1091,63 @@ export const operations = {
       if (opened[0] !== 401 || /hewn_session|~/.test(String(opened[1]))) throw new Error(`a renewal opened /auth: ${JSON.stringify(opened).slice(0, 200)}`);
       page.off("request", watch);
       if (!(await page.evaluate(() => (window as any).__stayed))) throw new Error("the web client's page reloaded");
+      // Asked twice while one renewal runs (the frame reloaded meanwhile, say): both get its answer, neither waits it out.
+      await page.reload();
+      frame = undefined;
+      for (let i = 0; i < 50 && !(frame = page.frames().find((f: { url(): string }) => /\/tools\/quiet-counter\/~/.test(f.url()))); i++) await page.waitForTimeout(100);
+      await frame.waitForLoadState();
+      const slow = /\/api\/capabilities\/quiet-counter\/renew$/;
+      await page.route(slow, async (route: any) => (await new Promise((r) => setTimeout(r, 1500)), route.continue()));
+      try {
+        const answers = await frame.evaluate(
+          () =>
+            new Promise((resolve) => {
+              const t0 = Date.now();
+              const got: [number, boolean][] = [];
+              addEventListener("message", (e) => e.data?.type === "session" && got.push([Date.now() - t0, typeof e.data.ticket === "string"]) && got.length === 2 && resolve(got));
+              window.parent.postMessage({ hewn: 1, type: "session" }, "*");
+              setTimeout(() => window.parent.postMessage({ hewn: 1, type: "session" }, "*"), 300);
+              setTimeout(() => resolve(got), 8000);
+            }),
+        );
+        if ((answers as [number, boolean][]).length !== 2 || (answers as [number, boolean][]).some(([ms, ok]) => !ok || ms > 4000)) throw new Error(`two asks during one renewal: ${JSON.stringify(answers)}`);
+      } finally {
+        await page.unroute(slow);
+      }
+      // A page from before an update renews nothing, and offers the reload once, however often its screen asks.
+      const ctx = await browser.newContext({ viewport: { width: 1000, height: 900 } });
+      await ctx.addCookies(await page.context().cookies());
+      const old = await ctx.newPage();
+      try {
+        let updated = false;
+        await old.route(`${web}/api/**`, async (r: any) => {
+          const res = await r.fetch();
+          await r.fulfill({ response: res, headers: { ...res.headers(), ...(updated ? { "x-hewn-web": "0123456789abcdef" } : {}) } });
+        });
+        await old.goto(`${web}/#/app/quiet-counter`);
+        let f: any;
+        for (let i = 0; i < 50 && !(f = old.frames().find((x: { url(): string }) => /\/tools\/quiet-counter\/~/.test(x.url()))); i++) await old.waitForTimeout(100);
+        await f.waitForLoadState();
+        updated = true;
+        await old.evaluate(async () => {
+          const kit = "/kit.js";
+          await (await import(kit)).api("/capabilities");
+        });
+        const replies = await f.evaluate(
+          () =>
+            new Promise((resolve) => {
+              const got: unknown[] = [];
+              addEventListener("message", (e) => e.data?.type === "session" && got.push(e.data.ticket) && got.length === 3 && resolve(got));
+              for (let i = 0; i < 3; i++) setTimeout(() => window.parent.postMessage({ hewn: 1, type: "session" }, "*"), i * 200);
+              setTimeout(() => resolve(got), 5000);
+            }),
+        );
+        if (JSON.stringify(replies) !== "[null,null,null]") throw new Error(`an outdated page answered ${JSON.stringify(replies)}`);
+        const toasts = await old.locator(".toast", { hasText: "was updated" }).count();
+        if (toasts !== 1) throw new Error(`${toasts} "was updated" toasts, not 1`);
+      } finally {
+        await ctx.close();
+      }
     } finally {
       await page.evaluate(() => fetch("/api/capabilities/quiet-counter", { method: "DELETE", headers: { "x-hewn-ui": "1" } })).catch(() => {});
       rmSync(dir, { recursive: true, force: true });

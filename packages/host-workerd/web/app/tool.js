@@ -278,25 +278,26 @@ async function appPage(id, q) {
     put(fixSlot, h("div", { class: "notice danger fix-bar" }, h("span", { class: "grow" }, `${f.operation.split("@")[0]} failed: ${runFailure(f.error, f.operation)}`), fixButton(() => askFix(c, f)), h("button", { class: "ghost sm icon-only", "aria-label": "Dismiss", onclick: () => put(fixSlot) }, "×")));
   };
   // A tool's screen's session lasts minutes. The page asks for a renewal when it runs out (session.js waits until the tab
-  // is shown): one at a time, at most one every few seconds, with the owner's session, marked as the page's own so
-  // Hewn's idle clock ignores it. It always gets an answer: a renewal, or none (failed, too soon, or this page is from
-  // before an update, which offers the reload).
-  let renewing = false;
+  // is shown): at most one every few seconds, with the owner's session, marked as the page's own so Hewn's idle clock
+  // ignores it. Every ask gets an answer: one asked while a renewal runs gets that one's; else a renewal, or none
+  // (failed, too soon, or this page is from before an update, which offers the reload, once).
+  let renewal = null;
   let renewedAt = 0;
   const renewSession = async () => {
-    if (renewing) return;
     let ticket = null;
-    if (Date.now() - renewedAt >= RENEW_GAP_MS && !isOutdated()) {
-      renewing = true;
+    if (renewal) ticket = await renewal;
+    else if (isOutdated()) offerReload();
+    else if (Date.now() - renewedAt >= RENEW_GAP_MS) {
       renewedAt = Date.now();
+      renewal = fetch(`/api/capabilities/${enc(id)}/renew`, { method: "POST", headers: { "x-hewn-ui": "1", "x-hewn-refresh": "1" }, signal: AbortSignal.timeout(10_000) })
+        .then(async (r) => (r.ok ? (await r.json()).ticket ?? null : null))
+        .catch(() => null);
       try {
-        const r = await fetch(`/api/capabilities/${enc(id)}/renew`, { method: "POST", headers: { "x-hewn-ui": "1", "x-hewn-refresh": "1" }, signal: AbortSignal.timeout(10_000) });
-        if (r.ok) ticket = (await r.json()).ticket ?? null;
-      } catch {
+        ticket = await renewal;
       } finally {
-        renewing = false;
+        renewal = null;
       }
-    } else if (isOutdated()) offerReload();
+    }
     frame.contentWindow?.postMessage({ hewn: 1, type: "session", ticket }, "*");
   };
   const onMessage = (e) => {
