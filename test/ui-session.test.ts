@@ -60,16 +60,22 @@ describe("an open page whose session ran out gets a new one from the web client"
     });
   /** The screen's base, as session.js sees it. */
   const base = (id = "ui-counter") => `/tools/${id}/~${t.platform.uiKey(id)}/`;
-  /** What the web client asks for when it opens the tool, or renews its session (`refresh`: as the page's own). */
-  const ticket = async (refresh: boolean, id = "ui-counter") => {
-    const r = await http(`/api/capabilities/${id}/open`, { method: "POST", body: {}, headers: { "x-hewn-ui": "1", ...(refresh ? { "x-hewn-refresh": "1" } : {}) } });
+  /** What the web client asks for when it opens the tool: a ticket for /auth. */
+  const ticket = async (id = "ui-counter") => {
+    const r = await http(`/api/capabilities/${id}/open`, { method: "POST", body: {}, headers: { "x-hewn-ui": "1" } });
     assert.equal(r.status, 200, r.body);
     return new URL(r.json.url, "http://x").searchParams.get("ticket")!;
+  };
+  /** What it asks for when the open page's session ran out, as the page's own: a renewal for api/session. */
+  const renewal = async (id = "ui-counter") => {
+    const r = await http(`/api/capabilities/${id}/renew`, { method: "POST", headers: { "x-hewn-ui": "1", "x-hewn-refresh": "1" } });
+    assert.equal(r.status, 200, r.body);
+    return r.json.ticket as string;
   };
   /** The page's call, with its session, as session.js sends it (the frame's opaque origin: Origin null). */
   const call = (session: string, operation = "get", id = "ui-counter") =>
     http(`${base(id)}api/invoke`, { method: "POST", cookie: false, body: { operation, input: {} }, headers: { authorization: `Hewn ${session}`, "x-hewn-ui": "1", origin: "null" } });
-  /** session.js's exchange of a ticket for a session. */
+  /** session.js's exchange of a renewal for a session. */
   const exchange = (body: unknown, headers: Record<string, string> = { "x-hewn-ui": "1", origin: "null" }) => http(`${base()}api/session`, { method: "POST", cookie: false, body, headers });
   const expire = () => (t.platform.registry as unknown as { db: { prepare(q: string): { run(...a: unknown[]): unknown } } }).db.prepare("UPDATE ui_sessions SET expires_at = ? WHERE kind = 'session'").run(Date.now() - 1);
 
@@ -108,35 +114,46 @@ export const operations = {
   });
 
   test("opened, it calls; run out, 401; the web client's ticket gets it a new session and the call goes through", async () => {
-    const auth = await http(`/tools/ui-counter/auth?ticket=${await ticket(false)}`, { cookie: false });
+    const auth = await http(`/tools/ui-counter/auth?ticket=${await ticket()}`, { cookie: false });
     const first = /#hewn_session=([^&"]+)/.exec(auth.body)?.[1];
     assert.ok(first, auth.body);
     assert.equal((await call(first)).status, 200);
     expire();
     const lapsed = await call(first);
     assert.equal(lapsed.status, 401);
-    const renewed = await exchange({ ticket: await ticket(true) });
+    const renewed = await exchange({ ticket: await renewal() });
     assert.equal(renewed.status, 200, renewed.body);
     assert.notEqual(renewed.json.session, first);
     assert.equal((await call(renewed.json.session)).status, 200);
     assert.equal((await call(first)).status, 401, "the old one stays over");
   });
 
-  test("the session alone gets nothing new: no ticket, its own token, a used or another tool's ticket, another origin", async () => {
-    const auth = await http(`/tools/ui-counter/auth?ticket=${await ticket(false)}`, { cookie: false });
+  test("the session alone gets nothing new: no renewal, its own token, a used or another tool's renewal, a ticket, another origin", async () => {
+    const auth = await http(`/tools/ui-counter/auth?ticket=${await ticket()}`, { cookie: false });
     const session = /#hewn_session=([^&"]+)/.exec(auth.body)![1];
     assert.equal((await exchange({})).status, 401);
-    assert.equal((await exchange({ ticket: session })).status, 401, "its own token isn't a ticket");
-    const once = await ticket(true);
+    assert.equal((await exchange({ ticket: session })).status, 401, "its own token isn't a renewal");
+    const once = await renewal();
     assert.equal((await exchange({ ticket: once })).status, 200);
-    assert.equal((await exchange({ ticket: once })).status, 401, "a ticket works once");
-    t.platform.registry.insertUiToken(sha256("another-tools-ticket"), "running-log", "ticket", Date.now() + 60_000);
-    assert.equal((await exchange({ ticket: "another-tools-ticket" })).status, 401, "another tool's ticket");
-    assert.equal((await exchange({ ticket: await ticket(true) }, { origin: "null" })).status, 403, "without X-Hewn-UI");
-    assert.equal((await exchange({ ticket: await ticket(true) }, { "x-hewn-ui": "1", origin: "https://elsewhere.example" })).status, 403, "from another site");
+    assert.equal((await exchange({ ticket: once })).status, 401, "a renewal works once");
+    t.platform.registry.insertUiToken(sha256("another-tools-renewal"), "running-log", "renew", Date.now() + 60_000);
+    assert.equal((await exchange({ ticket: "another-tools-renewal" })).status, 401, "another tool's renewal");
+    assert.equal((await exchange({ ticket: await ticket() })).status, 401, "a ticket for /auth isn't a renewal");
+    assert.equal((await exchange({ ticket: await renewal() }, { origin: "null" })).status, 403, "without X-Hewn-UI");
+    assert.equal((await exchange({ ticket: await renewal() }, { "x-hewn-ui": "1", origin: "https://elsewhere.example" })).status, 403, "from another site");
     assert.equal((await http(`${base()}api/session`, { cookie: false, headers: { "x-hewn-ui": "1" } })).status, 405);
-    // A ticket for the web client's open page needs the owner's session.
+    // A ticket or a renewal needs the owner's session.
     assert.equal((await http("/api/capabilities/ui-counter/open", { method: "POST", body: {}, cookie: false, headers: { "x-hewn-ui": "1" } })).status, 401);
+    assert.equal((await http("/api/capabilities/ui-counter/renew", { method: "POST", cookie: false, headers: { "x-hewn-ui": "1" } })).status, 401);
+  });
+
+  test("a renewal opens nothing without the UI key: /auth refuses it (a page the frame was sent to can ask for one)", async () => {
+    const r = await renewal();
+    const auth = await http(`/tools/ui-counter/auth?ticket=${r}`, { cookie: false });
+    assert.equal(auth.status, 401, auth.body);
+    assert.doesNotMatch(auth.body, /hewn_session|~/);
+    assert.equal((await http(`/tools/ui-counter/api/session`, { method: "POST", cookie: false, body: { ticket: r }, headers: { "x-hewn-ui": "1", origin: "null" } })).status, 404, "without the key there's no API");
+    assert.equal((await exchange({ ticket: r })).status, 200, "under the key, once");
   });
 
   test("the web client's renewal is the page's own: Hewn's idle clock doesn't move for it", async () => {
@@ -144,16 +161,16 @@ export const operations = {
     const at = t.platform.idleActivity().lastRequestAt;
     assert.ok(at);
     await new Promise((r) => setTimeout(r, 5));
-    for (let i = 0; i < 5; i++) await ticket(true);
+    for (let i = 0; i < 5; i++) await renewal();
     assert.equal(t.platform.idleActivity().lastRequestAt, at);
   });
-  test("x-hewn-refresh only leaves the idle clock alone: the web client's ticket still needs the owner's session", async () => {
-    const r = await http("/api/capabilities/ui-counter/open", { method: "POST", body: {}, cookie: false, headers: { "x-hewn-ui": "1", "x-hewn-refresh": "1" } });
+  test("x-hewn-refresh only leaves the idle clock alone: a renewal still needs the owner's session", async () => {
+    const r = await http("/api/capabilities/ui-counter/renew", { method: "POST", cookie: false, headers: { "x-hewn-ui": "1", "x-hewn-refresh": "1" } });
     assert.equal(r.status, 401);
   });
 
   test("a call that started before its session ran out finishes; the next one needs a new session (the screen's API has no streams)", async () => {
-    const auth = await http(`/tools/slow-counter/auth?ticket=${await ticket(false, "slow-counter")}`, { cookie: false });
+    const auth = await http(`/tools/slow-counter/auth?ticket=${await ticket("slow-counter")}`, { cookie: false });
     const session = /#hewn_session=([^&"]+)/.exec(auth.body)![1];
     const running = call(session, "wait", "slow-counter");
     await new Promise((r) => setTimeout(r, 100));

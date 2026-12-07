@@ -211,6 +211,7 @@ CREATE TABLE IF NOT EXISTS ui_sessions (
   kind          TEXT NOT NULL,
   expires_at    INTEGER NOT NULL
 );
+CREATE INDEX IF NOT EXISTS ui_sessions_by_expiry ON ui_sessions (expires_at);
 CREATE TABLE IF NOT EXISTS web_sessions (
   token_hash   TEXT PRIMARY KEY,
   kind         TEXT NOT NULL,
@@ -1151,20 +1152,20 @@ export class Registry {
     this.db.prepare("DELETE FROM config_values WHERE capability_id = ? AND name = ?").run(capabilityId, name);
   }
 
-  /** UI auth: one-time tickets (from `hewn open`) and the sessions they are exchanged for. */
-  insertUiToken(hash: string, capabilityId: string, kind: "ticket" | "session", expiresAt: number) {
+  /** UI auth: one-time tickets (the web client's frame) and renewals (its open page's), and the sessions they are exchanged for. */
+  insertUiToken(hash: string, capabilityId: string, kind: "ticket" | "renew" | "session", expiresAt: number) {
     this.db.prepare("DELETE FROM ui_sessions WHERE expires_at < ?").run(Date.now());
     this.db
       .prepare("INSERT INTO ui_sessions (token_hash, capability_id, kind, expires_at) VALUES (?, ?, ?, ?)")
       .run(hash, capabilityId, kind, expiresAt);
   }
 
-  /** Returns the capability id for a live token of that kind; tickets are consumed. */
-  useUiToken(hash: string, kind: "ticket" | "session"): string | undefined {
+  /** Returns the capability id for a live token of that kind; tickets and renewals are consumed. */
+  useUiToken(hash: string, kind: "ticket" | "renew" | "session"): string | undefined {
     const r = this.db
       .prepare("SELECT capability_id FROM ui_sessions WHERE token_hash = ? AND kind = ? AND expires_at >= ?")
       .get(hash, kind, Date.now()) as Row | undefined;
-    if (r && kind === "ticket") this.db.prepare("DELETE FROM ui_sessions WHERE token_hash = ?").run(hash);
+    if (r && kind !== "session") this.db.prepare("DELETE FROM ui_sessions WHERE token_hash = ?").run(hash);
     return r?.capability_id;
   }
 

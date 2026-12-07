@@ -27,8 +27,10 @@ function checkBuild(res) {
   outdated = true;
   // What the title counted (the Inbox's) won't be kept up to date either.
   document.title = BRAND;
-  toast(`${BRAND} was updated`, { dot: "warn", ms: Infinity, action: ["Reload", () => location.reload()] });
+  offerReload();
 }
+/** "Hewn was updated", with Reload: once the page is outdated, and when something it can't do then is asked of it. */
+export const offerReload = () => toast(`${BRAND} was updated`, { dot: "warn", ms: Infinity, action: ["Reload", () => location.reload()] });
 
 /** Resolves when the tab is shown (at once if it is). */
 export const shown = () =>

@@ -102,8 +102,8 @@
   let renewing = null;
   const shown = () => new Promise((resolve) => {
     if (!document.hidden) return resolve();
-    const on = () => !document.hidden && (removeEventListener("visibilitychange", on), resolve());
-    addEventListener("visibilitychange", on);
+    const on = () => !document.hidden && (document.removeEventListener("visibilitychange", on), resolve());
+    document.addEventListener("visibilitychange", on);
   });
   const askTicket = () => new Promise((resolve) => {
     const done = (ticket) => (removeEventListener("message", on), clearTimeout(timer), resolve(ticket));
@@ -126,16 +126,19 @@
     })()
       .catch(() => false)
       .finally(() => (renewing = null)));
-  /** A call to the UI's API with the session; once more with a new one if it ran out. */
+  /** A call to the UI's API with the session; once more with a new one if it ran out (one renewed meanwhile, at once). */
   const call = async (api, init, headers) => {
-    const send = () => {
+    const send = (token) => {
       const h = new Headers(headers);
-      h.set("authorization", `Hewn ${memory}`);
+      h.set("authorization", `Hewn ${token}`);
       h.set("x-hewn-ui", "1");
       return nativeFetch(api, { ...init, headers: h });
     };
-    const res = await send();
-    return res.status === 401 && renewable && (await renew()) ? send() : res;
+    const sent = memory;
+    const res = await send(sent);
+    if (res.status !== 401 || !renewable) return res;
+    if (memory !== sent) return send(memory);
+    return (await renew()) ? send(memory) : res;
   };
   window.fetch = (input, init = {}) => {
     const api = apiUrl(new URL(typeof input === "string" || input instanceof URL ? String(input) : input.url, location.href));
