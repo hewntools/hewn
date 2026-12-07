@@ -466,7 +466,7 @@ async function main() {
           if (r.allow?.grants.length) console.log(`    allowing it also lets it: ${r.allow.grants.map((g: string) => allowWords(g, r.allow)).join("; ")}`);
           if (r.allow && r.allow.settings.length + r.allow.keys.length) console.log(`    it goes live with these set (fill them in on the web): ${[...r.allow.settings, ...r.allow.keys].map((x: { name: string }) => x.name).join(", ")}`);
           if (r.asks) console.log(`    it asks for ${[r.asks.grants.length && `new access (${r.asks.grants.join(", ")})`, r.asks.settings.length && `new or changed settings (${r.asks.settings.join(", ")})`].filter(Boolean).join(" and ")}`);
-          if (r.moved) console.log("    the tool changed while this was built (a rollback or another change)");
+          if (r.moved) console.log("    the tool was rolled back, changed or deleted while this was built");
           if (r.connection) console.log("    it's a connection: this code holds your sign-in for that service");
           for (const o of r.newOperations) {
             console.log(`    + ${o.key}: agents can then ${verb[o.sideEffect] ?? o.sideEffect}: ${o.description}`);

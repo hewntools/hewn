@@ -3117,15 +3117,22 @@ const withoutMode = (line: string) => line.replace(WHY_HELD, "$1");
  * waits for the owner. The owner sees it all.
  */
 function seenBy(agent: Agent, view: BuildView): BuildView {
-  if (agent.kind === "user" || !view.review) return view;
-  const { approval: _approval, asks: _asks, moved: _moved, ...own } = view.review;
-  // Its own: what the owner's Allow would give and take (what it asked for) stays; another's: not even that.
-  if (view.requestedBy === agent.id) return { ...view, review: own as BuildReview };
-  const { allow: _allow, ...review } = own;
+  if (agent.kind === "user") return view;
+  const own = view.requestedBy === agent.id;
+  let held = {};
+  if (view.review) {
+    const { approval: _approval, asks: _asks, moved: _moved, allow, ...review } = view.review;
+    // Its own keeps what the owner's Allow would give and take (what it asked for), without what the owner's setup
+    // says: the hosts their settings give, what other tools' operations do, their model setup. Another's: none of it.
+    const mine = own && allow ? (({ hosts: _hosts, ops: _ops, modelProblem: _model, ...asked }) => asked)(allow) : undefined;
+    held = { review: { ...review, ...(mine ? { allow: mine } : {}) } as BuildReview };
+  }
+  if (own) return { ...view, ...held };
+  // Another's build, held or decided since: its log keeps no why either.
   return {
     ...view,
+    ...held,
     log: view.log.map(withoutMode),
-    review: review as BuildReview,
-    instructions: `The ${view.kind === "create" ? "new tool" : "change"} passed validation and waits for the owner's review in Hewn before it goes live. Call builds_get later to see the outcome.`,
+    ...(view.status === "review" ? { instructions: `The ${view.kind === "create" ? "new tool" : "change"} passed validation and waits for the owner's review in Hewn before it goes live. Call builds_get later to see the outcome.` } : {}),
   };
 }
