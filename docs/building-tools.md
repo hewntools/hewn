@@ -159,7 +159,7 @@ Within a week of a build, the tool asks once: **Got what you asked for?** **Not 
 
 ## Changing a tool
 
-**Change…** (the tool's bar, its menu, or Info's **Change it** box) opens a panel next to the tool. The tool keeps running while the change builds; then **Reload** shows the new version and **Undo** goes back. The page never reloads by itself, not even when you come back to its tab while the change builds (only the panel catches up): a change made elsewhere shows **v3 is ready** at its foot.
+**Change…** (the tool's bar, its menu, or Info's **Change it** box) opens a panel next to the tool. The tool keeps running while the change builds; then **Reload** shows the new version and **Undo** goes back. The page never reloads by itself. Come back to its tab while the change builds and only the panel catches up, so what's on the tool's screen stays. A change made elsewhere shows **v3 is ready** at its foot.
 
 The proposal is a short brief: what changes, what must keep working, what you decided. The builder must keep existing operations working; Hewn's checks refuse a version that breaks one.
 

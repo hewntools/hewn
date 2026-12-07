@@ -75,6 +75,8 @@ const stepsOf = (b, passes) => {
   const extra = (passes ?? []).filter((p) => PASS_STEPS[p]).map((p) => [p, PASS_STEPS[p][0]]);
   return [...steps.slice(0, after), ...extra, ...steps.slice(after)];
 };
+/** What a card that drew a build's end shows of it: when it changes, the card is out of date. */
+const buildState = (b) => JSON.stringify([b.status, b.resultVersion, b.retriedAs, b.continuedAs, b.discardedAt, b.review?.decision, b.failure?.title]);
 const mmss = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, "0")}`;
 const BUILD_KIND = { create: "new", modify: "change", widgets: "widgets" };
 const LIVE_BUILD = new Set(["waiting", "open", "building", "validating"]);
@@ -247,17 +249,34 @@ const readingBlock = (id, { fix, onRead, ...opts } = {}) => {
   return block;
 };
 
-function buildPanel(id, { compact = false, onPromoted } = {}) {
+/**
+ * A build's card. `carry`: what the card it replaces had open (Spec agreed, Conversation) and where its log was
+ * scrolled, kept when a card draws itself again on a tab's return.
+ */
+function buildPanel(id, { compact = false, onPromoted, carry } = {}) {
   const card = h("div", { class: compact ? "build-panel stack-md" : "card build-card" }, skeleton("50%", "80%"));
-  // What this card runs (its stream, clock and polls) stops when the page goes, or when a new card takes its place.
+  // What this card runs (its stream, clock and polls) stops when the page goes, or when a new card takes its place;
+  // then the page's list lets go of it too.
   let gone = false;
   const stops = [];
-  const leave = (fn) => (stops.push(fn), onLeave(fn));
-  const stop = () => ((gone = true), stops.splice(0).forEach((fn) => fn()));
+  const leave = (fn) => {
+    const off = onLeave(fn);
+    stops.push(() => (fn(), off()));
+  };
+  const retire = () => ((gone = true), stops.splice(0).forEach((fn) => fn()));
+  /** A new card in this one's place, with what this one had open. */
+  const redraw = (nextId = id, keep = false) => {
+    const next = keep ? { specOpen: !!card.querySelector(".spec-step.spec-agreed[open]"), convoOpen: !!card.querySelector(".spec-step.conversation[open]"), follow, logScroll } : undefined;
+    retire();
+    put(card);
+    card.replaceWith(buildPanel(nextId, { compact, onPromoted, ...(next ? { carry: next } : {}) }).el);
+  };
   const cancelBtn = h("button", { class: "sm" }, "Cancel build");
   const logPre = h("pre", { class: `log ${compact ? "short" : "tail"}` });
-  let follow = true;
-  let logScroll = 0;
+  let follow = carry?.follow ?? true;
+  let logScroll = carry?.logScroll ?? 0;
+  // Where the card before was scrolled, until the replayed log is long enough to show it.
+  let restore = follow ? null : logScroll;
   logPre.addEventListener("scroll", () => {
     follow = logPre.scrollTop + logPre.clientHeight >= logPre.scrollHeight - 4;
     logScroll = logPre.scrollTop;
@@ -290,9 +309,9 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
     let step = b.step;
     // "Spec agreed" opens to the spec the builder works from (kept open across redraws).
     const specText = String(b.request?.requirements ?? b.request?.request ?? "").trim();
-    const specView = specText ? h("details", { class: "spec-step" }, h("summary", {}, "Spec agreed"), h("pre", { class: "spec-text" }, specText)) : null;
+    const specView = specText ? h("details", { class: "spec-step spec-agreed", ...(carry?.specOpen ? { open: true } : {}) }, h("summary", {}, "Spec agreed"), h("pre", { class: "spec-text" }, specText)) : null;
     // The conversation that led to it (kept with the build); an agent's build has none.
-    const convoView = context.conversation?.length ? h("details", { class: "spec-step" }, h("summary", {}, "Conversation"), conversationThread(context.conversation, { mode: b.kind === "create" ? "create" : "modify", cap: cap(), all, version: b.resultVersion })) : null;
+    const convoView = context.conversation?.length ? h("details", { class: "spec-step conversation", ...(carry?.convoOpen ? { open: true } : {}) }, h("summary", {}, "Conversation"), conversationThread(context.conversation, { mode: b.kind === "create" ? "create" : "modify", cap: cap(), all, version: b.resultVersion })) : null;
     const head = (icon, title, sub, right) => h("div", { class: "row build-head" }, icon, h("div", { class: "grow col" }, h("div", { class: "build-title" }, title), sub && h("div", { class: "small muted" }, sub)), right);
 
     // The running step's time, counting up between the step states Hewn sends (its seconds as of `received`).
@@ -420,19 +439,19 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
     // Paused by the builder's host with its work kept: not a failure. Continue picks it up (a retry), Stop ends it.
     const paused = (f) => {
       const cont = h("button", { class: "primary" }, "Continue");
-      const stop = h("button", {}, "Stop");
-      const busy = (on) => (cont.disabled = stop.disabled = on);
+      const stopBtn = h("button", {}, "Stop");
+      const busy = (on) => (cont.disabled = stopBtn.disabled = on);
       cont.addEventListener("click", async () => {
         busy(true);
         try {
           const next = await api(`/builds/${enc(id)}/retry`, { method: "POST" });
-          compact ? (stop(), put(card), card.replaceWith(buildPanel(next.buildId, { compact, onPromoted }).el)) : go(`#/b/${next.buildId}`);
+          compact ? redraw(next.buildId) : go(`#/b/${next.buildId}`);
         } catch (e) {
           busy(false);
           fail(e);
         }
       });
-      stop.addEventListener("click", async () => {
+      stopBtn.addEventListener("click", async () => {
         busy(true);
         try {
           settle(await api(`/builds/${enc(id)}/cancel`, { method: "POST" }));
@@ -449,7 +468,7 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
         convoView,
         specView,
         // Continued already: the choice is made; the build that carries it on is one link away.
-        b.continuedAs ? takenOverLine("Continued as", b.continuedAs) : retryable(b) && h("div", { class: "row tight" }, cont, stop),
+        b.continuedAs ? takenOverLine("Continued as", b.continuedAs) : retryable(b) && h("div", { class: "row tight" }, cont, stopBtn),
         logBlock(false),
       );
       requestAnimationFrame(keepScroll);
@@ -468,7 +487,7 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
         btn.disabled = true;
         try {
           const next = await api(`/builds/${enc(id)}/${path}`, { method: "POST" });
-          compact ? (stop(), put(card), card.replaceWith(buildPanel(next.buildId, { compact, onPromoted }).el)) : go(`#/b/${next.buildId}`);
+          compact ? redraw(next.buildId) : go(`#/b/${next.buildId}`);
         } catch (e) {
           btn.disabled = false;
           fail(e);
@@ -701,6 +720,7 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
         if (replay) ((replay = false), logPre.replaceChildren());
         logLine(JSON.parse(e.data));
         if (follow) logPre.scrollTop = logPre.scrollHeight;
+        else if (restore !== null && logPre.scrollHeight - logPre.clientHeight >= restore) ((logPre.scrollTop = restore), (restore = null));
       });
       s.addEventListener("step", (e) => {
         if (finished) return;
@@ -732,13 +752,17 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
       if (!document.hidden) return;
       es?.close();
       document.removeEventListener("visibilitychange", hidden);
-      shown().then(() => {
+      shown().then(async () => {
         if (gone || !document.body.contains(card) || isOutdated()) return;
         if (!compact) return route();
-        // Its end is drawn already (with what the owner did on it since, a Reload): nothing to take up.
-        if (ended) return;
-        stop();
-        card.replaceWith(buildPanel(id, { compact, onPromoted }).el);
+        // Its end drawn already: drawn again only if the build changed while the tab was away (a held one allowed or
+        // refused elsewhere, a failed one retried), else it stays as it is (with what the owner did on it, a Reload).
+        if (ended) {
+          const v = await api(`/builds/${enc(id)}`, { refresh: true }).catch(() => null);
+          if (gone) return;
+          if (!v || buildState(v) === buildState(b)) return document.addEventListener("visibilitychange", hidden);
+        }
+        redraw(id, true);
       });
     };
     document.addEventListener("visibilitychange", hidden);

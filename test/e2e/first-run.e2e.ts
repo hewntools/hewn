@@ -1509,6 +1509,120 @@ export const operations = {
     }
   });
 
+  await step("the change panel's card across a tab's absences: several looks, the panel closed, a build failed or cancelled meanwhile, one retried elsewhere, and Retry and Continue on the card (#165)", async () => {
+    let release!: () => void;
+    keepUi = true;
+    const hide = () =>
+      page.evaluate(() => {
+        let hidden = true;
+        Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+        Object.defineProperty(document, "visibilityState", { configurable: true, get: () => (hidden ? "hidden" : "visible") });
+        (window as any).__show = () => ((hidden = false), document.dispatchEvent(new Event("visibilitychange")));
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+    const show = () => page.evaluate(() => (window as any).__show());
+    const away = async (meanwhile: () => Promise<unknown> = async () => {}) => (await hide(), await meanwhile(), await show());
+    const frame = page.frameLocator("iframe.app-frame");
+    const panel = page.locator(".drawer .build-panel");
+    const same = async (what: string) => {
+      if (!(await page.locator(".with-drawer[data-e2e='same']").count())) throw new Error(`${what}: the page drew itself again`);
+      if (!(await frame.locator("main[data-unsaved='typed']").count())) throw new Error(`${what}: the tool's screen loaded again`);
+    };
+    /** A change in the panel, held at its builder; the page and the screen marked. */
+    const building = async (request: string) => {
+      hold = new Promise<void>((r) => (release = r));
+      const b = await sv.admin("modify", { capabilityId: "tab-notes", request });
+      await page.goto(`${web}/#/app/tab-notes?change=1`);
+      await page.reload();
+      await panel.getByRole("button", { name: "Cancel build" }).waitFor({ timeout: 10_000 });
+      await frame.locator("main").evaluate((m: Element) => m.setAttribute("data-unsaved", "typed"));
+      await page.locator(".with-drawer").evaluate((e: Element) => e.setAttribute("data-e2e", "same"));
+      return b.buildId as string;
+    };
+    try {
+      // Several looks away and back while it builds: one card each time, still building; then the panel closed while
+      // away, and opened again.
+      const first = await building("looked at again and again");
+      for (let i = 0; i < 3; i++) await away();
+      await panel.getByRole("button", { name: "Cancel build" }).waitFor({ timeout: 5000 });
+      if ((await panel.count()) !== 1) throw new Error(`${await panel.count()} cards`);
+      await same("three looks");
+      await page.locator(".drawer").getByRole("button", { name: "Close" }).click();
+      await away();
+      await page.getByRole("button", { name: "Change…" }).click();
+      await panel.getByRole("button", { name: "Cancel build" }).waitFor({ timeout: 5000 });
+      await same("the panel closed while away");
+      // Cancelled meanwhile (from elsewhere): the card says so.
+      await away(() => sv.admin("call", { method: "cancelBuild", args: [first] }));
+      await panel.getByText(/cancelled/i).first().waitFor({ timeout: 10_000 });
+      release();
+      await same("cancelled while away");
+
+      // Failed meanwhile: the card says so, with Retry. Retried elsewhere while away again: the card catches up.
+      failNext = true;
+      const second = await building("fails while the tab is away");
+      await away(async () => (release(), await waitBuildDone(second)));
+      const retry = panel.getByRole("button", { name: "Retry" });
+      await retry.waitFor({ timeout: 10_000 });
+      await same("failed while away");
+      failNext = false;
+      let retried = "";
+      await away(async () => (retried = (await sv.admin("call", { method: "retryBuild", args: [second] })).result.buildId));
+      await panel.getByText("Retried as").waitFor({ timeout: 10_000 });
+      await same("retried elsewhere while away");
+      await waitBuildDone(retried);
+
+      // Retry on the card: it follows the new build, to its end.
+      failNext = true;
+      const third = await building("fails, then Retry on the card");
+      release();
+      await waitBuildDone(third);
+      failNext = false;
+      await retry.click();
+      await page.locator(".drawer .drawer-ready", { hasText: "is ready" }).waitFor({ timeout: 20_000 });
+      await same("Retry on the card");
+
+      // Paused (a builder's host keeps the work; the page reads it from the build, its stream cut): Continue carries
+      // it on in a new card, which follows it to its end.
+      // Routed before the panel opens, so its card never has the build's own stream.
+      failNext = true;
+      const own = /\/api\/builds\/[^/]+(\?.*)?$/;
+      const events = /\/api\/builds\/[^/]+\/events/;
+      await page.route(own, async (r: any) => {
+        const res = await r.fetch();
+        const j = await res.json();
+        if (j.status === "failed") j.failure = { ...j.failure, paused: true, title: "Paused", detail: "Its work is kept: Continue lets it go on." };
+        await r.fulfill({ response: res, json: j });
+      });
+      await page.route(events, (r: any) => r.abort());
+      try {
+        const fourth = await building("paused, then Continue on the card");
+        release();
+        await waitBuildDone(fourth);
+        failNext = false;
+        const cont = panel.getByRole("button", { name: "Continue" });
+        await cont.waitFor({ timeout: 15_000 });
+        // The new card follows the build that carries it on, by its own stream and page.
+        await page.unroute(own);
+        await page.unroute(events);
+        await cont.click();
+        await page.locator(".drawer .drawer-ready", { hasText: "is ready" }).waitFor({ timeout: 20_000 });
+        await same("Continue on the card");
+      } finally {
+        await page.unroute(own).catch(() => {});
+        await page.unroute(events).catch(() => {});
+      }
+    } finally {
+      release?.();
+      hold = Promise.resolve();
+      failNext = keepUi = false;
+      await page.evaluate(() => {
+        delete (document as any).hidden;
+        delete (document as any).visibilityState;
+      });
+    }
+  });
+
   await step("an address alone never puts text in the intake's box or sends it: pasted, reloaded, a tool's change address, a connection, a failed or held build's fix; a tool's Change it sends once, and Add a connection fills the box", async () => {
     await page.route("**/api/intake", (r: any) => r.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: `event: reply\ndata: ${JSON.stringify({ kind: "answer", message: "Noted." })}\n\n` }));
     // Opened as a new page load each time (a pasted address), never from the page itself.
