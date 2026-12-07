@@ -708,9 +708,11 @@ function buildPanel(id, { compact = false, onPromoted, carry } = {}) {
         // The stream's own end ends the card: closed as the cancel answers, it could race the stream's last events, and
         // workerd logs a write to a closed stream as an error ("Broken pipe"). The answer ends it when no stream is open,
         // or when the stream says nothing within 3 s.
+        // A card put in its place meanwhile (the tab's return, Retry) has the build: this one ends nothing.
+        if (gone) return;
         if (!es) return end(v);
-        const t = setTimeout(() => end(v), 3000);
-        onLeave(() => clearTimeout(t));
+        const t = setTimeout(() => !gone && end(v), 3000);
+        leave(() => clearTimeout(t));
       } catch (e) {
         fail(e);
       }

@@ -137,12 +137,14 @@ Then Hewn:
 
 A **warning** is something worth your look that doesn't fail the tool. A tool waiting for [your approval](#your-approval) shows each one on its card.
 
-**The second look.** On full-page screenshots with sample data, desktop and phone, light and dark:
+**The second look.** On full-page screenshots with sample data, desktop and phone, light and dark, two passes (a build's page shows them as *Reviewing the design* and *Fixing details*):
 
-- **Reviewing the design:** the builder lists the five biggest problems a demanding designer would see, against what you asked and your other tools, and fixes them.
-- **Fixing details:** fresh screenshots with Hewn's measurements; it fixes those without redesigning.
+- **Critique:** the builder lists the five biggest problems a demanding designer would see, against what you asked and your other tools, and fixes them.
+- **Craft:** fresh screenshots with Hewn's measurements; it fixes those without redesigning.
 
 Each pass goes through the checks again, with a second try. If it still fails, the build fails like any other: **Retry** builds it again, or **Ask builder to fix** puts why it failed in the box for you to send. Changes and installs don't get a second look; [Polish](#polishing-a-tool) gives one to a tool you have.
+
+**Settings › AI › Second look for new tools** sets which passes a new tool gets: **Critique and craft** (both, the default), **Critique only** or **Off** ([Models](models.md#building-tools)). A Polish always gets both.
 
 Who made a tool decides what it gets and when it goes live:
 
@@ -158,7 +160,7 @@ Changes get the checks but no second look. Whoever made a tool, what it asks for
 
 A build takes a few minutes; the second look adds about as much again, in time and builder usage. Builds show in [Activity](using-hewn.md#activity) and the Inbox while they run. The build page keeps **Spec agreed**, the **Conversation** and the builder's log, with the version, for the tool's life.
 
-![Activity › Builds: a change to Reading List in progress (spec done, code being written, tests and you still to come), a failed change to Plant Care with Retry, and earlier builds with their versions](images/build-in-progress.png)
+![Activity › Builds: a change to Reading List in progress (spec done, code being written, tests and you still to come), a failed change to Plant Log with Retry, and earlier builds with their versions](images/build-in-progress.png)
 
 Once it's live, the tool may still need you: it isn't ready until you authorize its [grants](concepts.md#grants) (**Allowed to** on its Info, and the Inbox). A setting may come with a suggested value in its field; nothing is saved until you save.
 

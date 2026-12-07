@@ -1,0 +1,3 @@
+[
+  { "name": "today's tasks", "operation": "due_today", "input": {}, "calls": { "todo-service/list_tasks@1": { "tasks": [{ "id": "t3", "title": "Water the fern" }] } }, "expect": { "tasks": [{ "id": "t3", "title": "Water the fern" }] } }
+]

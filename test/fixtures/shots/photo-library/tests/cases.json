@@ -1,0 +1,3 @@
+[
+  { "name": "health", "operation": "health", "input": {}, "secrets": { "SESSION_TOKEN": "s" }, "expect": { "status": "expired", "detail": "The session ended on 12 October" } }
+]

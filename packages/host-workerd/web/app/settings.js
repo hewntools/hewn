@@ -168,6 +168,21 @@ async function aiSection() {
     h("div", { class: "grow" }, h("span", { class: "strong" }, "Reading code"), h("span", { class: "sub" }, "Your builder says what an agent's tool, or one from a file or a link, does with your data before you allow or install it")),
     segmented([["always", "Every time"], ["asked", "When I ask"]], s.codeReading ?? "always", (v) => saveSettings({ codeReading: v }, v === "asked" ? "Code is read when you ask" : "Code is read every time"), { label: "Reading code" }),
   );
+  // The second look at a new tool's screen (the passes after its checks): each is another run of your builder.
+  // As a set (the host takes them in any order, and twice). The craft alone (set elsewhere) shows as itself until another is chosen.
+  const on = new Set(s.buildPasses ?? ["critique", "craft"]);
+  const secondLook = on.has("critique") ? (on.has("craft") ? "both" : "critique") : on.has("craft") ? "craft" : "off";
+  const looking = h(
+    "div",
+    { class: "setting stack-narrow" },
+    h("div", { class: "grow" }, h("span", { class: "strong" }, "Second look for new tools"), h("span", { class: "sub" }, "Your builder looks at a new tool's screen once more before it's done: a critique of its design against what you asked for, then the craft, fixing its details. Each is another run")),
+    segmented(
+      [["both", "Critique and craft"], ["critique", "Critique only"], ...(secondLook === "craft" ? [["craft", "Craft only"]] : []), ["off", "Off"]],
+      secondLook,
+      (v) => saveSettings({ buildPasses: v === "both" ? ["critique", "craft"] : v === "critique" ? ["critique"] : v === "craft" ? ["craft"] : [] }, v === "both" ? "A new tool gets a critique and the craft" : v === "critique" ? "A new tool gets a critique" : v === "craft" ? "A new tool gets the craft" : "A new tool gets no second look"),
+      { label: "Second look for new tools" },
+    ),
+  );
   if (!here()) return;
   settingsFrame(
     "ai",
@@ -177,6 +192,7 @@ async function aiSection() {
       asks,
       instructions,
       reading,
+      looking,
       h(
         "div",
         { class: "setting" },

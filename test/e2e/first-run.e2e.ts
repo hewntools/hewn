@@ -11,7 +11,7 @@
 // With E2E_REAL_BUILDER=1 the starter is built by the real builder (Claude Code, signed in on this
 // machine) and the builder check is the real one: the first run as a new user has it.
 // A Chromium-based browser must be installed (see `hewn doctor`, Visual check). Screenshots go to /tmp/e2e-fr-*.png.
-import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -27,6 +27,7 @@ import { findBrowser } from "@hewntools/cli/visual.ts";
 import { readTree } from "@hewntools/cli/workbench.ts";
 import { editJson, SEED } from "../helpers.ts";
 import { freePort } from "../workerd-helpers.ts";
+import { publicSignInSteps } from "./public-sign-in.ts";
 
 const FIX = resolve(import.meta.dirname, "../fixtures");
 const pw = createRequire(process.env.PLAYWRIGHT_NODE_MODULES ?? import.meta.url)("playwright-core");
@@ -199,6 +200,48 @@ try {
     await row.getByText(/Fable · high effort/).waitFor();
     await page.locator(".setting", { hasText: "Agents may ask for" }).getByText(/Default, Fable, Opus/).waitFor();
     await page.screenshot({ path: "/tmp/e2e-fr-ai.png" });
+    await page.goto(`${web}/#/`);
+  });
+
+  await step("Settings › AI: Second look for new tools is Critique and craft at first; Critique only and Off set the passes, and back", async () => {
+    await page.goto(`${web}/#/settings/ai`);
+    const row = () => page.locator(".setting", { hasText: "Second look for new tools" });
+    const passes = () => page.evaluate(() => fetch("/api/settings", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()).then((x) => JSON.stringify(x.buildPasses)));
+    await row().locator('button[aria-pressed="true"]', { hasText: "Critique and craft" }).waitFor();
+    for (const [label, want] of [["Critique only", '["critique"]'], ["Off", "[]"], ["Critique and craft", '["critique","craft"]']]) {
+      await row().getByRole("button", { name: label, exact: true }).click();
+      await row().locator('button[aria-pressed="true"]', { hasText: label }).waitFor();
+      for (let i = 0; i < 50 && (await passes()) !== want; i++) await page.waitForTimeout(100);
+      if ((await passes()) !== want) throw new Error(`${label}: the passes are ${await passes()}, not ${want}`);
+      if (label === "Critique only") await page.screenshot({ path: "/tmp/e2e-fr-second-look.png" });
+    }
+    if (/buildPasses|critique"|craft"/.test((await row().textContent()) ?? "")) throw new Error("the row shows the setting's key or its values");
+    // Set elsewhere: as a set (twice, any order), and the craft alone shows as itself until another is chosen.
+    for (const [set, pressed] of [[["critique", "critique"], "Critique only"], [["craft", "critique"], "Critique and craft"], [["craft"], "Craft only"]] as const) {
+      await sv.admin("settings", { buildPasses: set });
+      await page.reload();
+      await row().locator('button[aria-pressed="true"]', { hasText: pressed }).waitFor();
+    }
+    await row().getByRole("button", { name: "Critique and craft", exact: true }).click();
+    await row().locator('button[aria-pressed="true"]', { hasText: "Critique and craft" }).waitFor();
+    for (let i = 0; i < 50 && (await passes()) !== '["critique","craft"]'; i++) await page.waitForTimeout(100);
+    // Saved, the page draws the row again: Craft only has gone.
+    await row().getByRole("button", { name: "Craft only" }).waitFor({ state: "detached", timeout: 5000 });
+    // On a phone its choice goes under its words, as wide as its buttons (as Reading code's), inside the page.
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    await ctx.addCookies(await page.context().cookies());
+    const phone = await ctx.newPage();
+    try {
+      await phone.goto(`${web}/#/settings/ai`);
+      const seg = phone.locator(".setting", { hasText: "Second look for new tools" }).locator(".segmented");
+      await seg.waitFor();
+      const [s, r] = [await seg.boundingBox(), await phone.locator(".setting", { hasText: "Second look for new tools" }).boundingBox()];
+      const buttons = await seg.locator("button").evaluateAll((bs: Element[]) => bs.reduce((w: number, b: Element) => w + b.getBoundingClientRect().width, 0));
+      if (!s || !r || s.x + s.width > 390 || s.width > buttons + 16) throw new Error(`the choice on a phone: ${JSON.stringify({ s, r, buttons })}`);
+      await phone.screenshot({ path: "/tmp/e2e-fr-second-look-phone.png" });
+    } finally {
+      await ctx.close();
+    }
     await page.goto(`${web}/#/`);
   });
 
@@ -1487,6 +1530,35 @@ export const operations = {
       await page.setViewportSize({ width: 1000, height: 900 });
     }
   });
+
+  await step("on a phone, Settings is no wider than the screen, and the Change drawer covers the tool's \"got what you asked for?\" strip", async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    await ctx.addCookies(await page.context().cookies());
+    const p = await ctx.newPage();
+    try {
+      // Settings' sections and Models, and a version's page (the same layout). The backup folder is a long path on a
+      // Mac (/var/folders/…); on Linux it's a short /tmp one, which doesn't test its breaking.
+      for (const s of ["settings/general", "settings/ai", "settings/ai/models", "settings/remote", "settings/data", "settings/about", "c/ui-counter/v/1"]) {
+        await p.goto(`${web}/#/${s}`);
+        await p.locator(".settings-main").first().waitFor();
+        await p.waitForTimeout(1000);
+        const w = await p.evaluate(() => document.documentElement.scrollWidth);
+        if (w > 390) throw new Error(`#/${s} is ${w} px wide on a 390 px phone`);
+      }
+      // A browser that hasn't been asked about the tool's newest version: the strip comes with the drawer open, hidden under it.
+      await p.goto(`${web}/#/app/ui-counter?change=1`);
+      await p.locator(".drawer").waitFor();
+      const strip = p.locator(".feedback-strip");
+      await strip.waitFor({ state: "attached", timeout: 8000 });
+      await p.waitForTimeout(300);
+      if (await strip.isVisible()) throw new Error("the strip shows under the open drawer");
+      await p.screenshot({ path: "/tmp/e2e-fr-phone-drawer.png" });
+      await p.locator(".drawer").getByRole("button", { name: "Close" }).click();
+      await strip.waitFor({ state: "visible", timeout: 3000 });
+    } finally {
+      await ctx.close();
+    }
+  });
   await step("a change goes live while the tool is open and its Change drawer closed: a toast says v… is ready, with Reload; the page waits for it (#110)", async () => {
     let release!: () => void;
     hold = new Promise<void>((r) => (release = r));
@@ -1964,34 +2036,20 @@ export const operations = {
     }
   });
 
-  await step("a passkey sign-in goes back to the page it was asked on; from an address that isn't a page, Home (#114)", async () => {
-    // The signed-out page with passkey sign-in (the public URL's), its server and the device stubbed.
-    const ctx = await browser.newContext();
-    const p = await ctx.newPage();
-    const loads: string[] = [];
-    const signedOut = `<!doctype html><html><body><button id="passkey">Sign in with a passkey</button><p id="passkey-error" hidden></p><script type="module" src="/passkey.js"></script></body></html>`;
-    await p.route(/\/(nowhere)?$/, (r: any) => (loads.push(new URL(r.request().url()).pathname), r.fulfill({ status: 401, contentType: "text/html", body: signedOut })));
-    await p.route("**/passkey/options", (r: any) => r.fulfill({ json: { challenge: "AAAA", rpId: "hewn.localhost", userVerification: "preferred", timeout: 1000 } }));
-    await p.route("**/passkey/signin", (r: any) => r.fulfill({ json: { ok: true } }));
-    await p.addInitScript(() => {
-      const fake = { id: "x", response: { clientDataJSON: new ArrayBuffer(1), authenticatorData: new ArrayBuffer(1), signature: new ArrayBuffer(1) } };
-      (window as any).PublicKeyCredential ??= function () {};
-      Object.defineProperty(navigator, "credentials", { value: { get: async () => fake, create: async () => fake } });
-    });
+  // The public address with the browser's own cookie rules: links from another site, a passkey sign-in (#166, #114).
+  await publicSignInSteps({ browser, step, sv, publicPort });
+  // The same in Playwright's Firefox where it's installed (CI has none): Firefox shows the routing its own Fetch
+  // Metadata, so Hewn's rule for page loads from elsewhere meets the browser's real headers on every load there.
+  if (existsSync(pw.firefox.executablePath())) {
+    const firefox = await pw.firefox.launch();
     try {
-      await p.goto(`${web}/#/c/reading-list`);
-      await p.locator("#passkey").click();
-      for (let i = 0; i < 40 && loads.length < 2; i++) await p.waitForTimeout(100);
-      if (loads.join(" ") !== "/ /" || !p.url().endsWith("/#/c/reading-list")) throw new Error(`loads ${loads.join(" ")}, at ${p.url()}`);
-      loads.length = 0;
-      await p.goto(`${web}/nowhere`);
-      await p.locator("#passkey").click();
-      for (let i = 0; i < 40 && loads.length < 2; i++) await p.waitForTimeout(100);
-      if (loads.join(" ") !== "/nowhere /") throw new Error(`loads ${loads.join(" ")}, at ${p.url()}`);
+      // Another visitor to the public listener: its rate limits count per address, and the steps above used most of
+      // one's sign-ins.
+      await publicSignInSteps({ browser: firefox, step: (name, fn) => step(`Firefox: ${name}`, fn), sv, publicPort, visitor: "192.0.2.11" });
     } finally {
-      await ctx.close();
+      await firefox.close();
     }
-  });
+  } else console.log("- Firefox isn't installed here: its public sign-in steps are skipped");
 } finally {
   await browser.close();
   await sv.stop();

@@ -44,7 +44,7 @@ Home keeps itself up to date while it's open: a tool being built fills in as it 
 
 Press `⌘K` (or `Ctrl K`, or `/`), or click Search. Type to find a tool, a page (Activity, Models, Backups…) or an action (New tool, Edit Home, Back up now…); Enter opens it. Hewn's own tools you don't have yet come last.
 
-![The command palette with "run" typed: Running Log, Weekend Weather, Change Running Log… and Running Log · Info](images/command-palette.png)
+![The command palette with "run" typed: Running Log, Change Running Log… and Running Log · Info](images/command-palette.png)
 
 ## The Inbox
 
@@ -60,7 +60,7 @@ The **Inbox** button on the right of the top bar holds everything that needs you
 
 Each row has one action. **Activity** in the Inbox shows what just happened, and builds in progress pulse.
 
-![The Inbox open over Home: a failed build to show, an agent that wants to connect, a tool that wants to reach a host, and a connection to sign in to again, each with one button, then the recent calls](images/inbox.png)
+![The Inbox open over Home: a failed build to show, an agent that wants to connect, a tool that wants to reach a host, and a connection to sign in to again, each a row that opens it, then what just happened](images/inbox.png)
 
 One thing doesn't wait in the Inbox: an agent's call to a *destructive* operation (deleting runs, say). A banner shows on every page until you allow it once or stop it, and the tab's title counts the calls waiting ("(3) Hewn"). **Allow all** lets several of the same operation from one agent run.
 
