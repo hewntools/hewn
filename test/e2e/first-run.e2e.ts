@@ -991,21 +991,23 @@ export const operations = {
   });
 
   await step("a tool's screen whose session ran out: its next call gets a new one through the web client and goes through, with no reload; an open page doesn't ask for one by itself", async () => {
-    // The screen without its own first call (it only calls when told to here), so each check starts from a session that ran out.
-    const quiet = /\/tools\/ui-counter\/~[^/]+\/$/;
-    await page.route(quiet, async (route: any) => {
-      const r = await route.fetch();
-      await route.fulfill({ response: r, body: (await r.text()).replace('call("get").then(show);', "") });
-    });
+    // A counter whose screen doesn't call by itself (it only calls when told to here), so each check starts from a
+    // session that ran out.
+    const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-quiet-"));
+    cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
+    editJson(join(dir, "capability.json"), (m) => ((m.id = "quiet-counter"), (m.name = "Quiet Counter")));
+    writeFileSync(join(dir, "ui", "index.html"), readFileSync(join(dir, "ui", "index.html"), "utf8").replace('call("get").then(show);', ""));
+    const installed = await sv.admin("install", { name: "Quiet Counter", purpose: "Counts", dir, wait: true });
+    if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
     try {
-      await page.goto(`${web}/#/app/ui-counter`);
+      await page.goto(`${web}/#/app/quiet-counter`);
       await page.locator("iframe.app-frame").waitFor();
       let frame: any;
-      for (let i = 0; i < 50 && !(frame = page.frames().find((f: { url(): string }) => /\/tools\/ui-counter\/~/.test(f.url()))); i++) await page.waitForTimeout(100);
+      for (let i = 0; i < 50 && !(frame = page.frames().find((f: { url(): string }) => /\/tools\/quiet-counter\/~/.test(f.url()))); i++) await page.waitForTimeout(100);
       if (!frame) throw new Error("no frame for the tool's screen");
       await frame.waitForLoadState();
       const seen: { what: string; refresh: boolean }[] = [];
-      const session = /^POST \/(api\/capabilities\/ui-counter\/(open|renew)|tools\/ui-counter\/~[^/]+\/api\/session)$/;
+      const session = /^POST \/(api\/capabilities\/quiet-counter\/(open|renew)|tools\/quiet-counter\/~[^/]+\/api\/session)$/;
       const watch = (r: { url(): string; method(): string; headers(): Record<string, string> }) => {
         const what = `${r.method()} ${new URL(r.url()).pathname}`;
         if (session.test(what)) seen.push({ what, refresh: r.headers()["x-hewn-refresh"] === "1" });
@@ -1036,9 +1038,9 @@ export const operations = {
       if (count("/open")) throw new Error("a renewal used the frame's way in (a ticket for /auth)");
       // A Request with a body is sent again with it: the count goes up once.
       await ranOut();
-      const before = (await sv.admin("invoke", { capabilityId: "ui-counter", operation: "get", input: {} })).result.count as number;
+      const before = (await sv.admin("invoke", { capabilityId: "quiet-counter", operation: "get", input: {} })).result.count as number;
       const inc = await frame.evaluate(() => fetch(new Request("/api/invoke", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ operation: "increment", input: {} }) })).then((r) => r.status));
-      const after = (await sv.admin("invoke", { capabilityId: "ui-counter", operation: "get", input: {} })).result.count as number;
+      const after = (await sv.admin("invoke", { capabilityId: "quiet-counter", operation: "get", input: {} })).result.count as number;
       if (inc !== 200 || after !== before + 1) throw new Error(`a Request's body sent again: ${inc}, ${before} → ${after}`);
       // Hidden, it waits to be shown before it asks.
       await ranOut();
@@ -1054,7 +1056,7 @@ export const operations = {
       if (shownStatus !== 200 || count("/renew") !== 1) throw new Error(`shown: ${shownStatus}, ${JSON.stringify(seen)}`);
       // No answer within 10 s: the 401 stands, and the page goes on.
       await ranOut();
-      const hang = /\/api\/capabilities\/ui-counter\/renew$/;
+      const hang = /\/api\/capabilities\/quiet-counter\/renew$/;
       await page.route(hang, () => {});
       try {
         const t0 = Date.now();
@@ -1090,7 +1092,7 @@ export const operations = {
       seen.length = 0;
       await frame.evaluate(() => window.parent.postMessage({ hewn: 1, type: "session", capabilityId: "running-log", id: "running-log" }, "*"));
       for (let i = 0; i < 50 && !seen.length; i++) await page.waitForTimeout(100);
-      if (seen.length !== 1 || seen[0].what !== "POST /api/capabilities/ui-counter/renew") throw new Error(`asked for ${JSON.stringify(seen)}`);
+      if (seen.length !== 1 || seen[0].what !== "POST /api/capabilities/quiet-counter/renew") throw new Error(`asked for ${JSON.stringify(seen)}`);
       // A page the frame was sent to elsewhere can ask too, and what it gets opens nothing without the tool's key.
       await page.waitForTimeout(3100);
       const elsewhere = "http://elsewhere.example/";
@@ -1107,7 +1109,7 @@ export const operations = {
             }),
         );
         if (typeof got !== "string" || got === "none") throw new Error(`the page elsewhere got ${JSON.stringify(got)}`);
-        const opened = await page.evaluate((t: string) => fetch(`/tools/ui-counter/auth?ticket=${t}`).then(async (r) => [r.status, await r.text()]), got);
+        const opened = await page.evaluate((t: string) => fetch(`/tools/quiet-counter/auth?ticket=${t}`).then(async (r) => [r.status, await r.text()]), got);
         if (opened[0] !== 401 || /hewn_session|~/.test(String(opened[1]))) throw new Error(`a renewal opened /auth: ${JSON.stringify(opened).slice(0, 200)}`);
       } finally {
         await page.unroute(`${elsewhere}**`);
@@ -1115,7 +1117,8 @@ export const operations = {
       page.off("request", watch);
       if (!(await page.evaluate(() => (window as any).__stayed))) throw new Error("the web client's page reloaded");
     } finally {
-      await page.unroute(quiet);
+      await page.evaluate(() => fetch("/api/capabilities/quiet-counter", { method: "DELETE", headers: { "x-hewn-ui": "1" } })).catch(() => {});
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 
