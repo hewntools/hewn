@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { startMetrics } from "@hewntools/cli/supervisor/metrics.ts";
-import { allowedStall, BACKOFF_MAX_MS, cpuTimeMs, parseCpuTime, watchHealth } from "@hewntools/cli/supervisor/watch.ts";
+import { allowedStall, BACKOFF_MAX_MS, parseCpuTime, type ProcSample, sampleProcess, watchHealth } from "@hewntools/cli/supervisor/watch.ts";
 
 const listening = (server: ReturnType<typeof startMetrics>) =>
   new Promise<number>((resolve) => (server.listening ? resolve((server.address() as { port: number }).port) : server.once("listening", () => resolve((server.address() as { port: number }).port))));
@@ -47,14 +47,14 @@ test("watchdog: the allowed stall doubles with each restart, up to 2 minutes", (
 });
 
 /** The watch loop on a fake clock: each health check takes a second of it. `answers` says, by the fake time, whether it answers. */
-async function run(o: { backoff: boolean; answers: (t: number) => boolean; until: number; ready?: (t: number) => boolean; cpu?: (t: number) => number | undefined; busy?: (t: number) => boolean; starved?: { at: number; seconds: number; cpuMs: number }[] }) {
+async function run(o: { backoff: boolean; answers: (t: number) => boolean; until: number; ready?: (t: number) => boolean; sample?: (t: number) => ProcSample | undefined; busy?: (t: number) => boolean; starved?: { at: number; seconds: number; cpuMs: number }[] }) {
   let clock = 0;
   const stalls: { at: number; seconds: number; next: number; again: boolean }[] = [];
   let done!: () => void;
   const finished = new Promise<void>((r) => (done = r));
   const timer = watchHealth({
     intervalMs: 1, stallMs: 10_000, backoff: o.backoff, now: () => clock, ...(o.ready ? { ready: () => o.ready!(clock) } : {}),
-    ...(o.cpu ? { cpu: async () => o.cpu!(clock), busy: () => o.busy?.(clock) ?? true, onStarved: (seconds: number, cpuMs: number) => void o.starved?.push({ at: clock, seconds, cpuMs }) } : {}),
+    ...(o.sample ? { sample: async () => o.sample!(clock), busy: () => o.busy?.(clock) ?? true, onStarved: (seconds: number, cpuMs: number) => void o.starved?.push({ at: clock, seconds, cpuMs }) } : {}),
     check: async () => { clock += 1000; if (clock >= o.until) done(); return o.answers(clock); },
     onStall: (seconds, next, again) => void stalls.push({ at: clock, seconds, next, again }),
   });
@@ -101,41 +101,63 @@ test("watchdog: a process that hasn't answered since it started isn't counted as
   assert.ok(silent[0].at >= 39_000 && silent[0].seconds <= 12, JSON.stringify(silent));
 });
 
-test("watchdog: a silent process that got next to no CPU while the machine was busy is starved: waited for, up to 2 minutes, and said once", async () => {
-  // No CPU at all, never answering, the machine busy: no restart until 2 minutes without an answer.
-  const starved: { at: number; seconds: number; cpuMs: number }[] = [];
-  const stalls = await run({ backoff: false, answers: () => false, cpu: () => 5000, until: 125_000, starved });
-  assert.equal(starved.length, 1, JSON.stringify(starved));
-  assert.ok(starved[0].seconds >= 10 && starved[0].seconds <= 12 && starved[0].cpuMs === 0, JSON.stringify(starved));
-  assert.ok(stalls.length >= 1 && stalls[0].seconds > BACKOFF_MAX_MS / 1000 && stalls[0].seconds <= BACKOFF_MAX_MS / 1000 + 2, JSON.stringify(stalls));
+/** A process that gets no CPU and waits for one 90% of the time (Linux's schedstat), from `from` on. */
+const waiting = (t: number): ProcSample => ({ cpuMs: 5000, waitMs: t * 0.9, runnable: true });
+const restartedAt = (stalls: { seconds: number }[], from: number, to: number) => stalls.length >= 1 && stalls[0].seconds >= from && stalls[0].seconds <= to;
+
+test("watchdog: silent, next to no CPU, and waiting for one (starved): waited for up to 2 minutes, said once, the tools' and workerd's (back-off) alike", async () => {
+  for (const backoff of [false, true]) {
+    const starved: { at: number; seconds: number; cpuMs: number }[] = [];
+    const stalls = await run({ backoff, answers: () => false, sample: waiting, until: 125_000, starved });
+    assert.equal(starved.length, 1, JSON.stringify(starved));
+    assert.ok(starved[0].seconds >= 10 && starved[0].seconds <= 12 && starved[0].cpuMs === 0, JSON.stringify(starved));
+    assert.ok(restartedAt(stalls, BACKOFF_MAX_MS / 1000, BACKOFF_MAX_MS / 1000 + 2), `${backoff}: ${JSON.stringify(stalls)}`);
+  }
   // Starved, then it answers: nothing restarted.
-  assert.deepEqual(await run({ backoff: false, answers: (t) => t >= 40_000, cpu: () => 0, until: 60_000 }), []);
+  assert.deepEqual(await run({ backoff: false, answers: (t) => t >= 40_000, sample: waiting, until: 60_000 }), []);
 });
 
-test("watchdog: a silent process that burns CPU is stuck, and so is one that got none on a quiet machine: restarted as before", async () => {
-  // Burning a core the whole time: the stall rule's 10 s.
-  const burning = await run({ backoff: false, answers: () => false, cpu: (t) => t, until: 30_000 });
-  assert.ok(burning.length >= 1 && burning[0].seconds <= 12, JSON.stringify(burning));
-  // No CPU, but the machine isn't busy (a process waiting on itself): stuck.
-  const quiet = await run({ backoff: false, answers: () => false, cpu: () => 0, busy: () => false, until: 30_000 });
-  assert.ok(quiet.length >= 1 && quiet[0].seconds <= 12, JSON.stringify(quiet));
-  // Its CPU time can't be read (it's gone): as before.
-  const gone = await run({ backoff: false, answers: () => false, cpu: () => undefined, until: 30_000 });
-  assert.ok(gone.length >= 1 && gone[0].seconds <= 12, JSON.stringify(gone));
+test("watchdog: stuck, not starved: burning CPU, spinning up to its CPU quota, deadlocked, or starved and then spinning", async () => {
+  // Burning a core: the stall rule's 10 s.
+  assert.ok(restartedAt(await run({ backoff: false, answers: () => false, sample: (t) => ({ cpuMs: t, waitMs: 0, runnable: true }), until: 30_000 }), 10, 12));
+  // Spinning under a quota of 5% of a CPU (a cgroup's cpu.max, a throttled vCPU): little CPU and a queue's wait, but it's
+  // throttled, which is its own doing.
+  const quota = (t: number): ProcSample => ({ cpuMs: t * 0.05, waitMs: t * 0.9, runnable: true, throttledUs: t * 950 });
+  assert.ok(restartedAt(await run({ backoff: false, answers: () => false, sample: quota, until: 30_000 }), 10, 12));
+  // Deadlocked: no CPU and not waiting for one, the machine busy or not.
+  assert.ok(restartedAt(await run({ backoff: false, answers: () => false, sample: () => ({ cpuMs: 5000, waitMs: 1000, runnable: false }), until: 30_000 }), 10, 12));
+  // Starved for 40 s, then it spins: restarted within the stall rule's 10 s of the change, not at 2 minutes.
+  const turns = await run({ backoff: false, answers: () => false, sample: (t) => (t < 40_000 ? waiting(t) : { cpuMs: 5000 + (t - 40_000), waitMs: 36_000, runnable: true }), until: 60_000 });
+  assert.ok(restartedAt(turns, 41, 51), JSON.stringify(turns));
 });
 
-test("watchdog: a process's CPU time counts the processes under it (workerd under its sandbox), and ps's times read", async () => {
+test("watchdog: where no run-queue wait can be read (macOS), runnable now and before with the machine busy is starved", async () => {
+  const mac = (runnable: boolean) => () => ({ cpuMs: 5000, runnable });
+  assert.deepEqual(await run({ backoff: false, answers: () => false, sample: mac(true), until: 60_000 }), []);
+  assert.ok(restartedAt(await run({ backoff: false, answers: () => false, sample: mac(true), busy: () => false, until: 30_000 }), 10, 12));
+  assert.ok(restartedAt(await run({ backoff: false, answers: () => false, sample: mac(false), until: 30_000 }), 10, 12));
+});
+
+test("watchdog: a read that fails is tried again at the next look; one that never works restarts as before", async () => {
+  // The first reads fail (ps timing out on a starved machine): the later ones still find it starved.
+  assert.deepEqual(await run({ backoff: false, answers: () => false, sample: (t) => (t < 8000 ? undefined : waiting(t)), until: 60_000 }), []);
+  assert.ok(restartedAt(await run({ backoff: false, answers: () => false, sample: () => undefined, until: 30_000 }), 10, 12));
+});
+
+test("watchdog: a process's sample covers the processes under it (workerd under its sandbox)", async () => {
   const { spawn } = await import("node:child_process");
-  // A shell (next to no CPU of its own) with a busy child.
-  const sh = spawn("sh", ["-c", "node -e 'const e = Date.now() + 5000; while (Date.now() < e);'; sleep 5"], { stdio: "ignore" });
+  // A shell (next to no CPU of its own) with a busy child, as a group of its own (as workerd is started).
+  const sh = spawn("sh", ["-c", "node -e 'const e = Date.now() + 5000; while (Date.now() < e);'; sleep 5"], { stdio: "ignore", detached: true });
   try {
     await new Promise((r) => setTimeout(r, 2500));
-    const ms = await cpuTimeMs(sh.pid);
-    assert.ok(ms !== undefined && ms >= 1000, `${ms} ms`);
+    const s = await sampleProcess(sh.pid);
+    assert.ok(s && s.cpuMs >= 1000, JSON.stringify(s));
+    assert.equal(s.runnable, true, JSON.stringify(s));
+    if (process.platform === "linux") assert.ok(s.waitMs !== undefined, JSON.stringify(s));
   } finally {
-    sh.kill();
+    process.kill(-sh.pid!, "SIGKILL");
   }
-  assert.equal(await cpuTimeMs(2 ** 22 + 12345), undefined);
+  assert.equal(await sampleProcess(2 ** 22 + 12345), undefined);
   assert.deepEqual(["1:02.34", "01:02:03", "2-01:02:03", "nope"].map(parseCpuTime), [62_340, 3_723_000, 176_523_000, undefined]);
 });
 
