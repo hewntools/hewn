@@ -63,7 +63,7 @@ export class Data extends Domain {
     requireOwner(owner);
     this.visibleActive(owner, capabilityId);
     // After a version going live now, never during it (its migrations, then its activation, are one step).
-    return this.platform.promotionLock(capabilityId, () => this.rollbackNow(owner, capabilityId, version));
+    return this.platform.promotionLock(capabilityId, () => this.rollbackNow(owner, capabilityId, version), `${capabilityId} is being rolled back`);
   }
 
   private async rollbackNow(owner: Agent, capabilityId: string, version?: number): Promise<{ from: number; to: number }> {
@@ -182,7 +182,7 @@ export class Data extends Domain {
     requireOwner(owner);
     this.visibleActive(owner, capabilityId);
     // Not while a version is backed up, migrated and made live: after it, into the version live then.
-    return this.platform.promotionLock(capabilityId, () => this.importNow(owner, capabilityId, tables));
+    return this.platform.promotionLock(capabilityId, () => this.importNow(owner, capabilityId, tables), `data is being imported into ${capabilityId}`);
   }
 
   private async importNow(owner: Agent, capabilityId: string, tables: Record<string, Record<string, unknown>[]>): Promise<{ rows: number }> {
@@ -242,7 +242,7 @@ export class Data extends Domain {
       const backup = await this.emptyNow(owner, capabilityId, req.sample);
       const sample = req.sample ? await this.d.sharing.replaySample(capabilityId, owner.id) : null;
       return { backup, sample };
-    });
+    }, `${capabilityId} is being started over`);
   }
 
   /** Start over's emptying, under the tool's promotion lock: back up, drop and migrate again from scratch. */
@@ -277,7 +277,8 @@ export class Data extends Domain {
 
   /** A delete or a restore while a version of the tool goes live: refused, to be done again in a moment. */
   private notPromoting(capabilityId: string) {
-    if (this.platform.isPromoting(capabilityId)) throw new PlatformError("conflict", `a version of ${capabilityId} is going live right now; try again in a moment`);
+    const what = this.platform.promotingNow(capabilityId);
+    if (what) throw new PlatformError("conflict", `${what} right now; try again in a moment`);
   }
 
   restore(owner: Agent, capabilityId: string) {
