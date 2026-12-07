@@ -358,7 +358,7 @@ describe("Full auto decides on the live version as it is when the checks pass", 
     assert.equal(done.status, "review", done.log.join("\n"));
     assert.equal(done.review!.moved, true);
     assert.deepEqual(done.review!.asks?.grants, ["host:api.example.com"], "v1 doesn't ask for it");
-    assert.match(done.log.join("\n"), /the tool changed while this was built and checked/);
+    assert.match(done.log.join("\n"), /the tool was rolled back, changed or deleted while this was built and checked/);
     assert.equal(active(), 1, "the rollback stands");
     assert.equal((await t.platform.approveBuild(WEB_USER, b.buildId)).status, "failed", "Allow refuses it as for any build the tool moved under");
   });
@@ -382,52 +382,100 @@ describe("Full auto decides on the live version as it is when the checks pass", 
     assert.equal((await t.platform.approveBuild(WEB_USER, b.buildId)).status, "failed");
   });
 
-  test("rolled back while its migrations run: nothing goes live, the data goes back to its backup; for an Allow too", async () => {
-    const { t, mode, active } = h;
-    /** A change with a migration (a new column), and a rollback to v1 while it migrates the live data. */
-    const migrating = (ws: string) => writeFileSync(join(ws, "migrations", "002_note.sql"), "ALTER TABLE runs ADD COLUMN note TEXT;\n");
-    const rollbackDuring = () => {
-      const rt = (t.platform as any).runtime;
-      const migrate = rt.migrate.bind(rt);
-      let once = false;
-      rt.migrate = async (state: { scratch?: string }, ...rest: unknown[]) => {
-        const r = await migrate(state, ...rest);
-        if (!state.scratch && !once) (once = true), await t.platform.rollback(USER, "running-log", 1);
-        return r;
-      };
-      return () => (rt.migrate = migrate);
+  /** Hold the next migration of the live data until `release()`; `migrating` resolves once it has started. */
+  const holdMigration = () => {
+    const rt = (h.t.platform as any).runtime;
+    const migrate = rt.migrate.bind(rt);
+    let release!: () => void;
+    let started!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const migrating = new Promise<void>((r) => (started = r));
+    let once = false;
+    rt.migrate = async (state: { scratch?: string }, ...rest: unknown[]) => {
+      if (!state.scratch && !once) (once = true), started(), await gate;
+      return migrate(state, ...rest);
     };
-    // Make v2 first, so a rollback to v1 is there to make.
+    return { release, migrating, undo: () => (rt.migrate = migrate) };
+  };
+  /** A change with a migration of its own (a new column). */
+  const column = (name: string) => (ws: string) => writeFileSync(join(ws, "migrations", `002_${name}.sql`), `ALTER TABLE runs ADD COLUMN ${name} TEXT;\n`);
+  const backups = () => (h.t.platform as any).runtime.listStates("running-log", "backup:before-v").then((x: string[]) => x.length);
+
+  test("one version goes live at a time: a rollback asked while one migrates waits, then rolls it back; a delete or a restore then is refused", async () => {
+    const { t, mode, active } = h;
     mode(t.claude, "live");
     assert.equal((await h.modify(t.claude, reword)).status, "promoted");
     assert.equal(active(), 2);
-    let undo = rollbackDuring();
+    const hold = holdMigration();
     try {
-      t.queue(migrating);
-      const b = await t.platform.settle((await t.platform.modify(t.claude, { capabilityId: "running-log", request: "a note" })).buildId);
-      assert.notEqual(b.status, "promoted", b.log.join("\n"));
-      assert.match(b.log.join("\n"), /the tool changed while this went live/);
-      assert.match(b.log.join("\n"), /state restored from its backup/);
-      assert.equal(active(), 1, "the rollback stands");
+      t.queue(column("note"));
+      const b = await t.platform.modify(t.claude, { capabilityId: "running-log", request: "a note" });
+      await hold.migrating;
+      const rollback = t.platform.rollback(USER, "running-log", 1);
+      assert.throws(() => t.platform.archive(USER, "running-log"), code("conflict", /going live right now/));
+      hold.release();
+      const done = await t.platform.settle(b.buildId);
+      assert.equal(done.status, "promoted", done.log.join("\n"));
+      assert.deepEqual(await rollback, { from: 3, to: 1 }, "after it, from the version it made live");
+      assert.equal(active(), 1);
       await t.platform.invoke(USER, { capabilityId: "running-log", operation: "list_runs" });
     } finally {
-      undo();
+      hold.undo();
     }
-    // An Allow (Checking required) the same way: built on a version made after the rollback, rolled back as it migrates.
-    t.queue(reword);
-    assert.equal((await t.platform.settle((await t.platform.modify(WEB_USER, { capabilityId: "running-log", request: "reword" })).buildId)).status, "promoted");
-    mode(t.claude, "wait");
-    t.queue(migrating);
-    const held = await t.platform.settle((await t.platform.modify(t.claude, { capabilityId: "running-log", request: "a note" })).buildId);
-    assert.equal(held.status, "review", held.log.join("\n"));
-    undo = rollbackDuring();
+  });
+
+  test("an Allow and a Full auto change at once: they take turns; the one built on a version no longer live fails before it migrates", async () => {
+    const { t, mode, active } = h;
+    // Held (Checking required) on v1.
+    t.queue(column("a"));
+    const held = await t.platform.settle((await t.platform.modify(t.claude, { capabilityId: "running-log", request: "a" })).buildId);
+    assert.equal(held.status, "review");
+    // A Full auto change on v1 too, made to migrate slowly; the Allow comes while it migrates.
+    mode(t.claude, "live");
+    const hold = holdMigration();
     try {
-      const allowed = await t.platform.approveBuild(WEB_USER, held.buildId);
+      t.queue(column("b"));
+      const b = await t.platform.modify(t.claude, { capabilityId: "running-log", request: "b" });
+      await hold.migrating;
+      const before = await backups();
+      const allow = t.platform.approveBuild(WEB_USER, held.buildId);
+      hold.release();
+      assert.equal((await t.platform.settle(b.buildId)).status, "promoted");
+      const allowed = await allow;
       assert.equal(allowed.status, "failed", allowed.log.join("\n"));
       assert.match(allowed.log.join("\n"), /the tool changed while this went live/);
+      assert.ok(!allowed.log.some((l) => /migrations applied|state backed up/.test(l)), "it backed up and migrated nothing");
+      assert.equal(await backups(), before, "no backup of its own");
+      assert.equal(active(), 2, "the Full auto change stays live");
+      assert.deepEqual((await t.platform.invoke(USER, { capabilityId: "running-log", operation: "list_runs" })).result !== undefined, true);
     } finally {
-      undo();
+      hold.undo();
     }
+  });
+
+  test("a version that moved before the lock: the build fails (or waits, on Full auto) before any backup or migration, a new tool's too", async () => {
+    const { t, active } = h;
+    // The owner's own change, built on v1; rolled back to... v1 is the only one: make v2 first, then roll back while it's checked.
+    assert.equal((await h.modify(WEB_USER, reword)).status, "promoted");
+    const v = (t.platform as any).d.validation;
+    const steps = v.validateSteps.bind(v);
+    let rolled = false;
+    v.validateSteps = async (...a: unknown[]) => {
+      if (!rolled) (rolled = true), await t.platform.rollback(USER, "running-log", 1);
+      return steps(...a);
+    };
+    const before = await backups();
+    const own = await h.modify(WEB_USER, column("c"));
+    assert.equal(own.status, "failed", own.log.join("\n"));
+    assert.match(own.log.join("\n"), /the tool changed while this went live/);
+    assert.equal(await backups(), before);
+    assert.equal(active(), 1);
+    v.validateSteps = steps;
+    // A new tool (no state before it): nothing to back up, and a check that fails changes nothing either.
+    t.queue((ws) => cpSync(join(FIXTURES, "ui-counter"), ws, { recursive: true }));
+    const created = await t.platform.settle((await t.platform.create(WEB_USER, { name: "UI Counter", purpose: "Count taps.", requirements: "A counter." })).buildId);
+    assert.equal(created.status, "promoted", created.log.join("\n"));
+    assert.ok(!created.log.some((l) => /state backed up/.test(l)));
   });
 
   test("new access of every kind waits: another tool's operation, a model, a host made wider, a host removed then asked for again", async () => {
@@ -556,7 +604,7 @@ describe("whose mode: a create's retry, an agent gone, another agent's view", ()
     const held = await t.platform.settle((await t.platform.modify(t.claude, { capabilityId: "running-log", request: "reword" })).buildId);
     assert.equal(held.status, "review");
     const own = t.platform.getBuild(t.claude, held.buildId);
-    assert.equal(own.review!.approval, "wait");
+    assert.equal(own.review!.approval, undefined, "its own: held, by no named mode either");
     assert.match(own.instructions!, /an agent's new tools and changes wait for the owner's approval/);
     const seen = t.platform.getBuild(other, held.buildId);
     assert.equal(seen.review!.approval, undefined);

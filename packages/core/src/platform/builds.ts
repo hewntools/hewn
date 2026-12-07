@@ -2989,7 +2989,7 @@ const reviewReason = (r: BuildReview, fix = false) =>
   fix
     ? "the owner asked for this fix and allows it before it goes live"
     : r.moved
-      ? "the tool changed while this was built and checked (a rollback or another change), so the owner decides"
+      ? "the tool was rolled back, changed or deleted while this was built and checked, so the owner decides"
       : r.asks
       ? `it asks for ${[r.asks.grants.length && `new access (${r.asks.grants.join(", ")})`, r.asks.settings.length && `${r.asks.settings.length === 1 ? "a new or changed setting" : "new or changed settings"} (${r.asks.settings.join(", ")})`].filter(Boolean).join(" and ")}, which waits for the owner`
       : "an agent's new tools and changes wait for the owner's approval";
@@ -3000,15 +3000,19 @@ const WHY_HELD = /(waiting for the owner's review before it goes live) \(.*\)$/;
 const withoutMode = (line: string) => line.replace(WHY_HELD, "$1");
 
 /**
- * A build as an agent sees it: why one is held (its agent's approval mode, what it asks for) only when it's its own.
- * The owner sees it all.
+ * A build as an agent sees it: held is held (status `review`), never by whose approval mode or with what the owner's
+ * card weighs (`approval`, `asks`, `moved`: another agent in its retry chain may be on another mode). Its own build
+ * keeps why in its instructions and log, in words that name no mode (`reviewReason`); another's says only that it
+ * waits for the owner. The owner sees it all.
  */
 function seenBy(agent: Agent, view: BuildView): BuildView {
-  if (agent.kind === "user" || view.requestedBy === agent.id) return view;
-  const { approval: _approval, asks: _asks, moved: _moved, ...review } = view.review ?? ({} as BuildReview);
+  if (agent.kind === "user" || !view.review) return view;
+  const { approval: _approval, asks: _asks, moved: _moved, ...review } = view.review;
+  if (view.requestedBy === agent.id) return { ...view, review: review as BuildReview };
   return {
     ...view,
     log: view.log.map(withoutMode),
-    ...(view.review ? { review: review as BuildReview, instructions: `The ${view.kind === "create" ? "new tool" : "change"} passed validation and waits for the owner's review in Hewn before it goes live. Call builds_get later to see the outcome.` } : {}),
+    review: review as BuildReview,
+    instructions: `The ${view.kind === "create" ? "new tool" : "change"} passed validation and waits for the owner's review in Hewn before it goes live. Call builds_get later to see the outcome.`,
   };
 }
