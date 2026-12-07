@@ -1093,27 +1093,23 @@ export const operations = {
       await frame.evaluate(() => window.parent.postMessage({ hewn: 1, type: "session", capabilityId: "running-log", id: "running-log" }, "*"));
       for (let i = 0; i < 50 && !seen.length; i++) await page.waitForTimeout(100);
       if (seen.length !== 1 || seen[0].what !== "POST /api/capabilities/quiet-counter/renew") throw new Error(`asked for ${JSON.stringify(seen)}`);
-      // A page the frame was sent to elsewhere can ask too, and what it gets opens nothing without the tool's key.
+      // A page the frame was sent to that isn't the screen (the web client's frame-src keeps it on Hewn's /tools/ and
+      // /try/ pages: here one without the key) can ask too, and what it gets opens nothing without the tool's key.
       await page.waitForTimeout(3100);
-      const elsewhere = "http://elsewhere.example/";
-      await page.route(`${elsewhere}**`, (route: any) => route.fulfill({ contentType: "text/html", body: "<!doctype html><p>elsewhere</p>" }));
-      try {
-        await frame.evaluate((u: string) => (location.href = u), elsewhere);
-        await frame.waitForURL(elsewhere);
-        const got = await frame.evaluate(
-          () =>
-            new Promise((resolve) => {
-              addEventListener("message", (e) => e.data?.type === "session" && resolve(e.data.ticket));
-              window.parent.postMessage({ hewn: 1, type: "session" }, "*");
-              setTimeout(() => resolve("none"), 5000);
-            }),
-        );
-        if (typeof got !== "string" || got === "none") throw new Error(`the page elsewhere got ${JSON.stringify(got)}`);
-        const opened = await page.evaluate((t: string) => fetch(`/tools/quiet-counter/auth?ticket=${t}`).then(async (r) => [r.status, await r.text()]), got);
-        if (opened[0] !== 401 || /hewn_session|~/.test(String(opened[1]))) throw new Error(`a renewal opened /auth: ${JSON.stringify(opened).slice(0, 200)}`);
-      } finally {
-        await page.unroute(`${elsewhere}**`);
-      }
+      const elsewhere = `${web}/tools/quiet-counter/auth?ticket=not-one`;
+      await frame.evaluate((u: string) => (location.href = u), elsewhere);
+      await frame.waitForURL(elsewhere);
+      const got = await frame.evaluate(
+        () =>
+          new Promise((resolve) => {
+            addEventListener("message", (e) => e.data?.type === "session" && resolve(e.data.ticket));
+            window.parent.postMessage({ hewn: 1, type: "session" }, "*");
+            setTimeout(() => resolve("none"), 5000);
+          }),
+      );
+      if (typeof got !== "string" || got === "none") throw new Error(`the page elsewhere got ${JSON.stringify(got)}`);
+      const opened = await page.evaluate((t: string) => fetch(`/tools/quiet-counter/auth?ticket=${t}`).then(async (r) => [r.status, await r.text()]), got);
+      if (opened[0] !== 401 || /hewn_session|~/.test(String(opened[1]))) throw new Error(`a renewal opened /auth: ${JSON.stringify(opened).slice(0, 200)}`);
       page.off("request", watch);
       if (!(await page.evaluate(() => (window as any).__stayed))) throw new Error("the web client's page reloaded");
     } finally {
