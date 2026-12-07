@@ -10,8 +10,8 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 ### Safety and limits
 
-- **OpenCode gets only the tools Hewn names.** A build gets file tools and `check`, the talk before it reads files and web pages, and every other tool is refused, one a newer OpenCode adds included. A build no longer has `todowrite` or `list`. See [The builder](docs/threat-model.md#the-builder).
 - The no-loss check doesn't compare a read whose result has more than 500,000 values, and the build's log says so. On a tool that big, the check still makes sure every row is kept, but a change that keeps the rows and empties what a read shows can get past it. See [The build](docs/building-tools.md#the-build).
+- **OpenCode gets only the tools Hewn names.** A build gets file tools and `check`, the talk before it reads files and web pages, and every other tool is refused, one a newer OpenCode adds included. A build no longer has `todowrite` or `list`. See [The builder](docs/threat-model.md#the-builder).
 
 ### Fixes
 
