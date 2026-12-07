@@ -215,7 +215,12 @@ describe("one Allow", () => {
     const held = await modify(t.claude, (ws) => editJson(join(ws, "capability.json"), (m) => ((m.requires ??= {}), (m.requires.hosts = ["config:FEED"]))));
     assert.equal(held.status, "review", held.log.join("\n"));
     const view = t.platform.getBuild(USER, held.buildId).review!.allow!;
-    assert.deepEqual([view.grants, view.hosts, view.settings], [["host:config:FEED"], { FEED: "10.0.0.5" }, []]);
+    assert.deepEqual([view.grants, view.hosts, view.settings, view.ownNetwork], [["host:config:FEED"], { FEED: "10.0.0.5" }, [], ["10.0.0.5"]]);
+    // The agent that asked sees what it asked for, never what the owner's setting holds.
+    const theirs = t.platform.getBuild(t.claude, held.buildId).review!.allow!;
+    assert.deepEqual(theirs.grants, ["host:config:FEED"]);
+    assert.equal(JSON.stringify(theirs).includes("10.0.0.5"), false, JSON.stringify(theirs));
+    assert.deepEqual([theirs.hosts, theirs.ownNetwork, theirs.ops, theirs.modelProblem], [undefined, undefined, undefined, undefined]);
     assert.equal((await t.platform.approveBuild(WEB_USER, held.buildId)).status, "promoted");
     assert.ok(t.platform.registry.grants("running-log").has("host:config:FEED"));
   });
@@ -281,5 +286,68 @@ describe("one Allow", () => {
     assert.equal(t.platform.secrets.get("secret-echo", "API_KEY"), undefined, "taken out again");
     assert.equal(t.platform.secrets.get("secret-echo", "API_TOKEN"), "tok", "what it had stays");
     assert.equal(ready("secret-echo").ready, true);
+  });
+  test("two Allows at once (a double click, another tab): the second is refused and touches nothing; the first goes live with its key", async () => {
+    await installFrom(t.platform, join(FIXTURES, "secret-echo"));
+    t.platform.setSecret(USER, "secret-echo", "API_TOKEN", "tok");
+    t.platform.approveGrants(USER, "secret-echo");
+    const held = await modify(t.claude, (ws) => {
+      asking({ secrets: ["API_KEY"] })(ws);
+      editJson(join(ws, "tests", "cases.json"), (c) => (c[0].expect.secretNames = ["API_TOKEN", "API_KEY"]));
+    }, "secret-echo");
+    assert.equal(held.status, "review", held.log.join("\n"));
+    const first = t.platform.approveBuild(WEB_USER, held.buildId, { keys: { API_KEY: "k-1" } });
+    await assert.rejects(t.platform.approveBuild(WEB_USER, held.buildId, { keys: { API_KEY: "k-2" } }), code("conflict", /already being allowed/));
+    await assert.rejects(t.platform.rejectBuild(USER, held.buildId), code("conflict", /already being allowed/));
+    const done = await first;
+    assert.equal(done.status, "promoted", done.log.join("\n"));
+    assert.equal(t.platform.secrets.get("secret-echo", "API_KEY"), "k-1");
+    assert.equal(ready("secret-echo").ready, true, JSON.stringify(ready("secret-echo")));
+    await assert.rejects(t.platform.approveBuild(WEB_USER, held.buildId, { keys: { API_KEY: "k-2" } }), code("conflict", /isn't waiting for review/));
+    assert.equal(t.platform.secrets.get("secret-echo", "API_KEY"), "k-1", "the later one changed nothing");
+  });
+
+  test("a failure inside the transaction that makes it live: nothing live, nothing given or set, and the tool's data back to before its migrations", async () => {
+    await t.platform.invoke(USER, { capabilityId: "running-log", operation: "record_run", input: { date: "2026-12-01", distanceKm: 5, durationSeconds: 1500 } });
+    mode("live");
+    const held = await modify(t.claude, (ws) => {
+      asking({ hosts: ["api.example.com"], config: [{ name: "CITY" }] })(ws);
+      writeFileSync(join(ws, "migrations", "002_note.sql"), "ALTER TABLE runs ADD COLUMN note_text TEXT;\n");
+    });
+    assert.equal(held.status, "review", held.log.join("\n"));
+    const reg = t.platform.registry;
+    const setConfig = reg.setConfig.bind(reg);
+    reg.setConfig = () => {
+      throw new Error("disk I/O error");
+    };
+    let done;
+    try {
+      done = await t.platform.approveBuild(WEB_USER, held.buildId, { settings: { CITY: "Umeå" } });
+    } finally {
+      reg.setConfig = setConfig;
+    }
+    assert.equal(done.status, "failed", done.log.join("\n"));
+    assert.ok(done.log.some((l) => /migrations applied: 002_note/.test(l)), done.log.join("\n"));
+    assert.ok(done.log.some((l) => /its data went back to the backup from before its migrations/.test(l)), done.log.join("\n"));
+    assert.equal(active(), 1);
+    assert.ok(!reg.grants("running-log").has("host:api.example.com"));
+    assert.deepEqual(reg.config("running-log"), {});
+    const state = await (t.platform as any).runtime.dumpState({ capabilityId: "running-log" });
+    assert.equal(state.runs.length, 1, "its run is there");
+    assert.ok(!("note_text" in state.runs[0]), `the column its migration added is gone: ${JSON.stringify(state.runs[0])}`);
+    const runs = (await t.platform.invoke(USER, { capabilityId: "running-log", operation: "list_runs" })).result as { runs: unknown[] };
+    assert.equal(runs.runs.length, 1, "the live version still works on it");
+  });
+
+  test("a switch left off: said no to, as on the Authorize sheet; it goes live, not ready for it, and what's on is given", async () => {
+    const held = await modify(t.claude, asking({ hosts: ["a.example.com", "b.example.com"] }));
+    // Only what the card named, and never a key: the others are left out.
+    const done = await t.platform.approveBuild(WEB_USER, held.buildId, { declined: ["host:b.example.com", "host:c.example.com", "secret:API_KEY", 7] });
+    assert.equal(done.status, "promoted", done.log.join("\n"));
+    assert.ok(done.log.includes("allowed with it: host:a.example.com"), done.log.join("\n"));
+    assert.ok(done.log.includes("said no with it: host:b.example.com"), done.log.join("\n"));
+    const r = ready();
+    assert.deepEqual([r.ready, r.pendingGrants, r.declinedGrants, r.onlySaidNo], [false, ["host:b.example.com"], ["host:b.example.com"], true]);
+    assert.ok(t.platform.registry.grants("running-log").has("host:a.example.com"));
   });
 });

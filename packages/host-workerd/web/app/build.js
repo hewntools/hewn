@@ -572,6 +572,7 @@ function buildPanel(id, { compact = false, onPromoted, carry } = {}) {
       const decide = (approve, btn) => async () => {
         btn.disabled = true;
         try {
+          if (approve) await allow.before();
           const r = await api(`/builds/${enc(id)}/${approve ? "approve" : "reject"}`, { method: "POST", ...(approve ? { body: allow.values() } : {}) });
           if (approve) allowedHere = true;
           invalidateCaps();
@@ -674,7 +675,8 @@ function buildPanel(id, { compact = false, onPromoted, carry } = {}) {
         b.widgetSheet && [h("div", { class: "eyebrow" }, "Its widgets"), h("img", { class: "build-shot", src: shotUrl(id, "widgets"), alt: "Its widgets in every size, as drawn during validation" })],
         b.review.newOperations.length > 0 && h("div", { class: "eyebrow" }, create ? "What agents can do with it" : "New"),
         ...b.review.newOperations.map((o) => reviewOp(o, { full: true })),
-        changes && [h("div", { class: "eyebrow" }, changes.every(([ok]) => ok) ? "Nothing else changes" : "Also"), changeList(changes)],
+        // New access is in its rows below (One Allow): then it isn't "nothing else".
+        changes && [h("div", { class: "eyebrow" }, changes.every(([ok]) => ok) && !(b.review.allow && b.review.changes.newGrants.length) ? "Nothing else changes" : "Also"), changeList(changes)],
         shownFiles && files,
         reviewRequest(b, all),
         allow.block,

@@ -666,7 +666,7 @@ export const operations = {
   });
 
   if (!real)
-  await step("one Allow: an agent's change that asks for a host and a setting names the host and has the setting's field; Allow waits for it, then it's live and ready, and nothing else opens", async () => {
+  await step("one Allow: an agent's change that asks for a host and a setting shows the host's row with its switch and the setting's field; Allow waits for it, then it's live and ready, and nothing else opens", async () => {
     const client = new Client({ name: "e2e", version: "0" });
     await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
     const parse = (r: any) => JSON.parse(r.content[0].text);
@@ -686,11 +686,20 @@ export const operations = {
     await client.close();
     if (held.status !== "review") throw new Error(held.log?.join("\n") ?? JSON.stringify(held));
     await page.goto(`${web}/#/b/${b.buildId}`);
-    const card = page.locator(".card", { hasText: "Allowing it also" });
-    await card.getByText("Lets it reach api.example.com.").waitFor();
+    // The Authorize sheet's rows on the card: the host with its switch (on), CITY's field; the access isn't said twice.
+    const card = page.locator(".card", { hasText: "It wants to" });
+    const hostRow = card.locator(".review-allow li", { hasText: "Reach api.example.com" });
+    await hostRow.waitFor();
+    if (!(await hostRow.locator("input.switch").isChecked())) throw new Error("the host's switch starts off");
+    if ((await card.getByText("api.example.com").count()) !== 1) throw new Error("the host is named more than once on the card");
     const yes = card.getByRole("button", { name: "Allow", exact: true });
     if (!(await yes.isDisabled())) throw new Error("Allow is on with CITY empty");
     await card.getByText("Fill in CITY to allow it.").waitFor();
+    // Switched off, the card says what that means; back on, it doesn't.
+    await hostRow.locator("input.switch").uncheck();
+    await card.getByText("Switched off, it goes live without it").waitFor();
+    await hostRow.locator("input.switch").check();
+    if (await card.getByText("Switched off, it goes live without it").count()) throw new Error("the switched-off line stays after switching it back on");
     await page.screenshot({ path: "/tmp/e2e-fr-one-allow.png" });
     await card.getByLabel("CITY").fill("Umeå");
     await yes.click();

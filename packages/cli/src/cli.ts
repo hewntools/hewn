@@ -127,11 +127,12 @@ const openUrl = (target: string) => {
 };
 
 /** A grant an Allow gives, in words (`hewn review`): "reach api.example.com", "reach the host in FEED (10.0.0.5)". */
-function allowWords(g: string, a: { keys: { name: string }[]; hosts?: Record<string, string>; ops?: Record<string, string> }): string {
+function allowWords(g: string, a: { keys: { name: string }[]; hosts?: Record<string, string>; ops?: Record<string, string>; ownNetwork?: string[] }): string {
   const [kind, ...rest] = g.split(":");
   const x = rest.join(":");
-  if (kind === "host" && x.startsWith("config:")) return `reach the host in ${x.slice(7)}${a.hosts?.[x.slice(7)] ? ` (${a.hosts[x.slice(7)]})` : ""}`;
-  if (kind === "host") return `reach ${x}`;
+  const where = (host: string) => (a.ownNetwork?.includes(host) ? `${host}, an address on your own network` : host);
+  if (kind === "host" && x.startsWith("config:")) return `reach the host in ${x.slice(7)}${a.hosts?.[x.slice(7)] ? ` (${where(a.hosts[x.slice(7)])})` : ""}`;
+  if (kind === "host") return `reach ${where(x)}`;
   if (kind === "capability") return `use ${x}${a.ops?.[g] ? ` (${a.ops[g]})` : ""}`;
   if (kind === "model") return `use a model (${x}), which costs per call`;
   return a.keys.some((k) => k.name === x) ? `use the key ${x}` : `use your stored ${x}`;

@@ -837,8 +837,10 @@ export class Validation extends Domain {
     const migrations = migrationsOf(files);
     const next = this.registry.latestVersionNumber(id) + 1;
     const live: StateRef = { capabilityId: id };
+    let backup: StateRef | null = null;
     if (await this.runtime.hasState(live)) {
-      await this.runtime.copyState(live, { capabilityId: id, scratch: `backup:before-v${next}-${Date.now()}` });
+      backup = { capabilityId: id, scratch: `backup:before-v${next}-${Date.now()}` };
+      await this.runtime.copyState(live, backup);
       // Per-promotion backups are a safety net for this step; nightly backups are the archive. Keep 3.
       const backups = (await this.runtime.listStates(id, "backup:before-v")).sort((a, b) => Number(b.split("-").at(-1)) - Number(a.split("-").at(-1)));
       for (const old of backups.slice(3)) await this.runtime.dropState({ capabilityId: id, scratch: old });
@@ -854,13 +856,24 @@ export class Validation extends Domain {
 
     const before = this.registry.getCapability(id)?.activeVersion ?? null;
     const installed = installedFrom(build);
-    this.registry.transaction(() => {
-      this.registry.insertVersion({ capabilityId: id, version: next, manifest, contentHash: code.hash, buildId: build.id });
-      this.registry.promote({ id, name: manifest.name, purpose: manifest.purpose, version: next });
-      // Installed from a file: where it came from becomes the record every later version is stamped from.
-      if (installed && !this.registry.getCapability(id)?.source) this.registry.setSource(id, installed);
-      withIt?.(next);
-    });
+    try {
+      this.registry.transaction(() => {
+        this.registry.insertVersion({ capabilityId: id, version: next, manifest, contentHash: code.hash, buildId: build.id });
+        this.registry.promote({ id, name: manifest.name, purpose: manifest.purpose, version: next });
+        // Installed from a file: where it came from becomes the record every later version is stamped from.
+        if (installed && !this.registry.getCapability(id)?.source) this.registry.setSource(id, installed);
+        withIt?.(next);
+      });
+    } catch (e) {
+      // Nothing of it went live, but its migrations ran on the tool's data: back to its backup from just before them
+      // (still under the lock), or, a tool that had none, its data goes. Its values are checked before it migrates, so
+      // this is a failure of Hewn's own database.
+      if (applied.length || !backup) {
+        await (backup ? this.runtime.copyState(backup, live) : this.runtime.dropState(live));
+        if (applied.length) step(`its data went back to the backup from before its migrations`);
+      }
+      throw e;
+    }
     this.platform.activity.changed();
     // Grants this version no longer asks for go: asking again later means asking the owner again.
     const wanted = new Set(wantedGrants(manifest));

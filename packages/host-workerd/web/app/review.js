@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Review of an agent's change: what's new, and what else changes.
-import { actorLabel, ago, andList, api, builderLabel, capRef, h, pixelGlyph, rowCells } from "../kit.js";
-import { perCall, tierModel } from "./grants.js";
-import { usd } from "./models.js";
+import { actorLabel, ago, andList, api, builderLabel, capRef, h, pixelGlyph, requestRows, rowCells } from "../kit.js";
+import { put } from "./frame.js";
+import { grantRow, grantText, hostOf, perCall, providerKeyBlock, settingRow, tierModel } from "./grants.js";
+import { privateHost } from "./hosts.js";
+import { titleCase, usd } from "./models.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
 
 export { changeList, reviewAllow, reviewAsks, reviewChanges, reviewOp, reviewReading, reviewRequest, reviewTitle, reviewWarnings, warnedWords, warningsAsk };
@@ -59,112 +61,125 @@ function reviewOp(o, { full }) {
 /** Held on Full auto: what it asks for that waits for you (new access, new or changed settings), or that the tool changed under it. Nothing otherwise. */
 function reviewAsks(r) {
   const a = r.asks;
-  const what = a && [a.grants.length && `new access (${a.grants.join(", ")})`, a.settings.length && `${a.settings.length === 1 ? "a new or changed setting" : "new or changed settings"} (${a.settings.join(", ")})`].filter(Boolean);
-  const lines = [what?.length && `It asks for ${andList(what)}, which waits for you.`, r.moved && "The tool was rolled back, changed or deleted while this was built, so it waits for you."].filter(Boolean);
+  // With One Allow, the rows below name them: here only why it waits.
+  const named = (list) => (r.allow ? "" : ` (${list.join(", ")})`);
+  const what = a && [a.grants.length && `new access${named(a.grants)}`, a.settings.length && `${a.settings.length === 1 ? "a new or changed setting" : "new or changed settings"}${named(a.settings)}`].filter(Boolean);
+  const lines = [what?.length && `It asks for ${andList(what)}, which waits for you${r.allow ? ": they're below" : ""}.`, r.moved && "The tool was rolled back, changed or deleted while this was built, so it waits for you."].filter(Boolean);
   return lines.length ? h("div", { class: "small muted" }, lines.join(" ")) : null;
 }
 
-/** A host on the owner's own network or machine (private, loopback, link-local): worth saying in words. */
-const ownNetwork = (host) => {
-  const h = String(host).replace(/^\[|\]$/g, "").toLowerCase();
-  if (h === "localhost" || /\.(localhost|local|internal|lan|home)$/.test(h)) return true;
-  const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(h);
-  if (m) {
-    const [a, b] = [Number(m[1]), Number(m[2])];
-    return a === 0 || a === 10 || a === 127 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
-  }
-  return h === "::" || h === "::1" || /^f[cd][0-9a-f]{0,2}:/.test(h) || /^fe[89ab][0-9a-f]?:/.test(h);
-};
-/** The host a setting's value gives ("https://feeds.example.com/rss" → "feeds.example.com"), as Hewn reads it; "" for none. */
-const hostFrom = (v) => {
-  const t = String(v ?? "").trim();
-  if (!t) return "";
-  try {
-    return new URL(t.includes("://") ? t : `http://${t}`).hostname.replace(/^\[|\]$/g, "");
-  } catch {
-    return "";
-  }
-};
-/** A host as the card says it: on the owner's own network, it says so. */
-const hostWords = (host) => (ownNetwork(host) ? `${host}, an address on your own network` : host);
-const EFFECT_WORDS = { read: "reads there", write: "changes things there", destructive: "can delete there", missing: "it doesn't offer now" };
 /**
- * A grant the card names, as the owner reads it: what Allow lets the tool do. `field(name)`: the setting's field on
- * the card, for a host that comes from it; `model`: the model's words (tier, cost), filled in once known.
- */
-const allowText = (g, all, a, field) => {
-  const [kind, ...rest] = g.split(":");
-  const x = rest.join(":");
-  if (kind === "host" && x.startsWith("config:")) {
-    const name = x.slice(7);
-    const host = a.hosts?.[name] ?? hostFrom(field(name)?.value);
-    return host ? `reach ${hostWords(host)} (the host in ${name})` : `reach the host you put in ${name}`;
-  }
-  if (kind === "host") return `reach ${x.startsWith("*.") ? `any site ending in ${x.slice(1)}` : hostWords(x)}`;
-  if (kind === "capability") {
-    const [tool, op] = x.split("/");
-    return `use ${all.get(tool)?.name ?? tool}'s ${op.split("@")[0].replace(/_/g, " ")} (${EFFECT_WORDS[a.ops?.[g]] ?? "on that tool"})`;
-  }
-  if (kind === "model") return a.modelWords ?? `use a model (${x}), which costs per call`;
-  // A key it asks for again that's still stored: Allow lets it use it (one not stored has its field below).
-  if (kind === "secret" && !a.keys.some((k) => k.name === x)) return `use your stored ${x}`;
-  return null;
-};
-/**
- * One Allow (`review.allow`): what it also lets the tool do, named, and a field for each value it goes live with (a
- * setting, its suggested value in it; a key, never prefilled). `values()`: what's filled in; `missing()`: what isn't.
- * Nothing when the review has none of it (from before 0.4.14, or it asks for nothing and needs no values).
+ * One Allow (`review.allow`), as the Authorize sheet asks it, with its rows (the same components and words): a field
+ * per setting (its suggested value in it), then a row per host, other tool's operation and model it asks for, each
+ * with its switch (on; off is a no, as on the sheet), then a row per key (a field when it isn't stored). A host that
+ * comes from a setting reads as its value gives it, as it's typed. `values()`: what Allow sends (the settings, the keys,
+ * what's switched off); `missing()`: the fields still empty; `before()`: runs before it's sent (a model budget typed
+ * in). Nothing when the review has none of it (from before 0.4.14, or it asks for nothing and needs no values).
  */
 function reviewAllow(b, all, onInput = () => {}) {
-  const a = { ...b.review.allow };
+  const empty = { block: null, values: () => ({}), missing: () => [], before: async () => {} };
+  const a = b.review.allow;
+  if (!a) return empty;
+  const picks = new Map();
   const fields = new Map();
-  const empty = { block: null, values: () => ({}), missing: () => [] };
-  if (!b.review.allow) return empty;
-  const field = (name) => fields.get(name)?.input;
-  const lets = h("div", {});
-  const draw = () => {
-    const words = a.grants.map((g) => allowText(g, all, a, field)).filter(Boolean);
-    lets.textContent = words.length ? `Lets it ${andList(words)}.` : "";
-    lets.hidden = !words.length;
+  const value = (name) => fields.get(name)?.input.value ?? "";
+  // A host from a setting: the one its stored value gives, else what's typed in its field.
+  const hostIn = (name) => a.hosts?.[name] ?? (hostOf(value(name)) || null);
+  const item = (g) => {
+    const [kind, ...rest] = g.split(":");
+    const x = rest.join(":");
+    if (kind === "host") return { grant: g, kind, host: x.startsWith("config:") ? hostIn(x.slice(7)) : x };
+    if (kind === "capability") return { grant: g, kind, sideEffect: a.ops?.[g] ?? "missing", target: x.split("/")[0] };
+    return { grant: g, kind };
   };
-  const row = (x, key) => {
-    const input = h("input", { type: key ? "password" : "text", autocomplete: "off", value: key ? "" : x.suggested ?? "", placeholder: key ? "Paste the key" : x.description, "aria-label": x.name, oninput: () => (draw(), onInput()) });
-    fields.set(x.name, { input, key });
-    return h("label", { class: "field" }, h("span", { class: "label" }, h("span", { class: "mono" }, x.name), key && h("span", { class: "faint" }, " · key")), x.description && h("span", { class: "small muted" }, x.description), input);
+  const offNote = h("div", { class: "small muted" });
+  const modelSlot = h("div", {});
+  const fromSettings = [];
+  const refresh = () => {
+    // The host a setting gives, as it's typed: its row says it (an address on the owner's own network says so).
+    for (const r of fromSettings) {
+      const it = item(r.grant);
+      const main = grantText(it, all);
+      r.parts.main.replaceWith(main);
+      r.parts.main = main;
+      // A name, not an address: where it points is looked up only when the tool calls it.
+      r.note.textContent = it.host && !privateHost(it.host) && !/^\d+\.\d+\.\d+\.\d+$/.test(it.host) ? "Hewn doesn't look up where a name points: it may lead to your own network too." : "";
+    }
+    const off = [...picks.values()].filter((sw) => !sw.checked).length;
+    // A model switched off needs no model set up for it.
+    modelSlot.hidden = picks.get(a.grants.find((g) => g.startsWith("model:")))?.checked === false;
+    offNote.textContent = off ? `Switched off, it goes live without ${off === 1 ? "it" : "them"}, and won't run until you allow ${off === 1 ? "it" : "them"} on its Info page.` : "";
   };
-  const rows = [...a.settings.map((x) => row(x, false)), ...a.keys.map((x) => row(x, true))];
-  draw();
-  // A model: its tier and about what a call costs, as the Authorize sheet says (once the models are known).
-  const modelGrant = a.grants.find((g) => g.startsWith("model:"));
-  if (modelGrant && a.model?.tier)
+  const change = () => (refresh(), onInput());
+  const settingRows = a.settings.map((x) => {
+    const { row, input } = settingRow(x, change);
+    fields.set(x.name, { input, key: false });
+    return row;
+  });
+  let m = null;
+  let modelSub = null;
+  const keyField = (name) => {
+    if (a.signIn || !a.keys.some((k) => k.name === name)) return null;
+    const input = h("input", { type: "password", autocomplete: "off", placeholder: "Paste value", "aria-label": name, oninput: change });
+    fields.set(name, { input, key: true });
+    return input;
+  };
+  const ctx = { all, picks, onChange: change, keyField, model: a.model, m, modelSwitch: true };
+  const grantRows = a.grants
+    .filter((g) => !g.startsWith("secret:"))
+    .map((g) => {
+      const parts = grantRow({ ...item(g), approved: false }, ctx);
+      if (g.startsWith("host:config:")) {
+        parts.sub = h("span", {});
+        fromSettings.push({ grant: g, parts, note: parts.sub });
+      }
+      if (g.startsWith("model:")) parts.sub = modelSub = h("span", {}, parts.sub);
+      return parts;
+    });
+  // Its keys: the ones it asks to use (a field unless stored: "Already stored"), and the ones it needs a value for.
+  const keyNames = [...new Set([...a.grants.filter((g) => g.startsWith("secret:")).map((g) => g.slice(7)), ...a.keys.map((k) => k.name)])];
+  const keyRows = keyNames.map((name) => {
+    const k = a.keys.find((x) => x.name === name);
+    return grantRow({ grant: `secret:${name}`, kind: "secret", approved: false, description: k ? k.description : "Already stored" }, ctx);
+  });
+  const rows = [...settingRows, ...grantRows, ...keyRows];
+  if (!rows.length && !a.signIn && !a.modelProblem) return empty;
+  // A model: its tier's cost once the models are known; no provider yet, its key right here, as on the sheet.
+  let keyBlock = null;
+  if (a.model)
     api("/models")
-      .then((m) => {
-        const asked = tierModel(m, a.model.tier);
-        const cost = perCall(asked?.price);
-        a.modelWords = `use a model (the ${a.model.tier} tier${asked ? `, ${asked.name}` : ""}${cost ? `, about ${usd(cost)} a call` : ""}), which costs per call`;
-        draw();
+      .then((models) => {
+        m = models;
+        if (modelSub && a.model.tier) {
+          const cost = perCall(tierModel(m, a.model.tier)?.price);
+          modelSub.textContent = `Asked for ${titleCase(a.model.tier)}${cost ? ` · about ${usd(cost)} a call` : ""}`;
+        }
+        const needsKey = !m.host && (!m.provider || !m.providers.find((p) => p.id === m.provider)?.keySet);
+        if (needsKey) keyBlock = providerKeyBlock(m, (ok) => ok && put(modelSlot, h("div", { class: "small muted" }, "The model is set up.")));
+        put(modelSlot, keyBlock ?? (a.modelProblem && h("div", { class: "notice warn" }, h("span", {}, `It needs a model to run: ${a.modelProblem.replace(/\s*\(Settings › AI › Models\)$/, "")}. Set one up under `, h("a", { href: "#/settings/ai/models" }, "Settings › AI › Models"), "."))));
       })
       .catch(() => {});
-  if (!a.grants.length && !rows.length && !a.signIn && !a.modelProblem) return empty;
+  refresh();
   return {
     block: h(
       "div",
       { class: "stack-sm review-allow" },
-      h("div", { class: "eyebrow" }, "Allowing it also"),
-      lets,
-      rows.length > 0 && [h("div", { class: "small muted" }, rows.length === 1 ? "It goes live with this set:" : "It goes live with these set:"), ...rows],
-      a.keys.length > 0 && h("div", { class: "small faint" }, "Keys are kept encrypted with your other secrets, and agents never see them."),
+      h("div", { class: "eyebrow" }, "It wants to"),
+      requestRows(rows),
+      modelSlot,
+      offNote,
+      keyNames.length > 0 && a.keys.length > 0 && h("div", { class: "small faint" }, "Keys are kept encrypted with your other secrets. Hewn never shows them to agents."),
       a.signIn && h("div", { class: "small muted" }, "Then you sign in to the service, in Hewn."),
-      a.modelProblem && h("div", { class: "notice warn" }, h("span", {}, `It needs a model to run: ${a.modelProblem.replace(/\s*\(Settings › AI › Models\)$/, "")}. Set one up under `, h("a", { href: "#/settings/ai/models" }, "Settings › AI › Models"), ".")),
-      h("div", { class: "small faint" }, "You can take access back on the tool's Info page."),
+      h("div", { class: "small faint" }, `${picks.size ? "Allow gives it what's switched on. " : ""}You can take access back on the tool's Info page.`),
     ),
     values: () => {
       const settings = {};
       const keys = {};
       for (const [name, { input, key }] of fields) if (input.value.trim()) (key ? keys : settings)[name] = input.value.trim();
-      return { settings, keys };
+      return { settings, keys, declined: [...picks].filter(([, sw]) => !sw.checked).map(([g]) => g) };
     },
     missing: () => [...fields].filter(([, { input }]) => !input.value.trim()).map(([name]) => name),
+    before: async () => !modelSlot.hidden && keyBlock?.saveBudget(),
   };
 }
 
@@ -176,7 +191,8 @@ function reviewChanges(r) {
     r.connection && [false, "It's a connection: this code holds your sign-in for that service"],
     c.ui ? [false, "The screen changes"] : [true, "Screen unchanged"],
     c.migrations.length ? [false, `How data is stored changes (${c.migrations.join(", ")})`] : [true, "No change to how data is stored"],
-    c.newGrants.length ? [false, `Asks for new access: ${c.newGrants.join(", ")}${r.allow ? " (Allow gives it too)" : " (you approve that separately)"}`] : [true, "No new access"],
+    // With One Allow, the rows below name the new access, each with its switch: not again here.
+    c.newGrants.length ? !r.allow && [false, `Asks for new access: ${c.newGrants.join(", ")} (you approve that separately)`] : [true, "No new access"],
     c.changedOperations.length ? [false, `Updates ${andList(c.changedOperations.map(opLabel))} (compatibly)`] : [true, "Existing operations unchanged"],
     c.removedOperations.length && [false, `Removes ${andList(c.removedOperations.map(opLabel))} (unused)`],
   ].filter(Boolean);

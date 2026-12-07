@@ -96,6 +96,8 @@ export interface BuildReview {
     hosts?: Record<string, string>;
     /** In a view: what each named operation of another tool does (`capability:` grants): read, write or destructive. */
     ops?: Record<string, string>;
+    /** In a view: the hosts it would reach (declared, or given by a setting already set) on this machine or the owner's own network. */
+    ownNetwork?: string[];
   };
   /** What its checks found that didn't fail it (absent: none). The build's log has them too. */
   warnings?: CheckWarning[];

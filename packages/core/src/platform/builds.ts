@@ -16,6 +16,7 @@ import type { BuildPass, Files } from "../ports.ts";
 import { isPolish, type Pass, PASS_TRIES, PASSES, POLISH_KEEPS, passRequest } from "../passes.ts";
 import { SAMPLE_FILE } from "../bundle.ts";
 import type { BuildContext, BuildFeedback, BuildKind, BuildModel, BuildReading, BuildReview, BuildRow, BuildTurn, GrantKind } from "../registry.ts";
+import { privateHost } from "../hosts.ts";
 import { hostOf } from "./grants.ts";
 import { sha256 } from "../sha256.ts";
 import { MAX_SATURATION } from "./presentation.ts";
@@ -2229,6 +2230,8 @@ export class Builds extends Domain {
           return [g, m?.operations.find((o) => o.name === name && o.version === Number(v))?.sideEffect ?? "missing"];
         }),
     );
+    // The hosts it would reach that are on this machine or the owner's own network (as fetching a link refuses them).
+    const ownNetwork = [...new Set(a.grants.filter((g) => g.startsWith("host:")).map((g) => g.slice(5)).map((x) => (x.startsWith("config:") ? hosts[x.slice(7)] : x)))].filter((x): x is string => !!x && privateHost(x));
     return {
       ...a,
       settings: a.settings.filter((s) => set[s.name] === undefined),
@@ -2236,6 +2239,7 @@ export class Builds extends Domain {
       ...(modelProblem ? { modelProblem } : {}),
       ...(Object.keys(hosts).length ? { hosts } : {}),
       ...(Object.keys(ops).length ? { ops } : {}),
+      ...(ownNetwork.length ? { ownNetwork } : {}),
     };
   }
 
@@ -2250,6 +2254,26 @@ export class Builds extends Domain {
     requireOwner(owner);
     const build = this.mustBuild(buildId);
     if (build.status !== "review" || !build.review) throw new PlatformError("conflict", `build ${buildId} isn't waiting for review (it is ${build.status})`);
+    // One Allow at a time per build (a double click, another tab): claimed before anything else happens, so a second is
+    // refused and touches nothing.
+    this.notBeingAllowed(buildId);
+    this.allowing.add(buildId);
+    try {
+      return await this.approveNow(owner, build, values);
+    } finally {
+      this.allowing.delete(buildId);
+    }
+  }
+
+  /** Builds an Allow is going through right now. */
+  private allowing = new Set<string>();
+  private notBeingAllowed(buildId: string) {
+    if (this.allowing.has(buildId)) throw new PlatformError("conflict", `build ${buildId} is already being allowed`);
+  }
+
+  private async approveNow(owner: Agent, build: BuildRow, values: { settings?: Record<string, unknown>; keys?: Record<string, unknown>; declined?: unknown }): Promise<BuildView> {
+    const buildId = build.id;
+    const review = build.review!;
     const need = this.allowNeeds(build);
     const given = (o: unknown, keep: (v: string) => string) => Object.fromEntries(Object.entries(o && typeof o === "object" && !Array.isArray(o) ? o : {}).filter(([, v]) => typeof v === "string" && keep(v)).map(([k, v]) => [k, keep(v as string)]));
     const settings = given(values.settings, (v) => v.trim());
@@ -2260,7 +2284,7 @@ export class Builds extends Domain {
     if (need) {
       const missing = [...need.settings.filter((s) => !settings[s.name]).map((s) => s.name), ...need.keys.filter((k) => !keys[k.name]).map((k) => k.name)];
       if (missing.length) throw new PlatformError("invalid_request", `fill in ${missing.join(", ")} to allow it: it goes live with ${missing.length === 1 ? "it" : "them"} set, or not at all`);
-      hosts = new Set((JSON.parse(text((await this.loadCandidate(build.review.contentHash)).files["capability.json"])) as CapabilityManifest).requires?.hosts ?? []);
+      hosts = new Set((JSON.parse(text((await this.loadCandidate(review.contentHash)).files["capability.json"])) as CapabilityManifest).requires?.hosts ?? []);
       for (const s of need.settings) {
         const v = settings[s.name];
         if (v.length > 2000) throw new PlatformError("invalid_request", `${s.name} must be 1–2000 characters`);
@@ -2274,18 +2298,25 @@ export class Builds extends Domain {
     try {
       const moved = build.baseVersion === null ? !cap || !!cap.activeVersion || !!cap.archivedAt : !cap?.activeVersion || !!cap.archivedAt || cap.activeVersion !== build.baseVersion;
       if (moved) throw new Error("the capability changed since this build was checked; retry it to build on the current version");
-      const v = await this.loadCandidate(build.review.contentHash);
+      const v = await this.loadCandidate(review.contentHash);
       const manifest = JSON.parse(text(v.files["capability.json"])) as CapabilityManifest;
       step(`approved by ${owner.id}`);
-      // One Allow, one step: the keys go to the store first (taken out again if nothing goes live), and the grants the
-      // card named and the settings go live in the same transaction as the version.
-      const stored = need ? need.keys.filter((k) => keys[k.name]).map((k) => (this.secrets.set(build.capabilityId, k.name, keys[k.name]), k.name)) : [];
+      // One Allow, one step: the keys go to the store first (put back as they were if nothing goes live: only what this
+      // Allow stored), and the grants the card named and the settings go live in the same transaction as the version.
+      const stored: { name: string; before: string | undefined }[] = [];
       let said: string[] = [];
       let version: number;
       try {
-        version = await this.d.validation.promoteVersion(build, manifest, v.files, { hash: build.review.contentHash, js: v.bundle }, step, build.baseVersion, need ? (next) => (said = this.allowWith(owner, build, next, need, settings, stored, hosts, declined)) : undefined);
+        for (const k of need?.keys ?? []) {
+          if (!keys[k.name]) continue;
+          const before = this.secrets.get(build.capabilityId, k.name);
+          this.secrets.set(build.capabilityId, k.name, keys[k.name]);
+          stored.push({ name: k.name, before });
+        }
+        const names = stored.map((k) => k.name);
+        version = await this.d.validation.promoteVersion(build, manifest, v.files, { hash: review.contentHash, js: v.bundle }, step, build.baseVersion, need ? (next) => (said = this.allowWith(owner, build, next, need, settings, names, hosts, declined)) : undefined);
       } catch (e) {
-        for (const name of stored) this.secrets.delete(build.capabilityId, name);
+        for (const k of stored.reverse()) k.before === undefined ? this.secrets.delete(build.capabilityId, k.name) : this.secrets.set(build.capabilityId, k.name, k.before);
         throw e;
       }
       step(`promoted: implementation v${version} is now active`);
@@ -2350,6 +2381,7 @@ export class Builds extends Domain {
     requireOwner(owner);
     const build = this.mustBuild(buildId);
     if (build.status !== "review" || !build.review) throw new PlatformError("conflict", `build ${buildId} isn't waiting for review (it is ${build.status})`);
+    this.notBeingAllowed(buildId);
     const line = `REJECTED by ${owner.id}: the ${build.kind === "create" ? "new tool" : "change"} didn't go live`;
     this.registry.updateBuild(buildId, { status: "cancelled", review: null, log: [...build.log, line] });
     this.buildEvent(buildId, line, `build ${buildId} [${build.kind} ${build.capabilityId}]`);
@@ -3124,7 +3156,7 @@ function seenBy(agent: Agent, view: BuildView): BuildView {
     const { approval: _approval, asks: _asks, moved: _moved, allow, ...review } = view.review;
     // Its own keeps what the owner's Allow would give and take (what it asked for), without what the owner's setup
     // says: the hosts their settings give, what other tools' operations do, their model setup. Another's: none of it.
-    const mine = own && allow ? (({ hosts: _hosts, ops: _ops, modelProblem: _model, ...asked }) => asked)(allow) : undefined;
+    const mine = own && allow ? (({ hosts: _hosts, ops: _ops, modelProblem: _model, ownNetwork: _own, ...asked }) => asked)(allow) : undefined;
     held = { review: { ...review, ...(mine ? { allow: mine } : {}) } as BuildReview };
   }
   if (own) return { ...view, ...held };

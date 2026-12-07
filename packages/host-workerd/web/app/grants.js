@@ -3,11 +3,12 @@
 import { actorLabel, andList, api, appIcon, capRef, caps, enc, fail, h, invalidateCaps, kindTag, modal, requestRows, sheetActions, sheetHead, sheetSteps, toast } from "../kit.js";
 import { HEALTH } from "./accounts.js";
 import { put } from "./frame.js";
+import { hostOf, privateHost } from "./hosts.js";
 import { PROVIDERS, titleCase, usd } from "./models.js";
 import { changeHref } from "./tool-actions.js";
 import { quickModelChange } from "./tool-model.js";
 
-export { grantRow, grantsSheet, grantText, hostFrom, kindPill, perCall, providerKeyBlock, reachText, settingRow, signInDialog, tierModel, TIERS };
+export { grantRow, grantsSheet, grantText, hostOf, kindPill, perCall, providerKeyBlock, reachText, settingRow, signInDialog, tierModel, TIERS };
 
 // ---------- D1 / D2 / O4: the grants sheet (a Request; approved, the same rows with Revoke) ----------
 
@@ -21,29 +22,8 @@ function grantText(i, all) {
   if (i.kind === "model") return h("span", {}, "Use a model");
   return h("span", { class: "mono" }, i.grant.slice(7));
 }
-/** A host on the owner's own network or machine (private, loopback, link-local): worth saying in words. */
-const ownNetwork = (host) => {
-  const x = String(host).replace(/^\[|\]$/g, "").toLowerCase();
-  if (x === "localhost" || /\.(localhost|local|internal|lan|home)$/.test(x)) return true;
-  const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(x);
-  if (m) {
-    const [a, b] = [Number(m[1]), Number(m[2])];
-    return a === 0 || a === 10 || a === 127 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
-  }
-  return x === "::" || x === "::1" || /^f[cd][0-9a-f]{0,2}:/.test(x) || /^fe[89ab][0-9a-f]?:/.test(x);
-};
-/** A host as the owner reads it: on their own network, it says so. */
-const hostWords = (host) => (ownNetwork(host) ? `${host}, an address on your own network` : host);
-/** The host a setting's value gives ("https://feeds.example.com/rss" → "feeds.example.com"), as Hewn reads it; "" for none. */
-const hostFrom = (v) => {
-  const t = String(v ?? "").trim();
-  if (!t) return "";
-  try {
-    return new URL(t.includes("://") ? t : `http://${t}`).hostname.replace(/^\[|\]$/g, "");
-  } catch {
-    return "";
-  }
-};
+/** A host as the owner reads it: on this machine or their own network (as Hewn refuses a link there), it says so. */
+const hostWords = (host) => (privateHost(host) ? `${host}, an address on your own network` : host);
 /** A declared host as the owner reads it: "api.example.com", "any site ending in .example.com", "the host in FEED (example.com)". */
 const reachText = (x, host) => (x.startsWith("config:") ? `the host in ${x.slice(7)} (${host ? hostWords(host) : "not set yet"})` : x.startsWith("*.") ? `any site ending in ${x.slice(1)}` : hostWords(x));
 const kindPill = (i) =>

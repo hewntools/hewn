@@ -67,10 +67,12 @@ A new tool an agent makes, or its change to one you have, waits for you once it 
 
 **Allow** makes it live; **Don't allow** leaves the tool as it is. Opening the tool shows the card too.
 
-One **Allow** does it all:
+One **Allow** does it all. Under **It wants to**, the card has the rows the tool's **Authorize** sheet has:
 
-- What it asks for (a host, another tool and what it does there, a model and about what a call costs, a key you've stored) is named on the card under **Allowing it also**, and Allow gives exactly that. A host that comes from a setting is named as the setting's value gives it, and an address on your own network says so.
-- A setting or a key it needs has a field there: a setting with its suggested value in it, a key always empty. Allow waits until they're filled in, then takes them with it, so nothing goes live half set up.
+- A row for each host, other tool's operation (what it does there) and model (its tier, about what a call costs) it asks for, each with a switch, on. Switch one off and it's a no, as on the Authorize sheet: it goes live without it, and won't run until you allow it on its Info page.
+- A host that comes from a setting reads as the setting's value gives it, as you type it, and an address on your own network says so. Where a name points isn't looked up.
+- A field for each setting it needs (its suggested value in it) and each key (always empty; a key you've stored is named, with no field). Allow waits until they're filled in, then takes them with it, so nothing goes live half set up.
+- Allow gives what's switched on and sets the values in the same step as the version goes live: if that fails, nothing is given or set.
 - Anything you said no to on the version it replaces, and the card doesn't name, stays said no to.
 - To take access back later, use the tool's Info page. A change you make yourself goes live at once, and what it asks for is on the tool's **Authorize** sheet.
 
