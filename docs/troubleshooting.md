@@ -48,6 +48,9 @@ The [passkey](remote-access.md#4-sign-in-then-add-a-passkey) must have been adde
 
 "Passkeys need the public URL over HTTPS" means the page isn't on `https://` (check the reverse proxy).
 
+**"…a link Hewn doesn't follow, or this browser held Hewn's cookie back" / "didn't keep Hewn's cookie"**
+You're signed in, but the page came from a link Hewn doesn't follow, or the browser didn't send Hewn's cookie when it opened the page, or didn't keep it after you signed in: a privacy setting or an extension can do the last two. Reload; if the message comes back, allow cookies for Hewn's address.
+
 If the page loads but every request is refused, check that the proxy keeps the `Host` header and points at the public listener (port + 1), not the local port; see [remote access](remote-access.md).
 
 **WSL: "Failed to connect to bus"**

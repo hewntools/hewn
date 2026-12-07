@@ -1,0 +1,29 @@
+{
+  "id": "todo-service",
+  "name": "Todo Service",
+  "purpose": "Your tasks at a to-do service: list the open ones, and mark one done.",
+  "abi": "2.1",
+  "kind": "connection",
+  "hue": 340,
+  "requires": {
+    "secrets": [{ "name": "API_TOKEN", "description": "The service's API token" }],
+    "hosts": ["api.todo-service.example"]
+  },
+  "operations": [
+    {
+      "name": "health", "description": "Whether the token works", "version": 1, "sideEffect": "read",
+      "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
+      "outputSchema": { "type": "object", "required": ["status"], "properties": { "status": { "type": "string", "enum": ["connected", "expired", "broken"] }, "detail": { "type": "string" } } }
+    },
+    {
+      "name": "list_tasks", "description": "Open tasks, optionally only those due by a date.", "version": 1, "sideEffect": "read",
+      "inputSchema": { "type": "object", "additionalProperties": false, "properties": { "dueBy": { "type": "string" } } },
+      "outputSchema": { "type": "object", "required": ["tasks"], "properties": { "tasks": { "type": "array", "items": { "type": "object" } } } }
+    },
+    {
+      "name": "complete_task", "description": "Mark a task done.", "version": 1, "sideEffect": "write",
+      "inputSchema": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "type": "string" } } },
+      "outputSchema": { "type": "object", "required": ["done"], "properties": { "done": { "type": "boolean" } } }
+    }
+  ]
+}
