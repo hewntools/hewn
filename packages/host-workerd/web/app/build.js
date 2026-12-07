@@ -587,7 +587,7 @@ function buildPanel(id, { compact = false, onPromoted, carry } = {}) {
       const fillNote = h("div", { class: "small muted" });
       const checkAllow = () => {
         const left = allow.missing();
-        yes.disabled = left.length > 0 || !!b.review.allow?.modelProblem;
+        yes.disabled = left.length > 0;
         fillNote.textContent = left.length ? `Fill in ${andList(left)} to allow it.` : "";
       };
       checkAllow();

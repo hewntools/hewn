@@ -107,7 +107,7 @@ describe("one Allow", () => {
     assert.equal(ready().ready, true, JSON.stringify(ready()));
   });
 
-  test("a setting a host comes from must name a host; a model that can't run says so; both before anything goes live", async () => {
+  test("a setting a host comes from must name a host, before anything goes live; a model that can't run yet is said, and doesn't hold Allow", async () => {
     mode("live");
     const host = await modify(t.claude, (ws) => (asking({ config: [{ name: "FEED" }] })(ws), editJson(join(ws, "capability.json"), (m) => (m.requires.hosts = ["config:FEED"]))));
     assert.equal(host.status, "review", host.log.join("\n"));
@@ -116,10 +116,9 @@ describe("one Allow", () => {
     await t.platform.rejectBuild(USER, host.buildId);
     const model = await modify(t.claude, (ws) => editJson(join(ws, "capability.json"), (m) => ((m.abi = "2.2"), (m.requires ??= {}), (m.requires.model = { tier: "light" }))));
     assert.equal(model.status, "review", model.log.join("\n"));
-    if (t.platform.getBuild(USER, model.buildId).review!.allow?.modelProblem) {
-      await assert.rejects(t.platform.approveBuild(WEB_USER, model.buildId), code("invalid_request", /it needs a model/));
-      assert.equal(active(), 1);
-    }
+    assert.deepEqual(model.review!.allow?.grants, ["model:light"]);
+    assert.equal((await t.platform.approveBuild(WEB_USER, model.buildId)).status, "promoted", "Hewn's model setup isn't one of its values");
+    assert.ok(t.platform.registry.grants("running-log").has("model:light"));
   });
 
   test("a value it already has isn't asked again; an agent sees no allow on another's build", async () => {

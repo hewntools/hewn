@@ -101,7 +101,7 @@ function reviewAllow(b, all, onInput = () => {}) {
       rows.length > 0 && [h("div", { class: "small muted" }, rows.length === 1 ? "It goes live with this set:" : "It goes live with these set:"), ...rows],
       a.keys.length > 0 && h("div", { class: "small faint" }, "Keys go to your Keychain only."),
       a.signIn && h("div", { class: "small muted" }, "Then you sign in to the service, in Hewn."),
-      a.modelProblem && h("div", { class: "notice warn" }, h("span", {}, `It needs a model: ${a.modelProblem}. Set one up under `, h("a", { href: "#/settings/ai/models" }, "Settings › AI › Models"), ", then allow it.")),
+      a.modelProblem && h("div", { class: "notice warn" }, h("span", {}, `It needs a model to run: ${a.modelProblem}. Set one up under `, h("a", { href: "#/settings/ai/models" }, "Settings › AI › Models"), ".")),
       h("div", { class: "small faint" }, "You can take access back on the tool's Info page."),
     ),
     values: () => {

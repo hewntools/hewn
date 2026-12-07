@@ -100,11 +100,9 @@ describe("composition on the workerd host", () => {
   });
   after(() => h?.stop());
 
-  test("write composition: not ready until authorized; then idempotent, provenance recorded, chain logged", async () => {
+  test("write composition: the owner's Allow gives the agent's tool its grant on the other tool; then idempotent, provenance recorded, chain logged", async () => {
     const r = await build(feeder, FEEDER_TS, feederCases);
     assert.equal(r.status, "promoted", r.log.join("\n"));
-    assert.match((await call(codex, "run-feeder", "feed", { runs: [] })).error.error, /not_ready/);
-    await h.sv.admin("approve", { capabilityId: "run-feeder" });
     const batch = [{ date: "2026-10-02", distanceKm: 8, durationSeconds: 2700 }];
     assert.deepEqual((await call(codex, "run-feeder", "feed", { runs: batch })).result, { added: 1 });
     assert.deepEqual((await call(codex, "run-feeder", "feed", { runs: batch })).result, { added: 0 }, "idempotent");

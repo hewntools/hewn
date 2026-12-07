@@ -109,13 +109,13 @@ describe("secrets and grants", () => {
     assert.equal(r.status, "promoted", r.log.join("\n"));
   });
 
-  test("a new version requesting a new host is not usable until approved", async () => {
+  test("a new version requesting a new host is not usable until approved (the owner's own change: an agent's gets it with Allow)", async () => {
     t.platform.setSecret(USER, "secret-echo", "API_TOKEN", "tok");
     t.platform.approveGrants(USER, "secret-echo");
     await whoami();
 
     const b = await t.build(
-      () => t.platform.modify(t.claude, { capabilityId: "secret-echo", request: "call an API" }),
+      () => t.platform.modify(USER, { capabilityId: "secret-echo", request: "call an API" }),
       (ws) => editJson(join(ws, "capability.json"), (m) => (m.requires.hosts = ["api.example.com"])),
     );
     assert.equal(b.status, "promoted", b.log.join("\n"));

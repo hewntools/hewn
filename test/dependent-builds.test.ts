@@ -77,7 +77,8 @@ describe("dependent builds", () => {
     const again = await t.platform.create(t.claude, connReq);
     const next = await t.platform.create(t.claude, { ...consumerReq, after: again.buildId });
     assert.equal((await t.platform.settle(again.buildId)).status, "review");
-    await t.platform.approveBuild(USER, again.buildId);
+    // One Allow takes the connection's setting and key with it.
+    await t.platform.approveBuild(USER, again.buildId, { settings: { SITE_URL: "https://example.com" }, keys: { API_KEY: "k" } });
     const done = await settled(t.platform, next.buildId);
     assert.equal(done.status, "promoted", done.log.join("\n"));
   });
@@ -223,7 +224,7 @@ describe("dependent builds", () => {
     // An agent's change to a connection waits for the owner; what waits for it keeps waiting.
     assert.equal((await t.platform.settle(connChange.buildId)).status, "review");
     assert.equal(t.platform.getBuild(t.claude, change.buildId).status, "waiting");
-    assert.equal((await t.platform.approveBuild(USER, connChange.buildId)).status, "promoted");
+    assert.equal((await t.platform.approveBuild(USER, connChange.buildId, { settings: { SITE_URL: "https://example.com" }, keys: { API_KEY: "k" } })).status, "promoted");
     const done = await settled(t.platform, change.buildId);
     assert.equal(done.status, "promoted", done.log.join("\n"));
     assert.ok(done.log.some((l) => /site-connection\/pages@1/.test(l)));

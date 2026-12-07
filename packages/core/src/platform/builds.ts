@@ -2207,8 +2207,8 @@ export class Builds extends Domain {
    */
   /**
    * What the owner's one Allow on a held build still needs (`BuildReview.allow`): of the values its version declares, the
-   * settings and keys not set yet, and why a model it asks for can't run (`modelProblem`). Undefined for a review from
-   * before 0.4.14.
+   * settings and keys not set yet. `modelProblem`: why a model it asks for can't run yet, which the card says (that's
+   * Hewn's model setup, not one of the tool's values: Allow doesn't wait for it). Undefined for a review from before 0.4.14.
    */
   allowNeeds(b: BuildRow): BuildReview["allow"] {
     const a = b.review?.allow;
@@ -2242,7 +2242,6 @@ export class Builds extends Domain {
     if (need) {
       const missing = [...need.settings.filter((s) => !settings[s.name]).map((s) => s.name), ...need.keys.filter((k) => !keys[k.name]).map((k) => k.name)];
       if (missing.length) throw new PlatformError("invalid_request", `fill in ${missing.join(", ")} to allow it: it goes live with ${missing.length === 1 ? "it" : "them"} set, or not at all`);
-      if (need.modelProblem) throw new PlatformError("invalid_request", `it needs a model: ${need.modelProblem}. Set one up under Settings › AI › Models, then allow it`);
       const hosts = new Set((JSON.parse(text((await this.loadCandidate(build.review.contentHash)).files["capability.json"])) as CapabilityManifest).requires?.hosts ?? []);
       for (const s of need.settings) {
         const v = settings[s.name];
