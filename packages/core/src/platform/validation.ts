@@ -836,44 +836,49 @@ export class Validation extends Domain {
     const id = build.capabilityId;
     const migrations = migrationsOf(files);
     const next = this.registry.latestVersionNumber(id) + 1;
-    const live: StateRef = { capabilityId: id };
-    let backup: StateRef | null = null;
-    if (await this.runtime.hasState(live)) {
-      backup = { capabilityId: id, scratch: `backup:before-v${next}-${Date.now()}` };
-      await this.runtime.copyState(live, backup);
-      // Per-promotion backups are a safety net for this step; nightly backups are the archive. Keep 3.
-      const backups = (await this.runtime.listStates(id, "backup:before-v")).sort((a, b) => Number(b.split("-").at(-1)) - Number(a.split("-").at(-1)));
-      for (const old of backups.slice(3)) await this.runtime.dropState({ capabilityId: id, scratch: old });
-      step(`state backed up`);
-    }
-    let applied: string[];
-    try {
-      applied = await this.runtime.migrate(live, migrations, code);
-    } catch (e) {
-      throw new Error(await this.ownersDetail(build, `migrations failed on the tool's data: ${(e as Error).message}`, "a migration failed on the tool's data as it went live (the owner's build log has the error)"));
-    }
-    if (applied.length) step(`migrations applied: ${applied.join(", ")}`);
-
-    const before = this.registry.getCapability(id)?.activeVersion ?? null;
-    const installed = installedFrom(build);
-    try {
-      this.registry.transaction(() => {
-        this.registry.insertVersion({ capabilityId: id, version: next, manifest, contentHash: code.hash, buildId: build.id });
-        this.registry.promote({ id, name: manifest.name, purpose: manifest.purpose, version: next });
-        // Installed from a file: where it came from becomes the record every later version is stamped from.
-        if (installed && !this.registry.getCapability(id)?.source) this.registry.setSource(id, installed);
-        withIt?.(next);
-      });
-    } catch (e) {
-      // Nothing of it went live, but its migrations ran on the tool's data: back to its backup from just before them
-      // (still under the lock), or, a tool that had none, its data goes. Its values are checked before it migrates, so
-      // this is a failure of Hewn's own database.
-      if (applied.length || !backup) {
-        await (backup ? this.runtime.copyState(backup, live) : this.runtime.dropState(live));
-        if (applied.length) step(`its data went back to the backup from before its migrations`);
+    // The tool's calls wait while its data is backed up, migrated and made live (the ones running finish first): the
+    // backup has every write, and going back to it undoes none.
+    const before = await this.platform.holdingCalls(id, async () => {
+      const live: StateRef = { capabilityId: id };
+      let backup: StateRef | null = null;
+      if (await this.runtime.hasState(live)) {
+        backup = { capabilityId: id, scratch: `backup:before-v${next}-${Date.now()}` };
+        await this.runtime.copyState(live, backup);
+        // Per-promotion backups are a safety net for this step; nightly backups are the archive. Keep 3.
+        const backups = (await this.runtime.listStates(id, "backup:before-v")).sort((a, b) => Number(b.split("-").at(-1)) - Number(a.split("-").at(-1)));
+        for (const old of backups.slice(3)) await this.runtime.dropState({ capabilityId: id, scratch: old });
+        step(`state backed up`);
       }
-      throw e;
-    }
+      let applied: string[];
+      try {
+        applied = await this.runtime.migrate(live, migrations, code);
+      } catch (e) {
+        throw new Error(await this.ownersDetail(build, `migrations failed on the tool's data: ${(e as Error).message}`, "a migration failed on the tool's data as it went live (the owner's build log has the error)"));
+      }
+      if (applied.length) step(`migrations applied: ${applied.join(", ")}`);
+
+      const before = this.registry.getCapability(id)?.activeVersion ?? null;
+      const installed = installedFrom(build);
+      try {
+        this.registry.transaction(() => {
+          this.registry.insertVersion({ capabilityId: id, version: next, manifest, contentHash: code.hash, buildId: build.id });
+          this.registry.promote({ id, name: manifest.name, purpose: manifest.purpose, version: next });
+          // Installed from a file: where it came from becomes the record every later version is stamped from.
+          if (installed && !this.registry.getCapability(id)?.source) this.registry.setSource(id, installed);
+          withIt?.(next);
+        });
+      } catch (e) {
+        // Nothing of it went live, but its migrations ran on the tool's data: back to its backup from just before them
+        // (still under the lock), or, a tool that had none, its data goes. Its values are checked before it migrates, so
+        // this is a failure of Hewn's own database.
+        if (applied.length || !backup) {
+          await (backup ? this.runtime.copyState(backup, live) : this.runtime.dropState(live));
+          if (applied.length) step(`its data went back to the backup from before its migrations`);
+        }
+        throw e;
+      }
+      return before;
+    });
     this.platform.activity.changed();
     // Grants this version no longer asks for go: asking again later means asking the owner again.
     const wanted = new Set(wantedGrants(manifest));

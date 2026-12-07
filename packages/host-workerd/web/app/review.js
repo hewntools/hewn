@@ -82,6 +82,8 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
   if (!a) return empty;
   const picks = new Map();
   const fields = new Map();
+  // A change to a tool that works now: what it waits for stops it (a tool not ready takes no calls).
+  const isChange = b.kind !== "create";
   const value = (name) => fields.get(name)?.input.value ?? "";
   // A host from a setting: the one its stored value gives, else what's typed in its field.
   const hostIn = (name) => a.hosts?.[name] ?? (hostOf(value(name)) || null);
@@ -116,7 +118,7 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
     modelSlot.hidden = picks.get(a.grants.find((g) => g.startsWith("model:")))?.checked === false;
     const empty = unset();
     const lines = [
-      ...wontRun(name, { wants: off.map(item), model: !modelSlot.hidden && !!a.model && !modelReady }, all),
+      ...wontRun(name, { wants: off.map(item), model: !modelSlot.hidden && !!a.model && !modelReady, change: isChange }, all),
       // Allow waits for a value it can't run without: the warning says why the button is off.
       ...wontRun(name, { unset: empty }, all).map((l) => `${l} Allow waits until ${empty.length === 1 ? "it is" : "they are"}.`),
     ];
@@ -143,7 +145,8 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
     .map((g) => {
       const parts = grantRow({ ...item(g), approved: false }, ctx);
       if (picks.has(g)) {
-        const line = h("span", { class: "small muted row tight", hidden: true }, h("span", { class: "dot warn" }), `Switched off: ${name} won't run without it.`);
+        // Inline, so the dot stays beside its words on a phone.
+        const line = h("span", { class: "small muted", hidden: true }, h("span", { class: "dot warn" }), ` Switched off: ${name} ${isChange ? "stops working" : "won't run"} without it.`);
         offLines.set(g, line);
         parts.extra = line;
       }
@@ -154,14 +157,24 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
       if (g.startsWith("model:")) parts.sub = modelSub = h("span", {}, parts.sub);
       return parts;
     });
-  // Its keys: the ones it asks to use (a field unless stored: "Already stored"), and the ones it needs a value for.
+  // Its keys: the ones it needs a value for have a field (under Fill in); the others it asks to use are stored already,
+  // or, for a connection that signs in, come from signing in after Allow.
   const keyNames = [...new Set([...a.grants.filter((g) => g.startsWith("secret:")).map((g) => g.slice(7)), ...a.keys.map((k) => k.name)])];
-  const keyRows = keyNames.map((name) => {
-    const k = a.keys.find((x) => x.name === name);
-    return grantRow({ grant: `secret:${name}`, kind: "secret", approved: false, description: k ? k.description : "Already stored" }, ctx);
-  });
-  const rows = [...settingRows, ...grantRows, ...keyRows];
-  if (!rows.length && !a.signIn && !a.modelProblem) return empty;
+  const keyFill = [];
+  const keyUse = [];
+  for (const key of keyNames) {
+    const k = a.keys.find((x) => x.name === key);
+    if (k && !a.signIn) keyFill.push(grantRow({ grant: `secret:${key}`, kind: "secret", approved: false, description: k.description }, ctx));
+    else {
+      const parts = grantRow({ grant: `secret:${key}`, kind: "secret", approved: false, description: a.signIn ? "You sign in to the service after Allow: Hewn keeps what it gives." : "Already stored" }, ctx);
+      parts.main = h("span", {}, "Use ", h("span", { class: "mono" }, key));
+      keyUse.push(parts);
+    }
+  }
+  // What to fill in (settings, keys), under its own heading; what it wants to do, with its switches, under another.
+  const fillRows = [...settingRows, ...keyFill];
+  const wantRows = [...grantRows, ...keyUse];
+  if (!fillRows.length && !wantRows.length && !a.signIn && !a.modelProblem) return empty;
   // A model: its tier's cost once the models are known; no provider yet, its key right here, as on the sheet.
   let keyBlock = null;
   if (a.model)
@@ -184,10 +197,10 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
     block: h(
       "div",
       { class: "stack-sm review-allow" },
-      h("div", { class: "eyebrow" }, "It wants to"),
-      requestRows(rows),
+      fillRows.length > 0 && [h("div", { class: "eyebrow" }, "Fill in"), requestRows(fillRows)],
+      wantRows.length > 0 && [h("div", { class: "eyebrow" }, "It wants to"), requestRows(wantRows)],
       modelSlot,
-      keyNames.length > 0 && a.keys.length > 0 && h("div", { class: "small faint" }, "Keys are kept encrypted with your other secrets. Hewn never shows them to agents."),
+      keyFill.length > 0 && h("div", { class: "small faint" }, "Keys are kept encrypted with your other secrets. Hewn never shows them to agents."),
       a.signIn && h("div", { class: "small muted" }, "Then you sign in to the service, in Hewn."),
       h("div", { class: "small faint" }, `${picks.size ? "Allow gives it what's switched on. " : ""}You can take access back on the tool's Info page.`),
     ),

@@ -31,7 +31,9 @@ const reachText = (x, host) => (x.startsWith("config:") ? `the host in ${x.slice
  * still lacks. `wants`: grant items it waits for (switched off, or said no to); `unset`: settings and keys with no
  * value; `model`: no model set up for it. One line each; none when it lacks nothing.
  */
-function wontRun(name, { wants = [], unset = [], model = false }, all) {
+function wontRun(name, { wants = [], unset = [], model = false, change = false }, all) {
+  // A change to a tool that works now: what it waits for stops the whole tool (a tool not ready takes no calls).
+  const until = change ? `${name} stops working until` : `${name} won't run until`;
   const does = (i) =>
     i.kind === "host"
       ? `reach ${i.host ?? (i.grant.startsWith("host:config:") ? `the host in ${i.grant.slice(12)}` : reachText(i.grant.slice(5)))}`
@@ -42,9 +44,9 @@ function wontRun(name, { wants = [], unset = [], model = false }, all) {
           : null;
   const words = wants.map(does).filter(Boolean);
   return [
-    words.length && `${name} won't run until you allow it to ${andList(words)}, on its Info page.`,
+    words.length && `${until} you allow it to ${andList(words)}, on its Info page.`,
     unset.length && `${name} won't run until ${andList(unset)} ${unset.length === 1 ? "is" : "are"} filled in.`,
-    model && `${name} won't run until a model is set up (Settings › AI › Models).`,
+    model && `${until} a model is set up (Settings › AI › Models).`,
   ].filter(Boolean);
 }
 const kindPill = (i) =>

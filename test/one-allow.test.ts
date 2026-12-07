@@ -297,8 +297,8 @@ describe("one Allow", () => {
     }, "secret-echo");
     assert.equal(held.status, "review", held.log.join("\n"));
     const first = t.platform.approveBuild(WEB_USER, held.buildId, { keys: { API_KEY: "k-1" } });
-    await assert.rejects(t.platform.approveBuild(WEB_USER, held.buildId, { keys: { API_KEY: "k-2" } }), code("conflict", /already being allowed/));
-    await assert.rejects(t.platform.rejectBuild(USER, held.buildId), code("conflict", /already being allowed/));
+    await assert.rejects(t.platform.approveBuild(WEB_USER, held.buildId, { keys: { API_KEY: "k-2" } }), code("conflict", /being allowed right now/));
+    await assert.rejects(t.platform.rejectBuild(USER, held.buildId), code("conflict", /being allowed right now/));
     const done = await first;
     assert.equal(done.status, "promoted", done.log.join("\n"));
     assert.equal(t.platform.secrets.get("secret-echo", "API_KEY"), "k-1");
@@ -349,5 +349,116 @@ describe("one Allow", () => {
     const r = ready();
     assert.deepEqual([r.ready, r.pendingGrants, r.declinedGrants, r.onlySaidNo], [false, ["host:b.example.com"], ["host:b.example.com"], true]);
     assert.ok(t.platform.registry.grants("running-log").has("host:a.example.com"));
+  });
+  /** Hold the next migration of a tool's live data until released (a change's own data checks run on copies). */
+  const holdMigration = () => {
+    const rt = (t.platform as any).runtime;
+    const migrate = rt.migrate.bind(rt);
+    let release!: () => void;
+    let started!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const migrating = new Promise<void>((r) => (started = r));
+    let once = false;
+    rt.migrate = async (state: { scratch?: string }, ...rest: unknown[]) => {
+      if (!state.scratch && !once) (once = true), started(), await gate;
+      return migrate(state, ...rest);
+    };
+    return { release, migrating, undo: () => (rt.migrate = migrate) };
+  };
+  const withColumn = (ws: string) => writeFileSync(join(ws, "migrations", "002_note.sql"), "ALTER TABLE runs ADD COLUMN note_text TEXT;\n");
+
+  test("while an Allow makes it live, a cancel (the agent's), a Stop (the owner's) and a fix replacing it are refused; it goes live", async () => {
+    const held = await modify(t.claude, (ws) => (asking({ hosts: ["api.example.com"] })(ws), withColumn(ws)));
+    assert.equal(held.status, "review", held.log.join("\n"));
+    const hold = holdMigration();
+    try {
+      const allowing = t.platform.approveBuild(WEB_USER, held.buildId);
+      await hold.migrating;
+      assert.throws(() => t.platform.cancelBuild(t.claude, held.buildId), code("conflict", /being allowed right now/));
+      assert.throws(() => t.platform.cancelBuild(USER, held.buildId), code("conflict", /being allowed right now/));
+      t.queue(() => {});
+      await assert.rejects(t.platform.modify(USER, { capabilityId: "running-log", request: "fix its warnings", held: held.buildId } as never), code("conflict", /being allowed right now/));
+      hold.release();
+      const done = await allowing;
+      assert.equal(done.status, "promoted", done.log.join("\n"));
+      assert.ok(!done.log.some((l) => /CANCELLED|REPLACED|marked/.test(l)), done.log.join("\n"));
+      assert.equal(active(), 2);
+    } finally {
+      hold.undo();
+    }
+  });
+
+  test("a call made while its data is migrated waits, and runs after: when the step that makes it live then fails, the data goes back and the call's write is kept", async () => {
+    await t.platform.invoke(USER, { capabilityId: "running-log", operation: "record_run", input: { date: "2026-12-01", distanceKm: 5, durationSeconds: 1500 } });
+    mode("live");
+    const held = await modify(t.claude, (ws) => (asking({ config: [{ name: "CITY" }] })(ws), withColumn(ws)));
+    assert.equal(held.status, "review", held.log.join("\n"));
+    const reg = t.platform.registry;
+    const setConfig = reg.setConfig.bind(reg);
+    reg.setConfig = () => {
+      throw new Error("disk I/O error");
+    };
+    const hold = holdMigration();
+    try {
+      const allowing = t.platform.approveBuild(WEB_USER, held.buildId, { settings: { CITY: "Umeå" } });
+      await hold.migrating;
+      let ran = false;
+      const call = t.platform.invoke(USER, { capabilityId: "running-log", operation: "record_run", input: { date: "2026-12-02", distanceKm: 7, durationSeconds: 2100 } }).finally(() => (ran = true));
+      await new Promise((r) => setTimeout(r, 50));
+      assert.equal(ran, false, "the call waits while the data is updated");
+      hold.release();
+      const done = await allowing;
+      assert.equal(done.status, "failed", done.log.join("\n"));
+      assert.ok(done.log.some((l) => /went back to the backup/.test(l)), done.log.join("\n"));
+      await call;
+    } finally {
+      hold.undo();
+      reg.setConfig = setConfig;
+    }
+    const runs = ((await t.platform.invoke(USER, { capabilityId: "running-log", operation: "list_runs" })).result as { runs: unknown[] }).runs;
+    assert.equal(runs.length, 2, "both runs: the one before, and the one made during the update");
+  });
+
+  test("a key the owner stored while the Allow got going is put back as it was when it fails, not deleted", async () => {
+    await installFrom(t.platform, join(FIXTURES, "secret-echo"));
+    t.platform.setSecret(USER, "secret-echo", "API_TOKEN", "tok");
+    t.platform.approveGrants(USER, "secret-echo");
+    const held = await modify(t.claude, (ws) => {
+      asking({ secrets: ["API_KEY"] })(ws);
+      editJson(join(ws, "tests", "cases.json"), (c) => (c[0].expect.secretNames = ["API_TOKEN", "API_KEY"]));
+    }, "secret-echo");
+    assert.equal(held.status, "review", held.log.join("\n"));
+    const rt = (t.platform as any).runtime;
+    const migrate = rt.migrate.bind(rt);
+    rt.migrate = async (state: { scratch?: string }, ...rest: unknown[]) => {
+      if (!state.scratch) throw new Error("no such column: x");
+      return migrate(state, ...rest);
+    };
+    let done;
+    try {
+      const allowing = t.platform.approveBuild(WEB_USER, held.buildId, { keys: { API_KEY: "from-the-card" } });
+      // The Allow reads what it needs, then loads its candidate: a value for the key lands meanwhile (straight in the
+      // store: the live version doesn't declare it, so nothing the owner can reach sets it today).
+      t.platform.secrets.set("secret-echo", "API_KEY", "the-owners");
+      done = await allowing;
+    } finally {
+      rt.migrate = migrate;
+    }
+    assert.equal(done.status, "failed", done.log.join("\n"));
+    assert.equal(t.platform.secrets.get("secret-echo", "API_KEY"), "the-owners", "put back, not deleted");
+  });
+
+  test("switched off: another tool's operation and a model are said no to too, and the tool goes live not ready", async () => {
+    await installFrom(t.platform, join(FIXTURES, "ui-counter"));
+    const held = await modify(t.claude, (ws) =>
+      editJson(join(ws, "capability.json"), (m) => ((m.abi = "2.2"), (m.requires = { ...(m.requires ?? {}), model: { tier: "light" }, capabilities: [{ id: "ui-counter", operations: ["increment@1"] }] }))),
+    );
+    assert.equal(held.status, "review", held.log.join("\n"));
+    const done = await t.platform.approveBuild(WEB_USER, held.buildId, { declined: ["capability:ui-counter/increment@1", "model:light"] });
+    assert.equal(done.status, "promoted", done.log.join("\n"));
+    assert.ok(done.log.includes("said no with it: capability:ui-counter/increment@1, model:light"), done.log.join("\n"));
+    const r = ready();
+    assert.equal(r.ready, false);
+    assert.deepEqual([...(r.declinedGrants ?? [])].sort(), ["capability:ui-counter/increment@1", "model:light"]);
   });
 });

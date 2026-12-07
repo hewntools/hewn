@@ -1249,6 +1249,7 @@ export class Builds extends Domain {
     const held = typeof heldId === "string" ? this.registry.getBuild(heldId) : undefined;
     const fits = !!held && held.status === "review" && !!held.review && (want.kind === "create" ? held.kind === "create" : held.kind !== "create" && held.capabilityId === want.cap.id);
     if (!fits || !held?.review) throw new PlatformError("conflict", `${String(heldId)} isn't ${want.kind === "create" ? "a new tool" : `a change to ${want.cap.id}`} waiting for your review`);
+    this.notBeingAllowed(held.id);
     if (!held.review.warnings?.length) throw new PlatformError("conflict", `${held.id} has no warnings to fix: allow it, or don't`);
     const live = this.registry.getCapability(held.capabilityId)?.activeVersion ?? null;
     if (want.kind === "modify" ? want.cap.activeVersion !== held.baseVersion : live !== null) throw new PlatformError("conflict", `${held.capabilityId} changed since that was built: don't allow it, and ask for it again`);
@@ -1263,7 +1264,8 @@ export class Builds extends Domain {
   private async replaceHeld(b: BuildRow) {
     const { fixOf } = b.request as RetryMarks;
     const held = fixOf ? this.registry.getBuild(fixOf) : undefined;
-    if (held?.status === "review") {
+    // Being allowed meanwhile (another tab): that decides it, and this build carries on from its files all the same.
+    if (held?.status === "review" && !this.allowing.has(held.id)) {
       const line = `REPLACED by ${b.requestedBy}: build ${b.id} carries on from it`;
       this.registry.updateBuild(held.id, { status: "cancelled", review: null, log: [...held.log, line] });
       this.buildEvent(held.id, line, `build ${held.id} [${held.kind} ${held.capabilityId}]`);
@@ -1427,6 +1429,8 @@ export class Builds extends Domain {
     const build = this.mustBuild(buildId);
     requireScope(agent, scopeOf(build.kind));
     if (agent.kind !== "user" && agent.id !== build.requestedBy) throw new PlatformError("forbidden", `only the owner or ${build.requestedBy} can cancel this build`);
+    // An Allow going through decides it: a cancel or a Stop meanwhile is refused.
+    this.notBeingAllowed(buildId);
     // Its code being read (one model call, up to minutes) can be stopped; the rest of validation finishes first.
     if (build.status === "validating" && !this.reading.has(buildId)) throw new PlatformError("conflict", "the candidate is being validated; it finishes in a moment");
     // Paused (its host kept the work for a Continue): Stop ends it, unless it was continued.
@@ -2268,7 +2272,7 @@ export class Builds extends Domain {
   /** Builds an Allow is going through right now. */
   private allowing = new Set<string>();
   private notBeingAllowed(buildId: string) {
-    if (this.allowing.has(buildId)) throw new PlatformError("conflict", `build ${buildId} is already being allowed`);
+    if (this.allowing.has(buildId)) throw new PlatformError("conflict", `build ${buildId} is being allowed right now`);
   }
 
   private async approveNow(owner: Agent, build: BuildRow, values: { settings?: Record<string, unknown>; keys?: Record<string, unknown>; declined?: unknown }): Promise<BuildView> {
@@ -2323,6 +2327,9 @@ export class Builds extends Domain {
       for (const line of said) step(line);
       if (need) this.allowed(build.capabilityId, stored.length > 0 || Object.keys(settings).length > 0);
       this.d.schedules.applyApprovedSchedules(build, step);
+      // Claimed: nothing else decides it meanwhile (a cancel, a Stop, a fix replacing it are refused). Said if not.
+      const now = this.mustBuild(buildId).status;
+      if (now !== "review") step(`it went live although it was marked ${now} meanwhile`);
       this.registry.updateBuild(buildId, { status: "promoted", resultVersion: version, review: null, log });
     } catch (e) {
       step(`FAILED: ${(e as Error).message}`);

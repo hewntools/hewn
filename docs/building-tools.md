@@ -67,13 +67,13 @@ A new tool an agent makes, or its change to one you have, waits for you once it 
 
 **Allow** makes it live; **Don't allow** leaves the tool as it is. Opening the tool shows the card too.
 
-One **Allow** does it all. Under **It wants to**, the card has the rows the tool's **Authorize** sheet has:
+One **Allow** does it all. The card has the rows the tool's **Authorize** sheet has: under **Fill in**, what it needs a value for; under **It wants to**, what it may do.
 
 - A row for each host, other tool's operation (what it does there) and model (its tier, about what a call costs) it asks for, each with a switch, on. Switch one off and it's a no, as on the Authorize sheet: it goes live without it, and won't run until you allow it on its Info page.
 - A host that comes from a setting reads as the setting's value gives it, as you type it, and an address on your own network says so. Where a name points isn't looked up.
-- A field for each setting it needs (its suggested value in it) and each key (always empty; a key you've stored is named, with no field). Allow waits until they're filled in, then takes them with it, so nothing goes live half set up.
+- A field for each setting it needs (its suggested value in it) and each key (always empty). Allow waits until they're filled in, then takes them with it, so nothing goes live half set up. A key you've stored is named under It wants to, with no field; a connection's sign-in comes after Allow.
 - Allow gives what's switched on and sets the values in the same step as the version goes live: if that fails, nothing is given or set.
-- Beside **Allow**, a warning says what won't work: a switch you turned off ("won't run until you allow it to reach …"), or a field still empty, which is why Allow waits. After Allow, a tool that's live but not ready says the same on its build page, with **Authorize…** to fix it.
+- Beside **Allow**, a warning says what won't work: a switch you turned off ("won't run until you allow it to reach …"; for a change to a tool you use, "stops working until": a tool that isn't ready takes no calls), or a field still empty, which is why Allow waits. After Allow, a tool that's live but not ready says the same on its build page, with **Authorize…** to fix it.
 - Anything you said no to on the version it replaces, and the card doesn't name, stays said no to.
 - To take access back later, use the tool's Info page. A change you make yourself goes live at once, and what it asks for is on the tool's **Authorize** sheet.
 

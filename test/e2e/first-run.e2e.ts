@@ -742,8 +742,9 @@ export const operations = {
     await warning.getByText("UI Counter won't run until CITY is filled in. Allow waits until it is.").waitFor();
     // Switched off, the warning names what won't work (and the row says so); back on, neither does.
     await hostRow.locator("input.switch").uncheck();
-    await card.locator(".notice.warn").getByText("UI Counter won't run until you allow it to reach api.example.com, on its Info page.").waitFor();
-    await hostRow.getByText("Switched off: UI Counter won't run without it.").waitFor();
+    // A change to a tool that works now: switched off, the whole tool stops (a tool not ready takes no calls).
+    await card.locator(".notice.warn").getByText("UI Counter stops working until you allow it to reach api.example.com, on its Info page.").waitFor();
+    await hostRow.getByText("Switched off: UI Counter stops working without it.").waitFor();
     await hostRow.locator("input.switch").check();
     if (await card.getByText("allow it to reach api.example.com").count()) throw new Error("the switched-off warning stays after switching it back on");
     if (await hostRow.getByText("Switched off").isVisible()) throw new Error("the row still says it's switched off");

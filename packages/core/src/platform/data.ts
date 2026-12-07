@@ -236,9 +236,10 @@ export class Data extends Domain {
     requireOwner(owner);
     this.visibleActive(owner, capabilityId);
     if (req.confirm !== capabilityId) throw new PlatformError("invalid_request", `type the id '${capabilityId}' to confirm`);
-    // Not while a version is backed up, migrated and made live: after it, on the version live then. Its sample data
-    // replays after, outside the lock (it calls the tool).
-    const backup = await this.platform.promotionLock(capabilityId, () => this.emptyNow(owner, capabilityId, req.sample));
+    // Not while a version is backed up, migrated and made live: after it, on the version live then. Its calls wait
+    // while it empties (no write lands between the backup and the drop). Its sample data replays after, outside the
+    // lock (it calls the tool).
+    const backup = await this.platform.promotionLock(capabilityId, () => this.platform.holdingCalls(capabilityId, () => this.emptyNow(owner, capabilityId, req.sample)));
     const sample = req.sample ? await this.d.sharing.replaySample(capabilityId, owner.id) : null;
     return { backup, sample };
   }
