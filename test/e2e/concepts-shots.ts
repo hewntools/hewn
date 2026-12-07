@@ -3,19 +3,26 @@
 // their sample data: Home (README, docs/using-hewn.md, docs/concepts.md), Reading List's operations on Info and its
 // screen (docs/concepts.md#tools), its books table as concepts.md shows it (books.txt), Aurora Watch's host to
 // authorize (concepts.md#grants), Running Log's schedules (concepts.md#schedules), and
-// Settings › Data (data.md).
+// Settings › Data (data.md). Then, with made-up connections (test/fixtures/shots), an agent asking to connect and a
+// failed and a running build: Accounts and a connection's page (connections.md), Activity, the Inbox, Edit Home, the
+// command palette and Home on a phone (using-hewn.md), an agent's request (agents.md, quickstart.md), Settings › AI ›
+// Models (models.md), Activity › Builds (building-tools.md), and the passkey sign-in page (remote-access.md).
 // PLAYWRIGHT_NODE_MODULES=<playwright-core dir> node test/e2e/concepts-shots.ts → /tmp/shots/ (or SHOTS_DIR), then copy
 // the PNGs into docs/images/ and the table into concepts.md.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { USER } from "@hewntools/core/auth.ts";
+import { CATALOG_URL } from "@hewntools/core/models.ts";
 import { findBrowser } from "@hewntools/cli/visual.ts";
-import { serve, setup } from "../helpers.ts";
+import { startPublicServer } from "@hewntools/test-host/server.ts";
+import { FIXTURES, installFrom, serve, setup } from "../helpers.ts";
 
 const OUT = process.env.SHOTS_DIR ?? "/tmp/shots";
+// Made-up connections and a tool that uses one, for Accounts and a connection's page.
+const SHOTS = join(FIXTURES, "shots");
 mkdirSync(OUT, { recursive: true });
 const pw = createRequire(process.env.PLAYWRIGHT_NODE_MODULES ?? import.meta.url)("playwright-core");
 // Home's tools, in order, and the widgets put under them (each tool's first, medium where it has one). Aurora Watch's
@@ -25,7 +32,18 @@ const WIDGETS = ["habits", "reading-list", "kid-quotes", "plant-log"];
 // Home is cut below its widgets.
 const HOME = { width: 1280, height: 410 };
 // A test host whose model provider answers key checks offline: tools that use a model are ready to draw.
-const t = setup({ modelFetch: async () => new Response(JSON.stringify({ data: [] }), { status: 200, headers: { "content-type": "application/json" } }) });
+// While `answering` holds a usage, a model call is answered with it (Settings › AI › Models' spend); while `catalog` is
+// set, the price list is that.
+let answering: { input_tokens: number; output_tokens: number } | undefined;
+let catalog: unknown[] | undefined;
+const t = setup({
+  modelFetch: async (url) =>
+    answering && url.endsWith("/messages")
+      ? Response.json({ content: [{ type: "text", text: JSON.stringify({ explanation: "Shaped by cutting, as timber with an axe." }) }], stop_reason: "end_turn", usage: answering })
+      : catalog && url === CATALOG_URL
+        ? Response.json({ data: catalog })
+        : new Response(JSON.stringify({ data: [] }), { status: 200, headers: { "content-type": "application/json" } }),
+});
 const server = await serve(t.platform, t.home);
 const web = `http://hewn.localhost:${(server.address() as AddressInfo).port}`;
 const browser = await pw.chromium.launch({ executablePath: findBrowser() });
@@ -155,6 +173,159 @@ try {
   const rule = `+-${width.map((w) => "-".repeat(w)).join("-+-")}-+`;
   writeFileSync(join(OUT, "books.txt"), ["books", rule, line(cols), rule, ...rows.map((r) => line(cols.map((c) => r[c]))), rule].join("\n") + "\n");
   console.log("✔ books.txt");
+
+  // ---- The pages around Home, with made-up connections, agents and builds (after the shots above, which they'd change) ----
+  // Claude Code's proposed schedule (Running Log's Schedules shot) is settled: the Inbox shows the four kinds the docs name.
+  for (const s of t.platform.listSchedules(USER, "running-log")) if (s.status === "proposed") t.platform.deleteSchedule(USER, s.id);
+  // Gift Ideas back on Home (deleted for Settings › Data).
+  await api("/capabilities/gift-ideas/restore", "POST").catch(() => {});
+  // Two connections and a tool that uses one: Todo Service (connected, used by Tasks Today) and Photo Library (its
+  // session over: it asks to be signed in again).
+  for (const id of ["todo-service", "photo-library", "tasks-today"]) await installFrom(t.platform, join(SHOTS, id));
+  t.platform.setSecret(USER, "todo-service", "API_TOKEN", "made-up-token");
+  t.platform.setSecret(USER, "photo-library", "SESSION_TOKEN", "made-up-session");
+  for (const id of ["todo-service", "photo-library", "tasks-today"]) t.platform.approveGrants(USER, id);
+  // Some calls from Claude Code, for Activity and the Inbox's recent ones.
+  await t.platform.invoke(t.claude, { capabilityId: "reading-list", operation: "list_books", input: {} }).catch((e: Error) => console.log("  list_books:", e.message));
+  await t.platform.invoke(t.claude, { capabilityId: "running-log", operation: "list_runs", input: {} }).catch((e: Error) => console.log("  list_runs:", e.message));
+  await t.platform.invoke(t.claude, { capabilityId: "running-log", operation: "record_run", operationVersion: 1, input: { distanceKm: 6.4, durationSeconds: 2100 } }).catch((e: Error) => console.log("  record_run:", e.message));
+  // A change to Plant Log whose new test doesn't pass: a failed build in the Inbox and in Activity › Builds.
+  t.queue((ws) => {
+    const cases = JSON.parse(readFileSync(join(ws, "tests/cases.json"), "utf8"));
+    const first = cases[0];
+    cases.push({ ...first, name: "lists the plants never watered", expect: { plants: [{ name: "Fern" }] } });
+    writeFileSync(join(ws, "tests/cases.json"), JSON.stringify(cases, null, 2));
+  });
+  const plantFix = await api("/capabilities/plant-log/modify", "POST", { request: "A widget that lists the plants never watered." });
+  console.log("   plant-log change:", (await t.platform.settle(plantFix.buildId)).status);
+  // Codex asking to connect, from this machine: a new agent (the test host's own "codex" goes first).
+  t.platform.agentStore.update("codex", "revoke");
+  const client = t.platform.agentStore.register({ client_name: "Codex", redirect_uris: ["http://127.0.0.1:59997/callback"], token_endpoint_auth_method: "none" });
+  t.platform.agentStore.startAuthorization(
+    { client_id: String(client.client_id), redirect_uri: "http://127.0.0.1:59997/callback", response_type: "code", code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", code_challenge_method: "S256", scope: "discover invoke create modify", state: "s" },
+    { via: "local", issuer: web },
+  );
+
+  const shoot = async (p: typeof page, file: string, clip?: { x: number; y: number; width: number; height: number }) => {
+    await p.screenshot({ path: join(OUT, file), animations: "disabled", ...(clip ? { clip } : {}) });
+    console.log(`✔ ${file}`);
+  };
+  const around = async (p: typeof page, selector: string, margin: number) => {
+    const r = (await p.locator(selector).last().boundingBox())!;
+    return { x: r.x - margin, y: r.y - margin, width: r.width + 2 * margin, height: r.height + 2 * margin };
+  };
+
+  // Accounts, and Todo Service's page.
+  await page.setViewportSize({ width: 1280, height: 320 });
+  await page.goto(`${web}/#/accounts`);
+  // The client keeps the tools it read as the page loaded: read them again.
+  await page.reload();
+  await page.locator(".account-row", { hasText: "Photo Library" }).waitFor();
+  await page.locator(".account-row", { hasText: "Todo Service" }).getByText("connected").waitFor();
+  await page.waitForTimeout(1200);
+  await shoot(page, "accounts.png");
+  await page.setViewportSize({ width: 1280, height: 430 });
+  await page.goto(`${web}/#/c/todo-service`);
+  await page.getByText("list_tasks").first().waitFor();
+  await page.waitForTimeout(1200);
+  await shoot(page, "connection-page.png");
+
+  // Activity: the latest calls, builds and access changes.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`${web}/#/activity`);
+  await page.getByText("list_books").first().waitFor();
+  await page.waitForTimeout(1200);
+  await shoot(page, "activity.png");
+
+  // Home: the Inbox open over it, Edit Home, the command palette, and Home on a phone.
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto(`${web}/#/`);
+  await page.waitForTimeout(2500);
+  await hideFeedback(page);
+  await page.locator(".inbox-btn").click();
+  await page.locator(".inbox-panel").getByText("Codex").first().waitFor();
+  await page.waitForTimeout(800);
+  await shoot(page, "inbox.png", { x: 0, y: 0, width: 1280, height: 520 });
+  // The agent's request, from its row: what it may do, its name, the code to check.
+  await page.locator(".inbox-panel").getByText("Codex").first().click();
+  await page.locator("dialog[open]").getByText("wants to connect").waitFor();
+  await page.waitForTimeout(800);
+  await shoot(page, "agent-approval.png", await around(page, "dialog[open]", 24));
+  await page.keyboard.press("Escape");
+  await page.goto(`${web}/#/`);
+  await page.waitForTimeout(2000);
+  await hideFeedback(page);
+  // E: Edit Home.
+  await page.keyboard.press("e");
+  await page.locator(".editing").first().waitFor();
+  await page.waitForTimeout(800);
+  await shoot(page, "edit-home.png");
+  await page.goto(`${web}/#/`);
+  await page.waitForTimeout(2000);
+  await hideFeedback(page);
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+k" : "Control+k");
+  await page.locator(".palette-input").fill("run");
+  await page.waitForTimeout(800);
+  await shoot(page, "command-palette.png", await around(page, "dialog.palette[open]", 40));
+  await page.keyboard.press("Escape");
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: "dark", storageState: await page.context().storageState() });
+  const onPhone = await phone.newPage();
+  await onPhone.goto(`${web}/#/`);
+  await onPhone.waitForTimeout(2500);
+  await hideFeedback(onPhone);
+  await shoot(onPhone, "phone-home.png");
+  await phone.close();
+
+  // Settings › AI › Models: Anthropic in use, a month's spend against a $5 budget, Word Explainer on the light tier.
+  await installFrom(t.platform, join(SHOTS, "word-explainer"));
+  t.platform.approveGrants(USER, "word-explainer");
+  const models = { light: "claude-haiku-5-5", standard: "claude-sonnet-5-5", strong: "claude-opus-5-5", max: "claude-opus-5-5" };
+  const price: Record<string, { input: number; output: number }> = { "claude-haiku-5-5": { input: 1, output: 5 }, "claude-sonnet-5-5": { input: 3, output: 15 }, "claude-opus-5-5": { input: 15, output: 75 } };
+  await api("/models", "PUT", { tiers: { anthropic: models }, monthlyCapUsd: 5, prices: Object.fromEntries(Object.values(models).map((id) => [`anthropic/${id}`, price[id]])) });
+  // This month's use: $1.21 at the light tier's price (210,000 tokens in, 200,000 out), as the provider reports it.
+  answering = { input_tokens: 210_000, output_tokens: 200_000 };
+  await t.platform.invoke(USER, { capabilityId: "word-explainer", operation: "explain", input: { word: "hewn" } }).catch((e: Error) => console.log("  explain:", e.message));
+  answering = undefined;
+  // The price list, read just now, at the same prices.
+  catalog = Object.values(models).map((id) => ({ id: `anthropic/${id.replace(/-(\d+)-(\d+)$/, "-$1.$2")}`, context_length: 200000, pricing: { prompt: String(price[id].input / 1e6), completion: String(price[id].output / 1e6) }, architecture: { input_modalities: ["text", "image"] } }));
+  await t.platform.refreshModelCatalog();
+  await page.setViewportSize({ width: 1280, height: 880 });
+  await page.goto(`${web}/#/settings/ai/models`);
+  await page.reload();
+  await page.getByText("Tiers", { exact: false }).first().waitFor();
+  await page.waitForTimeout(1200);
+  await shoot(page, "models.png");
+
+  // Activity › Builds: a change to Reading List in progress, the failed one with Retry, earlier builds.
+  let written!: () => void;
+  const writing = new Promise<void>((r) => (written = r));
+  t.queue(async () => writing);
+  const inProgress = await api("/capabilities/reading-list/modify", "POST", { request: "Let me add notes to a book." });
+  await page.setViewportSize({ width: 1280, height: 490 });
+  await page.goto(`${web}/#/activity?view=builds`);
+  await page.getByText("In progress", { exact: false }).first().waitFor();
+  await page.waitForTimeout(2500);
+  await shoot(page, "build-in-progress.png");
+  written();
+  await t.platform.settle(inProgress.buildId);
+
+  // The sign-in page on the public URL, on a phone, once a passkey has been added there. Its address is a .localhost
+  // one: a page there may use passkeys over plain http, as one behind a tunnel's https does.
+  const pub = await startPublicServer(server, 0, () => {});
+  const at = `phone.localhost:${(pub.address() as AddressInfo).port}`;
+  t.platform.setPublicUrl(USER, `https://${at}`);
+  t.platform.registry.insertPasskey({ credentialId: "made-up-credential", rpId: "phone.localhost", publicKey: "{}", signCount: 0, name: "Phone" });
+  const outside = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: "dark" });
+  try {
+    const signIn = await outside.newPage();
+    await signIn.goto(`http://${at}/`);
+    await signIn.getByText("Sign in with a passkey").waitFor();
+    await signIn.waitForTimeout(1500);
+    await shoot(signIn, "passkey-sign-in.png");
+  } finally {
+    await outside.close();
+    pub.close();
+  }
 } finally {
   await browser.close();
   server.close();
