@@ -182,6 +182,48 @@ try {
     await page.goto(`${web}/#/`);
   });
 
+  await step("Settings › AI: Second look for new tools is Critique and craft at first; Critique only and Off set the passes, and back", async () => {
+    await page.goto(`${web}/#/settings/ai`);
+    const row = () => page.locator(".setting", { hasText: "Second look for new tools" });
+    const passes = () => page.evaluate(() => fetch("/api/settings", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()).then((x) => JSON.stringify(x.buildPasses)));
+    await row().locator('button[aria-pressed="true"]', { hasText: "Critique and craft" }).waitFor();
+    for (const [label, want] of [["Critique only", '["critique"]'], ["Off", "[]"], ["Critique and craft", '["critique","craft"]']]) {
+      await row().getByRole("button", { name: label, exact: true }).click();
+      await row().locator('button[aria-pressed="true"]', { hasText: label }).waitFor();
+      for (let i = 0; i < 50 && (await passes()) !== want; i++) await page.waitForTimeout(100);
+      if ((await passes()) !== want) throw new Error(`${label}: the passes are ${await passes()}, not ${want}`);
+      if (label === "Critique only") await page.screenshot({ path: "/tmp/e2e-fr-second-look.png" });
+    }
+    if (/buildPasses|critique"|craft"/.test((await row().textContent()) ?? "")) throw new Error("the row shows the setting's key or its values");
+    // Set elsewhere: as a set (twice, any order), and the craft alone shows as itself until another is chosen.
+    for (const [set, pressed] of [[["critique", "critique"], "Critique only"], [["craft", "critique"], "Critique and craft"], [["craft"], "Craft only"]] as const) {
+      await sv.admin("settings", { buildPasses: set });
+      await page.reload();
+      await row().locator('button[aria-pressed="true"]', { hasText: pressed }).waitFor();
+    }
+    await row().getByRole("button", { name: "Critique and craft", exact: true }).click();
+    await row().locator('button[aria-pressed="true"]', { hasText: "Critique and craft" }).waitFor();
+    for (let i = 0; i < 50 && (await passes()) !== '["critique","craft"]'; i++) await page.waitForTimeout(100);
+    // Saved, the page draws the row again: Craft only has gone.
+    await row().getByRole("button", { name: "Craft only" }).waitFor({ state: "detached", timeout: 5000 });
+    // On a phone its choice goes under its words, as wide as its buttons (as Reading code's), inside the page.
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    await ctx.addCookies(await page.context().cookies());
+    const phone = await ctx.newPage();
+    try {
+      await phone.goto(`${web}/#/settings/ai`);
+      const seg = phone.locator(".setting", { hasText: "Second look for new tools" }).locator(".segmented");
+      await seg.waitFor();
+      const [s, r] = [await seg.boundingBox(), await phone.locator(".setting", { hasText: "Second look for new tools" }).boundingBox()];
+      const buttons = await seg.locator("button").evaluateAll((bs: Element[]) => bs.reduce((w: number, b: Element) => w + b.getBoundingClientRect().width, 0));
+      if (!s || !r || s.x + s.width > 390 || s.width > buttons + 16) throw new Error(`the choice on a phone: ${JSON.stringify({ s, r, buttons })}`);
+      await phone.screenshot({ path: "/tmp/e2e-fr-second-look-phone.png" });
+    } finally {
+      await ctx.close();
+    }
+    await page.goto(`${web}/#/`);
+  });
+
   // Requests to the intake from any of the page's tabs, and an empty box with nothing sent (an address alone).
   let toIntake = 0;
   page.context().on("request", (r: any) => void (new URL(r.url()).pathname === "/api/intake" && r.method() === "POST" && toIntake++));
