@@ -13,15 +13,57 @@ import { PlatformError } from "@hewntools/core/errors.ts";
 import type { CapabilityRuntime, CodeRef, StateRef } from "@hewntools/core/ports.ts";
 
 /**
- * How many values a statement binds at most on the workerd host (Durable Object SQL); node:sqlite's own is 32,766. Held
- * here too, so a tool's code that binds more fails on this host as it would there.
+ * How many parameters a statement may have on the workerd host (Durable Object SQL); node:sqlite's own limit is 32,766
+ * and Node 24 can't lower it. Held here too, so a tool's code past it fails on this host as it would there, with
+ * SQLite's own words.
  */
-const MAX_BOUND = 100;
-/** The values a statement is run with: positional ones, and a named ones' object's keys. */
-const bound = (p: unknown[]) => {
-  const named = p[0] !== null && typeof p[0] === "object" && !ArrayBuffer.isView(p[0]) ? Object.keys(p[0]).length - 1 : 0;
-  if (p.length + named > MAX_BOUND) throw new Error(`too many SQL variables (${p.length + named}; at most ${MAX_BOUND}): SQLITE_ERROR`);
-  return p as any[];
+const MAX_PARAMS = 100;
+
+/**
+ * A statement's parameters as SQLite numbers them: the highest number (`count`; a `?` takes the next, `?NNN` that one,
+ * a `:name`, `@name` or `$name` the next the first time it's seen) and the highest `?NNN` (`numbered`). Strings,
+ * quoted names and comments are skipped.
+ */
+export function sqlParams(sql: string): { count: number; numbered: number } {
+  let count = 0;
+  let numbered = 0;
+  const names = new Set<string>();
+  const word = /[A-Za-z0-9_\u0080-\uffff]/;
+  for (let i = 0; i < sql.length; ) {
+    const c = sql[i];
+    const close = c === "'" || c === '"' || c === "`" ? c : c === "[" ? "]" : null;
+    if (close) {
+      // To the closing quote; a doubled one is part of it.
+      for (i++; i < sql.length; i++) if (sql[i] === close && !(close !== "]" && sql[i + 1] === close && ++i)) break;
+      i++;
+    } else if (c === "-" && sql[i + 1] === "-") i = sql.includes("\n", i) ? sql.indexOf("\n", i) + 1 : sql.length;
+    else if (c === "/" && sql[i + 1] === "*") i = sql.includes("*/", i + 2) ? sql.indexOf("*/", i + 2) + 2 : sql.length;
+    else if (c === "?") {
+      let j = i + 1;
+      while (/[0-9]/.test(sql[j] ?? "")) j++;
+      if (j > i + 1) {
+        const n = Number(sql.slice(i + 1, j));
+        numbered = Math.max(numbered, n);
+        count = Math.max(count, n);
+      } else count++;
+      i = j;
+    } else if ((c === ":" || c === "@" || c === "$") && word.test(sql[i + 1] ?? "")) {
+      let j = i + 1;
+      while (word.test(sql[j] ?? "")) j++;
+      const name = sql.slice(i, j);
+      if (!names.has(name)) (names.add(name), count++);
+      i = j;
+    } else i++;
+  }
+  return { count, numbered };
+}
+
+/** SQLite's error for a statement past MAX_PARAMS, as workerd words it; undefined within it. */
+const tooManyParams = (sql: string): string | undefined => {
+  const { count, numbered } = sqlParams(sql);
+  if (numbered > MAX_PARAMS) return `variable number must be between ?1 and ?${MAX_PARAMS}: SQLITE_ERROR`;
+  if (count > MAX_PARAMS) return "too many SQL variables: SQLITE_ERROR";
+  return undefined;
 };
 
 /** node:sqlite through the ABI v2 db facade. */
@@ -30,14 +72,20 @@ export function abiDb(db: DatabaseSync): AbiDb {
   return {
     exec: (sql) => db.exec(sql),
     prepare: (sql) => {
-      const st = db.prepare(sql);
+      // As on workerd, the statement fails when it runs.
+      const refused = tooManyParams(sql);
+      const st = refused ? undefined : db.prepare(sql);
+      const ready = () => {
+        if (!st) throw new Error(refused);
+        return st;
+      };
       return {
         run: (...p) => {
-          const r = st.run(...bound(p));
+          const r = ready().run(...(p as any[]));
           return { changes: Number(r.changes), lastInsertRowid: r.lastInsertRowid };
         },
-        all: (...p) => st.all(...bound(p)) as Record<string, any>[],
-        get: (...p) => st.get(...bound(p)) as Record<string, any> | undefined,
+        all: (...p) => ready().all(...(p as any[])) as Record<string, any>[],
+        get: (...p) => ready().get(...(p as any[])) as Record<string, any> | undefined,
       };
     },
     transaction<T>(fn: () => T): T {

@@ -7,6 +7,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 ### Fixes
 
 - A tool that put more than 100 values into one database statement (saving a long list in one go) failed with SQLite's own words. Now the failure says it in a sentence, a fault in the tool's code and not its data, and the builder's instructions say how to save many rows. See [Troubleshooting](docs/troubleshooting.md#tools).
+- The same limit in Hewn's own code: an agent reading a tool's last 100 calls, and deleting a tool for good that had more than 100 builds and an attached file, failed with SQLite's words. Both work now.
 
 ## 0.4.13 (2026-12-06)
 

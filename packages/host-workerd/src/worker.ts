@@ -326,8 +326,11 @@ interface DataLimits {
 
 /** SQLite's error for a write past a state's limit (or a full disk). */
 const isFull = (message: string | undefined) => /SQLITE_FULL/.test(message ?? "");
-/** SQLite's error for a statement with more bound parameters than it takes (100 on Durable Object SQL). */
-const isTooMany = (message: string | undefined) => /too many SQL variables/.test(message ?? "");
+/**
+ * SQLite's error for a statement with more parameters than it takes (100 on Durable Object SQL), in either of its
+ * wordings: too many, or a `?NNN` past the limit. SQLite's own message, whole: not a tool's text that quotes it.
+ */
+const isTooMany = (message: string | undefined) => /^(?:too many SQL variables|variable number must be between \?1 and \?\d+)(?: at offset \d+)?: SQLITE_ERROR$/.test(message ?? "");
 
 /**
  * The hosts a tool's calls run with when `code` is its active version (null when it isn't: code

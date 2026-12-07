@@ -412,6 +412,8 @@ CREATE TABLE IF NOT EXISTS running_code (
 `;
 
 type Row = Record<string, any>;
+/** Ids bound in one `IN (…)` at most: Durable Object SQL takes 100 values per statement, with room for the rest. */
+const IN_CHUNK = 90;
 const now = () => new Date().toISOString();
 
 /** A share link as the owner sees it in Share…: never its token. `expiresAt` null: until revoked. */
@@ -728,12 +730,18 @@ export class Registry {
       .map((r) => ({ id: Number(r.id), header: String(r.header).replace(/\s*\n\s*/g, " "), lines: Number(r.lines) }));
   }
 
-  /** These call-log entries of a capability (by row id), newest first. */
+  /**
+   * These call-log entries of a capability (by row id), newest first. In groups of IN_CHUNK ids: a statement takes at
+   * most 100 values on Durable Object SQL, and a call log is read 100 at a time.
+   */
   capabilityLogEntriesByIds(capabilityId: string, ids: number[]): { id: number; entry: string }[] {
-    if (!ids.length) return [];
-    return this.db
-      .prepare(`SELECT rowid AS id, entry FROM capability_logs WHERE capability_id = ? AND rowid IN (${ids.map(() => "?").join(", ")}) ORDER BY at DESC, rowid DESC`)
-      .all(capabilityId, ...ids)
+    const rows: Row[] = [];
+    for (let i = 0; i < ids.length; i += IN_CHUNK) {
+      const some = ids.slice(i, i + IN_CHUNK);
+      rows.push(...this.db.prepare(`SELECT rowid AS id, at, entry FROM capability_logs WHERE capability_id = ? AND rowid IN (${some.map(() => "?").join(", ")})`).all(capabilityId, ...some));
+    }
+    return rows
+      .sort((a, b) => String(b.at).localeCompare(String(a.at)) || Number(b.id) - Number(a.id))
       .map((r) => ({ id: Number(r.id), entry: String(r.entry) }));
   }
 
@@ -890,11 +898,13 @@ export class Registry {
   releaseAttachments(buildIds: string[]): string[] {
     const dropped: string[] = [];
     if (!buildIds.length) return dropped;
-    const keeperOf = this.db.prepare(`SELECT build_id FROM build_context WHERE build_id NOT IN (${buildIds.map(() => "?").join(", ")}) AND conversation LIKE ? LIMIT 1`);
+    // Not a NOT IN over the builds: a statement takes at most 100 values on Durable Object SQL, and a tool may have more builds.
+    const going = new Set(buildIds);
+    const showing = this.db.prepare("SELECT build_id FROM build_context WHERE conversation LIKE ?");
     this.transaction(() => {
       for (const b of buildIds) {
         for (const ref of this.attachmentsOfBuild(b)) {
-          const keeper = keeperOf.get(...buildIds, `%"ref":${JSON.stringify(ref)}%`) as Row | undefined;
+          const keeper = (showing.all(`%"ref":${JSON.stringify(ref)}%`) as Row[]).find((r) => !going.has(r.build_id as string));
           if (keeper) this.db.prepare("UPDATE attachments SET build_id = ? WHERE ref = ?").run(keeper.build_id, ref);
           else (this.deleteAttachment(ref), dropped.push(ref));
         }
