@@ -2216,11 +2216,26 @@ export class Builds extends Domain {
     const known = !!this.registry.getCapability(b.capabilityId);
     const set = known ? this.registry.config(b.capabilityId) : {};
     const modelProblem = a.model ? this.platform.modelProblem(a.model) : undefined;
+    // A host from a setting already set: the host it gives, for the card to name.
+    const hosts = Object.fromEntries(a.grants.filter((g) => g.startsWith("host:config:")).map((g) => g.slice(12)).filter((n) => set[n] !== undefined && hostOf(set[n])).map((n) => [n, hostOf(set[n])!]));
+    // Another tool's operation: what it does there, as the Authorize sheet says.
+    const ops = Object.fromEntries(
+      a.grants
+        .filter((g) => g.startsWith("capability:"))
+        .map((g) => {
+          const [tool, op] = g.slice(11).split("/");
+          const [name, v] = op.split("@");
+          const m = this.registry.getCapability(tool)?.activeVersion ? this.activeManifest(tool) : undefined;
+          return [g, m?.operations.find((o) => o.name === name && o.version === Number(v))?.sideEffect ?? "missing"];
+        }),
+    );
     return {
       ...a,
       settings: a.settings.filter((s) => set[s.name] === undefined),
       keys: a.keys.filter((k) => !known || this.secrets.get(b.capabilityId, k.name) === undefined),
       ...(modelProblem ? { modelProblem } : {}),
+      ...(Object.keys(hosts).length ? { hosts } : {}),
+      ...(Object.keys(ops).length ? { ops } : {}),
     };
   }
 
@@ -2236,13 +2251,14 @@ export class Builds extends Domain {
     const build = this.mustBuild(buildId);
     if (build.status !== "review" || !build.review) throw new PlatformError("conflict", `build ${buildId} isn't waiting for review (it is ${build.status})`);
     const need = this.allowNeeds(build);
-    const given = (o: Record<string, unknown> | undefined, keep: (v: string) => string) => Object.fromEntries(Object.entries(o ?? {}).filter(([, v]) => typeof v === "string" && keep(v)).map(([k, v]) => [k, keep(v as string)]));
+    const given = (o: unknown, keep: (v: string) => string) => Object.fromEntries(Object.entries(o && typeof o === "object" && !Array.isArray(o) ? o : {}).filter(([, v]) => typeof v === "string" && keep(v)).map(([k, v]) => [k, keep(v as string)]));
     const settings = given(values.settings, (v) => v.trim());
-    const keys = given(values.keys, (v) => v);
+    const keys = given(values.keys, (v) => v.trim());
+    let hosts = new Set<string>();
     if (need) {
       const missing = [...need.settings.filter((s) => !settings[s.name]).map((s) => s.name), ...need.keys.filter((k) => !keys[k.name]).map((k) => k.name)];
       if (missing.length) throw new PlatformError("invalid_request", `fill in ${missing.join(", ")} to allow it: it goes live with ${missing.length === 1 ? "it" : "them"} set, or not at all`);
-      const hosts = new Set((JSON.parse(text((await this.loadCandidate(build.review.contentHash)).files["capability.json"])) as CapabilityManifest).requires?.hosts ?? []);
+      hosts = new Set((JSON.parse(text((await this.loadCandidate(build.review.contentHash)).files["capability.json"])) as CapabilityManifest).requires?.hosts ?? []);
       for (const s of need.settings) {
         const v = settings[s.name];
         if (v.length > 2000) throw new PlatformError("invalid_request", `${s.name} must be 1–2000 characters`);
@@ -2259,9 +2275,20 @@ export class Builds extends Domain {
       const v = await this.loadCandidate(build.review.contentHash);
       const manifest = JSON.parse(text(v.files["capability.json"])) as CapabilityManifest;
       step(`approved by ${owner.id}`);
-      const version = await this.d.validation.promoteVersion(build, manifest, v.files, { hash: build.review.contentHash, js: v.bundle }, step, build.baseVersion);
+      // One Allow, one step: the keys go to the store first (taken out again if nothing goes live), and the grants the
+      // card named and the settings go live in the same transaction as the version.
+      const stored = need ? need.keys.filter((k) => keys[k.name]).map((k) => (this.secrets.set(build.capabilityId, k.name, keys[k.name]), k.name)) : [];
+      let said: string[] = [];
+      let version: number;
+      try {
+        version = await this.d.validation.promoteVersion(build, manifest, v.files, { hash: build.review.contentHash, js: v.bundle }, step, build.baseVersion, need ? (next) => (said = this.allowWith(owner, build, next, need, settings, stored, hosts)) : undefined);
+      } catch (e) {
+        for (const name of stored) this.secrets.delete(build.capabilityId, name);
+        throw e;
+      }
       step(`promoted: implementation v${version} is now active`);
-      if (need) this.allowWith(owner, build, version, need, settings, keys, step);
+      for (const line of said) step(line);
+      if (need) this.allowed(build.capabilityId, stored.length > 0 || Object.keys(settings).length > 0);
       this.d.schedules.applyApprovedSchedules(build, step);
       this.registry.updateBuild(buildId, { status: "promoted", resultVersion: version, review: null, log });
     } catch (e) {
@@ -2276,8 +2303,12 @@ export class Builds extends Domain {
     return this.buildView(this.mustBuild(buildId));
   }
 
-  /** What one Allow gives with the version it made live: the grants the card named, then the values the owner filled in. */
-  private allowWith(owner: Agent, build: BuildRow, version: number, need: NonNullable<BuildReview["allow"]>, settings: Record<string, string>, keys: Record<string, string>, step: (m: string) => void) {
+  /**
+   * What one Allow gives with the version it makes live, in the same transaction: the grants the card named (still
+   * pending), the declines it doesn't name carried over, the settings the owner filled in, and the trail for the keys
+   * (stored just before). Returns the log's lines.
+   */
+  private allowWith(owner: Agent, build: BuildRow, version: number, need: NonNullable<BuildReview["allow"]>, settings: Record<string, string>, keys: string[], hosts: Set<string>): string[] {
     const id = build.capabilityId;
     const pending = this.platform.readiness(id).pendingGrants;
     const granted = need.grants.filter((g) => pending.includes(g));
@@ -2287,12 +2318,21 @@ export class Builds extends Domain {
       this.registry.clearDecline(id, g);
       this.registry.addGrantEvent(id, "approve", g, owner.id);
     }
-    if (granted.length) step(`allowed with it: ${granted.join(", ")}`);
     if (build.baseVersion) this.registry.carryDeclines(id, build.baseVersion, version, new Set(pending.filter((g) => !need.grants.includes(g))));
-    for (const s of need.settings) if (settings[s.name]) this.d.grants.setConfig(owner, id, s.name, settings[s.name]);
-    for (const k of need.keys) if (keys[k.name]) this.d.grants.setSecret(owner, id, k.name, keys[k.name]);
-    const filled = [...need.settings.map((s) => s.name), ...need.keys.map((k) => k.name)];
-    if (filled.length) step(`set with it: ${filled.join(", ")}`);
+    const set = need.settings.filter((s) => settings[s.name]).map((s) => s.name);
+    for (const name of set) {
+      this.registry.setConfig(id, name, settings[name], owner.id);
+      // The trail records what a host setting lets it reach, not the value itself (as Grants.setConfig).
+      const host = hosts.has(`config:${name}`) ? hostOf(settings[name]) : null;
+      this.registry.addAuthorityEvent({ actor: owner.id, action: "config_set", subject: name, capabilityId: id, detail: host ? `host ${host}` : `${settings[name].length} characters` });
+    }
+    for (const name of keys) this.registry.addAuthorityEvent({ actor: owner.id, action: "secret_set", subject: name, capabilityId: id });
+    return [granted.length && `allowed with it: ${granted.join(", ")}`, set.length + keys.length && `set with it: ${[...set, ...keys].join(", ")}`].filter((x): x is string => !!x);
+  }
+
+  /** After an Allow that set values: a connection's health is asked again, and access requests it answers go. */
+  private allowed(id: string, setValues: boolean) {
+    if (setValues) this.d.connections.forgetHealth(id);
     if (this.platform.readiness(id).ready) this.registry.clearAccessRequests(id);
   }
 

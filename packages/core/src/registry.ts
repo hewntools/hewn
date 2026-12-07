@@ -84,7 +84,19 @@ export interface BuildReview {
    * values, and keys), which Allow takes on the same card for any not set yet. A connection that signs in gets its keys
    * by signing in (`signIn`), after. `model`: what it asks for, for whether a model can run it.
    */
-  allow?: { grants: string[]; settings: { name: string; description: string; suggested?: string }[]; keys: { name: string; description: string }[]; signIn?: true; model?: ModelRequirement; modelProblem?: string };
+  allow?: {
+    grants: string[];
+    settings: { name: string; description: string; suggested?: string }[];
+    keys: { name: string; description: string }[];
+    signIn?: true;
+    model?: ModelRequirement;
+    /** In a view: why a model it asks for can't run yet. */
+    modelProblem?: string;
+    /** In a view: for a host a setting names (`host:config:NAME`) whose value is set already, the host it gives (else the card's field says). */
+    hosts?: Record<string, string>;
+    /** In a view: what each named operation of another tool does (`capability:` grants): read, write or destructive. */
+    ops?: Record<string, string>;
+  };
   /** What its checks found that didn't fail it (absent: none). The build's log has them too. */
   warnings?: CheckWarning[];
   /** Whether the candidate has sample data (Try it starts with it; without, empty). Absent on reviews from before 0.4.13. */

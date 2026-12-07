@@ -820,16 +820,19 @@ export class Validation extends Domain {
    * version it was built on, which must be the live one, on a tool not deleted, when the lock is taken; else it fails
    * before anything changes.
    */
-  async promoteVersion(build: BuildRow, manifest: CapabilityManifest, files: Files, code: CodeRef, step: (message: string) => void, builtOn?: number | null): Promise<number> {
+  async promoteVersion(build: BuildRow, manifest: CapabilityManifest, files: Files, code: CodeRef, step: (message: string) => void, builtOn?: number | null, withIt?: (version: number) => void): Promise<number> {
     return this.platform.promotionLock(build.capabilityId, async () => {
       const now = this.registry.getCapability(build.capabilityId);
       if (builtOn !== undefined && ((now?.activeVersion ?? null) !== builtOn || now?.archivedAt)) throw new Error(MOVED_UNDER_IT);
-      return this.activate(build, manifest, files, code, step);
+      return this.activate(build, manifest, files, code, step, withIt);
     });
   }
 
-  /** `promoteVersion`'s work, under the tool's promotion lock (the caller holds it). */
-  private async activate(build: BuildRow, manifest: CapabilityManifest, files: Files, code: CodeRef, step: (message: string) => void): Promise<number> {
+  /**
+   * `promoteVersion`'s work, under the tool's promotion lock (the caller holds it). `withIt`: what goes live with the
+   * version in the same transaction (the owner's Allow: the grants it names and the values it took).
+   */
+  private async activate(build: BuildRow, manifest: CapabilityManifest, files: Files, code: CodeRef, step: (message: string) => void, withIt?: (version: number) => void): Promise<number> {
     const id = build.capabilityId;
     const migrations = migrationsOf(files);
     const next = this.registry.latestVersionNumber(id) + 1;
@@ -856,6 +859,7 @@ export class Validation extends Domain {
       this.registry.promote({ id, name: manifest.name, purpose: manifest.purpose, version: next });
       // Installed from a file: where it came from becomes the record every later version is stamped from.
       if (installed && !this.registry.getCapability(id)?.source) this.registry.setSource(id, installed);
+      withIt?.(next);
     });
     this.platform.activity.changed();
     // Grants this version no longer asks for go: asking again later means asking the owner again.

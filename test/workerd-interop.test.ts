@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { editJson, SEED } from "./helpers.ts";
-import { parse, startTestHost, type TestHost, waitApproved } from "./workerd-helpers.ts";
+import { parse, startTestHost, type TestHost, waitApproved, waitBuild } from "./workerd-helpers.ts";
 
 const obj = (properties: Record<string, unknown> = {}, required: string[] = []) => ({ type: "object", properties, required });
 
@@ -100,8 +100,13 @@ describe("composition on the workerd host", () => {
   });
   after(() => h?.stop());
 
-  test("write composition: the owner's Allow gives the agent's tool its grant on the other tool; then idempotent, provenance recorded, chain logged", async () => {
-    const r = await build(feeder, FEEDER_TS, feederCases);
+  test("write composition: not ready before the owner's Allow, which gives its grant on the other tool; then idempotent, provenance recorded, chain logged", async () => {
+    h.queue((ws) => writeCapability(ws, feeder, FEEDER_TS, feederCases));
+    const opened = parse(await claude.callTool({ name: "capabilities_create", arguments: { name: feeder.name, purpose: feeder.purpose, requirements: "test" } }));
+    const held = await waitBuild(claude, opened.buildId, 120);
+    assert.equal(held.status, "review", held.log.join("\n"));
+    assert.match((await call(codex, "run-feeder", "feed", { runs: [] })).error.error, /not_found/, "not live before the Allow");
+    const r = (await h.sv.admin("call", { method: "approveBuild", args: [opened.buildId] })).result;
     assert.equal(r.status, "promoted", r.log.join("\n"));
     const batch = [{ date: "2026-10-02", distanceKm: 8, durationSeconds: 2700 }];
     assert.deepEqual((await call(codex, "run-feeder", "feed", { runs: batch })).result, { added: 1 });

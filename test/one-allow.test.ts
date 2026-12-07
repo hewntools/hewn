@@ -2,13 +2,15 @@
 // One Allow: the owner's Allow on a held build gives exactly the grants its card named and takes the values it goes live
 // with (its settings and keys), in one step. Without one of them nothing goes live; a grant it doesn't name stays as it was.
 import assert from "node:assert/strict";
-import { cpSync } from "node:fs";
+import { cpSync, readFileSync, writeFileSync } from "node:fs";
+import { request } from "node:http";
+import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { type Agent, USER, WEB_USER } from "@hewntools/core/auth.ts";
 import type { ApprovalMode } from "@hewntools/core/agents.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
-import { editJson, FIXTURES, installFrom, installSeed, setup } from "./helpers.ts";
+import { editJson, FIXTURES, installFrom, installSeed, serve, setup } from "./helpers.ts";
 
 const code = (c: string, message?: RegExp) => (e: unknown) => e instanceof PlatformError && e.code === c && (!message || message.test(e.message));
 /** What a change asks for in its manifest: hosts, keys, settings (settings need ABI 2.1). */
@@ -146,5 +148,138 @@ describe("one Allow", () => {
     await installFrom(t.platform, join(FIXTURES, "ui-counter"));
     const reworded = await modify(WEB_USER, reword, "ui-counter");
     assert.equal(reworded.status, "promoted");
+  });
+  test("only the values the card asks for are taken: other names and non-strings are left out, a key is trimmed, a blank one refused", async () => {
+    // Keys live in connections: Secret Echo, its token set and allowed.
+    await installFrom(t.platform, join(FIXTURES, "secret-echo"));
+    t.platform.setSecret(USER, "secret-echo", "API_TOKEN", "tok");
+    t.platform.approveGrants(USER, "secret-echo");
+    mode("live");
+    const held = await modify(t.claude, (ws) => {
+      asking({ config: [{ name: "CITY" }], secrets: ["API_KEY"] })(ws);
+      editJson(join(ws, "tests", "cases.json"), (c) => (c[0].expect.secretNames = ["API_TOKEN", "API_KEY"]));
+    }, "secret-echo");
+    assert.equal(held.status, "review", held.log.join("\n"));
+    assert.deepEqual(held.review!.allow?.keys, [{ name: "API_KEY", description: "The API_KEY" }]);
+    await assert.rejects(t.platform.approveBuild(WEB_USER, held.buildId, { settings: { CITY: 42 }, keys: { API_KEY: "k" } }), code("invalid_request", /fill in CITY to/));
+    await assert.rejects(t.platform.approveBuild(WEB_USER, held.buildId, { settings: "CITY", keys: ["k"] } as never), code("invalid_request", /fill in CITY, API_KEY/));
+    await assert.rejects(t.platform.approveBuild(WEB_USER, held.buildId, { settings: { CITY: "Umeå" }, keys: { API_KEY: " \n " } }), code("invalid_request", /fill in API_KEY/));
+    assert.equal(active("secret-echo"), 1);
+    assert.equal(t.platform.secrets.get("secret-echo", "API_KEY"), undefined, "nothing stored on a refusal");
+    const done = await t.platform.approveBuild(WEB_USER, held.buildId, { settings: { CITY: "Umeå", OTHER: "x" }, keys: { API_KEY: "  k-123\n", NOPE: "n" } });
+    assert.equal(done.status, "promoted", done.log.join("\n"));
+    assert.deepEqual(t.platform.registry.config("secret-echo"), { CITY: "Umeå" });
+    assert.equal(t.platform.secrets.get("secret-echo", "API_KEY"), "k-123", "trimmed");
+    assert.equal(t.platform.secrets.get("secret-echo", "NOPE"), undefined);
+    assert.equal(ready("secret-echo").ready, true, JSON.stringify(ready("secret-echo")));
+  });
+
+  test("the web route: a body that isn't JSON, or a value that isn't text, takes nothing; names the card didn't ask for are left out", async () => {
+    mode("live");
+    const held = await modify(t.claude, asking({ config: [{ name: "CITY" }] }));
+    const server = await serve(t.platform, t.home);
+    try {
+      const port = (server.address() as AddressInfo).port;
+      const http = (path: string, o: { method?: string; headers?: Record<string, string>; body?: string } = {}) =>
+        new Promise<{ status: number; headers: Record<string, unknown>; body: string }>((res, rej) => {
+          const r = request({ host: "127.0.0.1", port, path, method: o.method ?? "GET", headers: { host: `hewn.localhost:${port}`, ...o.headers } }, (m) => {
+            let body = "";
+            m.on("data", (d) => (body += d));
+            m.on("end", () => res({ status: m.statusCode!, headers: m.headers, body }));
+          });
+          r.on("error", rej);
+          r.end(o.body);
+        });
+      const cookie = String((await http(`/auth?ticket=${t.platform.createWebTicket(USER)}`)).headers["set-cookie"]).split(";")[0];
+      const r = await http(`/api/builds/${held.buildId}/approve`, { method: "POST", headers: { cookie, "x-hewn-ui": "1", "content-type": "application/json" }, body: "{not json" });
+      assert.equal(r.status, 400, r.body);
+      assert.match(r.body, /fill in CITY/);
+      assert.equal(t.platform.getBuild(USER, held.buildId).status, "review");
+      const odd = await http(`/api/builds/${held.buildId}/approve`, { method: "POST", headers: { cookie, "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ settings: { CITY: ["Umeå"], OTHER: "x" } }) });
+      assert.equal(odd.status, 400, odd.body);
+      assert.equal(active(), 1);
+      const ok = await http(`/api/builds/${held.buildId}/approve`, { method: "POST", headers: { cookie, "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ settings: { CITY: "Umeå", OTHER: "x" }, keys: { NOPE: "n" } }) });
+      assert.equal(ok.status, 200, ok.body);
+      assert.equal(active(), 2);
+      assert.deepEqual(t.platform.registry.config("running-log"), { CITY: "Umeå" }, "the card's names only");
+    } finally {
+      await new Promise((r) => server.close(r));
+    }
+  });
+
+  test("a host from a setting already set: the card is told the host it gives (an address on the owner's network too), and Allow gives that", async () => {
+    // The owner's own version with a FEED setting, set to an address on their network.
+    assert.equal((await modify(WEB_USER, asking({ config: [{ name: "FEED" }] }))).status, "promoted");
+    t.platform.setConfig(USER, "running-log", "FEED", "http://10.0.0.5:8080/admin");
+    mode("live");
+    const held = await modify(t.claude, (ws) => editJson(join(ws, "capability.json"), (m) => ((m.requires ??= {}), (m.requires.hosts = ["config:FEED"]))));
+    assert.equal(held.status, "review", held.log.join("\n"));
+    const view = t.platform.getBuild(USER, held.buildId).review!.allow!;
+    assert.deepEqual([view.grants, view.hosts, view.settings], [["host:config:FEED"], { FEED: "10.0.0.5" }, []]);
+    assert.equal((await t.platform.approveBuild(WEB_USER, held.buildId)).status, "promoted");
+    assert.ok(t.platform.registry.grants("running-log").has("host:config:FEED"));
+  });
+
+  test("a key asked for again after a version without it, still stored: the card names it as stored, and Allow lets it use it", async () => {
+    await installFrom(t.platform, join(FIXTURES, "secret-echo"));
+    t.platform.setSecret(USER, "secret-echo", "API_TOKEN", "tok");
+    t.platform.approveGrants(USER, "secret-echo");
+    const original = JSON.parse(readFileSync(join(FIXTURES, "secret-echo", "tests", "cases.json"), "utf8"));
+    // The owner's version without it.
+    const without = await modify(WEB_USER, (ws) => {
+      editJson(join(ws, "capability.json"), (m) => delete m.requires.secrets);
+      writeFileSync(join(ws, "tests", "cases.json"), JSON.stringify([{ name: "no token", operation: "health", input: {}, expect: { status: "broken" } }]));
+    }, "secret-echo");
+    assert.equal(without.status, "promoted", without.log.join("\n"));
+    assert.equal(t.platform.secrets.get("secret-echo", "API_TOKEN"), "tok", "still stored");
+    // An agent's change asks for it again.
+    const again = await modify(t.claude, (ws) => {
+      editJson(join(ws, "capability.json"), (m) => (m.requires = { ...(m.requires ?? {}), secrets: [{ name: "API_TOKEN", description: "Token for the fake API" }] }));
+      writeFileSync(join(ws, "tests", "cases.json"), JSON.stringify(original));
+    }, "secret-echo");
+    assert.equal(again.status, "review", again.log.join("\n"));
+    const view = t.platform.getBuild(USER, again.buildId).review!.allow!;
+    assert.deepEqual([view.grants, view.keys], [["secret:API_TOKEN"], []], "named, with no field: it's stored");
+    assert.equal((await t.platform.approveBuild(WEB_USER, again.buildId)).status, "promoted");
+    assert.equal(ready("secret-echo").ready, true);
+  });
+
+  test("a version that moved before the Allow: it fails, and gives nothing it named", async () => {
+    const held = await modify(t.claude, asking({ hosts: ["api.example.com"] }));
+    assert.equal((await modify(WEB_USER, reword)).status, "promoted");
+    const done = await t.platform.approveBuild(WEB_USER, held.buildId);
+    assert.equal(done.status, "failed", done.log.join("\n"));
+    assert.ok(!t.platform.registry.grants("running-log").has("host:api.example.com"));
+  });
+  test("all or nothing: when going live fails (a migration on the tool's data), nothing named is given, nothing set, and the key stored first is taken out again", async () => {
+    await installFrom(t.platform, join(FIXTURES, "secret-echo"));
+    t.platform.setSecret(USER, "secret-echo", "API_TOKEN", "tok");
+    t.platform.approveGrants(USER, "secret-echo");
+    const held = await modify(t.claude, (ws) => {
+      asking({ hosts: ["api.example.com"], config: [{ name: "CITY" }], secrets: ["API_KEY"] })(ws);
+      editJson(join(ws, "tests", "cases.json"), (c) => (c[0].expect.secretNames = ["API_TOKEN", "API_KEY"]));
+    }, "secret-echo");
+    assert.equal(held.status, "review", held.log.join("\n"));
+    const rt = (t.platform as any).runtime;
+    const migrate = rt.migrate.bind(rt);
+    rt.migrate = async (state: { scratch?: string }, ...rest: unknown[]) => {
+      if (!state.scratch) throw new Error("no such column: x");
+      return migrate(state, ...rest);
+    };
+    let done;
+    try {
+      done = await t.platform.approveBuild(WEB_USER, held.buildId, { settings: { CITY: "Umeå" }, keys: { API_KEY: "k-123" } });
+    } finally {
+      rt.migrate = migrate;
+    }
+    assert.equal(done.status, "failed", done.log.join("\n"));
+    assert.match(done.log.join("\n"), /a migration failed on the tool's data/);
+    assert.equal(active("secret-echo"), 1);
+    assert.ok(!t.platform.registry.grants("secret-echo").has("host:api.example.com"));
+    assert.ok(!t.platform.registry.grants("secret-echo").has("secret:API_KEY"));
+    assert.deepEqual(t.platform.registry.config("secret-echo"), {});
+    assert.equal(t.platform.secrets.get("secret-echo", "API_KEY"), undefined, "taken out again");
+    assert.equal(t.platform.secrets.get("secret-echo", "API_TOKEN"), "tok", "what it had stays");
+    assert.equal(ready("secret-echo").ready, true);
   });
 });

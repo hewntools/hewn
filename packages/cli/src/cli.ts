@@ -126,6 +126,17 @@ const openUrl = (target: string) => {
   if (!openInBrowser(target)) console.log(`Couldn't open a browser here. Open this link yourself:\n  ${target}`);
 };
 
+/** A grant an Allow gives, in words (`hewn review`): "reach api.example.com", "reach the host in FEED (10.0.0.5)". */
+function allowWords(g: string, a: { keys: { name: string }[]; hosts?: Record<string, string>; ops?: Record<string, string> }): string {
+  const [kind, ...rest] = g.split(":");
+  const x = rest.join(":");
+  if (kind === "host" && x.startsWith("config:")) return `reach the host in ${x.slice(7)}${a.hosts?.[x.slice(7)] ? ` (${a.hosts[x.slice(7)]})` : ""}`;
+  if (kind === "host") return `reach ${x}`;
+  if (kind === "capability") return `use ${x}${a.ops?.[g] ? ` (${a.ops[g]})` : ""}`;
+  if (kind === "model") return `use a model (${x}), which costs per call`;
+  return a.keys.some((k) => k.name === x) ? `use the key ${x}` : `use your stored ${x}`;
+}
+
 async function main() {
   switch (cmd) {
     case "serve": {
@@ -452,7 +463,7 @@ async function main() {
             console.log(`    what it does: ${read.summary.message}`);
             for (const f of (read.summary.findings ?? []).filter((x: any) => x.kind === "warn")) console.log(`    ! ${f.title}${f.file ? `  (${f.file}${f.line ? `:${f.line}` : ""})` : ""}`);
           } else if (read?.unread) console.log(`    the code wasn't read: ${read.unread}`);
-          if (r.allow?.grants.length) console.log(`    allowing it also allows: ${r.allow.grants.join(", ")}`);
+          if (r.allow?.grants.length) console.log(`    allowing it also lets it: ${r.allow.grants.map((g: string) => allowWords(g, r.allow)).join("; ")}`);
           if (r.allow && r.allow.settings.length + r.allow.keys.length) console.log(`    it goes live with these set (fill them in on the web): ${[...r.allow.settings, ...r.allow.keys].map((x: { name: string }) => x.name).join(", ")}`);
           if (r.asks) console.log(`    it asks for ${[r.asks.grants.length && `new access (${r.asks.grants.join(", ")})`, r.asks.settings.length && `new or changed settings (${r.asks.settings.join(", ")})`].filter(Boolean).join(" and ")}`);
           if (r.moved) console.log("    the tool changed while this was built (a rollback or another change)");

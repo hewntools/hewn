@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Review of an agent's change: what's new, and what else changes.
-import { actorLabel, ago, andList, builderLabel, capRef, h, pixelGlyph, rowCells } from "../kit.js";
+import { actorLabel, ago, andList, api, builderLabel, capRef, h, pixelGlyph, rowCells } from "../kit.js";
+import { perCall, tierModel } from "./grants.js";
+import { usd } from "./models.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
 
 export { changeList, reviewAllow, reviewAsks, reviewChanges, reviewOp, reviewReading, reviewRequest, reviewTitle, reviewWarnings, warnedWords, warningsAsk };
@@ -62,52 +64,104 @@ function reviewAsks(r) {
   return lines.length ? h("div", { class: "small muted" }, lines.join(" ")) : null;
 }
 
-/** A grant the card names, as the owner reads it: what Allow lets the tool do. */
-const allowText = (g, all) => {
+/** A host on the owner's own network or machine (private, loopback, link-local): worth saying in words. */
+const ownNetwork = (host) => {
+  const h = String(host).replace(/^\[|\]$/g, "").toLowerCase();
+  if (h === "localhost" || /\.(localhost|local|internal|lan|home)$/.test(h)) return true;
+  const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(h);
+  if (m) {
+    const [a, b] = [Number(m[1]), Number(m[2])];
+    return a === 0 || a === 10 || a === 127 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+  }
+  return h === "::" || h === "::1" || /^f[cd][0-9a-f]{0,2}:/.test(h) || /^fe[89ab][0-9a-f]?:/.test(h);
+};
+/** The host a setting's value gives ("https://feeds.example.com/rss" → "feeds.example.com"), as Hewn reads it; "" for none. */
+const hostFrom = (v) => {
+  const t = String(v ?? "").trim();
+  if (!t) return "";
+  try {
+    return new URL(t.includes("://") ? t : `http://${t}`).hostname.replace(/^\[|\]$/g, "");
+  } catch {
+    return "";
+  }
+};
+/** A host as the card says it: on the owner's own network, it says so. */
+const hostWords = (host) => (ownNetwork(host) ? `${host}, an address on your own network` : host);
+const EFFECT_WORDS = { read: "reads there", write: "changes things there", destructive: "can delete there", missing: "it doesn't offer now" };
+/**
+ * A grant the card names, as the owner reads it: what Allow lets the tool do. `field(name)`: the setting's field on
+ * the card, for a host that comes from it; `model`: the model's words (tier, cost), filled in once known.
+ */
+const allowText = (g, all, a, field) => {
   const [kind, ...rest] = g.split(":");
   const x = rest.join(":");
-  if (kind === "host") return `reach ${x.startsWith("config:") ? `the host in ${x.slice(7)}` : x.startsWith("*.") ? `any site ending in ${x.slice(1)}` : x}`;
+  if (kind === "host" && x.startsWith("config:")) {
+    const name = x.slice(7);
+    const host = a.hosts?.[name] ?? hostFrom(field(name)?.value);
+    return host ? `reach ${hostWords(host)} (the host in ${name})` : `reach the host you put in ${name}`;
+  }
+  if (kind === "host") return `reach ${x.startsWith("*.") ? `any site ending in ${x.slice(1)}` : hostWords(x)}`;
   if (kind === "capability") {
     const [tool, op] = x.split("/");
-    return `use ${all.get(tool)?.name ?? tool}'s ${op.split("@")[0].replace(/_/g, " ")}`;
+    return `use ${all.get(tool)?.name ?? tool}'s ${op.split("@")[0].replace(/_/g, " ")} (${EFFECT_WORDS[a.ops?.[g]] ?? "on that tool"})`;
   }
-  if (kind === "model") return `use a model (${x}), which costs per call`;
+  if (kind === "model") return a.modelWords ?? `use a model (${x}), which costs per call`;
+  // A key it asks for again that's still stored: Allow lets it use it (one not stored has its field below).
+  if (kind === "secret" && !a.keys.some((k) => k.name === x)) return `use your stored ${x}`;
   return null;
 };
 /**
  * One Allow (`review.allow`): what it also lets the tool do, named, and a field for each value it goes live with (a
- * setting, its suggested value in it; a key). `values()`: what's filled in; `missing()`: what isn't. Nothing when the
- * review has none of it (from before 0.4.14, or it asks for nothing and needs no values).
+ * setting, its suggested value in it; a key, never prefilled). `values()`: what's filled in; `missing()`: what isn't.
+ * Nothing when the review has none of it (from before 0.4.14, or it asks for nothing and needs no values).
  */
 function reviewAllow(b, all, onInput = () => {}) {
-  const a = b.review.allow;
+  const a = { ...b.review.allow };
   const fields = new Map();
   const empty = { block: null, values: () => ({}), missing: () => [] };
-  if (!a) return empty;
-  const lets = a.grants.map((g) => allowText(g, all)).filter(Boolean);
-  const field = (x, key) => {
-    const input = h("input", { type: key ? "password" : "text", autocomplete: "off", value: key ? "" : x.suggested ?? "", placeholder: key ? "Paste the key" : x.description, "aria-label": x.name, oninput: onInput });
+  if (!b.review.allow) return empty;
+  const field = (name) => fields.get(name)?.input;
+  const lets = h("div", {});
+  const draw = () => {
+    const words = a.grants.map((g) => allowText(g, all, a, field)).filter(Boolean);
+    lets.textContent = words.length ? `Lets it ${andList(words)}.` : "";
+    lets.hidden = !words.length;
+  };
+  const row = (x, key) => {
+    const input = h("input", { type: key ? "password" : "text", autocomplete: "off", value: key ? "" : x.suggested ?? "", placeholder: key ? "Paste the key" : x.description, "aria-label": x.name, oninput: () => (draw(), onInput()) });
     fields.set(x.name, { input, key });
     return h("label", { class: "field" }, h("span", { class: "label" }, h("span", { class: "mono" }, x.name), key && h("span", { class: "faint" }, " · key")), x.description && h("span", { class: "small muted" }, x.description), input);
   };
-  const rows = [...a.settings.map((x) => field(x, false)), ...a.keys.map((x) => field(x, true))];
-  if (!lets.length && !rows.length && !a.signIn && !a.modelProblem) return empty;
+  const rows = [...a.settings.map((x) => row(x, false)), ...a.keys.map((x) => row(x, true))];
+  draw();
+  // A model: its tier and about what a call costs, as the Authorize sheet says (once the models are known).
+  const modelGrant = a.grants.find((g) => g.startsWith("model:"));
+  if (modelGrant && a.model?.tier)
+    api("/models")
+      .then((m) => {
+        const asked = tierModel(m, a.model.tier);
+        const cost = perCall(asked?.price);
+        a.modelWords = `use a model (the ${a.model.tier} tier${asked ? `, ${asked.name}` : ""}${cost ? `, about ${usd(cost)} a call` : ""}), which costs per call`;
+        draw();
+      })
+      .catch(() => {});
+  if (!a.grants.length && !rows.length && !a.signIn && !a.modelProblem) return empty;
   return {
     block: h(
       "div",
       { class: "stack-sm review-allow" },
       h("div", { class: "eyebrow" }, "Allowing it also"),
-      lets.length > 0 && h("div", {}, `Lets it ${andList(lets)}.`),
+      lets,
       rows.length > 0 && [h("div", { class: "small muted" }, rows.length === 1 ? "It goes live with this set:" : "It goes live with these set:"), ...rows],
-      a.keys.length > 0 && h("div", { class: "small faint" }, "Keys go to your Keychain only."),
+      a.keys.length > 0 && h("div", { class: "small faint" }, "Keys are kept encrypted with your other secrets, and agents never see them."),
       a.signIn && h("div", { class: "small muted" }, "Then you sign in to the service, in Hewn."),
-      a.modelProblem && h("div", { class: "notice warn" }, h("span", {}, `It needs a model to run: ${a.modelProblem}. Set one up under `, h("a", { href: "#/settings/ai/models" }, "Settings › AI › Models"), ".")),
+      a.modelProblem && h("div", { class: "notice warn" }, h("span", {}, `It needs a model to run: ${a.modelProblem.replace(/\s*\(Settings › AI › Models\)$/, "")}. Set one up under `, h("a", { href: "#/settings/ai/models" }, "Settings › AI › Models"), ".")),
       h("div", { class: "small faint" }, "You can take access back on the tool's Info page."),
     ),
     values: () => {
       const settings = {};
       const keys = {};
-      for (const [name, { input, key }] of fields) if (input.value.trim()) (key ? keys : settings)[name] = key ? input.value : input.value.trim();
+      for (const [name, { input, key }] of fields) if (input.value.trim()) (key ? keys : settings)[name] = input.value.trim();
       return { settings, keys };
     },
     missing: () => [...fields].filter(([, { input }]) => !input.value.trim()).map(([name]) => name),
