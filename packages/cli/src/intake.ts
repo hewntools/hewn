@@ -5,7 +5,7 @@ import { basename, join } from "node:path";
 import { claudeCaches, claudeHome, claudeModelArgs, codexHome, codexModelArgs, OPENCODE_INTAKE_RULES, OPENCODE_QUIET_START_MS, OPENCODE_READER_RULES, opencodeHasModel, opencodeHome, opencodeModelArgs, opencodeModelRejected, opencodeModelsIn, opencodeState, runTempEnv, SIGN_IN_FAILED, signInStopped } from "./builders/cli.ts";
 import { errorText } from "./builders/activity.ts";
 import { LOGIN_MAX_BYTES, readInside } from "./inside.ts";
-import { builderTools, runEgress, spawnRun, stopRun, wrapBuilder } from "./builders/sandbox.ts";
+import { builderTools, runEgress, spawnRun, stopRun, wrapBuilder, type BuilderSandboxOptions } from "./builders/sandbox.ts";
 import { EFFORT, MODEL_NAME } from "@hewntools/core/build-models.ts";
 import { readSummary } from "@hewntools/core/bundle.ts";
 import { docExcerpts, type DocPage } from "@hewntools/core/docs.ts";
@@ -752,30 +752,56 @@ export const codexIntake = (platformRoot: string, model: JobModel): Intake =>
     return out.toString("utf8");
   });
 
+/** The tools a talk with Claude Code has: web lookups only. A reading has none: the code it reads is in the prompt. */
+export const claudeIntakeTools = (summarize: boolean): string[] => (summarize ? [] : ["WebFetch", "WebSearch"]);
+
+/** Claude Code's arguments for a talk (the prompt goes on stdin). */
+export function claudeIntakeArgs(model: JobModel, summarize: boolean): string[] {
+  return [
+    "-p", "--input-format", "stream-json",
+    "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--max-turns", summarize ? "2" : "8",
+    ...claudeModelArgs(model),
+    "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
+    // None of your settings, hooks or memory: it reads web pages, which may try to steer it.
+    "--setting-sources", "", "--settings", '{"disableAllHooks":true}', "--disable-slash-commands",
+    // --tools names every tool it has, so nothing else is there, also tools Claude Code adds later; --allowedTools
+    // lets it use them without asking (alone, it leaves every other tool there, and --restricted then drops WebFetch).
+    // --restricted stays for the rest it does: file tools kept to the working folder, settings files ignored. Its
+    // start says which tools it has, and the run stops if that's anything else (`unexpectedTools`).
+    "--restricted",
+    "--tools", claudeIntakeTools(summarize).join(","),
+    ...(summarize ? [] : ["--allowedTools", ...claudeIntakeTools(summarize)]),
+    "--disallowedTools", "Bash", "Edit", "Write", "Task",
+  ];
+}
+
+/** Tools Claude Code says it has at its start (its `init` event) beyond `allowed`: none, or the run stops. */
+export const unexpectedTools = (reported: unknown, allowed: string[]): string[] =>
+  Array.isArray(reported) ? reported.map(String).filter((t) => !allowed.includes(t)) : ["(no list of its tools)"];
+
+/**
+ * Where a talk with Claude Code runs: its workspace and its own config dir, no Keychain, and no network but Hewn's proxy
+ * (`egress`, from `runEgress` with no loopback port), which connects to public addresses only: never this machine, the LAN
+ * or link-local, so a page it fetches can't be Hewn itself or something on your network.
+ */
+export const claudeIntakeSandbox = (platformRoot: string, ws: string, own: string, egress: string | undefined): BuilderSandboxOptions => ({
+  workspace: ws, platformRoot, ownState: [own], shared: claudeCaches(), denyKeychain: true, ...builderTools("claude"), egress,
+});
+
+const toolsRefused = (extra: string[]) => new Error(`intake stopped: Claude Code started with tools Hewn doesn't give it (${extra.join(", ")}), so Hewn stopped it before it answered`);
+
 /** Claude Code: `claude -p` with web tools only (a reading: none), in a config dir of its own per request; the reply streams as it comes. */
 export const claudeIntake = (platformRoot: string, model: JobModel): Intake =>
   intakeOn(platformRoot, model, { web: true }, async ({ ws, prompt, summarize, images, onProgress, signal }) => {
     // The prompt goes in on stdin as one user message, with any attached images as image blocks (stream-json input).
     const stdin = claudeIntakeInput(prompt, images.map((i) => ({ mediaType: i.mediaType, data: i.data! })));
-    const args = [
-      "-p", "--input-format", "stream-json",
-      "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--max-turns", summarize ? "2" : "8",
-      ...claudeModelArgs(model),
-      "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
-      // None of your settings, hooks or memory: it reads web pages, which may try to steer it.
-      "--setting-sources", "", "--settings", '{"disableAllHooks":true}', "--disable-slash-commands",
-      // Web tools only: --restricted drops every code-running tool, also ones added later. A reading gets
-      // no tools at all: the code it reads is in the prompt, and nothing in that code may send it to the web.
-      "--restricted",
-      ...(summarize ? ["--tools", ""] : ["--allowedTools", "WebFetch", "WebSearch"]),
-      "--disallowedTools", "Bash", "Edit", "Write", "Task",
-    ];
+    const args = claudeIntakeArgs(model, summarize);
     // Its own config dir per request, with your model login only (never your MCP tokens).
     const isolated = claudeHome(join(platformRoot, "builder-home", "intake-claude", basename(ws)));
     const net = await runEgress({ ownState: [isolated.dir] });
     let w: ReturnType<typeof wrapBuilder>;
     try {
-      w = wrapBuilder("claude", args, { workspace: ws, platformRoot, ownState: [isolated.dir], shared: claudeCaches(), denyKeychain: true, ...builderTools("claude"), egress: net.egress });
+      w = wrapBuilder("claude", args, claudeIntakeSandbox(platformRoot, ws, isolated.dir, net.egress));
     } catch (e) {
       net.done();
       isolated.done();
@@ -784,12 +810,19 @@ export const claudeIntake = (platformRoot: string, model: JobModel): Intake =>
     // Stream: text deltas of the current assistant turn, parsed as they arrive; tool calls as activity.
     let text = "";
     let out: { result?: string; is_error?: boolean } = {};
+    // A Claude Code that starts with a tool it wasn't given (a flag that changed meaning in an update) is stopped there.
+    let extra: string[] = [];
+    const refuse = new AbortController();
     const onLine = (line: string) => {
       let j: any;
       try {
         j = JSON.parse(line);
       } catch {
         return;
+      }
+      if (j.type === "system" && j.subtype === "init") {
+        extra = unexpectedTools(j.tools, claudeIntakeTools(summarize));
+        if (extra.length) refuse.abort();
       }
       if (j.type === "result") out = j;
       if (j.type !== "stream_event" || !onProgress) return;
@@ -805,8 +838,9 @@ export const claudeIntake = (platformRoot: string, model: JobModel): Intake =>
       }
     };
     try {
-      await run(w.command, w.args, ws, { ...isolated.env, ...runTempEnv(isolated.dir) }, INTAKE_TIMEOUT_MS, onLine, signal, stdin);
+      await run(w.command, w.args, ws, { ...isolated.env, ...runTempEnv(isolated.dir) }, INTAKE_TIMEOUT_MS, onLine, signal ? AbortSignal.any([signal, refuse.signal]) : refuse.signal, stdin);
     } catch (e) {
+      if (extra.length && !signal?.aborted) throw toolsRefused(extra);
       // Claude Code reports why it stopped (an API error, a rate limit, a sign-in) on stdout, as its result.
       if (out.result && !signal?.aborted) throw signInOr(new Error(`intake failed: ${String(out.result).slice(0, 300)}`), "Claude Code", isolated.renewed, out.is_error ? String(out.result) : undefined);
       throw e;
@@ -814,6 +848,7 @@ export const claudeIntake = (platformRoot: string, model: JobModel): Intake =>
       net.done();
       isolated.done();
     }
+    if (extra.length) throw toolsRefused(extra);
     if (out.is_error || !out.result) throw signInOr(new Error(`intake failed: ${String(out.result ?? "no result").slice(0, 300)}`), "Claude Code", isolated.renewed, out.is_error ? String(out.result) : undefined);
     return out.result;
   });
