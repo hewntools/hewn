@@ -94,15 +94,59 @@
     if (!res.ok && window.top !== window.self && api.pathname.endsWith("/api/invoke")) window.parent.postMessage({ hewn: 1, type: "failed" }, "*");
     return res;
   };
+  // A session lasts minutes. In the web client, a call that finds it has run out asks the web client for a new way in
+  // (a ticket: the web client has the owner's session, this page never does), exchanges it, and goes again once: no
+  // reload. While the tab is hidden that waits until it's shown. Opened on its own, or as a preview (Try it), the 401
+  // stands. One renewal at a time; calls that ran out meanwhile wait for it.
+  const renewable = window.top !== window.self && base.startsWith("/tools/");
+  let renewing = null;
+  const shown = () => new Promise((resolve) => {
+    if (!document.hidden) return resolve();
+    const on = () => !document.hidden && (document.removeEventListener("visibilitychange", on), resolve());
+    document.addEventListener("visibilitychange", on);
+  });
+  const askTicket = () => new Promise((resolve) => {
+    const done = (ticket) => (removeEventListener("message", on), clearTimeout(timer), resolve(ticket));
+    const on = (e) => e.source === window.parent && e.data?.hewn === 1 && e.data.type === "session" && done(typeof e.data.ticket === "string" ? e.data.ticket : null);
+    const timer = setTimeout(() => done(null), 10_000);
+    addEventListener("message", on);
+    window.parent.postMessage({ hewn: 1, type: "session" }, "*");
+  });
+  const renew = () =>
+    (renewing ??= (async () => {
+      await shown();
+      const ticket = await askTicket();
+      if (!ticket) return false;
+      const res = await nativeFetch(base + "api/session", { method: "POST", headers: { "content-type": "application/json", "x-hewn-ui": "1" }, body: JSON.stringify({ ticket }) });
+      const session = res.ok ? (await res.json()).session : null;
+      if (typeof session !== "string") return false;
+      memory = session;
+      window.name = NAME + session;
+      return true;
+    })()
+      .catch(() => false)
+      .finally(() => (renewing = null)));
+  /** A call to the UI's API with the session; once more with a new one if it ran out (one renewed meanwhile, at once). */
+  const call = async (api, init, headers) => {
+    const send = (token) => {
+      const h = new Headers(headers);
+      h.set("authorization", `Hewn ${token}`);
+      h.set("x-hewn-ui", "1");
+      return nativeFetch(api, { ...init, headers: h });
+    };
+    const sent = memory;
+    const res = await send(sent);
+    if (res.status !== 401 || !renewable) return res;
+    if (memory !== sent) return send(memory);
+    return (await renew()) ? send(memory) : res;
+  };
   window.fetch = (input, init = {}) => {
     const api = apiUrl(new URL(typeof input === "string" || input instanceof URL ? String(input) : input.url, location.href));
     if (api && memory) {
-      const headers = new Headers(init.headers ?? (input instanceof Request ? input.headers : undefined));
-      headers.set("authorization", `Hewn ${memory}`);
-      headers.set("x-hewn-ui", "1");
-      if (!(input instanceof Request)) return nativeFetch(api, { ...init, headers }).then((res) => failed(res, api));
+      const headers = init.headers ?? (input instanceof Request ? input.headers : undefined);
+      if (!(input instanceof Request)) return call(api, init, headers).then((res) => failed(res, api));
       const r = new Request(input, init);
-      return (r.method === "GET" || r.method === "HEAD" ? Promise.resolve(undefined) : r.arrayBuffer()).then((body) => nativeFetch(api, { method: r.method, headers, body, signal: r.signal })).then((res) => failed(res, api));
+      return (r.method === "GET" || r.method === "HEAD" ? Promise.resolve(undefined) : r.arrayBuffer()).then((body) => call(api, { method: r.method, body, signal: r.signal }, headers)).then((res) => failed(res, api));
     }
     return nativeFetch(input, init);
   };

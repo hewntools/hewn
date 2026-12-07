@@ -74,7 +74,7 @@ async function route() {
     if (p === "agents") return await agentsPage();
     if (p === "accounts") return await accountsPage();
     if (p === "settings") return await settingsPage(id, sub);
-    if (p === "passkey") return await passkeyPage();
+    if (p === "passkey") return await passkeyPage(q);
     page("", 680, empty("Not found", "That page doesn't exist."), h("a", { class: "btn self-center", href: "#/" }, "Home"));
   } catch (e) {
     if (n === routing) page("", 680, errorBox(e), h("a", { class: "btn self-start", href: "#/" }, "‹ Home"));
