@@ -105,9 +105,15 @@ function shortcutsDialog() {
   ], { width: 360 });
 }
 
-/** Cleanups for the current screen (streams, timers, animations), run on navigation. */
+/** Cleanups for the current screen (streams, timers, animations), run on navigation. Returns a way to take one back. */
 let leaving = [];
-const onLeave = (fn) => leaving.push(fn);
+const onLeave = (fn) => {
+  leaving.push(fn);
+  return () => {
+    const i = leaving.indexOf(fn);
+    if (i >= 0) leaving.splice(i, 1);
+  };
+};
 /**
  * For a page that waits before it draws: call it as the page starts, then after each wait ask the
  * function it returns whether to go on. It says no once the page has been left (the router went on
