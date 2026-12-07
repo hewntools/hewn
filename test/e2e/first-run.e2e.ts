@@ -1266,6 +1266,33 @@ export const operations = {
       await page.setViewportSize({ width: 1000, height: 900 });
     }
   });
+
+  await step("on a phone, Settings is no wider than the screen, and the Change drawer covers the tool's \"got what you asked for?\" strip", async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    await ctx.addCookies(await page.context().cookies());
+    const p = await ctx.newPage();
+    try {
+      for (const s of ["general", "ai", "remote", "data", "about"]) {
+        await p.goto(`${web}/#/settings/${s}`);
+        await p.locator(".settings-main h1").first().waitFor();
+        await p.waitForTimeout(800);
+        const w = await p.evaluate(() => document.documentElement.scrollWidth);
+        if (w > 390) throw new Error(`Settings › ${s} is ${w} px wide on a 390 px phone`);
+      }
+      // A browser that hasn't been asked about the tool's newest version: the strip comes with the drawer open, hidden under it.
+      await p.goto(`${web}/#/app/ui-counter?change=1`);
+      await p.locator(".drawer").waitFor();
+      const strip = p.locator(".feedback-strip");
+      await strip.waitFor({ state: "attached", timeout: 8000 });
+      await p.waitForTimeout(300);
+      if (await strip.isVisible()) throw new Error("the strip shows under the open drawer");
+      await p.screenshot({ path: "/tmp/e2e-fr-phone-drawer.png" });
+      await p.locator(".drawer").getByRole("button", { name: "Close" }).click();
+      await strip.waitFor({ state: "visible", timeout: 3000 });
+    } finally {
+      await ctx.close();
+    }
+  });
   await step("a change goes live while the tool is open and its Change drawer closed: a toast says v… is ready, with Reload; the page waits for it (#110)", async () => {
     let release!: () => void;
     hold = new Promise<void>((r) => (release = r));

@@ -293,6 +293,10 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 /* Build log: shown by default, five lines tall, newest at the bottom; scroll up for the rest. */
 .log.tail { height: calc(8 * 1.65em + 2 * var(--s3)); max-height: none; }
 .setting.stacked { flex-direction: column; align-items: stretch; gap: var(--s2); }
+/* Settings on a phone (one column): the page as wide as the screen, not as its widest line. */
+@media (max-width: 760px) { .settings-layout > .settings-main { align-self: stretch; } }
+/* A long path or address in a settings row (the backup folder) breaks where it must, not past the card. */
+.settings-card .sub.mono { overflow-wrap: anywhere; }
 .backup-dir { flex-wrap: nowrap; }
 .backup-dir input { flex: 1; min-height: 32px; }
 .build-shot { display: block; width: 100%; border-radius: var(--radius); border: 1px solid var(--border); }
@@ -661,6 +665,8 @@ textarea.instructions { width: 100%; min-height: 160px; resize: vertical; }
 .fix-slot:empty { display: none; }
 /* V5 "Got what you asked for?": a quiet strip at the foot of the tool, once per version. */
 .feedback-slot:empty { display: none; }
+/* Where the drawer is a sheet over the tool (see ui.css), the strip would show through it: gone while it's open. */
+@media (max-width: 860px) { .with-drawer.drawer-open ~ .feedback-slot { display: none; } }
 .feedback-strip { display: flex; align-items: center; gap: var(--s2); padding: 8px var(--s6); border-top: 1px solid var(--border); font-size: var(--fs-sm); color: var(--text-2); background: var(--surface); }
 .fix-slot { padding: 0 var(--s6) var(--s2); } /* "Ask builder to fix this", under a tool's bar */
 .fix-bar { align-items: center; }
