@@ -1631,7 +1631,7 @@ export class Builds extends Domain {
       if (this.mustBuild(build.id).status === "cancelled") return { log };
       const r = await this.d.validation.promote(build, candidate, step);
       if ("review" in r) {
-        step(`passed; waiting for the owner's review before it goes live (${reviewReason(r.review, build.kind, !!(build.request as RetryMarks).fixOf)})`);
+        step(`passed; waiting for the owner's review before it goes live (${reviewReason(r.review, !!(build.request as RetryMarks).fixOf)})`);
         return { review: r.review, log };
       }
       step(`promoted: implementation v${r.version} is now active`);
@@ -1787,7 +1787,7 @@ export class Builds extends Domain {
     if (this.mustBuild(build.id).status === "cancelled") return undefined;
     if (review) {
       this.registry.updateBuild(build.id, { status: "review", review, log: run.history });
-      this.logger(`${run.tag} waits for the owner's review (${reviewReason(review, build.kind, !!(build.request as RetryMarks).fixOf)})`);
+      this.logger(`${run.tag} waits for the owner's review (${reviewReason(review, !!(build.request as RetryMarks).fixOf)})`);
       return undefined;
     }
     if (version) {
@@ -2514,7 +2514,7 @@ export class Builds extends Domain {
     if (b.status === "review" && b.review) {
       view.review = b.review;
       view.previewVersion = this.registry.latestVersionNumber(b.capabilityId) + 1;
-      view.instructions = `The ${b.kind === "create" ? "new tool" : "change"} passed validation and waits for the owner's review in Hewn before it goes live (${reviewReason(b.review, b.kind, !!(b.request as RetryMarks).fixOf)}). Tell the owner; once they approve, it is promoted. Call builds_get later to see the outcome.`;
+      view.instructions = `The ${b.kind === "create" ? "new tool" : "change"} passed validation and waits for the owner's review in Hewn before it goes live (${reviewReason(b.review, !!(b.request as RetryMarks).fixOf)}). Tell the owner; once they approve, it is promoted. Call builds_get later to see the outcome.`;
     }
     if (b.status === "building" || b.status === "validating") {
       view.progress = this.progressOf(b.id);
@@ -2979,9 +2979,10 @@ const FIX_MARK = "--- Fix request ---";
 /** BUILDER.md's word on a build made on a held one ("Ask builder to fix" on its warnings): its workspace is that one's files. */
 const HELD_NOTE = "\n\nThe workspace holds work that waits for the owner's review, not what is live: make this change to it, and keep the rest of it.";
 
-const reviewReason = (r: BuildReview, kind: BuildKind, fix = false) =>
+/** Why a build waits for the owner, as its log and the agent read it (the agent's approval mode, or what it asks for on Full auto). */
+const reviewReason = (r: BuildReview, fix = false) =>
   fix
     ? "the owner asked for this fix and allows it before it goes live"
-    : kind === "create"
-    ? "the agent's new tools wait for the owner's approval"
-    : [r.approval === "wait" && "the agent's changes wait for the owner's approval", r.connection && "it changes a connection", r.newOperations.length && `it adds ${r.newOperations.map((o) => `${o.key} (${o.sideEffect})`).join(", ")}`].filter(Boolean).join("; ");
+    : r.asks
+      ? `on Full auto, new access and new settings wait for the owner, and it asks for ${[r.asks.grants.length && `new access (${r.asks.grants.join(", ")})`, r.asks.settings.length && `${r.asks.settings.length === 1 ? "a new setting" : "new settings"} (${r.asks.settings.join(", ")})`].filter(Boolean).join(" and ")}`
+      : "the agent is on Checking required: its new tools and changes wait for the owner's approval";

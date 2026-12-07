@@ -20,15 +20,16 @@ const MAX_PENDING = { local: 20, tunnel: 10 } as const;
 const MAX_CLIENTS = 200;
 
 /**
- * What happens to an agent's new tools, and its changes to existing ones, once they pass validation:
- * they wait for the owner's approval, or go live after the checks (what a tool asks for, a host or a
- * key, waits for the owner either way). Only "wait" can be chosen until Hewn's own tests guard
- * the owner's data.
+ * What happens to an agent's new tools, and its changes to existing ones, once they pass validation.
+ * "wait" (Checking required, the default): everything waits for the owner's approval. "live" (Full
+ * auto): it goes live, unless it asks for new access (a host, a key, another tool's operations, a
+ * model) or a new setting, which wait for the owner (validation.ts `promote`). A failing check fails
+ * in both, and grants wait for the owner in both.
  */
 export type ApprovalMode = "wait" | "live";
 export const APPROVAL_MODES: ApprovalMode[] = ["wait", "live"];
-/** Why "live" can't be chosen yet, as the owner and an agent read it. */
-export const LIVE_NOT_YET = "going live after the checks isn't available yet; an agent's new tools and changes wait for your approval";
+/** The two modes as the owner and agents read them: on an agent's row, in the docs and over MCP. */
+export const APPROVAL_NAMES: Record<ApprovalMode, string> = { wait: "Checking required", live: "Full auto" };
 
 /** OAuth protocol errors (RFC 6749 §5.2 codes), answered as `{error, error_description}`. */
 export class OAuthError extends Error {
@@ -83,7 +84,7 @@ export interface AgentDetails extends AgentInfo {
   address: string | null;
   createdAt: string;
   lastUsedAt: string | null;
-  /** Its new tools and changes: wait for the owner's approval, or go live after the checks. */
+  /** Its new tools and changes: wait for the owner's approval (Checking required), or go live once the checks pass (Full auto). */
   approvalMode: ApprovalMode;
 }
 
@@ -245,15 +246,12 @@ export class AgentStore {
 
   /**
    * Change an agent's scopes (within what it was approved for: never wider), its capability
-   * allowlist, its approval mode (only "wait" for now), or revoke it (its tokens die with it).
+   * allowlist, its approval mode, or revoke it (its tokens die with it).
    */
   update(id: string, change: { scopes?: Scope[]; capabilities?: "*" | string[]; approvalMode?: ApprovalMode } | "revoke"): void {
     const r = this.sql.prepare("SELECT * FROM agents WHERE id = ?").get(id);
     if (!r) throw new PlatformError("not_found", `no agent '${id}'`);
-    if (change !== "revoke" && change.approvalMode !== undefined) {
-      if (!APPROVAL_MODES.includes(change.approvalMode)) throw new PlatformError("invalid_request", 'approvalMode must be "wait" or "live"');
-      if (change.approvalMode === "live") throw new PlatformError("invalid_request", `${r.name}: ${LIVE_NOT_YET}`);
-    }
+    if (change !== "revoke" && change.approvalMode !== undefined && !APPROVAL_MODES.includes(change.approvalMode)) throw new PlatformError("invalid_request", 'approvalMode must be "wait" (Checking required) or "live" (Full auto)');
     if (change === "revoke") {
       this.sql.prepare("DELETE FROM oauth_tokens WHERE agent_id = ?").run(id);
       this.sql.prepare("DELETE FROM agent_except WHERE agent_id = ?").run(id);

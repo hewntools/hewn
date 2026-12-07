@@ -4,8 +4,13 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 ## 0.4.14 (unreleased)
 
+### New
+
+- **Full auto for an agent's tools.** An agent's sheet on Agents now has two choices under **New tools and changes**. **Checking required**, the default, works as before: everything the agent makes or changes waits for you. With **Full auto** its work goes live once the checks pass, warnings included, and only new access (a host, a key, another tool, a model) and new settings wait for you. See [Your approval](docs/building-tools.md#your-approval).
+
 ### Changes
 
+- **Your retry of an agent's build follows that agent's mode.** Retry, Continue or Ask builder to fix on an agent's failed build used to make it your own build, and it went live. Now it counts as the agent's: on Checking required it waits for you. See [Your approval](docs/building-tools.md#your-approval).
 - **A tool's screen is signed in for minutes at a time.** The session a tool's screen gets when you open it now lasts 5 minutes, not 12 hours. In Hewn's web client a new one comes by itself while the tool is open, without reloading the screen, also after the tab was hidden or the computer slept. See [Tool UIs](spec/tools.md#tool-uis).
 - **`hewn open <tool>` opens the tool's page in Hewn,** as clicking it does, rather than its screen alone in a tab. With `--print`, the link signs that device in, offers it a passkey on the public URL, then opens the tool. See [Using Hewn](docs/using-hewn.md).
 

@@ -62,10 +62,10 @@ const SCOPES = [
   ["create", "Make new ones", "make tools"],
   ["modify", "Change existing ones", "change tools"],
 ];
-/** What happens to an agent's new tools and changes once they pass the checks (its approval mode); only "wait" can be chosen for now. */
+/** What happens to an agent's new tools and changes once they pass the checks (its approval mode): its name, and a line under it. */
 const APPROVAL = [
-  ["wait", "Wait for your approval", null],
-  ["live", "Go live after the checks", "Not available yet"],
+  ["wait", "Checking required", ["Everything waits for your approval."]],
+  ["live", "Full auto", ["Goes live once the checks pass.", "New access and new settings still wait for you."]],
 ];
 /** Scopes in words: "see, use, make". */
 const scopeWords = (scopes) => {
@@ -380,11 +380,11 @@ function agentSheet(a, all) {
           })(),
           // Its approval mode: what happens to its new tools and its changes to yours once they pass the checks.
           (max.has("create") || max.has("modify")) && [
-            h("div", { class: "eyebrow", style: { "margin-top": "var(--s4)" } }, "Its new tools and changes"),
-            APPROVAL.map(([mode, text, sub]) => {
-              const r = h("input", { type: "radio", name: `approval-${a.id}`, value: mode, checked: (a.approvalMode ?? "wait") === mode, disabled: mode !== "wait", "aria-label": text });
-              r.addEventListener("change", () => r.checked && save({ approvalMode: mode }, `${a.name}'s new tools and changes: ${text.toLowerCase()}`).catch(fail));
-              return h("label", { class: `setting compact${mode !== "wait" ? " faint" : ""}` }, h("div", { class: "grow stack-xs" }, h("span", {}, text), sub && h("span", { class: "small faint" }, sub)), r);
+            h("div", { class: "eyebrow", style: { "margin-top": "var(--s4)" } }, "New tools and changes"),
+            APPROVAL.map(([mode, text, lines]) => {
+              const r = h("input", { type: "radio", name: `approval-${a.id}`, value: mode, checked: (a.approvalMode ?? "wait") === mode, "aria-label": text });
+              r.addEventListener("change", () => r.checked && save({ approvalMode: mode }, `${a.name}: ${text}`).catch(fail));
+              return h("label", { class: "setting compact" }, h("div", { class: "grow stack-xs" }, h("span", {}, text), h("span", { class: "small muted" }, lines.map((l, i) => [i ? h("br") : null, l]))), r);
             }),
           ],
         );

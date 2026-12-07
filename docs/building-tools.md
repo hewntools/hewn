@@ -59,7 +59,7 @@ Once a tool an agent wrote itself passes its checks, the agent that builds your 
 
 ### Your approval
 
-A new tool an agent makes, or its change to one you have, waits for you once it passes its checks (the [Inbox](using-hewn.md#the-inbox), or `hewn review`), whether the agent wrote it or asked Hewn's builder. Its card shows:
+A new tool an agent makes, or its change to one you have, waits for you once it passes its checks (the [Inbox](using-hewn.md#the-inbox), or `hewn review`) while the agent is on **Checking required**, whether the agent wrote it or asked Hewn's builder. On **Full auto**, only what asks for new access or a new setting waits (below). Its card shows:
 
 - any **warnings** its checks found ([The build](#the-build)), always in view: its file and line open the file there. A check that finds worse (a key, say) fails the build, so nothing waiting for you has one
 - for a tool the agent wrote itself, [What the code does](#what-the-code-does)
@@ -76,7 +76,12 @@ A new tool an agent makes, or its change to one you have, waits for you once it 
 
 With warnings, **Ask builder to fix** opens the tool's Change drawer (for a new tool, the New page) with them in the box, Hewn's and the reading's. Add to it and send: what you build from it is made on that tool's or change's own files, then comes back to the card for you to allow.
 
-This is the agent's **approval mode**, on Agents: in this release everything waits; **go live after the checks** comes once Hewn's own tests guard your data. Either way, what a tool asks for (a host, a key, a model) still waits for you.
+Each agent has one of two modes, on its sheet on Agents (**New tools and changes**):
+
+- **Checking required** (the default): everything it makes or changes waits for you, as above.
+- **Full auto**: it goes live once the checks pass, with warnings too (they stay in the build's log). New access (a host, a key, another tool's operations, a model) and new settings still wait for you, on the same card, which says what it asks for.
+
+In both, a check that fails fails the build, and what a tool asks for still needs your grant. Your Retry, Continue or **Ask builder to fix** on an agent's failed build counts as that agent's build, and follows its mode.
 
 ## Asking Hewn's builder
 

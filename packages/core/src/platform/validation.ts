@@ -15,6 +15,7 @@ import { inspectRequest, type ModelHandler, structured } from "../models.ts";
 import { migrationProblems, migrationsOf } from "../migrations.ts";
 import type { Advisory, Audit, CallHandler, CheckResult, CheckWarning, CodeRef, ExecutionTarget, Files, StateRef, VisualCheckResult, VisualShot } from "../ports.ts";
 import type { BuildReview, BuildRow, GrantKind } from "../registry.ts";
+import type { ApprovalMode } from "../agents.ts";
 import type { SampleCall, TestCase } from "@hewntools/spec/cases.ts";
 import { KEY_LOCKED, OWNERS_WORK_LOCKED } from "./builds.ts";
 import { hostOf, resolveHosts, wantedGrants } from "./grants.ts";
@@ -721,6 +722,30 @@ export class Validation extends Domain {
   }
 
   /**
+   * Whose say a build goes live on: undefined for the owner's own; else the approval mode of the agents whose build it
+   * is, the strictest of them. That's its requester, and for a retry the requester of every build it retries
+   * (`retryOf`: the owner's Retry, Continue or "Ask builder to fix" on a failed build; with `autoRetryOf`, Hewn's own
+   * after a restart): the owner's retry of an agent's build is that agent's build. Not the builds that made the
+   * versions it's built on: those went live already. A walk that can't be followed to its end waits.
+   */
+  private approvalOf(build: BuildRow): ApprovalMode | undefined {
+    const agents = new Set<string>();
+    const seen = new Set<string>();
+    for (let b: BuildRow | undefined = build; b; ) {
+      if (seen.has(b.id) || seen.size >= 2000) return "wait";
+      seen.add(b.id);
+      if (!byOwner(b)) agents.add(b.requestedBy);
+      const { retryOf, autoRetryOf } = b.request as { retryOf?: string; autoRetryOf?: string };
+      const from = retryOf ?? autoRetryOf;
+      if (!from) break;
+      b = this.registry.getBuild(from);
+      if (!b) return "wait";
+    }
+    if (!agents.size) return undefined;
+    return [...agents].some((a) => this.agentStore.approvalMode(a) === "wait") ? "wait" : "live";
+  }
+
+  /**
    * A message about the candidate's code run on the tool's own data: the error may quote that data.
    * A build only the owner had a hand in says it as it is; one an agent had a hand in (whose log the
    * agent reads, and builds_wait streams) says `generic`, and the error goes to the build's
@@ -741,12 +766,13 @@ export class Validation extends Domain {
   }
 
   /**
-   * 7. freeze a validated candidate; an agent's new tool or change waits for the owner while its
-   * approval mode says so (in 0.4.11, always), as does a change that adds operations or changes a
-   * connection; anything else is promoted (8). A held one keeps its four renders for the review card.
+   * 7. freeze a validated candidate, then promote it (8) or hold it for the owner's review. The owner's own build
+   * goes live. An agent's, or the owner's retry of one (`approvalOf`), follows the agent's approval mode: on
+   * Checking required ("wait") everything waits; on Full auto ("live") only what asks for new access or a new
+   * setting waits (`asksOf`). A fix the owner asked for of a held build ("Ask builder to fix") waits again: they
+   * haven't allowed it yet. A held one keeps its four renders for the review card.
    */
   async promote(build: BuildRow, candidate: Candidate, step: (message: string) => void): Promise<{ version: number } | { review: BuildReview }> {
-    const id = build.capabilityId;
     const { manifest, files, code, base, views } = candidate;
     if (candidate.failures?.length) throw new Error("a candidate that failed its check isn't promoted");
     // A held one's card shows its warnings (its log has them from validation).
@@ -755,14 +781,9 @@ export class Validation extends Domain {
     await this.keepScreenshots(build, candidate);
     await this.blobs.put(`versions/${code.hash}.json`, encodeVersion(code.hash, files, code.js));
     this.loaded.set(code.hash, { files, bundle: code.js });
-    // A follow-up chained to the creation of the same capability (create with widgets) is part of that
-    // creation, when whoever asked for the creation asked for it (another agent's is its own change);
-    // an agent's waits for the owner all the same while its approval mode says so.
-    const dep = build.dependsOn ? this.registry.getBuild(build.dependsOn) : undefined;
-    const partOfCreate = dep?.kind === "create" && dep.capabilityId === id && dep.requestedBy === build.requestedBy;
-    // A fix of a held change the owner asked for ("Ask builder to fix") is held again: they haven't allowed it yet.
-    const held = !!(build.request as { fixOf?: string }).fixOf || (!byOwner(build) && this.agentStore.approvalMode(build.requestedBy) === "wait");
-    const review = partOfCreate && !held ? undefined : base ? reviewFor(build, base, { manifest, files }, code.hash, views, held) : held ? newToolReview(manifest, code.hash, views) : undefined;
+    const mode = (build.request as { fixOf?: string }).fixOf ? "wait" : this.approvalOf(build);
+    const asks = mode === "live" ? asksOf(base?.manifest, manifest) : undefined;
+    const review = mode === "wait" || asks ? { ...(base ? reviewOf(base, { manifest, files }, code.hash, views) : newToolReview(manifest, code.hash, views)), ...(asks ? { asks } : { approval: "wait" as const }) } : undefined;
     if (review) {
       const shots = (candidate.shots ?? []).filter((s) => REVIEW_SHOTS.includes(s.name));
       for (const s of shots) await this.blobs.put(reviewShotKey(build.id, s.name), s.png);
@@ -1065,8 +1086,20 @@ export function matches(expected: unknown, actual: unknown): boolean {
 /** A build the owner started (the web client or the CLI): never held, and its log says things as they are (hands.ts). */
 export { byOwner };
 
-/** An agent's new tool held for the owner: everything in it is new. */
-const newToolReview = (manifest: CapabilityManifest, contentHash: string, views: Map<string, unknown>): BuildReview => ({ contentHash, connection: isConnection(manifest), newOperations: reviewOps(manifest.operations, views), approval: "wait" });
+/** A new tool held for the owner: everything in it is new. */
+const newToolReview = (manifest: CapabilityManifest, contentHash: string, views: Map<string, unknown>): BuildReview => ({ contentHash, connection: isConnection(manifest), newOperations: reviewOps(manifest.operations, views) });
+
+/**
+ * What a candidate asks for that the version it replaces doesn't (a new tool: all of it): grants (a host, a key,
+ * another tool's operations, a model) and settings. On Full auto these wait for the owner; undefined, nothing new.
+ */
+function asksOf(base: CapabilityManifest | undefined, candidate: CapabilityManifest): BuildReview["asks"] {
+  const had = new Set(base ? wantedGrants(base) : []);
+  const hadSettings = new Set((base?.config ?? []).map((c) => c.name));
+  const grants = wantedGrants(candidate).filter((g) => !had.has(g));
+  const settings = (candidate.config ?? []).map((c) => c.name).filter((n) => !hadSettings.has(n));
+  return grants.length || settings.length ? { grants, settings } : undefined;
+}
 
 /** Operations as a review card shows them: what each takes, and what it returned in its first passing test. */
 function reviewOps(ops: OperationManifest[], views: Map<string, unknown>): BuildReview["newOperations"] {
@@ -1074,19 +1107,11 @@ function reviewOps(ops: OperationManifest[], views: Map<string, unknown>): Build
   return ops.map((o) => ({ key: key(o), description: o.description, sideEffect: o.sideEffect, inputs: Object.keys((o.inputSchema as { properties?: object }).properties ?? {}), ...(views.has(key(o)) ? { example: shortJson(views.get(key(o))) } : {}) }));
 }
 
-/**
- * Whether a change waits for the owner: an agent's (not the owner's) while its approval mode says to
- * wait (`held`), and whatever its mode, one to a connection or one that adds operations. An agent with
- * `modify` otherwise decides what the code does with the capability's data and credentials. (An agent's
- * new tool waits while its mode says to: `promote`.)
- */
-function reviewFor(build: BuildRow, base: { manifest: CapabilityManifest; files: Files }, candidate: { manifest: CapabilityManifest; files: Files }, contentHash: string, views: Map<string, unknown>, held: boolean): BuildReview | undefined {
-  if (byOwner(build) && !held) return undefined;
+/** A change held for the owner, as its card shows it: what's new, and everything else that differs from the live version. */
+function reviewOf(base: { manifest: CapabilityManifest; files: Files }, candidate: { manifest: CapabilityManifest; files: Files }, contentHash: string, views: Map<string, unknown>): BuildReview {
   const key = (o: OperationManifest) => opKey(o.name, o.version);
   const had = new Map(base.manifest.operations.map((o) => [key(o), o]));
   const newOperations = reviewOps(candidate.manifest.operations.filter((o) => !had.has(key(o))), views);
-  const connection = isConnection(candidate.manifest);
-  if (!connection && !newOperations.length && !held) return undefined;
   const ui = (f: Files) => Object.keys(f).filter((p) => p.startsWith("ui/")).sort();
   const sameBytes = (a?: Uint8Array, b?: Uint8Array) => !!a && !!b && a.length === b.length && a.every((x, i) => x === b[i]);
   const uiChanged = JSON.stringify(ui(base.files)) !== JSON.stringify(ui(candidate.files)) || ui(candidate.files).some((p) => !sameBytes(base.files[p], candidate.files[p]));
@@ -1096,7 +1121,7 @@ function reviewFor(build: BuildRow, base: { manifest: CapabilityManifest; files:
   const now = new Set(candidate.manifest.operations.map(key));
   return {
     contentHash,
-    connection,
+    connection: isConnection(candidate.manifest),
     newOperations,
     changes: {
       ui: uiChanged,
@@ -1105,7 +1130,6 @@ function reviewFor(build: BuildRow, base: { manifest: CapabilityManifest; files:
       changedOperations: candidate.manifest.operations.filter((o) => had.has(key(o)) && strip(had.get(key(o))!) !== strip(o)).map(key),
       removedOperations: [...had.keys()].filter((k) => !now.has(k)),
     },
-    ...(held ? { approval: "wait" as const } : {}),
   };
 }
 

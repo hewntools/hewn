@@ -118,7 +118,7 @@ export const AGENT_TOOLS: AgentTool[] = [
     name: "capabilities_create",
     scopes: ["create"],
     description:
-      "Request a new capability for the user. The platform's builder implements it (returns status 'building'); follow it with builds_wait. Once it passes validation it waits for the owner's approval (status review) while your approval mode is wait, which the owner sets in Hewn (always, for now): tell the owner. Its grants wait for the owner either way. " +
+      "Request a new capability for the user. The platform's builder implements it (returns status 'building'); follow it with builds_wait. Once it passes validation, what happens is the mode the owner chooses for you in Hewn: on Checking required (the default) it waits for the owner's approval (status review); on Full auto it goes live, unless it asks for new access (a host, a key, another capability's operations, a model) or a new setting, which wait for the owner (status review). Its grants wait for the owner either way: tell the owner. " +
       "Only connections hold credentials: if it needs a service with a key, token or login (GitHub, Notion, a self-hosted server…), it must call a connection (kind 'connection') that wraps the service. " +
       "A connection signs in with a key or token the user pastes, or with a username-and-password sign-in step; services that only allow OAuth (Google Calendar, Gmail, Spotify…) can't be connected yet. " +
       "If none exists, create the connection first (kind: 'connection', generic API operations only), then this capability with after: <the connection's buildId>; it starts once the connection promotes (the owner approves it first). " +
@@ -140,14 +140,14 @@ export const AGENT_TOOLS: AgentTool[] = [
     name: "capabilities_modify",
     scopes: ["modify"],
     description:
-      "Request a change to an existing capability. The platform's builder implements it; follow it with builds_wait. Once it passes validation it waits for the owner's review (status review) while your approval mode is wait, which the owner sets in Hewn (always, for now), and a change to a connection or one that adds operations always does: tell the owner. Changes to one capability take turns: one asked for while another is queued or building waits for it (status waiting) and is built on the version it makes. Pass after: <buildId> to start only once that build promotes (e.g. a change to the connection this one calls).",
+      "Request a change to an existing capability. The platform's builder implements it; follow it with builds_wait. Once it passes validation, what happens is the mode the owner chooses for you in Hewn: on Checking required (the default) it waits for the owner's approval (status review); on Full auto it goes live, unless it asks for new access (a host, a key, another capability's operations, a model) or a new setting, which wait for the owner (status review): tell the owner. Changes to one capability take turns: one asked for while another is queued or building waits for it (status waiting) and is built on the version it makes. Pass after: <buildId> to start only once that build promotes (e.g. a change to the connection this one calls).",
     inputSchema: obj({ capabilityId: str(), request: str("Desired change"), after: str("A buildId to wait for"), ...buildModel }, ["capabilityId", "request"]),
   },
   {
     name: "capabilities_add_widgets",
     scopes: ["modify"],
     description:
-      "Add widgets to an existing capability: glanceable cards (a number, a short list, a chart…) the owner can place on Hewn's Home and agents can show with widgets_show. A focused follow-up build that changes nothing but widgets, so it can't break the capability. It waits for the owner's review (status review) while your approval mode is wait (always, for now), and whatever the mode when it adds operations, unless it follows the capability's own creation. Say what to show in request, or leave it out to let the builder propose 1–3. Follow it with builds_wait.",
+      "Add widgets to an existing capability: glanceable cards (a number, a short list, a chart…) the owner can place on Hewn's Home and agents can show with widgets_show. A focused follow-up build that changes nothing but widgets, so it can't break the capability. Once it passes validation it goes live or waits for the owner's review (status review) as any change of yours does: on Checking required it waits; on Full auto it goes live unless it asks for new access or a new setting. Say what to show in request, or leave it out to let the builder propose 1–3. Follow it with builds_wait.",
     inputSchema: obj({ capabilityId: str(), request: str("What the widgets should show (optional)"), after: str("A buildId to wait for"), ...buildModel }, ["capabilityId"]),
   },
   {
@@ -184,7 +184,7 @@ export const AGENT_TOOLS: AgentTool[] = [
     name: "capabilities_submit",
     scopes: ["create", "modify"],
     description:
-      "Hand over a capability you wrote (create scope for a new one, modify with capabilityId for a change). The platform validates it as any build (the contracts, the tests and migrations on a copy of the user's data, the UI) and returns a build: follow it with builds_wait. Once it passes, a new capability or a change waits for the owner's approval (status review) while your approval mode is wait (always, for now): tell the owner. A new one's grants wait for the owner either way. A change is refused while another change to it is on its way, or if baseVersion (from capabilities_pack) is no longer its version. No builder runs, so builds_retry doesn't apply: submit again.",
+      "Hand over a capability you wrote (create scope for a new one, modify with capabilityId for a change). The platform validates it as any build (the contracts, the tests and migrations on a copy of the user's data, the UI) and returns a build: follow it with builds_wait. Once it passes, what happens is the mode the owner chooses for you in Hewn: on Checking required (the default) it waits for the owner's approval (status review); on Full auto it goes live, unless it asks for new access (a host, a key, another capability's operations, a model) or a new setting, which wait for the owner (status review). A new one's grants wait for the owner either way: tell the owner. A change is refused while another change to it is on its way, or if baseVersion (from capabilities_pack) is no longer its version. No builder runs, so builds_retry doesn't apply: submit again.",
     inputSchema: obj(
       {
         files,

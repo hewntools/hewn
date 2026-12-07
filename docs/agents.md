@@ -91,7 +91,7 @@ You can also limit it to **some tools**. Later, click the agent on **Agents** to
 
 **Which agents can use a tool** is also on the tool's page, under **Agents**: a switch for each agent, which takes effect at once. **Agents** sums it up per agent ("every tool except Aurora Watch", or "only" its list). Turning **Only some tools** on or off, or disconnecting the agent, resets those switches.
 
-**Its new tools and changes** (its approval mode, on the same sheet): for now, they always wait for your approval once they pass their checks. See [Your approval](building-tools.md#your-approval).
+**New tools and changes** (on the same sheet): **Checking required** (the default), where everything it makes or changes waits for your approval, or **Full auto**, where it goes live once the checks pass and only new access and new settings wait for you. See [Your approval](building-tools.md#your-approval).
 
 Whatever their scopes, agents can't approve [grants](concepts.md#grants) or secrets, enable [schedules](concepts.md#schedules), or manage other agents. Those are yours.
 

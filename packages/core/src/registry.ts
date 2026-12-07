@@ -72,8 +72,10 @@ export interface BuildReview {
     /** Operations it no longer has (deprecated ones nothing uses). */
     removedOperations: string[];
   };
-  /** Held because the agent's changes wait for the owner's approval (its approval mode), whatever the change adds. */
+  /** Held because the agent is on Checking required (its approval mode): its new tools and changes wait for the owner's approval, whatever they add. */
   approval?: "wait";
+  /** Held on Full auto because it asks for what the live version doesn't (a new tool: all it asks for): grants (a host, a key, another tool's operations, a model) and settings. */
+  asks?: { grants: string[]; settings: string[] };
   /** What its checks found that didn't fail it (absent: none). The build's log has them too. */
   warnings?: CheckWarning[];
   /** Whether the candidate has sample data (Try it starts with it; without, empty). Absent on reviews from before 0.4.13. */

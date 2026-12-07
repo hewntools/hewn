@@ -3,7 +3,7 @@
 import { actorLabel, ago, andList, builderLabel, capRef, h, pixelGlyph, rowCells } from "../kit.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
 
-export { changeList, reviewChanges, reviewOp, reviewReading, reviewRequest, reviewTitle, reviewWarnings, warnedWords, warningsAsk };
+export { changeList, reviewAsks, reviewChanges, reviewOp, reviewReading, reviewRequest, reviewTitle, reviewWarnings, warnedWords, warningsAsk };
 
 // ---------- review of agents' changes ----------
 
@@ -52,6 +52,14 @@ function reviewOp(o, { full }) {
     h("div", { class: "small faint mono" }, [o.key, takes].filter(Boolean).join(" · ")),
     full && (o.example ? [h("div", { class: "eyebrow" }, "What it returned in its tests"), h("pre", { class: "small review-example" }, o.example)] : o.inputs && h("div", { class: "small muted" }, "No test shows what it returns.")),
   );
+}
+
+/** Held on Full auto: what it asks for that waits for you (new access, new settings). Nothing for a build held for another reason. */
+function reviewAsks(r) {
+  const a = r.asks;
+  if (!a) return null;
+  const what = [a.grants.length && `new access (${a.grants.join(", ")})`, a.settings.length && `${a.settings.length === 1 ? "a new setting" : "new settings"} (${a.settings.join(", ")})`].filter(Boolean);
+  return h("div", { class: "small muted" }, `It waits for you on Full auto: it asks for ${andList(what)}.`);
 }
 
 /** Everything else about the change, from the diff with the live version: [ok, text]. Null for reviews from before this was recorded. */

@@ -289,7 +289,7 @@ describe("agents' changes wait for the owner's review", () => {
     const agents = await modify(t.claude, reword);
     assert.equal(agents.status, "review", agents.log.join("\n"));
     assert.deepEqual([agents.review!.approval, agents.review!.newOperations], ["wait", []]);
-    assert.match(agents.log.join("\n"), /waiting for the owner's review before it goes live \(the agent's changes wait for the owner's approval\)/);
+    assert.match(agents.log.join("\n"), /waiting for the owner's review before it goes live \(the agent is on Checking required: its new tools and changes wait for the owner's approval\)/);
   });
 
   test("approving after the capability moved on fails the build; retrying builds on the new version", async () => {

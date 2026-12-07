@@ -458,9 +458,7 @@ describe("create with widgets", () => {
     await assert.rejects(t.platform.create(t.claude, { name: "Conn", purpose: "p", requirements: "r", kind: "connection", widgets: true }), /connection has no widgets/);
   });
 
-  test("an agent's widgets build chained after the owner's create is the agent's change: it waits for review", async () => {
-    // An agent whose builds go live by themselves (approval mode "live", not offered yet): "wait" would hold it anyway.
-    (t.platform.agentStore as unknown as { sql: { prepare(q: string): { run(...a: unknown[]): unknown } } }).sql.prepare("UPDATE agents SET approval_mode = 'live' WHERE id = ?").run(t.claude.id);
+  test("an agent's widgets build chained after the owner's create is the agent's change: on Checking required it waits for review", async () => {
     let open!: () => void;
     const gate = new Promise<void>((r) => (open = r));
     t.queue(async (ws) => {
