@@ -11,7 +11,7 @@
 // With E2E_REAL_BUILDER=1 the starter is built by the real builder (Claude Code, signed in on this
 // machine) and the builder check is the real one: the first run as a new user has it.
 // A Chromium-based browser must be installed (see `hewn doctor`, Visual check). Screenshots go to /tmp/e2e-fr-*.png.
-import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -27,6 +27,7 @@ import { findBrowser } from "@hewntools/cli/visual.ts";
 import { readTree } from "@hewntools/cli/workbench.ts";
 import { editJson, SEED } from "../helpers.ts";
 import { freePort } from "../workerd-helpers.ts";
+import { publicSignInSteps } from "./public-sign-in.ts";
 
 const FIX = resolve(import.meta.dirname, "../fixtures");
 const pw = createRequire(process.env.PLAYWRIGHT_NODE_MODULES ?? import.meta.url)("playwright-core");
@@ -1943,34 +1944,20 @@ export const operations = {
     }
   });
 
-  await step("a passkey sign-in goes back to the page it was asked on; from an address that isn't a page, Home (#114)", async () => {
-    // The signed-out page with passkey sign-in (the public URL's), its server and the device stubbed.
-    const ctx = await browser.newContext();
-    const p = await ctx.newPage();
-    const loads: string[] = [];
-    const signedOut = `<!doctype html><html><body><button id="passkey">Sign in with a passkey</button><p id="passkey-error" hidden></p><script type="module" src="/passkey.js"></script></body></html>`;
-    await p.route(/\/(nowhere)?$/, (r: any) => (loads.push(new URL(r.request().url()).pathname), r.fulfill({ status: 401, contentType: "text/html", body: signedOut })));
-    await p.route("**/passkey/options", (r: any) => r.fulfill({ json: { challenge: "AAAA", rpId: "hewn.localhost", userVerification: "preferred", timeout: 1000 } }));
-    await p.route("**/passkey/signin", (r: any) => r.fulfill({ json: { ok: true } }));
-    await p.addInitScript(() => {
-      const fake = { id: "x", response: { clientDataJSON: new ArrayBuffer(1), authenticatorData: new ArrayBuffer(1), signature: new ArrayBuffer(1) } };
-      (window as any).PublicKeyCredential ??= function () {};
-      Object.defineProperty(navigator, "credentials", { value: { get: async () => fake, create: async () => fake } });
-    });
+  // The public address with the browser's own cookie rules: links from another site, a passkey sign-in (#166, #114).
+  await publicSignInSteps({ browser, step, sv, publicPort });
+  // The same in Playwright's Firefox where it's installed (CI has none): Firefox shows the routing its own Fetch
+  // Metadata, so Hewn's rule for page loads from elsewhere meets the browser's real headers on every load there.
+  if (existsSync(pw.firefox.executablePath())) {
+    const firefox = await pw.firefox.launch();
     try {
-      await p.goto(`${web}/#/c/reading-list`);
-      await p.locator("#passkey").click();
-      for (let i = 0; i < 40 && loads.length < 2; i++) await p.waitForTimeout(100);
-      if (loads.join(" ") !== "/ /" || !p.url().endsWith("/#/c/reading-list")) throw new Error(`loads ${loads.join(" ")}, at ${p.url()}`);
-      loads.length = 0;
-      await p.goto(`${web}/nowhere`);
-      await p.locator("#passkey").click();
-      for (let i = 0; i < 40 && loads.length < 2; i++) await p.waitForTimeout(100);
-      if (loads.join(" ") !== "/nowhere /") throw new Error(`loads ${loads.join(" ")}, at ${p.url()}`);
+      // Another visitor to the public listener: its rate limits count per address, and the steps above used most of
+      // one's sign-ins.
+      await publicSignInSteps({ browser: firefox, step: (name, fn) => step(`Firefox: ${name}`, fn), sv, publicPort, visitor: "192.0.2.11" });
     } finally {
-      await ctx.close();
+      await firefox.close();
     }
-  });
+  } else console.log("- Firefox isn't installed here: its public sign-in steps are skipped");
 } finally {
   await browser.close();
   await sv.stop();

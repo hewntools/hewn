@@ -18,6 +18,7 @@ import { appPage, runPage } from "./tool.js";
 import { samplePage } from "./share.js";
 import { versionPage, versionsPage } from "./versions.js";
 import { hubPage, hubToolPage } from "./hub.js";
+import { opened } from "../passkey.js";
 
 export { route };
 
@@ -84,4 +85,6 @@ async function route() {
 }
 
 window.addEventListener("hashchange", () => (route(), pollInbox()));
+// Here signed in: the signed-out page that sent this browser on is done with it.
+opened();
 loadSettings().then(() => (route(), pollInbox()));
