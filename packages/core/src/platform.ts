@@ -331,6 +331,8 @@ export class Platform {
 
   createUiTicket(capabilityId: string): string { return this.d.sessions.createUiTicket(capabilityId); }
   redeemUiTicket(ticket: string, capabilityId: string): string | undefined { return this.d.sessions.redeemUiTicket(ticket, capabilityId); }
+  createUiRenewal(capabilityId: string): string { return this.d.sessions.createUiRenewal(capabilityId); }
+  redeemUiRenewal(renewal: string, capabilityId: string): string | undefined { return this.d.sessions.redeemUiRenewal(renewal, capabilityId); }
   uiAgent(session: string | undefined, capabilityId: string): Agent | undefined { return this.d.sessions.uiAgent(session, capabilityId); }
   createWebTicket(owner: Agent): string { return this.d.sessions.createWebTicket(owner); }
 

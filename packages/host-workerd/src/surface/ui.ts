@@ -88,8 +88,8 @@ export async function handleUi(platform: Platform, host: SurfaceHost, site: Site
   const key = platform.uiKey(capabilityId);
   const base = `${site.ui(capabilityId)}/~${key}/`;
 
-  // Ticket (from `hewn open` or the web client) → session token, handed to the page in the
-  // URL fragment and kept per tab by the session shim.
+  // Ticket (the web client's, for its frame) → session token, handed to the page in the URL fragment and kept per tab
+  // by the session shim. Never a renewal: those only work under the UI key (api/session, below).
   if (path === "/auth") {
     const session = platform.redeemUiTicket(url.searchParams.get("ticket") ?? "", capabilityId);
     if (!session || !key) return send(401, { error: "invalid or expired ticket; open it again from Hewn" });
@@ -116,12 +116,12 @@ export async function handleUi(platform: Platform, host: SurfaceHost, site: Site
     // A custom header forces a CORS preflight; only the UI's own (opaque) origin passes it.
     const origin = req.headers.get("origin");
     const ownOrigin = req.headers.get("x-hewn-ui") === "1" && (origin === null || origin === "null");
-    // A new session for an open page whose session ran out: a ticket the web client got for it, as /auth takes one.
+    // A new session for an open page whose session ran out: a renewal the web client got for it (never a ticket).
     if (path === "/api/session") {
       if (req.method !== "POST") return api(405, { error: "POST only" });
       if (!ownOrigin) return api(403, { error: "cross-origin or missing X-Hewn-UI header" });
       const ticket = (await readJson(req).catch(() => ({}))).ticket;
-      const session = typeof ticket === "string" ? platform.redeemUiTicket(ticket, capabilityId) : undefined;
+      const session = typeof ticket === "string" ? platform.redeemUiRenewal(ticket, capabilityId) : undefined;
       return session ? api(200, { session }) : api(401, { error: "invalid or expired ticket; open it again from Hewn" });
     }
     const agent = platform.uiAgent(sessionToken(req), capabilityId);

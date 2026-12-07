@@ -337,7 +337,7 @@ async function main() {
           const site = publicSite(publicUrl);
           const target = `${site.web}/auth?ticket=${await ticket()}${app}`;
           console.log(renderUnicodeCompact(target, { border: 2 }));
-          console.log("Scan it with your phone, or open the link below on any device. It works once, for 2 minutes; then add a passkey there to sign in without a link.\n");
+          console.log("Scan it with your phone, or open the link below on any device. It signs that device in to Hewn as you. It works once and expires in 2 minutes; then add a passkey there to sign in without a link.\n");
           return console.log(target);
         }
         const site = localSite(p);

@@ -297,6 +297,10 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
         const body = await readJson(req);
         return platform.addWidgets(owner, { capabilityId: id, ...(body.request ? { request: String(body.request) } : {}), ...(body.after ? { after: String(body.after) } : {}), ...pick(body, ["model", "effort", "conversation"]) });
       }
+      // A renewal for the open page's frame whose session ran out (only its api/session, under the UI key, takes it).
+      case "POST renew":
+        platform.get(owner, id); // visibility
+        return { ticket: platform.createUiRenewal(id) };
       case "POST open": {
         platform.get(owner, id); // visibility
         // `section`: where a widget's tap lands ("ui#today" → the UI opens at #today).

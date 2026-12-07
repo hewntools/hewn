@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // An opened tool (its own UI, or the Run view) and the change drawer beside it.
-import { api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, menuFrom, setWallpaper, skeleton, tintOf, toast } from "../kit.js";
+import { api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, menuFrom, offerReload, setWallpaper, skeleton, tintOf, toast } from "../kit.js";
 import { themeNow, withTheme } from "./appearance.js";
 import { buildPanel } from "./build.js";
 import { bar, glassBack, hues, onLeave, put, sandboxNotice, stillHere, view } from "./frame.js";
@@ -241,6 +241,9 @@ function openFromTool(m, frame) {
   else location.assign(url.href);
 }
 
+/** The least time between two renewals of a tool screen's session (one page, one frame). */
+const RENEW_GAP_MS = 3000;
+
 async function appPage(id, q) {
   const here = stillHere();
   document.body.classList.add("app-mode");
@@ -274,18 +277,27 @@ async function appPage(id, q) {
     if (!f || Date.now() - Date.parse(f.at) > 60_000) return;
     put(fixSlot, h("div", { class: "notice danger fix-bar" }, h("span", { class: "grow" }, `${f.operation.split("@")[0]} failed: ${runFailure(f.error, f.operation)}`), fixButton(() => askFix(c, f)), h("button", { class: "ghost sm icon-only", "aria-label": "Dismiss", onclick: () => put(fixSlot) }, "×")));
   };
-  // A tool's screen's session lasts minutes. The page asks for a new way in when it runs out: one at a time, with the
-  // owner's session, as the page's own (it waits while the tab is hidden, and Hewn's idle clock ignores it).
+  // A tool's screen's session lasts minutes. The page asks for a renewal when it runs out (session.js waits until the tab
+  // is shown): one at a time, at most one every few seconds, with the owner's session, marked as the page's own so
+  // Hewn's idle clock ignores it. It always gets an answer: a renewal, or none (failed, too soon, or this page is from
+  // before an update, which offers the reload).
   let renewing = false;
+  let renewedAt = 0;
   const renewSession = async () => {
     if (renewing) return;
-    renewing = true;
     let ticket = null;
-    try {
-      ticket = new URL((await api(`/capabilities/${enc(id)}/open`, { method: "POST", refresh: true })).url, location.href).searchParams.get("ticket");
-    } catch {}
+    if (Date.now() - renewedAt >= RENEW_GAP_MS && !isOutdated()) {
+      renewing = true;
+      renewedAt = Date.now();
+      try {
+        const r = await fetch(`/api/capabilities/${enc(id)}/renew`, { method: "POST", headers: { "x-hewn-ui": "1", "x-hewn-refresh": "1" }, signal: AbortSignal.timeout(10_000) });
+        if (r.ok) ticket = (await r.json()).ticket ?? null;
+      } catch {
+      } finally {
+        renewing = false;
+      }
+    } else if (isOutdated()) offerReload();
     frame.contentWindow?.postMessage({ hewn: 1, type: "session", ticket }, "*");
-    renewing = false;
   };
   const onMessage = (e) => {
     if (e.origin !== "null" || e.source !== frame.contentWindow || e.data?.hewn !== 1) return;
