@@ -278,6 +278,8 @@ describe("the check in each builder's CLI", () => {
     const { rules, mcp: servers } = opencodeCheck(server);
     assert.deepEqual(servers, { hewn: { type: "local", command: ["/usr/bin/node", ...server.args], enabled: true, timeout: 315_000 } });
     assert.equal(rules.permission["hewn_*"], "allow");
-    assert.equal(rules.permission.bash, "deny");
+    // Allowed after everything else is refused (OpenCode goes by the last rule that matches).
+    assert.deepEqual(Object.entries(rules.permission)[0], ["*", "deny"]);
+    assert.equal(rules.permission.bash, undefined, "refused with the rest");
   });
 });
