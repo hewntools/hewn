@@ -141,6 +141,13 @@ function allowWords(g: string, a: { keys: { name: string }[]; hosts?: Record<str
 /** "a", "a and b", "a, b and c". */
 const andWords = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 
+/** Why Allow waits for a held build's values, as its card says: a change waits and the live version keeps working; a new tool won't run without them. */
+const waitsFor = (kind: string | undefined, id: string, fill: string[]) => {
+  const is = fill.length === 1 ? "is" : "are";
+  const it = fill.length === 1 ? "it is" : "they are";
+  return kind === "create" ? `${id} won't run until ${andWords(fill)} ${is} filled in, so Allow waits until ${it}.` : `This change goes live once ${andWords(fill)} ${is} filled in, so Allow waits until ${it}. ${id} keeps working as it is.`;
+};
+
 /**
  * Why a live tool won't run yet, in the web client's words (grants.js wontRun): what it waits for (switched off, said
  * no to), the settings and keys it has no value for, a model not set up. None when it's ready.
@@ -477,7 +484,7 @@ async function main() {
           const fill = a ? [...a.settings, ...(a.signIn ? [] : a.keys)].map((x: { name: string }) => x.name) : [];
           if (fill.length) {
             const tool = held?.capabilityId ?? id;
-            console.log(`✖ ${tool} won't run until ${andWords(fill)} ${fill.length === 1 ? "is" : "are"} filled in, so Allow waits until ${fill.length === 1 ? "it is" : "they are"}. Allow it in Hewn's web client (the Inbox), where you fill ${fill.length === 1 ? "it" : "them"} in.`);
+            console.log(`✖ ${waitsFor(held?.kind, tool, fill)} Allow it in Hewn's web client (the Inbox), where you fill ${fill.length === 1 ? "it" : "them"} in.`);
             process.exitCode = 1;
             return;
           }
@@ -503,7 +510,7 @@ async function main() {
           } else if (read?.unread) console.log(`    the code wasn't read: ${read.unread}`);
           if (r.allow?.grants.length) console.log(`    allowing it also lets it: ${r.allow.grants.map((g: string) => allowWords(g, r.allow)).join("; ")}`);
           const fill = r.allow ? [...r.allow.settings, ...(r.allow.signIn ? [] : r.allow.keys)].map((x: { name: string }) => x.name) : [];
-          if (fill.length) console.log(`    ⚠ ${b.capabilityId} won't run until ${andWords(fill)} ${fill.length === 1 ? "is" : "are"} filled in, so Allow waits until ${fill.length === 1 ? "it is" : "they are"}: fill ${fill.length === 1 ? "it" : "them"} in on its card in the web client's Inbox.`);
+          if (fill.length) console.log(`    ⚠ ${waitsFor(b.kind, b.capabilityId, fill)} Fill ${fill.length === 1 ? "it" : "them"} in on its card in the web client's Inbox.`);
           if (r.asks) console.log(`    it asks for ${[r.asks.grants.length && `new access (${r.asks.grants.join(", ")})`, r.asks.settings.length && `new or changed settings (${r.asks.settings.join(", ")})`].filter(Boolean).join(" and ")}`);
           if (r.moved) console.log("    the tool was rolled back, changed or deleted while this was built");
           if (r.connection) console.log("    it's a connection: this code holds your sign-in for that service");
