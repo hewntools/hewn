@@ -53,6 +53,22 @@ test("the start check: refused for good once refused, before init for anything i
   assert.deepEqual(early.verdict(), ["(no list of its tools)"]);
   assert.deepEqual(startGate([], () => {}).verdict(), ["(no list of its tools)"], "a run that ended without saying");
   assert.equal(startGate([], () => {}).stopped(), false, "…which the check didn't stop: its end says whether it failed");
+  // Its own error first (it couldn't start: its sign-in, say): stopped there, as its own failure in its words; after it,
+  // its start-up lines only (an init refused).
+  const how: boolean[] = [];
+  const failed = startGate(["WebSearch"], (r) => how.push(r));
+  assert.equal(failed.event({ type: "result", is_error: true, errors: ["couldn't start"] }), true);
+  assert.deepEqual(how, [false], "stopped at once, not refused");
+  assert.equal(failed.failed(), "couldn't start");
+  assert.deepEqual(failed.verdict(), [], "its own failure, not a refusal");
+  assert.equal(failed.stopped(), false);
+  assert.equal(failed.event({ type: "system", subtype: "hook_response" }), true);
+  assert.equal(failed.event({ type: "system", subtype: "init", tools: ["WebSearch"] }), false, "an init after it: refused");
+  assert.deepEqual(how, [false, true]);
+  const after = startGate(["WebSearch"], () => {});
+  after.event({ type: "result", is_error: true, result: "no" });
+  assert.equal(after.event({ type: "stream_event" }), false, "anything else after it: refused");
+  assert.equal(startGate([], () => {}).event({ type: "result", result: "{}" }), false, "a result that isn't an error, before init: refused");
   const fine = startGate(["WebSearch"], () => stops++);
   assert.equal(fine.event({ type: "system", subtype: "init", tools: ["WebSearch"] }), true);
   assert.equal(fine.event({ type: "result", result: "ok" }), true);
@@ -93,6 +109,17 @@ describe("a talk with a CLI whose start isn't what Hewn gave it is refused, and 
   test("one that fails before it says its tools: its own failure (Claude Code missing, say)", async () => {
     await assert.rejects(claudeTalk(join(dir, "no-such-claude"), [], dir, process.env, "", ["WebSearch"], undefined, undefined, (e) => e), (e: any) => !e.toolsRefused && e.code === "ENOENT");
     await assert.rejects(claudeTalk(process.execPath, ["-e", "process.exit(3)"], dir, process.env, "", ["WebSearch"], undefined, undefined, (e) => e), (e: any) => !e.toolsRefused && /exited 3/.test(e.message));
+  });
+  test("one whose first event is its own error (it couldn't start): that failure in its words, not a refusal", async () => {
+    const words = "Claude Code couldn't verify your sign-in with Anthropic yet, so it couldn't load your organization's settings.";
+    const start = JSON.stringify({ type: "result", subtype: "error_during_execution", is_error: true, num_turns: 0, errors: [words] });
+    // It says its error, then would go on: stopped there.
+    const code = `console.log(${JSON.stringify(start)}); setTimeout(() => {}, 60_000)`;
+    const began = Date.now();
+    let said: string | undefined;
+    await assert.rejects(claudeTalk(process.execPath, ["-e", code], dir, process.env, "", ["WebSearch"], undefined, undefined, (e, s) => ((said = s), e)), (e: any) => !e.toolsRefused && e.message.includes(words));
+    assert.equal(said, words);
+    assert.ok(Date.now() - began < 30_000, "stopped at once");
   });
   test("two inits, the first refused: refused, never a plain stop", async () => {
     await assert.rejects(talk([init(["Read"]), init(["WebSearch"]), ...reply]).p, refused(/\(Read\)/));

@@ -15,6 +15,7 @@ import { OPENCODE_NO_UPDATE, opencodeUserDirs } from "./opencode-dirs.ts";
 import { readInside, realFolders, removeInside, writeNew } from "../inside.ts";
 import { type BuilderSandboxOptions, builderSandboxAvailable, builderTools, realFolder, runEgress, spawnRun, stopRun, wrapBuilder } from "./sandbox.ts";
 import { CHECK_CLIENT_TIMEOUT_MS, CHECK_SERVER_NAME, type CheckServer, openCheck } from "./check.ts";
+import { startGate, toolsRefused } from "./tool-gate.ts";
 import type { BuildJob, CapabilityBuilder } from "./types.ts";
 
 export function builderPrompt(job: BuildJob): string {
@@ -87,6 +88,8 @@ interface Confine {
   /** What it may start and read besides the system's (`BuilderSandboxOptions.tools`, `installs`). */
   tools?: string[];
   installs?: string[];
+  /** The only tools the CLI may say it has at its start (Claude Code's `init` event): any other stops the run there. */
+  startTools?: string[];
   /** When the copy of your sign-in the run got runs out (ms): a run failing on its sign-in after that says so. */
   signInUntil?: number;
   /** Whether your sign-in has been renewed since the run got its copy (that copy then stops working). */
@@ -200,6 +203,8 @@ export async function runCli(command: string, args: string[], job: BuildJob, for
     if (job.signal?.aborted) return (net.done(), reject(Object.assign(new Error("cancelled"), { cancelled: true })));
     const raw = createWriteStream(job.logPath.replace(/\.log$/, ".jsonl"), { flags: "a" });
     const child = spawnRun(command, args, { cwd: job.workspace, env, stdio: ["ignore", "pipe", "pipe"] });
+    // The tools it says it has at its start, checked (`startTools`): one beyond them, or nothing said first, stops it there.
+    const gate = confine.startTools ? startGate(confine.startTools, (refused) => (refused && write(`! ${toolsRefused(job.builderName ?? command, gate!.verdict()).message}`), stopRun(child))) : undefined;
     // A CLI that never says anything (OpenCode has been seen stuck before its first event): stop it early, with a reason.
     let stalled = false;
     let quiet = quietStartMs ? setTimeout(() => ((stalled = true), stopRun(child)), quietStartMs) : undefined;
@@ -236,6 +241,8 @@ export async function runCli(command: string, args: string[], job: BuildJob, for
         const event = JSON.parse(line);
         // Claude Code names the model it runs on first (a family resolves to a full name).
         if (event?.type === "system" && event.subtype === "init" && typeof event.model === "string") job.onModel?.(event.model);
+        // Refused: nothing it does after counts, or reaches you.
+        if (gate && !gate.event(event)) return;
         if (event?.type === "error" || event?.type === "turn.failed" || (event?.type === "result" && event.is_error)) {
           checkModel(JSON.stringify(event));
           // Its own error, not the model's words: the last one says whether it stopped on its sign-in.
@@ -244,6 +251,8 @@ export async function runCli(command: string, args: string[], job: BuildJob, for
         onEvent?.(event);
         activity = format(event, job.workspace);
       } catch {
+        // A line that isn't an event, before it has said its tools: as much a start Hewn can't check.
+        if (gate && !gate.event({ type: "unparsed" })) return;
         activity = line.trim() || null;
       }
       if (!activity) return;
@@ -275,7 +284,11 @@ export async function runCli(command: string, args: string[], job: BuildJob, for
       job.signal?.removeEventListener("abort", cancel);
       if (job.signal?.aborted) return reject(Object.assign(new Error("cancelled"), { cancelled: true }));
       raw.end();
-      if (code === 0) resolve();
+      // Stopped by the check, or ended well without saying its tools: refused. One that failed first failed for its own reason.
+      if (gate && (gate.stopped() || (code === 0 && gate.verdict().length))) reject(toolsRefused(job.builderName ?? command, gate.verdict()));
+      // Its own error first, then stopped there (or ending well after it): its failure, in its words.
+      else if (gate?.failed() !== undefined && !unavailable) reject(Object.assign(new Error(`${command} couldn't start: ${gate.failed()!.slice(0, 300)}`), { usedTools }));
+      else if (code === 0 && gate?.failed() === undefined) resolve();
       else if (idle && !stalled) reject(Object.assign(new Error(`no activity for ${minutesText(idleMs)}`), { idle: true, active, usedTools }));
       else if (stalled) reject(Object.assign(new Error(`${command} said nothing for ${minutesText(quietStartMs!)}, so Hewn stopped it (it never started); try again`), { usedTools }));
       else if (modelRejected) reject(Object.assign(new Error(modelRejected), { modelRejected: true }));
@@ -340,7 +353,7 @@ export const opencodeModelArgs = (m: { model?: string; effort?: string }) => [..
  * Builder output meaning its sign-in stopped working: revoked (your own Claude Code or Codex renewed it meanwhile, which
  * ends the copy a run has), expired or refused. Not a key's or a quota's.
  */
-export const SIGN_IN_FAILED = /failed to authenticate|oauth token|token (has )?(been )?(revoked|expired)|token_(revoked|expired)|invalid_grant|authentication_error|unauthorized|\b401\b|ProviderAuthError|not authenticated/i;
+export const SIGN_IN_FAILED = /failed to authenticate|oauth token|token (has )?(been )?(revoked|expired)|token_(revoked|expired)|invalid_grant|authentication_error|unauthorized|\b401\b|ProviderAuthError|not authenticated|couldn't verify your sign-in/i;
 
 /** Builder output meaning "retrying won't help": not logged in, revoked token, no quota, no key for the provider. */
 export const UNAVAILABLE = /failed to authenticate|not logged in|please (run \/login|log in)|oauth token|invalid api key|unauthorized|401|usage limit|quota exceeded|ProviderAuthError|no (api key|credentials?) (found|configured|set)|not authenticated/i;
@@ -906,6 +919,11 @@ export const claudeBuilder: CapabilityBuilder = {
 /** Claude Code's cache outside its config dir, which it writes as it runs (and your own Claude Code too). */
 export const claudeCaches = () => [platform() === "darwin" ? join(homedir(), "Library", "Caches", "claude-cli-nodejs") : join(homedir(), ".cache", "claude-cli-nodejs")];
 
+/** A Claude Code build's built-in tools: the file tools, no shell. */
+export const CLAUDE_BUILD_TOOLS = ["Read", "Edit", "Write", "Glob", "Grep"];
+/** Every tool a Claude Code build has: its file tools, and the check's when it has one. */
+export const claudeBuildTools = (check?: CheckServer) => [...CLAUDE_BUILD_TOOLS, ...(check ? [`mcp__${CHECK_SERVER_NAME}__check`] : [])];
+
 export function claudeArgs(job: BuildJob, session: { id: string; resume: boolean }, check?: CheckServer): string[] {
   return [
     "-p", session.resume ? resumePrompt(job) : builderPrompt(job),
@@ -918,9 +936,12 @@ export function claudeArgs(job: BuildJob, session: { id: string; resume: boolean
     // (hooks, apiKeyHelper) would run commands. Hooks are off whatever loads.
     "--setting-sources", "", "--settings", '{"disableAllHooks":true}', "--disable-slash-commands",
     "--permission-mode", "acceptEdits",
-    // File tools only: no shell now, and --restricted drops every code-running tool, also ones added later.
+    // File tools only, no shell: --tools names every built-in tool it has, so nothing else is there, also tools Claude
+    // Code adds later (--allowedTools only skips asking). --restricted stays for the rest it does (settings files
+    // ignored). Its start says which tools it has, and the run stops if that's anything else (`startTools`).
     "--restricted",
-    "--allowedTools", "Read", "Edit", "Write", "Glob", "Grep", ...(check ? [`mcp__${CHECK_SERVER_NAME}__check`] : []),
+    "--tools", CLAUDE_BUILD_TOOLS.join(","),
+    "--allowedTools", ...claudeBuildTools(check),
     "--disallowedTools", "Bash",
   ];
 }
@@ -941,7 +962,7 @@ async function claudeRun(job: BuildJob) {
         current,
         claudeActivity,
         // Its login comes as a file in its own dir: no Keychain, none of your ~/.claude.
-        { ownState: [isolated.dir], shared: claudeCaches(), denyKeychain: true, signInUntil: isolated.until, signInRenewed: isolated.renewed, ...builderTools("claude") },
+        { ownState: [isolated.dir], shared: claudeCaches(), denyKeychain: true, startTools: claudeBuildTools(check?.server), signInUntil: isolated.until, signInRenewed: isolated.renewed, ...builderTools("claude") },
         // A check takes longer than an MCP call usually does.
         check ? { ...isolated.env, MCP_TOOL_TIMEOUT: String(CHECK_CLIENT_TIMEOUT_MS) } : isolated.env,
         // The session it ran as (the one asked for), for the next attempt to resume.

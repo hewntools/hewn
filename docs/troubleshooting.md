@@ -96,6 +96,8 @@ Then `hewn service restart` and `hewn doctor`. The blunt alternative allows user
 
 **"Builder isn't logged in"**: run `claude` once and sign in, or `codex login`, or `opencode auth login`. Then check Settings › AI, or run `hewn doctor`.
 
+**"Claude Code started with tools Hewn doesn't give it"** (or "… didn't say which tools it has"): Hewn names every tool Claude Code may use, and a run that starts with any other, or doesn't say, is stopped before it does anything. A Claude Code update can change that. Check for a Hewn update, or pick another builder under Settings › AI.
+
 **`hewn doctor`: "… doesn't run in its sandbox"**
 On macOS a builder's sandbox allows only what that builder was seen to need. A new version of Claude Code, Codex or OpenCode that needs something more fails there, and so do its builds. Update Hewn (a newer one may allow it), or pick another builder in Settings › AI until it does. The line also says when a build's sandbox can't reach the internet, or can reach it or this machine without Hewn.
 

@@ -800,7 +800,9 @@ export const claudeIntakeSandbox = (platformRoot: string, ws: string, own: strin
 export async function claudeTalk(command: string, args: string[], ws: string, env: NodeJS.ProcessEnv, stdin: string, allowed: string[], onProgress: IntakeRun["onProgress"], signal: AbortSignal | undefined, failed: (e: Error, said: string | undefined) => unknown): Promise<string> {
   // Stream: text deltas of the current assistant turn, parsed as they arrive; tool calls as activity.
   let text = "";
-  let out: { result?: string; is_error?: boolean } = {};
+  let out: { result?: string; is_error?: boolean; errors?: unknown } = {};
+  // What it said: its result, or its own errors when it couldn't start (no result then).
+  const said = () => out.result ?? (Array.isArray(out.errors) && out.errors.length ? out.errors.map(String).join(" ") : undefined);
   const refuse = new AbortController();
   const gate = startGate(allowed, () => refuse.abort());
   const onLine = (line: string) => {
@@ -829,11 +831,11 @@ export async function claudeTalk(command: string, args: string[], ws: string, en
   } catch (e) {
     if (gate.stopped() && !signal?.aborted) throw toolsRefused("Claude Code", gate.verdict());
     // Claude Code reports why it stopped (an API error, a rate limit, a sign-in) on stdout, as its result.
-    if (out.result && !signal?.aborted) throw failed(new Error(`intake failed: ${String(out.result).slice(0, 300)}`), out.is_error ? String(out.result) : undefined);
+    if (said() && !signal?.aborted) throw failed(new Error(`intake failed: ${said()!.slice(0, 300)}`), out.is_error ? said() : undefined);
     throw e;
   }
   if (gate.verdict().length) throw toolsRefused("Claude Code", gate.verdict());
-  if (out.is_error || !out.result) throw failed(new Error(`intake failed: ${String(out.result ?? "no result").slice(0, 300)}`), out.is_error ? String(out.result) : undefined);
+  if (out.is_error || !out.result) throw failed(new Error(`intake failed: ${(said() ?? "no result").slice(0, 300)}`), out.is_error ? said() : undefined);
   return out.result;
 }
 
