@@ -98,6 +98,8 @@ The conversation stays where you left it in that browser tab, unsent text and la
 
 You can ask the box about Hewn too ("can a tool read my calendar?"): it answers from these docs, and says when they don't cover it. Anything Hewn doesn't build (a browser extension, say) gets a line saying so.
 
+On Claude Code the intake can also open a page you paste in and search the web, to check a service you mention: whether it exists and what it offers. Those are the only tools it has there. It reaches the internet only through Hewn, and only public sites, never your machine (Hewn itself included) or your network: see [What's protected](threat-model.md#whats-protected).
+
 An agent can ask Hewn's builder too, instead of writing the tool itself. It waits for [your approval](#your-approval) the same way.
 
 ## The build
@@ -120,7 +122,7 @@ Then Hewn:
    - A long random string is a warning, since a hash looks the same.
    - Each is named by its file and line, never by what it says. A build only says one of your keys is there, since agents may read builds; the builder's log on the build's page says where, and your own builder's check tells it, to take it out.
 3. **checks its npm packages**, if any, against the npm registry's advisories: a known vulnerability at high or critical fails it, naming the package. One below that, or advisories the registry couldn't be asked for, is a warning.
-4. runs the tool's tests, and its database migrations on a copy of your data, checking that **no row of your data goes missing**. If one would, the build stops before it goes live and says what would have been lost ("2 rows of runs would have been lost"). An agent's own check, which never sees your data, does this on the old version filled with its sample data.
+4. runs the tool's tests, and its database migrations on a copy of your data, checking that **no row of your data goes missing**. If one would, the build stops before it goes live and says what would have been lost ("2 rows of runs would have been lost"). An agent's own check, which never sees your data, does this on the old version filled with its sample data. The tool's reads are also compared before and after; one that returns more than 500,000 values isn't compared (the build's log says so), so on a very big tool only the rows themselves are checked.
 5. **tries unusual inputs:** on the tool's sample data (never yours), it calls each operation with inputs it accepts (empty, very long, null, emoji, 0 and -1). A crash, an answer in a shape it didn't promise, or a read that adds or removes rows when asked twice stops the build, naming the operation and the input.
 6. renders its screen, empty and with [sample data](sharing.md#sample-data) (a new tool with a screen needs some), on a desktop and a phone, and checks it loads without errors
 7. for a new tool with a screen, has the builder take a second look (below)
@@ -161,7 +163,7 @@ Within a week of a build, the tool asks once: **Got what you asked for?** **Not 
 
 ## Changing a tool
 
-**Change…** (the tool's bar, its menu, or Info's **Change it** box) opens a panel next to the tool. The tool keeps running while the change builds; then **Reload** shows the new version and **Undo** goes back. The page never reloads by itself: a change made elsewhere shows **v3 is ready** at its foot.
+**Change…** (the tool's bar, its menu, or Info's **Change it** box) opens a panel next to the tool. The tool keeps running while the change builds; then **Reload** shows the new version and **Undo** goes back. The page never reloads by itself. Come back to its tab while the change builds and only the panel catches up, so what's on the tool's screen stays. A change made elsewhere shows **v3 is ready** at its foot.
 
 The proposal is a short brief: what changes, what must keep working, what you decided. The builder must keep existing operations working; Hewn's checks refuse a version that breaks one.
 
