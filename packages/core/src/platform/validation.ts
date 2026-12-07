@@ -21,7 +21,7 @@ import { KEY_LOCKED, OWNERS_WORK_LOCKED } from "./builds.ts";
 import { hostOf, resolveHosts, wantedGrants } from "./grants.ts";
 import { isPart, isPolish } from "../passes.ts";
 import { breather, Domain } from "./context.ts";
-import { FUZZ_OLD_VIA, NO_LOSS_BASE_VIA, NO_LOSS_VIA, STALL_MS } from "./stalls.ts";
+import { codeKey, FUZZ_OLD_VIA, NO_LOSS_BASE_VIA, NO_LOSS_VIA, STALL_MS } from "./stalls.ts";
 
 /** A candidate that passed validation, held in memory: nothing about the tool has changed yet. */
 export interface Candidate {
@@ -71,6 +71,8 @@ export const NO_LOSS_FAILED = "the migrations would lose data on a copy of the t
 export const NO_LOSS_READS_MS = 30_000;
 /** At most this many ids of one read are compared. */
 const NO_LOSS_MAX_IDS = 10_000;
+/** A read's result with more values than this (counted to there and no further) isn't looked through for ids. */
+export const NO_LOSS_MAX_VALUES = 500_000;
 /**
  * What an agent's build says when its migrations don't apply to the tool's data. The error itself may
  * quote that data, so it goes to the build's transcript, which only the owner reads.
@@ -200,7 +202,7 @@ export class Validation extends Domain {
     let exportedKeys: string[];
     try {
       // Loading runs its top-level code: written down like a call, for a candidate that never lets go.
-      exportedKeys = await this.d.stalls.running({ capabilityId: id, state: `test:${build.id}`, what: "load", caller: "validation" }, () => this.runtime.describe(code));
+      exportedKeys = await this.d.stalls.running({ capabilityId: id, state: `test:${build.id}`, what: "load", caller: "validation", hash: codeKey(code) }, () => this.runtime.describe(code));
     } catch (e) {
       const stalled = this.d.stalls.stalledRun(build.id);
       this.d.stalls.forgetRun(build.id);
@@ -614,7 +616,7 @@ export class Validation extends Domain {
             await breathe();
             stopIfStalled();
           },
-          skip: this.d.stalls.stalledOps(id),
+          skip: this.d.stalls.stalledOps(id, codeKey(code)),
         },
       );
       stopIfStalled();
@@ -853,7 +855,7 @@ export class Validation extends Domain {
   /**
    * The version a candidate replaces, its migrations applied and filled with its own sample data on `state`: the
    * no-loss check's ground when Hewn holds no data of the tool (a client's check). False when it has no sample data.
-   * That version's code, as the no-loss check's reads of it: a call of an operation that ever stalled isn't made, and
+   * That version's code, as the no-loss check's reads of it: a call of an operation that stalled in that code isn't made, and
    * one that stalls now isn't the build's (stalls.ts) and ends the filling there.
    */
   private async fillWithSample(base: { row: { manifest: CapabilityManifest }; files: Files; code: CodeRef }, state: StateRef): Promise<boolean> {
@@ -867,7 +869,7 @@ export class Validation extends Domain {
     await this.runtime.dropState(state);
     await this.runtime.migrate(state, migrationsOf(base.files), base.code);
     const target: ExecutionTarget = { capabilityId: state.capabilityId, code: base.code, state, secrets: {}, config: {}, caller: { kind: "test", id: "sample" }, watch: watchOf(base.row.manifest) };
-    const stalled = this.d.stalls.stalledOps(state.capabilityId);
+    const stalled = this.d.stalls.stalledOps(state.capabilityId, codeKey(base.code));
     for (const c of calls) {
       const op = caseOperation(base.row.manifest, c);
       if (op && stalled.has(opKey(op.name, op.version))) continue;
@@ -885,7 +887,7 @@ export class Validation extends Domain {
    * a record a read returned before the migrations should still be there after), or the error it failed with;
    * `only`: these reads. `twice` (the old version's, between the keys' snapshot and the migrations): read-only, as a
    * widget's call (a read that writes fails, and is left out), and called twice, keeping the ids both calls returned
-   * (a read that picks at random keeps none). One that ever stalled isn't called (`onSkip` says so): it would restart
+   * (a read that picks at random keeps none). One that stalled in this code isn't called (`onSkip` says so): it would restart
    * Hewn's tools, the live ones with them. One that stalls now (on workerd;
    * `via` says whose code it is, stalls.ts) is left out with the reads after it, so the check restarts them once at
    * most; one past its deadline, or held up by another tool, is left out. Each call ends by `until` (its deadline), and past it the rest aren't called. Read-only is the
@@ -894,7 +896,7 @@ export class Validation extends Domain {
   private async readIds(manifest: CapabilityManifest, code: CodeRef, state: StateRef, opts: { via: string; only?: Set<string>; twice?: boolean; until: number; onSkip?: (line: string) => Promise<void> | void }): Promise<Map<string, ReadIds>> {
     const out = new Map<string, ReadIds>();
     const target: ExecutionTarget = { capabilityId: state.capabilityId, code, state, secrets: {}, config: {}, caller: { kind: "test", id: "no-loss" }, watch: watchOf(manifest), deadline: deadlineOf(opts.until, 0), ...(opts.twice ? { readOnly: true } : {}) };
-    const stalled = this.d.stalls.stalledOps(state.capabilityId);
+    const stalled = this.d.stalls.stalledOps(state.capabilityId, codeKey(code));
     const reads = manifest.operations
       .filter((op) => {
         const required = (op.inputSchema as { required?: unknown[] } | undefined)?.required;
@@ -906,6 +908,7 @@ export class Validation extends Domain {
     const call = async (op: OperationManifest): Promise<{ ids: Set<string> } | { error: string } | { skip: string; stop?: true }> => {
       try {
         const r = await this.replayCall(manifest, target, { operation: op.name, version: op.version }, opts.via);
+        if (!within(r.result, NO_LOSS_MAX_VALUES)) return { skip: `its result has more than ${NO_LOSS_MAX_VALUES.toLocaleString("en-US")} values` };
         return { ids: idsIn(r.result) };
       } catch (e) {
         const details = (e instanceof PlatformError ? e.details : undefined) as { stalled?: boolean; heldUp?: boolean } | undefined;
@@ -1174,6 +1177,18 @@ const watchOf = (m: CapabilityManifest) => ({ config: (m.config ?? []).map((c) =
 
 /** A read's ids for the no-loss check, or the error it failed with. */
 type ReadIds = { ids: Set<string> } | { error: string };
+
+/** Whether a result holds at most `max` values (any depth), counted no further than `max`. */
+export function within(v: unknown, max: number): boolean {
+  let left = max;
+  const walk = (x: unknown): boolean => {
+    if (--left < 0) return false;
+    if (Array.isArray(x)) return x.every(walk);
+    if (x && typeof x === "object") return Object.values(x).every(walk);
+    return true;
+  };
+  return walk(v);
+}
 
 /** Every `id` in a result (any depth), as strings: the records a read returned; at most NO_LOSS_MAX_IDS. */
 export function idsIn(v: unknown, out = new Set<string>()): Set<string> {

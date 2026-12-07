@@ -342,7 +342,8 @@ async function main() {
         }
         const site = localSite(p);
         const target = `${site.web}/auth?ticket=${await ticket()}${app}`;
-        if (!flag("print")) console.log(`Opening ${id ? `${id} in ` : ""}${site.web} (link valid 2 minutes, single use)`);
+        if (flag("print")) console.log("This link signs a browser on this machine in to Hewn as you. It works once and expires in 2 minutes.");
+        else console.log(`Opening ${id ? `${id} in ` : ""}${site.web} (link valid 2 minutes, single use)`);
         openUrl(target);
       });
       return;
@@ -842,7 +843,7 @@ async function urlCommand(c: PlatformClient) {
   const listener = network ? `${network}:${port + 1}` : `127.0.0.1:${port + 1}`;
   const host = new URL(url).host;
   const [record] = dnsRecords(url);
-  console.log(`Public URL: ${url}  (tool apps: hewn open <id> --print)\n`);
+  console.log(`Public URL: ${url}  (sign another device in to Hewn as you: hewn open --print, or hewn open <id> --print at a tool's page)\n`);
   console.log(`1. DNS: ${record.name} → ${record.value} (an A record at your DNS provider).\n`);
   console.log(`2. HTTPS: a reverse proxy for ${host}, forwarding to ${listener} (keep the Host header). Caddy:\n`);
   console.log(`     ${host} {\n       reverse_proxy ${listener}\n     }\n`);

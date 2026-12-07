@@ -1112,6 +1112,63 @@ export const operations = {
       if (opened[0] !== 401 || /hewn_session|~/.test(String(opened[1]))) throw new Error(`a renewal opened /auth: ${JSON.stringify(opened).slice(0, 200)}`);
       page.off("request", watch);
       if (!(await page.evaluate(() => (window as any).__stayed))) throw new Error("the web client's page reloaded");
+      // Asked twice while one renewal runs (the frame reloaded meanwhile, say): both get its answer, neither waits it out.
+      await page.reload();
+      frame = undefined;
+      for (let i = 0; i < 50 && !(frame = page.frames().find((f: { url(): string }) => /\/tools\/quiet-counter\/~/.test(f.url()))); i++) await page.waitForTimeout(100);
+      await frame.waitForLoadState();
+      const slow = /\/api\/capabilities\/quiet-counter\/renew$/;
+      await page.route(slow, async (route: any) => (await new Promise((r) => setTimeout(r, 1500)), route.continue()));
+      try {
+        const answers = await frame.evaluate(
+          () =>
+            new Promise((resolve) => {
+              const t0 = Date.now();
+              const got: [number, boolean][] = [];
+              addEventListener("message", (e) => e.data?.type === "session" && got.push([Date.now() - t0, typeof e.data.ticket === "string"]) && got.length === 2 && resolve(got));
+              window.parent.postMessage({ hewn: 1, type: "session" }, "*");
+              setTimeout(() => window.parent.postMessage({ hewn: 1, type: "session" }, "*"), 300);
+              setTimeout(() => resolve(got), 8000);
+            }),
+        );
+        if ((answers as [number, boolean][]).length !== 2 || (answers as [number, boolean][]).some(([ms, ok]) => !ok || ms > 4000)) throw new Error(`two asks during one renewal: ${JSON.stringify(answers)}`);
+      } finally {
+        await page.unroute(slow);
+      }
+      // A page from before an update renews nothing, and offers the reload once, however often its screen asks.
+      const ctx = await browser.newContext({ viewport: { width: 1000, height: 900 } });
+      await ctx.addCookies(await page.context().cookies());
+      const old = await ctx.newPage();
+      try {
+        let updated = false;
+        await old.route(`${web}/api/**`, async (r: any) => {
+          const res = await r.fetch();
+          await r.fulfill({ response: res, headers: { ...res.headers(), ...(updated ? { "x-hewn-web": "0123456789abcdef" } : {}) } });
+        });
+        await old.goto(`${web}/#/app/quiet-counter`);
+        let f: any;
+        for (let i = 0; i < 50 && !(f = old.frames().find((x: { url(): string }) => /\/tools\/quiet-counter\/~/.test(x.url()))); i++) await old.waitForTimeout(100);
+        await f.waitForLoadState();
+        updated = true;
+        await old.evaluate(async () => {
+          const kit = "/kit.js";
+          await (await import(kit)).api("/capabilities");
+        });
+        const replies = await f.evaluate(
+          () =>
+            new Promise((resolve) => {
+              const got: unknown[] = [];
+              addEventListener("message", (e) => e.data?.type === "session" && got.push(e.data.ticket) && got.length === 3 && resolve(got));
+              for (let i = 0; i < 3; i++) setTimeout(() => window.parent.postMessage({ hewn: 1, type: "session" }, "*"), i * 200);
+              setTimeout(() => resolve(got), 5000);
+            }),
+        );
+        if (JSON.stringify(replies) !== "[null,null,null]") throw new Error(`an outdated page answered ${JSON.stringify(replies)}`);
+        const toasts = await old.locator(".toast", { hasText: "was updated" }).count();
+        if (toasts !== 1) throw new Error(`${toasts} "was updated" toasts, not 1`);
+      } finally {
+        await ctx.close();
+      }
     } finally {
       await page.evaluate(() => fetch("/api/capabilities/quiet-counter", { method: "DELETE", headers: { "x-hewn-ui": "1" } })).catch(() => {});
       rmSync(dir, { recursive: true, force: true });
@@ -1594,6 +1651,197 @@ export const operations = {
     await page.waitForTimeout(500);
     if ((await box.inputValue()).includes("Hello from a tool")) throw new Error(`the tool wrote in the box: ${await box.inputValue()}`);
     if (await page.locator(".bubble.me").count()) throw new Error("a message was sent for the owner");
+  });
+
+  await step("back to a tab while the Change drawer follows a build: only the build's card draws again, with where the build is; the tool's screen keeps what's on it (#165)", async () => {
+    let release!: () => void;
+    hold = new Promise<void>((r) => (release = r));
+    keepUi = true;
+    // The tab is hidden, then shown, as a switch to another tab and back.
+    const hide = () =>
+      page.evaluate(() => {
+        let hidden = true;
+        Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+        Object.defineProperty(document, "visibilityState", { configurable: true, get: () => (hidden ? "hidden" : "visible") });
+        (window as any).__show = () => ((hidden = false), document.dispatchEvent(new Event("visibilitychange")));
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+    const show = () => page.evaluate(() => (window as any).__show());
+    const frame = page.frameLocator("iframe.app-frame");
+    const card = page.locator(".drawer .build-panel");
+    try {
+      // A tool with a screen that a change (the seed, renamed) keeps working.
+      const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-tab-"));
+      cpSync(SEED, dir, { recursive: true });
+      editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "tab-notes", name: "Tab Notes", ui: { available: true } }));
+      mkdirSync(join(dir, "ui"));
+      writeFileSync(join(dir, "ui", "index.html"), `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Notes</title><link rel="stylesheet" href="/_platform/ui.css"></head><body><main class="page stack"><h1>Notes</h1><textarea id="note"></textarea></main></body></html>`);
+      const installed = await sv.admin("install", { name: "Tab Notes", purpose: "Notes with a screen", dir, wait: true });
+      if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+      const started = await sv.admin("modify", { capabilityId: "tab-notes", request: "a version while the tab is away" });
+      await page.goto(`${web}/#/app/tab-notes?change=1`);
+      await page.reload();
+      await card.getByRole("button", { name: "Cancel build" }).waitFor({ timeout: 10_000 });
+      // Unsaved work on the tool's screen, and the page and card as they are: a redraw would lose the marks.
+      await frame.locator("main").evaluate((m: Element) => m.setAttribute("data-unsaved", "typed"));
+      await page.locator(".with-drawer").evaluate((e: Element) => e.setAttribute("data-e2e", "same"));
+      await card.evaluate((e: Element) => e.setAttribute("data-e2e", "before"));
+      await hide();
+      await page.waitForTimeout(500);
+      await show();
+      await page.locator(".drawer .build-panel:not([data-e2e])").getByRole("button", { name: "Cancel build" }).waitFor({ timeout: 5000 });
+      if (await page.locator(".drawer .build-panel[data-e2e]").count()) throw new Error("the old card stayed");
+      if (!(await page.locator(".with-drawer[data-e2e='same']").count())) throw new Error("the page drew itself again");
+      if (!(await frame.locator("main[data-unsaved='typed']").count())) throw new Error("the tool's screen loaded again");
+      // The build ends while the tab is away: shown again, the card says it's ready, and the screen is still the same.
+      await card.evaluate((e: Element) => e.setAttribute("data-e2e", "before"));
+      await hide();
+      release();
+      await waitBuildDone(started.buildId);
+      await show();
+      await page.locator(".drawer .drawer-ready", { hasText: "is ready" }).waitFor({ timeout: 10_000 });
+      if (!(await frame.locator("main[data-unsaved='typed']").count())) throw new Error("the tool's screen loaded again once the build ended");
+      if (!(await page.locator(".with-drawer[data-e2e='same']").count())) throw new Error("the page drew itself again once the build ended");
+      // Its end drawn, a look at the tab again leaves the card as it is.
+      await page.locator(".drawer .build-panel").evaluate((e: Element) => e.setAttribute("data-e2e", "ended"));
+      await hide();
+      await show();
+      await page.waitForTimeout(800);
+      if (!(await page.locator(".drawer .build-panel[data-e2e='ended']").count())) throw new Error("an ended build's card drew itself again");
+      // The build's own page: shown again, it still follows a build.
+      hold = new Promise<void>((r) => (release = r));
+      const next = await sv.admin("modify", { capabilityId: "tab-notes", request: "one more while the tab is away" });
+      await page.goto(`${web}/#/b/${next.buildId}`);
+      await page.locator(".build-card").getByRole("button", { name: "Cancel build" }).waitFor({ timeout: 10_000 });
+      await hide();
+      release();
+      await waitBuildDone(next.buildId);
+      await show();
+      await page.locator(".build-card .build-head").waitFor({ timeout: 10_000 });
+      if (await page.locator(".build-card").getByRole("button", { name: "Cancel build" }).count()) throw new Error("the build's page still says it's building");
+    } finally {
+      release();
+      hold = Promise.resolve();
+      keepUi = false;
+      await page.evaluate(() => {
+        delete (document as any).hidden;
+        delete (document as any).visibilityState;
+      });
+    }
+  });
+
+  await step("the change panel's card across a tab's absences: several looks, the panel closed, a build failed or cancelled meanwhile, one retried elsewhere, and Retry and Continue on the card (#165)", async () => {
+    let release!: () => void;
+    keepUi = true;
+    const hide = () =>
+      page.evaluate(() => {
+        let hidden = true;
+        Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+        Object.defineProperty(document, "visibilityState", { configurable: true, get: () => (hidden ? "hidden" : "visible") });
+        (window as any).__show = () => ((hidden = false), document.dispatchEvent(new Event("visibilitychange")));
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+    const show = () => page.evaluate(() => (window as any).__show());
+    const away = async (meanwhile: () => Promise<unknown> = async () => {}) => (await hide(), await meanwhile(), await show());
+    const frame = page.frameLocator("iframe.app-frame");
+    const panel = page.locator(".drawer .build-panel");
+    const same = async (what: string) => {
+      if (!(await page.locator(".with-drawer[data-e2e='same']").count())) throw new Error(`${what}: the page drew itself again`);
+      if (!(await frame.locator("main[data-unsaved='typed']").count())) throw new Error(`${what}: the tool's screen loaded again`);
+    };
+    /** A change in the panel, held at its builder; the page and the screen marked. */
+    const building = async (request: string) => {
+      hold = new Promise<void>((r) => (release = r));
+      const b = await sv.admin("modify", { capabilityId: "tab-notes", request });
+      await page.goto(`${web}/#/app/tab-notes?change=1`);
+      await page.reload();
+      await panel.getByRole("button", { name: "Cancel build" }).waitFor({ timeout: 10_000 });
+      await frame.locator("main").evaluate((m: Element) => m.setAttribute("data-unsaved", "typed"));
+      await page.locator(".with-drawer").evaluate((e: Element) => e.setAttribute("data-e2e", "same"));
+      return b.buildId as string;
+    };
+    try {
+      // Several looks away and back while it builds: one card each time, still building; then the panel closed while
+      // away, and opened again.
+      const first = await building("looked at again and again");
+      for (let i = 0; i < 3; i++) await away();
+      await panel.getByRole("button", { name: "Cancel build" }).waitFor({ timeout: 5000 });
+      if ((await panel.count()) !== 1) throw new Error(`${await panel.count()} cards`);
+      await same("three looks");
+      await page.locator(".drawer").getByRole("button", { name: "Close" }).click();
+      await away();
+      await page.getByRole("button", { name: "Change…" }).click();
+      await panel.getByRole("button", { name: "Cancel build" }).waitFor({ timeout: 5000 });
+      await same("the panel closed while away");
+      // Cancelled meanwhile (from elsewhere): the card says so.
+      await away(() => sv.admin("call", { method: "cancelBuild", args: [first] }));
+      await panel.getByText(/cancelled/i).first().waitFor({ timeout: 10_000 });
+      release();
+      await same("cancelled while away");
+
+      // Failed meanwhile: the card says so, with Retry. Retried elsewhere while away again: the card catches up.
+      failNext = true;
+      const second = await building("fails while the tab is away");
+      await away(async () => (release(), await waitBuildDone(second)));
+      const retry = panel.getByRole("button", { name: "Retry" });
+      await retry.waitFor({ timeout: 10_000 });
+      await same("failed while away");
+      failNext = false;
+      let retried = "";
+      await away(async () => (retried = (await sv.admin("call", { method: "retryBuild", args: [second] })).result.buildId));
+      await panel.getByText("Retried as").waitFor({ timeout: 10_000 });
+      await same("retried elsewhere while away");
+      await waitBuildDone(retried);
+
+      // Retry on the card: it follows the new build, to its end.
+      failNext = true;
+      const third = await building("fails, then Retry on the card");
+      release();
+      await waitBuildDone(third);
+      failNext = false;
+      await retry.click();
+      await page.locator(".drawer .drawer-ready", { hasText: "is ready" }).waitFor({ timeout: 20_000 });
+      await same("Retry on the card");
+
+      // Paused (a builder's host keeps the work; the page reads it from the build, its stream cut): Continue carries
+      // it on in a new card, which follows it to its end.
+      // Routed before the panel opens, so its card never has the build's own stream.
+      failNext = true;
+      const own = /\/api\/builds\/[^/]+(\?.*)?$/;
+      const events = /\/api\/builds\/[^/]+\/events/;
+      await page.route(own, async (r: any) => {
+        const res = await r.fetch();
+        const j = await res.json();
+        if (j.status === "failed") j.failure = { ...j.failure, paused: true, title: "Paused", detail: "Its work is kept: Continue lets it go on." };
+        await r.fulfill({ response: res, json: j });
+      });
+      await page.route(events, (r: any) => r.abort());
+      try {
+        const fourth = await building("paused, then Continue on the card");
+        release();
+        await waitBuildDone(fourth);
+        failNext = false;
+        const cont = panel.getByRole("button", { name: "Continue" });
+        await cont.waitFor({ timeout: 15_000 });
+        // The new card follows the build that carries it on, by its own stream and page.
+        await page.unroute(own);
+        await page.unroute(events);
+        await cont.click();
+        await page.locator(".drawer .drawer-ready", { hasText: "is ready" }).waitFor({ timeout: 20_000 });
+        await same("Continue on the card");
+      } finally {
+        await page.unroute(own).catch(() => {});
+        await page.unroute(events).catch(() => {});
+      }
+    } finally {
+      release?.();
+      hold = Promise.resolve();
+      failNext = keepUi = false;
+      await page.evaluate(() => {
+        delete (document as any).hidden;
+        delete (document as any).visibilityState;
+      });
+    }
   });
 
   await step("an address alone never puts text in the intake's box or sends it: pasted, reloaded, a tool's change address, a connection, a failed or held build's fix; a tool's Change it sends once, and Add a connection fills the box", async () => {

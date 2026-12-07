@@ -41,7 +41,7 @@ The cause is usually in `<home>/logs/hewn.log.crash`.
 On WSL the usual cause is the bus below. Fix that, then run the command again.
 
 **`hewn open` doesn't open a browser** (WSL, a server, an SSH session)
-It prints the link when it can't open one. On WSL it uses `wslview` if installed, else Windows' URL handler (`rundll32.exe url.dll,FileProtocolHandler`). `hewn open --print` only prints the link: on the public URL when one is set (with a QR code for a phone), else this machine's (`--local` forces that).
+It prints the link when it can't open one. On WSL it uses `wslview` if installed, else Windows' URL handler (`rundll32.exe url.dll,FileProtocolHandler`). `hewn open --print` only prints the link: on the public URL when one is set (with a QR code for a phone), else this machine's (`--local` forces that). The link signs whoever opens it in to Hewn as you, once, within 2 minutes; `hewn open <id> --print` does the same and lands on that tool's page.
 
 **Can't sign in from the phone / "Sign in with a passkey" fails**
 The [passkey](remote-access.md#4-sign-in-then-add-a-passkey) must have been added on the current public URL (`hewn url`): passkeys made for an old address stop working. Sign in with `hewn open --print` on the server and add one again.
@@ -160,6 +160,9 @@ Better still, run Hewn as a user other than root.
 
 **A call fails with "timed out (call chain deadline)", or "stopped: … ran past its deadline"**
 A call chain has 30 seconds (a widget 15), and past that the call is stopped, code and all. Other calls running on the same tool then stop with it and say which call ran out of time. A tool with long work should do part of it per call ([Writing a tool](../spec/tools.md#runtime)): **Ask builder to fix this** on the failed call.
+
+**A call fails with "… tried to use too many values in one step"**
+The tool's code put more than 100 values into one database statement, the most one takes: saving a long list in one go, say. It's a fault in the tool's code, not in its data, and the data it had is still there. **Ask builder to fix this** on the failed call: the builder saves the rows one at a time, or in smaller groups ([Writing a tool](../spec/tools.md#ctx)).
 
 **A build or a call fails with "Hewn's tools stopped (Network connection lost.)"**
 The connection to Hewn's tools process broke before it answered. If the tools were restarted just then (`hewn.log` says why, a line or two before), that's the cause: try again.

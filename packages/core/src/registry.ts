@@ -417,6 +417,8 @@ CREATE TABLE IF NOT EXISTS running_code (
 `;
 
 type Row = Record<string, any>;
+/** Ids bound in one `IN (…)` at most: Durable Object SQL takes 100 values per statement, with room for the rest. */
+const IN_CHUNK = 90;
 const now = () => new Date().toISOString();
 
 /** A share link as the owner sees it in Share…: never its token. `expiresAt` null: until revoked. */
@@ -527,6 +529,7 @@ const ADDED_COLUMNS: [string, string, string][] = [
   ["builds", "discarded_at", "TEXT"],
   ["build_context", "owner_instructions", "TEXT"],
   ["build_context", "reading", "TEXT"],
+  ["running_code", "code_hash", "TEXT"],
 ];
 
 /** Platform metadata store. Capability state lives elsewhere (one DB per capability). */
@@ -670,9 +673,9 @@ export class Registry {
 
   // ---------- tool code running now ----------
 
-  codeStarted(c: { capabilityId: string; state: string; what: string; caller: string }): string {
+  codeStarted(c: { capabilityId: string; state: string; what: string; caller: string; hash?: string }): string {
     const id = crypto.randomUUID();
-    this.db.prepare("INSERT INTO running_code (id, capability_id, state, what, caller, started_at) VALUES (?, ?, ?, ?, ?, ?)").run(id, c.capabilityId, c.state, c.what, c.caller, now());
+    this.db.prepare("INSERT INTO running_code (id, capability_id, state, what, caller, started_at, code_hash) VALUES (?, ?, ?, ?, ?, ?, ?)").run(id, c.capabilityId, c.state, c.what, c.caller, now(), c.hash ?? null);
     return id;
   }
 
@@ -681,9 +684,9 @@ export class Registry {
   }
 
   /** What was running when the previous process ended, oldest first; the rows go. */
-  takeRunningCode(): { capabilityId: string; state: string; what: string; caller: string; startedAt: string }[] {
+  takeRunningCode(): { capabilityId: string; state: string; what: string; caller: string; startedAt: string; hash?: string }[] {
     return this.transaction(() => {
-      const rows = this.db.prepare("SELECT * FROM running_code ORDER BY started_at").all().map((r) => ({ capabilityId: r.capability_id as string, state: r.state as string, what: r.what as string, caller: r.caller as string, startedAt: r.started_at as string }));
+      const rows = this.db.prepare("SELECT * FROM running_code ORDER BY started_at").all().map((r) => ({ capabilityId: r.capability_id as string, state: r.state as string, what: r.what as string, caller: r.caller as string, startedAt: r.started_at as string, ...(r.code_hash ? { hash: r.code_hash as string } : {}) }));
       this.db.prepare("DELETE FROM running_code").run();
       return rows;
     });
@@ -733,12 +736,18 @@ export class Registry {
       .map((r) => ({ id: Number(r.id), header: String(r.header).replace(/\s*\n\s*/g, " "), lines: Number(r.lines) }));
   }
 
-  /** These call-log entries of a capability (by row id), newest first. */
+  /**
+   * These call-log entries of a capability (by row id), newest first. In groups of IN_CHUNK ids: a statement takes at
+   * most 100 values on Durable Object SQL, and a call log is read 100 at a time.
+   */
   capabilityLogEntriesByIds(capabilityId: string, ids: number[]): { id: number; entry: string }[] {
-    if (!ids.length) return [];
-    return this.db
-      .prepare(`SELECT rowid AS id, entry FROM capability_logs WHERE capability_id = ? AND rowid IN (${ids.map(() => "?").join(", ")}) ORDER BY at DESC, rowid DESC`)
-      .all(capabilityId, ...ids)
+    const rows: Row[] = [];
+    for (let i = 0; i < ids.length; i += IN_CHUNK) {
+      const some = ids.slice(i, i + IN_CHUNK);
+      rows.push(...this.db.prepare(`SELECT rowid AS id, at, entry FROM capability_logs WHERE capability_id = ? AND rowid IN (${some.map(() => "?").join(", ")})`).all(capabilityId, ...some));
+    }
+    return rows
+      .sort((a, b) => (a.at === b.at ? Number(b.id) - Number(a.id) : String(a.at) < String(b.at) ? 1 : -1))
       .map((r) => ({ id: Number(r.id), entry: String(r.entry) }));
   }
 
@@ -895,11 +904,13 @@ export class Registry {
   releaseAttachments(buildIds: string[]): string[] {
     const dropped: string[] = [];
     if (!buildIds.length) return dropped;
-    const keeperOf = this.db.prepare(`SELECT build_id FROM build_context WHERE build_id NOT IN (${buildIds.map(() => "?").join(", ")}) AND conversation LIKE ? LIMIT 1`);
+    // Not a NOT IN over the builds: a statement takes at most 100 values on Durable Object SQL, and a tool may have more builds.
+    const going = new Set(buildIds);
+    const showing = this.db.prepare("SELECT build_id FROM build_context WHERE conversation LIKE ?");
     this.transaction(() => {
       for (const b of buildIds) {
         for (const ref of this.attachmentsOfBuild(b)) {
-          const keeper = keeperOf.get(...buildIds, `%"ref":${JSON.stringify(ref)}%`) as Row | undefined;
+          const keeper = (showing.all(`%"ref":${JSON.stringify(ref)}%`) as Row[]).find((r) => !going.has(r.build_id as string));
           if (keeper) this.db.prepare("UPDATE attachments SET build_id = ? WHERE ref = ?").run(keeper.build_id, ref);
           else (this.deleteAttachment(ref), dropped.push(ref));
         }
