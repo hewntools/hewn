@@ -69,6 +69,10 @@ if (!existsSync(workerdBin) || statSync(workerdBin).size < 5_000_000) throw new 
 const git = (...a: string[]) => spawnSync("git", ["-C", tree, ...a], { encoding: "utf8" }).stdout.trim();
 const treeRef = `${git("rev-parse", "--short", "HEAD") || "?"}${git("rev-parse", "--abbrev-ref", "HEAD") && git("rev-parse", "--abbrev-ref", "HEAD") !== "HEAD" ? ` (${git("rev-parse", "--abbrev-ref", "HEAD")})` : ""}${git("status", "--porcelain") ? ", with uncommitted changes" : ""}`;
 
+// A Mac doesn't idle-sleep while the run goes on (a sleep stops the copy's timers with everything else; a closed lid
+// still does): caffeinate ends with this process.
+if (process.platform === "darwin") spawn("caffeinate", ["-i", "-w", String(process.pid)], { stdio: "ignore" }).on("error", () => {}).unref();
+
 // ---------- the copy ----------
 const work = mkdtempSync(join(tmpdir(), "hewn-smoke-copy-"));
 const facts: RunFacts = { startedAt: new Date().toISOString(), tree, treeRef, source: basename(resolve(o.from)), network, ports: { port: 0, publicPort: 0 }, copy: {}, timings: {}, memory: [], scenarios: [], ...(o.baseline ? { baseline: resolve(o.baseline) } : {}) };

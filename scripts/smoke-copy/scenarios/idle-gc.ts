@@ -50,8 +50,23 @@ export default {
     });
 
     await s.step("half a minute of nothing: the supervisor's tick collects once, and the platform shrinks", async () => {
-      const t0 = Date.now();
-      while ((await runs()) === n) {
+      // A laptop that sleeps meanwhile (its lid closed) stops the supervisor's tick with everything else, and its catch-up
+      // on waking is work: a look that comes more than 5 s after the one before starts the wait again, and a call that
+      // fails across such a gap is tried again. (Both failures seen before 0.4.14 were a sleep: pmset -g log.)
+      let t0 = Date.now();
+      let last = t0;
+      for (;;) {
+        const now = await runs().catch((e: Error) => {
+          if (Date.now() - last <= 5000) throw e;
+          return undefined;
+        });
+        const gap = Date.now() - last;
+        if (gap > 5000) {
+          s.log(`the machine slept, or this process didn't run, for ${Math.round(gap / 1000)} s: the wait starts again`);
+          t0 = Date.now();
+        }
+        last = Date.now();
+        if (now !== undefined && now !== n) break;
         if (Date.now() - t0 > 60_000) throw new Error(`no idle GC within 60 s of the last load (still ${platformRss(s.copy.ready.pid)} MB)`);
         await sleep(1000);
       }

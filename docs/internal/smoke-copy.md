@@ -91,6 +91,8 @@ export default {
 
 What a scenario gets: `s.copy` (`admin`, `call` for the CLI's allow-listed core methods, `api` for the web API, `agent` for MCP), `s.page(hash)` (Playwright: one signed-in tab per scenario, closed when the scenario ends, so a tool's screen left open doesn't keep calling Hewn through the scenarios after it), `s.shot`, `s.tool`, `s.waitBuild(id)`, and `s.stub` (the stub builder's notes). The request's text steers the stub builder: `[smoke:slow]` notes its progress in `src/index.ts`, then waits for a Stop (a retry that carries on finds the note and finishes at once); `[smoke:slow-exit]` does the same but is slow to stop, writing a second note 1.5 s after the Stop (a retry's start notes `foundLate`); `[smoke:fail]` fails the attempt; anything else is a trivial edit. It builds changes only. The example, [`scenarios/stop-then-retry.ts`](../../scripts/smoke-copy/scenarios/stop-then-retry.ts), does Stop and Start again in the web client.
 
+A timed step should allow for a sleep: a laptop whose lid closes stops the copy's timers (the supervisor's ticks) with everything else, and its catch-up on waking counts as work. On macOS a run keeps the machine from idle-sleeping (`caffeinate`), not from a closed lid; [`scenarios/idle-gc.ts`](../../scripts/smoke-copy/scenarios/idle-gc.ts) starts its wait again after a gap.
+
 ## The browser
 
 The pages and scenarios use Playwright's headless shell (or another Chromium `findBrowser` finds) through `playwright-core`, which isn't one of Hewn's dependencies: `PLAYWRIGHT_NODE_MODULES` names a `node_modules` that has it, else npx's cache is searched. Without one, the Pages check is skipped and scenarios that open a page fail.
