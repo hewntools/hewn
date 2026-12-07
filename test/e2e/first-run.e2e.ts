@@ -954,6 +954,56 @@ export const operations = {
     page.off("request", watch);
   });
 
+  await step("a tool's screen whose session ran out: its next call gets a new one through the web client and goes through, with no reload; an open page doesn't ask for one by itself", async () => {
+    await page.goto(`${web}/#/app/ui-counter`);
+    const app = page.frameLocator("iframe.app-frame");
+    await app.locator("#n", { hasText: /^\d+$/ }).waitFor({ timeout: 10_000 });
+    const frame = page.frames().find((f: { url(): string }) => /\/tools\/ui-counter\/~/.test(f.url()));
+    if (!frame) throw new Error("no frame for the tool's screen");
+    const seen: { what: string; refresh: boolean }[] = [];
+    const session = /^POST \/(api\/capabilities\/ui-counter\/open|tools\/ui-counter\/~[^/]+\/api\/session)$/;
+    const watch = (r: { url(): string; method(): string; headers(): Record<string, string> }) => {
+      const what = `${r.method()} ${new URL(r.url()).pathname}`;
+      if (session.test(what)) seen.push({ what, refresh: r.headers()["x-hewn-refresh"] === "1" });
+    };
+    page.on("request", watch);
+    await page.waitForTimeout(2000);
+    if (seen.length) throw new Error(`an open page asked by itself: ${seen.map((x) => x.what).join(", ")}`);
+    // As after its 5 minutes: the page holds a session Hewn no longer knows, and calls with it (it reloads itself here).
+    await page.evaluate(() => ((window as any).__stayed = true));
+    await frame.evaluate(() => {
+      window.name = window.name.replace(/[^:]+$/, "ran-out");
+      location.reload();
+    });
+    await app.locator("#n", { hasText: /^\d+$/ }).waitFor({ timeout: 10_000 });
+    const n = Number(await app.locator("#n").textContent());
+    await app.locator("#inc").click();
+    await app.locator("#n", { hasText: new RegExp(`^${n + 1}$`) }).waitFor({ timeout: 10_000 });
+    if (!(await page.evaluate(() => (window as any).__stayed))) throw new Error("the web client's page reloaded");
+    const asked = seen.filter((x) => x.what.endsWith("/open"));
+    if (asked.length !== 1 || !asked[0].refresh) throw new Error(`the web client's ticket: ${JSON.stringify(asked)}, not one marked as the page's own`);
+    if (seen.filter((x) => x.what.endsWith("/api/session")).length !== 1) throw new Error(`exchanged: ${JSON.stringify(seen)}`);
+    // Only the tool's own frame is answered, and for its own tool whatever the message says: not a frame inside it.
+    seen.length = 0;
+    await frame.evaluate(() => {
+      const inner = document.createElement("iframe");
+      inner.src = location.href;
+      document.body.append(inner);
+    });
+    let nested: any;
+    for (let i = 0; i < 50 && !(nested = frame.childFrames()[0]); i++) await page.waitForTimeout(100);
+    if (!nested) throw new Error("no frame inside the tool's");
+    await nested.waitForLoadState();
+    await nested.evaluate(() => window.top!.postMessage({ hewn: 1, type: "session" }, "*"));
+    await page.waitForTimeout(1500);
+    if (seen.length) throw new Error(`a frame inside the tool's was answered: ${JSON.stringify(seen)}`);
+    await frame.evaluate(() => window.parent.postMessage({ hewn: 1, type: "session", capabilityId: "running-log", id: "running-log" }, "*"));
+    for (let i = 0; i < 50 && !seen.length; i++) await page.waitForTimeout(100);
+    page.off("request", watch);
+    if (seen.length !== 1 || seen[0].what !== "POST /api/capabilities/ui-counter/open") throw new Error(`asked for ${JSON.stringify(seen)}, not the tool's own ticket`);
+    await frame.evaluate(() => document.querySelector("iframe")?.remove());
+  });
+
   await step("a page from before an update stops its own refreshes: it says Hewn was updated, with Reload; the owner's own requests still go, and Reload brings the refreshes back", async () => {
     // A page of its own, signed in, for its fake clock.
     const ctx = await browser.newContext({ viewport: { width: 1000, height: 900 } });

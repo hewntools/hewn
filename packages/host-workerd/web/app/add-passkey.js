@@ -8,11 +8,13 @@ export { deviceName, passkeyPage };
 
 // ---------- M3: add a passkey (after a sign-in link on the public address) ----------
 
-async function passkeyPage() {
+async function passkeyPage(q) {
   const here = stillHere();
+  // Where the sign-in link was going (`hewn open <id>`: the tool's page), after this.
+  const then = /^(app|run)\/[a-z0-9][a-z0-9-]{0,63}$/.test(q?.get("then") ?? "") ? `#/${q.get("then")}` : "#/";
   const remote = await api("/remote").catch(() => null);
   if (!here()) return;
-  if (remote?.here !== "public") return go("#/");
+  if (remote?.here !== "public") return go(then);
   const name = h("input", { type: "text", value: deviceName(navigator.userAgent), "aria-label": "Name", maxLength: 40 });
   const status = h("div", { class: "small danger-text", role: "status" });
   const add = h("button", { class: "primary lg wide" }, "Add passkey");
@@ -22,7 +24,7 @@ async function passkeyPage() {
     try {
       await addPasskey(name.value.trim() || deviceName(navigator.userAgent));
       toast("Passkey added");
-      go("#/");
+      go(then);
     } catch (e) {
       status.textContent = passkeyError(e);
       add.disabled = false;
@@ -43,7 +45,7 @@ async function passkeyPage() {
         h("div", { class: "signin-art", "aria-hidden": "true" }, art),
         h("div", { class: "display signin-title" }, `Add this ${device}`),
         h("div", { class: "muted" }, `Next time it signs in with ${unlock}.`),
-        passkeysSupported() ? [h("label", { class: "field" }, h("span", { class: "label" }, "Name"), name), add, h("a", { class: "btn ghost wide", href: "#/" }, "Not now"), status] : [h("div", { class: "muted" }, "This browser can't make passkeys."), h("a", { class: "btn lg wide", href: "#/" }, "Continue")],
+        passkeysSupported() ? [h("label", { class: "field" }, h("span", { class: "label" }, "Name"), name), add, h("a", { class: "btn ghost wide", href: then }, "Not now"), status] : [h("div", { class: "muted" }, "This browser can't make passkeys."), h("a", { class: "btn lg wide", href: then }, "Continue")],
       ),
     ),
   );

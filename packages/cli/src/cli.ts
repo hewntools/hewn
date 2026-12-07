@@ -48,7 +48,7 @@ Run Hewn
                       (data is migrated at start); --restart-only skips the move
 
 Use it (as the owner; talks to the running Hewn)
-  open [id]           open Hewn in the browser, or a tool's UI directly
+  open [id]           open Hewn in the browser (at a tool's page, with its id)
                       --print: print a sign-in link instead (on the public URL, with a QR code; --local for this machine's)
   url [<https://…> | --clear] [--listen <address> | --listen off]
                       the public URL: use Hewn from your phone or anywhere (prints the DNS records and proxy setup)
@@ -327,19 +327,22 @@ async function main() {
       const id = positional()[0];
       await owner(async (c) => {
         const p = c.url ? Number(new URL(c.url).port) : port;
-        const ticket = () => (id ? c.call("createUiTicket", id) : c.call("createWebTicket"));
+        // A tool opens on its page in the web client, as clicking it does: signed in by the same link.
+        if (id) await c.call("get", id);
+        const ticket = () => c.call("createWebTicket");
+        const app = id ? `&app=${encodeURIComponent(id)}` : "";
         // --print is for another device (over SSH): the public URL's link when there is one.
         const publicUrl: string | null = flag("print") && !flag("local") ? await c.call("publicUrl") : null;
         if (publicUrl) {
           const site = publicSite(publicUrl);
-          const target = `${id ? site.ui(id) : site.web}/auth?ticket=${await ticket()}`;
+          const target = `${site.web}/auth?ticket=${await ticket()}${app}`;
           console.log(renderUnicodeCompact(target, { border: 2 }));
-          console.log(`Scan it with your phone, or open the link below on any device. It works once, for 2 minutes;${id ? "" : " then add a passkey there to sign in without a link."}\n`);
+          console.log("Scan it with your phone, or open the link below on any device. It works once, for 2 minutes; then add a passkey there to sign in without a link.\n");
           return console.log(target);
         }
         const site = localSite(p);
-        const target = `${id ? site.ui(id) : site.web}/auth?ticket=${await ticket()}`;
-        if (!flag("print")) console.log(`Opening ${id ? site.ui(id) : site.web} (link valid 2 minutes, single use)`);
+        const target = `${site.web}/auth?ticket=${await ticket()}${app}`;
+        if (!flag("print")) console.log(`Opening ${id ? `${id} in ` : ""}${site.web} (link valid 2 minutes, single use)`);
         openUrl(target);
       });
       return;

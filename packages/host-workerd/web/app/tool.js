@@ -274,6 +274,19 @@ async function appPage(id, q) {
     if (!f || Date.now() - Date.parse(f.at) > 60_000) return;
     put(fixSlot, h("div", { class: "notice danger fix-bar" }, h("span", { class: "grow" }, `${f.operation.split("@")[0]} failed: ${runFailure(f.error, f.operation)}`), fixButton(() => askFix(c, f)), h("button", { class: "ghost sm icon-only", "aria-label": "Dismiss", onclick: () => put(fixSlot) }, "×")));
   };
+  // A tool's screen's session lasts minutes. The page asks for a new way in when it runs out: one at a time, with the
+  // owner's session, as the page's own (it waits while the tab is hidden, and Hewn's idle clock ignores it).
+  let renewing = false;
+  const renewSession = async () => {
+    if (renewing) return;
+    renewing = true;
+    let ticket = null;
+    try {
+      ticket = new URL((await api(`/capabilities/${enc(id)}/open`, { method: "POST", refresh: true })).url, location.href).searchParams.get("ticket");
+    } catch {}
+    frame.contentWindow?.postMessage({ hewn: 1, type: "session", ticket }, "*");
+    renewing = false;
+  };
   const onMessage = (e) => {
     if (e.origin !== "null" || e.source !== frame.contentWindow || e.data?.hewn !== 1) return;
     const m = e.data;
@@ -291,6 +304,8 @@ async function appPage(id, q) {
     if (m.type === "failed") showFix();
     // A link in the tool to one of Hewn's own pages (session.js): opened here, where the session cookie goes with it.
     if (m.type === "open") openFromTool(m, frame);
+    // Its session ran out (session.js asks, on a call): a new ticket for the page that's open.
+    if (m.type === "session") renewSession();
     if (m.type === "ready") {
       frame.classList.remove("loading");
       // A page the tool loaded itself had no fragment: tell it again.

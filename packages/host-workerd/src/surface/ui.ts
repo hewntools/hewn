@@ -113,11 +113,20 @@ export async function handleUi(platform: Platform, host: SurfaceHost, site: Site
       return new Response(null, { status: 204, headers: headers({ ...CORS_API, "access-control-allow-methods": "GET, POST", "access-control-allow-headers": "authorization, content-type, x-hewn-ui", "access-control-max-age": "600" }) });
     }
     const api = (status: number, body: unknown) => send(status, body, CORS_API);
-    const agent = platform.uiAgent(sessionToken(req), capabilityId);
-    if (!agent) return api(401, { error: "not signed in; open this app from Hewn" });
     // A custom header forces a CORS preflight; only the UI's own (opaque) origin passes it.
     const origin = req.headers.get("origin");
-    if (req.headers.get("x-hewn-ui") !== "1" || (origin !== null && origin !== "null")) return api(403, { error: "cross-origin or missing X-Hewn-UI header" });
+    const ownOrigin = req.headers.get("x-hewn-ui") === "1" && (origin === null || origin === "null");
+    // A new session for an open page whose session ran out: a ticket the web client got for it, as /auth takes one.
+    if (path === "/api/session") {
+      if (req.method !== "POST") return api(405, { error: "POST only" });
+      if (!ownOrigin) return api(403, { error: "cross-origin or missing X-Hewn-UI header" });
+      const ticket = (await readJson(req).catch(() => ({}))).ticket;
+      const session = typeof ticket === "string" ? platform.redeemUiTicket(ticket, capabilityId) : undefined;
+      return session ? api(200, { session }) : api(401, { error: "invalid or expired ticket; open it again from Hewn" });
+    }
+    const agent = platform.uiAgent(sessionToken(req), capabilityId);
+    if (!agent) return api(401, { error: "not signed in; open this app from Hewn" });
+    if (!ownOrigin) return api(403, { error: "cross-origin or missing X-Hewn-UI header" });
     try {
       if (path === "/api/manifest") return api(200, platform.get(agent, capabilityId));
       if (path !== "/api/invoke") return api(404, { error: "not found" });

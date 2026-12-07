@@ -22,12 +22,15 @@ export class Sessions extends Domain {
     return ticket;
   }
 
-  /** Exchange a ticket for a 12h session bound to that one capability. */
+  /**
+   * Exchange a ticket for a session bound to that one capability, good for UI_SESSION_MS from now. It never slides:
+   * an open page in the web client gets a new one when it runs out (session.js asks the web client for a ticket).
+   */
   redeemUiTicket(ticket: string, capabilityId: string): string | undefined {
     const bound = this.registry.useUiToken(sha256(ticket), "ticket");
     if (bound !== capabilityId) return undefined;
     const session = randomToken();
-    this.registry.insertUiToken(sha256(session), capabilityId, "session", Date.now() + 12 * 3600_000);
+    this.registry.insertUiToken(sha256(session), capabilityId, "session", Date.now() + UI_SESSION_MS);
     return session;
   }
 
@@ -218,6 +221,8 @@ export class Sessions extends Domain {
 
 /** Web sessions last 30 days from last use. */
 export const WEB_SESSION_MS = 30 * 86400_000;
+/** How long a tool's screen's session lasts from the ticket it came from. */
+export const UI_SESSION_MS = 5 * 60_000;
 
 /**
  * The public URL as Hewn stores it: https, a host name (passkeys can't be made for an IP
