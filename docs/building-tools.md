@@ -73,6 +73,7 @@ One **Allow** does it all. Under **It wants to**, the card has the rows the tool
 - A host that comes from a setting reads as the setting's value gives it, as you type it, and an address on your own network says so. Where a name points isn't looked up.
 - A field for each setting it needs (its suggested value in it) and each key (always empty; a key you've stored is named, with no field). Allow waits until they're filled in, then takes them with it, so nothing goes live half set up.
 - Allow gives what's switched on and sets the values in the same step as the version goes live: if that fails, nothing is given or set.
+- Beside **Allow**, a warning says what won't work: a switch you turned off ("won't run until you allow it to reach …"), or a field still empty, which is why Allow waits. After Allow, a tool that's live but not ready says the same on its build page, with **Authorize…** to fix it.
 - Anything you said no to on the version it replaces, and the card doesn't name, stays said no to.
 - To take access back later, use the tool's Info page. A change you make yourself goes live at once, and what it asks for is on the tool's **Authorize** sheet.
 

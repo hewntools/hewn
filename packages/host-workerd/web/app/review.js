@@ -2,7 +2,7 @@
 // Review of an agent's change: what's new, and what else changes.
 import { actorLabel, ago, andList, api, builderLabel, capRef, h, pixelGlyph, requestRows, rowCells } from "../kit.js";
 import { put } from "./frame.js";
-import { grantRow, grantText, hostOf, perCall, providerKeyBlock, settingRow, tierModel } from "./grants.js";
+import { grantRow, grantText, hostOf, perCall, providerKeyBlock, settingRow, tierModel, wontRun } from "./grants.js";
 import { privateHost } from "./hosts.js";
 import { titleCase, usd } from "./models.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
@@ -76,8 +76,8 @@ function reviewAsks(r) {
  * what's switched off); `missing()`: the fields still empty; `before()`: runs before it's sent (a model budget typed
  * in). Nothing when the review has none of it (from before 0.4.14, or it asks for nothing and needs no values).
  */
-function reviewAllow(b, all, onInput = () => {}) {
-  const empty = { block: null, values: () => ({}), missing: () => [], before: async () => {} };
+function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
+  const empty = { block: null, warning: null, values: () => ({}), missing: () => [], before: async () => {} };
   const a = b.review.allow;
   if (!a) return empty;
   const picks = new Map();
@@ -92,9 +92,14 @@ function reviewAllow(b, all, onInput = () => {}) {
     if (kind === "capability") return { grant: g, kind, sideEffect: a.ops?.[g] ?? "missing", target: x.split("/")[0] };
     return { grant: g, kind };
   };
-  const offNote = h("div", { class: "small muted" });
+  // What won't work, in the build card's warning style, next to Allow (`warning`): a switch off, a field still empty, no
+  // model set up. A row switched off says so too.
+  const warning = h("div", { class: "notice warn review-warning", hidden: true });
+  const offLines = new Map();
   const modelSlot = h("div", {});
   const fromSettings = [];
+  let modelReady = !a.modelProblem;
+  const unset = () => [...fields].filter(([, { input }]) => !input.value.trim()).map(([n]) => n);
   const refresh = () => {
     // The host a setting gives, as it's typed: its row says it (an address on the owner's own network says so).
     for (const r of fromSettings) {
@@ -105,10 +110,18 @@ function reviewAllow(b, all, onInput = () => {}) {
       // A name, not an address: where it points is looked up only when the tool calls it.
       r.note.textContent = it.host && !privateHost(it.host) && !/^\d+\.\d+\.\d+\.\d+$/.test(it.host) ? "Hewn doesn't look up where a name points: it may lead to your own network too." : "";
     }
-    const off = [...picks.values()].filter((sw) => !sw.checked).length;
+    const off = [...picks].filter(([, sw]) => !sw.checked).map(([g]) => g);
+    for (const [g, line] of offLines) line.hidden = !off.includes(g);
     // A model switched off needs no model set up for it.
     modelSlot.hidden = picks.get(a.grants.find((g) => g.startsWith("model:")))?.checked === false;
-    offNote.textContent = off ? `Switched off, it goes live without ${off === 1 ? "it" : "them"}, and won't run until you allow ${off === 1 ? "it" : "them"} on its Info page.` : "";
+    const empty = unset();
+    const lines = [
+      ...wontRun(name, { wants: off.map(item), model: !modelSlot.hidden && !!a.model && !modelReady }, all),
+      // Allow waits for a value it can't run without: the warning says why the button is off.
+      ...wontRun(name, { unset: empty }, all).map((l) => `${l} Allow waits until ${empty.length === 1 ? "it is" : "they are"}.`),
+    ];
+    warning.hidden = !lines.length;
+    put(warning, h("span", { class: "stack-sm" }, lines.map((l) => h("span", {}, l))));
   };
   const change = () => (refresh(), onInput());
   const settingRows = a.settings.map((x) => {
@@ -129,6 +142,11 @@ function reviewAllow(b, all, onInput = () => {}) {
     .filter((g) => !g.startsWith("secret:"))
     .map((g) => {
       const parts = grantRow({ ...item(g), approved: false }, ctx);
+      if (picks.has(g)) {
+        const line = h("span", { class: "small muted row tight", hidden: true }, h("span", { class: "dot warn" }), `Switched off: ${name} won't run without it.`);
+        offLines.set(g, line);
+        parts.extra = line;
+      }
       if (g.startsWith("host:config:")) {
         parts.sub = h("span", {});
         fromSettings.push({ grant: g, parts, note: parts.sub });
@@ -155,7 +173,9 @@ function reviewAllow(b, all, onInput = () => {}) {
           modelSub.textContent = `Asked for ${titleCase(a.model.tier)}${cost ? ` · about ${usd(cost)} a call` : ""}`;
         }
         const needsKey = !m.host && (!m.provider || !m.providers.find((p) => p.id === m.provider)?.keySet);
-        if (needsKey) keyBlock = providerKeyBlock(m, (ok) => ok && put(modelSlot, h("div", { class: "small muted" }, "The model is set up.")));
+        modelReady = !needsKey && !a.modelProblem;
+        if (needsKey) keyBlock = providerKeyBlock(m, (ok) => ((modelReady = ok), ok && put(modelSlot, h("div", { class: "small muted" }, "The model is set up.")), refresh()));
+        refresh();
         put(modelSlot, keyBlock ?? (a.modelProblem && h("div", { class: "notice warn" }, h("span", {}, `It needs a model to run: ${a.modelProblem.replace(/\s*\(Settings › AI › Models\)$/, "")}. Set one up under `, h("a", { href: "#/settings/ai/models" }, "Settings › AI › Models"), "."))));
       })
       .catch(() => {});
@@ -167,18 +187,18 @@ function reviewAllow(b, all, onInput = () => {}) {
       h("div", { class: "eyebrow" }, "It wants to"),
       requestRows(rows),
       modelSlot,
-      offNote,
       keyNames.length > 0 && a.keys.length > 0 && h("div", { class: "small faint" }, "Keys are kept encrypted with your other secrets. Hewn never shows them to agents."),
       a.signIn && h("div", { class: "small muted" }, "Then you sign in to the service, in Hewn."),
       h("div", { class: "small faint" }, `${picks.size ? "Allow gives it what's switched on. " : ""}You can take access back on the tool's Info page.`),
     ),
+    warning,
     values: () => {
       const settings = {};
       const keys = {};
       for (const [name, { input, key }] of fields) if (input.value.trim()) (key ? keys : settings)[name] = input.value.trim();
       return { settings, keys, declined: [...picks].filter(([, sw]) => !sw.checked).map(([g]) => g) };
     },
-    missing: () => [...fields].filter(([, { input }]) => !input.value.trim()).map(([name]) => name),
+    missing: unset,
     before: async () => !modelSlot.hidden && keyBlock?.saveBudget(),
   };
 }

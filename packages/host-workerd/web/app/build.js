@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A build: its page, or the panel in the change drawer.
-import { actorLabel, andList, api, appIcon, builderLabel, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, kindTag, pixelGlyph, rowCells, setWallpaper, shown, skeleton, stepRow, tintOf, toast } from "../kit.js";
+import { actorLabel, api, appIcon, builderLabel, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, kindTag, pixelGlyph, rowCells, setWallpaper, shown, skeleton, stepRow, tintOf, toast } from "../kit.js";
 import { AGENT_CATALOG, agentTile, catalogOf } from "./agents.js";
 import { isDark, shotUrl, withTheme } from "./appearance.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
 import { go, goWith, hues, moment, onLeave, put, sandboxNotice, settings, topBar, view } from "./frame.js";
-import { grantsSheet, signInDialog } from "./grants.js";
+import { grantsSheet, signInDialog, wontRun } from "./grants.js";
 import { sourceSheet } from "./install.js";
 import { modelWords } from "./home.js";
 import { pollInbox } from "./inbox.js";
@@ -387,8 +387,19 @@ function buildPanel(id, { compact = false, onPromoted, carry } = {}) {
         step = { ...step, step: "auth" };
         live();
         // Allowed on its card: that was the one step, and nothing else opens (the card below says what's left, if anything).
-        if (allowedHere || !(await grantsSheet(b.capabilityId)))
-          return put(card, head(appIcon(c, { size: compact ? 36 : 64, badge: "warn" }), `${c.name} needs you`, "Built. Authorize it to use it.", h("button", { class: "primary", onclick: () => grantsSheet(b.capabilityId).then((ok) => ok && ready()) }, "Authorize…")), logBlock(false));
+        if (allowedHere || !(await grantsSheet(b.capabilityId))) {
+          // Live but not ready: what won't work, said plainly in the warning style, and Authorize… to fix it.
+          const st = detail.status;
+          const items = detail.authorization?.items ?? [];
+          const wants = (st.pendingGrants ?? []).map((g) => items.find((i) => i.grant === g) ?? { grant: g, kind: g.split(":")[0] });
+          const lines = wontRun(c.name, { wants, unset: [...(st.missingConfig ?? []), ...(st.missingSecrets ?? [])], model: !!st.missingModel }, all);
+          return put(
+            card,
+            head(appIcon(c, { size: compact ? 36 : 64, badge: "warn" }), `${c.name} needs you`, "Live, but it won't run yet.", h("button", { class: "primary", onclick: () => grantsSheet(b.capabilityId).then((ok) => ok && ready()) }, "Authorize…")),
+            lines.length > 0 && h("div", { class: "notice warn review-warning" }, h("span", { class: "stack-sm" }, lines.map((l) => h("span", {}, l)))),
+            logBlock(false),
+          );
+        }
       }
       if (compact && onPromoted) return put(card, head(appIcon(c, { size: 36 }), `${c.name} · v${b.resultVersion ?? ""}`, [kindWord(b), tests].filter(Boolean).join(" · ")), onPromoted(b), logBlock(false));
       // H4: a quick change (manifest only): no builder, no steps.
@@ -568,7 +579,7 @@ function buildPanel(id, { compact = false, onPromoted, carry } = {}) {
 
     const inReview = () => {
       // One Allow: what it also lets the tool do, and the values it goes live with, filled in here.
-      const allow = reviewAllow(b, all, () => checkAllow());
+      const allow = reviewAllow(b, all, () => checkAllow(), cap().name);
       const decide = (approve, btn) => async () => {
         btn.disabled = true;
         try {
@@ -585,11 +596,9 @@ function buildPanel(id, { compact = false, onPromoted, carry } = {}) {
       };
       const yes = h("button", { class: "primary" }, "Allow");
       const no = h("button", {}, "Don't allow");
-      const fillNote = h("div", { class: "small muted" });
+      // Allow waits for every value it can't run without; the warning beside it (allow.warning) says which.
       const checkAllow = () => {
-        const left = allow.missing();
-        yes.disabled = left.length > 0;
-        fillNote.textContent = left.length ? `Fill in ${andList(left)} to allow it.` : "";
+        yes.disabled = allow.missing().length > 0;
       };
       checkAllow();
       yes.addEventListener("click", decide(true, yes));
@@ -680,8 +689,9 @@ function buildPanel(id, { compact = false, onPromoted, carry } = {}) {
         shownFiles && files,
         reviewRequest(b, all),
         allow.block,
+        // What won't work, right where Allow is: seen before the click.
+        allow.warning,
         h("div", { class: "row tight wrap" }, yes, no, cap().version && h("a", { class: "btn", href: `#/${cap().ui ? "app" : "run"}/${enc(b.capabilityId)}` }, "Later")),
-        fillNote,
         logBlock(false),
       );
     };

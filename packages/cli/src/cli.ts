@@ -138,6 +138,32 @@ function allowWords(g: string, a: { keys: { name: string }[]; hosts?: Record<str
   return a.keys.some((k) => k.name === x) ? `use the key ${x}` : `use your stored ${x}`;
 }
 
+/** "a", "a and b", "a, b and c". */
+const andWords = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
+
+/**
+ * Why a live tool won't run yet, in the web client's words (grants.js wontRun): what it waits for (switched off, said
+ * no to), the settings and keys it has no value for, a model not set up. None when it's ready.
+ */
+async function wontRun(c: { call: (method: string, ...args: unknown[]) => Promise<any> }, id: string): Promise<string[]> {
+  const r = await c.call("readiness", id);
+  if (r.ready) return [];
+  const items: { grant: string; kind: string; host?: string | null; sideEffect?: string; target?: string }[] = (await c.call("authorization", id)).items;
+  const does = (g: string) => {
+    const i = items.find((x) => x.grant === g) ?? { grant: g, kind: g.split(":")[0] };
+    if (i.kind === "host") return `reach ${i.host ?? (g.startsWith("host:config:") ? `the host in ${g.slice(12)}` : g.slice(5))}`;
+    if (i.kind === "capability") return `${i.sideEffect === "read" ? "read" : "write to"} ${i.target}`;
+    return i.kind === "model" ? "use a model" : null;
+  };
+  const words = (r.pendingGrants as string[]).map(does).filter((x): x is string => !!x);
+  const unset = [...r.missingConfig, ...r.missingSecrets] as string[];
+  return [
+    words.length ? `${id} won't run until you allow it to ${andWords(words)}, on its Info page.` : "",
+    unset.length ? `${id} won't run until ${andWords(unset)} ${unset.length === 1 ? "is" : "are"} filled in.` : "",
+    r.missingModel ? `${id} won't run until a model is set up (Settings › AI › Models).` : "",
+  ].filter(Boolean);
+}
+
 async function main() {
   switch (cmd) {
     case "serve": {
@@ -442,12 +468,15 @@ async function main() {
           const a = action === "approve" ? (await c.call("buildsInReview")).find((x: { buildId: string }) => x.buildId === id)?.review?.allow : undefined;
           const fill = a ? [...a.settings, ...a.keys].map((x: { name: string }) => x.name) : [];
           if (fill.length) {
-            console.log(`✖ ${id} goes live with ${fill.join(", ")} set. Allow it in Hewn's web client (the Inbox), where you fill ${fill.length === 1 ? "it" : "them"} in.`);
+            const tool = (await c.call("buildsInReview")).find((x: { buildId: string }) => x.buildId === id)?.capabilityId ?? id;
+            console.log(`✖ ${tool} won't run until ${andWords(fill)} ${fill.length === 1 ? "is" : "are"} filled in, so Allow waits until ${fill.length === 1 ? "it is" : "they are"}. Allow it in Hewn's web client (the Inbox), where you fill ${fill.length === 1 ? "it" : "them"} in.`);
             process.exitCode = 1;
             return;
           }
           const b = await c.call(action === "approve" ? "approveBuild" : "rejectBuild", id);
           console.log(b.status === "promoted" ? `✔ ${b.capabilityId}: v${b.resultVersion} is live` : b.status === "cancelled" ? `✔ turned down: ${b.kind === "create" ? `${b.capabilityId} never went live` : `${b.capabilityId} is unchanged`}` : `✖ ${b.log.at(-1)}`);
+          // Live but not ready: what won't work, as the web client says it, and where to fix it.
+          if (b.status === "promoted") for (const line of await wontRun(c, b.capabilityId)) console.log(`⚠ ${line}`);
           return;
         }
         if (action) throw new Error("usage: hewn review [approve|reject <buildId>]");
@@ -465,7 +494,8 @@ async function main() {
             for (const f of (read.summary.findings ?? []).filter((x: any) => x.kind === "warn")) console.log(`    ! ${f.title}${f.file ? `  (${f.file}${f.line ? `:${f.line}` : ""})` : ""}`);
           } else if (read?.unread) console.log(`    the code wasn't read: ${read.unread}`);
           if (r.allow?.grants.length) console.log(`    allowing it also lets it: ${r.allow.grants.map((g: string) => allowWords(g, r.allow)).join("; ")}`);
-          if (r.allow && r.allow.settings.length + r.allow.keys.length) console.log(`    it goes live with these set (fill them in on the web): ${[...r.allow.settings, ...r.allow.keys].map((x: { name: string }) => x.name).join(", ")}`);
+          const fill = r.allow ? [...r.allow.settings, ...r.allow.keys].map((x: { name: string }) => x.name) : [];
+          if (fill.length) console.log(`    ⚠ ${b.capabilityId} won't run until ${andWords(fill)} ${fill.length === 1 ? "is" : "are"} filled in, so Allow waits until ${fill.length === 1 ? "it is" : "they are"}: fill ${fill.length === 1 ? "it" : "them"} in on its card in the web client's Inbox.`);
           if (r.asks) console.log(`    it asks for ${[r.asks.grants.length && `new access (${r.asks.grants.join(", ")})`, r.asks.settings.length && `new or changed settings (${r.asks.settings.join(", ")})`].filter(Boolean).join(" and ")}`);
           if (r.moved) console.log("    the tool was rolled back, changed or deleted while this was built");
           if (r.connection) console.log("    it's a connection: this code holds your sign-in for that service");

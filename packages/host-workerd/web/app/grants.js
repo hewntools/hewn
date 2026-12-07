@@ -8,7 +8,7 @@ import { PROVIDERS, titleCase, usd } from "./models.js";
 import { changeHref } from "./tool-actions.js";
 import { quickModelChange } from "./tool-model.js";
 
-export { grantRow, grantsSheet, grantText, hostOf, kindPill, perCall, providerKeyBlock, reachText, settingRow, signInDialog, tierModel, TIERS };
+export { grantRow, grantsSheet, grantText, hostOf, kindPill, perCall, providerKeyBlock, reachText, settingRow, signInDialog, tierModel, TIERS, wontRun };
 
 // ---------- D1 / D2 / O4: the grants sheet (a Request; approved, the same rows with Revoke) ----------
 
@@ -26,6 +26,27 @@ function grantText(i, all) {
 const hostWords = (host) => (privateHost(host) ? `${host}, an address on your own network` : host);
 /** A declared host as the owner reads it: "api.example.com", "any site ending in .example.com", "the host in FEED (example.com)". */
 const reachText = (x, host) => (x.startsWith("config:") ? `the host in ${x.slice(7)} (${host ? hostWords(host) : "not set yet"})` : x.startsWith("*.") ? `any site ending in ${x.slice(1)}` : hostWords(x));
+/**
+ * Why a tool won't run, in the words a held build's card, its build page after Allow and `hewn review` use: what it
+ * still lacks. `wants`: grant items it waits for (switched off, or said no to); `unset`: settings and keys with no
+ * value; `model`: no model set up for it. One line each; none when it lacks nothing.
+ */
+function wontRun(name, { wants = [], unset = [], model = false }, all) {
+  const does = (i) =>
+    i.kind === "host"
+      ? `reach ${i.host ?? (i.grant.startsWith("host:config:") ? `the host in ${i.grant.slice(12)}` : reachText(i.grant.slice(5)))}`
+      : i.kind === "capability"
+        ? `${i.sideEffect === "read" ? "read" : "write to"} ${all.get(i.target)?.name ?? i.target}`
+        : i.kind === "model"
+          ? "use a model"
+          : null;
+  const words = wants.map(does).filter(Boolean);
+  return [
+    words.length && `${name} won't run until you allow it to ${andList(words)}, on its Info page.`,
+    unset.length && `${name} won't run until ${andList(unset)} ${unset.length === 1 ? "is" : "are"} filled in.`,
+    model && `${name} won't run until a model is set up (Settings › AI › Models).`,
+  ].filter(Boolean);
+}
 const kindPill = (i) =>
   i.kind === "capability"
     ? kindTag(i.sideEffect === "read" ? "read" : i.sideEffect === "missing" ? "missing" : "write", i.sideEffect === "read" ? "" : i.sideEffect === "missing" ? "danger" : "accent")

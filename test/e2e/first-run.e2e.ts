@@ -737,14 +737,19 @@ export const operations = {
     if ((await card.getByText("api.example.com").count()) !== 1) throw new Error("the host is named more than once on the card");
     const yes = card.getByRole("button", { name: "Allow", exact: true });
     if (!(await yes.isDisabled())) throw new Error("Allow is on with CITY empty");
-    await card.getByText("Fill in CITY to allow it.").waitFor();
-    // Switched off, the card says what that means; back on, it doesn't.
+    // Why Allow is off, in the warning beside it.
+    const warning = card.locator(".notice.warn", { hasText: "won't run until CITY is filled in" });
+    await warning.getByText("UI Counter won't run until CITY is filled in. Allow waits until it is.").waitFor();
+    // Switched off, the warning names what won't work (and the row says so); back on, neither does.
     await hostRow.locator("input.switch").uncheck();
-    await card.getByText("Switched off, it goes live without it").waitFor();
+    await card.locator(".notice.warn").getByText("UI Counter won't run until you allow it to reach api.example.com, on its Info page.").waitFor();
+    await hostRow.getByText("Switched off: UI Counter won't run without it.").waitFor();
     await hostRow.locator("input.switch").check();
-    if (await card.getByText("Switched off, it goes live without it").count()) throw new Error("the switched-off line stays after switching it back on");
+    if (await card.getByText("allow it to reach api.example.com").count()) throw new Error("the switched-off warning stays after switching it back on");
+    if (await hostRow.getByText("Switched off").isVisible()) throw new Error("the row still says it's switched off");
     await page.screenshot({ path: "/tmp/e2e-fr-one-allow.png" });
     await card.getByLabel("CITY").fill("Umeå");
+    if (await card.locator(".notice.warn").isVisible()) throw new Error("a warning stays with everything filled in and switched on");
     await yes.click();
     await page.locator(".card", { hasText: "UI Counter is ready" }).waitFor();
     await page.waitForTimeout(800);
