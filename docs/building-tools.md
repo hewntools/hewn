@@ -132,12 +132,12 @@ A **warning** is something worth your look that doesn't fail the tool. A tool wa
 
 **The second look.** On full-page screenshots with sample data, desktop and phone, light and dark:
 
-- **Reviewing the design:** the builder lists the five biggest problems a demanding designer would see, against what you asked and your other tools, and fixes them.
-- **Fixing details:** fresh screenshots with Hewn's measurements; it fixes those without redesigning.
+- **Reviewing the design** (the critique): the builder lists the five biggest problems a demanding designer would see, against what you asked and your other tools, and fixes them.
+- **Fixing details** (the craft): fresh screenshots with Hewn's measurements; it fixes those without redesigning.
 
 Each pass goes through the checks again, with a second try. If it still fails, the build fails like any other: **Retry** builds it again, or **Ask builder to fix** puts why it failed in the box for you to send. Changes and installs don't get a second look; [Polish](#polishing-a-tool) gives one to a tool you have.
 
-**Settings › AI › Second look for new tools** sets which passes a new tool gets: **Critique and craft** (both, the default), **Critique only** (reviewing the design) or **Off** ([Building tools](models.md#building-tools)). A Polish always gets both.
+**Settings › AI › Second look for new tools** sets which passes a new tool gets: **Critique and craft** (both, the default), **Critique only** (reviewing the design, not fixing details) or **Off** ([Building tools](models.md#building-tools)). A Polish always gets both.
 
 Who made a tool decides what it gets and when it goes live:
 

@@ -194,6 +194,31 @@ try {
       if (label === "Critique only") await page.screenshot({ path: "/tmp/e2e-fr-second-look.png" });
     }
     if (/buildPasses|critique"|craft"/.test((await row().textContent()) ?? "")) throw new Error("the row shows the setting's key or its values");
+    // Set elsewhere: as a set (twice, any order), and the craft alone shows as itself until another is chosen.
+    for (const [set, pressed] of [[["critique", "critique"], "Critique only"], [["craft", "critique"], "Critique and craft"], [["craft"], "Craft only"]] as const) {
+      await sv.admin("settings", { buildPasses: set });
+      await page.reload();
+      await row().locator('button[aria-pressed="true"]', { hasText: pressed }).waitFor();
+    }
+    await row().getByRole("button", { name: "Critique and craft", exact: true }).click();
+    await row().locator('button[aria-pressed="true"]', { hasText: "Critique and craft" }).waitFor();
+    if (await row().getByRole("button", { name: "Craft only" }).count()) throw new Error("Craft only stays once another is chosen");
+    for (let i = 0; i < 50 && (await passes()) !== '["critique","craft"]'; i++) await page.waitForTimeout(100);
+    // On a phone its choice goes under its words, as wide as its buttons (as Reading code's), inside the page.
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    await ctx.addCookies(await page.context().cookies());
+    const phone = await ctx.newPage();
+    try {
+      await phone.goto(`${web}/#/settings/ai`);
+      const seg = phone.locator(".setting", { hasText: "Second look for new tools" }).locator(".segmented");
+      await seg.waitFor();
+      const [s, r] = [await seg.boundingBox(), await phone.locator(".setting", { hasText: "Second look for new tools" }).boundingBox()];
+      const buttons = await seg.locator("button").evaluateAll((bs: Element[]) => bs.reduce((w: number, b: Element) => w + b.getBoundingClientRect().width, 0));
+      if (!s || !r || s.x + s.width > 390 || s.width > buttons + 16) throw new Error(`the choice on a phone: ${JSON.stringify({ s, r, buttons })}`);
+      await phone.screenshot({ path: "/tmp/e2e-fr-second-look-phone.png" });
+    } finally {
+      await ctx.close();
+    }
     await page.goto(`${web}/#/`);
   });
 
