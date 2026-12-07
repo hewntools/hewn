@@ -10,6 +10,8 @@ import { type Agent, requireOwner } from "../auth.ts";
 import { agentHand } from "./hands.ts";
 import { PlatformError } from "../errors.ts";
 import { Domain } from "./context.ts";
+import type { CodeRef } from "../ports.ts";
+import { Sha256 } from "../sha256.ts";
 
 /** The rule: a call may not work longer than this without a pause. The host's watchdog restarts the tools after it. */
 export const STALL_MS = 10_000;
@@ -70,6 +72,23 @@ export const FUZZ_OLD_VIA = "in the schema fuzz, on an operation that went live 
  */
 const stalledOpsKey = (capabilityId: string) => `stalled-ops:${capabilityId}`;
 type StalledOp = { op: string; hash: string };
+/** At most this many are kept per tool, the newest: the rest are of code long replaced. */
+const STALLED_OPS_KEPT = 20;
+const codeKeys = new Map<string, string>();
+/**
+ * The hash of a version's code alone (its bundle), what a stalled operation is kept with: a change that adds only a
+ * migration or a test runs the same code, and leaves the stalled operation out as before; one that changes the code
+ * (and may have fixed it) has it called again. Worked out once per version.
+ */
+export function codeKey(code: CodeRef): string {
+  let k = codeKeys.get(code.hash);
+  if (!k) {
+    k = new Sha256().update(code.js).hex();
+    if (codeKeys.size >= 200) codeKeys.delete(codeKeys.keys().next().value!);
+    codeKeys.set(code.hash, k);
+  }
+  return k;
+}
 
 /** The build a scratch state is for ("test:<build>", "sample:<build>" …). */
 const BUILD_STATE = /^(?:test|visual|dryrun|sample|real):(.+)$/;
@@ -90,8 +109,8 @@ export class Stalls extends Domain {
   /**
    * A tool's operations ("spin@1") that stalled in the code with this hash: in a call of the tool's own, in the no-loss
    * check's read of the version a build replaces, or in the schema fuzz's call of one a widgets build didn't add.
-   * Validation skips these in that code, so a read that loops restarts Hewn's tools once at most; other code (a change
-   * that may have fixed it) is called again. One rule for the no-loss check and the fuzz.
+   * Validation skips these in that code (`codeKey`), so a read that loops restarts Hewn's tools once at most; other
+   * code (a change that may have fixed it) is called again. One rule for the no-loss check and the fuzz.
    */
   stalledOps(capabilityId: string, hash: string): Set<string> {
     return new Set(this.stalledOpsOf(capabilityId).filter((s) => s.hash === hash).map((s) => s.op));
@@ -103,22 +122,11 @@ export class Stalls extends Domain {
     return kept.filter((s): s is StalledOp => !!s && typeof s === "object" && typeof (s as StalledOp).op === "string" && typeof (s as StalledOp).hash === "string");
   }
 
-  /**
-   * `what` stalled in the code with `hash`. What's kept expires with its code: the entries of code that's neither this
-   * nor the tool's live version go (validation calls no other: its candidates are new code).
-   */
+  /** `what` stalled in the code with `hash` (`codeKey`). The newest STALLED_OPS_KEPT are kept: the rest expire. */
   private noteStalledOp(capabilityId: string, what: string, hash: string | undefined) {
     if (!hash) return;
-    const live = this.liveHash(capabilityId);
-    const ops = this.stalledOpsOf(capabilityId).filter((s) => s.hash === hash || s.hash === live);
-    if (!ops.some((s) => s.op === what && s.hash === hash)) ops.push({ op: what, hash });
-    this.registry.setKv(stalledOpsKey(capabilityId), ops);
-  }
-
-  /** The hash of the tool's live version's code. */
-  private liveHash(capabilityId: string): string | undefined {
-    const active = this.registry.getCapability(capabilityId)?.activeVersion;
-    return active ? this.registry.getVersion(capabilityId, active)?.contentHash : undefined;
+    const ops = this.stalledOpsOf(capabilityId).filter((s) => !(s.op === what && s.hash === hash));
+    this.registry.setKv(stalledOpsKey(capabilityId), [...ops, { op: what, hash }].slice(-STALLED_OPS_KEPT));
   }
 
   /** Run tool code, written down while it runs. `state`: "" for the tool's own data, else the scratch state's name. */

@@ -11,6 +11,7 @@ import { USER } from "@hewntools/core/auth.ts";
 import { keysSince, lostRows, markKeys } from "@hewntools/core/abi.ts";
 import { explainFailure } from "@hewntools/core/failure.ts";
 import { migrationProblems } from "@hewntools/core/migrations.ts";
+import { codeKey } from "@hewntools/core/platform/stalls.ts";
 import { DRY_RUN_FAILED, idsIn, NO_LOSS_FAILED, NO_LOSS_MAX_VALUES, type Validation, within } from "@hewntools/core/platform/validation.ts";
 import { abiDb } from "@hewntools/test-host/runtime.ts";
 import { DatabaseSync } from "node:sqlite";
@@ -137,8 +138,8 @@ describe("Hewn's no-loss check", () => {
     // Runaway's spin@1 is a read that never lets go; on the Node host it would hold the test forever.
     await installFrom(t.platform, join(FIXTURES, "runaway"));
     await t.platform.invoke(USER, { capabilityId: "runaway", operation: "tick", input: { tag: "a" } });
-    const live = t.platform.registry.getVersion("runaway", t.platform.registry.getCapability("runaway")!.activeVersion!)!.contentHash;
-    t.platform.registry.setKv("stalled-ops:runaway", [{ op: "spin@1", hash: live }]);
+    const live = await (t.platform as any).d.validation.loadVersion("runaway", t.platform.registry.getCapability("runaway")!.activeVersion!);
+    t.platform.registry.setKv("stalled-ops:runaway", [{ op: "spin@1", hash: codeKey(live.code) }]);
     const lifecycle = () => t.platform.registry.lifecycleEvents().filter((e) => e.capabilityId === "runaway" && /stall|suspend/.test(e.action)).length;
     const before = lifecycle();
     const b = await change(migration("CREATE TABLE notes (id TEXT PRIMARY KEY);\n"), "runaway");
