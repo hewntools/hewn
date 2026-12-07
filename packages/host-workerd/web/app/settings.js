@@ -168,6 +168,20 @@ async function aiSection() {
     h("div", { class: "grow" }, h("span", { class: "strong" }, "Reading code"), h("span", { class: "sub" }, "Your builder says what an agent's tool, or one from a file or a link, does with your data before you allow or install it")),
     segmented([["always", "Every time"], ["asked", "When I ask"]], s.codeReading ?? "always", (v) => saveSettings({ codeReading: v }, v === "asked" ? "Code is read when you ask" : "Code is read every time"), { label: "Reading code" }),
   );
+  // The second look at a new tool's screen (the passes after its checks): each is another run of your builder.
+  const passes = s.buildPasses ?? ["critique", "craft"];
+  const secondLook = passes.includes("critique") && passes.includes("craft") ? "both" : passes.length === 1 && passes[0] === "critique" ? "critique" : passes.length === 0 ? "off" : null;
+  const looking = h(
+    "div",
+    { class: "setting stack-narrow" },
+    h("div", { class: "grow" }, h("span", { class: "strong" }, "Second look for new tools"), h("span", { class: "sub" }, "Your builder looks at a new tool's screen once more before it's done: a critique against what you asked for, then the craft. Each is another run")),
+    segmented(
+      [["both", "Critique and craft"], ["critique", "Critique only"], ["off", "Off"]],
+      secondLook,
+      (v) => saveSettings({ buildPasses: v === "both" ? ["critique", "craft"] : v === "critique" ? ["critique"] : [] }, v === "both" ? "A new tool gets a critique and the craft" : v === "critique" ? "A new tool gets a critique" : "A new tool gets no second look"),
+      { label: "Second look for new tools" },
+    ),
+  );
   if (!here()) return;
   settingsFrame(
     "ai",
@@ -177,6 +191,7 @@ async function aiSection() {
       asks,
       instructions,
       reading,
+      looking,
       h(
         "div",
         { class: "setting" },

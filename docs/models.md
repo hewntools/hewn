@@ -26,6 +26,12 @@ Hewn remembers your choice for each agent. The box where you describe a tool sho
 - **Every time** (the default) reads each one by itself, once. An agent's checks while it works are never read, only what it hands over. The same files are read once however often they're handed over, and an agent gets at most 10 reads an hour (past that, the card says the code wasn't read).
 - **When I ask** reads nothing by itself: the card or the install sheet says the code wasn't read, and **Read the code** (on the install sheet, **Check it yourself**) reads it then.
 
+**Second look for new tools** (Settings › AI): once a new tool with a screen passes its checks, the agent that builds your tools looks at its screen again ([the second look](building-tools.md#the-build)). Each pass is another run of it, about as long as the build itself: on a hosted Hewn it uses Credits.
+
+- **Critique and craft** (the default): the critique (reviewing the design against what you asked for and your other tools), then the craft (fixing what Hewn measured on the screen).
+- **Critique only:** the critique, without the craft.
+- **Off:** no second look; the tool is done once it passes its checks. A [Polish](building-tools.md#polishing-a-tool) you ask for still gets both.
+
 Agents that ask Hewn's builder for a build can name a model too, but only one under **Agents may ask for** in Settings › AI (to start with: Default, and Claude Code's families when Claude Code builds). Anything else is refused, naming what's allowed. Each build says what it ran on.
 
 ## Setting it up

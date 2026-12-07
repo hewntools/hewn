@@ -181,6 +181,22 @@ try {
     await page.goto(`${web}/#/`);
   });
 
+  await step("Settings › AI: Second look for new tools is Critique and craft at first; Critique only and Off set the passes, and back", async () => {
+    await page.goto(`${web}/#/settings/ai`);
+    const row = () => page.locator(".setting", { hasText: "Second look for new tools" });
+    const passes = () => page.evaluate(() => fetch("/api/settings", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()).then((x) => JSON.stringify(x.buildPasses)));
+    await row().locator('button[aria-pressed="true"]', { hasText: "Critique and craft" }).waitFor();
+    for (const [label, want] of [["Critique only", '["critique"]'], ["Off", "[]"], ["Critique and craft", '["critique","craft"]']]) {
+      await row().getByRole("button", { name: label, exact: true }).click();
+      await row().locator('button[aria-pressed="true"]', { hasText: label }).waitFor();
+      for (let i = 0; i < 50 && (await passes()) !== want; i++) await page.waitForTimeout(100);
+      if ((await passes()) !== want) throw new Error(`${label}: the passes are ${await passes()}, not ${want}`);
+      if (label === "Critique only") await page.screenshot({ path: "/tmp/e2e-fr-second-look.png" });
+    }
+    if (/buildPasses|critique"|craft"/.test((await row().textContent()) ?? "")) throw new Error("the row shows the setting's key or its values");
+    await page.goto(`${web}/#/`);
+  });
+
   // Requests to the intake from any of the page's tabs, and an empty box with nothing sent (an address alone).
   let toIntake = 0;
   page.context().on("request", (r: any) => void (new URL(r.url()).pathname === "/api/intake" && r.method() === "POST" && toIntake++));
