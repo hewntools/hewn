@@ -201,7 +201,7 @@ It prints a one-time link on the public URL and a QR code. Scan it with your pho
 
 You're signed in, and Hewn offers to **add a passkey** on the device: Face ID, a fingerprint or the screen lock. From then on, open `https://hewn.example.com` and tap **Sign in with a passkey**.
 
-A link to one of Hewn's pages (a bookmark, a tool's Info) asks for it too when the browser isn't signed in, and then opens that page. A link from somewhere else (mail, chat, another website) opens the page signed in if this browser is: the browser holds Hewn's cookie back when another site opens the page, so the sign-in page asks Hewn itself and goes on.
+A link to one of Hewn's pages (a bookmark, a tool's Info) asks for it too when the browser isn't signed in, and then opens that page. A link from somewhere else (mail, chat, another website) opens Hewn at Home when this browser is already signed in, whichever page it points to. An agent's link to approve it opens Agents, and its request waits in your Inbox.
 
 ![The sign-in page on the public URL, on a phone: Sign in with a passkey, and for a new device, hewn open --print on the server](images/passkey-sign-in.png)
 
@@ -223,7 +223,7 @@ Two things there serve something of yours without a sign-in:
 - **Only a shell on the server can let a device in without a passkey.** The sign-in page offers passkeys and nothing else: no passwords, no "email me a link". A passkey is added only from a signed-in session.
 - **Passkeys are bound to the address.** A passkey made for `hewn.example.com` can't be used anywhere else, which makes phishing pages useless. It also means that changing the public URL means adding passkeys again (`hewn url` tells you how many no longer work).
 - **Tool apps are sandboxed.** Each app page gets an origin of its own from the browser (an opaque one): it can't read the web client, your session, its cookies or storage, or another app. It reaches only its own tool's operations, with a token of its own.
-- **Cookies** on the public URL are `__Host-`, `Secure`, `HttpOnly`, `SameSite=Strict`, and the web client refuses requests from any other origin, tool apps included. A load another site starts never carries the cookie: the sign-in page then asks Hewn with a request of its own whether this browser is signed in (Hewn answers only its own pages), and opens the page with a load of its own.
+- **Cookies** on the public URL are `__Host-`, `Secure`, `HttpOnly`, `SameSite=Strict`, and the web client refuses requests from any other origin, tool apps included. A page another site opens arrives without the cookie, so another site can't open Hewn, signed in, at a page of its choosing: the sign-in page asks Hewn with a request of its own whether this browser is signed in (Hewn answers only its own pages), and if it is, opens Home. The other site can't move Hewn's window afterwards either: Hewn's pages keep no link back to the page that opened them (`Cross-Origin-Opener-Policy`).
 - **Tool names stay private.** The certificate (and the public Certificate Transparency logs) name only `hewn.example.com`; app paths aren't in DNS or certificates.
 - Hewn requires user verification for every passkey (the device checks it's you) and refuses an authenticator whose signature counter goes backwards.
 

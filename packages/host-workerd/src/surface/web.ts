@@ -42,6 +42,12 @@ const sessionCookie = (site: Site, session: string, maxAge = SESSION_MAX_AGE) =>
 const webCsp = (site: Site) =>
   `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src ${site.web}/tools/ ${site.web}/try/; frame-ancestors 'none'; form-action 'self'; base-uri 'none'`;
 export const WEB_CSP = webCsp(localSite(0));
+/**
+ * The web client and the signed-out page keep no window handle for the page that opened them: an opener can't move
+ * them to an address of its choosing afterwards (frame-ancestors covers frames, not windows). What Hewn opens itself
+ * opens without one too (noopener).
+ */
+const COOP = { "cross-origin-opener-policy": "same-origin" };
 
 export const webOrigin = (port: number) => localSite(port).web;
 
@@ -54,7 +60,7 @@ const send = (status: number, body: unknown, headers: Record<string, string> = {
  * a bottom-anchored column, phone-width first), static HTML on the design system; no inline script,
  * so the strict CSP holds (and on this machine no script at all). On the public URL with a passkey it offers passkey sign-in (passkey.js);
  * a sign-in link from the server is the other way in. On the public URL passkey.js also asks whether this browser is
- * signed in after all (a link from another site arrives without the Strict cookie) and goes on if it is.
+ * signed in after all (a link from another site arrives without the Strict cookie) and goes on to Home if it is.
  */
 function signedOutPage(site: Site, status: number, title: string, line: string, command = "hewn open", passkey = false, hosted?: Hosted): Response {
   // Hosted: the owner has no terminal; the host signs them in (a link, when it gives one).
@@ -93,7 +99,7 @@ function signedOutPage(site: Site, status: number, title: string, line: string, 
   </div>
 </body>
 </html>`,
-    { status, headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": webCsp(site), "cache-control": "no-store" } },
+    { status, headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": webCsp(site), "cache-control": "no-store", ...COOP } },
   );
 }
 
@@ -141,7 +147,7 @@ async function serveStatic(host: SurfaceHost, site: Site, path: string, setCooki
   if (!data) return new Response("not found", { status: 404, headers: { "content-security-policy": webCsp(site) } });
   return new Response(body(data), {
     status: 200,
-    headers: { "content-type": typeOf(name), "content-security-policy": webCsp(site), "x-content-type-options": "nosniff", "cache-control": "no-store", ...(setCookie ? { "set-cookie": setCookie } : {}) },
+    headers: { "content-type": typeOf(name), "content-security-policy": webCsp(site), "x-content-type-options": "nosniff", "cache-control": "no-store", ...COOP, ...(setCookie ? { "set-cookie": setCookie } : {}) },
   });
 }
 

@@ -208,8 +208,19 @@ describe("remote web access: the public listener on the public URL", () => {
     const yes = await web("/api/session", { cookie, fetchSite: "same-origin" });
     assert.equal(yes.status, 200);
     assert.deepEqual(JSON.parse(yes.body), { signedIn: true });
+    assert.equal(yes.headers["cache-control"], "no-store");
+    assert.equal(yes.headers["access-control-allow-origin"], undefined);
     assert.equal((await web("/api/session", { cookie, origin: "https://evil.example" })).status, 403, "another site's page");
     assert.equal((await web("/api/session", { cookie, origin: "", fetchSite: "cross-site" })).status, 403, "another site's link");
+    assert.equal((await web("/api/session", { cookie, origin: "", fetchSite: "same-site" })).status, 403, "a page on another name under the same site");
+    // A client that sends neither (not a browser's page): answered as every other API GET, since the cookie came with it.
+    assert.equal((await web("/api/session", { cookie, origin: "" })).status, 200, "neither header");
+  });
+
+  test("the web client and the signed-out page keep no handle for the page that opened them (Cross-Origin-Opener-Policy)", async () => {
+    assert.equal((await web("/")).headers["cross-origin-opener-policy"], "same-origin", "signed out");
+    assert.equal((await web("/approve?code=ABC-123")).headers["cross-origin-opener-policy"], "same-origin", "an agent's approval, signed out");
+    assert.equal((await web("/", { cookie: await signInWithLink() })).headers["cross-origin-opener-policy"], "same-origin", "the web client");
   });
 
   test("add a passkey from the device, then sign in with it", async () => {
