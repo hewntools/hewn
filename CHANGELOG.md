@@ -2,11 +2,11 @@
 
 Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x line, and a new line (0.4 → 0.5) is a deliberate move. The tool contract (the ABI, [`spec/`](spec/README.md#versions)) is versioned separately as `major.minor`: minor versions only add, and a tool declares the lowest one it needs.
 
-## Unreleased
+## 0.4.14 (unreleased)
 
 ### Fixes
 
-- **Claude Code can open a web page again when you ask for a tool.** Since Claude Code 2.1.333 the intake on Claude Code could search the web but not open a page, and said so. It opens pages again, with the web tools and nothing else, and only public sites, never your machine or your network. See [Asking Hewn's builder](docs/building-tools.md#asking-hewns-builder).
+- **Claude Code opens web pages again in the box where you ask for a new tool or a change.** Since Claude Code 2.1.333 it could search the web there but not open a page you pasted, and said so. It opens pages again, keeps to what Hewn gives it, and reaches only public sites, never your machine or your network. See [Asking Hewn's builder](docs/building-tools.md#asking-hewns-builder).
 
 ## 0.4.13 (2026-12-06)
 

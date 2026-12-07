@@ -6,6 +6,7 @@ import { claudeCaches, claudeHome, claudeModelArgs, codexHome, codexModelArgs, O
 import { errorText } from "./builders/activity.ts";
 import { LOGIN_MAX_BYTES, readInside } from "./inside.ts";
 import { builderTools, runEgress, spawnRun, stopRun, wrapBuilder, type BuilderSandboxOptions } from "./builders/sandbox.ts";
+import { startGate, toolsRefused } from "./builders/tool-gate.ts";
 import { EFFORT, MODEL_NAME } from "@hewntools/core/build-models.ts";
 import { readSummary } from "@hewntools/core/bundle.ts";
 import { docExcerpts, type DocPage } from "@hewntools/core/docs.ts";
@@ -767,17 +768,13 @@ export function claudeIntakeArgs(model: JobModel, summarize: boolean): string[] 
     // --tools names every tool it has, so nothing else is there, also tools Claude Code adds later; --allowedTools
     // lets it use them without asking (alone, it leaves every other tool there, and --restricted then drops WebFetch).
     // --restricted stays for the rest it does: file tools kept to the working folder, settings files ignored. Its
-    // start says which tools it has, and the run stops if that's anything else (`unexpectedTools`).
+    // start says which tools it has, and the run stops if that's anything else, or if it doesn't say (`startGate`).
     "--restricted",
     "--tools", claudeIntakeTools(summarize).join(","),
     ...(summarize ? [] : ["--allowedTools", ...claudeIntakeTools(summarize)]),
     "--disallowedTools", "Bash", "Edit", "Write", "Task",
   ];
 }
-
-/** Tools Claude Code says it has at its start (its `init` event) beyond `allowed`: none, or the run stops. */
-export const unexpectedTools = (reported: unknown, allowed: string[]): string[] =>
-  Array.isArray(reported) ? reported.map(String).filter((t) => !allowed.includes(t)) : ["(no list of its tools)"];
 
 /**
  * Where a talk with Claude Code runs: its workspace and its own config dir, no Keychain, and no network but Hewn's proxy
@@ -788,7 +785,50 @@ export const claudeIntakeSandbox = (platformRoot: string, ws: string, own: strin
   workspace: ws, platformRoot, ownState: [own], shared: claudeCaches(), denyKeychain: true, ...builderTools("claude"), egress,
 });
 
-const toolsRefused = (extra: string[]) => new Error(`intake stopped: Claude Code started with tools Hewn doesn't give it (${extra.join(", ")}), so Hewn stopped it before it answered`);
+/**
+ * One talk with Claude Code, run and read: its reply streams to `onProgress` as it comes (text, then what it's doing),
+ * and its start is checked (`startGate`, the tools in `allowed`): a run that has any other tool, or doesn't say which it
+ * has, is stopped there, and nothing it says after reaches you. `failed`: its own error in the owner's words (the sign-in).
+ */
+export async function claudeTalk(command: string, args: string[], ws: string, env: NodeJS.ProcessEnv, stdin: string, allowed: string[], onProgress: IntakeRun["onProgress"], signal: AbortSignal | undefined, failed: (e: Error, said: string | undefined) => unknown): Promise<string> {
+  // Stream: text deltas of the current assistant turn, parsed as they arrive; tool calls as activity.
+  let text = "";
+  let out: { result?: string; is_error?: boolean } = {};
+  const refuse = new AbortController();
+  const gate = startGate(allowed, () => refuse.abort());
+  const onLine = (line: string) => {
+    let j: any;
+    try {
+      j = JSON.parse(line);
+    } catch {
+      return;
+    }
+    if (!gate.event(j)) return;
+    if (j.type === "result") out = j;
+    if (j.type !== "stream_event" || !onProgress) return;
+    const e = j.event;
+    if (e?.type === "message_start") text = "";
+    else if (e?.type === "content_block_delta" && e.delta?.type === "text_delta") {
+      text += e.delta.text;
+      onProgress(partialReply(text));
+    } else if (e?.type === "content_block_start" && e.content_block?.type === "thinking") {
+      onProgress({ activity: "Thinking" });
+    } else if (e?.type === "content_block_start" && e.content_block?.type === "tool_use") {
+      onProgress({ activity: e.content_block.name === "WebSearch" ? "Searching the web" : "Reading a web page" });
+    }
+  };
+  try {
+    await run(command, args, ws, env, INTAKE_TIMEOUT_MS, onLine, signal ? AbortSignal.any([signal, refuse.signal]) : refuse.signal, stdin);
+  } catch (e) {
+    if (gate.stopped() && !signal?.aborted) throw toolsRefused("Claude Code", gate.verdict());
+    // Claude Code reports why it stopped (an API error, a rate limit, a sign-in) on stdout, as its result.
+    if (out.result && !signal?.aborted) throw failed(new Error(`intake failed: ${String(out.result).slice(0, 300)}`), out.is_error ? String(out.result) : undefined);
+    throw e;
+  }
+  if (gate.verdict().length) throw toolsRefused("Claude Code", gate.verdict());
+  if (out.is_error || !out.result) throw failed(new Error(`intake failed: ${String(out.result ?? "no result").slice(0, 300)}`), out.is_error ? String(out.result) : undefined);
+  return out.result;
+}
 
 /** Claude Code: `claude -p` with web tools only (a reading: none), in a config dir of its own per request; the reply streams as it comes. */
 export const claudeIntake = (platformRoot: string, model: JobModel): Intake =>
@@ -807,48 +847,12 @@ export const claudeIntake = (platformRoot: string, model: JobModel): Intake =>
       isolated.done();
       throw e;
     }
-    // Stream: text deltas of the current assistant turn, parsed as they arrive; tool calls as activity.
-    let text = "";
-    let out: { result?: string; is_error?: boolean } = {};
-    // A Claude Code that starts with a tool it wasn't given (a flag that changed meaning in an update) is stopped there.
-    let extra: string[] = [];
-    const refuse = new AbortController();
-    const onLine = (line: string) => {
-      let j: any;
-      try {
-        j = JSON.parse(line);
-      } catch {
-        return;
-      }
-      if (j.type === "system" && j.subtype === "init") {
-        extra = unexpectedTools(j.tools, claudeIntakeTools(summarize));
-        if (extra.length) refuse.abort();
-      }
-      if (j.type === "result") out = j;
-      if (j.type !== "stream_event" || !onProgress) return;
-      const e = j.event;
-      if (e?.type === "message_start") text = "";
-      else if (e?.type === "content_block_delta" && e.delta?.type === "text_delta") {
-        text += e.delta.text;
-        onProgress(partialReply(text));
-      } else if (e?.type === "content_block_start" && e.content_block?.type === "thinking") {
-        onProgress({ activity: "Thinking" });
-      } else if (e?.type === "content_block_start" && e.content_block?.type === "tool_use") {
-        onProgress({ activity: e.content_block.name === "WebSearch" ? "Searching the web" : "Reading a web page" });
-      }
-    };
     try {
-      await run(w.command, w.args, ws, { ...isolated.env, ...runTempEnv(isolated.dir) }, INTAKE_TIMEOUT_MS, onLine, signal ? AbortSignal.any([signal, refuse.signal]) : refuse.signal, stdin);
-    } catch (e) {
-      if (extra.length && !signal?.aborted) throw toolsRefused(extra);
-      // Claude Code reports why it stopped (an API error, a rate limit, a sign-in) on stdout, as its result.
-      if (out.result && !signal?.aborted) throw signInOr(new Error(`intake failed: ${String(out.result).slice(0, 300)}`), "Claude Code", isolated.renewed, out.is_error ? String(out.result) : undefined);
-      throw e;
+      return await claudeTalk(w.command, w.args, ws, { ...isolated.env, ...runTempEnv(isolated.dir) }, stdin, claudeIntakeTools(summarize), onProgress, signal, (e, said) =>
+        signInOr(e, "Claude Code", isolated.renewed, said),
+      );
     } finally {
       net.done();
       isolated.done();
     }
-    if (extra.length) throw toolsRefused(extra);
-    if (out.is_error || !out.result) throw signInOr(new Error(`intake failed: ${String(out.result ?? "no result").slice(0, 300)}`), "Claude Code", isolated.renewed, out.is_error ? String(out.result) : undefined);
-    return out.result;
   });
