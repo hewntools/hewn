@@ -315,15 +315,19 @@ function diskBlobs(env: Env): Blobs {
 
 /**
  * How big a capability's states may grow (bytes; 0: not at all), and what to say when a call needed
- * more: the owner's limit, or none while the disk is nearly full.
+ * more: the owner's limit, or none while the disk is nearly full. `tooMany`: what to say when its code
+ * bound more values to one statement than Durable Object SQL takes.
  */
 interface DataLimits {
   limit(capabilityId: string): number;
   full(capabilityId: string, limit: number): string;
+  tooMany(capabilityId: string): string;
 }
 
 /** SQLite's error for a write past a state's limit (or a full disk). */
 const isFull = (message: string | undefined) => /SQLITE_FULL/.test(message ?? "");
+/** SQLite's error for a statement with more bound parameters than it takes (100 on Durable Object SQL). */
+const isTooMany = (message: string | undefined) => /too many SQL variables/.test(message ?? "");
 
 /**
  * The hosts a tool's calls run with when `code` is its active version (null when it isn't: code
@@ -435,6 +439,9 @@ function workerdRuntime(env: Env, data: DataLimits, liveHosts: LiveHosts, tools:
     const room = snapshotRoom.get(roomKey(state));
     return room === undefined ? limit * 3 : limit + room;
   };
+  /** SQLite's errors that are said in words (a full state, too many values in one statement); undefined for the rest. */
+  const inWords = (message: string | undefined, capabilityId: string, limit: number) =>
+    isFull(message) ? data.full(capabilityId, limit) : isTooMany(message) ? data.tooMany(capabilityId) : undefined;
   /** Run against a state with its limit; a write past it fails saying so. */
   const limited = async <T>(state: StateRef, what: string, run: (limit: number) => Promise<T>): Promise<T> => {
     const capabilityId = state.capabilityId;
@@ -442,7 +449,8 @@ function workerdRuntime(env: Env, data: DataLimits, liveHosts: LiveHosts, tools:
     try {
       return await toTools(what, () => run(limit), true);
     } catch (e) {
-      if (isFull((e as Error).message)) throw new PlatformError("operation_failed", data.full(capabilityId, limit));
+      const words = inWords((e as Error).message, capabilityId, limit);
+      if (words) throw new PlatformError("operation_failed", words);
       throw e;
     }
   };
@@ -495,7 +503,7 @@ function workerdRuntime(env: Env, data: DataLimits, liveHosts: LiveHosts, tools:
       try {
         const r = await Promise.race([sending, expired]);
         const reached = r.reached === true || running.reached === true;
-        if (!r.ok) throw new PlatformError("operation_failed", isFull(r.error) ? data.full(target.capabilityId, limit) : `${key} failed: ${r.error}`, { logs: r.logs, ...(typeof r.thrown === "string" && r.thrown.length <= 40 ? { thrown: r.thrown } : {}), ...(reached ? { reached: true } : {}) });
+        if (!r.ok) throw new PlatformError("operation_failed", inWords(r.error, target.capabilityId, limit) ?? `${key} failed: ${r.error}`, { logs: r.logs, ...(typeof r.thrown === "string" && r.thrown.length <= 40 ? { thrown: r.thrown } : {}), ...(reached ? { reached: true } : {}) });
         return { output: r.output, secretUpdates: r.secretUpdates, logs: r.logs, inserted: r.inserted, ...(reached ? { reached: true } : {}) };
       } catch (e) {
         // Out of time: whatever came back once it was stopped, it timed out; whether it reached past its input before,
@@ -512,7 +520,7 @@ function workerdRuntime(env: Env, data: DataLimits, liveHosts: LiveHosts, tools:
         const message = (e as Error).message;
         const died = /exceeded (?:its )?(?:memory|cpu|resource)|memory limit|out of memory|isolate (?:was )?(?:terminated|evicted)/i.test(message);
         const hangs = /will never generate a response/i.test(message);
-        throw new PlatformError("operation_failed", isFull(message) ? data.full(target.capabilityId, limit) : `${key} failed: ${message}`, died ? { crashed: true } : hangs ? { neverAnswers: true } : undefined);
+        throw new PlatformError("operation_failed", inWords(message, target.capabilityId, limit) ?? `${key} failed: ${message}`, died ? { crashed: true } : hangs ? { neverAnswers: true } : undefined);
       } finally {
         timer.clear();
         tools.calls.delete(token);
@@ -624,7 +632,7 @@ export class HewnDO extends DurableObject<Env> {
         blobs: diskBlobs(env),
         runtime: workerdRuntime(
           env,
-          { limit: (id) => this.dataLimit(id), full: (id, limit) => this.dataFull(id, limit) },
+          { limit: (id) => this.dataLimit(id), full: (id, limit) => this.dataFull(id, limit), tooMany: (id) => this.tooManyValues(id) },
           (id, code) => this.liveHosts(id, code),
           {
             calls: this.toolCalls,
@@ -762,6 +770,17 @@ export class HewnDO extends DurableObject<Env> {
     const message = limit
       ? `${name}'s data is at its ${sizeText(limit)} limit, so it can't save more. The limit is in Settings › Data.`
       : `${name} can't save more: the disk with Hewn's data has less than ${sizeText(this.diskLow?.floor ?? 1024 * MB)} free.`;
+    console.log(`[${new Date().toISOString()}] ${capabilityId}: ${message}`);
+    return message;
+  }
+
+  /**
+   * What a call whose code bound more than 100 values to one SQL statement fails with (#161): the tool's code is at
+   * fault, not its data; the owner's log says so too.
+   */
+  private tooManyValues(capabilityId: string): string {
+    const name = this.platform.registry.getCapability(capabilityId)?.name ?? capabilityId;
+    const message = `${name} tried to use too many values in one step (at most 100 per SQL statement), so it couldn't finish. That's a fault in ${name}'s code, not in its data.`;
     console.log(`[${new Date().toISOString()}] ${capabilityId}: ${message}`);
     return message;
   }

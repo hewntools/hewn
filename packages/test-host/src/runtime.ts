@@ -12,6 +12,18 @@ import { deadlineOf, deadlineTimer } from "@hewntools/core/deadline.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
 import type { CapabilityRuntime, CodeRef, StateRef } from "@hewntools/core/ports.ts";
 
+/**
+ * How many values a statement binds at most on the workerd host (Durable Object SQL); node:sqlite's own is 32,766. Held
+ * here too, so a tool's code that binds more fails on this host as it would there.
+ */
+const MAX_BOUND = 100;
+/** The values a statement is run with: positional ones, and a named ones' object's keys. */
+const bound = (p: unknown[]) => {
+  const named = p[0] !== null && typeof p[0] === "object" && !ArrayBuffer.isView(p[0]) ? Object.keys(p[0]).length - 1 : 0;
+  if (p.length + named > MAX_BOUND) throw new Error(`too many SQL variables (${p.length + named}; at most ${MAX_BOUND}): SQLITE_ERROR`);
+  return p as any[];
+};
+
 /** node:sqlite through the ABI v2 db facade. */
 export function abiDb(db: DatabaseSync): AbiDb {
   let depth = 0;
@@ -21,11 +33,11 @@ export function abiDb(db: DatabaseSync): AbiDb {
       const st = db.prepare(sql);
       return {
         run: (...p) => {
-          const r = st.run(...(p as any[]));
+          const r = st.run(...bound(p));
           return { changes: Number(r.changes), lastInsertRowid: r.lastInsertRowid };
         },
-        all: (...p) => st.all(...(p as any[])) as Record<string, any>[],
-        get: (...p) => st.get(...(p as any[])) as Record<string, any> | undefined,
+        all: (...p) => st.all(...bound(p)) as Record<string, any>[],
+        get: (...p) => st.get(...bound(p)) as Record<string, any> | undefined,
       };
     },
     transaction<T>(fn: () => T): T {

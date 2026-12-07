@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, test } from "node:test";
 import { USER } from "@hewntools/core/auth.ts";
 import { ABI, type AbiFeature, abiErrors, abiUnsupported, type CapabilityManifest, validateManifest } from "@hewntools/core/manifest.ts";
 import { nodePlatform } from "@hewntools/test-host/index.ts";
+import { abiDb } from "@hewntools/test-host/runtime.ts";
 import { installFrom, SEED, setup } from "./helpers.ts";
 
 const manifest = (extra: Partial<CapabilityManifest> & Record<string, unknown> = {}): CapabilityManifest => ({
@@ -104,5 +105,20 @@ describe("ABI on install and run", () => {
     assert.equal(st.unsupportedAbi, "needs Hewn ABI 2.9; this Hewn has 2.7");
     assert.match(st.userAction!, /upgrade Hewn/);
     await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "running-log", operation: "list_runs" }), /not ready/);
+  });
+});
+
+describe("the db facade on the Node host", () => {
+  test("a statement takes at most 100 bound values, as on workerd (#161)", () => {
+    const raw = new DatabaseSync(":memory:");
+    const db = abiDb(raw);
+    db.exec("CREATE TABLE t (a, b)");
+    const insert = (rows: number) => db.prepare(`INSERT INTO t VALUES ${Array(rows).fill("(?, ?)").join(", ")}`).run(...Array(rows * 2).fill(1));
+    assert.equal(insert(50).changes, 50);
+    assert.throws(() => insert(51), /too many SQL variables \(102; at most 100\)/);
+    const named = Object.fromEntries(Array.from({ length: 101 }, (_, i) => [`v${i}`, i]));
+    assert.throws(() => db.prepare(`SELECT ${Object.keys(named).map((k) => `:${k}`).join(", ")}`).get(named), /too many SQL variables \(101/);
+    assert.equal(db.prepare("SELECT length(?) AS n").get(new Uint8Array(200))?.n, 200);
+    raw.close();
   });
 });
