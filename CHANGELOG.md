@@ -6,7 +6,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 ### New
 
-- **Choose the second look a new tool gets.** Settings › AI has a new row, **Second look for new tools**: **Critique and craft** (the default, as before), **Critique only**, or **Off**. Each pass is another run of your builder, so fewer passes make a new tool sooner and cheaper. See [Building tools](docs/models.md#building-tools).
+- **Choose the second look a new tool gets.** Settings › AI has a new row, **Second look for new tools**: **Critique and craft** (the default, as before), **Critique only**, or **Off**. Each pass is another run of your builder, so fewer passes make a new tool sooner and cheaper. See [Models](docs/models.md#building-tools).
 
 ## 0.4.13 (2026-12-06)
 

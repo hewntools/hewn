@@ -28,9 +28,9 @@ Hewn remembers your choice for each agent. The box where you describe a tool sho
 
 **Second look for new tools** (Settings › AI): once a new tool with a screen passes its checks, the agent that builds your tools looks at its screen again ([the second look](building-tools.md#the-build)). Each pass is another run of it: both together add about as much again as the build, in time and builder usage (on a hosted Hewn, Credits).
 
-- **Critique and craft** (the default): the critique (reviewing the design against what you asked for and your other tools), then the craft (fixing details Hewn measured on the screen).
+- **Critique and craft** (the default): the critique (the design, against what you asked for and your other tools), then the craft (the details Hewn measured on the screen).
 - **Critique only:** the critique, without the craft.
-- **Craft only** shows when the setting was set to it elsewhere (the craft alone); it goes once you choose another.
+- **Craft only** shows when the setting holds the craft alone, set through Hewn's settings API (`buildPasses` in `PUT /api/settings`, say by a script, before this row existed); it goes once you choose another.
 - **Off:** no second look; the tool is done once it passes its checks. A [Polish](building-tools.md#polishing-a-tool) you ask for still gets both.
 
 Agents that ask Hewn's builder for a build can name a model too, but only one under **Agents may ask for** in Settings › AI (to start with: Default, and Claude Code's families when Claude Code builds). Anything else is refused, naming what's allowed. Each build says what it ran on.
