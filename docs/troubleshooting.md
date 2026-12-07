@@ -181,9 +181,6 @@ On Linux, Hewn before 0.4.13 could leave one sandbox with its `workerd` running 
 **`hewn.log`: "workerd unresponsive for 21s; restarting it (restarted again before it answered for a minute: the next restart waits for 40s without an answer)"**
 Hewn's own process didn't answer its health check for more than 10 seconds, so it was restarted (the first time, the line ends at "restarting it"). On a machine short of CPU, each restart before Hewn has answered for a minute doubles the wait before the next one, up to 2 minutes. If these lines keep coming, the machine needs more CPU, or something else on it is using it.
 
-**`hewn.log`: "workerd hasn't answered for 11s but had only 0.2s of CPU meanwhile, with the machine busy: waiting for it, not restarting it"**
-Hewn got next to no CPU while the machine was busy, so it was starved, not stuck: a restart wouldn't help. Hewn waits for it, up to 2 minutes without an answer, then restarts it as above. The same for Hewn's tools ("the tools' workerd"), and no tool is blamed for that silence. Something else on the machine is using its CPU.
-
 **A build fails with "It worked too long without a pause"**
 An operation worked for more than 10 seconds without a pause in its tests, its [sample data](sharing.md#sample-data) or its screen, so Hewn restarted its tools. The failure names the operation and what it ran on ("`import_feed@1` worked for more than 10 seconds without a pause, on test 'big feed'"); builds that failed before 0.4.13 say "Its code kept Hewn's tools from responding". The build isn't tried again by itself: it would do the same. **Ask builder to fix** puts that in the change panel's box, for you to send.
 
