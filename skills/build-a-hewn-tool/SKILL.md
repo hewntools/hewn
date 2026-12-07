@@ -16,7 +16,7 @@ Hewn holds the user's tools: durable capabilities with their own state, typed op
 
 ## Implementation contract
 
-Write a **candidate** in your workspace; Hewn owns validation and promotion. Passing candidates become immutable versions; an agent's new tool or change goes live, or waits for the owner's review, by the mode the owner chose for that agent (Checking required: it waits; Full auto: only new access or a new setting waits). The current version serves until promotion.
+Write a **candidate** in your workspace; Hewn owns validation and promotion. Passing candidates become immutable versions; an agent's new tool or change goes live or waits for the owner's review, by the mode the owner chose for that agent. The current version serves until promotion.
 
 When the tool is complete, check it with `capabilities_check` until it passes, then submit it with `capabilities_submit` (above). Hewn validates it again; if that fails, the build says why: fix it and submit again.
 
