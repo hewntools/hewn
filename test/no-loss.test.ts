@@ -11,7 +11,8 @@ import { USER } from "@hewntools/core/auth.ts";
 import { keysSince, lostRows, markKeys } from "@hewntools/core/abi.ts";
 import { explainFailure } from "@hewntools/core/failure.ts";
 import { migrationProblems } from "@hewntools/core/migrations.ts";
-import { DRY_RUN_FAILED, idsIn, NO_LOSS_FAILED, type Validation } from "@hewntools/core/platform/validation.ts";
+import { codeKey } from "@hewntools/core/platform/stalls.ts";
+import { DRY_RUN_FAILED, idsIn, NO_LOSS_FAILED, NO_LOSS_MAX_VALUES, type Validation, within } from "@hewntools/core/platform/validation.ts";
 import { abiDb } from "@hewntools/test-host/runtime.ts";
 import { DatabaseSync } from "node:sqlite";
 import { prometheusText } from "@hewntools/cli/supervisor/metrics.ts";
@@ -71,6 +72,10 @@ test("the no-loss rules after the second review: each key as often as before, NU
 
 test("a read's ids are compared up to 10,000", () => {
   assert.equal(idsIn({ items: Array.from({ length: 12_000 }, (_, i) => ({ id: i })) }).size, 10_000);
+  // A result too big to look through is left out before it's read for ids.
+  assert.equal(within({ items: Array.from({ length: 1000 }, (_, i) => ({ id: i })) }, 2002), true);
+  assert.equal(within({ items: Array.from({ length: 1000 }, (_, i) => ({ id: i })) }, 2001), false);
+  assert.equal(within(Array.from({ length: NO_LOSS_MAX_VALUES * 2 }, () => 0), NO_LOSS_MAX_VALUES), false);
 });
 
 describe("Hewn's no-loss check", () => {
@@ -133,7 +138,8 @@ describe("Hewn's no-loss check", () => {
     // Runaway's spin@1 is a read that never lets go; on the Node host it would hold the test forever.
     await installFrom(t.platform, join(FIXTURES, "runaway"));
     await t.platform.invoke(USER, { capabilityId: "runaway", operation: "tick", input: { tag: "a" } });
-    t.platform.registry.setKv("stalled-ops:runaway", ["spin@1"]);
+    const live = await (t.platform as any).d.validation.loadVersion("runaway", t.platform.registry.getCapability("runaway")!.activeVersion!);
+    t.platform.registry.setKv("stalled-ops:runaway", [{ op: "spin@1", hash: codeKey(live.code) }]);
     const lifecycle = () => t.platform.registry.lifecycleEvents().filter((e) => e.capabilityId === "runaway" && /stall|suspend/.test(e.action)).length;
     const before = lifecycle();
     const b = await change(migration("CREATE TABLE notes (id TEXT PRIMARY KEY);\n"), "runaway");

@@ -524,6 +524,7 @@ const ADDED_COLUMNS: [string, string, string][] = [
   ["builds", "discarded_at", "TEXT"],
   ["build_context", "owner_instructions", "TEXT"],
   ["build_context", "reading", "TEXT"],
+  ["running_code", "code_hash", "TEXT"],
 ];
 
 /** Platform metadata store. Capability state lives elsewhere (one DB per capability). */
@@ -667,9 +668,9 @@ export class Registry {
 
   // ---------- tool code running now ----------
 
-  codeStarted(c: { capabilityId: string; state: string; what: string; caller: string }): string {
+  codeStarted(c: { capabilityId: string; state: string; what: string; caller: string; hash?: string }): string {
     const id = crypto.randomUUID();
-    this.db.prepare("INSERT INTO running_code (id, capability_id, state, what, caller, started_at) VALUES (?, ?, ?, ?, ?, ?)").run(id, c.capabilityId, c.state, c.what, c.caller, now());
+    this.db.prepare("INSERT INTO running_code (id, capability_id, state, what, caller, started_at, code_hash) VALUES (?, ?, ?, ?, ?, ?, ?)").run(id, c.capabilityId, c.state, c.what, c.caller, now(), c.hash ?? null);
     return id;
   }
 
@@ -678,9 +679,9 @@ export class Registry {
   }
 
   /** What was running when the previous process ended, oldest first; the rows go. */
-  takeRunningCode(): { capabilityId: string; state: string; what: string; caller: string; startedAt: string }[] {
+  takeRunningCode(): { capabilityId: string; state: string; what: string; caller: string; startedAt: string; hash?: string }[] {
     return this.transaction(() => {
-      const rows = this.db.prepare("SELECT * FROM running_code ORDER BY started_at").all().map((r) => ({ capabilityId: r.capability_id as string, state: r.state as string, what: r.what as string, caller: r.caller as string, startedAt: r.started_at as string }));
+      const rows = this.db.prepare("SELECT * FROM running_code ORDER BY started_at").all().map((r) => ({ capabilityId: r.capability_id as string, state: r.state as string, what: r.what as string, caller: r.caller as string, startedAt: r.started_at as string, ...(r.code_hash ? { hash: r.code_hash as string } : {}) }));
       this.db.prepare("DELETE FROM running_code").run();
       return rows;
     });
