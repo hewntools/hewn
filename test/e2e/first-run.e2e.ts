@@ -1751,7 +1751,9 @@ export const operations = {
   if (existsSync(pw.firefox.executablePath())) {
     const firefox = await pw.firefox.launch();
     try {
-      await publicSignInSteps({ browser: firefox, step: (name, fn) => step(`Firefox: ${name}`, fn), sv, publicPort });
+      // Another visitor to the public listener: its rate limits count per address, and the steps above used most of
+      // one's sign-ins.
+      await publicSignInSteps({ browser: firefox, step: (name, fn) => step(`Firefox: ${name}`, fn), sv, publicPort, visitor: "192.0.2.11" });
     } finally {
       await firefox.close();
     }

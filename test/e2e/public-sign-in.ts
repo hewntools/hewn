@@ -33,17 +33,22 @@ function forward(publicPort: number, url: URL, method: string, headers: Record<s
   });
 }
 
-export async function publicSignInSteps({ browser, step, sv, publicPort }: { browser: any; step: Step; sv: Sv; publicPort: number }) {
+/**
+ * `visitor`: the address the reverse proxy reports for this browser (X-Forwarded-For), which the public listener's
+ * rate limits count by: another run of the steps, as another visitor, has limits of its own.
+ */
+export async function publicSignInSteps({ browser, step, sv, publicPort, visitor = "192.0.2.10" }: { browser: any; step: Step; sv: Sv; publicPort: number; visitor?: string }) {
+  const send = (url: URL, method: string, headers: Record<string, string>, body?: Buffer | null) => forward(publicPort, url, method, { ...headers, "x-forwarded-for": visitor }, body);
   await sv.admin("call", { method: "setPublicUrl", args: [PUBLIC] });
   const passkey = await FakeAuthenticator.make();
   /** Signed in by a link from the server, as Node: the session cookie. */
   const session = async () => {
     const { ticket } = await sv.admin("web-ticket", {});
-    const r = await forward(publicPort, new URL(`${PUBLIC}/auth?ticket=${ticket}`), "GET", {});
+    const r = await send(new URL(`${PUBLIC}/auth?ticket=${ticket}`), "GET", {});
     return /__Host-hewn_web=[^;]+/.exec(r.headers["set-cookie"] ?? "")![0];
   };
   const api = (cookie: string, path: string, body: unknown) =>
-    forward(publicPort, new URL(`${PUBLIC}${path}`), "POST", { cookie, origin: PUBLIC, "x-hewn-ui": "1", "content-type": "application/json" }, Buffer.from(JSON.stringify(body))).then((r) => JSON.parse(r.body.toString()));
+    send(new URL(`${PUBLIC}${path}`), "POST", { cookie, origin: PUBLIC, "x-hewn-ui": "1", "content-type": "application/json" }, Buffer.from(JSON.stringify(body))).then((r) => JSON.parse(r.body.toString()));
   // This device's passkey, added while signed in.
   const cookie = await session();
   const options = await api(cookie, "/api/passkeys/options", {});
@@ -70,7 +75,7 @@ export async function publicSignInSteps({ browser, step, sv, publicPort }: { bro
         // The mark's value and a ticket differ each time; "with": the session cookie came along.
         loads.push(`${r.url().slice(PUBLIC.length).replace(/signed-in=[^&#]*/, "signed-in").replace(/ticket=[^&#]*/, "ticket")} ${/__Host-hewn_web=/.test(headers.cookie ?? "") ? "with" : "without"}`);
       }
-      const res = await forward(publicPort, new URL(r.url()), r.method(), headers, r.postDataBuffer());
+      const res = await send(new URL(r.url()), r.method(), headers, r.postDataBuffer());
       for (const h of ["transfer-encoding", "connection", "keep-alive", ...(dropCookies ? ["set-cookie"] : [])]) delete res.headers[h];
       await route.fulfill(res);
     });
