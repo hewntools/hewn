@@ -293,10 +293,9 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 /* Build log: shown by default, five lines tall, newest at the bottom; scroll up for the rest. */
 .log.tail { height: calc(8 * 1.65em + 2 * var(--s3)); max-height: none; }
 .setting.stacked { flex-direction: column; align-items: stretch; gap: var(--s2); }
-/* Settings on a phone (one column): the page as wide as the screen, not as its widest line. */
-@media (max-width: 760px) { .settings-layout > .settings-main { align-self: stretch; } }
-/* A long path or address in a settings row (the backup folder) breaks where it must, not past the card. */
-.settings-card .sub.mono { overflow-wrap: anywhere; }
+/* Settings and a version's page on a phone (one column): as wide as the screen, not as their widest line; a long path
+   or name in a row (the backup folder) breaks where it must, not past the card. */
+@media (max-width: 760px) { .settings-layout > .settings-main { align-self: stretch; } .settings-card .sub.mono { overflow-wrap: anywhere; } }
 .backup-dir { flex-wrap: nowrap; }
 .backup-dir input { flex: 1; min-height: 32px; }
 .build-shot { display: block; width: 100%; border-radius: var(--radius); border: 1px solid var(--border); }

@@ -1272,12 +1272,14 @@ export const operations = {
     await ctx.addCookies(await page.context().cookies());
     const p = await ctx.newPage();
     try {
-      for (const s of ["general", "ai", "remote", "data", "about"]) {
-        await p.goto(`${web}/#/settings/${s}`);
-        await p.locator(".settings-main h1").first().waitFor();
-        await p.waitForTimeout(800);
+      // Settings' sections and Models, and a version's page (the same layout). The backup folder is a long path on a
+      // Mac (/var/folders/…); on Linux it's a short /tmp one, which doesn't test its breaking.
+      for (const s of ["settings/general", "settings/ai", "settings/ai/models", "settings/remote", "settings/data", "settings/about", "c/ui-counter/v/1"]) {
+        await p.goto(`${web}/#/${s}`);
+        await p.locator(".settings-main").first().waitFor();
+        await p.waitForTimeout(1000);
         const w = await p.evaluate(() => document.documentElement.scrollWidth);
-        if (w > 390) throw new Error(`Settings › ${s} is ${w} px wide on a 390 px phone`);
+        if (w > 390) throw new Error(`#/${s} is ${w} px wide on a 390 px phone`);
       }
       // A browser that hasn't been asked about the tool's newest version: the strip comes with the drawer open, hidden under it.
       await p.goto(`${web}/#/app/ui-counter?change=1`);
