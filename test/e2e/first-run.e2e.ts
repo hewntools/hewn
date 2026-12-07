@@ -738,8 +738,9 @@ export const operations = {
     const yes = card.getByRole("button", { name: "Allow", exact: true });
     if (!(await yes.isDisabled())) throw new Error("Allow is on with CITY empty");
     // Why Allow is off, in the warning beside it.
-    const warning = card.locator(".notice.warn", { hasText: "won't run until CITY is filled in" });
-    await warning.getByText("UI Counter won't run until CITY is filled in. Allow waits until it is.").waitFor();
+    // A change: it waits for CITY, and the version live now keeps working.
+    const warning = card.locator(".notice.warn", { hasText: "once CITY is filled in" });
+    await warning.getByText("This change goes live once CITY is filled in, so Allow waits until it is. UI Counter keeps working as it is.").waitFor();
     // Switched off, the warning names what won't work (and the row says so); back on, neither does.
     await hostRow.locator("input.switch").uncheck();
     // A change to a tool that works now: switched off, the whole tool stops (a tool not ready takes no calls).

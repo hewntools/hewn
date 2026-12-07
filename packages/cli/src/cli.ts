@@ -156,10 +156,17 @@ async function wontRun(c: { call: (method: string, ...args: unknown[]) => Promis
     return i.kind === "model" ? "use a model" : null;
   };
   const words = (r.pendingGrants as string[]).map(does).filter((x): x is string => !!x);
-  const unset = [...r.missingConfig, ...r.missingSecrets] as string[];
+  // A connection that signs in gets its keys by signing in, not by filling them in.
+  const detail = await c.call("get", id).catch(() => null);
+  const signIn = detail?.kind === "connection" && (detail.operations ?? []).some((o: { name: string }) => o.name === "connect");
+  const unset = [...r.missingConfig, ...(signIn ? [] : r.missingSecrets)] as string[];
   return [
+    r.suspended ? `${id} is suspended: ${r.suspended.reason}. It runs again once you resume it (hewn resume ${id}).` : "",
+    r.unsupportedAbi ? `${id}: this version ${r.unsupportedAbi}. Upgrade Hewn, or roll it back.` : "",
+    r.missingDependencies?.length ? `${id} won't run until the operations it uses are there again: ${andWords(r.missingDependencies)}.` : "",
     words.length ? `${id} won't run until you allow it to ${andWords(words)}, on its Info page.` : "",
     unset.length ? `${id} won't run until ${andWords(unset)} ${unset.length === 1 ? "is" : "are"} filled in.` : "",
+    signIn && r.missingSecrets.length ? `${id} won't run until you sign in to it (Accounts in Hewn's web client).` : "",
     r.missingModel ? `${id} won't run until a model is set up (Settings › AI › Models).` : "",
   ].filter(Boolean);
 }
@@ -465,10 +472,11 @@ async function main() {
         if (action === "approve" || action === "reject") {
           if (!id) throw new Error(`usage: hewn review ${action} <buildId>`);
           // Values it goes live with (a setting, a key) are filled in on the web client's card, with its Allow.
-          const a = action === "approve" ? (await c.call("buildsInReview")).find((x: { buildId: string }) => x.buildId === id)?.review?.allow : undefined;
-          const fill = a ? [...a.settings, ...a.keys].map((x: { name: string }) => x.name) : [];
+          const held = action === "approve" ? (await c.call("buildsInReview")).find((x: { buildId: string }) => x.buildId === id) : undefined;
+          const a = held?.review?.allow;
+          const fill = a ? [...a.settings, ...(a.signIn ? [] : a.keys)].map((x: { name: string }) => x.name) : [];
           if (fill.length) {
-            const tool = (await c.call("buildsInReview")).find((x: { buildId: string }) => x.buildId === id)?.capabilityId ?? id;
+            const tool = held?.capabilityId ?? id;
             console.log(`✖ ${tool} won't run until ${andWords(fill)} ${fill.length === 1 ? "is" : "are"} filled in, so Allow waits until ${fill.length === 1 ? "it is" : "they are"}. Allow it in Hewn's web client (the Inbox), where you fill ${fill.length === 1 ? "it" : "them"} in.`);
             process.exitCode = 1;
             return;
@@ -494,7 +502,7 @@ async function main() {
             for (const f of (read.summary.findings ?? []).filter((x: any) => x.kind === "warn")) console.log(`    ! ${f.title}${f.file ? `  (${f.file}${f.line ? `:${f.line}` : ""})` : ""}`);
           } else if (read?.unread) console.log(`    the code wasn't read: ${read.unread}`);
           if (r.allow?.grants.length) console.log(`    allowing it also lets it: ${r.allow.grants.map((g: string) => allowWords(g, r.allow)).join("; ")}`);
-          const fill = r.allow ? [...r.allow.settings, ...r.allow.keys].map((x: { name: string }) => x.name) : [];
+          const fill = r.allow ? [...r.allow.settings, ...(r.allow.signIn ? [] : r.allow.keys)].map((x: { name: string }) => x.name) : [];
           if (fill.length) console.log(`    ⚠ ${b.capabilityId} won't run until ${andWords(fill)} ${fill.length === 1 ? "is" : "are"} filled in, so Allow waits until ${fill.length === 1 ? "it is" : "they are"}: fill ${fill.length === 1 ? "it" : "them"} in on its card in the web client's Inbox.`);
           if (r.asks) console.log(`    it asks for ${[r.asks.grants.length && `new access (${r.asks.grants.join(", ")})`, r.asks.settings.length && `new or changed settings (${r.asks.settings.join(", ")})`].filter(Boolean).join(" and ")}`);
           if (r.moved) console.log("    the tool was rolled back, changed or deleted while this was built");

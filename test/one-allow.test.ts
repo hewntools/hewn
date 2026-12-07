@@ -328,7 +328,7 @@ describe("one Allow", () => {
     }
     assert.equal(done.status, "failed", done.log.join("\n"));
     assert.ok(done.log.some((l) => /migrations applied: 002_note/.test(l)), done.log.join("\n"));
-    assert.ok(done.log.some((l) => /its data went back to the backup from before its migrations/.test(l)), done.log.join("\n"));
+    assert.ok(done.log.some((l) => /^the update failed: its data went back to the backup from just before it$/.test(l)), done.log.join("\n"));
     assert.equal(active(), 1);
     assert.ok(!reg.grants("running-log").has("host:api.example.com"));
     assert.deepEqual(reg.config("running-log"), {});
@@ -388,7 +388,7 @@ describe("one Allow", () => {
     }
   });
 
-  test("a call made while its data is migrated waits, and runs after: when the step that makes it live then fails, the data goes back and the call's write is kept", async () => {
+  test("calls aren't held while it goes live: when the step that makes it live then fails, the data goes back, and the build, the tool's log and Activity say how many calls that changed it were undone", async () => {
     await t.platform.invoke(USER, { capabilityId: "running-log", operation: "record_run", input: { date: "2026-12-01", distanceKm: 5, durationSeconds: 1500 } });
     mode("live");
     const held = await modify(t.claude, (ws) => (asking({ config: [{ name: "CITY" }] })(ws), withColumn(ws)));
@@ -399,24 +399,59 @@ describe("one Allow", () => {
       throw new Error("disk I/O error");
     };
     const hold = holdMigration();
+    let done;
     try {
       const allowing = t.platform.approveBuild(WEB_USER, held.buildId, { settings: { CITY: "Umeå" } });
       await hold.migrating;
-      let ran = false;
-      const call = t.platform.invoke(USER, { capabilityId: "running-log", operation: "record_run", input: { date: "2026-12-02", distanceKm: 7, durationSeconds: 2100 } }).finally(() => (ran = true));
-      await new Promise((r) => setTimeout(r, 50));
-      assert.equal(ran, false, "the call waits while the data is updated");
+      // Not held: it runs now, on the version live, after the backup was taken.
+      await t.platform.invoke(USER, { capabilityId: "running-log", operation: "record_run", input: { date: "2026-12-02", distanceKm: 7, durationSeconds: 2100 } });
+      await t.platform.invoke(USER, { capabilityId: "running-log", operation: "list_runs" });
       hold.release();
-      const done = await allowing;
-      assert.equal(done.status, "failed", done.log.join("\n"));
-      assert.ok(done.log.some((l) => /went back to the backup/.test(l)), done.log.join("\n"));
-      await call;
+      done = await allowing;
     } finally {
       hold.undo();
       reg.setConfig = setConfig;
     }
+    assert.equal(done.status, "failed", done.log.join("\n"));
+    const said = "the update failed: its data went back to the backup from just before it, and up to 1 call that changed it meanwhile was undone";
+    assert.ok(done.log.includes(said), done.log.join("\n"));
+    assert.ok(reg.capabilityLogHeaders("running-log", 20).some((l) => l.endsWith(`hewn ${said}`)), "the tool's log says it");
+    assert.ok((reg as any).db.prepare("SELECT detail FROM lifecycle_events WHERE capability_id = ? AND action = 'update-undone'").all("running-log").some((r: { detail: string }) => r.detail === said), "Activity says it");
     const runs = ((await t.platform.invoke(USER, { capabilityId: "running-log", operation: "list_runs" })).result as { runs: unknown[] }).runs;
-    assert.equal(runs.length, 2, "both runs: the one before, and the one made during the update");
+    assert.equal(runs.length, 1, "the run made during the update was undone");
+  });
+
+  test("a call that loaded its version before another one went live starts again on the new one, once, and isn't a failure", async () => {
+    const inv = (t.platform as any).d.invocation;
+    const load = inv.loadVersion.bind(inv);
+    const exec = inv.execute.bind(inv);
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let loading!: () => void;
+    const started = new Promise<void>((r) => (loading = r));
+    let first = true;
+    inv.loadVersion = async (...a: unknown[]) => {
+      const v = await load(...a);
+      if (first) (first = false), loading(), await gate;
+      return v;
+    };
+    const ran: string[] = [];
+    // Calls on the live data only (a build's checks run on copies).
+    inv.execute = (manifest: unknown, target: { code: { hash: string }; state: { scratch?: string } }, ...rest: unknown[]) => (target.state.scratch || ran.push(target.code.hash), exec(manifest, target, ...rest));
+    try {
+      const call = t.platform.invoke(USER, { capabilityId: "running-log", operation: "list_runs" });
+      await started;
+      // The owner's change goes live while the call holds v1's code.
+      assert.equal((await modify(WEB_USER, (ws) => (reword(ws), withColumn(ws)))).status, "promoted");
+      release();
+      const r = await call;
+      assert.ok(Array.isArray((r.result as { runs: unknown[] }).runs));
+    } finally {
+      inv.loadVersion = load;
+      inv.execute = exec;
+    }
+    assert.deepEqual(ran, [t.platform.registry.getVersion("running-log", 2)!.contentHash], "it ran v2's code only");
+    assert.deepEqual(t.platform.recentFailures(USER, "running-log"), [], "not the tool's failure");
   });
 
   test("a key the owner stored while the Allow got going is put back as it was when it fails, not deleted", async () => {

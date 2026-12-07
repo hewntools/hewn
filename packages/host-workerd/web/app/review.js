@@ -119,8 +119,15 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
     const empty = unset();
     const lines = [
       ...wontRun(name, { wants: off.map(item), model: !modelSlot.hidden && !!a.model && !modelReady, change: isChange }, all),
-      // Allow waits for a value it can't run without: the warning says why the button is off.
-      ...wontRun(name, { unset: empty }, all).map((l) => `${l} Allow waits until ${empty.length === 1 ? "it is" : "they are"}.`),
+      // Allow waits for a value it can't run without: the warning says why the button is off. A change waits, and the
+      // version live now keeps working meanwhile.
+      ...(empty.length
+        ? [
+            isChange
+              ? `This change goes live once ${andList(empty)} ${empty.length === 1 ? "is" : "are"} filled in, so Allow waits until ${empty.length === 1 ? "it is" : "they are"}. ${name} keeps working as it is.`
+              : `${wontRun(name, { unset: empty }, all)[0]} Allow waits until ${empty.length === 1 ? "it is" : "they are"}.`,
+          ]
+        : []),
     ];
     warning.hidden = !lines.length;
     put(warning, h("span", { class: "stack-sm" }, lines.map((l) => h("span", {}, l))));
@@ -189,7 +196,8 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
         modelReady = !needsKey && !a.modelProblem;
         if (needsKey) keyBlock = providerKeyBlock(m, (ok) => ((modelReady = ok), ok && put(modelSlot, h("div", { class: "small muted" }, "The model is set up.")), refresh()));
         refresh();
-        put(modelSlot, keyBlock ?? (a.modelProblem && h("div", { class: "notice warn" }, h("span", {}, `It needs a model to run: ${a.modelProblem.replace(/\s*\(Settings › AI › Models\)$/, "")}. Set one up under `, h("a", { href: "#/settings/ai/models" }, "Settings › AI › Models"), "."))));
+        // No provider yet: its key right here. Any other reason a model can't run is the warning's (beside Allow).
+        put(modelSlot, keyBlock);
       })
       .catch(() => {});
   refresh();
@@ -201,7 +209,6 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
       wantRows.length > 0 && [h("div", { class: "eyebrow" }, "It wants to"), requestRows(wantRows)],
       modelSlot,
       keyFill.length > 0 && h("div", { class: "small faint" }, "Keys are kept encrypted with your other secrets. Hewn never shows them to agents."),
-      a.signIn && h("div", { class: "small muted" }, "Then you sign in to the service, in Hewn."),
       h("div", { class: "small faint" }, `${picks.size ? "Allow gives it what's switched on. " : ""}You can take access back on the tool's Info page.`),
     ),
     warning,

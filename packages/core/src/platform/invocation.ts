@@ -43,13 +43,10 @@ export class Invocation extends Domain {
     req: InvokeRequest,
     trace: string[] = [agent.id],
     within: Deadline | number = Date.now() + CALL_DEADLINE_MS,
-    { record = true, readOnly = false, readChain = readOnly, origin = agent }: { record?: boolean; readOnly?: boolean; readChain?: boolean; origin?: Agent } = {},
-  ) {
+    { record = true, readOnly = false, readChain = readOnly, origin = agent, reloaded = false, confirmed }: { record?: boolean; readOnly?: boolean; readChain?: boolean; origin?: Agent; reloaded?: boolean; confirmed?: string } = {},
+  ): Promise<{ capabilityId: string; operation: string; result: unknown; deprecated?: string }> {
     const deadline = deadlineOf(within, CALL_DEADLINE_MS);
     requireScope(agent, "invoke");
-    // While its data is being updated (a version going live, a start over), a call waits and then runs on what's live.
-    this.visibleActive(agent, req.capabilityId);
-    await this.platform.callsOpen(req.capabilityId);
     const cap = this.visibleActive(agent, req.capabilityId);
     // trace = [origin caller, ...capabilities on the call path]
     if (trace.slice(1).includes(cap.id)) throw new PlatformError("forbidden", `call cycle: ${[...trace, cap.id].join(" → ")}`);
@@ -64,11 +61,15 @@ export class Invocation extends Domain {
     if (!status.ready && !(isSignIn && missingOnlySecrets)) throw new PlatformError("not_ready", status.suspended ? `${cap.id} is suspended: ${status.suspended.reason}. It runs again once the owner resumes it` : `${cap.id} is not ready`, status);
     const version = await this.loadVersion(cap.id, cap.activeVersion!);
     const manifest = version.row.manifest;
+    let yes = confirmed;
     if (origin.kind === "agent" || readChain) {
       const op = resolveOperation(manifest, req.operation, req.operationVersion);
       if (readChain && op.sideEffect !== "read") throw new PlatformError("forbidden", `widgets are read-only: ${cap.id}/${opKey(op.name, op.version)} is a ${op.sideEffect} operation`);
-      if (op.sideEffect === "destructive" && origin.kind === "agent") await this.d.grants.confirmDestructive(origin, cap.id, opKey(op.name, op.version), req.input ?? {}, trace.slice(1), deadline);
+      if (op.sideEffect === "destructive" && origin.kind === "agent" && confirmed !== opKey(op.name, op.version)) await this.d.grants.confirmDestructive(origin, cap.id, opKey(op.name, op.version), req.input ?? {}, trace.slice(1), deadline), (yes = opKey(op.name, op.version));
     }
+    // Another version went live while this call loaded its code or waited for the owner's yes: it starts again on that
+    // one, once (the yes it got stands for the same operation), never the old code on data migrated for the new one.
+    if (!reloaded && this.registry.getCapability(cap.id)?.activeVersion !== cap.activeVersion) return this.invoke(agent, req, trace, deadline, { record, readOnly, readChain, origin, reloaded: true, confirmed: yes });
     // Only what is declared, granted and stored reaches the capability.
     const declared = manifest.requires?.secrets?.map((s) => s.name) ?? [];
     const secrets = Object.fromEntries(declared.flatMap((n) => (this.secrets.get(cap.id, n) === undefined ? [] : [[n, this.secrets.get(cap.id, n)!]])));
@@ -119,7 +120,7 @@ export class Invocation extends Domain {
     const sideEffect = readChain ? "read" : sideEffectOf(manifest, req);
     const endCall = readChain ? undefined : this.platform.activity.call();
     try {
-      executed = await this.platform.liveCall(cap.id, version.row.version, () => this.execute(manifest, target, req, onCall, onModel, trace.join(" → ")));
+      executed = await this.execute(manifest, target, req, onCall, onModel, trace.join(" → "));
     } catch (e) {
       if (held) throw held;
       const err = e as PlatformError;
@@ -146,6 +147,7 @@ export class Invocation extends Domain {
       endCall?.();
       if (sideEffect !== "read") this.platform.activity.changed();
     }
+    if (sideEffect !== "read") this.platform.noteWrite(cap.id);
     // `inserted` is validation's, not the caller's.
     const { secretUpdates, logs: rawLogs, inserted: _inserted, ...rest } = executed;
     for (const [name, value] of Object.entries(secretUpdates)) {
