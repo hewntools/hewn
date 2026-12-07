@@ -401,7 +401,7 @@ describe("Full auto decides on the live version as it is when the checks pass", 
   const column = (name: string) => (ws: string) => writeFileSync(join(ws, "migrations", `002_${name}.sql`), `ALTER TABLE runs ADD COLUMN ${name} TEXT;\n`);
   const backups = () => (h.t.platform as any).runtime.listStates("running-log", "backup:before-v").then((x: string[]) => x.length);
 
-  test("one version goes live at a time: a rollback asked while one migrates waits, then rolls it back; a delete or a restore then is refused", async () => {
+  test("one version goes live at a time: a rollback or an import asked while one migrates waits, then goes; a delete or a restore then is refused", async () => {
     const { t, mode, active } = h;
     mode(t.claude, "live");
     assert.equal((await h.modify(t.claude, reword)).status, "promoted");
@@ -413,10 +413,16 @@ describe("Full auto decides on the live version as it is when the checks pass", 
       await hold.migrating;
       const rollback = t.platform.rollback(USER, "running-log", 1);
       assert.throws(() => t.platform.archive(USER, "running-log"), code("conflict", /going live right now/));
+      // An import waits too: into the version live after it.
+      let imported = false;
+      const importing = t.platform.importData(USER, "running-log", {}).finally(() => (imported = true));
+      await new Promise((r) => setTimeout(r, 50));
+      assert.equal(imported, false, "the import waits for the version going live");
       hold.release();
       const done = await t.platform.settle(b.buildId);
       assert.equal(done.status, "promoted", done.log.join("\n"));
       assert.deepEqual(await rollback, { from: 3, to: 1 }, "after it, from the version it made live");
+      await importing.catch(() => {});
       assert.equal(active(), 1);
       await t.platform.invoke(USER, { capabilityId: "running-log", operation: "list_runs" });
     } finally {
@@ -476,6 +482,24 @@ describe("Full auto decides on the live version as it is when the checks pass", 
     const created = await t.platform.settle((await t.platform.create(WEB_USER, { name: "UI Counter", purpose: "Count taps.", requirements: "A counter." })).buildId);
     assert.equal(created.status, "promoted", created.log.join("\n"));
     assert.ok(!created.log.some((l) => /state backed up/.test(l)));
+    // A new tool whose id moved while it was checked. Nothing Hewn offers does that today (its id is reserved from the
+    // start, and an install or another create of it is refused meanwhile), so the registry is changed by hand: deleted
+    // meanwhile. It fails before any backup or migration, and nothing of it goes live.
+    let moved = false;
+    v.validateSteps = async (...a: unknown[]) => {
+      if (!moved) (moved = true), t.platform.registry.setOwnerPrefs("widget-counter", { archivedAt: new Date().toISOString() });
+      return steps(...a);
+    };
+    try {
+      t.queue((ws) => cpSync(join(FIXTURES, "widget-counter"), ws, { recursive: true }));
+      const late = await t.platform.settle((await t.platform.create(WEB_USER, { name: "Widget Counter", purpose: "Count.", requirements: "A counter." })).buildId);
+      assert.equal(late.status, "failed", late.log.join("\n"));
+      assert.match(late.log.join("\n"), /the tool changed while this went live/);
+      assert.ok(!late.log.some((l) => /state backed up|migrations applied/.test(l)), late.log.join("\n"));
+      assert.equal(t.platform.registry.getCapability("widget-counter")?.activeVersion ?? null, null, "nothing of it went live");
+    } finally {
+      v.validateSteps = steps;
+    }
   });
 
   test("new access of every kind waits: another tool's operation, a model, a host made wider, a host removed then asked for again", async () => {
@@ -612,5 +636,12 @@ describe("whose mode: a create's retry, an agent gone, another agent's view", ()
     assert.doesNotMatch(JSON.stringify(seen), /Checking required|Full auto/);
     assert.match(seen.instructions!, /waits for the owner's review/);
     assert.equal((await t.platform.waitForBuild(other, held.buildId, { timeoutMs: 100 })).review!.approval, undefined);
+    assert.ok(!seen.log.some((l) => /goes live \(/.test(l)), seen.log.join("\n"));
+    // Decided: another agent's view of its log still says no why.
+    await t.platform.rejectBuild(USER, held.buildId);
+    const decided = t.platform.getBuild(other, held.buildId);
+    assert.equal(decided.status, "cancelled");
+    assert.ok(!decided.log.some((l) => /goes live \(|an agent's new tools/.test(l)), decided.log.join("\n"));
+    assert.ok(t.platform.getBuild(t.claude, held.buildId).log.some((l) => /an agent's new tools and changes wait/.test(l)), "its own keeps why");
   });
 });

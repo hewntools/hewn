@@ -58,7 +58,7 @@ function reviewOp(o, { full }) {
 function reviewAsks(r) {
   const a = r.asks;
   const what = a && [a.grants.length && `new access (${a.grants.join(", ")})`, a.settings.length && `${a.settings.length === 1 ? "a new or changed setting" : "new or changed settings"} (${a.settings.join(", ")})`].filter(Boolean);
-  const lines = [what?.length && `It asks for ${andList(what)}, which waits for you.`, r.moved && "The tool changed while this was built (a rollback or another change), so it waits for you."].filter(Boolean);
+  const lines = [what?.length && `It asks for ${andList(what)}, which waits for you.`, r.moved && "The tool was rolled back, changed or deleted while this was built, so it waits for you."].filter(Boolean);
   return lines.length ? h("div", { class: "small muted" }, lines.join(" ")) : null;
 }
 

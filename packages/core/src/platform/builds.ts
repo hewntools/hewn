@@ -3006,13 +3006,14 @@ const withoutMode = (line: string) => line.replace(WHY_HELD, "$1");
  * waits for the owner. The owner sees it all.
  */
 function seenBy(agent: Agent, view: BuildView): BuildView {
-  if (agent.kind === "user" || !view.review) return view;
-  const { approval: _approval, asks: _asks, moved: _moved, ...review } = view.review;
-  if (view.requestedBy === agent.id) return { ...view, review: review as BuildReview };
+  if (agent.kind === "user") return view;
+  const held = view.review ? (({ approval: _approval, asks: _asks, moved: _moved, ...review }) => ({ review: review as BuildReview }))(view.review) : {};
+  if (view.requestedBy === agent.id) return { ...view, ...held };
+  // Another's build, held or decided since: its log keeps no why either.
   return {
     ...view,
+    ...held,
     log: view.log.map(withoutMode),
-    review: review as BuildReview,
-    instructions: `The ${view.kind === "create" ? "new tool" : "change"} passed validation and waits for the owner's review in Hewn before it goes live. Call builds_get later to see the outcome.`,
+    ...(view.status === "review" ? { instructions: `The ${view.kind === "create" ? "new tool" : "change"} passed validation and waits for the owner's review in Hewn before it goes live. Call builds_get later to see the outcome.` } : {}),
   };
 }

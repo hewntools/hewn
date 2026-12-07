@@ -180,6 +180,12 @@ export class Data extends Domain {
    */
   async importData(owner: Agent, capabilityId: string, tables: Record<string, Record<string, unknown>[]>): Promise<{ rows: number }> {
     requireOwner(owner);
+    this.visibleActive(owner, capabilityId);
+    // Not while a version is backed up, migrated and made live: after it, into the version live then.
+    return this.platform.promotionLock(capabilityId, () => this.importNow(owner, capabilityId, tables));
+  }
+
+  private async importNow(owner: Agent, capabilityId: string, tables: Record<string, Record<string, unknown>[]>): Promise<{ rows: number }> {
     const cap = this.visibleActive(owner, capabilityId);
     const active = await this.loadVersion(capabilityId, cap.activeVersion!);
     try {
