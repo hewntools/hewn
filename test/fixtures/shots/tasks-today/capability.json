@@ -1,0 +1,17 @@
+{
+  "id": "tasks-today",
+  "name": "Tasks Today",
+  "purpose": "What's due today from your to-do service.",
+  "abi": "2.1",
+  "hue": 350,
+  "requires": {
+    "capabilities": [{ "id": "todo-service", "operations": ["list_tasks@1", "complete_task@1"] }]
+  },
+  "operations": [
+    {
+      "name": "due_today", "description": "Tasks due today or earlier.", "version": 1, "sideEffect": "read",
+      "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
+      "outputSchema": { "type": "object", "required": ["tasks"], "properties": { "tasks": { "type": "array", "items": { "type": "object" } } } }
+    }
+  ]
+}
