@@ -5,6 +5,7 @@ import { AgentStore, type AgentDetails, type ApprovalMode, type PendingRequest }
 import type { Agent, Scope } from "./auth.ts";
 import type { Cells } from "./glyph.ts";
 import type { Deadline } from "./deadline.ts";
+import { PlatformError } from "./errors.ts";
 import type { CapabilityManifest, ModelRequirement, WidgetManifest } from "./manifest.ts";
 import type { HostModels, ModelSettings } from "./models.ts";
 import type { Blobs, CapabilityRuntime, Files, SecretStore, Sql, Workbench } from "./ports.ts";
@@ -324,6 +325,49 @@ export class Platform {
   /** Whether a version of the tool is being made live now. */
   isPromoting(capabilityId: string): boolean {
     return this.promoting.has(capabilityId);
+  }
+
+  /** Calls running on a tool's live data, and the holds an update of that data puts on new ones (`holdingCalls`). */
+  private liveCalls = new Map<string, { running: number; idle: (() => void)[] }>();
+  private callHolds = new Map<string, Promise<void>>();
+  /** Wait while the tool's data is being updated (backed up, migrated, made live, or emptied): a call then runs after it. */
+  async callsOpen(capabilityId: string): Promise<void> {
+    while (this.callHolds.has(capabilityId)) await this.callHolds.get(capabilityId);
+  }
+  /**
+   * Run a call on the tool's live data (`version`: the one it loaded), counted, so an update waits for it. One that got
+   * past `callsOpen` before an update began waits for the update; if that made another version live, it's refused.
+   */
+  async liveCall<T>(capabilityId: string, version: number, fn: () => Promise<T>): Promise<T> {
+    if (this.callHolds.has(capabilityId)) {
+      await this.callsOpen(capabilityId);
+      if (this.registry.getCapability(capabilityId)?.activeVersion !== version) throw new PlatformError("conflict", `${capabilityId} was updated while this call waited; call it again`);
+    }
+    const c = this.liveCalls.get(capabilityId) ?? { running: 0, idle: [] };
+    this.liveCalls.set(capabilityId, c);
+    c.running++;
+    try {
+      return await fn();
+    } finally {
+      if (--c.running === 0) for (const done of c.idle.splice(0)) done();
+    }
+  }
+  /**
+   * Update the tool's live data with no call running on it (under its promotion lock): new calls wait, the ones
+   * running finish first (each has its deadline), then `fn` runs. So a backup taken here has every write, and restoring
+   * it undoes none. In memory, as the promotion lock.
+   */
+  async holdingCalls<T>(capabilityId: string, fn: () => Promise<T>): Promise<T> {
+    let release!: () => void;
+    this.callHolds.set(capabilityId, new Promise<void>((r) => (release = r)));
+    try {
+      const c = this.liveCalls.get(capabilityId);
+      if (c?.running) await new Promise<void>((r) => c.idle.push(r));
+      return await fn();
+    } finally {
+      this.callHolds.delete(capabilityId);
+      release();
+    }
   }
 
   // ---------- grants, secrets, config, agents, confirmations (platform/grants.ts) ----------

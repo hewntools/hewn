@@ -47,6 +47,9 @@ export class Invocation extends Domain {
   ) {
     const deadline = deadlineOf(within, CALL_DEADLINE_MS);
     requireScope(agent, "invoke");
+    // While its data is being updated (a version going live, a start over), a call waits and then runs on what's live.
+    this.visibleActive(agent, req.capabilityId);
+    await this.platform.callsOpen(req.capabilityId);
     const cap = this.visibleActive(agent, req.capabilityId);
     // trace = [origin caller, ...capabilities on the call path]
     if (trace.slice(1).includes(cap.id)) throw new PlatformError("forbidden", `call cycle: ${[...trace, cap.id].join(" → ")}`);
@@ -116,7 +119,7 @@ export class Invocation extends Domain {
     const sideEffect = readChain ? "read" : sideEffectOf(manifest, req);
     const endCall = readChain ? undefined : this.platform.activity.call();
     try {
-      executed = await this.execute(manifest, target, req, onCall, onModel, trace.join(" → "));
+      executed = await this.platform.liveCall(cap.id, version.row.version, () => this.execute(manifest, target, req, onCall, onModel, trace.join(" → ")));
     } catch (e) {
       if (held) throw held;
       const err = e as PlatformError;
