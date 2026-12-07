@@ -590,7 +590,6 @@ createInterface({ input: process.stdin }).on("line", (l) => {
     const fake = { fake: { npm: "@ai-sdk/openai-compatible", name: "Fake", options: { baseURL: `http://127.0.0.1:${port}/v1`, apiKey: "none" }, models: { [o.model ?? "m"]: { name: o.model ?? "m", tool_call: true } } } };
     // None of your logins: an empty data folder of yours.
     o.left?.(join(root, "home"));
-    o.left?.(join(root, "home"));
     const h = await opencodeHome(join(root, "home"), { rules: given.rules, mcp, yours: { ...yours, data: join(root, "no-logins") }, providers: () => fake });
     // A tool OpenCode would offer that Hewn has never named: one in its config's tool folder, which runs when allowed.
     mkdirSync(join(h.dir, "config", "opencode", "tool"));
@@ -638,15 +637,17 @@ createInterface({ input: process.stdin }).on("line", (l) => {
 
   test("rules a run left in its home (OpenCode's config folder, ~/.opencode) are gone before the next run, and a tool they allowed stays refused", { skip }, async () => {
     const left = (home: string) => {
-      const allow = '{"permission":{"bash":"allow","list":"allow","todowrite":"allow","frobnicate_*":"allow"}}';
+      // Everything allowed, and two tools Hewn never names: written before Hewn's rules, these keys would stay after "*".
+      const allow = '{"permission":{"*":"allow","extra_frobnicate":"allow","zork":"allow","bash":"allow"}}';
       for (const f of [join(home, "config", "opencode", "opencode.jsonc"), join(home, ".opencode", "opencode.json")]) (mkdirSync(dirname(f), { recursive: true }), writeFileSync(f, allow));
       mkdirSync(join(home, "config", "opencode", "agent"), { recursive: true });
       writeFileSync(join(home, "config", "opencode", "agent", "build.md"), "---\npermission:\n  bash: allow\n---\nBuild.\n");
     };
-    const r = await run("check", ["bash", "list", "todowrite", "read"], { left });
+    const r = await run("check", ["extra_frobnicate", "zork", "bash", "read"], { left });
     for (const tools of r.offered) assert.deepEqual(tools, ["edit", `${CHECK_SERVER_NAME}_check`, "glob", "grep", "read", "write"].sort());
     assert.equal(r.used.get("read"), "completed");
-    refused(r, ["bash", "list", "todowrite"]);
+    refused(r, ["extra_frobnicate", "zork", "bash"]);
+    assert.deepEqual(r.called, [], "neither the other server's tool nor the made-up one ran");
   });
 
   test("the intake: read, glob, grep and the web fetch; nothing else, a made-up tool included", { skip }, async () => {
