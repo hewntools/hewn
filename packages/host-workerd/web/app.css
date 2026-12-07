@@ -293,6 +293,8 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 /* Build log: shown by default, five lines tall, newest at the bottom; scroll up for the rest. */
 .log.tail { height: calc(8 * 1.65em + 2 * var(--s3)); max-height: none; }
 .setting.stacked { flex-direction: column; align-items: stretch; gap: var(--s2); }
+/* A row whose choice is too wide to sit beside its words on a phone (Second look for new tools): under them there. */
+@media (max-width: 640px) { .setting.stack-narrow { flex-direction: column; align-items: flex-start; gap: var(--s2); } }
 /* Settings and a version's page on a phone (one column): as wide as the screen, not as their widest line; a long path
    or name in a row (the backup folder) breaks where it must, not past the card. */
 @media (max-width: 760px) { .settings-layout > .settings-main { align-self: stretch; } .settings-card .sub.mono { overflow-wrap: anywhere; } }

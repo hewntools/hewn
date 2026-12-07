@@ -49,7 +49,7 @@ export const withShim = (html: string) => (/<head[^>]*>/i.test(html) ? html.repl
  * SameSite=Strict cookies on the rest of that redirect chain.
  */
 export const signedIn = (setCookie: string | string[], to = "/") => {
-  const headers = new Headers({ "content-type": "text/html; charset=utf-8", "content-security-policy": "default-src 'none'", "cache-control": "no-store" });
+  const headers = new Headers({ "content-type": "text/html; charset=utf-8", "content-security-policy": "default-src 'none'", "cache-control": "no-store", "cross-origin-opener-policy": "same-origin" });
   for (const c of [setCookie].flat()) headers.append("set-cookie", c);
   return new Response(`<!doctype html><meta http-equiv="refresh" content="0;url=${to}"><title>Signing in…</title>`, { status: 200, headers });
 };
@@ -88,8 +88,8 @@ export async function handleUi(platform: Platform, host: SurfaceHost, site: Site
   const key = platform.uiKey(capabilityId);
   const base = `${site.ui(capabilityId)}/~${key}/`;
 
-  // Ticket (from `hewn open` or the web client) → session token, handed to the page in the
-  // URL fragment and kept per tab by the session shim.
+  // Ticket (the web client's, for its frame) → session token, handed to the page in the URL fragment and kept per tab
+  // by the session shim. Never a renewal: those only work under the UI key (api/session, below).
   if (path === "/auth") {
     const session = platform.redeemUiTicket(url.searchParams.get("ticket") ?? "", capabilityId);
     if (!session || !key) return send(401, { error: "invalid or expired ticket; open it again from Hewn" });
@@ -113,11 +113,20 @@ export async function handleUi(platform: Platform, host: SurfaceHost, site: Site
       return new Response(null, { status: 204, headers: headers({ ...CORS_API, "access-control-allow-methods": "GET, POST", "access-control-allow-headers": "authorization, content-type, x-hewn-ui", "access-control-max-age": "600" }) });
     }
     const api = (status: number, body: unknown) => send(status, body, CORS_API);
-    const agent = platform.uiAgent(sessionToken(req), capabilityId);
-    if (!agent) return api(401, { error: "not signed in; open this app from Hewn" });
     // A custom header forces a CORS preflight; only the UI's own (opaque) origin passes it.
     const origin = req.headers.get("origin");
-    if (req.headers.get("x-hewn-ui") !== "1" || (origin !== null && origin !== "null")) return api(403, { error: "cross-origin or missing X-Hewn-UI header" });
+    const ownOrigin = req.headers.get("x-hewn-ui") === "1" && (origin === null || origin === "null");
+    // A new session for an open page whose session ran out: a renewal the web client got for it (never a ticket).
+    if (path === "/api/session") {
+      if (req.method !== "POST") return api(405, { error: "POST only" });
+      if (!ownOrigin) return api(403, { error: "cross-origin or missing X-Hewn-UI header" });
+      const ticket = (await readJson(req).catch(() => ({}))).ticket;
+      const session = typeof ticket === "string" ? platform.redeemUiRenewal(ticket, capabilityId) : undefined;
+      return session ? api(200, { session }) : api(401, { error: "invalid or expired ticket; open it again from Hewn" });
+    }
+    const agent = platform.uiAgent(sessionToken(req), capabilityId);
+    if (!agent) return api(401, { error: "not signed in; open this app from Hewn" });
+    if (!ownOrigin) return api(403, { error: "cross-origin or missing X-Hewn-UI header" });
     try {
       if (path === "/api/manifest") return api(200, platform.get(agent, capabilityId));
       if (path !== "/api/invoke") return api(404, { error: "not found" });

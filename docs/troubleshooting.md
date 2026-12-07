@@ -41,12 +41,15 @@ The cause is usually in `<home>/logs/hewn.log.crash`.
 On WSL the usual cause is the bus below. Fix that, then run the command again.
 
 **`hewn open` doesn't open a browser** (WSL, a server, an SSH session)
-It prints the link when it can't open one. On WSL it uses `wslview` if installed, else Windows' URL handler (`rundll32.exe url.dll,FileProtocolHandler`). `hewn open --print` only prints the link: on the public URL when one is set (with a QR code for a phone), else this machine's (`--local` forces that).
+It prints the link when it can't open one. On WSL it uses `wslview` if installed, else Windows' URL handler (`rundll32.exe url.dll,FileProtocolHandler`). `hewn open --print` only prints the link: on the public URL when one is set (with a QR code for a phone), else this machine's (`--local` forces that). The link signs whoever opens it in to Hewn as you, once, within 2 minutes; `hewn open <id> --print` does the same and lands on that tool's page.
 
 **Can't sign in from the phone / "Sign in with a passkey" fails**
 The [passkey](remote-access.md#4-sign-in-then-add-a-passkey) must have been added on the current public URL (`hewn url`): passkeys made for an old address stop working. Sign in with `hewn open --print` on the server and add one again.
 
 "Passkeys need the public URL over HTTPS" means the page isn't on `https://` (check the reverse proxy).
+
+**"…a link Hewn doesn't follow, or this browser held Hewn's cookie back" / "didn't keep Hewn's cookie"**
+You're signed in, but the page came from a link Hewn doesn't follow, or the browser didn't send Hewn's cookie when it opened the page, or didn't keep it after you signed in: a privacy setting or an extension can do the last two. Reload; if the message comes back, allow cookies for Hewn's address.
 
 If the page loads but every request is refused, check that the proxy keeps the `Host` header and points at the public listener (port + 1), not the local port; see [remote access](remote-access.md).
 

@@ -18,6 +18,7 @@ import { appPage, runPage } from "./tool.js";
 import { samplePage } from "./share.js";
 import { versionPage, versionsPage } from "./versions.js";
 import { hubPage, hubToolPage } from "./hub.js";
+import { opened } from "../passkey.js";
 
 export { route };
 
@@ -73,7 +74,7 @@ async function route() {
     if (p === "agents") return await agentsPage();
     if (p === "accounts") return await accountsPage();
     if (p === "settings") return await settingsPage(id, sub);
-    if (p === "passkey") return await passkeyPage();
+    if (p === "passkey") return await passkeyPage(q);
     page("", 680, empty("Not found", "That page doesn't exist."), h("a", { class: "btn self-center", href: "#/" }, "Home"));
   } catch (e) {
     if (n === routing) page("", 680, errorBox(e), h("a", { class: "btn self-start", href: "#/" }, "‹ Home"));
@@ -84,4 +85,6 @@ async function route() {
 }
 
 window.addEventListener("hashchange", () => (route(), pollInbox()));
+// Here signed in: the signed-out page that sent this browser on is done with it.
+opened();
 loadSettings().then(() => (route(), pollInbox()));
