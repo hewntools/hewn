@@ -410,20 +410,48 @@ describe("Full auto decides on the live version as it is when the checks pass", 
       t.queue(column("note"));
       const b = await t.platform.modify(t.claude, { capabilityId: "running-log", request: "a note" });
       await hold.migrating;
+      // An import waits: into the version live after it (v3, whose migration adds the column it fills in).
+      let imported = false;
+      const run = { id: "r1", date: "2026-12-01", distance_km: 5, duration_seconds: 1500, notes: null, recorded_at: "2026-12-01T00:00:00Z", note: "imported" };
+      const importing = t.platform.importData(USER, "running-log", { runs: [run] }).finally(() => (imported = true));
       const rollback = t.platform.rollback(USER, "running-log", 1);
       assert.throws(() => t.platform.archive(USER, "running-log"), code("conflict", /going live right now/));
-      // An import waits too: into the version live after it.
-      let imported = false;
-      const importing = t.platform.importData(USER, "running-log", {}).finally(() => (imported = true));
       await new Promise((r) => setTimeout(r, 50));
       assert.equal(imported, false, "the import waits for the version going live");
       hold.release();
       const done = await t.platform.settle(b.buildId);
       assert.equal(done.status, "promoted", done.log.join("\n"));
+      assert.deepEqual(await importing, { rows: 1 }, "it landed after v3 went live: the column it fills in is there");
       assert.deepEqual(await rollback, { from: 3, to: 1 }, "after it, from the version it made live");
-      await importing.catch(() => {});
+      const state = await (t.platform as any).runtime.dumpState({ capabilityId: "running-log" });
+      assert.equal(state.runs[0].note, "imported");
       assert.equal(active(), 1);
       await t.platform.invoke(USER, { capabilityId: "running-log", operation: "list_runs" });
+    } finally {
+      hold.undo();
+    }
+  });
+
+  test("a start over asked while a version migrates waits, then empties the data of the version that went live", async () => {
+    const { t, mode, active } = h;
+    mode(t.claude, "live");
+    const hold = holdMigration();
+    try {
+      t.queue(column("note"));
+      const b = await t.platform.modify(t.claude, { capabilityId: "running-log", request: "a note" });
+      await hold.migrating;
+      let emptied = false;
+      const over = t.platform.startOver(USER, "running-log", { confirm: "running-log" }).finally(() => (emptied = true));
+      await new Promise((r) => setTimeout(r, 50));
+      assert.equal(emptied, false, "it waits for the version going live");
+      hold.release();
+      const done = await t.platform.settle(b.buildId);
+      assert.equal(done.status, "promoted", done.log.join("\n"));
+      await over;
+      assert.equal(active(), 2);
+      // Migrated again from scratch with v2's migrations: its column is there.
+      const run = { id: "r1", date: "2026-12-01", distance_km: 5, duration_seconds: 1500, notes: null, recorded_at: "2026-12-01T00:00:00Z", note: "after" };
+      assert.deepEqual(await t.platform.importData(USER, "running-log", { runs: [run] }), { rows: 1 });
     } finally {
       hold.undo();
     }

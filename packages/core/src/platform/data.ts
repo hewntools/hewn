@@ -234,11 +234,21 @@ export class Data extends Domain {
    */
   async startOver(owner: Agent, capabilityId: string, req: { confirm: string; sample?: boolean }): Promise<{ backup: string | null; sample: Awaited<ReturnType<Domains["sharing"]["replaySample"]>> | null }> {
     requireOwner(owner);
-    const cap = this.visibleActive(owner, capabilityId);
+    this.visibleActive(owner, capabilityId);
     if (req.confirm !== capabilityId) throw new PlatformError("invalid_request", `type the id '${capabilityId}' to confirm`);
+    // Not while a version is backed up, migrated and made live: after it, on the version live then. Its sample data
+    // replays after, outside the lock (it calls the tool).
+    const backup = await this.platform.promotionLock(capabilityId, () => this.emptyNow(owner, capabilityId, req.sample));
+    const sample = req.sample ? await this.d.sharing.replaySample(capabilityId, owner.id) : null;
+    return { backup, sample };
+  }
+
+  /** Start over's emptying, under the tool's promotion lock: back up, drop and migrate again from scratch. */
+  private async emptyNow(owner: Agent, capabilityId: string, sample?: boolean): Promise<string | null> {
+    const cap = this.visibleActive(owner, capabilityId);
     const active = await this.loadVersion(capabilityId, cap.activeVersion!);
     // Asked to replay sample data it hasn't got: refused before anything is emptied.
-    if (req.sample && !sampleOrNull(active.files)) throw new PlatformError("invalid_request", `${capabilityId} has no sample data to replay; start over without it`);
+    if (sample && !sampleOrNull(active.files)) throw new PlatformError("invalid_request", `${capabilityId} has no sample data to replay; start over without it`);
     const live = { capabilityId };
     let backup: string | null = null;
     if (await this.runtime.hasState(live)) {
@@ -252,8 +262,7 @@ export class Data extends Domain {
     this.registry.dropWidgetCache(capabilityId);
     this.registry.addLifecycleEvent(capabilityId, "start-over", backup ? `data emptied; kept as ${backup}` : "data emptied", owner.id);
     this.logger(`${capabilityId}: started over by ${owner.id}${backup ? ` (backup ${backup})` : ""}`);
-    const sample = req.sample ? await this.d.sharing.replaySample(capabilityId, owner.id) : null;
-    return { backup, sample };
+    return backup;
   }
 
   /** Deleted (archived) capabilities, newest first: what the owner can restore. */
