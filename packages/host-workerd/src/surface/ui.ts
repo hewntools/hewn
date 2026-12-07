@@ -49,7 +49,7 @@ export const withShim = (html: string) => (/<head[^>]*>/i.test(html) ? html.repl
  * SameSite=Strict cookies on the rest of that redirect chain.
  */
 export const signedIn = (setCookie: string | string[], to = "/") => {
-  const headers = new Headers({ "content-type": "text/html; charset=utf-8", "content-security-policy": "default-src 'none'", "cache-control": "no-store" });
+  const headers = new Headers({ "content-type": "text/html; charset=utf-8", "content-security-policy": "default-src 'none'", "cache-control": "no-store", "cross-origin-opener-policy": "same-origin" });
   for (const c of [setCookie].flat()) headers.append("set-cookie", c);
   return new Response(`<!doctype html><meta http-equiv="refresh" content="0;url=${to}"><title>Signing in…</title>`, { status: 200, headers });
 };

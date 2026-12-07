@@ -7,7 +7,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 ### Fixes
 
 - A passkey sign-in in Firefox on a page another site opened now goes on to that page. Before, the sign-in page came straight back. See [Sign in, then add a passkey](docs/remote-access.md#4-sign-in-then-add-a-passkey).
-- A link to Hewn from another site now opens Home when you're already signed in, instead of the sign-in page. It opens Home whichever page it points to, so the other site can't choose where you land. See [How it's protected](docs/remote-access.md#how-its-protected).
+- A link to Hewn on another website now opens Home when you're already signed in, whichever page it points to, so the other site can't choose where you land, and it can no longer steer a Hewn window it opened. See [How it's protected](docs/remote-access.md#how-its-protected).
 
 ## 0.4.13 (2026-12-06)
 

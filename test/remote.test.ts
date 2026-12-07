@@ -112,7 +112,7 @@ describe("remote web access: the public listener on the public URL", () => {
   const port = (s: Server) => (s.address() as AddressInfo).port;
 
   /** A request as the reverse proxy forwards it: the browser's Host, Origin and cookie. */
-  const http = (to: Server, path: string, o: { method?: string; host?: string; cookie?: string; origin?: string; fetchSite?: string; body?: unknown } = {}) =>
+  const http = (to: Server, path: string, o: { method?: string; host?: string; cookie?: string; origin?: string; fetchSite?: string; navigate?: boolean; body?: unknown } = {}) =>
     new Promise<Res>((res, rej) => {
       const body = o.body !== undefined ? JSON.stringify(o.body) : undefined;
       const r = request(
@@ -126,6 +126,7 @@ describe("remote web access: the public listener on the public URL", () => {
             ...(o.cookie ? { cookie: o.cookie } : {}),
             ...(o.origin ? { origin: o.origin } : {}),
             ...(o.fetchSite ? { "sec-fetch-site": o.fetchSite } : {}),
+            ...(o.navigate ? { "sec-fetch-dest": "document" } : {}),
             ...(path.startsWith("/api/") || path.startsWith("/passkey/") ? { "x-hewn-ui": "1" } : {}),
             ...(body ? { "content-type": "application/json", "content-length": String(Buffer.byteLength(body)) } : {}),
           },
@@ -217,10 +218,26 @@ describe("remote web access: the public listener on the public URL", () => {
     assert.equal((await web("/api/session", { cookie, origin: "" })).status, 200, "neither header");
   });
 
+  test("a page load another site started, one under the same domain too, is answered as signed out, cookie or not; Hewn's own loads, typed addresses and apps' links aren't", async () => {
+    const cookie = await signInWithLink();
+    const load = (fetchSite?: string, path = "/") => web(path, { cookie, origin: "", navigate: true, ...(fetchSite ? { fetchSite } : {}) });
+    for (const elsewhere of ["same-site", "cross-site"]) {
+      const page = await load(elsewhere);
+      assert.equal(page.status, 401, elsewhere);
+      assert.match(page.body, /<main class="signin" id="signed-out">/);
+      assert.equal((await load(elsewhere, "/approve?code=ABC-123")).status, 401, `${elsewhere}: an agent's approval`);
+    }
+    for (const own of ["same-origin", "none", undefined]) assert.equal((await load(own)).status, 200, String(own));
+    assert.equal((await web("/approve", { cookie, origin: "", navigate: true, fetchSite: "same-origin" })).headers.location, "/#/agents");
+    // Not a page load: the page's own question, answered as before.
+    assert.equal((await web("/api/session", { cookie, fetchSite: "same-origin" })).status, 200);
+  });
+
   test("the web client and the signed-out page keep no handle for the page that opened them (Cross-Origin-Opener-Policy)", async () => {
     assert.equal((await web("/")).headers["cross-origin-opener-policy"], "same-origin", "signed out");
     assert.equal((await web("/approve?code=ABC-123")).headers["cross-origin-opener-policy"], "same-origin", "an agent's approval, signed out");
     assert.equal((await web("/", { cookie: await signInWithLink() })).headers["cross-origin-opener-policy"], "same-origin", "the web client");
+    assert.equal((await web(`/auth?ticket=${t.platform.createWebTicket(USER)}`)).headers["cross-origin-opener-policy"], "same-origin", "the step after a sign-in link");
   });
 
   test("add a passkey from the device, then sign in with it", async () => {

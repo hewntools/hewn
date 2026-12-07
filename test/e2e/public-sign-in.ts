@@ -5,14 +5,16 @@
 // told so instead of going round; and a page that opened Hewn keeps no handle on it. Run by first-run.e2e.ts
 // (Chromium); the steps take any browser.
 //
-// https://hewn.example.com is this Hewn's public listener as a reverse proxy forwards it, and
-// https://elsewhere.example.net another site with a link to it. Their requests go through the browser's routing,
+// https://hewn.example.com is this Hewn's public listener as a reverse proxy forwards it,
+// https://elsewhere.example.net another site with a link to it, and https://blog.example.com one under the same domain. Their requests go through the browser's routing,
 // after the browser has chosen which cookies go with them.
 import { request } from "node:http";
 import { FakeAuthenticator } from "../fake-authenticator.ts";
 
 const PUBLIC = "https://hewn.example.com";
 const ELSEWHERE = "https://elsewhere.example.net";
+/** Another name under Hewn's domain: the same site, which SameSite lets the cookie come from. */
+const SIBLING = "https://blog.example.com";
 
 type Step = (name: string, fn: () => Promise<void>) => Promise<void>;
 type Sv = { admin: (cmd: string, args: unknown) => Promise<any> };
@@ -62,17 +64,23 @@ export async function publicSignInSteps({ browser, step, sv, publicPort }: { bro
       if (headers.accept === "text/event-stream") return route.abort();
       if (r.resourceType() === "document") {
         if (holdBack) delete headers.cookie;
-        loads.push(`${r.url().slice(PUBLIC.length)} ${headers.cookie ? "with" : "without"}`);
+        // Chromium adds Fetch Metadata after its routing has seen the request (Firefox before): for a load the sibling
+        // site started, the headers it sends there.
+        if (!headers["sec-fetch-site"] && headers.referer?.startsWith(`${SIBLING}/`)) Object.assign(headers, { "sec-fetch-site": "same-site", "sec-fetch-dest": "document" });
+        // The mark's value and a ticket differ each time; "with": the session cookie came along.
+        loads.push(`${r.url().slice(PUBLIC.length).replace(/signed-in=[^&#]*/, "signed-in").replace(/ticket=[^&#]*/, "ticket")} ${/__Host-hewn_web=/.test(headers.cookie ?? "") ? "with" : "without"}`);
       }
       const res = await forward(publicPort, new URL(r.url()), r.method(), headers, r.postDataBuffer());
       for (const h of ["transfer-encoding", "connection", "keep-alive", ...(dropCookies ? ["set-cookie"] : [])]) delete res.headers[h];
       await route.fulfill(res);
     });
-    await ctx.route(`${ELSEWHERE}/**`, (route: any) => {
-      const to = new URL(route.request().url()).searchParams.get("to")!;
-      // A link, and a button that opens Hewn in a window of its own and keeps the handle (`w`).
-      return route.fulfill({ contentType: "text/html", body: `<!doctype html><a id="out" href="${to}">To Hewn</a><button id="pop" onclick='window.w = window.open(${JSON.stringify(to)})'>Open Hewn</button>` });
-    });
+    for (const site of [ELSEWHERE, SIBLING]) {
+      await ctx.route(`${site}/**`, (route: any) => {
+        const to = new URL(route.request().url()).searchParams.get("to")!;
+        // A link, and a button that opens Hewn in a window of its own and keeps the handle (`w`).
+        return route.fulfill({ contentType: "text/html", body: `<!doctype html><a id="out" href="${to}">To Hewn</a><button id="pop" onclick='window.w = window.open(${JSON.stringify(to)})'>Open Hewn</button>` });
+      });
+    }
     if (noStorage) await ctx.addInitScript(() => Object.defineProperty(window, "sessionStorage", { get: () => { throw new DOMException("The operation is insecure.", "SecurityError"); } }));
     // The device's passkey answers the sign-in.
     await ctx.exposeFunction("e2ePasskey", (challenge: string) => passkey.get(challenge, new URL(PUBLIC).hostname, PUBLIC));
@@ -89,9 +97,9 @@ export async function publicSignInSteps({ browser, step, sv, publicPort }: { bro
       Object.defineProperty(navigator, "credentials", { value: { get, create: async () => Promise.reject(new Error("not in this test")) } });
     });
     const page = await ctx.newPage();
-    /** Open `to` from a link on another site. */
-    const follow = async (to: string) => {
-      await page.goto(`${ELSEWHERE}/?to=${encodeURIComponent(to)}`);
+    /** Open `to` from a link on another site (`from`). */
+    const follow = async (to: string, from = ELSEWHERE) => {
+      await page.goto(`${from}/?to=${encodeURIComponent(to)}`);
       await page.locator("#out").click();
     };
     const settle = async (n: number) => {
@@ -131,21 +139,58 @@ export async function publicSignInSteps({ browser, step, sv, publicPort }: { bro
         await settle(2);
         expectLoads(loads, ["/approve?code=ABC-123 without", "/?signed-in with"]);
         if (page.url() !== `${PUBLIC}/#/agents`) throw new Error(`at ${page.url()}`);
+        // From a site under the same domain the cookie comes along, and Hewn answers the load as signed out all the same.
+        loads.length = 0;
+        await follow(`${PUBLIC}/#/run/a-tool?op=delete`, SIBLING);
+        await atHome(page);
+        await settle(2);
+        expectLoads(loads, ["/ with", "/?signed-in with"]);
+        // A link that carries the mark itself: the page stops and says so, with Hewn's own address in the bar, not the
+        // link's, so a reload opens Home.
+        loads.length = 0;
+        await follow(`${PUBLIC}/?signed-in#/run/a-tool?op=delete`);
+        await page.getByText("this browser held Hewn's cookie back").waitFor();
+        await settle(1);
+        expectLoads(loads, ["/?signed-in without"]);
+        if (page.url() !== `${PUBLIC}/`) throw new Error(`at ${page.url()}`);
+        await page.reload();
+        await atHome(page);
       } finally {
         await ctx.close();
       }
     });
 
-    await step("a passkey sign-in on a page another site opened goes on to that page with a load of its own, not a reload, from /?#… too; an agent's approval to Agents; from an address that isn't a page, Home (#166, #114)", async () => {
-      for (const [to, load] of [["/#/activity", "/"], ["/?#/activity", "/?"]]) {
+    await step("a sign-in link from another site, or from one under the same domain, lands as it does from the address bar (#166)", async () => {
+      for (const from of [ELSEWHERE, SIBLING]) {
+        const { ctx, page, loads, follow, settle } = await onPublic();
+        try {
+          const { ticket } = await sv.admin("web-ticket", {});
+          await follow(`${PUBLIC}/auth?ticket=${ticket}`, from);
+          await page.waitForURL(`${PUBLIC}/#/passkey`);
+          await settle(2);
+          // The step after it is the page's own load.
+          expectLoads(loads, ["/auth?ticket without", "/ with"]);
+        } finally {
+          await ctx.close();
+        }
+      }
+    });
+
+    await step("a passkey sign-in on a page another site opened goes on to that page with a load of its own, not a reload, from /?#… and an address with the mark already too, keeping the rest of its query; an agent's approval to Agents; from an address that isn't a page, Home (#166, #114)", async () => {
+      for (const [to, load, at] of [
+        ["/#/activity", "/", "/#/activity"],
+        ["/?#/activity", "/?", "/#/activity"],
+        ["/?signed-in#/activity", "/?signed-in", "/#/activity"],
+        ["/?keep=1#/activity", "/?keep=1", "/?keep=1#/activity"],
+      ]) {
         const { ctx, page, loads, follow, settle } = await onPublic();
         try {
           await follow(`${PUBLIC}${to}`);
           await page.getByRole("button", { name: "Sign in with a passkey" }).click();
           await page.getByRole("heading", { name: "Activity" }).waitFor();
           await settle(2);
-          expectLoads(loads, [`${load} without`, "/?signed-in with"]);
-          if (page.url() !== `${PUBLIC}/#/activity`) throw new Error(`at ${page.url()}`);
+          expectLoads(loads, [`${load} without`, `${load === "/?keep=1" ? "/?keep=1&" : "/?"}signed-in with`]);
+          if (page.url() !== `${PUBLIC}${at}`) throw new Error(`at ${page.url()}`);
         } finally {
           await ctx.close();
         }
@@ -174,9 +219,14 @@ export async function publicSignInSteps({ browser, step, sv, publicPort }: { bro
           await held.page.getByText("this browser held Hewn's cookie back").waitFor();
           await held.settle(3);
           expectLoads(held.loads, ["/ without", "/?signed-in without"]);
-          // Again from there: told again, and the button works.
+          if (held.page.url() !== `${PUBLIC}/`) throw new Error(`at ${held.page.url()}`);
+          // Again from there: a sign-in is a click, so it goes on again, and is told again; the button works.
+          held.loads.length = 0;
           await button.click();
-          await held.page.waitForFunction(() => !(document.getElementById("passkey") as HTMLButtonElement).disabled);
+          await held.settle(1);
+          await held.page.getByText("this browser held Hewn's cookie back").waitFor();
+          expectLoads(held.loads, ["/?signed-in without"]);
+          if (!(await button.isEnabled())) throw new Error("the button stayed off");
           // Signed in now, a link from another site: Home once, then told.
           held.loads.length = 0;
           await held.follow(`${PUBLIC}/#/activity`);

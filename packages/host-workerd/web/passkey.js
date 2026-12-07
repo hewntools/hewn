@@ -76,11 +76,11 @@ export async function signIn() {
 
 // ---------- the signed-out page ----------
 //
-// The session cookie is SameSite=Strict, so a browser holds it back on a load another site started (a link in mail,
-// chat or another site), and Firefox on the page's own reload of such a load too. The page's own requests carry it:
-// the signed-out page asks Hewn whether this browser is signed in after all. If it is, it goes on with a load of its
-// own: Home, since the site that opened the page doesn't choose where you land. After a passkey sign-in it goes on to
-// the page that was asked for (#114).
+// The session cookie is SameSite=Strict, so a browser holds it back on a load another site started (a link on another
+// website), and Firefox on the page's own reload of such a load too; Hewn answers one from a site under the same domain
+// as signed out too (web.ts). The page's own requests carry the cookie: the signed-out page asks Hewn whether this
+// browser is signed in after all. If it is, it goes on with a load of its own: Home, since the site that opened the
+// page doesn't choose where you land. After a passkey sign-in it goes on to the page that was asked for (#114).
 
 /** Whether this browser is signed in to Hewn (asked by the page itself, so the cookie goes along). */
 async function hasSession() {
@@ -92,24 +92,22 @@ async function hasSession() {
   }
 }
 
-/** On a load `goOn` started: the signed-out page back on it means the browser held the cookie back on Hewn's own load too. */
+/**
+ * On a load `goOn` started, with a value of its own each time (so the address differs from the one on screen, even
+ * one that has it already). The signed-out page back on it, signed in, means the browser held the cookie back on
+ * Hewn's own load too (or a link carried it).
+ */
 const WENT_ON = "signed-in";
 
 /**
  * Signed in: on to `to`; from an agent's approval, to Agents (its request waits in the Inbox, and nothing on Agents
- * approves it in one click).
- * Not a reload, which may be sent as the load it repeats: a load of its own, marked with WENT_ON, which also makes
- * the address differ from this one (one that differs only after # would just scroll). Whether it went.
+ * approves it in one click). Not a reload, which may be sent as the load it repeats: a load of its own, marked
+ * WENT_ON (one that differed only after # would just scroll).
  */
-function goOn(to, note) {
-  if (new URLSearchParams(location.search).has(WENT_ON)) {
-    note("You're signed in, but this browser held Hewn's cookie back when it opened the page. Open Hewn from the address bar or a bookmark.");
-    return false;
-  }
+function goOn(to) {
   const url = new URL(location.pathname === "/approve" ? "/#/agents" : to, location.href);
-  url.search = url.search ? `${url.search}&${WENT_ON}` : `?${WENT_ON}`;
+  url.searchParams.set(WENT_ON, Date.now().toString(36));
   location.replace(url.href);
-  return true;
 }
 
 /** The web client is open, signed in: the mark `goOn` added leaves the address. */
@@ -129,8 +127,14 @@ const signedOut = document.getElementById("signed-out");
 if (signedOut) {
   const noteBox = document.getElementById("signed-out-note");
   const note = (text) => ((noteBox.textContent = text), (noteBox.hidden = false));
-  // A load another site started, signed in: Home.
-  hasSession().then((yes) => yes && goOn("/", note));
+  // A load another site started, signed in: Home, unless this load is one goOn started. Then it stops, and takes the
+  // address (which a link may have chosen) off the bar, so a reload opens Home.
+  hasSession().then((yes) => {
+    if (!yes) return;
+    if (!new URLSearchParams(location.search).has(WENT_ON)) return goOn("/");
+    history.replaceState(null, "", "/");
+    note("You're signed in, but this browser held Hewn's cookie back when it opened this page. Allow cookies for this site, then reload.");
+  });
 
   const button = document.getElementById("passkey");
   const error = document.getElementById("passkey-error");
@@ -144,9 +148,10 @@ if (signedOut) {
     error.hidden = true;
     try {
       await signIn();
-      // The page asked for (#114): the web client at its #/… address; from an address that isn't a page, Home.
-      if (!(await hasSession())) show("Signed in, but this browser didn't keep Hewn's cookie. Allow cookies for this site, then try again.");
-      else if (goOn(location.pathname === "/" ? `/${location.search}${location.hash}` : "/", note)) return;
+      // The page asked for (#114): the web client at its #/… address; from an address that isn't a page, Home. Each try
+      // is a click, so no guard here.
+      if (await hasSession()) return goOn(location.pathname === "/" ? `/${location.search}${location.hash}` : "/");
+      show("Signed in, but this browser didn't keep Hewn's cookie. Allow cookies for this site, then try again.");
     } catch (e) {
       show(passkeyError(e));
     }

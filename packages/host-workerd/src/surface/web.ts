@@ -60,7 +60,8 @@ const send = (status: number, body: unknown, headers: Record<string, string> = {
  * a bottom-anchored column, phone-width first), static HTML on the design system; no inline script,
  * so the strict CSP holds (and on this machine no script at all). On the public URL with a passkey it offers passkey sign-in (passkey.js);
  * a sign-in link from the server is the other way in. On the public URL passkey.js also asks whether this browser is
- * signed in after all (a link from another site arrives without the Strict cookie) and goes on to Home if it is.
+ * signed in after all (a link from another site arrives without the Strict cookie, or is answered as signed out)
+ * and goes on to Home if it is.
  */
 function signedOutPage(site: Site, status: number, title: string, line: string, command = "hewn open", passkey = false, hosted?: Hosted): Response {
   // Hosted: the owner has no terminal; the host signs them in (a link, when it gives one).
@@ -144,7 +145,7 @@ function webBuildOf(host: SurfaceHost): Promise<string> {
 async function serveStatic(host: SurfaceHost, site: Site, path: string, setCookie?: string): Promise<Response> {
   const name = path === "/" ? "index.html" : path.slice(1);
   const data = name.includes("..") ? undefined : await host.asset(`web/${name}`);
-  if (!data) return new Response("not found", { status: 404, headers: { "content-security-policy": webCsp(site) } });
+  if (!data) return new Response("not found", { status: 404, headers: { "content-security-policy": webCsp(site), ...COOP } });
   return new Response(body(data), {
     status: 200,
     headers: { "content-type": typeOf(name), "content-security-policy": webCsp(site), "x-content-type-options": "nosniff", "cache-control": "no-store", ...COOP, ...(setCookie ? { "set-cookie": setCookie } : {}) },
@@ -205,7 +206,12 @@ export async function handleWeb(platform: Platform, host: SurfaceHost, site: Sit
   }
 
   const current = cookieValue(req, cookieName(site));
-  const owner = platform.webPrincipal(current);
+  // On the public URL a page load another site started is answered as signed out, one from a site under the same
+  // domain (`blog.example.com` beside `hewn.example.com`) too, though SameSite lets the cookie come from there: the
+  // signed-out page asks whether this browser is signed in, and opens Home. No other site chooses the page the owner
+  // lands on. Hewn's own loads are same-origin; an address typed, a bookmark and an app's link, none.
+  const fromElsewhere = site.kind === "public" && !path.startsWith("/api/") && req.headers.get("sec-fetch-dest") === "document" && ["same-site", "cross-site"].includes(req.headers.get("sec-fetch-site") ?? "");
+  const owner = fromElsewhere ? undefined : platform.webPrincipal(current);
   // From an agent's sign-in page ("Open Hewn to approve"). That page may open in a browser that
   // isn't signed in to Hewn: then say how to approve from a terminal instead of a dead end.
   if (path === "/approve") {
