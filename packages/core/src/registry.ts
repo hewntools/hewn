@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BundleSummary } from "./bundle.ts";
-import type { CapabilityManifest, ToolSource } from "./manifest.ts";
+import type { CapabilityManifest, ModelRequirement, ToolSource } from "./manifest.ts";
 import type { CheckWarning, Sql } from "./ports.ts";
 
 export interface CapabilityRow {
@@ -78,6 +78,13 @@ export interface BuildReview {
   asks?: { grants: string[]; settings: string[] };
   /** Held on Full auto because the tool's live version moved while this was built on it (a rollback, another change). */
   moved?: true;
+  /**
+   * What the owner's one Allow gives and takes (absent on reviews from before 0.4.14: Allow grants nothing then):
+   * exactly these grants (named on the card), and the values the version declares (its settings, with suggested
+   * values, and keys), which Allow takes on the same card for any not set yet. A connection that signs in gets its keys
+   * by signing in (`signIn`), after. `model`: what it asks for, for whether a model can run it.
+   */
+  allow?: { grants: string[]; settings: { name: string; description: string; suggested?: string }[]; keys: { name: string; description: string }[]; signIn?: true; model?: ModelRequirement; modelProblem?: string };
   /** What its checks found that didn't fail it (absent: none). The build's log has them too. */
   warnings?: CheckWarning[];
   /** Whether the candidate has sample data (Try it starts with it; without, empty). Absent on reviews from before 0.4.13. */

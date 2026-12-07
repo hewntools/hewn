@@ -426,6 +426,14 @@ async function main() {
         const [action, id] = positional();
         if (action === "approve" || action === "reject") {
           if (!id) throw new Error(`usage: hewn review ${action} <buildId>`);
+          // Values it goes live with (a setting, a key) are filled in on the web client's card, with its Allow.
+          const a = action === "approve" ? (await c.call("buildsInReview")).find((x: { buildId: string }) => x.buildId === id)?.review?.allow : undefined;
+          const fill = a ? [...a.settings, ...a.keys].map((x: { name: string }) => x.name) : [];
+          if (fill.length) {
+            console.log(`✖ ${id} goes live with ${fill.join(", ")} set. Allow it in Hewn's web client (the Inbox), where you fill ${fill.length === 1 ? "it" : "them"} in.`);
+            process.exitCode = 1;
+            return;
+          }
           const b = await c.call(action === "approve" ? "approveBuild" : "rejectBuild", id);
           console.log(b.status === "promoted" ? `✔ ${b.capabilityId}: v${b.resultVersion} is live` : b.status === "cancelled" ? `✔ turned down: ${b.kind === "create" ? `${b.capabilityId} never went live` : `${b.capabilityId} is unchanged`}` : `✖ ${b.log.at(-1)}`);
           return;
@@ -444,6 +452,8 @@ async function main() {
             console.log(`    what it does: ${read.summary.message}`);
             for (const f of (read.summary.findings ?? []).filter((x: any) => x.kind === "warn")) console.log(`    ! ${f.title}${f.file ? `  (${f.file}${f.line ? `:${f.line}` : ""})` : ""}`);
           } else if (read?.unread) console.log(`    the code wasn't read: ${read.unread}`);
+          if (r.allow?.grants.length) console.log(`    allowing it also allows: ${r.allow.grants.join(", ")}`);
+          if (r.allow && r.allow.settings.length + r.allow.keys.length) console.log(`    it goes live with these set (fill them in on the web): ${[...r.allow.settings, ...r.allow.keys].map((x: { name: string }) => x.name).join(", ")}`);
           if (r.asks) console.log(`    it asks for ${[r.asks.grants.length && `new access (${r.asks.grants.join(", ")})`, r.asks.settings.length && `new or changed settings (${r.asks.settings.join(", ")})`].filter(Boolean).join(" and ")}`);
           if (r.moved) console.log("    the tool changed while this was built (a rollback or another change)");
           if (r.connection) console.log("    it's a connection: this code holds your sign-in for that service");

@@ -551,7 +551,11 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       return cancelled;
     }
     if (sub === "discard" && method === "POST") return platform.discardBuild(owner, id);
-    if (sub === "approve" && method === "POST") return platform.approveBuild(owner, id);
+    // One Allow: the values the card asked for (settings, keys) come with it.
+    if (sub === "approve" && method === "POST") {
+      const body = await readJson(req).catch(() => ({}));
+      return platform.approveBuild(owner, id, { settings: body.settings, keys: body.keys });
+    }
     if (sub === "reject" && method === "POST") return platform.rejectBuild(owner, id);
     // Check it yourself, on a held build or an agent's tool that went live: your builder reads its code now, whatever
     // Settings › AI says, and it's kept.

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A build: its page, or the panel in the change drawer.
-import { actorLabel, api, appIcon, builderLabel, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, kindTag, pixelGlyph, rowCells, setWallpaper, shown, skeleton, stepRow, tintOf, toast } from "../kit.js";
+import { actorLabel, andList, api, appIcon, builderLabel, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, kindTag, pixelGlyph, rowCells, setWallpaper, shown, skeleton, stepRow, tintOf, toast } from "../kit.js";
 import { AGENT_CATALOG, agentTile, catalogOf } from "./agents.js";
 import { isDark, shotUrl, withTheme } from "./appearance.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
@@ -12,7 +12,7 @@ import { pollInbox } from "./inbox.js";
 import { route } from "./router.js";
 import { conversationThread } from "./intake.js";
 import { titleCase } from "./models.js";
-import { changeList, reviewAsks, reviewChanges, reviewOp, reviewReading, reviewRequest, reviewTitle, reviewWarnings, warnedWords, warningsAsk } from "./review.js";
+import { changeList, reviewAllow, reviewAsks, reviewChanges, reviewOp, reviewReading, reviewRequest, reviewTitle, reviewWarnings, warnedWords, warningsAsk } from "./review.js";
 import { appBar } from "./tool.js";
 import { openCapability, openChange } from "./tool-actions.js";
 import { addWidgetSheet, widgetPreview } from "./widgets.js";
@@ -371,6 +371,8 @@ function buildPanel(id, { compact = false, onPromoted, carry } = {}) {
     const clockTimer = setInterval(tickClock, 1000);
     leave(() => clearInterval(clockTimer));
 
+    // Allowed on its card in this page (one Allow did it all): the Authorize sheet doesn't open after.
+    let allowedHere = false;
     const ready = async () => {
       const detail = await api(`/capabilities/${enc(b.capabilityId)}`).catch(() => null);
       invalidateCaps();
@@ -384,7 +386,8 @@ function buildPanel(id, { compact = false, onPromoted, carry } = {}) {
         // Its steps as Hewn last sent them (the passes it ran, each one's time), now at yours.
         step = { ...step, step: "auth" };
         live();
-        if (!(await grantsSheet(b.capabilityId)))
+        // Allowed on its card: that was the one step, and nothing else opens (the card below says what's left, if anything).
+        if (allowedHere || !(await grantsSheet(b.capabilityId)))
           return put(card, head(appIcon(c, { size: compact ? 36 : 64, badge: "warn" }), `${c.name} needs you`, "Built. Authorize it to use it.", h("button", { class: "primary", onclick: () => grantsSheet(b.capabilityId).then((ok) => ok && ready()) }, "Authorize…")), logBlock(false));
       }
       if (compact && onPromoted) return put(card, head(appIcon(c, { size: 36 }), `${c.name} · v${b.resultVersion ?? ""}`, [kindWord(b), tests].filter(Boolean).join(" · ")), onPromoted(b), logBlock(false));
@@ -564,10 +567,13 @@ function buildPanel(id, { compact = false, onPromoted, carry } = {}) {
     };
 
     const inReview = () => {
+      // One Allow: what it also lets the tool do, and the values it goes live with, filled in here.
+      const allow = reviewAllow(b, all, () => checkAllow());
       const decide = (approve, btn) => async () => {
         btn.disabled = true;
         try {
-          const r = await api(`/builds/${enc(id)}/${approve ? "approve" : "reject"}`, { method: "POST" });
+          const r = await api(`/builds/${enc(id)}/${approve ? "approve" : "reject"}`, { method: "POST", ...(approve ? { body: allow.values() } : {}) });
+          if (approve) allowedHere = true;
           invalidateCaps();
           pollInbox();
           settle(r);
@@ -578,6 +584,13 @@ function buildPanel(id, { compact = false, onPromoted, carry } = {}) {
       };
       const yes = h("button", { class: "primary" }, "Allow");
       const no = h("button", {}, "Don't allow");
+      const fillNote = h("div", { class: "small muted" });
+      const checkAllow = () => {
+        const left = allow.missing();
+        yes.disabled = left.length > 0 || !!b.review.allow?.modelProblem;
+        fillNote.textContent = left.length ? `Fill in ${andList(left)} to allow it.` : "";
+      };
+      checkAllow();
       yes.addEventListener("click", decide(true, yes));
       no.addEventListener("click", decide(false, no));
       const changes = reviewChanges(b.review);
@@ -664,7 +677,9 @@ function buildPanel(id, { compact = false, onPromoted, carry } = {}) {
         changes && [h("div", { class: "eyebrow" }, changes.every(([ok]) => ok) ? "Nothing else changes" : "Also"), changeList(changes)],
         shownFiles && files,
         reviewRequest(b, all),
+        allow.block,
         h("div", { class: "row tight wrap" }, yes, no, cap().version && h("a", { class: "btn", href: `#/${cap().ui ? "app" : "run"}/${enc(b.capabilityId)}` }, "Later")),
+        fillNote,
         logBlock(false),
       );
     };

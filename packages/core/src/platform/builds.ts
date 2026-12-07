@@ -15,7 +15,8 @@ import { EFFORT, MODEL_NAME } from "../build-models.ts";
 import type { BuildPass, Files } from "../ports.ts";
 import { isPolish, type Pass, PASS_TRIES, PASSES, POLISH_KEEPS, passRequest } from "../passes.ts";
 import { SAMPLE_FILE } from "../bundle.ts";
-import type { BuildContext, BuildFeedback, BuildKind, BuildModel, BuildReading, BuildReview, BuildRow, BuildTurn } from "../registry.ts";
+import type { BuildContext, BuildFeedback, BuildKind, BuildModel, BuildReading, BuildReview, BuildRow, BuildTurn, GrantKind } from "../registry.ts";
+import { hostOf } from "./grants.ts";
 import { sha256 } from "../sha256.ts";
 import { MAX_SATURATION } from "./presentation.ts";
 import { attachmentRefs } from "./attachments.ts";
@@ -2204,10 +2205,51 @@ export class Builds extends Domain {
    * The owner lets an agent's change, or new tool, go live: exactly the candidate that passed
    * validation. If the capability changed meanwhile, the build fails (retry it to build on the new version).
    */
-  async approveBuild(owner: Agent, buildId: string): Promise<BuildView> {
+  /**
+   * What the owner's one Allow on a held build still needs (`BuildReview.allow`): of the values its version declares, the
+   * settings and keys not set yet, and why a model it asks for can't run (`modelProblem`). Undefined for a review from
+   * before 0.4.14.
+   */
+  allowNeeds(b: BuildRow): BuildReview["allow"] {
+    const a = b.review?.allow;
+    if (!a) return undefined;
+    const known = !!this.registry.getCapability(b.capabilityId);
+    const set = known ? this.registry.config(b.capabilityId) : {};
+    const modelProblem = a.model ? this.platform.modelProblem(a.model) : undefined;
+    return {
+      ...a,
+      settings: a.settings.filter((s) => set[s.name] === undefined),
+      keys: a.keys.filter((k) => !known || this.secrets.get(b.capabilityId, k.name) === undefined),
+      ...(modelProblem ? { modelProblem } : {}),
+    };
+  }
+
+  /**
+   * The owner lets an agent's change, or new tool, go live: exactly the candidate that passed validation. One Allow does
+   * it all (`BuildReview.allow`): it takes the values the version needs and hasn't got (`values`: its settings and keys;
+   * without one of them nothing goes live), and gives exactly the grants the card named, no others. A grant the owner
+   * said no to on the version it replaces, which this one asks for without naming it, stays said no to. If the
+   * capability changed meanwhile, the build fails (retry it to build on the new version).
+   */
+  async approveBuild(owner: Agent, buildId: string, values: { settings?: Record<string, unknown>; keys?: Record<string, unknown> } = {}): Promise<BuildView> {
     requireOwner(owner);
     const build = this.mustBuild(buildId);
     if (build.status !== "review" || !build.review) throw new PlatformError("conflict", `build ${buildId} isn't waiting for review (it is ${build.status})`);
+    const need = this.allowNeeds(build);
+    const given = (o: Record<string, unknown> | undefined, keep: (v: string) => string) => Object.fromEntries(Object.entries(o ?? {}).filter(([, v]) => typeof v === "string" && keep(v)).map(([k, v]) => [k, keep(v as string)]));
+    const settings = given(values.settings, (v) => v.trim());
+    const keys = given(values.keys, (v) => v);
+    if (need) {
+      const missing = [...need.settings.filter((s) => !settings[s.name]).map((s) => s.name), ...need.keys.filter((k) => !keys[k.name]).map((k) => k.name)];
+      if (missing.length) throw new PlatformError("invalid_request", `fill in ${missing.join(", ")} to allow it: it goes live with ${missing.length === 1 ? "it" : "them"} set, or not at all`);
+      if (need.modelProblem) throw new PlatformError("invalid_request", `it needs a model: ${need.modelProblem}. Set one up under Settings › AI › Models, then allow it`);
+      const hosts = new Set((JSON.parse(text((await this.loadCandidate(build.review.contentHash)).files["capability.json"])) as CapabilityManifest).requires?.hosts ?? []);
+      for (const s of need.settings) {
+        const v = settings[s.name];
+        if (v.length > 2000) throw new PlatformError("invalid_request", `${s.name} must be 1–2000 characters`);
+        if (hosts.has(`config:${s.name}`) && !hostOf(v)) throw new PlatformError("invalid_request", `${s.name} must be a URL or host name (its host is what it may connect to)`);
+      }
+    }
     const cap = this.registry.getCapability(build.capabilityId);
     const log = [...build.log];
     const step = (message: string) => (log.push(message), this.buildEvent(buildId, message, `build ${buildId} [${build.kind} ${build.capabilityId}, approved by ${owner.id}]`));
@@ -2220,6 +2262,7 @@ export class Builds extends Domain {
       step(`approved by ${owner.id}`);
       const version = await this.d.validation.promoteVersion(build, manifest, v.files, { hash: build.review.contentHash, js: v.bundle }, step, build.baseVersion);
       step(`promoted: implementation v${version} is now active`);
+      if (need) this.allowWith(owner, build, version, need, settings, keys, step);
       this.d.schedules.applyApprovedSchedules(build, step);
       this.registry.updateBuild(buildId, { status: "promoted", resultVersion: version, review: null, log });
     } catch (e) {
@@ -2232,6 +2275,26 @@ export class Builds extends Domain {
     await this.keepTranscript(buildId);
     this.buildEnded(buildId);
     return this.buildView(this.mustBuild(buildId));
+  }
+
+  /** What one Allow gives with the version it made live: the grants the card named, then the values the owner filled in. */
+  private allowWith(owner: Agent, build: BuildRow, version: number, need: NonNullable<BuildReview["allow"]>, settings: Record<string, string>, keys: Record<string, string>, step: (m: string) => void) {
+    const id = build.capabilityId;
+    const pending = this.platform.readiness(id).pendingGrants;
+    const granted = need.grants.filter((g) => pending.includes(g));
+    for (const g of granted) {
+      const [kind, ...rest] = g.split(":");
+      this.registry.approveGrant(id, kind as GrantKind, rest.join(":"), owner.id);
+      this.registry.clearDecline(id, g);
+      this.registry.addGrantEvent(id, "approve", g, owner.id);
+    }
+    if (granted.length) step(`allowed with it: ${granted.join(", ")}`);
+    if (build.baseVersion) this.registry.carryDeclines(id, build.baseVersion, version, new Set(pending.filter((g) => !need.grants.includes(g))));
+    for (const s of need.settings) if (settings[s.name]) this.d.grants.setConfig(owner, id, s.name, settings[s.name]);
+    for (const k of need.keys) if (keys[k.name]) this.d.grants.setSecret(owner, id, k.name, keys[k.name]);
+    const filled = [...need.settings.map((s) => s.name), ...need.keys.map((k) => k.name)];
+    if (filled.length) step(`set with it: ${filled.join(", ")}`);
+    if (this.platform.readiness(id).ready) this.registry.clearAccessRequests(id);
   }
 
   /** The owner turns an agent's change (or new tool) down: nothing changes. */
@@ -2514,7 +2577,7 @@ export class Builds extends Domain {
       view.instructions = `This build waits for build ${b.dependsOn} and starts on its own once that one promotes (if it fails, this one fails too). Call builds_wait to follow it.`;
     }
     if (b.status === "review" && b.review) {
-      view.review = b.review;
+      view.review = b.review.allow ? { ...b.review, allow: this.allowNeeds(b) } : b.review;
       view.previewVersion = this.registry.latestVersionNumber(b.capabilityId) + 1;
       view.instructions = `The ${b.kind === "create" ? "new tool" : "change"} passed validation and waits for the owner's review in Hewn before it goes live (${reviewReason(b.review, !!(b.request as RetryMarks).fixOf)}). Tell the owner; once they approve, it is promoted. Call builds_get later to see the outcome.`;
     }
@@ -3005,7 +3068,7 @@ const withoutMode = (line: string) => line.replace(WHY_HELD, "$1");
  */
 function seenBy(agent: Agent, view: BuildView): BuildView {
   if (agent.kind === "user" || view.requestedBy === agent.id) return view;
-  const { approval: _approval, asks: _asks, moved: _moved, ...review } = view.review ?? ({} as BuildReview);
+  const { approval: _approval, asks: _asks, moved: _moved, allow: _allow, ...review } = view.review ?? ({} as BuildReview);
   return {
     ...view,
     log: view.log.map(withoutMode),

@@ -67,6 +67,8 @@ A new tool an agent makes, or its change to one you have, waits for you once it 
 
 **Allow** makes it live; **Don't allow** leaves the tool as it is. Opening the tool shows the card too.
 
+One **Allow** does it all. What the change or new tool asks for (a host, another tool, a model) is named on the card under **Allowing it also**, and Allow gives exactly that, nothing more. A setting or a key it needs has a field there (a setting with its suggested value in it): fill them in, and Allow takes them with it. Until they're filled in, Allow waits, and nothing goes live half set up. Anything you said no to on the version it replaces, and it doesn't name, stays said no to. To take access back later, use the tool's Info page. (A change you make yourself goes live at once, and what it asks for is on the tool's **Authorize** sheet.)
+
 **Try it** (when it has a screen), the play tile at the start of its row and the screenshots open a preview of that screen in a new tab, marked with the version it would be, on the tool's sample data, never yours, to use before you decide. A tool without sample data starts empty, and the card says so.
 
 - What you do in the preview stays there.

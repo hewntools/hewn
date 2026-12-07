@@ -9,7 +9,7 @@ import { agentHand, byOwner } from "./hands.ts";
 import { deadlineOf } from "../deadline.ts";
 import { fuzz } from "../fuzz.ts";
 import { bytes, contentHash, encodeVersion, text, versionFiles } from "../files.ts";
-import { abiAtLeast, type CapabilityManifest, contractBreaks, isConnection, type OperationManifest, opKey, sourceWords, stampSource, type ToolSource, validateManifest } from "../manifest.ts";
+import { abiAtLeast, type CapabilityManifest, connectOperation, contractBreaks, isConnection, type OperationManifest, opKey, sourceWords, stampSource, type ToolSource, validateManifest } from "../manifest.ts";
 import { viewErrors, widgetsBuildProblems } from "../widgets.ts";
 import { inspectRequest, type ModelHandler, structured } from "../models.ts";
 import { migrationProblems, migrationsOf } from "../migrations.ts";
@@ -793,10 +793,8 @@ export class Validation extends Domain {
     const moved = mode === "live" && ((builtOn ?? null) !== (cap?.activeVersion ?? null) || !!cap?.archivedAt);
     const live = cap?.activeVersion ? this.registry.getVersion(build.capabilityId, cap.activeVersion)?.manifest : undefined;
     const asks = mode === "live" ? asksOf(live, manifest) : undefined;
-    const review =
-      mode === "wait" || asks || moved
-        ? { ...(base ? reviewOf(base, { manifest, files }, code.hash, views) : newToolReview(manifest, code.hash, views)), ...(mode === "wait" ? { approval: "wait" as const } : {}), ...(asks ? { asks } : {}), ...(moved ? { moved: true as const } : {}) }
-        : undefined;
+    const held = mode === "wait" || asks || moved ? (base ? reviewOf(base, { manifest, files }, code.hash, views) : newToolReview(manifest, code.hash, views)) : undefined;
+    const review = held && { ...held, ...(mode === "wait" ? { approval: "wait" as const } : {}), ...(asks ? { asks } : {}), ...(moved ? { moved: true as const } : {}), allow: allowOf(manifest, asks?.grants ?? held.changes?.newGrants ?? wantedGrants(manifest)) };
     if (review) {
       const shots = (candidate.shots ?? []).filter((s) => REVIEW_SHOTS.includes(s.name));
       for (const s of shots) await this.blobs.put(reviewShotKey(build.id, s.name), s.png);
@@ -1113,6 +1111,19 @@ export function matches(expected: unknown, actual: unknown): boolean {
 
 /** A build the owner started (the web client or the CLI): never held, and its log says things as they are (hands.ts). */
 export { byOwner };
+
+/**
+ * What the owner's one Allow on a held build gives and takes (`BuildReview.allow`): `grants`, exactly what the card names
+ * (what's new against the live version; a new tool: all it asks for), and what the version declares for values: its
+ * settings and keys (a connection that signs in gets its keys by signing in) and the model it asks for.
+ */
+const allowOf = (m: CapabilityManifest, grants: string[]): NonNullable<BuildReview["allow"]> => ({
+  grants,
+  settings: (m.config ?? []).map((c) => ({ name: c.name, description: c.description, ...(c.suggested !== undefined ? { suggested: c.suggested } : {}) })),
+  keys: connectOperation(m) ? [] : (m.requires?.secrets ?? []).map((s) => ({ name: s.name, description: s.description })),
+  ...(connectOperation(m) ? { signIn: true as const } : {}),
+  ...(m.requires?.model ? { model: m.requires.model } : {}),
+});
 
 /** A new tool held for the owner: everything in it is new. */
 const newToolReview = (manifest: CapabilityManifest, contentHash: string, views: Map<string, unknown>): BuildReview => ({ contentHash, connection: isConnection(manifest), newOperations: reviewOps(manifest.operations, views) });

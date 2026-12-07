@@ -3,7 +3,7 @@
 import { actorLabel, ago, andList, builderLabel, capRef, h, pixelGlyph, rowCells } from "../kit.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
 
-export { changeList, reviewAsks, reviewChanges, reviewOp, reviewReading, reviewRequest, reviewTitle, reviewWarnings, warnedWords, warningsAsk };
+export { changeList, reviewAllow, reviewAsks, reviewChanges, reviewOp, reviewReading, reviewRequest, reviewTitle, reviewWarnings, warnedWords, warningsAsk };
 
 // ---------- review of agents' changes ----------
 
@@ -62,6 +62,58 @@ function reviewAsks(r) {
   return lines.length ? h("div", { class: "small muted" }, lines.join(" ")) : null;
 }
 
+/** A grant the card names, as the owner reads it: what Allow lets the tool do. */
+const allowText = (g, all) => {
+  const [kind, ...rest] = g.split(":");
+  const x = rest.join(":");
+  if (kind === "host") return `reach ${x.startsWith("config:") ? `the host in ${x.slice(7)}` : x.startsWith("*.") ? `any site ending in ${x.slice(1)}` : x}`;
+  if (kind === "capability") {
+    const [tool, op] = x.split("/");
+    return `use ${all.get(tool)?.name ?? tool}'s ${op.split("@")[0].replace(/_/g, " ")}`;
+  }
+  if (kind === "model") return `use a model (${x}), which costs per call`;
+  return null;
+};
+/**
+ * One Allow (`review.allow`): what it also lets the tool do, named, and a field for each value it goes live with (a
+ * setting, its suggested value in it; a key). `values()`: what's filled in; `missing()`: what isn't. Nothing when the
+ * review has none of it (from before 0.4.14, or it asks for nothing and needs no values).
+ */
+function reviewAllow(b, all, onInput = () => {}) {
+  const a = b.review.allow;
+  const fields = new Map();
+  const empty = { block: null, values: () => ({}), missing: () => [] };
+  if (!a) return empty;
+  const lets = a.grants.map((g) => allowText(g, all)).filter(Boolean);
+  const field = (x, key) => {
+    const input = h("input", { type: key ? "password" : "text", autocomplete: "off", value: key ? "" : x.suggested ?? "", placeholder: key ? "Paste the key" : x.description, "aria-label": x.name, oninput: onInput });
+    fields.set(x.name, { input, key });
+    return h("label", { class: "field" }, h("span", { class: "label" }, h("span", { class: "mono" }, x.name), key && h("span", { class: "faint" }, " · key")), x.description && h("span", { class: "small muted" }, x.description), input);
+  };
+  const rows = [...a.settings.map((x) => field(x, false)), ...a.keys.map((x) => field(x, true))];
+  if (!lets.length && !rows.length && !a.signIn && !a.modelProblem) return empty;
+  return {
+    block: h(
+      "div",
+      { class: "stack-sm review-allow" },
+      h("div", { class: "eyebrow" }, "Allowing it also"),
+      lets.length > 0 && h("div", {}, `Lets it ${andList(lets)}.`),
+      rows.length > 0 && [h("div", { class: "small muted" }, rows.length === 1 ? "It goes live with this set:" : "It goes live with these set:"), ...rows],
+      a.keys.length > 0 && h("div", { class: "small faint" }, "Keys go to your Keychain only."),
+      a.signIn && h("div", { class: "small muted" }, "Then you sign in to the service, in Hewn."),
+      a.modelProblem && h("div", { class: "notice warn" }, h("span", {}, `It needs a model: ${a.modelProblem}. Set one up under `, h("a", { href: "#/settings/ai/models" }, "Settings › AI › Models"), ", then allow it.")),
+      h("div", { class: "small faint" }, "You can take access back on the tool's Info page."),
+    ),
+    values: () => {
+      const settings = {};
+      const keys = {};
+      for (const [name, { input, key }] of fields) if (input.value.trim()) (key ? keys : settings)[name] = key ? input.value : input.value.trim();
+      return { settings, keys };
+    },
+    missing: () => [...fields].filter(([, { input }]) => !input.value.trim()).map(([name]) => name),
+  };
+}
+
 /** Everything else about the change, from the diff with the live version: [ok, text]. Null for reviews from before this was recorded. */
 function reviewChanges(r) {
   const c = r.changes;
@@ -70,7 +122,7 @@ function reviewChanges(r) {
     r.connection && [false, "It's a connection: this code holds your sign-in for that service"],
     c.ui ? [false, "The screen changes"] : [true, "Screen unchanged"],
     c.migrations.length ? [false, `How data is stored changes (${c.migrations.join(", ")})`] : [true, "No change to how data is stored"],
-    c.newGrants.length ? [false, `Asks for new access: ${c.newGrants.join(", ")} (you approve that separately)`] : [true, "No new access"],
+    c.newGrants.length ? [false, `Asks for new access: ${c.newGrants.join(", ")}${r.allow ? " (Allow gives it too)" : " (you approve that separately)"}`] : [true, "No new access"],
     c.changedOperations.length ? [false, `Updates ${andList(c.changedOperations.map(opLabel))} (compatibly)`] : [true, "Existing operations unchanged"],
     c.removedOperations.length && [false, `Removes ${andList(c.removedOperations.map(opLabel))} (unused)`],
   ].filter(Boolean);
