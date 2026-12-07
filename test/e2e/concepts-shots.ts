@@ -315,15 +315,18 @@ try {
   const at = `phone.localhost:${(pub.address() as AddressInfo).port}`;
   t.platform.setPublicUrl(USER, `https://${at}`);
   t.platform.registry.insertPasskey({ credentialId: "made-up-credential", rpId: "phone.localhost", publicKey: "{}", signCount: 0, name: "Phone" });
-  const outside = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: "dark" });
+  // Its own browser, with the GPU: the mark is drawn by WebGL 2, which headless Chromium otherwise lacks (and the page
+  // falls back to the H standing still). Under reduced motion it rests on the logo, square on. A large phone (430 px)
+  // holds the whole H.
+  const gpu = await pw.chromium.launch({ executablePath: findBrowser(), args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] });
   try {
-    const signIn = await outside.newPage();
+    const signIn = await (await gpu.newContext({ viewport: { width: 430, height: 932 }, deviceScaleFactor: 2, colorScheme: "dark", reducedMotion: "reduce" })).newPage();
     await signIn.goto(`http://${at}/`);
     await signIn.getByText("Sign in with a passkey").waitFor();
-    await signIn.waitForTimeout(1500);
+    await signIn.waitForTimeout(2500);
     await shoot(signIn, "passkey-sign-in.png");
   } finally {
-    await outside.close();
+    await gpu.close();
     pub.close();
   }
 } finally {
