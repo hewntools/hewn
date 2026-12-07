@@ -1,6 +1,6 @@
 # The web client
 
-`hewn open` opens Hewn in your browser, signed in. Hewn's web client runs only on the machine Hewn runs on, unless you've set up [a public URL](remote-access.md).
+`hewn open` opens Hewn in your browser, signed in; `hewn open <tool>` opens it at that tool's page. Hewn's web client runs only on the machine Hewn runs on, unless you've set up [a public URL](remote-access.md).
 
 The top bar has Search, **Home · Agents · Accounts · Settings**, and the **Inbox** on the right.
 

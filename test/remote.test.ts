@@ -246,7 +246,9 @@ describe("remote web access: the public listener on the public URL", () => {
   test("a sign-in link: a Secure __Host- cookie, then the offer to add a passkey", async () => {
     const r = await web(`/auth?ticket=${t.platform.createWebTicket(USER)}`);
     assert.equal(r.status, 200);
-    assert.match(r.body, /url=\/#\/passkey/);
+    assert.match(r.body, /url=\/#\/passkey"/);
+    // hewn open <id> --print: the passkey's offer, then the tool's page.
+    assert.match((await web(`/auth?ticket=${t.platform.createWebTicket(USER)}&app=ui-counter`)).body, /url=\/#\/passkey\?then=app\/ui-counter"/);
     const c = cookieOf(r)!;
     assert.match(c, /HttpOnly; Secure; SameSite=Strict; Path=\/; Max-Age=/);
     assert.doesNotMatch(c, /Domain=/i);

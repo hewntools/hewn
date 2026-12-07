@@ -13,7 +13,7 @@ export class Sessions extends Domain {
   /** Outstanding WebAuthn challenges (in memory: a restart only cancels sign-ins in progress). */
   private challenges = new Map<string, { kind: "create" | "get"; expires: number }>();
 
-  /** One-time ticket for `hewn open` (user only). Exchanged by the browser for a session. */
+  /** One-time ticket for the web client's frame (the owner's): `/tools/<id>/auth` exchanges it for a session. */
   createUiTicket(capabilityId: string): string {
     const m = this.activeManifest(capabilityId);
     if (!m.ui?.available) throw new PlatformError("not_found", `${capabilityId} has no UI`);
@@ -22,12 +22,36 @@ export class Sessions extends Domain {
     return ticket;
   }
 
-  /** Exchange a ticket for a 12h session bound to that one capability. */
+  /**
+   * Exchange a ticket for a session bound to that one capability, good for UI_SESSION_MS from now. It never slides:
+   * an open page in the web client gets a new one when it runs out, with a renewal (`createUiRenewal`).
+   */
   redeemUiTicket(ticket: string, capabilityId: string): string | undefined {
-    const bound = this.registry.useUiToken(sha256(ticket), "ticket");
-    if (bound !== capabilityId) return undefined;
+    return this.sessionFor(ticket, "ticket", capabilityId);
+  }
+
+  /**
+   * One-time renewal for an open page in the web client whose session ran out (the owner's). Only the UI's own
+   * `api/session`, under the tool's UI key, exchanges it (`redeemUiRenewal`), never `/auth`: whatever page holds one
+   * gets nothing without the key.
+   */
+  createUiRenewal(capabilityId: string): string {
+    const m = this.activeManifest(capabilityId);
+    if (!m.ui?.available) throw new PlatformError("not_found", `${capabilityId} has no UI`);
+    const renewal = randomToken();
+    this.registry.insertUiToken(sha256(renewal), capabilityId, "renew", Date.now() + 120_000);
+    return renewal;
+  }
+
+  /** Exchange a renewal for a new session, as `redeemUiTicket` does a ticket. */
+  redeemUiRenewal(renewal: string, capabilityId: string): string | undefined {
+    return this.sessionFor(renewal, "renew", capabilityId);
+  }
+
+  private sessionFor(token: string, kind: "ticket" | "renew", capabilityId: string): string | undefined {
+    if (this.registry.useUiToken(sha256(token), kind) !== capabilityId) return undefined;
     const session = randomToken();
-    this.registry.insertUiToken(sha256(session), capabilityId, "session", Date.now() + 12 * 3600_000);
+    this.registry.insertUiToken(sha256(session), capabilityId, "session", Date.now() + UI_SESSION_MS);
     return session;
   }
 
@@ -208,8 +232,7 @@ export class Sessions extends Domain {
   /**
    * The secret path segment a capability's UI is served under (`/tools/<id>/~<key>/`): its files are
    * code, not data, but which tools exist and how they work is the owner's business. Only the
-   * signed-in web client and `hewn open` (through a UI ticket) lead there. Undefined for an
-   * unknown capability.
+   * signed-in web client leads there (through a UI ticket). Undefined for an unknown capability.
    */
   uiKey(capabilityId: string): string | undefined {
     return this.registry.getCapability(capabilityId) ? this.registry.uiKey(capabilityId, () => randomToken(16)) : undefined;
@@ -218,6 +241,8 @@ export class Sessions extends Domain {
 
 /** Web sessions last 30 days from last use. */
 export const WEB_SESSION_MS = 30 * 86400_000;
+/** How long a tool's screen's session lasts from the ticket it came from. */
+export const UI_SESSION_MS = 5 * 60_000;
 
 /**
  * The public URL as Hewn stores it: https, a host name (passkeys can't be made for an IP

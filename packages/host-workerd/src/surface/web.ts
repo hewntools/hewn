@@ -174,8 +174,10 @@ export async function handleWeb(platform: Platform, host: SurfaceHost, site: Sit
     if (!session) return signIn(401, "This link has expired.", "Sign-in links work once, for two minutes. Get a new one in a terminal:", command, "Sign-in links work once, for two minutes. ");
     // Signed in to approve an agent: to Agents, where its request waits.
     if (cookieValue(req, nextName(site)) === "agents") return signedIn([sessionCookie(site, session), nextCookie(site, 0)], "/#/agents");
-    // On the public URL a link is how a device gets in the first time: offer it a passkey.
-    return signedIn(sessionCookie(site, session), site.kind === "public" ? "/#/passkey" : "/");
+    // `app` (hewn open <id>): that tool's page, as clicking it opens it.
+    const tool = toolPage(platform, url.searchParams.get("app"));
+    // On the public URL a link is how a device gets in the first time: offer it a passkey (then the tool's page).
+    return signedIn(sessionCookie(site, session), site.kind === "public" ? `/#/passkey${tool ? `?then=${tool}` : ""}` : `/${tool ? `#/${tool}` : ""}`);
   }
   if (PUBLIC_FILES.has(path.slice(1))) return serveStatic(host, site, path);
 
@@ -295,6 +297,10 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
         const body = await readJson(req);
         return platform.addWidgets(owner, { capabilityId: id, ...(body.request ? { request: String(body.request) } : {}), ...(body.after ? { after: String(body.after) } : {}), ...pick(body, ["model", "effort", "conversation"]) });
       }
+      // A renewal for the open page's frame whose session ran out (only its api/session, under the UI key, takes it).
+      case "POST renew":
+        platform.get(owner, id); // visibility
+        return { ticket: platform.createUiRenewal(id) };
       case "POST open": {
         platform.get(owner, id); // visibility
         // `section`: where a widget's tap lands ("ui#today" → the UI opens at #today).
@@ -1312,4 +1318,11 @@ async function setupRoute(platform: Platform, host: SurfaceHost, owner: Agent, r
   const h = row.via ? all.find((x) => x.agentId === row.via) : row;
   if (!h?.found) throw new PlatformError("not_found", row.via ? `${row.label} uses the ${h?.label ?? row.via} CLI's settings to connect; install it, then connect again` : `${row.label} was not found on this computer`);
   return sse({ "content-security-policy": WEB_CSP }, (event) => setup.connect(h.agentId, mcpUrl, event));
+}
+
+/** A tool's page in the web client for `/auth?app=<id>`: "app/<id>" (its screen) or "run/<id>" (its operations, without one); none for an id it doesn't know. */
+function toolPage(platform: Platform, raw: string | null): string | undefined {
+  const id = /^[a-z0-9][a-z0-9-]{0,63}$/.exec(raw ?? "")?.[0];
+  if (!id || !platform.registry.getCapability(id)?.activeVersion) return undefined;
+  return `${platform.activeManifest(id).ui?.available ? "app" : "run"}/${id}`;
 }
