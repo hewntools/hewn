@@ -2,6 +2,12 @@
 
 Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x line, and a new line (0.4 → 0.5) is a deliberate move. The tool contract (the ABI, [`spec/`](spec/README.md#versions)) is versioned separately as `major.minor`: minor versions only add, and a tool declares the lowest one it needs.
 
+## 0.4.14 (unreleased)
+
+### Safety and limits
+
+- **OpenCode gets only the tools Hewn names.** Until now Hewn listed the tools an OpenCode run may not use, so a tool a newer OpenCode added was allowed until Hewn named it. Now everything is refused except: for a build, reading, editing and writing files, finding them, searching them and Hewn's `check`; for the talk before a build, reading, finding, searching and fetching web pages. A plugin's or an MCP server's tool is refused too. See [The builder](docs/threat-model.md#the-builder).
+
 ## 0.4.13 (2026-12-06)
 
 ### New

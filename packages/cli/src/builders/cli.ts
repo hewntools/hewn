@@ -346,31 +346,23 @@ export const UNAVAILABLE = /failed to authenticate|not logged in|please (run \/l
 
 /**
  * What an OpenCode run may do, set above anything in the workspace (`OPENCODE_CONFIG_CONTENT` wins
- * over a project `opencode.json`, which the builder could write). The builder: read and write the
- * workspace, nothing else (no shell, no web, no subagents, no skills, no questions: the run can't
- * answer them). The intake: read, and fetch web pages to check what the owner mentions, nothing else.
- * The intake reading a tool someone shared: nothing at all (its code is in the prompt, and nothing in
- * that code may send it to the web). Both names of the shell permission, for OpenCode versions on
- * either side of its rename.
+ * over a project `opencode.json`, which the builder could write). An allow-list: every tool is
+ * refused, then the ones a run gets are named, so a tool a later OpenCode adds, or a plugin's or an
+ * MCP server's, stays refused until Hewn names it. `*` comes first: OpenCode goes by the last rule
+ * that matches, and an allow before it would be undone. The builder: read, edit and write (both
+ * `edit`), glob, grep, and `check` (`opencodeCheck`). The intake: read, glob, grep, and fetch web
+ * pages to check what the owner mentions. The intake reading a tool someone shared: nothing at all
+ * (its code is in the prompt, and nothing in that code may send it to the web). Refused with the
+ * rest: a path outside the workspace (`external_directory`), questions (the run can't answer them).
+ * `doom_loop` isn't a tool: the same call repeated goes on rather than waiting for an answer.
  */
 export interface OpencodeRules {
   permission: Record<string, string>;
-  tools: Record<string, boolean>;
 }
-const deny = (names: string[]): Record<string, string> => Object.fromEntries(names.map((n) => [n, "deny"]));
-const off = (names: string[]): Record<string, boolean> => Object.fromEntries(names.map((n) => [n, false]));
-export const OPENCODE_BUILDER_RULES: OpencodeRules = {
-  permission: { read: "allow", edit: "allow", glob: "allow", grep: "allow", doom_loop: "allow", ...deny(["bash", "shell", "webfetch", "websearch", "task", "skill", "lsp", "question", "external_directory"]) },
-  tools: off(["bash", "shell", "webfetch", "websearch", "task", "skill", "question"]),
-};
-export const OPENCODE_INTAKE_RULES: OpencodeRules = {
-  permission: { read: "allow", glob: "allow", grep: "allow", webfetch: "allow", doom_loop: "allow", ...deny(["edit", "bash", "shell", "websearch", "task", "skill", "lsp", "question", "external_directory"]) },
-  tools: off(["edit", "write", "patch", "bash", "shell", "websearch", "task", "skill", "question"]),
-};
-export const OPENCODE_READER_RULES: OpencodeRules = {
-  permission: deny(["read", "glob", "grep", "list", "webfetch", "edit", "bash", "shell", "websearch", "task", "skill", "lsp", "question", "external_directory"]),
-  tools: off(["read", "glob", "grep", "list", "webfetch", "edit", "write", "patch", "bash", "shell", "websearch", "task", "skill", "question"]),
-};
+const only = (names: string[]): Record<string, string> => ({ "*": "deny", ...Object.fromEntries(names.map((n) => [n, "allow"])) });
+export const OPENCODE_BUILDER_RULES: OpencodeRules = { permission: only(["read", "edit", "glob", "grep", "doom_loop"]) };
+export const OPENCODE_INTAKE_RULES: OpencodeRules = { permission: only(["read", "glob", "grep", "webfetch", "doom_loop"]) };
+export const OPENCODE_READER_RULES: OpencodeRules = { permission: only([]) };
 
 /** Your own OpenCode directories (XDG, honoured for your own home only), where its logins, config and caches live. */
 export { opencodeUserDirs };
