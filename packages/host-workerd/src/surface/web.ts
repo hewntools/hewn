@@ -908,7 +908,7 @@ function earlierConversation(platform: Platform, owner: Agent, buildId: unknown)
 /**
  * Each build's events streams that are open: `ended` settles once one has ended on this side, `stop` ends it now. A
  * cancel answers only once they have ended: a client that closes its stream when the cancel answers (the build page
- * does) would otherwise race the stream's last events, and workerd logs each write to a closed stream as an error
+ * did before 0.4.14; it now lets the stream end itself) would otherwise race the stream's last events, and workerd logs each write to a closed stream as an error
  * (Broken pipe, Connection reset). A running build's end comes once its builder has exited and its transcript is kept,
  * which under load can take a while: after 2 s the streams are ended without it (the page has the cancel's answer).
  */

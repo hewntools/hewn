@@ -164,6 +164,9 @@ Better still, run Hewn as a user other than root.
 **A call fails with "timed out (call chain deadline)", or "stopped: … ran past its deadline"**
 A call chain has 30 seconds (a widget 15), and past that the call is stopped, code and all. Other calls running on the same tool then stop with it and say which call ran out of time. A tool with long work should do part of it per call ([Writing a tool](../spec/tools.md#runtime)): **Ask builder to fix this** on the failed call.
 
+**A call fails with "… tried to use too many values in one step"**
+The tool's code put more than 100 values into one database statement, the most one takes: saving a long list in one go, say. It's a fault in the tool's code, not in its data, and the data it had is still there. **Ask builder to fix this** on the failed call: the builder saves the rows one at a time, or in smaller groups ([Writing a tool](../spec/tools.md#ctx)).
+
 **A build or a call fails with "Hewn's tools stopped (Network connection lost.)"**
 The connection to Hewn's tools process broke before it answered. If the tools were restarted just then (`hewn.log` says why, a line or two before), that's the cause: try again.
 

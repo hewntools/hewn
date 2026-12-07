@@ -50,9 +50,31 @@ export default {
     });
 
     await s.step("half a minute of nothing: the supervisor's tick collects once, and the platform shrinks", async () => {
-      const t0 = Date.now();
-      while ((await runs()) === n) {
+      // A laptop that sleeps meanwhile (its lid closed) stops the supervisor's tick with everything else, and its catch-up
+      // on waking is work: a look that comes more than 5 s after the one before starts the wait again, and a call that
+      // fails across such a gap is tried again. (Both failures seen before 0.4.14 were a sleep: pmset -g log.) Twice at
+      // most, and 4 minutes in all: a copy that hangs (a call slow to time out looks the same) fails the step.
+      // performance.now() can't tell a sleep here: on these Macs it ran on through one (the supervisor's "67s by the
+      // monotonic clock").
+      const deadline = Date.now() + 4 * 60_000;
+      let restarts = 0;
+      let t0 = Date.now();
+      let last = t0;
+      for (;;) {
+        const now = await runs().catch((e: Error) => {
+          if (Date.now() - last <= 5000 || restarts >= 2) throw e;
+          return undefined;
+        });
+        const gap = Date.now() - last;
+        if (gap > 5000) {
+          if (++restarts > 2) throw new Error(`a third gap of ${Math.round(gap / 1000)} s between two looks: the copy, or this machine, isn't keeping up`);
+          s.log(`the machine slept, or this process didn't run, for ${Math.round(gap / 1000)} s: the wait starts again`);
+          t0 = Date.now();
+        }
+        last = Date.now();
+        if (now !== undefined && now !== n) break;
         if (Date.now() - t0 > 60_000) throw new Error(`no idle GC within 60 s of the last load (still ${platformRss(s.copy.ready.pid)} MB)`);
+        if (Date.now() > deadline) throw new Error("no idle GC within 4 minutes, with the wait started again after gaps");
         await sleep(1000);
       }
       const waited = Math.round((Date.now() - t0) / 1000);

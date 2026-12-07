@@ -4,8 +4,21 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 ## 0.4.14 (unreleased)
 
+### Changes
+
+- A read that ran too long without a pause is left out of a change's checks only while the tool's code stays the same. A change to the code, which may have fixed it, has it tried once more, so a read that still loops restarts Hewn's tools once per new version of the tool. See [Migrations](spec/tools.md#migrations).
+
+### Safety and limits
+
+- The no-loss check doesn't compare a read whose result has more than 500,000 values, and the build's log says so. On a tool that big, the check still makes sure every row is kept, but a change that keeps the rows and empties what a read shows can get past it. See [The build](docs/building-tools.md#the-build).
+
 ### Fixes
 
+- A tool that put more than 100 values into one database statement (saving a long list in one go) failed with SQLite's own words. Now the failure says it in a sentence, a fault in the tool's code and not its data, and the builder's instructions say how to save many rows. See [Troubleshooting](docs/troubleshooting.md#tools).
+- The same limit in Hewn's own code: an agent reading a tool's last 100 calls, and deleting a tool for good that had more than 100 builds and an attached file, failed with SQLite's words. Both work now.
+- **Claude Code opens web pages again in the box where you ask for a new tool or a change.** Since Claude Code 2.1.333 it could search the web there but not open a page you pasted, and said so. It opens pages again, keeps to what Hewn gives it, and reaches only public sites, never your machine or your network. See [Asking Hewn's builder](docs/building-tools.md#asking-hewns-builder).
+- Cancelling a build no longer logs "Broken pipe" in `hewn.log` now and then.
+- Coming back to a tool's tab while a change builds in its change panel no longer reloads the whole page, so what you'd typed in the tool's screen stays. Only the panel catches up with the build. See [Changing a tool](docs/building-tools.md#changing-a-tool).
 - A passkey sign-in in Firefox on a page another site opened now goes on to that page. Before, the sign-in page came straight back. See [Sign in, then add a passkey](docs/remote-access.md#4-sign-in-then-add-a-passkey).
 - A link to Hewn on another website now opens Home when you're already signed in, whichever page it points to, so the other site can't choose where you land, and it can no longer steer a Hewn window it opened. See [How it's protected](docs/remote-access.md#how-its-protected).
 
