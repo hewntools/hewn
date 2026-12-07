@@ -2,6 +2,12 @@
 
 Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x line, and a new line (0.4 → 0.5) is a deliberate move. The tool contract (the ABI, [`spec/`](spec/README.md#versions)) is versioned separately as `major.minor`: minor versions only add, and a tool declares the lowest one it needs.
 
+## 0.4.14 (unreleased)
+
+### Fixes
+
+- Coming back to a tool's tab while a change builds in its change panel no longer reloads the whole page, so what you'd typed in the tool's screen stays. Only the panel catches up with the build. See [Changing a tool](docs/building-tools.md#changing-a-tool).
+
 ## 0.4.13 (2026-12-06)
 
 ### New

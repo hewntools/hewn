@@ -1432,6 +1432,83 @@ export const operations = {
     if (await page.locator(".bubble.me").count()) throw new Error("a message was sent for the owner");
   });
 
+  await step("back to a tab while the Change drawer follows a build: only the build's card draws again, with where the build is; the tool's screen keeps what's on it (#165)", async () => {
+    let release!: () => void;
+    hold = new Promise<void>((r) => (release = r));
+    keepUi = true;
+    // The tab is hidden, then shown, as a switch to another tab and back.
+    const hide = () =>
+      page.evaluate(() => {
+        let hidden = true;
+        Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+        Object.defineProperty(document, "visibilityState", { configurable: true, get: () => (hidden ? "hidden" : "visible") });
+        (window as any).__show = () => ((hidden = false), document.dispatchEvent(new Event("visibilitychange")));
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+    const show = () => page.evaluate(() => (window as any).__show());
+    const frame = page.frameLocator("iframe.app-frame");
+    const card = page.locator(".drawer .build-panel");
+    try {
+      // A tool with a screen that a change (the seed, renamed) keeps working.
+      const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-tab-"));
+      cpSync(SEED, dir, { recursive: true });
+      editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "tab-notes", name: "Tab Notes", ui: { available: true } }));
+      mkdirSync(join(dir, "ui"));
+      writeFileSync(join(dir, "ui", "index.html"), `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Notes</title><link rel="stylesheet" href="/_platform/ui.css"></head><body><main class="page stack"><h1>Notes</h1><textarea id="note"></textarea></main></body></html>`);
+      const installed = await sv.admin("install", { name: "Tab Notes", purpose: "Notes with a screen", dir, wait: true });
+      if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+      const started = await sv.admin("modify", { capabilityId: "tab-notes", request: "a version while the tab is away" });
+      await page.goto(`${web}/#/app/tab-notes?change=1`);
+      await page.reload();
+      await card.getByRole("button", { name: "Cancel build" }).waitFor({ timeout: 10_000 });
+      // Unsaved work on the tool's screen, and the page and card as they are: a redraw would lose the marks.
+      await frame.locator("main").evaluate((m: Element) => m.setAttribute("data-unsaved", "typed"));
+      await page.locator(".with-drawer").evaluate((e: Element) => e.setAttribute("data-e2e", "same"));
+      await card.evaluate((e: Element) => e.setAttribute("data-e2e", "before"));
+      await hide();
+      await page.waitForTimeout(500);
+      await show();
+      await page.locator(".drawer .build-panel:not([data-e2e])").getByRole("button", { name: "Cancel build" }).waitFor({ timeout: 5000 });
+      if (await page.locator(".drawer .build-panel[data-e2e]").count()) throw new Error("the old card stayed");
+      if (!(await page.locator(".with-drawer[data-e2e='same']").count())) throw new Error("the page drew itself again");
+      if (!(await frame.locator("main[data-unsaved='typed']").count())) throw new Error("the tool's screen loaded again");
+      // The build ends while the tab is away: shown again, the card says it's ready, and the screen is still the same.
+      await card.evaluate((e: Element) => e.setAttribute("data-e2e", "before"));
+      await hide();
+      release();
+      await waitBuildDone(started.buildId);
+      await show();
+      await page.locator(".drawer .drawer-ready", { hasText: "is ready" }).waitFor({ timeout: 10_000 });
+      if (!(await frame.locator("main[data-unsaved='typed']").count())) throw new Error("the tool's screen loaded again once the build ended");
+      if (!(await page.locator(".with-drawer[data-e2e='same']").count())) throw new Error("the page drew itself again once the build ended");
+      // Its end drawn, a look at the tab again leaves the card as it is.
+      await page.locator(".drawer .build-panel").evaluate((e: Element) => e.setAttribute("data-e2e", "ended"));
+      await hide();
+      await show();
+      await page.waitForTimeout(800);
+      if (!(await page.locator(".drawer .build-panel[data-e2e='ended']").count())) throw new Error("an ended build's card drew itself again");
+      // The build's own page: shown again, it still follows a build.
+      hold = new Promise<void>((r) => (release = r));
+      const next = await sv.admin("modify", { capabilityId: "tab-notes", request: "one more while the tab is away" });
+      await page.goto(`${web}/#/b/${next.buildId}`);
+      await page.locator(".build-card").getByRole("button", { name: "Cancel build" }).waitFor({ timeout: 10_000 });
+      await hide();
+      release();
+      await waitBuildDone(next.buildId);
+      await show();
+      await page.locator(".build-card .build-head").waitFor({ timeout: 10_000 });
+      if (await page.locator(".build-card").getByRole("button", { name: "Cancel build" }).count()) throw new Error("the build's page still says it's building");
+    } finally {
+      release();
+      hold = Promise.resolve();
+      keepUi = false;
+      await page.evaluate(() => {
+        delete (document as any).hidden;
+        delete (document as any).visibilityState;
+      });
+    }
+  });
+
   await step("an address alone never puts text in the intake's box or sends it: pasted, reloaded, a tool's change address, a connection, a failed or held build's fix; a tool's Change it sends once, and Add a connection fills the box", async () => {
     await page.route("**/api/intake", (r: any) => r.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: `event: reply\ndata: ${JSON.stringify({ kind: "answer", message: "Noted." })}\n\n` }));
     // Opened as a new page load each time (a pasted address), never from the page itself.

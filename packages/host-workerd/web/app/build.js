@@ -249,6 +249,11 @@ const readingBlock = (id, { fix, onRead, ...opts } = {}) => {
 
 function buildPanel(id, { compact = false, onPromoted } = {}) {
   const card = h("div", { class: compact ? "build-panel stack-md" : "card build-card" }, skeleton("50%", "80%"));
+  // What this card runs (its stream, clock and polls) stops when the page goes, or when a new card takes its place.
+  let gone = false;
+  const stops = [];
+  const leave = (fn) => (stops.push(fn), onLeave(fn));
+  const stop = () => ((gone = true), stops.splice(0).forEach((fn) => fn()));
   const cancelBtn = h("button", { class: "sm" }, "Cancel build");
   const logPre = h("pre", { class: `log ${compact ? "short" : "tail"}` });
   let follow = true;
@@ -345,7 +350,7 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
       if (running?.el) running.el.textContent = mmss(running.seconds * 1000 + Date.now() - running.received);
     };
     const clockTimer = setInterval(tickClock, 1000);
-    onLeave(() => clearInterval(clockTimer));
+    leave(() => clearInterval(clockTimer));
 
     const ready = async () => {
       const detail = await api(`/capabilities/${enc(b.capabilityId)}`).catch(() => null);
@@ -421,7 +426,7 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
         busy(true);
         try {
           const next = await api(`/builds/${enc(id)}/retry`, { method: "POST" });
-          compact ? (put(card), card.replaceWith(buildPanel(next.buildId, { compact, onPromoted }).el)) : go(`#/b/${next.buildId}`);
+          compact ? (stop(), put(card), card.replaceWith(buildPanel(next.buildId, { compact, onPromoted }).el)) : go(`#/b/${next.buildId}`);
         } catch (e) {
           busy(false);
           fail(e);
@@ -463,7 +468,7 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
         btn.disabled = true;
         try {
           const next = await api(`/builds/${enc(id)}/${path}`, { method: "POST" });
-          compact ? (put(card), card.replaceWith(buildPanel(next.buildId, { compact, onPromoted }).el)) : go(`#/b/${next.buildId}`);
+          compact ? (stop(), put(card), card.replaceWith(buildPanel(next.buildId, { compact, onPromoted }).el)) : go(`#/b/${next.buildId}`);
         } catch (e) {
           btn.disabled = false;
           fail(e);
@@ -653,8 +658,9 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
       // Agent-built and still open: the agent submits when it's done.
       step = b.step ?? step;
       live();
-      const t = setTimeout(() => api(`/builds/${enc(id)}`, { refresh: true }).then(settle).catch(() => {}), 5000);
-      onLeave(() => clearTimeout(t));
+      if (gone) return;
+      const t = setTimeout(() => api(`/builds/${enc(id)}`, { refresh: true }).then((v) => !gone && settle(v)).catch(() => {}), 5000);
+      leave(() => clearTimeout(t));
     };
 
     let tick = 0;
@@ -687,6 +693,7 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
     const finished = !LIVE_BUILD.has(b.status) && b.status !== "open";
     if (!finished) live();
     const open = () => {
+      if (gone) return;
       const s = (es = new EventSource(`/api/builds/${enc(id)}/events`));
       // A stream opened again replays the log: the first line starts it afresh.
       let replay = logPre.childNodes.length > 0;
@@ -717,17 +724,25 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
       });
     };
     open();
-    onLeave(() => es?.close());
-    // A hidden tab makes no requests: the stream closes (else the browser reconnects it, hidden or not), and the page
-    // draws itself again once the tab is shown (unless Hewn was updated under it: then the owner reloads).
+    leave(() => es?.close());
+    // A hidden tab makes no requests: the stream closes (else the browser reconnects it, hidden or not), and once the tab
+    // is shown the build draws itself again (unless Hewn was updated under it: then the owner reloads). In the change
+    // drawer only this card does, as a new one in its place: the tool's screen beside it keeps what's on it (#165).
     const hidden = () => {
       if (!document.hidden) return;
       es?.close();
       document.removeEventListener("visibilitychange", hidden);
-      shown().then(() => document.body.contains(card) && !isOutdated() && route());
+      shown().then(() => {
+        if (gone || !document.body.contains(card) || isOutdated()) return;
+        if (!compact) return route();
+        // Its end is drawn already (with what the owner did on it since, a Reload): nothing to take up.
+        if (ended) return;
+        stop();
+        card.replaceWith(buildPanel(id, { compact, onPromoted }).el);
+      });
     };
     document.addEventListener("visibilitychange", hidden);
-    onLeave(() => document.removeEventListener("visibilitychange", hidden));
+    leave(() => document.removeEventListener("visibilitychange", hidden));
     if (finished) return;
     // Pick up the icon as soon as the builder has written it (it does that first), and the attempt clock.
     let ticking = false;
@@ -736,7 +751,7 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
       ticking = true;
       const [v, fresh] = await Promise.all([api(`/builds/${enc(id)}`, { refresh: true }).catch(() => null), caps(true, { poll: true }).catch(() => null)]).finally(() => (ticking = false));
       if (fresh) for (const [k, x] of fresh) all.set(k, x);
-      if (ended) return;
+      if (ended || gone) return;
       // With the stream gone, the build's end comes from here.
       if (!es && v && !LIVE_BUILD.has(v.status)) return end(v);
       if (!es && v && Date.now() - closedAt >= 60_000) open();
@@ -744,7 +759,7 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
       if (v && b.status === "waiting" && v.status !== "waiting") b = v;
       if (v?.step && LIVE_BUILD.has(v.status)) ((step = v.step), live());
     }, 4000);
-    onLeave(() => clearInterval(tick));
+    leave(() => clearInterval(tick));
   })().catch((e) => put(card, errorBox(e)));
   return { el: card };
 }
