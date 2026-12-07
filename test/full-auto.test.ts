@@ -457,6 +457,53 @@ describe("Full auto decides on the live version as it is when the checks pass", 
     }
   });
 
+  test("a start over's sample data replays under the lock: a version queued meanwhile migrates the data after it", async () => {
+    const { t } = h;
+    const p = t.platform as any;
+    const sharing = p.d.sharing;
+    const replay = sharing.replaySample.bind(sharing);
+    const rt = p.runtime;
+    const migrate = rt.migrate.bind(rt);
+    const lock = p.promotionLock.bind(p);
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let replaying!: () => void;
+    const started = new Promise<void>((r) => (replaying = r));
+    const order: string[] = [];
+    let asked = 0;
+    sharing.replaySample = async (...a: unknown[]) => {
+      replaying();
+      await gate;
+      const r = await replay(...a);
+      order.push("replayed");
+      return r;
+    };
+    rt.migrate = async (state: { scratch?: string }, ...rest: unknown[]) => {
+      if (!state.scratch) order.push("migrate live");
+      return migrate(state, ...rest);
+    };
+    p.promotionLock = (id: string, fn: () => Promise<unknown>) => (asked++, lock(id, fn));
+    try {
+      const over = t.platform.startOver(USER, "running-log", { confirm: "running-log", sample: true });
+      await started;
+      order.length = 0;
+      t.queue(column("c"));
+      const b = await t.platform.modify(WEB_USER, { capabilityId: "running-log", request: "a column" });
+      while (asked < 2) await new Promise((r) => setTimeout(r, 20));
+      await new Promise((r) => setTimeout(r, 50));
+      assert.deepEqual(order, [], "the version waits for the replay");
+      release();
+      assert.ok((await over).sample, "the sample data replayed");
+      const done = await t.platform.settle(b.buildId);
+      assert.equal(done.status, "promoted", done.log.join("\n"));
+      assert.deepEqual(order, ["replayed", "migrate live"]);
+    } finally {
+      sharing.replaySample = replay;
+      rt.migrate = migrate;
+      p.promotionLock = lock;
+    }
+  });
+
   test("an Allow and a Full auto change at once: they take turns; the one built on a version no longer live fails before it migrates", async () => {
     const { t, mode, active } = h;
     // Held (Checking required) on v1.
