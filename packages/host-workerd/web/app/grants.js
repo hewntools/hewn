@@ -7,7 +7,7 @@ import { PROVIDERS, titleCase, usd } from "./models.js";
 import { changeHref } from "./tool-actions.js";
 import { quickModelChange } from "./tool-model.js";
 
-export { grantsSheet, grantText, kindPill, perCall, reachText, signInDialog, tierModel, TIERS };
+export { grantRow, grantsSheet, grantText, hostFrom, kindPill, perCall, providerKeyBlock, reachText, settingRow, signInDialog, tierModel, TIERS };
 
 // ---------- D1 / D2 / O4: the grants sheet (a Request; approved, the same rows with Revoke) ----------
 
@@ -21,14 +21,42 @@ function grantText(i, all) {
   if (i.kind === "model") return h("span", {}, "Use a model");
   return h("span", { class: "mono" }, i.grant.slice(7));
 }
+/** A host on the owner's own network or machine (private, loopback, link-local): worth saying in words. */
+const ownNetwork = (host) => {
+  const x = String(host).replace(/^\[|\]$/g, "").toLowerCase();
+  if (x === "localhost" || /\.(localhost|local|internal|lan|home)$/.test(x)) return true;
+  const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(x);
+  if (m) {
+    const [a, b] = [Number(m[1]), Number(m[2])];
+    return a === 0 || a === 10 || a === 127 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+  }
+  return x === "::" || x === "::1" || /^f[cd][0-9a-f]{0,2}:/.test(x) || /^fe[89ab][0-9a-f]?:/.test(x);
+};
+/** A host as the owner reads it: on their own network, it says so. */
+const hostWords = (host) => (ownNetwork(host) ? `${host}, an address on your own network` : host);
+/** The host a setting's value gives ("https://feeds.example.com/rss" → "feeds.example.com"), as Hewn reads it; "" for none. */
+const hostFrom = (v) => {
+  const t = String(v ?? "").trim();
+  if (!t) return "";
+  try {
+    return new URL(t.includes("://") ? t : `http://${t}`).hostname.replace(/^\[|\]$/g, "");
+  } catch {
+    return "";
+  }
+};
 /** A declared host as the owner reads it: "api.example.com", "any site ending in .example.com", "the host in FEED (example.com)". */
-const reachText = (x, host) => (x.startsWith("config:") ? `the host in ${x.slice(7)} (${host ?? "not set yet"})` : x.startsWith("*.") ? `any site ending in ${x.slice(1)}` : x);
+const reachText = (x, host) => (x.startsWith("config:") ? `the host in ${x.slice(7)} (${host ? hostWords(host) : "not set yet"})` : x.startsWith("*.") ? `any site ending in ${x.slice(1)}` : hostWords(x));
 const kindPill = (i) =>
   i.kind === "capability"
     ? kindTag(i.sideEffect === "read" ? "read" : i.sideEffect === "missing" ? "missing" : "write", i.sideEffect === "read" ? "" : i.sideEffect === "missing" ? "danger" : "accent")
     : kindTag(i.kind, i.kind === "model" ? "accent" : "");
 
 const TIERS = ["light", "standard", "strong", "max"];
+/** Under a model's row: the tier asked for and about what a call costs ("Asked for Light · about $0.002 a call"). */
+const modelSub = (m, req) => {
+  const cost = perCall(tierModel(m, req.tier)?.price);
+  return `Asked for ${titleCase(req.tier)}${cost ? ` · about ${usd(cost)} a call` : ""}`;
+};
 /** About what one call costs on a model: a typical 1,500 tokens in and 500 out. */
 const perCall = (price) => price && price.input * 1500 + price.output * 500;
 const tierModel = (m, tier) => {
@@ -79,6 +107,45 @@ function providerKeyBlock(m, onReady) {
     await api("/models", { method: "PUT", body: { monthlyCapUsd: Number(budget.value) } });
   };
   return el;
+}
+
+/**
+ * One setting a tool needs, as a Request row: its name, what it's for, and its field (a suggested value is in the field,
+ * not a placeholder: what's there is what's saved). `onInput` on each change. Returns the row and its field.
+ */
+function settingRow(x, onInput) {
+  const input = h("input", { type: "text", autocomplete: "off", value: x.suggested ?? "", placeholder: x.description, "aria-label": x.name, oninput: onInput });
+  return { row: { pill: kindTag("setting"), main: h("span", { class: "mono" }, x.name), sub: x.description, extra: input }, input };
+}
+
+/**
+ * One thing a tool wants, as a Request row (the Authorize sheet's, and a held build's card, which reuses it): a host,
+ * another tool's operation, a model or a key. A host, an operation (and, with `modelSwitch`, a model) not allowed yet
+ * gets a switch, on unless `declined` has it (said no before): `picks` collects them, and a switch left off is a no.
+ * `keyField(name)`: a key's field, or null (a connection that signs in, a key already stored); `model`: what it asks
+ * for, with `m` (/models) its tier's cost; `tierSelect`: the model row's control instead of a switch.
+ */
+function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, keyField = () => null, model = null, m = null, tierSelect = null, modelSwitch = false }) {
+  const secretName = i.kind === "secret" ? i.grant.slice(7) : null;
+  const switchable = !secretName && !i.approved && (i.kind !== "model" || modelSwitch);
+  let sw = null;
+  if (switchable) {
+    sw = h("input", { type: "checkbox", class: "switch", checked: !declined.has(i.grant), "aria-label": "Allow" });
+    sw.addEventListener("change", () => onChange());
+    picks.set(i.grant, sw);
+  }
+  if (i.kind === "model") {
+    if (!model?.tier) return { pill: kindPill(i), main: h("span", {}, `Use ${model?.model ?? "a model"}`), sub: "A specific model", control: sw };
+    return { pill: kindPill(i), main: h("span", {}, "Use a model"), sub: modelSub(m, model), control: tierSelect ?? sw };
+  }
+  return {
+    pill: kindPill(i),
+    main: grantText(i, all),
+    sub: i.kind === "capability" ? i.grant.split("/").at(-1).split("@")[0] : i.kind === "secret" ? i.description : null,
+    mono: i.kind === "capability",
+    extra: secretName ? keyField(secretName) : null,
+    control: sw,
+  };
 }
 
 /**
@@ -179,40 +246,19 @@ async function grantsSheet(capId) {
       });
       const configRow = (x) => {
         // A suggested value is in the field, not a placeholder: Save takes it as it is (nothing is stored until then).
-        const input = h("input", { type: "text", autocomplete: "off", value: x.suggested ?? "", placeholder: x.description, oninput: check });
+        const { row, input } = settingRow(x, check);
         config.set(x.name, input);
-        return { pill: kindTag("setting"), main: h("span", { class: "mono" }, x.name), sub: x.description, extra: input };
+        return row;
       };
-      const row = (i) => {
-        const secretName = i.kind === "secret" ? i.grant.slice(7) : null;
-        let input = null;
-        if (secretName && !signIn) {
-          input = h("input", { type: "password", autocomplete: "off", placeholder: missingSecrets.has(secretName) ? "Paste value" : "Set · paste to replace", oninput: check });
-          secrets.set(secretName, input);
-        }
-        if (i.kind === "model") {
-          if (!modelReq?.tier) return { pill: kindPill(i), main: h("span", {}, `Use ${modelReq?.model ?? "a model"}`), sub: "A specific model" };
-          const asked = tierModel(m, modelReq.tier);
-          const cost = perCall(asked?.price);
-          const select = h("select", { class: "tier-select", "aria-label": "Tier" }, TIERS.map((t) => h("option", { value: t, selected: t === tier }, `${titleCase(t)} tier`)));
-          select.addEventListener("change", () => (tier = select.value));
-          return { pill: kindPill(i), main: h("span", {}, "Use a model"), sub: `Asked for ${titleCase(modelReq.tier)}${cost ? ` · about ${usd(cost)} a call` : ""}`, control: select };
-        }
-        let sw = null;
-        if (!secretName && !i.approved) {
-          sw = h("input", { type: "checkbox", class: "switch", checked: !declined.has(i.grant), "aria-label": "Allow" });
-          sw.addEventListener("change", () => check());
-          picks.set(i.grant, sw);
-        }
-        return {
-          pill: kindPill(i),
-          main: grantText(i, all),
-          sub: i.kind === "capability" ? i.grant.split("/").at(-1).split("@")[0] : i.kind === "secret" ? i.description : null,
-          mono: i.kind === "capability",
-          extra: input,
-          control: sw,
-        };
+      const keyField = (name) => {
+        if (signIn) return null;
+        const input = h("input", { type: "password", autocomplete: "off", placeholder: missingSecrets.has(name) ? "Paste value" : "Set · paste to replace", oninput: check });
+        secrets.set(name, input);
+        return input;
       };
+      const tierSelect =
+        modelReq?.tier && h("select", { class: "tier-select", "aria-label": "Tier", onchange: (e) => (tier = e.target.value) }, TIERS.map((t) => h("option", { value: t, selected: t === tier }, `${titleCase(t)} tier`)));
+      const row = (i) => grantRow(i, { all, picks, declined, onChange: check, keyField, model: modelReq, m, tierSelect });
       // The rows first: their fields (a suggested value already in one) decide whether Authorize starts enabled.
       const rows = requestRows([...missingConfig.map(configRow), ...pending.map(row)]);
       check();

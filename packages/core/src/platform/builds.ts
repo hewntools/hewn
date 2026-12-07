@@ -2246,7 +2246,7 @@ export class Builds extends Domain {
    * said no to on the version it replaces, which this one asks for without naming it, stays said no to. If the
    * capability changed meanwhile, the build fails (retry it to build on the new version).
    */
-  async approveBuild(owner: Agent, buildId: string, values: { settings?: Record<string, unknown>; keys?: Record<string, unknown> } = {}): Promise<BuildView> {
+  async approveBuild(owner: Agent, buildId: string, values: { settings?: Record<string, unknown>; keys?: Record<string, unknown>; declined?: unknown } = {}): Promise<BuildView> {
     requireOwner(owner);
     const build = this.mustBuild(buildId);
     if (build.status !== "review" || !build.review) throw new PlatformError("conflict", `build ${buildId} isn't waiting for review (it is ${build.status})`);
@@ -2254,6 +2254,8 @@ export class Builds extends Domain {
     const given = (o: unknown, keep: (v: string) => string) => Object.fromEntries(Object.entries(o && typeof o === "object" && !Array.isArray(o) ? o : {}).filter(([, v]) => typeof v === "string" && keep(v)).map(([k, v]) => [k, keep(v as string)]));
     const settings = given(values.settings, (v) => v.trim());
     const keys = given(values.keys, (v) => v.trim());
+    // Switched off on the card: said no to, as on the Authorize sheet (only what the card named, and not a key: a key is set or not).
+    const declined = new Set(Array.isArray(values.declined) ? values.declined.filter((g): g is string => typeof g === "string" && !!need?.grants.includes(g) && /^(host|capability|model):./.test(g)) : []);
     let hosts = new Set<string>();
     if (need) {
       const missing = [...need.settings.filter((s) => !settings[s.name]).map((s) => s.name), ...need.keys.filter((k) => !keys[k.name]).map((k) => k.name)];
@@ -2281,7 +2283,7 @@ export class Builds extends Domain {
       let said: string[] = [];
       let version: number;
       try {
-        version = await this.d.validation.promoteVersion(build, manifest, v.files, { hash: build.review.contentHash, js: v.bundle }, step, build.baseVersion, need ? (next) => (said = this.allowWith(owner, build, next, need, settings, stored, hosts)) : undefined);
+        version = await this.d.validation.promoteVersion(build, manifest, v.files, { hash: build.review.contentHash, js: v.bundle }, step, build.baseVersion, need ? (next) => (said = this.allowWith(owner, build, next, need, settings, stored, hosts, declined)) : undefined);
       } catch (e) {
         for (const name of stored) this.secrets.delete(build.capabilityId, name);
         throw e;
@@ -2308,10 +2310,15 @@ export class Builds extends Domain {
    * pending), the declines it doesn't name carried over, the settings the owner filled in, and the trail for the keys
    * (stored just before). Returns the log's lines.
    */
-  private allowWith(owner: Agent, build: BuildRow, version: number, need: NonNullable<BuildReview["allow"]>, settings: Record<string, string>, keys: string[], hosts: Set<string>): string[] {
+  private allowWith(owner: Agent, build: BuildRow, version: number, need: NonNullable<BuildReview["allow"]>, settings: Record<string, string>, keys: string[], hosts: Set<string>, declined: Set<string>): string[] {
     const id = build.capabilityId;
     const pending = this.platform.readiness(id).pendingGrants;
-    const granted = need.grants.filter((g) => pending.includes(g));
+    const granted = need.grants.filter((g) => pending.includes(g) && !declined.has(g));
+    const saidNo = need.grants.filter((g) => pending.includes(g) && declined.has(g));
+    for (const g of saidNo) {
+      this.registry.declineGrant(id, g, version, owner.id);
+      this.registry.addGrantEvent(id, "decline", g, owner.id);
+    }
     for (const g of granted) {
       const [kind, ...rest] = g.split(":");
       this.registry.approveGrant(id, kind as GrantKind, rest.join(":"), owner.id);
@@ -2327,13 +2334,15 @@ export class Builds extends Domain {
       this.registry.addAuthorityEvent({ actor: owner.id, action: "config_set", subject: name, capabilityId: id, detail: host ? `host ${host}` : `${settings[name].length} characters` });
     }
     for (const name of keys) this.registry.addAuthorityEvent({ actor: owner.id, action: "secret_set", subject: name, capabilityId: id });
-    return [granted.length && `allowed with it: ${granted.join(", ")}`, set.length + keys.length && `set with it: ${[...set, ...keys].join(", ")}`].filter((x): x is string => !!x);
+    return [granted.length && `allowed with it: ${granted.join(", ")}`, saidNo.length && `said no with it: ${saidNo.join(", ")}`, set.length + keys.length && `set with it: ${[...set, ...keys].join(", ")}`].filter((x): x is string => !!x);
   }
 
   /** After an Allow that set values: a connection's health is asked again, and access requests it answers go. */
   private allowed(id: string, setValues: boolean) {
     if (setValues) this.d.connections.forgetHealth(id);
-    if (this.platform.readiness(id).ready) this.registry.clearAccessRequests(id);
+    // Agents' requests are answered once it's ready, or once what the owner said no to is all it lacks (as a decline is).
+    const r = this.platform.readiness(id);
+    if (r.ready || r.onlySaidNo) this.registry.clearAccessRequests(id);
   }
 
   /** The owner turns an agent's change (or new tool) down: nothing changes. */

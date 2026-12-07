@@ -554,7 +554,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     // One Allow: the values the card asked for (settings, keys) come with it.
     if (sub === "approve" && method === "POST") {
       const body = await readJson(req).catch(() => ({}));
-      return platform.approveBuild(owner, id, { settings: body.settings, keys: body.keys });
+      return platform.approveBuild(owner, id, { settings: body.settings, keys: body.keys, declined: body.declined });
     }
     if (sub === "reject" && method === "POST") return platform.rejectBuild(owner, id);
     // Check it yourself, on a held build or an agent's tool that went live: your builder reads its code now, whatever
