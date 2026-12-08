@@ -157,6 +157,13 @@ const waitsFor = (kind: string | undefined, id: string, fill: string[]) => {
  * Why a live tool won't run yet, in the web client's words (grants.js wontRun): what it waits for (switched off, said
  * no to), the settings and keys it has no value for, a model not set up. None when it's ready.
  */
+/** Whether the running Hewn starts Claude Code on the owner's key (Runs on, a key set): yes or no, never the key. */
+const claudeOnKey = (at: { url: string; adminToken: string }) =>
+  fetch(`${at.url}/_admin/call`, { method: "POST", headers: { "x-hewn-admin": at.adminToken, "content-type": "application/json" }, body: JSON.stringify({ method: "claudeOnKey" }) })
+    .then((r) => r.json())
+    .then((r: { result?: unknown }) => r.result === true)
+    .catch(() => false);
+
 async function wontRun(c: { call: (method: string, ...args: unknown[]) => Promise<any> }, id: string): Promise<string[]> {
   const r = await c.call("readiness", id);
   if (r.ready) return [];
@@ -239,7 +246,7 @@ async function main() {
       if (!hosted)
         void (async () => {
           const set = (await fetch(`${sv.url}/_admin/settings`, { headers: { "x-hewn-admin": sv.adminToken } }).then((r) => r.json()).catch(() => undefined)) as { builder?: string; intake?: string } | undefined;
-          if ((set?.builder === "claude" || set?.intake === "claude") && (await claudeSignedIn(home.root)) === false) log(`Claude Code isn't signed in on this Hewn: its builds stop until it is. Sign it in once: ${SIGN_IN_COMMAND}`);
+          if ((set?.builder === "claude" || set?.intake === "claude") && !(await claudeOnKey(sv)) && (await claudeSignedIn(home.root)) === false) log(`Claude Code isn't signed in on this Hewn: its builds stop until it is. Sign it in once: ${SIGN_IN_COMMAND}`);
         })().catch(() => {
           // A line at start only: Settings › AI, the Inbox and doctor say it too.
         });
@@ -321,6 +328,7 @@ async function main() {
       const plan = uninstallPlan({
         homeRoot: home.root,
         backupDir: backupLocation(home, readConfig(home).backupDir).dir,
+        claudeSignedInOnce: !!readConfig(home).claudeTermsAccepted,
         appDir: APP_DIR,
         bundled: BUNDLED,
         npmPrefix: NPM_PREFIX,
@@ -382,6 +390,7 @@ async function main() {
         settings: info
           ? async () => (await fetch(`${info.url}/_admin/settings`, { headers: { "x-hewn-admin": info.adminToken } }).then((r) => r.json())) as { builder: string; intake: string }
           : undefined,
+        claudeOnKey: info ? () => claudeOnKey(info) : undefined,
       });
       console.log(formatChecks(checks));
       if (checks.some((c) => c.state === "fail")) process.exitCode = 1;

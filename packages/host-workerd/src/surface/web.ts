@@ -1281,7 +1281,7 @@ async function inbox(platform: Platform, host: SurfaceHost, owner: Agent, recent
     }
   }
   needs.push(...(await modelNotices(host)));
-  needs.push(...(await signInNotices(host)));
+  needs.push(...(await signInNotices(platform, host)));
   needs.push(...(await allowanceNotices(platform, host)));
   needs.push(...(await releaseNotice(platform, host)));
 
@@ -1312,8 +1312,9 @@ async function modelNotices(host: SurfaceHost): Promise<InboxItem[]> {
  * builds and talks stop. Seen here before a build fails (the first start after the update that brought the sign-in).
  * None for a builder and intake that run remotely, nor where they can't be told.
  */
-async function signInNotices(host: SurfaceHost): Promise<InboxItem[]> {
-  if (host.hosted || !host.tools) return [];
+async function signInNotices(platform: Platform, host: SurfaceHost): Promise<InboxItem[]> {
+  // Runs on the owner's key (Settings › AI › Runs on, a key set): its runs don't need the sign-in.
+  if (host.hosted || !host.tools || platform.claudeOnKey()) return [];
   const s = await host.settings.read();
   if (s.builder !== "claude" && s.intake !== "claude") return [];
   const claude = (await host.tools().catch(() => [])).find((t) => t.name === "claude");

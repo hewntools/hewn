@@ -74,6 +74,8 @@ export interface DoctorDeps {
   claudeKeychain?: () => KeychainState | Promise<KeychainState>;
   /** `claude --help`, for the `-p` tripwire (undefined: Claude Code isn't here or didn't answer). */
   claudeHelp?: () => Promise<string | undefined>;
+  /** Whether Claude Code runs on the owner's key here (Runs on, a key set; from the running Hewn): its sign-in isn't needed. */
+  claudeOnKey?: () => Promise<boolean>;
   now?: Date;
 }
 
@@ -163,12 +165,15 @@ export async function runDoctor(d: DoctorDeps): Promise<Check[]> {
   const m = cfg.jobModels?.builder?.[agent];
   const model = m?.model || m?.effort ? ` · ${[m.model, m.effort && `${m.effort} effort`].filter(Boolean).join(", ")}` : "";
   const name = "Builds tools";
+  // Runs on the owner's key: Claude Code's runs don't use its sign-in, so nothing about the sign-in counts.
+  const onKey = (await d.claudeOnKey?.().catch(() => false)) ?? false;
   const builds = async (): Promise<Check> => {
     if (agent === "remote") return { name, state: "ok", detail: `the host's builder (HEWN_BUILD_URL)${model}` };
     // One of the CLIs: its binary and its own install and sign-in words (the descriptor's); another name is checked as is.
     const cli = isCliAgent(agent) ? CLI_AGENTS[agent] : undefined;
     const label = cli?.label ?? agent;
     if (!which(cli?.bin ?? agent)) return { name, state: "fail", detail: `${label} isn't on PATH`, fix: `${cli ? cli.install : `install ${agent}`}, or pick another in Settings › AI` };
+    if (agent === "claude" && onKey) return { name, state: "ok", detail: `${label} found, runs on your Anthropic API key (Settings › AI › Runs on)${model}` };
     const li = await loggedIn(agent);
     // Claude Code: its own sign-in on this Hewn, made once in the terminal.
     if (agent === "claude" && li === false) return { name, state: "fail", detail: `${label} isn't signed in on this Hewn: its builds stop until it is`, fix: SIGN_IN_COMMAND };
@@ -180,7 +185,7 @@ export async function runDoctor(d: DoctorDeps): Promise<Check[]> {
   add(await builds());
 
   // Claude Code runs on its own sign-in on this Hewn, when it builds or talks requests through (never a remote builder's).
-  if ((agent === "claude" || cfg.intake === "claude") && which("claude")) {
+  if ((agent === "claude" || cfg.intake === "claude") && !onKey && which("claude")) {
     // Its keychain on this Hewn (macOS): there but not intact (its link, its password), or its folder holding what Hewn
     // didn't make, stops every run on the sign-in; the Keychain not answering, maybe this once.
     const keychain = await (d.claudeKeychain ?? (() => claudeKeychain(d.home.root)))();
@@ -194,7 +199,7 @@ export async function runDoctor(d: DoctorDeps): Promise<Check[]> {
     // The tripwire: Claude Code's announced change that would stop `claude -p` using the sign-in.
     const help = await (d.claudeHelp ?? claudeHelp)();
     const why = help && claudeBareDefault(help);
-    if (help) add(why ? { name: "Claude -p", state: "fail", detail: `${why}: builds and talks on the sign-in would fail`, fix: "keep the Claude Code version before this one until Hewn handles it (docs/models.md)" } : { name: "Claude -p", state: "ok", detail: "uses Claude Code's sign-in" });
+    if (help) add(why ? { name: "Claude -p", state: "fail", detail: `${why}: builds and talks on the sign-in would fail`, fix: "keep the Claude Code version before this one until Hewn handles it, or set Runs on to Your API key in Settings › AI (docs/troubleshooting.md)" } : { name: "Claude -p", state: "ok", detail: "uses Claude Code's sign-in" });
   }
   // Its sandbox, and the intake's: each CLI still runs in it (a CLI update may need something it doesn't allow).
   const sandboxed = [...new Set([agent, cfg.intake])].filter((a): a is CliAgentName => !!a && isCliAgent(a) && which(CLI_AGENTS[a].bin));

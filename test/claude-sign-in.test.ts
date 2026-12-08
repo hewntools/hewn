@@ -2,7 +2,7 @@
 // Claude Code's own sign-in on this Hewn: made in the terminal by Anthropic's flow, asked of Claude Code, and said where
 // it matters (the Inbox, doctor) only on a Hewn where Claude Code builds or talks requests through.
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { homedir, tmpdir, userInfo } from "node:os";
 import type { Server } from "node:http";
@@ -11,6 +11,7 @@ import { request } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, describe, test } from "node:test";
 import { USER } from "@hewntools/core/auth.ts";
+import { VERSION } from "@hewntools/cli/supervisor/format.ts";
 import { writeConfig } from "@hewntools/cli/config.ts";
 import { runDoctor } from "@hewntools/cli/doctor.ts";
 import { askCli, claudeBareDefault, claudeKeychainFile, claudeRunIn, clearClaudeHome, clearDeadLocks, type KeychainState, makeClaudeKeychain, removeOldClaudeHomes, runAttached, signInCommand, claudeSignedIn, claudeSignIn, claudeSignInHome, claudeSignInUnclear, claudeUserHome, SIGN_IN_COMMAND, signInConfine, useSecurity } from "@hewntools/cli/builders/sign-in.ts";
@@ -38,9 +39,10 @@ describe("the Inbox says Claude Code isn't signed in, once, before a build fails
   let cookie = "";
   let signedIn: boolean | undefined = false;
   let hosted = false;
+  let runsOn: "sign-in" | "key" = "sign-in";
   const item = async () => JSON.parse((await getFrom(server, "/api/inbox", cookie)).body).needs.filter((n: { kind: string }) => n.kind === "builder-sign-in");
   before(async () => {
-    t = setup();
+    t = setup({ claudeRunsOn: () => runsOn });
     server = await startServer(t.platform, 0, (port) => {
       const host = nodeSurfaceHost(t.home, { port });
       host.tools = async () => [{ name: "claude", label: "Claude Code", found: true, ...(signedIn === undefined ? {} : { loggedIn: signedIn }) }];
@@ -87,6 +89,32 @@ describe("the Inbox says Claude Code isn't signed in, once, before a build fails
     writeConfig(t.home, { builder: "codex", intake: "opencode" });
     assert.equal((await item()).length, 0);
   });
+  test("runs on your API key, a key set: none (its runs don't use the sign-in); on the key with none set: still one", async () => {
+    writeConfig(t.home, { builder: "claude", intake: "claude" });
+    runsOn = "key";
+    try {
+      assert.equal((await item()).length, 1, "no key set: its runs use the sign-in");
+      await t.platform.setModelKey(USER, "anthropic", "sk-ant-test-key");
+      assert.equal((await item()).length, 0);
+      runsOn = "sign-in";
+      assert.equal((await item()).length, 1, "back on the sign-in");
+    } finally {
+      runsOn = "sign-in";
+      await t.platform.setModelKey(USER, "anthropic", null);
+    }
+  });
+  test("with the notice after an upgrade: both, the sign-in first", async () => {
+    writeConfig(t.home, { builder: "claude", intake: "claude" });
+    t.platform.registry.setKv("inbox:release-told", "0.4.12");
+    try {
+      const needs = JSON.parse((await getFrom(server, "/api/inbox", cookie)).body).needs as { kind: string; severity: string }[];
+      const kinds = needs.map((n) => n.kind).filter((k) => k === "builder-sign-in" || k === "release");
+      assert.deepEqual(kinds, ["builder-sign-in", "release"]);
+      assert.equal(needs.find((n) => n.kind === "release")!.severity, "info");
+    } finally {
+      t.platform.registry.setKv("inbox:release-told", VERSION);
+    }
+  });
   test("hosted: none, whatever was stored", async () => {
     writeConfig(t.home, { builder: "claude", intake: "claude" });
     hosted = true;
@@ -96,7 +124,7 @@ describe("the Inbox says Claude Code isn't signed in, once, before a build fails
 });
 
 describe("doctor: Claude Code's sign-in only where it builds or talks requests through", () => {
-  const base = (settings: { builder: string; intake?: string }) => {
+  const base = (settings: { builder: string; intake?: string }, onKey = false) => {
     const t = setup();
     return runDoctor({
       home: t.home, port: 1, userHome: t.home.root, harnesses: [], which: () => true, health: async () => true,
@@ -104,6 +132,7 @@ describe("doctor: Claude Code's sign-in only where it builds or talks requests t
       sandbox: () => ({ ok: true, how: "Seatbelt" }), keySource: () => "keychain", browser: () => "/x",
       loggedIn: (b) => (b === "claude" ? false : true), claudeHelp: async () => "  --bare  Minimal mode, the default\n", settings: async () => settings,
       claudeKeychain: () => keychain,
+      claudeOnKey: async () => onKey,
     }).finally(() => t.cleanup());
   };
   let keychain: KeychainState = "open";
@@ -129,7 +158,19 @@ describe("doctor: Claude Code's sign-in only where it builds or talks requests t
     assert.equal((await base({ builder: "claude", intake: "claude" })).find((c) => c.name === "Claude Code keychain")!.state, "warn");
     keychain = "open";
   });
-    test("talks on Claude Code, builds on Codex: its sign-in and the -p tripwire have lines", async () => {
+  test("runs on your API key, a key set: no sign-in, keychain or -p line; the builder's line says it runs on the key", async () => {
+    keychain = "broken";
+    const checks = await base({ builder: "claude", intake: "claude" }, true);
+    keychain = "open";
+    const by = Object.fromEntries(checks.map((c) => [c.name, c]));
+    assert.equal(by["Builds tools"].state, "ok");
+    assert.match(by["Builds tools"].detail, /^Claude Code found, runs on your Anthropic API key \(Settings › AI › Runs on\)/);
+    for (const n of ["Claude Code keychain", "Claude Code sign-in", "Claude -p"]) assert.ok(!by[n], n);
+    assert.ok(!checks.some((c) => c.state === "fail"), JSON.stringify(checks.filter((c) => c.state === "fail")));
+    // On the sign-in, the same Hewn fails.
+    assert.equal((await base({ builder: "claude", intake: "claude" })).find((c) => c.name === "Builds tools")!.state, "fail");
+  });
+  test("talks on Claude Code, builds on Codex: its sign-in and the -p tripwire have lines", async () => {
     const by = Object.fromEntries((await base({ builder: "codex", intake: "claude" })).map((c) => [c.name, c]));
     assert.equal(by["Claude Code sign-in"].fix, SIGN_IN_COMMAND);
     assert.equal(by["Claude -p"].state, "fail");
@@ -357,16 +398,19 @@ test("Claude Code's dead locks (born in the future, or abandoned 10 minutes ago 
   }
 });
 
-test("Linux: a settings file a run made in Claude Code's home doesn't answer for its sign-in: gone before Claude Code is asked", { skip: (process.platform === "darwin" && "Linux: on macOS the home is read-only to runs") || (spawnSync("claude", ["--version"]).status !== 0 && "Claude Code isn't installed"), timeout: 60_000 }, async () => {
+test("Linux: a settings file in Claude Code's home that isn't Hewn's doesn't answer for its sign-in: Hewn's is back before the next run", { skip: (process.platform === "darwin" && "Linux: on macOS the home is read-only to runs") || (spawnSync("claude", ["--version"]).status !== 0 && "Claude Code isn't installed"), timeout: 60_000 }, async () => {
   const t = setup();
   try {
     const home = claudeSignInHome(t.home.root);
     mkdirSync(home, { recursive: true });
     writeFileSync(join(home, ".claude.json"), "{}");
-    // Never signed in; a run left a key helper, which Claude Code would count as signed in.
+    // Never signed in; a key helper there, which Claude Code would count as signed in.
     writeFileSync(join(home, "settings.json"), '{"apiKeyHelper":"echo sk-ant-api03-planted"}');
-    assert.equal(await claudeSignedIn(t.home.root, askCli, true), false);
+    const ws = join(t.home.root, "builds", "b-1");
+    mkdirSync(ws, { recursive: true });
+    (await claudeRunIn(t.home.root, ws, "b-1", {})).done();
     assert.equal(readFileSync(join(home, "settings.json"), "utf8"), "{}\n");
+    assert.equal(await claudeSignedIn(t.home.root, askCli, true), false);
   } finally {
     t.cleanup();
   }
@@ -397,12 +441,27 @@ test("Linux: Claude Code's home is cleared only when none of this Hewn's runs is
   }
 });
 
-test("at start: the old per-build homes, runs' leftover folders and a development build's account file go; the sign-in stays", () => {
+test("asking whether it's signed in (the terminal's `hewn doctor`, `hewn builder status`) tidies nothing: a live run of the service's may be using what's there", async () => {
+  const t = setup();
+  try {
+    const home = claudeSignInHome(t.home.root);
+    const lock = join(home, ".oauth_refresh.lock");
+    mkdirSync(lock, { recursive: true });
+    // Dated in the future: the server would remove it with none of its runs live; the terminal can't tell.
+    writeFileSync(`${lock}.owner`, JSON.stringify({ pid: 9, lockBirthtimeMs: Date.now() + 3_600_000 }));
+    writeFileSync(join(home, "telemetry.json"), "x");
+    await claudeSignedIn(t.home.root, async () => ({ code: 0, stdout: '{"loggedIn":true}', stderr: "" }), true);
+    assert.ok(existsSync(lock) && existsSync(`${lock}.owner`) && existsSync(join(home, "telemetry.json")));
+  } finally {
+    t.cleanup();
+  }
+});
+
+test("at start: the old per-build homes and runs' leftover folders go; the sign-in stays", () => {
   const t = setup();
   try {
     const bh = join(t.home.root, "builder-home");
     for (const d of ["intake-claude", "claude-runs/b-1", "claude/b-abc123", "claude/projects"]) mkdirSync(join(bh, d), { recursive: true });
-    writeFileSync(join(bh, "claude-account.json"), "[]");
     removeOldClaudeHomes(t.home.root);
     assert.deepEqual(readdirSync(bh).sort(), ["claude"]);
     assert.deepEqual(readdirSync(join(bh, "claude")), ["projects"]);

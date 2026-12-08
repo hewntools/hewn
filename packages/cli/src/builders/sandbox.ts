@@ -66,7 +66,6 @@ export interface BuilderSandboxOptions {
 }
 
 const q = (p: string) => `"${p.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
-/** A path as literal text in a Seatbelt regular expression. */
 /**
  * Your OpenCode's directories where the XDG variables put them: closed to builders like their default
  * places (those are in PRIVATE_HOME_DIRS; with the variables unset this repeats them, harmlessly).
@@ -741,10 +740,10 @@ const tooLongWords = (bytes: number) => `the Hewn folder's path is too long for 
 /**
  * On Linux (`os`), whether the runs under this Hewn folder (`platformHome`) would have no way out: the longest path a
  * run's socket takes over the limit. Its sentence, else undefined. Each run's own state under `builder-home`: a
- * build's (`<builder>/b-XXXXXXXX`), Codex's and OpenCode's intakes' (`intake-<builder>-XXXXXX`), Claude Code's
- * intake's (`intake-claude/ws-XXXXXX`).
+ * build's (`<builder>/b-XXXXXXXX`), Codex's and OpenCode's intakes' (`intake-<builder>-XXXXXX`). Claude Code's runs
+ * keep theirs in its home there (`claude`), shorter than any of those.
  */
-export const RUN_STATES = ["opencode/b-XXXXXXXX", "intake-opencode-XXXXXX", "intake-codex-XXXXXX", "intake-claude/ws-XXXXXX"];
+export const RUN_STATES = ["opencode/b-XXXXXXXX", "intake-opencode-XXXXXX", "intake-codex-XXXXXX"];
 export function egressPathTooLong(platformHome: string, os: NodeJS.Platform = platform()): string | undefined {
   if (os === "darwin") return undefined;
   const longest = Math.max(...RUN_STATES.map((own) => Buffer.byteLength(egressSocket(join(platformHome, "builder-home", ...own.split("/"))))));

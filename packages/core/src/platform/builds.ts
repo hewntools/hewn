@@ -1821,7 +1821,7 @@ export class Builds extends Domain {
     const key = this.platform.runsOnKey(builder);
     return key
       ? { apiKey: key, ranOn: "key", line: "runs on your Anthropic API key (Settings › AI › Runs on)" }
-      : { ranOn: "sign-in", line: "runs on your Claude sign-in (no Anthropic API key set in Settings › AI › Models)" };
+      : { ranOn: "sign-in", line: "runs on your sign-in (no API key set)" };
   }
 
   /** A line in a run's history, and on the platform log and the build's transcript. */
@@ -1911,7 +1911,7 @@ export class Builds extends Domain {
       const msg = `${o.label}: builder ${builder} failed: ${(e as Error).message}`;
       run.history.push(msg);
       this.buildEvent(buildId, msg, tag);
-      // The builder isn't signed in on this Hewn: its words say where to go (the build's log names the command).
+      // The builder isn't signed in on this Hewn: its words say where to go (the terminal and `hewn doctor` name the command).
       if ((e as { notSignedIn?: boolean }).notSignedIn) return { end: `not signed in: ${(e as Error).message}` };
       // Claude Code no longer lets builds use its sign-in (the `claude -p` tripwire): its own end, its words.
       if ((e as { signInUnused?: boolean }).signInUnused) return { end: `sign-in unused: ${(e as Error).message}` };

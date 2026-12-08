@@ -881,13 +881,14 @@ test("the probe's request to the proxy: refused only on its 403; a proxy that ha
 });
 
 test("which Hewn folders are too deep for a run's socket on Linux: the longest of a run's own states decides (#182)", () => {
-  // Claude Code's intake's is the longest: at 53 bytes, that one alone is over 107.
-  const at53 = "/" + "h".repeat(52);
-  const sock = (own: string) => Buffer.byteLength(join(at53, "builder-home", ...own.split("/"), ".hewn-egress.sock"));
-  assert.deepEqual(RUN_STATES.map(sock).sort((a, b) => b - a), [108, 107, 104, 104]);
-  assert.match(egressPathTooLong(at53, "linux") ?? "", /\(108 bytes, at most 107\)/);
-  assert.equal(egressPathTooLong("/" + "h".repeat(51), "linux"), undefined);
-  assert.equal(egressPathTooLong(at53, "darwin"), undefined, "macOS runs reach the proxy on a loopback port");
+  // OpenCode's intake's is the longest: at 54 bytes, that one alone is over 107. Claude Code's (its home) is shorter.
+  const at54 = "/" + "h".repeat(53);
+  const sock = (own: string) => Buffer.byteLength(join(at54, "builder-home", ...own.split("/"), ".hewn-egress.sock"));
+  assert.deepEqual(RUN_STATES.map(sock).sort((a, b) => b - a), [108, 105, 105]);
+  assert.ok(sock("claude") < 105);
+  assert.match(egressPathTooLong(at54, "linux") ?? "", /\(108 bytes, at most 107\)/);
+  assert.equal(egressPathTooLong("/" + "h".repeat(52), "linux"), undefined);
+  assert.equal(egressPathTooLong(at54, "darwin"), undefined, "macOS runs reach the proxy on a loopback port");
 });
 
 test("a Hewn folder too deep for a run's socket (Linux): the run has no way out and says why; hewn doctor says it too (#182)", { skip: process.platform === "darwin" && "macOS runs reach the proxy on a loopback port" }, async () => {

@@ -338,6 +338,10 @@ export class Platform {
   runsOnKey(agent: string): string | undefined {
     return agent === "claude" && this.claudeRunsOn() === "key" ? this.secrets.get(MODEL_KEYS, "anthropic") : undefined;
   }
+  /** Whether Claude Code's runs start with the owner's key (yes or no, never the key): its sign-in isn't needed then. */
+  claudeOnKey(): boolean {
+    return this.runsOnKey("claude") !== undefined;
+  }
 
   // ---------- grants, secrets, config, agents, confirmations (platform/grants.ts) ----------
 

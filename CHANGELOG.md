@@ -4,7 +4,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 ## 0.4.14 (unreleased)
 
-**If Claude Code builds your tools: sign it in once after you update.** Run `hewn builder sign-in claude` on the machine that runs Hewn. Until then, Claude Code's builds, and the talks in the box where you ask for a new tool or a change, stop and say so. Hewn no longer copies your own Claude Code login into its runs. Codex and OpenCode run on your own sign-in, as before. See [How each builder is signed in](docs/models.md#how-each-builder-is-signed-in).
+**If Claude Code builds your tools: sign it in once after you update.** Run `hewn builder sign-in claude` on the machine that runs Hewn. Until then, Claude Code's builds, and the talks in the box where you ask for a new tool or a change, stop and say so. Hewn no longer copies your own Claude Code login into its runs. An `ANTHROPIC_API_KEY` in Hewn's environment no longer reaches its builds either: to build on your key, add it under Settings › AI › Models and set **Runs on** to **Your API key**. Codex and OpenCode run on your own sign-in, as before. See [How each builder is signed in](docs/models.md#how-each-builder-is-signed-in).
 
 ### New
 
@@ -24,6 +24,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 ### Safety and limits
 
+- **Claude Code's runs use a sign-in of their own on this Hewn.** On macOS it's kept in a keychain of its own, never your login keychain. A run reaches that sign-in, the renewing of it included, so code running inside a run could use or replace it. See [What isn't protected](docs/threat-model.md#what-isnt-protected).
 - **Claude Code's runs get exactly the tools Hewn names.** A build on Claude Code has its file tools and Hewn's check, a talk with the builder the web tools. Any other tool stops the run before it answers. See [What's protected](docs/threat-model.md#whats-protected).
 - The no-loss check doesn't compare a read whose result has more than 500,000 values, and the build's log says so. On a tool that big, the check still makes sure every row is kept, but a change that keeps the rows and empties what a read shows can get past it. See [The build](docs/building-tools.md#the-build).
 - **OpenCode gets only the tools Hewn names.** A build gets file tools and `check`, the talk before it reads files and web pages, and every other tool is refused, one a newer OpenCode adds included. A build no longer has `todowrite` or `list`. See [The builder](docs/threat-model.md#the-builder).

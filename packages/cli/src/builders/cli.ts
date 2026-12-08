@@ -618,7 +618,7 @@ const jwtClaims = (token: unknown): Record<string, any> | undefined => {
  * Below this much time left, a build doesn't start on a copy of your sign-in: it could run out mid-build, and a run
  * can't renew it. Codex's lasts days; Claude Code's hours, renewed only once it has run out, so its margin is shorter.
  */
-export const SIGN_IN_LEFT_MS = { codex: 60 * 60_000, claude: 20 * 60_000, opencode: 20 * 60_000 };
+export const SIGN_IN_LEFT_MS = { codex: 60 * 60_000, opencode: 20 * 60_000 };
 /** A build stopped because the sign-in it would get runs out too soon: renewed by using the CLI yourself. */
 export const signInRunsOut = (cli: string, ms: number, which = `${cli}'s sign-in`) => Object.assign(new Error(`${which} runs out within ${ms >= 60 * 60_000 ? "the hour" : `${Math.round(ms / 60_000)} minutes`}: use ${cli} yourself once to renew it, then try again.`), { unavailable: true, signIn: true });
 

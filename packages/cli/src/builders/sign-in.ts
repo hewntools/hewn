@@ -7,7 +7,7 @@ import { execFile, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { accessSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, rmdirSync, type Stats, readdirSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir, platform, tmpdir, userInfo } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { removeInside } from "../inside.ts";
 import { CLAUDE_HOME_MADE, type BuilderSandboxOptions, builderSandboxAvailable, builderTools, realFolder, signInProfile, wrapBuilder } from "./sandbox.ts";
 
@@ -25,7 +25,7 @@ export const claudeSignInHome = (platformHome: string) => (process.env.HEWN_BUIL
  */
 export const claudeUserHome = (platformHome: string) => resolve(claudeSignInHome(platformHome), "..", "claude-user");
 
-/** The command that signs Claude Code in: for the terminal (the CLI, the build's log, `hewn doctor`), never the web. */
+/** The command that signs Claude Code in: for the terminal (the CLI, `hewn doctor`), never the web. */
 export const SIGN_IN_COMMAND = "hewn builder sign-in claude";
 
 /** What the owner reads on the web when Claude Code isn't signed in: where to go, in words. */
@@ -82,13 +82,23 @@ export const claudeKeychainDir = (platformHome: string) => join(claudeUserHome(p
 export const CLAUDE_KEYCHAIN_NAME = "claude.keychain-db";
 export const claudeKeychainFile = (platformHome: string) => join(claudeKeychainDir(platformHome), CLAUDE_KEYCHAIN_NAME);
 const claudeKeychainLink = (platformHome: string) => join(claudeKeychainDir(platformHome), "login.keychain-db");
-/** The service of the item in your login keychain that holds the password of Claude Code's keychain on this Hewn (its account: the Hewn home). */
+/**
+ * The service of the item in your login keychain that holds the password of Claude Code's keychain on this Hewn. Its
+ * account: the builder home the keychain is in (`HEWN_BUILDER_HOME`, else the Hewn home's), so Hewns sharing one share
+ * its item, and one with a builder home of its own never touches another's.
+ */
 export const CLAUDE_KEYCHAIN_SERVICE = "hewn-claude-keychain";
-const keychainAccount = (platformHome: string) => {
-  try {
-    return realpathSync(platformHome);
-  } catch {
-    return resolve(platformHome);
+export const keychainAccount = (platformHome: string) => {
+  // Its real path, the same whether or not the folder is there yet (or still): the nearest one that is, resolved.
+  const home = resolve(claudeSignInHome(platformHome), "..");
+  const rest: string[] = [];
+  for (let at = home; ; at = dirname(at)) {
+    try {
+      return join(realpathSync(at), ...rest);
+    } catch {
+      if (dirname(at) === at) return home;
+      rest.unshift(basename(at));
+    }
   }
 };
 /** A word for `security -i`'s line parser: in double quotes, its backslashes and quotes escaped. */
@@ -357,8 +367,8 @@ export function claudeSignedIn(platformHome: string, ask: AskCli = askCli, fresh
   const home = claudeSignInHome(platformHome);
   const kept = said.get(home);
   if (!fresh && kept && Date.now() - kept.at < SAID_MS) return kept.signedIn;
-  // What a run left there (Linux) could answer for it: gone first, when none is live.
-  tidyClaudeHome(home);
+  // Nothing tidied here: this may be the terminal's process (`hewn doctor`, `hewn builder status`), which can't see the
+  // service's live runs. What could answer for it (its settings) is Hewn's, put back before every run.
   const signedIn = askSignedIn(platformHome, ask);
   said.set(home, { at: Date.now(), signedIn });
   return signedIn;
@@ -414,8 +424,6 @@ export function removeOldClaudeHomes(platformHome: string) {
   const root = join(platformHome, "builder-home");
   rmSync(join(root, "intake-claude"), { recursive: true, force: true });
   rmSync(join(root, "claude-runs"), { recursive: true, force: true });
-  // Kept by a development build that recorded who Claude Code was signed in as; nothing reads it.
-  rmSync(join(root, "claude-account.json"), { force: true });
   const claude = join(root, "claude");
   if (!lstatSync(claude, { throwIfNoEntry: false })?.isDirectory()) return;
   for (const b of readdirSync(claude)) if (/^b-[0-9a-f]+$/.test(b)) rmSync(join(claude, b), { recursive: true, force: true });
@@ -486,7 +494,6 @@ export async function claudeSignIn(platformHome: string, o: { io: SignInIO; extr
     o.io.print(keychain === "foreign" ? `✖ ${keychainForeignHelp(platformHome)}` : keychain === "unclear" ? `✖ The Keychain didn't answer just now. Try again: ${SIGN_IN_COMMAND}` : "✖ Hewn couldn't make Claude Code's keychain on this Hewn. Run hewn doctor.");
     return false;
   }
-  tidyClaudeHome(home);
   const code = await (o.run ?? runAttached)(claude, ["auth", "login", ...(o.extra ?? [])], claudeEnv(platformHome, process.env), home);
   if (code !== 0) {
     // Its keychain was made afresh for this sign-in: whatever login was there is gone.
@@ -623,9 +630,10 @@ export function clearDeadLocks(home: string, o: { now?: number; log?: (line: str
 /** Claude Code's runs live in this process, by their home's real path. */
 const liveRuns = new Map<string, number>();
 /**
- * Before a run, a question to Claude Code (`auth status`) and its sign-in: with none of this Hewn's Claude Code runs live
- * in this process, its dead locks go (`clearDeadLocks`) and, on Linux, what a run left in its home (`clearClaudeHome`).
- * A bench runs several Hewn processes on one home: what Hewn keeps there (its login, its locks) is all a live run needs.
+ * Before a run, in the process that starts them (the server, never the terminal's, which can't see them): with none of
+ * this Hewn's Claude Code runs live, its dead locks go (`clearDeadLocks`) and, on Linux, what a run left in its home
+ * (`clearClaudeHome`). A bench runs several Hewn processes on one home: what Hewn keeps there (its login, its locks) is
+ * all a live run needs.
  */
 function tidyClaudeHome(home: string) {
   if (!lstatSync(home, { throwIfNoEntry: false })?.isDirectory() || liveRuns.get(realpathSync(home))) return;

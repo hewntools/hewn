@@ -7,7 +7,8 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { CLAUDE_KEYCHAIN_SERVICE, claudeEnv, claudeKeychain, forgetKeychainPasswords, claudeKeychainDir, claudeKeychainFile, claudeRunIn, claudeSignInHome, claudeUserHome, makeClaudeKeychain, realSecurity, removeClaudeKeychain, useSecurity } from "@hewntools/cli/builders/sign-in.ts";
+import { CLAUDE_KEYCHAIN_SERVICE, claudeEnv, claudeKeychain, forgetKeychainPasswords, claudeKeychainDir, claudeKeychainFile, claudeRunIn, claudeSignInHome, claudeUserHome, keychainAccount, makeClaudeKeychain, realSecurity, removeClaudeKeychain, useSecurity } from "@hewntools/cli/builders/sign-in.ts";
+import { uninstallPlan } from "@hewntools/cli/uninstall.ts";
 import { fakeKeychain } from "./fake-keychain.ts";
 
 const mac = process.platform === "darwin";
@@ -115,7 +116,7 @@ describe("its keychain, checked before every run and the sign-in", { skip: !mac 
     await makeClaudeKeychain(root);
     assert.equal(await claudeKeychain(root), "open");
     // Another process (the terminal's sign-in) makes it again, with another password.
-    fake.items.set(`${CLAUDE_KEYCHAIN_SERVICE}|${realpathSync(root)}`, "the new one");
+    fake.items.set(`${CLAUDE_KEYCHAIN_SERVICE}|${keychainAccount(root)}`, "the new one");
     fake.keychains.set(claudeKeychainFile(root), "the new one");
     assert.equal(await claudeKeychain(root), "open");
   });
@@ -149,7 +150,7 @@ describe("its keychain, checked before every run and the sign-in", { skip: !mac 
       intact(harm);
       await assert.rejects(removeClaudeKeychain(root), /holds something Hewn didn't make, so Hewn left it alone/, harm);
       intact(harm);
-      assert.ok(!fake.items.has(`${CLAUDE_KEYCHAIN_SERVICE}|${realpathSync(root)}`), `${harm}: its password, Hewn's own, removed`);
+      assert.ok(!fake.items.has(`${CLAUDE_KEYCHAIN_SERVICE}|${keychainAccount(root)}`), `${harm}: its password, Hewn's own, removed`);
     }
     rmSync(outside, { recursive: true, force: true });
   });
@@ -162,7 +163,7 @@ describe("its keychain, checked before every run and the sign-in", { skip: !mac 
     assert.equal(await makeClaudeKeychain(root), "open");
     assert.equal(readFileSync(claudeKeychainFile(root), "utf8"), "", "a keychain made afresh");
     assert.notEqual(fake.keychains.get(claudeKeychainFile(root)), first);
-    assert.equal(fake.items.get(`${CLAUDE_KEYCHAIN_SERVICE}|${realpathSync(root)}`), fake.keychains.get(claudeKeychainFile(root)), "the password kept is the new one");
+    assert.equal(fake.items.get(`${CLAUDE_KEYCHAIN_SERVICE}|${keychainAccount(root)}`), fake.keychains.get(claudeKeychainFile(root)), "the password kept is the new one");
     assert.equal(readlinkSync(join(claudeKeychainDir(root), "login.keychain-db")), "claude.keychain-db");
     assert.equal(await claudeKeychain(root), "open");
   });
@@ -191,7 +192,7 @@ describe("its keychain, checked before every run and the sign-in", { skip: !mac 
     writeFileSync(join(claudeKeychainDir(root), ".fl5C8D755E"), "");
     await removeClaudeKeychain(root);
     assert.deepEqual(readdirSync(claudeKeychainDir(root)), [], "its folder emptied");
-    assert.ok(!fake.items.has(`${CLAUDE_KEYCHAIN_SERVICE}|${realpathSync(root)}`));
+    assert.ok(!fake.items.has(`${CLAUDE_KEYCHAIN_SERVICE}|${keychainAccount(root)}`));
     // Its password not removed (the Keychain didn't answer): said, not passed over.
     await makeClaudeKeychain(root);
     const silent = useSecurity(async (args, o) => (args[0] === "delete-generic-password" ? { status: null, stdout: "", stderr: "" } : fake.run(args, o)));
@@ -200,5 +201,47 @@ describe("its keychain, checked before every run and the sign-in", { skip: !mac 
     } finally {
       useSecurity(silent);
     }
+  });
+
+  test("its password is kept by the builder home the keychain is in: a sign-in with HEWN_BUILDER_HOME set leaves another Hewn's alone", async () => {
+    const live = fresh();
+    assert.equal(await makeClaudeKeychain(live), "open");
+    assert.equal(keychainAccount(live), realpathSync(join(live, "builder-home")));
+    // The bench's way: a throwaway Hewn, its builder home elsewhere, signed in from the live Hewn's terminal.
+    const bench = fresh();
+    const shared = join(bench, "shared");
+    mkdirSync(join(shared, "claude"), { recursive: true });
+    process.env.HEWN_BUILDER_HOME = shared;
+    try {
+      assert.equal(keychainAccount(live), realpathSync(shared), "a Hewn run with it set keys the item by that builder home");
+      assert.equal(await makeClaudeKeychain(live), "open");
+      assert.ok(existsSync(join(shared, "claude-user", "Library", "Keychains", "claude.keychain-db")));
+    } finally {
+      delete process.env.HEWN_BUILDER_HOME;
+    }
+    forgetKeychainPasswords();
+    // After a restart (nothing kept in memory), the live Hewn's keychain still opens with its own password.
+    assert.equal(await claudeKeychain(live), "open");
+    assert.equal(fake.items.get(`${CLAUDE_KEYCHAIN_SERVICE}|${realpathSync(join(live, "builder-home"))}`), fake.keychains.get(claudeKeychainFile(live)));
+    process.env.HEWN_BUILDER_HOME = shared;
+    try {
+      assert.equal(await claudeKeychain(live), "open", "and the shared one with its own");
+      await removeClaudeKeychain(live);
+    } finally {
+      delete process.env.HEWN_BUILDER_HOME;
+    }
+    assert.equal(await claudeKeychain(live), "open", "removing the shared one leaves the live Hewn's");
+  });
+
+  test("uninstall with the keychain folder already gone: its password in your login keychain still goes", async () => {
+    fresh();
+    await makeClaudeKeychain(root);
+    rmSync(claudeUserHome(root), { recursive: true, force: true });
+    const plan = (once: boolean) => uninstallPlan({ homeRoot: root, backupDir: join(root, "backups"), appDir: root, bundled: true, userHome: root, harnesses: [], exec: () => {}, service: { installed: false, uninstall: () => {} }, binDirs: [], keySource: "file", linux: false, claudeSignedInOnce: once });
+    assert.ok(!plan(false).steps.some((s) => /Claude Code's keychain/.test(s.describe)), "never signed in, nothing there: no step");
+    const step = plan(true).steps.find((s) => /Claude Code's keychain/.test(s.describe));
+    assert.ok(step);
+    await step.run();
+    assert.ok(!fake.items.has(`${CLAUDE_KEYCHAIN_SERVICE}|${keychainAccount(root)}`));
   });
 });
