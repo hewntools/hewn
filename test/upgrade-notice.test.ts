@@ -7,6 +7,7 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { USER } from "@hewntools/core/auth.ts";
+import { writeConfig } from "@hewntools/cli/config.ts";
 import { VERSION } from "@hewntools/cli/supervisor/format.ts";
 import { findBrowser, launchBrowser, PHONE } from "@hewntools/cli/visual.ts";
 import { STORE_CREATED } from "@hewntools/core/registry.ts";
@@ -116,6 +117,8 @@ describe("the Inbox's notice after an upgrade", () => {
     test(`in a browser (${screen.name}): the badge alone keeps it; the Inbox that showed it, once closed, doesn't bring it back`, { skip: !browser && "no Chromium-based browser on this machine" }, async () => {
       await installSeed(t.platform);
       t.platform.registry.setKv(TOLD, "0.4.12");
+      // The badge counts this notice alone: no builder whose sign-in this machine's Claude Code could make a notice too.
+      writeConfig(t.home, { builder: "codex", intake: "codex" });
       const b = await launchBrowser(browser!);
       try {
         const page = await b.page(screen);

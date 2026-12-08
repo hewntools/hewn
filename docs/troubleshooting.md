@@ -94,7 +94,19 @@ Then `hewn service restart` and `hewn doctor`. The blunt alternative allows user
 
 ## Building
 
-**"Builder isn't logged in"**: run `claude` once and sign in, or `codex login`, or `opencode auth login`. Then check Settings › AI, or run `hewn doctor`.
+**"Claude Code isn't signed in on this Hewn"**: run `hewn builder sign-in claude` on the machine that runs Hewn, once ([how each builder is signed in](models.md#how-each-builder-is-signed-in)). Then retry the build. "Claude Code's sign-in on this Hewn didn't work" means it ended (expired, or signed out elsewhere): sign it in again the same way.
+
+**"its keychain's folder holds something Hewn didn't make"** (macOS): Hewn keeps Claude Code's sign-in in a keychain of its own, in Hewn's home, and won't make, open or remove anything in that folder it can't tell is its own. `hewn builder sign-in claude` says which folder: look at what's there, move it away yourself, then sign in again. "The Keychain didn't answer" is passing: try again in a moment.
+
+**"Claude Code's sign-in on this Hewn was being renewed by another of its runs"**: a run stopped partway through renewing Claude Code's sign-in, and Claude Code takes the renewal over within a minute or two. Try again then.
+
+**"Hewn couldn't tell whether the sign-in took"** (or `hewn builder status`: "can't tell"): asked whether it's signed in, Claude Code didn't answer yes or no; what it said instead is in brackets. Run `hewn builder status` to ask again. If it still can't tell, `hewn doctor` checks Claude Code and its sandbox; if it says not signed in, sign in again the same way.
+
+**"Builder isn't logged in"** (Codex or OpenCode): `codex login`, or `opencode auth login`. Then check Settings › AI, or run `hewn doctor`.
+
+**"Anthropic refused your API key from Settings › AI"**: Claude Code [runs on your key](models.md#runs-on), and Anthropic said no. Replace the key under Models, or set Runs on to Your sign-in.
+
+**"This Claude Code no longer lets Hewn's builds use its sign-in"** (and `hewn doctor`: "Claude -p … would fail"): a Claude Code update changed `claude -p` so it no longer uses a sign-in. Keep the Claude Code version you had until Hewn handles it, or set Runs on to Your API key.
 
 **"Claude Code started with tools Hewn doesn't give it"** (or "… didn't say which tools it has"): Hewn names every tool Claude Code may use, and a run that starts with any other, or doesn't say, is stopped before it does anything. A Claude Code update can change that. Check for a Hewn update, or pick another builder under Settings › AI.
 
@@ -102,16 +114,16 @@ Then `hewn service restart` and `hewn doctor`. The blunt alternative allows user
 On macOS a builder's sandbox allows only what that builder was seen to need. A new version of Claude Code, Codex or OpenCode that needs something more fails there, and so do its builds. Update Hewn (a newer one may allow it), or pick another builder in Settings › AI until it does. The line also says when a build's sandbox can't reach the internet, or can reach it or this machine without Hewn.
 
 **`hewn doctor`: "Builder sandbox: the Hewn folder's path is too long for the socket a run reaches the internet through"**
-On Linux a build, and the box where you ask for a tool or a change, reach the internet through a socket in their own folder, and a socket's path can be at most 107 bytes. With Hewn's folder that deep they have no internet, so they can't reach their model either: builds fail, and each build's log says why, as does the box. Move Hewn's folder to a shorter path (`HEWN_HOME`, 52 characters or fewer).
+On Linux a build, and the box where you ask for a tool or a change, reach the internet through a socket in their own folder, and a socket's path can be at most 107 bytes. With Hewn's folder that deep they have no internet, so they can't reach their model either: builds fail, and each build's log says why, as does the box. Move Hewn's folder to a shorter path (`HEWN_HOME`, 53 characters or fewer).
 
 **A build says "Hewn's builder sandbox reaches public addresses only"**
 A build reaches the internet through Hewn, and only public addresses: not this machine, your network or a name that points there (a local model server's port in your OpenCode config is the one exception). A package registry or git server on your network isn't reachable from a build, nor is the internet through a proxy of your own (a company's): Hewn connects directly.
 
-**"Claude Code's sign-in runs out within 20 minutes"** (or "Codex's … within the hour", "OpenCode's anthropic sign-in …")
-A build gets a copy of your builder's sign-in without what renews it, so it doesn't start when the sign-in runs out too soon (20 minutes for Claude Code and an OpenCode provider you signed in to with your account, an hour for Codex). Use that CLI yourself once, any prompt: it renews its sign-in. Then try the build again. OpenCode can only be checked when the build names its model (Settings › AI); with OpenCode's own choice the build starts anyway.
+**"Codex's sign-in runs out within the hour"** (or "OpenCode's anthropic sign-in runs out within 20 minutes")
+A Codex or OpenCode build gets a copy of your sign-in without what renews it, so it doesn't start when the sign-in runs out too soon (an hour for Codex, 20 minutes for an OpenCode provider you signed in to with your account). Use that CLI yourself once, any prompt: it renews its sign-in. Then try the build again. OpenCode can only be checked when the build names its model (Settings › AI); with OpenCode's own choice the build starts anyway.
 
-**"Claude Code's sign-in was renewed while this build ran … carrying on with the current one"**
-Using Claude Code (or Codex, or OpenCode) yourself while a build runs can renew your sign-in, which ends the copy the build had. The build then takes a copy of your current one and carries on where it was, at most twice; nothing to do. When Hewn can't get a fresh copy ("… renewed or ended while this build ran, and Hewn couldn't get a fresh copy"), your sign-in itself ended: use that CLI once to sign in, then retry the build. The intake says the same while it answers you, and asks again by itself when it can.
+**"Codex's sign-in was renewed while this build ran … carrying on with the current one"**
+Using Codex (or OpenCode) yourself while a build runs can renew your sign-in, which ends the copy the build had. The build then takes a copy of your current one and carries on where it was, at most twice; nothing to do. When Hewn can't get a fresh copy ("… renewed or ended while this build ran, and Hewn couldn't get a fresh copy"), your sign-in itself ended: use that CLI once to sign in, then retry the build. The intake says the same while it answers you, and asks again by itself when it can.
 
 **A command in a Codex build can't find a file or folder of yours**
 A build sees the system's folders, the programs on its PATH and its own folders, nothing else of the machine: nothing else of your home, `/srv`, `/mnt` or another disk. What a tool needs from you goes in the request (attach it in the chat), not a path.

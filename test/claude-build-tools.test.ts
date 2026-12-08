@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { claudeArgs, claudeBuildTools, runCli } from "@hewntools/cli/builders/cli.ts";
+import { unexpectedTools } from "@hewntools/cli/builders/tool-gate.ts";
 
 const flag = (args: string[], name: string) => args[args.indexOf(name) + 1];
 const job = (workspace = "/ws") => ({ buildId: "b-1", capabilityId: "x", kind: "create" as const, workspace, attempt: 1, logPath: join(workspace, "b-1.log") });
@@ -112,4 +113,29 @@ async function reportedTools(args: string[]): Promise<unknown> {
 test(`the installed Claude Code (${claude.stdout?.trim() || "none"}) starts a build with the file tools and no other`, { skip: claude.status !== 0 && "Claude Code isn't installed", timeout: 100_000 }, async () => {
   const args = claudeArgs(job(), { id: "11111111-1111-4111-8111-111111111111", resume: false });
   assert.deepEqual(((await reportedTools(args)) as string[]).sort(), ["Edit", "Glob", "Grep", "Read", "Write"]);
+});
+
+/** A stand-in for Hewn's check: an MCP server on stdin and stdout with one tool, `check`. */
+const CHECK_STANDIN = `
+let buf = "";
+const send = (m) => process.stdout.write(JSON.stringify(m) + "\\n");
+process.stdin.on("data", (d) => {
+  buf += d;
+  let i;
+  while ((i = buf.indexOf("\\n")) >= 0) {
+    const m = JSON.parse(buf.slice(0, i));
+    buf = buf.slice(i + 1);
+    if (m.id === undefined) continue;
+    if (m.method === "initialize") send({ jsonrpc: "2.0", id: m.id, result: { protocolVersion: m.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "hewn", version: "0" } } });
+    else if (m.method === "tools/list") send({ jsonrpc: "2.0", id: m.id, result: { tools: [{ name: "check", description: "Hewn's check", inputSchema: { type: "object", properties: {} } }] } });
+    else send({ jsonrpc: "2.0", id: m.id, result: {} });
+  }
+});`;
+
+test(`the installed Claude Code (${claude.stdout?.trim() || "none"}) starts a build with a check with the file tools and the check, no other`, { skip: claude.status !== 0 && "Claude Code isn't installed", timeout: 100_000 }, async () => {
+  const server = { command: process.execPath, args: ["-e", CHECK_STANDIN] };
+  const args = claudeArgs(job(), { id: "11111111-1111-4111-8111-111111111112", resume: false }, server);
+  const tools = ((await reportedTools(args)) as string[]).sort();
+  assert.deepEqual(tools, ["Edit", "Glob", "Grep", "Read", "Write", "mcp__hewn__check"]);
+  assert.deepEqual(unexpectedTools(tools, claudeBuildTools(server)), []);
 });

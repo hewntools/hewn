@@ -647,7 +647,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
   if (resource === "settings") {
     platform.agents(owner); // owner only
     if (method === "PUT") {
-      const next = await host.settings.write(pick(await readJson(req), ["builder", "intake", "maxBuildAttempts", "sandbox", "backupDir", "firstRunDone", "logRetentionDays", "timeZone", "jobsChosen", "jobModels", "agentModels", "buildPasses", "toolDataLimitMB", "toolDataLimitsMB"]));
+      const next = await host.settings.write(pick(await readJson(req), ["builder", "intake", "maxBuildAttempts", "sandbox", "backupDir", "firstRunDone", "logRetentionDays", "timeZone", "jobsChosen", "jobModels", "agentModels", "buildPasses", "toolDataLimitMB", "toolDataLimitsMB", "claudeRunsOn"]));
       host.log(`web settings changed: ${JSON.stringify(next)}`);
       return { ...next, ...(host.hosted ? { hosted: true } : {}) };
     }
@@ -1095,9 +1095,10 @@ export const failureReason = (f?: { title: string; detail: string }) => (!f ? ""
 export interface InboxItem {
   /**
    * "builder-model": the model the owner picked for building has a successor. "model-key": a provider's key the owner
-   * said expires. "release": Hewn was updated (asks for nothing: gone once the owner opens it or puts it away).
+   * said expires. "builder-sign-in": Claude Code builds or talks requests through here and isn't signed in on this Hewn.
+   * "release": Hewn was updated (asks for nothing: gone once the owner opens it or puts it away).
    */
-  kind: "grant" | "build" | "review" | "agent" | "confirmation" | "schedule" | "model" | "model-key" | "spend" | "connection" | "builder-model" | "suspended" | "key-lock" | "release";
+  kind: "grant" | "build" | "review" | "agent" | "confirmation" | "schedule" | "model" | "model-key" | "spend" | "connection" | "builder-model" | "builder-sign-in" | "suspended" | "key-lock" | "release";
   id: string;
   capabilityId?: string;
   agentId?: string;
@@ -1280,6 +1281,7 @@ async function inbox(platform: Platform, host: SurfaceHost, owner: Agent, recent
     }
   }
   needs.push(...(await modelNotices(host)));
+  needs.push(...(await signInNotices(platform, host)));
   needs.push(...(await allowanceNotices(platform, host)));
   needs.push(...(await releaseNotice(platform, host)));
 
@@ -1303,6 +1305,21 @@ async function modelNotices(host: SurfaceHost): Promise<InboxItem[]> {
   if (!pinned || !host.modelCatalog) return [];
   const upgrade = (await host.modelCatalog(s.builder).catch(() => undefined))?.models.find((m) => m.id === pinned)?.upgrade;
   return upgrade ? [{ kind: "builder-model", id: "builder", title: "Builds tools", detail: `${upgrade} replaces ${pinned}`, severity: "warn", action: "Change…" }] : [];
+}
+
+/**
+ * Claude Code builds tools or talks requests through on this machine and isn't signed in on this Hewn: until it is, its
+ * builds and talks stop. Seen here before a build fails (the first start after the update that brought the sign-in).
+ * None for a builder and intake that run remotely, nor where they can't be told.
+ */
+async function signInNotices(platform: Platform, host: SurfaceHost): Promise<InboxItem[]> {
+  // Runs on the owner's key (Settings › AI › Runs on, a key set): its runs don't need the sign-in.
+  if (host.hosted || !host.tools || platform.claudeOnKey()) return [];
+  const s = await host.settings.read();
+  if (s.builder !== "claude" && s.intake !== "claude") return [];
+  const claude = (await host.tools().catch(() => [])).find((t) => t.name === "claude");
+  if (!claude?.found || claude.loggedIn !== false) return [];
+  return [{ kind: "builder-sign-in", id: "claude", title: "Claude Code", detail: "isn't signed in on this Hewn: its builds stop until it is. Sign it in once, from the terminal on the machine that runs Hewn.", severity: "danger", action: "Open" }];
 }
 
 export interface ActivityItem {

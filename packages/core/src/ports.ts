@@ -160,6 +160,11 @@ export interface BuildJob {
   pass?: BuildPass;
   /** It carries on from the build it retries, which failed or which the owner stopped: the workspace holds that one's work (`Workbench.carryOver`). `held`: from work held for the owner's review (its card's "Ask builder to fix"). */
   carriesOn?: "failed" | "stopped" | "held";
+  /**
+   * The owner's Anthropic key a Claude Code build runs on instead of its sign-in (Settings › AI › Runs on). Only ever
+   * given to Claude Code on this machine, never another builder or the host's.
+   */
+  apiKey?: string;
 }
 
 /** A pass's attempt: which pass, and what it asks. */
@@ -255,7 +260,10 @@ export interface Workbench {
   file(buildId: string, path: string): Promise<Uint8Array | undefined>;
   remove(buildId: string): Promise<void>;
   /**
-   * Run a builder in the workspace. Throws; `unavailable: true` on the error means retrying won't
+   * Run a builder in the workspace. Throws; `notSignedIn: true` on the error means the builder isn't signed in on
+   * this Hewn (the message says where to go, in words), `signInUnused: true` that its CLI no longer lets builds use
+   * the sign-in (the message says what to do), `keyRefused: true` that the API key it ran on was refused (Settings ›
+   * AI › Runs on; the message says what to change); `unavailable: true` means retrying won't
    * help, `refused: true` that the builder's host declined it (e.g. over quota; the message says why),
    * `paused: true` that the builder's host paused it part-way with its work kept (the owner continues
    * or stops it; the message says why), `modelUnavailable: true` that the model asked for can't

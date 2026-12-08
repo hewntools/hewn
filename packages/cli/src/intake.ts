@@ -2,7 +2,8 @@
 import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { claudeCaches, claudeHome, claudeModelArgs, codexHome, codexModelArgs, OPENCODE_INTAKE_RULES, OPENCODE_QUIET_START_MS, OPENCODE_READER_RULES, opencodeHasModel, opencodeHome, opencodeModelArgs, opencodeModelRejected, opencodeModelsIn, opencodeState, runTempEnv, SIGN_IN_FAILED, signInStopped } from "./builders/cli.ts";
+import { builderEnv, claudeConfine, claudeModelArgs, codexHome, codexModelArgs, OPENCODE_INTAKE_RULES, OPENCODE_QUIET_START_MS, OPENCODE_READER_RULES, opencodeHasModel, opencodeHome, opencodeModelArgs, opencodeModelRejected, opencodeModelsIn, opencodeState, NO_GIT_DIR, runTempEnv, SIGN_IN_FAILED, signInStopped } from "./builders/cli.ts";
+import { claudeAuthRefused, type ClaudeRun, claudeRunIn } from "./builders/sign-in.ts";
 import { errorText } from "./builders/activity.ts";
 import { LOGIN_MAX_BYTES, readInside } from "./inside.ts";
 import { builderTools, runEgress, spawnRun, stopRun, wrapBuilder, type BuilderSandboxOptions } from "./builders/sandbox.ts";
@@ -764,16 +765,18 @@ export const codexIntake = (platformRoot: string, model: JobModel): Intake =>
 export const claudeIntakeTools = (summarize: boolean): string[] => (summarize ? [] : ["WebFetch", "WebSearch"]);
 
 /** Claude Code's arguments for a talk (the prompt goes on stdin). */
-export function claudeIntakeArgs(model: JobModel, summarize: boolean): string[] {
+export function claudeIntakeArgs(model: JobModel, summarize: boolean, settings = '{"disableAllHooks":true}'): string[] {
   return [
-    "-p", "--input-format", "stream-json",
+    // A talk keeps no session: nothing of it stays in Claude Code's home.
+    "-p", "--input-format", "stream-json", "--no-session-persistence",
     "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--max-turns", summarize ? "2" : "8",
     ...claudeModelArgs(model),
     "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
     // None of your settings, hooks or memory: it reads web pages, which may try to steer it.
-    "--setting-sources", "", "--settings", '{"disableAllHooks":true}', "--disable-slash-commands",
+    // On your key, Hewn's apiKeyHelper (`claudeRunIn`).
+    "--setting-sources", "", "--settings", settings, "--disable-slash-commands",
     // --tools names every tool it has, so nothing else is there, also tools Claude Code adds later; --allowedTools
-    // lets it use them without asking (alone, it leaves every other tool there, and --restricted then drops WebFetch).
+    // lets it use them without asking.
     // --restricted stays for the rest it does: file tools kept to the working folder, settings files ignored. Its
     // start says which tools it has, and the run stops if that's anything else, or if it doesn't say (`startGate`).
     "--restricted",
@@ -784,12 +787,12 @@ export function claudeIntakeArgs(model: JobModel, summarize: boolean): string[] 
 }
 
 /**
- * Where a talk with Claude Code runs: its workspace and its own config dir, no Keychain, and no network but Hewn's proxy
- * (`egress`, from `runEgress` with no loopback port), which connects to public addresses only: never this machine, the LAN
- * or link-local, so a page it fetches can't be Hewn itself or something on your network.
+ * Where a talk with Claude Code runs: its workspace, its run's folders as a build's (`claudeConfine`), and no network but
+ * Hewn's proxy (`egress`, from `runEgress` with no loopback port), which connects to public addresses only: never this
+ * machine, the LAN or link-local, so a page it fetches can't be Hewn itself or something on your network.
  */
-export const claudeIntakeSandbox = (platformRoot: string, ws: string, own: string, egress: string | undefined): BuilderSandboxOptions => ({
-  workspace: ws, platformRoot, ownState: [own], shared: claudeCaches(), denyKeychain: true, ...builderTools("claude"), egress,
+export const claudeIntakeSandbox = (platformRoot: string, ws: string, run: Pick<ClaudeRun, "home" | "userHome" | "own" | "sessions" | "onKey">, egress: string | undefined): BuilderSandboxOptions => ({
+  workspace: ws, platformRoot, ...claudeConfine(run), egress,
 });
 
 /**
@@ -797,7 +800,7 @@ export const claudeIntakeSandbox = (platformRoot: string, ws: string, own: strin
  * and its start is checked (`startGate`, the tools in `allowed`): a run that has any other tool, or doesn't say which it
  * has, is stopped there, and nothing it says after reaches you. `failed`: its own error in the owner's words (the sign-in).
  */
-export async function claudeTalk(command: string, args: string[], ws: string, env: NodeJS.ProcessEnv, stdin: string, allowed: string[], onProgress: IntakeRun["onProgress"], signal: AbortSignal | undefined, failed: (e: Error, said: string | undefined) => unknown): Promise<string> {
+export async function claudeTalk(command: string, args: string[], ws: string, env: NodeJS.ProcessEnv, stdin: string, allowed: string[], onProgress: IntakeRun["onProgress"], signal: AbortSignal | undefined, failed: (e: Error, said: string | undefined) => unknown | Promise<unknown>): Promise<string> {
   // Stream: text deltas of the current assistant turn, parsed as they arrive; tool calls as activity.
   let text = "";
   let out: { result?: string; is_error?: boolean; errors?: unknown } = {};
@@ -814,6 +817,8 @@ export async function claudeTalk(command: string, args: string[], ws: string, en
     }
     if (!gate.event(j)) return;
     if (j.type === "result") out = j;
+    // Refused by Anthropic (401): Claude Code would retry for minutes; stopped at once, and said why.
+    if (claudeAuthRefused(j)) return void ((out = { is_error: true, result: "authentication_failed (401)" }), refuse.abort());
     if (j.type !== "stream_event" || !onProgress) return;
     const e = j.event;
     if (e?.type === "message_start") text = "";
@@ -831,36 +836,43 @@ export async function claudeTalk(command: string, args: string[], ws: string, en
   } catch (e) {
     if (gate.stopped() && !signal?.aborted) throw toolsRefused("Claude Code", gate.verdict());
     // Claude Code reports why it stopped (an API error, a rate limit, a sign-in) on stdout, as its result.
-    if (said() && !signal?.aborted) throw failed(new Error(`intake failed: ${said()!.slice(0, 300)}`), out.is_error ? said() : undefined);
+    if (said() && !signal?.aborted) throw await failed(new Error(`intake failed: ${said()!.slice(0, 300)}`), out.is_error ? said() : undefined);
     throw e;
   }
   if (gate.verdict().length) throw toolsRefused("Claude Code", gate.verdict());
-  if (out.is_error || !out.result) throw failed(new Error(`intake failed: ${(said() ?? "no result").slice(0, 300)}`), out.is_error ? said() : undefined);
+  if (out.is_error || !out.result) throw await failed(new Error(`intake failed: ${(said() ?? "no result").slice(0, 300)}`), out.is_error ? said() : undefined);
   return out.result;
 }
 
-/** Claude Code: `claude -p` with web tools only (a reading: none), in a config dir of its own per request; the reply streams as it comes. */
-export const claudeIntake = (platformRoot: string, model: JobModel): Intake =>
+/**
+ * Claude Code: `claude -p` with web tools only (a reading: none), in its home on this Hewn, on its sign-in or your key
+ * (`apiKey`, Settings › AI › Runs on); the reply streams as it comes.
+ */
+export const claudeIntake = (platformRoot: string, model: JobModel, apiKey?: string): Intake =>
   intakeOn(platformRoot, model, { web: true }, async ({ ws, prompt, summarize, images, onProgress, signal }) => {
     // The prompt goes in on stdin as one user message, with any attached images as image blocks (stream-json input).
     const stdin = claudeIntakeInput(prompt, images.map((i) => ({ mediaType: i.mediaType, data: i.data! })));
-    const args = claudeIntakeArgs(model, summarize);
-    // Its own config dir per request, with your model login only (never your MCP tokens).
-    const isolated = claudeHome(join(platformRoot, "builder-home", "intake-claude", basename(ws)));
-    const net = await runEgress({ ownState: [isolated.dir] });
+    // None of your settings, sessions or MCP tokens: its home on this Hewn holds its own sign-in only.
+    const isolated = await claudeRunIn(platformRoot, ws, `t-${basename(ws)}`, { ...builderEnv(), GIT_DIR: NO_GIT_DIR }, apiKey);
+    const args = claudeIntakeArgs(model, summarize, isolated.settings);
+    let net: Awaited<ReturnType<typeof runEgress>>;
     let w: ReturnType<typeof wrapBuilder>;
     try {
+      net = await runEgress({ ownState: [isolated.own] });
+    } catch (e) {
+      isolated.done();
+      throw e;
+    }
+    try {
       noWayOut(net);
-      w = wrapBuilder("claude", args, claudeIntakeSandbox(platformRoot, ws, isolated.dir, net.egress));
+      w = wrapBuilder("claude", args, claudeIntakeSandbox(platformRoot, ws, isolated, net.egress));
     } catch (e) {
       net.done();
       isolated.done();
       throw e;
     }
     try {
-      return await claudeTalk(w.command, w.args, ws, { ...isolated.env, ...runTempEnv(isolated.dir) }, stdin, claudeIntakeTools(summarize), onProgress, signal, (e, said) =>
-        signInOr(e, "Claude Code", isolated.renewed, said),
-      );
+      return await claudeTalk(w.command, w.args, ws, { ...isolated.env, ...runTempEnv(isolated.own) }, stdin, claudeIntakeTools(summarize), onProgress, signal, isolated.failed);
     } finally {
       net.done();
       isolated.done();

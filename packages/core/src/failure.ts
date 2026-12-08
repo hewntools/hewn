@@ -93,6 +93,12 @@ function explainLog(log: string[]): BuildFailure {
   if (refused) return say("Not built", refused[1].trim() || "The builder declined it.");
   // The builder's sign-in (a build's copy of yours) stopped working, or runs out too soon to start: its own words say what to do.
   if (/sign-in (was renewed|kept being renewed|runs out within)/.test(msg)) return say("The builder's sign-in needs renewing", msg.trim());
+  const signIn = /^not signed in: ([\s\S]*)$/.exec(msg);
+  if (signIn) return say("The builder isn't signed in", signIn[1].trim());
+  const unused = /^sign-in unused: ([\s\S]*)$/.exec(msg);
+  if (unused) return say("Claude Code didn't use its sign-in", unused[1].trim());
+  const key = /^key refused: ([\s\S]*)$/.exec(msg);
+  if (key) return say("Anthropic refused your API key", key[1].trim());
   if (/is unavailable/.test(msg)) {
     const name = /builder (\S+) is unavailable/.exec(msg)?.[1] ?? "The builder";
     return say("The builder isn't available", `${name} couldn't start. Check that it's installed and signed in.`);

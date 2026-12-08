@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { existsSync, lstatSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { claudeKeychainDir, removeClaudeKeychain } from "./builders/sign-in.ts";
 import type { KeySource } from "./supervisor/master-key.ts";
 import { MARKDOWN, removeBlock } from "./setup/blocks.ts";
 import { SKILL_NAME } from "@hewntools/core/skill.ts";
@@ -13,7 +14,7 @@ import { type Exec, type Harness, opencodeConfigDir, opencodeForget, opencodeHew
  */
 export interface UninstallStep {
   describe: string;
-  run: () => void;
+  run: () => void | Promise<void>;
 }
 
 export function uninstallPlan(o: {
@@ -32,6 +33,10 @@ export function uninstallPlan(o: {
   binDirs: string[];
   keySource: KeySource;
   linux: boolean;
+  /** Tests stub it: the real one asks your Keychain. */
+  removeClaudeKeychain?: (homeRoot: string) => void | Promise<void>;
+  /** A sign-in of Claude Code was started here once (its Terms accepted): its password may be kept with its folder gone. */
+  claudeSignedInOnce?: boolean;
 }): { steps: UninstallStep[]; leftovers: string[] } {
   const steps: UninstallStep[] = [];
   if (o.service.installed) steps.push({ describe: "stop and remove the background service", run: o.service.uninstall });
@@ -51,6 +56,9 @@ export function uninstallPlan(o: {
     }
   }
   for (const dir of skillDirs(o.userHome)) if (existsSync(dir)) steps.push({ describe: `remove the Skill ${SKILL_NAME} (${dir})`, run: () => rmSync(dir, { recursive: true, force: true }) });
+  // Claude Code's keychain on this Hewn (macOS): its file and link (in Hewn's home) and its password in your login keychain.
+  if (!o.linux && (o.claudeSignedInOnce || lstatSync(claudeKeychainDir(o.homeRoot), { throwIfNoEntry: false })))
+    steps.push({ describe: "remove Claude Code's keychain on this Hewn, and its password in your login keychain", run: () => (o.removeClaudeKeychain ?? removeClaudeKeychain)(o.homeRoot) });
 
   // A checkout's `hewn` is install.sh's symlink to cli.ts; the npm package's is npm's own (npm uninstall removes it).
   const cli = o.bundled ? undefined : realpathSync(join(o.appDir, "packages", "cli", "src", "cli.ts"));
