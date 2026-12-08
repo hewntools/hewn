@@ -159,6 +159,8 @@ export interface SurfaceHost {
   modelCatalog?: (agent: string, fresh?: boolean) => Promise<ModelCatalog>;
   /** Hosted: the owner's allowance as the host's builder states it (kept 10 minutes; `fresh` asks now). Null: none. */
   allowance?: (fresh?: boolean) => Promise<HostAllowance | null>;
+  /** The version of Hewn this runs, alone: no update check, no backup listing (the Inbox's notice after an upgrade). */
+  version?: () => Promise<string>;
   /** Backup and version status (Settings). */
   status?: () => Promise<{ machine?: string; version: string; dataFormat: number; lastBackup: string | null; backupDir: string; latest?: string | null; notes?: { version: string; date?: string; items: string[] }[] }>;
   /**

@@ -38,6 +38,7 @@ export function nodeSurfaceHost(home: Home, opts: { port: number; log?: (line: s
     tools: async () => toolStatus(),
     modelCatalog: opts.models ?? offlineCatalog,
     ...(opts.allowance ? { allowance: opts.allowance } : {}),
+    version: async () => VERSION,
     status: async () => {
       const { dir } = backupLocation(home, readConfig(home).backupDir);
       return { version: VERSION, dataFormat: DATA_FORMAT, lastBackup: listBackups(dir)[0]?.at ?? null, backupDir: dir };

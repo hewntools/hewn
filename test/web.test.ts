@@ -1073,7 +1073,8 @@ describe("web client (owner surface)", () => {
       assert.ok(Array.isArray(r.needs) && Array.isArray(r.building));
       assert.equal(r.recent, undefined, "recent only when asked for");
       for (const n of r.needs) {
-        assert.ok(["warn", "danger"].includes(n.severity), JSON.stringify(n));
+        // What needs the owner is a warning or worse; only the notice after an upgrade just tells (info).
+        assert.ok(n.kind === "release" ? n.severity === "info" : ["warn", "danger"].includes(n.severity), JSON.stringify(n));
         assert.ok(n.title && n.detail && n.action && n.kind && n.id, JSON.stringify(n));
       }
       // Secret Echo is a connection waiting for its secret: one row, to set it up.
