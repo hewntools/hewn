@@ -499,14 +499,42 @@ export function builderTools(cli: "claude" | "codex" | "opencode" | undefined, a
  * on Linux an abstract socket and one in the runtime folder (argv: the port, the abstract socket's name, the runtime
  * socket's path or "", this machine's addresses as JSON).
  */
-const PROBE = `const net = require("node:net"), fs = require("node:fs"), path = require("node:path"), http = require("node:http");
-const [port, abstract, runtime, addresses] = process.argv.slice(1);
-const fail = (code, why) => { console.error(why); process.exit(code); };
-const reaches = (o) => new Promise((done) => { const s = net.connect(o); s.once("connect", () => (s.destroy(), done(true))); s.once("error", () => done(false)); setTimeout(() => (s.destroy(), done(false)), 3000); });
-// Asked of the proxy itself (fetch reports a refusal only as an error): its 403, nothing else.
+/** How the probe's script starts what it says went wrong (a line of its own, told from a crash's), and its last line. */
+const PROBE_SAYS = "hewn-probe: ";
+const PROBE_DONE = "hewn-probe-done";
+/**
+ * What the probe's run came to: undefined when it checked everything (its last line), else what went wrong. The
+ * probe's own sentence; that it ended before it finished (an exit 0 without its last line: nothing it skipped may
+ * pass); or that it stopped without a sentence (a crash before its handlers, its sandbox refusing to start it), with
+ * stderr's last line.
+ */
+export function probeVerdict(status: number | null, stderr: string): string | undefined {
+  const lines = stderr.split("\n").map((l) => l.trim()).filter(Boolean);
+  const said = [...lines].reverse().find((l) => l.startsWith(PROBE_SAYS));
+  if (said) return said.slice(PROBE_SAYS.length).slice(0, 160);
+  if (status === 0) return lines.includes(PROBE_DONE) ? undefined : "its check ended before it finished";
+  const last = lines.at(-1);
+  return `its check stopped without saying why (${status === null ? "killed" : `exit ${status}`}${last ? `: ${last.slice(0, 120)}` : ""})`;
+}
+/** The proxy's answer to one request, as the probe asks it (`proxyRefuses`): for a test with a proxy of its own. */
+export const PROXY_ASK = `const net = require("node:net");
 const proxy = new URL(process.env.HTTP_PROXY || "http://127.0.0.1:1");
-const refused = (url) => new Promise((done) => { const r = http.request({ host: proxy.hostname, port: proxy.port, path: url, timeout: 5000 }, (res) => (res.resume(), done(res.statusCode === 403))); r.on("error", () => done(false)); r.on("timeout", () => (r.destroy(), done(false))); r.end(); });
-const tunnelRefused = (to) => new Promise((done) => { const s = net.connect({ host: proxy.hostname, port: Number(proxy.port) }); let got = ""; s.on("data", (d) => { got += d; if (got.includes("\\r\\n")) (s.destroy(), done(got.startsWith("HTTP/1.1 403"))); }); s.on("error", () => done(false)); s.setTimeout(5000, () => (s.destroy(), done(false))); s.write("CONNECT " + to + " HTTP/1.1\\r\\nHost: " + to + "\\r\\n\\r\\n"); });
+const proxyRefuses = (head) => new Promise((done) => { const s = net.connect({ host: proxy.hostname, port: Number(proxy.port) }); let got = ""; s.on("data", (d) => { got += d; if (got.includes("\\r\\n")) (s.destroy(), done(got.startsWith("HTTP/1.1 403"))); }); s.on("error", () => done(false)); s.on("close", () => done(false)); s.setTimeout(5000, () => (s.destroy(), done(false))); s.write(head + "\\r\\n\\r\\n"); });`;
+
+const PROBE = `const net = require("node:net"), fs = require("node:fs"), path = require("node:path");
+const [port, abstract, runtime, addresses] = process.argv.slice(1);
+const fail = (code, why) => { console.error(${JSON.stringify(PROBE_SAYS)} + why); process.exit(code); };
+// Whatever else stops it says so in a sentence, not in a stack's last line.
+const crashed = (e) => fail(8, "the check's own script stopped: " + (e?.code ?? e?.message ?? e));
+process.on("uncaughtException", crashed);
+process.on("unhandledRejection", crashed);
+const reaches = (o) => new Promise((done) => { const s = net.connect(o); s.once("connect", () => (s.destroy(), done(true))); s.once("error", () => done(false)); setTimeout(() => (s.destroy(), done(false)), 3000); });
+// Asked of the proxy itself (fetch reports a refusal only as an error): its 403, nothing else. On a plain socket, as
+// written: Node's own handling of the proxy settings (NODE_USE_ENV_PROXY, which the sandbox sets) rewrites an http
+// request with a full address for a path, and a current Node 24 throws on it.
+${PROXY_ASK.slice(PROXY_ASK.indexOf("\n") + 1)}
+const refused = (url) => proxyRefuses("GET " + url + " HTTP/1.1\\r\\nHost: " + new URL(url).host + "\\r\\nConnection: close");
+const tunnelRefused = (to) => proxyRefuses("CONNECT " + to + " HTTP/1.1\\r\\nHost: " + to);
 (async () => {
   fs.writeFileSync(path.join(process.env.TMPDIR, "p"), "ok");
   try { await fetch("https://example.com", { method: "HEAD", signal: AbortSignal.timeout(15000) }); } catch (e) { fail(2, "the internet: " + (e.cause?.code ?? e.message)); }
@@ -518,6 +546,8 @@ const tunnelRefused = (to) => new Promise((done) => { const s = net.connect({ ho
   }
   if (process.platform === "linux" && (await reaches({ path: "\\0" + abstract }))) fail(4, "an abstract unix socket outside is reachable");
   if (runtime && (await reaches({ path: runtime }))) fail(7, "a local socket in " + path.dirname(runtime) + " is reachable");
+  // Its last word: without it, it ended before it checked everything (probeVerdict).
+  console.error(${JSON.stringify(PROBE_DONE)});
 })();`;
 
 /** This machine's own addresses but loopback's (a server's public one, a home's global IPv6, the LAN's). */
@@ -535,7 +565,7 @@ const machineAddresses = () =>
  * machine (`PROBE`). A CLI update needing something the profile doesn't allow shows here. `undefined` when it all
  * works, else what didn't.
  */
-export async function probeBuilderSandbox(cli: "claude" | "codex" | "opencode", platformRoot: string, also: Pick<BuilderSandboxOptions, "shared"> = {}): Promise<string | undefined> {
+export async function probeBuilderSandbox(cli: "claude" | "codex" | "opencode" | undefined, platformRoot: string, also: Pick<BuilderSandboxOptions, "shared"> = {}): Promise<string | undefined> {
   if (!builderSandboxAvailable().ok) return undefined;
   const root = mkdtempSync(join(platformRoot && existsSync(platformRoot) ? platformRoot : tmpdir(), ".probe-"));
   const abstract = `hewn-probe-${process.pid}`;
@@ -562,8 +592,9 @@ export async function probeBuilderSandbox(cli: "claude" | "codex" | "opencode", 
     mkdirSync(own);
     const o: BuilderSandboxOptions = { workspace: ws, platformRoot, ownState: [own], denyKeychain: true, ...also, ...builderTools(cli, cli === "codex" ? [ws, own] : []) };
     const env = { PATH: process.env.PATH, HOME: own, TMPDIR: own };
-    const tryIt = async (what: string, cmd: string, args: string[]) => {
+    const tryIt = async (what: string, cmd: string, args: string[], verdict = (status: number | null, err: string) => (status === 0 ? undefined : (err.trim().split("\n").at(-1) || `exit ${status}`).slice(0, 160))) => {
       const net = await runEgress(o);
+      if (!net.egress && net.why) return (net.done(), `${what} (${net.why})`);
       try {
         const w = wrapBuilder(cmd, args, { ...o, egress: net.egress });
         const r = await new Promise<{ status: number | null; err: string }>((done) => {
@@ -573,12 +604,13 @@ export async function probeBuilderSandbox(cli: "claude" | "codex" | "opencode", 
           const t = setTimeout(() => c.kill("SIGKILL"), 60_000);
           c.once("close", (status) => (clearTimeout(t), done({ status, err })));
         });
-        return r.status === 0 ? undefined : `${what} (${(r.err.trim().split("\n").at(-1) || `exit ${r.status}`).slice(0, 160)})`;
+        const wrong = verdict(r.status, r.err);
+        return wrong === undefined ? undefined : `${what} (${wrong})`;
       } finally {
         net.done();
       }
     };
-    return (await tryIt(`${cli} --version`, cli, ["--version"])) ?? (await tryIt("the network", process.execPath, ["-e", PROBE, String(port), abstract, runtime, JSON.stringify(machineAddresses())]));
+    return (cli ? await tryIt(`${cli} --version`, cli, ["--version"]) : undefined) ?? (await tryIt("the network", process.execPath, ["-e", PROBE, String(port), abstract, runtime, JSON.stringify(machineAddresses())], probeVerdict));
   } finally {
     web.close();
     web.closeAllConnections();
@@ -587,14 +619,39 @@ export async function probeBuilderSandbox(cli: "claude" | "codex" | "opencode", 
   }
 }
 
+/** The network part of `probeBuilderSandbox` alone (no builder's CLI): Node in a run's sandbox, as hewn doctor runs it. */
+export const probeSandboxNetwork = (platformRoot: string) => probeBuilderSandbox(undefined, platformRoot);
+
 /**
  * A run's way to the internet (`egress`): Hewn's proxy, closed with `done` (never throws). On Linux on a socket in the
  * run's own state, bound into its sandbox; on macOS on a port of this machine's loopback, the only one its profile
  * allows. Nothing when it can't listen: the run then has no network.
  */
-export async function runEgress(o: Pick<BuilderSandboxOptions, "ownState" | "allowLoopback">): Promise<{ egress?: string; done: () => void }> {
+export async function runEgress(o: Pick<BuilderSandboxOptions, "ownState" | "allowLoopback">): Promise<{ egress?: string; done: () => void; why?: string }> {
   const linux = platform() !== "darwin";
   if (linux && !o.ownState[0]) return { done: () => {} };
-  const proxy = await startEgress(linux ? join(o.ownState[0], ".hewn-egress.sock") : undefined, o.allowLoopback ?? []);
+  const socket = linux ? egressSocket(o.ownState[0]) : undefined;
+  // Too long a path for a socket: no way out, said (the run's log, hewn doctor), never a crash.
+  if (socket && Buffer.byteLength(socket) > SOCKET_PATH_MAX) return { done: () => {}, why: tooLongWords(Buffer.byteLength(socket)) };
+  const proxy = await startEgress(socket, o.allowLoopback ?? []);
   return { egress: proxy.at, done: proxy.close };
+}
+
+/** The most a unix socket's path may take on Linux (sun_path's 108 bytes, with its NUL). */
+const SOCKET_PATH_MAX = 107;
+/** A run's way out on Linux: a socket in its own state, bound into its sandbox. */
+const egressSocket = (ownState: string) => join(ownState, ".hewn-egress.sock");
+const tooLongWords = (bytes: number) => `the Hewn folder's path is too long for the socket a run reaches the internet through (${bytes} bytes, at most ${SOCKET_PATH_MAX}), so it has no internet and can't reach its model: move Hewn's folder to a shorter path`;
+
+/**
+ * On Linux (`os`), whether the runs under this Hewn folder (`platformHome`) would have no way out: the longest path a
+ * run's socket takes over the limit. Its sentence, else undefined. Each run's own state under `builder-home`: a
+ * build's (`<builder>/b-XXXXXXXX`), Codex's and OpenCode's intakes' (`intake-<builder>-XXXXXX`), Claude Code's
+ * intake's (`intake-claude/ws-XXXXXX`).
+ */
+export const RUN_STATES = ["opencode/b-XXXXXXXX", "intake-opencode-XXXXXX", "intake-codex-XXXXXX", "intake-claude/ws-XXXXXX"];
+export function egressPathTooLong(platformHome: string, os: NodeJS.Platform = platform()): string | undefined {
+  if (os === "darwin") return undefined;
+  const longest = Math.max(...RUN_STATES.map((own) => Buffer.byteLength(egressSocket(join(platformHome, "builder-home", ...own.split("/"))))));
+  return longest > SOCKET_PATH_MAX ? tooLongWords(longest) : undefined;
 }

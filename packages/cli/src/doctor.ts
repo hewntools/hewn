@@ -6,7 +6,7 @@ import { basename, dirname, join } from "node:path";
 import { backupLocation, listBackups } from "./backup.ts";
 import { CLI_AGENTS, type CliAgentName, isCliAgent } from "./builders/cli-agents.ts";
 import { claudeCaches } from "./builders/cli.ts";
-import { builderSandboxAvailable, probeBuilderSandbox } from "./builders/sandbox.ts";
+import { builderSandboxAvailable, egressPathTooLong, probeBuilderSandbox } from "./builders/sandbox.ts";
 import { readConfig } from "./config.ts";
 import type { Home } from "./home.ts";
 import { busFix } from "./service.ts";
@@ -63,6 +63,8 @@ export interface DoctorDeps {
   bundle?: () => Promise<string | undefined>;
   /** Can processes be confined here (and does it actually work)? */
   sandbox?: () => { ok: boolean; how: string; detail?: string };
+  /** The OS, for what depends on it (a run's socket path, Linux's). */
+  platform?: NodeJS.Platform;
   keySource?: () => KeySource;
   browser?: () => string | undefined;
   /** Whether a builder CLI is logged in (undefined: can't tell). */
@@ -162,7 +164,10 @@ export async function runDoctor(d: DoctorDeps): Promise<Check[]> {
   add(builds());
   // Its sandbox, and the intake's: each CLI still runs in it (a CLI update may need something it doesn't allow).
   const sandboxed = [...new Set([agent, cfg.intake])].filter((a): a is CliAgentName => !!a && isCliAgent(a) && which(CLI_AGENTS[a].bin));
-  if (sandboxed.length && sb.ok) {
+  // On Linux a run reaches the internet through a socket in its folder: a Hewn folder too deep for one leaves it none.
+  const tooLong = sandboxed.length && sb.ok ? egressPathTooLong(d.home.root, d.platform) : undefined;
+  if (tooLong) add({ name: "Builder sandbox", state: "fail", detail: tooLong, fix: "move Hewn's folder to a shorter path (HEWN_HOME)" });
+  else if (sandboxed.length && sb.ok) {
     const probe = d.builderSandbox ?? ((cli: CliAgentName) => probeBuilderSandbox(cli, d.home.root, cli === "claude" ? { shared: claudeCaches() } : {}));
     let failed: Check | undefined;
     for (const cli of sandboxed) {

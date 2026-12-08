@@ -78,6 +78,11 @@ export function partialReply(text: string): Pick<IntakeProgress, "message" | "qu
   return out;
 }
 
+/** A run with no way out (Linux: a Hewn folder too deep for its socket) can't reach its model: it stops saying why. */
+const noWayOut = (net: { egress?: string; why?: string }) => {
+  if (!net.egress && net.why) throw new Error(`intake failed: ${net.why}`);
+};
+
 const TEMPLATES = ["stat", "list", "chart", "progress", "text"] as const;
 const SIZES = ["small", "medium", "large"] as const;
 
@@ -699,6 +704,7 @@ export const opencodeIntake = (platformRoot: string, model: JobModel): Intake =>
       // Linux: its way to the internet (Hewn's proxy).
       const net = await runEgress({ ownState: [isolated.dir], allowLoopback: isolated.loopback });
       try {
+        noWayOut(net);
         const w = wrapBuilder("opencode", args, { workspace: ws, platformRoot, ownState: opencodeState(isolated.dir), denyKeychain: true, allowLoopback: isolated.loopback, ...builderTools("opencode"), egress: net.egress });
         await run(w.command, w.args, ws, { ...isolated.env, ...runTempEnv(isolated.dir) }, INTAKE_TIMEOUT_MS, out.line, signal, prompt, OPENCODE_QUIET_START_MS);
       } finally {
@@ -736,6 +742,7 @@ export const codexIntake = (platformRoot: string, model: JobModel): Intake =>
     try {
       const net = await runEgress({ ownState: [isolated.dir] });
       try {
+        noWayOut(net);
         const w = wrapBuilder("codex", args, { workspace: ws, platformRoot, ownState: [isolated.dir, join(isolated.dir, ".codex")], denyKeychain: true, ...builderTools("codex", [ws, isolated.dir]), egress: net.egress });
         await run(w.command, w.args, ws, { ...isolated.env, ...runTempEnv(isolated.dir) }, INTAKE_TIMEOUT_MS, undefined, signal, prompt);
       } finally {
@@ -841,6 +848,7 @@ export const claudeIntake = (platformRoot: string, model: JobModel): Intake =>
     const net = await runEgress({ ownState: [isolated.dir] });
     let w: ReturnType<typeof wrapBuilder>;
     try {
+      noWayOut(net);
       w = wrapBuilder("claude", args, claudeIntakeSandbox(platformRoot, ws, isolated.dir, net.egress));
     } catch (e) {
       net.done();
