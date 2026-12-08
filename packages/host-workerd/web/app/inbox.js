@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The Inbox (Needs you, Building, Recent), behind the bell in the top bar, and the banner for an
 // agent blocked on a destructive call.
-import { api, appIcon, BRAND, caps, confirmDialog, enc, fail, h, pixelGlyph, rowCells, skeleton, toast } from "../kit.js";
+import { api, appIcon, BRAND, CHANGELOG_URL, caps, confirmDialog, enc, fail, h, pixelGlyph, rowCells, skeleton, toast } from "../kit.js";
 import { activityRow, groupItems } from "./activity.js";
 import { agentRequestSheet, agentTile, confirmationSheet, providerTile } from "./agents.js";
 import { waitingPill } from "./build.js";
-import { go, put } from "./frame.js";
+import { brandTile, go, put } from "./frame.js";
 import { BELL } from "./glyphs.js";
 import { grantsSheet, signInDialog } from "./grants.js";
 import { buildingLabel } from "./home.js";
@@ -51,6 +51,7 @@ function needIcon(n, all, size = 36) {
   if (n.capabilityId) return appIcon(all.get(n.capabilityId) ?? { id: n.capabilityId, name: n.title }, { size });
   if (n.kind === "agent") return agentTile(n.title, n.title, size);
   if (n.kind === "model-key") return providerTile(n.id, size);
+  if (n.kind === "release") return brandTile(size);
   return h("span", { class: "app-icon", style: { "--size": `${size}px`, "--s": 0 } }, n.kind === "spend" ? "$" : "·");
 }
 
@@ -124,9 +125,25 @@ async function renderInbox() {
   const { needs, building, recent } = inboxData;
   const tab = (key, label) => h("button", { "aria-pressed": String(inboxTab === key), onclick: (e) => (e.stopPropagation(), (inboxTab = key), renderInbox(), key === "activity" && pollInbox(true)) }, label);
   const head = h("div", { class: "inbox-head" }, h("div", { class: "segmented" }, tab("needs", `Needs you · ${needs.length}`), tab("activity", "Activity")), h("a", { class: "link sm", href: "#/activity" }, "All activity ›"));
+  // The notice after an upgrade asks for nothing: the row opens the changelog in a new tab (as About's "What's new ›"),
+  // and that, or Put away, is the owner told; it's gone until the next upgrade.
+  const told = () => api("/inbox/release", { method: "POST" }).then(() => pollInbox(true)).catch(fail);
+  const releaseRow = (n) => {
+    const open = () => (window.open(CHANGELOG_URL, "_blank", "noopener"), told());
+    return h(
+      "div",
+      { class: "inbox-row link release-row", role: "link", tabindex: 0, "aria-label": `${n.title}. What's new, in a new tab`, onclick: open, onkeydown: (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), open()) },
+      h("span", { class: "dot" }),
+      needIcon(n, all),
+      h("div", { class: "grow" }, h("span", { class: "title" }, n.title), h("span", { class: "small muted clip-1" }, n.detail)),
+      h("button", { class: "link sm", type: "button", onclick: (e) => (e.stopPropagation(), told()), onkeydown: (e) => e.stopPropagation() }, "Put away"),
+    );
+  };
   // The whole row opens it; what it opens to stays in the row's label.
   const needRow = (n) =>
-    h(
+    n.kind === "release"
+      ? releaseRow(n)
+      : h(
       "div",
       { class: "inbox-row link", role: "button", tabindex: 0, "aria-label": `${n.title}: ${n.detail}. ${n.action}`, onclick: () => openNeed(n), onkeydown: (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), openNeed(n)) },
       h("span", { class: `dot ${n.severity}` }),

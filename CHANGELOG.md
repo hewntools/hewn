@@ -8,6 +8,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 - **Choose the second look a new tool gets.** Settings › AI has a new row, **Second look for new tools**: **Critique and craft** (the default, as before), **Critique only**, or **Off**. Each pass is another run of your builder, so fewer passes make a new tool sooner and cheaper. See [Models](docs/models.md#building-tools).
 - **Full auto for an agent's tools.** An agent's sheet on Agents now has two choices under **New tools and changes**. **Checking required**, the default, works as before: everything the agent makes or changes waits for you. With **Full auto** its work goes live once the automated checks pass, warnings included, and only new access (a host, a key, another tool, a model) and new settings wait for you. See [Your approval](docs/building-tools.md#your-approval).
+- **What's new, after an update.** After Hewn is updated, the Inbox has a notice that names the new version and opens the changelog, until you open it or put it away. A new Hewn doesn't get one. See [The Inbox](docs/using-hewn.md#the-inbox).
 
 ### Changes
 

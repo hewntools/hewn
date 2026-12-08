@@ -5,6 +5,8 @@
 
 /** Every user-visible product name and command goes through these (the name isn't final). */
 export const BRAND = "Hewn";
+/** The changelog, on GitHub (About's "What's new ›", and the Inbox's notice after an upgrade). */
+export const CHANGELOG_URL = "https://github.com/hewntools/hewn/blob/main/CHANGELOG.md";
 export const CLI = "hewn";
 
 /**

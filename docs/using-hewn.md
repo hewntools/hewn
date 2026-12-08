@@ -58,6 +58,8 @@ The **Inbox** button on the right of the top bar holds everything that needs you
 - model spend at 80% of your [budget](models.md#spending), or calls refused over it
 - tools Hewn suspended because they kept it from responding ([Troubleshooting](troubleshooting.md#tools))
 
+After Hewn is updated, the Inbox also has a notice that names the new version: **Hewn is updated to 0.4.14 · What's new ›**. It asks for nothing, so it sits below the rest. Opening it shows the [changelog](https://github.com/hewntools/hewn/blob/main/CHANGELOG.md) in a new tab, and that or **Put away** clears it until the next update. A new Hewn doesn't get one.
+
 Each row has one action. **Activity** in the Inbox shows what just happened, and builds in progress pulse.
 
 ![The Inbox open over Home: a failed build to show, an agent that wants to connect, a tool that wants to reach a host, and a connection to sign in to again, each a row that opens it, then what just happened](images/inbox.png)

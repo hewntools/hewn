@@ -529,6 +529,13 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
   }
 
   if (resource === "inbox" && method === "GET") return inbox(platform, host, owner, url.searchParams.get("recent") === "1");
+  // The notice after an upgrade, opened or put away: told about the version Hewn runs now.
+  if (resource === "inbox" && id === "release" && method === "POST") {
+    platform.agents(owner); // owner only
+    const version = host.status ? (await host.status().catch(() => null))?.version : undefined;
+    if (version) platform.registry.setKv(RELEASE_TOLD, version);
+    return { ok: true };
+  }
 
   // Images and files for the intake's box: uploaded as they're added, fetched back for thumbnails. Owner only.
   if (resource === "attachments") {
@@ -1085,8 +1092,11 @@ export function unresolvedFailures<T extends { buildId: string; capabilityId: st
 export const failureReason = (f?: { title: string; detail: string }) => (!f ? "" : f.title === "The builder stopped" && f.detail ? f.detail : f.title);
 
 export interface InboxItem {
-  /** "builder-model": the model the owner picked for building has a successor. "model-key": a provider's key the owner said expires. */
-  kind: "grant" | "build" | "review" | "agent" | "confirmation" | "schedule" | "model" | "model-key" | "spend" | "connection" | "builder-model" | "suspended" | "key-lock";
+  /**
+   * "builder-model": the model the owner picked for building has a successor. "model-key": a provider's key the owner
+   * said expires. "release": Hewn was updated (asks for nothing: gone once the owner opens it or puts it away).
+   */
+  kind: "grant" | "build" | "review" | "agent" | "confirmation" | "schedule" | "model" | "model-key" | "spend" | "connection" | "builder-model" | "suspended" | "key-lock" | "release";
   id: string;
   capabilityId?: string;
   agentId?: string;
@@ -1095,9 +1105,40 @@ export interface InboxItem {
   buildId?: string;
   title: string;
   detail: string;
-  severity: "warn" | "danger";
+  /** "info": tells, asks for nothing (sorts after what needs the owner). */
+  severity: "warn" | "danger" | "info";
   action: string;
   at?: string;
+}
+
+/** The version of Hewn the owner was last told about (the Inbox's notice after an upgrade), in platform_kv. */
+const RELEASE_TOLD = "inbox:release-told";
+/** "0.4.14" vs "0.4.13": >0 when a is newer; a pre-release sorts before its release (as the web client's About). */
+function cmpVersion(a: string, b: string): number {
+  const parse = (v: string) => {
+    const [core, pre] = v.replace(/^v/, "").split("-");
+    return [...core.split(".").map(Number), pre ? 0 : 1];
+  };
+  const x = parse(a);
+  const y = parse(b);
+  for (let i = 0; i < 4; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) - (y[i] ?? 0);
+  return 0;
+}
+/**
+ * After an upgrade: one quiet notice that names the version Hewn runs now, linking to the changelog, until the owner
+ * opens it or puts it away (`POST /api/inbox/release`). After several unseen upgrades, one, for the newest. A new Hewn
+ * starts told: none. Hewn fetches nothing for it.
+ */
+async function releaseNotice(platform: Platform, host: SurfaceHost, owner: Agent): Promise<InboxItem[]> {
+  const version = host.status ? (await host.status().catch(() => null))?.version : undefined;
+  if (!version) return [];
+  const told = platform.registry.getKv<string>(RELEASE_TOLD);
+  if (told === undefined) {
+    // First seen: a Hewn with a past was upgraded to here (the first version that says so); a new one starts told.
+    const past = platform.list(owner).length > 0 || !!(await host.settings.read()).firstRunDone;
+    if (!past) return (platform.registry.setKv(RELEASE_TOLD, version), []);
+  } else if (cmpVersion(version, told) <= 0) return [];
+  return [{ kind: "release", id: version, title: `Hewn is updated to ${version}`, detail: "What's new ›", severity: "info", action: "What's new ›" }];
 }
 
 /** ["A", "B", "C"] → "A, B and C". */
@@ -1222,12 +1263,13 @@ async function inbox(platform: Platform, host: SurfaceHost, owner: Agent, recent
   }
   needs.push(...(await modelNotices(host)));
   needs.push(...(await allowanceNotices(platform, host)));
+  needs.push(...(await releaseNotice(platform, host, owner)));
 
   // Nothing about a deleted tool itself (its builds, schedules, settings, suspension, spend): its page is gone, so such a
   // notice couldn't be dealt with (a restore brings them back). Never one about an agent (a key lock): that's still so.
   const ABOUT_THE_TOOL = new Set(["schedule", "build", "review", "grant", "connection", "model", "suspended", "spend"]);
   for (let i = needs.length - 1; i >= 0; i--) if (ABOUT_THE_TOOL.has(needs[i].kind) && needs[i].capabilityId && platform.registry.getCapability(needs[i].capabilityId!)?.archivedAt) needs.splice(i, 1);
-  const order = { danger: 0, warn: 1 };
+  const order = { danger: 0, warn: 1, info: 2 };
   needs.sort((a, b) => (a.kind === "confirmation" ? -1 : b.kind === "confirmation" ? 1 : 0) || order[a.severity] - order[b.severity] || (b.at ?? "").localeCompare(a.at ?? ""));
 
   const building = builds

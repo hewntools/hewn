@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Settings: General · AI · Remote access · Data · About.
-import { ago, api, appIcon, BRAND, capRef, CLI, commandBlock, confirmDialog, enc, fail, formSheet, h, invalidateCaps, modal, setWallpaper, sheetActions, skeleton, toast } from "../kit.js";
+import { ago, api, appIcon, BRAND, CHANGELOG_URL, capRef, CLI, commandBlock, confirmDialog, enc, fail, formSheet, h, invalidateCaps, modal, setWallpaper, sheetActions, skeleton, toast } from "../kit.js";
 import { installFromFileOrLink } from "./install.js";
 import { addPasskey, knownPasskeys, passkeyError, passkeysSupported } from "../passkey.js";
 import { deviceName } from "./add-passkey.js";
@@ -405,7 +405,6 @@ async function dataSection() {
 /** N5 About: version, data format and ABI; up to date or the upgrade command; shortcuts, docs, licence. */
 /** The public docs and changelog, on GitHub. */
 const DOCS_URL = "https://github.com/hewntools/hewn/tree/main/docs#readme";
-const CHANGELOG_URL = "https://github.com/hewntools/hewn/blob/main/CHANGELOG.md";
 
 async function aboutSection() {
   const here = stillHere();
