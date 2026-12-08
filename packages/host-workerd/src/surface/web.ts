@@ -122,7 +122,7 @@ const hostedLine = (hosted: Hosted) => (hosted.signInUrl ? "Sign in from your ac
  */
 export const WEB_CODE = [
   ...["index.html", "app.js", "kit.js", "passkey.js", "app.css"],
-  ...["accounts", "activity", "add-passkey", "agents", "appearance", "brief", "build", "connect", "files", "frame", "glyphs", "grants", "highlight", "home", "hub", "inbox", "info", "install", "intake", "models", "palette", "review", "router", "schedules", "settings", "share", "tool", "tool-actions", "tool-model", "versions", "widgets"].map((m) => `app/${m}.js`),
+  ...["accounts", "activity", "add-passkey", "agents", "appearance", "brief", "build", "connect", "files", "frame", "glyphs", "grants", "highlight", "home", "hosts", "hub", "inbox", "info", "install", "intake", "models", "palette", "review", "router", "schedules", "settings", "share", "tool", "tool-actions", "tool-model", "versions", "widgets"].map((m) => `app/${m}.js`),
 ];
 let webBuild: Promise<string> | undefined;
 /** The first `bytes` bytes of data's SHA-256, in hex. */
@@ -574,7 +574,11 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       return cancelled;
     }
     if (sub === "discard" && method === "POST") return platform.discardBuild(owner, id);
-    if (sub === "approve" && method === "POST") return platform.approveBuild(owner, id);
+    // One Allow: the values the card asked for (settings, keys) come with it.
+    if (sub === "approve" && method === "POST") {
+      const body = await readJson(req).catch(() => ({}));
+      return platform.approveBuild(owner, id, { settings: body.settings, keys: body.keys, declined: body.declined });
+    }
     if (sub === "reject" && method === "POST") return platform.rejectBuild(owner, id);
     // Check it yourself, on a held build or an agent's tool that went live: your builder reads its code now, whatever
     // Settings › AI says, and it's kept.

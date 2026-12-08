@@ -492,7 +492,7 @@ export class Platform {
   readBuildCode(owner: Agent, buildId: string): Promise<BuildReading> { return this.d.builds.readBuildCode(owner, buildId); }
   keyLocks(owner: Agent) { return this.d.builds.keyLocksFor(owner); }
   acknowledgeKeyLock(owner: Agent, agentId: string) { return this.d.builds.acknowledgeKeyLock(owner, agentId); }
-  approveBuild(owner: Agent, buildId: string): Promise<BuildView> { return this.d.builds.approveBuild(owner, buildId); }
+  approveBuild(owner: Agent, buildId: string, values?: { settings?: Record<string, unknown>; keys?: Record<string, unknown>; declined?: unknown }): Promise<BuildView> { return this.d.builds.approveBuild(owner, buildId, values); }
   rejectBuild(owner: Agent, buildId: string): Promise<BuildView> { return this.d.builds.rejectBuild(owner, buildId); }
   reviewCode(owner: Agent, buildId: string): Promise<{ version: number; base: number | null; files: CodeFile[] }> { return this.d.builds.reviewCode(owner, buildId); }
   reviewFile(owner: Agent, buildId: string, path: string): Promise<CodeText> { return this.d.builds.reviewFile(owner, buildId, path); }

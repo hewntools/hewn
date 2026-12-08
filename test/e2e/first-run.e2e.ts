@@ -708,6 +708,60 @@ export const operations = {
     if (!/, and again$/.test(now?.purpose)) throw new Error(`purpose ${now?.purpose}`);
   });
 
+  if (!real)
+  await step("one Allow: an agent's change that asks for a host and a setting shows the host's row with its switch and the setting's field; Allow waits for it, then it's live and ready, and nothing else opens", async () => {
+    const client = new Client({ name: "e2e", version: "0" });
+    await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
+    const parse = (r: any) => JSON.parse(r.content[0].text);
+    const pack = parse(await client.callTool({ name: "capabilities_pack", arguments: { kind: "modify", capabilityId: "ui-counter" } }));
+    const files = pack.files
+      .filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path))
+      .map((f: { path: string; content: string }) => {
+        if (f.path !== "capability.json") return f;
+        const m = JSON.parse(f.content);
+        m.requires = { ...(m.requires ?? {}), hosts: ["api.example.com"] };
+        m.config = [{ name: "CITY", description: "Your city" }];
+        if (m.abi === "2.0") m.abi = "2.1";
+        return { ...f, content: JSON.stringify(m, null, 2) };
+      });
+    const b = parse(await client.callTool({ name: "capabilities_submit", arguments: { files, capabilityId: "ui-counter", request: "Show the weather in your city", baseVersion: pack.baseVersion } }));
+    const held = parse(await client.callTool({ name: "builds_wait", arguments: { buildId: b.buildId, timeoutSeconds: 120 } }, undefined, { timeout: 150_000 }));
+    await client.close();
+    if (held.status !== "review") throw new Error(held.log?.join("\n") ?? JSON.stringify(held));
+    await page.goto(`${web}/#/b/${b.buildId}`);
+    // The Authorize sheet's rows on the card: the host with its switch (on), CITY's field; the access isn't said twice.
+    const card = page.locator(".card", { hasText: "It wants to" });
+    const hostRow = card.locator(".review-allow li", { hasText: "Reach api.example.com" });
+    await hostRow.waitFor();
+    if (!(await hostRow.locator("input.switch").isChecked())) throw new Error("the host's switch starts off");
+    if ((await card.getByText("api.example.com").count()) !== 1) throw new Error("the host is named more than once on the card");
+    const yes = card.getByRole("button", { name: "Allow", exact: true });
+    if (!(await yes.isDisabled())) throw new Error("Allow is on with CITY empty");
+    // Why Allow is off, in the warning beside it.
+    // A change: it waits for CITY, and the version live now keeps working.
+    const warning = card.locator(".notice.warn", { hasText: "once CITY is filled in" });
+    await warning.getByText("This change goes live once CITY is filled in, so Allow waits until it is. UI Counter keeps working as it is.").waitFor();
+    // Switched off, the warning names what won't work (and the row says so); back on, neither does.
+    await hostRow.locator("input.switch").uncheck();
+    // A change to a tool that works now: switched off, the whole tool stops (a tool not ready takes no calls).
+    await card.locator(".notice.warn").getByText("Once it's live, UI Counter stops working until you allow it to reach api.example.com, on its Info page.").waitFor();
+    // CITY is still empty: the change waits for it, and "keeps working" isn't said beside "stops working".
+    await card.locator(".notice.warn").getByText("This change goes live once CITY is filled in, so Allow waits until it is.", { exact: true }).waitFor();
+    await hostRow.getByText("Switched off: UI Counter stops working without it.").waitFor();
+    await hostRow.locator("input.switch").check();
+    if (await card.getByText("allow it to reach api.example.com").count()) throw new Error("the switched-off warning stays after switching it back on");
+    if (await hostRow.getByText("Switched off").isVisible()) throw new Error("the row still says it's switched off");
+    await page.screenshot({ path: "/tmp/e2e-fr-one-allow.png" });
+    await card.getByLabel("CITY").fill("Umeå");
+    if (await card.locator(".notice.warn").isVisible()) throw new Error("a warning stays with everything filled in and switched on");
+    await yes.click();
+    await page.locator(".card", { hasText: "UI Counter is ready" }).waitFor();
+    await page.waitForTimeout(800);
+    if (await page.locator("dialog[open]").count()) throw new Error("a sheet opened after Allow");
+    const ready = (await sv.admin("call", { method: "readiness", args: ["ui-counter"] })).result;
+    if (!ready.ready) throw new Error(`not ready after one Allow: ${JSON.stringify(ready)}`);
+  });
+
   await step("a held change with a warning: the reading folds to its row, opens and stays open while the page does; a file and line, and the files it changes, open in the Source code sheet; Ask builder to fix opens the Change drawer with it in the box, says what it continues and sends nothing; closed unsent, the next Change is an ordinary one", async () => {
     const client = new Client({ name: "e2e", version: "0" });
     await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));

@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Review of an agent's change: what's new, and what else changes.
-import { actorLabel, ago, andList, builderLabel, capRef, h, pixelGlyph, rowCells } from "../kit.js";
+import { actorLabel, ago, andList, api, builderLabel, capRef, h, pixelGlyph, requestRows, rowCells } from "../kit.js";
+import { put } from "./frame.js";
+import { grantRow, grantText, hostOf, perCall, providerKeyBlock, settingRow, tierModel, wontRun } from "./grants.js";
+import { privateHost } from "./hosts.js";
+import { titleCase, usd } from "./models.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
 
-export { changeList, reviewAsks, reviewChanges, reviewOp, reviewReading, reviewRequest, reviewTitle, reviewWarnings, warnedWords, warningsAsk };
+export { changeList, reviewAllow, reviewAsks, reviewChanges, reviewOp, reviewReading, reviewRequest, reviewTitle, reviewWarnings, warnedWords, warningsAsk };
 
 // ---------- review of agents' changes ----------
 
@@ -57,9 +61,168 @@ function reviewOp(o, { full }) {
 /** Held on Full auto: what it asks for that waits for you (new access, new or changed settings), or that the tool changed under it. Nothing otherwise. */
 function reviewAsks(r) {
   const a = r.asks;
-  const what = a && [a.grants.length && `new access (${a.grants.join(", ")})`, a.settings.length && `${a.settings.length === 1 ? "a new or changed setting" : "new or changed settings"} (${a.settings.join(", ")})`].filter(Boolean);
-  const lines = [what?.length && `It asks for ${andList(what)}, which waits for you.`, r.moved && "The tool was rolled back, changed or deleted while this was built, so it waits for you."].filter(Boolean);
+  // With One Allow, the rows below name them: here only why it waits.
+  const named = (list) => (r.allow ? "" : ` (${list.join(", ")})`);
+  const what = a && [a.grants.length && `new access${named(a.grants)}`, a.settings.length && `${a.settings.length === 1 ? "a new or changed setting" : "new or changed settings"}${named(a.settings)}`].filter(Boolean);
+  const lines = [what?.length && `It asks for ${andList(what)}, which waits for you${r.allow ? ": they're below" : ""}.`, r.moved && "The tool was rolled back, changed or deleted while this was built, so it waits for you."].filter(Boolean);
   return lines.length ? h("div", { class: "small muted" }, lines.join(" ")) : null;
+}
+
+/**
+ * One Allow (`review.allow`), as the Authorize sheet asks it, with its rows (the same components and words): a field
+ * per setting (its suggested value in it), then a row per host, other tool's operation and model it asks for, each
+ * with its switch (on; off is a no, as on the sheet), then a row per key (a field when it isn't stored). A host that
+ * comes from a setting reads as its value gives it, as it's typed. `values()`: what Allow sends (the settings, the keys,
+ * what's switched off); `missing()`: the fields still empty; `before()`: runs before it's sent (a model budget typed
+ * in). Nothing when the review has none of it (from before 0.4.14, or it asks for nothing and needs no values).
+ */
+function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
+  const empty = { block: null, warning: null, values: () => ({}), missing: () => [], before: async () => {} };
+  const a = b.review.allow;
+  if (!a) return empty;
+  const picks = new Map();
+  const fields = new Map();
+  // A change to a tool that works now: what it waits for stops it (a tool not ready takes no calls).
+  const isChange = b.kind !== "create";
+  const value = (name) => fields.get(name)?.input.value ?? "";
+  // A host from a setting: the one its stored value gives, else what's typed in its field.
+  const hostIn = (name) => a.hosts?.[name] ?? (hostOf(value(name)) || null);
+  const item = (g) => {
+    const [kind, ...rest] = g.split(":");
+    const x = rest.join(":");
+    if (kind === "host") return { grant: g, kind, host: x.startsWith("config:") ? hostIn(x.slice(7)) : x };
+    if (kind === "capability") return { grant: g, kind, sideEffect: a.ops?.[g] ?? "missing", target: x.split("/")[0] };
+    return { grant: g, kind };
+  };
+  // What won't work, in the build card's warning style, next to Allow (`warning`): a switch off, a field still empty, no
+  // model set up. A row switched off says so too.
+  const warning = h("div", { class: "notice warn review-warning", hidden: true });
+  const offLines = new Map();
+  const modelSlot = h("div", {});
+  const fromSettings = [];
+  let modelReady = !a.modelProblem;
+  const unset = () => [...fields].filter(([, { input }]) => !input.value.trim()).map(([n]) => n);
+  const refresh = () => {
+    // The host a setting gives, as it's typed: its row says it (an address on the owner's own network says so).
+    for (const r of fromSettings) {
+      const it = item(r.grant);
+      const main = grantText(it, all);
+      r.parts.main.replaceWith(main);
+      r.parts.main = main;
+      // A name, not an address: where it points is looked up only when the tool calls it.
+      r.note.textContent = it.host && !privateHost(it.host) && !/^\d+\.\d+\.\d+\.\d+$/.test(it.host) ? "Hewn doesn't look up where a name points: it may lead to your own network too." : "";
+    }
+    const off = [...picks].filter(([, sw]) => !sw.checked).map(([g]) => g);
+    for (const [g, line] of offLines) line.hidden = !off.includes(g);
+    // A model switched off needs no model set up for it.
+    modelSlot.hidden = picks.get(a.grants.find((g) => g.startsWith("model:")))?.checked === false;
+    const empty = unset();
+    const stops = wontRun(name, { wants: off.map(item), model: !modelSlot.hidden && !!a.model && !modelReady, change: isChange }, all);
+    const lines = [
+      ...stops,
+      // Allow waits for a value it can't run without: the warning says why the button is off. A change waits, and the
+      // version live now keeps working meanwhile.
+      ...(empty.length
+        ? [
+            isChange
+              ? // The version live now keeps working while it waits, unless what's switched off stops it once it's live.
+                `This change goes live once ${andList(empty)} ${empty.length === 1 ? "is" : "are"} filled in, so Allow waits until ${empty.length === 1 ? "it is" : "they are"}.${stops.length ? "" : ` ${name} keeps working as it is.`}`
+              : `${wontRun(name, { unset: empty }, all)[0]} Allow waits until ${empty.length === 1 ? "it is" : "they are"}.`,
+          ]
+        : []),
+    ];
+    warning.hidden = !lines.length;
+    put(warning, h("span", { class: "stack-sm" }, lines.map((l) => h("span", {}, l))));
+  };
+  const change = () => (refresh(), onInput());
+  const settingRows = a.settings.map((x) => {
+    const { row, input } = settingRow(x, change);
+    fields.set(x.name, { input, key: false });
+    return row;
+  });
+  let m = null;
+  let modelSub = null;
+  const keyField = (name) => {
+    if (a.signIn || !a.keys.some((k) => k.name === name)) return null;
+    const input = h("input", { type: "password", autocomplete: "off", placeholder: "Paste value", "aria-label": name, oninput: change });
+    fields.set(name, { input, key: true });
+    return input;
+  };
+  const ctx = { all, picks, onChange: change, keyField, model: a.model, m, modelSwitch: true };
+  const grantRows = a.grants
+    .filter((g) => !g.startsWith("secret:"))
+    .map((g) => {
+      const parts = grantRow({ ...item(g), approved: false }, ctx);
+      if (picks.has(g)) {
+        // Inline, so the dot stays beside its words on a phone.
+        const line = h("span", { class: "small muted", hidden: true }, h("span", { class: "dot warn" }), ` Switched off: ${name} ${isChange ? "stops working" : "won't run"} without it.`);
+        offLines.set(g, line);
+        parts.extra = line;
+      }
+      if (g.startsWith("host:config:")) {
+        parts.sub = h("span", {});
+        fromSettings.push({ grant: g, parts, note: parts.sub });
+      }
+      if (g.startsWith("model:")) parts.sub = modelSub = h("span", {}, parts.sub);
+      return parts;
+    });
+  // Its keys: the ones it needs a value for have a field (under Fill in); the others it asks to use are stored already,
+  // or, for a connection that signs in, come from signing in after Allow.
+  const keyNames = [...new Set([...a.grants.filter((g) => g.startsWith("secret:")).map((g) => g.slice(7)), ...a.keys.map((k) => k.name)])];
+  const keyFill = [];
+  const keyUse = [];
+  for (const key of keyNames) {
+    const k = a.keys.find((x) => x.name === key);
+    if (k && !a.signIn) keyFill.push(grantRow({ grant: `secret:${key}`, kind: "secret", approved: false, description: k.description }, ctx));
+    else {
+      const parts = grantRow({ grant: `secret:${key}`, kind: "secret", approved: false, description: a.signIn ? "You sign in to the service after Allow: Hewn keeps what it gives." : "Already stored" }, ctx);
+      parts.main = h("span", {}, "Use ", h("span", { class: "mono" }, key));
+      keyUse.push(parts);
+    }
+  }
+  // What to fill in (settings, keys), under its own heading; what it wants to do, with its switches, under another.
+  const fillRows = [...settingRows, ...keyFill];
+  const wantRows = [...grantRows, ...keyUse];
+  if (!fillRows.length && !wantRows.length && !a.signIn && !a.modelProblem) return empty;
+  // A model: its tier's cost once the models are known; no provider yet, its key right here, as on the sheet.
+  let keyBlock = null;
+  if (a.model)
+    api("/models")
+      .then((models) => {
+        m = models;
+        if (modelSub && a.model.tier) {
+          const cost = perCall(tierModel(m, a.model.tier)?.price);
+          modelSub.textContent = `Asked for ${titleCase(a.model.tier)}${cost ? ` · about ${usd(cost)} a call` : ""}`;
+        }
+        const needsKey = !m.host && (!m.provider || !m.providers.find((p) => p.id === m.provider)?.keySet);
+        modelReady = !needsKey && !a.modelProblem;
+        if (needsKey) keyBlock = providerKeyBlock(m, (ok) => ((modelReady = ok), ok && put(modelSlot, h("div", { class: "small muted" }, "The model is set up.")), refresh()));
+        refresh();
+        // No provider yet: its key right here. Any other reason a model can't run is the warning's (beside Allow).
+        put(modelSlot, keyBlock);
+      })
+      .catch(() => {});
+  refresh();
+  return {
+    block: h(
+      "div",
+      { class: "stack-sm review-allow" },
+      fillRows.length > 0 && [h("div", { class: "eyebrow" }, "Fill in"), requestRows(fillRows)],
+      wantRows.length > 0 && [h("div", { class: "eyebrow" }, "It wants to"), requestRows(wantRows)],
+      modelSlot,
+      keyFill.length > 0 && h("div", { class: "small faint" }, "Keys are kept encrypted with your other secrets. Hewn never shows them to agents."),
+      h("div", { class: "small faint" }, `${picks.size ? "Allow gives it what's switched on. " : ""}You can take access back on the tool's Info page.`),
+    ),
+    warning,
+    values: () => {
+      const settings = {};
+      const keys = {};
+      for (const [name, { input, key }] of fields) if (input.value.trim()) (key ? keys : settings)[name] = input.value.trim();
+      return { settings, keys, declined: [...picks].filter(([, sw]) => !sw.checked).map(([g]) => g) };
+    },
+    missing: unset,
+    before: async () => !modelSlot.hidden && keyBlock?.saveBudget(),
+  };
 }
 
 /** Everything else about the change, from the diff with the live version: [ok, text]. Null for reviews from before this was recorded. */
@@ -70,7 +233,8 @@ function reviewChanges(r) {
     r.connection && [false, "It's a connection: this code holds your sign-in for that service"],
     c.ui ? [false, "The screen changes"] : [true, "Screen unchanged"],
     c.migrations.length ? [false, `How data is stored changes (${c.migrations.join(", ")})`] : [true, "No change to how data is stored"],
-    c.newGrants.length ? [false, `Asks for new access: ${c.newGrants.join(", ")} (you approve that separately)`] : [true, "No new access"],
+    // With One Allow, the rows below name the new access, each with its switch: not again here.
+    c.newGrants.length ? !r.allow && [false, `Asks for new access: ${c.newGrants.join(", ")} (you approve that separately)`] : [true, "No new access"],
     c.changedOperations.length ? [false, `Updates ${andList(c.changedOperations.map(opLabel))} (compatibly)`] : [true, "Existing operations unchanged"],
     c.removedOperations.length && [false, `Removes ${andList(c.removedOperations.map(opLabel))} (unused)`],
   ].filter(Boolean);

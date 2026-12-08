@@ -143,11 +143,10 @@ describe("approval mode: Checking required and Full auto", () => {
     assert.deepEqual(setting.review!.asks, { grants: ["host:api.example.com"], settings: ["CITY"] });
     assert.match(setting.log.join("\n"), /it asks for new access \(host:api\.example\.com\) and a new or changed setting \(CITY\)/);
     assert.equal(active(), 1, "nothing went live");
-    // Allowed: live, and what it asks for still waits for the owner's grant and value (grants block in both modes).
-    assert.equal((await t.platform.approveBuild(WEB_USER, setting.buildId)).status, "promoted");
+    // Allowed, with CITY filled in on its card: live and ready in one step (one-allow.test.ts has the rest).
+    assert.equal((await t.platform.approveBuild(WEB_USER, setting.buildId, { settings: { CITY: "Umeå" } })).status, "promoted");
     const ready = t.platform.readiness("running-log");
-    assert.equal(ready.ready, false);
-    assert.deepEqual([ready.pendingGrants, ready.missingConfig], [["host:api.example.com"], ["CITY"]]);
+    assert.equal(ready.ready, true, JSON.stringify(ready));
     // What it asked for is no longer new: the next change that keeps it goes live.
     const after = await modify(t.claude, reword);
     assert.equal(after.status, "promoted", after.log.join("\n"));

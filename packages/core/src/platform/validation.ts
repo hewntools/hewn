@@ -9,7 +9,7 @@ import { agentHand, byOwner } from "./hands.ts";
 import { deadlineOf } from "../deadline.ts";
 import { fuzz } from "../fuzz.ts";
 import { bytes, contentHash, encodeVersion, text, versionFiles } from "../files.ts";
-import { abiAtLeast, type CapabilityManifest, contractBreaks, isConnection, type OperationManifest, opKey, sourceWords, stampSource, type ToolSource, validateManifest } from "../manifest.ts";
+import { abiAtLeast, type CapabilityManifest, connectOperation, contractBreaks, isConnection, type OperationManifest, opKey, sourceWords, stampSource, type ToolSource, validateManifest } from "../manifest.ts";
 import { viewErrors, widgetsBuildProblems } from "../widgets.ts";
 import { inspectRequest, type ModelHandler, structured } from "../models.ts";
 import { migrationProblems, migrationsOf } from "../migrations.ts";
@@ -801,10 +801,8 @@ export class Validation extends Domain {
     const moved = mode === "live" && ((builtOn ?? null) !== (cap?.activeVersion ?? null) || !!cap?.archivedAt);
     const live = cap?.activeVersion ? this.registry.getVersion(build.capabilityId, cap.activeVersion)?.manifest : undefined;
     const asks = mode === "live" ? asksOf(live, manifest) : undefined;
-    const review =
-      mode === "wait" || asks || moved
-        ? { ...(base ? reviewOf(base, { manifest, files }, code.hash, views) : newToolReview(manifest, code.hash, views)), ...(mode === "wait" ? { approval: "wait" as const } : {}), ...(asks ? { asks } : {}), ...(moved ? { moved: true as const } : {}) }
-        : undefined;
+    const held = mode === "wait" || asks || moved ? (base ? reviewOf(base, { manifest, files }, code.hash, views) : newToolReview(manifest, code.hash, views)) : undefined;
+    const review = held && { ...held, ...(mode === "wait" ? { approval: "wait" as const } : {}), ...(asks ? { asks } : {}), ...(moved ? { moved: true as const } : {}), allow: allowOf(manifest, asks?.grants ?? held.changes?.newGrants ?? wantedGrants(manifest)) };
     if (review) {
       const shots = (candidate.shots ?? []).filter((s) => REVIEW_SHOTS.includes(s.name));
       for (const s of shots) await this.blobs.put(reviewShotKey(build.id, s.name), s.png);
@@ -822,22 +820,29 @@ export class Validation extends Domain {
    * version it was built on, which must be the live one, on a tool not deleted, when the lock is taken; else it fails
    * before anything changes.
    */
-  async promoteVersion(build: BuildRow, manifest: CapabilityManifest, files: Files, code: CodeRef, step: (message: string) => void, builtOn?: number | null): Promise<number> {
+  async promoteVersion(build: BuildRow, manifest: CapabilityManifest, files: Files, code: CodeRef, step: (message: string) => void, builtOn?: number | null, withIt?: (version: number) => void): Promise<number> {
     return this.platform.promotionLock(build.capabilityId, async () => {
       const now = this.registry.getCapability(build.capabilityId);
       if (builtOn !== undefined && ((now?.activeVersion ?? null) !== builtOn || now?.archivedAt)) throw new Error(MOVED_UNDER_IT);
-      return this.activate(build, manifest, files, code, step);
+      return this.activate(build, manifest, files, code, step, withIt);
     });
   }
 
-  /** `promoteVersion`'s work, under the tool's promotion lock (the caller holds it). */
-  private async activate(build: BuildRow, manifest: CapabilityManifest, files: Files, code: CodeRef, step: (message: string) => void): Promise<number> {
+  /**
+   * `promoteVersion`'s work, under the tool's promotion lock (the caller holds it). `withIt`: what goes live with the
+   * version in the same transaction (the owner's Allow: the grants it names and the values it took).
+   */
+  private async activate(build: BuildRow, manifest: CapabilityManifest, files: Files, code: CodeRef, step: (message: string) => void, withIt?: (version: number) => void): Promise<number> {
     const id = build.capabilityId;
     const migrations = migrationsOf(files);
     const next = this.registry.latestVersionNumber(id) + 1;
     const live: StateRef = { capabilityId: id };
+    let backup: StateRef | null = null;
+    // Calls aren't held meanwhile: if it has to go back to the backup, it says that calls since may have been undone.
+    const from = new Date();
     if (await this.runtime.hasState(live)) {
-      await this.runtime.copyState(live, { capabilityId: id, scratch: `backup:before-v${next}-${Date.now()}` });
+      backup = { capabilityId: id, scratch: `backup:before-v${next}-${Date.now()}` };
+      await this.runtime.copyState(live, backup);
       // Per-promotion backups are a safety net for this step; nightly backups are the archive. Keep 3.
       const backups = (await this.runtime.listStates(id, "backup:before-v")).sort((a, b) => Number(b.split("-").at(-1)) - Number(a.split("-").at(-1)));
       for (const old of backups.slice(3)) await this.runtime.dropState({ capabilityId: id, scratch: old });
@@ -853,12 +858,34 @@ export class Validation extends Domain {
 
     const before = this.registry.getCapability(id)?.activeVersion ?? null;
     const installed = installedFrom(build);
-    this.registry.transaction(() => {
-      this.registry.insertVersion({ capabilityId: id, version: next, manifest, contentHash: code.hash, buildId: build.id });
-      this.registry.promote({ id, name: manifest.name, purpose: manifest.purpose, version: next });
-      // Installed from a file: where it came from becomes the record every later version is stamped from.
-      if (installed && !this.registry.getCapability(id)?.source) this.registry.setSource(id, installed);
-    });
+    try {
+      this.registry.transaction(() => {
+        this.registry.insertVersion({ capabilityId: id, version: next, manifest, contentHash: code.hash, buildId: build.id });
+        this.registry.promote({ id, name: manifest.name, purpose: manifest.purpose, version: next });
+        // Installed from a file: where it came from becomes the record every later version is stamped from.
+        if (installed && !this.registry.getCapability(id)?.source) this.registry.setSource(id, installed);
+        withIt?.(next);
+      });
+    } catch (e) {
+      // Nothing of it went live, but its migrations ran on the tool's data: back to its backup from just before them
+      // (still under the lock), or, a tool that had none, its data goes. Its values are checked before it migrates, so
+      // this is a failure of Hewn's own database.
+      if (applied.length || !backup) {
+        await (backup ? this.runtime.copyState(backup, live) : this.runtime.dropState(live));
+        if (applied.length) {
+          const c = this.registry.getCapability(id);
+          const name = c?.displayName ?? c?.name ?? id;
+          const hm = (d: Date) => d.toISOString().slice(11, 19);
+          const said = `the update failed: its data went back to the backup from just before it, so calls that changed ${name} while it was updating (${hm(from)}–${hm(new Date())} UTC) may have been undone`;
+          step(said);
+          // The tool's own log and the owner's Activity say it too: data written then is gone.
+          const at = new Date().toISOString();
+          this.registry.addCapabilityLog(id, at, `${at} hewn ${said}`, []);
+          this.registry.addLifecycleEvent(id, "update-undone", said, "platform");
+        }
+      }
+      throw e;
+    }
     this.platform.activity.changed();
     // Grants this version no longer asks for go: asking again later means asking the owner again.
     const wanted = new Set(wantedGrants(manifest));
@@ -1123,6 +1150,19 @@ export function matches(expected: unknown, actual: unknown): boolean {
 
 /** A build the owner started (the web client or the CLI): never held, and its log says things as they are (hands.ts). */
 export { byOwner };
+
+/**
+ * What the owner's one Allow on a held build gives and takes (`BuildReview.allow`): `grants`, exactly what the card names
+ * (what's new against the live version; a new tool: all it asks for), and what the version declares for values: its
+ * settings and keys (a connection that signs in gets its keys by signing in) and the model it asks for.
+ */
+const allowOf = (m: CapabilityManifest, grants: string[]): NonNullable<BuildReview["allow"]> => ({
+  grants,
+  settings: (m.config ?? []).map((c) => ({ name: c.name, description: c.description, ...(c.suggested !== undefined ? { suggested: c.suggested } : {}) })),
+  keys: connectOperation(m) ? [] : (m.requires?.secrets ?? []).map((s) => ({ name: s.name, description: s.description })),
+  ...(connectOperation(m) ? { signIn: true as const } : {}),
+  ...(m.requires?.model ? { model: m.requires.model } : {}),
+});
 
 /** A new tool held for the owner: everything in it is new. */
 const newToolReview = (manifest: CapabilityManifest, contentHash: string, views: Map<string, unknown>): BuildReview => ({ contentHash, connection: isConnection(manifest), newOperations: reviewOps(manifest.operations, views) });
