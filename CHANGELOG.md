@@ -7,6 +7,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 ### New
 
 - **Choose the second look a new tool gets.** Settings › AI has a new row, **Second look for new tools**: **Critique and craft** (the default, as before), **Critique only**, or **Off**. Each pass is another run of your builder, so fewer passes make a new tool sooner and cheaper. See [Models](docs/models.md#building-tools).
+- **Full auto for an agent's tools.** An agent's sheet on Agents now has two choices under **New tools and changes**. **Checking required**, the default, works as before: everything the agent makes or changes waits for you. With **Full auto** its work goes live once the automated checks pass, warnings included, and only new access (a host, a key, another tool, a model) and new settings wait for you. See [Your approval](docs/building-tools.md#your-approval).
 
 ### Changes
 
@@ -18,6 +19,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 - The no-loss check doesn't compare a read whose result has more than 500,000 values, and the build's log says so. On a tool that big, the check still makes sure every row is kept, but a change that keeps the rows and empties what a read shows can get past it. See [The build](docs/building-tools.md#the-build).
 - **OpenCode gets only the tools Hewn names.** A build gets file tools and `check`, the talk before it reads files and web pages, and every other tool is refused, one a newer OpenCode adds included. A build no longer has `todowrite` or `list`. See [The builder](docs/threat-model.md#the-builder).
+- **Your retry of an agent's build follows that agent's mode.** Retry, Continue or Ask builder to fix on an agent's failed build used to make it your own build, and it went live. Now it counts as the agent's: on Checking required it waits for you. See [Your approval](docs/building-tools.md#your-approval).
 
 ### Fixes
 

@@ -303,6 +303,30 @@ export class Platform {
   hubImage(owner: Agent, shelf: ShelfTool[], id: string, name: string): { id: string; name: string } { return this.d.sharing.hubImage(owner, shelf, id, name); }
   hubStage(owner: Agent, shelf: ShelfTool[], id: string): Promise<BundlePreview> { return this.d.sharing.hubStage(owner, shelf, id); }
 
+  // ---------- one version going live at a time, per tool ----------
+
+  /** Per tool, the promotion making a version live now (Validation.promote and promoteVersion). */
+  private promoting = new Map<string, { run: Promise<unknown>; what: string }>();
+  /**
+   * Run `fn` holding the tool's promotion lock: promotions of one tool take turns, and a rollback, an import or a start
+   * over waits for it (a delete or a restore is refused meanwhile, saying what holds it: `promoting`). `what`: that, in
+   * words ("Running Log is being started over"). In memory: one process runs a Hewn's promotions.
+   */
+  async promotionLock<T>(capabilityId: string, fn: () => Promise<T>, what = `a version of ${capabilityId} is going live`): Promise<T> {
+    while (this.promoting.has(capabilityId)) await this.promoting.get(capabilityId)!.run.catch(() => {});
+    const run = fn();
+    this.promoting.set(capabilityId, { run, what });
+    try {
+      return await run;
+    } finally {
+      if (this.promoting.get(capabilityId)?.run === run) this.promoting.delete(capabilityId);
+    }
+  }
+  /** What holds the tool's promotion lock now, in words, if anything does. */
+  promotingNow(capabilityId: string): string | undefined {
+    return this.promoting.get(capabilityId)?.what;
+  }
+
   // ---------- grants, secrets, config, agents, confirmations (platform/grants.ts) ----------
 
   readiness(capabilityId: string): Readiness { return this.d.grants.readiness(capabilityId); }

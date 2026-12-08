@@ -12,7 +12,7 @@ import { pollInbox } from "./inbox.js";
 import { route } from "./router.js";
 import { conversationThread } from "./intake.js";
 import { titleCase } from "./models.js";
-import { changeList, reviewChanges, reviewOp, reviewReading, reviewRequest, reviewTitle, reviewWarnings, warnedWords, warningsAsk } from "./review.js";
+import { changeList, reviewAsks, reviewChanges, reviewOp, reviewReading, reviewRequest, reviewTitle, reviewWarnings, warnedWords, warningsAsk } from "./review.js";
 import { appBar } from "./tool.js";
 import { openCapability, openChange } from "./tool-actions.js";
 import { addWidgetSheet, widgetPreview } from "./widgets.js";
@@ -653,6 +653,7 @@ function buildPanel(id, { compact = false, onPromoted, carry } = {}) {
       put(
         card,
         head(appIcon(cap(), { size: compact ? 36 : 56, badge: "warn" }), reviewTitle(b, all), warnedWords(b.review.warnings)),
+        reviewAsks(b.review),
         reviewWarnings(b.review.warnings, shownFiles ? { openAt } : {}),
         checksFix,
         reading,

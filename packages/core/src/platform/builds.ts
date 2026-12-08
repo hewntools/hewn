@@ -391,7 +391,9 @@ export class Builds extends Domain {
   ): Promise<BuildView & { waitTimedOut?: boolean }> {
     const view = this.getBuild(agent, buildId);
     if (!this.running.has(buildId) && view.status !== "waiting") return view;
-    const onEvent = opts.onEvent ?? (() => {});
+    const send = opts.onEvent ?? (() => {});
+    const others = agent.kind !== "user" && view.requestedBy !== agent.id;
+    const onEvent = (line: string) => send(others ? withoutMode(line) : line);
     const onStep = opts.onStep ?? (() => {});
     let timedOut = false;
     await new Promise<void>((resolve) => {
@@ -1471,7 +1473,7 @@ export class Builds extends Domain {
 
   getBuild(agent: Agent, buildId: string): BuildView {
     requireScope(agent, "create", "modify");
-    return this.buildView(this.visibleBuild(agent, buildId));
+    return seenBy(agent, this.buildView(this.visibleBuild(agent, buildId)));
   }
 
   /** What led to a build (the owner's conversation with the intake, the instructions, the brief) and what the owner said of it once live. Owner only. */
@@ -1631,7 +1633,7 @@ export class Builds extends Domain {
       if (this.mustBuild(build.id).status === "cancelled") return { log };
       const r = await this.d.validation.promote(build, candidate, step);
       if ("review" in r) {
-        step(`passed; waiting for the owner's review before it goes live (${reviewReason(r.review, build.kind, !!(build.request as RetryMarks).fixOf)})`);
+        step(`passed; waiting for the owner's review before it goes live (${reviewReason(r.review, !!(build.request as RetryMarks).fixOf)})`);
         return { review: r.review, log };
       }
       step(`promoted: implementation v${r.version} is now active`);
@@ -1787,7 +1789,7 @@ export class Builds extends Domain {
     if (this.mustBuild(build.id).status === "cancelled") return undefined;
     if (review) {
       this.registry.updateBuild(build.id, { status: "review", review, log: run.history });
-      this.logger(`${run.tag} waits for the owner's review (${reviewReason(review, build.kind, !!(build.request as RetryMarks).fixOf)})`);
+      this.logger(`${run.tag} waits for the owner's review (${reviewReason(review, !!(build.request as RetryMarks).fixOf)})`);
       return undefined;
     }
     if (version) {
@@ -2216,7 +2218,7 @@ export class Builds extends Domain {
       const v = await this.loadCandidate(build.review.contentHash);
       const manifest = JSON.parse(text(v.files["capability.json"])) as CapabilityManifest;
       step(`approved by ${owner.id}`);
-      const version = await this.d.validation.promoteVersion(build, manifest, v.files, { hash: build.review.contentHash, js: v.bundle }, step);
+      const version = await this.d.validation.promoteVersion(build, manifest, v.files, { hash: build.review.contentHash, js: v.bundle }, step, build.baseVersion);
       step(`promoted: implementation v${version} is now active`);
       this.d.schedules.applyApprovedSchedules(build, step);
       this.registry.updateBuild(buildId, { status: "promoted", resultVersion: version, review: null, log });
@@ -2514,7 +2516,7 @@ export class Builds extends Domain {
     if (b.status === "review" && b.review) {
       view.review = b.review;
       view.previewVersion = this.registry.latestVersionNumber(b.capabilityId) + 1;
-      view.instructions = `The ${b.kind === "create" ? "new tool" : "change"} passed validation and waits for the owner's review in Hewn before it goes live (${reviewReason(b.review, b.kind, !!(b.request as RetryMarks).fixOf)}). Tell the owner; once they approve, it is promoted. Call builds_get later to see the outcome.`;
+      view.instructions = `The ${b.kind === "create" ? "new tool" : "change"} passed validation and waits for the owner's review in Hewn before it goes live (${reviewReason(b.review, !!(b.request as RetryMarks).fixOf)}). Tell the owner; once they approve, it is promoted. Call builds_get later to see the outcome.`;
     }
     if (b.status === "building" || b.status === "validating") {
       view.progress = this.progressOf(b.id);
@@ -2979,9 +2981,39 @@ const FIX_MARK = "--- Fix request ---";
 /** BUILDER.md's word on a build made on a held one ("Ask builder to fix" on its warnings): its workspace is that one's files. */
 const HELD_NOTE = "\n\nThe workspace holds work that waits for the owner's review, not what is live: make this change to it, and keep the rest of it.";
 
-const reviewReason = (r: BuildReview, kind: BuildKind, fix = false) =>
+/**
+ * Why a build waits for the owner, as its log and the agent read it: never naming an agent's approval mode (another
+ * agent may have retried this one's build), only what holds it.
+ */
+const reviewReason = (r: BuildReview, fix = false) =>
   fix
     ? "the owner asked for this fix and allows it before it goes live"
-    : kind === "create"
-    ? "the agent's new tools wait for the owner's approval"
-    : [r.approval === "wait" && "the agent's changes wait for the owner's approval", r.connection && "it changes a connection", r.newOperations.length && `it adds ${r.newOperations.map((o) => `${o.key} (${o.sideEffect})`).join(", ")}`].filter(Boolean).join("; ");
+    : r.moved
+      ? "the tool was rolled back, changed or deleted while this was built and checked, so the owner decides"
+      : r.asks
+      ? `it asks for ${[r.asks.grants.length && `new access (${r.asks.grants.join(", ")})`, r.asks.settings.length && `${r.asks.settings.length === 1 ? "a new or changed setting" : "new or changed settings"} (${r.asks.settings.join(", ")})`].filter(Boolean).join(" and ")}, which waits for the owner`
+      : "an agent's new tools and changes wait for the owner's approval";
+
+/** The line a held build's log says why in (`reviewReason`, in parentheses). */
+const WHY_HELD = /(waiting for the owner's review before it goes live) \(.*\)$/;
+/** A log line without why a build is held: that says the requesting agent's approval mode, which is the owner's to know. */
+const withoutMode = (line: string) => line.replace(WHY_HELD, "$1");
+
+/**
+ * A build as an agent sees it: held is held (status `review`), never by whose approval mode or with what the owner's
+ * card weighs (`approval`, `asks`, `moved`: another agent in its retry chain may be on another mode). Its own build
+ * keeps why in its instructions and log, in words that name no mode (`reviewReason`); another's says only that it
+ * waits for the owner. The owner sees it all.
+ */
+function seenBy(agent: Agent, view: BuildView): BuildView {
+  if (agent.kind === "user") return view;
+  const held = view.review ? (({ approval: _approval, asks: _asks, moved: _moved, ...review }) => ({ review: review as BuildReview }))(view.review) : {};
+  if (view.requestedBy === agent.id) return { ...view, ...held };
+  // Another's build, held or decided since: its log keeps no why either.
+  return {
+    ...view,
+    ...held,
+    log: view.log.map(withoutMode),
+    ...(view.status === "review" ? { instructions: `The ${view.kind === "create" ? "new tool" : "change"} passed validation and waits for the owner's review in Hewn before it goes live. Call builds_get later to see the outcome.` } : {}),
+  };
+}

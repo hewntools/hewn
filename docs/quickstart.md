@@ -68,7 +68,7 @@ Start a new session in Claude Code, Codex or OpenCode, and ask:
 
 > Make me a reading list in Hewn.
 
-The agent builds it, writing it itself or asking Hewn's builder, and Hewn checks it. A tool an agent makes waits for you: open the [Inbox](using-hewn.md#the-inbox) (or run `hewn review`), look at what it adds and its screen (**Try it** opens it on made-up data), and **Allow** it. From then on it's on Home, and every agent you connect can use it.
+The agent builds it, writing it itself or asking Hewn's builder, and Hewn checks it. A tool an agent makes waits for you (unless you put the agent on [Full auto](building-tools.md#your-approval)): open the [Inbox](using-hewn.md#the-inbox) (or run `hewn review`), look at what it adds and its screen (**Try it** opens it on made-up data), and **Allow** it. From then on it's on Home, and every agent you connect can use it.
 
 ![Your first tool: 1, you ask Claude Code to make a reading list in Hewn. 2, it builds the tool, itself or with Hewn's builder, and Hewn checks it: 24 tests pass and the screen loads, and Reading List v1 waits for your approval. 3, in Hewn, you allow it: the card shows the new tool from Claude Code, its checks and operations, with Don't allow and Allow. 4, it's yours: Reading List v1 is live, showing the books you're reading.](images/diagrams/first-tool.png)
 

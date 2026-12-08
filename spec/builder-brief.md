@@ -1,6 +1,6 @@
 ## Implementation contract
 
-Write a **candidate** in this workspace; the platform owns validation and promotion. Passing candidates become immutable versions; an agent's new tool or change waits for the owner's review. The current version serves until promotion.
+Write a **candidate** in this workspace; the platform owns validation and promotion. Passing candidates become immutable versions; an agent's new tool or change goes live or waits for the owner's review, by the mode the owner chose for that agent. The current version serves until promotion.
 
 {{SUBMIT}} If you have a `check` tool, you must run it before you stop (see the end): what you leave is validated the same way; a failure costs an attempt.
 

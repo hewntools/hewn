@@ -3,7 +3,7 @@
 import { actorLabel, ago, andList, builderLabel, capRef, h, pixelGlyph, rowCells } from "../kit.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
 
-export { changeList, reviewChanges, reviewOp, reviewReading, reviewRequest, reviewTitle, reviewWarnings, warnedWords, warningsAsk };
+export { changeList, reviewAsks, reviewChanges, reviewOp, reviewReading, reviewRequest, reviewTitle, reviewWarnings, warnedWords, warningsAsk };
 
 // ---------- review of agents' changes ----------
 
@@ -52,6 +52,14 @@ function reviewOp(o, { full }) {
     h("div", { class: "small faint mono" }, [o.key, takes].filter(Boolean).join(" · ")),
     full && (o.example ? [h("div", { class: "eyebrow" }, "What it returned in its tests"), h("pre", { class: "small review-example" }, o.example)] : o.inputs && h("div", { class: "small muted" }, "No test shows what it returns.")),
   );
+}
+
+/** Held on Full auto: what it asks for that waits for you (new access, new or changed settings), or that the tool changed under it. Nothing otherwise. */
+function reviewAsks(r) {
+  const a = r.asks;
+  const what = a && [a.grants.length && `new access (${a.grants.join(", ")})`, a.settings.length && `${a.settings.length === 1 ? "a new or changed setting" : "new or changed settings"} (${a.settings.join(", ")})`].filter(Boolean);
+  const lines = [what?.length && `It asks for ${andList(what)}, which waits for you.`, r.moved && "The tool was rolled back, changed or deleted while this was built, so it waits for you."].filter(Boolean);
+  return lines.length ? h("div", { class: "small muted" }, lines.join(" ")) : null;
 }
 
 /** Everything else about the change, from the diff with the live version: [ok, text]. Null for reviews from before this was recorded. */

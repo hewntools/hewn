@@ -321,12 +321,16 @@ describe("web client (owner surface)", () => {
       assert.ok(!(await api("/agents")).json.some((a: any) => a.id === "outsider"));
     });
 
-    test("an agent's approval mode: wait, shown on its row; go live can't be chosen yet", async () => {
-      assert.equal((await api("/agents")).json.find((a: any) => a.id === "claude-code").approvalMode, "wait");
-      const live = await api("/agents/claude-code", { method: "PUT", body: { approvalMode: "live" } });
-      assert.equal(live.status, 400);
-      assert.match(live.json.message, /isn't available yet/);
+    test("an agent's approval mode: Checking required at first; Full auto and back can be chosen, nothing else", async () => {
+      const mode = async () => (await api("/agents")).json.find((a: any) => a.id === "claude-code").approvalMode;
+      assert.equal(await mode(), "wait");
+      assert.equal((await api("/agents/claude-code", { method: "PUT", body: { approvalMode: "live" } })).status, 200);
+      assert.equal(await mode(), "live");
+      const other = await api("/agents/claude-code", { method: "PUT", body: { approvalMode: "soon" } });
+      assert.equal(other.status, 400);
+      assert.match(other.json.message, /Checking required.*Full auto/);
       assert.equal((await api("/agents/claude-code", { method: "PUT", body: { approvalMode: "wait" } })).status, 200);
+      assert.equal(await mode(), "wait");
     });
 
     test("a held build's review card: its files against the version it's built on; its renders when it has a screen", async () => {

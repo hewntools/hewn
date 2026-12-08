@@ -151,6 +151,27 @@ try {
     await page.locator(".agent-row", { hasText: "Claude Code" }).locator(".role-chips", { hasText: "uses your tools" }).waitFor();
   });
 
+  await step("an agent's sheet: its new tools and changes, Checking required or Full auto, each with its line", async () => {
+    await page.locator(".agent-row", { hasText: "Claude Code" }).click();
+    const sheet = page.locator("dialog[open]", { hasText: "New tools and changes" });
+    await sheet.waitFor();
+    await sheet.locator("label.setting", { hasText: "Checking required" }).getByText("Everything waits for your approval.").waitFor();
+    await sheet.locator("label.setting", { hasText: "Full auto" }).getByText("New access and new settings still wait for you.").waitFor();
+    const mode = async () => (await sv.admin("call", { method: "agents", args: [] })).result.find((x: any) => x.id === "claude-code").approvalMode;
+    const until = async (want: string) => {
+      for (let i = 0; i < 50 && (await mode()) !== want; i++) await new Promise((r) => setTimeout(r, 100));
+      if ((await mode()) !== want) throw new Error(`approval mode ${await mode()}, not ${want}`);
+    };
+    if (!(await sheet.getByRole("radio", { name: "Checking required" }).isChecked())) throw new Error("not on Checking required at first");
+    await sheet.getByRole("radio", { name: "Full auto" }).check();
+    await until("live");
+    await page.screenshot({ path: "/tmp/e2e-fr-agent-mode.png" });
+    await sheet.getByRole("radio", { name: "Checking required" }).check();
+    await until("wait");
+    await sheet.getByRole("button", { name: "Done" }).click();
+    await sheet.waitFor({ state: "detached" });
+  });
+
   await step("first run: choose who builds; Codex can't be picked and says how to fix", async () => {
     await page.goto(`${web}/#/`);
     await page.locator(".first-card li", { hasText: "Builds tools" }).getByRole("button", { name: "Choose…" }).click();

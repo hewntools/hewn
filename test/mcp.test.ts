@@ -286,7 +286,8 @@ describe("a client writes a tool over MCP: pack, check, submit", () => {
     assert.equal(b.builder, "submitted");
     const done = parse(await claude.callTool({ name: "builds_wait", arguments: { buildId: b.buildId, timeoutSeconds: 60 } }));
     assert.equal(done.status, "review", done.log.join("\n"));
-    assert.equal(done.review.approval, "wait");
+    assert.equal(done.review.approval, undefined, "held is held: an agent isn't told by whose mode");
+    assert.match(done.instructions, /waits for the owner's review/);
     const logged = lines.filter((l) => / capabilities_(check|submit) /.test(l));
     assert.ok(logged.length >= 3 && logged.every((l) => /"files":"\d+ files, \d+ KB"/.test(l) && !l.includes("record_run@1")), logged.join("\n"));
     await claude.close();
