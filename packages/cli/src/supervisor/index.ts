@@ -663,6 +663,7 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
     "/setup/tools": async () => [...(o.hosted ? [] : (o.tools ?? toolStatus)()), ...(o.remote ? [{ name: "remote", label: o.remote.label, found: true, loggedIn: true, remote: true }] : [])],
     "/models/catalog": async (b) => models(String(b.agent), b.fresh === true),
     "/models/allowance": async (b) => ({ allowance: await allowance(b.fresh === true) }),
+    "/status/version": async () => ({ version: VERSION }),
     "/status/info": async () => ({ machine: hostname().replace(/\.local$/, ""), version: VERSION, dataFormat: DATA_FORMAT, lastBackup: listBackups(backupDir())[0]?.at ?? null, backupDir: backupDir(), latest: o.latest?.() ?? null, notes: o.latestNotes?.() ?? [] }),
     "/setup/connect": async (b, req, res) => {
       const send = ndjson(res);

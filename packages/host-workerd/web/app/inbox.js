@@ -30,10 +30,28 @@ let inboxTab = "needs";
 const banner = h("div", { class: "toast blocking-banner", role: "alert", hidden: true });
 document.body.append(banner);
 
+/**
+ * The notice after an upgrade, once the open Inbox showed it: seen, so it goes when that Inbox closes (however it
+ * closes, also by leaving the page). Until then it counts on the badge.
+ */
+let releaseShown = null;
+const releaseTold = () => {
+  if (!releaseShown) return;
+  releaseShown = null;
+  api("/inbox/release", { method: "POST" })
+    .then(() => pollInbox())
+    .catch(() => {});
+};
+// Leaving the page with the Inbox open: told all the same (a request that outlives the page).
+addEventListener("pagehide", () => {
+  if (inboxPanel.isConnected && releaseShown) fetch("/api/inbox/release", { method: "POST", keepalive: true, headers: { "x-hewn-ui": "1" } }).catch(() => {});
+});
 const closeInbox = (focus = false) => {
+  const wasOpen = inboxPanel.isConnected;
   inboxPanel.remove();
   inboxBtn.setAttribute("aria-expanded", "false");
   if (focus) inboxBtn.focus();
+  if (wasOpen) releaseTold();
 };
 function toggleInbox() {
   if (inboxPanel.isConnected) return closeInbox();
@@ -125,18 +143,18 @@ async function renderInbox() {
   const { needs, building, recent } = inboxData;
   const tab = (key, label) => h("button", { "aria-pressed": String(inboxTab === key), onclick: (e) => (e.stopPropagation(), (inboxTab = key), renderInbox(), key === "activity" && pollInbox(true)) }, label);
   const head = h("div", { class: "inbox-head" }, h("div", { class: "segmented" }, tab("needs", `Needs you · ${needs.length}`), tab("activity", "Activity")), h("a", { class: "link sm", href: "#/activity" }, "All activity ›"));
-  // The notice after an upgrade asks for nothing: the row opens the changelog in a new tab (as About's "What's new ›"),
-  // and that, or Put away, is the owner told; it's gone until the next upgrade.
-  const told = () => api("/inbox/release", { method: "POST" }).then(() => pollInbox(true)).catch(fail);
+  // The notice after an upgrade asks for nothing: the row opens the changelog in a new tab (as About's "What's new ›").
+  // Shown here, it's seen: it goes when this Inbox closes (opening it closes it too), until the next upgrade.
   const releaseRow = (n) => {
-    const open = () => (window.open(CHANGELOG_URL, "_blank", "noopener"), told());
+    releaseShown = n.id;
+    const open = () => (window.open(CHANGELOG_URL, "_blank", "noopener"), closeInbox());
     return h(
       "div",
       { class: "inbox-row link release-row", role: "link", tabindex: 0, "aria-label": `${n.title}. What's new, in a new tab`, onclick: open, onkeydown: (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), open()) },
       h("span", { class: "dot" }),
       needIcon(n, all),
       h("div", { class: "grow" }, h("span", { class: "title" }, n.title), h("span", { class: "small muted clip-1" }, n.detail)),
-      h("button", { class: "link sm", type: "button", onclick: (e) => (e.stopPropagation(), told()), onkeydown: (e) => e.stopPropagation() }, "Put away"),
+      h("span", { class: "faint", "aria-hidden": "true" }, "↗"),
     );
   };
   // The whole row opens it; what it opens to stays in the row's label.

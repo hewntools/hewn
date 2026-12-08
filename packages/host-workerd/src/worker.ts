@@ -605,6 +605,8 @@ export class HewnDO extends DurableObject<Env> {
   private sessions!: McpSessions;
   private secrets!: EncryptedSecretStore;
   private visualInvokers = new Map<string, VisualInvoke>();
+  /** The version of Hewn this runs (the supervisor's), asked once. */
+  private hewnVersion?: Promise<string>;
   private sql: Sql;
   /** The supervisor's word that the disk with Hewn's data is nearly full: tools' data doesn't grow while it is. */
   private diskLow: { floor: number } | null = null;
@@ -922,6 +924,8 @@ export class HewnDO extends DurableObject<Env> {
         sameDisk: async () => (await sv.json<{ sameDisk?: boolean | null }>("/backups/list", {})).sameDisk ?? null,
       },
       tools: () => sv.json("/setup/tools", {}),
+      // Unchanged while this runs (an upgrade restarts it): asked once, again only if that failed.
+      version: () => (this.hewnVersion ??= sv.json<{ version: string }>("/status/version", {}).then((r) => r.version, (e) => ((this.hewnVersion = undefined), Promise.reject(e)))),
       status: () => sv.json("/status/info", {}),
     };
   }

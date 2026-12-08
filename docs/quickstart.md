@@ -80,7 +80,7 @@ Or ask in the web client, in the **New** tile on Home: what you ask for there go
 hewn upgrade
 ```
 
-It installs the newest release in your minor line (e.g. 0.4.x), checks that it starts (and goes back if it doesn't), backs up your data, and restarts Hewn. If npm needs `sudo`, it prints the command, then `hewn upgrade --restart-only` finishes. A new minor release is a deliberate move: `hewn upgrade --to 0.5.0`. `hewn version` shows what you're on. Open pages say **Hewn was updated**, with **Reload**, and the Inbox has a notice that links to what's new in that version.
+It installs the newest release in your minor line (e.g. 0.4.x), checks that it starts (and goes back if it doesn't), backs up your data, and restarts Hewn. If npm needs `sudo`, it prints the command, then `hewn upgrade --restart-only` finishes. A new minor release is a deliberate move: `hewn upgrade --to 0.5.0`. `hewn version` shows what you're on. Open pages say **Hewn was updated**, with **Reload**, and the Inbox has a notice that links to the changelog.
 
 ## Uninstall
 
