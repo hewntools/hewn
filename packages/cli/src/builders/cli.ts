@@ -172,10 +172,11 @@ export async function runCli(command: string, args: string[], job: BuildJob, for
   const idleMs = job.idleMs ?? BUILDER_IDLE_MS;
   const write = (line: string) => appendFileSync(job.logPath, `${stamp()} ${line}\n`);
   write(`===== attempt ${job.attempt}${job.pass ? `, the ${job.pass.name} pass` : ""}: ${command}${job.platformRoot ? " (sandboxed)" : ""} =====`);
-  let net: { egress?: string; done: () => void } = { done: () => {} };
+  let net: { egress?: string; done: () => void; why?: string } = { done: () => {} };
   if (job.platformRoot) {
     // Its way to the internet (Hewn's proxy), closed when the run ends.
     net = await runEgress(confine);
+    if (!net.egress && net.why) write(`[platform] ${net.why[0].toUpperCase()}${net.why.slice(1)}.`);
     try {
       ({ command, args } = wrapBuilder(command, args, { workspace: job.workspace, platformRoot: job.platformRoot, ...confine, egress: net.egress }));
     } catch (e) {

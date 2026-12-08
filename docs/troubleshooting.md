@@ -99,6 +99,9 @@ Then `hewn service restart` and `hewn doctor`. The blunt alternative allows user
 **`hewn doctor`: "… doesn't run in its sandbox"**
 On macOS a builder's sandbox allows only what that builder was seen to need. A new version of Claude Code, Codex or OpenCode that needs something more fails there, and so do its builds. Update Hewn (a newer one may allow it), or pick another builder in Settings › AI until it does. The line also says when a build's sandbox can't reach the internet, or can reach it or this machine without Hewn.
 
+**`hewn doctor`: "Builder sandbox: the Hewn folder's path is too long for the socket a run reaches the internet through"**
+On Linux a build reaches the internet through a socket in its own folder, and a socket's path can be at most 107 bytes. With Hewn's folder that deep, builds run without the internet, and each build's log says so. Move Hewn's folder to a shorter path (`HEWN_HOME`, about 50 characters or fewer).
+
 **A build says "Hewn's builder sandbox reaches public addresses only"**
 A build reaches the internet through Hewn, and only public addresses: not this machine, your network or a name that points there (a local model server's port in your OpenCode config is the one exception). A package registry or git server on your network isn't reachable from a build, nor is the internet through a proxy of your own (a company's): Hewn connects directly.
 

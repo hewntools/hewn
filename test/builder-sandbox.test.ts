@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { type BuilderSandboxOptions, builderProfile, builderTools, packageOf, runEgress, wrapBuilder } from "@hewntools/cli/builders/sandbox.ts";
+import { type BuilderSandboxOptions, builderProfile, builderTools, egressPathTooLong, packageOf, probeSandboxNetwork, probeWords, runEgress, wrapBuilder } from "@hewntools/cli/builders/sandbox.ts";
 
 import { builderSandboxAvailable } from "@hewntools/cli/builders/sandbox.ts";
 import { writeInside } from "@hewntools/cli/builders/check.ts";
@@ -48,6 +48,12 @@ describe(`builder sandbox (${sb.how})`, { skip: !sb.ok && `${sb.how} isn't insta
     opts = { workspace, platformRoot: root, ownState: [], denyKeychain: true };
   });
   after(() => rmSync(root, { recursive: true, force: true }));
+
+  test("hewn doctor's check of the network passes in a run's sandbox on this Node: its requests reach Hewn's proxy as written (#182)", { timeout: 90_000 }, async () => {
+    // The real probe, its script and all: on a current Node 24 the sandbox's NODE_USE_ENV_PROXY made its request to
+    // the proxy throw, and doctor said the sandbox didn't work.
+    assert.equal(await probeSandboxNetwork(root), undefined);
+  });
 
   test("reads and writes its workspace", () => {
     assert.equal(run("/bin/cat", [join(opts.workspace, "BUILDER.md")]).stdout, "brief");
@@ -678,4 +684,20 @@ describe("a builder's copy of your login is never written or read through a link
       rmSync(root, { recursive: true, force: true });
     }
   });
+});
+
+test("what the probe's run said: its own sentence, else that it stopped without one, never a crash's last line (#182)", () => {
+  assert.equal(probeWords(6, "something\nhewn-probe: Hewn's proxy doesn't refuse this machine's address 10.0.0.2\n"), "Hewn's proxy doesn't refuse this machine's address 10.0.0.2");
+  assert.equal(probeWords(1, "node:_http_client:123\n    throw new ERR_INVALID_ARG_VALUE(…)\n\nNode.js v24.22.0\n"), "its check stopped without saying why (exit 1)");
+  assert.equal(probeWords(null, ""), "its check stopped without saying why (killed)");
+});
+
+test("a Hewn folder too deep for a run's socket (Linux): the run has no way out and says why; hewn doctor says it too (#182)", { skip: process.platform === "darwin" && "macOS runs reach the proxy on a loopback port" }, async () => {
+  const deep = join(tmpdir(), "x".repeat(60));
+  assert.match(egressPathTooLong(deep) ?? "", /^the Hewn folder's path is too long for the socket a run reaches the internet through \(\d+ bytes, at most 107\), so it has no internet$/);
+  assert.equal(egressPathTooLong("/home/u/.hewn"), undefined);
+  const net = await runEgress({ ownState: [join(deep, "builder-home", "claude", "b-12345678")] });
+  assert.equal(net.egress, undefined);
+  assert.match(net.why ?? "", /too long for the socket/);
+  net.done();
 });
