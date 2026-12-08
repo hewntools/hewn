@@ -16,7 +16,7 @@ Written by a builder (an AI), or installed from a file someone shared.
 - **npm:** installed outside the builder's sandbox, from the npm registry only: no paths, links, git or URLs, no `.npmrc`, and no install scripts. The same goes for their dependencies.
 - **Isolation:** each tool runs in its own workerd isolate (a build's candidates in their own), with no filesystem, processes or environment. Its only state is its own SQLite database.
 - **Network:** only the hosts you granted, redirects included. Everything else gets a 403.
-- **Secrets:** only if declared and granted, per call. A result that contains one is withheld.
+- **Secrets:** only if declared and granted, per call. A result that contains one is withheld, and errors and log lines show `[secret]` in its place.
 - **Other tools:** only through operations you [granted](concepts.md#grants).
 - **Time:** a call is stopped at its deadline, and nothing it leaves running outlives it. A tool stuck in a loop is cut off by a watchdog, and suspended if it does it 3 times within an hour.
 
@@ -134,6 +134,10 @@ Also:
 - **Agents that can make or change tools** (**Make** and **Change** scopes): on **Checking required** (the default) every new tool and change from an agent waits for [your approval](building-tools.md#your-approval) (the Inbox, or `hewn review`), with its files and screen to look at. On **Full auto** it goes live once the automated checks pass without you looking, unless it asks for new access or a new setting. What you approve, or let go live, is code that will run on your tools' data, and its card can't show everything it does. Give these scopes, and Full auto, to agents you trust with that data.
 
 - **Approval cards:** an agent's name is whatever it says. Approve only a request you just started, and check the code matches the one in its browser window.
+
+- **Text too long to check:** Hewn looks for a tool's stored secrets in what a call of it gives back up to a limit per call, and until the call's deadline. Past either, text reads `[hidden: too much to check]` and a result is withheld: never shown unchecked.
+
+- **A guessed secret:** Hewn hides a tool's stored secret where it finds it in what the tool gives back (a result, an error, a log line), also where the caller's own input held it. So a caller can tell whether a value it sent is a secret of a tool its call reached or, reading a tool's log, of that tool. Give secrets random values, not words someone could guess. A tool that changes a secret before handing it out (reversing it, say), nests it deeper than JSON inside JSON, or hands it to another tool, which prints it, isn't caught.
 
 - **workerd** has no CPU limits standalone, and runs every tool on one thread, in the tools' process.
   - A call that waits (on a timer, the network, another tool) is stopped at its deadline.

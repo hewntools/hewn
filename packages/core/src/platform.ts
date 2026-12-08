@@ -20,7 +20,7 @@ import { Instructions, type Instruction } from "./platform/instructions.ts";
 import { Grants, type Readiness } from "./platform/grants.ts";
 import { Connections, type ConnectionHealth } from "./platform/connections.ts";
 import { MODEL_KEYS, Models } from "./platform/models.ts";
-import { Invocation, type InvokeRequest } from "./platform/invocation.ts";
+import { CHECK_BUDGET, Invocation, type InvokeRequest } from "./platform/invocation.ts";
 import { Schedules, type ApprovedSchedule } from "./platform/schedules.ts";
 import type { BundleSummary, ShelfTool } from "./bundle.ts";
 import { type BundleOrigin, type BundlePreview, type HubCard, type HubDetail, Sharing, type ShareCheck, type ShareLicense } from "./platform/sharing.ts";
@@ -113,6 +113,8 @@ export interface PlatformOptions {
   version?: string;
   /** `capabilities_check` calls a client may make in an hour. Default 30. */
   checksPerHour?: number;
+  /** How much a call, or a read of a log, checks for stored secrets (invocation.ts CHECK_BUDGET unless said). */
+  checkBudget?: number;
   /**
    * The reader: the owner's builder reading a tool's code (the intake's "summarize"), to say what it does
    * with the owner's data and what it found. Throws when the read is refused or fails. Absent: nothing reads code here.
@@ -135,6 +137,9 @@ export class MemorySecretStore implements SecretStore {
   }
   delete(capabilityId: string, name: string) {
     this.values.delete(`${capabilityId}/${name}`);
+  }
+  names(capabilityId: string) {
+    return [...this.values.keys()].filter((k) => k.startsWith(`${capabilityId}/`)).map((k) => k.slice(capabilityId.length + 1));
   }
 }
 
@@ -160,6 +165,8 @@ export class Platform {
   /** Hosted: the host runs tools' model calls (PlatformOptions.hostModels). */
   hostModels?: HostModels;
   version?: string;
+  /** How much a call, or a read of a log, checks for stored secrets (PlatformOptions.checkBudget). */
+  checkBudget: number;
   /** `capabilities_check` calls a client may make in an hour (PlatformOptions.checksPerHour). */
   checksPerHour: number;
   /** The reader, whether it reads by itself, and who it is (PlatformOptions.readCode, readsCode, reader). */
@@ -211,6 +218,7 @@ export class Platform {
     this.hostModels = opts.hostModels;
     this.version = opts.version;
     this.checksPerHour = opts.checksPerHour ?? CHECKS_PER_HOUR;
+    this.checkBudget = opts.checkBudget ?? CHECK_BUDGET;
     this.readCode = opts.readCode;
     this.readsCode = opts.readsCode ?? (() => true);
     this.reader = opts.reader;

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, test } from "node:test";
+import { capEntries, capLines, consoleLines, ISOLATE_CHARS } from "@hewntools/core/abi.ts";
 import { USER } from "@hewntools/core/auth.ts";
 import { ABI, type AbiFeature, abiErrors, abiUnsupported, type CapabilityManifest, validateManifest } from "@hewntools/core/manifest.ts";
 import { nodePlatform } from "@hewntools/test-host/index.ts";
@@ -17,6 +18,20 @@ const manifest = (extra: Partial<CapabilityManifest> & Record<string, unknown> =
   purpose: "p",
   operations: [{ name: "op", description: "d", version: 1, inputSchema: { type: "object" }, outputSchema: {}, sideEffect: "read" }],
   ...extra,
+});
+
+test("a call's console output: whole entries up to 24,576 characters, 256 KB together, then how many more; lines keep their entry's mark", () => {
+  const out = capEntries(Array.from({ length: 100 }, () => "| " + "x".repeat(7998)));
+  assert.equal(out.length, 33);
+  assert.equal(out.at(-1), "… 68 more console calls");
+  assert.ok(out.slice(0, -1).every((e) => e.length === 8000));
+  assert.equal(capEntries(["x".repeat(ISOLATE_CHARS + 5)])[0].length, ISOLATE_CHARS);
+  assert.deepEqual(consoleLines(["| a\nb", "! c\nd", "e\nf"]), ["| a", "| b", "! c", "! d", "e", "f"]);
+  // Capped again as lines, the count of console calls left out is carried through.
+  const lines = capLines(consoleLines(capEntries(Array.from({ length: 250 }, (_, i) => `| ${i}\n${i}`))));
+  assert.equal(lines.length, 200);
+  assert.deepEqual(lines.slice(-2), ["… 200 more lines", "… 51 more console calls"]);
+  assert.deepEqual(capLines(lines), lines, "capping again changes nothing");
 });
 
 describe("ABI versions", () => {

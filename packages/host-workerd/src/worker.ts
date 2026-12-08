@@ -165,6 +165,10 @@ class EncryptedSecretStore implements SecretStore {
     return [...this.lost];
   }
 
+  names(capabilityId: string) {
+    return [...this.values.keys()].filter((k) => k.startsWith(`${capabilityId}/`)).map((k) => k.slice(capabilityId.length + 1));
+  }
+
   set(capabilityId: string, name: string, value: string) {
     this.values.set(`${capabilityId}/${name}`, value);
     this.lost.delete(`${capabilityId}/${name}`);

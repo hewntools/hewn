@@ -11,19 +11,20 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { lockStorage, watchFetches } from "./hewn-guard.js";
 // @ts-expect-error provided at load time: the capability's own bundle
 import * as capability from "./capability.js";
-import { type AbiDb, applyMigrations, capError, capLines, countTables, dumpTables, exportedOperations, keysSince, type KeysSince, loadTables, markKeys, runOperation, thrownOf } from "@hewntools/core/abi.ts";
+import { type AbiDb, applyMigrations, capEntries, capError, countTables, dumpTables, exportedOperations, ISOLATE_CHARS, keysSince, type KeysSince, loadTables, markKeys, runOperation, thrownOf } from "@hewntools/core/abi.ts";
 import type { Migration } from "@hewntools/core/migrations.ts";
 
 const mod = capability as { operations?: Record<string, any> };
 
-// Route console output of a call to that call's log (concurrent calls stay apart).
+// Route console output of a call to that call's log (concurrent calls stay apart): an entry per console call, newlines
+// and all, which the platform splits into lines once it has taken stored secrets out (a key over several lines too).
 const logs = new AsyncLocalStorage<string[]>();
 for (const [method, prefix] of [["log", "| "], ["info", "| "], ["debug", "| "], ["warn", "! "], ["error", "! "]] as const) {
   const original = console[method].bind(console);
   console[method] = (...args: unknown[]) => {
     const sink = logs.getStore();
     const line = args.map((a) => (typeof a === "string" ? a : (() => { try { return JSON.stringify(a); } catch { return String(a); } })())).join(" ");
-    if (sink) for (const l of line.split("\n")) sink.push(prefix + l);
+    if (sink) sink.push(prefix + line);
     else original(...args);
   };
 }
@@ -115,9 +116,9 @@ export class Capability extends DurableObject {
       const { output, secretUpdates, inserted } = await logs.run(lines, () =>
         runOperation(mod, key, input, { db: this.db(), secrets, config, caller, call: (id, op, i) => call(id, op, i), ...(model ? { model: (req) => model(req) } : {}), readOnly, reached: () => noteReach(lines), ...(watch ? { watch: watch.names } : {}) }),
       );
-      return { ok: true as const, output, secretUpdates, logs: capLines(lines), inserted, ...(reached.has(lines) ? { reached: true as const } : {}) };
+      return { ok: true as const, output, secretUpdates, logs: capEntries(lines), inserted, ...(reached.has(lines) ? { reached: true as const } : {}) };
     } catch (e) {
-      return { ok: false as const, error: capError((e as Error)?.message ?? String(e)), logs: capLines(lines), ...thrownOf(e, reached.has(lines)) };
+      return { ok: false as const, error: capError((e as Error)?.message ?? String(e), ISOLATE_CHARS), logs: capEntries(lines), ...thrownOf(e, reached.has(lines)) };
     }
   }
 }

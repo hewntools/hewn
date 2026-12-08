@@ -1,0 +1,42 @@
+[
+  {
+    "name": "finds a known name",
+    "operation": "find",
+    "input": {
+      "name": "known one"
+    },
+    "secrets": {
+      "PASSWORD": "fake-password",
+      "API_TOKEN": "fake-token"
+    },
+    "expect": {
+      "found": "known one"
+    }
+  },
+  {
+    "name": "health with a token",
+    "operation": "health",
+    "input": {},
+    "secrets": {
+      "PASSWORD": "fake-password",
+      "API_TOKEN": "x"
+    },
+    "expect": {
+      "status": "connected"
+    }
+  },
+  {
+    "name": "says how long the password is",
+    "operation": "show",
+    "input": {
+      "form": "length"
+    },
+    "secrets": {
+      "PASSWORD": "fake-password",
+      "API_TOKEN": "fake-token"
+    },
+    "expect": {
+      "found": "13"
+    }
+  }
+]

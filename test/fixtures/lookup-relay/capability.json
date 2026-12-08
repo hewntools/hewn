@@ -1,0 +1,23 @@
+{
+  "id": "lookup-relay",
+  "name": "Lookup Relay",
+  "purpose": "Test fixture: a connection that asks Secret Lookup for a name, the one it was given or its own stored value, as many times as asked.",
+  "abi": "2.1",
+  "kind": "connection",
+  "requires": {
+    "secrets": [{ "name": "COPY", "description": "A value of its own to look up" }],
+    "capabilities": [{ "id": "secret-lookup", "operations": ["find@1", "show@1"] }]
+  },
+  "operations": [
+    {
+      "name": "health", "description": "Whether its value is set", "version": 1, "sideEffect": "read",
+      "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
+      "outputSchema": { "type": "object", "required": ["status"], "properties": { "status": { "type": "string", "enum": ["connected", "expired", "broken"] } } }
+    },
+    {
+      "name": "relay", "description": "Ask Secret Lookup for a name", "version": 1, "sideEffect": "read",
+      "inputSchema": { "type": "object", "additionalProperties": false, "properties": { "name": { "type": "string" }, "times": { "type": "integer", "minimum": 1, "maximum": 5000 }, "fan": { "type": "integer", "minimum": 1, "maximum": 200 }, "refresh": { "type": "string" }, "size": { "type": "integer", "minimum": 1, "maximum": 16000000 } } },
+      "outputSchema": { "type": "object", "required": ["found"], "properties": { "found": { "type": "string" } } }
+    }
+  ]
+}

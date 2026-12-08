@@ -432,8 +432,8 @@ interface Db {
 ```
 
 - **`db`**: the capability's own private SQLite database, synchronous, and its only state. `transaction(fn)` groups writes atomically and nests. `BEGIN`/`COMMIT`/`ROLLBACK`, `SAVEPOINT`/`RELEASE` and `ATTACH` are not allowed. Its size has a limit the owner sets (on Hewn, 100 MB unless they change it): a write that needs more room fails (`SQLITE_FULL`), and so does the operation. What it deletes makes room again. One statement has at most 100 parameters (Durable Object SQL's limit, a `?N` at most `?100`; the Node host counts them in the SQL the same way): more fails, and so does the operation.
-- **`secrets`**: the granted values of `requires.secrets`, per call (connections only).
-- **`updateSecret(name, value)`**: stores a new value for a declared secret, e.g. a refreshed token. Updates are kept only when the operation succeeds.
+- **`secrets`**: the granted values of `requires.secrets`, per call (connections only). What of them the platform hides: a secret of 8 characters or more, whole; in one written as a JSON object or array, each string in it of 16 characters or more, other than an email address. A shorter one isn't looked for. One in a result withholds it, and in an error or a log line it reads `[secret]`: as it is, and as JSON writes it once or twice (in a string, and in JSON inside one). One nested deeper, or changed (reversed, say), isn't found.
+- **`updateSecret(name, value)`**: stores a new value for a declared secret, e.g. a refreshed token. Updates are kept only when the operation succeeds and its result isn't withheld, all or none; what it wrote to `db` stays. A value over 64 KB (65,536 characters) fails the call, saying so, and so does one that takes the capability's stored secrets past 256 KB in all, or past 16 values to hide (those it hides, as above), every stored value counting, one a version no longer declares included. Secrets stored before these limits keep working, stay hidden as any other, and may be updated to no more than they were.
 - **`config`**: the owner's values for the manifest's `config`.
 - **`call(id, "op@N", input)`**: calls another capability's operation, which must be declared in `requires.capabilities` and granted. The callee validates the input as usual. Calls nest at most three capabilities deep, and cycles are refused.
 - **`caller`**: who made this call (e.g. `{ kind: "capability", id: "reading-stats" }`). For provenance, not authorization.
@@ -465,7 +465,7 @@ Images: at most 20 per request, 5 MB and 8000 px a side each. Text: at most 400 
 - Code runs as JavaScript in an isolate (V8, like a Cloudflare Worker), not as a Node.js process. Standard web APIs (`fetch`, `crypto`, `URL`, `TextEncoder`, …) and Node built-ins that need no host (`node:crypto`, `node:buffer`, `node:util`, …) are available.
 - `fetch` reaches only the hosts in `requires.hosts` that the owner approved; anything else gets a `403` response.
 - No filesystem (`node:fs` sees an empty, throwaway disk), child processes, raw sockets or environment variables.
-- `console.log` (and `warn`/`error`) are the capability's logs, which the owner sees: up to 200 lines per call, 500 characters each.
+- `console.log` (and `warn`/`error`) are the capability's logs, which the owner sees: up to 200 lines per call, 500 characters each. One call of `console.log` is kept up to 8,192 characters, and what a call prints up to 256 KB in all. One over 24,576 characters, or an error that long, is cut there, and its end goes where part of a stored secret could be: as much as the capability's longest stored secret takes, and all of it when that's over 16 KB (an error then reads only `…`). Hewn checks what a call gives back for the capability's stored secrets up to a limit per call, set by the length of the text whatever the secrets are, and until the call's deadline; past either, text reads `[hidden: too much to check]`, and a result is withheld.
 
 ### Calls
 

@@ -1,0 +1,177 @@
+{
+  "id": "secret-lookup",
+  "name": "Secret Lookup",
+  "purpose": "Test fixture: a connection with two stored secrets whose lookups echo the name they were asked for, and can be made to hand out a stored secret in other forms.",
+  "abi": "2.1",
+  "kind": "connection",
+  "requires": {
+    "secrets": [
+      {
+        "name": "PASSWORD",
+        "description": "Password for the fake API"
+      },
+      {
+        "name": "API_TOKEN",
+        "description": "Token for the fake API"
+      }
+    ]
+  },
+  "operations": [
+    {
+      "name": "health",
+      "description": "Whether a token is set",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "connected",
+              "expired",
+              "broken"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "find",
+      "description": "Look a name up: found if it starts with 'known '",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "with": {
+            "type": "string",
+            "enum": [
+              "PASSWORD",
+              "API_TOKEN"
+            ]
+          },
+          "json": {
+            "type": "boolean"
+          },
+          "after": {
+            "type": "string"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "found"
+        ],
+        "properties": {
+          "found": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "show",
+      "description": "Hand out a stored secret in another form, or change one",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "form"
+        ],
+        "properties": {
+          "form": {
+            "type": "string",
+            "enum": [
+              "twice",
+              "slashes",
+              "object",
+              "key",
+              "nested",
+              "grow",
+              "length",
+              "grow-both",
+              "refresh",
+              "flood",
+              "probe",
+              "later"
+            ]
+          },
+          "with": {
+            "type": "string",
+            "enum": [
+              "PASSWORD",
+              "API_TOKEN"
+            ]
+          },
+          "fill": {
+            "type": "string"
+          },
+          "pad": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "end": {
+            "type": "string",
+            "enum": [
+              "throw",
+              "return"
+            ]
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 16000000
+          },
+          "set": {
+            "type": "string",
+            "enum": [
+              "PASSWORD",
+              "API_TOKEN"
+            ]
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "found"
+        ],
+        "properties": {
+          "found": {
+            "type": "string"
+          },
+          "items": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

@@ -326,6 +326,8 @@ export interface SecretStore {
   get(capabilityId: string, name: string): string | undefined;
   set(capabilityId: string, name: string, value: string): void;
   delete(capabilityId: string, name: string): void;
+  /** The names of a tool's stored secrets, those its live version no longer declares included. */
+  names(capabilityId: string): string[];
   /** Stored secrets this home's key can't decrypt ("capability/NAME"): restored from another machine or home. */
   unreadable?(): string[];
 }

@@ -5,9 +5,8 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { format } from "node:util";
 import { pathToFileURL } from "node:url";
-import { type AbiDb, applyMigrations, CALL_TIMEOUT_MS, capLines, countTables, dumpTables, exportedOperations, keysSince, loadTables, markKeys, runOperation, thrownOf } from "@hewntools/core/abi.ts";
+import { type AbiDb, applyMigrations, CALL_TIMEOUT_MS, capEntries, countTables, dumpTables, exportedOperations, keysSince, loadTables, markKeys, runOperation, thrownOf } from "@hewntools/core/abi.ts";
 import { deadlineOf, deadlineTimer } from "@hewntools/core/deadline.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
 import type { CapabilityRuntime, CodeRef, StateRef } from "@hewntools/core/ports.ts";
@@ -148,7 +147,9 @@ function patchConsole() {
     const original = console[method].bind(console);
     console[method] = (...args: unknown[]) => {
       const sink = logs.getStore();
-      if (sink) for (const line of format(...args).split("\n")) sink.push(prefix + line);
+      // An entry per console call, newlines and all, written as the workerd host's isolate writes it (capability-main.ts):
+      // a string as it is, anything else as JSON.
+      if (sink) sink.push(prefix + args.map((a) => (typeof a === "string" ? a : (() => { try { return JSON.stringify(a); } catch { return String(a); } })())).join(" "));
       else original(...args);
     };
   }
@@ -218,15 +219,15 @@ export function inProcessRuntime(home: { root: string; capabilities: string }): 
           }),
         );
         const { output, secretUpdates, inserted } = await Promise.race([run, timer.expired]);
-        return { output, secretUpdates, logs: capLines(lines), inserted, ...(reached.has(lines) ? { reached: true } : {}) };
+        return { output, secretUpdates, logs: capEntries(lines), inserted, ...(reached.has(lines) ? { reached: true } : {}) };
       } catch (e) {
         if (e instanceof PlatformError && (e.details as { timeout?: boolean } | undefined)?.timeout) {
-          e.details = { logs: capLines(lines), ...(reached.has(lines) ? { reached: true } : {}) };
+          e.details = { logs: capEntries(lines), ...(reached.has(lines) ? { reached: true } : {}) };
           throw e;
         }
         // Anything the capability throws (including a refused nested call) is its failure, as it
         // would be across an isolate boundary.
-        throw new PlatformError("operation_failed", `${key} failed: ${(e as Error).message}`, { logs: capLines(lines), ...thrownOf(e, reached.has(lines)) });
+        throw new PlatformError("operation_failed", `${key} failed: ${(e as Error).message}`, { logs: capEntries(lines), ...thrownOf(e, reached.has(lines)) });
       } finally {
         timer.clear();
         db.close();

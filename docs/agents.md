@@ -116,7 +116,7 @@ Every agent can also read Hewn's own docs (`hewn_docs`): ask one how something i
 
 An agent with **Use**, **Make** or **Change** can read what a tool printed during its last calls (`capabilities_logs`): the log you see in [Activity](using-hewn.md#activity), kept as long as [call logs](data.md#call-logs). So an agent that wrote a tool can call it and see what it did. Entries are described in [the agent spec](../spec/agents.md#invoking-operations).
 
-- **Stored secrets are never in it,** not even one you set after a line was kept.
+- **The tool's stored secrets aren't in it,** nor a stored secret's value the agent sent itself: it reads `[secret]` there too. One you set after a line was kept is hidden as well, if the line kept it whole. Give secrets random values, not words an agent could guess.
 - **Only tools the agent may see.** For any other, Hewn answers that there's no such tool.
 - **Each read shows in Activity,** as a read of that tool.
 

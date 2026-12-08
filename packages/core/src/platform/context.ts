@@ -176,6 +176,27 @@ export class Domain {
     return this.registry.getVersion(capabilityId, cap.activeVersion!)!.manifest;
   }
 
+  /** Every one of a tool's stored secrets by name, those its live version no longer declares included: what the limits count. */
+  protected everyStoredSecret(capabilityId: string): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const name of this.secrets.names(capabilityId)) {
+      const v = this.secrets.get(capabilityId, name);
+      if (v !== undefined) out[name] = v;
+    }
+    return out;
+  }
+
+  /** A tool's stored secrets by name: those its live version declares (none without one). */
+  protected storedSecrets(capabilityId: string): Record<string, string> {
+    if (!this.registry.getCapability(capabilityId)?.activeVersion) return {};
+    const out: Record<string, string> = {};
+    for (const { name } of this.activeManifest(capabilityId).requires?.secrets ?? []) {
+      const v = this.secrets.get(capabilityId, name);
+      if (v !== undefined) out[name] = v;
+    }
+    return out;
+  }
+
   protected mustBuild(buildId: string): BuildRow {
     const build = this.registry.getBuild(buildId);
     if (!build) throw new PlatformError("not_found", `no build '${buildId}'`);

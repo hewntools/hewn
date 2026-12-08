@@ -62,7 +62,7 @@ describe("trust on the workerd host", () => {
     const lines = (await h.sv.admin("logs", { capabilityId: "runtime-patcher", n: 2000 })).lines as string[];
     const loud = lines.slice(lines.findLastIndex((l) => / user loud ok /.test(l)) + 1);
     assert.equal(loud.length, 200, "200 lines kept of the call's 1,000");
-    assert.equal(loud.at(-1), "  … 801 more lines");
+    assert.equal(loud.at(-1), "  … 801 more console calls");
     assert.ok(loud.every((l) => l.length <= 2 + 500), "each line at most 500 characters");
     await assert.rejects(h.invoke("runtime-patcher", "fail"), (e: Error) => {
       assert.ok(e.message.length <= 1000, `the error passed on: ${e.message.length} characters`);

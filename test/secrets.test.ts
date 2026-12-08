@@ -5,7 +5,10 @@ import { afterEach, beforeEach, describe, test } from "node:test";
 import { USER } from "@hewntools/core/auth.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
 import { maskInput } from "@hewntools/core/platform.ts";
-import { editJson, installFrom, setup } from "./helpers.ts";
+import { ISOLATE_CHARS, MAX_TAIL, RAW_CHARS } from "@hewntools/core/abi.ts";
+import { contains, FORMS_PER_TOOL, redacted, TOO_MUCH } from "@hewntools/core/platform/invocation.ts";
+import { secretNeedles, secretsRefusal } from "@hewntools/core/secrets.ts";
+import { editJson, FIXTURES, installFrom, setup } from "./helpers.ts";
 
 const FIXTURE = resolve(import.meta.dirname, "fixtures/secret-echo");
 const code = (c: string) => (e: unknown) => e instanceof PlatformError && e.code === c;
@@ -99,6 +102,409 @@ describe("secrets and grants", () => {
     assert.ok(!logged.includes("TOPSECRETVALUE"), "not in the capability log");
     t.platform.setSecret(USER, "secret-echo", "API_TOKEN", JSON.stringify({ access_token: "at-0123456789abcdef", user: "someone.long@example.com" }));
     await assert.rejects(whoami({ leak: "error" }), (e: unknown) => !(e as Error).message.includes("at-0123456789abcdef") && (e as Error).message.includes("someone.long@example.com"), "a token set: its tokens are secret, the signed-in address isn't");
+  });
+
+  test("a secret of 8 characters or more is hidden whole; a shorter one isn't looked for", async () => {
+    t.platform.approveGrants(USER, "secret-echo");
+    t.platform.setSecret(USER, "secret-echo", "API_TOKEN", "pw-12345");
+    await assert.rejects(whoami({ leak: "result" }), code("forbidden"));
+    await assert.rejects(whoami({ leak: "error" }), (e: unknown) => (e as Error).message === "whoami@1 failed: upstream refused [secret]");
+    await whoami({ leak: "log" });
+    assert.deepEqual((await t.platform.callLog(t.claude, "secret-echo", { n: 1 })).entries[0].lines, ["| using [secret]"]);
+    t.platform.setSecret(USER, "secret-echo", "API_TOKEN", "pw-1234");
+    await assert.rejects(whoami({ leak: "error" }), (e: unknown) => (e as Error).message === "whoami@1 failed: upstream refused pw-1234");
+  });
+
+  describe("the backstop where what's kept is cut, and in other forms", () => {
+    const TOKEN = "QWERTY-0123456789";
+    // A 64-character token, printed whole two to a line: each line is short once it's out, so what's kept of text the
+    // isolate cut (RAW_CHARS of ISOLATE_CHARS, less the tail) reaches its end. `n` characters of them.
+    const LONG_TOKEN = `QWERTY-${"0123456789".repeat(6)}`.slice(0, 64);
+    const tokenLines = (n: number) => `${LONG_TOKEN} ${LONG_TOKEN}\n`.repeat(Math.floor(n / 130));
+    const PEM = "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\nBKcwggSjAgEAAoIBAQC7VJTUt9Us8cKj\n-----END PRIVATE KEY-----";
+    const find = (input: Record<string, unknown>, agent = t.codex) => t.platform.invoke(agent, { capabilityId: "secret-lookup", operation: "find", input });
+    const refusal = (input: Record<string, unknown>) =>
+      find(input).then(
+        () => assert.fail("expected an error"),
+        (e: Error) => e.message,
+      );
+    const last = async () => (await t.platform.callLog(USER, "secret-lookup", { n: 1 })).entries[0];
+    const lines = async () => (await last()).lines.join("\n");
+    const failures = () => JSON.stringify(t.platform.recentFailures(USER, "secret-lookup"));
+    beforeEach(async () => {
+      await installFrom(t.platform, join(FIXTURES, "secret-lookup"));
+      t.platform.setSecret(USER, "secret-lookup", "PASSWORD", "horse-battery-1");
+      t.platform.setSecret(USER, "secret-lookup", "API_TOKEN", TOKEN);
+      t.platform.approveGrants(USER, "secret-lookup");
+    });
+
+    test("taken out before it's cut: none of one at the cut of a log line, an error or the isolate's", async () => {
+      // A console line is cut at 500 characters: "| looking for " (14) + name + " (" puts the token at 495.
+      await assert.rejects(find({ name: "x".repeat(479), with: "API_TOKEN" }));
+      assert.ok(!(await lines()).includes("QWE") && (await lines()).endsWith("([sec…"), (await lines()).slice(-40));
+      // An error at 1000: "find@1 failed: nothing named " (29) + name + " (" puts it at 995.
+      const error = await refusal({ name: "x".repeat(964), with: "API_TOKEN" });
+      assert.ok(!error.includes("QWE") && error.length === 1000, error.slice(-40));
+      assert.ok(!failures().includes("QWE"), "nor in the record for the builder");
+      // The isolate hands back 24,576 characters, of which 8,192 are kept: a long one whose start would be in the 500
+      // shown, or across either.
+      const long = `LONG-${"q".repeat(11_995)}`;
+      t.platform.setSecret(USER, "secret-lookup", "API_TOKEN", long);
+      for (const pad of [464, RAW_CHARS - 6000, ISOLATE_CHARS - 6000]) {
+        const message = await refusal({ name: "x".repeat(pad), with: "API_TOKEN", after: "y".repeat(20_000) });
+        assert.ok(![message, (await lines()), failures()].some((x) => x.includes("LONG-") || x.includes("qqq")), `${pad}: ${(await lines()).slice(-40)}`);
+      }
+      // Short ones take nothing that's shown off what the isolate cut.
+      t.platform.setSecret(USER, "secret-lookup", "API_TOKEN", TOKEN);
+      const plain = await refusal({ name: "x".repeat(30_000) });
+      assert.equal(plain, `find@1 failed: nothing named ${"x".repeat(970)}…`);
+      assert.equal((await lines()), `| looking for ${"x".repeat(485)}…`);
+    });
+
+    test("text the isolate cut keeps the same lines whatever it ends with, and none of a stored secret it cut through", async () => {
+      // Lines of whole tokens, then one ending where the isolate cuts (ISOLATE_CHARS), or where the 1 KB taken off there
+      // for a token this short starts.
+      t.platform.setSecret(USER, "secret-lookup", "API_TOKEN", LONG_TOKEN);
+      for (const cut of [ISOLATE_CHARS - 1024 - 1, ISOLATE_CHARS - 1]) {
+        const head = tokenLines(cut - 300);
+        const shown = async (end: string) => {
+          const name = `${head}${"z".repeat(cut - "| looking for ".length - head.length - end.length)}${end}${"y".repeat(1200)}`;
+          await assert.rejects(find({ name }));
+          return (await last()).lines;
+        };
+        // The token's start and another text as long read the same, but for that text itself where it's shown.
+        const [start, other] = [LONG_TOKEN.slice(0, 16), "ZZZZZZZZZZZZZZZX"];
+        const token = await shown(start);
+        assert.ok(token.length > 100, "what's kept reaches the end");
+        assert.deepEqual(token.map((l) => l.replaceAll(start, other)), await shown(other), String(cut));
+        assert.ok(!token.join("\n").includes(LONG_TOKEN), String(cut));
+      }
+    });
+
+    test("a tool's own token printed whole anywhere near the end of text the isolate cut is taken out before the end is", async () => {
+      // Lines of whole tokens, then the line with the token, under 500 so it's shown, at each place a cut can fall: what's
+      // kept (RAW_CHARS), where the tail taken off text the isolate cut starts, and the isolate's cut.
+      t.platform.setSecret(USER, "secret-lookup", "API_TOKEN", LONG_TOKEN);
+      for (const at of [RAW_CHARS, ISOLATE_CHARS - 1024, ISOLATE_CHARS].flatMap((c) => Array.from({ length: 14 }, (_, i) => c - 20 + i * 3))) {
+        const head = tokenLines(at - "| looking for ".length - 300);
+        await assert.rejects(find({ name: `${head}${"z".repeat(at - "| looking for ".length - head.length - 2)}`, with: "API_TOKEN", after: "y".repeat(2500) }));
+        assert.ok(!(await lines()).includes("QWE") && !failures().includes("QWE"), `${at}: ${(await lines()).slice(-30)}`);
+      }
+    });
+
+    test("a long stored secret takes no more off what's kept than the start of a long error and line show; one longer than the most taken off leaves none of text the isolate cut", async () => {
+      // 8,193 characters over lines: 9 KB goes from the end of what the isolate cut, and 8,192 characters are kept.
+      t.platform.setSecret(USER, "secret-lookup", "PASSWORD", `-----BEGIN KEY-----\n${"k".repeat(8160)}\n-----END KEY-----`.slice(0, 8193));
+      assert.equal(await refusal({ name: "x".repeat(30_000) }), `find@1 failed: nothing named ${"x".repeat(970)}…`);
+      assert.equal((await lines()), `| looking for ${"x".repeat(485)}…`);
+      t.platform.setSecret(USER, "secret-lookup", "PASSWORD", "p".repeat(MAX_TAIL + 1));
+      assert.equal(await refusal({ name: "x".repeat(30_000) }), "…");
+      assert.equal((await lines()), "| …");
+      assert.equal(await refusal({ name: "x".repeat(20_000) }), `find@1 failed: nothing named ${"x".repeat(970)}…`, "text the isolate didn't cut, as before");
+    });
+
+    test("a tool refreshing its token mid-call to a long one: none of it shows, whole before the cut or across it", async () => {
+      // Lines of whole tokens (PASSWORD), so what's kept reaches the isolate's cut; the 1 KB that goes for them is too
+      // little for the new token, which takes 5 KB.
+      t.platform.setSecret(USER, "secret-lookup", "PASSWORD", LONG_TOKEN);
+      const fresh = `FRESH-${"r".repeat(4994)}`;
+      for (const pad of [0, 150, 169]) {
+        t.platform.setSecret(USER, "secret-lookup", "API_TOKEN", TOKEN);
+        await t.platform.invoke(t.codex, { capabilityId: "secret-lookup", operation: "show", input: { form: "refresh", fill: fresh, pad } });
+        assert.ok(!(await lines()).includes("FRESH") && !(await lines()).includes("rrrr"), `${pad}: ${(await lines()).slice(-40)}`);
+        if (!pad) assert.match((await lines()), /^\| \[secret\]y{10}/);
+      }
+      assert.deepEqual((await t.platform.invoke(t.codex, { capabilityId: "secret-lookup", operation: "show", input: { form: "length", with: "API_TOKEN" } })).result, { found: "5000" }, "kept");
+    });
+
+    test("text a stored secret repeats all through is checked in time that grows with the text, not with what's found", async () => {
+      // A tool's own secret, the same character over and over (found at every place), or after one that isn't there
+      // (where a search that compares back from the end goes nearly all the way each time): console calls, an error, a
+      // result of a million.
+      const cases = [
+        ["\u0001".repeat(12_000), "throw"],
+        [`b${"\u0001".repeat(12_000)}`, "throw"],
+        ["\u0001".repeat(32 * 1024), "return"],
+        [`b${"\u0001".repeat(32 * 1024 - 1)}`, "return"],
+        ["\u0001".repeat(64 * 1024), "throw"],
+      ] as const;
+      for (const [secret, end] of cases) {
+        t.platform.setSecret(USER, "secret-lookup", "API_TOKEN", secret);
+        const started = Date.now();
+        const ok = await t.platform.invoke(t.codex, { capabilityId: "secret-lookup", operation: "show", input: { form: "flood", with: "API_TOKEN", fill: "\u0001", end } }).then(() => true, () => false);
+        const ms = Date.now() - started;
+        assert.equal(ok, secret.startsWith("b") && end === "return", "only a result without the secret comes back");
+        assert.ok(ms < 2000, `${secret.slice(0, 1)}${secret.length} ${end}: ${ms} ms`);
+        // Cut by the isolate, with a secret whose longest form is more than the most taken off there: none of it kept.
+        if (secret.length === 12_000) assert.deepEqual((await last()).lines, Array(10).fill("| …"));
+      }
+    });
+
+    test("a call's budget for checking is the same whatever secrets are stored and whatever the text holds: a result as long as it allows comes back, one character more is withheld", async () => {
+      // The result is the first text a call's check counts: its length × FORMS_PER_TOOL for the one tool here. A budget
+      // smaller than Hewn's (enough for the largest result a tool hands back), so the test needn't make one that long.
+      t.platform.checkBudget = 2 ** 30;
+      const most = Math.floor(t.platform.checkBudget / FORMS_PER_TOOL) - '{"found":""}'.length;
+      const flood = (fill: string, size: number) => t.platform.invoke(t.codex, { capabilityId: "secret-lookup", operation: "show", input: { form: "flood", fill, end: "return", size } });
+      const tokens = (n: number) => JSON.stringify(Array.from({ length: n }, (_, i) => `k${String(i).padStart(4, "0")}-0123456789abcdef`));
+      // A short token and text unlike it; 15 strings all starting as the text does; a key over lines and text of its first character.
+      for (const [token, fill] of [[TOKEN, "a"], [tokens(15), "k"], [PEM, "-"]]) {
+        t.platform.setSecret(USER, "secret-lookup", "API_TOKEN", token);
+        assert.equal(((await flood(fill, most)).result as { found: string }).found.length, most, `${token.slice(0, 8)} ${fill}`);
+        await assert.rejects(flood(fill, most + 1), (e: PlatformError) => e.code === "forbidden" && /returned a result too large to check for stored secrets, so it was withheld: return less at once \(page it\)/.test(e.message), `${token.slice(0, 8)} ${fill}`);
+      }
+      // The tool's to fix: noted for "Ask builder to fix this", saying what to do.
+      assert.match(t.platform.recentFailures(USER, "secret-lookup")[0].error, /return less at once \(page it\)/);
+    });
+
+    test("each call checks on a budget of its own: lookups a tool makes at once are each checked whole", async () => {
+      await installFrom(t.platform, join(FIXTURES, "lookup-relay"));
+      t.platform.setSecret(USER, "lookup-relay", "COPY", JSON.stringify(Array.from({ length: 16 }, (_, i) => `k${String(i).padStart(4, "0")}-0123456789abcdef`)));
+      t.platform.approveGrants(USER, "lookup-relay");
+      // 100 lookups at once, each printing and refusing 50,000 characters: together more than a budget of 1 Gi, each
+      // far less.
+      t.platform.checkBudget = 2 ** 30;
+      const r = await t.platform.invoke(t.codex, { capabilityId: "lookup-relay", operation: "relay", input: { name: "k".repeat(50_000), fan: 100 } });
+      assert.deepEqual(r.result, { found: "100 failed" });
+      const entries = (await t.platform.callLog(USER, "secret-lookup", { n: 100 })).entries;
+      assert.equal(entries.length, 100);
+      for (const e of entries) {
+        assert.match(e.outcome, /^ERROR operation_failed: find@1 failed: nothing named k+…$/, e.outcome.slice(0, 80));
+        assert.ok(e.lines.length && e.lines.every((l) => /^\| looking for k+…$/.test(l)), JSON.stringify(e.lines).slice(0, 200));
+      }
+    });
+
+    // 15 values whose first characters are all "k": 16 million "k" take seconds to check; the call itself, a fraction of that.
+    const slow = JSON.stringify(Array.from({ length: 15 }, (_, i) => `kkkk${String(i).padStart(4, "0")}-0123456789abcdef`));
+
+    test("a call checks by its deadline: a check still running at it withholds the result, never passing it on unchecked", async () => {
+      t.platform.setSecret(USER, "secret-lookup", "API_TOKEN", slow);
+      const flood = t.platform.invoke(t.codex, { capabilityId: "secret-lookup", operation: "show", input: { form: "flood", fill: "k", end: "return", size: 16_000_000 } }, ["codex"], Date.now() + 1500);
+      await assert.rejects(flood, (e: PlatformError) => e.code === "forbidden" && /show@1 ran out of time before its result was checked for stored secrets, so it was withheld/.test(e.message));
+    });
+
+    test("values whose first characters aren't in a long text: looking for them counts, so Hewn keeps answering and the call keeps to its deadline", async () => {
+      // 16 values starting "kkk" and then another character, over 16 million "k": each looked for all through.
+      t.platform.setSecret(USER, "secret-lookup", "PASSWORD", "kkk-password-0123");
+      t.platform.setSecret(USER, "secret-lookup", "API_TOKEN", JSON.stringify(Array.from({ length: 15 }, (_, i) => `kkk${String.fromCharCode(65 + i)}-0123456789abcdef`)));
+      let gap = 0;
+      let last = performance.now();
+      const beat = () => {
+        const now = performance.now();
+        gap = Math.max(gap, now - last);
+        last = now;
+      };
+      const timer = setInterval(beat, 5);
+      const deadline = Date.now() + 1500;
+      const outcome = await t.platform.invoke(t.codex, { capabilityId: "secret-lookup", operation: "show", input: { form: "flood", fill: "k", end: "return", size: 16_000_000 } }, ["codex"], deadline).then(
+        () => "passed",
+        (e: Error) => e.message,
+      );
+      const late = Date.now() - deadline;
+      beat();
+      clearInterval(timer);
+      // Checked in time and passed, or withheld once its time is up; never passed later than that.
+      assert.ok(outcome === "passed" ? late <= 0 : /show@1 ran out of time before its result was checked/.test(outcome), `${outcome.slice(0, 80)}, ${late} ms after the deadline`);
+      assert.ok(late < 500, `settled ${late} ms after its deadline`);
+      assert.ok(gap < 500, `Hewn didn't answer for ${Math.round(gap)} ms`);
+    });
+
+    test("a call further down a chain checks by the chain's deadline too: the tool that called it gets none of its result", async () => {
+      await installFrom(t.platform, join(FIXTURES, "lookup-relay"));
+      t.platform.setSecret(USER, "lookup-relay", "COPY", "relay-own-0123456");
+      t.platform.approveGrants(USER, "lookup-relay");
+      t.platform.setSecret(USER, "secret-lookup", "API_TOKEN", slow);
+      const said = await t.platform.invoke(t.codex, { capabilityId: "lookup-relay", operation: "relay", input: { size: 16_000_000 } }, ["codex"], Date.now() + 1500).then((r) => JSON.stringify(r.result), (e: Error) => e.message);
+      assert.ok(!said.includes("kkkk") && !/\d+ characters/.test(said), said.slice(0, 120));
+      let entry: { outcome: string } | undefined;
+      for (let i = 0; i < 50 && !entry?.outcome.startsWith("ERROR"); i++) {
+        entry = (await t.platform.callLog(USER, "secret-lookup", { n: 1 })).entries[0];
+        if (!entry?.outcome.startsWith("ERROR")) await new Promise((ok) => setTimeout(ok, 100));
+      }
+      assert.equal(entry?.outcome, "ERROR forbidden: secret-lookup/show@1 ran out of time before its result was checked for stored secrets, so it was withheld");
+    });
+
+    test("a read of the log past its budget, or its deadline, withholds an entry's text, never showing it unchecked", async () => {
+      await refusal({ name: "nothing-like-a-secret" });
+      t.platform.checkBudget = 0;
+      const [entry] = (await t.platform.callLog(USER, "secret-lookup", { n: 1 })).entries;
+      assert.deepEqual([entry.operation, entry.outcome, entry.lines], ["find", `ERROR operation_failed: ${TOO_MUCH}`, [TOO_MUCH]]);
+    });
+
+    test("a call's result is checked for the tool's secrets as they're stored once it's back: one another call refreshed meanwhile is found too", async () => {
+      const show = (input: Record<string, unknown>) => t.platform.invoke(t.codex, { capabilityId: "secret-lookup", operation: "show", input });
+      // Given the token it had, it hands out the one another call stores while it runs.
+      const later = show({ form: "later", pad: 1000, fill: "NEW-TOKEN-0123456789" });
+      await show({ form: "refresh", fill: "NEW-TOKEN-0123456789" });
+      assert.equal(t.platform.secrets.get("secret-lookup", "API_TOKEN"), "NEW-TOKEN-0123456789");
+      await assert.rejects(later, (e: PlatformError) => e.code === "forbidden" && /returned one of its stored secrets/.test(e.message));
+    });
+
+    test("a tool's stored secrets hold at most 16 values to look for: the owner is told, a tool's update past it isn't kept, and ones stored before keep working", async () => {
+      const tokens = (n: number, at = 0) => JSON.stringify(Array.from({ length: n }, (_, i) => `k${String(i + at).padStart(4, "0")}-0123456789abcdef`));
+      // PASSWORD is one: 15 more fit, 16 don't.
+      t.platform.setSecret(USER, "secret-lookup", "API_TOKEN", tokens(15));
+      assert.throws(() => t.platform.setSecret(USER, "secret-lookup", "API_TOKEN", tokens(16)), (e: PlatformError) => e.code === "invalid_request" && /more than 16 values to hide/.test(e.message));
+      const show = (input: Record<string, unknown>) => t.platform.invoke(t.codex, { capabilityId: "secret-lookup", operation: "show", input: { form: "refresh", ...input } });
+      await assert.rejects(show({ fill: tokens(16) }), (e: PlatformError) => e.code === "operation_failed" && /set its stored secrets to more than 16 values to hide.*so it wasn't kept/.test(e.message));
+      assert.deepEqual((await show({ form: "length", with: "API_TOKEN" })).result, { found: String(tokens(15).length) });
+      // Stored before the limit: its calls work and hide each of them, and a refresh no bigger is kept.
+      t.platform.secrets.set("secret-lookup", "API_TOKEN", tokens(40));
+      await assert.rejects(t.platform.invoke(t.codex, { capabilityId: "secret-lookup", operation: "find", input: { name: "known one", with: "API_TOKEN" } }), code("forbidden"));
+      assert.ok(!(await lines()).includes("k0039") && (await lines()).includes("[secret]"), await lines());
+      await show({ fill: tokens(40, 100) });
+      assert.ok((await lines()).includes("[secret]") && !(await lines()).includes("k0139"), await lines());
+      assert.equal(t.platform.secrets.get("secret-lookup", "API_TOKEN"), tokens(40, 100));
+      // And all of a tool's together at most 256 KB, unless they were over it before and don't grow.
+      const kb = (n: number) => "x".repeat(n * 1024);
+      assert.equal(secretsRefusal([], [kb(64), kb(64), kb(64), kb(64)]), undefined);
+      assert.match(secretsRefusal([], [kb(64), kb(64), kb(64), kb(64), "x"]) ?? "", /more than 256 KB in all/);
+      assert.equal(secretsRefusal([kb(64), kb(64), kb(64), kb(64), kb(1)], [kb(64), kb(64), kb(64), kb(64), "y".repeat(1024)]), undefined);
+    });
+
+    test("updates from a tool's calls running at once are checked against each other right before they're kept: the limits hold however they land", async () => {
+      // Each fits beside what's stored (PASSWORD and API_TOKEN, one value each); the two together are 30.
+      const tokens = (n: number, at = 0) => JSON.stringify(Array.from({ length: n }, (_, i) => `k${String(i + at).padStart(4, "0")}-0123456789abcdef`));
+      const refresh = (set: string, fill: string) => t.platform.invoke(t.codex, { capabilityId: "secret-lookup", operation: "show", input: { form: "refresh", set, fill } });
+      const outcomes = await Promise.allSettled([refresh("API_TOKEN", tokens(15)), refresh("PASSWORD", tokens(15, 100))]);
+      assert.equal(outcomes.filter((o) => o.status === "fulfilled").length, 1, JSON.stringify(outcomes.map((o) => (o.status === "rejected" ? String(o.reason?.message).slice(0, 80) : "ok"))));
+      assert.match(String((outcomes.find((o) => o.status === "rejected") as PromiseRejectedResult).reason.message), /more than 16 values to hide/);
+      const stored = ["PASSWORD", "API_TOKEN"].flatMap((n) => secretNeedles(t.platform.secrets.get("secret-lookup", n) ?? ""));
+      assert.ok(stored.length <= 16, String(stored.length));
+    });
+
+    test("the limits count every value a tool has stored, one its live version no longer declares included", async () => {
+      // As an earlier version of it might have left: not passed to its calls, but kept, for a version that declares it again.
+      t.platform.secrets.set("secret-lookup", "OLD_KEY", "o".repeat(200 * 1024));
+      assert.throws(() => t.platform.setSecret(USER, "secret-lookup", "API_TOKEN", "y".repeat(60 * 1024)), (e: PlatformError) => e.code === "invalid_request" && /more than 256 KB in all/.test(e.message));
+      await assert.rejects(t.platform.invoke(t.codex, { capabilityId: "secret-lookup", operation: "show", input: { form: "refresh", fill: "y".repeat(60 * 1024) } }), /set its stored secrets to more than 256 KB in all/);
+      assert.equal(t.platform.secrets.get("secret-lookup", "API_TOKEN"), TOKEN);
+    });
+
+    test("a tool's refreshed token isn't kept when the call's result is withheld", async () => {
+      // It hands out the token it had, and sets a new one.
+      await assert.rejects(t.platform.invoke(t.codex, { capabilityId: "secret-lookup", operation: "show", input: { form: "refresh", with: "API_TOKEN", fill: "NEW-TOKEN-0123456789", end: "return" } }), (e: PlatformError) => e.code === "forbidden" && /returned one of its stored secrets/.test(e.message));
+      assert.equal(t.platform.secrets.get("secret-lookup", "API_TOKEN"), TOKEN);
+      assert.ok(!(await lines()).includes("NEW-TOKEN"), await lines());
+    });
+
+    test("in other forms: JSON-encoded twice, with \"/\" written \"\\/\", printed inside an object, and a property name in a schema error", async () => {
+      const show = (input: Record<string, unknown>) => t.platform.invoke(t.codex, { capabilityId: "secret-lookup", operation: "show", input });
+      t.platform.setSecret(USER, "secret-lookup", "PASSWORD", PEM);
+      await assert.rejects(show({ form: "twice" }), code("forbidden"));
+      assert.ok(!(await lines()).includes("MIIE") && (await lines()).includes("[secret]"), (await lines()));
+      await show({ form: "object" });
+      assert.equal((await lines()), '| {"k":"[secret]"}');
+      t.platform.setSecret(USER, "secret-lookup", "API_TOKEN", "QWERTY/0123456789");
+      await assert.rejects(show({ form: "slashes", with: "API_TOKEN" }), code("forbidden"));
+      assert.equal((await lines()), "| token [secret]");
+      for (const form of ["key", "nested"]) {
+        await assert.rejects(show({ form, with: "API_TOKEN" }), (e: PlatformError) => e.code === "invalid_output" && JSON.stringify(e.details).includes("[secret]") && !/QWE/.test(JSON.stringify(e.details)), form);
+      }
+    });
+
+    test("a stored secret is at most 64 KB: the owner is told; a tool's own longer update isn't kept, nor any beside it, and its call fails saying so", async () => {
+      assert.throws(() => t.platform.setSecret(USER, "secret-lookup", "PASSWORD", "p".repeat(300_000)), code("invalid_request"));
+      const show = (form: string, secret?: string) => t.platform.invoke(t.codex, { capabilityId: "secret-lookup", operation: "show", input: { form, ...(secret ? { with: secret } : {}) } });
+      await assert.rejects(show("grow"), (e: PlatformError) => e.code === "operation_failed" && /set PASSWORD to more than 64 KB/.test(e.message));
+      assert.match(t.platform.recentFailures(USER, "secret-lookup")[0].error, /it wasn't kept/);
+      assert.deepEqual((await show("length")).result, { found: String("horse-battery-1".length) });
+      // With a new token beside it: neither is kept, as with an operation that fails. Values past the limits aren't looked
+      // for, so nothing it printed is kept either.
+      await assert.rejects(show("grow-both"), (e: PlatformError) => e.code === "operation_failed" && /none of its updates were kept/.test(e.message));
+      assert.equal((await lines()), `| ${TOO_MUCH}`);
+      assert.deepEqual((await show("length", "API_TOKEN")).result, { found: String(TOKEN.length) });
+    });
+
+    test("a key over several lines that a tool prints is hidden in every line; one set after the lines were kept too", async () => {
+      t.platform.setSecret(USER, "secret-lookup", "PASSWORD", PEM);
+      assert.equal(await refusal({ name: "one", with: "PASSWORD" }), "find@1 failed: nothing named one ([secret])");
+      assert.deepEqual((await last()).lines, ["| looking for one ([secret])"]);
+      // Sent before it was stored: kept as lines, and the error on one line; hidden once it is a stored secret.
+      const later = PEM.replace("MIIE", "ZZZE");
+      await assert.rejects(find({ name: later }));
+      assert.equal((await last()).lines.length, 4);
+      t.platform.setSecret(USER, "secret-lookup", "PASSWORD", later);
+      assert.deepEqual([(await last()).outcome, ...(await last()).lines], ["ERROR operation_failed: find@1 failed: nothing named [secret]", "| looking for [secret]"]);
+    });
+
+    test("found as JSON writes it: a result, an error, a log line and a connection's health with a quote or a backslash in one", async () => {
+      const quoted = 'TOK"EN\\0123456789';
+      t.platform.setSecret(USER, "secret-lookup", "API_TOKEN", quoted);
+      await assert.rejects(find({ name: "known one", with: "API_TOKEN" }), code("forbidden"));
+      assert.equal(await refusal({ name: "one", with: "API_TOKEN", json: true }), 'find@1 failed: {"nothing":"one ([secret])"}');
+      assert.equal((await lines()), '| {"looking":"one ([secret])"}');
+      t.platform.setSecret(USER, "secret-lookup", "PASSWORD", "say-token");
+      const health = await t.platform.connectionHealth(USER, "secret-lookup");
+      assert.equal(health.status, "broken");
+      assert.ok(!health.detail?.includes("TOK"), String(health.detail));
+    });
+
+    test("a schedule's outcome and a health check's detail, cut at 300, keep no part of one", async () => {
+      // "operation_failed: " (18) + "find@1 failed: nothing named " (29) + name + " (" puts the token at 294.
+      const s = t.platform.createSchedule(USER, { capabilityId: "secret-lookup", operation: "find", input: { name: "x".repeat(245), with: "API_TOKEN" }, cadence: "hourly" });
+      await t.platform.runDueSchedules(s.nextRunAt!);
+      const outcome = t.platform.listSchedules(USER).find((x) => x.id === s.id)!.lastOutcome!;
+      assert.ok(outcome.length === 300 && !outcome.includes("QWE"), outcome.slice(-30));
+      // "health@1 failed: " (17) + 275 puts it at 292.
+      t.platform.setSecret(USER, "secret-lookup", "PASSWORD", "pad-275");
+      const health = await t.platform.connectionHealth(USER, "secret-lookup");
+      assert.ok(health.status === "broken" && health.detail!.length === 300 && !health.detail!.includes("QWE"), String(health.detail).slice(-30));
+    });
+  });
+
+  test("redacted() and contains() find what a plain search finds, on random text and needles from a few characters", () => {
+    const plain = (s: string, needles: string[]) => {
+      const found: [number, number][] = [];
+      for (const v of needles) for (let i = 0; v && i + v.length <= s.length; i++) if (s.startsWith(v, i)) found.push([i, i + v.length]);
+      const merged: [number, number][] = [];
+      for (const [a, b] of found.sort((x, y) => x[0] - y[0] || x[1] - y[1])) {
+        const last = merged.at(-1);
+        if (last && a < last[1]) last[1] = Math.max(last[1], b);
+        else merged.push([a, b]);
+      }
+      let text = "";
+      let at = 0;
+      for (const [a, b] of merged) [text, at] = [`${text}${s.slice(at, a)}[secret]`, b];
+      return text + s.slice(at);
+    };
+    let seed = 1;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff), seed / 0x7fffffff);
+    const str = (alphabet: string, n: number) => Array.from({ length: n }, () => alphabet[Math.floor(rnd() * alphabet.length)]).join("");
+    const alphabets = ["a", "ab", "abc", "aab", "\u0001b", "ab\ud800", "abcd"];
+    for (let i = 0; i < 20_000; i++) {
+      const alphabet = alphabets[i % alphabets.length];
+      const s = str(alphabet, Math.floor(rnd() * 40));
+      const needles = Array.from({ length: 1 + Math.floor(rnd() * 4) }, () => {
+        const r = rnd();
+        if (r < 0.4 && s.length) {
+          const a = Math.floor(rnd() * s.length);
+          return s.slice(a, a + 1 + Math.floor(rnd() * 8));
+        }
+        return r < 0.5 ? "" : str(alphabet, 1 + Math.floor(rnd() * 8));
+      });
+      const want = plain(s, needles);
+      assert.equal(redacted(s, needles), want, JSON.stringify({ s, needles }));
+      assert.equal(contains(s, needles), want !== s, JSON.stringify({ s, needles }));
+    }
+    // Long text, a needle only where one stretch a search looks through at once (64 Ki) meets the next, its first
+    // characters on either side.
+    for (let k = 0; k < 18; k++) {
+      const at = 65_536 * (1 + (k % 3)) - (k % 6);
+      const s = `${str("ab", at)}XYZW${str("ab", 70_000 + k)}`;
+      const needles = [`XYZW${s.slice(at + 4, at + 4 + (k % 5))}`, "XYZV"];
+      const want = plain(s, needles);
+      assert.notEqual(want, s);
+      assert.equal(redacted(s, needles), want, String(k));
+      assert.equal(contains(s, needles), true, String(k));
+      assert.equal(contains(s, ["XYZV"]), false, String(k));
+    }
+  });
+
+  test("redacted(): ones that overlap go as one", () => {
+    assert.equal(redacted("a ABCDEFGHIJ b", ["ABCDEFGH", "EFGHIJ"]), "a [secret] b");
+    assert.equal(redacted("SECRET-1 SECRET-1", ["SECRET-1", "CRET"]), "[secret] [secret]");
+    assert.equal(redacted("nothing here", ["SECRET-1"]), "nothing here");
   });
 
   test("validation uses test-case secrets, never the real one", async () => {

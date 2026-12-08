@@ -153,12 +153,12 @@ async function serveStatic(host: SurfaceHost, site: Site, path: string, setCooki
 }
 
 /** The newest calls in the call logs (one tool's, with `only`), from their header lines; `logId` opens one to its lines. */
-function recentCalls(platform: Platform, owner: Agent, limit: number, perCapability = 400, only?: string) {
+async function recentCalls(platform: Platform, owner: Agent, limit: number, perCapability = 400, only?: string) {
   const calls: (Omit<CallLogEntry, "lines"> & { capabilityId: string; logId: number; lineCount: number })[] = [];
   for (const c of platform.list(owner)) {
     if (only && c.id !== only) continue;
     // The caller is who made the call; `via`, the tools on its way here ("codex → weekly-review").
-    for (const { id, ...call } of platform.callLogHeadsFor(owner, c.id, perCapability)) calls.push({ ...call, capabilityId: c.id, logId: id });
+    for (const { id, ...call } of await platform.callLogHeadsFor(owner, c.id, perCapability)) calls.push({ ...call, capabilityId: c.id, logId: id });
   }
   return calls.sort((a, b) => b.at.localeCompare(a.at)).slice(0, limit);
 }
@@ -767,7 +767,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     if (!id) {
       // Last call per agent, for "Last used …" and the live dot (calls are newer than the token check's minute).
       const last = new Map<string, string>();
-      for (const c of recentCalls(platform, owner, 5000, 2000)) if (!last.has(c.caller)) last.set(c.caller, c.at);
+      for (const c of await recentCalls(platform, owner, 5000, 2000)) if (!last.has(c.caller)) last.set(c.caller, c.at);
       return platform.agents(owner).map((a) => {
         const call = last.get(a.id) ?? null;
         return { ...a, lastUsedAt: [call, a.lastUsedAt].filter(Boolean).sort().at(-1) ?? null };
@@ -1295,7 +1295,7 @@ async function inbox(platform: Platform, host: SurfaceHost, owner: Agent, recent
   const building = builds
     .filter((b) => LIVE.has(b.status))
     .map((b) => ({ buildId: b.buildId, capabilityId: b.capabilityId, name: platform.registry.getCapability(b.capabilityId) ? nameOf(b.capabilityId) : String(b.request?.name ?? b.capabilityId), kind: b.kind, status: b.status, step: b.step ?? null, tests: b.tests ?? b.step?.tests ?? null, dependsOn: b.dependsOn ?? null, queued: !!b.queued }));
-  return { needs, building, ...(recent ? { recent: activity(platform, owner, { limit: 6 }).items } : {}) };
+  return { needs, building, ...(recent ? { recent: (await activity(platform, owner, { limit: 6 })).items } : {}) };
 }
 
 /** The model the owner picked for a job, when its CLI names a successor. Gone once the owner picks another. */
@@ -1336,7 +1336,7 @@ export interface ActivityItem {
 const actorIs = (actor: string, filter: string) => (filter === "you" ? actor === "web" || actor === "user" || actor.startsWith("ui:") : actor === filter);
 
 /** One merged, time-sorted timeline of builds, calls, grant and other authority changes (newest first), paginated by `before`. */
-function activity(platform: Platform, owner: Agent, q: { capability?: string; agent?: string; before?: string; kinds?: string[]; limit: number }) {
+async function activity(platform: Platform, owner: Agent, q: { capability?: string; agent?: string; before?: string; kinds?: string[]; limit: number }) {
   const items: ActivityItem[] = [];
   for (const id of platform.registry.recentBuilds(500)) {
     const b = platform.getBuild(owner, id);
@@ -1361,7 +1361,7 @@ function activity(platform: Platform, owner: Agent, q: { capability?: string; ag
       ...(b.discardedAt ? { discarded: true } : {}),
     });
   }
-  for (const c of recentCalls(platform, owner, 5000, 2000, q.capability)) {
+  for (const c of await recentCalls(platform, owner, 5000, 2000, q.capability)) {
     // Home's widgets refreshing themselves: kept in the tool's own call log, not in Activity.
     if (c.caller.startsWith("widget:")) continue;
     // `lineCount`: how many lines its code printed; the call opens to them (GET …/calls/<logId>).
