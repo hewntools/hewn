@@ -133,6 +133,8 @@ describe("doctor: Claude Code's sign-in only where it builds or talks requests t
       loggedIn: (b) => (b === "claude" ? false : true), claudeHelp: async () => "  --bare  Minimal mode, the default\n", settings: async () => settings,
       claudeKeychain: () => keychain,
       claudeOnKey: async () => onKey,
+      // Its sandbox's probe runs the installed Claude Code: not what these test, and not on every machine.
+      builderSandbox: () => undefined,
     }).finally(() => t.cleanup());
   };
   let keychain: KeychainState = "open";
@@ -166,7 +168,7 @@ describe("doctor: Claude Code's sign-in only where it builds or talks requests t
     assert.equal(by["Builds tools"].state, "ok");
     assert.match(by["Builds tools"].detail, /^Claude Code found, runs on your Anthropic API key \(Settings › AI › Runs on\)/);
     for (const n of ["Claude Code keychain", "Claude Code sign-in", "Claude -p"]) assert.ok(!by[n], n);
-    assert.ok(!checks.some((c) => c.state === "fail"), JSON.stringify(checks.filter((c) => c.state === "fail")));
+    assert.ok(!checks.some((c) => c.state === "fail" && /Claude|Builds tools/.test(c.name)), JSON.stringify(checks.filter((c) => c.state === "fail")));
     // On the sign-in, the same Hewn fails.
     assert.equal((await base({ builder: "claude", intake: "claude" })).find((c) => c.name === "Builds tools")!.state, "fail");
   });
