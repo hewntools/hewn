@@ -150,6 +150,13 @@ describe("service and doctor", () => {
       assert.equal(line.state, "fail");
       assert.equal(line.detail, "Codex doesn't run in its sandbox: codex --version (Operation not permitted)");
       assert.match(line.fix!, /update Hewn.*or pick another builder in Settings › AI/);
+      // On Linux, a Hewn folder too deep for a run's socket: said, with the fix, and the sandbox isn't tried.
+      const deepHome = { ...t.home, root: join(t.home.root, "x".repeat(60)) };
+      const deep = await runDoctor({ home: deepHome, port: 1, userHome: t.home.root, harnesses: [], which: () => true, health: async () => false, bundle: async () => undefined, hasWorkerd: () => true, sandbox: () => ({ ok: true, how: "bubblewrap" }), platform: "linux", keySource: () => "file", browser: () => "x", loggedIn: () => true, settings: async () => ({ builder: "claude" }), builderSandbox: () => assert.fail("tried") });
+      const deepLine = deep.find((c) => c.name === "Builder sandbox")!;
+      assert.equal(deepLine.state, "fail");
+      assert.match(deepLine.detail, /^the Hewn folder's path is too long for the socket a run reaches the internet through \(\d+ bytes, at most 107\)/);
+      assert.match(deepLine.fix!, /HEWN_HOME/);
       // The intake's CLI is tried too, when it's another.
       const tried: string[] = [];
       const both = await runDoctor({ home: t.home, port: 1, userHome: t.home.root, harnesses: [], which: () => true, health: async () => false, bundle: async () => undefined, hasWorkerd: () => true, sandbox: () => ({ ok: true, how: "Seatbelt" }), keySource: () => "file", browser: () => "x", loggedIn: () => true, settings: async () => ({ builder: "claude", intake: "opencode" }), builderSandbox: (cli) => void tried.push(cli) });

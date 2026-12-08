@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { type BuilderSandboxOptions, builderProfile, builderTools, egressPathTooLong, packageOf, probeSandboxNetwork, probeWords, runEgress, wrapBuilder } from "@hewntools/cli/builders/sandbox.ts";
+import { type BuilderSandboxOptions, builderProfile, builderTools, egressPathTooLong, packageOf, PROXY_ASK, probeSandboxNetwork, probeVerdict, RUN_STATES, runEgress, wrapBuilder } from "@hewntools/cli/builders/sandbox.ts";
 
 import { builderSandboxAvailable } from "@hewntools/cli/builders/sandbox.ts";
 import { writeInside } from "@hewntools/cli/builders/check.ts";
@@ -49,7 +49,10 @@ describe(`builder sandbox (${sb.how})`, { skip: !sb.ok && `${sb.how} isn't insta
   });
   after(() => rmSync(root, { recursive: true, force: true }));
 
-  test("hewn doctor's check of the network passes in a run's sandbox on this Node: its requests reach Hewn's proxy as written (#182)", { timeout: 90_000 }, async () => {
+  test("hewn doctor's check of the network passes in a run's sandbox on this Node: its requests reach Hewn's proxy as written (#182)", { timeout: 90_000 }, async (t) => {
+    // It fetches a public page through Hewn's proxy, as doctor's does: without the internet there's nothing to check.
+    const online = await fetch("https://example.com", { method: "HEAD", signal: AbortSignal.timeout(10_000) }).then(() => true, () => false);
+    if (!online) return t.skip("the internet can't be reached from here");
     // The real probe, its script and all: on a current Node 24 the sandbox's NODE_USE_ENV_PROXY made its request to
     // the proxy throw, and doctor said the sandbox didn't work.
     assert.equal(await probeSandboxNetwork(root), undefined);
@@ -686,10 +689,46 @@ describe("a builder's copy of your login is never written or read through a link
   });
 });
 
-test("what the probe's run said: its own sentence, else that it stopped without one, never a crash's last line (#182)", () => {
-  assert.equal(probeWords(6, "something\nhewn-probe: Hewn's proxy doesn't refuse this machine's address 10.0.0.2\n"), "Hewn's proxy doesn't refuse this machine's address 10.0.0.2");
-  assert.equal(probeWords(1, "node:_http_client:123\n    throw new ERR_INVALID_ARG_VALUE(…)\n\nNode.js v24.22.0\n"), "its check stopped without saying why (exit 1)");
-  assert.equal(probeWords(null, ""), "its check stopped without saying why (killed)");
+test("what the probe's run came to: done only with its last line; its own sentence; a crash told as one, with stderr's last line (#182)", () => {
+  assert.equal(probeVerdict(0, "hewn-probe-done\n"), undefined);
+  // An exit 0 that didn't get to its end (a request that never settled): nothing it skipped may pass.
+  assert.equal(probeVerdict(0, ""), "its check ended before it finished");
+  assert.equal(probeVerdict(6, "something\nhewn-probe: Hewn's proxy doesn't refuse this machine's address 10.0.0.2\n"), "Hewn's proxy doesn't refuse this machine's address 10.0.0.2");
+  assert.equal(probeVerdict(1, "node:_http_client:123\n    throw new ERR_INVALID_ARG_VALUE(…)\n\nNode.js v24.22.0\n"), "its check stopped without saying why (exit 1: Node.js v24.22.0)");
+  assert.equal(probeVerdict(null, ""), "its check stopped without saying why (killed)");
+});
+
+test("the probe's request to the proxy: refused only on its 403; a proxy that hangs up, answers otherwise or says nothing isn't (#182)", { timeout: 60_000 }, async () => {
+  const { createServer: tcp } = await import("node:net");
+  const ask = async (reply: (s: import("node:net").Socket) => void) => {
+    const server = tcp((s) => s.once("data", () => reply(s)));
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const port = (server.address() as AddressInfo).port;
+    try {
+      // Not spawnSync: the proxy answers from this process.
+      const c = spawn(process.execPath, ["-e", `${PROXY_ASK}\nproxyRefuses("GET http://10.0.0.2:9/ HTTP/1.1\\r\\nHost: 10.0.0.2:9\\r\\nConnection: close").then((v) => console.log(v));`], { env: { PATH: process.env.PATH, HTTP_PROXY: `http://127.0.0.1:${port}` } });
+      let out = "";
+      c.stdout.on("data", (d) => (out += d));
+      await once(c, "close");
+      return out.trim();
+    } finally {
+      server.close();
+    }
+  };
+  assert.equal(await ask((s) => s.end("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n")), "true");
+  assert.equal(await ask((s) => s.end("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")), "false");
+  assert.equal(await ask((s) => s.end()), "false", "closed without an answer");
+  assert.equal(await ask((s) => s.destroy()), "false", "reset");
+});
+
+test("which Hewn folders are too deep for a run's socket on Linux: the longest of a run's own states decides (#182)", () => {
+  // Claude Code's intake's is the longest: at 53 bytes, that one alone is over 107.
+  const at53 = "/" + "h".repeat(52);
+  const sock = (own: string) => Buffer.byteLength(join(at53, "builder-home", ...own.split("/"), ".hewn-egress.sock"));
+  assert.deepEqual(RUN_STATES.map(sock).sort((a, b) => b - a), [108, 107, 104, 104]);
+  assert.match(egressPathTooLong(at53, "linux") ?? "", /\(108 bytes, at most 107\)/);
+  assert.equal(egressPathTooLong("/" + "h".repeat(51), "linux"), undefined);
+  assert.equal(egressPathTooLong(at53, "darwin"), undefined, "macOS runs reach the proxy on a loopback port");
 });
 
 test("a Hewn folder too deep for a run's socket (Linux): the run has no way out and says why; hewn doctor says it too (#182)", { skip: process.platform === "darwin" && "macOS runs reach the proxy on a loopback port" }, async () => {
