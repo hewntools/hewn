@@ -733,7 +733,7 @@ test("which Hewn folders are too deep for a run's socket on Linux: the longest o
 
 test("a Hewn folder too deep for a run's socket (Linux): the run has no way out and says why; hewn doctor says it too (#182)", { skip: process.platform === "darwin" && "macOS runs reach the proxy on a loopback port" }, async () => {
   const deep = join(tmpdir(), "x".repeat(60));
-  assert.match(egressPathTooLong(deep) ?? "", /^the Hewn folder's path is too long for the socket a run reaches the internet through \(\d+ bytes, at most 107\), so it has no internet$/);
+  assert.match(egressPathTooLong(deep) ?? "", /^the Hewn folder's path is too long for the socket a run reaches the internet through \(\d+ bytes, at most 107\), so it has no internet and can't reach its model: move Hewn's folder to a shorter path$/);
   assert.equal(egressPathTooLong("/home/u/.hewn"), undefined);
   const net = await runEgress({ ownState: [join(deep, "builder-home", "claude", "b-12345678")] });
   assert.equal(net.egress, undefined);
