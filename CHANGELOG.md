@@ -4,8 +4,6 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 ## 0.4.14 (unreleased)
 
-**If Claude Code builds your tools: sign it in once after you update.** Run `hewn builder sign-in claude` on the machine that runs Hewn. Until then, Claude Code's builds, and the talks in the box where you ask for a new tool or a change, stop and say so. Hewn no longer copies your own Claude Code login into its runs. An `ANTHROPIC_API_KEY` in Hewn's environment no longer reaches its builds either: to build on your key, add it under Settings › AI › Models and set **Runs on** to **Your API key**. Codex and OpenCode run on your own sign-in, as before. See [How each builder is signed in](docs/models.md#how-each-builder-is-signed-in).
-
 ### New
 
 - **Choose the second look a new tool gets.** Settings › AI has a new row, **Second look for new tools**: **Critique and craft** (the default, as before), **Critique only**, or **Off**. Each pass is another run of your builder, so fewer passes make a new tool sooner and cheaper. See [Models](docs/models.md#building-tools).
@@ -16,19 +14,19 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 ### Changes
 
-- **Claude Code's builds no longer depend on your own Claude Code.** Until now a build got a copy of your login and wouldn't start when it was about to run out, which only your own use of Claude Code renewed. Claude Code renews its own sign-in on this Hewn as it runs. See [How each builder is signed in](docs/models.md#how-each-builder-is-signed-in).
 - A read that ran too long without a pause is left out of a change's checks only while the tool's code stays the same. A change to the code, which may have fixed it, has it tried once more, so a read that still loops restarts Hewn's tools once per new version of the tool. See [Migrations](spec/tools.md#migrations).
 - **A tool's screen is signed in for minutes at a time.** The session a tool's screen gets when you open it now lasts 5 minutes, not 12 hours. In Hewn's web client a new one comes by itself while the tool is open, without reloading the screen, also after the tab was hidden or the computer slept. See [Tool UIs](spec/tools.md#tool-uis).
 - **`hewn open <tool>` opens the tool's page in Hewn,** as clicking it does, rather than its screen alone in a tab. With `--print`, the link signs that device in, offers it a passkey on the public URL, then opens the tool. See [Using Hewn](docs/using-hewn.md).
 - **One Allow for an agent's change.** An agent's held new tool or change now shows what it wants as the Authorize sheet's rows, on its card: each host, other tool and model with its switch, and a field for each setting and key it needs. Allow gives what's switched on and takes the values, in one step; you no longer authorize it on a second sheet after. See [Your approval](docs/building-tools.md#your-approval).
+- **Claude Code's builds no longer depend on your own Claude Code.** Until now a build got a copy of your login and wouldn't start when it was about to run out, which only your own use of Claude Code renewed. Claude Code renews its own sign-in on this Hewn as it runs. See [How each builder is signed in](docs/models.md#how-each-builder-is-signed-in).
 
 ### Safety and limits
 
-- **Claude Code's runs use a sign-in of their own on this Hewn.** On macOS it's kept in a keychain of its own, never your login keychain. A run reaches that sign-in, the renewing of it included, so code running inside a run could use or replace it. See [What isn't protected](docs/threat-model.md#what-isnt-protected).
 - **Claude Code's runs get exactly the tools Hewn names.** A build on Claude Code has its file tools and Hewn's check, a talk with the builder the web tools. Any other tool stops the run before it answers. See [What's protected](docs/threat-model.md#whats-protected).
 - The no-loss check doesn't compare a read whose result has more than 500,000 values, and the build's log says so. On a tool that big, the check still makes sure every row is kept, but a change that keeps the rows and empties what a read shows can get past it. See [The build](docs/building-tools.md#the-build).
 - **OpenCode gets only the tools Hewn names.** A build gets file tools and `check`, the talk before it reads files and web pages, and every other tool is refused, one a newer OpenCode adds included. A build no longer has `todowrite` or `list`. See [The builder](docs/threat-model.md#the-builder).
 - **Your retry of an agent's build follows that agent's mode.** Retry, Continue or Ask builder to fix on an agent's failed build used to make it your own build, and it went live. Now it counts as the agent's: on Checking required it waits for you. See [Your approval](docs/building-tools.md#your-approval).
+- **Claude Code's runs use a sign-in of their own on this Hewn.** On macOS it's kept in a keychain of its own, never your login keychain. A run reaches that sign-in, the renewing of it included, so code running inside a run could use or replace it. See [What isn't protected](docs/threat-model.md#what-isnt-protected).
 
 ### Fixes
 
