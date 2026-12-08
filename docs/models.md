@@ -4,10 +4,24 @@ Some tools think: they suggest tags, explain a word, summarise your week. Those 
 
 | Hewn's job | Who does it | Paid by |
 | --- | --- | --- |
-| Builds tools (talks it through, then builds) | Claude Code, Codex or OpenCode on your machine | however it's signed in |
+| Builds tools (talks it through, then builds) | Claude Code, Codex or OpenCode on your machine | however it's [signed in](#how-each-builder-is-signed-in) |
 | Thinks inside tools | a model provider's API | your API key, metered |
 
 Tools call models directly, not through an agent, so your Claude Code, Codex or OpenCode login doesn't cover them, nor does a Claude or ChatGPT subscription. Settings › AI shows both jobs and who does each.
+
+## How each builder is signed in
+
+- **Claude Code** signs in once for this Hewn: `hewn builder sign-in claude` in a terminal on the machine that runs Hewn. It runs Anthropic's own sign-in (it opens your browser) in a folder of Claude Code's own on this Hewn, and asks once for Anthropic's [Commercial Terms](https://www.anthropic.com/legal/commercial-terms), which running Claude Code in a product falls under. Your own Claude Code stays signed in as it is. On macOS that sign-in is kept in a keychain of its own in Hewn's home, never in your login keychain. Hewn never reads, copies or writes that login: every build and every talk with the builder runs Claude Code with it, and Claude Code renews it as it runs. A run reaches all of that sign-in: one that ran code of its own (Claude Code has no shell there) could take it along, or put another account's sign-in in its place for later runs ([what isn't protected](threat-model.md#what-isnt-protected)). Until it's signed in, its builds and talks stop and say so; Settings › AI and `hewn doctor` show it too. `hewn builder status` says whether it's signed in.
+- **Codex and OpenCode** run on your own sign-in, as you use them yourself: a build gets a copy of it that runs out, never what renews it ([threat model](threat-model.md#whats-protected)).
+
+### Runs on
+
+Settings › AI › **Runs on** picks which login Claude Code starts with, for every build and talk on this machine, whoever asked for it:
+
+- **Your sign-in** (the default): Claude Code's sign-in on this Hewn, on your Claude subscription.
+- **Your API key**: your Anthropic key from [Models](#setting-it-up), billed by Anthropic. Greyed out until you add one. Anthropic's usage limits for a subscription assume ordinary, individual use, so builds that agents start while you're away are better on a key. The key reaches Claude Code only as a file its run alone can read, never its environment.
+
+If the key goes later, Claude Code runs on its sign-in, and the build and Activity say "on your sign-in (no API key set)". When Anthropic refuses the key, the build stops and says to replace it under Models or switch to Your sign-in.
 
 ## Building tools
 

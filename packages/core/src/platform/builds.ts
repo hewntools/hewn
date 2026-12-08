@@ -1811,6 +1811,19 @@ export class Builds extends Domain {
     this.registry.updateBuild(run.build.id, { status: "failed", log: run.history });
   }
 
+  /**
+   * The login a build starts Claude Code with, the same for the owner's builds and agents' (Settings › AI › Runs on):
+   * its sign-in on this Hewn, or the owner's Anthropic API key from Models, the sign-in while there's none, saying
+   * so. Only Claude Code on this machine gets a key, never the host's builder; Codex and OpenCode always use their sign-in.
+   */
+  private runsOn(builder: string): { apiKey?: string; ranOn?: "key" | "sign-in"; line: string } {
+    if (builder !== "claude" || this.platform.claudeRunsOn() !== "key") return { line: "" };
+    const key = this.platform.runsOnKey(builder);
+    return key
+      ? { apiKey: key, ranOn: "key", line: "runs on your Anthropic API key (Settings › AI › Runs on)" }
+      : { ranOn: "sign-in", line: "runs on your Claude sign-in (no Anthropic API key set in Settings › AI › Models)" };
+  }
+
   /** A line in a run's history, and on the platform log and the build's transcript. */
   private note(run: BuilderRun, line: string) {
     run.history.push(line);
@@ -1850,11 +1863,17 @@ export class Builds extends Domain {
     const checks = this.d.validation.checksFor(build, signal, (line) => ((live.lastActivity = line), (live.lastActivityAt = Date.now()), this.events.emit(buildId, line)));
     try {
       const asked = this.registry.buildModel(buildId);
+      const on = this.runsOn(builder);
+      // Said once, on the build's first run: the log and Activity say which account it ran on.
+      if (on.ranOn && attempt === 1) {
+        this.registry.setRanOn(buildId, on.ranOn);
+        this.buildEvent(buildId, on.line, tag);
+      }
       // Told once, on its first attempt: later ones carry on from their own.
       const carriesOn = this.carriedOn.get(buildId);
       this.carriedOn.delete(buildId);
       await this.workbench.build(
-        { buildId, capabilityId: build.capabilityId, kind: build.kind, builder, attempt, ...(run.retryOf ? { retryOf: run.retryOf } : {}), feedback: o.feedback, ...(asked?.model ? { model: asked.model } : {}), ...(asked?.effort ? { effort: asked.effort } : {}), ...(o.pass ? { pass: o.pass } : {}), ...(carriesOn ? { carriesOn } : {}) },
+        { buildId, capabilityId: build.capabilityId, kind: build.kind, builder, attempt, ...(run.retryOf ? { retryOf: run.retryOf } : {}), feedback: o.feedback, ...(asked?.model ? { model: asked.model } : {}), ...(asked?.effort ? { effort: asked.effort } : {}), ...(o.pass ? { pass: o.pass } : {}), ...(carriesOn ? { carriesOn } : {}), ...(on.apiKey ? { apiKey: on.apiKey } : {}) },
         {
           signal,
           onActivity: (line) => {
@@ -1892,6 +1911,12 @@ export class Builds extends Domain {
       const msg = `${o.label}: builder ${builder} failed: ${(e as Error).message}`;
       run.history.push(msg);
       this.buildEvent(buildId, msg, tag);
+      // The builder isn't signed in on this Hewn: its words say where to go (the build's log names the command).
+      if ((e as { notSignedIn?: boolean }).notSignedIn) return { end: `not signed in: ${(e as Error).message}` };
+      // Claude Code no longer lets builds use its sign-in (the `claude -p` tripwire): its own end, its words.
+      if ((e as { signInUnused?: boolean }).signInUnused) return { end: `sign-in unused: ${(e as Error).message}` };
+      // Anthropic refused the key the build ran on (Settings › AI › Runs on): its words, what to change.
+      if ((e as { keyRefused?: boolean }).keyRefused) return { end: `key refused: ${(e as Error).message}` };
       // The builder's sign-in (the copy a build gets of yours) stopped working: its own words say what happened and what to do.
       if ((e as { signIn?: boolean }).signIn) return { end: (e as Error).message };
       // Retrying can't help (e.g. not logged in); stop now with a clear next step.

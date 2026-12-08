@@ -13,6 +13,7 @@ import { startMetrics } from "./supervisor/metrics.ts";
 import { idleLine } from "./supervisor/idle.ts";
 import { connect, type PlatformClient, supervisorInfo } from "./cli-client.ts";
 import { initConfig, readConfig, writeConfig } from "./config.ts";
+import { CLAUDE_TERMS_ASK, CLAUDE_TERMS_URL, claudeSignedIn, claudeSignIn, claudeSignInUnclear, SIGN_IN_COMMAND } from "./builders/sign-in.ts";
 import { formatChecks, runDoctor } from "./doctor.ts";
 import { openHome, writeFileAtomic } from "./home.ts";
 import { openUrl as openInBrowser } from "./open-url.ts";
@@ -41,6 +42,10 @@ Run Hewn
   service install [--force]|uninstall|start|stop|restart|status
                       run Hewn in the background (launchd on macOS, systemd user unit on Linux)
   doctor              check Hewn, the sandboxes, builders, agents, the secrets key and backups
+  builder sign-in claude [--yes] [claude auth login's own options]
+                      sign Claude Code in for this Hewn, once, by Anthropic's own sign-in, in a home of its own
+                      (your own Claude Code stays as it is; asks once for Anthropic's Commercial Terms, --yes
+                      accepts them); builder status: whether it's signed in
   uninstall [--yes]   remove the service, agent registrations and the hewn command (asks first;
                       --yes doesn't). Your data and backups stay; it says how to remove them
   upgrade [--to <tag>]
@@ -205,13 +210,13 @@ async function main() {
         publicPort: process.env.HEWN_PUBLIC_PORT ? Number(process.env.HEWN_PUBLIC_PORT) : undefined,
         publicListen: readConfig(home).publicListen,
         builders: remote ? { ...BUILDERS, remote: remoteBuilder(remote) } : BUILDERS,
-        intake: (which, run) => {
+        intake: (which, run, apiKey) => {
           if (which === "remote") {
             if (!remote) throw new Error("the host's intake isn't configured here (HEWN_BUILD_URL); pick another in Settings › AI");
             return remoteIntake(remote, run);
           }
           if (!isCliAgent(which)) throw new Error(`no intake named ${which}; pick one in Settings › AI`);
-          return cliIntake(which, home.root, run);
+          return cliIntake(which, home.root, run, apiKey);
         },
         ...(remote ? { remote } : {}),
         ...(hosted ? { hosted } : {}),
@@ -230,6 +235,14 @@ async function main() {
       const metricsPort = Number(process.env.HEWN_METRICS_PORT ?? 0);
       if (metricsPort) startMetrics({ port: metricsPort, url: sv.url, adminToken: sv.adminToken, version: (await import("./upgrade.ts")).appVersion(), log, status: sv.status });
       log(`Hewn on ${webOrigin(port)} · MCP ${sv.url}/mcp · tunnels point at ${sv.publicUrl}${sv.publicNetwork ? ` · public listener also on ${sv.publicNetwork}` : ""} · home ${home.root}${flag("no-sandbox") ? " · workerd sandbox OFF" : ""}`);
+      // Claude Code builds or talks requests through here and isn't signed in on this Hewn: said at once, not at its first build.
+      if (!hosted)
+        void (async () => {
+          const set = (await fetch(`${sv.url}/_admin/settings`, { headers: { "x-hewn-admin": sv.adminToken } }).then((r) => r.json()).catch(() => undefined)) as { builder?: string; intake?: string } | undefined;
+          if ((set?.builder === "claude" || set?.intake === "claude") && (await claudeSignedIn(home.root)) === false) log(`Claude Code isn't signed in on this Hewn: its builds stop until it is. Sign it in once: ${SIGN_IN_COMMAND}`);
+        })().catch(() => {
+          // A line at start only: Settings › AI, the Inbox and doctor say it too.
+        });
       log(`Sign in: hewn open`);
       const stop = async () => {
         rmSync(supervisorFile(home), { force: true });
@@ -333,7 +346,7 @@ async function main() {
       }
       for (const s of yes ? plan.steps : []) {
         try {
-          s.run();
+          await s.run();
           console.log(`  ✔ ${s.describe}`);
         } catch (e) {
           process.exitCode = 1;
@@ -372,6 +385,46 @@ async function main() {
       });
       console.log(formatChecks(checks));
       if (checks.some((c) => c.state === "fail")) process.exitCode = 1;
+      return;
+    }
+
+    case "builder": {
+      const [sub, which] = positional();
+      if (sub === "sign-in") {
+        if (which !== "claude") {
+          console.error(`usage: hewn builder sign-in claude${which === "codex" || which === "opencode" ? `\n${which === "codex" ? "Codex" : "OpenCode"} runs on your own sign-in: sign in to it as you always do.` : ""}`);
+          process.exitCode = 1;
+          return;
+        }
+        // Running Claude Code in a product falls under Anthropic's Commercial Terms: accepted once per Hewn, and kept.
+        if (!readConfig(home).claudeTermsAccepted) {
+          if (flag("yes")) console.log(`Accepting Anthropic's Commercial Terms for this Hewn (--yes):\n  ${CLAUDE_TERMS_URL}`);
+          else {
+            const rl = createInterface({ input: process.stdin, output: process.stdout });
+            const answer = await rl.question(CLAUDE_TERMS_ASK).finally(() => rl.close());
+            if (!/^y(es)?$/i.test(answer.trim())) {
+              console.log("Not signed in: Hewn runs Claude Code only under those terms.");
+              process.exitCode = 1;
+              return;
+            }
+          }
+          const on = new Date().toISOString().slice(0, 10);
+          writeConfig(home, { claudeTermsAccepted: on });
+          console.log(`Accepted for this Hewn (${on}).\n`);
+        }
+        // Claude Code's own options go to its sign-in (--console, --sso, --email).
+        const extra = args.slice(args.indexOf(which) + 1).filter((a) => a !== "--yes");
+        if (!(await claudeSignIn(home.root, { io: { print: (l) => console.log(l) }, extra }))) process.exitCode = 1;
+        return;
+      }
+      if (sub === undefined || sub === "status") {
+        const s = await claudeSignedIn(home.root);
+        console.log(`${s ? "✔" : s === false ? "✖" : "?"} Claude Code  ${s ? "signed in for this Hewn" : s === false ? `not signed in: ${SIGN_IN_COMMAND}` : `can't tell: asked, it didn't answer yes or no (${claudeSignInUnclear(home.root)}). Run hewn doctor`}`);
+        console.log("  Codex and OpenCode run on your own sign-in.");
+        return;
+      }
+      console.log(USAGE);
+      process.exitCode = 1;
       return;
     }
 

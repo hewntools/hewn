@@ -106,6 +106,8 @@ describe("service and doctor", () => {
         keySource: () => "file",
         browser: () => undefined,
         loggedIn: () => false,
+        claudeKeychain: () => "open",
+        claudeHelp: async () => "  --bare  Minimal mode, the default for -p\n  --other",
         settings: async () => ({ builder: "claude", intake: "codex" }),
       });
       const by = Object.fromEntries(broken.map((c) => [c.name, c]));
@@ -115,15 +117,18 @@ describe("service and doctor", () => {
       assert.match(by.Sandbox.fix!, /bubblewrap|sandbox-exec/);
       assert.equal(by["Secrets key"].state, "warn");
       // An older split setting: one line, from the builder (it talks it through too).
-      assert.match(by["Builds tools"].detail, /Claude Code isn't logged in/);
-      assert.equal(by["Builds tools"].fix, "run claude once and sign in", "the agent's own sign-in words");
+      assert.match(by["Builds tools"].detail, /Claude Code isn't signed in on this Hewn: its builds stop until it is/);
+      assert.equal(by["Builds tools"].fix, "hewn builder sign-in claude", "its own sign-in, in the terminal");
       assert.ok(!by.Builds && !by["Talks it through"], "no line for the old intake setting");
       assert.equal(by["Visual check"].state, "warn");
       assert.equal(by.Codex.state, "warn");
       assert.equal(by.Backups.fix, "hewn backup now");
       assert.match(by.Install.detail, /doesn't build: ERROR: Could not resolve "zod\/v3"/);
       assert.match(by.Install.fix!, /&& npm ci$/);
-      assert.match(formatChecks(broken), /4 problems, 5 warnings\.$/);
+      // The tripwire: a Claude Code whose -p would run without the sign-in.
+      assert.equal(by["Claude -p"].state, "fail");
+      assert.match(by["Claude -p"].detail, /--bare is the default/);
+      assert.match(formatChecks(broken), /5 problems, 5 warnings\.$/);
 
       const healthy = await runDoctor({
         home: t.home,
@@ -133,6 +138,8 @@ describe("service and doctor", () => {
         which: () => true,
         health: async () => true,
         control: async () => ({ restarts: 0, keySource: "keychain", sandbox: true }),
+        claudeKeychain: () => "open",
+        claudeHelp: async () => "  --bare  Minimal mode\n  --other",
         service: () => ({ installed: true, running: true }),
         hasWorkerd: () => true,
         bundle: async () => undefined,
@@ -164,7 +171,7 @@ describe("service and doctor", () => {
       assert.match(both.find((c) => c.name === "Builder sandbox")!.detail, /^Claude Code and OpenCode run in their sandbox/);
       // One agent does both: one line, with the model it builds on.
       const builds = healthy.find((c) => c.name === "Builds tools");
-      assert.match(builds!.detail, /Claude Code found, logged in · fable, high effort/);
+      assert.match(builds!.detail, /Claude Code found, signed in on this Hewn · fable, high effort/);
       assert.ok(!healthy.some((c) => c.name === "Builds" || c.name === "Talks it through"));
     } finally {
       t.cleanup();

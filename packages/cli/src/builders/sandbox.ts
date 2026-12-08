@@ -23,8 +23,9 @@ export interface BuilderSandboxOptions {
   /** The builder's own state/auth locations under $HOME (writable). */
   ownState: string[];
   /**
-   * Folders the run shares with your own copy of the builder (Claude Code's caches): writable, made beforehand when
-   * missing, and not held to a run's own folders' rules (they're yours to move or link).
+   * Folders the run shares with your own copy of the builder (Claude Code's caches): readable, writable but where they're
+   * in Hewn's home (on macOS, closed to writes there: Claude Code's on this Hewn), made beforehand when missing, and not
+   * held to a run's own folders' rules (they're yours to move or link).
    */
   shared?: string[];
   /**
@@ -44,6 +45,19 @@ export interface BuilderSandboxOptions {
   installs?: string[];
   /** For builders with a shell: block the `security` CLI and Keychain files (their auth must not need them). */
   denyKeychain: boolean;
+  /**
+   * Claude Code's home on this Hewn, where its sign-in is (`claudeSignInHome`): read-only to the run, so nothing a run
+   * writes there is read by a later one as settings, plugins or state. Other runs' sessions (its `projects` folder) are
+   * closed; the run's own (`sessions`) is in `ownState`. A run on the sign-in (`renews`) renews it there: on macOS it may
+   * make the lock for that; on Linux, where the login is a file in the home, the home is writable but for what could act
+   * as settings or code, and Hewn clears the rest before each run. One on your key gets an empty file in its place.
+   */
+  claudeHome?: { dir: string; sessions: string; renews?: boolean };
+  /**
+   * macOS: Claude Code's own keychain folder on this Hewn (`claudeKeychainDir`), where it keeps its login, open to the run
+   * with `security` (it reads and renews the login with it). Yours stays closed (`denyKeychain`). Claude Code's runs only.
+   */
+  claudeKeychain?: string;
   /** Ports on this machine the builder may reach (a local model server's, through the proxy). Everything else local stays closed. */
   allowLoopback?: number[];
   home?: string;
@@ -52,6 +66,7 @@ export interface BuilderSandboxOptions {
 }
 
 const q = (p: string) => `"${p.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+/** A path as literal text in a Seatbelt regular expression. */
 /**
  * Your OpenCode's directories where the XDG variables put them: closed to builders like their default
  * places (those are in PRIVATE_HOME_DIRS; with the variables unset this repeats them, harmlessly).
@@ -230,11 +245,17 @@ export function builderProfile(o: BuilderSandboxOptions): string {
     "(allow file-read-metadata)",
     `(allow file-read* ${own([o.workspace, ...o.ownState])} ${sub(o.shared ?? [])})`,
     '(deny file-write* (subpath "/"))',
-    // Its own state (its temp folder there, `runTemp`), the shared caches, and of /dev its own terminal only.
+    // Its own state (its temp folder there, `runTemp`), the shared caches (but in Hewn's home, closed next), and of /dev
+    // its own terminal only.
     `(allow file-write* ${sub(o.shared ?? [])} ${own(o.ownState)} (literal "/dev/null") (literal "/dev/tty"))`,
     // Later rules win: re-deny the platform home, then open the workspace.
     `(deny file-write* ${sub([o.platformRoot])})`,
     `(allow file-write* ${own([o.workspace, ...o.ownState])})`,
+    // Claude Code's home (`claudeHome`): read, not written; its sessions closed but the run's own (in `ownState`). On the
+    // sign-in (`renews`), the lock it takes to renew it, that lock's owner record (written as a temp file, then renamed)
+    // and its saves' lock, by name: concurrent runs take turns there, and Claude Code tells a stale one itself. Two
+    // optional groups in a row never match in a sandbox regex, so they're nested (`claudeLockRules`).
+    ...(o.claudeHome ? [`(allow file-read* (subpath ${q(ownPath(o.claudeHome.dir))}))`, `(deny file-read* file-write* (subpath ${q(join(ownPath(o.claudeHome.dir), "projects"))}))`, `(allow file-read* file-write* (subpath ${q(ownPath(o.claudeHome.sessions))}))`, ...(o.claudeHome.renews ? claudeLockRules(ownPath(o.claudeHome.dir)) : [])] : []),
     // Inside them, anything; the folders themselves and every folder above them, nothing: not moved, removed or
     // replaced by a link (one above may be writable: the temp folder's).
     `(deny file-write* ${[...new Set([o.workspace, ...o.ownState].flatMap((p) => withParents(ownPath(p))))].map((p) => `(literal ${q(p)})`).join(" ")})`,
@@ -242,7 +263,12 @@ export function builderProfile(o: BuilderSandboxOptions): string {
     // certificate's issuer and revocation URLs itself, outside Hewn's proxy: no builder asks it (each checks
     // certificates with roots of its own). Your Keychain files are unreadable (PRIVATE_HOME_DIRS) and the `security` CLI
     // is blocked; asking the Security framework itself for a Keychain item remains (an accepted gap).
-    o.denyKeychain ? '(deny process-exec (literal "/usr/bin/security"))' : "",
+    o.denyKeychain && !o.claudeKeychain ? '(deny process-exec (literal "/usr/bin/security"))' : "",
+    // Claude Code's login in its own keychain on this Hewn (`claudeKeychain`), read and renewed with `security`: that
+    // folder read, and of it only the keychain written (in place, or a new copy renamed over it) and its lock files.
+    // Never the folder, its link or any folder above them: not moved, removed or replaced by a link (Hewn, outside the
+    // sandbox, unlocks the keychain and makes it again there). Your Keychains folder stays closed.
+    ...(o.claudeKeychain ? claudeKeychainRules(ownPath(o.claudeKeychain)) : []),
     // Nothing reaches outside the sandbox through the system's own services: no app started for it (LaunchServices,
     // Apple Events), no disk image or volume mounted, wherever it would go.
     `(deny mach-lookup ${CLOSED_SERVICES.map((n) => `(global-name "${n}")`).join(" ")})`,
@@ -269,6 +295,48 @@ export function builderProfile(o: BuilderSandboxOptions): string {
     .join("\n");
 }
 
+/** A path as a Seatbelt regex matching it alone. */
+const rx = (p: string) => p.replace(/[.*+?^${}()|[\]\\"]/g, "\\$&");
+/**
+ * Claude Code's keychain folder on this Hewn (`claudeKeychain`), by its real path: read; the keychain and its lock files
+ * written; nothing made there but plain files. A run can still swap another entry into the keychain's place (renamex_np's
+ * RENAME_SWAP): Hewn's own calls on that keychain run in this folder's sandbox (`claudeKeychainSandbox`), which follows no
+ * link out of it, and a folder or pipe there is "foreign" or no answer. (APFS matches names regardless of case, so the
+ * names match that way too: still the keychain's own.)
+ */
+const claudeKeychainRules = (dir: string) => [
+  `(allow file-read* (subpath ${q(dir)}))`,
+  `(allow file-write* (regex #"^${rx(dir)}/(claude\\.keychain-db(\\.sb-[^/]+)?|\\.fl[0-9A-Fa-f]+)$"))`,
+  `(deny file-write* ${withParents(dir).map((p) => `(literal ${q(p)})`).join(" ")} (literal ${q(join(dir, "login.keychain-db"))}))`,
+  `(deny file-write-create (require-all (subpath ${q(dir)}) (require-not (vnode-type REGULAR-FILE))))`,
+];
+
+/**
+ * Of Claude Code's home on this Hewn (`home`, by its real path), what a run on the sign-in may write: its renewal's lock,
+ * a folder only; its saves' lock, a folder or a plain file; and the renewal lock's owner record (a temp file renamed over
+ * it), plain files only.
+ * Never a link (the sign-in in the terminal would follow it), a pipe (its reader would hang) or anything else.
+ */
+const claudeLockRules = (home: string) => {
+  const lock = `^${rx(home)}/\\.oauth_refresh\\.lock$`;
+  const saves = `^${rx(home)}/\\.storage-write\\.lock$`;
+  const owner = `^${rx(home)}/\\.oauth_refresh\\.lock\\.owner(\\.tmp\\.[^/]+)?$`;
+  return [
+    `(allow file-write* (regex #"${lock}") (regex #"${saves}") (regex #"${owner}"))`,
+    `(deny file-write-create (require-all (regex #"${lock}") (require-not (vnode-type DIRECTORY))))`,
+    `(deny file-write-create (require-all (regex #"${saves}") (require-not (vnode-type DIRECTORY REGULAR-FILE))))`,
+    `(deny file-write-create (require-all (regex #"${owner}") (require-not (vnode-type REGULAR-FILE))))`,
+  ];
+};
+
+/**
+ * Claude Code's sign-in in the terminal (`claude auth login`, macOS): everything open (your browser, the network, its
+ * home on this Hewn) but your Keychains folders (`yourKeychains`: $HOME's and your account's, should they differ), so
+ * its save goes to its own keychain on this Hewn or nowhere.
+ */
+export const signInProfile = (yourKeychains: string[]) =>
+  ["(version 1)", "(allow default)", `(deny file-read* file-write* ${[...new Set(yourKeychains.flatMap((p) => [p, real(p)]))].map((p) => `(subpath ${q(p)})`).join(" ")})`].join("\n");
+
 /** Homebrew's data (its services': Postgres, MySQL, Redis), closed though Homebrew's prefix is open (its etc/ stays). */
 const BREW_DATA = ["/opt/homebrew/var", "/usr/local/var", "/home/linuxbrew/.linuxbrew/var"];
 
@@ -283,6 +351,20 @@ const LINUX_SYSTEM = ["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/lib
  * may read is emptied there. /tmp, /var/tmp and /run are empty ones of its own, read-only but for what's bound in them
  * (its temp folder is in its own state). Its network is its own: the internet only through Hewn's proxy (`egress`).
  */
+/**
+ * What in Claude Code's home could act as its settings, instructions or code (Linux, a run on the sign-in, where the home
+ * is writable), each as Hewn makes it before a run (`clearClaudeHome`): a file with this content, or an empty folder
+ * (null). There before every run, so the read-only bind on it always applies: none is made by a run. ("{}", not an empty
+ * file: an empty settings.json reads as not signed in.)
+ */
+export const CLAUDE_HOME_MADE: Record<string, string | null> = { "settings.json": "{}\n", "settings.local.json": "{}\n", ".mcp.json": "{}\n", "keybindings.json": "{}\n", "CLAUDE.md": "", hooks: null, plugins: null, agents: null, commands: null, skills: null, "output-styles": null };
+/** Read-only on top on a run on the sign-in (Linux), where it's there, a plain file or folder (never a link, which a bind would follow). */
+export const CLAUDE_HOME_READ_ONLY = [".claude.json", ...Object.keys(CLAUDE_HOME_MADE)];
+const isEntry = (p: string) => {
+  const st = lstatSync(p, { throwIfNoEntry: false });
+  return !!st && (st.isFile() || st.isDirectory());
+};
+
 export function bubblewrapArgs(o: BuilderSandboxOptions): string[] {
   const home = real(o.home ?? homedir());
   const allBackups = backupDirs(o.platformRoot).map(real);
@@ -337,6 +419,19 @@ export function bubblewrapArgs(o: BuilderSandboxOptions): string[] {
     ...emptied,
     // A tool or install inside one just emptied (Codex's in ~/.codex, a tool in a home a system folder holds): itself again.
     ...[...tools, ...installs].filter((i) => covered.some((c) => holds(c, i) && c !== i)).flatMap((p) => ["--ro-bind-try", p, p]),
+    // Claude Code's home (`claudeHome`), its sessions emptied (the run's own is bound with its own state). On a run on the
+    // sign-in (`renews`) writable: Claude Code renews its login there, a new file renamed over its login file, under a
+    // lock it makes there; what could act as its settings or code stays read-only on top (`CLAUDE_HOME_READ_ONLY`), and
+    // Hewn clears what else a run left before the next (`clearClaudeHome`). On your key read-only, and an empty file in
+    // its login's place: the run reads none of the sign-in.
+    ...(o.claudeHome && existsSync(o.claudeHome.dir)
+      ? [
+          o.claudeHome.renews ? "--bind" : "--ro-bind", ownPath(o.claudeHome.dir), ownPath(o.claudeHome.dir),
+          ...(o.claudeHome.renews ? CLAUDE_HOME_READ_ONLY.filter((n) => isEntry(join(o.claudeHome!.dir, n))).flatMap((n) => ["--ro-bind", join(ownPath(o.claudeHome!.dir), n), join(ownPath(o.claudeHome!.dir), n)]) : []),
+          ...(existsSync(join(o.claudeHome.dir, "projects")) ? ["--tmpfs", join(ownPath(o.claudeHome.dir), "projects")] : []),
+          ...(!o.claudeHome.renews && existsSync(join(o.claudeHome.dir, ".credentials.json")) ? ["--ro-bind", "/dev/null", join(ownPath(o.claudeHome.dir), ".credentials.json")] : []),
+        ]
+      : []),
     ...o.ownState.flatMap(rw),
     ...(o.shared ?? []).flatMap((p) => (existsSync(p) ? ["--bind", real(p), real(p)] : [])),
     ...rw(o.workspace),

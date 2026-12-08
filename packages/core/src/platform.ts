@@ -19,7 +19,7 @@ import { Attachments, type AttachmentWithData } from "./platform/attachments.ts"
 import { Instructions, type Instruction } from "./platform/instructions.ts";
 import { Grants, type Readiness } from "./platform/grants.ts";
 import { Connections, type ConnectionHealth } from "./platform/connections.ts";
-import { Models } from "./platform/models.ts";
+import { MODEL_KEYS, Models } from "./platform/models.ts";
 import { Invocation, type InvokeRequest } from "./platform/invocation.ts";
 import { Schedules, type ApprovedSchedule } from "./platform/schedules.ts";
 import type { BundleSummary, ShelfTool } from "./bundle.ts";
@@ -87,6 +87,8 @@ export interface PlatformOptions {
   maxBuildAttempts?: () => number;
   /** The passes a new tool's build runs once it validates (Settings: buildPasses), in the order they run. Default: none. */
   buildPasses?: () => Pass[];
+  /** Which login a Claude Code build on this machine starts with (Settings: claudeRunsOn): its sign-in, or the owner's Anthropic key. Default: the sign-in. */
+  claudeRunsOn?: () => "sign-in" | "key";
   /** The owner's timezone (IANA name) for schedules. Default UTC. */
   timezone?: () => string;
   /** Called when the next schedule time may have changed (the host re-arms its timer). */
@@ -148,6 +150,7 @@ export class Platform {
   maxRunningBuilds: number;
   maxBuildAttempts: () => number;
   buildPasses: () => Pass[];
+  claudeRunsOn: () => "sign-in" | "key";
   secrets: SecretStore;
   schedules: ScheduleStore;
   timezone: () => string;
@@ -198,6 +201,7 @@ export class Platform {
     this.maxRunningBuilds = opts.maxRunningBuilds ?? MAX_RUNNING_BUILDS;
     this.maxBuildAttempts = opts.maxBuildAttempts ?? (() => 3);
     this.buildPasses = () => passesIn(opts.buildPasses?.());
+    this.claudeRunsOn = () => (opts.claudeRunsOn?.() === "key" ? "key" : "sign-in");
     this.secrets = opts.secrets ?? new MemorySecretStore();
     this.schedules = new ScheduleStore(opts.sql);
     this.timezone = opts.timezone ?? (() => "UTC");
@@ -325,6 +329,14 @@ export class Platform {
   /** What holds the tool's promotion lock now, in words, if anything does. */
   promotingNow(capabilityId: string): string | undefined {
     return this.promoting.get(capabilityId)?.what;
+  }
+
+  /**
+   * The key a Claude Code run on this machine, a build or a talk with the intake, starts with: the owner's Anthropic
+   * key when Runs on is "key" and one is set; else none (its sign-in).
+   */
+  runsOnKey(agent: string): string | undefined {
+    return agent === "claude" && this.claudeRunsOn() === "key" ? this.secrets.get(MODEL_KEYS, "anthropic") : undefined;
   }
 
   // ---------- grants, secrets, config, agents, confirmations (platform/grants.ts) ----------

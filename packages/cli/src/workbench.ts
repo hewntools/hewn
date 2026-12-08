@@ -10,6 +10,7 @@ import { build as esbuild, type Plugin } from "esbuild";
 import type { CapabilityBuilder } from "./builders/types.ts";
 import { CLI_AGENTS } from "./builders/cli-agents.ts";
 import { forgetSession } from "./builders/cli.ts";
+import { removeOldClaudeHomes } from "./builders/sign-in.ts";
 import { CHECK_DIR, writeInside } from "./builders/check.ts";
 import { builderTools, realFolder, spawnRun, stopRun, wrapBuilder } from "./builders/sandbox.ts";
 import { INSIDE_MAX_BYTES, readInside } from "./inside.ts";
@@ -421,6 +422,7 @@ export function localWorkbench(opts: LocalWorkbenchOptions): Workbench {
   const transcript = (buildId: string) => join(opts.root, `${buildId}.log`);
   const builders = () => (typeof opts.builders === "function" ? opts.builders() : opts.builders);
   mkdirSync(opts.root, { recursive: true });
+  removeOldClaudeHomes(dirname(opts.root));
   removeLeftovers(opts.root);
   /** Build → its builder's run here, settled once the builder has exited (a Stop doesn't wait for that). */
   const runs = new Map<string, Promise<void>>();
@@ -482,10 +484,10 @@ export function localWorkbench(opts: LocalWorkbenchOptions): Workbench {
       return b && new Uint8Array(b);
     },
     async remove(buildId) {
-      rmSync(ws(buildId), { recursive: true, force: true });
-      // What its builder kept between attempts: its home per build (Claude Code's config dir, Codex's and OpenCode's HOME: the session).
-      for (const a of Object.values(CLI_AGENTS)) rmSync(a.buildHome(dirname(opts.root), buildId), { recursive: true, force: true });
+      // What its builder kept between attempts (the session: in Claude Code's home on this Hewn, Codex's and OpenCode's HOME per build), then the workspace.
+      for (const a of Object.values(CLI_AGENTS)) a.forget(dirname(opts.root), buildId, ws(buildId));
       forgetSession(buildId);
+      rmSync(ws(buildId), { recursive: true, force: true });
     },
     async build(job: BuildJob, hooks) {
       // "keep": the workspace is already the candidate (an install from given files, an owner's edit); "bundle": a tool installed from a file; "submitted": files a client handed over.
@@ -507,6 +509,7 @@ export function localWorkbench(opts: LocalWorkbenchOptions): Workbench {
         onActivity: hooks.onActivity,
         ...(job.model ? { model: job.model } : {}),
         ...(job.effort ? { effort: job.effort } : {}),
+        ...(job.apiKey ? { apiKey: job.apiKey } : {}),
         onModel: hooks.onModel,
         onCharge: hooks.onCharge,
         ...(hooks.onCheck ? { check: hooks.onCheck } : {}),

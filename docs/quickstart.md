@@ -28,9 +28,12 @@ Your data lives in `~/.hewn`, and nightly [backups](data.md#backups) in `~/.hewn
 
 ```sh
 hewn service install    # runs in the background, starts at login, restarts if it stops
+hewn builder sign-in claude   # if Claude Code builds your tools: signs it in once for this Hewn
 hewn doctor             # checks everything: each problem comes with the fix
 hewn open               # opens Hewn in your browser, signed in
 ```
+
+Claude Code signs in for Hewn by Anthropic's own sign-in, once, and your own Claude Code stays signed in as it is. Codex and OpenCode run on your own sign-in. See [How each builder is signed in](models.md#how-each-builder-is-signed-in).
 
 On a healthy install, `hewn doctor` says:
 
@@ -41,7 +44,7 @@ On a healthy install, `hewn doctor` says:
 ✔ workerd       installed
 ✔ Sandbox       Seatbelt: workerd and builders are confined
 ✔ Secrets key   in the macOS Keychain
-✔ Builds tools  claude found, logged in
+✔ Builds tools  Claude Code found, signed in on this Hewn
 ✔ Visual check  chrome-headless-shell
 ✔ Claude Code   Hewn registered (if it asks to sign in: hewn setup --agents claude-code)
 ✔ Codex         Hewn registered (if it asks to sign in: hewn setup --agents codex)

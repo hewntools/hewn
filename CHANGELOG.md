@@ -4,14 +4,19 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 ## 0.4.14 (unreleased)
 
+**If Claude Code builds your tools: sign it in once after you update.** Run `hewn builder sign-in claude` on the machine that runs Hewn. Until then, Claude Code's builds, and the talks in the box where you ask for a new tool or a change, stop and say so. Hewn no longer copies your own Claude Code login into its runs. Codex and OpenCode run on your own sign-in, as before. See [How each builder is signed in](docs/models.md#how-each-builder-is-signed-in).
+
 ### New
 
 - **Choose the second look a new tool gets.** Settings › AI has a new row, **Second look for new tools**: **Critique and craft** (the default, as before), **Critique only**, or **Off**. Each pass is another run of your builder, so fewer passes make a new tool sooner and cheaper. See [Models](docs/models.md#building-tools).
 - **Full auto for an agent's tools.** An agent's sheet on Agents now has two choices under **New tools and changes**. **Checking required**, the default, works as before: everything the agent makes or changes waits for you. With **Full auto** its work goes live once the automated checks pass, warnings included, and only new access (a host, a key, another tool, a model) and new settings wait for you. See [Your approval](docs/building-tools.md#your-approval).
 - **What's new, after an update.** After Hewn is updated, the Inbox has a notice that names the new version and opens the changelog. It counts on the Inbox's badge until you've seen it there. A new Hewn doesn't get one. See [The Inbox](docs/using-hewn.md#the-inbox).
+- **Claude Code signs in once for this Hewn.** `hewn builder sign-in claude` runs Anthropic's own sign-in in a folder of Claude Code's own on this Hewn; your own Claude Code stays signed in as it is. Hewn never reads, copies or writes that login. It asks once for Anthropic's Commercial Terms, which running Claude Code in a product falls under. Settings › AI and `hewn doctor` say whether it's signed in. See [How each builder is signed in](docs/models.md#how-each-builder-is-signed-in).
+- **Runs on: your sign-in or your API key.** Settings › AI › **Runs on** picks which login Claude Code starts with, for every build and talk, yours and agents' alike: its sign-in, or your Anthropic key from Models. If the key goes, Claude Code runs on its sign-in, and the build says so. See [Runs on](docs/models.md#runs-on).
 
 ### Changes
 
+- **Claude Code's builds no longer depend on your own Claude Code.** Until now a build got a copy of your login and wouldn't start when it was about to run out, which only your own use of Claude Code renewed. Claude Code renews its own sign-in on this Hewn as it runs. See [How each builder is signed in](docs/models.md#how-each-builder-is-signed-in).
 - A read that ran too long without a pause is left out of a change's checks only while the tool's code stays the same. A change to the code, which may have fixed it, has it tried once more, so a read that still loops restarts Hewn's tools once per new version of the tool. See [Migrations](spec/tools.md#migrations).
 - **A tool's screen is signed in for minutes at a time.** The session a tool's screen gets when you open it now lasts 5 minutes, not 12 hours. In Hewn's web client a new one comes by itself while the tool is open, without reloading the screen, also after the tab was hidden or the computer slept. See [Tool UIs](spec/tools.md#tool-uis).
 - **`hewn open <tool>` opens the tool's page in Hewn,** as clicking it does, rather than its screen alone in a tab. With `--print`, the link signs that device in, offers it a passkey on the public URL, then opens the tool. See [Using Hewn](docs/using-hewn.md).

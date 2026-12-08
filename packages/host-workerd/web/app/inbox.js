@@ -70,6 +70,7 @@ function needIcon(n, all, size = 36) {
   if (n.kind === "agent") return agentTile(n.title, n.title, size);
   if (n.kind === "model-key") return providerTile(n.id, size);
   if (n.kind === "release") return brandTile(size);
+  if (n.kind === "builder-sign-in") return agentTile("claude-code", n.title, size);
   return h("span", { class: "app-icon", style: { "--size": `${size}px`, "--s": 0 } }, n.kind === "spend" ? "$" : "·");
 }
 
@@ -96,7 +97,7 @@ async function openNeed(n) {
       const c = (await caps(true)).get(n.capabilityId);
       if (n.action === "Replace…" && c) await toolModelSheet(c, { replace: true });
       else await grantsSheet(n.capabilityId);
-    } else if (n.kind === "builder-model") go("#/settings/ai");
+    } else if (n.kind === "builder-model" || n.kind === "builder-sign-in") go("#/settings/ai");
     else if (n.kind === "key-lock") {
       // Whether the agent may build again. The build it's about is in the Inbox too: its log says where the key was.
       const who = n.agentName ?? n.agentId;

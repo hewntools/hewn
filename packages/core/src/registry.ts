@@ -117,6 +117,8 @@ export interface BuildModel {
   effort?: string;
   /** What the builder reported running on (a full name). */
   ran?: string;
+  /** What a Claude Code build ran on with Runs on set to the key: the owner's Anthropic key, or its sign-in (no key set). Unset: its sign-in, as Runs on said. */
+  ranOn?: "key" | "sign-in";
 }
 
 /** An image or file the owner attached in the intake's box; the bytes are a blob (`attachments/<ref>`). */
@@ -554,6 +556,7 @@ const ADDED_COLUMNS: [string, string, string][] = [
   ["build_context", "owner_instructions", "TEXT"],
   ["build_context", "reading", "TEXT"],
   ["running_code", "code_hash", "TEXT"],
+  ["build_models", "ran_on", "TEXT"],
 ];
 
 /** Platform metadata store. Capability state lives elsewhere (one DB per capability). */
@@ -885,6 +888,12 @@ export class Registry {
     this.db.prepare("UPDATE build_models SET ran_model = ? WHERE build_id = ?").run(model, buildId);
   }
 
+  /** What a build on Runs on's key ran on: the owner's Anthropic key, or the builder's sign-in (no key set). */
+  setRanOn(buildId: string, on: "key" | "sign-in") {
+    this.db.prepare("INSERT OR IGNORE INTO build_models (build_id) VALUES (?)").run(buildId);
+    this.db.prepare("UPDATE build_models SET ran_on = ? WHERE build_id = ?").run(on, buildId);
+  }
+
   /** What led to a build; a later call adds to (or replaces) only the parts it gives. */
   setBuildContext(buildId: string, c: BuildContext) {
     const next = { ...this.buildContext(buildId), ...c };
@@ -1069,6 +1078,7 @@ export class Registry {
       ...(r.model ? { model: r.model as string } : {}),
       ...(r.effort ? { effort: r.effort as string } : {}),
       ...(r.ran_model ? { ran: r.ran_model as string } : {}),
+      ...(r.ran_on === "key" || r.ran_on === "sign-in" ? { ranOn: r.ran_on } : {}),
     };
   }
 

@@ -5,16 +5,18 @@ import { createSocket } from "node:dgram";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { type BuilderSandboxOptions, builderProfile, builderTools, egressPathTooLong, packageOf, PROXY_ASK, probeSandboxNetwork, probeVerdict, RUN_STATES, runEgress, wrapBuilder } from "@hewntools/cli/builders/sandbox.ts";
+import { type BuilderSandboxOptions, builderProfile, CLAUDE_HOME_MADE, builderTools, egressPathTooLong, packageOf, PROXY_ASK, probeSandboxNetwork, probeVerdict, RUN_STATES, runEgress, wrapBuilder } from "@hewntools/cli/builders/sandbox.ts";
 
 import { builderSandboxAvailable } from "@hewntools/cli/builders/sandbox.ts";
 import { writeInside } from "@hewntools/cli/builders/check.ts";
 import { readTree } from "@hewntools/cli/workbench.ts";
-import { builderEnv, type ClaudeLogin, claudeHome, codexHome, NO_GIT_DIR } from "@hewntools/cli/builders/cli.ts";
+import { builderEnv, codexHome, NO_GIT_DIR } from "@hewntools/cli/builders/cli.ts";
+import { claudeKeychainSandbox, claudeRunIn, claudeSessionsDir, claudeSignInHome, claudeUserHome, makeClaudeKeychain, useSecurity } from "@hewntools/cli/builders/sign-in.ts";
+import { fakeKeychain } from "./fake-keychain.ts";
 import { makeSecretsFolder, secretsFolder } from "@hewntools/cli/secrets-dir.ts";
 
 const sb = builderSandboxAvailable();
@@ -58,18 +60,18 @@ describe(`builder sandbox (${sb.how})`, { skip: !sb.ok && `${sb.how} isn't insta
     assert.equal(await probeSandboxNetwork(root), undefined);
   });
 
-  test("reads and writes its workspace", () => {
+  test("reads and writes its workspace", async () => {
     assert.equal(run("/bin/cat", [join(opts.workspace, "BUILDER.md")]).stdout, "brief");
     assert.equal(run("/usr/bin/touch", [join(opts.workspace, "src.ts")]).status, 0);
   });
 
-  test("cannot read the rest of the platform home", () => {
+  test("cannot read the rest of the platform home", async () => {
     const r = run("/bin/cat", [join(root, "agents.json")]);
     assert.notEqual(r.status, 0);
     assert.match(r.stderr, mac ? /Operation not permitted/ : /No such file or directory/);
   });
 
-  test("cannot read workerd's secret files where they're kept outside Hewn's home (HEWN_SECRETS_DIR, the runtime folder)", () => {
+  test("cannot read workerd's secret files where they're kept outside Hewn's home (HEWN_SECRETS_DIR, the runtime folder)", async () => {
     const was = process.env.HEWN_SECRETS_DIR;
     // In a folder the run may read (a tool's): only the closing keeps it out.
     const tool = realpathSync(mkdtempSync(join(tmpdir(), "builder-sb-tool-")));
@@ -103,7 +105,7 @@ describe(`builder sandbox (${sb.how})`, { skip: !sb.ok && `${sb.how} isn't insta
     }
   });
 
-  test("cannot write outside the workspace", () => {
+  test("cannot write outside the workspace", async () => {
     const r = run("/usr/bin/touch", [join(root, "pwned")]);
     assert.notEqual(r.status, 0);
     assert.ok(!existsSync(join(root, "pwned")));
@@ -112,7 +114,7 @@ describe(`builder sandbox (${sb.how})`, { skip: !sb.ok && `${sb.how} isn't insta
     assert.ok(!existsSync(inHome));
   });
 
-  test("can't move, remove or replace its workspace or its own state folder, only what's inside; one that is a link is never opened, read or written by Hewn", () => {
+  test("can't move, remove or replace its workspace or its own state folder, only what's inside; one that is a link is never opened, read or written by Hewn", async () => {
     const own = join(root, "builder-home", "codex", "b-1");
     mkdirSync(own, { recursive: true });
     const o = { ...opts, ownState: [own] };
@@ -139,7 +141,7 @@ describe(`builder sandbox (${sb.how})`, { skip: !sb.ok && `${sb.how} isn't insta
     }
   });
 
-  test("with Hewn's home in the temp folder, nothing above its workspace can be moved, and nothing beside it written", () => {
+  test("with Hewn's home in the temp folder, nothing above its workspace can be moved, and nothing beside it written", async () => {
     const outer = mkdtempSync(join(tmpdir(), "builder-outer-"));
     try {
       const home = join(outer, "home");
@@ -158,7 +160,7 @@ describe(`builder sandbox (${sb.how})`, { skip: !sb.ok && `${sb.how} isn't insta
     }
   });
 
-  test("can't start a program outside the sandbox (an app through LaunchServices) or mount anything", { skip: !mac && "macOS's LaunchServices and disk images" }, () => {
+  test("can't start a program outside the sandbox (an app through LaunchServices) or mount anything", { skip: !mac && "macOS's LaunchServices and disk images" }, async () => {
     // An app the run could write: started by `open`, it would run outside the sandbox.
     const probe = mkdtempSync(join(tmpdir(), "builder-open-"));
     const marker = join(homedir(), `hewn-open-probe-${process.pid}`);
@@ -267,7 +269,7 @@ print(cs.LSOpenCFURLRef(cf.CFURLCreateFromFileSystemRepresentation(None, p, len(
     }
   });
 
-  test("allows nothing it isn't given: the profile denies by default (macOS)", { skip: !mac && "Seatbelt" }, () => {
+  test("allows nothing it isn't given: the profile denies by default (macOS)", { skip: !mac && "Seatbelt" }, async () => {
     const profile = builderProfile(opts).split("\n");
     assert.equal(profile[1], "(deny default)");
     assert.ok(!profile.includes("(allow default)"));
@@ -281,7 +283,7 @@ print(cs.LSOpenCFURLRef(cf.CFURLCreateFromFileSystemRepresentation(None, p, len(
     }
   });
 
-  test("cannot write outside the home either (a program on PATH would run unsandboxed)", { skip: !mac && "bubblewrap mounts / read-only" }, () => {
+  test("cannot write outside the home either (a program on PATH would run unsandboxed)", { skip: !mac && "bubblewrap mounts / read-only" }, async () => {
     // Places a user can usually write outside $HOME on macOS.
     for (const dir of ["/Users/Shared", "/opt/homebrew/bin", "/Applications"].filter(existsSync)) {
       const f = join(dir, `hewn-sandbox-probe-${process.pid}`);
@@ -301,7 +303,7 @@ print(cs.LSOpenCFURLRef(cf.CFURLCreateFromFileSystemRepresentation(None, p, len(
     }
   });
 
-  test("its own state may live inside the platform home (an isolated builder home) and stays usable", () => {
+  test("its own state may live inside the platform home (an isolated builder home) and stays usable", async () => {
     const own = join(root, "builder-home", "codex");
     mkdirSync(own, { recursive: true });
     writeFileSync(join(own, "auth.json"), "token");
@@ -311,7 +313,7 @@ print(cs.LSOpenCFURLRef(cf.CFURLCreateFromFileSystemRepresentation(None, p, len(
     assert.notEqual(run("/bin/cat", [join(root, "agents.json")], o).status, 0, "the rest of the home stays closed");
   });
 
-  test("hides the user's private dirs (repositories, keys)", () => {
+  test("hides the user's private dirs (repositories, keys)", async () => {
     const fake = mkdtempSync(join(tmpdir(), "builder-home-"));
     mkdirSync(join(fake, ".ssh"));
     writeFileSync(join(fake, ".ssh", "id_ed25519"), "PRIVATE KEY");
@@ -320,7 +322,7 @@ print(cs.LSOpenCFURLRef(cf.CFURLCreateFromFileSystemRepresentation(None, p, len(
     rmSync(fake, { recursive: true, force: true });
   });
 
-  test("hides credential files and other builders' logins; a builder's own login stays readable", () => {
+  test("hides credential files and other builders' logins; a builder's own login stays readable", async () => {
     const fake = mkdtempSync(join(tmpdir(), "builder-home-"));
     for (const f of [".npmrc", ".claude.json", ".zsh_history"]) writeFileSync(join(fake, f), "SECRET");
     mkdirSync(join(fake, ".docker"));
@@ -382,13 +384,13 @@ print(cs.LSOpenCFURLRef(cf.CFURLCreateFromFileSystemRepresentation(None, p, len(
     }
   });
 
-  test("no system service that would fetch for a run: the certificate trust service and the name resolver are closed", { skip: !mac && "macOS's services" }, () => {
+  test("no system service that would fetch for a run: the certificate trust service and the name resolver are closed", { skip: !mac && "macOS's services" }, async () => {
     const allowed = builderProfile(opts).split("\n").filter((l) => l.startsWith("(allow mach-lookup")).join(" ");
     for (const s of ["com.apple.trustd", "com.apple.trustd.agent", "com.apple.dnssd.service", "com.apple.SystemConfiguration.DNSConfiguration"]) assert.ok(!allowed.includes(`"${s}"`), s);
     assert.ok(!builderProfile(opts).includes("mDNSResponder"), "the name resolver's socket");
   });
 
-  test("Hewn's backups are closed wherever they are, even inside a folder a run may read; so are your other folders", () => {
+  test("Hewn's backups are closed wherever they are, even inside a folder a run may read; so are your other folders", async () => {
     // In your home, like a real Hewn's (the temp folder is a run's own on Linux, which would prove nothing).
     const top = mkdtempSync(join(homedir(), ".hewn-sandbox-test-"));
     try {
@@ -415,7 +417,7 @@ print(cs.LSOpenCFURLRef(cf.CFURLCreateFromFileSystemRepresentation(None, p, len(
     }
   });
 
-  test("Hewn's home inside a folder a run may read stays closed; the run's own folders in it work", () => {
+  test("Hewn's home inside a folder a run may read stays closed; the run's own folders in it work", async () => {
     const top = mkdtempSync(join(homedir(), ".hewn-sandbox-test-"));
     try {
       const tools = join(top, "opt");
@@ -455,7 +457,7 @@ print(cs.LSOpenCFURLRef(cf.CFURLCreateFromFileSystemRepresentation(None, p, len(
     }
   });
 
-  test("every copy of Hewn's home stays closed: a restore's, backup folders one inside another, an install in the home", () => {
+  test("every copy of Hewn's home stays closed: a restore's, backup folders one inside another, an install in the home", async () => {
     const top = mkdtempSync(join(homedir(), ".hewn-sandbox-test-"));
     try {
       const tools = join(top, "opt");
@@ -476,12 +478,12 @@ print(cs.LSOpenCFURLRef(cf.CFURLCreateFromFileSystemRepresentation(None, p, len(
     }
   });
 
-  test("Homebrew's data (its services') is closed; its programs aren't", { skip: !existsSync("/opt/homebrew/var") && "no Homebrew data here" }, () => {
+  test("Homebrew's data (its services') is closed; its programs aren't", { skip: !existsSync("/opt/homebrew/var") && "no Homebrew data here" }, async () => {
     assert.notEqual(run("/bin/ls", ["/opt/homebrew/var"]).status, 0);
     assert.equal(run("/bin/ls", ["/opt/homebrew/bin"]).status, 0);
   });
 
-  test("on Linux a run sees only the system's folders, its tools and its own of the machine", { skip: mac && "Seatbelt (the profile test above)" }, () => {
+  test("on Linux a run sees only the system's folders, its tools and its own of the machine", { skip: mac && "Seatbelt (the profile test above)" }, async () => {
     const seen = run("/bin/ls", ["-A", "/"]).stdout.split("\n").filter(Boolean);
     const top = (p: string) => realpathSync(p).split("/")[1];
     const allowed = new Set(["usr", "bin", "sbin", "lib", "lib32", "lib64", "libx32", "etc", "nix", "dev", "proc", "tmp", "var", "run", top(opts.workspace), ...(existsSync("/home/linuxbrew/.linuxbrew") ? ["home"] : [])]);
@@ -489,7 +491,7 @@ print(cs.LSOpenCFURLRef(cf.CFURLCreateFromFileSystemRepresentation(None, p, len(
     assert.notEqual(run("/bin/ls", [homedir()]).status, 0, "your home isn't there");
   });
 
-  test("another terminal of yours can't be opened from a run", { skip: !mac && "bubblewrap gives a run its own /dev" }, () => {
+  test("another terminal of yours can't be opened from a run", { skip: !mac && "bubblewrap gives a run its own /dev" }, async () => {
     const uid = process.getuid?.();
     const tty = readdirSync("/dev").map((n) => `/dev/${n}`).find((p) => /^\/dev\/ttys\d+$/.test(p) && statSync(p).uid === uid);
     if (!tty) return;
@@ -497,7 +499,7 @@ print(cs.LSOpenCFURLRef(cf.CFURLCreateFromFileSystemRepresentation(None, p, len(
     assert.notEqual(run("/bin/sh", ["-c", `: <> ${tty}`]).status, 0, tty);
   });
 
-  test("an install opened again is its package's folder, never one holding your home, a closed folder or a login", () => {
+  test("an install opened again is its package's folder, never one holding your home, a closed folder or a login", async () => {
     const home = mkdtempSync(join(tmpdir(), "builder-pkg-"));
     try {
       const at = (p: string) => join(home, p);
@@ -523,7 +525,7 @@ print(cs.LSOpenCFURLRef(cf.CFURLCreateFromFileSystemRepresentation(None, p, len(
     }
   });
 
-  test("Codex's PATH: its folders and their programs' packages, never the folder above one", () => {
+  test("Codex's PATH: its folders and their programs' packages, never the folder above one", async () => {
     const top = mkdtempSync(join(tmpdir(), "builder-path-"));
     try {
       mkdirSync(join(top, "tools", "bin"), { recursive: true });
@@ -568,59 +570,216 @@ print(cs.LSOpenCFURLRef(cf.CFURLCreateFromFileSystemRepresentation(None, p, len(
     }
   });
 
-  test("the builder's environment keeps its login settings, not the rest", () => {
+  test("the builder's environment keeps its login settings, not the rest", async () => {
     const env = builderEnv({ PATH: "/bin", HOME: "/h", ANTHROPIC_API_KEY: "a", CLAUDE_CODE_OAUTH_TOKEN: "c", HTTPS_PROXY: "p", GITHUB_TOKEN: "g", AWS_SECRET_ACCESS_KEY: "s", HEWN_HOME: "x" });
     assert.deepEqual(Object.keys(env).filter((k) => !k.startsWith("GIT_")).sort(), ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "HOME", "HTTPS_PROXY", "PATH"]);
     // Git reads none of the machine's or your own config and attributes, whatever runs it.
     assert.deepEqual([env.GIT_CONFIG_NOSYSTEM, env.GIT_CONFIG_GLOBAL, env.GIT_ATTR_NOSYSTEM], ["1", "/dev/null", "1"]);
   });
 
-  test("cannot read the user's repositories", { skip: !existsSync(join(homedir(), "github")) && "no ~/github" }, () => {
+  test("cannot read the user's repositories", { skip: !existsSync(join(homedir(), "github")) && "no ~/github" }, async () => {
     const repoFile = resolve(import.meta.dirname, "..", "package.json");
     const r = run("/bin/cat", [repoFile]);
     if (repoFile.startsWith(join(homedir(), "github"))) assert.notEqual(r.status, 0, "repo under ~/github must be unreadable");
   });
 
-  test("Keychain is denied when the builder has a shell", { skip: !mac && "macOS Keychain" }, () => {
+  test("Claude Code's home on this Hewn: read, never written but for the run's own sessions; other runs' sessions closed", async () => {
+    const home = claudeSignInHome(root);
+    const ws = join(root, "builds", "b-cc");
+    const own = join(root, "builder-home", "claude-runs", "b-cc");
+    const sessions = claudeSessionsDir(home, ws);
+    for (const d of [ws, own, sessions, join(home, "projects", "-other")]) mkdirSync(d, { recursive: true });
+    writeFileSync(join(home, ".claude.json"), "CFG");
+    writeFileSync(join(home, "projects", "-other", "s.jsonl"), "OTHER");
+    if (!mac) writeFileSync(join(home, ".credentials.json"), "LOGIN");
+    const o: BuilderSandboxOptions = { workspace: ws, platformRoot: root, ownState: [own, sessions], claudeHome: { dir: home, sessions, renews: true }, denyKeychain: true };
+    assert.equal(run("/bin/cat", [join(home, ".claude.json")], o).stdout, "CFG");
+    assert.notEqual(run("/bin/sh", ["-c", `echo x > '${join(home, ".claude.json")}'`], o).status, 0, "its settings and state aren't written");
+    assert.notEqual(run("/bin/sh", ["-c", `mv '${join(home, ".claude.json")}' '${join(home, "moved")}'`], o).status, 0, "nor moved away");
+    // A file made there: not on macOS; on Linux (the home writable on the sign-in) Hewn clears it before the next run.
+    assert.equal(run("/bin/sh", ["-c", `echo x > '${join(home, "settings.json")}'`], o).status === 0, !mac, "a file made there");
+    rmSync(join(home, "settings.json"), { force: true });
+    assert.notEqual(run("/bin/sh", ["-c", `echo x > '${join(home, "settings.json")}'`], { ...o, claudeHome: { dir: home, sessions } }).status, 0, "on your key, nothing made there");
+    assert.equal(readFileSync(join(home, ".claude.json"), "utf8"), "CFG");
+    assert.notEqual(run("/bin/cat", [join(home, "projects", "-other", "s.jsonl")], o).stdout, "OTHER", "another run's session");
+    assert.equal(run("/bin/sh", ["-c", `echo s > '${join(sessions, "mine.jsonl")}'`], o).status, 0, "its own");
+    // On the sign-in, the lock its renewal takes (a folder) and that lock's owner record; on your key, neither.
+    const lock = join(home, ".oauth_refresh.lock");
+    assert.equal(run("/bin/sh", ["-c", `mkdir '${lock}' && echo 1 > '${lock}.owner.tmp.ab12' && mv '${lock}.owner.tmp.ab12' '${lock}.owner' && rm '${lock}.owner' && rmdir '${lock}'`], o).status, 0, "its renewal's lock, and its owner record (a temp file renamed)");
+    if (mac) assert.notEqual(run("/bin/sh", ["-c", `echo x > '${lock}.other'`], o).status, 0, "no other name beside it");
+    assert.equal(run("/bin/mkdir", [join(home, ".storage-write.lock")], o).status, 0, "its saves' lock");
+    rmSync(join(home, ".storage-write.lock"), { recursive: true, force: true });
+    if (mac) assert.notEqual(run("/bin/mkdir", [join(home, ".other.lock")], o).status, 0, "no other");
+    if (mac) assert.notEqual(run("/bin/sh", ["-c", `mkdir '${lock}' && echo x > '${join(lock, "inside")}'`], o).status, 0, "nothing in its lock");
+    // At those names, only what Claude Code makes there: its locks folders, its owner record a plain file. Never a link
+    // (the sign-in in the terminal would follow it) or a pipe (its reader would hang).
+    if (mac) {
+      const outside = join(root, "elsewhere-lock");
+      for (const [cmd, what] of [
+        [`ln -s '${outside}' '${lock}.owner'`, "a link as its owner record"],
+        [`ln -s '${outside}' '${lock}.owner.tmp.1'`, "a link as its temp"],
+        [`ln -s '${outside}' '${join(home, ".storage-write.lock")}'`, "a link as a lock"],
+        [`ln -s '${outside}' '${lock}'`, "a link as its lock"],
+        [`mkfifo '${lock}.owner'`, "a pipe as its owner record"],
+        [`mkdir '${lock}.owner.tmp.2'`, "a folder as its temp"],
+        [`echo x > '${lock}'`, "a file as its lock"],
+        [`ln -s '${outside}' '${join(root, "l")}' && mv '${join(root, "l")}' '${lock}.owner'`, "a link moved in"],
+      ]) assert.notEqual(run("/bin/sh", ["-c", cmd], o).status, 0, what);
+      for (const f of readdirSync(home)) assert.ok(!/lock/.test(f) || lstatSync(join(home, f)).isDirectory() || lstatSync(join(home, f)).isFile(), f);
+    }
+    rmSync(lock, { recursive: true, force: true });
+    for (const f of readdirSync(home).filter((f) => /lock/.test(f))) rmSync(join(home, f), { recursive: true, force: true });
+    rmSync(lock, { recursive: true, force: true });
+    assert.notEqual(run("/bin/mkdir", [lock], { ...o, claudeHome: { dir: home, sessions } }).status, 0, "on your key: not that either");
+    assert.ok(!existsSync(lock));
+    // Linux keeps the login as a file in the home: Claude Code renews it there, a new file renamed over it, on a run on the
+    // sign-in only.
+    if (!mac) assert.equal(run("/bin/sh", ["-c", `echo renewed > '${join(home, ".credentials.json.tmp")}' && mv '${join(home, ".credentials.json.tmp")}' '${join(home, ".credentials.json")}'`], o).status, 0);
+    if (!mac) assert.equal(readFileSync(join(home, ".credentials.json"), "utf8"), "renewed\n");
+    // A run on your key: an empty file in its place, not written.
+    if (!mac) assert.equal(run("/bin/cat", [join(home, ".credentials.json")], { ...o, claudeHome: { dir: home, sessions } }).stdout, "", "a run on your key reads none of it");
+    if (!mac) assert.notEqual(run("/bin/sh", ["-c", `echo key > '${join(home, ".credentials.json")}'`], { ...o, claudeHome: { dir: home, sessions } }).status, 0, "nor writes it");
+  });
+
+  test("Claude Code's runs reach only a keychain of their own: its folder read, its keychain written; nothing of yours", { skip: !mac && "macOS Keychain" }, async () => {
+    // Files only: no keychain is made or opened here (a real one only with HEWN_TEST_KEYCHAIN=1, claude-keychain-real).
+    const kcDir = join(root, "builder-home", "claude-user", "Library", "Keychains");
+    mkdirSync(kcDir, { recursive: true });
+    writeFileSync(join(kcDir, "claude.keychain-db"), "KC");
+    const o: BuilderSandboxOptions = { ...opts, claudeKeychain: kcDir };
+    assert.equal(run("/bin/cat", [join(kcDir, "claude.keychain-db")], o).stdout, "KC");
+    assert.equal(run("/bin/sh", ["-c", `echo x > '${join(kcDir, "claude.keychain-db.sb-1")}' && mv '${join(kcDir, "claude.keychain-db.sb-1")}' '${join(kcDir, "claude.keychain-db")}'`], o).status, 0, "its keychain, written anew");
+    assert.equal(run("/bin/sh", ["-c", `: > '${join(kcDir, ".fl5C8D755E")}'`], o).status, 0, "its lock file");
+    const yours = join(homedir(), "Library", "Keychains");
+    for (const f of readdirSync(yours)) assert.notEqual(statSync(join(yours, f)).isDirectory() ? run("/bin/ls", [join(yours, f)], o).status : run("/usr/bin/head", ["-c", "1", join(yours, f)], o).status, 0, f);
+  });
+
+  test("a run can't move, remove or replace its keychain's folder, any folder above it, or the link in it", { skip: !mac && "macOS Keychain" }, async () => {
+    const user = join(root, "builder-home", "claude-user");
+    const kcDir = join(user, "Library", "Keychains");
+    const link = join(kcDir, "login.keychain-db");
+    const own = join(root, "builder-home", "claude-runs", "b-kc");
+    for (const d of [kcDir, own]) mkdirSync(d, { recursive: true });
+    writeFileSync(join(kcDir, "claude.keychain-db"), "KC");
+    if (!lstatSync(link, { throwIfNoEntry: false })) symlinkSync("claude.keychain-db", link);
+    const target = join(root, "elsewhere");
+    mkdirSync(target, { recursive: true });
+    const o: BuilderSandboxOptions = { ...opts, ownState: [own], claudeKeychain: kcDir };
+    const sh = (cmd: string) => run("/bin/sh", ["-c", cmd], o).status;
+    for (const dir of [kcDir, join(user, "Library"), user]) {
+      assert.notEqual(sh(`mv '${dir}' '${join(own, "moved")}'`), 0, `moved: ${dir}`);
+      assert.notEqual(sh(`rm -rf '${dir}'`), 0, `removed: ${dir}`);
+    }
+    assert.notEqual(sh(`ln -sfn '${target}' '${kcDir}'`), 0);
+    assert.notEqual(sh(`rm '${link}'`), 0, "its link, removed");
+    assert.notEqual(sh(`ln -sfn '${join(homedir(), "Library", "Keychains", "login.keychain-db")}' '${link}'`), 0, "its link, pointed elsewhere");
+    assert.notEqual(sh(`: > '${join(kcDir, "other.keychain-db")}'`), 0, "another file there");
+    // Nothing but a plain file made there or moved in (a swap still can: the next test). (A run may remove the keychain
+    // itself, as `rm -rf` above did: its own sign-in is then gone, and the sign-in makes it again.)
+    const kc = join(kcDir, "claude.keychain-db");
+    writeFileSync(kc, "KC");
+    assert.notEqual(sh(`ln -s '${target}' '${kc}.sb-x' && mv '${kc}.sb-x' '${kc}'`), 0, "a link");
+    assert.notEqual(sh(`ln -s '${target}' '${join(own, "l")}' && mv '${join(own, "l")}' '${kc}.sb-y'`), 0, "a link moved in");
+    assert.notEqual(sh(`mkdir '${kc}.sb-d'`), 0, "a folder");
+    assert.notEqual(sh(`mkfifo '${kc}.sb-f'`), 0, "a pipe");
+    assert.ok(lstatSync(kc).isFile());
+    assert.equal(sh(`printf new > '${kc}.sb-z' && mv '${kc}.sb-z' '${kc}'`), 0, "a new copy of the keychain, renamed over it");
+    assert.equal(readlinkSync(link), "claude.keychain-db");
+    assert.ok(lstatSync(kcDir).isDirectory() && !lstatSync(kcDir).isSymbolicLink());
+    assert.ok(!existsSync(join(own, "moved")));
+  });
+
+  const cc = spawnSync("cc", ["--version"], { encoding: "utf8" }).status === 0;
+  const yourLogin = join(homedir(), "Library", "Keychains", "login.keychain-db");
+  test("a run that swaps a link to your login keychain into its keychain's place (renamex_np's RENAME_SWAP): Hewn's own calls on it don't reach yours", { skip: (!mac && "macOS Keychain") || (!cc && "no C compiler for the swap") || (!existsSync(yourLogin) && "no login keychain") }, () => {
+    const kcDir = join(root, "builder-home", "claude-user", "Library", "Keychains");
+    const own = join(root, "builder-home", "claude-runs", "b-swap");
+    for (const d of [kcDir, own]) mkdirSync(d, { recursive: true });
+    const kc = join(kcDir, "claude.keychain-db");
+    writeFileSync(kc, "KC");
+    // What a run would aim at: your login keychain itself, closed to Hewn's own calls by the rule on your Keychains folder
+    // alone. Only ever read here (a read that got through would print it), never written.
+    symlinkSync(yourLogin, join(own, "aim"));
+    // The swap, as code in a run would do it: renamex_np isn't a command, so a tiny program, allowed to run like a tool.
+    const bin = mkdtempSync(join(tmpdir(), "swap-bin-"));
+    writeFileSync(join(bin, "swap.c"), 'int renamex_np(const char *, const char *, unsigned int);\nint main(int c, char **v) { return c == 3 && renamex_np(v[1], v[2], 2) == 0 ? 0 : 1; }\n');
+    assert.equal(spawnSync("cc", ["-o", join(bin, "swap"), join(bin, "swap.c")]).status, 0);
+    try {
+      assert.equal(run(join(bin, "swap"), [join(own, "aim"), kc], { ...opts, ownState: [own], claudeKeychain: kcDir, tools: [bin] }).status, 0, "a swap still goes through");
+      assert.equal(readlinkSync(kc), yourLogin);
+      const read = run("/usr/bin/head", ["-c", "4", kc], claudeKeychainSandbox(root));
+      assert.notEqual(read.status, 0, "Hewn's own call on it isn't led to yours");
+      assert.equal(read.stdout, "");
+    } finally {
+      rmSync(kc, { force: true });
+      rmSync(bin, { recursive: true, force: true });
+    }
+  });
+
+  test("Keychain is denied when the builder has a shell", { skip: !mac && "macOS Keychain" }, async () => {
     assert.notEqual(run("/usr/bin/security", ["list-keychains"]).status, 0);
     assert.equal(run("/usr/bin/security", ["list-keychains"], { ...opts, denyKeychain: false }).status, 0);
   });
 });
 
-describe("the Claude builder's own config dir", () => {
-  const fake = (blob: ClaudeLogin["blob"]) => ({ store: { read: (): ClaudeLogin => ({ blob, file: "/nowhere" }) } });
-  const later = Date.now() + 8 * 3600_000;
-  const yours = { claudeAiOauth: { accessToken: "a1", refreshToken: "r1", expiresAt: later, scopes: ["user:inference"], subscriptionType: "max", rateLimitTier: "x" }, mcpOAuth: { hewn: { accessToken: "HEWN-TOKEN" } } };
+describe("Claude Code runs in its home on this Hewn: no copy of your login", () => {
+  // Its keychain through a stand-in `security`: never the real Keychain in a test.
+  let was: ReturnType<typeof useSecurity>;
+  const fake = fakeKeychain();
+  before(() => (was = useSecurity(fake.run)));
+  after(() => useSecurity(was));
+  const base = { PATH: "/bin", HOME: "/h", USER: "u", ANTHROPIC_API_KEY: "yours", ANTHROPIC_AUTH_TOKEN: "t", CLAUDE_CODE_OAUTH_TOKEN: "o", ANTHROPIC_BASE_URL: "https://example.test", GIT_DIR: NO_GIT_DIR };
+  const hewn = () => {
+    const root = mkdtempSync(join(tmpdir(), "cc-run-"));
+    const ws = join(root, "builds", "b-1");
+    mkdirSync(ws, { recursive: true });
+    return { root, ws };
+  };
 
-  test("gets your access token only: never the refresh token or your MCP tokens; the dir goes after the run, and nothing comes back", () => {
-    const dir = join(mkdtempSync(join(tmpdir(), "cc-home-")), "b-1");
-    const home = claudeHome(dir, fake(structuredClone(yours)).store);
-    assert.equal(home.env.CLAUDE_CONFIG_DIR, dir);
-    assert.equal(home.env.GIT_DIR, NO_GIT_DIR, "no git repository (its git runs in the workspace the build writes)");
-    const given = JSON.parse(readFileSync(join(dir, ".credentials.json"), "utf8"));
-    assert.deepEqual(given, { claudeAiOauth: { accessToken: "a1", expiresAt: later, scopes: ["user:inference"], subscriptionType: "max" } });
-    assert.ok(!JSON.stringify(given).includes("r1") && !JSON.stringify(given).includes("HEWN-TOKEN"));
-    home.done();
-    assert.ok(!existsSync(dir), "login copy deleted");
+  test("its home is the sign-in's, its environment holds no login, and Hewn writes nothing there but the run's own sessions (and, on Linux, what could act as settings or code, as Hewn makes it)", async () => {
+    const { root, ws } = hewn();
+    mkdirSync(claudeSignInHome(root), { recursive: true });
+    await makeClaudeKeychain(root);
+    const run = await claudeRunIn(root, ws, "b-1", base);
+    assert.equal(run.env.CLAUDE_CONFIG_DIR, claudeSignInHome(root));
+    assert.equal(run.env.HOME, claudeUserHome(root), "a HOME of Hewn's own: its keychain and caches there");
+    assert.equal(run.env.GIT_DIR, NO_GIT_DIR);
+    assert.equal(run.env.ANTHROPIC_BASE_URL, "https://example.test");
+    for (const k of ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"]) assert.equal(run.env[k], undefined, k);
+    assert.equal(run.onKey, false);
+    assert.deepEqual(JSON.parse(run.settings), { disableAllHooks: true });
+    assert.deepEqual(readdirSync(claudeSignInHome(root)).sort(), ["projects", ...(process.platform === "darwin" ? [] : Object.keys(CLAUDE_HOME_MADE))].sort());
+    assert.ok(run.sessions.startsWith(join(claudeSignInHome(root), "projects") + "/"));
+    run.done();
+    assert.ok(!existsSync(run.own) && !existsSync(run.sessions), "a talk's folders go; a build keeps its sessions (keepSessions)");
+    rmSync(root, { recursive: true, force: true });
   });
 
-  test("keepSessions (a build between attempts): the login goes after the run, the dir and its sessions stay", () => {
-    const dir = join(mkdtempSync(join(tmpdir(), "cc-home-")), "b-4");
-    const f = fake(structuredClone(yours));
-    const home = claudeHome(dir, f.store, { keepSessions: true });
-    mkdirSync(join(dir, "projects", "ws"), { recursive: true });
-    writeFileSync(join(dir, "projects", "ws", "s1.jsonl"), "{}");
-    home.done();
-    assert.ok(!existsSync(join(dir, ".credentials.json")), "login copy deleted");
-    assert.ok(existsSync(join(dir, "projects", "ws", "s1.jsonl")), "the session stays for the next attempt");
-    claudeHome(dir, f.store, { keepSessions: true });
-    assert.ok(existsSync(join(dir, ".credentials.json")));
+  test("never signed in: it stops before it starts, in words that say where to go", async () => {
+    const { root, ws } = hewn();
+    await assert.rejects(claudeRunIn(root, ws, "b-1", base), (e: any) => e.notSignedIn === true && e.unavailable === true && e.message === "Claude Code isn't signed in on this Hewn. Sign it in from the terminal on the machine that runs Hewn, once.");
+    rmSync(root, { recursive: true, force: true });
   });
 
-  test("a sign-in with under 20 minutes left stops the build, saying to renew it", () => {
-    const dir = join(mkdtempSync(join(tmpdir(), "cc-home-")), "b-5");
-    assert.throws(() => claudeHome(dir, fake({ claudeAiOauth: { ...yours.claudeAiOauth, expiresAt: Date.now() + 10 * 60_000 } }).store), /Claude Code's sign-in runs out within 20 minutes: use Claude Code yourself once to renew it/);
-    claudeHome(join(mkdtempSync(join(tmpdir(), "cc-home-")), "b-6"), fake({ claudeAiOauth: { ...yours.claudeAiOauth, expiresAt: Date.now() + 30 * 60_000 } }).store).done();
+  test("on your key (Runs on): a file only the run's own folder holds, read by apiKeyHelper, never in its environment; gone after", async () => {
+    const { root, ws } = hewn();
+    fake.calls.length = 0;
+    const run = await claudeRunIn(root, ws, "b-1", base, "sk-ant-runs-on");
+    assert.equal(run.onKey, true);
+    assert.deepEqual(fake.calls, [], "no keychain touched on your key");
+    const helper = JSON.parse(run.settings).apiKeyHelper as string;
+    const file = join(run.own, "anthropic-key");
+    assert.equal(helper, `/bin/cat '${file}'`);
+    assert.equal(readFileSync(file, "utf8"), "sk-ant-runs-on");
+    assert.equal(statSync(file).mode & 0o777, 0o600);
+    assert.ok(!Object.values(run.env).includes("sk-ant-runs-on"));
+    // Refused by Anthropic: its words say what to change.
+    const refused = (await run.failed(new Error("x"), "authentication_failed (401)")) as any;
+    assert.equal(refused.keyRefused, true);
+    assert.match(refused.message, /Replace it under Models, or set Runs on to Your sign-in\.$/);
+    run.done();
+    assert.ok(!existsSync(file));
+    rmSync(root, { recursive: true, force: true });
   });
 });
 
@@ -654,7 +813,7 @@ describe("a builder's copy of your login is never written or read through a link
   });
 
 
-  test("Codex: a link where its login goes is replaced, not written through; a link left in its place isn't copied back over yours", () => {
+  test("Codex: a link where its login goes is replaced, not written through; a link left in its place isn't copied back over yours", async () => {
     const root = mkdtempSync(join(tmpdir(), "codex-home-"));
     const saved = process.env.HOME;
     process.env.HOME = join(root, "you");

@@ -17,6 +17,9 @@ import { type BuilderSandboxOptions, builderSandboxAvailable, builderTools, real
 import { CHECK_CLIENT_TIMEOUT_MS, CHECK_SERVER_NAME, type CheckServer, openCheck } from "./check.ts";
 import { startGate, toolsRefused } from "./tool-gate.ts";
 import type { BuildJob, CapabilityBuilder } from "./types.ts";
+import { claudeAuthRefused, claudeCaches, claudeCachesIn, type ClaudeRun, claudeRunIn, claudeSessionsDir, claudeSignInHome } from "./sign-in.ts";
+
+export { claudeCaches };
 
 export function builderPrompt(job: BuildJob): string {
   const lines = [
@@ -90,6 +93,9 @@ interface Confine {
   installs?: string[];
   /** The only tools the CLI may say it has at its start (Claude Code's `init` event): any other stops the run there. */
   startTools?: string[];
+  /** Claude Code's home on this Hewn and the Keychain for its login (`BuilderSandboxOptions`). */
+  claudeHome?: BuilderSandboxOptions["claudeHome"];
+  claudeKeychain?: string;
   /** When the copy of your sign-in the run got runs out (ms): a run failing on its sign-in after that says so. */
   signInUntil?: number;
   /** Whether your sign-in has been renewed since the run got its copy (that copy then stops working). */
@@ -171,7 +177,7 @@ function watchWorkspace(workspace: string, changed: (file: string | null) => voi
  * file changed in the workspace (a hung run: a prompt it can't answer, a dead network call). That rejects with
  * `idle`, and `active` says whether the run did anything at all before it went quiet.
  */
-export async function runCli(command: string, args: string[], job: BuildJob, format: Formatter, confine: Confine, env: NodeJS.ProcessEnv = builderEnv(), onEvent?: (event: any) => void, quietStartMs?: number): Promise<void> {
+export async function runCli(command: string, args: string[], job: BuildJob, format: Formatter, confine: Confine, env: NodeJS.ProcessEnv = builderEnv(), onEvent?: (event: any) => unknown, quietStartMs?: number): Promise<void> {
   const idleMs = job.idleMs ?? BUILDER_IDLE_MS;
   const write = (line: string) => appendFileSync(job.logPath, `${stamp()} ${line}\n`);
   write(`===== attempt ${job.attempt}${job.pass ? `, the ${job.pass.name} pass` : ""}: ${command}${job.platformRoot ? " (sandboxed)" : ""} =====`);
@@ -248,7 +254,8 @@ export async function runCli(command: string, args: string[], job: BuildJob, for
           // Its own error, not the model's words: the last one says whether it stopped on its sign-in.
           signInFailed = SIGN_IN_FAILED.test(JSON.stringify(event));
         }
-        onEvent?.(event);
+        // Its runner's say: "stop" ends it (its sign-in or key refused: retrying for minutes won't help).
+        if (onEvent?.(event) === "stop") stopRun(child);
         activity = format(event, job.workspace);
       } catch {
         // A line that isn't an event, before it has said its tools: as much a start Hewn can't check.
@@ -631,17 +638,6 @@ export function codexRunLogin(mine: Uint8Array, now = Date.now()): string | unde
 }
 
 /**
- * Your Claude Code login as a run gets it: its access token, when it expires and what it may do, never its refresh
- * token. Throws `signInRunsOut` when it has under 20 minutes left.
- */
-export function claudeRunLogin(oauth: unknown, now = Date.now()): string | undefined {
-  const o = oauth as { accessToken?: unknown; expiresAt?: unknown; scopes?: unknown; subscriptionType?: unknown } | undefined;
-  if (typeof o?.accessToken !== "string") return undefined;
-  if (typeof o.expiresAt !== "number" || o.expiresAt - now < SIGN_IN_LEFT_MS.claude) throw signInRunsOut("Claude Code", SIGN_IN_LEFT_MS.claude);
-  return JSON.stringify({ claudeAiOauth: { accessToken: o.accessToken, expiresAt: o.expiresAt, ...(o.scopes !== undefined ? { scopes: o.scopes } : {}), ...(o.subscriptionType !== undefined ? { subscriptionType: o.subscriptionType } : {}) } });
-}
-
-/**
  * Your OpenCode logins as a run gets them: a provider signed in by OAuth keeps everything but its refresh token (its
  * access token, expiry, account); GitHub Copilot (and Copilot Enterprise) keeps its GitHub token, which it needs to work
  * at all (OpenCode has no shell and no web in a build); a key stays a key. For a run on a named model (`using`,
@@ -680,76 +676,11 @@ export function opencodeRunUntil(given: string, using?: string, now = Date.now()
 }
 
 /**
- * Your Claude Code login: on macOS the Keychain item "Claude Code-credentials", elsewhere
- * ~/.claude/.credentials.json. It holds the model login (claudeAiOauth) and your MCP servers'
- * tokens (mcpOAuth), Hewn's among them.
+ * Where a build's builder home lives: Codex's and OpenCode's HOME. One per build, so a build's session (kept there
+ * between attempts) is its own: no other build's sandbox can read or edit it. The workbench removes it with the
+ * workspace. Claude Code has one home on this Hewn, its sign-in's (`claudeSignInHome`), and a build's sessions there are
+ * its own (`claudeSessionsDir`).
  */
-export interface ClaudeLogin {
-  blob: { claudeAiOauth?: unknown; [k: string]: unknown };
-  /** macOS: the Keychain item's account; else the file. */
-  account?: string;
-  file?: string;
-}
-const KEYCHAIN_SERVICE = "Claude Code-credentials";
-function readClaudeLogin(): ClaudeLogin | undefined {
-  try {
-    if (platform() === "darwin") {
-      const attrs = execFileSync("security", ["find-generic-password", "-s", KEYCHAIN_SERVICE], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-      const account = /"acct"<blob>="([^"]*)"/.exec(attrs)?.[1];
-      const blob = JSON.parse(execFileSync("security", ["find-generic-password", "-s", KEYCHAIN_SERVICE, "-w"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }));
-      return account ? { blob, account } : undefined;
-    }
-    const file = join(homedir(), ".claude", ".credentials.json");
-    return existsSync(file) ? { blob: JSON.parse(readFileSync(file, "utf8")), file } : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * Claude runs with a config dir of its own for each run (`dir`, as CLAUDE_CONFIG_DIR): none of
- * your settings, sessions, history or MCP tokens, and nothing it writes reaches your own
- * ~/.claude. It gets your model login's access token only (as a file, `claudeRunLogin`), never its refresh token or
- * the MCP tokens kept next to it, and nothing is copied back. The dir, login included, is deleted after the run; with
- * `keepSessions` only the login goes, so a build's later attempt can resume the session (the workbench removes the dir
- * with the workspace). `until`: when that access token runs out.
- */
-export function claudeHome(dir: string, store: { read: () => ClaudeLogin | undefined } = { read: readClaudeLogin }, opts: { keepSessions?: boolean } = {}): { env: NodeJS.ProcessEnv; dir: string; until?: number; renewed: () => boolean; done: () => void } {
-  realFolder(dir);
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const file = join(dir, ".credentials.json");
-  const login = store.read();
-  // Your access token only (never the refresh token, never your MCP tokens); nothing comes back.
-  const given = claudeRunLogin(login?.blob.claudeAiOauth);
-  if (given) writeNew(file, given, 0o600, dir);
-  const until = given ? JSON.parse(given).claudeAiOauth.expiresAt : undefined;
-  const gave = (login?.blob.claudeAiOauth as { accessToken?: unknown } | undefined)?.accessToken;
-  return {
-    dir,
-    ...(typeof until === "number" ? { until } : {}),
-    // Yours since renewed (another Claude Code of yours renewed it, which ends the run's copy): another access token.
-    renewed: () => {
-      try {
-        const now = (store.read()?.blob.claudeAiOauth as { accessToken?: unknown } | undefined)?.accessToken;
-        return typeof gave === "string" && typeof now === "string" && now !== gave;
-      } catch {
-        return false;
-      }
-    },
-    env: { ...builderEnv(), CLAUDE_CONFIG_DIR: dir, GIT_DIR: NO_GIT_DIR },
-    done: () => {
-      if (opts.keepSessions) removeInside(dir, file);
-      else rmSync(dir, { recursive: true, force: true });
-    },
-  };
-}
-
-/**
- * Where a build's builder home lives: Claude Code's config directory, Codex's HOME. One per build,
- * so a build's session (kept there between attempts) is its own: no other build's sandbox can read
- * or edit it. The workbench removes it with the workspace.
- */
-export const claudeBuildHome = (platformHome: string, buildId: string) => join(platformHome, "builder-home", "claude", buildId);
 export const codexBuildHome = (platformHome: string, buildId: string) => join(platformHome, "builder-home", "codex", buildId);
 export const opencodeBuildHome = (platformHome: string, buildId: string) => join(platformHome, "builder-home", "opencode", buildId);
 
@@ -916,29 +847,25 @@ export const claudeBuilder: CapabilityBuilder = {
 };
 
 /** Claude Code's arguments for an attempt: fresh with a session id of its own, or resuming the build's earlier session with the failure. */
-/** Claude Code's cache outside its config dir, which it writes as it runs (and your own Claude Code too). */
-export const claudeCaches = () => [platform() === "darwin" ? join(homedir(), "Library", "Caches", "claude-cli-nodejs") : join(homedir(), ".cache", "claude-cli-nodejs")];
-
 /** A Claude Code build's built-in tools: the file tools, no shell. */
 export const CLAUDE_BUILD_TOOLS = ["Read", "Edit", "Write", "Glob", "Grep"];
 /** Every tool a Claude Code build has: its file tools, and the check's when it has one. */
 export const claudeBuildTools = (check?: CheckServer) => [...CLAUDE_BUILD_TOOLS, ...(check ? [`mcp__${CHECK_SERVER_NAME}__check`] : [])];
 
-export function claudeArgs(job: BuildJob, session: { id: string; resume: boolean }, check?: CheckServer): string[] {
+export function claudeArgs(job: BuildJob, session: { id: string; resume: boolean }, check?: CheckServer, settings = '{"disableAllHooks":true}'): string[] {
   return [
     "-p", session.resume ? resumePrompt(job) : builderPrompt(job),
     ...(session.resume ? ["--resume", session.id] : ["--session-id", session.id]),
     "--output-format", "stream-json", "--verbose",
     ...claudeModelArgs(job),
     "--strict-mcp-config", "--mcp-config", JSON.stringify({ mcpServers: check ? { [CHECK_SERVER_NAME]: { command: check.command, args: check.args } } : {} }),
-    // None of your user settings, hooks, memory (CLAUDE.md) or skills; the login stays yours.
-    // No project settings either: the workspace is the builder's to write, and settings there
-    // (hooks, apiKeyHelper) would run commands. Hooks are off whatever loads.
-    "--setting-sources", "", "--settings", '{"disableAllHooks":true}', "--disable-slash-commands",
+    // No settings files: none of yours, nor the workspace's (the builder's to write; hooks or an apiKeyHelper there
+    // would run commands), nor its home's. Hooks are off whatever loads; on your key, Hewn's apiKeyHelper (`claudeRunIn`).
+    "--setting-sources", "", "--settings", settings, "--disable-slash-commands",
     "--permission-mode", "acceptEdits",
     // File tools only, no shell: --tools names every built-in tool it has, so nothing else is there, also tools Claude
-    // Code adds later (--allowedTools only skips asking). --restricted stays for the rest it does (settings files
-    // ignored). Its start says which tools it has, and the run stops if that's anything else (`startTools`).
+    // Code adds later; --allowedTools lets those run without asking. --restricted stays for the rest it does (settings
+    // files ignored). Its start says which tools it has, and the run stops if that's anything else (`startTools`).
     "--restricted",
     "--tools", CLAUDE_BUILD_TOOLS.join(","),
     "--allowedTools", ...claudeBuildTools(check),
@@ -946,31 +873,61 @@ export function claudeArgs(job: BuildJob, session: { id: string; resume: boolean
   ];
 }
 
+/**
+ * Where a Claude Code run may go: its workspace, its own folder, and of its home on this Hewn (the sign-in) only what a
+ * run must write there, its own sessions included and no other run's (`claudeHome`); its caches under its HOME on this
+ * Hewn (read; written on Linux only, as Hewn's home is closed to writes on macOS) and, on macOS on the sign-in, its own
+ * keychain there. Your Keychains stay closed.
+ */
+export const claudeConfine = (run: Pick<ClaudeRun, "home" | "userHome" | "own" | "sessions" | "onKey">) => ({
+  ownState: [run.own, run.sessions],
+  shared: claudeCachesIn(run.userHome),
+  claudeHome: { dir: run.home, sessions: run.sessions, renews: !run.onKey },
+  denyKeychain: true,
+  ...(run.onKey || platform() !== "darwin" ? {} : { claudeKeychain: join(run.userHome, "Library", "Keychains") }),
+  ...builderTools("claude"),
+});
+
+/** A build's sessions in Claude Code's home, removed with its workspace (`CliAgent.forget`). */
+export function forgetClaudeBuild(platformHome: string, _buildId: string, workspace: string) {
+  rmSync(claudeSessionsDir(claudeSignInHome(platformHome), workspace), { recursive: true, force: true });
+}
+
 async function claudeRun(job: BuildJob) {
-  // Its own dir per build (builds run side by side), kept between attempts for the session; the login only for a run.
-  const home = claudeBuildHome(dirname(dirname(job.logPath)), job.buildId);
+  const platformHome = dirname(dirname(job.logPath));
   await withResume("claude", job, async (resume, current) => {
     const session = { id: resume ?? randomUUID(), resume: !!resume };
     // Known before it starts: a run stopped for no activity resumes it even if it never said so.
     noteSession("claude", job.buildId, session.id);
-    const isolated = claudeHome(home, undefined, { keepSessions: true });
-    const check = job.check ? openCheck(job.workspace, job.check) : undefined;
+    // In its home on this Hewn, on its sign-in or your key; builds run side by side, each with its own sessions there.
+    const run = await claudeRunIn(platformHome, job.workspace, job.buildId, { ...builderEnv(), GIT_DIR: NO_GIT_DIR }, job.apiKey, { keepSessions: true });
+    let check: ReturnType<typeof openCheck> | undefined;
+    // Its own error (a failed result): whether it was about the sign-in or the key.
+    let said: string | undefined;
     try {
+      check = job.check ? openCheck(job.workspace, job.check) : undefined;
       await runCli(
         "claude",
-        claudeArgs(current, session, check?.server),
+        claudeArgs(current, session, check?.server, run.settings),
         current,
         claudeActivity,
-        // Its login comes as a file in its own dir: no Keychain, none of your ~/.claude.
-        { ownState: [isolated.dir], shared: claudeCaches(), denyKeychain: true, startTools: claudeBuildTools(check?.server), signInUntil: isolated.until, signInRenewed: isolated.renewed, ...builderTools("claude") },
+        { ...claudeConfine(run), startTools: claudeBuildTools(check?.server) },
         // A check takes longer than an MCP call usually does.
-        check ? { ...isolated.env, MCP_TOOL_TIMEOUT: String(CHECK_CLIENT_TIMEOUT_MS) } : isolated.env,
-        // The session it ran as (the one asked for), for the next attempt to resume.
-        (e) => e?.type === "system" && e.subtype === "init" && typeof e.session_id === "string" && noteSession("claude", job.buildId, e.session_id),
+        check ? { ...run.env, MCP_TOOL_TIMEOUT: String(CHECK_CLIENT_TIMEOUT_MS) } : run.env,
+        (e) => {
+          // The session it ran as (the one asked for), for the next attempt to resume.
+          if (e?.type === "system" && e.subtype === "init" && typeof e.session_id === "string") noteSession("claude", job.buildId, e.session_id);
+          // Its result, or its own errors when it couldn't start (no result then).
+          if (e?.type === "result" && e.is_error) said = String(e.result ?? (Array.isArray(e.errors) ? e.errors.join(" ") : ""));
+          // Refused by Anthropic (401): Claude Code would retry for minutes; stopped at once, and said why.
+          if (claudeAuthRefused(e)) return (said = "authentication_failed (401)"), "stop";
+        },
       );
+    } catch (e) {
+      throw await run.failed(e, said);
     } finally {
       check?.close();
-      isolated.done();
+      run.done();
     }
   });
 }

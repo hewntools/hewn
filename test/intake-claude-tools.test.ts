@@ -184,11 +184,13 @@ describe("Claude Code's talk reaches public addresses only", { skip: !sb.ok && `
     const port = (hewn.address() as AddressInfo).port;
     const lan = Object.values(networkInterfaces()).flat().find((a) => a && a.family === "IPv4" && !a.internal)?.address;
     const ws = join(root, "intake", "w-1");
-    const own = join(root, "builder-home", "intake-claude", "w-1");
-    for (const d of [ws, own]) mkdirSync(d, { recursive: true });
+    const home = join(root, "builder-home", "claude");
+    const own = join(root, "builder-home", "claude-runs", "t-w-1");
+    const sessions = join(home, "projects", "-w-1");
+    for (const d of [ws, own, sessions]) mkdirSync(d, { recursive: true });
     const net = await runEgress({ ownState: [own] });
     try {
-      const o = claudeIntakeSandbox(root, ws, own, net.egress);
+      const o = claudeIntakeSandbox(root, ws, { home, userHome: join(root, "builder-home", "claude-user"), own, sessions, onKey: false }, net.egress);
       const curl = (sandboxed: boolean, ...a: string[]) =>
         new Promise<{ status: number | null; stdout: string }>((resolve) => {
           const args = ["-s", "--max-time", "3", ...a];
