@@ -2,7 +2,9 @@
 
 Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x line, and a new line (0.4 → 0.5) is a deliberate move. The tool contract (the ABI, [`spec/`](spec/README.md#versions)) is versioned separately as `major.minor`: minor versions only add, and a tool declares the lowest one it needs.
 
-## 0.4.14 (unreleased)
+## 0.4.14 (2026-12-09)
+
+**If Claude Code builds your tools: sign it in once after you update.** Run `hewn builder sign-in claude` on the machine that runs Hewn. Until then, Claude Code's builds, and the talks in the box where you ask for a new tool or a change, stop and say so. Hewn no longer copies your own Claude Code login into its runs. An `ANTHROPIC_API_KEY` in Hewn's environment no longer reaches its builds either: to build on your key, add it under Settings › AI › Models and set **Runs on** to **Your API key**. Codex and OpenCode run on your own sign-in, as before. See [How each builder is signed in](docs/models.md#how-each-builder-is-signed-in).
 
 ### New
 
