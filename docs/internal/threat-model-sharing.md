@@ -42,7 +42,7 @@ Everything a tool brings runs before the owner grants it anything. Each step is 
   - `/share/` limits requests per client and per link.
 - **A submission.**
   - An agent with `create` sends a new tool, and one with `modify` sends a change. An install from a file, a link or Hewn's tools is a submission too, the owner's (`Builds.submit`, builder `bundle`): one gate, the same file rules (`candidateFiles`, also when a file is opened) and the same validation. Only the platform writes `source`.
-  - An agent in `wait` approval mode has every build held for the owner.
+  - An agent on Checking required (`wait`) has every build held for the owner. On Full auto (`live`) only a build that asks for new access or a new setting is held; the rest goes live once it passes ([Approval mode](security-and-authority.md#agent-authority)).
 
 ## What holds
 

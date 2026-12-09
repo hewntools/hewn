@@ -1,0 +1,24 @@
+{
+  "id": "photo-library",
+  "name": "Photo Library",
+  "purpose": "The photo library on your home server: albums and recent photos.",
+  "abi": "2.1",
+  "kind": "connection",
+  "hue": 215,
+  "requires": {
+    "secrets": [{ "name": "SESSION_TOKEN", "description": "The library's session" }],
+    "hosts": ["photos.home.example"]
+  },
+  "operations": [
+    {
+      "name": "health", "description": "Whether the session is still valid", "version": 1, "sideEffect": "read",
+      "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
+      "outputSchema": { "type": "object", "required": ["status"], "properties": { "status": { "type": "string", "enum": ["connected", "expired", "broken"] }, "detail": { "type": "string" } } }
+    },
+    {
+      "name": "list_albums", "description": "Your albums.", "version": 1, "sideEffect": "read",
+      "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
+      "outputSchema": { "type": "object", "required": ["albums"], "properties": { "albums": { "type": "array", "items": { "type": "string" } } } }
+    }
+  ]
+}

@@ -4,15 +4,14 @@
 // its run functions in cli.ts and intake.ts. (The sandbox profile and the activity formatters still name agents
 // themselves: a later pass.)
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
-import { homedir, platform } from "node:os";
-import { join } from "node:path";
+import { rmSync } from "node:fs";
 import type { JobModel, ModelCatalog } from "@hewntools/host-workerd/surface/host.ts";
 import type { Intake } from "@hewntools/host-workerd/surface/intake-types.ts";
 import { claudeIntake, codexIntake, opencodeIntake } from "../intake.ts";
-import { claudeBuildHome, claudeBuilder, codexBuildHome, codexBuilder, modelUnavailableText, opencodeBuildHome, opencodeBuilder } from "./cli.ts";
+import { claudeBuilder, codexBuildHome, codexBuilder, forgetClaudeBuild, modelUnavailableText, opencodeBuildHome, opencodeBuilder } from "./cli.ts";
 import { claudeCatalog, codexCatalog, MODEL_REJECTED, modelRejectReason, noteModelFailure, noteModelRan, opencodeCatalog } from "./models.ts";
 import { OPENCODE_NO_UPDATE } from "./opencode-dirs.ts";
+import { claudeSignedIn, SIGN_IN_COMMAND } from "./sign-in.ts";
 import type { CapabilityBuilder } from "./types.ts";
 
 export type CliAgentName = "claude" | "codex" | "opencode";
@@ -27,21 +26,22 @@ export interface CliAgent {
   bin: string;
   /** How to install it, for the first run and `hewn doctor`. */
   install: string;
-  /** How to sign in, for the same. */
+  /** How to sign in, for the terminal (the web says where to go in words instead). */
   login: string;
-  /** Signed in? `undefined`: can't tell. */
-  loggedIn(): boolean | undefined;
+  /** Signed in, for this Hewn's runs? Claude Code: its own sign-in on this Hewn; the others: your own login. `undefined`: can't tell. */
+  loggedIn(platformHome: string): Promise<boolean | undefined> | boolean | undefined;
   /** Its models, for Settings › AI and the model menu in the chat box. */
   catalog(): Promise<ModelCatalog>;
-  /** Where a build's home lives: one per build, removed with the workspace. */
-  buildHome(platformHome: string, buildId: string): string;
+  /** What a build kept for its later attempts (its session), removed with its workspace. */
+  forget(platformHome: string, buildId: string, workspace: string): void;
   builder: CapabilityBuilder;
   /**
    * The intake on it (one request, one reply), confined like a build, on the owner's model for building: the run
    * itself. `cliIntake` below is the one to call: it adds what every CLI shares (a model that won't run stops it,
    * in the owner's words, and the lists remember).
    */
-  intake(platformRoot: string, model: JobModel): Intake;
+  /** `apiKey`: Claude Code's run on the owner's Anthropic key (Settings › AI › Runs on); the others never get one. */
+  intake(platformRoot: string, model: JobModel, apiKey?: string): Intake;
 }
 
 export const CLI_AGENTS: Record<CliAgentName, CliAgent> = {
@@ -51,15 +51,11 @@ export const CLI_AGENTS: Record<CliAgentName, CliAgent> = {
     label: "Claude Code",
     bin: "claude",
     install: "npm install -g @anthropic-ai/claude-code",
-    login: "run claude once and sign in",
-    // Its login: the credentials file where there is one, else (macOS) the Keychain item.
-    loggedIn: () => {
-      if (existsSync(join(homedir(), ".claude", ".credentials.json"))) return true;
-      if (platform() === "darwin") return spawnSync("/usr/bin/security", ["find-generic-password", "-s", "Claude Code-credentials"]).status === 0;
-      return false;
-    },
+    login: SIGN_IN_COMMAND,
+    // Its own sign-in on this Hewn, as Claude Code says in its home there (never your own Claude Code's).
+    loggedIn: (platformHome) => claudeSignedIn(platformHome),
     catalog: async () => claudeCatalog(),
-    buildHome: claudeBuildHome,
+    forget: forgetClaudeBuild,
     builder: claudeBuilder,
     intake: claudeIntake,
   },
@@ -75,7 +71,7 @@ export const CLI_AGENTS: Record<CliAgentName, CliAgent> = {
       return r.status === 0 && /logged in/i.test(r.stdout + r.stderr);
     },
     catalog: codexCatalog,
-    buildHome: codexBuildHome,
+    forget: (platformHome, buildId) => rmSync(codexBuildHome(platformHome, buildId), { recursive: true, force: true }),
     builder: codexBuilder,
     intake: codexIntake,
   },
@@ -93,7 +89,7 @@ export const CLI_AGENTS: Record<CliAgentName, CliAgent> = {
       return n && Number(n) > 0 ? true : undefined;
     },
     catalog: opencodeCatalog,
-    buildHome: opencodeBuildHome,
+    forget: (platformHome, buildId) => rmSync(opencodeBuildHome(platformHome, buildId), { recursive: true, force: true }),
     builder: opencodeBuilder,
     intake: opencodeIntake,
   },
@@ -113,8 +109,8 @@ export const cliCatalogs = (): Record<string, () => Promise<ModelCatalog>> => Ob
  * stops it with a reason the owner can act on (pick another), never a quiet switch to the default; the lists
  * remember which model failed.
  */
-export function cliIntake(which: CliAgentName, platformRoot: string, run: JobModel = {}): Intake {
-  const once = CLI_AGENTS[which].intake(platformRoot, run);
+export function cliIntake(which: CliAgentName, platformRoot: string, run: JobModel = {}, apiKey?: string): Intake {
+  const once = CLI_AGENTS[which].intake(platformRoot, run, which === "claude" ? apiKey : undefined);
   return async (req, onProgress, signal) => {
     try {
       const reply = await once(req, onProgress, signal);

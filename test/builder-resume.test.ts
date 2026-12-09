@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 import { claudeActivity, codexActivity, USED_TOOL } from "@hewntools/cli/builders/activity.ts";
-import { builderPrompt, claudeArgs, claudeBuildHome, claudeHome, OPENCODE_BUILDER_RULES, opencodeHome, codexArgs, codexBuildHome, codexBuilder, forgetSession, noteSession, resumePrompt, runCli, sessionOf, signInStopped, withResume } from "@hewntools/cli/builders/cli.ts";
+import { claudeSessionsDir, claudeSignInHome } from "@hewntools/cli/builders/sign-in.ts";
+import { builderPrompt, claudeArgs, OPENCODE_BUILDER_RULES, opencodeHome, codexArgs, codexBuildHome, codexBuilder, forgetSession, noteSession, resumePrompt, runCli, sessionOf, signInStopped, withResume } from "@hewntools/cli/builders/cli.ts";
 import { builderTools } from "@hewntools/cli/builders/sandbox.ts";
 import type { BuildJob } from "@hewntools/cli/builders/types.ts";
 import { readConfig } from "@hewntools/cli/config.ts";
@@ -145,17 +146,19 @@ describe("a later attempt resumes the builder's session", () => {
     }
   });
 
-  test("the workbench removes what a build's builder kept: its home per build (Claude Code's config dir, Codex's)", async () => {
+  test("the workbench removes what a build's builder kept: its sessions in Claude Code's home, Codex's home per build", async () => {
     const home = mkdtempSync(join(tmpdir(), "hewn-wb-"));
     const wb = localWorkbench({ root: join(home, "builds"), builders: {} });
-    const claude = claudeBuildHome(home, "b-1");
+    for (const b of ["b-1", "b-2"]) mkdirSync(join(home, "builds", b), { recursive: true });
+    const claude = claudeSessionsDir(claudeSignInHome(home), join(home, "builds", "b-1"));
+    const claudeOther = claudeSessionsDir(claudeSignInHome(home), join(home, "builds", "b-2"));
     const codex = codexBuildHome(home, "b-1");
     const other = codexBuildHome(home, "b-2");
-    for (const d of [join(claude, "projects"), join(codex, ".codex", "sessions"), join(other, ".codex")]) mkdirSync(d, { recursive: true });
+    for (const d of [claude, claudeOther, join(codex, ".codex", "sessions"), join(other, ".codex")]) mkdirSync(d, { recursive: true });
     noteSession("claude", "b-1", "s");
     await wb.remove("b-1");
-    assert.ok(!existsSync(claude) && !existsSync(codex), "the build's homes go");
-    assert.ok(existsSync(other), "another build's stays");
+    assert.ok(!existsSync(claude) && !existsSync(codex), "the build's go");
+    assert.ok(existsSync(other) && existsSync(claudeOther), "another build's stay");
     assert.equal(sessionOf("claude", job({ buildId: "b-1", attempt: 2 })), undefined);
   });
 });
@@ -337,21 +340,6 @@ describe("a builder is stopped only when it does nothing (no time limit)", () =>
     }
   });
 
-  test("Claude Code's home knows when your sign-in was renewed after it took its copy", () => {
-    const dir = mkdtempSync(join(tmpdir(), "hewn-renew-home-"));
-    try {
-      let token = "access-1";
-      const store = { read: () => ({ blob: { claudeAiOauth: { accessToken: token, expiresAt: Date.now() + 3600_000 } }, account: "x" }) };
-      const home = claudeHome(join(dir, "b-1"), store);
-      assert.equal(home.renewed(), false);
-      token = "access-2";
-      assert.equal(home.renewed(), true);
-      home.done();
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
   test("a sandboxed run gets a temp folder of its own, in its own state", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-tmpdir-"));
     const ws = join(dir, "home", "builds", "b-t");
@@ -462,12 +450,12 @@ test("a retry carries on from the failed build's workspace, the new request over
   const root = join(home, "builds");
   const wb = localWorkbench({ root, builders: {} });
   await wb.open("b-old", { "src/half.ts": new TextEncoder().encode("half"), "BUILDER.md": new TextEncoder().encode("old request") });
-  mkdirSync(claudeBuildHome(home, "b-old"), { recursive: true });
+  mkdirSync(claudeSessionsDir(claudeSignInHome(home), join(root, "b-old")), { recursive: true });
   noteSession("claude", "b-old", "s-old");
   assert.equal(await wb.carryOver("b-old", "b-new", { "BUILDER.md": new TextEncoder().encode("new request") }), true);
   assert.equal(readFileSync(join(root, "b-new", "src", "half.ts"), "utf8"), "half");
   assert.equal(readFileSync(join(root, "b-new", "BUILDER.md"), "utf8"), "new request");
-  assert.ok(!existsSync(claudeBuildHome(home, "b-new")), "no builder home carried");
+  assert.ok(!existsSync(claudeSessionsDir(claudeSignInHome(home), join(root, "b-new"))), "no sessions carried");
   assert.equal(sessionOf("claude", job({ buildId: "b-new", attempt: 2 })), undefined, "nor its session");
   assert.match(builderPrompt(job({ buildId: "b-new", attempt: 1, carriesOn: "stopped" })), /an earlier build of the same request that the owner stopped before it finished: the workspace holds its work/);
   assert.match(builderPrompt(job({ buildId: "b-new", attempt: 1, carriesOn: "failed" })), /\nThis build carries on from an earlier build of the same request that didn't finish: the workspace holds its work\. Look at what's there before you write anything/);

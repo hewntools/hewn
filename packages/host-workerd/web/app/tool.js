@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // An opened tool (its own UI, or the Run view) and the change drawer beside it.
-import { api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, menuFrom, setWallpaper, skeleton, tintOf, toast } from "../kit.js";
+import { api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, menuFrom, offerReload, setWallpaper, skeleton, tintOf, toast } from "../kit.js";
 import { themeNow, withTheme } from "./appearance.js";
 import { buildPanel } from "./build.js";
 import { bar, glassBack, hues, onLeave, put, sandboxNotice, stillHere, view } from "./frame.js";
@@ -193,6 +193,7 @@ function withDrawer(c, q, main, { reload, noUi = false, api: drawerApi = {} }) {
       drawer = changeDrawer(c, q, { onReload: reload, onClose: () => toggle(false), onPromoted: () => void note.refresh(), noUi });
       layout.append(drawer.el);
     } else drawer.el.style.display = "";
+    layout.classList.add("drawer-open");
     change.setAttribute("aria-pressed", "true");
     setUrl(true);
   };
@@ -200,6 +201,7 @@ function withDrawer(c, q, main, { reload, noUi = false, api: drawerApi = {} }) {
     if (want && !shown()) open();
     else if (!want && shown()) {
       drawer.el.style.display = "none";
+      layout.classList.remove("drawer-open");
       change.setAttribute("aria-pressed", "false");
       // Opened on held work, or a failed build, and closed unsent: the next Change is an ordinary one, not built on it.
       const onHeld = q.has("held") || q.has("failed");
@@ -241,6 +243,9 @@ function openFromTool(m, frame) {
   else location.assign(url.href);
 }
 
+/** The least time between two renewals of a tool screen's session (one page, one frame). */
+const RENEW_GAP_MS = 3000;
+
 async function appPage(id, q) {
   const here = stillHere();
   document.body.classList.add("app-mode");
@@ -274,6 +279,29 @@ async function appPage(id, q) {
     if (!f || Date.now() - Date.parse(f.at) > 60_000) return;
     put(fixSlot, h("div", { class: "notice danger fix-bar" }, h("span", { class: "grow" }, `${f.operation.split("@")[0]} failed: ${runFailure(f.error, f.operation)}`), fixButton(() => askFix(c, f)), h("button", { class: "ghost sm icon-only", "aria-label": "Dismiss", onclick: () => put(fixSlot) }, "×")));
   };
+  // A tool's screen's session lasts minutes. The page asks for a renewal when it runs out (session.js waits until the tab
+  // is shown): at most one every few seconds, with the owner's session, marked as the page's own so Hewn's idle clock
+  // ignores it. Every ask gets an answer: one asked while a renewal runs gets that one's; else a renewal, or none
+  // (failed, too soon, or this page is from before an update, which offers the reload, once).
+  let renewal = null;
+  let renewedAt = 0;
+  const renewSession = async () => {
+    let ticket = null;
+    if (renewal) ticket = await renewal;
+    else if (isOutdated()) offerReload();
+    else if (Date.now() - renewedAt >= RENEW_GAP_MS) {
+      renewedAt = Date.now();
+      renewal = fetch(`/api/capabilities/${enc(id)}/renew`, { method: "POST", headers: { "x-hewn-ui": "1", "x-hewn-refresh": "1" }, signal: AbortSignal.timeout(10_000) })
+        .then(async (r) => (r.ok ? (await r.json()).ticket ?? null : null))
+        .catch(() => null);
+      try {
+        ticket = await renewal;
+      } finally {
+        renewal = null;
+      }
+    }
+    frame.contentWindow?.postMessage({ hewn: 1, type: "session", ticket }, "*");
+  };
   const onMessage = (e) => {
     if (e.origin !== "null" || e.source !== frame.contentWindow || e.data?.hewn !== 1) return;
     const m = e.data;
@@ -291,6 +319,8 @@ async function appPage(id, q) {
     if (m.type === "failed") showFix();
     // A link in the tool to one of Hewn's own pages (session.js): opened here, where the session cookie goes with it.
     if (m.type === "open") openFromTool(m, frame);
+    // Its session ran out (session.js asks, on a call): a new ticket for the page that's open.
+    if (m.type === "session") renewSession();
     if (m.type === "ready") {
       frame.classList.remove("loading");
       // A page the tool loaded itself had no fragment: tell it again.

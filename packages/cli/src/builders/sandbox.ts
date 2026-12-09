@@ -23,8 +23,9 @@ export interface BuilderSandboxOptions {
   /** The builder's own state/auth locations under $HOME (writable). */
   ownState: string[];
   /**
-   * Folders the run shares with your own copy of the builder (Claude Code's caches): writable, made beforehand when
-   * missing, and not held to a run's own folders' rules (they're yours to move or link).
+   * Folders the run shares with your own copy of the builder (Claude Code's caches): readable, writable but where they're
+   * in Hewn's home (on macOS, closed to writes there: Claude Code's on this Hewn), made beforehand when missing, and not
+   * held to a run's own folders' rules (they're yours to move or link).
    */
   shared?: string[];
   /**
@@ -44,6 +45,19 @@ export interface BuilderSandboxOptions {
   installs?: string[];
   /** For builders with a shell: block the `security` CLI and Keychain files (their auth must not need them). */
   denyKeychain: boolean;
+  /**
+   * Claude Code's home on this Hewn, where its sign-in is (`claudeSignInHome`): read-only to the run, so nothing a run
+   * writes there is read by a later one as settings, plugins or state. Other runs' sessions (its `projects` folder) are
+   * closed; the run's own (`sessions`) is in `ownState`. A run on the sign-in (`renews`) renews it there: on macOS it may
+   * make the lock for that; on Linux, where the login is a file in the home, the home is writable but for what could act
+   * as settings or code, and Hewn clears the rest before each run. One on your key gets an empty file in its place.
+   */
+  claudeHome?: { dir: string; sessions: string; renews?: boolean };
+  /**
+   * macOS: Claude Code's own keychain folder on this Hewn (`claudeKeychainDir`), where it keeps its login, open to the run
+   * with `security` (it reads and renews the login with it). Yours stays closed (`denyKeychain`). Claude Code's runs only.
+   */
+  claudeKeychain?: string;
   /** Ports on this machine the builder may reach (a local model server's, through the proxy). Everything else local stays closed. */
   allowLoopback?: number[];
   home?: string;
@@ -230,11 +244,17 @@ export function builderProfile(o: BuilderSandboxOptions): string {
     "(allow file-read-metadata)",
     `(allow file-read* ${own([o.workspace, ...o.ownState])} ${sub(o.shared ?? [])})`,
     '(deny file-write* (subpath "/"))',
-    // Its own state (its temp folder there, `runTemp`), the shared caches, and of /dev its own terminal only.
+    // Its own state (its temp folder there, `runTemp`), the shared caches (but in Hewn's home, closed next), and of /dev
+    // its own terminal only.
     `(allow file-write* ${sub(o.shared ?? [])} ${own(o.ownState)} (literal "/dev/null") (literal "/dev/tty"))`,
     // Later rules win: re-deny the platform home, then open the workspace.
     `(deny file-write* ${sub([o.platformRoot])})`,
     `(allow file-write* ${own([o.workspace, ...o.ownState])})`,
+    // Claude Code's home (`claudeHome`): read, not written; its sessions closed but the run's own (in `ownState`). On the
+    // sign-in (`renews`), the lock it takes to renew it, that lock's owner record (written as a temp file, then renamed)
+    // and its saves' lock, by name: concurrent runs take turns there, and Claude Code tells a stale one itself. Two
+    // optional groups in a row never match in a sandbox regex, so they're nested (`claudeLockRules`).
+    ...(o.claudeHome ? [`(allow file-read* (subpath ${q(ownPath(o.claudeHome.dir))}))`, `(deny file-read* file-write* (subpath ${q(join(ownPath(o.claudeHome.dir), "projects"))}))`, `(allow file-read* file-write* (subpath ${q(ownPath(o.claudeHome.sessions))}))`, ...(o.claudeHome.renews ? claudeLockRules(ownPath(o.claudeHome.dir)) : [])] : []),
     // Inside them, anything; the folders themselves and every folder above them, nothing: not moved, removed or
     // replaced by a link (one above may be writable: the temp folder's).
     `(deny file-write* ${[...new Set([o.workspace, ...o.ownState].flatMap((p) => withParents(ownPath(p))))].map((p) => `(literal ${q(p)})`).join(" ")})`,
@@ -242,7 +262,12 @@ export function builderProfile(o: BuilderSandboxOptions): string {
     // certificate's issuer and revocation URLs itself, outside Hewn's proxy: no builder asks it (each checks
     // certificates with roots of its own). Your Keychain files are unreadable (PRIVATE_HOME_DIRS) and the `security` CLI
     // is blocked; asking the Security framework itself for a Keychain item remains (an accepted gap).
-    o.denyKeychain ? '(deny process-exec (literal "/usr/bin/security"))' : "",
+    o.denyKeychain && !o.claudeKeychain ? '(deny process-exec (literal "/usr/bin/security"))' : "",
+    // Claude Code's login in its own keychain on this Hewn (`claudeKeychain`), read and renewed with `security`: that
+    // folder read, and of it only the keychain written (in place, or a new copy renamed over it) and its lock files.
+    // Never the folder, its link or any folder above them: not moved, removed or replaced by a link (Hewn, outside the
+    // sandbox, unlocks the keychain and makes it again there). Your Keychains folder stays closed.
+    ...(o.claudeKeychain ? claudeKeychainRules(ownPath(o.claudeKeychain)) : []),
     // Nothing reaches outside the sandbox through the system's own services: no app started for it (LaunchServices,
     // Apple Events), no disk image or volume mounted, wherever it would go.
     `(deny mach-lookup ${CLOSED_SERVICES.map((n) => `(global-name "${n}")`).join(" ")})`,
@@ -269,6 +294,48 @@ export function builderProfile(o: BuilderSandboxOptions): string {
     .join("\n");
 }
 
+/** A path as a Seatbelt regex matching it alone. */
+const rx = (p: string) => p.replace(/[.*+?^${}()|[\]\\"]/g, "\\$&");
+/**
+ * Claude Code's keychain folder on this Hewn (`claudeKeychain`), by its real path: read; the keychain and its lock files
+ * written; nothing made there but plain files. A run can still swap another entry into the keychain's place (renamex_np's
+ * RENAME_SWAP): Hewn's own calls on that keychain run in this folder's sandbox (`claudeKeychainSandbox`), which follows no
+ * link out of it, and a folder or pipe there is "foreign" or no answer. (APFS matches names regardless of case, so the
+ * names match that way too: still the keychain's own.)
+ */
+const claudeKeychainRules = (dir: string) => [
+  `(allow file-read* (subpath ${q(dir)}))`,
+  `(allow file-write* (regex #"^${rx(dir)}/(claude\\.keychain-db(\\.sb-[^/]+)?|\\.fl[0-9A-Fa-f]+)$"))`,
+  `(deny file-write* ${withParents(dir).map((p) => `(literal ${q(p)})`).join(" ")} (literal ${q(join(dir, "login.keychain-db"))}))`,
+  `(deny file-write-create (require-all (subpath ${q(dir)}) (require-not (vnode-type REGULAR-FILE))))`,
+];
+
+/**
+ * Of Claude Code's home on this Hewn (`home`, by its real path), what a run on the sign-in may write: its renewal's lock,
+ * a folder only; its saves' lock, a folder or a plain file; and the renewal lock's owner record (a temp file renamed over
+ * it), plain files only.
+ * Never a link (the sign-in in the terminal would follow it), a pipe (its reader would hang) or anything else.
+ */
+const claudeLockRules = (home: string) => {
+  const lock = `^${rx(home)}/\\.oauth_refresh\\.lock$`;
+  const saves = `^${rx(home)}/\\.storage-write\\.lock$`;
+  const owner = `^${rx(home)}/\\.oauth_refresh\\.lock\\.owner(\\.tmp\\.[^/]+)?$`;
+  return [
+    `(allow file-write* (regex #"${lock}") (regex #"${saves}") (regex #"${owner}"))`,
+    `(deny file-write-create (require-all (regex #"${lock}") (require-not (vnode-type DIRECTORY))))`,
+    `(deny file-write-create (require-all (regex #"${saves}") (require-not (vnode-type DIRECTORY REGULAR-FILE))))`,
+    `(deny file-write-create (require-all (regex #"${owner}") (require-not (vnode-type REGULAR-FILE))))`,
+  ];
+};
+
+/**
+ * Claude Code's sign-in in the terminal (`claude auth login`, macOS): everything open (your browser, the network, its
+ * home on this Hewn) but your Keychains folders (`yourKeychains`: $HOME's and your account's, should they differ), so
+ * its save goes to its own keychain on this Hewn or nowhere.
+ */
+export const signInProfile = (yourKeychains: string[]) =>
+  ["(version 1)", "(allow default)", `(deny file-read* file-write* ${[...new Set(yourKeychains.flatMap((p) => [p, real(p)]))].map((p) => `(subpath ${q(p)})`).join(" ")})`].join("\n");
+
 /** Homebrew's data (its services': Postgres, MySQL, Redis), closed though Homebrew's prefix is open (its etc/ stays). */
 const BREW_DATA = ["/opt/homebrew/var", "/usr/local/var", "/home/linuxbrew/.linuxbrew/var"];
 
@@ -283,6 +350,20 @@ const LINUX_SYSTEM = ["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/lib
  * may read is emptied there. /tmp, /var/tmp and /run are empty ones of its own, read-only but for what's bound in them
  * (its temp folder is in its own state). Its network is its own: the internet only through Hewn's proxy (`egress`).
  */
+/**
+ * What in Claude Code's home could act as its settings, instructions or code (Linux, a run on the sign-in, where the home
+ * is writable), each as Hewn makes it before a run (`clearClaudeHome`): a file with this content, or an empty folder
+ * (null). There before every run, so the read-only bind on it always applies: none is made by a run. ("{}", not an empty
+ * file: an empty settings.json reads as not signed in.)
+ */
+export const CLAUDE_HOME_MADE: Record<string, string | null> = { "settings.json": "{}\n", "settings.local.json": "{}\n", ".mcp.json": "{}\n", "keybindings.json": "{}\n", "CLAUDE.md": "", hooks: null, plugins: null, agents: null, commands: null, skills: null, "output-styles": null };
+/** Read-only on top on a run on the sign-in (Linux), where it's there, a plain file or folder (never a link, which a bind would follow). */
+export const CLAUDE_HOME_READ_ONLY = [".claude.json", ...Object.keys(CLAUDE_HOME_MADE)];
+const isEntry = (p: string) => {
+  const st = lstatSync(p, { throwIfNoEntry: false });
+  return !!st && (st.isFile() || st.isDirectory());
+};
+
 export function bubblewrapArgs(o: BuilderSandboxOptions): string[] {
   const home = real(o.home ?? homedir());
   const allBackups = backupDirs(o.platformRoot).map(real);
@@ -337,6 +418,19 @@ export function bubblewrapArgs(o: BuilderSandboxOptions): string[] {
     ...emptied,
     // A tool or install inside one just emptied (Codex's in ~/.codex, a tool in a home a system folder holds): itself again.
     ...[...tools, ...installs].filter((i) => covered.some((c) => holds(c, i) && c !== i)).flatMap((p) => ["--ro-bind-try", p, p]),
+    // Claude Code's home (`claudeHome`), its sessions emptied (the run's own is bound with its own state). On a run on the
+    // sign-in (`renews`) writable: Claude Code renews its login there, a new file renamed over its login file, under a
+    // lock it makes there; what could act as its settings or code stays read-only on top (`CLAUDE_HOME_READ_ONLY`), and
+    // Hewn clears what else a run left before the next (`clearClaudeHome`). On your key read-only, and an empty file in
+    // its login's place: the run reads none of the sign-in.
+    ...(o.claudeHome && existsSync(o.claudeHome.dir)
+      ? [
+          o.claudeHome.renews ? "--bind" : "--ro-bind", ownPath(o.claudeHome.dir), ownPath(o.claudeHome.dir),
+          ...(o.claudeHome.renews ? CLAUDE_HOME_READ_ONLY.filter((n) => isEntry(join(o.claudeHome!.dir, n))).flatMap((n) => ["--ro-bind", join(ownPath(o.claudeHome!.dir), n), join(ownPath(o.claudeHome!.dir), n)]) : []),
+          ...(existsSync(join(o.claudeHome.dir, "projects")) ? ["--tmpfs", join(ownPath(o.claudeHome.dir), "projects")] : []),
+          ...(!o.claudeHome.renews && existsSync(join(o.claudeHome.dir, ".credentials.json")) ? ["--ro-bind", "/dev/null", join(ownPath(o.claudeHome.dir), ".credentials.json")] : []),
+        ]
+      : []),
     ...o.ownState.flatMap(rw),
     ...(o.shared ?? []).flatMap((p) => (existsSync(p) ? ["--bind", real(p), real(p)] : [])),
     ...rw(o.workspace),
@@ -499,14 +593,42 @@ export function builderTools(cli: "claude" | "codex" | "opencode" | undefined, a
  * on Linux an abstract socket and one in the runtime folder (argv: the port, the abstract socket's name, the runtime
  * socket's path or "", this machine's addresses as JSON).
  */
-const PROBE = `const net = require("node:net"), fs = require("node:fs"), path = require("node:path"), http = require("node:http");
-const [port, abstract, runtime, addresses] = process.argv.slice(1);
-const fail = (code, why) => { console.error(why); process.exit(code); };
-const reaches = (o) => new Promise((done) => { const s = net.connect(o); s.once("connect", () => (s.destroy(), done(true))); s.once("error", () => done(false)); setTimeout(() => (s.destroy(), done(false)), 3000); });
-// Asked of the proxy itself (fetch reports a refusal only as an error): its 403, nothing else.
+/** How the probe's script starts what it says went wrong (a line of its own, told from a crash's), and its last line. */
+const PROBE_SAYS = "hewn-probe: ";
+const PROBE_DONE = "hewn-probe-done";
+/**
+ * What the probe's run came to: undefined when it checked everything (its last line), else what went wrong. The
+ * probe's own sentence; that it ended before it finished (an exit 0 without its last line: nothing it skipped may
+ * pass); or that it stopped without a sentence (a crash before its handlers, its sandbox refusing to start it), with
+ * stderr's last line.
+ */
+export function probeVerdict(status: number | null, stderr: string): string | undefined {
+  const lines = stderr.split("\n").map((l) => l.trim()).filter(Boolean);
+  const said = [...lines].reverse().find((l) => l.startsWith(PROBE_SAYS));
+  if (said) return said.slice(PROBE_SAYS.length).slice(0, 160);
+  if (status === 0) return lines.includes(PROBE_DONE) ? undefined : "its check ended before it finished";
+  const last = lines.at(-1);
+  return `its check stopped without saying why (${status === null ? "killed" : `exit ${status}`}${last ? `: ${last.slice(0, 120)}` : ""})`;
+}
+/** The proxy's answer to one request, as the probe asks it (`proxyRefuses`): for a test with a proxy of its own. */
+export const PROXY_ASK = `const net = require("node:net");
 const proxy = new URL(process.env.HTTP_PROXY || "http://127.0.0.1:1");
-const refused = (url) => new Promise((done) => { const r = http.request({ host: proxy.hostname, port: proxy.port, path: url, timeout: 5000 }, (res) => (res.resume(), done(res.statusCode === 403))); r.on("error", () => done(false)); r.on("timeout", () => (r.destroy(), done(false))); r.end(); });
-const tunnelRefused = (to) => new Promise((done) => { const s = net.connect({ host: proxy.hostname, port: Number(proxy.port) }); let got = ""; s.on("data", (d) => { got += d; if (got.includes("\\r\\n")) (s.destroy(), done(got.startsWith("HTTP/1.1 403"))); }); s.on("error", () => done(false)); s.setTimeout(5000, () => (s.destroy(), done(false))); s.write("CONNECT " + to + " HTTP/1.1\\r\\nHost: " + to + "\\r\\n\\r\\n"); });
+const proxyRefuses = (head) => new Promise((done) => { const s = net.connect({ host: proxy.hostname, port: Number(proxy.port) }); let got = ""; s.on("data", (d) => { got += d; if (got.includes("\\r\\n")) (s.destroy(), done(got.startsWith("HTTP/1.1 403"))); }); s.on("error", () => done(false)); s.on("close", () => done(false)); s.setTimeout(5000, () => (s.destroy(), done(false))); s.write(head + "\\r\\n\\r\\n"); });`;
+
+const PROBE = `const net = require("node:net"), fs = require("node:fs"), path = require("node:path");
+const [port, abstract, runtime, addresses] = process.argv.slice(1);
+const fail = (code, why) => { console.error(${JSON.stringify(PROBE_SAYS)} + why); process.exit(code); };
+// Whatever else stops it says so in a sentence, not in a stack's last line.
+const crashed = (e) => fail(8, "the check's own script stopped: " + (e?.code ?? e?.message ?? e));
+process.on("uncaughtException", crashed);
+process.on("unhandledRejection", crashed);
+const reaches = (o) => new Promise((done) => { const s = net.connect(o); s.once("connect", () => (s.destroy(), done(true))); s.once("error", () => done(false)); setTimeout(() => (s.destroy(), done(false)), 3000); });
+// Asked of the proxy itself (fetch reports a refusal only as an error): its 403, nothing else. On a plain socket, as
+// written: Node's own handling of the proxy settings (NODE_USE_ENV_PROXY, which the sandbox sets) rewrites an http
+// request with a full address for a path, and a current Node 24 throws on it.
+${PROXY_ASK.slice(PROXY_ASK.indexOf("\n") + 1)}
+const refused = (url) => proxyRefuses("GET " + url + " HTTP/1.1\\r\\nHost: " + new URL(url).host + "\\r\\nConnection: close");
+const tunnelRefused = (to) => proxyRefuses("CONNECT " + to + " HTTP/1.1\\r\\nHost: " + to);
 (async () => {
   fs.writeFileSync(path.join(process.env.TMPDIR, "p"), "ok");
   try { await fetch("https://example.com", { method: "HEAD", signal: AbortSignal.timeout(15000) }); } catch (e) { fail(2, "the internet: " + (e.cause?.code ?? e.message)); }
@@ -518,6 +640,8 @@ const tunnelRefused = (to) => new Promise((done) => { const s = net.connect({ ho
   }
   if (process.platform === "linux" && (await reaches({ path: "\\0" + abstract }))) fail(4, "an abstract unix socket outside is reachable");
   if (runtime && (await reaches({ path: runtime }))) fail(7, "a local socket in " + path.dirname(runtime) + " is reachable");
+  // Its last word: without it, it ended before it checked everything (probeVerdict).
+  console.error(${JSON.stringify(PROBE_DONE)});
 })();`;
 
 /** This machine's own addresses but loopback's (a server's public one, a home's global IPv6, the LAN's). */
@@ -535,7 +659,7 @@ const machineAddresses = () =>
  * machine (`PROBE`). A CLI update needing something the profile doesn't allow shows here. `undefined` when it all
  * works, else what didn't.
  */
-export async function probeBuilderSandbox(cli: "claude" | "codex" | "opencode", platformRoot: string, also: Pick<BuilderSandboxOptions, "shared"> = {}): Promise<string | undefined> {
+export async function probeBuilderSandbox(cli: "claude" | "codex" | "opencode" | undefined, platformRoot: string, also: Pick<BuilderSandboxOptions, "shared"> = {}): Promise<string | undefined> {
   if (!builderSandboxAvailable().ok) return undefined;
   const root = mkdtempSync(join(platformRoot && existsSync(platformRoot) ? platformRoot : tmpdir(), ".probe-"));
   const abstract = `hewn-probe-${process.pid}`;
@@ -562,8 +686,9 @@ export async function probeBuilderSandbox(cli: "claude" | "codex" | "opencode", 
     mkdirSync(own);
     const o: BuilderSandboxOptions = { workspace: ws, platformRoot, ownState: [own], denyKeychain: true, ...also, ...builderTools(cli, cli === "codex" ? [ws, own] : []) };
     const env = { PATH: process.env.PATH, HOME: own, TMPDIR: own };
-    const tryIt = async (what: string, cmd: string, args: string[]) => {
+    const tryIt = async (what: string, cmd: string, args: string[], verdict = (status: number | null, err: string) => (status === 0 ? undefined : (err.trim().split("\n").at(-1) || `exit ${status}`).slice(0, 160))) => {
       const net = await runEgress(o);
+      if (!net.egress && net.why) return (net.done(), `${what} (${net.why})`);
       try {
         const w = wrapBuilder(cmd, args, { ...o, egress: net.egress });
         const r = await new Promise<{ status: number | null; err: string }>((done) => {
@@ -573,12 +698,13 @@ export async function probeBuilderSandbox(cli: "claude" | "codex" | "opencode", 
           const t = setTimeout(() => c.kill("SIGKILL"), 60_000);
           c.once("close", (status) => (clearTimeout(t), done({ status, err })));
         });
-        return r.status === 0 ? undefined : `${what} (${(r.err.trim().split("\n").at(-1) || `exit ${r.status}`).slice(0, 160)})`;
+        const wrong = verdict(r.status, r.err);
+        return wrong === undefined ? undefined : `${what} (${wrong})`;
       } finally {
         net.done();
       }
     };
-    return (await tryIt(`${cli} --version`, cli, ["--version"])) ?? (await tryIt("the network", process.execPath, ["-e", PROBE, String(port), abstract, runtime, JSON.stringify(machineAddresses())]));
+    return (cli ? await tryIt(`${cli} --version`, cli, ["--version"]) : undefined) ?? (await tryIt("the network", process.execPath, ["-e", PROBE, String(port), abstract, runtime, JSON.stringify(machineAddresses())], probeVerdict));
   } finally {
     web.close();
     web.closeAllConnections();
@@ -587,14 +713,39 @@ export async function probeBuilderSandbox(cli: "claude" | "codex" | "opencode", 
   }
 }
 
+/** The network part of `probeBuilderSandbox` alone (no builder's CLI): Node in a run's sandbox, as hewn doctor runs it. */
+export const probeSandboxNetwork = (platformRoot: string) => probeBuilderSandbox(undefined, platformRoot);
+
 /**
  * A run's way to the internet (`egress`): Hewn's proxy, closed with `done` (never throws). On Linux on a socket in the
  * run's own state, bound into its sandbox; on macOS on a port of this machine's loopback, the only one its profile
  * allows. Nothing when it can't listen: the run then has no network.
  */
-export async function runEgress(o: Pick<BuilderSandboxOptions, "ownState" | "allowLoopback">): Promise<{ egress?: string; done: () => void }> {
+export async function runEgress(o: Pick<BuilderSandboxOptions, "ownState" | "allowLoopback">): Promise<{ egress?: string; done: () => void; why?: string }> {
   const linux = platform() !== "darwin";
   if (linux && !o.ownState[0]) return { done: () => {} };
-  const proxy = await startEgress(linux ? join(o.ownState[0], ".hewn-egress.sock") : undefined, o.allowLoopback ?? []);
+  const socket = linux ? egressSocket(o.ownState[0]) : undefined;
+  // Too long a path for a socket: no way out, said (the run's log, hewn doctor), never a crash.
+  if (socket && Buffer.byteLength(socket) > SOCKET_PATH_MAX) return { done: () => {}, why: tooLongWords(Buffer.byteLength(socket)) };
+  const proxy = await startEgress(socket, o.allowLoopback ?? []);
   return { egress: proxy.at, done: proxy.close };
+}
+
+/** The most a unix socket's path may take on Linux (sun_path's 108 bytes, with its NUL). */
+const SOCKET_PATH_MAX = 107;
+/** A run's way out on Linux: a socket in its own state, bound into its sandbox. */
+const egressSocket = (ownState: string) => join(ownState, ".hewn-egress.sock");
+const tooLongWords = (bytes: number) => `the Hewn folder's path is too long for the socket a run reaches the internet through (${bytes} bytes, at most ${SOCKET_PATH_MAX}), so it has no internet and can't reach its model: move Hewn's folder to a shorter path`;
+
+/**
+ * On Linux (`os`), whether the runs under this Hewn folder (`platformHome`) would have no way out: the longest path a
+ * run's socket takes over the limit. Its sentence, else undefined. Each run's own state under `builder-home`: a
+ * build's (`<builder>/b-XXXXXXXX`), Codex's and OpenCode's intakes' (`intake-<builder>-XXXXXX`). Claude Code's runs
+ * keep theirs in its home there (`claude`), shorter than any of those.
+ */
+export const RUN_STATES = ["opencode/b-XXXXXXXX", "intake-opencode-XXXXXX", "intake-codex-XXXXXX"];
+export function egressPathTooLong(platformHome: string, os: NodeJS.Platform = platform()): string | undefined {
+  if (os === "darwin") return undefined;
+  const longest = Math.max(...RUN_STATES.map((own) => Buffer.byteLength(egressSocket(join(platformHome, "builder-home", ...own.split("/"))))));
+  return longest > SOCKET_PATH_MAX ? tooLongWords(longest) : undefined;
 }

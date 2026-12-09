@@ -2,6 +2,49 @@
 
 Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x line, and a new line (0.4 → 0.5) is a deliberate move. The tool contract (the ABI, [`spec/`](spec/README.md#versions)) is versioned separately as `major.minor`: minor versions only add, and a tool declares the lowest one it needs.
 
+## 0.4.14 (2026-12-09)
+
+**If Claude Code builds your tools: sign it in once after you update.** Run `hewn builder sign-in claude` on the machine that runs Hewn. Until then, Claude Code's builds, and the talks in the box where you ask for a new tool or a change, stop and say so. Hewn no longer copies your own Claude Code login into its runs. An `ANTHROPIC_API_KEY` in Hewn's environment no longer reaches its builds either: to build on your key, add it under Settings › AI › Models and set **Runs on** to **Your API key**. Codex and OpenCode run on your own sign-in, as before. See [How each builder is signed in](docs/models.md#how-each-builder-is-signed-in).
+
+### New
+
+- **Choose the second look a new tool gets.** Settings › AI has a new row, **Second look for new tools**: **Critique and craft** (the default, as before), **Critique only**, or **Off**. Each pass is another run of your builder, so fewer passes make a new tool sooner and cheaper. See [Models](docs/models.md#building-tools).
+- **Full auto for an agent's tools.** An agent's sheet on Agents now has two choices under **New tools and changes**. **Checking required**, the default, works as before: everything the agent makes or changes waits for you. With **Full auto** its work goes live once the automated checks pass, warnings included, and only new access (a host, a key, another tool, a model) and new settings wait for you. See [Your approval](docs/building-tools.md#your-approval).
+- **What's new, after an update.** After Hewn is updated, the Inbox has a notice that names the new version and opens the changelog. It counts on the Inbox's badge until you've seen it there. A new Hewn doesn't get one. See [The Inbox](docs/using-hewn.md#the-inbox).
+- **Runs on: your sign-in or your API key.** Settings › AI › **Runs on** picks which login Claude Code starts with, for every build and talk, yours and agents' alike: its sign-in, or your Anthropic key from Models. If the key goes, Claude Code runs on its sign-in, and the build says so. See [Runs on](docs/models.md#runs-on).
+- **Claude Code signs in once for this Hewn.** `hewn builder sign-in claude` runs Anthropic's own sign-in in a folder of Claude Code's own on this Hewn; your own Claude Code stays signed in as it is. Hewn never reads, copies or writes that login. It asks once for Anthropic's Commercial Terms, which running Claude Code in a product falls under. Settings › AI, the Inbox and `hewn doctor` say whether it's signed in, with the command to copy. See [How each builder is signed in](docs/models.md#how-each-builder-is-signed-in).
+
+### Changes
+
+- A read that ran too long without a pause is left out of a change's checks only while the tool's code stays the same. A change to the code, which may have fixed it, has it tried once more, so a read that still loops restarts Hewn's tools once per new version of the tool. See [Migrations](spec/tools.md#migrations).
+- **A tool's screen is signed in for minutes at a time.** The session a tool's screen gets when you open it now lasts 5 minutes, not 12 hours. In Hewn's web client a new one comes by itself while the tool is open, without reloading the screen, also after the tab was hidden or the computer slept. See [Tool UIs](spec/tools.md#tool-uis).
+- **`hewn open <tool>` opens the tool's page in Hewn,** as clicking it does, rather than its screen alone in a tab. With `--print`, the link signs that device in, offers it a passkey on the public URL, then opens the tool. See [Using Hewn](docs/using-hewn.md).
+- **One Allow for an agent's change.** An agent's held new tool or change now shows what it wants as the Authorize sheet's rows, on its card: each host, other tool and model with its switch, and a field for each setting and key it needs. Allow gives what's switched on and takes the values, in one step; you no longer authorize it on a second sheet after. See [Your approval](docs/building-tools.md#your-approval).
+- **Claude Code's builds no longer depend on your own Claude Code.** Until now a build got a copy of your login and wouldn't start when it was about to run out, which only your own use of Claude Code renewed. Claude Code renews its own sign-in on this Hewn as it runs. See [How each builder is signed in](docs/models.md#how-each-builder-is-signed-in).
+
+### Safety and limits
+
+- **Claude Code's runs get exactly the tools Hewn names.** A build on Claude Code has its file tools and Hewn's check, a talk with the builder the web tools. Any other tool stops the run before it answers. See [What's protected](docs/threat-model.md#whats-protected).
+- **Limits on a connection's keys.** A key is at most 64 KB, and a connection's keys at most 256 KB together, with at most 16 values for Hewn to hide. Keys stored before keep working. A tool that sets one past them fails its call, saying so, and keeps none of the keys it set. See [Getting one](docs/connections.md#getting-one).
+- The no-loss check doesn't compare a read whose result has more than 500,000 values, and the build's log says so. On a tool that big, the check still makes sure every row is kept, but a change that keeps the rows and empties what a read shows can get past it. See [The build](docs/building-tools.md#the-build).
+- **OpenCode gets only the tools Hewn names.** A build gets file tools and `check`, the talk before it reads files and web pages, and every other tool is refused, one a newer OpenCode adds included. A build no longer has `todowrite` or `list`. See [The builder](docs/threat-model.md#the-builder).
+- **Your retry of an agent's build follows that agent's mode.** Retry, Continue or Ask builder to fix on an agent's failed build used to make it your own build, and it went live. Now it counts as the agent's: on Checking required it waits for you. See [Your approval](docs/building-tools.md#your-approval).
+- **Claude Code's runs use a sign-in of their own on this Hewn.** On macOS it's kept in a keychain of its own, never your login keychain. A run reaches that sign-in, the renewing of it included, so code running inside a run could use or replace it. See [What isn't protected](docs/threat-model.md#what-isnt-protected).
+
+### Fixes
+
+- A tool that put more than 100 values into one database statement (saving a long list in one go) failed with SQLite's own words. Now the failure says it in a sentence, a fault in the tool's code and not its data, and the builder's instructions say how to save many rows. See [Troubleshooting](docs/troubleshooting.md#tools).
+- The same limit in Hewn's own code: an agent reading a tool's last 100 calls, and deleting a tool for good that had more than 100 builds and an attached file, failed with SQLite's words. Both work now.
+- **Claude Code opens web pages again in the box where you ask for a new tool or a change.** Since Claude Code 2.1.333 it could search the web there but not open a page you pasted, and said so. It opens pages again, keeps to what Hewn gives it, and reaches only public sites, never your machine or your network. See [Asking Hewn's builder](docs/building-tools.md#asking-hewns-builder).
+- Cancelling a build no longer logs "Broken pipe" in `hewn.log` now and then.
+- Coming back to a tool's tab while a change builds in its change panel no longer reloads the whole page, so what you'd typed in the tool's screen stays. Only the panel catches up with the build. See [Changing a tool](docs/building-tools.md#changing-a-tool).
+- A passkey sign-in in Firefox on a page another site opened now goes on to that page. Before, the sign-in page came straight back. See [Sign in, then add a passkey](docs/remote-access.md#4-sign-in-then-add-a-passkey).
+- A link to Hewn on another website now opens Home when you're already signed in, whichever page it points to, so the other site can't choose where you land, and it can no longer steer a Hewn window it opened. See [How it's protected](docs/remote-access.md#how-its-protected).
+- **Settings fits a phone's screen.** On a narrow screen Settings no longer runs off the right edge, and a long backup folder breaks onto a second line.
+- **The Change drawer covers a tool's "got what you asked for?" strip on a phone.** The strip used to show through under the drawer's box; it waits until the drawer is closed.
+- **The whole H shows on the sign-in pages.** On the public address's sign-in page, the mark's right column was cut off below about 420 px wide, and on the page that adds a passkey at every width. It's centred now, and a size smaller from 380 px down.
+- `hewn doctor` no longer says the builder's sandbox doesn't work on a current Node 24 (24.21 and later). Its check's own request to Hewn's proxy failed there; builds weren't affected. And on Linux, a Hewn folder whose path is too long for a build's way to the internet is now said, in the build's log, the box where you ask for a change, and by `hewn doctor`. See [Troubleshooting](docs/troubleshooting.md#building).
+
 ## 0.4.13 (2026-12-06)
 
 ### New

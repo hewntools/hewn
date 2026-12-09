@@ -1,0 +1,4 @@
+[
+  { "name": "health", "operation": "health", "input": {}, "secrets": { "API_TOKEN": "t" }, "expect": { "status": "connected" } },
+  { "name": "due today", "operation": "list_tasks", "input": { "dueBy": "2026-12-07" }, "expect": { "tasks": [{ "id": "t3", "title": "Water the fern", "due": "2026-12-07" }] } }
+]

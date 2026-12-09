@@ -63,6 +63,25 @@ The important invariant is:
 
 > An Agent cannot grant itself additional authority.
 
+**Approval mode.** What an Agent with `create` or `modify` makes goes live by the mode the owner chose for it (`agents.approval_mode`; `validation.ts` `promote`):
+
+- **Checking required** (`wait`, the default): every new tool and change it makes is held for the owner.
+- **Full auto** (`live`): it goes live once it passes validation, with warnings too, a new or changed screen, an added operation or a change to a connection. Held for the owner: a candidate that asks for what the version it replaces doesn't (a new tool: anything it asks for), new access (a host, a key, another tool's operations, a model: `wantedGrants`) or a new setting (`asksOf`, `review.asks`). Anything new a connection reaches is a new host, and held.
+
+In both, a failing check fails the build, the reader's findings never hold one, and every grant still waits for the owner (readiness), so the invariant above holds in both. The owner's retry of an Agent's build counts as that Agent's, as does the owner's change that carries an Agent's words: every path that carries an Agent's request, code or input into a build the owner starts carries a mark, and `approvalOf` follows the marks to the Agents' modes, the strictest of them (an Agent Hewn no longer knows: Checking required):
+
+- Retry, and Continue of a paused build: `retryOf`.
+- "Ask builder to fix" on a failed build (`fixFailed`): `retryOf`.
+- Hewn's own retry after a restart, as the requester it had: `retryOf` and `autoRetryOf`.
+- "Ask builder to fix" on a held build (a change, or a new tool: `carriesOn: "held"`): `fixOf`, `fixFrom`. Held whatever the mode: the owner hasn't allowed what it carries on from.
+Known edges, without a mark:
+- No page offers "Ask builder to fix this" on a failure an Agent's call met (the tool's screen, a widget, a schedule and the Run view do, all the owner's own). Were one added, its box would carry the Agent's input, and the build from it would need that Agent's mark.
+- "Ask builder to fix this" puts the failure's error and the tool's last log lines in the box: on a tool an Agent wrote, that is the Agent's code talking. The owner reads the box before Send; the build is the owner's.
+
+An Agent's build view shows why one is held (its mode, what it asks for) only for its own builds; another Agent's says only that it waits for the owner.
+
+The versions a build is built on don't count: they went live under the owner's say already.
+
 ## Source access
 
 Source code access is separate from normal Capability discovery and invocation.
@@ -177,7 +196,7 @@ This does not imply authority to:
 
 A Builder should receive only the information needed for its build job.
 
-An Agent that writes a tool itself (`capabilities_submit`) is held to the same: it promotes nothing (its files go through the same validation as any build, and while its approval mode is `wait` the owner approves the result), and it never receives the owner's data or secrets.
+An Agent that writes a tool itself (`capabilities_submit`) is held to the same: it promotes nothing (its files go through the same validation as any build, and it goes live or is held by its approval mode, above), and it never receives the owner's data or secrets.
 
 **Keys in a tool's files, and who learns of them (owner, 2026-11-21).** Validation scans a candidate's own files for key shapes (binary files and npm's lockfile too), which fail it, and long random strings (not in the lockfile, whose integrity hashes all look random), which warn; and, in a pass of its own, for the owner's stored keys (every tool's secrets and the model providers' keys; never settings' values, never the personal-data patterns), one of which fails every build. What's said, and to whom, is set so that the scan is never an oracle on the owner's keys:
 

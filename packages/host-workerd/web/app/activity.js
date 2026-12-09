@@ -123,7 +123,9 @@ function activityRow(g, all, showCap) {
   } else if (g.kind === "build") {
     const what = g.buildKind === "create" ? "Built" : "Changed to";
     // What it ran on: "· Fable · high effort" (the model the builder reported, once it did).
-    const ran = [buildModelWords({ model: g.buildModel }), chargeWords(g.charge)].filter(Boolean).join(" · ");
+    // With Runs on set to the key (Settings › AI): what it ran on, the owner's Anthropic key, else the builder's sign-in.
+    const account = g.buildModel?.ranOn === "key" ? "on your API key" : g.buildModel?.ranOn === "sign-in" ? "on your sign-in (no API key set)" : "";
+    const ran = [buildModelWords({ model: g.buildModel }), account, chargeWords(g.charge)].filter(Boolean).join(" · ");
     if (g.outcome === "promoted") text = on(g.installed ? `Installed ${g.installed} · v${g.version}` : `${what} v${g.version}`, ref && ["·", ref], g.submittedBy ? h("span", { class: "faint" }, `· submitted by ${actorLabel(g.submittedBy)}`) : ran && h("span", { class: "faint" }, `· ${ran}`));
     else if (g.outcome === "review") (dot = "warn"), (text = on(g.submittedBy ? `Submitted by ${actorLabel(g.submittedBy)}: waits for you` : "Waits for your review", ref && ["·", ref]));
     else if (g.outcome === "failed" && g.failure?.paused) (dot = "warn"), (text = on("Build paused", ref && ["·", ref], g.charge && h("span", { class: "faint" }, `· ${chargeWords(g.charge)}`)));
@@ -137,8 +139,9 @@ function activityRow(g, all, showCap) {
     // A stall's details read "spin@1", or "list_runs@1 — waiting on a fetch": what of the tool was there, and what it was doing.
     const [stallOp, stallState] = (g.detail ?? "").split(" — ");
     const op = h("span", { class: "mono" }, stallOp.split("@")[0]);
-    const words = { delete: "Deleted", restore: "Restored", purge: "Permanently deleted", rollback: `Rolled back ${g.detail}`, schedule, "start-over": "Started over: data emptied, a backup kept", sample: g.detail, share: `Shared ${g.detail}`, suspend: `Suspended: ${g.detail}`, resume: "Resumed", stalled: [op, stallState ? `was ${stallState} when Hewn's tools stopped responding, and Hewn couldn't tell which tool held them: restarted` : "worked for more than 10 seconds without a pause: Hewn's tools were restarted"], "held-up": [op, `was ${stallState ?? "waiting"} when another tool held up Hewn's tools: restarted, not its doing`], logs: [`${who} read the call log`, Number(g.detail) > 1 && h("span", { class: "faint" }, `${g.detail} times`)], "key-lock": g.detail };
-    dot = g.outcome === "purge" || g.outcome === "delete" || g.outcome === "start-over" ? "warn" : g.outcome === "stalled" || g.outcome === "suspend" ? "danger" : "";
+    const words = { delete: "Deleted", restore: "Restored", purge: "Permanently deleted", rollback: `Rolled back ${g.detail}`, schedule, "start-over": "Started over: data emptied, a backup kept", sample: g.detail, share: `Shared ${g.detail}`, suspend: `Suspended: ${g.detail}`, resume: "Resumed", stalled: [op, stallState ? `was ${stallState} when Hewn's tools stopped responding, and Hewn couldn't tell which tool held them: restarted` : "worked for more than 10 seconds without a pause: Hewn's tools were restarted"], "held-up": [op, `was ${stallState ?? "waiting"} when another tool held up Hewn's tools: restarted, not its doing`], logs: [`${who} read the call log`, Number(g.detail) > 1 && h("span", { class: "faint" }, `${g.detail} times`)], "key-lock": g.detail, "update-undone": g.detail.replace(/^the update failed/, "An update failed") };
+    // An update that went back to its backup may have undone calls' writes: worth a look.
+    dot = g.outcome === "purge" || g.outcome === "delete" || g.outcome === "start-over" || g.outcome === "update-undone" ? "warn" : g.outcome === "stalled" || g.outcome === "suspend" ? "danger" : "";
     text = on(words[g.outcome] ?? g.outcome, ref && ["·", ref]);
   } else if (g.kind === "authority") {
     const subject = actorLabel(g.subject, all);
@@ -149,7 +152,7 @@ function activityRow(g, all, showCap) {
       agent_tool: () => on(g.detail === "on" ? `${subject} can use` : `${subject} can no longer use`, ref ?? "this tool"),
       agent_scopes: () => on(`${subject} may now: ${g.detail || "nothing"}`),
       agent_capabilities: () => on(`${subject} sees: ${g.detail === "*" ? "everything" : g.detail || "nothing"}`),
-      agent_approval_mode: () => on(g.detail === "live" ? `${subject}'s changes go live after the checks` : `${subject}'s changes wait for your approval`),
+      agent_approval_mode: () => on(g.detail === "live" ? `Put ${subject} on Full auto` : `Put ${subject} on Checking required`),
       secret_set: () => on("Set secret", h("span", { class: "mono" }, g.subject), ref && ["·", ref]),
       secret_removed: () => ((dot = "warn"), on("Removed secret", h("span", { class: "mono" }, g.subject), ref && ["·", ref])),
       config_set: () => on("Set", h("span", { class: "mono" }, g.subject), ref && ["·", ref]),

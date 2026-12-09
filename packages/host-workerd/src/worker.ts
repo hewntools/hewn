@@ -165,6 +165,10 @@ class EncryptedSecretStore implements SecretStore {
     return [...this.lost];
   }
 
+  names(capabilityId: string) {
+    return [...this.values.keys()].filter((k) => k.startsWith(`${capabilityId}/`)).map((k) => k.slice(capabilityId.length + 1));
+  }
+
   set(capabilityId: string, name: string, value: string) {
     this.values.set(`${capabilityId}/${name}`, value);
     this.lost.delete(`${capabilityId}/${name}`);
@@ -267,7 +271,7 @@ function remoteWorkbench(env: Env, visualInvokers: Map<string, VisualInvoke>): W
     carryOver: async (from, to, overlay) => (await sv.json<{ carried: boolean }>("/workbench/carry-over", { from, to, overlay: encodeFiles(overlay) })).carried,
     writeFolder: async (buildId, folder, files) => void (await sv.json("/workbench/write-folder", { buildId, folder, files: encodeFiles(files) })),
     build: async (job: BuildJob, hooks) => {
-      let failure: { error: string; unavailable?: boolean; refused?: boolean; paused?: boolean; modelUnavailable?: boolean; signIn?: boolean } | undefined;
+      let failure: { error: string; unavailable?: boolean; refused?: boolean; paused?: boolean; modelUnavailable?: boolean; signIn?: boolean; notSignedIn?: boolean; signInUnused?: boolean; keyRefused?: boolean } | undefined;
       // The builder's checks, run here (the core) and answered to the supervisor, where the builder waits.
       const answer = (id: string) =>
         hooks.onCheck!(id)
@@ -288,7 +292,7 @@ function remoteWorkbench(env: Env, visualInvokers: Map<string, VisualInvoke>): W
         if (!hooks.signal.aborted && !(e as { unavailable?: boolean }).unavailable && !/supervisor .*HTTP/.test((e as Error).message)) throw Object.assign(e as Error, { interrupted: true });
         throw e;
       }
-      if (failure) throw Object.assign(new Error(failure.error), { unavailable: failure.unavailable, refused: failure.refused, paused: failure.paused, modelUnavailable: failure.modelUnavailable, signIn: failure.signIn });
+      if (failure) throw Object.assign(new Error(failure.error), { unavailable: failure.unavailable, refused: failure.refused, paused: failure.paused, modelUnavailable: failure.modelUnavailable, signIn: failure.signIn, notSignedIn: failure.notSignedIn, signInUnused: failure.signInUnused, keyRefused: failure.keyRefused });
     },
     bundle: (buildId) => sv.json("/workbench/bundle", { buildId }),
     note: async (buildId, line) => void (await sv.json("/workbench/note", { buildId, line })),
@@ -315,15 +319,23 @@ function diskBlobs(env: Env): Blobs {
 
 /**
  * How big a capability's states may grow (bytes; 0: not at all), and what to say when a call needed
- * more: the owner's limit, or none while the disk is nearly full.
+ * more: the owner's limit, or none while the disk is nearly full. `tooMany`: what to say when its code
+ * bound more values to one statement than Durable Object SQL takes.
  */
 interface DataLimits {
   limit(capabilityId: string): number;
   full(capabilityId: string, limit: number): string;
+  tooMany(capabilityId: string): string;
 }
 
 /** SQLite's error for a write past a state's limit (or a full disk). */
 const isFull = (message: string | undefined) => /SQLITE_FULL/.test(message ?? "");
+/**
+ * SQLite's error for a statement with more parameters than it takes (100 on Durable Object SQL), in either of its
+ * wordings: too many, or a `?NNN` past the limit. SQLite's own message, whole: not a tool's text that quotes it. (A `?0`
+ * gets the second wording too, and is told as too many values: a slip of the same kind, in the tool's code.)
+ */
+const isTooMany = (message: string | undefined) => /^(?:too many SQL variables|variable number must be between \?1 and \?\d+)(?: at offset \d+)?: SQLITE_ERROR$/.test(message ?? "");
 
 /**
  * The hosts a tool's calls run with when `code` is its active version (null when it isn't: code
@@ -435,6 +447,9 @@ function workerdRuntime(env: Env, data: DataLimits, liveHosts: LiveHosts, tools:
     const room = snapshotRoom.get(roomKey(state));
     return room === undefined ? limit * 3 : limit + room;
   };
+  /** SQLite's errors that are said in words (a full state, too many values in one statement); undefined for the rest. */
+  const inWords = (message: string | undefined, capabilityId: string, limit: number) =>
+    isFull(message) ? data.full(capabilityId, limit) : isTooMany(message) ? data.tooMany(capabilityId) : undefined;
   /** Run against a state with its limit; a write past it fails saying so. */
   const limited = async <T>(state: StateRef, what: string, run: (limit: number) => Promise<T>): Promise<T> => {
     const capabilityId = state.capabilityId;
@@ -442,7 +457,8 @@ function workerdRuntime(env: Env, data: DataLimits, liveHosts: LiveHosts, tools:
     try {
       return await toTools(what, () => run(limit), true);
     } catch (e) {
-      if (isFull((e as Error).message)) throw new PlatformError("operation_failed", data.full(capabilityId, limit));
+      const words = inWords((e as Error).message, capabilityId, limit);
+      if (words) throw new PlatformError("operation_failed", words);
       throw e;
     }
   };
@@ -495,7 +511,7 @@ function workerdRuntime(env: Env, data: DataLimits, liveHosts: LiveHosts, tools:
       try {
         const r = await Promise.race([sending, expired]);
         const reached = r.reached === true || running.reached === true;
-        if (!r.ok) throw new PlatformError("operation_failed", isFull(r.error) ? data.full(target.capabilityId, limit) : `${key} failed: ${r.error}`, { logs: r.logs, ...(typeof r.thrown === "string" && r.thrown.length <= 40 ? { thrown: r.thrown } : {}), ...(reached ? { reached: true } : {}) });
+        if (!r.ok) throw new PlatformError("operation_failed", inWords(r.error, target.capabilityId, limit) ?? `${key} failed: ${r.error}`, { logs: r.logs, ...(typeof r.thrown === "string" && r.thrown.length <= 40 ? { thrown: r.thrown } : {}), ...(reached ? { reached: true } : {}) });
         return { output: r.output, secretUpdates: r.secretUpdates, logs: r.logs, inserted: r.inserted, ...(reached ? { reached: true } : {}) };
       } catch (e) {
         // Out of time: whatever came back once it was stopped, it timed out; whether it reached past its input before,
@@ -512,7 +528,7 @@ function workerdRuntime(env: Env, data: DataLimits, liveHosts: LiveHosts, tools:
         const message = (e as Error).message;
         const died = /exceeded (?:its )?(?:memory|cpu|resource)|memory limit|out of memory|isolate (?:was )?(?:terminated|evicted)/i.test(message);
         const hangs = /will never generate a response/i.test(message);
-        throw new PlatformError("operation_failed", isFull(message) ? data.full(target.capabilityId, limit) : `${key} failed: ${message}`, died ? { crashed: true } : hangs ? { neverAnswers: true } : undefined);
+        throw new PlatformError("operation_failed", inWords(message, target.capabilityId, limit) ?? `${key} failed: ${message}`, died ? { crashed: true } : hangs ? { neverAnswers: true } : undefined);
       } finally {
         timer.clear();
         tools.calls.delete(token);
@@ -593,6 +609,8 @@ export class HewnDO extends DurableObject<Env> {
   private sessions!: McpSessions;
   private secrets!: EncryptedSecretStore;
   private visualInvokers = new Map<string, VisualInvoke>();
+  /** The version of Hewn this runs (the supervisor's), asked once. */
+  private hewnVersion?: Promise<string>;
   private sql: Sql;
   /** The supervisor's word that the disk with Hewn's data is nearly full: tools' data doesn't grow while it is. */
   private diskLow: { floor: number } | null = null;
@@ -624,7 +642,7 @@ export class HewnDO extends DurableObject<Env> {
         blobs: diskBlobs(env),
         runtime: workerdRuntime(
           env,
-          { limit: (id) => this.dataLimit(id), full: (id, limit) => this.dataFull(id, limit) },
+          { limit: (id) => this.dataLimit(id), full: (id, limit) => this.dataFull(id, limit), tooMany: (id) => this.tooManyValues(id) },
           (id, code) => this.liveHosts(id, code),
           {
             calls: this.toolCalls,
@@ -656,6 +674,7 @@ export class HewnDO extends DurableObject<Env> {
         modelEfforts: async (builder, model) => (await supervisor(env).json<ModelCatalog>("/models/catalog", { agent: builder })).models.find((m) => m.id === model)?.efforts,
         maxBuildAttempts: () => this.settings().maxBuildAttempts,
         buildPasses: () => this.settings().buildPasses,
+        claudeRunsOn: () => this.settings().claudeRunsOn ?? "sign-in",
         logRetentionDays: () => this.settings().logRetentionDays,
         timezone: () => this.settings().timeZone || env.TIMEZONE || "UTC",
         onSchedulesChanged: () => void this.armAlarm(),
@@ -766,6 +785,17 @@ export class HewnDO extends DurableObject<Env> {
     return message;
   }
 
+  /**
+   * What a call whose code bound more than 100 values to one SQL statement fails with (#161): the tool's code is at
+   * fault, not its data; the owner's log says so too.
+   */
+  private tooManyValues(capabilityId: string): string {
+    const name = this.platform.registry.getCapability(capabilityId)?.name ?? capabilityId;
+    const message = `${name} tried to use too many values in one step (at most 100 per SQL statement), so it couldn't finish. That's a fault in ${name}'s code, not in its data.`;
+    console.log(`[${new Date().toISOString()}] ${capabilityId}: ${message}`);
+    return message;
+  }
+
   /** One DO alarm for the next due schedule or the end of a Try it, whichever is first (re-armed whenever that may change). */
   private async armAlarm() {
     // A Try it's end no sooner than a minute from now: one whose state couldn't be dropped stays ended (0) until a drop
@@ -814,7 +844,7 @@ export class HewnDO extends DurableObject<Env> {
     const next = { ...this.settings(), ...change } as Settings;
     const bad = settingsProblems(next as unknown as Record<string, unknown>, { remote: this.env.REMOTE_JOBS === "1", changed: Object.keys(change) });
     if (bad.length) throw new PlatformError("invalid_request", bad.join("; "));
-    for (const k of ["builder", "intake", "maxBuildAttempts", "sandbox", "firstRunDone", "logRetentionDays", "timeZone", "jobsChosen", "jobModels", "agentModels", "buildPasses", "toolDataLimitMB", "toolDataLimitsMB", "codeReading"] as const)
+    for (const k of ["builder", "intake", "maxBuildAttempts", "sandbox", "firstRunDone", "logRetentionDays", "timeZone", "jobsChosen", "jobModels", "agentModels", "buildPasses", "toolDataLimitMB", "toolDataLimitsMB", "codeReading", "claudeRunsOn"] as const)
       if (k in change && next[k] !== undefined) this.sql.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)").run(k, JSON.stringify(next[k]));
     return next;
   }
@@ -857,7 +887,9 @@ export class HewnDO extends DurableObject<Env> {
         let reply: any;
         let error: string | undefined;
         const { agent, run } = intakeJob(this.settings());
-        await sv.stream("/intake", { intake: agent, run, req }, (e) => {
+        // Claude Code on the owner's key (Settings › AI › Runs on), as builds: beside the request, never in it (it's logged).
+        const apiKey = this.platform.runsOnKey(agent);
+        await sv.stream("/intake", { intake: agent, run, req, ...(apiKey ? { apiKey } : {}) }, (e) => {
           if (e.progress) onProgress?.(e.progress);
           if (e.reply) reply = e.reply;
           if (e.error) error = e.error;
@@ -899,6 +931,9 @@ export class HewnDO extends DurableObject<Env> {
         sameDisk: async () => (await sv.json<{ sameDisk?: boolean | null }>("/backups/list", {})).sameDisk ?? null,
       },
       tools: () => sv.json("/setup/tools", {}),
+      signInCommand: () => sv.json<{ command?: string }>("/setup/sign-in-command", {}).then((r) => r.command),
+      // Unchanged while this runs (an upgrade restarts it): asked once, again only if that failed.
+      version: () => (this.hewnVersion ??= sv.json<{ version: string }>("/status/version", {}).then((r) => r.version, (e) => ((this.hewnVersion = undefined), Promise.reject(e)))),
       status: () => sv.json("/status/info", {}),
     };
   }
@@ -1088,8 +1123,8 @@ const ADMIN_CALLS: Record<string, { owner: boolean; changes?: boolean }> = {
   buildReport: { owner: true },
   cleanup: { owner: false },
   listSchedules: { owner: true }, createSchedule: { owner: true, changes: true }, updateSchedule: { owner: true, changes: true }, deleteSchedule: { owner: true, changes: true },
-  createWebTicket: { owner: true }, createUiTicket: { owner: false }, publicUrl: { owner: false }, setPublicUrl: { owner: true, changes: true }, passkeys: { owner: true }, removePasskey: { owner: true, changes: true },
-  agents: { owner: true }, updateAgent: { owner: true, changes: true }, pendingAgents: { owner: true }, decideAgent: { owner: true, changes: true }, unreadableSecrets: { owner: true },
+  createWebTicket: { owner: true }, publicUrl: { owner: false }, setPublicUrl: { owner: true, changes: true }, passkeys: { owner: true }, removePasskey: { owner: true, changes: true },
+  agents: { owner: true }, updateAgent: { owner: true, changes: true }, pendingAgents: { owner: true }, decideAgent: { owner: true, changes: true }, unreadableSecrets: { owner: true }, claudeOnKey: { owner: false },
   capabilityAgents: { owner: true }, setCapabilityAgent: { owner: true, changes: true },
   confirmations: { owner: true }, decideConfirmation: { owner: true },
   models: { owner: true }, setModelSettings: { owner: true, changes: true }, setModelKey: { owner: true, changes: true }, checkModelProvider: { owner: true }, replacePinnedModel: { owner: true }, setCapabilityModel: { owner: true }, modelSpend: { owner: true }, refreshModelCatalog: { owner: false },

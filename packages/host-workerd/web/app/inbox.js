@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The Inbox (Needs you, Building, Recent), behind the bell in the top bar, and the banner for an
 // agent blocked on a destructive call.
-import { api, appIcon, BRAND, caps, confirmDialog, enc, fail, h, pixelGlyph, rowCells, skeleton, toast } from "../kit.js";
+import { api, appIcon, BRAND, caps, changelogAt, commandBlock, confirmDialog, enc, fail, h, pixelGlyph, rowCells, skeleton, toast } from "../kit.js";
 import { activityRow, groupItems } from "./activity.js";
 import { agentRequestSheet, agentTile, confirmationSheet, providerTile } from "./agents.js";
 import { waitingPill } from "./build.js";
-import { go, put } from "./frame.js";
+import { brandTile, go, put } from "./frame.js";
 import { BELL } from "./glyphs.js";
 import { grantsSheet, signInDialog } from "./grants.js";
 import { buildingLabel } from "./home.js";
@@ -30,10 +30,28 @@ let inboxTab = "needs";
 const banner = h("div", { class: "toast blocking-banner", role: "alert", hidden: true });
 document.body.append(banner);
 
+/**
+ * The notice after an upgrade, once the open Inbox showed it: seen, so it goes when that Inbox closes (however it
+ * closes, also by leaving the page). Until then it counts on the badge.
+ */
+let releaseShown = null;
+const releaseTold = () => {
+  if (!releaseShown) return;
+  releaseShown = null;
+  api("/inbox/release", { method: "POST" })
+    .then(() => pollInbox())
+    .catch(() => {});
+};
+// Leaving the page with the Inbox open: told all the same (a request that outlives the page).
+addEventListener("pagehide", () => {
+  if (inboxPanel.isConnected && releaseShown) fetch("/api/inbox/release", { method: "POST", keepalive: true, headers: { "x-hewn-ui": "1" } }).catch(() => {});
+});
 const closeInbox = (focus = false) => {
+  const wasOpen = inboxPanel.isConnected;
   inboxPanel.remove();
   inboxBtn.setAttribute("aria-expanded", "false");
   if (focus) inboxBtn.focus();
+  if (wasOpen) releaseTold();
 };
 function toggleInbox() {
   if (inboxPanel.isConnected) return closeInbox();
@@ -51,6 +69,8 @@ function needIcon(n, all, size = 36) {
   if (n.capabilityId) return appIcon(all.get(n.capabilityId) ?? { id: n.capabilityId, name: n.title }, { size });
   if (n.kind === "agent") return agentTile(n.title, n.title, size);
   if (n.kind === "model-key") return providerTile(n.id, size);
+  if (n.kind === "release") return brandTile(size);
+  if (n.kind === "builder-sign-in") return agentTile("claude-code", n.title, size);
   return h("span", { class: "app-icon", style: { "--size": `${size}px`, "--s": 0 } }, n.kind === "spend" ? "$" : "·");
 }
 
@@ -77,7 +97,7 @@ async function openNeed(n) {
       const c = (await caps(true)).get(n.capabilityId);
       if (n.action === "Replace…" && c) await toolModelSheet(c, { replace: true });
       else await grantsSheet(n.capabilityId);
-    } else if (n.kind === "builder-model") go("#/settings/ai");
+    } else if (n.kind === "builder-model" || n.kind === "builder-sign-in") go("#/settings/ai");
     else if (n.kind === "key-lock") {
       // Whether the agent may build again. The build it's about is in the Inbox too: its log says where the key was.
       const who = n.agentName ?? n.agentId;
@@ -124,14 +144,38 @@ async function renderInbox() {
   const { needs, building, recent } = inboxData;
   const tab = (key, label) => h("button", { "aria-pressed": String(inboxTab === key), onclick: (e) => (e.stopPropagation(), (inboxTab = key), renderInbox(), key === "activity" && pollInbox(true)) }, label);
   const head = h("div", { class: "inbox-head" }, h("div", { class: "segmented" }, tab("needs", `Needs you · ${needs.length}`), tab("activity", "Activity")), h("a", { class: "link sm", href: "#/activity" }, "All activity ›"));
+  // The notice after an upgrade asks for nothing: the row opens the changelog in a new tab (as About's "What's new ›").
+  // Shown here, it's seen: it goes when this Inbox closes (opening it closes it too), until the next upgrade.
+  const releaseRow = (n) => {
+    releaseShown = n.id;
+    // At its version's heading (the page's top if it hasn't one yet).
+    const open = () => (window.open(changelogAt(n.id), "_blank", "noopener"), closeInbox());
+    return h(
+      "div",
+      { class: "inbox-row link release-row", role: "link", tabindex: 0, "aria-label": `${n.title}. What's new, in a new tab`, onclick: open, onkeydown: (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), open()) },
+      h("span", { class: "dot" }),
+      needIcon(n, all),
+      h("div", { class: "grow" }, h("span", { class: "title" }, n.title), h("span", { class: "small muted clip-1" }, n.detail)),
+      h("span", { class: "faint", "aria-hidden": "true" }, "↗"),
+    );
+  };
   // The whole row opens it; what it opens to stays in the row's label.
   const needRow = (n) =>
-    h(
+    n.kind === "release"
+      ? releaseRow(n)
+      : h(
       "div",
       { class: "inbox-row link", role: "button", tabindex: 0, "aria-label": `${n.title}: ${n.detail}. ${n.action}`, onclick: () => openNeed(n), onkeydown: (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), openNeed(n)) },
       h("span", { class: `dot ${n.severity}` }),
       needIcon(n, all),
-      h("div", { class: "grow" }, h("span", { class: "title" }, n.title), h("span", { class: "small muted clip-1" }, n.detail)),
+      h(
+        "div",
+        { class: "grow" },
+        h("span", { class: "title" }, n.title),
+        h("span", { class: `small muted ${n.command ? "" : "clip-1"}` }, n.detail),
+        // Only a terminal can do it (Claude Code's sign-in): the command, whole, to copy without opening the row.
+        n.command && h("div", { class: "inbox-command", onclick: (e) => e.stopPropagation(), onkeydown: (e) => e.stopPropagation() }, commandBlock(n.command)),
+      ),
       h("span", { class: "faint", "aria-hidden": "true" }, "›"),
     );
   const buildRow = (b) => {

@@ -431,22 +431,64 @@ export const LOG_LINES = 200;
 export const LOG_LINE_CHARS = 500;
 /** The characters of a failed call's error Hewn keeps and passes on (as many as its failure record keeps). */
 export const ERROR_CHARS = 1000;
+/**
+ * The characters the platform keeps of each console entry (one console call, newlines and all) and of the error a
+ * tool's isolate hands back: it takes stored secrets out before it splits and cuts them to what it keeps
+ * (LOG_LINE_CHARS, ERROR_CHARS), so one across where those cut, or over several lines, is still whole when it looks.
+ */
+export const RAW_CHARS = 8192;
+/**
+ * What the isolate hands back beyond RAW_CHARS (ISOLATE_CHARS in all): the most the platform takes off the end of text
+ * cut there, where part of a stored secret could be (its longest form, rounded up to 1 KB). Text cut there by a tool
+ * with a longer one keeps none of it. The same for every call, so a tool's code learns nothing from it.
+ */
+export const MAX_TAIL = 16 * 1024;
+export const ISOLATE_CHARS = RAW_CHARS + MAX_TAIL;
+/** The characters of console output a tool's isolate hands back for one call, all entries together. */
+export const RAW_TOTAL = 256 * 1024;
+/**
+ * The limits on a tool's stored secrets, however they're set (the owner, or a tool's secretUpdates), which bound what a
+ * call looks for in what the tool gives back: one is at most SECRET_CHARS; all of a tool's (a connection's: secrets live
+ * there) at most SECRETS_TOTAL together, and SECRET_NEEDLES values to look for (secrets.ts secretNeedles). Ones stored
+ * before keep working.
+ */
+export const SECRET_CHARS = 64 * 1024;
+export const SECRETS_TOTAL = 256 * 1024;
+export const SECRET_NEEDLES = 16;
 
 const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 
 /**
- * Cap a call's console lines ("| " log, "! " error/warn): at most LOG_LINES, the last one saying how
- * many more there were, each at most LOG_LINE_CHARS. Anything but strings is left out. Capping
- * again changes nothing, so the platform caps what comes back from a tool's isolate once more.
+ * Cap a call's console lines ("| " log, "! " error/warn): at most LOG_LINES, each at most `chars`, and no more than
+ * `total` characters together, the last one saying how many more there were (`unit`: what they are). Anything but
+ * strings is left out. Capping again changes nothing, so the platform caps what comes back from a tool's isolate once
+ * more.
  */
-export function capLines(lines: unknown): string[] {
-  const all = Array.isArray(lines) ? lines.filter((l): l is string => typeof l === "string") : [];
-  if (all.length <= LOG_LINES) return all.map((l) => cut(l, LOG_LINE_CHARS));
-  return [...all.slice(0, LOG_LINES - 1).map((l) => cut(l, LOG_LINE_CHARS)), `… ${all.length - LOG_LINES + 1} more lines`];
+export function capLines(lines: unknown, chars = LOG_LINE_CHARS, { total = Infinity, unit = "lines" } = {}): string[] {
+  const all = Array.isArray(lines) ? lines.filter((l): l is string => typeof l === "string").map((l) => cut(l, chars)) : [];
+  // How many more an earlier cap left out (the isolate's, of console calls) is carried through.
+  const before = MORE.test(all.at(-1) ?? "") ? all.pop()! : undefined;
+  const room = LOG_LINES - (before ? 1 : 0);
+  let n = 0;
+  for (let used = 0; n < all.length && n < room && used + all[n].length <= total; n++) used += all[n].length;
+  if (n === all.length) return before ? [...all, before] : all;
+  const kept = all.slice(0, Math.min(n, room - 1));
+  return [...kept, `… ${all.length - kept.length} more ${unit}`, ...(before ? [before] : [])];
 }
+const MORE = /^… \d+ more /;
 
-/** A failed call's error, cut to ERROR_CHARS. */
-export const capError = (message: string) => cut(message, ERROR_CHARS);
+/** A tool's console entries as its isolate hands them back: whole, up to ISOLATE_CHARS each and RAW_TOTAL together. */
+export const capEntries = (entries: unknown) => capLines(entries, ISOLATE_CHARS, { total: RAW_TOTAL, unit: "console calls" });
+
+/** Console entries as lines: one entry's later lines carry its "| " or "! " too. */
+export const consoleLines = (entries: string[]) =>
+  entries.flatMap((e) => {
+    const prefix = /^[|!] /.exec(e)?.[0] ?? "";
+    return e.split("\n").map((l, i) => (i ? prefix + l : l));
+  });
+
+/** A failed call's error, cut to `chars`. */
+export const capError = (message: string, chars = ERROR_CHARS) => cut(message, chars);
 
 /**
  * What a failed call's tool code threw, beside its message (which stays as it was): the error's name (`TypeError`),

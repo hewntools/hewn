@@ -106,6 +106,8 @@ describe("service and doctor", () => {
         keySource: () => "file",
         browser: () => undefined,
         loggedIn: () => false,
+        claudeKeychain: () => "open",
+        claudeHelp: async () => "  --bare  Minimal mode, the default for -p\n  --other",
         settings: async () => ({ builder: "claude", intake: "codex" }),
       });
       const by = Object.fromEntries(broken.map((c) => [c.name, c]));
@@ -115,15 +117,18 @@ describe("service and doctor", () => {
       assert.match(by.Sandbox.fix!, /bubblewrap|sandbox-exec/);
       assert.equal(by["Secrets key"].state, "warn");
       // An older split setting: one line, from the builder (it talks it through too).
-      assert.match(by["Builds tools"].detail, /Claude Code isn't logged in/);
-      assert.equal(by["Builds tools"].fix, "run claude once and sign in", "the agent's own sign-in words");
+      assert.match(by["Builds tools"].detail, /Claude Code isn't signed in on this Hewn: its builds stop until it is/);
+      assert.match(by["Builds tools"].fix!, /^HEWN_HOME=\S+ hewn builder sign-in claude$/, "its own sign-in, in the terminal, this Hewn's home in front");
       assert.ok(!by.Builds && !by["Talks it through"], "no line for the old intake setting");
       assert.equal(by["Visual check"].state, "warn");
       assert.equal(by.Codex.state, "warn");
       assert.equal(by.Backups.fix, "hewn backup now");
       assert.match(by.Install.detail, /doesn't build: ERROR: Could not resolve "zod\/v3"/);
       assert.match(by.Install.fix!, /&& npm ci$/);
-      assert.match(formatChecks(broken), /4 problems, 5 warnings\.$/);
+      // The tripwire: a Claude Code whose -p would run without the sign-in.
+      assert.equal(by["Claude -p"].state, "fail");
+      assert.match(by["Claude -p"].detail, /--bare is the default/);
+      assert.match(formatChecks(broken), /5 problems, 5 warnings\.$/);
 
       const healthy = await runDoctor({
         home: t.home,
@@ -133,6 +138,8 @@ describe("service and doctor", () => {
         which: () => true,
         health: async () => true,
         control: async () => ({ restarts: 0, keySource: "keychain", sandbox: true }),
+        claudeKeychain: () => "open",
+        claudeHelp: async () => "  --bare  Minimal mode\n  --other",
         service: () => ({ installed: true, running: true }),
         hasWorkerd: () => true,
         bundle: async () => undefined,
@@ -150,6 +157,13 @@ describe("service and doctor", () => {
       assert.equal(line.state, "fail");
       assert.equal(line.detail, "Codex doesn't run in its sandbox: codex --version (Operation not permitted)");
       assert.match(line.fix!, /update Hewn.*or pick another builder in Settings › AI/);
+      // On Linux, a Hewn folder too deep for a run's socket: said, with the fix, and the sandbox isn't tried.
+      const deepHome = { ...t.home, root: join(t.home.root, "x".repeat(60)) };
+      const deep = await runDoctor({ home: deepHome, port: 1, userHome: t.home.root, harnesses: [], which: () => true, health: async () => false, bundle: async () => undefined, hasWorkerd: () => true, sandbox: () => ({ ok: true, how: "bubblewrap" }), platform: "linux", keySource: () => "file", browser: () => "x", loggedIn: () => true, settings: async () => ({ builder: "claude" }), builderSandbox: () => assert.fail("tried") });
+      const deepLine = deep.find((c) => c.name === "Builder sandbox")!;
+      assert.equal(deepLine.state, "fail");
+      assert.match(deepLine.detail, /^the Hewn folder's path is too long for the socket a run reaches the internet through \(\d+ bytes, at most 107\)/);
+      assert.match(deepLine.fix!, /HEWN_HOME/);
       // The intake's CLI is tried too, when it's another.
       const tried: string[] = [];
       const both = await runDoctor({ home: t.home, port: 1, userHome: t.home.root, harnesses: [], which: () => true, health: async () => false, bundle: async () => undefined, hasWorkerd: () => true, sandbox: () => ({ ok: true, how: "Seatbelt" }), keySource: () => "file", browser: () => "x", loggedIn: () => true, settings: async () => ({ builder: "claude", intake: "opencode" }), builderSandbox: (cli) => void tried.push(cli) });
@@ -157,7 +171,7 @@ describe("service and doctor", () => {
       assert.match(both.find((c) => c.name === "Builder sandbox")!.detail, /^Claude Code and OpenCode run in their sandbox/);
       // One agent does both: one line, with the model it builds on.
       const builds = healthy.find((c) => c.name === "Builds tools");
-      assert.match(builds!.detail, /Claude Code found, logged in · fable, high effort/);
+      assert.match(builds!.detail, /Claude Code found, signed in on this Hewn · fable, high effort/);
       assert.ok(!healthy.some((c) => c.name === "Builds" || c.name === "Talks it through"));
     } finally {
       t.cleanup();

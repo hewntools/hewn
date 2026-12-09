@@ -30,7 +30,8 @@ import { backedUpToday, backupLocation, backupNow, listBackups, restoreBackup, s
 import { readConfig } from "../config.ts";
 import { type KeySource, masterKey } from "./master-key.ts";
 import { Tunnel, validTunnelConfig } from "./tunnel.ts";
-import { toolStatus } from "../setup/tools.ts";
+import { type ToolStatus, toolStatus } from "../setup/tools.ts";
+import { claudeSignInCommand } from "../builders/sign-in.ts";
 import { cliCatalogs } from "../builders/cli-agents.ts";
 import { hostAllowance, modelCatalogs } from "../builders/models.ts";
 import { remoteGenerate, type RemoteJobs } from "../builders/remote.ts";
@@ -75,7 +76,8 @@ export interface SupervisorOptions {
   proxyClientIp?: boolean;
   builders: Record<string, CapabilityBuilder>;
   /** The intake on agent `which`, running on `run` (the owner's model and effort for building). */
-  intake?: (which: string, run: JobModel) => Intake;
+  /** `apiKey`: the owner's Anthropic key, when Claude Code runs on it (Settings › AI › Runs on). */
+  intake?: (which: string, run: JobModel, apiKey?: string) => Intake;
   setup?: SetupHooks;
   /** Run workerd inside the OS sandbox (Seatbelt / bubblewrap). */
   sandbox?: boolean;
@@ -96,7 +98,7 @@ export interface SupervisorOptions {
   /** Where the secrets master key lives (default: Keychain on macOS, libsecret or a file on Linux). */
   keySource?: KeySource;
   /** Builder / intake CLI status (default: checked on this machine). Tests stub it. */
-  tools?: () => ReturnType<typeof toolStatus>;
+  tools?: () => ToolStatus[] | Promise<ToolStatus[]>;
   /** The browser for visual checks (default: found on this machine; "" = none, checks are skipped). */
   browser?: string;
   /** The newest release in this version's line, for Settings › About (default: none). `hewn serve` checks the release feed. */
@@ -557,7 +559,7 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
         await workbench.build(job, { signal: abort.signal, onActivity: (activity) => send({ activity }), onModel: (model) => send({ model }), onCharge: (charge) => send({ charge }), ...(check === true ? { onCheck } : {}) });
         send({ done: true });
       } catch (e) {
-        send({ error: (e as Error).message, unavailable: (e as { unavailable?: boolean }).unavailable, refused: (e as { refused?: boolean }).refused, paused: (e as { paused?: boolean }).paused, modelUnavailable: (e as { modelUnavailable?: boolean }).modelUnavailable, signIn: (e as { signIn?: boolean }).signIn });
+        send({ error: (e as Error).message, unavailable: (e as { unavailable?: boolean }).unavailable, refused: (e as { refused?: boolean }).refused, paused: (e as { paused?: boolean }).paused, modelUnavailable: (e as { modelUnavailable?: boolean }).modelUnavailable, signIn: (e as { signIn?: boolean }).signIn, notSignedIn: (e as { notSignedIn?: boolean }).notSignedIn, signInUnused: (e as { signInUnused?: boolean }).signInUnused, keyRefused: (e as { keyRefused?: boolean }).keyRefused });
       }
       // Checks still waiting when the build ends get no answer from the core: say so.
       for (const key of asked) {
@@ -628,7 +630,7 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
       res.on("close", () => !res.writableFinished && abort.abort());
       try {
         if (!o.intake) throw new Error("intake is not configured");
-        const reply = await o.intake(b.intake, b.run ?? {})(b.req, (progress) => send({ progress }), abort.signal);
+        const reply = await o.intake(b.intake, b.run ?? {}, typeof b.apiKey === "string" && b.apiKey ? b.apiKey : undefined)(b.req, (progress) => send({ progress }), abort.signal);
         send({ reply });
       } catch (e) {
         send({ error: (e as Error).message });
@@ -660,9 +662,12 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
     },
     "/tunnel/status": async () => tunnel.current(),
     // Hosted: no agents on the machine, only the host's builder.
-    "/setup/tools": async () => [...(o.hosted ? [] : (o.tools ?? toolStatus)()), ...(o.remote ? [{ name: "remote", label: o.remote.label, found: true, loggedIn: true, remote: true }] : [])],
+    // The command that signs Claude Code in for this Hewn, as Hewn makes it: the only one the web shows to copy.
+    "/setup/sign-in-command": async () => (o.hosted ? {} : { command: claudeSignInCommand(o.home.root) }),
+    "/setup/tools": async () => [...(o.hosted ? [] : await (o.tools ?? (() => toolStatus(o.home.root)))()), ...(o.remote ? [{ name: "remote", label: o.remote.label, found: true, loggedIn: true, remote: true }] : [])],
     "/models/catalog": async (b) => models(String(b.agent), b.fresh === true),
     "/models/allowance": async (b) => ({ allowance: await allowance(b.fresh === true) }),
+    "/status/version": async () => ({ version: VERSION }),
     "/status/info": async () => ({ machine: hostname().replace(/\.local$/, ""), version: VERSION, dataFormat: DATA_FORMAT, lastBackup: listBackups(backupDir())[0]?.at ?? null, backupDir: backupDir(), latest: o.latest?.() ?? null, notes: o.latestNotes?.() ?? [] }),
     "/setup/connect": async (b, req, res) => {
       const send = ndjson(res);

@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BundleSummary } from "./bundle.ts";
-import type { CapabilityManifest, ToolSource } from "./manifest.ts";
+import type { CapabilityManifest, ModelRequirement, ToolSource } from "./manifest.ts";
 import type { CheckWarning, Sql } from "./ports.ts";
+
+/** platform_kv: when this store was made, set once by a store made from scratch (none on stores made before it was). */
+export const STORE_CREATED = "store:created";
 
 export interface CapabilityRow {
   id: string;
@@ -72,8 +75,33 @@ export interface BuildReview {
     /** Operations it no longer has (deprecated ones nothing uses). */
     removedOperations: string[];
   };
-  /** Held because the agent's changes wait for the owner's approval (its approval mode), whatever the change adds. */
+  /** Held because the agent is on Checking required (its approval mode): its new tools and changes wait for the owner's approval, whatever they add. */
   approval?: "wait";
+  /** Held on Full auto because it asks for what the live version doesn't (a new tool: all it asks for): grants (a host, a key, another tool's operations, a model) and settings (new, or a setting's or key's words changed). */
+  asks?: { grants: string[]; settings: string[] };
+  /** Held on Full auto because the tool's live version moved while this was built on it (a rollback, another change). */
+  moved?: true;
+  /**
+   * What the owner's one Allow gives and takes (absent on reviews from before 0.4.14: Allow grants nothing then):
+   * exactly these grants (named on the card), and the values the version declares (its settings, with suggested
+   * values, and keys), which Allow takes on the same card for any not set yet. A connection that signs in gets its keys
+   * by signing in (`signIn`), after. `model`: what it asks for, for whether a model can run it.
+   */
+  allow?: {
+    grants: string[];
+    settings: { name: string; description: string; suggested?: string }[];
+    keys: { name: string; description: string }[];
+    signIn?: true;
+    model?: ModelRequirement;
+    /** In a view: why a model it asks for can't run yet. */
+    modelProblem?: string;
+    /** In a view: for a host a setting names (`host:config:NAME`) whose value is set already, the host it gives (else the card's field says). */
+    hosts?: Record<string, string>;
+    /** In a view: what each named operation of another tool does (`capability:` grants): read, write or destructive. */
+    ops?: Record<string, string>;
+    /** In a view: the hosts it would reach (declared, or given by a setting already set) on this machine or the owner's own network. */
+    ownNetwork?: string[];
+  };
   /** What its checks found that didn't fail it (absent: none). The build's log has them too. */
   warnings?: CheckWarning[];
   /** Whether the candidate has sample data (Try it starts with it; without, empty). Absent on reviews from before 0.4.13. */
@@ -89,6 +117,8 @@ export interface BuildModel {
   effort?: string;
   /** What the builder reported running on (a full name). */
   ran?: string;
+  /** What a Claude Code build ran on with Runs on set to the key: the owner's Anthropic key, or its sign-in (no key set). Unset: its sign-in, as Runs on said. */
+  ranOn?: "key" | "sign-in";
 }
 
 /** An image or file the owner attached in the intake's box; the bytes are a blob (`attachments/<ref>`). */
@@ -211,6 +241,7 @@ CREATE TABLE IF NOT EXISTS ui_sessions (
   kind          TEXT NOT NULL,
   expires_at    INTEGER NOT NULL
 );
+CREATE INDEX IF NOT EXISTS ui_sessions_by_expiry ON ui_sessions (expires_at);
 CREATE TABLE IF NOT EXISTS web_sessions (
   token_hash   TEXT PRIMARY KEY,
   kind         TEXT NOT NULL,
@@ -412,6 +443,8 @@ CREATE TABLE IF NOT EXISTS running_code (
 `;
 
 type Row = Record<string, any>;
+/** Ids bound in one `IN (…)` at most: Durable Object SQL takes 100 values per statement, with room for the rest. */
+const IN_CHUNK = 90;
 const now = () => new Date().toISOString();
 
 /** A share link as the owner sees it in Share…: never its token. `expiresAt` null: until revoked. */
@@ -522,6 +555,8 @@ const ADDED_COLUMNS: [string, string, string][] = [
   ["builds", "discarded_at", "TEXT"],
   ["build_context", "owner_instructions", "TEXT"],
   ["build_context", "reading", "TEXT"],
+  ["running_code", "code_hash", "TEXT"],
+  ["build_models", "ran_on", "TEXT"],
 ];
 
 /** Platform metadata store. Capability state lives elsewhere (one DB per capability). */
@@ -536,7 +571,11 @@ export class Registry {
 
   constructor(db: Sql) {
     this.db = db;
+    // A store made here and now (no schema yet): marked, so what keeps track of Hewn's versions (the Inbox's notice
+    // after an upgrade) can tell a new Hewn from one updated from a version before the mark.
+    const fresh = !this.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'capabilities'").get();
     this.db.exec(SCHEMA);
+    if (fresh) this.setKv(STORE_CREATED, new Date().toISOString());
     // Columns added after their table first shipped: CREATE TABLE IF NOT EXISTS leaves an existing table as it was.
     for (const [table, column, type] of ADDED_COLUMNS) {
       if (!(this.db.prepare(`PRAGMA table_info(${table})`).all() as Row[]).some((c) => c.name === column)) this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
@@ -665,9 +704,9 @@ export class Registry {
 
   // ---------- tool code running now ----------
 
-  codeStarted(c: { capabilityId: string; state: string; what: string; caller: string }): string {
+  codeStarted(c: { capabilityId: string; state: string; what: string; caller: string; hash?: string }): string {
     const id = crypto.randomUUID();
-    this.db.prepare("INSERT INTO running_code (id, capability_id, state, what, caller, started_at) VALUES (?, ?, ?, ?, ?, ?)").run(id, c.capabilityId, c.state, c.what, c.caller, now());
+    this.db.prepare("INSERT INTO running_code (id, capability_id, state, what, caller, started_at, code_hash) VALUES (?, ?, ?, ?, ?, ?, ?)").run(id, c.capabilityId, c.state, c.what, c.caller, now(), c.hash ?? null);
     return id;
   }
 
@@ -676,9 +715,9 @@ export class Registry {
   }
 
   /** What was running when the previous process ended, oldest first; the rows go. */
-  takeRunningCode(): { capabilityId: string; state: string; what: string; caller: string; startedAt: string }[] {
+  takeRunningCode(): { capabilityId: string; state: string; what: string; caller: string; startedAt: string; hash?: string }[] {
     return this.transaction(() => {
-      const rows = this.db.prepare("SELECT * FROM running_code ORDER BY started_at").all().map((r) => ({ capabilityId: r.capability_id as string, state: r.state as string, what: r.what as string, caller: r.caller as string, startedAt: r.started_at as string }));
+      const rows = this.db.prepare("SELECT * FROM running_code ORDER BY started_at").all().map((r) => ({ capabilityId: r.capability_id as string, state: r.state as string, what: r.what as string, caller: r.caller as string, startedAt: r.started_at as string, ...(r.code_hash ? { hash: r.code_hash as string } : {}) }));
       this.db.prepare("DELETE FROM running_code").run();
       return rows;
     });
@@ -728,12 +767,18 @@ export class Registry {
       .map((r) => ({ id: Number(r.id), header: String(r.header).replace(/\s*\n\s*/g, " "), lines: Number(r.lines) }));
   }
 
-  /** These call-log entries of a capability (by row id), newest first. */
+  /**
+   * These call-log entries of a capability (by row id), newest first. In groups of IN_CHUNK ids: a statement takes at
+   * most 100 values on Durable Object SQL, and a call log is read 100 at a time.
+   */
   capabilityLogEntriesByIds(capabilityId: string, ids: number[]): { id: number; entry: string }[] {
-    if (!ids.length) return [];
-    return this.db
-      .prepare(`SELECT rowid AS id, entry FROM capability_logs WHERE capability_id = ? AND rowid IN (${ids.map(() => "?").join(", ")}) ORDER BY at DESC, rowid DESC`)
-      .all(capabilityId, ...ids)
+    const rows: Row[] = [];
+    for (let i = 0; i < ids.length; i += IN_CHUNK) {
+      const some = ids.slice(i, i + IN_CHUNK);
+      rows.push(...this.db.prepare(`SELECT rowid AS id, at, entry FROM capability_logs WHERE capability_id = ? AND rowid IN (${some.map(() => "?").join(", ")})`).all(capabilityId, ...some));
+    }
+    return rows
+      .sort((a, b) => (a.at === b.at ? Number(b.id) - Number(a.id) : String(a.at) < String(b.at) ? 1 : -1))
       .map((r) => ({ id: Number(r.id), entry: String(r.entry) }));
   }
 
@@ -843,6 +888,12 @@ export class Registry {
     this.db.prepare("UPDATE build_models SET ran_model = ? WHERE build_id = ?").run(model, buildId);
   }
 
+  /** What a build on Runs on's key ran on: the owner's Anthropic key, or the builder's sign-in (no key set). */
+  setRanOn(buildId: string, on: "key" | "sign-in") {
+    this.db.prepare("INSERT OR IGNORE INTO build_models (build_id) VALUES (?)").run(buildId);
+    this.db.prepare("UPDATE build_models SET ran_on = ? WHERE build_id = ?").run(on, buildId);
+  }
+
   /** What led to a build; a later call adds to (or replaces) only the parts it gives. */
   setBuildContext(buildId: string, c: BuildContext) {
     const next = { ...this.buildContext(buildId), ...c };
@@ -890,11 +941,13 @@ export class Registry {
   releaseAttachments(buildIds: string[]): string[] {
     const dropped: string[] = [];
     if (!buildIds.length) return dropped;
-    const keeperOf = this.db.prepare(`SELECT build_id FROM build_context WHERE build_id NOT IN (${buildIds.map(() => "?").join(", ")}) AND conversation LIKE ? LIMIT 1`);
+    // Not a NOT IN over the builds: a statement takes at most 100 values on Durable Object SQL, and a tool may have more builds.
+    const going = new Set(buildIds);
+    const showing = this.db.prepare("SELECT build_id FROM build_context WHERE conversation LIKE ?");
     this.transaction(() => {
       for (const b of buildIds) {
         for (const ref of this.attachmentsOfBuild(b)) {
-          const keeper = keeperOf.get(...buildIds, `%"ref":${JSON.stringify(ref)}%`) as Row | undefined;
+          const keeper = (showing.all(`%"ref":${JSON.stringify(ref)}%`) as Row[]).find((r) => !going.has(r.build_id as string));
           if (keeper) this.db.prepare("UPDATE attachments SET build_id = ? WHERE ref = ?").run(keeper.build_id, ref);
           else (this.deleteAttachment(ref), dropped.push(ref));
         }
@@ -1025,6 +1078,7 @@ export class Registry {
       ...(r.model ? { model: r.model as string } : {}),
       ...(r.effort ? { effort: r.effort as string } : {}),
       ...(r.ran_model ? { ran: r.ran_model as string } : {}),
+      ...(r.ran_on === "key" || r.ran_on === "sign-in" ? { ranOn: r.ran_on } : {}),
     };
   }
 
@@ -1151,20 +1205,20 @@ export class Registry {
     this.db.prepare("DELETE FROM config_values WHERE capability_id = ? AND name = ?").run(capabilityId, name);
   }
 
-  /** UI auth: one-time tickets (from `hewn open`) and the sessions they are exchanged for. */
-  insertUiToken(hash: string, capabilityId: string, kind: "ticket" | "session", expiresAt: number) {
+  /** UI auth: one-time tickets (the web client's frame) and renewals (its open page's), and the sessions they are exchanged for. */
+  insertUiToken(hash: string, capabilityId: string, kind: "ticket" | "renew" | "session", expiresAt: number) {
     this.db.prepare("DELETE FROM ui_sessions WHERE expires_at < ?").run(Date.now());
     this.db
       .prepare("INSERT INTO ui_sessions (token_hash, capability_id, kind, expires_at) VALUES (?, ?, ?, ?)")
       .run(hash, capabilityId, kind, expiresAt);
   }
 
-  /** Returns the capability id for a live token of that kind; tickets are consumed. */
-  useUiToken(hash: string, kind: "ticket" | "session"): string | undefined {
+  /** Returns the capability id for a live token of that kind; tickets and renewals are consumed. */
+  useUiToken(hash: string, kind: "ticket" | "renew" | "session"): string | undefined {
     const r = this.db
       .prepare("SELECT capability_id FROM ui_sessions WHERE token_hash = ? AND kind = ? AND expires_at >= ?")
       .get(hash, kind, Date.now()) as Row | undefined;
-    if (r && kind === "ticket") this.db.prepare("DELETE FROM ui_sessions WHERE token_hash = ?").run(hash);
+    if (r && kind !== "session") this.db.prepare("DELETE FROM ui_sessions WHERE token_hash = ?").run(hash);
     return r?.capability_id;
   }
 
@@ -1323,7 +1377,7 @@ export class Registry {
   }
 
   /** Lifecycle actions for the activity timeline: delete, restore, rollback, purge …, and Hewn's own (stalled, suspend). */
-  addLifecycleEvent(capabilityId: string, action: "delete" | "restore" | "rollback" | "purge" | "schedule" | "start-over" | "sample" | "share" | "stalled" | "held-up" | "suspend" | "resume" | "logs" | "key-lock", detail: string, actor: string) {
+  addLifecycleEvent(capabilityId: string, action: "delete" | "restore" | "rollback" | "purge" | "schedule" | "start-over" | "sample" | "share" | "stalled" | "held-up" | "suspend" | "resume" | "logs" | "key-lock" | "update-undone", detail: string, actor: string) {
     this.db.prepare("INSERT INTO lifecycle_events (capability_id, action, detail, actor, at) VALUES (?, ?, ?, ?, ?)").run(capabilityId, action, detail, actor, now());
   }
 

@@ -1,0 +1,17 @@
+[
+  {
+    "name": "relays a known name",
+    "operation": "relay",
+    "input": { "name": "known one" },
+    "secrets": { "COPY": "fake-copy" },
+    "calls": { "secret-lookup/find@1": { "found": "known one" } },
+    "expect": { "found": "known one" }
+  },
+  {
+    "name": "health with a value",
+    "operation": "health",
+    "input": {},
+    "secrets": { "COPY": "x" },
+    "expect": { "status": "connected" }
+  }
+]

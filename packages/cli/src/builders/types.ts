@@ -23,6 +23,8 @@ export interface BuildJob {
   platformRoot?: string;
   /** Aborted when the owner (or requester) cancels the build: stop and return/throw promptly. */
   signal?: AbortSignal;
+  /** The key the run starts Claude Code with instead of its sign-in: the owner's Anthropic key (Settings › AI › Runs on). Claude Code only. */
+  apiKey?: string;
   /** The model to build with, as the CLI takes it (an alias or a full name). Unset: the CLI's default. */
   model?: string;
   /** Reasoning effort, as the CLI names it. Unset: the model's default. */

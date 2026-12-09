@@ -14,6 +14,7 @@ import { openHome } from "@hewntools/cli/home.ts";
 import { databases, hewnDatabases, makeCopy, makeSafe } from "../scripts/smoke-copy/copy.ts";
 import { assertSpare, copyPorts, LIVE_PORTS } from "../scripts/smoke-copy/ports.ts";
 import { TOOL_DELETED } from "@hewntools/core/schedules.ts";
+import { doctorOutcome } from "../scripts/smoke-copy/checks.ts";
 import { FIXTURES } from "./helpers.ts";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -187,6 +188,24 @@ describe("the copy's ports", () => {
     for (const p of LIVE_PORTS) assert.throws(() => assertSpare([50001, p]), /a live Hewn's/);
     assert.throws(() => assertSpare([7727], [7727]));
     assertSpare([50001, 50002]);
+  });
+});
+
+describe("hewn doctor on a copy", () => {
+  const head = ["✔ Hewn          running on port 7801", "! Secrets key   kept in a file (master.key) in the Hewn home: anyone who can read the home as you can decrypt secrets"];
+  test("a builder that isn't signed in is what every copy gets: listed, not a failure; any other failure still fails", () => {
+    const unsigned = "✖ Builds tools  Claude Code isn't signed in on this Hewn: its builds stop until it is";
+    const fix = "                → hewn builder sign-in claude";
+    const copy = doctorOutcome(1, [...head, unsigned, fix, "1 problem, 1 warning."]);
+    assert.equal(copy.status, "pass");
+    assert.deepEqual(copy.expected, [unsigned]);
+    assert.match(copy.summary, /the builder isn't signed in \(a copy never has its sign-in\)/);
+    const other = doctorOutcome(1, [...head, unsigned, "✖ Sandbox       Seatbelt isn't available", "2 problems, 1 warning."]);
+    assert.equal(other.status, "fail");
+    assert.equal(other.summary, "exit 1: 1 failure(s)");
+    assert.equal(doctorOutcome(2, [...head]).status, "fail", "a crash is never expected");
+    assert.equal(doctorOutcome(0, [...head, "! Visual check  no Chromium-based browser"]).status, "warn");
+    assert.equal(doctorOutcome(0, head).status, "pass");
   });
 });
 

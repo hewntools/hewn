@@ -5,10 +5,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, test } from "node:test";
+import { capEntries, capLines, consoleLines, ISOLATE_CHARS } from "@hewntools/core/abi.ts";
 import { USER } from "@hewntools/core/auth.ts";
 import { ABI, type AbiFeature, abiErrors, abiUnsupported, type CapabilityManifest, validateManifest } from "@hewntools/core/manifest.ts";
 import { nodePlatform } from "@hewntools/test-host/index.ts";
-import { installFrom, SEED, setup } from "./helpers.ts";
+import { abiDb, sqlParams } from "@hewntools/test-host/runtime.ts";
+import { editJson, installFrom, SEED, setup } from "./helpers.ts";
 
 const manifest = (extra: Partial<CapabilityManifest> & Record<string, unknown> = {}): CapabilityManifest => ({
   id: "x",
@@ -16,6 +18,20 @@ const manifest = (extra: Partial<CapabilityManifest> & Record<string, unknown> =
   purpose: "p",
   operations: [{ name: "op", description: "d", version: 1, inputSchema: { type: "object" }, outputSchema: {}, sideEffect: "read" }],
   ...extra,
+});
+
+test("a call's console output: whole entries up to 24,576 characters, 256 KB together, then how many more; lines keep their entry's mark", () => {
+  const out = capEntries(Array.from({ length: 100 }, () => "| " + "x".repeat(7998)));
+  assert.equal(out.length, 33);
+  assert.equal(out.at(-1), "… 68 more console calls");
+  assert.ok(out.slice(0, -1).every((e) => e.length === 8000));
+  assert.equal(capEntries(["x".repeat(ISOLATE_CHARS + 5)])[0].length, ISOLATE_CHARS);
+  assert.deepEqual(consoleLines(["| a\nb", "! c\nd", "e\nf"]), ["| a", "| b", "! c", "! d", "e", "f"]);
+  // Capped again as lines, the count of console calls left out is carried through.
+  const lines = capLines(consoleLines(capEntries(Array.from({ length: 250 }, (_, i) => `| ${i}\n${i}`))));
+  assert.equal(lines.length, 200);
+  assert.deepEqual(lines.slice(-2), ["… 200 more lines", "… 51 more console calls"]);
+  assert.deepEqual(capLines(lines), lines, "capping again changes nothing");
 });
 
 describe("ABI versions", () => {
@@ -104,5 +120,81 @@ describe("ABI on install and run", () => {
     assert.equal(st.unsupportedAbi, "needs Hewn ABI 2.9; this Hewn has 2.7");
     assert.match(st.userAction!, /upgrade Hewn/);
     await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "running-log", operation: "list_runs" }), /not ready/);
+  });
+});
+
+describe("the db facade on the Node host", () => {
+  test("a statement has at most 100 parameters, as on workerd, in SQLite's words (#161)", () => {
+    const raw = new DatabaseSync(":memory:");
+    const db = abiDb(raw);
+    const select = (n: number, values = Array(n).fill(1)) => db.prepare(`SELECT ${Array(n).fill("?").join(", ")}`).all(...values);
+    assert.equal(select(100).length, 1);
+    assert.throws(() => select(101), /^Error: too many SQL variables: SQLITE_ERROR$/);
+    // SQLite counts the statement's parameters, not the values passed.
+    assert.throws(() => select(150, []), /too many SQL variables/);
+    assert.deepEqual({ ...db.prepare("SELECT ?100 AS v").get(...Array(100).fill(7)) }, { v: 7 });
+    assert.throws(() => db.prepare("SELECT ?101 AS v").get(7), /^Error: variable number must be between \?1 and \?100: SQLITE_ERROR$/);
+    // A Date or an ArrayBuffer as the first value changes nothing.
+    assert.throws(() => select(101, [new Date(), ...Array(100).fill(1)]), /too many SQL variables/);
+    assert.equal(db.prepare("SELECT length(?) AS n").get(new Uint8Array(200))?.n, 200);
+    // Named parameters count once each, however often they're used. (Binding them by an object is the Node host's
+    // alone: workerd's facade passes values to sql.exec as they are.)
+    const names = Array.from({ length: 101 }, (_, i) => `:v${i}`);
+    assert.throws(() => db.prepare(`SELECT ${names.join(", ")}`).get(), /too many SQL variables/);
+    assert.equal(db.prepare(`SELECT ${names.slice(0, 100).join(", ")}, :v0, :v99`).all().length, 1);
+    assert.throws(() => db.prepare(`SELECT ${names.slice(0, 100).join(", ")}, @v0`).get(), /too many SQL variables/, "@v0 isn't :v0");
+    raw.close();
+  });
+
+  test("parameters counted as SQLite counts them: its tokenizer's names, suffixes and words; strings, comments and later statements left out", () => {
+    // SQLite 3.51.0's own counts (sqlite3_bind_parameter_count, read through Python's sqlite3), the version workerd has.
+    const sqlite: [string, number][] = [
+      ["SELECT price$usd, ? FROM t", 1],
+      ["SELECT 1 AS a$b", 0],
+      ["SELECT :a$b", 1],
+      ["SELECT :$a, $a", 2],
+      ["SELECT $a::b", 1],
+      ["SELECT :a::b", 1],
+      ["SELECT $a(?)", 1],
+      ["SELECT $a(1), $a(2)", 2],
+      ["SELECT #a", 1],
+      ["SELECT ?3, ?", 4],
+      ["SELECT ?, :c, :c, ?", 3],
+      ["SELECT '?', X'00', \"price$usd\" -- ?\n, ? FROM t", 1],
+      ["SELECT [a] /* ?9 */, ? FROM t", 1],
+      ["SELECT ?0001", 1],
+      ["SELECT :é, :é", 1],
+      ["SELECT @a, :a, $a, #a", 4],
+      ["SELECT '?', \"?x\", `:y`, [@z], 'it''s ?' -- ?\n/* ?999 */ FROM t WHERE a = ? AND b = ?3 AND c = :c AND d = :c AND e = ?", 5],
+    ];
+    for (const [sql, n] of sqlite) assert.equal(sqlParams(sql).count, n, sql);
+    // node:sqlite prepares the first statement only: the rest isn't counted (never more than workerd).
+    assert.equal(sqlParams("SELECT ?; SELECT ?, ?").count, 1);
+    assert.deepEqual(sqlParams("SELECT $a, @b, :c, ?10, ?"), { count: 11, numbered: 10 });
+    // A column named with a $ is a word, not a parameter: 100 ? after it still go.
+    const raw = new DatabaseSync(":memory:");
+    raw.exec("CREATE TABLE t (price$usd)");
+    assert.deepEqual(abiDb(raw).prepare(`SELECT price$usd, ${Array(100).fill("?").join(", ")} FROM t`).all(...Array(100).fill(1)), []);
+    raw.close();
+  });
+
+  test("a tool's call past it fails on the Node host as on workerd", async () => {
+    const t = setup();
+    try {
+      const dir = mkdtempSync(join(tmpdir(), "hewn-params-"));
+      cpSync(SEED, dir, { recursive: true });
+      editJson(join(dir, "capability.json"), (m) => {
+        m.id = "params";
+        m.name = "Params";
+        m.operations.push({ name: "many", description: "many", version: 1, sideEffect: "read", inputSchema: { type: "object", additionalProperties: false, properties: { n: { type: "integer", minimum: 1, maximum: 200 } } }, outputSchema: { type: "object" } });
+      });
+      writeFileSync(join(dir, "src", "index.ts"), readFileSync(join(dir, "src", "index.ts"), "utf8").replace("export const operations = {", 'export const operations = {\n  "many@1"(input: { n: number }, { db }: any) {\n    return db.prepare(`SELECT ${Array(input.n).fill("?").join(", ")}`).get(...Array(input.n).fill(1));\n  },'));
+      await installFrom(t.platform, dir);
+      assert.ok(await t.platform.invoke(USER, { capabilityId: "params", operation: "many", input: { n: 100 } }));
+      await assert.rejects(t.platform.invoke(USER, { capabilityId: "params", operation: "many", input: { n: 101 } }), /many@1 failed: too many SQL variables: SQLITE_ERROR/);
+      rmSync(dir, { recursive: true, force: true });
+    } finally {
+      t.cleanup();
+    }
   });
 });

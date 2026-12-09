@@ -367,22 +367,13 @@ describe("submit: the same gate as any build", () => {
   });
 });
 
-describe("approval mode: an agent's changes wait for the owner", () => {
+describe("Checking required: an agent's changes wait for the owner (Full auto: full-auto.test.ts)", () => {
   let t: ReturnType<typeof setup>;
   beforeEach(async () => {
     t = setup();
     await installSeed(t.platform);
   });
   afterEach(() => t.cleanup());
-
-  test("every agent starts at wait; go live can't be chosen yet", () => {
-    assert.deepEqual(t.platform.agents(USER).map((a) => a.approvalMode), ["wait", "wait", "wait"]);
-    assert.throws(() => t.platform.updateAgent(USER, "claude-code", { approvalMode: "live" }), code("invalid_request", /isn't available yet/));
-    assert.throws(() => t.platform.updateAgent(USER, "claude-code", { approvalMode: "soon" as never }), code("invalid_request"));
-    t.platform.updateAgent(USER, "claude-code", { approvalMode: "wait" });
-    assert.equal(t.platform.agentStore.approvalMode("claude-code"), "wait");
-    assert.equal(t.platform.agentStore.approvalMode("gone"), "wait", "an agent Hewn doesn't know: wait");
-  });
 
   test("a change by the platform's builder that adds nothing waits too, and says why", async () => {
     t.queue((ws) => {
@@ -394,7 +385,7 @@ describe("approval mode: an agent's changes wait for the owner", () => {
     const b = await t.platform.settle((await t.platform.modify(t.claude, { capabilityId: "running-log", request: "reword" })).buildId);
     assert.equal(b.status, "review", b.log.join("\n"));
     assert.equal(b.review!.approval, "wait");
-    assert.match(b.instructions!, /agent's changes wait for the owner's approval/);
+    assert.match(b.instructions!, /an agent's new tools and changes wait for the owner's approval/);
   });
 });
 

@@ -109,7 +109,19 @@ export interface SchemaCheck {
 // Keywords that only wrap other results; their own message adds nothing.
 const WRAPPERS = new Set(["properties", "items", "prefixItems", "allOf", "anyOf", "oneOf", "$ref", "dependentSchemas", "if", "then", "else", "unevaluatedProperties", "contains", "false"]);
 const cache = new Map<string, Validator>();
-const where = (loc: string) => loc.replace(/^#/, "") || "$";
+/** Where in the value, as a path of its keys as they are (the validator writes a JSON pointer: "/" as "~1", "~" as "~0", others %-encoded). */
+const where = (loc: string) =>
+  loc
+    .replace(/^#/, "")
+    .split("/")
+    .map((k) => {
+      try {
+        return decodeURIComponent(k).replaceAll("~1", "/").replaceAll("~0", "~");
+      } catch {
+        return k;
+      }
+    })
+    .join("/") || "$";
 
 /** Readable leaf errors. cfworker reports a declared property that failed its own schema as
  *  "additional" too; those are dropped (the property's own error says what's wrong). */

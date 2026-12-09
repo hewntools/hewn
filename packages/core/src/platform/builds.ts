@@ -15,7 +15,9 @@ import { EFFORT, MODEL_NAME } from "../build-models.ts";
 import type { BuildPass, Files } from "../ports.ts";
 import { isPolish, type Pass, PASS_TRIES, PASSES, POLISH_KEEPS, passRequest } from "../passes.ts";
 import { SAMPLE_FILE } from "../bundle.ts";
-import type { BuildContext, BuildFeedback, BuildKind, BuildModel, BuildReading, BuildReview, BuildRow, BuildTurn } from "../registry.ts";
+import type { BuildContext, BuildFeedback, BuildKind, BuildModel, BuildReading, BuildReview, BuildRow, BuildTurn, GrantKind } from "../registry.ts";
+import { privateHost } from "../hosts.ts";
+import { hostOf } from "./grants.ts";
 import { sha256 } from "../sha256.ts";
 import { MAX_SATURATION } from "./presentation.ts";
 import { attachmentRefs } from "./attachments.ts";
@@ -391,7 +393,9 @@ export class Builds extends Domain {
   ): Promise<BuildView & { waitTimedOut?: boolean }> {
     const view = this.getBuild(agent, buildId);
     if (!this.running.has(buildId) && view.status !== "waiting") return view;
-    const onEvent = opts.onEvent ?? (() => {});
+    const send = opts.onEvent ?? (() => {});
+    const others = agent.kind !== "user" && view.requestedBy !== agent.id;
+    const onEvent = (line: string) => send(others ? withoutMode(line) : line);
     const onStep = opts.onStep ?? (() => {});
     let timedOut = false;
     await new Promise<void>((resolve) => {
@@ -1245,6 +1249,7 @@ export class Builds extends Domain {
     const held = typeof heldId === "string" ? this.registry.getBuild(heldId) : undefined;
     const fits = !!held && held.status === "review" && !!held.review && (want.kind === "create" ? held.kind === "create" : held.kind !== "create" && held.capabilityId === want.cap.id);
     if (!fits || !held?.review) throw new PlatformError("conflict", `${String(heldId)} isn't ${want.kind === "create" ? "a new tool" : `a change to ${want.cap.id}`} waiting for your review`);
+    this.notBeingAllowed(held.id);
     if (!held.review.warnings?.length) throw new PlatformError("conflict", `${held.id} has no warnings to fix: allow it, or don't`);
     const live = this.registry.getCapability(held.capabilityId)?.activeVersion ?? null;
     if (want.kind === "modify" ? want.cap.activeVersion !== held.baseVersion : live !== null) throw new PlatformError("conflict", `${held.capabilityId} changed since that was built: don't allow it, and ask for it again`);
@@ -1259,7 +1264,8 @@ export class Builds extends Domain {
   private async replaceHeld(b: BuildRow) {
     const { fixOf } = b.request as RetryMarks;
     const held = fixOf ? this.registry.getBuild(fixOf) : undefined;
-    if (held?.status === "review") {
+    // Being allowed meanwhile (another tab): that decides it, and this build carries on from its files all the same.
+    if (held?.status === "review" && !this.allowing.has(held.id)) {
       const line = `REPLACED by ${b.requestedBy}: build ${b.id} carries on from it`;
       this.registry.updateBuild(held.id, { status: "cancelled", review: null, log: [...held.log, line] });
       this.buildEvent(held.id, line, `build ${held.id} [${held.kind} ${held.capabilityId}]`);
@@ -1423,6 +1429,8 @@ export class Builds extends Domain {
     const build = this.mustBuild(buildId);
     requireScope(agent, scopeOf(build.kind));
     if (agent.kind !== "user" && agent.id !== build.requestedBy) throw new PlatformError("forbidden", `only the owner or ${build.requestedBy} can cancel this build`);
+    // An Allow going through decides it: a cancel or a Stop meanwhile is refused.
+    this.notBeingAllowed(buildId);
     // Its code being read (one model call, up to minutes) can be stopped; the rest of validation finishes first.
     if (build.status === "validating" && !this.reading.has(buildId)) throw new PlatformError("conflict", "the candidate is being validated; it finishes in a moment");
     // Paused (its host kept the work for a Continue): Stop ends it, unless it was continued.
@@ -1471,7 +1479,7 @@ export class Builds extends Domain {
 
   getBuild(agent: Agent, buildId: string): BuildView {
     requireScope(agent, "create", "modify");
-    return this.buildView(this.visibleBuild(agent, buildId));
+    return seenBy(agent, this.buildView(this.visibleBuild(agent, buildId)));
   }
 
   /** What led to a build (the owner's conversation with the intake, the instructions, the brief) and what the owner said of it once live. Owner only. */
@@ -1631,7 +1639,7 @@ export class Builds extends Domain {
       if (this.mustBuild(build.id).status === "cancelled") return { log };
       const r = await this.d.validation.promote(build, candidate, step);
       if ("review" in r) {
-        step(`passed; waiting for the owner's review before it goes live (${reviewReason(r.review, build.kind, !!(build.request as RetryMarks).fixOf)})`);
+        step(`passed; waiting for the owner's review before it goes live (${reviewReason(r.review, !!(build.request as RetryMarks).fixOf)})`);
         return { review: r.review, log };
       }
       step(`promoted: implementation v${r.version} is now active`);
@@ -1787,7 +1795,7 @@ export class Builds extends Domain {
     if (this.mustBuild(build.id).status === "cancelled") return undefined;
     if (review) {
       this.registry.updateBuild(build.id, { status: "review", review, log: run.history });
-      this.logger(`${run.tag} waits for the owner's review (${reviewReason(review, build.kind, !!(build.request as RetryMarks).fixOf)})`);
+      this.logger(`${run.tag} waits for the owner's review (${reviewReason(review, !!(build.request as RetryMarks).fixOf)})`);
       return undefined;
     }
     if (version) {
@@ -1801,6 +1809,19 @@ export class Builds extends Domain {
   private endRun(run: BuilderRun, r: RunEnd) {
     this.note(run, r.paused ? `PAUSED: ${r.end}` : `FAILED: ${r.end}`);
     this.registry.updateBuild(run.build.id, { status: "failed", log: run.history });
+  }
+
+  /**
+   * The login a build starts Claude Code with, the same for the owner's builds and agents' (Settings › AI › Runs on):
+   * its sign-in on this Hewn, or the owner's Anthropic API key from Models, the sign-in while there's none, saying
+   * so. Only Claude Code on this machine gets a key, never the host's builder; Codex and OpenCode always use their sign-in.
+   */
+  private runsOn(builder: string): { apiKey?: string; ranOn?: "key" | "sign-in"; line: string } {
+    if (builder !== "claude" || this.platform.claudeRunsOn() !== "key") return { line: "" };
+    const key = this.platform.runsOnKey(builder);
+    return key
+      ? { apiKey: key, ranOn: "key", line: "runs on your Anthropic API key (Settings › AI › Runs on)" }
+      : { ranOn: "sign-in", line: "runs on your sign-in (no API key set)" };
   }
 
   /** A line in a run's history, and on the platform log and the build's transcript. */
@@ -1842,11 +1863,17 @@ export class Builds extends Domain {
     const checks = this.d.validation.checksFor(build, signal, (line) => ((live.lastActivity = line), (live.lastActivityAt = Date.now()), this.events.emit(buildId, line)));
     try {
       const asked = this.registry.buildModel(buildId);
+      const on = this.runsOn(builder);
+      // Said once, on the build's first run: the log and Activity say which account it ran on.
+      if (on.ranOn && attempt === 1) {
+        this.registry.setRanOn(buildId, on.ranOn);
+        this.buildEvent(buildId, on.line, tag);
+      }
       // Told once, on its first attempt: later ones carry on from their own.
       const carriesOn = this.carriedOn.get(buildId);
       this.carriedOn.delete(buildId);
       await this.workbench.build(
-        { buildId, capabilityId: build.capabilityId, kind: build.kind, builder, attempt, ...(run.retryOf ? { retryOf: run.retryOf } : {}), feedback: o.feedback, ...(asked?.model ? { model: asked.model } : {}), ...(asked?.effort ? { effort: asked.effort } : {}), ...(o.pass ? { pass: o.pass } : {}), ...(carriesOn ? { carriesOn } : {}) },
+        { buildId, capabilityId: build.capabilityId, kind: build.kind, builder, attempt, ...(run.retryOf ? { retryOf: run.retryOf } : {}), feedback: o.feedback, ...(asked?.model ? { model: asked.model } : {}), ...(asked?.effort ? { effort: asked.effort } : {}), ...(o.pass ? { pass: o.pass } : {}), ...(carriesOn ? { carriesOn } : {}), ...(on.apiKey ? { apiKey: on.apiKey } : {}) },
         {
           signal,
           onActivity: (line) => {
@@ -1884,6 +1911,12 @@ export class Builds extends Domain {
       const msg = `${o.label}: builder ${builder} failed: ${(e as Error).message}`;
       run.history.push(msg);
       this.buildEvent(buildId, msg, tag);
+      // The builder isn't signed in on this Hewn: its words say where to go, and end with the command (the web shows it to copy).
+      if ((e as { notSignedIn?: boolean }).notSignedIn) return { end: `not signed in: ${(e as Error).message}` };
+      // Claude Code no longer lets builds use its sign-in (the `claude -p` tripwire): its own end, its words.
+      if ((e as { signInUnused?: boolean }).signInUnused) return { end: `sign-in unused: ${(e as Error).message}` };
+      // Anthropic refused the key the build ran on (Settings › AI › Runs on): its words, what to change.
+      if ((e as { keyRefused?: boolean }).keyRefused) return { end: `key refused: ${(e as Error).message}` };
       // The builder's sign-in (the copy a build gets of yours) stopped working: its own words say what happened and what to do.
       if ((e as { signIn?: boolean }).signIn) return { end: (e as Error).message };
       // Retrying can't help (e.g. not logged in); stop now with a clear next step.
@@ -2202,10 +2235,91 @@ export class Builds extends Domain {
    * The owner lets an agent's change, or new tool, go live: exactly the candidate that passed
    * validation. If the capability changed meanwhile, the build fails (retry it to build on the new version).
    */
-  async approveBuild(owner: Agent, buildId: string): Promise<BuildView> {
+  /**
+   * What the owner's one Allow on a held build still needs (`BuildReview.allow`): of the values its version declares, the
+   * settings and keys not set yet. `modelProblem`: why a model it asks for can't run yet, which the card says (that's
+   * Hewn's model setup, not one of the tool's values: Allow doesn't wait for it). Undefined for a review from before 0.4.14.
+   */
+  allowNeeds(b: BuildRow): BuildReview["allow"] {
+    const a = b.review?.allow;
+    if (!a) return undefined;
+    const known = !!this.registry.getCapability(b.capabilityId);
+    const set = known ? this.registry.config(b.capabilityId) : {};
+    const modelProblem = a.model ? this.platform.modelProblem(a.model) : undefined;
+    // A host from a setting already set: the host it gives, for the card to name.
+    const hosts = Object.fromEntries(a.grants.filter((g) => g.startsWith("host:config:")).map((g) => g.slice(12)).filter((n) => set[n] !== undefined && hostOf(set[n])).map((n) => [n, hostOf(set[n])!]));
+    // Another tool's operation: what it does there, as the Authorize sheet says.
+    const ops = Object.fromEntries(
+      a.grants
+        .filter((g) => g.startsWith("capability:"))
+        .map((g) => {
+          const [tool, op] = g.slice(11).split("/");
+          const [name, v] = op.split("@");
+          const m = this.registry.getCapability(tool)?.activeVersion ? this.activeManifest(tool) : undefined;
+          return [g, m?.operations.find((o) => o.name === name && o.version === Number(v))?.sideEffect ?? "missing"];
+        }),
+    );
+    // The hosts it would reach that are on this machine or the owner's own network (as fetching a link refuses them).
+    const ownNetwork = [...new Set(a.grants.filter((g) => g.startsWith("host:")).map((g) => g.slice(5)).map((x) => (x.startsWith("config:") ? hosts[x.slice(7)] : x)))].filter((x): x is string => !!x && privateHost(x));
+    return {
+      ...a,
+      settings: a.settings.filter((s) => set[s.name] === undefined),
+      keys: a.keys.filter((k) => !known || this.secrets.get(b.capabilityId, k.name) === undefined),
+      ...(modelProblem ? { modelProblem } : {}),
+      ...(Object.keys(hosts).length ? { hosts } : {}),
+      ...(Object.keys(ops).length ? { ops } : {}),
+      ...(ownNetwork.length ? { ownNetwork } : {}),
+    };
+  }
+
+  /**
+   * The owner lets an agent's change, or new tool, go live: exactly the candidate that passed validation. One Allow does
+   * it all (`BuildReview.allow`): it takes the values the version needs and hasn't got (`values`: its settings and keys;
+   * without one of them nothing goes live), and gives exactly the grants the card named, no others. A grant the owner
+   * said no to on the version it replaces, which this one asks for without naming it, stays said no to. If the
+   * capability changed meanwhile, the build fails (retry it to build on the new version).
+   */
+  async approveBuild(owner: Agent, buildId: string, values: { settings?: Record<string, unknown>; keys?: Record<string, unknown>; declined?: unknown } = {}): Promise<BuildView> {
     requireOwner(owner);
     const build = this.mustBuild(buildId);
     if (build.status !== "review" || !build.review) throw new PlatformError("conflict", `build ${buildId} isn't waiting for review (it is ${build.status})`);
+    // One Allow at a time per build (a double click, another tab): claimed before anything else happens, so a second is
+    // refused and touches nothing.
+    this.notBeingAllowed(buildId);
+    this.allowing.add(buildId);
+    try {
+      return await this.approveNow(owner, build, values);
+    } finally {
+      this.allowing.delete(buildId);
+    }
+  }
+
+  /** Builds an Allow is going through right now. */
+  private allowing = new Set<string>();
+  private notBeingAllowed(buildId: string) {
+    if (this.allowing.has(buildId)) throw new PlatformError("conflict", `build ${buildId} is being allowed right now`);
+  }
+
+  private async approveNow(owner: Agent, build: BuildRow, values: { settings?: Record<string, unknown>; keys?: Record<string, unknown>; declined?: unknown }): Promise<BuildView> {
+    const buildId = build.id;
+    const review = build.review!;
+    const need = this.allowNeeds(build);
+    const given = (o: unknown, keep: (v: string) => string) => Object.fromEntries(Object.entries(o && typeof o === "object" && !Array.isArray(o) ? o : {}).filter(([, v]) => typeof v === "string" && keep(v)).map(([k, v]) => [k, keep(v as string)]));
+    const settings = given(values.settings, (v) => v.trim());
+    const keys = given(values.keys, (v) => v.trim());
+    // Switched off on the card: said no to, as on the Authorize sheet (only what the card named, and not a key: a key is set or not).
+    const declined = new Set(Array.isArray(values.declined) ? values.declined.filter((g): g is string => typeof g === "string" && !!need?.grants.includes(g) && /^(host|capability|model):./.test(g)) : []);
+    let hosts = new Set<string>();
+    if (need) {
+      const missing = [...need.settings.filter((s) => !settings[s.name]).map((s) => s.name), ...need.keys.filter((k) => !keys[k.name]).map((k) => k.name)];
+      if (missing.length) throw new PlatformError("invalid_request", `fill in ${missing.join(", ")} to allow it: it goes live with ${missing.length === 1 ? "it" : "them"} set, or not at all`);
+      hosts = new Set((JSON.parse(text((await this.loadCandidate(review.contentHash)).files["capability.json"])) as CapabilityManifest).requires?.hosts ?? []);
+      for (const s of need.settings) {
+        const v = settings[s.name];
+        if (v.length > 2000) throw new PlatformError("invalid_request", `${s.name} must be 1–2000 characters`);
+        if (hosts.has(`config:${s.name}`) && !hostOf(v)) throw new PlatformError("invalid_request", `${s.name} must be a URL or host name (its host is what it may connect to)`);
+      }
+    }
     const cap = this.registry.getCapability(build.capabilityId);
     const log = [...build.log];
     const step = (message: string) => (log.push(message), this.buildEvent(buildId, message, `build ${buildId} [${build.kind} ${build.capabilityId}, approved by ${owner.id}]`));
@@ -2213,12 +2327,34 @@ export class Builds extends Domain {
     try {
       const moved = build.baseVersion === null ? !cap || !!cap.activeVersion || !!cap.archivedAt : !cap?.activeVersion || !!cap.archivedAt || cap.activeVersion !== build.baseVersion;
       if (moved) throw new Error("the capability changed since this build was checked; retry it to build on the current version");
-      const v = await this.loadCandidate(build.review.contentHash);
+      const v = await this.loadCandidate(review.contentHash);
       const manifest = JSON.parse(text(v.files["capability.json"])) as CapabilityManifest;
       step(`approved by ${owner.id}`);
-      const version = await this.d.validation.promoteVersion(build, manifest, v.files, { hash: build.review.contentHash, js: v.bundle }, step);
+      // One Allow, one step: the keys go to the store first (put back as they were if nothing goes live: only what this
+      // Allow stored), and the grants the card named and the settings go live in the same transaction as the version.
+      const stored: { name: string; before: string | undefined }[] = [];
+      let said: string[] = [];
+      let version: number;
+      try {
+        for (const k of need?.keys ?? []) {
+          if (!keys[k.name]) continue;
+          const before = this.secrets.get(build.capabilityId, k.name);
+          this.secrets.set(build.capabilityId, k.name, keys[k.name]);
+          stored.push({ name: k.name, before });
+        }
+        const names = stored.map((k) => k.name);
+        version = await this.d.validation.promoteVersion(build, manifest, v.files, { hash: review.contentHash, js: v.bundle }, step, build.baseVersion, need ? (next) => (said = this.allowWith(owner, build, next, need, settings, names, hosts, declined)) : undefined);
+      } catch (e) {
+        for (const k of stored.reverse()) k.before === undefined ? this.secrets.delete(build.capabilityId, k.name) : this.secrets.set(build.capabilityId, k.name, k.before);
+        throw e;
+      }
       step(`promoted: implementation v${version} is now active`);
+      for (const line of said) step(line);
+      if (need) this.allowed(build.capabilityId, stored.length > 0 || Object.keys(settings).length > 0);
       this.d.schedules.applyApprovedSchedules(build, step);
+      // Claimed: nothing else decides it meanwhile (a cancel, a Stop, a fix replacing it are refused). Said if not.
+      const now = this.mustBuild(buildId).status;
+      if (now !== "review") step(`it went live although it was marked ${now} meanwhile`);
       this.registry.updateBuild(buildId, { status: "promoted", resultVersion: version, review: null, log });
     } catch (e) {
       step(`FAILED: ${(e as Error).message}`);
@@ -2232,11 +2368,52 @@ export class Builds extends Domain {
     return this.buildView(this.mustBuild(buildId));
   }
 
+  /**
+   * What one Allow gives with the version it makes live, in the same transaction: the grants the card named (still
+   * pending), the declines it doesn't name carried over, the settings the owner filled in, and the trail for the keys
+   * (stored just before). Returns the log's lines.
+   */
+  private allowWith(owner: Agent, build: BuildRow, version: number, need: NonNullable<BuildReview["allow"]>, settings: Record<string, string>, keys: string[], hosts: Set<string>, declined: Set<string>): string[] {
+    const id = build.capabilityId;
+    const pending = this.platform.readiness(id).pendingGrants;
+    const granted = need.grants.filter((g) => pending.includes(g) && !declined.has(g));
+    const saidNo = need.grants.filter((g) => pending.includes(g) && declined.has(g));
+    for (const g of saidNo) {
+      this.registry.declineGrant(id, g, version, owner.id);
+      this.registry.addGrantEvent(id, "decline", g, owner.id);
+    }
+    for (const g of granted) {
+      const [kind, ...rest] = g.split(":");
+      this.registry.approveGrant(id, kind as GrantKind, rest.join(":"), owner.id);
+      this.registry.clearDecline(id, g);
+      this.registry.addGrantEvent(id, "approve", g, owner.id);
+    }
+    if (build.baseVersion) this.registry.carryDeclines(id, build.baseVersion, version, new Set(pending.filter((g) => !need.grants.includes(g))));
+    const set = need.settings.filter((s) => settings[s.name]).map((s) => s.name);
+    for (const name of set) {
+      this.registry.setConfig(id, name, settings[name], owner.id);
+      // The trail records what a host setting lets it reach, not the value itself (as Grants.setConfig).
+      const host = hosts.has(`config:${name}`) ? hostOf(settings[name]) : null;
+      this.registry.addAuthorityEvent({ actor: owner.id, action: "config_set", subject: name, capabilityId: id, detail: host ? `host ${host}` : `${settings[name].length} characters` });
+    }
+    for (const name of keys) this.registry.addAuthorityEvent({ actor: owner.id, action: "secret_set", subject: name, capabilityId: id });
+    return [granted.length && `allowed with it: ${granted.join(", ")}`, saidNo.length && `said no with it: ${saidNo.join(", ")}`, set.length + keys.length && `set with it: ${[...set, ...keys].join(", ")}`].filter((x): x is string => !!x);
+  }
+
+  /** After an Allow that set values: a connection's health is asked again, and access requests it answers go. */
+  private allowed(id: string, setValues: boolean) {
+    if (setValues) this.d.connections.forgetHealth(id);
+    // Agents' requests are answered once it's ready, or once what the owner said no to is all it lacks (as a decline is).
+    const r = this.platform.readiness(id);
+    if (r.ready || r.onlySaidNo) this.registry.clearAccessRequests(id);
+  }
+
   /** The owner turns an agent's change (or new tool) down: nothing changes. */
   async rejectBuild(owner: Agent, buildId: string): Promise<BuildView> {
     requireOwner(owner);
     const build = this.mustBuild(buildId);
     if (build.status !== "review" || !build.review) throw new PlatformError("conflict", `build ${buildId} isn't waiting for review (it is ${build.status})`);
+    this.notBeingAllowed(buildId);
     const line = `REJECTED by ${owner.id}: the ${build.kind === "create" ? "new tool" : "change"} didn't go live`;
     this.registry.updateBuild(buildId, { status: "cancelled", review: null, log: [...build.log, line] });
     this.buildEvent(buildId, line, `build ${buildId} [${build.kind} ${build.capabilityId}]`);
@@ -2512,9 +2689,9 @@ export class Builds extends Domain {
       view.instructions = `This build waits for build ${b.dependsOn} and starts on its own once that one promotes (if it fails, this one fails too). Call builds_wait to follow it.`;
     }
     if (b.status === "review" && b.review) {
-      view.review = b.review;
+      view.review = b.review.allow ? { ...b.review, allow: this.allowNeeds(b) } : b.review;
       view.previewVersion = this.registry.latestVersionNumber(b.capabilityId) + 1;
-      view.instructions = `The ${b.kind === "create" ? "new tool" : "change"} passed validation and waits for the owner's review in Hewn before it goes live (${reviewReason(b.review, b.kind, !!(b.request as RetryMarks).fixOf)}). Tell the owner; once they approve, it is promoted. Call builds_get later to see the outcome.`;
+      view.instructions = `The ${b.kind === "create" ? "new tool" : "change"} passed validation and waits for the owner's review in Hewn before it goes live (${reviewReason(b.review, !!(b.request as RetryMarks).fixOf)}). Tell the owner; once they approve, it is promoted. Call builds_get later to see the outcome.`;
     }
     if (b.status === "building" || b.status === "validating") {
       view.progress = this.progressOf(b.id);
@@ -2979,9 +3156,47 @@ const FIX_MARK = "--- Fix request ---";
 /** BUILDER.md's word on a build made on a held one ("Ask builder to fix" on its warnings): its workspace is that one's files. */
 const HELD_NOTE = "\n\nThe workspace holds work that waits for the owner's review, not what is live: make this change to it, and keep the rest of it.";
 
-const reviewReason = (r: BuildReview, kind: BuildKind, fix = false) =>
+/**
+ * Why a build waits for the owner, as its log and the agent read it: never naming an agent's approval mode (another
+ * agent may have retried this one's build), only what holds it.
+ */
+const reviewReason = (r: BuildReview, fix = false) =>
   fix
     ? "the owner asked for this fix and allows it before it goes live"
-    : kind === "create"
-    ? "the agent's new tools wait for the owner's approval"
-    : [r.approval === "wait" && "the agent's changes wait for the owner's approval", r.connection && "it changes a connection", r.newOperations.length && `it adds ${r.newOperations.map((o) => `${o.key} (${o.sideEffect})`).join(", ")}`].filter(Boolean).join("; ");
+    : r.moved
+      ? "the tool was rolled back, changed or deleted while this was built and checked, so the owner decides"
+      : r.asks
+      ? `it asks for ${[r.asks.grants.length && `new access (${r.asks.grants.join(", ")})`, r.asks.settings.length && `${r.asks.settings.length === 1 ? "a new or changed setting" : "new or changed settings"} (${r.asks.settings.join(", ")})`].filter(Boolean).join(" and ")}, which waits for the owner`
+      : "an agent's new tools and changes wait for the owner's approval";
+
+/** The line a held build's log says why in (`reviewReason`, in parentheses). */
+const WHY_HELD = /(waiting for the owner's review before it goes live) \(.*\)$/;
+/** A log line without why a build is held: that says the requesting agent's approval mode, which is the owner's to know. */
+const withoutMode = (line: string) => line.replace(WHY_HELD, "$1");
+
+/**
+ * A build as an agent sees it: held is held (status `review`), never by whose approval mode or with what the owner's
+ * card weighs (`approval`, `asks`, `moved`: another agent in its retry chain may be on another mode). Its own build
+ * keeps why in its instructions and log, in words that name no mode (`reviewReason`); another's says only that it
+ * waits for the owner. The owner sees it all.
+ */
+function seenBy(agent: Agent, view: BuildView): BuildView {
+  if (agent.kind === "user") return view;
+  const own = view.requestedBy === agent.id;
+  let held = {};
+  if (view.review) {
+    const { approval: _approval, asks: _asks, moved: _moved, allow, ...review } = view.review;
+    // Its own keeps what the owner's Allow would give and take (what it asked for), without what the owner's setup
+    // says: the hosts their settings give, what other tools' operations do, their model setup. Another's: none of it.
+    const mine = own && allow ? (({ hosts: _hosts, ops: _ops, modelProblem: _model, ownNetwork: _own, ...asked }) => asked)(allow) : undefined;
+    held = { review: { ...review, ...(mine ? { allow: mine } : {}) } as BuildReview };
+  }
+  if (own) return { ...view, ...held };
+  // Another's build, held or decided since: its log keeps no why either.
+  return {
+    ...view,
+    ...held,
+    log: view.log.map(withoutMode),
+    ...(view.status === "review" ? { instructions: `The ${view.kind === "create" ? "new tool" : "change"} passed validation and waits for the owner's review in Hewn before it goes live. Call builds_get later to see the outcome.` } : {}),
+  };
+}

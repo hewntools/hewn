@@ -8,6 +8,7 @@ import { readConfig, writeConfig } from "@hewntools/cli/config.ts";
 import type { Home } from "@hewntools/cli/home.ts";
 import type { Intake } from "@hewntools/cli/intake.ts";
 import { connectHarness } from "@hewntools/cli/setup/connect.ts";
+import { claudeSignInCommand } from "@hewntools/cli/builders/sign-in.ts";
 import { toolStatus } from "@hewntools/cli/setup/tools.ts";
 import { DATA_FORMAT, VERSION } from "@hewntools/cli/supervisor/format.ts";
 import { harnessStatuses } from "@hewntools/cli/setup/harnesses.ts";
@@ -35,9 +36,11 @@ export function nodeSurfaceHost(home: Home, opts: { port: number; log?: (line: s
       mkdirSync(dir, { recursive: true });
       appendFileSync(join(dir, `${new Date().toISOString().slice(0, 10)}.log`), JSON.stringify(entry) + "\n");
     },
-    tools: async () => toolStatus(),
+    tools: async () => toolStatus(home.root),
+    signInCommand: async () => claudeSignInCommand(home.root),
     modelCatalog: opts.models ?? offlineCatalog,
     ...(opts.allowance ? { allowance: opts.allowance } : {}),
+    version: async () => VERSION,
     status: async () => {
       const { dir } = backupLocation(home, readConfig(home).backupDir);
       return { version: VERSION, dataFormat: DATA_FORMAT, lastBackup: listBackups(dir)[0]?.at ?? null, backupDir: dir };

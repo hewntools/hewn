@@ -12,83 +12,11 @@ import { USER } from "@hewntools/core/auth.ts";
 import { readConfig, writeConfig } from "@hewntools/cli/config.ts";
 import { openHome } from "@hewntools/cli/home.ts";
 import { normalizePublicUrl } from "@hewntools/core/platform.ts";
-import { sha256 } from "@hewntools/core/sha256.ts";
-import { b64url, fromB64url, verifyAssertion, verifyRegistration } from "@hewntools/core/webauthn.ts";
+import { b64url, verifyAssertion, verifyRegistration } from "@hewntools/core/webauthn.ts";
 import { linkOrigin } from "@hewntools/host-workerd/surface/index.ts";
 import { startPublicServer } from "@hewntools/test-host/server.ts";
+import { FakeAuthenticator } from "./fake-authenticator.ts";
 import { FIXTURES, installFrom, installSeed, serve, setup } from "./helpers.ts";
-
-// ---------- a software authenticator (ES256, like a phone's passkey) ----------
-
-const concat = (...parts: (Uint8Array | number[])[]) => {
-  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
-  let at = 0;
-  for (const p of parts) out.set(p, (at += p.length) - p.length);
-  return out;
-};
-
-function cbor(v: unknown): Uint8Array {
-  const head = (major: number, n: number) => (n < 24 ? [(major << 5) | n] : n < 256 ? [(major << 5) | 24, n] : [(major << 5) | 25, n >> 8, n & 255]);
-  if (typeof v === "number") return Uint8Array.from(v >= 0 ? head(0, v) : head(1, -1 - v));
-  if (typeof v === "string") {
-    const b = new TextEncoder().encode(v);
-    return concat(head(3, b.length), b);
-  }
-  if (v instanceof Uint8Array) return concat(head(2, v.length), v);
-  if (v instanceof Map) return concat(head(5, v.size), ...[...v].flatMap(([k, x]) => [cbor(k), cbor(x)]));
-  throw new Error("cbor: unsupported");
-}
-
-/** WebCrypto signs ECDSA as r || s; authenticators send DER. */
-function rawToDer(raw: Uint8Array) {
-  const int = (b: Uint8Array) => {
-    let i = 0;
-    while (i < b.length - 1 && b[i] === 0) i++;
-    b = b.slice(i);
-    return b[0] & 0x80 ? concat([2, b.length + 1, 0], b) : concat([2, b.length], b);
-  };
-  const r = int(raw.slice(0, 32));
-  const s = int(raw.slice(32));
-  return concat([0x30, r.length + s.length], r, s);
-}
-
-const hexBytes = (hex: string) => Uint8Array.from(hex.match(/../g)!.map((x) => parseInt(x, 16)));
-const json = (o: unknown) => new TextEncoder().encode(JSON.stringify(o));
-
-class FakeAuthenticator {
-  id = crypto.getRandomValues(new Uint8Array(16));
-  counter = 0;
-  flags = 0x05; // user present + verified
-  private keys!: CryptoKeyPair;
-
-  static async make() {
-    const a = new FakeAuthenticator();
-    a.keys = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])) as CryptoKeyPair;
-    return a;
-  }
-
-  private counterBytes() {
-    const n = this.counter;
-    return [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
-  }
-
-  async create(o: { challenge: string; rp: { id: string } }, origin: string) {
-    const jwk = await crypto.subtle.exportKey("jwk", this.keys.publicKey);
-    const cose = new Map<number, unknown>([[1, 2], [3, -7], [-1, 1], [-2, fromB64url(jwk.x!)], [-3, fromB64url(jwk.y!)]]);
-    const authData = concat(hexBytes(sha256(o.rp.id)), [this.flags | 0x40], this.counterBytes(), new Uint8Array(16), [this.id.length >> 8, this.id.length & 255], this.id, cbor(cose));
-    const attestation = cbor(new Map<string, unknown>([["fmt", "none"], ["attStmt", new Map()], ["authData", authData]]));
-    return { id: b64url(this.id), clientDataJSON: b64url(json({ type: "webauthn.create", challenge: o.challenge, origin })), attestationObject: b64url(attestation) };
-  }
-
-  async get(challenge: string, rpId: string, origin: string) {
-    if (this.counter) this.counter++;
-    const clientData = json({ type: "webauthn.get", challenge, origin });
-    const authData = concat(hexBytes(sha256(rpId)), [this.flags], this.counterBytes());
-    const signed = concat(authData, new Uint8Array(await crypto.subtle.digest("SHA-256", clientData)));
-    const raw = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, this.keys.privateKey, signed));
-    return { id: b64url(this.id), clientDataJSON: b64url(clientData), authenticatorData: b64url(authData), signature: b64url(rawToDer(raw)) };
-  }
-}
 
 const SITE = { origin: "https://hewn.example.com", rpId: "hewn.example.com" };
 
@@ -184,7 +112,7 @@ describe("remote web access: the public listener on the public URL", () => {
   const port = (s: Server) => (s.address() as AddressInfo).port;
 
   /** A request as the reverse proxy forwards it: the browser's Host, Origin and cookie. */
-  const http = (to: Server, path: string, o: { method?: string; host?: string; cookie?: string; origin?: string; body?: unknown } = {}) =>
+  const http = (to: Server, path: string, o: { method?: string; host?: string; cookie?: string; origin?: string; fetchSite?: string; navigate?: boolean; body?: unknown } = {}) =>
     new Promise<Res>((res, rej) => {
       const body = o.body !== undefined ? JSON.stringify(o.body) : undefined;
       const r = request(
@@ -197,6 +125,8 @@ describe("remote web access: the public listener on the public URL", () => {
             host: o.host ?? "hewn.example.com",
             ...(o.cookie ? { cookie: o.cookie } : {}),
             ...(o.origin ? { origin: o.origin } : {}),
+            ...(o.fetchSite ? { "sec-fetch-site": o.fetchSite } : {}),
+            ...(o.navigate ? { "sec-fetch-dest": "document" } : {}),
             ...(path.startsWith("/api/") || path.startsWith("/passkey/") ? { "x-hewn-ui": "1" } : {}),
             ...(body ? { "content-type": "application/json", "content-length": String(Buffer.byteLength(body)) } : {}),
           },
@@ -246,7 +176,9 @@ describe("remote web access: the public listener on the public URL", () => {
   test("a sign-in link: a Secure __Host- cookie, then the offer to add a passkey", async () => {
     const r = await web(`/auth?ticket=${t.platform.createWebTicket(USER)}`);
     assert.equal(r.status, 200);
-    assert.match(r.body, /url=\/#\/passkey/);
+    assert.match(r.body, /url=\/#\/passkey"/);
+    // hewn open <id> --print: the passkey's offer, then the tool's page.
+    assert.match((await web(`/auth?ticket=${t.platform.createWebTicket(USER)}&app=ui-counter`)).body, /url=\/#\/passkey\?then=app\/ui-counter"/);
     const c = cookieOf(r)!;
     assert.match(c, /HttpOnly; Secure; SameSite=Strict; Path=\/; Max-Age=/);
     assert.doesNotMatch(c, /Domain=/i);
@@ -267,6 +199,48 @@ describe("remote web access: the public listener on the public URL", () => {
     const page = await web("/", { cookie });
     assert.equal(page.status, 200);
     assert.match(String(page.headers["content-security-policy"]), /frame-src https:\/\/hewn\.example\.com\/tools\/ https:\/\/hewn\.example\.com\/try\/;/);
+  });
+
+  test("the signed-out page asks whether this browser is signed in after all: only Hewn's own page is answered, only with a session", async () => {
+    const page = await web("/");
+    assert.equal(page.status, 401);
+    assert.match(page.body, /<main class="signin" id="signed-out">/);
+    assert.match(page.body, /<script type="module" src="\/passkey.js"><\/script>/);
+    assert.equal((await web("/api/session", { fetchSite: "same-origin" })).status, 401, "no session: nothing");
+    const cookie = await signInWithLink();
+    const yes = await web("/api/session", { cookie, fetchSite: "same-origin" });
+    assert.equal(yes.status, 200);
+    assert.deepEqual(JSON.parse(yes.body), { signedIn: true });
+    assert.equal(yes.headers["cache-control"], "no-store");
+    assert.match(String(yes.headers["set-cookie"]), /^__Host-hewn_next=agents;.*Max-Age=0/, "no note to go to Agents after the next sign-in link");
+    assert.equal(yes.headers["access-control-allow-origin"], undefined);
+    assert.equal((await web("/api/session", { cookie, origin: "https://evil.example" })).status, 403, "another site's page");
+    assert.equal((await web("/api/session", { cookie, origin: "", fetchSite: "cross-site" })).status, 403, "another site's link");
+    assert.equal((await web("/api/session", { cookie, origin: "", fetchSite: "same-site" })).status, 403, "a page on another name under the same site");
+    // A client that sends neither (not a browser's page): answered as every other API GET, since the cookie came with it.
+    assert.equal((await web("/api/session", { cookie, origin: "" })).status, 200, "neither header");
+  });
+
+  test("a page load another site started, one under the same domain too, is answered as signed out, cookie or not; Hewn's own loads, typed addresses and apps' links aren't", async () => {
+    const cookie = await signInWithLink();
+    const load = (fetchSite?: string, path = "/") => web(path, { cookie, origin: "", navigate: true, ...(fetchSite ? { fetchSite } : {}) });
+    for (const elsewhere of ["same-site", "cross-site"]) {
+      const page = await load(elsewhere);
+      assert.equal(page.status, 401, elsewhere);
+      assert.match(page.body, /<main class="signin" id="signed-out">/);
+      assert.equal((await load(elsewhere, "/approve?code=ABC-123")).status, 401, `${elsewhere}: an agent's approval`);
+    }
+    for (const own of ["same-origin", "none", undefined]) assert.equal((await load(own)).status, 200, String(own));
+    assert.equal((await web("/approve", { cookie, origin: "", navigate: true, fetchSite: "same-origin" })).headers.location, "/#/agents");
+    // Not a page load: the page's own question, answered as before.
+    assert.equal((await web("/api/session", { cookie, fetchSite: "same-origin" })).status, 200);
+  });
+
+  test("the web client and the signed-out page keep no handle for the page that opened them (Cross-Origin-Opener-Policy)", async () => {
+    assert.equal((await web("/")).headers["cross-origin-opener-policy"], "same-origin", "signed out");
+    assert.equal((await web("/approve?code=ABC-123")).headers["cross-origin-opener-policy"], "same-origin", "an agent's approval, signed out");
+    assert.equal((await web("/", { cookie: await signInWithLink() })).headers["cross-origin-opener-policy"], "same-origin", "the web client");
+    assert.equal((await web(`/auth?ticket=${t.platform.createWebTicket(USER)}`)).headers["cross-origin-opener-policy"], "same-origin", "the step after a sign-in link");
   });
 
   test("add a passkey from the device, then sign in with it", async () => {

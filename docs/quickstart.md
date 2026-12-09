@@ -28,9 +28,12 @@ Your data lives in `~/.hewn`, and nightly [backups](data.md#backups) in `~/.hewn
 
 ```sh
 hewn service install    # runs in the background, starts at login, restarts if it stops
+hewn builder sign-in claude   # if Claude Code builds your tools: signs it in once for this Hewn
 hewn doctor             # checks everything: each problem comes with the fix
 hewn open               # opens Hewn in your browser, signed in
 ```
+
+Claude Code signs in for Hewn by Anthropic's own sign-in, once, and your own Claude Code stays signed in as it is. Codex and OpenCode run on your own sign-in. See [How each builder is signed in](models.md#how-each-builder-is-signed-in).
 
 On a healthy install, `hewn doctor` says:
 
@@ -41,7 +44,8 @@ On a healthy install, `hewn doctor` says:
 ✔ workerd       installed
 ✔ Sandbox       Seatbelt: workerd and builders are confined
 ✔ Secrets key   in the macOS Keychain
-✔ Builds tools  claude found, logged in
+✔ Builds tools  Claude Code found, signed in on this Hewn
+✔ Claude -p     uses Claude Code's sign-in
 ✔ Visual check  chrome-headless-shell
 ✔ Claude Code   Hewn registered (if it asks to sign in: hewn setup --agents claude-code)
 ✔ Codex         Hewn registered (if it asks to sign in: hewn setup --agents codex)
@@ -68,7 +72,7 @@ Start a new session in Claude Code, Codex or OpenCode, and ask:
 
 > Make me a reading list in Hewn.
 
-The agent builds it, writing it itself or asking Hewn's builder, and Hewn checks it. A tool an agent makes waits for you: open the [Inbox](using-hewn.md#the-inbox) (or run `hewn review`), look at what it adds and its screen (**Try it** opens it on made-up data), and **Allow** it. From then on it's on Home, and every agent you connect can use it.
+The agent builds it, writing it itself or asking Hewn's builder, and Hewn checks it. A tool an agent makes waits for you (unless you put the agent on [Full auto](building-tools.md#your-approval)): open the [Inbox](using-hewn.md#the-inbox) (or run `hewn review`), look at what it adds and its screen (**Try it** opens it on made-up data), and **Allow** it. From then on it's on Home, and every agent you connect can use it.
 
 ![Your first tool: 1, you ask Claude Code to make a reading list in Hewn. 2, it builds the tool, itself or with Hewn's builder, and Hewn checks it: 24 tests pass and the screen loads, and Reading List v1 waits for your approval. 3, in Hewn, you allow it: the card shows the new tool from Claude Code, its checks and operations, with Don't allow and Allow. 4, it's yours: Reading List v1 is live, showing the books you're reading.](images/diagrams/first-tool.png)
 
@@ -80,7 +84,7 @@ Or ask in the web client, in the **New** tile on Home: what you ask for there go
 hewn upgrade
 ```
 
-It installs the newest release in your minor line (e.g. 0.4.x), checks that it starts (and goes back if it doesn't), backs up your data, and restarts Hewn. If npm needs `sudo`, it prints the command, then `hewn upgrade --restart-only` finishes. A new minor release is a deliberate move: `hewn upgrade --to 0.5.0`. `hewn version` shows what you're on. Open pages say **Hewn was updated**, with **Reload**.
+It installs the newest release in your minor line (e.g. 0.4.x), checks that it starts (and goes back if it doesn't), backs up your data, and restarts Hewn. If npm needs `sudo`, it prints the command, then `hewn upgrade --restart-only` finishes. A new minor release is a deliberate move: `hewn upgrade --to 0.5.0`. `hewn version` shows what you're on. Open pages say **Hewn was updated**, with **Reload**, and the Inbox has a notice that links to the changelog.
 
 ## Uninstall
 

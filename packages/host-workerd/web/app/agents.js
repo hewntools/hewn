@@ -62,10 +62,10 @@ const SCOPES = [
   ["create", "Make new ones", "make tools"],
   ["modify", "Change existing ones", "change tools"],
 ];
-/** What happens to an agent's new tools and changes once they pass the checks (its approval mode); only "wait" can be chosen for now. */
+/** What happens to an agent's new tools and changes once they pass the checks (its approval mode): its name, and a line under it. */
 const APPROVAL = [
-  ["wait", "Wait for your approval", null],
-  ["live", "Go live after the checks", "Not available yet"],
+  ["wait", "Checking required", ["Everything waits for your approval."]],
+  ["live", "Full auto", ["Goes live once the automated checks pass.", "New access and new settings still wait for you."]],
 ];
 /** Scopes in words: "see, use, make". */
 const scopeWords = (scopes) => {
@@ -142,7 +142,9 @@ async function buildJobs() {
   for (const t of tools) if (t.remote) rememberAgents([{ id: t.name, name: t.label }]);
   const ready = (t) => !!t?.found && t.loggedIn !== false;
   const label = (name) => tools.find((t) => t.name === name)?.label ?? name;
-  return { tools, settings: s, ready, label };
+  // The command that readies it when its words don't name it (Claude Code's sign-in on this Hewn): shown beside them, to copy.
+  const fixCommand = (t) => (!ready(t) && t?.command && !t.fix?.includes(t.command) ? t.command : undefined);
+  return { tools, settings: s, ready, label, fixCommand };
 }
 
 /** Save who does these jobs (and that the owner chose them). */
@@ -161,14 +163,14 @@ const agentTileOf = (t, size) => agentTile(t.harnessId ?? t.name, t.label, size)
  * (switching agent means choosing its model; it remembers the last one).
  */
 async function jobPicker({ thenModel = false } = {}) {
-  const [{ tools, settings: s, ready }, machine] = await Promise.all([buildJobs(), hewnMachine()]);
+  const [{ tools, settings: s, ready, fixCommand }, machine] = await Promise.all([buildJobs(), hewnMachine()]);
   const options = [
     ...tools.map((t) => ({
       value: t.name,
       label: t.label,
       tile: agentTileOf(t, 28),
       disabled: !ready(t),
-      sub: !ready(t) ? t.fix ?? "Not installed" : t.remote ? "" : `On ${machine.word} · signed in`,
+      sub: !ready(t) ? (fixCommand(t) ? [`${t.fix}: `, h("code", {}, fixCommand(t))] : t.fix ?? "Not installed") : t.remote ? "" : `On ${machine.word} · signed in`,
     })),
     ...AGENT_CATALOG.filter((c) => c.buildSoon).map((c) => ({ value: c.id, label: c.label, tile: agentTile(c.id, c.label, 28), disabled: true, sub: "Coming soon" })),
   ];
@@ -380,11 +382,11 @@ function agentSheet(a, all) {
           })(),
           // Its approval mode: what happens to its new tools and its changes to yours once they pass the checks.
           (max.has("create") || max.has("modify")) && [
-            h("div", { class: "eyebrow", style: { "margin-top": "var(--s4)" } }, "Its new tools and changes"),
-            APPROVAL.map(([mode, text, sub]) => {
-              const r = h("input", { type: "radio", name: `approval-${a.id}`, value: mode, checked: (a.approvalMode ?? "wait") === mode, disabled: mode !== "wait", "aria-label": text });
-              r.addEventListener("change", () => r.checked && save({ approvalMode: mode }, `${a.name}'s new tools and changes: ${text.toLowerCase()}`).catch(fail));
-              return h("label", { class: `setting compact${mode !== "wait" ? " faint" : ""}` }, h("div", { class: "grow stack-xs" }, h("span", {}, text), sub && h("span", { class: "small faint" }, sub)), r);
+            h("div", { class: "eyebrow", style: { "margin-top": "var(--s4)" } }, "New tools and changes"),
+            APPROVAL.map(([mode, text, lines]) => {
+              const r = h("input", { type: "radio", name: `approval-${a.id}`, value: mode, checked: (a.approvalMode ?? "wait") === mode, "aria-label": text });
+              r.addEventListener("change", () => r.checked && save({ approvalMode: mode }, `${a.name}: ${text}`).catch(fail));
+              return h("label", { class: "setting compact" }, h("div", { class: "grow stack-xs" }, h("span", {}, text), h("span", { class: "small muted" }, lines.map((l, i) => [i ? h("br") : null, l]))), r);
             }),
           ],
         );
@@ -570,7 +572,7 @@ function hewnAgentsSheet() {
               h("div", { class: "grow" }, h("span", {}, t.label), h("span", { class: "sub" }, !t.found ? "Not installed" : ready(t) ? ["Installed · signed in", ...does(t)].join(" · ") : "Installed · not signed in")),
               ready(t)
                 ? h("button", { class: "primary sm", onclick: () => pickJob(t) }, "Use")
-                : h("button", { class: "sm", onclick: () => put(detail, h("div", { class: "stack-sm" }, h("div", { class: "small" }, `${t.label}, in a terminal on ${machine.word}:`), commandBlock(t.fix?.replace(/^(Install it|Sign in): (run )?/, "") ?? t.name)) ) }, "How"),
+                : h("button", { class: "sm", onclick: () => put(detail, h("div", { class: "stack-sm" }, h("div", { class: "small" }, `${t.label}, in a terminal on ${machine.word}:`), commandBlock(t.command ?? t.fix?.replace(/^(Install it|Sign in): (run )?/, "") ?? t.name)) ) }, "How"),
             ),
           ),
           AGENT_CATALOG.filter((c) => c.buildSoon).map((c) => h("li", { class: "soon" }, agentTile(c.id, c.label), h("div", { class: "grow" }, h("span", {}, c.label), h("span", { class: "sub" }, "Coming soon")))),

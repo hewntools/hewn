@@ -13,6 +13,7 @@ import { startMetrics } from "./supervisor/metrics.ts";
 import { idleLine } from "./supervisor/idle.ts";
 import { connect, type PlatformClient, supervisorInfo } from "./cli-client.ts";
 import { initConfig, readConfig, writeConfig } from "./config.ts";
+import { CLAUDE_TERMS_ASK, CLAUDE_TERMS_URL, claudeSignedIn, claudeSignIn, claudeSignInCommand, claudeSignInUnclear } from "./builders/sign-in.ts";
 import { formatChecks, runDoctor } from "./doctor.ts";
 import { openHome, writeFileAtomic } from "./home.ts";
 import { openUrl as openInBrowser } from "./open-url.ts";
@@ -41,6 +42,10 @@ Run Hewn
   service install [--force]|uninstall|start|stop|restart|status
                       run Hewn in the background (launchd on macOS, systemd user unit on Linux)
   doctor              check Hewn, the sandboxes, builders, agents, the secrets key and backups
+  builder sign-in claude [--yes] [claude auth login's own options]
+                      sign Claude Code in for this Hewn, once, by Anthropic's own sign-in, in a home of its own
+                      (your own Claude Code stays as it is; asks once for Anthropic's Commercial Terms, --yes
+                      accepts them); builder status: whether it's signed in
   uninstall [--yes]   remove the service, agent registrations and the hewn command (asks first;
                       --yes doesn't). Your data and backups stay; it says how to remove them
   upgrade [--to <tag>]
@@ -48,7 +53,7 @@ Run Hewn
                       (data is migrated at start); --restart-only skips the move
 
 Use it (as the owner; talks to the running Hewn)
-  open [id]           open Hewn in the browser, or a tool's UI directly
+  open [id]           open Hewn in the browser (at a tool's page, with its id)
                       --print: print a sign-in link instead (on the public URL, with a QR code; --local for this machine's)
   url [<https://…> | --clear] [--listen <address> | --listen off]
                       the public URL: use Hewn from your phone or anywhere (prints the DNS records and proxy setup)
@@ -126,6 +131,65 @@ const openUrl = (target: string) => {
   if (!openInBrowser(target)) console.log(`Couldn't open a browser here. Open this link yourself:\n  ${target}`);
 };
 
+/** A grant an Allow gives, in words (`hewn review`): "reach api.example.com", "reach the host in FEED (10.0.0.5)". */
+function allowWords(g: string, a: { keys: { name: string }[]; hosts?: Record<string, string>; ops?: Record<string, string>; ownNetwork?: string[] }): string {
+  const [kind, ...rest] = g.split(":");
+  const x = rest.join(":");
+  const where = (host: string) => (a.ownNetwork?.includes(host) ? `${host}, an address on your own network` : host);
+  if (kind === "host" && x.startsWith("config:")) return `reach the host in ${x.slice(7)}${a.hosts?.[x.slice(7)] ? ` (${where(a.hosts[x.slice(7)])})` : ""}`;
+  if (kind === "host") return `reach ${where(x)}`;
+  if (kind === "capability") return `use ${x}${a.ops?.[g] ? ` (${a.ops[g]})` : ""}`;
+  if (kind === "model") return `use a model (${x}), which costs per call`;
+  return a.keys.some((k) => k.name === x) ? `use the key ${x}` : `use your stored ${x}`;
+}
+
+/** "a", "a and b", "a, b and c". */
+const andWords = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
+
+/** Why Allow waits for a held build's values, as its card says: a change waits and the live version keeps working; a new tool won't run without them. */
+const waitsFor = (kind: string | undefined, id: string, fill: string[]) => {
+  const is = fill.length === 1 ? "is" : "are";
+  const it = fill.length === 1 ? "it is" : "they are";
+  return kind === "create" ? `${id} won't run until ${andWords(fill)} ${is} filled in, so Allow waits until ${it}.` : `This change goes live once ${andWords(fill)} ${is} filled in, so Allow waits until ${it}. ${id} keeps working as it is.`;
+};
+
+/**
+ * Why a live tool won't run yet, in the web client's words (grants.js wontRun): what it waits for (switched off, said
+ * no to), the settings and keys it has no value for, a model not set up. None when it's ready.
+ */
+/** Whether the running Hewn starts Claude Code on the owner's key (Runs on, a key set): yes or no, never the key. */
+const claudeOnKey = (at: { url: string; adminToken: string }) =>
+  fetch(`${at.url}/_admin/call`, { method: "POST", headers: { "x-hewn-admin": at.adminToken, "content-type": "application/json" }, body: JSON.stringify({ method: "claudeOnKey" }) })
+    .then((r) => r.json())
+    .then((r: { result?: unknown }) => r.result === true)
+    .catch(() => false);
+
+async function wontRun(c: { call: (method: string, ...args: unknown[]) => Promise<any> }, id: string): Promise<string[]> {
+  const r = await c.call("readiness", id);
+  if (r.ready) return [];
+  const items: { grant: string; kind: string; host?: string | null; sideEffect?: string; target?: string }[] = (await c.call("authorization", id)).items;
+  const does = (g: string) => {
+    const i = items.find((x) => x.grant === g) ?? { grant: g, kind: g.split(":")[0] };
+    if (i.kind === "host") return `reach ${i.host ?? (g.startsWith("host:config:") ? `the host in ${g.slice(12)}` : g.slice(5))}`;
+    if (i.kind === "capability") return `${i.sideEffect === "read" ? "read" : "write to"} ${i.target}`;
+    return i.kind === "model" ? "use a model" : null;
+  };
+  const words = (r.pendingGrants as string[]).map(does).filter((x): x is string => !!x);
+  // A connection that signs in gets its keys by signing in, not by filling them in.
+  const detail = await c.call("get", id).catch(() => null);
+  const signIn = detail?.kind === "connection" && (detail.operations ?? []).some((o: { name: string }) => o.name === "connect");
+  const unset = [...r.missingConfig, ...(signIn ? [] : r.missingSecrets)] as string[];
+  return [
+    r.suspended ? `${id} is suspended: ${r.suspended.reason}. It runs again once you resume it (hewn resume ${id}).` : "",
+    r.unsupportedAbi ? `${id}: this version ${r.unsupportedAbi}. Upgrade Hewn, or roll it back.` : "",
+    r.missingDependencies?.length ? `${id} won't run until the operations it uses are there again: ${andWords(r.missingDependencies)}.` : "",
+    words.length ? `${id} won't run until you allow it to ${andWords(words)}, on its Info page.` : "",
+    unset.length ? `${id} won't run until ${andWords(unset)} ${unset.length === 1 ? "is" : "are"} filled in.` : "",
+    signIn && r.missingSecrets.length ? `${id} won't run until you sign in to it (Accounts in Hewn's web client).` : "",
+    r.missingModel ? `${id} won't run until a model is set up (Settings › AI › Models).` : "",
+  ].filter(Boolean);
+}
+
 async function main() {
   switch (cmd) {
     case "serve": {
@@ -153,13 +217,13 @@ async function main() {
         publicPort: process.env.HEWN_PUBLIC_PORT ? Number(process.env.HEWN_PUBLIC_PORT) : undefined,
         publicListen: readConfig(home).publicListen,
         builders: remote ? { ...BUILDERS, remote: remoteBuilder(remote) } : BUILDERS,
-        intake: (which, run) => {
+        intake: (which, run, apiKey) => {
           if (which === "remote") {
             if (!remote) throw new Error("the host's intake isn't configured here (HEWN_BUILD_URL); pick another in Settings › AI");
             return remoteIntake(remote, run);
           }
           if (!isCliAgent(which)) throw new Error(`no intake named ${which}; pick one in Settings › AI`);
-          return cliIntake(which, home.root, run);
+          return cliIntake(which, home.root, run, apiKey);
         },
         ...(remote ? { remote } : {}),
         ...(hosted ? { hosted } : {}),
@@ -178,6 +242,14 @@ async function main() {
       const metricsPort = Number(process.env.HEWN_METRICS_PORT ?? 0);
       if (metricsPort) startMetrics({ port: metricsPort, url: sv.url, adminToken: sv.adminToken, version: (await import("./upgrade.ts")).appVersion(), log, status: sv.status });
       log(`Hewn on ${webOrigin(port)} · MCP ${sv.url}/mcp · tunnels point at ${sv.publicUrl}${sv.publicNetwork ? ` · public listener also on ${sv.publicNetwork}` : ""} · home ${home.root}${flag("no-sandbox") ? " · workerd sandbox OFF" : ""}`);
+      // Claude Code builds or talks requests through here and isn't signed in on this Hewn: said at once, not at its first build.
+      if (!hosted)
+        void (async () => {
+          const set = (await fetch(`${sv.url}/_admin/settings`, { headers: { "x-hewn-admin": sv.adminToken } }).then((r) => r.json()).catch(() => undefined)) as { builder?: string; intake?: string } | undefined;
+          if ((set?.builder === "claude" || set?.intake === "claude") && !(await claudeOnKey(sv)) && (await claudeSignedIn(home.root)) === false) log(`Claude Code isn't signed in on this Hewn: its builds stop until it is. Sign it in once: ${claudeSignInCommand(home.root)}`);
+        })().catch(() => {
+          // A line at start only: Settings › AI, the Inbox and doctor say it too.
+        });
       log(`Sign in: hewn open`);
       const stop = async () => {
         rmSync(supervisorFile(home), { force: true });
@@ -256,6 +328,7 @@ async function main() {
       const plan = uninstallPlan({
         homeRoot: home.root,
         backupDir: backupLocation(home, readConfig(home).backupDir).dir,
+        claudeSignedInOnce: !!readConfig(home).claudeTermsAccepted,
         appDir: APP_DIR,
         bundled: BUNDLED,
         npmPrefix: NPM_PREFIX,
@@ -281,7 +354,7 @@ async function main() {
       }
       for (const s of yes ? plan.steps : []) {
         try {
-          s.run();
+          await s.run();
           console.log(`  ✔ ${s.describe}`);
         } catch (e) {
           process.exitCode = 1;
@@ -317,9 +390,50 @@ async function main() {
         settings: info
           ? async () => (await fetch(`${info.url}/_admin/settings`, { headers: { "x-hewn-admin": info.adminToken } }).then((r) => r.json())) as { builder: string; intake: string }
           : undefined,
+        claudeOnKey: info ? () => claudeOnKey(info) : undefined,
       });
       console.log(formatChecks(checks));
       if (checks.some((c) => c.state === "fail")) process.exitCode = 1;
+      return;
+    }
+
+    case "builder": {
+      const [sub, which] = positional();
+      if (sub === "sign-in") {
+        if (which !== "claude") {
+          console.error(`usage: hewn builder sign-in claude${which === "codex" || which === "opencode" ? `\n${which === "codex" ? "Codex" : "OpenCode"} runs on your own sign-in: sign in to it as you always do.` : ""}`);
+          process.exitCode = 1;
+          return;
+        }
+        // Running Claude Code in a product falls under Anthropic's Commercial Terms: accepted once per Hewn, and kept.
+        if (!readConfig(home).claudeTermsAccepted) {
+          if (flag("yes")) console.log(`Accepting Anthropic's Commercial Terms for this Hewn (--yes):\n  ${CLAUDE_TERMS_URL}`);
+          else {
+            const rl = createInterface({ input: process.stdin, output: process.stdout });
+            const answer = await rl.question(CLAUDE_TERMS_ASK).finally(() => rl.close());
+            if (!/^y(es)?$/i.test(answer.trim())) {
+              console.log("Not signed in: Hewn runs Claude Code only under those terms.");
+              process.exitCode = 1;
+              return;
+            }
+          }
+          const on = new Date().toISOString().slice(0, 10);
+          writeConfig(home, { claudeTermsAccepted: on });
+          console.log(`Accepted for this Hewn (${on}).\n`);
+        }
+        // Claude Code's own options go to its sign-in (--console, --sso, --email).
+        const extra = args.slice(args.indexOf(which) + 1).filter((a) => a !== "--yes");
+        if (!(await claudeSignIn(home.root, { io: { print: (l) => console.log(l) }, extra }))) process.exitCode = 1;
+        return;
+      }
+      if (sub === undefined || sub === "status") {
+        const s = await claudeSignedIn(home.root);
+        console.log(`${s ? "✔" : s === false ? "✖" : "?"} Claude Code  ${s ? "signed in for this Hewn" : s === false ? `not signed in: ${claudeSignInCommand(home.root)}` : `can't tell: asked, it didn't answer yes or no (${claudeSignInUnclear(home.root)}). Run hewn doctor`}`);
+        console.log("  Codex and OpenCode run on your own sign-in.");
+        return;
+      }
+      console.log(USAGE);
+      process.exitCode = 1;
       return;
     }
 
@@ -327,19 +441,23 @@ async function main() {
       const id = positional()[0];
       await owner(async (c) => {
         const p = c.url ? Number(new URL(c.url).port) : port;
-        const ticket = () => (id ? c.call("createUiTicket", id) : c.call("createWebTicket"));
+        // A tool opens on its page in the web client, as clicking it does: signed in by the same link.
+        if (id) await c.call("get", id);
+        const ticket = () => c.call("createWebTicket");
+        const app = id ? `&app=${encodeURIComponent(id)}` : "";
         // --print is for another device (over SSH): the public URL's link when there is one.
         const publicUrl: string | null = flag("print") && !flag("local") ? await c.call("publicUrl") : null;
         if (publicUrl) {
           const site = publicSite(publicUrl);
-          const target = `${id ? site.ui(id) : site.web}/auth?ticket=${await ticket()}`;
+          const target = `${site.web}/auth?ticket=${await ticket()}${app}`;
           console.log(renderUnicodeCompact(target, { border: 2 }));
-          console.log(`Scan it with your phone, or open the link below on any device. It works once, for 2 minutes;${id ? "" : " then add a passkey there to sign in without a link."}\n`);
+          console.log("Scan it with your phone, or open the link below on any device. It signs that device in to Hewn as you. It works once and expires in 2 minutes; then add a passkey there to sign in without a link.\n");
           return console.log(target);
         }
         const site = localSite(p);
-        const target = `${id ? site.ui(id) : site.web}/auth?ticket=${await ticket()}`;
-        if (!flag("print")) console.log(`Opening ${id ? site.ui(id) : site.web} (link valid 2 minutes, single use)`);
+        const target = `${site.web}/auth?ticket=${await ticket()}${app}`;
+        if (flag("print")) console.log("This link signs a browser on this machine in to Hewn as you. It works once and expires in 2 minutes.");
+        else console.log(`Opening ${id ? `${id} in ` : ""}${site.web} (link valid 2 minutes, single use)`);
         openUrl(target);
       });
       return;
@@ -422,8 +540,20 @@ async function main() {
         const [action, id] = positional();
         if (action === "approve" || action === "reject") {
           if (!id) throw new Error(`usage: hewn review ${action} <buildId>`);
+          // Values it goes live with (a setting, a key) are filled in on the web client's card, with its Allow.
+          const held = action === "approve" ? (await c.call("buildsInReview")).find((x: { buildId: string }) => x.buildId === id) : undefined;
+          const a = held?.review?.allow;
+          const fill = a ? [...a.settings, ...(a.signIn ? [] : a.keys)].map((x: { name: string }) => x.name) : [];
+          if (fill.length) {
+            const tool = held?.capabilityId ?? id;
+            console.log(`✖ ${waitsFor(held?.kind, tool, fill)} Allow it in Hewn's web client (the Inbox), where you fill ${fill.length === 1 ? "it" : "them"} in.`);
+            process.exitCode = 1;
+            return;
+          }
           const b = await c.call(action === "approve" ? "approveBuild" : "rejectBuild", id);
           console.log(b.status === "promoted" ? `✔ ${b.capabilityId}: v${b.resultVersion} is live` : b.status === "cancelled" ? `✔ turned down: ${b.kind === "create" ? `${b.capabilityId} never went live` : `${b.capabilityId} is unchanged`}` : `✖ ${b.log.at(-1)}`);
+          // Live but not ready: what won't work, as the web client says it, and where to fix it.
+          if (b.status === "promoted") for (const line of await wontRun(c, b.capabilityId)) console.log(`⚠ ${line}`);
           return;
         }
         if (action) throw new Error("usage: hewn review [approve|reject <buildId>]");
@@ -440,6 +570,11 @@ async function main() {
             console.log(`    what it does: ${read.summary.message}`);
             for (const f of (read.summary.findings ?? []).filter((x: any) => x.kind === "warn")) console.log(`    ! ${f.title}${f.file ? `  (${f.file}${f.line ? `:${f.line}` : ""})` : ""}`);
           } else if (read?.unread) console.log(`    the code wasn't read: ${read.unread}`);
+          if (r.allow?.grants.length) console.log(`    allowing it also lets it: ${r.allow.grants.map((g: string) => allowWords(g, r.allow)).join("; ")}`);
+          const fill = r.allow ? [...r.allow.settings, ...(r.allow.signIn ? [] : r.allow.keys)].map((x: { name: string }) => x.name) : [];
+          if (fill.length) console.log(`    ⚠ ${waitsFor(b.kind, b.capabilityId, fill)} Fill ${fill.length === 1 ? "it" : "them"} in on its card in the web client's Inbox.`);
+          if (r.asks) console.log(`    it asks for ${[r.asks.grants.length && `new access (${r.asks.grants.join(", ")})`, r.asks.settings.length && `new or changed settings (${r.asks.settings.join(", ")})`].filter(Boolean).join(" and ")}`);
+          if (r.moved) console.log("    the tool was rolled back, changed or deleted while this was built");
           if (r.connection) console.log("    it's a connection: this code holds your sign-in for that service");
           for (const o of r.newOperations) {
             console.log(`    + ${o.key}: agents can then ${verb[o.sideEffect] ?? o.sideEffect}: ${o.description}`);
@@ -837,7 +972,7 @@ async function urlCommand(c: PlatformClient) {
   const listener = network ? `${network}:${port + 1}` : `127.0.0.1:${port + 1}`;
   const host = new URL(url).host;
   const [record] = dnsRecords(url);
-  console.log(`Public URL: ${url}  (tool apps: hewn open <id> --print)\n`);
+  console.log(`Public URL: ${url}  (sign another device in to Hewn as you: hewn open --print, or hewn open <id> --print at a tool's page)\n`);
   console.log(`1. DNS: ${record.name} → ${record.value} (an A record at your DNS provider).\n`);
   console.log(`2. HTTPS: a reverse proxy for ${host}, forwarding to ${listener} (keep the Host header). Caddy:\n`);
   console.log(`     ${host} {\n       reverse_proxy ${listener}\n     }\n`);

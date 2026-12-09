@@ -170,19 +170,35 @@ function failedCall(name: string, t: Tool, all: Tool[], network: NetworkMode, me
 
 /** What `hewn doctor` warns about on any copy: its key is a file (no Keychain entry for a throwaway home), and agents point at the live Hewn. */
 const COPY_WARNINGS = [/^! Secrets key\s+kept in a file/, /^! .*registered at .*another Hewn/];
+/**
+ * What `hewn doctor` fails on any copy: Claude Code isn't signed in, since its sign-in lives in the live Hewn's own home
+ * for it, which a copy never gets (like the connections' sign-ins). Listed, never a failure.
+ */
+const COPY_FAILURES = [/^✖ Builds tools\s+Claude Code isn't signed in on this Hewn/, /^✖ Claude Code sign-in\s+Claude Code isn't signed in on this Hewn/];
+
+/** `hewn doctor`'s exit and lines, judged for a copy: what every copy gets is listed as expected; anything else counts. */
+export function doctorOutcome(exit: number | null, lines: string[]): Pick<CheckResult, "status" | "summary"> & { expected: string[] } {
+  const bad = lines.filter((l) => /^\s*(✖|✗|x |FAIL)/.test(l));
+  const warn = lines.filter((l) => /^\s*(!|⚠)/.test(l));
+  const expected = bad.filter((l) => COPY_FAILURES.some((re) => re.test(l.trim())));
+  const failures = bad.filter((l) => !expected.includes(l));
+  const unexpected = warn.filter((l) => !COPY_WARNINGS.some((re) => re.test(l.trim())));
+  // Exit 1 with only the failures every copy gets is a clean run; any other non-zero exit (a crash) isn't.
+  const failed = failures.length > 0 || (exit !== 0 && !(exit === 1 && expected.length > 0));
+  const copy = `${warn.length - unexpected.length} warning(s) every copy gets (its key is a file, agents point at the live Hewn)${expected.length ? `, and the builder isn't signed in (a copy never has its sign-in)` : ""}`;
+  return {
+    status: failed ? "fail" : unexpected.length ? "warn" : "pass",
+    summary: failed ? `exit ${exit}: ${failures.length} failure(s)` : `no problems; ${copy}${unexpected.length ? `, ${unexpected.length} other` : ""}`,
+    expected,
+  };
+}
 
 export const doctor = (r: RunContext) =>
   check("doctor", "hewn doctor", async () => {
     const p = spawnSync(process.execPath, ["--disable-warning=ExperimentalWarning", join(r.tree, "packages/cli/src/cli.ts"), "doctor"], { cwd: r.tree, env: r.env, encoding: "utf8", timeout: 90_000 });
     const lines = `${p.stdout}${p.stderr}`.split("\n").filter((l) => l.trim());
-    const bad = lines.filter((l) => /^\s*(✖|✗|x |FAIL)/.test(l));
-    const warn = lines.filter((l) => /^\s*(!|⚠)/.test(l));
-    const unexpected = warn.filter((l) => !COPY_WARNINGS.some((re) => re.test(l.trim())));
-    return {
-      status: p.status !== 0 ? "fail" : unexpected.length ? "warn" : "pass",
-      summary: p.status !== 0 ? `exit ${p.status ?? p.signal}: ${bad.length} failure(s)` : `no problems; ${warn.length - unexpected.length} warning(s) every copy gets (its key is a file, agents point at the live Hewn)${unexpected.length ? `, ${unexpected.length} other` : ""}`,
-      details: lines,
-    };
+    const { status, summary } = doctorOutcome(p.status ?? null, lines);
+    return { status, summary: p.status === null ? `stopped by ${p.signal}` : summary, details: lines };
   });
 
 export const processes = (r: RunContext) =>

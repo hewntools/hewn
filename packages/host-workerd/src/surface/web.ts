@@ -12,7 +12,7 @@ import { fromBase64 } from "@hewntools/core/files.ts";
 import { cellsFromRows, cellsFromSvg } from "@hewntools/core/glyph.ts";
 import type { CallLogEntry, Platform } from "@hewntools/core/platform.ts";
 import { failureOf } from "@hewntools/core/platform/builds.ts";
-import type { CapabilityRow } from "@hewntools/core/registry.ts";
+import { type CapabilityRow, STORE_CREATED } from "@hewntools/core/registry.ts";
 import { SKILL_URL } from "@hewntools/core/skill.ts";
 import type { IntakeProgress, IntakeReply, IntakeRequest } from "./intake-types.ts";
 import { agentModels, intakeJob, jobModel, type Hosted, type SurfaceHost, type TunnelStatus } from "./host.ts";
@@ -42,6 +42,12 @@ const sessionCookie = (site: Site, session: string, maxAge = SESSION_MAX_AGE) =>
 const webCsp = (site: Site) =>
   `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src ${site.web}/tools/ ${site.web}/try/; frame-ancestors 'none'; form-action 'self'; base-uri 'none'`;
 export const WEB_CSP = webCsp(localSite(0));
+/**
+ * The web client and the signed-out page keep no window handle for the page that opened them: an opener can't move
+ * them to an address of its choosing afterwards (frame-ancestors covers frames, not windows). What Hewn opens itself
+ * opens without one too (noopener).
+ */
+const COOP = { "cross-origin-opener-policy": "same-origin" };
 
 export const webOrigin = (port: number) => localSite(port).web;
 
@@ -53,7 +59,9 @@ const send = (status: number, body: unknown, headers: Record<string, string> = {
  * The page a signed-out browser sees: what to do, nothing else. A moment screen (the ASCII H behind
  * a bottom-anchored column, phone-width first), static HTML on the design system; no inline script,
  * so the strict CSP holds (and on this machine no script at all). On the public URL with a passkey it offers passkey sign-in (passkey.js);
- * a sign-in link from the server is the other way in.
+ * a sign-in link from the server is the other way in. On the public URL passkey.js also asks whether this browser is
+ * signed in after all (a link from another site arrives without the Strict cookie, or is answered as signed out)
+ * and goes on to Home if it is.
  */
 function signedOutPage(site: Site, status: number, title: string, line: string, command = "hewn open", passkey = false, hosted?: Hosted): Response {
   // Hosted: the owner has no terminal; the host signs them in (a link, when it gives one).
@@ -83,15 +91,16 @@ function signedOutPage(site: Site, status: number, title: string, line: string, 
   <div class="wallpaper dim" aria-hidden="true"><i class="signin-spot"></i></div>
   <div id="app">
     <div class="ascii-field" aria-hidden="true"><pre id="ascii" class="signin-ascii"></pre></div>
-    <main class="signin">
+    <main class="signin" id="signed-out">
       <div class="signin-brand"><img src="/hewn-mark.svg" alt="" width="36" height="36"><span class="brand-name">Hewn</span></div>
       ${passkey ? "" : `<div class="display signin-title">${title}</div>`}
       ${action}
+      <div id="signed-out-note" class="small danger-text" role="alert" hidden></div>
     </main>
   </div>
 </body>
 </html>`,
-    { status, headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": webCsp(site), "cache-control": "no-store" } },
+    { status, headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": webCsp(site), "cache-control": "no-store", ...COOP } },
   );
 }
 
@@ -113,7 +122,7 @@ const hostedLine = (hosted: Hosted) => (hosted.signInUrl ? "Sign in from your ac
  */
 export const WEB_CODE = [
   ...["index.html", "app.js", "kit.js", "passkey.js", "app.css"],
-  ...["accounts", "activity", "add-passkey", "agents", "appearance", "brief", "build", "connect", "files", "frame", "glyphs", "grants", "highlight", "home", "hub", "inbox", "info", "install", "intake", "models", "palette", "review", "router", "schedules", "settings", "share", "tool", "tool-actions", "tool-model", "versions", "widgets"].map((m) => `app/${m}.js`),
+  ...["accounts", "activity", "add-passkey", "agents", "appearance", "brief", "build", "connect", "files", "frame", "glyphs", "grants", "highlight", "home", "hosts", "hub", "inbox", "info", "install", "intake", "links", "models", "palette", "review", "router", "schedules", "settings", "share", "tool", "tool-actions", "tool-model", "versions", "widgets"].map((m) => `app/${m}.js`),
 ];
 let webBuild: Promise<string> | undefined;
 /** The first `bytes` bytes of data's SHA-256, in hex. */
@@ -136,20 +145,20 @@ function webBuildOf(host: SurfaceHost): Promise<string> {
 async function serveStatic(host: SurfaceHost, site: Site, path: string, setCookie?: string): Promise<Response> {
   const name = path === "/" ? "index.html" : path.slice(1);
   const data = name.includes("..") ? undefined : await host.asset(`web/${name}`);
-  if (!data) return new Response("not found", { status: 404, headers: { "content-security-policy": webCsp(site) } });
+  if (!data) return new Response("not found", { status: 404, headers: { "content-security-policy": webCsp(site), ...COOP } });
   return new Response(body(data), {
     status: 200,
-    headers: { "content-type": typeOf(name), "content-security-policy": webCsp(site), "x-content-type-options": "nosniff", "cache-control": "no-store", ...(setCookie ? { "set-cookie": setCookie } : {}) },
+    headers: { "content-type": typeOf(name), "content-security-policy": webCsp(site), "x-content-type-options": "nosniff", "cache-control": "no-store", ...COOP, ...(setCookie ? { "set-cookie": setCookie } : {}) },
   });
 }
 
 /** The newest calls in the call logs (one tool's, with `only`), from their header lines; `logId` opens one to its lines. */
-function recentCalls(platform: Platform, owner: Agent, limit: number, perCapability = 400, only?: string) {
+async function recentCalls(platform: Platform, owner: Agent, limit: number, perCapability = 400, only?: string) {
   const calls: (Omit<CallLogEntry, "lines"> & { capabilityId: string; logId: number; lineCount: number })[] = [];
   for (const c of platform.list(owner)) {
     if (only && c.id !== only) continue;
     // The caller is who made the call; `via`, the tools on its way here ("codex → weekly-review").
-    for (const { id, ...call } of platform.callLogHeadsFor(owner, c.id, perCapability)) calls.push({ ...call, capabilityId: c.id, logId: id });
+    for (const { id, ...call } of await platform.callLogHeadsFor(owner, c.id, perCapability)) calls.push({ ...call, capabilityId: c.id, logId: id });
   }
   return calls.sort((a, b) => b.at.localeCompare(a.at)).slice(0, limit);
 }
@@ -174,8 +183,10 @@ export async function handleWeb(platform: Platform, host: SurfaceHost, site: Sit
     if (!session) return signIn(401, "This link has expired.", "Sign-in links work once, for two minutes. Get a new one in a terminal:", command, "Sign-in links work once, for two minutes. ");
     // Signed in to approve an agent: to Agents, where its request waits.
     if (cookieValue(req, nextName(site)) === "agents") return signedIn([sessionCookie(site, session), nextCookie(site, 0)], "/#/agents");
-    // On the public URL a link is how a device gets in the first time: offer it a passkey.
-    return signedIn(sessionCookie(site, session), site.kind === "public" ? "/#/passkey" : "/");
+    // `app` (hewn open <id>): that tool's page, as clicking it opens it.
+    const tool = toolPage(platform, url.searchParams.get("app"));
+    // On the public URL a link is how a device gets in the first time: offer it a passkey (then the tool's page).
+    return signedIn(sessionCookie(site, session), site.kind === "public" ? `/#/passkey${tool ? `?then=${tool}` : ""}` : `/${tool ? `#/${tool}` : ""}`);
   }
   if (PUBLIC_FILES.has(path.slice(1))) return serveStatic(host, site, path);
 
@@ -197,14 +208,23 @@ export async function handleWeb(platform: Platform, host: SurfaceHost, site: Sit
   }
 
   const current = cookieValue(req, cookieName(site));
-  const owner = platform.webPrincipal(current);
+  // On the public URL a page load another site started is answered as signed out, one from a site under the same
+  // domain (`blog.example.com` beside `hewn.example.com`) too, though SameSite lets the cookie come from there: the
+  // signed-out page asks whether this browser is signed in, and opens Home. No other site chooses the page the owner
+  // lands on. Hewn's own loads are same-origin; an address typed, a bookmark and an app's link, none.
+  const fromElsewhere = site.kind === "public" && !path.startsWith("/api/") && req.headers.get("sec-fetch-dest") === "document" && ["same-site", "cross-site"].includes(req.headers.get("sec-fetch-site") ?? "");
+  const session = platform.webPrincipal(current);
+  const owner = fromElsewhere ? undefined : session;
   // From an agent's sign-in page ("Open Hewn to approve"). That page may open in a browser that
   // isn't signed in to Hewn: then say how to approve from a terminal instead of a dead end.
   if (path === "/approve") {
     if (owner) return new Response(null, { status: 302, headers: { location: "/#/agents" } });
-    if (site.kind === "public" && (platform.hasPasskeys(site.rpId!) || host.hosted)) return withNext(site, publicSignIn(platform, site, 401, "Sign in to approve it.", host.hosted));
+    // After a sign-in link, to Agents: only for a browser that isn't signed in (one that is, here from elsewhere, goes
+    // there on its own, and its next sign-in link should offer a passkey as usual).
+    const next = (res: Response) => (session ? res : withNext(site, res));
+    if (site.kind === "public" && (platform.hasPasskeys(site.rpId!) || host.hosted)) return next(publicSignIn(platform, site, 401, "Sign in to approve it.", host.hosted));
     const code = /^[A-Z0-9]{3}-[A-Z0-9]{3}$/.test(url.searchParams.get("code") ?? "") ? url.searchParams.get("code")! : undefined;
-    if (host.hosted) return withNext(site, signIn(401, "Sign in to approve it.", "", ""));
+    if (host.hosted) return next(signIn(401, "Sign in to approve it.", "", ""));
     return signedOutPage(site, 401, "Approve it in a terminal.", "This browser isn't signed in to Hewn. Approve the agent with:", code ? `hewn agents approve ${code}` : "hewn agents pending");
   }
   if (!owner) {
@@ -246,6 +266,11 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
   const [, , resource, id, sub, arg] = url.pathname.split("/").map(decodeURIComponent); // /api/<resource>/<id>/<sub>/<arg>
   const method = req.method;
   const n = Number(url.searchParams.get("n") ?? 100);
+
+  // Whether this browser is signed in, for the signed-out page (passkey.js): it got here, so it is. Like every API
+  // answer, only to Hewn's own pages (401 without a session, 403 from another site). Signed in, it has no use for a
+  // note to go to Agents after the next sign-in link (an agent's /approve from another site leaves one, not knowing).
+  if (resource === "session" && !id && method === "GET") return send(200, { signedIn: true }, { "set-cookie": nextCookie(site, 0) });
 
   if (resource === "capabilities" && !id) {
     if (method === "POST") return platform.create(owner, pick(await readJson(req), ["name", "purpose", "requirements", "kind", "after", "widgets", "schedules", "model", "effort", "conversation", "held", "failed"]) as any);
@@ -295,6 +320,10 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
         const body = await readJson(req);
         return platform.addWidgets(owner, { capabilityId: id, ...(body.request ? { request: String(body.request) } : {}), ...(body.after ? { after: String(body.after) } : {}), ...pick(body, ["model", "effort", "conversation"]) });
       }
+      // A renewal for the open page's frame whose session ran out (only its api/session, under the UI key, takes it).
+      case "POST renew":
+        platform.get(owner, id); // visibility
+        return { ticket: platform.createUiRenewal(id) };
       case "POST open": {
         platform.get(owner, id); // visibility
         // `section`: where a widget's tap lands ("ui#today" → the UI opens at #today).
@@ -500,6 +529,14 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
   }
 
   if (resource === "inbox" && method === "GET") return inbox(platform, host, owner, url.searchParams.get("recent") === "1");
+  // The notice after an upgrade, seen (the Inbox that showed it closed, or it was opened): told about the version
+  // Hewn runs now, never lowering what was told.
+  if (resource === "inbox" && id === "release" && method === "POST") {
+    platform.agents(owner); // owner only
+    const version = host.version ? await host.version().catch(() => undefined) : undefined;
+    if (version && parseVersion(version)) tell(platform, version);
+    return { ok: true };
+  }
 
   // Images and files for the intake's box: uploaded as they're added, fetched back for thumbnails. Owner only.
   if (resource === "attachments") {
@@ -545,7 +582,11 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       return cancelled;
     }
     if (sub === "discard" && method === "POST") return platform.discardBuild(owner, id);
-    if (sub === "approve" && method === "POST") return platform.approveBuild(owner, id);
+    // One Allow: the values the card asked for (settings, keys) come with it.
+    if (sub === "approve" && method === "POST") {
+      const body = await readJson(req).catch(() => ({}));
+      return platform.approveBuild(owner, id, { settings: body.settings, keys: body.keys, declined: body.declined });
+    }
     if (sub === "reject" && method === "POST") return platform.rejectBuild(owner, id);
     // Check it yourself, on a held build or an agent's tool that went live: your builder reads its code now, whatever
     // Settings › AI says, and it's kept.
@@ -606,7 +647,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
   if (resource === "settings") {
     platform.agents(owner); // owner only
     if (method === "PUT") {
-      const next = await host.settings.write(pick(await readJson(req), ["builder", "intake", "maxBuildAttempts", "sandbox", "backupDir", "firstRunDone", "logRetentionDays", "timeZone", "jobsChosen", "jobModels", "agentModels", "buildPasses", "toolDataLimitMB", "toolDataLimitsMB"]));
+      const next = await host.settings.write(pick(await readJson(req), ["builder", "intake", "maxBuildAttempts", "sandbox", "backupDir", "firstRunDone", "logRetentionDays", "timeZone", "jobsChosen", "jobModels", "agentModels", "buildPasses", "toolDataLimitMB", "toolDataLimitsMB", "claudeRunsOn"]));
       host.log(`web settings changed: ${JSON.stringify(next)}`);
       return { ...next, ...(host.hosted ? { hosted: true } : {}) };
     }
@@ -648,6 +689,9 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       const catalog = host.modelCatalog ? await host.modelCatalog(id, url.searchParams.get("fresh") === "1") : { agent: id, models: [{ id: "default", label: "Default", kind: "default", efforts: [] }] };
       return { ...catalog, agentModels: agentModels(await host.settings.read(), id) };
     }
+    // /api/tools/sign-in-command: the command that signs Claude Code in for this Hewn, as Hewn makes it. The web shows a
+    // command to copy only when an error's words end with exactly this one, never one it found in the words.
+    if (id === "sign-in-command" && !sub) return host.hosted || !host.signInCommand ? {} : { command: await host.signInCommand() };
     return host.tools ? host.tools() : [];
   }
 
@@ -726,7 +770,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     if (!id) {
       // Last call per agent, for "Last used …" and the live dot (calls are newer than the token check's minute).
       const last = new Map<string, string>();
-      for (const c of recentCalls(platform, owner, 5000, 2000)) if (!last.has(c.caller)) last.set(c.caller, c.at);
+      for (const c of await recentCalls(platform, owner, 5000, 2000)) if (!last.has(c.caller)) last.set(c.caller, c.at);
       return platform.agents(owner).map((a) => {
         const call = last.get(a.id) ?? null;
         return { ...a, lastUsedAt: [call, a.lastUsedAt].filter(Boolean).sort().at(-1) ?? null };
@@ -885,7 +929,7 @@ function earlierConversation(platform: Platform, owner: Agent, buildId: unknown)
 /**
  * Each build's events streams that are open: `ended` settles once one has ended on this side, `stop` ends it now. A
  * cancel answers only once they have ended: a client that closes its stream when the cancel answers (the build page
- * does) would otherwise race the stream's last events, and workerd logs each write to a closed stream as an error
+ * did before 0.4.14; it now lets the stream end itself) would otherwise race the stream's last events, and workerd logs each write to a closed stream as an error
  * (Broken pipe, Connection reset). A running build's end comes once its builder has exited and its transcript is kept,
  * which under load can take a while: after 2 s the streams are ended without it (the page has the cancel's answer).
  */
@@ -1052,8 +1096,12 @@ export function unresolvedFailures<T extends { buildId: string; capabilityId: st
 export const failureReason = (f?: { title: string; detail: string }) => (!f ? "" : f.title === "The builder stopped" && f.detail ? f.detail : f.title);
 
 export interface InboxItem {
-  /** "builder-model": the model the owner picked for building has a successor. "model-key": a provider's key the owner said expires. */
-  kind: "grant" | "build" | "review" | "agent" | "confirmation" | "schedule" | "model" | "model-key" | "spend" | "connection" | "builder-model" | "suspended" | "key-lock";
+  /**
+   * "builder-model": the model the owner picked for building has a successor. "model-key": a provider's key the owner
+   * said expires. "builder-sign-in": Claude Code builds or talks requests through here and isn't signed in on this Hewn.
+   * "release": Hewn was updated (asks for nothing: gone once the owner opens it or puts it away).
+   */
+  kind: "grant" | "build" | "review" | "agent" | "confirmation" | "schedule" | "model" | "model-key" | "spend" | "connection" | "builder-model" | "builder-sign-in" | "suspended" | "key-lock" | "release";
   id: string;
   capabilityId?: string;
   agentId?: string;
@@ -1062,9 +1110,59 @@ export interface InboxItem {
   buildId?: string;
   title: string;
   detail: string;
-  severity: "warn" | "danger";
+  /** "info": tells, asks for nothing (sorts after what needs the owner). */
+  severity: "warn" | "danger" | "info";
   action: string;
   at?: string;
+  /** "builder-sign-in": the command that signs it in, in a terminal on the machine that runs Hewn (shown to copy). */
+  command?: string;
+}
+
+/** The version of Hewn the owner was last told about (the Inbox's notice after an upgrade), in platform_kv. */
+export const RELEASE_TOLD = "inbox:release-told";
+/** The first version that says so: a Hewn on an older one runs a checkout ahead of its release, and says nothing. */
+const RELEASE_TOLD_FROM = "0.4.14";
+/** A release version: its numbers and pre-release identifiers ("0.4.14-rc.2+abc" → [0, 4, 14], ["rc", 2]); null for anything else ("unknown"). */
+function parseVersion(v: string): { core: number[]; pre: (string | number)[] } | null {
+  const m = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(v.trim());
+  return m ? { core: [m[1], m[2], m[3]].map(Number), pre: m[4] ? m[4].split(".").map((x) => (/^\d+$/.test(x) ? Number(x) : x)) : [] } : null;
+}
+/** "0.4.14" vs "0.4.13": >0 when a is newer, by semver's rules (a pre-release before its release, rc.1 before rc.2); null when either isn't a version. */
+export function cmpVersion(a: string, b: string): number | null {
+  const x = parseVersion(a);
+  const y = parseVersion(b);
+  if (!x || !y) return null;
+  for (let i = 0; i < 3; i++) if (x.core[i] !== y.core[i]) return x.core[i] - y.core[i];
+  if (!x.pre.length || !y.pre.length) return (x.pre.length ? 0 : 1) - (y.pre.length ? 0 : 1);
+  for (let i = 0; i < Math.min(x.pre.length, y.pre.length); i++) {
+    const [p, q] = [x.pre[i], y.pre[i]];
+    if (p === q) continue;
+    if (typeof p === "number" && typeof q === "number") return p - q;
+    if (typeof p === "number") return -1;
+    if (typeof q === "number") return 1;
+    return p < q ? -1 : 1;
+  }
+  return x.pre.length - y.pre.length;
+}
+/** Told about `version`: kept as the newest told (a stale page after a downgrade doesn't lower it). */
+function tell(platform: Platform, version: string) {
+  const told = platform.registry.getKv<string>(RELEASE_TOLD);
+  if (told === undefined || (cmpVersion(version, told) ?? 1) > 0) platform.registry.setKv(RELEASE_TOLD, version);
+}
+/**
+ * After an upgrade: one quiet notice that names the version Hewn runs now, linking to the changelog, until the owner
+ * has seen it (`POST /api/inbox/release`: the Inbox that showed it closed). After several unseen upgrades, one, for the
+ * newest. A new Hewn (its store made on a version that marks it) starts told. Hewn fetches nothing for it: the version
+ * is the running one's, asked of the host alone.
+ */
+export async function releaseNotice(platform: Platform, host: Pick<SurfaceHost, "version">): Promise<InboxItem[]> {
+  const version = host.version ? await host.version().catch(() => undefined) : undefined;
+  // Not a release's version ("unknown"): nothing to say, nothing kept.
+  if (!version || !parseVersion(version)) return [];
+  const told = platform.registry.getKv<string>(RELEASE_TOLD);
+  if (told === undefined && (platform.registry.getKv(STORE_CREATED) !== undefined || (cmpVersion(version, RELEASE_TOLD_FROM) ?? 0) < 0)) return (tell(platform, version), []);
+  if (told !== undefined && (cmpVersion(version, told) ?? 0) <= 0) return [];
+  return [{ kind: "release", id: version, title: `Hewn is updated to ${version}`, detail: "What's new ›", severity: "info", action: "What's new ›" }];
 }
 
 /** ["A", "B", "C"] → "A, B and C". */
@@ -1188,19 +1286,21 @@ async function inbox(platform: Platform, host: SurfaceHost, owner: Agent, recent
     }
   }
   needs.push(...(await modelNotices(host)));
+  needs.push(...(await signInNotices(platform, host)));
   needs.push(...(await allowanceNotices(platform, host)));
+  needs.push(...(await releaseNotice(platform, host)));
 
   // Nothing about a deleted tool itself (its builds, schedules, settings, suspension, spend): its page is gone, so such a
   // notice couldn't be dealt with (a restore brings them back). Never one about an agent (a key lock): that's still so.
   const ABOUT_THE_TOOL = new Set(["schedule", "build", "review", "grant", "connection", "model", "suspended", "spend"]);
   for (let i = needs.length - 1; i >= 0; i--) if (ABOUT_THE_TOOL.has(needs[i].kind) && needs[i].capabilityId && platform.registry.getCapability(needs[i].capabilityId!)?.archivedAt) needs.splice(i, 1);
-  const order = { danger: 0, warn: 1 };
+  const order = { danger: 0, warn: 1, info: 2 };
   needs.sort((a, b) => (a.kind === "confirmation" ? -1 : b.kind === "confirmation" ? 1 : 0) || order[a.severity] - order[b.severity] || (b.at ?? "").localeCompare(a.at ?? ""));
 
   const building = builds
     .filter((b) => LIVE.has(b.status))
     .map((b) => ({ buildId: b.buildId, capabilityId: b.capabilityId, name: platform.registry.getCapability(b.capabilityId) ? nameOf(b.capabilityId) : String(b.request?.name ?? b.capabilityId), kind: b.kind, status: b.status, step: b.step ?? null, tests: b.tests ?? b.step?.tests ?? null, dependsOn: b.dependsOn ?? null, queued: !!b.queued }));
-  return { needs, building, ...(recent ? { recent: activity(platform, owner, { limit: 6 }).items } : {}) };
+  return { needs, building, ...(recent ? { recent: (await activity(platform, owner, { limit: 6 })).items } : {}) };
 }
 
 /** The model the owner picked for a job, when its CLI names a successor. Gone once the owner picks another. */
@@ -1210,6 +1310,21 @@ async function modelNotices(host: SurfaceHost): Promise<InboxItem[]> {
   if (!pinned || !host.modelCatalog) return [];
   const upgrade = (await host.modelCatalog(s.builder).catch(() => undefined))?.models.find((m) => m.id === pinned)?.upgrade;
   return upgrade ? [{ kind: "builder-model", id: "builder", title: "Builds tools", detail: `${upgrade} replaces ${pinned}`, severity: "warn", action: "Change…" }] : [];
+}
+
+/**
+ * Claude Code builds tools or talks requests through on this machine and isn't signed in on this Hewn: until it is, its
+ * builds and talks stop. Seen here before a build fails (the first start after the update that brought the sign-in).
+ * None for a builder and intake that run remotely, nor where they can't be told.
+ */
+async function signInNotices(platform: Platform, host: SurfaceHost): Promise<InboxItem[]> {
+  // Runs on the owner's key (Settings › AI › Runs on, a key set): its runs don't need the sign-in.
+  if (host.hosted || !host.tools || platform.claudeOnKey()) return [];
+  const s = await host.settings.read();
+  if (s.builder !== "claude" && s.intake !== "claude") return [];
+  const claude = (await host.tools().catch(() => [])).find((t) => t.name === "claude");
+  if (!claude?.found || claude.loggedIn !== false) return [];
+  return [{ kind: "builder-sign-in", id: "claude", title: "Claude Code", detail: "isn't signed in on this Hewn: its builds stop until it is. Sign it in once, in a terminal on the machine that runs Hewn:", severity: "danger", action: "Open", ...(claude.command ? { command: claude.command } : {}) }];
 }
 
 export interface ActivityItem {
@@ -1226,7 +1341,7 @@ export interface ActivityItem {
 const actorIs = (actor: string, filter: string) => (filter === "you" ? actor === "web" || actor === "user" || actor.startsWith("ui:") : actor === filter);
 
 /** One merged, time-sorted timeline of builds, calls, grant and other authority changes (newest first), paginated by `before`. */
-function activity(platform: Platform, owner: Agent, q: { capability?: string; agent?: string; before?: string; kinds?: string[]; limit: number }) {
+async function activity(platform: Platform, owner: Agent, q: { capability?: string; agent?: string; before?: string; kinds?: string[]; limit: number }) {
   const items: ActivityItem[] = [];
   for (const id of platform.registry.recentBuilds(500)) {
     const b = platform.getBuild(owner, id);
@@ -1251,7 +1366,7 @@ function activity(platform: Platform, owner: Agent, q: { capability?: string; ag
       ...(b.discardedAt ? { discarded: true } : {}),
     });
   }
-  for (const c of recentCalls(platform, owner, 5000, 2000, q.capability)) {
+  for (const c of await recentCalls(platform, owner, 5000, 2000, q.capability)) {
     // Home's widgets refreshing themselves: kept in the tool's own call log, not in Activity.
     if (c.caller.startsWith("widget:")) continue;
     // `lineCount`: how many lines its code printed; the call opens to them (GET …/calls/<logId>).
@@ -1312,4 +1427,11 @@ async function setupRoute(platform: Platform, host: SurfaceHost, owner: Agent, r
   const h = row.via ? all.find((x) => x.agentId === row.via) : row;
   if (!h?.found) throw new PlatformError("not_found", row.via ? `${row.label} uses the ${h?.label ?? row.via} CLI's settings to connect; install it, then connect again` : `${row.label} was not found on this computer`);
   return sse({ "content-security-policy": WEB_CSP }, (event) => setup.connect(h.agentId, mcpUrl, event));
+}
+
+/** A tool's page in the web client for `/auth?app=<id>`: "app/<id>" (its screen) or "run/<id>" (its operations, without one); none for an id it doesn't know. */
+function toolPage(platform: Platform, raw: string | null): string | undefined {
+  const id = /^[a-z0-9][a-z0-9-]{0,63}$/.exec(raw ?? "")?.[0];
+  if (!id || !platform.registry.getCapability(id)?.activeVersion) return undefined;
+  return `${platform.activeManifest(id).ui?.available ? "app" : "run"}/${id}`;
 }

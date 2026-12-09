@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Settings: General · AI · Remote access · Data · About.
-import { ago, api, appIcon, BRAND, capRef, CLI, commandBlock, confirmDialog, enc, fail, formSheet, h, invalidateCaps, modal, setWallpaper, sheetActions, skeleton, toast } from "../kit.js";
+import { ago, api, appIcon, BRAND, CHANGELOG_URL, capRef, CLI, commandBlock, confirmDialog, enc, fail, formSheet, h, invalidateCaps, modal, setWallpaper, sheetActions, skeleton, toast } from "../kit.js";
 import { installFromFileOrLink } from "./install.js";
 import { addPasskey, knownPasskeys, passkeyError, passkeysSupported } from "../passkey.js";
 import { deviceName } from "./add-passkey.js";
@@ -109,6 +109,31 @@ function timeZoneSheet(current) {
   });
 }
 
+/** Which login Hewn starts Claude Code with, for every build and talk on this machine: its sign-in, or your Anthropic key from Models. */
+function runsOnSheet(current, keySet) {
+  const CHOICES = [
+    ["sign-in", "Your sign-in", "The Claude account Claude Code is signed in with on this Hewn."],
+    ["key", "Your API key", keySet ? "Your Anthropic key from Models, billed by Anthropic. Best for builds agents start while you're away." : "Add an Anthropic key under Models first."],
+  ];
+  return formSheet({
+    title: "Runs on",
+    sub: "Which login Hewn starts Claude Code with, for your builds and agents' alike",
+    build: (close) => {
+      const radios = CHOICES.map(([value, text, sub]) => {
+        const r = h("input", { type: "radio", name: "runs-on", value, checked: value === current, disabled: value === "key" && !keySet && current !== "key", "aria-label": text });
+        return { value, r, row: h("label", { class: `setting compact${r.disabled ? " faint" : ""}` }, h("div", { class: "grow stack-xs" }, h("span", {}, text), h("span", { class: "small faint" }, sub)), r) };
+      });
+      const save = h("button", { class: "primary" }, "Save");
+      save.addEventListener("click", () => {
+        const chosen = radios.find((x) => x.r.checked);
+        close();
+        if (chosen && chosen.value !== current) saveSettings({ claudeRunsOn: chosen.value }, `Claude Code runs on ${chosen.value === "key" ? "your API key" : "your sign-in"}`);
+      });
+      return [h("div", { class: "stack-xs" }, radios.map((x) => x.row)), sheetActions(h("button", { onclick: () => close() }, "Cancel"), save)];
+    },
+  });
+}
+
 /**
  * O1 Settings › AI: what Hewn runs AI for. Building tools (talking a request through, then building
  * it) runs one agent, on this machine and its own account, or the host's builder. Thinking inside
@@ -116,7 +141,7 @@ function timeZoneSheet(current) {
  */
 async function aiSection() {
   const here = stillHere();
-  const [{ tools, settings: s, ready }, m, machine] = await Promise.all([buildJobs(), api("/models").catch(() => null), hewnMachine()]);
+  const [{ tools, settings: s, ready, fixCommand }, m, machine] = await Promise.all([buildJobs(), api("/models").catch(() => null), hewnMachine()]);
   const tile = (t) => agentTileOf(t, 20);
   const builder = tools.find((x) => x.name === s.builder);
   const catalogs = new Map([[s.builder, await api(`/tools/${enc(s.builder)}/models`).catch(() => null)]]);
@@ -127,7 +152,12 @@ async function aiSection() {
     return h(
       "div",
       { class: "setting" },
-      h("div", { class: "grow" }, h("span", { class: "strong" }, "Builds tools"), h("span", { class: "sub row tight" }, chosen && builder ? [tile(builder), `${agentWords(builder)} · ${modelWords(jobModelOf(s, "builder"), catalogs.get(builder.name))}`] : "Not chosen")),
+      h(
+        "div",
+        { class: "grow" },
+        h("span", { class: "strong" }, "Builds tools"),
+        h("span", { class: "sub row tight" }, chosen && builder ? [tile(builder), `${agentWords(builder)} · ${modelWords(jobModelOf(s, "builder"), catalogs.get(builder.name))}`] : "Not chosen"),
+      ),
       chosen && builder && h("button", { class: "sm", onclick: () => modelSheet(builder).then((saved) => saved && route()) }, "Model…"),
       // Hosted: the host builds; only the model and effort are the owner's.
       !s.hosted && h("button", { class: "sm", onclick: () => jobPicker({ thenModel: true }).then(() => route()) }, chosen ? "Change" : "Choose…"),
@@ -142,6 +172,19 @@ async function aiSection() {
     h("button", { "aria-label": "More attempts", disabled: n >= 5, onclick: () => saveSettings({ maxBuildAttempts: n + 1 }, `Build attempts: ${n + 1}`) }, "+"),
   );
   const builds = buildsRow();
+  // Claude Code on this machine, building or talking requests through: which login it starts with. Codex and OpenCode
+  // run on your own sign-in.
+  const anthropicKey = !!m?.providers?.find((p) => p.id === "anthropic")?.keySet;
+  const onKey = (s.claudeRunsOn ?? "sign-in") === "key";
+  const runsOn =
+    !s.hosted &&
+    (s.builder === "claude" || s.intake === "claude") &&
+    h(
+      "div",
+      { class: "setting" },
+      h("div", { class: "grow" }, h("span", { class: "strong" }, "Runs on"), h("span", { class: "sub" }, onKey ? (anthropicKey ? "Your Anthropic API key" : "Your sign-in · no Anthropic key under Models") : "Your sign-in")),
+      h("button", { class: "sm", onclick: () => runsOnSheet(s.claudeRunsOn ?? "sign-in", anthropicKey) }, "Change…"),
+    );
   // As the server has it (the owner's ticks, else its default for this agent).
   const allowed = catalogs.get(s.builder)?.agentModels ?? ["default"];
   const asks =
@@ -168,15 +211,39 @@ async function aiSection() {
     h("div", { class: "grow" }, h("span", { class: "strong" }, "Reading code"), h("span", { class: "sub" }, "Your builder says what an agent's tool, or one from a file or a link, does with your data before you allow or install it")),
     segmented([["always", "Every time"], ["asked", "When I ask"]], s.codeReading ?? "always", (v) => saveSettings({ codeReading: v }, v === "asked" ? "Code is read when you ask" : "Code is read every time"), { label: "Reading code" }),
   );
+  // The second look at a new tool's screen (the passes after its checks): each is another run of your builder.
+  // As a set (the host takes them in any order, and twice). The craft alone (set elsewhere) shows as itself until another is chosen.
+  const on = new Set(s.buildPasses ?? ["critique", "craft"]);
+  const secondLook = on.has("critique") ? (on.has("craft") ? "both" : "critique") : on.has("craft") ? "craft" : "off";
+  const looking = h(
+    "div",
+    { class: "setting stack-narrow" },
+    h("div", { class: "grow" }, h("span", { class: "strong" }, "Second look for new tools"), h("span", { class: "sub" }, "Your builder looks at a new tool's screen once more before it's done: a critique of its design against what you asked for, then the craft, fixing its details. Each is another run")),
+    segmented(
+      [["both", "Critique and craft"], ["critique", "Critique only"], ...(secondLook === "craft" ? [["craft", "Craft only"]] : []), ["off", "Off"]],
+      secondLook,
+      (v) => saveSettings({ buildPasses: v === "both" ? ["critique", "craft"] : v === "critique" ? ["critique"] : v === "craft" ? ["craft"] : [] }, v === "both" ? "A new tool gets a critique and the craft" : v === "critique" ? "A new tool gets a critique" : v === "craft" ? "A new tool gets the craft" : "A new tool gets no second look"),
+      { label: "Second look for new tools" },
+    ),
+  );
   if (!here()) return;
   settingsFrame(
     "ai",
     h("div", { class: "row between" }, h("h1", { class: "flush" }, "AI"), h("button", { onclick: () => addSheet().then(() => !location.hash.startsWith("#/settings/ai/models") && route()) }, "Add…")),
     settingsCard(
-      h("div", { class: "setting-with-extra" }, builds, h("div", { class: "row tight attempts" }, h("span", { class: "small faint" }, "Build attempts"), attempts)),
+      h(
+        "div",
+        { class: "setting-with-extra" },
+        builds,
+        // Only a terminal can sign Claude Code in: the command, to copy, the row's width.
+        buildsChosen(s) && builder && fixCommand(builder) && h("div", { class: "setting-command" }, commandBlock(fixCommand(builder))),
+        h("div", { class: "row tight attempts" }, h("span", { class: "small faint" }, "Build attempts"), attempts),
+      ),
+      runsOn,
       asks,
       instructions,
       reading,
+      looking,
       h(
         "div",
         { class: "setting" },
@@ -201,7 +268,7 @@ async function aiSection() {
         h("a", { class: "btn sm", href: "#/settings/ai/models" }, "Models ›"),
       ),
     ),
-    !builder?.remote && h("div", { class: "small faint" }, "Building runs on the agent's own account (a subscription, an API key or a cloud provider), including builds an agent asks for. Thinking inside tools uses your model key, metered."),
+    !builder?.remote && h("div", { class: "small faint" }, "Building runs on the agent's own account (a subscription, an API key or a cloud provider), including builds an agent asks for; Claude Code signs in once for this Hewn, or runs on your Anthropic key (Runs on). Thinking inside tools uses your model key, metered."),
     h("div", { class: "small faint" }, "Agents that use your tools are on ", h("a", { href: "#/agents" }, "Agents"), "."),
   );
 }
@@ -389,7 +456,6 @@ async function dataSection() {
 /** N5 About: version, data format and ABI; up to date or the upgrade command; shortcuts, docs, licence. */
 /** The public docs and changelog, on GitHub. */
 const DOCS_URL = "https://github.com/hewntools/hewn/tree/main/docs#readme";
-const CHANGELOG_URL = "https://github.com/hewntools/hewn/blob/main/CHANGELOG.md";
 
 async function aboutSection() {
   const here = stillHere();

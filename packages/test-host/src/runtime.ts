@@ -5,12 +5,83 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { format } from "node:util";
 import { pathToFileURL } from "node:url";
-import { type AbiDb, applyMigrations, CALL_TIMEOUT_MS, capLines, countTables, dumpTables, exportedOperations, keysSince, loadTables, markKeys, runOperation, thrownOf } from "@hewntools/core/abi.ts";
+import { type AbiDb, applyMigrations, CALL_TIMEOUT_MS, capEntries, countTables, dumpTables, exportedOperations, keysSince, loadTables, markKeys, runOperation, thrownOf } from "@hewntools/core/abi.ts";
 import { deadlineOf, deadlineTimer } from "@hewntools/core/deadline.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
 import type { CapabilityRuntime, CodeRef, StateRef } from "@hewntools/core/ports.ts";
+
+/**
+ * How many parameters a statement may have on the workerd host (Durable Object SQL); node:sqlite's own limit is 32,766
+ * and Node 24 can't lower it. Held here too, so a tool's code past it fails on this host as it would there, with
+ * SQLite's own words.
+ */
+const MAX_PARAMS = 100;
+
+/** SQLite's IdChar: a letter, digit, `_`, `$`, or any byte past ASCII (tokenize.c). */
+const idChar = (c: string | undefined) => !!c && /[A-Za-z0-9_$\u0080-\uffff]/.test(c);
+
+/**
+ * A statement's parameters as SQLite's tokenizer (tokenize.c) finds and numbers them: the highest number (`count`; a
+ * `?` takes the next, `?NNN` that one, a `$`, `@`, `:` or `#` name the next the first time it's seen, Tcl's `::` and
+ * `(…)` suffixes part of the name) and the highest `?NNN` (`numbered`). Strings, quoted names, comments and words
+ * (`price$usd`) are skipped. The first statement only: node:sqlite prepares no more, so the rest never runs here, and
+ * counting less than workerd might never refuses what it takes.
+ */
+export function sqlParams(sql: string): { count: number; numbered: number } {
+  let count = 0;
+  let numbered = 0;
+  const names = new Set<string>();
+  for (let i = 0; i < sql.length; ) {
+    const c = sql[i];
+    const close = c === "'" || c === '"' || c === "`" ? c : c === "[" ? "]" : null;
+    if (close) {
+      // To the closing quote; a doubled one is part of it.
+      for (i++; i < sql.length; i++) if (sql[i] === close && !(close !== "]" && sql[i + 1] === close && ++i)) break;
+      i++;
+    } else if (c === ";") break;
+    else if (c === "-" && sql[i + 1] === "-") i = sql.includes("\n", i) ? sql.indexOf("\n", i) + 1 : sql.length;
+    else if (c === "/" && sql[i + 1] === "*") i = sql.includes("*/", i + 2) ? sql.indexOf("*/", i + 2) + 2 : sql.length;
+    else if (c === "?") {
+      let j = i + 1;
+      while (/[0-9]/.test(sql[j] ?? "")) j++;
+      if (j > i + 1) {
+        const n = Number(sql.slice(i + 1, j));
+        numbered = Math.max(numbered, n);
+        count = Math.max(count, n);
+      } else count++;
+      i = j;
+    } else if (c === "$" || c === "@" || c === ":" || c === "#") {
+      // As tokenize.c's CC_VARALPHA: IdChars, `::` inside, and a `(…)` suffix after at least one.
+      let j = i + 1;
+      let n = 0;
+      for (; j < sql.length; j++) {
+        if (idChar(sql[j])) n++;
+        else if (sql[j] === "(" && n > 0) {
+          while (++j < sql.length && !/\s/.test(sql[j]) && sql[j] !== ")");
+          if (sql[j] === ")") j++;
+          break;
+        } else if (sql[j] === ":" && sql[j + 1] === ":") j++;
+        else break;
+      }
+      const name = sql.slice(i, j);
+      if (n > 0 && !names.has(name)) (names.add(name), count++);
+      i = Math.max(j, i + 1);
+    } else if (idChar(c)) {
+      // A word or a number, `$` and all.
+      while (idChar(sql[i])) i++;
+    } else i++;
+  }
+  return { count, numbered };
+}
+
+/** SQLite's error for a statement past MAX_PARAMS, as workerd words it; undefined within it. */
+const tooManyParams = (sql: string): string | undefined => {
+  const { count, numbered } = sqlParams(sql);
+  if (numbered > MAX_PARAMS) return `variable number must be between ?1 and ?${MAX_PARAMS}: SQLITE_ERROR`;
+  if (count > MAX_PARAMS) return "too many SQL variables: SQLITE_ERROR";
+  return undefined;
+};
 
 /** node:sqlite through the ABI v2 db facade. */
 export function abiDb(db: DatabaseSync): AbiDb {
@@ -18,14 +89,20 @@ export function abiDb(db: DatabaseSync): AbiDb {
   return {
     exec: (sql) => db.exec(sql),
     prepare: (sql) => {
-      const st = db.prepare(sql);
+      // As on workerd, the statement fails when it runs.
+      const refused = tooManyParams(sql);
+      const st = refused ? undefined : db.prepare(sql);
+      const ready = () => {
+        if (!st) throw new Error(refused);
+        return st;
+      };
       return {
         run: (...p) => {
-          const r = st.run(...(p as any[]));
+          const r = ready().run(...(p as any[]));
           return { changes: Number(r.changes), lastInsertRowid: r.lastInsertRowid };
         },
-        all: (...p) => st.all(...(p as any[])) as Record<string, any>[],
-        get: (...p) => st.get(...(p as any[])) as Record<string, any> | undefined,
+        all: (...p) => ready().all(...(p as any[])) as Record<string, any>[],
+        get: (...p) => ready().get(...(p as any[])) as Record<string, any> | undefined,
       };
     },
     transaction<T>(fn: () => T): T {
@@ -70,7 +147,9 @@ function patchConsole() {
     const original = console[method].bind(console);
     console[method] = (...args: unknown[]) => {
       const sink = logs.getStore();
-      if (sink) for (const line of format(...args).split("\n")) sink.push(prefix + line);
+      // An entry per console call, newlines and all, written as the workerd host's isolate writes it (capability-main.ts):
+      // a string as it is, anything else as JSON.
+      if (sink) sink.push(prefix + args.map((a) => (typeof a === "string" ? a : (() => { try { return JSON.stringify(a); } catch { return String(a); } })())).join(" "));
       else original(...args);
     };
   }
@@ -140,15 +219,15 @@ export function inProcessRuntime(home: { root: string; capabilities: string }): 
           }),
         );
         const { output, secretUpdates, inserted } = await Promise.race([run, timer.expired]);
-        return { output, secretUpdates, logs: capLines(lines), inserted, ...(reached.has(lines) ? { reached: true } : {}) };
+        return { output, secretUpdates, logs: capEntries(lines), inserted, ...(reached.has(lines) ? { reached: true } : {}) };
       } catch (e) {
         if (e instanceof PlatformError && (e.details as { timeout?: boolean } | undefined)?.timeout) {
-          e.details = { logs: capLines(lines), ...(reached.has(lines) ? { reached: true } : {}) };
+          e.details = { logs: capEntries(lines), ...(reached.has(lines) ? { reached: true } : {}) };
           throw e;
         }
         // Anything the capability throws (including a refused nested call) is its failure, as it
         // would be across an isolate boundary.
-        throw new PlatformError("operation_failed", `${key} failed: ${(e as Error).message}`, { logs: capLines(lines), ...thrownOf(e, reached.has(lines)) });
+        throw new PlatformError("operation_failed", `${key} failed: ${(e as Error).message}`, { logs: capEntries(lines), ...thrownOf(e, reached.has(lines)) });
       } finally {
         timer.clear();
         db.close();

@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A build: its page, or the panel in the change drawer.
-import { actorLabel, api, appIcon, builderLabel, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, kindTag, pixelGlyph, rowCells, setWallpaper, shown, skeleton, stepRow, tintOf, toast } from "../kit.js";
+import { actorLabel, api, appIcon, builderLabel, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, kindTag, pixelGlyph, rowCells, setWallpaper, shown, skeleton, stepRow, tintOf, toast, withCommand } from "../kit.js";
 import { AGENT_CATALOG, agentTile, catalogOf } from "./agents.js";
 import { isDark, shotUrl, withTheme } from "./appearance.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
 import { go, goWith, hues, moment, onLeave, put, sandboxNotice, settings, topBar, view } from "./frame.js";
-import { grantsSheet, signInDialog } from "./grants.js";
+import { grantsSheet, signInDialog, wontRun } from "./grants.js";
 import { sourceSheet } from "./install.js";
 import { modelWords } from "./home.js";
 import { pollInbox } from "./inbox.js";
 import { route } from "./router.js";
 import { conversationThread } from "./intake.js";
 import { titleCase } from "./models.js";
-import { changeList, reviewChanges, reviewOp, reviewReading, reviewRequest, reviewTitle, reviewWarnings, warnedWords, warningsAsk } from "./review.js";
+import { changeList, reviewAllow, reviewAsks, reviewChanges, reviewOp, reviewReading, reviewRequest, reviewTitle, reviewWarnings, warnedWords, warningsAsk } from "./review.js";
 import { appBar } from "./tool.js";
 import { openCapability, openChange } from "./tool-actions.js";
 import { addWidgetSheet, widgetPreview } from "./widgets.js";
@@ -75,6 +75,8 @@ const stepsOf = (b, passes) => {
   const extra = (passes ?? []).filter((p) => PASS_STEPS[p]).map((p) => [p, PASS_STEPS[p][0]]);
   return [...steps.slice(0, after), ...extra, ...steps.slice(after)];
 };
+/** What a card that drew a build's end shows of it: when it changes, the card is out of date. */
+const buildState = (b) => JSON.stringify([b.status, b.resultVersion, b.retriedAs, b.continuedAs, b.discardedAt, b.review?.decision, b.failure?.title]);
 const mmss = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, "0")}`;
 const BUILD_KIND = { create: "new", modify: "change", widgets: "widgets" };
 const LIVE_BUILD = new Set(["waiting", "open", "building", "validating"]);
@@ -181,7 +183,7 @@ function buildMeta(b) {
     "div",
     { class: "build-meta" },
     asked && cell("Asked by", [agentTile(catalogOf({ id: b.requestedBy })?.id ?? b.requestedBy, who, 18), who]),
-    cell("Builder", [agentTile(AGENT_CATALOG.find((c) => c.tool === b.builder)?.id ?? b.builder, builderLabel(b.builder), 18), builderLabel(b.builder)], b.builder !== "remote" && "on your account"),
+    cell("Builder", [agentTile(AGENT_CATALOG.find((c) => c.tool === b.builder)?.id ?? b.builder, builderLabel(b.builder), 18), builderLabel(b.builder)], b.builder !== "remote" && (b.model?.ranOn === "key" ? "on your API key" : "on your account")),
     cell("Model", model ? pretty(model) : "Default", null, model),
     cell("Effort", [h("span", { class: "meter", "aria-hidden": "true" }, efforts.map((_, i) => h("i", { class: i < level ? "on" : "" }))), b.model?.effort ? b.model.effort[0].toUpperCase() + b.model.effort.slice(1) : "Default"]),
   );
@@ -247,12 +249,34 @@ const readingBlock = (id, { fix, onRead, ...opts } = {}) => {
   return block;
 };
 
-function buildPanel(id, { compact = false, onPromoted } = {}) {
+/**
+ * A build's card. `carry`: what the card it replaces had open (Spec agreed, Conversation) and where its log was
+ * scrolled, kept when a card draws itself again on a tab's return.
+ */
+function buildPanel(id, { compact = false, onPromoted, carry } = {}) {
   const card = h("div", { class: compact ? "build-panel stack-md" : "card build-card" }, skeleton("50%", "80%"));
+  // What this card runs (its stream, clock and polls) stops when the page goes, or when a new card takes its place;
+  // then the page's list lets go of it too.
+  let gone = false;
+  const stops = [];
+  const leave = (fn) => {
+    const off = onLeave(fn);
+    stops.push(() => (fn(), off()));
+  };
+  const retire = () => ((gone = true), stops.splice(0).forEach((fn) => fn()));
+  /** A new card in this one's place, with what this one had open. */
+  const redraw = (nextId = id, keep = false) => {
+    const next = keep ? { specOpen: !!card.querySelector(".spec-step.spec-agreed[open]"), convoOpen: !!card.querySelector(".spec-step.conversation[open]"), follow, logScroll } : undefined;
+    retire();
+    put(card);
+    card.replaceWith(buildPanel(nextId, { compact, onPromoted, ...(next ? { carry: next } : {}) }).el);
+  };
   const cancelBtn = h("button", { class: "sm" }, "Cancel build");
   const logPre = h("pre", { class: `log ${compact ? "short" : "tail"}` });
-  let follow = true;
-  let logScroll = 0;
+  let follow = carry?.follow ?? true;
+  let logScroll = carry?.logScroll ?? 0;
+  // Where the card before was scrolled, until the replayed log is long enough to show it.
+  let restore = follow ? null : logScroll;
   logPre.addEventListener("scroll", () => {
     follow = logPre.scrollTop + logPre.clientHeight >= logPre.scrollHeight - 4;
     logScroll = logPre.scrollTop;
@@ -285,9 +309,9 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
     let step = b.step;
     // "Spec agreed" opens to the spec the builder works from (kept open across redraws).
     const specText = String(b.request?.requirements ?? b.request?.request ?? "").trim();
-    const specView = specText ? h("details", { class: "spec-step" }, h("summary", {}, "Spec agreed"), h("pre", { class: "spec-text" }, specText)) : null;
+    const specView = specText ? h("details", { class: "spec-step spec-agreed", ...(carry?.specOpen ? { open: true } : {}) }, h("summary", {}, "Spec agreed"), h("pre", { class: "spec-text" }, specText)) : null;
     // The conversation that led to it (kept with the build); an agent's build has none.
-    const convoView = context.conversation?.length ? h("details", { class: "spec-step" }, h("summary", {}, "Conversation"), conversationThread(context.conversation, { mode: b.kind === "create" ? "create" : "modify", cap: cap(), all, version: b.resultVersion })) : null;
+    const convoView = context.conversation?.length ? h("details", { class: "spec-step conversation", ...(carry?.convoOpen ? { open: true } : {}) }, h("summary", {}, "Conversation"), conversationThread(context.conversation, { mode: b.kind === "create" ? "create" : "modify", cap: cap(), all, version: b.resultVersion })) : null;
     const head = (icon, title, sub, right) => h("div", { class: "row build-head" }, icon, h("div", { class: "grow col" }, h("div", { class: "build-title" }, title), sub && h("div", { class: "small muted" }, sub)), right);
 
     // The running step's time, counting up between the step states Hewn sends (its seconds as of `received`).
@@ -345,8 +369,10 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
       if (running?.el) running.el.textContent = mmss(running.seconds * 1000 + Date.now() - running.received);
     };
     const clockTimer = setInterval(tickClock, 1000);
-    onLeave(() => clearInterval(clockTimer));
+    leave(() => clearInterval(clockTimer));
 
+    // Allowed on its card in this page (one Allow did it all): the Authorize sheet doesn't open after.
+    let allowedHere = false;
     const ready = async () => {
       const detail = await api(`/capabilities/${enc(b.capabilityId)}`).catch(() => null);
       invalidateCaps();
@@ -360,8 +386,20 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
         // Its steps as Hewn last sent them (the passes it ran, each one's time), now at yours.
         step = { ...step, step: "auth" };
         live();
-        if (!(await grantsSheet(b.capabilityId)))
-          return put(card, head(appIcon(c, { size: compact ? 36 : 64, badge: "warn" }), `${c.name} needs you`, "Built. Authorize it to use it.", h("button", { class: "primary", onclick: () => grantsSheet(b.capabilityId).then((ok) => ok && ready()) }, "Authorize…")), logBlock(false));
+        // Allowed on its card: that was the one step, and nothing else opens (the card below says what's left, if anything).
+        if (allowedHere || !(await grantsSheet(b.capabilityId))) {
+          // Live but not ready: what won't work, said plainly in the warning style, and Authorize… to fix it.
+          const st = detail.status;
+          const items = detail.authorization?.items ?? [];
+          const wants = (st.pendingGrants ?? []).map((g) => items.find((i) => i.grant === g) ?? { grant: g, kind: g.split(":")[0] });
+          const lines = wontRun(c.name, { wants, unset: [...(st.missingConfig ?? []), ...(st.missingSecrets ?? [])], model: !!st.missingModel }, all);
+          return put(
+            card,
+            head(appIcon(c, { size: compact ? 36 : 64, badge: "warn" }), `${c.name} needs you`, "Live, but it won't run yet.", h("button", { class: "primary", onclick: () => grantsSheet(b.capabilityId).then((ok) => ok && ready()) }, "Authorize…")),
+            lines.length > 0 && h("div", { class: "notice warn review-warning" }, h("span", { class: "stack-sm" }, lines.map((l) => h("span", {}, l)))),
+            logBlock(false),
+          );
+        }
       }
       if (compact && onPromoted) return put(card, head(appIcon(c, { size: 36 }), `${c.name} · v${b.resultVersion ?? ""}`, [kindWord(b), tests].filter(Boolean).join(" · ")), onPromoted(b), logBlock(false));
       // H4: a quick change (manifest only): no builder, no steps.
@@ -415,19 +453,19 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
     // Paused by the builder's host with its work kept: not a failure. Continue picks it up (a retry), Stop ends it.
     const paused = (f) => {
       const cont = h("button", { class: "primary" }, "Continue");
-      const stop = h("button", {}, "Stop");
-      const busy = (on) => (cont.disabled = stop.disabled = on);
+      const stopBtn = h("button", {}, "Stop");
+      const busy = (on) => (cont.disabled = stopBtn.disabled = on);
       cont.addEventListener("click", async () => {
         busy(true);
         try {
           const next = await api(`/builds/${enc(id)}/retry`, { method: "POST" });
-          compact ? (put(card), card.replaceWith(buildPanel(next.buildId, { compact, onPromoted }).el)) : go(`#/b/${next.buildId}`);
+          compact ? redraw(next.buildId) : go(`#/b/${next.buildId}`);
         } catch (e) {
           busy(false);
           fail(e);
         }
       });
-      stop.addEventListener("click", async () => {
+      stopBtn.addEventListener("click", async () => {
         busy(true);
         try {
           settle(await api(`/builds/${enc(id)}/cancel`, { method: "POST" }));
@@ -444,7 +482,7 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
         convoView,
         specView,
         // Continued already: the choice is made; the build that carries it on is one link away.
-        b.continuedAs ? takenOverLine("Continued as", b.continuedAs) : retryable(b) && h("div", { class: "row tight" }, cont, stop),
+        b.continuedAs ? takenOverLine("Continued as", b.continuedAs) : retryable(b) && h("div", { class: "row tight" }, cont, stopBtn),
         logBlock(false),
       );
       requestAnimationFrame(keepScroll);
@@ -454,8 +492,8 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
       const f = b.failure ?? { title: "The build didn't pass", detail: b.log.at(-1) ?? "" };
       if (f.paused) return paused(f);
       const attempt = f.attempt && f.maxAttempts ? ` · attempt ${f.attempt} of ${f.maxAttempts}` : "";
-      // Refused by the builder's host (e.g. over the month's builds): asking it to fix can't help.
-      const refused = /^refused: /.test([...b.log].reverse().find((l) => /FAILED: /.test(l))?.split("FAILED: ")[1] ?? "");
+      // Refused by the builder's host (e.g. over the month's builds), or the builder isn't signed in: asking it to fix can't help.
+      const refused = /^(refused|not signed in|sign-in unused|key refused): /.test([...b.log].reverse().find((l) => /FAILED: /.test(l))?.split("FAILED: ")[1] ?? "");
       // Not on one put aside: its files went with it.
       const fix = !refused && !noBuilder(b) && !b.discardedAt && h("button", { class: "primary" }, "Ask builder to fix");
       const retry = retryable(b) && h("button", { class: refused || !fix ? "primary" : "" }, "Retry");
@@ -463,7 +501,7 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
         btn.disabled = true;
         try {
           const next = await api(`/builds/${enc(id)}/${path}`, { method: "POST" });
-          compact ? (put(card), card.replaceWith(buildPanel(next.buildId, { compact, onPromoted }).el)) : go(`#/b/${next.buildId}`);
+          compact ? redraw(next.buildId) : go(`#/b/${next.buildId}`);
         } catch (e) {
           btn.disabled = false;
           fail(e);
@@ -508,7 +546,7 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
       put(
         card,
         head(appIcon(cap(), { size: compact ? 36 : 56, badge: "danger" }), f.title, [toolLink(), ` · ${kindWord(b)}${attempt}`]),
-        f.detail && h("div", { class: "notice danger" }, h("span", {}, f.detail)),
+        f.detail && h("div", { class: "notice danger" }, f.notSignedIn ? withCommand(f.detail) : h("span", {}, f.detail)),
         builtWith(b),
         b.screenshot && h("img", { class: "build-shot", src: shotUrl(id), alt: "The screen as rendered during validation" }),
         b.widgetSheet && h("img", { class: "build-shot", src: shotUrl(id, "widgets"), alt: "Its widgets in every size, as drawn during validation" }),
@@ -540,10 +578,14 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
     };
 
     const inReview = () => {
+      // One Allow: what it also lets the tool do, and the values it goes live with, filled in here.
+      const allow = reviewAllow(b, all, () => checkAllow(), cap().name);
       const decide = (approve, btn) => async () => {
         btn.disabled = true;
         try {
-          const r = await api(`/builds/${enc(id)}/${approve ? "approve" : "reject"}`, { method: "POST" });
+          if (approve) await allow.before();
+          const r = await api(`/builds/${enc(id)}/${approve ? "approve" : "reject"}`, { method: "POST", ...(approve ? { body: allow.values() } : {}) });
+          if (approve) allowedHere = true;
           invalidateCaps();
           pollInbox();
           settle(r);
@@ -554,6 +596,11 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
       };
       const yes = h("button", { class: "primary" }, "Allow");
       const no = h("button", {}, "Don't allow");
+      // Allow waits for every value it can't run without; the warning beside it (allow.warning) says which.
+      const checkAllow = () => {
+        yes.disabled = allow.missing().length > 0;
+      };
+      checkAllow();
       yes.addEventListener("click", decide(true, yes));
       no.addEventListener("click", decide(false, no));
       const changes = reviewChanges(b.review);
@@ -629,6 +676,7 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
       put(
         card,
         head(appIcon(cap(), { size: compact ? 36 : 56, badge: "warn" }), reviewTitle(b, all), warnedWords(b.review.warnings)),
+        reviewAsks(b.review),
         reviewWarnings(b.review.warnings, shownFiles ? { openAt } : {}),
         checksFix,
         reading,
@@ -636,9 +684,13 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
         b.widgetSheet && [h("div", { class: "eyebrow" }, "Its widgets"), h("img", { class: "build-shot", src: shotUrl(id, "widgets"), alt: "Its widgets in every size, as drawn during validation" })],
         b.review.newOperations.length > 0 && h("div", { class: "eyebrow" }, create ? "What agents can do with it" : "New"),
         ...b.review.newOperations.map((o) => reviewOp(o, { full: true })),
-        changes && [h("div", { class: "eyebrow" }, changes.every(([ok]) => ok) ? "Nothing else changes" : "Also"), changeList(changes)],
+        // New access is in its rows below (One Allow): then it isn't "nothing else".
+        changes && [h("div", { class: "eyebrow" }, changes.every(([ok]) => ok) && !(b.review.allow && b.review.changes.newGrants.length) ? "Nothing else changes" : "Also"), changeList(changes)],
         shownFiles && files,
         reviewRequest(b, all),
+        allow.block,
+        // What won't work, right where Allow is: seen before the click.
+        allow.warning,
         h("div", { class: "row tight wrap" }, yes, no, cap().version && h("a", { class: "btn", href: `#/${cap().ui ? "app" : "run"}/${enc(b.capabilityId)}` }, "Later")),
         logBlock(false),
       );
@@ -653,8 +705,9 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
       // Agent-built and still open: the agent submits when it's done.
       step = b.step ?? step;
       live();
-      const t = setTimeout(() => api(`/builds/${enc(id)}`, { refresh: true }).then(settle).catch(() => {}), 5000);
-      onLeave(() => clearTimeout(t));
+      if (gone) return;
+      const t = setTimeout(() => api(`/builds/${enc(id)}`, { refresh: true }).then((v) => !gone && settle(v)).catch(() => {}), 5000);
+      leave(() => clearTimeout(t));
     };
 
     let tick = 0;
@@ -678,7 +731,15 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
     cancelBtn.addEventListener("click", async () => {
       if (!(await confirmDialog({ title: "Cancel this build?", body: "The builder stops and nothing changes. You can start it again later.", confirm: "Cancel build", cancel: "Keep building", danger: true }))) return;
       try {
-        end(await api(`/builds/${enc(id)}/cancel`, { method: "POST" }));
+        const v = await api(`/builds/${enc(id)}/cancel`, { method: "POST" });
+        // The stream's own end ends the card: closed as the cancel answers, it could race the stream's last events, and
+        // workerd logs a write to a closed stream as an error ("Broken pipe"). The answer ends it when no stream is open,
+        // or when the stream says nothing within 3 s.
+        // A card put in its place meanwhile (the tab's return, Retry) has the build: this one ends nothing.
+        if (gone) return;
+        if (!es) return end(v);
+        const t = setTimeout(() => !gone && end(v), 3000);
+        leave(() => clearTimeout(t));
       } catch (e) {
         fail(e);
       }
@@ -687,6 +748,7 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
     const finished = !LIVE_BUILD.has(b.status) && b.status !== "open";
     if (!finished) live();
     const open = () => {
+      if (gone) return;
       const s = (es = new EventSource(`/api/builds/${enc(id)}/events`));
       // A stream opened again replays the log: the first line starts it afresh.
       let replay = logPre.childNodes.length > 0;
@@ -694,6 +756,7 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
         if (replay) ((replay = false), logPre.replaceChildren());
         logLine(JSON.parse(e.data));
         if (follow) logPre.scrollTop = logPre.scrollHeight;
+        else if (restore !== null && logPre.scrollHeight - logPre.clientHeight >= restore) ((logPre.scrollTop = restore), (restore = null));
       });
       s.addEventListener("step", (e) => {
         if (finished) return;
@@ -717,17 +780,29 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
       });
     };
     open();
-    onLeave(() => es?.close());
-    // A hidden tab makes no requests: the stream closes (else the browser reconnects it, hidden or not), and the page
-    // draws itself again once the tab is shown (unless Hewn was updated under it: then the owner reloads).
+    leave(() => es?.close());
+    // A hidden tab makes no requests: the stream closes (else the browser reconnects it, hidden or not), and once the tab
+    // is shown the build draws itself again (unless Hewn was updated under it: then the owner reloads). In the change
+    // drawer only this card does, as a new one in its place: the tool's screen beside it keeps what's on it (#165).
     const hidden = () => {
       if (!document.hidden) return;
       es?.close();
       document.removeEventListener("visibilitychange", hidden);
-      shown().then(() => document.body.contains(card) && !isOutdated() && route());
+      shown().then(async () => {
+        if (gone || !document.body.contains(card) || isOutdated()) return;
+        if (!compact) return route();
+        // Its end drawn already: drawn again only if the build changed while the tab was away (a held one allowed or
+        // refused elsewhere, a failed one retried), else it stays as it is (with what the owner did on it, a Reload).
+        if (ended) {
+          const v = await api(`/builds/${enc(id)}`, { refresh: true }).catch(() => null);
+          if (gone) return;
+          if (!v || buildState(v) === buildState(b)) return document.addEventListener("visibilitychange", hidden);
+        }
+        redraw(id, true);
+      });
     };
     document.addEventListener("visibilitychange", hidden);
-    onLeave(() => document.removeEventListener("visibilitychange", hidden));
+    leave(() => document.removeEventListener("visibilitychange", hidden));
     if (finished) return;
     // Pick up the icon as soon as the builder has written it (it does that first), and the attempt clock.
     let ticking = false;
@@ -736,7 +811,7 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
       ticking = true;
       const [v, fresh] = await Promise.all([api(`/builds/${enc(id)}`, { refresh: true }).catch(() => null), caps(true, { poll: true }).catch(() => null)]).finally(() => (ticking = false));
       if (fresh) for (const [k, x] of fresh) all.set(k, x);
-      if (ended) return;
+      if (ended || gone) return;
       // With the stream gone, the build's end comes from here.
       if (!es && v && !LIVE_BUILD.has(v.status)) return end(v);
       if (!es && v && Date.now() - closedAt >= 60_000) open();
@@ -744,7 +819,7 @@ function buildPanel(id, { compact = false, onPromoted } = {}) {
       if (v && b.status === "waiting" && v.status !== "waiting") b = v;
       if (v?.step && LIVE_BUILD.has(v.status)) ((step = v.step), live());
     }, 4000);
-    onLeave(() => clearInterval(tick));
+    leave(() => clearInterval(tick));
   })().catch((e) => put(card, errorBox(e)));
   return { el: card };
 }

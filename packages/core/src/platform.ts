@@ -19,8 +19,8 @@ import { Attachments, type AttachmentWithData } from "./platform/attachments.ts"
 import { Instructions, type Instruction } from "./platform/instructions.ts";
 import { Grants, type Readiness } from "./platform/grants.ts";
 import { Connections, type ConnectionHealth } from "./platform/connections.ts";
-import { Models } from "./platform/models.ts";
-import { Invocation, type InvokeRequest } from "./platform/invocation.ts";
+import { MODEL_KEYS, Models } from "./platform/models.ts";
+import { CHECK_BUDGET, Invocation, type InvokeRequest } from "./platform/invocation.ts";
 import { Schedules, type ApprovedSchedule } from "./platform/schedules.ts";
 import type { BundleSummary, ShelfTool } from "./bundle.ts";
 import { type BundleOrigin, type BundlePreview, type HubCard, type HubDetail, Sharing, type ShareCheck, type ShareLicense } from "./platform/sharing.ts";
@@ -87,6 +87,8 @@ export interface PlatformOptions {
   maxBuildAttempts?: () => number;
   /** The passes a new tool's build runs once it validates (Settings: buildPasses), in the order they run. Default: none. */
   buildPasses?: () => Pass[];
+  /** Which login a Claude Code build on this machine starts with (Settings: claudeRunsOn): its sign-in, or the owner's Anthropic key. Default: the sign-in. */
+  claudeRunsOn?: () => "sign-in" | "key";
   /** The owner's timezone (IANA name) for schedules. Default UTC. */
   timezone?: () => string;
   /** Called when the next schedule time may have changed (the host re-arms its timer). */
@@ -111,6 +113,8 @@ export interface PlatformOptions {
   version?: string;
   /** `capabilities_check` calls a client may make in an hour. Default 30. */
   checksPerHour?: number;
+  /** How much a call, or a read of a log, checks for stored secrets (invocation.ts CHECK_BUDGET unless said). */
+  checkBudget?: number;
   /**
    * The reader: the owner's builder reading a tool's code (the intake's "summarize"), to say what it does
    * with the owner's data and what it found. Throws when the read is refused or fails. Absent: nothing reads code here.
@@ -134,6 +138,9 @@ export class MemorySecretStore implements SecretStore {
   delete(capabilityId: string, name: string) {
     this.values.delete(`${capabilityId}/${name}`);
   }
+  names(capabilityId: string) {
+    return [...this.values.keys()].filter((k) => k.startsWith(`${capabilityId}/`)).map((k) => k.slice(capabilityId.length + 1));
+  }
 }
 
 export class Platform {
@@ -148,6 +155,7 @@ export class Platform {
   maxRunningBuilds: number;
   maxBuildAttempts: () => number;
   buildPasses: () => Pass[];
+  claudeRunsOn: () => "sign-in" | "key";
   secrets: SecretStore;
   schedules: ScheduleStore;
   timezone: () => string;
@@ -157,6 +165,8 @@ export class Platform {
   /** Hosted: the host runs tools' model calls (PlatformOptions.hostModels). */
   hostModels?: HostModels;
   version?: string;
+  /** How much a call, or a read of a log, checks for stored secrets (PlatformOptions.checkBudget). */
+  checkBudget: number;
   /** `capabilities_check` calls a client may make in an hour (PlatformOptions.checksPerHour). */
   checksPerHour: number;
   /** The reader, whether it reads by itself, and who it is (PlatformOptions.readCode, readsCode, reader). */
@@ -198,6 +208,7 @@ export class Platform {
     this.maxRunningBuilds = opts.maxRunningBuilds ?? MAX_RUNNING_BUILDS;
     this.maxBuildAttempts = opts.maxBuildAttempts ?? (() => 3);
     this.buildPasses = () => passesIn(opts.buildPasses?.());
+    this.claudeRunsOn = () => (opts.claudeRunsOn?.() === "key" ? "key" : "sign-in");
     this.secrets = opts.secrets ?? new MemorySecretStore();
     this.schedules = new ScheduleStore(opts.sql);
     this.timezone = opts.timezone ?? (() => "UTC");
@@ -207,6 +218,7 @@ export class Platform {
     this.hostModels = opts.hostModels;
     this.version = opts.version;
     this.checksPerHour = opts.checksPerHour ?? CHECKS_PER_HOUR;
+    this.checkBudget = opts.checkBudget ?? CHECK_BUDGET;
     this.readCode = opts.readCode;
     this.readsCode = opts.readsCode ?? (() => true);
     this.reader = opts.reader;
@@ -303,6 +315,42 @@ export class Platform {
   hubImage(owner: Agent, shelf: ShelfTool[], id: string, name: string): { id: string; name: string } { return this.d.sharing.hubImage(owner, shelf, id, name); }
   hubStage(owner: Agent, shelf: ShelfTool[], id: string): Promise<BundlePreview> { return this.d.sharing.hubStage(owner, shelf, id); }
 
+  // ---------- one version going live at a time, per tool ----------
+
+  /** Per tool, the promotion making a version live now (Validation.promote and promoteVersion). */
+  private promoting = new Map<string, { run: Promise<unknown>; what: string }>();
+  /**
+   * Run `fn` holding the tool's promotion lock: promotions of one tool take turns, and a rollback, an import or a start
+   * over waits for it (a delete or a restore is refused meanwhile, saying what holds it: `promoting`). `what`: that, in
+   * words ("Running Log is being started over"). In memory: one process runs a Hewn's promotions.
+   */
+  async promotionLock<T>(capabilityId: string, fn: () => Promise<T>, what = `a version of ${capabilityId} is going live`): Promise<T> {
+    while (this.promoting.has(capabilityId)) await this.promoting.get(capabilityId)!.run.catch(() => {});
+    const run = fn();
+    this.promoting.set(capabilityId, { run, what });
+    try {
+      return await run;
+    } finally {
+      if (this.promoting.get(capabilityId)?.run === run) this.promoting.delete(capabilityId);
+    }
+  }
+  /** What holds the tool's promotion lock now, in words, if anything does. */
+  promotingNow(capabilityId: string): string | undefined {
+    return this.promoting.get(capabilityId)?.what;
+  }
+
+  /**
+   * The key a Claude Code run on this machine, a build or a talk with the intake, starts with: the owner's Anthropic
+   * key when Runs on is "key" and one is set; else none (its sign-in).
+   */
+  runsOnKey(agent: string): string | undefined {
+    return agent === "claude" && this.claudeRunsOn() === "key" ? this.secrets.get(MODEL_KEYS, "anthropic") : undefined;
+  }
+  /** Whether Claude Code's runs start with the owner's key (yes or no, never the key): its sign-in isn't needed then. */
+  claudeOnKey(): boolean {
+    return this.runsOnKey("claude") !== undefined;
+  }
+
   // ---------- grants, secrets, config, agents, confirmations (platform/grants.ts) ----------
 
   readiness(capabilityId: string): Readiness { return this.d.grants.readiness(capabilityId); }
@@ -331,6 +379,8 @@ export class Platform {
 
   createUiTicket(capabilityId: string): string { return this.d.sessions.createUiTicket(capabilityId); }
   redeemUiTicket(ticket: string, capabilityId: string): string | undefined { return this.d.sessions.redeemUiTicket(ticket, capabilityId); }
+  createUiRenewal(capabilityId: string): string { return this.d.sessions.createUiRenewal(capabilityId); }
+  redeemUiRenewal(renewal: string, capabilityId: string): string | undefined { return this.d.sessions.redeemUiRenewal(renewal, capabilityId); }
   uiAgent(session: string | undefined, capabilityId: string): Agent | undefined { return this.d.sessions.uiAgent(session, capabilityId); }
   createWebTicket(owner: Agent): string { return this.d.sessions.createWebTicket(owner); }
 
@@ -466,7 +516,7 @@ export class Platform {
   readBuildCode(owner: Agent, buildId: string): Promise<BuildReading> { return this.d.builds.readBuildCode(owner, buildId); }
   keyLocks(owner: Agent) { return this.d.builds.keyLocksFor(owner); }
   acknowledgeKeyLock(owner: Agent, agentId: string) { return this.d.builds.acknowledgeKeyLock(owner, agentId); }
-  approveBuild(owner: Agent, buildId: string): Promise<BuildView> { return this.d.builds.approveBuild(owner, buildId); }
+  approveBuild(owner: Agent, buildId: string, values?: { settings?: Record<string, unknown>; keys?: Record<string, unknown>; declined?: unknown }): Promise<BuildView> { return this.d.builds.approveBuild(owner, buildId, values); }
   rejectBuild(owner: Agent, buildId: string): Promise<BuildView> { return this.d.builds.rejectBuild(owner, buildId); }
   reviewCode(owner: Agent, buildId: string): Promise<{ version: number; base: number | null; files: CodeFile[] }> { return this.d.builds.reviewCode(owner, buildId); }
   reviewFile(owner: Agent, buildId: string, path: string): Promise<CodeText> { return this.d.builds.reviewFile(owner, buildId, path); }

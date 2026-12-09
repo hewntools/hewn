@@ -9,18 +9,22 @@ import { agentHand, byOwner } from "./hands.ts";
 import { deadlineOf } from "../deadline.ts";
 import { fuzz } from "../fuzz.ts";
 import { bytes, contentHash, encodeVersion, text, versionFiles } from "../files.ts";
-import { abiAtLeast, type CapabilityManifest, contractBreaks, isConnection, type OperationManifest, opKey, sourceWords, stampSource, type ToolSource, validateManifest } from "../manifest.ts";
+import { abiAtLeast, type CapabilityManifest, connectOperation, contractBreaks, isConnection, type OperationManifest, opKey, sourceWords, stampSource, type ToolSource, validateManifest } from "../manifest.ts";
 import { viewErrors, widgetsBuildProblems } from "../widgets.ts";
 import { inspectRequest, type ModelHandler, structured } from "../models.ts";
 import { migrationProblems, migrationsOf } from "../migrations.ts";
 import type { Advisory, Audit, CallHandler, CheckResult, CheckWarning, CodeRef, ExecutionTarget, Files, StateRef, VisualCheckResult, VisualShot } from "../ports.ts";
 import type { BuildReview, BuildRow, GrantKind } from "../registry.ts";
+import type { ApprovalMode } from "../agents.ts";
 import type { SampleCall, TestCase } from "@hewntools/spec/cases.ts";
 import { KEY_LOCKED, OWNERS_WORK_LOCKED } from "./builds.ts";
 import { hostOf, resolveHosts, wantedGrants } from "./grants.ts";
 import { isPart, isPolish } from "../passes.ts";
 import { breather, Domain } from "./context.ts";
-import { FUZZ_OLD_VIA, NO_LOSS_BASE_VIA, NO_LOSS_VIA, STALL_MS } from "./stalls.ts";
+import { codeKey, FUZZ_OLD_VIA, NO_LOSS_BASE_VIA, NO_LOSS_VIA, STALL_MS } from "./stalls.ts";
+
+/** Why a version didn't go live: the tool moved under it while it was made active. */
+export const MOVED_UNDER_IT = "the tool changed while this went live (a rollback, another change, or it was deleted): nothing went live; retry it to build on the version live now";
 
 /** A candidate that passed validation, held in memory: nothing about the tool has changed yet. */
 export interface Candidate {
@@ -70,6 +74,8 @@ export const NO_LOSS_FAILED = "the migrations would lose data on a copy of the t
 export const NO_LOSS_READS_MS = 30_000;
 /** At most this many ids of one read are compared. */
 const NO_LOSS_MAX_IDS = 10_000;
+/** A read's result with more values than this (counted to there and no further) isn't looked through for ids. */
+export const NO_LOSS_MAX_VALUES = 500_000;
 /**
  * What an agent's build says when its migrations don't apply to the tool's data. The error itself may
  * quote that data, so it goes to the build's transcript, which only the owner reads.
@@ -199,7 +205,7 @@ export class Validation extends Domain {
     let exportedKeys: string[];
     try {
       // Loading runs its top-level code: written down like a call, for a candidate that never lets go.
-      exportedKeys = await this.d.stalls.running({ capabilityId: id, state: `test:${build.id}`, what: "load", caller: "validation" }, () => this.runtime.describe(code));
+      exportedKeys = await this.d.stalls.running({ capabilityId: id, state: `test:${build.id}`, what: "load", caller: "validation", hash: codeKey(code) }, () => this.runtime.describe(code));
     } catch (e) {
       const stalled = this.d.stalls.stalledRun(build.id);
       this.d.stalls.forgetRun(build.id);
@@ -613,7 +619,7 @@ export class Validation extends Domain {
             await breathe();
             stopIfStalled();
           },
-          skip: this.d.stalls.stalledOps(id),
+          skip: this.d.stalls.stalledOps(id, codeKey(code)),
         },
       );
       stopIfStalled();
@@ -721,6 +727,30 @@ export class Validation extends Domain {
   }
 
   /**
+   * Whose say a build goes live on: undefined for the owner's own; else the approval mode of the agents whose build it
+   * is, the strictest of them. That's its requester, and for a retry the requester of every build it retries
+   * (`retryOf`: the owner's Retry, Continue or "Ask builder to fix" on a failed build; with `autoRetryOf`, Hewn's own
+   * after a restart): the owner's retry of an agent's build is that agent's build. Not the builds that made the
+   * versions it's built on: those went live already. A walk that can't be followed to its end waits.
+   */
+  private approvalOf(build: BuildRow): ApprovalMode | undefined {
+    const agents = new Set<string>();
+    const seen = new Set<string>();
+    for (let b: BuildRow | undefined = build; b; ) {
+      if (seen.has(b.id) || seen.size >= 2000) return "wait";
+      seen.add(b.id);
+      if (!byOwner(b)) agents.add(b.requestedBy);
+      const { retryOf, autoRetryOf } = b.request as { retryOf?: string; autoRetryOf?: string };
+      const from = retryOf ?? autoRetryOf;
+      if (!from) break;
+      b = this.registry.getBuild(from);
+      if (!b) return "wait";
+    }
+    if (!agents.size) return undefined;
+    return [...agents].some((a) => this.agentStore.approvalMode(a) === "wait") ? "wait" : "live";
+  }
+
+  /**
    * A message about the candidate's code run on the tool's own data: the error may quote that data.
    * A build only the owner had a hand in says it as it is; one an agent had a hand in (whose log the
    * agent reads, and builds_wait streams) says `generic`, and the error goes to the build's
@@ -741,45 +771,78 @@ export class Validation extends Domain {
   }
 
   /**
-   * 7. freeze a validated candidate; an agent's new tool or change waits for the owner while its
-   * approval mode says so (in 0.4.11, always), as does a change that adds operations or changes a
-   * connection; anything else is promoted (8). A held one keeps its four renders for the review card.
+   * 7. freeze a validated candidate, then promote it (8) or hold it for the owner's review. The owner's own build
+   * goes live. An agent's, or the owner's retry of one (`approvalOf`), follows the agent's approval mode, as it is
+   * now: on Checking required ("wait") everything waits; on Full auto ("live") what asks for new access or a new
+   * setting against the live version as it is now waits (`asksOf`), as does a build whose version moved under it (a
+   * rollback, another change: the owner's Allow refuses it, approveBuild). A fix the owner asked for of a held build
+   * ("Ask builder to fix") waits again: they haven't allowed it yet. A held one keeps its four renders for the card.
    */
   async promote(build: BuildRow, candidate: Candidate, step: (message: string) => void): Promise<{ version: number } | { review: BuildReview }> {
-    const id = build.capabilityId;
-    const { manifest, files, code, base, views } = candidate;
+    const { files, code } = candidate;
     if (candidate.failures?.length) throw new Error("a candidate that failed its check isn't promoted");
-    // A held one's card shows its warnings (its log has them from validation).
-    const warnings = candidate.warnings ?? [];
     // A later check of the same build (another pass) may have drawn over the build page's screenshot.
     await this.keepScreenshots(build, candidate);
     await this.blobs.put(`versions/${code.hash}.json`, encodeVersion(code.hash, files, code.js));
     this.loaded.set(code.hash, { files, bundle: code.js });
-    // A follow-up chained to the creation of the same capability (create with widgets) is part of that
-    // creation, when whoever asked for the creation asked for it (another agent's is its own change);
-    // an agent's waits for the owner all the same while its approval mode says so.
-    const dep = build.dependsOn ? this.registry.getBuild(build.dependsOn) : undefined;
-    const partOfCreate = dep?.kind === "create" && dep.capabilityId === id && dep.requestedBy === build.requestedBy;
-    // A fix of a held change the owner asked for ("Ask builder to fix") is held again: they haven't allowed it yet.
-    const held = !!(build.request as { fixOf?: string }).fixOf || (!byOwner(build) && this.agentStore.approvalMode(build.requestedBy) === "wait");
-    const review = partOfCreate && !held ? undefined : base ? reviewFor(build, base, { manifest, files }, code.hash, views, held) : held ? newToolReview(manifest, code.hash, views) : undefined;
+    // Decided and made live under the tool's promotion lock: no other version goes live, and no rollback, delete or
+    // restore happens, between the decision and the version going live.
+    return this.platform.promotionLock(build.capabilityId, () => this.decide(build, candidate, step));
+  }
+
+  /** `promote`'s decision and activation, under the tool's promotion lock. */
+  private async decide(build: BuildRow, candidate: Candidate, step: (message: string) => void): Promise<{ version: number } | { review: BuildReview }> {
+    const { manifest, files, code, base, views } = candidate;
+    // A held one's card shows its warnings (its log has them from validation).
+    const warnings = candidate.warnings ?? [];
+    const mode = (build.request as { fixOf?: string }).fixOf ? "wait" : this.approvalOf(build);
+    const cap = this.registry.getCapability(build.capabilityId);
+    const builtOn = this.registry.getBuild(build.id)?.baseVersion ?? build.baseVersion;
+    const moved = mode === "live" && ((builtOn ?? null) !== (cap?.activeVersion ?? null) || !!cap?.archivedAt);
+    const live = cap?.activeVersion ? this.registry.getVersion(build.capabilityId, cap.activeVersion)?.manifest : undefined;
+    const asks = mode === "live" ? asksOf(live, manifest) : undefined;
+    const held = mode === "wait" || asks || moved ? (base ? reviewOf(base, { manifest, files }, code.hash, views) : newToolReview(manifest, code.hash, views)) : undefined;
+    const review = held && { ...held, ...(mode === "wait" ? { approval: "wait" as const } : {}), ...(asks ? { asks } : {}), ...(moved ? { moved: true as const } : {}), allow: allowOf(manifest, asks?.grants ?? held.changes?.newGrants ?? wantedGrants(manifest)) };
     if (review) {
       const shots = (candidate.shots ?? []).filter((s) => REVIEW_SHOTS.includes(s.name));
       for (const s of shots) await this.blobs.put(reviewShotKey(build.id, s.name), s.png);
       await this.workbench.remove(build.id);
       return { review: { ...review, ...(shots.length ? { shots: shots.map((s) => s.name) } : {}), ...(warnings.length ? { warnings } : {}), sample: !!files[SAMPLE_FILE] } };
     }
-    return { version: await this.promoteVersion(build, manifest, files, code, step) };
+    // An owner's or an agent's build whose version moved meanwhile: it fails, before anything changes (as approveBuild's).
+    if ((builtOn ?? null) !== (cap?.activeVersion ?? null) || cap?.archivedAt) throw new Error(MOVED_UNDER_IT);
+    return { version: await this.activate(build, manifest, files, code, step) };
   }
 
-  /** 8. promote a frozen candidate: back up live state, migrate it, make the version active. */
-  async promoteVersion(build: BuildRow, manifest: CapabilityManifest, files: Files, code: CodeRef, step: (message: string) => void): Promise<number> {
+  /**
+   * 8. promote a frozen candidate: back up live state, migrate it, make the version active, under the tool's promotion
+   * lock (one at a time per tool; a rollback waits for it, a delete or a restore is refused meanwhile). `builtOn`: the
+   * version it was built on, which must be the live one, on a tool not deleted, when the lock is taken; else it fails
+   * before anything changes.
+   */
+  async promoteVersion(build: BuildRow, manifest: CapabilityManifest, files: Files, code: CodeRef, step: (message: string) => void, builtOn?: number | null, withIt?: (version: number) => void): Promise<number> {
+    return this.platform.promotionLock(build.capabilityId, async () => {
+      const now = this.registry.getCapability(build.capabilityId);
+      if (builtOn !== undefined && ((now?.activeVersion ?? null) !== builtOn || now?.archivedAt)) throw new Error(MOVED_UNDER_IT);
+      return this.activate(build, manifest, files, code, step, withIt);
+    });
+  }
+
+  /**
+   * `promoteVersion`'s work, under the tool's promotion lock (the caller holds it). `withIt`: what goes live with the
+   * version in the same transaction (the owner's Allow: the grants it names and the values it took).
+   */
+  private async activate(build: BuildRow, manifest: CapabilityManifest, files: Files, code: CodeRef, step: (message: string) => void, withIt?: (version: number) => void): Promise<number> {
     const id = build.capabilityId;
     const migrations = migrationsOf(files);
     const next = this.registry.latestVersionNumber(id) + 1;
     const live: StateRef = { capabilityId: id };
+    let backup: StateRef | null = null;
+    // Calls aren't held meanwhile: if it has to go back to the backup, it says that calls since may have been undone.
+    const from = new Date();
     if (await this.runtime.hasState(live)) {
-      await this.runtime.copyState(live, { capabilityId: id, scratch: `backup:before-v${next}-${Date.now()}` });
+      backup = { capabilityId: id, scratch: `backup:before-v${next}-${Date.now()}` };
+      await this.runtime.copyState(live, backup);
       // Per-promotion backups are a safety net for this step; nightly backups are the archive. Keep 3.
       const backups = (await this.runtime.listStates(id, "backup:before-v")).sort((a, b) => Number(b.split("-").at(-1)) - Number(a.split("-").at(-1)));
       for (const old of backups.slice(3)) await this.runtime.dropState({ capabilityId: id, scratch: old });
@@ -795,12 +858,34 @@ export class Validation extends Domain {
 
     const before = this.registry.getCapability(id)?.activeVersion ?? null;
     const installed = installedFrom(build);
-    this.registry.transaction(() => {
-      this.registry.insertVersion({ capabilityId: id, version: next, manifest, contentHash: code.hash, buildId: build.id });
-      this.registry.promote({ id, name: manifest.name, purpose: manifest.purpose, version: next });
-      // Installed from a file: where it came from becomes the record every later version is stamped from.
-      if (installed && !this.registry.getCapability(id)?.source) this.registry.setSource(id, installed);
-    });
+    try {
+      this.registry.transaction(() => {
+        this.registry.insertVersion({ capabilityId: id, version: next, manifest, contentHash: code.hash, buildId: build.id });
+        this.registry.promote({ id, name: manifest.name, purpose: manifest.purpose, version: next });
+        // Installed from a file: where it came from becomes the record every later version is stamped from.
+        if (installed && !this.registry.getCapability(id)?.source) this.registry.setSource(id, installed);
+        withIt?.(next);
+      });
+    } catch (e) {
+      // Nothing of it went live, but its migrations ran on the tool's data: back to its backup from just before them
+      // (still under the lock), or, a tool that had none, its data goes. Its values are checked before it migrates, so
+      // this is a failure of Hewn's own database.
+      if (applied.length || !backup) {
+        await (backup ? this.runtime.copyState(backup, live) : this.runtime.dropState(live));
+        if (applied.length) {
+          const c = this.registry.getCapability(id);
+          const name = c?.displayName ?? c?.name ?? id;
+          const hm = (d: Date) => d.toISOString().slice(11, 19);
+          const said = `the update failed: its data went back to the backup from just before it, so calls that changed ${name} while it was updating (${hm(from)}–${hm(new Date())} UTC) may have been undone`;
+          step(said);
+          // The tool's own log and the owner's Activity say it too: data written then is gone.
+          const at = new Date().toISOString();
+          this.registry.addCapabilityLog(id, at, `${at} hewn ${said}`, []);
+          this.registry.addLifecycleEvent(id, "update-undone", said, "platform");
+        }
+      }
+      throw e;
+    }
     this.platform.activity.changed();
     // Grants this version no longer asks for go: asking again later means asking the owner again.
     const wanted = new Set(wantedGrants(manifest));
@@ -821,7 +906,7 @@ export class Validation extends Domain {
   /**
    * The version a candidate replaces, its migrations applied and filled with its own sample data on `state`: the
    * no-loss check's ground when Hewn holds no data of the tool (a client's check). False when it has no sample data.
-   * That version's code, as the no-loss check's reads of it: a call of an operation that ever stalled isn't made, and
+   * That version's code, as the no-loss check's reads of it: a call of an operation that stalled in that code isn't made, and
    * one that stalls now isn't the build's (stalls.ts) and ends the filling there.
    */
   private async fillWithSample(base: { row: { manifest: CapabilityManifest }; files: Files; code: CodeRef }, state: StateRef): Promise<boolean> {
@@ -835,7 +920,7 @@ export class Validation extends Domain {
     await this.runtime.dropState(state);
     await this.runtime.migrate(state, migrationsOf(base.files), base.code);
     const target: ExecutionTarget = { capabilityId: state.capabilityId, code: base.code, state, secrets: {}, config: {}, caller: { kind: "test", id: "sample" }, watch: watchOf(base.row.manifest) };
-    const stalled = this.d.stalls.stalledOps(state.capabilityId);
+    const stalled = this.d.stalls.stalledOps(state.capabilityId, codeKey(base.code));
     for (const c of calls) {
       const op = caseOperation(base.row.manifest, c);
       if (op && stalled.has(opKey(op.name, op.version))) continue;
@@ -853,7 +938,7 @@ export class Validation extends Domain {
    * a record a read returned before the migrations should still be there after), or the error it failed with;
    * `only`: these reads. `twice` (the old version's, between the keys' snapshot and the migrations): read-only, as a
    * widget's call (a read that writes fails, and is left out), and called twice, keeping the ids both calls returned
-   * (a read that picks at random keeps none). One that ever stalled isn't called (`onSkip` says so): it would restart
+   * (a read that picks at random keeps none). One that stalled in this code isn't called (`onSkip` says so): it would restart
    * Hewn's tools, the live ones with them. One that stalls now (on workerd;
    * `via` says whose code it is, stalls.ts) is left out with the reads after it, so the check restarts them once at
    * most; one past its deadline, or held up by another tool, is left out. Each call ends by `until` (its deadline), and past it the rest aren't called. Read-only is the
@@ -862,7 +947,7 @@ export class Validation extends Domain {
   private async readIds(manifest: CapabilityManifest, code: CodeRef, state: StateRef, opts: { via: string; only?: Set<string>; twice?: boolean; until: number; onSkip?: (line: string) => Promise<void> | void }): Promise<Map<string, ReadIds>> {
     const out = new Map<string, ReadIds>();
     const target: ExecutionTarget = { capabilityId: state.capabilityId, code, state, secrets: {}, config: {}, caller: { kind: "test", id: "no-loss" }, watch: watchOf(manifest), deadline: deadlineOf(opts.until, 0), ...(opts.twice ? { readOnly: true } : {}) };
-    const stalled = this.d.stalls.stalledOps(state.capabilityId);
+    const stalled = this.d.stalls.stalledOps(state.capabilityId, codeKey(code));
     const reads = manifest.operations
       .filter((op) => {
         const required = (op.inputSchema as { required?: unknown[] } | undefined)?.required;
@@ -874,6 +959,7 @@ export class Validation extends Domain {
     const call = async (op: OperationManifest): Promise<{ ids: Set<string> } | { error: string } | { skip: string; stop?: true }> => {
       try {
         const r = await this.replayCall(manifest, target, { operation: op.name, version: op.version }, opts.via);
+        if (!within(r.result, NO_LOSS_MAX_VALUES)) return { skip: `its result has more than ${NO_LOSS_MAX_VALUES.toLocaleString("en-US")} values` };
         return { ids: idsIn(r.result) };
       } catch (e) {
         const details = (e instanceof PlatformError ? e.details : undefined) as { stalled?: boolean; heldUp?: boolean } | undefined;
@@ -1065,8 +1151,39 @@ export function matches(expected: unknown, actual: unknown): boolean {
 /** A build the owner started (the web client or the CLI): never held, and its log says things as they are (hands.ts). */
 export { byOwner };
 
-/** An agent's new tool held for the owner: everything in it is new. */
-const newToolReview = (manifest: CapabilityManifest, contentHash: string, views: Map<string, unknown>): BuildReview => ({ contentHash, connection: isConnection(manifest), newOperations: reviewOps(manifest.operations, views), approval: "wait" });
+/**
+ * What the owner's one Allow on a held build gives and takes (`BuildReview.allow`): `grants`, exactly what the card names
+ * (what's new against the live version; a new tool: all it asks for), and what the version declares for values: its
+ * settings and keys (a connection that signs in gets its keys by signing in) and the model it asks for.
+ */
+const allowOf = (m: CapabilityManifest, grants: string[]): NonNullable<BuildReview["allow"]> => ({
+  grants,
+  settings: (m.config ?? []).map((c) => ({ name: c.name, description: c.description, ...(c.suggested !== undefined ? { suggested: c.suggested } : {}) })),
+  keys: connectOperation(m) ? [] : (m.requires?.secrets ?? []).map((s) => ({ name: s.name, description: s.description })),
+  ...(connectOperation(m) ? { signIn: true as const } : {}),
+  ...(m.requires?.model ? { model: m.requires.model } : {}),
+});
+
+/** A new tool held for the owner: everything in it is new. */
+const newToolReview = (manifest: CapabilityManifest, contentHash: string, views: Map<string, unknown>): BuildReview => ({ contentHash, connection: isConnection(manifest), newOperations: reviewOps(manifest.operations, views) });
+
+/**
+ * What a candidate asks for that the live version doesn't (a new tool: all of it): grants (a host, a key, another
+ * tool's operations, a model) and settings, a setting or a key whose description, label or kind changed among them
+ * (its words ask the owner for a value). On Full auto these wait for the owner; undefined, nothing new.
+ */
+function asksOf(live: CapabilityManifest | undefined, candidate: CapabilityManifest): BuildReview["asks"] {
+  const had = new Set(live ? wantedGrants(live) : []);
+  const grants = wantedGrants(candidate).filter((g) => !had.has(g));
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const hadSettings = new Map((live?.config ?? []).map((c) => [c.name, c]));
+  const hadKeys = new Map((live?.requires?.secrets ?? []).map((s) => [s.name, s]));
+  const settings = [
+    ...(candidate.config ?? []).filter((c) => !hadSettings.has(c.name) || !same(hadSettings.get(c.name), c)).map((c) => c.name),
+    ...(candidate.requires?.secrets ?? []).filter((s) => hadKeys.has(s.name) && !same(hadKeys.get(s.name), s)).map((s) => s.name),
+  ];
+  return grants.length || settings.length ? { grants, settings } : undefined;
+}
 
 /** Operations as a review card shows them: what each takes, and what it returned in its first passing test. */
 function reviewOps(ops: OperationManifest[], views: Map<string, unknown>): BuildReview["newOperations"] {
@@ -1074,19 +1191,11 @@ function reviewOps(ops: OperationManifest[], views: Map<string, unknown>): Build
   return ops.map((o) => ({ key: key(o), description: o.description, sideEffect: o.sideEffect, inputs: Object.keys((o.inputSchema as { properties?: object }).properties ?? {}), ...(views.has(key(o)) ? { example: shortJson(views.get(key(o))) } : {}) }));
 }
 
-/**
- * Whether a change waits for the owner: an agent's (not the owner's) while its approval mode says to
- * wait (`held`), and whatever its mode, one to a connection or one that adds operations. An agent with
- * `modify` otherwise decides what the code does with the capability's data and credentials. (An agent's
- * new tool waits while its mode says to: `promote`.)
- */
-function reviewFor(build: BuildRow, base: { manifest: CapabilityManifest; files: Files }, candidate: { manifest: CapabilityManifest; files: Files }, contentHash: string, views: Map<string, unknown>, held: boolean): BuildReview | undefined {
-  if (byOwner(build) && !held) return undefined;
+/** A change held for the owner, as its card shows it: what's new, and everything else that differs from the live version. */
+function reviewOf(base: { manifest: CapabilityManifest; files: Files }, candidate: { manifest: CapabilityManifest; files: Files }, contentHash: string, views: Map<string, unknown>): BuildReview {
   const key = (o: OperationManifest) => opKey(o.name, o.version);
   const had = new Map(base.manifest.operations.map((o) => [key(o), o]));
   const newOperations = reviewOps(candidate.manifest.operations.filter((o) => !had.has(key(o))), views);
-  const connection = isConnection(candidate.manifest);
-  if (!connection && !newOperations.length && !held) return undefined;
   const ui = (f: Files) => Object.keys(f).filter((p) => p.startsWith("ui/")).sort();
   const sameBytes = (a?: Uint8Array, b?: Uint8Array) => !!a && !!b && a.length === b.length && a.every((x, i) => x === b[i]);
   const uiChanged = JSON.stringify(ui(base.files)) !== JSON.stringify(ui(candidate.files)) || ui(candidate.files).some((p) => !sameBytes(base.files[p], candidate.files[p]));
@@ -1096,7 +1205,7 @@ function reviewFor(build: BuildRow, base: { manifest: CapabilityManifest; files:
   const now = new Set(candidate.manifest.operations.map(key));
   return {
     contentHash,
-    connection,
+    connection: isConnection(candidate.manifest),
     newOperations,
     changes: {
       ui: uiChanged,
@@ -1105,7 +1214,6 @@ function reviewFor(build: BuildRow, base: { manifest: CapabilityManifest; files:
       changedOperations: candidate.manifest.operations.filter((o) => had.has(key(o)) && strip(had.get(key(o))!) !== strip(o)).map(key),
       removedOperations: [...had.keys()].filter((k) => !now.has(k)),
     },
-    ...(held ? { approval: "wait" as const } : {}),
   };
 }
 
@@ -1133,6 +1241,18 @@ const watchOf = (m: CapabilityManifest) => ({ config: (m.config ?? []).map((c) =
 
 /** A read's ids for the no-loss check, or the error it failed with. */
 type ReadIds = { ids: Set<string> } | { error: string };
+
+/** Whether a result holds at most `max` values (any depth), counted no further than `max`. */
+export function within(v: unknown, max: number): boolean {
+  let left = max;
+  const walk = (x: unknown): boolean => {
+    if (--left < 0) return false;
+    if (Array.isArray(x)) return x.every(walk);
+    if (x && typeof x === "object") return Object.values(x).every(walk);
+    return true;
+  };
+  return walk(v);
+}
 
 /** Every `id` in a result (any depth), as strings: the records a read returned; at most NO_LOSS_MAX_IDS. */
 export function idsIn(v: unknown, out = new Set<string>()): Set<string> {

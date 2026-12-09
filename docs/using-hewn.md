@@ -1,6 +1,6 @@
 # The web client
 
-`hewn open` opens Hewn in your browser, signed in. Hewn's web client runs only on the machine Hewn runs on, unless you've set up [a public URL](remote-access.md).
+`hewn open` opens Hewn in your browser, signed in; `hewn open <tool>` opens it at that tool's page. Hewn's web client runs only on the machine Hewn runs on, unless you've set up [a public URL](remote-access.md).
 
 The top bar has Search, **Home · Agents · Accounts · Settings**, and the **Inbox** on the right.
 
@@ -44,7 +44,7 @@ Home keeps itself up to date while it's open: a tool being built fills in as it 
 
 Press `⌘K` (or `Ctrl K`, or `/`), or click Search. Type to find a tool, a page (Activity, Models, Backups…) or an action (New tool, Edit Home, Back up now…); Enter opens it. Hewn's own tools you don't have yet come last.
 
-![The command palette with "run" typed: Running Log, Weekend Weather, Change Running Log… and Running Log · Info](images/command-palette.png)
+![The command palette with "run" typed: Running Log, Change Running Log… and Running Log · Info](images/command-palette.png)
 
 ## The Inbox
 
@@ -58,9 +58,11 @@ The **Inbox** button on the right of the top bar holds everything that needs you
 - model spend at 80% of your [budget](models.md#spending), or calls refused over it
 - tools Hewn suspended because they kept it from responding ([Troubleshooting](troubleshooting.md#tools))
 
+After Hewn is updated, the Inbox also has a notice that names the new version: **Hewn is updated to 0.4.14 · What's new ›**. It asks for nothing, so it sits below the rest. Opening it shows the [changelog](https://hewn.tools/changelog) in a new tab. It counts on the Inbox's badge until you've seen it: once the Inbox has shown it, it's gone when you close the Inbox, until the next update. A new Hewn doesn't get one.
+
 Each row has one action. **Activity** in the Inbox shows what just happened, and builds in progress pulse.
 
-![The Inbox open over Home: a failed build to show, an agent that wants to connect, a tool that wants to reach a host, and a connection to sign in to again, each with one button, then the recent calls](images/inbox.png)
+![The Inbox open over Home: a failed build to show, an agent that wants to connect, a tool that wants to reach a host, and a connection to sign in to again, each a row that opens it, then what just happened](images/inbox.png)
 
 One thing doesn't wait in the Inbox: an agent's call to a *destructive* operation (deleting runs, say). A banner shows on every page until you allow it once or stop it, and the tab's title counts the calls waiting ("(3) Hewn"). **Allow all** lets several of the same operation from one agent run.
 
