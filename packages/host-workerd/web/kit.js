@@ -134,7 +134,24 @@ function fill(el, props, children) {
   return el;
 }
 
-export const errorBox = (e) => h("div", { class: "notice danger" }, h("span", {}, e.message || String(e)));
+/** The command that signs Claude Code in for this Hewn, as Hewn made it (none hosted): asked of Hewn once per page. */
+let signInCommand;
+const madeCommand = () => (signInCommand ??= api("/tools/sign-in-command").then((r) => r.command ?? null, () => ((signInCommand = undefined), null)));
+/**
+ * Words that end with ": " and the command Hewn made to sign Claude Code in (an error saying it isn't signed in): the
+ * words, then that command to copy. A command is never taken out of the words themselves (they may come from a build's
+ * log): anything else shows as the words it is.
+ */
+export const withCommand = (text) => {
+  const el = h("span", {}, text);
+  madeCommand().then((command) => {
+    if (!command || !text.endsWith(`: ${command}`)) return;
+    el.className = "stack-sm grow";
+    el.replaceChildren(h("span", {}, text.slice(0, -command.length - 1)), commandBlock(command));
+  });
+  return el;
+};
+export const errorBox = (e) => h("div", { class: "notice danger" }, withCommand(e.message || String(e)));
 export const ago = (iso) => {
   const s = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
   if (s < 60) return "just now";

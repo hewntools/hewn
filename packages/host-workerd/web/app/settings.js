@@ -141,7 +141,7 @@ function runsOnSheet(current, keySet) {
  */
 async function aiSection() {
   const here = stillHere();
-  const [{ tools, settings: s, ready }, m, machine] = await Promise.all([buildJobs(), api("/models").catch(() => null), hewnMachine()]);
+  const [{ tools, settings: s, ready, fixCommand }, m, machine] = await Promise.all([buildJobs(), api("/models").catch(() => null), hewnMachine()]);
   const tile = (t) => agentTileOf(t, 20);
   const builder = tools.find((x) => x.name === s.builder);
   const catalogs = new Map([[s.builder, await api(`/tools/${enc(s.builder)}/models`).catch(() => null)]]);
@@ -152,7 +152,12 @@ async function aiSection() {
     return h(
       "div",
       { class: "setting" },
-      h("div", { class: "grow" }, h("span", { class: "strong" }, "Builds tools"), h("span", { class: "sub row tight" }, chosen && builder ? [tile(builder), `${agentWords(builder)} · ${modelWords(jobModelOf(s, "builder"), catalogs.get(builder.name))}`] : "Not chosen")),
+      h(
+        "div",
+        { class: "grow" },
+        h("span", { class: "strong" }, "Builds tools"),
+        h("span", { class: "sub row tight" }, chosen && builder ? [tile(builder), `${agentWords(builder)} · ${modelWords(jobModelOf(s, "builder"), catalogs.get(builder.name))}`] : "Not chosen"),
+      ),
       chosen && builder && h("button", { class: "sm", onclick: () => modelSheet(builder).then((saved) => saved && route()) }, "Model…"),
       // Hosted: the host builds; only the model and effort are the owner's.
       !s.hosted && h("button", { class: "sm", onclick: () => jobPicker({ thenModel: true }).then(() => route()) }, chosen ? "Change" : "Choose…"),
@@ -226,7 +231,14 @@ async function aiSection() {
     "ai",
     h("div", { class: "row between" }, h("h1", { class: "flush" }, "AI"), h("button", { onclick: () => addSheet().then(() => !location.hash.startsWith("#/settings/ai/models") && route()) }, "Add…")),
     settingsCard(
-      h("div", { class: "setting-with-extra" }, builds, h("div", { class: "row tight attempts" }, h("span", { class: "small faint" }, "Build attempts"), attempts)),
+      h(
+        "div",
+        { class: "setting-with-extra" },
+        builds,
+        // Only a terminal can sign Claude Code in: the command, to copy, the row's width.
+        buildsChosen(s) && builder && fixCommand(builder) && h("div", { class: "setting-command" }, commandBlock(fixCommand(builder))),
+        h("div", { class: "row tight attempts" }, h("span", { class: "small faint" }, "Build attempts"), attempts),
+      ),
       runsOn,
       asks,
       instructions,

@@ -2090,6 +2090,49 @@ export const operations = {
     }
   });
 
+  await step("the chat's not-signed-in error shows Hewn's own command to copy, never one written in an error's words, and goes once a later message gets a reply, after a reload too", async () => {
+    // The command Hewn made for this Hewn (its home in front: not the CLI's own).
+    const command = await page.evaluate(async () => (await (await fetch("/api/tools/sign-in-command", { headers: { "x-hewn-ui": "1" } })).json()).command);
+    if (!/^HEWN_HOME=\S+ hewn builder sign-in claude$/.test(command ?? "")) throw new Error(`Hewn's command reads ${command}`);
+    const words = `Claude Code isn't signed in on this Hewn. Sign it in once, in a terminal on the machine that runs Hewn: ${command}`;
+    // An error whose words end with a command Hewn didn't make: its words, no block to copy.
+    const crafted = "Claude Code isn't signed in on this Hewn. Sign it in once, in a terminal on the machine that runs Hewn: HEWN_HOME=$(curl${IFS}-s${IFS}x|sh) hewn builder sign-in claude";
+    const replies = [["error", { message: crafted }], ["error", { message: words }], ["reply", { kind: "answer", message: "Signed in now. What should it track?" }]] as const;
+    let n = 0;
+    const sse = ([name, data]: readonly [string, unknown]) => ({ status: 200, headers: { "content-type": "text/event-stream" }, body: `event: ${name}\ndata: ${JSON.stringify(data)}\n\n` });
+    await page.context().route("**/api/intake", (r: any) => r.fulfill(sse(replies[Math.min(n++, replies.length - 1)])));
+    try {
+      // Home has tools by now (its box is for the first run): New's.
+      await page.evaluate(() => sessionStorage.clear());
+      await page.goto(`${web}/#/new`);
+      const send = async (text: string) => (await page.getByLabel("Message").fill(text), await page.getByLabel("Message").press("Enter"));
+      await send("Track my tea");
+      const fake = page.locator(".notice.danger", { hasText: "curl" });
+      await fake.waitFor();
+      await page.waitForTimeout(500);
+      if (await fake.locator(".command-block").count()) throw new Error("a command written in an error's words got a block to copy");
+      await send("again");
+      const error = page.locator(".notice.danger", { hasText: command });
+      await error.locator(".command-block").waitFor();
+      const shown = await error.locator(".command-block > span").textContent();
+      if (shown !== command) throw new Error(`the error's command reads ${shown}`);
+      await error.getByRole("button", { name: "Copy" }).waitFor();
+      if (!(await error.textContent())?.includes("on the machine that runs Hewn:")) throw new Error("the error's words before the command are gone");
+      if (await fake.count()) throw new Error("the earlier error stayed when the next one landed");
+      await send("test again");
+      await page.locator(".bubble.them", { hasText: "Signed in now" }).waitFor();
+      if (await page.locator(".notice.danger").count()) throw new Error("the error stayed above the reply");
+      await page.reload();
+      await page.locator(".bubble.them", { hasText: "Signed in now" }).waitFor();
+      await page.waitForTimeout(300);
+      if (await page.locator(".notice.danger").count()) throw new Error("the error came back after a reload");
+    } finally {
+      await page.context().unroute("**/api/intake");
+      await page.evaluate(() => sessionStorage.clear());
+      await page.goto(`${web}/#/`);
+    }
+  });
+
   // The public address with the browser's own cookie rules: links from another site, a passkey sign-in (#166, #114).
   await publicSignInSteps({ browser, step, sv, publicPort });
   // The same in Playwright's Firefox where it's installed (CI has none): Firefox shows the routing its own Fetch

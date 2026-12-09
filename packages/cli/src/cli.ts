@@ -13,7 +13,7 @@ import { startMetrics } from "./supervisor/metrics.ts";
 import { idleLine } from "./supervisor/idle.ts";
 import { connect, type PlatformClient, supervisorInfo } from "./cli-client.ts";
 import { initConfig, readConfig, writeConfig } from "./config.ts";
-import { CLAUDE_TERMS_ASK, CLAUDE_TERMS_URL, claudeSignedIn, claudeSignIn, claudeSignInUnclear, SIGN_IN_COMMAND } from "./builders/sign-in.ts";
+import { CLAUDE_TERMS_ASK, CLAUDE_TERMS_URL, claudeSignedIn, claudeSignIn, claudeSignInCommand, claudeSignInUnclear } from "./builders/sign-in.ts";
 import { formatChecks, runDoctor } from "./doctor.ts";
 import { openHome, writeFileAtomic } from "./home.ts";
 import { openUrl as openInBrowser } from "./open-url.ts";
@@ -246,7 +246,7 @@ async function main() {
       if (!hosted)
         void (async () => {
           const set = (await fetch(`${sv.url}/_admin/settings`, { headers: { "x-hewn-admin": sv.adminToken } }).then((r) => r.json()).catch(() => undefined)) as { builder?: string; intake?: string } | undefined;
-          if ((set?.builder === "claude" || set?.intake === "claude") && !(await claudeOnKey(sv)) && (await claudeSignedIn(home.root)) === false) log(`Claude Code isn't signed in on this Hewn: its builds stop until it is. Sign it in once: ${SIGN_IN_COMMAND}`);
+          if ((set?.builder === "claude" || set?.intake === "claude") && !(await claudeOnKey(sv)) && (await claudeSignedIn(home.root)) === false) log(`Claude Code isn't signed in on this Hewn: its builds stop until it is. Sign it in once: ${claudeSignInCommand(home.root)}`);
         })().catch(() => {
           // A line at start only: Settings › AI, the Inbox and doctor say it too.
         });
@@ -428,7 +428,7 @@ async function main() {
       }
       if (sub === undefined || sub === "status") {
         const s = await claudeSignedIn(home.root);
-        console.log(`${s ? "✔" : s === false ? "✖" : "?"} Claude Code  ${s ? "signed in for this Hewn" : s === false ? `not signed in: ${SIGN_IN_COMMAND}` : `can't tell: asked, it didn't answer yes or no (${claudeSignInUnclear(home.root)}). Run hewn doctor`}`);
+        console.log(`${s ? "✔" : s === false ? "✖" : "?"} Claude Code  ${s ? "signed in for this Hewn" : s === false ? `not signed in: ${claudeSignInCommand(home.root)}` : `can't tell: asked, it didn't answer yes or no (${claudeSignInUnclear(home.root)}). Run hewn doctor`}`);
         console.log("  Codex and OpenCode run on your own sign-in.");
         return;
       }

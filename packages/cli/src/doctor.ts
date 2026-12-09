@@ -14,7 +14,7 @@ import type { Harness } from "./setup/harnesses.ts";
 import { defaultKeySource, type KeySource } from "./supervisor/master-key.ts";
 import { checkSecretsFolder, secretsFolder } from "./secrets-dir.ts";
 import { findBrowser } from "./visual.ts";
-import { claudeBareDefault, claudeKeychain, claudeSignInUnclear, keychainForeignHelp, type KeychainState, SIGN_IN_COMMAND } from "./builders/sign-in.ts";
+import { claudeBareDefault, claudeKeychain, claudeSignInUnclear, keychainForeignHelp, type KeychainState, claudeSignInCommand } from "./builders/sign-in.ts";
 import { APP_DIR, BUNDLED, workerdBinary } from "./app-dir.ts";
 
 const hasWorkerd = () => {
@@ -176,8 +176,8 @@ export async function runDoctor(d: DoctorDeps): Promise<Check[]> {
     if (agent === "claude" && onKey) return { name, state: "ok", detail: `${label} found, runs on your Anthropic API key (Settings › AI › Runs on)${model}` };
     const li = await loggedIn(agent);
     // Claude Code: its own sign-in on this Hewn, made once in the terminal.
-    if (agent === "claude" && li === false) return { name, state: "fail", detail: `${label} isn't signed in on this Hewn: its builds stop until it is`, fix: SIGN_IN_COMMAND };
-    if (agent === "claude" && li === undefined) return { name, state: "warn", detail: `${label} found, but asked, it didn't answer whether it's signed in on this Hewn${unclearWhy()}`, fix: UNCLEAR_FIX };
+    if (agent === "claude" && li === false) return { name, state: "fail", detail: `${label} isn't signed in on this Hewn: its builds stop until it is`, fix: claudeSignInCommand(d.home.root) };
+    if (agent === "claude" && li === undefined) return { name, state: "warn", detail: `${label} found, but asked, it didn't answer whether it's signed in on this Hewn${unclearWhy()}`, fix: unclearFix(d.home.root) };
     if (agent === "claude") return { name, state: "ok", detail: `${label} found${li ? ", signed in on this Hewn" : ""}${model}` };
     if (li === false) return { name, state: "fail", detail: `${label} isn't logged in`, fix: cli ? cli.login : `run ${agent} once and log in` };
     return { name, state: "ok", detail: `${label} found${li ? ", logged in" : ""}${model}` };
@@ -189,13 +189,13 @@ export async function runDoctor(d: DoctorDeps): Promise<Check[]> {
     // Its keychain on this Hewn (macOS): there but not intact (its link, its password), or its folder holding what Hewn
     // didn't make, stops every run on the sign-in; the Keychain not answering, maybe this once.
     const keychain = await (d.claudeKeychain ?? (() => claudeKeychain(d.home.root)))();
-    if (keychain === "broken") add({ name: "Claude Code keychain", state: "fail", detail: "Claude Code's keychain on this Hewn isn't intact (its link or its password): its builds and talks stop until it's signed in again", fix: SIGN_IN_COMMAND });
-    if (keychain === "foreign") add({ name: "Claude Code keychain", state: "fail", detail: keychainForeignHelp(d.home.root), fix: `move away what Hewn didn't make, then ${SIGN_IN_COMMAND}` });
+    if (keychain === "broken") add({ name: "Claude Code keychain", state: "fail", detail: "Claude Code's keychain on this Hewn isn't intact (its link or its password): its builds and talks stop until it's signed in again", fix: claudeSignInCommand(d.home.root) });
+    if (keychain === "foreign") add({ name: "Claude Code keychain", state: "fail", detail: keychainForeignHelp(d.home.root), fix: `move away what Hewn didn't make, then ${claudeSignInCommand(d.home.root)}` });
     if (keychain === "unclear") add({ name: "Claude Code keychain", state: "warn", detail: "the Keychain didn't answer when Hewn opened Claude Code's keychain on this Hewn", fix: "run hewn doctor again in a moment" });
     // Talks it through on Claude Code, building on another: its sign-in has a line of its own.
     const talks = agent !== "claude" ? await loggedIn("claude") : true;
-    if (talks === false) add({ name: "Claude Code sign-in", state: "fail", detail: "Claude Code isn't signed in on this Hewn: talks with your builder stop until it is", fix: SIGN_IN_COMMAND });
-    if (talks === undefined) add({ name: "Claude Code sign-in", state: "warn", detail: `asked, Claude Code didn't answer whether it's signed in on this Hewn${unclearWhy()}`, fix: UNCLEAR_FIX });
+    if (talks === false) add({ name: "Claude Code sign-in", state: "fail", detail: "Claude Code isn't signed in on this Hewn: talks with your builder stop until it is", fix: claudeSignInCommand(d.home.root) });
+    if (talks === undefined) add({ name: "Claude Code sign-in", state: "warn", detail: `asked, Claude Code didn't answer whether it's signed in on this Hewn${unclearWhy()}`, fix: unclearFix(d.home.root) });
     // The tripwire: Claude Code's announced change that would stop `claude -p` using the sign-in.
     const help = await (d.claudeHelp ?? claudeHelp)();
     const why = help && claudeBareDefault(help);
@@ -283,4 +283,4 @@ export function formatChecks(checks: Check[]): string {
 }
 
 /** Claude Code didn't say whether it's signed in on this Hewn: ask it again, and sign in where it then says no. */
-const UNCLEAR_FIX = `hewn builder status asks again; if it says not signed in: ${SIGN_IN_COMMAND}`;
+const unclearFix = (platformHome: string) => `hewn builder status asks again; if it says not signed in: ${claudeSignInCommand(platformHome)}`;

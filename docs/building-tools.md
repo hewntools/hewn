@@ -224,7 +224,7 @@ A host's builder can **pause** a build with its work kept, for example once it h
 
 ![A paused change to Plant Care: the host's note that it has used its allowance and its work is kept, with Continue and Stop](images/build-paused.png)
 
-If the builder can't work (signed out, out of usage), Hewn stops instead of retrying. Sign it in again (`claude`, `codex login` or `opencode auth login`), then retry.
+If the builder can't work (signed out, out of usage), Hewn stops instead of retrying. Sign it in again (`hewn builder sign-in claude`, `codex login` or `opencode auth login`), then retry.
 
 A new tool that failed or was cancelled doesn't keep its name: ask again and the new build takes it.
 

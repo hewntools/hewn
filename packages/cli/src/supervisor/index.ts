@@ -31,6 +31,7 @@ import { readConfig } from "../config.ts";
 import { type KeySource, masterKey } from "./master-key.ts";
 import { Tunnel, validTunnelConfig } from "./tunnel.ts";
 import { type ToolStatus, toolStatus } from "../setup/tools.ts";
+import { claudeSignInCommand } from "../builders/sign-in.ts";
 import { cliCatalogs } from "../builders/cli-agents.ts";
 import { hostAllowance, modelCatalogs } from "../builders/models.ts";
 import { remoteGenerate, type RemoteJobs } from "../builders/remote.ts";
@@ -661,6 +662,8 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
     },
     "/tunnel/status": async () => tunnel.current(),
     // Hosted: no agents on the machine, only the host's builder.
+    // The command that signs Claude Code in for this Hewn, as Hewn makes it: the only one the web shows to copy.
+    "/setup/sign-in-command": async () => (o.hosted ? {} : { command: claudeSignInCommand(o.home.root) }),
     "/setup/tools": async () => [...(o.hosted ? [] : await (o.tools ?? (() => toolStatus(o.home.root)))()), ...(o.remote ? [{ name: "remote", label: o.remote.label, found: true, loggedIn: true, remote: true }] : [])],
     "/models/catalog": async (b) => models(String(b.agent), b.fresh === true),
     "/models/allowance": async (b) => ({ allowance: await allowance(b.fresh === true) }),

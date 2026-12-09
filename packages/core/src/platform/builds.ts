@@ -1911,7 +1911,7 @@ export class Builds extends Domain {
       const msg = `${o.label}: builder ${builder} failed: ${(e as Error).message}`;
       run.history.push(msg);
       this.buildEvent(buildId, msg, tag);
-      // The builder isn't signed in on this Hewn: its words say where to go (the terminal and `hewn doctor` name the command).
+      // The builder isn't signed in on this Hewn: its words say where to go, and end with the command (the web shows it to copy).
       if ((e as { notSignedIn?: boolean }).notSignedIn) return { end: `not signed in: ${(e as Error).message}` };
       // Claude Code no longer lets builds use its sign-in (the `claude -p` tripwire): its own end, its words.
       if ((e as { signInUnused?: boolean }).signInUnused) return { end: `sign-in unused: ${(e as Error).message}` };

@@ -7,7 +7,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { CLAUDE_KEYCHAIN_SERVICE, claudeEnv, claudeKeychain, forgetKeychainPasswords, claudeKeychainDir, claudeKeychainFile, claudeRunIn, claudeSignInHome, claudeUserHome, keychainAccount, makeClaudeKeychain, realSecurity, removeClaudeKeychain, useSecurity } from "@hewntools/cli/builders/sign-in.ts";
+import { CLAUDE_KEYCHAIN_SERVICE, claudeEnv, claudeKeychain, forgetKeychainPasswords, claudeKeychainDir, claudeKeychainFile, claudeRunIn, claudeSignInCommand, claudeSignInHome, claudeUserHome, keychainAccount, makeClaudeKeychain, realSecurity, removeClaudeKeychain, useSecurity } from "@hewntools/cli/builders/sign-in.ts";
 import { uninstallPlan } from "@hewntools/cli/uninstall.ts";
 import { fakeKeychain } from "./fake-keychain.ts";
 
@@ -92,7 +92,7 @@ describe("its keychain, checked before every run and the sign-in", { skip: !mac 
       // As a Hewn started after the harm: what this process kept of the password is gone.
       forgetKeychainPasswords();
       assert.equal(await claudeKeychain(root), "broken", harm);
-      await assert.rejects(claudeRunIn(root, join(root, "builds", "b-1"), "b-1", {}), (e: any) => e.notSignedIn === true && /can't be opened \(its keychain isn't intact\)\. Sign it in again from the terminal/.test(e.message) && !/hewn builder/.test(e.message), harm);
+      await assert.rejects(claudeRunIn(root, join(root, "builds", "b-1"), "b-1", {}), (e: any) => e.notSignedIn === true && e.message === `Claude Code's sign-in on this Hewn can't be opened (its keychain isn't intact). Sign it in again, in a terminal on the machine that runs Hewn: ${claudeSignInCommand(root)}`, harm);
       assert.equal(await makeClaudeKeychain(root), "open", `${harm}: made again`);
     }
   });
