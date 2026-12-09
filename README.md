@@ -52,7 +52,7 @@ An agent can also write a tool itself and hand it to Hewn to check: `npx skills 
 - [Models](docs/models.md)
 - [Your data](docs/data.md)
 - [Using Hewn from anywhere](docs/remote-access.md)
-- [All the docs](docs/README.md), and what changed in the [changelog](CHANGELOG.md)
+- [All the docs](docs/README.md), and what changed in the [changelog](https://hewn.tools/changelog)
 
 ### Support
 
