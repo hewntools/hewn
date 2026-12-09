@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The Inbox (Needs you, Building, Recent), behind the bell in the top bar, and the banner for an
 // agent blocked on a destructive call.
-import { api, appIcon, BRAND, CHANGELOG_URL, caps, commandBlock, confirmDialog, enc, fail, h, pixelGlyph, rowCells, skeleton, toast } from "../kit.js";
+import { api, appIcon, BRAND, caps, changelogAt, commandBlock, confirmDialog, enc, fail, h, pixelGlyph, rowCells, skeleton, toast } from "../kit.js";
 import { activityRow, groupItems } from "./activity.js";
 import { agentRequestSheet, agentTile, confirmationSheet, providerTile } from "./agents.js";
 import { waitingPill } from "./build.js";
@@ -148,7 +148,8 @@ async function renderInbox() {
   // Shown here, it's seen: it goes when this Inbox closes (opening it closes it too), until the next upgrade.
   const releaseRow = (n) => {
     releaseShown = n.id;
-    const open = () => (window.open(CHANGELOG_URL, "_blank", "noopener"), closeInbox());
+    // At its version's heading (the page's top if it hasn't one yet).
+    const open = () => (window.open(changelogAt(n.id), "_blank", "noopener"), closeInbox());
     return h(
       "div",
       { class: "inbox-row link release-row", role: "link", tabindex: 0, "aria-label": `${n.title}. What's new, in a new tab`, onclick: open, onkeydown: (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), open()) },
