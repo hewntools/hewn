@@ -352,10 +352,12 @@ async function firstRun() {
         { class: "list" },
         h(
           "li",
-          {},
+          { class: chosen && t && fixCommand(t) ? "with-command" : "" },
           chosen && t ? agentTileOf(t, 28) : null,
-          h("div", { class: "grow" }, h("span", {}, "Builds tools"), h("span", { class: "sub" }, chosen && t ? `${t.label} · ${ready(t) ? "signed in" : t.fix ?? "not ready"}` : "Not chosen"), chosen && t && fixCommand(t) && commandBlock(fixCommand(t))),
+          h("div", { class: "grow" }, h("span", {}, "Builds tools"), h("span", { class: "sub" }, chosen && t ? `${t.label} · ${ready(t) ? "signed in" : t.fix ?? "not ready"}` : "Not chosen")),
           h("button", { class: "sm", onclick: () => jobPicker().then(renderAll) }, "Choose…"),
+          // Only a terminal can sign Claude Code in: the command, to copy, the row's width (as in Settings › AI).
+          chosen && t && fixCommand(t) && commandBlock(fixCommand(t)),
         ),
       ),
     );

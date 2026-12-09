@@ -20,6 +20,8 @@ export interface BuildFailure {
    * often the copy saved the owner's data.
    */
   caught?: true;
+  /** The builder isn't signed in on this Hewn (or its sign-in stopped working): Hewn's own words, ending with its command. */
+  notSignedIn?: true;
 }
 
 const clip = (s: string, n = 220) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -95,7 +97,7 @@ function explainLog(log: string[]): BuildFailure {
   if (/sign-in (was renewed|kept being renewed|runs out within)/.test(msg)) return say("The builder's sign-in needs renewing", msg.trim());
   const signIn = /^not signed in: ([\s\S]*)$/.exec(msg);
   // Hewn's own words, ending with the command that signs it in: whole, never cut short of it.
-  if (signIn) return { title: "The builder isn't signed in", detail: signIn[1].trim(), ...meta };
+  if (signIn) return { title: "The builder isn't signed in", detail: signIn[1].trim(), ...meta, notSignedIn: true };
   const unused = /^sign-in unused: ([\s\S]*)$/.exec(msg);
   if (unused) return say("Claude Code didn't use its sign-in", unused[1].trim());
   const key = /^key refused: ([\s\S]*)$/.exec(msg);

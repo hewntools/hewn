@@ -163,6 +163,8 @@ export interface SurfaceHost {
   };
   /** Builder / intake CLIs on this machine: installed, signed in (first run, Settings). */
   tools?: () => Promise<{ name: string; label: string; found: boolean; loggedIn?: boolean; fix?: string; command?: string; remote?: boolean }[]>;
+  /** The command that signs Claude Code in for this Hewn, as Hewn makes it (none hosted): the only command the web takes out of an error's words. */
+  signInCommand?: () => Promise<string | undefined>;
   /** The models an agent offers (its CLI's list, or the host's builder's). Absent: only Default. */
   /** `fresh`: read the agent's CLI now instead of the kept list (the sheet in Settings › AI). */
   modelCatalog?: (agent: string, fresh?: boolean) => Promise<ModelCatalog>;

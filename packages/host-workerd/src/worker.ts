@@ -931,6 +931,7 @@ export class HewnDO extends DurableObject<Env> {
         sameDisk: async () => (await sv.json<{ sameDisk?: boolean | null }>("/backups/list", {})).sameDisk ?? null,
       },
       tools: () => sv.json("/setup/tools", {}),
+      signInCommand: () => sv.json<{ command?: string }>("/setup/sign-in-command", {}).then((r) => r.command),
       // Unchanged while this runs (an upgrade restarts it): asked once, again only if that failed.
       version: () => (this.hewnVersion ??= sv.json<{ version: string }>("/status/version", {}).then((r) => r.version, (e) => ((this.hewnVersion = undefined), Promise.reject(e)))),
       status: () => sv.json("/status/info", {}),

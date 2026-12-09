@@ -134,14 +134,22 @@ function fill(el, props, children) {
   return el;
 }
 
+/** The command that signs Claude Code in for this Hewn, as Hewn made it (none hosted): asked of Hewn once per page. */
+let signInCommand;
+const madeCommand = () => (signInCommand ??= api("/tools/sign-in-command").then((r) => r.command ?? null, () => ((signInCommand = undefined), null)));
 /**
- * Hewn's words that end with a command only a terminal can run (Claude Code's sign-in, with this Hewn's home in front
- * when a terminal wouldn't find it): the words, then the command to copy. Other words as they are.
+ * Words that end with ": " and the command Hewn made to sign Claude Code in (an error saying it isn't signed in): the
+ * words, then that command to copy. A command is never taken out of the words themselves (they may come from a build's
+ * log): anything else shows as the words it is.
  */
-const TRAILING_COMMAND = /^([\s\S]*?):\s*((?:HEWN_(?:BUILDER_)?HOME=(?:'(?:[^']|'\\'')*'|\S+) )*hewn builder sign-in claude)\s*$/;
 export const withCommand = (text) => {
-  const m = TRAILING_COMMAND.exec(text);
-  return m ? h("span", { class: "stack-sm grow" }, h("span", {}, `${m[1]}:`), commandBlock(m[2])) : h("span", {}, text);
+  const el = h("span", {}, text);
+  madeCommand().then((command) => {
+    if (!command || !text.endsWith(`: ${command}`)) return;
+    el.className = "stack-sm grow";
+    el.replaceChildren(h("span", {}, text.slice(0, -command.length - 1)), commandBlock(command));
+  });
+  return el;
 };
 export const errorBox = (e) => h("div", { class: "notice danger" }, withCommand(e.message || String(e)));
 export const ago = (iso) => {

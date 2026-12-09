@@ -689,6 +689,9 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       const catalog = host.modelCatalog ? await host.modelCatalog(id, url.searchParams.get("fresh") === "1") : { agent: id, models: [{ id: "default", label: "Default", kind: "default", efforts: [] }] };
       return { ...catalog, agentModels: agentModels(await host.settings.read(), id) };
     }
+    // /api/tools/sign-in-command: the command that signs Claude Code in for this Hewn, as Hewn makes it. The web shows a
+    // command to copy only when an error's words end with exactly this one, never one it found in the words.
+    if (id === "sign-in-command" && !sub) return host.hosted || !host.signInCommand ? {} : { command: await host.signInCommand() };
     return host.tools ? host.tools() : [];
   }
 
