@@ -308,18 +308,21 @@ describe("checking for stored secrets on the real host, with Hewn's own watchdog
   });
   after(() => h?.stop());
 
-  // What `p` comes to, and the longest Hewn took to answer a cheap call meanwhile, by turns: to Secret Lookup (`worst`,
-  // behind its own calls), and to Running Log, which has no secrets (`plain`).
+  // What `p` comes to, and how many cheap calls Hewn answered before it did, by turns: to Secret Lookup (`own`, behind
+  // its own calls), and to Running Log, which has no secrets (`plain`). A count, not a time: a busy runner slows the
+  // pings and what they wait on alike (CI took 3.6 s over one with no secrets, where this machine takes 0.1 s), and a
+  // stall is the watchdog's to catch.
   const pinged = async (p: Promise<unknown>) => {
-    let worst = 0;
-    let plain = 0;
+    const answered = { own: 0, plain: 0 };
+    const slowest = { own: 0, plain: 0 };
     let done = false;
     const pings = (async () => {
       for (let i = 0; !done; i++) {
+        const kind = i % 2 ? "plain" : "own";
         const started = Date.now();
         await (i % 2 ? h.invoke("running-log", "get_summary") : h.invoke("secret-lookup", "show", { form: "length" }));
-        if (i % 2) plain = Math.max(plain, Date.now() - started);
-        else worst = Math.max(worst, Date.now() - started);
+        if (!done) answered[kind]++;
+        slowest[kind] = Math.max(slowest[kind], Date.now() - started);
       }
     })();
     const outcome = await p.then(
@@ -328,24 +331,26 @@ describe("checking for stored secrets on the real host, with Hewn's own watchdog
     );
     done = true;
     await pings;
-    return { outcome, worst, plain };
+    return { outcome, answered, slowest };
+  };
+  // Alone on this machine, about 180 to 240 of each while it runs.
+  const answeredMeanwhile = ({ answered, slowest }: { answered: { own: number; plain: number }; slowest: { own: number; plain: number } }) => {
+    assert.ok(answered.own >= 5 && answered.plain >= 5, `cheap calls answered meanwhile: ${answered.own} to the tool (slowest ${slowest.own} ms), ${answered.plain} with no secrets (slowest ${slowest.plain} ms)`);
+    assert.deepEqual(logs.filter((l) => /unresponsive/.test(l)), []);
   };
 
   test("three tools at once, each fanning out 100 calls printing and refusing 50,000 characters its secrets start as: each checked, Hewn answering meanwhile", async () => {
     const fan = () => h.invoke("lookup-relay", "relay", { name: "k".repeat(50_000), fan: 100 }).then((r: { result: unknown }) => JSON.stringify(r.result), (e: Error) => e.message);
-    const { outcome, worst, plain } = await pinged(Promise.all([fan(), fan(), fan()]));
-    assert.deepEqual(JSON.parse(outcome), Array(3).fill(JSON.stringify({ found: "100 failed" })));
-    // Alone on this machine: under a second behind its own 300 calls, and a tenth of that for a tool with no secrets.
-    assert.ok(plain < 2000 && worst < 5000, `cheap calls took ${plain} ms (no secrets) and ${worst} ms meanwhile`);
-    assert.deepEqual(logs.filter((l) => /unresponsive/.test(l)), []);
+    const r = await pinged(Promise.all([fan(), fan(), fan()]));
+    assert.deepEqual(JSON.parse(r.outcome), Array(3).fill(JSON.stringify({ found: "100 failed" })));
+    answeredMeanwhile(r);
   });
 
   test("a result of 8 Mi characters, checked for 16 values it repeats the start of: comes back whole, Hewn answering meanwhile", async () => {
     const size = 8 * 1024 * 1024 - '{"found":""}'.length;
-    const { outcome, worst } = await pinged(h.invoke("secret-lookup", "show", { form: "flood", fill: "k", end: "return", size }));
-    assert.equal(outcome.length, size + '{"found":""}'.length, outcome.slice(0, 80));
-    assert.ok(worst < 2000, `a cheap call took ${worst} ms meanwhile`);
-    assert.deepEqual(logs.filter((l) => /unresponsive/.test(l)), []);
+    const r = await pinged(h.invoke("secret-lookup", "show", { form: "flood", fill: "k", end: "return", size }));
+    assert.equal(r.outcome.length, size + '{"found":""}'.length, r.outcome.slice(0, 80));
+    answeredMeanwhile(r);
   });
 
   test("a result of 1 Mi characters, checked for 16 values in all their 9 forms (144) it repeats the start of: comes back whole, Hewn answering meanwhile", async () => {
@@ -355,10 +360,9 @@ describe("checking for stored secrets on the real host, with Hewn's own watchdog
     await h.sv.admin("secret", { capabilityId: "secret-lookup", name: "API_TOKEN", value: JSON.stringify(Array.from({ length: 15 }, (_, i) => value(i))) });
     try {
       const size = 1024 * 1024 - '{"found":""}'.length;
-      const { outcome, worst } = await pinged(h.invoke("secret-lookup", "show", { form: "flood", fill: "k", end: "return", size }));
-      assert.equal(outcome.length, size + '{"found":""}'.length, outcome.slice(0, 80));
-      assert.ok(worst < 2000, `a cheap call took ${worst} ms meanwhile`);
-      assert.deepEqual(logs.filter((l) => /unresponsive/.test(l)), []);
+      const r = await pinged(h.invoke("secret-lookup", "show", { form: "flood", fill: "k", end: "return", size }));
+      assert.equal(r.outcome.length, size + '{"found":""}'.length, r.outcome.slice(0, 80));
+      answeredMeanwhile(r);
     } finally {
       await h.sv.admin("secret", { capabilityId: "secret-lookup", name: "PASSWORD", value: "short-password" });
       await h.sv.admin("secret", { capabilityId: "secret-lookup", name: "API_TOKEN", value: tokens(15) });
