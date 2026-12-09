@@ -81,7 +81,8 @@ describe("the reader on a submission", () => {
     assert.equal(failed.status, "review", failed.log.join("\n"));
     assert.match((t.platform.buildContext(USER, failed.buildId).reading as { unread: string }).unread, /^the read didn't finish: 429 the month's reads are used up/);
     assert.ok(failed.log.some((l) => l.endsWith("the code wasn't read")), failed.log.join("\n"));
-    assert.ok(!JSON.stringify(t.platform.getBuild(t.claude, failed.buildId)).includes("429"), "nor why, to the agent");
+    // The error's own words, not its "429": a build id or a time can hold those three digits.
+    assert.ok(!JSON.stringify(t.platform.getBuild(t.claude, failed.buildId)).includes("the month's reads are used up"), "nor why, to the agent");
     t.cleanup();
     await withReader(undefined);
     const none = await submit();
