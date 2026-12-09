@@ -118,7 +118,7 @@ describe("service and doctor", () => {
       assert.equal(by["Secrets key"].state, "warn");
       // An older split setting: one line, from the builder (it talks it through too).
       assert.match(by["Builds tools"].detail, /Claude Code isn't signed in on this Hewn: its builds stop until it is/);
-      assert.equal(by["Builds tools"].fix, "hewn builder sign-in claude", "its own sign-in, in the terminal");
+      assert.match(by["Builds tools"].fix!, /^HEWN_HOME=\S+ hewn builder sign-in claude$/, "its own sign-in, in the terminal, this Hewn's home in front");
       assert.ok(!by.Builds && !by["Talks it through"], "no line for the old intake setting");
       assert.equal(by["Visual check"].state, "warn");
       assert.equal(by.Codex.state, "warn");

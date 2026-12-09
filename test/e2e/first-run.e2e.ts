@@ -2090,6 +2090,39 @@ export const operations = {
     }
   });
 
+  await step("the chat's not-signed-in error shows the command to copy, and goes once a later message gets a reply, after a reload too", async () => {
+    const command = "HEWN_HOME='/tmp/a hewn' hewn builder sign-in claude";
+    const words = `Claude Code isn't signed in on this Hewn. Sign it in once, in a terminal on the machine that runs Hewn: ${command}`;
+    let n = 0;
+    const sse = (name: string, data: unknown) => ({ status: 200, headers: { "content-type": "text/event-stream" }, body: `event: ${name}\ndata: ${JSON.stringify(data)}\n\n` });
+    await page.context().route("**/api/intake", (r: any) => r.fulfill(n++ ? sse("reply", { kind: "answer", message: "Signed in now. What should it track?" }) : sse("error", { message: words })));
+    try {
+      // Home has tools by now (its box is for the first run): New's.
+      await page.evaluate(() => sessionStorage.clear());
+      await page.goto(`${web}/#/new`);
+      await page.getByLabel("Message").fill("Track my tea");
+      await page.getByLabel("Message").press("Enter");
+      const error = page.locator(".notice.danger", { hasText: "isn't signed in on this Hewn" });
+      await error.waitFor();
+      const shown = await error.locator(".command-block > span").textContent();
+      if (shown !== command) throw new Error(`the error's command reads ${shown}`);
+      await error.getByRole("button", { name: "Copy" }).waitFor();
+      if (!(await error.textContent())?.includes("on the machine that runs Hewn:")) throw new Error("the error's words before the command are gone");
+      await page.getByLabel("Message").fill("test again");
+      await page.getByLabel("Message").press("Enter");
+      await page.locator(".bubble.them", { hasText: "Signed in now" }).waitFor();
+      if (await error.count()) throw new Error("the error stayed above the reply");
+      await page.reload();
+      await page.locator(".bubble.them", { hasText: "Signed in now" }).waitFor();
+      await page.waitForTimeout(300);
+      if (await page.locator(".notice.danger").count()) throw new Error("the error came back after a reload");
+    } finally {
+      await page.context().unroute("**/api/intake");
+      await page.evaluate(() => sessionStorage.clear());
+      await page.goto(`${web}/#/`);
+    }
+  });
+
   // The public address with the browser's own cookie rules: links from another site, a passkey sign-in (#166, #114).
   await publicSignInSteps({ browser, step, sv, publicPort });
   // The same in Playwright's Firefox where it's installed (CI has none): Firefox shows the routing its own Fetch

@@ -142,7 +142,9 @@ async function buildJobs() {
   for (const t of tools) if (t.remote) rememberAgents([{ id: t.name, name: t.label }]);
   const ready = (t) => !!t?.found && t.loggedIn !== false;
   const label = (name) => tools.find((t) => t.name === name)?.label ?? name;
-  return { tools, settings: s, ready, label };
+  // The command that readies it when its words don't name it (Claude Code's sign-in on this Hewn): shown beside them, to copy.
+  const fixCommand = (t) => (!ready(t) && t?.command && !t.fix?.includes(t.command) ? t.command : undefined);
+  return { tools, settings: s, ready, label, fixCommand };
 }
 
 /** Save who does these jobs (and that the owner chose them). */
@@ -161,14 +163,14 @@ const agentTileOf = (t, size) => agentTile(t.harnessId ?? t.name, t.label, size)
  * (switching agent means choosing its model; it remembers the last one).
  */
 async function jobPicker({ thenModel = false } = {}) {
-  const [{ tools, settings: s, ready }, machine] = await Promise.all([buildJobs(), hewnMachine()]);
+  const [{ tools, settings: s, ready, fixCommand }, machine] = await Promise.all([buildJobs(), hewnMachine()]);
   const options = [
     ...tools.map((t) => ({
       value: t.name,
       label: t.label,
       tile: agentTileOf(t, 28),
       disabled: !ready(t),
-      sub: !ready(t) ? t.fix ?? "Not installed" : t.remote ? "" : `On ${machine.word} · signed in`,
+      sub: !ready(t) ? (fixCommand(t) ? [`${t.fix}: `, h("code", {}, fixCommand(t))] : t.fix ?? "Not installed") : t.remote ? "" : `On ${machine.word} · signed in`,
     })),
     ...AGENT_CATALOG.filter((c) => c.buildSoon).map((c) => ({ value: c.id, label: c.label, tile: agentTile(c.id, c.label, 28), disabled: true, sub: "Coming soon" })),
   ];
@@ -570,7 +572,7 @@ function hewnAgentsSheet() {
               h("div", { class: "grow" }, h("span", {}, t.label), h("span", { class: "sub" }, !t.found ? "Not installed" : ready(t) ? ["Installed · signed in", ...does(t)].join(" · ") : "Installed · not signed in")),
               ready(t)
                 ? h("button", { class: "primary sm", onclick: () => pickJob(t) }, "Use")
-                : h("button", { class: "sm", onclick: () => put(detail, h("div", { class: "stack-sm" }, h("div", { class: "small" }, `${t.label}, in a terminal on ${machine.word}:`), commandBlock(t.fix?.replace(/^(Install it|Sign in): (run )?/, "") ?? t.name)) ) }, "How"),
+                : h("button", { class: "sm", onclick: () => put(detail, h("div", { class: "stack-sm" }, h("div", { class: "small" }, `${t.label}, in a terminal on ${machine.word}:`), commandBlock(t.command ?? t.fix?.replace(/^(Install it|Sign in): (run )?/, "") ?? t.name)) ) }, "How"),
             ),
           ),
           AGENT_CATALOG.filter((c) => c.buildSoon).map((c) => h("li", { class: "soon" }, agentTile(c.id, c.label), h("div", { class: "grow" }, h("span", {}, c.label), h("span", { class: "sub" }, "Coming soon")))),

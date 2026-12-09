@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Home: the first run, the grid of tools and widgets, and Edit Home; and who builds tools.
-import { api, appIcon, caps, enc, fail, glyphCells, h, invalidateCaps, menuFrom, openMenu, setWallpaper, skeleton, tintOf, withContextMenu } from "../kit.js";
+import { api, appIcon, caps, commandBlock, enc, fail, glyphCells, h, invalidateCaps, menuFrom, openMenu, setWallpaper, skeleton, tintOf, withContextMenu } from "../kit.js";
 import { agentTile, agentTileOf, buildJobs, jobPicker } from "./agents.js";
 import { connectDialog } from "./connect.js";
 import { grantsSheet } from "./grants.js";
@@ -340,7 +340,7 @@ async function firstRun() {
       jobsCard.hidden = true;
       return renderMake();
     }
-    const [{ tools, ready }, s] = await Promise.all([buildJobs(), loadSettings()]);
+    const [{ tools, ready, fixCommand }, s] = await Promise.all([buildJobs(), loadSettings()]);
     builderOk = buildsChosen(s) && ready(tools.find((t) => t.name === s.builder));
     const t = tools.find((x) => x.name === s?.builder);
     const chosen = buildsChosen(s);
@@ -354,7 +354,7 @@ async function firstRun() {
           "li",
           {},
           chosen && t ? agentTileOf(t, 28) : null,
-          h("div", { class: "grow" }, h("span", {}, "Builds tools"), h("span", { class: "sub" }, chosen && t ? `${t.label} · ${ready(t) ? "signed in" : t.fix ?? "not ready"}` : "Not chosen")),
+          h("div", { class: "grow" }, h("span", {}, "Builds tools"), h("span", { class: "sub" }, chosen && t ? `${t.label} · ${ready(t) ? "signed in" : t.fix ?? "not ready"}` : "Not chosen"), chosen && t && fixCommand(t) && commandBlock(fixCommand(t))),
           h("button", { class: "sm", onclick: () => jobPicker().then(renderAll) }, "Choose…"),
         ),
       ),

@@ -261,7 +261,7 @@ export interface Workbench {
   remove(buildId: string): Promise<void>;
   /**
    * Run a builder in the workspace. Throws; `notSignedIn: true` on the error means the builder isn't signed in on
-   * this Hewn (the message says where to go, in words), `signInUnused: true` that its CLI no longer lets builds use
+   * this Hewn (the message says where to go, and ends with the command to run there), `signInUnused: true` that its CLI no longer lets builds use
    * the sign-in (the message says what to do), `keyRefused: true` that the API key it ran on was refused (Settings ›
    * AI › Runs on; the message says what to change); `unavailable: true` means retrying won't
    * help, `refused: true` that the builder's host declined it (e.g. over quota; the message says why),

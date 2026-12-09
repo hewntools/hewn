@@ -94,7 +94,8 @@ function explainLog(log: string[]): BuildFailure {
   // The builder's sign-in (a build's copy of yours) stopped working, or runs out too soon to start: its own words say what to do.
   if (/sign-in (was renewed|kept being renewed|runs out within)/.test(msg)) return say("The builder's sign-in needs renewing", msg.trim());
   const signIn = /^not signed in: ([\s\S]*)$/.exec(msg);
-  if (signIn) return say("The builder isn't signed in", signIn[1].trim());
+  // Hewn's own words, ending with the command that signs it in: whole, never cut short of it.
+  if (signIn) return { title: "The builder isn't signed in", detail: signIn[1].trim(), ...meta };
   const unused = /^sign-in unused: ([\s\S]*)$/.exec(msg);
   if (unused) return say("Claude Code didn't use its sign-in", unused[1].trim());
   const key = /^key refused: ([\s\S]*)$/.exec(msg);

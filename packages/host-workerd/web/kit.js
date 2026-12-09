@@ -134,7 +134,16 @@ function fill(el, props, children) {
   return el;
 }
 
-export const errorBox = (e) => h("div", { class: "notice danger" }, h("span", {}, e.message || String(e)));
+/**
+ * Hewn's words that end with a command only a terminal can run (Claude Code's sign-in, with this Hewn's home in front
+ * when a terminal wouldn't find it): the words, then the command to copy. Other words as they are.
+ */
+const TRAILING_COMMAND = /^([\s\S]*?):\s*((?:HEWN_(?:BUILDER_)?HOME=(?:'(?:[^']|'\\'')*'|\S+) )*hewn builder sign-in claude)\s*$/;
+export const withCommand = (text) => {
+  const m = TRAILING_COMMAND.exec(text);
+  return m ? h("span", { class: "stack-sm grow" }, h("span", {}, `${m[1]}:`), commandBlock(m[2])) : h("span", {}, text);
+};
+export const errorBox = (e) => h("div", { class: "notice danger" }, withCommand(e.message || String(e)));
 export const ago = (iso) => {
   const s = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
   if (s < 60) return "just now";

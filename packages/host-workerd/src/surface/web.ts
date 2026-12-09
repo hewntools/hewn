@@ -1111,6 +1111,8 @@ export interface InboxItem {
   severity: "warn" | "danger" | "info";
   action: string;
   at?: string;
+  /** "builder-sign-in": the command that signs it in, in a terminal on the machine that runs Hewn (shown to copy). */
+  command?: string;
 }
 
 /** The version of Hewn the owner was last told about (the Inbox's notice after an upgrade), in platform_kv. */
@@ -1319,7 +1321,7 @@ async function signInNotices(platform: Platform, host: SurfaceHost): Promise<Inb
   if (s.builder !== "claude" && s.intake !== "claude") return [];
   const claude = (await host.tools().catch(() => [])).find((t) => t.name === "claude");
   if (!claude?.found || claude.loggedIn !== false) return [];
-  return [{ kind: "builder-sign-in", id: "claude", title: "Claude Code", detail: "isn't signed in on this Hewn: its builds stop until it is. Sign it in once, from the terminal on the machine that runs Hewn.", severity: "danger", action: "Open" }];
+  return [{ kind: "builder-sign-in", id: "claude", title: "Claude Code", detail: "isn't signed in on this Hewn: its builds stop until it is. Sign it in once, in a terminal on the machine that runs Hewn:", severity: "danger", action: "Open", ...(claude.command ? { command: claude.command } : {}) }];
 }
 
 export interface ActivityItem {

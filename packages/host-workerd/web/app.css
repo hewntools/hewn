@@ -493,6 +493,7 @@ dialog.lightbox { width: min(1200px, 94vw); }
 .tier-row { min-height: 52px; }
 .tier-row .tier-name { width: 90px; flex: none; }
 .setting-with-extra .attempts { justify-content: flex-end; padding: 0 0 10px; }
+.setting-with-extra .setting-command { padding: 0 0 10px; }
 .setting-with-extra .setting { border-top: 0; }
 .setting-with-extra { border-top: 1px solid var(--border); }
 .setting-with-extra:first-child { border-top: 0; }

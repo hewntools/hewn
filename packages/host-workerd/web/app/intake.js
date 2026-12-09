@@ -117,8 +117,10 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
   const kept = keeps ? readKept(keepKey) : null;
   // One session id for the conversation (what's attached is filed under it); a kept one goes on with its own.
   let session = kept?.session ?? newSession();
-  // Why the last message has no reply: kept with the conversation, and shown again on return.
+  // Why the last message has no reply: kept with the conversation, and shown again on return. Its box goes once a
+  // later message lands (a reply, or why that one failed): a sign-in done meanwhile doesn't leave its error above the reply.
   let failed = null;
+  let failedBox = null;
   // This view, for a reply that arrives after its own view was left (one of the conversation it shows).
   const me = {
     arrive: null,
@@ -441,6 +443,8 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
 
   /** Where a turn ends up in this view: the reply, why it failed, or (stopped) its message back in the box. */
   const land = async (result, text) => {
+    failedBox?.remove();
+    failedBox = null;
     if (result.reply) return showReply(result.reply, true, await nextVersionOf());
     if (result.stopped) {
       messages.pop();
@@ -453,7 +457,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     }
     failed = result.error.message || String(result.error);
     keep();
-    thread.append(errorBox(result.error));
+    thread.append((failedBox = errorBox(result.error)));
     // Widgets don't need the intake: the builder can still make what was asked (or pick itself).
     if (widgetsMode) thread.append(h("div", { class: "row tight" }, h("button", { onclick: async () => buildWidgets(cap, /^suggest some widgets\.?$/i.test(text) ? "" : text, messages, await chip.choice()).then(onBuilt, fail) }, "Build without suggestions")));
   };
@@ -466,6 +470,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     pending.length = 0;
     syncChips();
     failed = null;
+    failedBox = null;
     focus = null;
     latest = null;
     while (earlierEl.nextSibling) earlierEl.nextSibling.remove();
@@ -505,7 +510,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
           if (t.role === "intake" && t.reply) showReply(t.reply, false, nextVersion);
           else (messages.push(t), say(t.role === "user" ? "me" : "them", t.content, t.attachments));
         }
-        if (failed) thread.append(errorBox(failed));
+        if (failed) thread.append((failedBox = errorBox(failed)));
         input.value = kept.draft ?? unanswered?.content ?? "";
         keep();
       } finally {

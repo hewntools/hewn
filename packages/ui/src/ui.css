@@ -625,6 +625,9 @@ body.resizing iframe { pointer-events: none; }
 .sheet-steps { display: flex; gap: 6px; }
 .command-block { display: flex; align-items: center; gap: var(--s2); padding: 8px 8px 8px 12px; border-radius: 10px; background: var(--log-bg); color: var(--log-text); font: var(--fs-sm) var(--mono); }
 .command-block > span { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; }
+/* Its ground is dark in both themes: its Copy too. */
+.command-block > button, .command-block > button:hover { color: var(--log-text); border-color: transparent; background: oklch(1 0 0 / 0.1); }
+.command-block > button:hover { background: oklch(1 0 0 / 0.18); }
 /* Small app icons: square pixels (no rounding under 56px) and the glyph at ~56% of the tile. */
 .app-icon svg.glyph rect { rx: 0; }
 

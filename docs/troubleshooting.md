@@ -94,7 +94,7 @@ Then `hewn service restart` and `hewn doctor`. The blunt alternative allows user
 
 ## Building
 
-**"Claude Code isn't signed in on this Hewn"**: run `hewn builder sign-in claude` on the machine that runs Hewn, once ([how each builder is signed in](models.md#how-each-builder-is-signed-in)). Then retry the build. "Claude Code's sign-in on this Hewn didn't work" means it ended (expired, or signed out elsewhere): sign it in again the same way.
+**"Claude Code isn't signed in on this Hewn"**: run the command it shows (`hewn builder sign-in claude`, with `HEWN_HOME=…` in front when Hewn runs with a home of its own) in a terminal on the machine that runs Hewn, once ([how each builder is signed in](models.md#how-each-builder-is-signed-in)). Then retry the build, or send your message again: the error goes once a later message gets a reply. "Claude Code's sign-in on this Hewn didn't work" means it ended (expired, or signed out elsewhere): sign it in again the same way.
 
 **"its keychain's folder holds something Hewn didn't make"** (macOS): Hewn keeps Claude Code's sign-in in a keychain of its own, in Hewn's home, and won't make, open or remove anything in that folder it can't tell is its own. `hewn builder sign-in claude` says which folder: look at what's there, move it away yourself, then sign in again. "The Keychain didn't answer" is passing: try again in a moment.
 
