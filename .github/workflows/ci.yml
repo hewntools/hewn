@@ -52,3 +52,27 @@ jobs:
           name: e2e-${{ matrix.os }}
           path: /tmp/e2e-fr-*.png
           if-no-files-found: ignore
+
+  # A green tag gets its GitHub release: the version's section of CHANGELOG.md as the notes. npm is published by hand
+  # after (docs/internal/releasing.md).
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: GitHub release from the changelog
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          node --disable-warning=ExperimentalWarning scripts/release-notes.ts "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
+          # A re-run of a tag that has its release leaves it as it is.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then echo "$GITHUB_REF_NAME has its release already."; exit 0; fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "${GITHUB_REF_NAME#v}" --notes-file "$RUNNER_TEMP/notes.md"
