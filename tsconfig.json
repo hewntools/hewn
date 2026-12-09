@@ -21,7 +21,8 @@
     "seeds",
     "bench",
     "scripts/smoke-copy",
-    "scripts/diagram-pngs.ts"
+    "scripts/diagram-pngs.ts",
+    "scripts/release-notes.ts"
   ],
   "exclude": [
     "packages/host-workerd"
