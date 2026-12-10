@@ -12,7 +12,7 @@ Before an architectural change, read:
 4. [`docs/internal/architecture.md`](docs/internal/architecture.md): what exists today
 5. [`docs/internal/target-architecture.md`](docs/internal/target-architecture.md): where it's going
 
-`architecture.md` describes what's built; keep it true when you change the code. `target-architecture.md` is the direction: don't rewrite it to match a shortcut. If you take a shortcut that departs from the target or the security model, say so in the pull request, with why and what it would take to remove it. The architecture steward checks pull requests against these documents and the foundations below, and files named shortcuts as debt ([its skill](docs/internal/architecture-steward/SKILL.md)).
+`architecture.md` describes what's built; keep it true when you change the code. `target-architecture.md` is the direction: don't rewrite it to match a shortcut. If you take a shortcut that departs from the target or the security model, say so in the pull request, with why and what it would take to remove it. The architecture steward checks pull requests against the target, the package table in [`repo-layout.md`](docs/internal/repo-layout.md) and the foundations below, and files named shortcuts as debt ([its skill](docs/internal/architecture-steward/SKILL.md)).
 
 ## Don't change silently
 
