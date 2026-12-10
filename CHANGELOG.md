@@ -10,7 +10,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 ### Changes
 
-- **The one-line install says where else to go when a check fails.** When it stops (Node.js older than 24, no npm, an old glibc), it now also links to the waitlist on hewn.tools, after the reason and the fix. See the [quickstart](docs/quickstart.md#before-you-start).
+- **The one-line install says where else to go when a check fails.** When it stops (Node.js older than 24, no npm, an old glibc), it now also links to the waitlist on hewn.tools, after the reason and the fix. When it succeeds, it ends with one line on the hosted version. See the [quickstart](docs/quickstart.md#before-you-start).
 
 ## 0.4.14 (2026-12-09)
 
