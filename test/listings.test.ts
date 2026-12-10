@@ -22,7 +22,7 @@ describe("the official MCP Registry's server.json", () => {
     assert.equal(s.name, "io.github.hewntools/hewn");
     assert.match(s.$schema, /^https:\/\/static\.modelcontextprotocol\.io\/schemas\/[\d-]+\/server\.schema\.json$/);
     assert.ok(s.description.length >= 1 && s.description.length <= 100, "description: at most 100 characters");
-    assert.equal(s.websiteUrl, "https://hewn.tools");
+    assert.equal(s.websiteUrl, "https://hewn.tools/?source=mcp-registry");
     assert.deepEqual(s.repository, { url: "https://github.com/hewntools/hewn", source: "github" });
   });
 
