@@ -1,8 +1,9 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
 name: CI
 
 # Once per commit. A pull request's commits run as `pull_request`; `push` runs only what has landed: main, a release
 # branch, a tag. So a branch with no pull request gets no CI. A newer push to a pull request cancels its older run;
-# a commit that has landed always keeps its own.
+# a commit that has landed always keeps its own. (Only a release branch's own pull request to main runs both ways.)
 # Linux in parallel jobs: typecheck, the tests in shards, the browser E2E. `ci` reports them as one check, the one a
 # branch rule requires (with `docs` and `dco`, each a workflow of its own).
 # macOS only by hand (Actions → CI → Run workflow).
@@ -78,6 +79,7 @@ jobs:
         timeout-minutes: 5
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap
+          # Ubuntu 24.04 restricts unprivileged user namespaces via AppArmor; bubblewrap needs them.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: npm ci --no-audit --no-fund
       - name: Browser for the E2E
@@ -152,10 +154,10 @@ jobs:
           if-no-files-found: ignore
 
   # A green tag gets its GitHub release: the version's section of CHANGELOG.md as the notes. npm is published by hand
-  # after (docs/internal/releasing.md).
+  # after (docs/internal/releasing.md). Green is `ci`: typecheck, every shard and the E2E.
   release:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: [typecheck, test, e2e]
+    needs: ci
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

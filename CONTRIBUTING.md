@@ -22,7 +22,7 @@ npm run typecheck
 npm test
 ```
 
-CI runs on a pull request, once per commit, as parallel jobs: typecheck, the tests in three shards and the browser E2E (`npm run e2e`). A branch with no pull request gets no CI. One shard, as CI runs it: `TEST_SHARD=1/3 npm test`.
+CI runs on a pull request's commits and on what has landed (main, a release branch, a tag), once per commit, as parallel jobs: typecheck, the tests in three shards and the browser E2E (`npm run e2e`). A branch with no pull request gets no CI. One shard, as CI runs it: `TEST_SHARD=1/3 npm test`.
 
 Run a development Hewn on its own data and port, so it never touches an installed one:
 
