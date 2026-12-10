@@ -290,3 +290,4 @@ export function logToFile(path: string, maxBytes = 5 * 1024 * 1024, keep = 3) {
   console.log = write;
   console.warn = write;
 }
+
