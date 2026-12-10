@@ -6,7 +6,8 @@ name: CI
 # a commit that has landed always keeps its own. (Only a release branch's own pull request to main runs both ways.)
 # Linux in parallel jobs: typecheck, the tests in shards, the browser E2E. `ci` reports them as one check, the one a
 # branch rule requires (with `docs` and `dco`, each a workflow of its own).
-# macOS only by hand (Actions → CI → Run workflow).
+# macOS is a workflow of its own (macos.yml): on a release branch after each merge, and on a pull request that
+# touches a macOS-sensitive file. It isn't part of `ci`, so a run it doesn't start holds nothing up.
 on:
   pull_request:
   push:
@@ -113,42 +114,6 @@ jobs:
         run: |
           echo "typecheck, test, e2e: $RESULTS"
           for r in $RESULTS; do [ "$r" = success ] || exit 1; done
-
-  # The whole run on macOS in one job, only by hand: worth doing before a release that touches the macOS sandbox,
-  # service or install.
-  macos:
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: macos-15
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci --no-audit --no-fund
-      - run: npm run typecheck
-      - name: Doctor (install builds)
-        run: node --disable-warning=ExperimentalWarning packages/cli/src/cli.ts doctor || true
-      - name: Tests (unit, sandbox and escape, workerd)
-        run: npm test
-      - name: Browser for the E2E
-        run: |
-          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y >/dev/null
-          npm i --no-audit --no-fund playwright-core@1.62.1
-          npx playwright-core install --with-deps chromium-headless-shell
-      - name: E2E (first run, approvals, schedules, confirmations)
-        env:
-          # Where the E2E writes its screenshots; without it they go to the temp folder, which differs per runner.
-          SHOTS_DIR: ${{ runner.temp }}/e2e-shots
-        run: PLAYWRIGHT_NODE_MODULES="$RUNNER_TEMP/pw/node_modules/" npm run e2e
-      - name: E2E screenshots
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: e2e-screenshots-macos
-          path: ${{ runner.temp }}/e2e-shots/
-          if-no-files-found: ignore
 
   # A green tag gets its GitHub release: the version's section of CHANGELOG.md as the notes. npm is published by hand
   # after (docs/internal/releasing.md). Green is `ci`: typecheck, every shard and the E2E.

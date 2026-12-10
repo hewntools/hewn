@@ -1,0 +1,104 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+name: macOS
+
+# The whole run on GitHub's macOS machine, in one job: typecheck, the tests, the browser E2E.
+# - On a release branch after each merge (every push to it).
+# - On a pull request only when it touches a file on the list below: the macOS-sensitive files. Their code takes a
+#   path on macOS that Linux CI never takes (Seatbelt, the Keychain, launchd), so Linux being green says nothing
+#   about it. A pull request that touches none of them doesn't start this workflow at all.
+# - By hand: Actions → macOS → Run workflow.
+# It is a workflow of its own, not a job in CI, so that a run that doesn't start never holds up `ci`, the check a
+# branch rule requires.
+on:
+  push:
+    branches: ["release/**"]
+  pull_request:
+    # The macOS-sensitive files. A pull request that touches any of them runs the job, on every push to it.
+    # Add a file here when it gets a branch for macOS (`process.platform === "darwin"`, `sandbox-exec`, the
+    # Keychain, launchd), and say why.
+    paths:
+      # This workflow: a change to the job itself runs it.
+      - ".github/workflows/macos.yml"
+      # The dependencies: workerd and the other native packages ship a separate macOS binary.
+      - "package.json"
+      - "package-lock.json"
+      # The builders' sandbox: macOS writes a Seatbelt profile for sandbox-exec, Linux runs bubblewrap.
+      - "packages/cli/src/builders/sandbox.ts"
+      # Claude Code's sign-in: on macOS its own keychain in Hewn's home, and the link and password that go with it.
+      - "packages/cli/src/builders/sign-in.ts"
+      # The builder runs: the workspace watch (macOS watches the whole tree), the keychain folder each run is given.
+      - "packages/cli/src/builders/cli.ts"
+      # The builders' way out: on macOS the run's profile allows only the proxy's loopback port, not a socket.
+      - "packages/cli/src/builders/egress.ts"
+      # Opening a file a builder can reach: macOS refuses a link anywhere on the path (O_NOFOLLOW_ANY).
+      - "packages/cli/src/inside.ts"
+      # The supervisor: workerd under sandbox-exec, the shorter socket path, no die-with-parent on macOS.
+      - "packages/cli/src/supervisor/index.ts"
+      # The secrets master key: in the Keychain on macOS.
+      - "packages/cli/src/supervisor/master-key.ts"
+      # A process's children: read from `ps` on macOS, from /proc on Linux.
+      - "packages/cli/src/supervisor/group.ts"
+      # Running Hewn in the background: a launchd agent on macOS, a systemd user unit on Linux.
+      - "packages/cli/src/service.ts"
+      # Uninstall: the launchd agent and Claude Code's keychain on this Hewn go; the Keychain's command is printed.
+      - "packages/cli/src/uninstall.ts"
+      # hewn doctor: the Seatbelt check, the Keychain, Claude Code's keychain.
+      - "packages/cli/src/doctor.ts"
+      # Setting up agents: `script` takes other flags on macOS, desktop apps are found in /Applications.
+      - "packages/cli/src/setup/harnesses.ts"
+      # The headless browser: found under ~/Library and /Applications on macOS.
+      - "packages/cli/src/visual.ts"
+      # Tests with cases that run on macOS only (the rest skip them on Linux).
+      - "test/builder-sandbox.test.ts"
+      - "test/claude-keychain.test.ts"
+      - "test/claude-keychain-real.test.ts"
+      - "test/fake-keychain.ts"
+      - "test/claude-sign-in.test.ts"
+      - "test/inside.test.ts"
+      - "test/master-key.test.ts"
+      - "test/service.test.ts"
+      - "test/opencode.test.ts"
+      - "test/workerd-channel.test.ts"
+      - "test/workerd-tools-process.test.ts"
+  workflow_dispatch:
+
+concurrency:
+  group: macos-${{ github.event.pull_request.number || format('{0}-{1}', github.ref, github.sha) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - name: Doctor (install builds)
+        run: node --disable-warning=ExperimentalWarning packages/cli/src/cli.ts doctor || true
+      - name: Tests (unit, sandbox and escape, workerd)
+        run: npm test
+      - name: Browser for the E2E
+        run: |
+          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y >/dev/null
+          npm i --no-audit --no-fund playwright-core@1.62.1
+          npx playwright-core install --with-deps chromium-headless-shell
+      - name: E2E (first run, approvals, schedules, confirmations)
+        env:
+          # Where the E2E writes its screenshots; without it they go to the temp folder, which differs per runner.
+          SHOTS_DIR: ${{ runner.temp }}/e2e-shots
+        run: PLAYWRIGHT_NODE_MODULES="$RUNNER_TEMP/pw/node_modules/" npm run e2e
+      - name: E2E screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-screenshots-macos
+          path: ${{ runner.temp }}/e2e-shots/
+          if-no-files-found: ignore
