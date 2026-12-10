@@ -13,7 +13,7 @@ skills/                   Apache-2.0                            the Agent Skill 
 test/                                                           integration tests across packages
 scripts/                                                        the npm build, the one-line install served by hewn.tools, smoke runs on a copy (smoke-copy/)
 docs/                                                           user docs; docs/internal/ for contributors
-design/                                                         design references for the web client
+design/                                                         the design system (DESIGN-SYSTEM.md, specimen cards, glyphs, the design skill) and design references for the web client
 ```
 
 The licence line runs along the packages: the spec and the UI kit, which tools build on, are Apache-2.0; everything that runs Hewn is AGPL-3.0-or-later ([`LICENSING.md`](../../LICENSING.md)). What each package does is in [architecture.md](architecture.md#packages).
