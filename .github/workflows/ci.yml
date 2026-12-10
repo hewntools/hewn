@@ -1,37 +1,131 @@
 name: CI
 
-# Linux on every push and PR. macOS (10× the minutes on a private repo) on the release
-# branch, main, tags and by hand.
+# Once per commit. A pull request's commits run as `pull_request`; `push` runs only what has landed: main, a release
+# branch, a tag. So a branch with no pull request gets no CI. A newer push to a pull request cancels its older run;
+# a commit that has landed always keeps its own.
+# Linux in parallel jobs: typecheck, the tests in shards, the browser E2E. `ci` reports them as one check, the one a
+# branch rule requires (with `docs` and `dco`, each a workflow of its own).
+# macOS only by hand (Actions → CI → Run workflow).
 on:
-  push:
   pull_request:
+  push:
+    branches: [main, "release/**"]
+    tags: ["v*"]
   workflow_dispatch:
 
+concurrency:
+  group: ci-${{ github.event.pull_request.number || format('{0}-{1}', github.ref, github.sha) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
 jobs:
-  test:
-    strategy:
-      fail-fast: false
-      matrix:
-        # macOS runners are expensive: only on a manual run (Actions → CI → Run workflow). Linux runs on everything.
-        os: ${{ github.event_name == 'workflow_dispatch' && fromJSON('["ubuntu-24.04", "macos-15"]') || fromJSON('["ubuntu-24.04"]') }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+  typecheck:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
-      - name: Sandbox (Linux)
-        if: runner.os == 'Linux'
+      - name: Tag matches package.json
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: test "v$(node -p 'require("./package.json").version')" = "${GITHUB_REF_NAME}" || { echo "tag ${GITHUB_REF_NAME} != package.json version"; exit 1; }
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+
+  # The tests (unit, sandbox and escape, workerd), split by file into shards that run side by side.
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    name: test (${{ matrix.shard }}/3)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: Sandbox
         timeout-minutes: 5
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap
           # Ubuntu 24.04 restricts unprivileged user namespaces via AppArmor; bubblewrap needs them.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - name: Tag matches package.json
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: test "v$(node -p 'require("./package.json").version')" = "${GITHUB_REF_NAME}" || { echo "tag ${GITHUB_REF_NAME} != package.json version"; exit 1; }
+      - run: npm ci --no-audit --no-fund
+      - name: Doctor (install builds)
+        run: node --disable-warning=ExperimentalWarning packages/cli/src/cli.ts doctor || true
+      - name: Tests
+        env:
+          TEST_SHARD: ${{ matrix.shard }}/3
+        run: npm test
+
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: Sandbox
+        timeout-minutes: 5
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: npm ci --no-audit --no-fund
+      - name: Browser for the E2E
+        run: |
+          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y >/dev/null
+          npm i --no-audit --no-fund playwright-core@1.62.1
+          npx playwright-core install --with-deps chromium-headless-shell
+      - name: E2E (first run, approvals, schedules, confirmations)
+        env:
+          SHOTS_DIR: ${{ runner.temp }}/e2e-shots
+        run: PLAYWRIGHT_NODE_MODULES="$RUNNER_TEMP/pw/node_modules/" npm run e2e
+      - name: E2E screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-screenshots
+          # The folder asked for above, or /tmp for an E2E that doesn't read SHOTS_DIR yet.
+          path: |
+            ${{ runner.temp }}/e2e-shots/
+            /tmp/e2e-fr-*.png
+          if-no-files-found: ignore
+
+  # One check for a branch rule to require, so that the rule doesn't name the shards.
+  ci:
+    if: always()
+    needs: [typecheck, test, e2e]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Typecheck, every shard of the tests and the E2E passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "typecheck, test, e2e: $RESULTS"
+          for r in $RESULTS; do [ "$r" = success ] || exit 1; done
+
+  # The whole run on macOS in one job, only by hand: worth doing before a release that touches the macOS sandbox,
+  # service or install.
+  macos:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
       - name: Doctor (install builds)
@@ -44,20 +138,24 @@ jobs:
           npm i --no-audit --no-fund playwright-core@1.62.1
           npx playwright-core install --with-deps chromium-headless-shell
       - name: E2E (first run, approvals, schedules, confirmations)
+        env:
+          SHOTS_DIR: ${{ runner.temp }}/e2e-shots
         run: PLAYWRIGHT_NODE_MODULES="$RUNNER_TEMP/pw/node_modules/" npm run e2e
       - name: E2E screenshots
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: e2e-${{ matrix.os }}
-          path: /tmp/e2e-fr-*.png
+          name: e2e-screenshots-macos
+          path: |
+            ${{ runner.temp }}/e2e-shots/
+            /tmp/e2e-fr-*.png
           if-no-files-found: ignore
 
   # A green tag gets its GitHub release: the version's section of CHANGELOG.md as the notes. npm is published by hand
   # after (docs/internal/releasing.md).
   release:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: test
+    needs: [typecheck, test, e2e]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
