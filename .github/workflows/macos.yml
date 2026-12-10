@@ -19,9 +19,9 @@ on:
     paths:
       # This workflow: a change to the job itself runs it.
       - ".github/workflows/macos.yml"
-      # The dependencies: workerd and the other native packages ship a separate macOS binary.
+      # The dependencies: workerd and the other native packages ship a separate macOS binary, and a change of version
+      # shows here. (Not package-lock.json: it changes with every dependency; the release branch's run catches the rest.)
       - "package.json"
-      - "package-lock.json"
       # The builders' sandbox: macOS writes a Seatbelt profile for sandbox-exec, Linux runs bubblewrap.
       - "packages/cli/src/builders/sandbox.ts"
       # Claude Code's sign-in: on macOS its own keychain in Hewn's home, and the link and password that go with it.
@@ -48,8 +48,10 @@ on:
       - "packages/cli/src/setup/harnesses.ts"
       # The headless browser: found under ~/Library and /Applications on macOS.
       - "packages/cli/src/visual.ts"
-      # Tests with cases that run on macOS only (the rest skip them on Linux).
+      # Tests with cases that run on macOS only (Linux skips them, or takes another branch).
+      # Seatbelt, the Keychain, launchd:
       - "test/builder-sandbox.test.ts"
+      - "test/check.test.ts"
       - "test/claude-keychain.test.ts"
       - "test/claude-keychain-real.test.ts"
       - "test/fake-keychain.ts"
@@ -60,6 +62,14 @@ on:
       - "test/opencode.test.ts"
       - "test/workerd-channel.test.ts"
       - "test/workerd-tools-process.test.ts"
+      # `ps` and `pgrep` where Linux reads /proc:
+      - "test/workerd-group.test.ts"
+      # A real browser, looked for on macOS only:
+      - "test/bench.test.ts"
+      - "test/passes.test.ts"
+      - "test/polish.test.ts"
+      - "test/upgrade-notice.test.ts"
+      - "test/visual.test.ts"
   workflow_dispatch:
 
 concurrency:
@@ -70,6 +80,8 @@ permissions:
   contents: read
 
 jobs:
+  # Its steps are CI's (ci.yml) in one job: keep the two in step (Node's version, the browser and playwright-core's
+  # version, the E2E and its screenshots).
   macos:
     runs-on: macos-15
     timeout-minutes: 45

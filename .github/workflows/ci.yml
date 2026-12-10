@@ -67,6 +67,8 @@ jobs:
           TEST_SHARD: ${{ matrix.shard }}/3
         run: npm test
 
+  # macos.yml runs the same steps on macOS: keep the two in step (Node's version, the browser and playwright-core's
+  # version, the E2E and its screenshots).
   e2e:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
