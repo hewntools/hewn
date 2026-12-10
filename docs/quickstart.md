@@ -10,6 +10,8 @@ Install it where the agent that [builds your tools](concepts.md#hewns-two-jobs) 
 - **A builder:** Claude Code (`claude`), Codex (`codex`) or OpenCode (`opencode`), installed and signed in: with a subscription, an API key, or a cloud provider such as Amazon Bedrock or Google Vertex AI (OpenCode: any provider it supports, a local model server too). It writes and tests your tools.
 - **Linux:** Ubuntu 22.04 or newer, or another distribution with glibc 2.28 or newer.
 
+Rather not install these, or keep a machine running? [Hewn Cloud](https://hewn.tools/?source=docs-quickstart#cloud), the hosted version, runs Hewn for you. It's an invite-only alpha: invites go out in small waves, to people on the waitlist, and the price isn't set yet.
+
 The install script takes care of the rest on Linux and WSL: it installs bubblewrap (the sandbox) if it's missing, and on WSL tells you how to turn on systemd if it's off.
 
 ## Install

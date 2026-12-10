@@ -39,6 +39,8 @@ hewn open              # connect an agent, build your first tool
 
 You need Node.js 24 and Claude Code, Codex or OpenCode, signed in. macOS, Linux and Windows (WSL). See the [quickstart](docs/quickstart.md).
 
+Rather not install it, or keep a machine running? [Hewn Cloud](https://hewn.tools/?source=readme#cloud), the hosted version, is an invite-only alpha. Invites go out in small waves, to people on the waitlist. The price isn't set yet.
+
 An agent can also write a tool itself and hand it to Hewn to check: `npx skills add hewntools/hewn` installs the Skill that shows it how, for any agent that reads Agent Skills. See [Tools an agent writes itself](docs/building-tools.md#tools-an-agent-writes-itself).
 
 **What Hewn sends:** nothing about you, your tools or how you use them. On its own, Hewn only checks for a newer release, at most twice a day: it asks npm (or a git checkout's remote) which versions are out, and reads the changelog on GitHub once a newer one is. Builds and model calls go to the providers you set up.
@@ -63,8 +65,6 @@ Hewn is pre-1.0 and maintained in spare time. Upgrades migrate your data forward
 - **Bugs:** an [issue](https://github.com/hewntools/hewn/issues) with `hewn doctor` output and steps to reproduce.
 - **Security:** privately, see [SECURITY.md](SECURITY.md).
 - **Ideas:** [discussions](https://github.com/hewntools/hewn/discussions). We'll say no to most, to keep Hewn small.
-
-Rather not keep a machine running? [Hewn Cloud](https://hewn.tools/#cloud) is an invite-only alpha. Invites go out in small waves, to people on the waitlist. The price isn't set yet.
 
 ### Contributing
 
