@@ -475,7 +475,7 @@ async function main() {
         console.log(`Hewn at ${c.url}`);
         console.table(caps.map((x: any) => ({ id: x.id, name: x.name, ready: x.ready })));
         if (st) {
-          console.log(`up ${st.upSeconds}s · restarts: Hewn ${st.restarts}, tools ${st.toolsRestarts ?? 0} · secrets key: ${st.keySource} · sandbox ${st.sandbox ? "on" : "OFF"} · last backup ${st.backups.last?.date ?? "none"}${st.schedules === "off" ? " · schedules off" : ""}${st.network && st.network !== "on" ? ` · network ${st.network === "get" ? "GET only" : "off"}` : ""}`);
+          console.log(`up ${st.upSeconds}s · restarts: Hewn ${st.restarts}, tools ${st.toolsRestarts ?? 0} · secrets key: ${st.keySource} · sandbox ${st.sandbox ? "on" : "OFF"} · last backup ${st.backups.last?.date ?? "none"}${st.schedules === "off" ? " · schedules off" : ""}${st.network && st.network !== "on" ? ` · network ${st.network === "get" ? "GET only" : "off"}` : ""}${st.channel === "ports" ? " · its two processes talk over local ports" : ""}`);
           if (st.idle) console.log(idleLine(st.idle));
         }
       });

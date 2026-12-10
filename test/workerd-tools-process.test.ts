@@ -174,6 +174,8 @@ describe("two processes on the real host", () => {
 
   test("the sockets are in a directory only this user can enter, and the data dir holds the same two namespaces as before", async () => {
     assert.equal(statSync(run).mode & 0o777, 0o700);
+    // The two sockets, and nothing left of the try that showed a socket can be made there.
+    assert.equal(h.sv.channel, "sockets");
     assert.deepEqual(readdirSync(run).sort(), ["calls.sock", "tools.sock"]);
     await h.invoke("runaway", "tick", { tag: "here" });
     assert.deepEqual(readdirSync(join(h.root, "workerd", "do")).sort(), [STORAGE_KEYS.capability, STORAGE_KEYS.owner].sort());
