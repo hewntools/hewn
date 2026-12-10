@@ -29,6 +29,7 @@ describe("the npm packages", () => {
     assert.deepEqual(Object.keys(pkg.dependencies).sort(), ["esbuild", "workerd"]);
     assert.match(pkg.dependencies.workerd, /^\d+\.\d+\.\d+$/, "workerd exactly: the size limit needs what that version offers");
     assert.equal(pkg.private, undefined);
+    assert.ok(pkg.description && pkg.keywords?.includes("mcp"), "npm shows a description and keywords");
     const list = packed(CLI);
     for (const f of list) assert.match(f, /^(dist\/(cli\.js|host\/(worker\.js|tools-worker\.js|capability-runtime\.js|capability-guard\.js|builder-brief\.md)|web\/.+|platform-ui\/.+|seeds\/.+|skills\/([\w-]+\/SKILL\.md|LICENSE)|docs\/(spec\/)?([\w-]+\.md|LICENSE))|README\.md|LICENSE|LICENSING\.md|CHANGELOG\.md|package\.json)$/, f);
     for (const f of ["dist/cli.js", "dist/host/worker.js", "dist/host/tools-worker.js", "dist/host/capability-guard.js", "dist/web/index.html", "dist/platform-ui/session.js", "dist/platform-ui/LICENSE", "dist/docs/spec/LICENSE", "dist/seeds/shelf.json", "dist/seeds/habits/capability.json", "dist/seeds/LICENSE", "dist/skills/build-a-hewn-tool/SKILL.md", "LICENSE"]) assert.ok(list.includes(f), f);
@@ -63,6 +64,8 @@ describe("the npm packages", () => {
   });
 
   test("@hewntools/spec ships JavaScript and declarations that import each other as .js", async () => {
+    const pkg = JSON.parse(readFileSync(join(SPEC, "package.json"), "utf8"));
+    assert.ok(pkg.description && pkg.keywords?.includes("mcp"), "npm shows a description and keywords");
     const list = packed(SPEC);
     assert.ok(list.includes("dist/manifest.js") && list.includes("dist/manifest.d.ts") && list.includes("schemas/capability.schema.json"));
     for (const f of list.filter((f) => f.startsWith("dist/"))) assert.doesNotMatch(readFileSync(join(SPEC, f), "utf8"), /from\s+["']\.\.?\/[^"']+\.ts["']/, f);

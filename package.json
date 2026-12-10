@@ -4,6 +4,21 @@
   "private": true,
   "type": "module",
   "description": "Hewn: your own capabilities (small tools with their own data) that every agent you connect can use",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "mcp-server",
+    "ai-agents",
+    "claude",
+    "claude-code",
+    "codex",
+    "opencode",
+    "chatgpt",
+    "self-hosted",
+    "local-first",
+    "personal-tools",
+    "workerd"
+  ],
   "engines": {
     "node": ">=24"
   },
