@@ -55,6 +55,8 @@ Next:
   $hewn service install    run Hewn in the background (starts at login, restarts if it stops)
   $hewn doctor             check everything is ready (each problem comes with the fix)
   $hewn open               open it in your browser: the first run takes it from there
+
+Rather not keep a machine running? Hewn Cloud, the hosted version, is an invite-only alpha: https://hewn.tools/?source=installer-done#cloud
 NEXT
 }
 
