@@ -1,0 +1,31 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.hewntools/hewn",
+  "title": "Hewn",
+  "description": "Your own tools, each with its own data, that every agent you connect can use",
+  "websiteUrl": "https://hewn.tools",
+  "repository": {
+    "url": "https://github.com/hewntools/hewn",
+    "source": "github"
+  },
+  "version": "0.4.14",
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "@hewntools/cli",
+      "version": "0.4.14",
+      "runtimeHint": "npx",
+      "transport": {
+        "type": "streamable-http",
+        "url": "http://127.0.0.1:7717/mcp"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "serve"
+        }
+      ]
+    }
+  ]
+}

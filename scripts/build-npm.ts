@@ -67,6 +67,8 @@ async function cli() {
       homepage: "https://hewn.tools",
       repository: { type: "git", url: "git+https://github.com/hewntools/hewn.git", directory: "packages/cli" },
       bugs: "https://github.com/hewntools/hewn/issues",
+      // The official MCP Registry's proof that this package is the server.json's (server.json, at the root).
+      mcpName: JSON.parse(readFileSync(join(ROOT, "server.json"), "utf8")).name,
       type: "module",
       bin: { hewn: "dist/cli.js" },
       files: ["dist", "README.md", "LICENSE", "LICENSING.md", "CHANGELOG.md"],

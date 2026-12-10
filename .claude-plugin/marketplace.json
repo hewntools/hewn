@@ -1,0 +1,14 @@
+{
+  "name": "hewn",
+  "owner": {
+    "name": "Hewn",
+    "url": "https://hewn.tools"
+  },
+  "description": "Hewn's plugin for Claude Code",
+  "plugins": [
+    {
+      "name": "hewn",
+      "source": "./plugins/hewn"
+    }
+  ]
+}

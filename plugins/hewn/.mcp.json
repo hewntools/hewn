@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "hewn": {
+      "type": "http",
+      "url": "${user_config.hewn_url}"
+    }
+  }
+}

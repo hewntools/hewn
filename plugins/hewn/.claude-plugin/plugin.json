@@ -1,0 +1,22 @@
+{
+  "name": "hewn",
+  "displayName": "Hewn",
+  "version": "0.4.14",
+  "description": "Connects Claude Code to your Hewn, and adds the Skill that shows it how to write a Hewn tool itself",
+  "author": {
+    "name": "Hewn",
+    "url": "https://hewn.tools"
+  },
+  "homepage": "https://hewn.tools",
+  "repository": "https://github.com/hewntools/hewn",
+  "license": "Apache-2.0",
+  "keywords": ["hewn", "mcp", "tools", "self-hosted"],
+  "userConfig": {
+    "hewn_url": {
+      "type": "string",
+      "title": "Hewn's MCP address",
+      "description": "Where Claude Code reaches your Hewn. Keep the default when Hewn runs on this machine; for a Hewn on another machine, its public URL followed by /mcp.",
+      "default": "http://127.0.0.1:7717/mcp"
+    }
+  }
+}

@@ -6,6 +6,7 @@ Users install with `npm install -g @hewntools/cli` (or `curl -fsSL https://hewn.
 
 1. On `main`, with CI green:
    - bump `version` in `package.json` and every `packages/*/package.json`, then `npm install --package-lock-only`
+   - bump the listings' versions to match: `server.json` (both `version` fields) and `plugins/hewn/.claude-plugin/plugin.json` (`test/listings.test.ts` checks them)
    - add the `CHANGELOG.md` entry
    - commit
 2. Tag that commit with the same version and a leading `v`: `git tag v0.4.1 && git push origin v0.4.1`.
@@ -21,6 +22,12 @@ After the tag is green:
 1. `npm run build:npm`: builds `build/npm/cli` (the CLI bundled to `dist/cli.js`, the workerd host prebuilt, the web client and the UI kit) and `build/npm/spec` (the contract as JavaScript with declarations, and its JSON Schemas). `test/npm-package.test.ts` checks what they contain and that they run.
 2. `npm pack build/npm/cli` and install the tarball into a scratch prefix (`npm install -g --prefix /tmp/x ./hewntools-cli-<v>.tgz`), then start it on spare ports with its own home (`HEWN_HOME=/tmp/x/home HEWN_KEY_SOURCE=file HEWN_PORT=17817 HEWN_PUBLIC_PORT=17818 hewn serve`): `hewn doctor`, `hewn install seeds/running-log`.
 3. `npm publish build/npm/cli` and, when the contract changed (its own version, by ABI), `npm publish build/npm/spec`.
+
+## The listings
+
+Hewn's entry in the [official MCP Registry](https://registry.modelcontextprotocol.io) is `server.json`, published once the same version is on npm: the registry checks that the npm package's `mcpName` (added by `npm run build:npm`) names the server. Validate it with `mcp-publisher validate`, sign in with `mcp-publisher login github --token <a token with read:org>` (the device-flow login can't see the organisation; see the registry's [authentication docs](https://github.com/modelcontextprotocol/registry/blob/main/docs/modelcontextprotocol-io/authentication.mdx)), then `mcp-publisher publish`. A version can't be published twice.
+
+The Claude Code plugin (`plugins/hewn/`) reaches people who added this repo as a marketplace (`.claude-plugin/marketplace.json`) when its `version` changes on `main`. `glama.json` names who may maintain Hewn's Glama listing.
 
 An npm install keeps its data in `~/.hewn` (backups in `~/.hewn-backups`; `HEWN_HOME` overrides), never in the package folder, which every upgrade replaces.
 
