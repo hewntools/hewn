@@ -57,10 +57,10 @@ If the page loads but every request is refused, check that the proxy keeps the `
 - systemd isn't enabled: add `[boot]` and `systemd=true` to `/etc/wsl.conf`, run `wsl --shutdown` from Windows, and reopen your distribution.
 - systemd is enabled, but WSLg mounted its own `/run/user/<uid>` over systemd's, hiding the bus (`ls /run/user/$(id -u)/bus` finds nothing). Hewn keeps running, but nothing can control it. `sudo systemctl restart user@$(id -u).service` fixes it until the next start.
 
-**Hewn's log: "no Unix socket could be made in the data dir … the platform and the tools talk over loopback ports"**
-Hewn runs as two processes, and they reach each other over Unix sockets in Hewn's folder. Some machines refuse those: a locked-down container, a sandbox. Hewn then uses two local ports on `127.0.0.1` by itself, and works as before. Each call between the two carries its token on either, but a port can be reached by any program on the machine, where the sockets' folder is open to you alone. `hewn status` says when the ports are in use.
+**Hewn doesn't start where Unix sockets aren't allowed**
+Hewn runs as two processes, and they reach each other over Unix sockets in Hewn's folder. Some machines refuse those: a locked-down container, a sandbox. There, set `HEWN_CHANNEL=ports` (for `hewn serve`, or when you run `hewn service install`, which keeps it), and the two use two local ports on `127.0.0.1` instead. `hewn status` says "local ports" then. A folder too deep for a socket gets the ports too: a socket's path can be at most 103 bytes on macOS and 107 on Linux.
 
-To use ports from the start, set `HEWN_CHANNEL=ports` in `hewn serve`'s environment. A folder too deep for a socket gets ports the same way: a socket's path can be at most 103 bytes on macOS and 107 on Linux.
+The sockets are safer: their folder is open to you alone, and a port can be reached by any program on the machine. Each call between the two still needs its token, but while one of the two restarts, another program could take its port and get the calls sent there. Use the ports only where the sockets can't be made. See [the threat model](threat-model.md).
 
 **Port 7717 is in use**
 Another Hewn is probably running. Choose another port: `HEWN_PORT=7727 hewn service install`. The tunnel listener uses the next port (7728). If something else holds the tunnel port, `hewn serve` stops with "workerd did not start" instead of staying up without it: free the port or choose another.

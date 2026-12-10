@@ -6,7 +6,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 ### New
 
-- **Hewn runs where Unix sockets aren't allowed.** Hewn's two processes reach each other over Unix sockets in its folder. On a machine that refuses them (a locked-down container, a sandbox), Hewn now uses two local ports by itself, and its log and `hewn status` say so. `HEWN_CHANNEL=ports` asks for the ports from the start. See [Troubleshooting](docs/troubleshooting.md#install-and-start).
+- **Hewn runs where Unix sockets aren't allowed.** On a machine that refuses them (a locked-down container, a sandbox), `HEWN_CHANNEL=ports` has Hewn's two processes reach each other over local ports instead. The sockets stay the default: any program on the machine can reach a port. See [Troubleshooting](docs/troubleshooting.md#install-and-start).
 
 ## 0.4.14 (2026-12-09)
 

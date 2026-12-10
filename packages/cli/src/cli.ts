@@ -22,7 +22,7 @@ import { remoteBuilder, remoteIntake, remoteJobsFromEnv } from "./builders/remot
 import * as service from "./service.ts";
 import { defaultHome, harnesses, realExec, refreshSkill } from "./setup/harnesses.ts";
 import { runSetup } from "./setup/wizard.ts";
-import { copySwitchesFromEnv, hostedFromEnv, startSupervisor, supervisorFile } from "./supervisor/index.ts";
+import { channelFromEnv, copySwitchesFromEnv, hostedFromEnv, startSupervisor, supervisorFile } from "./supervisor/index.ts";
 import { checkFormat, writeFormat } from "./supervisor/format.ts";
 import { renderUnicodeCompact } from "uqr";
 import { dnsRecords, localSite, publicSite } from "@hewntools/host-workerd/surface/site.ts";
@@ -211,6 +211,8 @@ async function main() {
       if (hosted) log("hosted: the web client sends the owner to the host, not to a terminal");
       // A copy of someone's Hewn (a restore drill): no schedules (HEWN_SCHEDULES=off), little or no network (HEWN_NETWORK).
       const copy = copySwitchesFromEnv();
+      // A machine that makes no Unix sockets: the two processes on loopback ports (HEWN_CHANNEL=ports).
+      const channel = channelFromEnv();
       const sv = await startSupervisor({
         home,
         port,
@@ -228,6 +230,7 @@ async function main() {
         ...(remote ? { remote } : {}),
         ...(hosted ? { hosted } : {}),
         ...copy,
+        ...channel,
         setup: await realSetupHooks(),
         sandbox: !flag("no-sandbox"),
         sandboxBuilders: () => readConfig(home).sandbox,
@@ -475,7 +478,7 @@ async function main() {
         console.log(`Hewn at ${c.url}`);
         console.table(caps.map((x: any) => ({ id: x.id, name: x.name, ready: x.ready })));
         if (st) {
-          console.log(`up ${st.upSeconds}s · restarts: Hewn ${st.restarts}, tools ${st.toolsRestarts ?? 0} · secrets key: ${st.keySource} · sandbox ${st.sandbox ? "on" : "OFF"} · last backup ${st.backups.last?.date ?? "none"}${st.schedules === "off" ? " · schedules off" : ""}${st.network && st.network !== "on" ? ` · network ${st.network === "get" ? "GET only" : "off"}` : ""}${st.channel === "ports" ? " · its two processes talk over local ports" : ""}`);
+          console.log(`up ${st.upSeconds}s · restarts: Hewn ${st.restarts}, tools ${st.toolsRestarts ?? 0} · secrets key: ${st.keySource} · sandbox ${st.sandbox ? "on" : "OFF"} · last backup ${st.backups.last?.date ?? "none"}${st.schedules === "off" ? " · schedules off" : ""}${st.network && st.network !== "on" ? ` · network ${st.network === "get" ? "GET only" : "off"}` : ""}${st.channel === "ports" ? " · local ports" : ""}`);
           if (st.idle) console.log(idleLine(st.idle));
         }
       });

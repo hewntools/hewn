@@ -17,6 +17,10 @@ describe("service and doctor", () => {
     assert.match(p, /<key>HEWN_HOME<\/key><string>\/data &amp; co<\/string>/);
     assert.match(p, /<key>HEWN_LOG_FILE<\/key><string>\/data &amp; co\/logs\/hewn.log<\/string>/);
     assert.match(p, /<key>PATH<\/key><string>\/usr\/bin:\/opt\/bin<\/string>/);
+    assert.doesNotMatch(p, /HEWN_CHANNEL/);
+    // Installed with HEWN_CHANNEL=ports: the service keeps it.
+    assert.match(plist({ node: "/opt/node", script: "/s", homeRoot: "/h", port: 7717, path: "/usr/bin", ports: true }), /<key>HEWN_CHANNEL<\/key><string>ports<\/string>/);
+    assert.match(systemdUnit({ node: "/opt/node", script: "/s", homeRoot: "/h", port: 7717, path: "/usr/bin", ports: true }), /^Environment="HEWN_CHANNEL=ports"$/m);
   });
 
   test("systemd user unit: restarts always, runs hewn serve with home/port/PATH", () => {

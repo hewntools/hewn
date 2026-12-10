@@ -28,6 +28,8 @@ export interface ServiceSpec {
   port: number;
   /** PATH for Hewn, so it finds codex / claude / bwrap like your shell does. */
   path: string;
+  /** HEWN_CHANNEL=ports where it was installed: kept, so that the service uses the ports too. */
+  ports?: true;
 }
 
 export const defaultSpec = (homeRoot: string, port: number): ServiceSpec => ({
@@ -37,9 +39,10 @@ export const defaultSpec = (homeRoot: string, port: number): ServiceSpec => ({
   homeRoot,
   port,
   path: process.env.PATH ?? "/usr/bin:/bin",
+  ...(process.env.HEWN_CHANNEL === "ports" ? { ports: true as const } : {}),
 });
 
-const env = (s: ServiceSpec) => ({ HEWN_HOME: s.homeRoot, HEWN_PORT: String(s.port), HEWN_LOG_FILE: logFile(s.homeRoot), PATH: s.path });
+const env = (s: ServiceSpec) => ({ HEWN_HOME: s.homeRoot, HEWN_PORT: String(s.port), HEWN_LOG_FILE: logFile(s.homeRoot), PATH: s.path, ...(s.ports ? { HEWN_CHANNEL: "ports" } : {}) });
 
 export function plist(s: ServiceSpec): string {
   return `<?xml version="1.0" encoding="UTF-8"?>

@@ -98,10 +98,10 @@ export interface SupervisorOptions {
   /** Where the secrets master key lives (default: Keychain on macOS, libsecret or a file on Linux). */
   keySource?: KeySource;
   /**
-   * How the platform's and the tools' processes reach each other (default: HEWN_CHANNEL, see `channelFromEnv`):
-   * `ports` for loopback ports. Otherwise Unix sockets in the data dir, and ports by itself where one can't be made.
+   * The platform's and the tools' processes reach each other over loopback ports, not Unix sockets in the data dir:
+   * for a machine that makes no Unix sockets (HEWN_CHANNEL=ports, `channelFromEnv`).
    */
-  channel?: ChannelKind;
+  ports?: true;
   /** Builder / intake CLI status (default: checked on this machine). Tests stub it. */
   tools?: () => ToolStatus[] | Promise<ToolStatus[]>;
   /** The browser for visual checks (default: found on this machine; "" = none, checks are skipped). */
@@ -159,46 +159,14 @@ export function copySwitchesFromEnv(env: NodeJS.ProcessEnv = process.env): { sch
 export type ChannelKind = "sockets" | "ports";
 
 /**
- * HEWN_CHANNEL: `ports` makes the platform and the tools talk over loopback ports, for a machine that refuses Unix
- * sockets or an owner who wants none. `sockets` and unset are the same: sockets where they can be made. Anything else
- * is refused, so that a typo doesn't pass for a choice.
+ * HEWN_CHANNEL=ports: the platform and the tools talk over loopback ports, for a machine that makes no Unix sockets.
+ * Unset is sockets. Anything else is refused, so that a typo doesn't pass for a choice.
  */
-export function channelFromEnv(env: NodeJS.ProcessEnv = process.env): ChannelKind | undefined {
+export function channelFromEnv(env: NodeJS.ProcessEnv = process.env): { ports?: true } {
   const c = env.HEWN_CHANNEL ?? "";
-  if (!["", "sockets", "ports"].includes(c)) throw new Error("HEWN_CHANNEL must be ports (or sockets, or unset)");
-  return c === "" ? undefined : (c as ChannelKind);
+  if (c !== "" && c !== "ports") throw new Error("HEWN_CHANNEL must be ports, or unset");
+  return c === "ports" ? { ports: true } : {};
 }
-
-/**
- * Which of the two a start uses, and why when it's ports: they were asked for; the socket's path is too long (at most
- * 103 bytes on macOS, 107 on Linux); or this machine made no socket there (`refused` says why: EPERM, say, inside a
- * sandbox that allows no Unix sockets). Each call carries its token on either.
- */
-export async function chooseChannel(o: { asked?: ChannelKind; socketPath: string; platform?: NodeJS.Platform; refused: () => Promise<string | undefined> }): Promise<{ kind: ChannelKind; why?: string }> {
-  if (o.asked === "ports") return { kind: "ports", why: "HEWN_CHANNEL=ports" };
-  if (Buffer.byteLength(o.socketPath) > ((o.platform ?? osPlatform()) === "darwin" ? 103 : 107)) return { kind: "ports", why: "the data dir's path is too long for a socket" };
-  const why = await o.refused();
-  return why ? { kind: "ports", why: `no Unix socket could be made in the data dir (${why})` } : { kind: "sockets" };
-}
-
-/** Why a Unix socket can't be made at `path` (the error's code), or undefined when one can. Leaves nothing there. */
-export const socketRefused = (path: string) =>
-  new Promise<string | undefined>((done) => {
-    const why = (e: unknown) => done((e as NodeJS.ErrnoException).code ?? (e as Error).message);
-    const srv = createNetServer();
-    srv.once("error", why);
-    try {
-      rmSync(path, { force: true });
-      srv.listen(path, () =>
-        srv.close(() => {
-          rmSync(path, { force: true });
-          done(undefined);
-        }),
-      );
-    } catch (e) {
-      why(e);
-    }
-  });
 
 /** How long after a schedule's time the resume check runs what's due itself (workerd's alarm, when it fires, comes first). */
 export const ALARM_GRACE_MS = 5000;
@@ -263,7 +231,7 @@ const workerd = () => {
   }
 };
 
-/** Where the two processes reach each other: Unix sockets in the data dir, or loopback ports (`chooseChannel`). */
+/** Where the two processes reach each other: Unix sockets in the data dir, or loopback ports (HEWN_CHANNEL=ports, or a path too long for a socket). */
 export interface Channel {
   /** The tools process's socket (the platform's calls). */
   tools: string;
@@ -747,7 +715,7 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
       toolsPid: tools.child?.pid ?? null,
       restarts: platform.restarts,
       toolsRestarts: tools.restarts,
-      channel: between.kind,
+      channel: unix ? "sockets" : "ports",
       // Where workerd's secret files go now, and why a start failed before workerd ran (if the last one did).
       secrets: { folder: secretDirs.platform ? dirname(secretDirs.platform) : data, startError: platform.startError ?? tools.startError },
       upSeconds: Math.round((Date.now() - startedAt) / 1000),
@@ -800,20 +768,20 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
   if (!bin) throw new Error("the workerd runtime is missing: reinstall Hewn");
   const binDir = realpathSync(resolve(bin, "..", ".."));
   // The sockets between the two: in a directory only this user can enter. Loopback ports instead when they're asked
-  // for (HEWN_CHANNEL=ports), when the data dir is too deep for a socket's path, or when this machine makes no
-  // socket there (each call still carries its token).
+  // for (HEWN_CHANNEL=ports), or when the data dir is too deep for a socket's path (at most 103 bytes on macOS, 107 on
+  // Linux). Each call still carries its token, but any program on this machine can reach a port
+  // (docs/threat-model.md).
   const run = join(data, "run");
   mkdirSync(run, { recursive: true, mode: 0o700 });
   chmodSync(run, 0o700);
   const socketPath = (name: "tools" | "calls") => join(run, `${name}.sock`);
-  // The try's name is as long as the real ones, so that a path one fits, both do.
-  const between = await chooseChannel({ asked: o.channel ?? channelFromEnv(), socketPath: socketPath("tools"), refused: () => socketRefused(join(run, "probe.sock")) });
-  const unix = between.kind === "sockets";
+  const tooLong = Buffer.byteLength(socketPath("tools")) > (osPlatform() === "darwin" ? 103 : 107);
+  const unix = !o.ports && !tooLong;
   const ports = unix ? undefined : { tools: await freePort(), calls: await freePort() };
   const channel: Channel = ports ? { tools: `127.0.0.1:${ports.tools}`, calls: `127.0.0.1:${ports.calls}` } : { tools: `unix:${socketPath("tools")}`, calls: `unix:${socketPath("calls")}` };
   /** Where the supervisor reaches the tools process (its health check). */
   const toolsAt = ports ? { host: "127.0.0.1", port: ports.tools } : { socketPath: socketPath("tools") };
-  if (!unix) log(`${between.why}: the platform and the tools talk over loopback ports`);
+  if (!unix) log(`${o.ports ? "HEWN_CHANNEL=ports" : "the data dir's path is too long for a socket"}: the platform and the tools talk over loopback ports`);
   const toolsToken = randomBytes(24).toString("hex");
   /** Each process's folder for its secret files now, and what its config embeds. */
   const secretDirs = { platform: "", tools: "" };
@@ -1314,7 +1282,7 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
     admin,
     restarts: () => platform.restarts,
     toolsRestarts: () => tools.restarts,
-    channel: between.kind,
+    channel: unix ? "sockets" : "ports",
     status,
     async restart() {
       const before = { platform: platform.restarts, tools: tools.restarts };
