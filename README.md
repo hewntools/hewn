@@ -62,7 +62,7 @@ Hewn is pre-1.0 and maintained in spare time. Upgrades migrate your data forward
 - **Security:** privately, see [SECURITY.md](SECURITY.md).
 - **Ideas:** [discussions](https://github.com/hewntools/hewn/discussions). We'll say no to most, to keep Hewn small.
 
-Rather not keep a machine running? [Hewn Cloud](https://hewn.tools/#cloud) is coming.
+Rather not keep a machine running? [Hewn Cloud](https://hewn.tools/#cloud) is an invite-only alpha. Invites go out in small waves, to people on the waitlist. The price isn't set yet.
 
 ### Contributing
 
