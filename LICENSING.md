@@ -9,6 +9,7 @@ Hewn is open source under two licences, by folder:
 | `packages/ui` (`@hewntools/ui`) | [Apache-2.0](packages/ui/LICENSE) | The UI kit tool UIs load from `/_platform/`. Tool UIs build on it, so it carries no AGPL question. |
 | `seeds/` | [Apache-2.0](seeds/LICENSE) | Example tools, meant to be copied. |
 | `skills/` | [Apache-2.0](skills/LICENSE) | The Agent Skill "build a Hewn tool", copied into agents' skills folders. It's made only from the spec (the build brief and `spec/src/skill.ts`), and says so in its frontmatter (`license: Apache-2.0`). |
+| `plugins/hewn/` | [Apache-2.0](plugins/hewn/LICENSE) | The Claude Code plugin: the Skill above, and the address of your Hewn's MCP server. |
 
 Each source file says which applies in its first line (`SPDX-License-Identifier`); a test checks that every file does. Where a file and this table disagree, the file's header wins.
 

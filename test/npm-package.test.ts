@@ -25,6 +25,8 @@ describe("the npm packages", () => {
     const pkg = JSON.parse(readFileSync(join(CLI, "package.json"), "utf8"));
     assert.equal(pkg.name, "@hewntools/cli");
     assert.equal(pkg.version, JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).version);
+    // The official MCP Registry checks that the published package names the server.json's server.
+    assert.equal(pkg.mcpName, JSON.parse(readFileSync(join(ROOT, "server.json"), "utf8")).name);
     assert.deepEqual(pkg.bin, { hewn: "dist/cli.js" });
     assert.deepEqual(Object.keys(pkg.dependencies).sort(), ["esbuild", "workerd"]);
     assert.match(pkg.dependencies.workerd, /^\d+\.\d+\.\d+$/, "workerd exactly: the size limit needs what that version offers");
