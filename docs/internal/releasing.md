@@ -34,3 +34,4 @@ An npm install keeps its data in `~/.hewn` (backups in `~/.hewn-backups`; `HEWN_
 ## Data format changes
 
 Bump `DATA_FORMAT` in `packages/cli/src/supervisor/format.ts`, and make the core's start-up migration handle the old format. Older versions of Hewn refuse newer data, so say so in the changelog. From 0.4.0 on, every published version's data must keep loading in later versions.
+
