@@ -2,7 +2,7 @@
 // The npm packages as built for publishing (scripts/build-npm.ts): what's in them, and that they run.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { before, describe, test } from "node:test";
@@ -95,6 +95,22 @@ describe("the one-line install (hewn.tools/install.sh)", () => {
       assert.match(r.stdout, /hewn service install/);
       assert.ok(existsSync(join(home, ".local", "bin", "hewn")));
       chmodSync(join(locked, "lib", "node_modules"), 0o755);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  test("a failed check says why, then points to the hosted version with the installer's own link tag", () => {
+    const tmp = mkdtempSync(join(tmpdir(), "hewn-webinst-old-"));
+    try {
+      // A Node.js too old for Hewn: a stand-in `node` that answers 20.
+      writeFileSync(join(tmp, "node"), `#!/bin/sh\ncase "$1" in -p) echo 20 ;; *) echo v20.0.0 ;; esac\n`);
+      chmodSync(join(tmp, "node"), 0o755);
+      const script = readFileSync(join(ROOT, "scripts", "web-install.sh"), "utf8");
+      const r = spawnSync("sh", [], { input: script, encoding: "utf8", env: { ...process.env, HOME: tmp, PATH: `${tmp}:/usr/bin:/bin` } });
+      assert.equal(r.status, 1, r.stderr + r.stdout);
+      assert.match(r.stderr, /✖ Hewn needs Node\.js 24 or newer \(this is v20\.0\.0\)/);
+      assert.match(r.stderr, /https:\/\/hewn\.tools\/\?source=installer#cloud/);
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }

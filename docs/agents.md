@@ -38,6 +38,8 @@ The same agent can also [build your tools](concepts.md#hewns-two-jobs). The last
 
 Cloud agents can't reach `127.0.0.1`: they need Hewn on an address the internet can reach. Claude Desktop is one of them: its connectors are reached from Anthropic's cloud, even with Hewn on the same Mac.
 
+No address of your own, and no tunnel to keep up? [Hewn Cloud](https://hewn.tools/?source=docs-tunnel#cloud), the hosted version, has one for every agent. It's an invite-only alpha: invites go out in small waves, to people on the waitlist, and the price isn't set yet.
+
 **The easy way: your public URL.** If Hewn runs on a machine that's always on, follow [Using Hewn from anywhere](remote-access.md) first. You get one address for everything (`https://hewn.example.com`), and the connector address is `https://hewn.example.com/mcp`. It stays the same across restarts.
 
 Then:

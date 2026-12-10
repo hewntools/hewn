@@ -14,6 +14,7 @@ set -eu
 main() {
   fail() {
     printf '✖ %s\n' "$1" >&2
+    printf '%s\n' "Rather not install it? Hewn Cloud, the hosted version, is an invite-only alpha. Invites go out in small waves, to people on the waitlist: https://hewn.tools/?source=installer#cloud" >&2
     exit 1
   }
   command -v node >/dev/null 2>&1 || fail "Hewn needs Node.js 24 or newer: https://nodejs.org (or with nvm: nvm install 24)"
