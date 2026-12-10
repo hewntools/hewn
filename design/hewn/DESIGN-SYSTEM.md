@@ -33,10 +33,10 @@ Source: GitHub `hewntools/hewn` (main). See `packages/ui/src/ui.css` (v1), `pack
 - **Focus.** A 2px `--accent-ink` outline at a 2px offset. Inputs get an accent border plus a 3px soft ring.
 
 ## Iconography
-- **App icons:** a 5×5 pixel glyph (`viewBox="0 0 5 5"`, whole-unit `<rect>`s, `fill="currentColor"`, `shape-rendering="crispEdges"`) on `.app-icon` with `style="--hue:N"`. The tile and glyph colours derive from `--hue` plus mode tokens, so builders choose only a hue. Fallback: a 2-letter mono monogram on the same tile. Examples are in `assets/glyphs/`.
+- **App icons:** a 5×5 pixel glyph (`viewBox="0 0 5 5"`, whole-unit `<rect>`s, `fill="currentColor"`, `shape-rendering="crispEdges"`) on `.app-icon` with `style="--hue:N"`. The tile and glyph colours derive from `--hue` plus mode tokens, so builders choose only a hue. Fallback: a 2-letter mono monogram on the same tile. Examples are in `design/hewn/glyphs/examples/`.
 - **Builder rules:** 7–17 lit cells, one idea per glyph, readable at 28px, no anti-aliasing, no colour inside the SVG.
 - UI icons: none in v1. Words and pixel dots instead. Unicode is allowed sparingly (‹ ↗).
-- **Brand mark (the flagged H):** a dark 5×5 pixel H with a flag on its left stem (`##..#/.#..#/.####/.#..#/.#..#`) on a lime tile with a 28% radius: `assets/logo/hewn-mark.svg`, plus `hewn-glyph.svg` (currentColor). Lock-up: mark + "Hewn" in sans 650, tight tracking. In dark mode the tile carries `--glow`.
+- **Brand mark (the flagged H):** a dark 5×5 pixel H with a flag on its left stem (`##..#/.#..#/.####/.#..#/.#..#`) on a lime tile with a 28% radius: `packages/host-workerd/web/hewn-mark.svg`, plus `hewn-glyph.svg` (currentColor). Lock-up: mark + "Hewn" in sans 650, tight tracking. In dark mode the tile carries `--glow`.
 - The ASCII field is the same H, softened and extruded.
 
 ## v1 → v2 class mapping
@@ -47,18 +47,16 @@ All v1 names are kept. Changes:
 - Tokens added: `--surface-solid`, `--surface-3`, `--border-strong`, `--text-3`, `--accent-ink`, `--info(-soft)`, `--bg-2`, `--fs-2xs`, `--fs-3xl`, `--s8`, `--radius-xs/xl/pill`, `--blur`, `--ease`, `--dur`, `--shadow-lg`, `--glow`, `--scrim`, `--log-bg/text`.
 
 ## Index
-- `styles.css`: entry point (imports `ui/ui.css`)
-- `ui/ui.css`: the shippable stylesheet (tokens + components)
-- `ui/chart.js`: `barChart` (v1 API) + new `lineChart`
-- `assets/glyphs/`: example pixel glyphs
-- `guidelines/*.card.html`: foundation specimens
-- `components/*/`: component specimens (CSS-class components; no React, by product constraint)
-- `Direction Boards.dc.html`: the exploration where 1c was chosen
-- Next: key screens (drawer, intake, build) in `ui_kits/web/`
+- `packages/ui/src/ui.css`: the shippable stylesheet (tokens + components)
+- `packages/ui/src/chart.js`: `barChart` (v1 API), `lineChart` and `barAxis`
+- `design/hewn/cards/guidelines/*.card.html`: foundation specimens
+- `design/hewn/cards/components/*/`: component specimens (CSS-class components; no React, by product constraint). The cards load the repo's own `ui.css`, and `app.css` where a class they show lives there. Serve the repo root over HTTP to open them: the charts card loads `chart.js` as a module.
+- `design/hewn/glyphs/examples/`: example tool glyphs; `design/hewn/glyphs/hewn/`: Hewn's own glyphs, as `packages/host-workerd/web/app/glyphs.js` draws them
+- `design/hewn/skill/`: the design skill (`SKILL.md`) and its notes (`readme.md`)
 
 ## Patterns
 - **Capability references** always render as icon + name (`.cap-ref`), never bare text.
-- **Building** capabilities are not openable: the tile desaturates and the glyph lights up pixel by pixel with progress; the label reads "Building… 62%"; a tap opens the build screen.
+- **Building** capabilities are not openable: the tile desaturates and the glyph lights up pixel by pixel; the label reads the milestone (*Writing code*, *Testing 4/6*). No percentage, no progress bars: milestones only. A tap opens the build screen.
 - **Change is a core action**: Info leads with a "Change it" composer; opened capabilities show a Change… button in their bar; no-UI capabilities show a quiet "Just forms for now · Get a custom screen for it ›" at the foot of the Run view.
 
 ## Additions after the handoff (implemented in `packages/ui/src/ui.css`)
