@@ -161,7 +161,8 @@ const onSocket = (socketPath: string, path: string, o: { method?: string; header
     r.end();
   });
 
-describe("two processes on the real host", () => {
+// On a machine that makes no Unix sockets (HEWN_CHANNEL=ports), the host runs on ports and these have nothing to look at.
+describe("two processes on the real host", { skip: process.env.HEWN_CHANNEL === "ports" && "HEWN_CHANNEL=ports: no sockets here" }, () => {
   let h: TestHost;
   let run: string;
   before(async () => {
@@ -174,6 +175,7 @@ describe("two processes on the real host", () => {
 
   test("the sockets are in a directory only this user can enter, and the data dir holds the same two namespaces as before", async () => {
     assert.equal(statSync(run).mode & 0o777, 0o700);
+    assert.equal(h.sv.channel, "sockets");
     assert.deepEqual(readdirSync(run).sort(), ["calls.sock", "tools.sock"]);
     await h.invoke("runaway", "tick", { tag: "here" });
     assert.deepEqual(readdirSync(join(h.root, "workerd", "do")).sort(), [STORAGE_KEYS.capability, STORAGE_KEYS.owner].sort());

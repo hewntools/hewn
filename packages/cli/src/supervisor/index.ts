@@ -97,6 +97,11 @@ export interface SupervisorOptions {
   resume?: { intervalMs?: number; jumpMs?: number; recheckMs?: number; wall?: () => number; mono?: () => number; busy?: () => number } | false;
   /** Where the secrets master key lives (default: Keychain on macOS, libsecret or a file on Linux). */
   keySource?: KeySource;
+  /**
+   * The platform's and the tools' processes reach each other over loopback ports, not Unix sockets in the data dir:
+   * for a machine that makes no Unix sockets (HEWN_CHANNEL=ports, `channelFromEnv`).
+   */
+  ports?: true;
   /** Builder / intake CLI status (default: checked on this machine). Tests stub it. */
   tools?: () => ToolStatus[] | Promise<ToolStatus[]>;
   /** The browser for visual checks (default: found on this machine; "" = none, checks are skipped). */
@@ -150,6 +155,19 @@ export function copySwitchesFromEnv(env: NodeJS.ProcessEnv = process.env): { sch
   return { ...(s === "off" ? { schedulesOff: true as const } : {}), ...(networkMode(n) ? { network: networkMode(n) } : {}) };
 }
 
+/** How the platform's and the tools' processes reach each other: Unix sockets in the data dir, or loopback ports. */
+export type ChannelKind = "sockets" | "ports";
+
+/**
+ * HEWN_CHANNEL=ports: the platform and the tools talk over loopback ports, for a machine that makes no Unix sockets.
+ * Unset is sockets. Anything else is refused, so that a typo doesn't pass for a choice.
+ */
+export function channelFromEnv(env: NodeJS.ProcessEnv = process.env): { ports?: true } {
+  const c = env.HEWN_CHANNEL ?? "";
+  if (c !== "" && c !== "ports") throw new Error("HEWN_CHANNEL must be ports, or unset");
+  return c === "ports" ? { ports: true } : {};
+}
+
 /** How long after a schedule's time the resume check runs what's due itself (workerd's alarm, when it fires, comes first). */
 export const ALARM_GRACE_MS = 5000;
 
@@ -195,6 +213,8 @@ export interface Supervisor {
   restarts: () => number;
   /** Restarts of the tools' workerd (a tool stuck in a loop, a crash). */
   toolsRestarts: () => number;
+  /** How the platform's and the tools' processes reach each other on this start. */
+  channel: ChannelKind;
   /** The idle report: whether Hewn is idle, and when it next needs to be awake (`afterSeconds`: the host's quiet time). */
   status(afterSeconds?: number): Promise<IdleStatus>;
   /** Restart both workerd processes (state is on disk; in-memory caches go). */
@@ -211,7 +231,7 @@ const workerd = () => {
   }
 };
 
-/** Where the two processes reach each other: Unix sockets in the data dir, or loopback ports where a socket's path is too long. */
+/** Where the two processes reach each other: Unix sockets in the data dir, or loopback ports (HEWN_CHANNEL=ports, or a path too long for a socket). */
 export interface Channel {
   /** The tools process's socket (the platform's calls). */
   tools: string;
@@ -695,6 +715,7 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
       toolsPid: tools.child?.pid ?? null,
       restarts: platform.restarts,
       toolsRestarts: tools.restarts,
+      channel: unix ? "sockets" : "ports",
       // Where workerd's secret files go now, and why a start failed before workerd ran (if the last one did).
       secrets: { folder: secretDirs.platform ? dirname(secretDirs.platform) : data, startError: platform.startError ?? tools.startError },
       upSeconds: Math.round((Date.now() - startedAt) / 1000),
@@ -746,19 +767,21 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
   const bin = workerd();
   if (!bin) throw new Error("the workerd runtime is missing: reinstall Hewn");
   const binDir = realpathSync(resolve(bin, "..", ".."));
-  // The sockets between the two: in a directory only this user can enter. A socket's path has a length
-  // limit (103 bytes on macOS, 107 on Linux); a data dir too deep for one gets loopback ports instead (each
-  // call still carries its token).
+  // The sockets between the two: in a directory only this user can enter. Loopback ports instead when they're asked
+  // for (HEWN_CHANNEL=ports), or when the data dir is too deep for a socket's path (at most 103 bytes on macOS, 107 on
+  // Linux). Each call still carries its token, but any program on this machine can reach a port
+  // (docs/threat-model.md).
   const run = join(data, "run");
   mkdirSync(run, { recursive: true, mode: 0o700 });
   chmodSync(run, 0o700);
   const socketPath = (name: "tools" | "calls") => join(run, `${name}.sock`);
-  const unix = Buffer.byteLength(socketPath("tools")) <= (osPlatform() === "darwin" ? 103 : 107);
+  const tooLong = Buffer.byteLength(socketPath("tools")) > (osPlatform() === "darwin" ? 103 : 107);
+  const unix = !o.ports && !tooLong;
   const ports = unix ? undefined : { tools: await freePort(), calls: await freePort() };
   const channel: Channel = ports ? { tools: `127.0.0.1:${ports.tools}`, calls: `127.0.0.1:${ports.calls}` } : { tools: `unix:${socketPath("tools")}`, calls: `unix:${socketPath("calls")}` };
   /** Where the supervisor reaches the tools process (its health check). */
   const toolsAt = ports ? { host: "127.0.0.1", port: ports.tools } : { socketPath: socketPath("tools") };
-  if (!unix) log(`the data dir's path is too long for a socket: the platform and the tools talk over loopback ports`);
+  if (!unix) log(`${o.ports ? "HEWN_CHANNEL=ports" : "the data dir's path is too long for a socket"}: the platform and the tools talk over loopback ports`);
   const toolsToken = randomBytes(24).toString("hex");
   /** Each process's folder for its secret files now, and what its config embeds. */
   const secretDirs = { platform: "", tools: "" };
@@ -1259,6 +1282,7 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
     admin,
     restarts: () => platform.restarts,
     toolsRestarts: () => tools.restarts,
+    channel: unix ? "sockets" : "ports",
     status,
     async restart() {
       const before = { platform: platform.restarts, tools: tools.restarts };
@@ -1286,7 +1310,7 @@ const STREAMED = Symbol("streamed");
 export const supervisorFile = (home: Home) => join(home.root, "supervisor.json");
 export const hasWorkerd = () => { const b = workerd(); return !!b && existsSync(b); };
 
-/** A free loopback port (for the processes' channel when a socket's path is too long). */
+/** A free loopback port (for the processes' channel when it's on ports). */
 const freePort = () =>
   new Promise<number>((done, fail) => {
     const srv = createNetServer();

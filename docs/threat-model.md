@@ -30,7 +30,7 @@ Your tools run in a workerd process of their own, apart from the platform's (the
 
 - **What it holds:** their code, their data and their network access (the hosts you granted), and nothing else of yours. Not the secrets key, your Hewn's own database (your agents, their grants and tokens, sign-ins, call logs) or its files.
 - **Its sandbox** hides the data directory but for the tools' own storage and the sockets to the platform. It gets none of Hewn's environment.
-- **Reaching the platform:** only over those sockets, with a token. A running call's requests back (to another tool, or a model) carry that call's own token, good only while it runs.
+- **Reaching the platform:** only over those sockets, with a token. With `HEWN_CHANNEL=ports`, or a data directory too deep for a socket, it is two ports on `127.0.0.1` instead, which any program on the machine can reach: each call still needs its token, but while one of the two processes restarts, another program could take its port and get the calls sent there, tokens included. A running call's requests back (to another tool, or a model) carry that call's own token, good only while it runs.
 - **Secrets:** one reaches it inside a call it's granted to, never the key that stores it.
 - **Stalls:** a tool stuck in a loop stalls only this process. The watchdog restarts the tools alone, and the web client and your agents' connections keep answering meanwhile.
 

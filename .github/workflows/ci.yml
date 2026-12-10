@@ -89,6 +89,7 @@ jobs:
           npx playwright-core install --with-deps chromium-headless-shell
       - name: E2E (first run, approvals, schedules, confirmations)
         env:
+          # Where the E2E writes its screenshots; without it they go to the temp folder, which differs per runner.
           SHOTS_DIR: ${{ runner.temp }}/e2e-shots
         run: PLAYWRIGHT_NODE_MODULES="$RUNNER_TEMP/pw/node_modules/" npm run e2e
       - name: E2E screenshots
@@ -96,10 +97,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: e2e-screenshots
-          # The folder asked for above, or /tmp for an E2E that doesn't read SHOTS_DIR yet.
-          path: |
-            ${{ runner.temp }}/e2e-shots/
-            /tmp/e2e-fr-*.png
+          path: ${{ runner.temp }}/e2e-shots/
           if-no-files-found: ignore
 
   # One check for a branch rule to require, so that the rule doesn't name the shards.
@@ -141,6 +139,7 @@ jobs:
           npx playwright-core install --with-deps chromium-headless-shell
       - name: E2E (first run, approvals, schedules, confirmations)
         env:
+          # Where the E2E writes its screenshots; without it they go to the temp folder, which differs per runner.
           SHOTS_DIR: ${{ runner.temp }}/e2e-shots
         run: PLAYWRIGHT_NODE_MODULES="$RUNNER_TEMP/pw/node_modules/" npm run e2e
       - name: E2E screenshots
@@ -148,9 +147,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: e2e-screenshots-macos
-          path: |
-            ${{ runner.temp }}/e2e-shots/
-            /tmp/e2e-fr-*.png
+          path: ${{ runner.temp }}/e2e-shots/
           if-no-files-found: ignore
 
   # A green tag gets its GitHub release: the version's section of CHANGELOG.md as the notes. npm is published by hand
