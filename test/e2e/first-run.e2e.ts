@@ -10,7 +10,8 @@
 //   PLAYWRIGHT_NODE_MODULES=/path/to/node_modules/ node test/e2e/first-run.e2e.ts
 // With E2E_REAL_BUILDER=1 the starter is built by the real builder (Claude Code, signed in on this
 // machine) and the builder check is the real one: the first run as a new user has it.
-// A Chromium-based browser must be installed (see `hewn doctor`, Visual check). Screenshots go to /tmp/e2e-fr-*.png.
+// A Chromium-based browser must be installed (see `hewn doctor`, Visual check). Screenshots go to e2e-fr-*.png in the
+// temp folder, or in SHOTS_DIR when that's set.
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -33,6 +34,10 @@ const FIX = resolve(import.meta.dirname, "../fixtures");
 const pw = createRequire(process.env.PLAYWRIGHT_NODE_MODULES ?? import.meta.url)("playwright-core");
 const root = mkdtempSync(join(tmpdir(), "hewn-e2e-"));
 const port = await freePort();
+// Where the screenshots go: the temp folder (not always /tmp, and /tmp isn't always writable), or the folder asked for.
+const SHOTS = process.env.SHOTS_DIR ?? tmpdir();
+mkdirSync(SHOTS, { recursive: true });
+const shot = (name: string) => join(SHOTS, `e2e-fr-${name}.png`);
 
 // The builder: the Running Log seed, renamed to whatever was asked for; a change adds a line to it. It waits for `hold`.
 let hold = Promise.resolve();
@@ -77,6 +82,16 @@ const sv = await startSupervisor({
 await sv.admin("settings", { builder: "claude", intake: "claude", maxBuildAttempts: real ? 3 : 1 });
 const base = `http://127.0.0.1:${port}`;
 const web = `http://hewn.localhost:${port}`;
+/**
+ * A routed request, sent on to Hewn. The browser finds hewn.localhost by itself, but this request leaves from Node,
+ * which would look the name up, and not every machine can (no DNS inside a sandbox). So it goes to the loopback
+ * address, under the name the page used.
+ */
+const sendOn = async (r: any) => {
+  const url: string = r.request().url();
+  if (!url.startsWith(`${web}/`)) return r.fetch();
+  return r.fetch({ url: base + url.slice(web.length), headers: { ...(await r.request().allHeaders()), host: `hewn.localhost:${port}` } });
+};
 
 const browser = await pw.chromium.launch({ executablePath: findBrowser() });
 const page = await browser.newPage({ viewport: { width: 1000, height: 900 } });
@@ -88,7 +103,7 @@ const step = async (name: string, fn: () => Promise<void>) => {
   } catch (e) {
     failed = true;
     console.log("✖", name, (e as Error).message.split("\n")[0]);
-    await page.screenshot({ path: "/tmp/e2e-fr-fail.png" });
+    await page.screenshot({ path: shot("fail") });
     throw e;
   }
 };
@@ -124,7 +139,7 @@ try {
     await page.getByText("Who builds your tools").waitFor();
     if ((await page.getByText("Not chosen").count()) !== 1) throw new Error("chosen before the owner chose");
     if (!(await page.getByLabel("Describe it").isDisabled())) throw new Error("Make something is open before a builder is chosen");
-    await page.screenshot({ path: "/tmp/e2e-fr-welcome.png" });
+    await page.screenshot({ path: shot("welcome") });
   });
 
   await step("an agent asks to connect: the Inbox has it, a Request sheet shows its code", async () => {
@@ -141,7 +156,7 @@ try {
     const code = (await sheet.locator(".user-code").textContent())!.trim();
     if (!/^[A-Z0-9]{3}-[A-Z0-9]{3}$/.test(code)) throw new Error(`code ${code}`);
     await sheet.getByRole("checkbox", { name: "Make new ones" }).uncheck();
-    await page.screenshot({ path: "/tmp/e2e-fr-approval.png" });
+    await page.screenshot({ path: shot("approval") });
     await sheet.getByRole("button", { name: "Approve" }).click();
     await sheet.waitFor({ state: "detached" });
     const agents = await sv.admin("call", { method: "agents", args: [] });
@@ -165,7 +180,7 @@ try {
     if (!(await sheet.getByRole("radio", { name: "Checking required" }).isChecked())) throw new Error("not on Checking required at first");
     await sheet.getByRole("radio", { name: "Full auto" }).check();
     await until("live");
-    await page.screenshot({ path: "/tmp/e2e-fr-agent-mode.png" });
+    await page.screenshot({ path: shot("agent-mode") });
     await sheet.getByRole("radio", { name: "Checking required" }).check();
     await until("wait");
     await sheet.getByRole("button", { name: "Done" }).click();
@@ -185,7 +200,7 @@ try {
     await picker.getByRole("button", { name: "Use Claude Code" }).click();
     await page.locator(".first-card li", { hasText: "Builds tools" }).getByText(/Claude Code/).waitFor();
     await page.getByLabel("Describe it").and(page.locator(":enabled")).waitFor();
-    await page.screenshot({ path: "/tmp/e2e-fr-agents.png" });
+    await page.screenshot({ path: shot("agents") });
   });
 
   await step("Settings › AI: one Builds tools row; pick its model", async () => {
@@ -199,7 +214,7 @@ try {
     await sheet.getByRole("button", { name: "Save" }).click();
     await row.getByText(/Fable · high effort/).waitFor();
     await page.locator(".setting", { hasText: "Agents may ask for" }).getByText(/Default, Fable, Opus/).waitFor();
-    await page.screenshot({ path: "/tmp/e2e-fr-ai.png" });
+    await page.screenshot({ path: shot("ai") });
     await page.goto(`${web}/#/`);
   });
 
@@ -213,7 +228,7 @@ try {
       await row().locator('button[aria-pressed="true"]', { hasText: label }).waitFor();
       for (let i = 0; i < 50 && (await passes()) !== want; i++) await page.waitForTimeout(100);
       if ((await passes()) !== want) throw new Error(`${label}: the passes are ${await passes()}, not ${want}`);
-      if (label === "Critique only") await page.screenshot({ path: "/tmp/e2e-fr-second-look.png" });
+      if (label === "Critique only") await page.screenshot({ path: shot("second-look") });
     }
     if (/buildPasses|critique"|craft"/.test((await row().textContent()) ?? "")) throw new Error("the row shows the setting's key or its values");
     // Set elsewhere: as a set (twice, any order), and the craft alone shows as itself until another is chosen.
@@ -238,7 +253,7 @@ try {
       const [s, r] = [await seg.boundingBox(), await phone.locator(".setting", { hasText: "Second look for new tools" }).boundingBox()];
       const buttons = await seg.locator("button").evaluateAll((bs: Element[]) => bs.reduce((w: number, b: Element) => w + b.getBoundingClientRect().width, 0));
       if (!s || !r || s.x + s.width > 390 || s.width > buttons + 16) throw new Error(`the choice on a phone: ${JSON.stringify({ s, r, buttons })}`);
-      await phone.screenshot({ path: "/tmp/e2e-fr-second-look-phone.png" });
+      await phone.screenshot({ path: shot("second-look-phone") });
     } finally {
       await ctx.close();
     }
@@ -297,12 +312,12 @@ try {
   await step("build a starter: the build runs on the chosen model and the tool lands on Home", async () => {
     await page.getByRole("button", { name: "Reading list" }).click();
     await page.waitForURL(/#\/b\//);
-    await page.screenshot({ path: "/tmp/e2e-fr-building.png" });
+    await page.screenshot({ path: shot("building") });
     await page.getByText(/is ready|v1/).first().waitFor({ timeout: real ? 15 * 60_000 : 60_000 });
     await page.getByText(/Built with Claude Code · /).waitFor();
     await page.goto(`${web}/#/`);
     await page.locator(".tile-label", { hasText: "Reading List" }).waitFor();
-    await page.screenshot({ path: "/tmp/e2e-fr-home.png" });
+    await page.screenshot({ path: shot("home") });
   });
 
   await step("Hewn's tools under + New: the Official tools, a tool's page, its Source code, Install opens the install sheet (cancelled); no Hub tab; ⌘K has Hewn's tools last", async () => {
@@ -319,7 +334,7 @@ try {
     if (cards < 7) throw new Error(`${cards} of Hewn's tools`);
     // The starter is a Reading List: Hewn's counts as yours (same id), so it offers Open and Install a copy.
     await page.locator(".hub-card", { hasText: "Reading List" }).getByText("Installed").waitFor();
-    await page.screenshot({ path: "/tmp/e2e-fr-hub.png" });
+    await page.screenshot({ path: shot("hub") });
     await page.locator(".hub-card", { hasText: "Plant Log" }).click();
     await page.waitForURL(/#\/new\/tools\/plant-log$/);
     await page.getByRole("heading", { name: "Plant Log" }).waitFor();
@@ -335,7 +350,7 @@ try {
     // Hewn's own tools are Apache-2.0: the sheet says so.
     await sheet.getByText("License: Apache 2.0").waitFor();
     await sheet.getByText(/From Hewn's tools · Official/).waitFor();
-    await page.screenshot({ path: "/tmp/e2e-fr-hub-install.png" });
+    await page.screenshot({ path: shot("hub-install") });
     await sheet.getByRole("button", { name: "Cancel" }).click();
     await sheet.waitFor({ state: "detached" });
     await page.goto(`${web}/#/new/tools/reading-list`);
@@ -412,7 +427,7 @@ try {
     await row.getByText(/Daily 07:30 · next /).waitFor();
     await row.getByRole("checkbox", { name: "On" }).uncheck();
     await row.getByText(/paused/).waitFor();
-    await page.screenshot({ path: "/tmp/e2e-fr-schedules.png" });
+    await page.screenshot({ path: shot("schedules") });
   });
 
   await step("Info: Run on an operation opens the Run view on that operation", async () => {
@@ -462,7 +477,7 @@ try {
     const saidNo = page.locator(".info-notice", { hasText: "You said no to letting it connect to api.example.com" });
     await saidNo.waitFor();
     await page.locator(".pill", { hasText: "you said no" }).waitFor();
-    await page.screenshot({ path: "/tmp/e2e-fr-said-no.png" });
+    await page.screenshot({ path: shot("said-no") });
     await saidNo.getByRole("button", { name: "Authorize" }).click();
     await saidNo.waitFor({ state: "detached" });
     await page.locator(".pill.ok", { hasText: /^ready$/ }).waitFor();
@@ -516,7 +531,7 @@ try {
     await authorize.waitFor();
     if (!(await authorize.isEnabled())) throw new Error("Authorize disabled with the settings empty");
     await page.locator("dialog").getByText("Set UPSTREAM_REPO and MAINTAINER before it runs.").waitFor();
-    await page.screenshot({ path: "/tmp/e2e-fr-authorize-unset.png" });
+    await page.screenshot({ path: shot("authorize-unset") });
     await authorize.click();
     await page.getByText("Authorized. Set UPSTREAM_REPO and MAINTAINER before it runs.").waitFor();
     const r = await sv.admin("readiness", { capabilityId: "upstream-counter" });
@@ -526,7 +541,7 @@ try {
     await page.goto(`${web}/#/`);
     await page.locator(".inbox-btn").click();
     await page.locator(".inbox-row", { hasText: "Set UPSTREAM_REPO and MAINTAINER before it runs" }).waitFor();
-    await page.screenshot({ path: "/tmp/e2e-fr-authorize-inbox.png" });
+    await page.screenshot({ path: shot("authorize-inbox") });
     await page.keyboard.press("Escape");
 
     // Every switch off: the button says Deny, nothing asks for the settings, and the Inbox doesn't say they'd be enough.
@@ -561,7 +576,7 @@ try {
     await sheet.waitFor();
     if (await page.locator("dialog", { hasText: "is allowed to" }).count()) throw new Error("the grants sheet came up instead");
     await sheet.getByRole("button", { name: "Ask builder to fix" }).waitFor();
-    await page.screenshot({ path: "/tmp/e2e-fr-suspended.png" });
+    await page.screenshot({ path: shot("suspended") });
     await sheet.getByRole("button", { name: "Resume" }).click();
     await page.waitForURL(/#\/(app|run)\/runaway/);
     if ((await sv.admin("readiness", { capabilityId: "runaway" })).suspended) throw new Error("still suspended");
@@ -592,7 +607,7 @@ try {
       await files.locator(".code-files button", { hasText: "src/index.ts" }).locator(".add-n", { hasText: "+1" }).waitFor();
       await files.locator(".code-line.hunk", { hasText: /^@@ -\d+,\d+ \+\d+,\d+ @@$/ }).first().waitFor();
       await files.locator(".code-line.add", { hasText: "Changed by request." }).waitFor();
-      await page.screenshot({ path: "/tmp/e2e-fr-files.png" });
+      await page.screenshot({ path: shot("files") });
       await files.getByRole("button", { name: "Source" }).click();
       const first = files.locator(".code-body.source .code-line").first();
       await first.waitFor();
@@ -629,7 +644,7 @@ export const operations = {
     await banner.getByRole("button", { name: "Review" }).click();
     const sheet = page.locator("dialog[open]", { hasText: "wants to reset" });
     await sheet.waitFor();
-    await page.screenshot({ path: "/tmp/e2e-fr-confirm.png" });
+    await page.screenshot({ path: shot("confirm") });
     await sheet.getByRole("button", { name: "Allow once" }).click();
     const r: any = await call;
     if (r.isError || JSON.parse(r.content[0].text).result.count !== 0) throw new Error(r.content[0].text);
@@ -666,7 +681,7 @@ export const operations = {
     await banner.getByRole("button", { name: "Review" }).click();
     const sheet = page.locator("dialog[open]", { hasText: "wants to reset" });
     await sheet.getByText("2 more calls like it waiting").waitFor();
-    await page.screenshot({ path: "/tmp/e2e-fr-allow-all.png" });
+    await page.screenshot({ path: shot("allow-all") });
     await sheet.getByRole("button", { name: "Allow all 3" }).click();
     const counts = (await Promise.all(calls)).map((r: any) => (r.isError ? r.content[0].text : JSON.parse(r.content[0].text).result.count));
     if (counts.join() !== "7,8,9") throw new Error(`the calls answered ${counts.join(" · ")}`);
@@ -696,7 +711,7 @@ export const operations = {
     await tile.click();
     const card = page.locator(".card", { hasText: "It goes live only if you allow it." });
     await card.waitFor();
-    await page.screenshot({ path: "/tmp/e2e-fr-held.png" });
+    await page.screenshot({ path: shot("held") });
     await card.getByRole("link", { name: "Later" }).click();
     await page.waitForURL(/#\/app\/ui-counter/);
     await page.goto(`${web}/#/`);
@@ -751,7 +766,7 @@ export const operations = {
     await hostRow.locator("input.switch").check();
     if (await card.getByText("allow it to reach api.example.com").count()) throw new Error("the switched-off warning stays after switching it back on");
     if (await hostRow.getByText("Switched off").isVisible()) throw new Error("the row still says it's switched off");
-    await page.screenshot({ path: "/tmp/e2e-fr-one-allow.png" });
+    await page.screenshot({ path: shot("one-allow") });
     await card.getByLabel("CITY").fill("Umeå");
     if (await card.locator(".notice.warn").isVisible()) throw new Error("a warning stays with everything filled in and switched on");
     await yes.click();
@@ -798,14 +813,14 @@ export const operations = {
     // The reading the page gets (changed below for All clear and Read in part).
     let shown: typeof reading & { cut?: string[] } = reading;
     await page.route(own, async (r: any) => {
-      const res = await r.fetch();
+      const res = await sendOn(r);
       const j = await res.json();
       if (j.review) j.review.warnings = [warning];
       await r.fulfill({ response: res, json: j });
     });
     await page.route(events, (r: any) => r.abort());
     await page.route(context, async (r: any) => {
-      const res = await r.fetch();
+      const res = await sendOn(r);
       await r.fulfill({ response: res, json: { ...(await res.json()), reading: shown } });
     });
     let sent = 0;
@@ -822,14 +837,14 @@ export const operations = {
       if ((await look.getByRole("button", { name: "Show what the code does" }).getAttribute("aria-expanded")) !== "false") throw new Error("Show isn't marked folded");
       await card.getByRole("button", { name: "Ask builder to fix" }).waitFor();
       if (await look.getByRole("button", { name: "Ask builder to fix" }).count()) throw new Error("Ask builder to fix is in the folded reading");
-      await page.screenshot({ path: "/tmp/e2e-fr-held-folded.png" });
+      await page.screenshot({ path: shot("held-folded") });
       // A warning's file and line open the files in the Source code sheet, at that line; so does The files it changes.
       await card.locator(".review-warning-at", { hasText: "src/index.ts:3" }).click();
       const sheet = page.locator("dialog[open]", { hasText: "Source code" });
       const line = sheet.locator(".code-line.hl");
       await line.waitFor();
       if ((await line.locator(".no").last().innerText()).trim() !== "3") throw new Error(`highlighted: ${await line.innerText()}`);
-      await page.screenshot({ path: "/tmp/e2e-fr-held-warning.png" });
+      await page.screenshot({ path: shot("held-warning") });
       await sheet.getByRole("button", { name: "Done" }).click();
       await sheet.waitFor({ state: "detached" });
       await card.getByRole("button", { name: "The files it changes ›" }).click();
@@ -846,7 +861,7 @@ export const operations = {
       if (focused !== "true,true") throw new Error(`the focus after Show: ${focused}`);
       await look.getByRole("button", { name: "Ask builder to fix" }).waitFor();
       if ((await card.getByRole("button", { name: "Ask builder to fix" }).count()) !== 1) throw new Error("Ask builder to fix isn't there once");
-      await page.screenshot({ path: "/tmp/e2e-fr-held-open.png" });
+      await page.screenshot({ path: shot("held-open") });
       await look.locator(".review-warning-at", { hasText: "src/index.ts:2" }).click();
       await sheet.locator(".code-line.hl .no", { hasText: /^2$/ }).waitFor();
       await sheet.getByRole("button", { name: "Done" }).click();
@@ -928,7 +943,7 @@ export const operations = {
     await app.locator("#inc").click();
     await app.locator("#inc").click();
     await app.locator("#n", { hasText: /^5$/ }).waitFor({ timeout: 10_000 });
-    await tab.screenshot({ path: "/tmp/e2e-fr-try-it.png" });
+    await tab.screenshot({ path: shot("try-it") });
     // No popups or downloads for code the owner hasn't allowed.
     if (/allow-popups|allow-downloads/.test((await tab.locator("iframe.app-frame").getAttribute("sandbox")) ?? "")) throw new Error("the preview's frame allows popups or downloads");
     // A reload goes on with the same preview: it doesn't start a new one.
@@ -995,7 +1010,7 @@ export const operations = {
     await sheet.getByText("Someone else's work: the notice it came with goes with it.").waitFor();
     await sheet.getByLabel("License").selectOption("none");
     await sheet.getByText("It arrived without a license.", { exact: false }).waitFor();
-    await page.screenshot({ path: "/tmp/e2e-fr-share.png" });
+    await page.screenshot({ path: shot("share") });
     await sheet.getByRole("button", { name: "Done" }).click();
     await page.goto(`${web}/#/c/shared-log/v/1`);
     // The router holds Info (with its own Share…) until the version page is ready: wait for it.
@@ -1029,7 +1044,7 @@ export const operations = {
     const url = await link.getByLabel("The link").inputValue();
     const m = /^https:\/\/hewn\.example\.com\/share\/([A-Za-z0-9_-]{32,})$/.exec(url);
     if (!m) throw new Error(`the link: ${url}`);
-    await page.screenshot({ path: "/tmp/e2e-fr-link.png" });
+    await page.screenshot({ path: shot("link") });
     await link.getByRole("button", { name: "Done" }).click();
     // The public listener answers it on any host (a tunnel's too), with the bundle and the robots header.
     const pub = `http://127.0.0.1:${publicPort}`;
@@ -1044,7 +1059,7 @@ export const operations = {
     const again = page.locator("dialog[open]", { hasText: "Share Shared Log" });
     const row = again.locator("li", { hasText: "until you revoke it · 1 download" });
     await row.waitFor();
-    await page.screenshot({ path: "/tmp/e2e-fr-links.png" });
+    await page.screenshot({ path: shot("links") });
     await row.getByRole("button", { name: "Revoke" }).click();
     await page.locator("dialog[open]", { hasText: "Revoke this link?" }).getByRole("button", { name: "Revoke" }).click();
     await row.waitFor({ state: "detached" });
@@ -1059,7 +1074,7 @@ export const operations = {
     await page.getByText("Connected Claude Code").waitFor();
     await page.getByText(/Let Claude Code run/).first().waitFor();
     await page.getByText("Installed from a file · v1").waitFor();
-    await page.screenshot({ path: "/tmp/e2e-fr-activity.png", fullPage: true });
+    await page.screenshot({ path: shot("activity"), fullPage: true });
   });
 
   await step("a hidden tab makes no requests: its refreshes wait, then go when it's shown, marked as refreshes", async () => {
@@ -1239,7 +1254,7 @@ export const operations = {
       try {
         let updated = false;
         await old.route(`${web}/api/**`, async (r: any) => {
-          const res = await r.fetch();
+          const res = await sendOn(r);
           await r.fulfill({ response: res, headers: { ...res.headers(), ...(updated ? { "x-hewn-web": "0123456789abcdef" } : {}) } });
         });
         await old.goto(`${web}/#/app/quiet-counter`);
@@ -1281,7 +1296,7 @@ export const operations = {
       // Hewn updated under the page: the same server, answering with another web build.
       let updated = false;
       await p.route("**/api/**", async (r: any) => {
-        const res = await r.fetch();
+        const res = await sendOn(r);
         await r.fulfill({ response: res, headers: { ...res.headers(), ...(updated ? { "x-hewn-web": "0123456789abcdef" } : {}) } });
       });
       const refreshes: string[] = [];
@@ -1345,7 +1360,7 @@ export const operations = {
       await p.waitForTimeout(500);
       if (!owners.some((u) => u.includes("/api/inbox"))) throw new Error("opening the Inbox didn't ask for it");
       await p.keyboard.press("Escape");
-      await p.screenshot({ path: "/tmp/e2e-fr-stale-tab.png" });
+      await p.screenshot({ path: shot("stale-tab") });
       updated = false;
       await toast.getByRole("button", { name: "Reload" }).click();
       await p.waitForLoadState();
@@ -1460,7 +1475,7 @@ export const operations = {
       if (!/test cases failed|didn't pass/.test(text)) throw new Error(`the box: ${text}`);
       await page.locator(".drawer .held-context", { hasText: "it failed" }).waitFor();
       await page.waitForTimeout(500);
-      await page.screenshot({ path: "/tmp/e2e-fr-failed-fix.png" });
+      await page.screenshot({ path: shot("failed-fix") });
       if (sent) throw new Error(`${sent} request(s) to the intake or the build before Send`);
       const now = await page.evaluate(async (id: string) => (await (await fetch(`/api/builds/${id}`, { headers: { "x-hewn-ui": "1" } })).json()).retriedAs ?? null, b.buildId);
       if (now) throw new Error(`a build started: ${now}`);
@@ -1606,7 +1621,7 @@ export const operations = {
       await strip.waitFor({ state: "attached", timeout: 8000 });
       await p.waitForTimeout(300);
       if (await strip.isVisible()) throw new Error("the strip shows under the open drawer");
-      await p.screenshot({ path: "/tmp/e2e-fr-phone-drawer.png" });
+      await p.screenshot({ path: shot("phone-drawer") });
       await p.locator(".drawer").getByRole("button", { name: "Close" }).click();
       await strip.waitFor({ state: "visible", timeout: 3000 });
     } finally {
@@ -1936,7 +1951,7 @@ export const operations = {
       const own = /\/api\/builds\/[^/]+(\?.*)?$/;
       const events = /\/api\/builds\/[^/]+\/events/;
       await page.route(own, async (r: any) => {
-        const res = await r.fetch();
+        const res = await sendOn(r);
         const j = await res.json();
         if (j.status === "failed") j.failure = { ...j.failure, paused: true, title: "Paused", detail: "Its work is kept: Continue lets it go on." };
         await r.fulfill({ response: res, json: j });
@@ -2151,6 +2166,6 @@ export const operations = {
   await browser.close();
   await sv.stop();
   rmSync(root, { recursive: true, force: true });
-  console.log(failed ? "E2E failed (screenshot: /tmp/e2e-fr-fail.png)" : "E2E passed");
+  console.log(failed ? `E2E failed (screenshot: ${shot("fail")})` : "E2E passed");
   process.exit(failed ? 1 : 0);
 }

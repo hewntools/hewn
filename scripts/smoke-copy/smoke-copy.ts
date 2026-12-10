@@ -265,7 +265,8 @@ try {
   const ports = await copyPorts(undefined, avoid);
   assertSpare([ports.port, ports.publicPort], avoid);
   facts.ports = ports;
-  const keep = ["PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "HEWN_BROWSER"];
+  // XDG_RUNTIME_DIR: on Linux `hewn doctor` reaches the user's systemd through it.
+  const keep = ["PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "XDG_RUNTIME_DIR", "HEWN_BROWSER"];
   const base = Object.fromEntries(keep.filter((k) => process.env[k] !== undefined).map((k) => [k, process.env[k]]));
   // Only these: nothing of a live Hewn's environment (a build service, a proxy secret, a metrics port) reaches the copy.
   const copyEnv = { ...base, HEWN_HOME: copy.home, HEWN_PORT: String(ports.port), HEWN_PUBLIC_PORT: String(ports.publicPort), HEWN_KEY_SOURCE: "file", HEWN_SCHEDULES: "off", HEWN_NETWORK: network };
