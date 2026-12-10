@@ -79,18 +79,23 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - run: npm ci --no-audit --no-fund
+      - id: install
+        run: npm ci --no-audit --no-fund
       - run: npm run typecheck
       - name: Doctor (install builds)
         run: node --disable-warning=ExperimentalWarning packages/cli/src/cli.ts doctor || true
       - name: Tests (unit, sandbox and escape, workerd)
         run: npm test
+      # The E2E runs even when a test failed: one run on this machine tells about both, as Linux's parallel jobs do.
       - name: Browser for the E2E
+        id: browser
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
           mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y >/dev/null
           npm i --no-audit --no-fund playwright-core@1.62.1
           npx playwright-core install --with-deps chromium-headless-shell
       - name: E2E (first run, approvals, schedules, confirmations)
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         env:
           # Where the E2E writes its screenshots; without it they go to the temp folder, which differs per runner.
           SHOTS_DIR: ${{ runner.temp }}/e2e-shots
