@@ -780,6 +780,13 @@ describe("web client (owner surface)", () => {
       const next = (await api("/settings", { method: "PUT", body: { maxBuildAttempts: 2, discovery: "tools" } })).json;
       assert.equal(next.maxBuildAttempts, 2);
       assert.equal(JSON.parse(readFileSync(`${t.home.root}/platform.json`, "utf8")).discovery, undefined);
+      // Settings › AI › Reading code: When I ask is kept, and Every time again.
+      const reading = (codeReading: string) => api("/settings", { method: "PUT", body: { codeReading } });
+      assert.equal((await reading("asked")).json.codeReading, "asked", "the reply carries it");
+      assert.equal((await api("/settings")).json.codeReading, "asked", "and a later read has it");
+      assert.equal(JSON.parse(readFileSync(`${t.home.root}/platform.json`, "utf8")).codeReading, "asked");
+      assert.equal((await reading("sometimes")).status, 400, "only always or asked");
+      assert.equal((await reading("always")).json.codeReading, "always");
     });
 
     test("connect an agent: registers the address, then the harness signs in (no token anywhere)", async () => {
