@@ -10,7 +10,7 @@ Users install with `npm install -g @hewntools/cli` (or `curl -fsSL https://hewn.
    - commit
 2. Tag that commit with the same version and a leading `v`: `git tag v0.4.1 && git push origin v0.4.1`.
 3. CI runs on the tag on Linux (macOS only on a manual run: Actions → CI → Run workflow, worth doing before a release that touches the macOS sandbox, service or install). It fails if the tag and `package.json` disagree. Don't publish a tag that's red: delete it (`git push origin :v0.4.1`) and fix forward.
-4. Once the tag's run is green, CI makes the GitHub release, with the version's section of `CHANGELOG.md` as its notes (`scripts/release-notes.ts`; links into the repo go to GitHub at the tag). A red tag gets none; re-running the failed job until it's green makes it.
+4. Once the tag's run is green, CI makes the GitHub release, with the version's section of `CHANGELOG.md` as its notes (`scripts/release-notes.ts`; links into the repo go to GitHub at the tag). A red tag gets none; re-running the failed job until it's green makes it. `sh scripts/backfill-releases.sh` lists the tags on GitHub without a release (the ones from before CI made them); `--go` makes theirs the same way, none marked Latest.
 
 ## Publish to npm
 
