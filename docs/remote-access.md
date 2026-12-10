@@ -2,7 +2,7 @@
 
 This guide is for a Hewn on an always-on machine (a Mac mini, a home server, a VPS) that you want to reach from your phone and other computers. You give Hewn an address you own (the **public URL**), put HTTPS in front of it, sign each device in once with a link from the server, and from then on with a **passkey**.
 
-It's a self-hosting setup: a domain, DNS and a reverse proxy. For access from anywhere without running a server, [Hewn Cloud](https://hewn.tools/#cloud), the hosted version (coming later), is the easy path.
+It's a self-hosting setup: a domain, DNS and a reverse proxy. For access from anywhere without running a server, [Hewn Cloud](https://hewn.tools/#cloud), the hosted version, is the easy path. It's an invite-only alpha: invites go out in small waves, to people on the waitlist, and the price isn't set yet.
 
 Without a public URL, the web client is only on the machine Hewn runs on (`hewn open`).
 
