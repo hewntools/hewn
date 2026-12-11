@@ -205,6 +205,11 @@ describe("workerd host (integration)", () => {
     const caps = JSON.parse((await http("/api/capabilities", cookie)).body);
     assert.ok(caps.some((c: any) => c.id === "running-log"));
     assert.equal((await http("/_platform/ui.css")).status, 200);
+    // The web client's reusable parts, after ui.css: served too, as CSS.
+    const parts = await http("/_platform/parts.css");
+    assert.equal(parts.status, 200);
+    assert.match(parts.headers["content-type"], /^text\/css/);
+    assert.match(page.body, /href="\/_platform\/ui.css">\s*<link rel="stylesheet" href="\/_platform\/parts.css">/, "the page loads parts.css right after ui.css");
   });
 
   test("a tampered version blob is refused once it is loaded again (after a restart)", async () => {

@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-/* The web client's layout and its own screens' parts, on top of the shared design system (/_platform/ui.css).
-   It is moving to tokens only (colours, radii and fonts from ui.css; today's exceptions are LAYOUT_DRIFT in
-   test/design-system.test.ts). A part another product or a tool needs moves into
-   ui.css; here a ui.css component is placed, not redrawn (design/hewn/DESIGN-SYSTEM.md, "The web client's own
-   classes"). It's in ui.css's cascade layer ("hewn"), so the two cascade as one sheet, by specificity and order. */
+/* The web client's layout and its own screens' parts, on top of the shared design system (/_platform/ui.css and
+   /_platform/parts.css). It is moving to tokens only (colours, radii and fonts from ui.css; today's exceptions are
+   LAYOUT_DRIFT in test/design-system.test.ts). A part another product or a tool needs moves into the design system
+   (parts.css); here a design-system component is placed, not redrawn (design/hewn/DESIGN-SYSTEM.md, "The web
+   client's own classes"). It's in ui.css's cascade layer ("hewn"), so the sheets cascade as one, by specificity and order. */
 @layer hewn {
 [hidden] { display: none !important; }
 body { min-height: 100vh; }
@@ -23,19 +23,8 @@ body > .wallpaper { position: fixed; }
 .glass-bar > a { display: inline-flex; align-items: center; text-decoration: none; font-size: var(--fs-sm); font-weight: 550; }
 .glass-bar > a:hover, .glass-bar > button:hover { color: var(--text); }
 .notice > span { min-width: 0; overflow-wrap: anywhere; }
-/* ---- both looks: a panel with a head (glyph tile, title + byline, status) ---- */
-.look { display: flex; flex-direction: column; gap: var(--s2); padding: 14px 16px 16px; border-radius: 14px; background: var(--surface-2); }
-.look-head { display: flex; align-items: center; gap: var(--s3); margin-bottom: 4px; }
-.look-head > .col { flex: 1; min-width: 0; }
-.look-head .strong { font-size: var(--fs); }
-.look-title { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; }
-/* The reading's verdict, on its edge: warnings amber, all clear green (as .model-row.current marks with an inset rule). */
-.look.warn { box-shadow: inset 3px 0 0 var(--warn); }
-.look.ok { box-shadow: inset 3px 0 0 var(--ok); }
 /* A finding: title and file:line, then why. */
 .finding-title { font-weight: 600; }
-/* A pixel glyph inside a button (as the Inbox button has one). */
-.btn-glyph { width: 12px; height: 12px; fill: currentColor; flex: none; }
 /* Its screen: the desktop and the phone render side by side, the same height. */
 .look-shots { display: grid; grid-template-columns: 1.6fr 0.462fr; gap: 8px; align-items: start; }
 .look-shots img { display: block; width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--border); }
@@ -43,10 +32,6 @@ body > .wallpaper { position: fixed; }
 /* The play tile opens the preview, as Try it does. */
 .look-play { display: flex; flex: none; border-radius: 10px; }
 .look-play:hover .app-icon { filter: brightness(1.08); }
-/* The reading folds to its head: the head opens it, Show/Hide at its end. */
-.look.folds .look-head { cursor: pointer; }
-.look.folds > .look-head:last-child { margin-bottom: 0; }
-.look-toggle { flex: none; }
 /* The files it changes: a link to the Source code sheet, as the install sheet's. */
 .link.review-files { padding: 0; }
 /* On a phone the code browser stacks: its pane takes the width (sized to its lines, it ran past the sheet's edge). */
@@ -61,7 +46,6 @@ body > .wallpaper { position: fixed; }
 .try-ended .empty { border: 0; padding: var(--s6); }
 .try-ended .app-icon { opacity: .55; filter: grayscale(1); }
 @media (max-width: 640px) {
-  .look { padding: 12px 12px 14px; }
   .try-strip { padding: 10px var(--s4); }
 }
 .sandbox-off { margin: 0 var(--s6) var(--s4); }
@@ -69,38 +53,20 @@ body > .wallpaper { position: fixed; }
 
 /* Generic column page (Activity, Agents, Settings, Info) */
 .column { width: min(var(--w, 760px), 100% - var(--s6)); margin: 0 auto; padding: var(--s4) 0 var(--s7); display: flex; flex-direction: column; gap: var(--s4); }
-.flush { margin: 0; }
-.col { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.grow { flex: 1; min-width: 0; }
-.row.tight { gap: var(--s2); }
-.row.wrap { flex-wrap: wrap; }
-.stack-sm { display: flex; flex-direction: column; gap: var(--s2); }
-.stack-md { display: flex; flex-direction: column; gap: var(--s4); }
-.stack-lg { display: flex; flex-direction: column; gap: var(--s3); }
-.self-start { align-self: flex-start; }
-.self-center { align-self: center; }
-.strong { font-weight: 600; }
-.lead { font-size: var(--fs-lg); }
-.actions.flush { margin-top: 0; }
 .actions.between { justify-content: space-between; }
-.clip { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.time { width: 44px; text-align: right; flex: none; }
 .menu.context { position: fixed; z-index: 60; }
 .dialog { display: flex; flex-direction: column; gap: var(--s4); padding: 28px; }
 .dialog:not([open]) { display: none; }
 .dialog > .actions { margin-top: 0; }
-.dialog-body { font-size: var(--fs-sm); line-height: 1.6; }
-.sheet-head { gap: 14px; flex-wrap: nowrap; }
 .icon-head { align-items: center; }
 .icon-head > .icon-preview { display: flex; }
 .icon-draw { align-items: center; }
-.sheet-title { font-size: var(--fs-lg); font-weight: 650; letter-spacing: -0.01em; }
 .dialog .list .grow input { margin-top: var(--s1); }
 code.token { overflow-wrap: anywhere; }
 
 /* F1 first run: one moment screen */
 .first-run { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 20px; width: min(820px, 100%); padding: 0 120px 40px; }
-.first-run .first-display { font-size: 44px; }
+.first-run .first-display { font-size: var(--fs-3xl); }
 .first-card { padding: 6px 18px; }
 .card-eyebrow { padding: 12px 0 4px; }
 .first-make.disabled { opacity: .5; }
@@ -116,8 +82,8 @@ code.token { overflow-wrap: anywhere; }
 @media (min-width: 1280px) { .home-grid { --col: 132px; width: min(calc(var(--n, 8) * var(--col)), calc(8 * var(--col))); max-width: 100%; row-gap: 40px; } }
 @media (min-width: 1720px) { .home-grid { --col: 140px; width: min(calc(var(--n, 10) * var(--col)), calc(10 * var(--col))); max-width: 100%; row-gap: 44px; } }
 @media (max-width: 860px) { .home-grid { grid-template-columns: repeat(auto-fill, 112px); justify-content: center; width: 100%; } }
-.tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: var(--s1); color: var(--text); text-decoration: none; cursor: pointer; border-radius: var(--radius); touch-action: manipulation; -webkit-touch-callout: none; user-select: none; }
-.tile:hover { color: var(--text); }
+.home-grid .tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: var(--s1); color: var(--text); text-decoration: none; cursor: pointer; border-radius: var(--radius); touch-action: manipulation; -webkit-touch-callout: none; user-select: none; }
+.home-grid .tile:hover { color: var(--text); }
 .tile-icon { display: inline-flex; }
 /* Two lines at most, broken between words; a word too long for the tile ends in an ellipsis. */
 .tile-label { font-size: var(--fs-sm); text-align: center; max-width: 112px; line-height: 1.3; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-overflow: ellipsis; }
@@ -159,8 +125,6 @@ code.token { overflow-wrap: anywhere; }
 .chat-card .thread:empty, .chat-col .thread:empty { display: none; }
 /* The new-tool chat: the conversation, then the one box (no card around it). */
 .chat-col { display: flex; flex-direction: column; gap: var(--s4); }
-textarea.composer-input { flex: 1; min-height: 44px; max-height: 40vh; resize: none; overflow-x: hidden; overflow-y: auto; border-radius: var(--radius); line-height: 1.45; }
-.composer { flex-wrap: nowrap; align-items: flex-end; }
 .intake-activity:empty { display: none; }
 .spec-name { font-size: 22px; font-weight: 650; letter-spacing: var(--track-tight); }
 a.spec-name { color: var(--text); text-decoration: none; }
@@ -195,8 +159,6 @@ body.app-mode #app { height: 100vh; }
 .info-page { --w: 1100px; }
 .info-head { display: flex; align-items: center; gap: 20px; }
 @media (max-width: 760px) { .info-head { flex-wrap: wrap; } }
-.title-xl { font-size: var(--fs-2xl); letter-spacing: -0.025em; line-height: 1.1; margin: 0; }
-.title-lg { font-size: var(--fs-xl); letter-spacing: -0.02em; line-height: 1.15; margin: 0; }
 .info-notice { align-items: center; }
 .info-sections { display: flex; flex-direction: column; gap: var(--s4); }
 .info-col { display: contents; }
@@ -234,8 +196,6 @@ body.app-mode #app { height: 100vh; }
 .version-tile { flex: none; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 16px; background: var(--surface-2); border: 1px solid var(--border); font: 650 18px var(--mono); letter-spacing: -0.02em; }
 .back-ref { display: inline-flex; align-items: center; gap: 6px; }
 .back-ref .cap-ref { font-weight: 600; }
-.side-list > .side-back { min-height: 48px; padding: 0 var(--s3); margin-bottom: 8px; color: var(--text); text-decoration: none; font-size: var(--fs); font-weight: 600; }
-.side-list > .side-back:hover { color: var(--accent-ink); }
 .version-actions { flex: none; }
 .card.version-panel { margin: 0; padding: 20px; }
 /* Loading the next part: its text fades only if it takes a while; the panel's ground never changes (that flashed). */
@@ -243,22 +203,16 @@ body.app-mode #app { height: 100vh; }
 .version-panel .thread.kept { max-height: none; overflow: visible; margin-top: 0; }
 .version-log { max-height: none; }
 /* S1/S2 Share…, R1/R3 install, Write it yourself (design pass 3). */
-label.field.flush { margin: 0; }
-.pretty { text-wrap: pretty; }
 .share-eyebrow { padding-bottom: 4px; }
 .share-never { padding-top: 6px; }
 .share-ways.off { opacity: .45; }
 .share-version { width: 90px; }
 .license-select { width: 190px; flex: none; }
 .install-source { padding: 0; }
-.drop-zone { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 140px; border: 1.5px dashed var(--border-strong, var(--border)); border-radius: var(--radius-lg); background: var(--surface-2); }
-.drop-zone.over { border-color: var(--accent); background: var(--accent-soft); }
-.code-edit { display: block; width: 100%; min-height: 360px; margin: 0; padding: 10px 14px; border: 0; border-radius: 0; resize: vertical; font: 12.5px/1.75 var(--mono); background: var(--log-bg); color: var(--log-text); }
 dialog.wide-sheet .code-body { max-height: 56vh; }
 .sample-cols { display: flex; gap: var(--s4); align-items: flex-start; }
 .sample-guide { width: 360px; flex: none; }
 .sample-example { max-height: none; margin-bottom: 8px; font-size: 11.5px; white-space: pre; overflow-x: auto; }
-.code-pane > textarea.code-edit { background: var(--log-bg); color: var(--log-text); border: 0; box-shadow: none; }
 .sample-fields { display: flex; flex-wrap: wrap; gap: 2px 10px; }
 .sample-field { white-space: nowrap; }
 @media (max-width: 900px) { .sample-cols { flex-direction: column; } .sample-guide { width: 100%; } }
@@ -277,13 +231,6 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 /* An opened row (also the Inbox's Recent): what it opens to sits under its line, from the text's edge (past the 8px dot
    and the row's gap) to the time's edge (before the chevron's 12px and the gap), so the dot, who, when and chevron
    stay on the row's own line, and each line's figure (a duration, a cost) sits under the row's time. */
-.list > li:has(> .row-detail) { flex-wrap: wrap; }
-.list > li > .row-detail { order: 1; flex: 1 0 100%; display: flex; flex-direction: column; gap: var(--s3); padding: 2px calc(12px + var(--s3)) var(--s2) calc(8px + var(--s3)); }
-.row-detail-item { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.row-detail-item + .row-detail-item { padding-top: var(--s3); border-top: 1px solid var(--border); }
-.row-detail-head { display: flex; align-items: baseline; gap: var(--s2); min-width: 0; }
-.detail-failed { color: var(--danger); }
-.row-detail-error { min-width: 0; overflow-wrap: anywhere; }
 
 .settings-list { margin-top: 6px; }
 .setting.compact { min-height: 52px; cursor: pointer; }
@@ -329,35 +276,17 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
   .home { padding-top: var(--s5); }
   .home-inner { width: 100%; }
   .home-grid { grid-template-columns: repeat(3, 1fr); row-gap: var(--s5); width: 100%; }
-  .title-xl { font-size: var(--fs-xl); }
   .column { width: calc(100% - var(--s5)); }
   .sandbox-off { margin: 0 var(--s4) var(--s3); }
 }
 
 .pending-card { padding: 18px 20px; box-shadow: inset 0 0 0 1px var(--warn-soft); }
-.user-code { font: 600 15px/1 ui-monospace, monospace; letter-spacing: 0.08em; padding: 6px 10px; border-radius: var(--radius-xs); background: var(--warn-soft); }
 .pending-card input[type="text"] { width: 180px; }
 .cap-pick { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); padding: var(--s2) 0 var(--s3); }
 .steps.plain { list-style: decimal; padding-left: 1.25em; gap: var(--s2); }
-.pointer { white-space: pre-wrap; margin: 0; padding: var(--s3); border-radius: var(--radius-xs); background: var(--warn-soft); font-family: ui-monospace, monospace; }
-
-
 
 .list > li.soon { opacity: .62; }
-/* Builder / intake: a vertical list per job. */
-fieldset.job { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-fieldset.job legend { padding: 0; margin-bottom: var(--s2); font-size: var(--fs-sm); }
-fieldset.job legend .sub { color: var(--text-2); }
-.job-option { display: flex; align-items: center; gap: var(--s3); padding: 8px 10px; border-radius: var(--radius); cursor: pointer; }
-.job-option:hover { background: var(--surface-2); }
-.job-option:has(input:checked) { background: var(--accent-soft); }
-.job-option.unavailable { cursor: default; opacity: .6; }
-.job-option.unavailable:hover { background: none; }
-.job-option .sub { font-size: var(--fs-xs); color: var(--text-2); }
 
-/* A quiet way back to the parent page (Activity → Settings). */
-.back-link { color: var(--text-2); text-decoration: none; align-self: flex-start; }
-.back-link:hover { color: var(--text); }
 
 /* Settings → Models */
 .model-cap { width: 96px; }
@@ -366,25 +295,11 @@ fieldset.job legend .sub { color: var(--text-2); }
 .schedule-ticks { gap: 4px; }
 .schedule-ticks label { align-items: flex-start; cursor: pointer; }
 .schedule-ticks input { margin-top: 2px; flex: none; }
-.model-list { display: flex; flex-direction: column; max-height: 50vh; overflow-y: auto; gap: 2px; }
-.model-row { display: flex; align-items: center; gap: var(--s3); text-align: left; padding: var(--s2) var(--s3); border-radius: var(--radius-sm); background: transparent; border: 0; width: 100%; }
-.model-row:hover { background: var(--surface-2); }
-.model-row.current { background: var(--surface-2); box-shadow: inset 3px 0 0 var(--accent); }
-.model-meta { align-items: flex-end; text-align: right; flex: none; }
-.notice.info { background: var(--info-soft); }
 
 /* ---------- Design pass 2: layout for the new pieces (components are in ui.css) ---------- */
-.row.end { justify-content: flex-end; }
-.row.nowrap { flex-wrap: nowrap; }
-.row.baseline { align-items: baseline; }
-.stack-xs { display: flex; flex-direction: column; gap: 4px; }
-.clip-1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.danger-text, .list > li .sub.danger-text { color: var(--danger); }
-.warn-text { color: var(--warn); }
 /* Q1–Q3 Hewn's tools under + New (design pass 3's Hub): one grid of cards, a tool's page, the options under New, the hosted first run. */
 .hub-head { gap: 16px; align-items: center; }
 .hub-head > input { flex: 1; min-width: 0; }
-.chip-divider { width: 1px; height: 20px; background: var(--border); }
 .hub-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 16px; }
 @media (max-width: 760px) { .hub-grid { grid-template-columns: 1fr; } }
 .card.hub-card { margin: 0; padding: 0; overflow: hidden; display: flex; flex-direction: column; color: inherit; text-decoration: none; }
@@ -412,25 +327,17 @@ fieldset.job legend .sub { color: var(--text-2); }
 .hub-shot-btn.screen > img { aspect-ratio: 16 / 9; object-fit: cover; object-position: top center; }
 .hub-shot-btn.widget { display: grid; place-items: center; padding: 16px; }
 .hub-shot-btn.widget > img { width: auto; height: auto; max-width: 100%; max-height: 100%; object-fit: contain; }
-dialog.lightbox { width: min(1200px, 94vw); }
-.lightbox-img { display: block; max-width: 100%; max-height: 80vh; margin: 0 auto; border-radius: var(--radius); cursor: zoom-out; }
 .hub-cols { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 20px; align-items: start; }
 @media (max-width: 760px) { .hub-cols { grid-template-columns: 1fr; } .hub-shots { grid-template-columns: 1fr; } }
 .hub-what > .pretty, .hub-what > .small { padding-bottom: 6px; }
 .first-shelf { margin-top: var(--s4); }
-.wide { width: 100%; }
-.center { text-align: center; }
-.inset-block { padding: 14px; border-radius: 14px; background: var(--surface-2); }
 
 /* Top bar: four tabs + the Inbox; on a phone the tabs fold into ☰. */
 .nav-menu { display: none; }
 .inbox-btn svg.glyph { fill: currentColor; color: var(--text); }
 .inbox-panel .inbox-row .grow { gap: 1px; }
 .inbox-panel .inbox-row > .app-icon { flex: none; }
-.inbox-eyebrow { padding: 6px 10px; }
 .inbox-panel hr { width: auto; }
-.inbox-recent { padding: 0 10px; }
-.inbox-recent > li { min-height: 36px; padding: 4px 0; }
 .blocking-banner .dot { flex: none; }
 
 /* F4 Edit Home */
@@ -452,7 +359,7 @@ dialog.lightbox { width: min(1200px, 94vw); }
    away and the box sat on the screen's edge. */
 .drawer-intake { display: flex; flex-direction: column; gap: var(--s3); min-height: 100%; flex: none; }
 .drawer-intake > :first-child { margin-top: auto; }
-.drawer-title { font-size: 24px; font-weight: 650; letter-spacing: -0.02em; }
+.drawer-title { font-size: var(--fs-xl); font-weight: 650; letter-spacing: -0.02em; }
 .drawer .composer textarea { min-height: 72px; }
 /* Continuing an earlier conversation scrolls the box into view: with the same space under it. */
 .drawer .composer { scroll-margin-bottom: 20px; }
@@ -469,7 +376,6 @@ dialog.lightbox { width: min(1200px, 94vw); }
 /* A brief on its card: what a new tool keeps (a change: what it changes) and what's decided, three lines each (the rest under Show brief). */
 .brief-part { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
 .proposal-row .inset-block { margin-top: 6px; }
-.caret-btn { margin-top: 6px; color: var(--text-3); }
 .earlier-proposal { align-self: flex-start; padding: 0; color: var(--text-2); }
 .spec-card.superseded { opacity: .7; }
 
@@ -482,15 +388,11 @@ dialog.lightbox { width: min(1200px, 94vw); }
 
 /* Settings with sections */
 .settings-layout { padding: var(--s4) 0 var(--s7); }
-.side-list > .side-item { display: flex; align-items: center; min-height: 40px; padding: 0 var(--s3); border-radius: var(--radius); color: var(--text-2); text-decoration: none; font-size: var(--fs-sm); }
-.side-list > .side-item:hover { background: var(--surface-2); color: var(--text); }
-.side-list > .side-item[aria-current="page"] { background: var(--surface-3); color: var(--text); font-weight: 600; }
 .back-inline { padding: 0; text-decoration: none; }
 .about-card { padding: 20px; display: flex; align-items: center; gap: 18px; }
 .about-name { font-size: 20px; font-weight: 650; letter-spacing: -0.01em; }
 .upgrade-card { padding: 16px 20px; }
 .month-card { padding: 16px 20px; }
-.big-figure { font-size: 24px; font-weight: 650; letter-spacing: -0.02em; }
 .blocks.warn i.on { background: var(--warn); }
 .tier-row { min-height: 52px; }
 .tier-row .tier-name { width: 90px; flex: none; }
@@ -507,8 +409,6 @@ dialog.lightbox { width: min(1200px, 94vw); }
 .time-input { width: 110px; }
 .day-select { width: 90px; }
 .code-input { font-size: 22px; letter-spacing: .3em; text-align: center; }
-.signed-in { display: flex; align-items: center; gap: var(--s3); }
-.check-mark { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--ok-soft); color: var(--ok); font-size: 20px; font-weight: 700; }
 .change-list { list-style: none; padding-left: 0; margin: 0; }
 .review-example { max-height: 16em; overflow: auto; }
 
@@ -534,22 +434,18 @@ dialog.lightbox { width: min(1200px, 94vw); }
   .nav-menu { display: inline-flex; }
   .home-grid, .home-grid.editing { grid-template-columns: repeat(4, 1fr); row-gap: 18px; justify-items: center; }
   .home-grid .tile .app-icon { --size: 60px !important; }
-  .home-grid .tile-label { font-size: 11px; max-width: 84px; }
+  .home-grid .tile-label { font-size: var(--fs-2xs); max-width: 84px; }
   .home-grid .tile-widget { grid-column: 1 / -1; width: 100%; margin: 0; }
   .home-grid .tile-widget.w-large { grid-row: span 2; }
   .settings-layout { width: calc(100% - var(--s5)); }
   .edit-hint { display: none; }
 }
-.inbox-recent > li::after, .inbox-recent .pill { display: none; }
-.inbox-recent .row.wrap { flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
 .glass-bar > button[aria-pressed="true"] { background: var(--surface-3); color: var(--text); }
 
 /* Design pass 2, round 2 */
 .dialog:focus { outline: none; }
 /* Brand logos on agent and provider tiles (masks, in the tile's glyph colour). */
 .app-icon .icon-mask.logo { width: 54%; height: 54%; }
-/* The Inbox: a pulsing pixel while something builds. */
-.inbox-building { position: absolute; bottom: 6px; right: 6px; width: 5px; height: 5px; border-radius: 1px; background: var(--accent); box-shadow: var(--glow); animation: ws-pulse 1.4s var(--ease) infinite; }
 /* Someone is typing: three dots bouncing in turn. */
 .bubble.typing { display: inline-flex; gap: 5px; align-items: center; animation: none; padding: 14px 16px; }
 .bubble.typing > i { width: 6px; height: 6px; border-radius: 1px; background: var(--text-3); animation: typing-bounce 1.2s ease-in-out infinite; }
@@ -557,93 +453,24 @@ dialog.lightbox { width: min(1200px, 94vw); }
 .bubble.typing > i:nth-child(3) { animation-delay: .3s; }
 @keyframes typing-bounce { 0%, 60%, 100% { transform: translateY(0); opacity: .45; } 30% { transform: translateY(-5px); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .bubble.typing > i { animation: ws-pulse 1.4s var(--ease) infinite; } }
-/* The command palette: a button in the top bar, a sheet near the top. */
-.palette-btn { display: inline-flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 8px 0 14px; border-radius: var(--radius-pill); background: var(--surface); border: 1px solid var(--border); box-shadow: var(--hl), var(--shadow); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); color: var(--text-2); font-size: var(--fs-sm); font-weight: 450; }
-.palette-btn kbd { font: 500 var(--fs-2xs)/1 var(--mono); padding: 4px 6px; border-radius: 6px; background: var(--surface-2); color: var(--text-3); }
-dialog.palette { margin-top: 12vh; padding: 10px; gap: 6px; }
-.palette-input { width: 100%; font-size: var(--fs-lg); border: 0; background: transparent; box-shadow: none; padding: 10px 12px; }
-.palette-input:focus { outline: none; box-shadow: none; }
-.palette-list { list-style: none; margin: 0; padding: 4px 0 0; max-height: 52vh; overflow: auto; border-top: 1px solid var(--border); }
-.palette-group { padding: 10px 12px 4px; }
-.palette-item { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 12px; border-radius: 10px; cursor: pointer; font-size: var(--fs); }
-.palette-item.active { background: var(--surface-3); }
-.palette-tail { flex: none; pointer-events: none; min-height: 26px; padding: 0 10px; font-size: var(--fs-xs); }
-.palette-dot { width: 24px; height: 24px; border-radius: 7px; background: var(--surface-2); flex: none; }
-.palette-empty { padding: 12px; }
 .budget-row { align-items: center; }
-@media (max-width: 640px) { .palette-btn > span, .palette-btn kbd { display: none; } .palette-btn::before { content: "⌕"; font-size: 16px; } .palette-btn { width: 40px; padding: 0; justify-content: center; } }
 .budget-row input.model-cap { width: 96px; flex: none; }
-.stop-btn { min-width: 44px; justify-content: center; } .stop-square { display: block; width: 12px; height: 12px; border-radius: 2px; background: currentColor; }
 .title-ref { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; } .title-ref .cap-ref { font-weight: inherit; }
 .ref-end { display: inline-flex; align-items: center; }
 
-/* The intake's chat box: the message on top, then the model chip and Send inside the same box (a chat app's). */
-.composer.boxed { display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 8px 8px 8px 6px; background: var(--field); border: 1px solid var(--field-border); border-radius: 22px; box-shadow: var(--field-inset); transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
-.composer.boxed:focus-within { border-color: var(--accent-ink); background-color: var(--surface-solid); box-shadow: 0 0 0 3px var(--accent-soft); }
-.composer.boxed textarea.composer-input, .composer.boxed textarea.composer-input:focus { border: 0; background: transparent; box-shadow: none; padding: 8px 10px; min-height: 44px; }
-/* In the boxed (column) composer the box grows with its text: flex: 1 would ignore the height set for it. */
-.composer.boxed textarea.composer-input { flex: none; }
-.composer-tools { display: flex; align-items: center; justify-content: flex-end; gap: var(--s2); }
-.composer-tools > button[type=submit], .composer-tools > .stop-btn { border-radius: var(--radius-pill); }
-.model-chip { gap: 6px; color: var(--text-2); font-weight: 450; border-radius: var(--radius-pill); }
-.model-chip .faint { font-weight: 400; }
-.model-chip .caret { width: 7px; height: 7px; margin: -3px 2px 0 2px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); opacity: .7; }
-.model-chip[aria-expanded="true"] .caret { transform: rotate(225deg); margin-top: 3px; }
-/* Its menu: fixed to the viewport next to the chip (placed in JS), scrolling when space is short. */
-.model-menu { position: fixed; z-index: 60; padding: 6px; overflow-y: auto; }
-.model-menu > * { flex-shrink: 0; }
-.model-menu .mm-row { display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: 44px; padding: 8px 12px; border: 0; border-radius: 8px; background: none; text-align: left; font: 450 var(--fs)/1.35 var(--font); white-space: normal; }
-.model-menu .mm-row:hover, .model-menu .mm-row:focus-visible { background: var(--surface-2); }
-.model-menu .mm-row .col { gap: 3px; }
-.model-menu .mm-row .sub { font-size: var(--fs-sm); color: var(--text-2); }
-.model-tick { color: var(--accent-ink); font-weight: 600; }
-.model-menu hr { border: 0; border-top: 1px solid var(--border); margin: 4px 6px; }
-.mm-title { padding: 8px 12px 2px; }
-.mm-effort { display: flex; flex-direction: column; gap: 6px; padding: 6px 12px 10px; font-size: var(--fs-sm); }
-.effort-slider { width: 100%; accent-color: var(--accent); }
-.mm-other { padding: 6px 12px; }
 
 /* About's upgrade card: the new version's notes from the changelog. */
 .release-notes ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
 
 /* An Inbox row that is a link as a whole (a build): looks like the other rows. */
-a.inbox-row, .inbox-row.link { color: inherit; text-decoration: none; border-radius: 10px; cursor: pointer; }
-a.inbox-row:hover, .inbox-row.link:hover, .inbox-row.link:focus-visible { background: var(--surface-2); }
-.pre-line { white-space: pre-line; margin: 6px 0 0; }
+a.inbox-row, .inbox-row.link { color: inherit; text-decoration: none; cursor: pointer; }
+/* Its radius and hover ground are ui.css's .inbox-row; a link row has the hover ground on focus too. */
+.inbox-row.link:focus-visible { background: var(--surface-2); }
 .review-more > summary { cursor: pointer; color: var(--text-2); }
 
-/* The build page: who builds it on what, a labelled strip across the card. */
-.build-meta { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 1px; border-radius: 12px; overflow: hidden; background: var(--border); border: 1px solid var(--border); }
-.meta-cell { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; background: var(--surface-solid); min-width: 0; }
-.meta-label { font: 500 10px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
-.meta-value { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.meta-sub { font-size: var(--fs-xs, 11px); color: var(--text-3); }
-.meta-value .app-icon { box-shadow: none; } /* the cell clips a glow */
-.meta-value .meter { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
-.meta-value .meter i { width: 3px; border-radius: 1px; background: var(--border-strong); }
-.meta-value .meter i:nth-child(1) { height: 4px; } .meta-value .meter i:nth-child(2) { height: 6px; } .meta-value .meter i:nth-child(3) { height: 8px; } .meta-value .meter i:nth-child(4) { height: 10px; } .meta-value .meter i:nth-child(5) { height: 12px; }
-.meta-value .meter i.on { background: var(--accent-ink); }
 /* "Spec agreed" opens to the spec; "Conversation" to the chat that led to the build (kept with it). */
 .spec-step > summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 6px; }
 .thread.kept { max-height: 50vh; overflow: auto; margin-top: 8px; }
-/* Attachments: in the box before sending (with ×), and in messages. */
-.attachments { display: flex; flex-wrap: wrap; gap: 8px; }
-.composer > .attachments { padding: 8px 8px 0; }
-.bubble .attachments { margin-top: 8px; }
-.attachment { position: relative; display: inline-flex; align-items: center; max-width: 100%; }
-.attachment img { display: block; height: 64px; width: auto; max-width: 200px; object-fit: contain; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); }
-.bubble .attachment img { height: auto; max-height: 220px; max-width: 100%; }
-.attachment .file-chip { font-size: var(--fs-sm); padding: 4px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.attachment > button.x { position: absolute; top: -7px; right: -7px; display: flex; align-items: center; justify-content: center; width: 18px; height: 18px; min-width: 0; min-height: 0; border-radius: 50%; border: 0; padding: 0; background: var(--text-2); color: var(--bg); font: 700 13px/1 var(--font); cursor: pointer; }
-.attachment > button.x:hover { background: var(--text); color: var(--bg); }
-/* V2 In the box: 64px tiles, the file's name on each, × in the corner. */
-.attachment.tile { width: 64px; height: 64px; border-radius: 12px; overflow: hidden; border: 1px solid var(--border); background: var(--surface-3); }
-.attachment.tile > .attachment-open { position: relative; display: flex; align-items: flex-end; width: 100%; height: 100%; color: var(--text); text-decoration: none; }
-.attachment.tile img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; border: 0; border-radius: 0; }
-.attachment.tile .attachment-ext { position: absolute; top: 12px; left: 0; right: 0; text-align: center; font: 600 13px/1 var(--mono); color: var(--text-2); }
-.attachment.tile .attachment-name { position: relative; max-width: calc(100% - 8px); margin: 4px; padding: 2px 5px; border-radius: 4px; background: var(--surface-overlay); font: 9px/1.3 var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.attachment.tile > button.x { top: 3px; right: 3px; border-radius: 6px; background: var(--surface-overlay); color: var(--text); font-size: 11px; }
-.composer.drop { outline: 2px dashed var(--accent); outline-offset: 2px; }
 /* An earlier conversation picked up in the chat, as it was; the offer to pick it up is a card in the chat. */
 .thread .earlier { margin-bottom: 8px; }
 .thread .earlier .bubble { opacity: 0.65; }
@@ -665,14 +492,6 @@ a.inbox-row:hover, .inbox-row.link:hover, .inbox-row.link:focus-visible { backgr
 .memory-notice .memory-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 textarea.instructions { width: 100%; min-height: 160px; resize: vertical; }
 
-/* Two lines at most (the full text on hover). */
-.clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.expandable { display: flex; align-items: flex-start; gap: 6px; }
-.expandable > span { min-width: 0; overflow-wrap: anywhere; }
-.caret-btn { flex: none; width: 20px; min-height: 20px; height: 20px; padding: 0; border: 0; background: none; color: inherit; }
-.caret-btn::before { content: ""; display: block; width: 6px; height: 6px; margin: 4px auto 0; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }
-.caret-btn[aria-expanded="true"]::before { transform: rotate(225deg); margin-top: 8px; }
-.caret-btn:hover, .caret-btn:focus, .caret-btn:active { background: none; transform: none; }
 .fix-slot:empty { display: none; }
 /* V5 "Got what you asked for?": a quiet strip at the foot of the tool, once per version. */
 .feedback-slot:empty { display: none; }
