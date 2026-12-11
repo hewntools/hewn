@@ -121,6 +121,9 @@ function setWidth(width) {
   for (const f of frames) fit(f);
 }
 
+for (const b of document.querySelectorAll("[data-width]")) b.addEventListener("click", () => setWidth(b.dataset.width));
+setWidth(matchMedia(`(max-width: ${PHONE + 200}px)`).matches ? "phone" : "desktop");
+
 let group = "";
 for (const src of CARDS) {
   const html = await fetch(src).then((r) => r.text());
@@ -149,8 +152,6 @@ for (const src of CARDS) {
   root.append(section);
 }
 
-for (const b of document.querySelectorAll("[data-width]")) b.addEventListener("click", () => setWidth(b.dataset.width));
-setWidth(matchMedia(`(max-width: ${PHONE + 200}px)`).matches ? "phone" : "desktop");
 </script>
 </body>
 </html>
