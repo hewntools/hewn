@@ -77,7 +77,7 @@ uniform float uFocal;               // how tight the eye frames it
 uniform float uShade;               // 0: lit from everywhere. 1: a shadow side, deep gaps, less ceiling
 uniform vec2 uFbo, uTexel; uniform int uAA; out vec4 o;
 const float ROUND = 0.1, BEVEL = 0.13, DOME = 0.16, GLOW = 0.75, EXPO = 0.92;
-const vec3 F0 = vec3(0.6, 0.86, 0.22), GLOWCOL = vec3(0.5, 0.82, 0.2);   // chrome with a little lime in it; the haze
+const vec3 F0 = vec3(0.422, 0.716, 0.175), GLOWCOL = vec3(0.341, 0.684, 0.163);   // chrome with a little leaf green in it; the haze
 
 float gSig;                         // how much of this sample is the thing itself, not the haze behind it
 mat3 rotY(float a) { float c = cos(a), s = sin(a); return mat3(c, 0., -s, 0., 1., 0., s, 0., c); }
@@ -109,15 +109,15 @@ float softbox(vec3 d, vec3 L, vec2 sz, float soft) {
   return e.x * e.y;
 }
 /** What the metal sees: a bright ceiling over a dark floor, so every domed face carries a horizon; a key and a strip
- *  that go round once a loop; a lime light from behind for the rims. */
+ *  that go round once a loop; a leaf-green light from behind for the rims. */
 vec3 env(vec3 d) {
   float up = smoothstep(-0.03, 0.05, d.y + 0.06 * sin(uPh) - 0.09 * uShade);   // shaded, the ceiling sits higher: a thinner bright band on each face
-  vec3 c = mix(vec3(0.012, 0.03, 0.008) + vec3(0.03, 0.07, 0.015) * exp(d.y * 4.), mix(vec3(1.05, 1.03, 0.98), vec3(0.2, 0.24, 0.22), smoothstep(0., 0.85, d.y)), up);
+  vec3 c = mix(vec3(0.007, 0.025, 0.007) + vec3(0.018, 0.059, 0.013) * exp(d.y * 4.), mix(vec3(1.05, 1.03, 0.98), vec3(0.2, 0.24, 0.22), smoothstep(0., 0.85, d.y)), up);
   c += vec3(1.0, 0.99, 0.95) * softbox(d, normalize(vec3(0.0, 0.5, 1.0)), vec2(1.3, 0.3), 0.3) * 0.6;
   vec3 e = rotY(uPh) * d;
   c += vec3(1.0, 0.97, 0.9) * softbox(e, normalize(vec3(-0.55, 0.6, 0.55)), vec2(0.34, 0.2), 0.05) * 9.;
   c += vec3(0.85, 0.95, 1.0) * softbox(e, normalize(vec3(0.9, 0.12, 0.3)), vec2(0.07, 0.5), 0.07) * 5.;
-  c += vec3(0.75, 1.0, 0.45) * softbox(d, normalize(vec3(0.25, 0.5, -0.83)), vec2(0.7, 0.35), 0.25) * 3.2;
+  c += vec3(0.552, 0.825, 0.363) * softbox(d, normalize(vec3(0.25, 0.5, -0.83)), vec2(0.7, 0.35), 0.25) * 3.2;
   c += vec3(0.95, 1.0, 0.9) * softbox(d, normalize(vec3(-1.0, -0.1, 0.0)), vec2(0.6, 0.75), 0.45) * 1.35;   // a wall of light at the far left: only a face turned well away from you catches it, and is lighter than its neighbour
   return c;
 }
