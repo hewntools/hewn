@@ -12,6 +12,10 @@ import { test } from "node:test";
 const ROOT = join(import.meta.dirname, "..");
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
 const UI_CSS = "packages/ui/src/ui.css";
+/** The web client's parts another screen can use, on top of ui.css (not in the builders' copy of ui.css: it would pass 48 KB). */
+const PARTS_CSS = "packages/ui/src/parts.css";
+/** The design system's stylesheets: every class in them is named in the doc and shown on a card. */
+const SYSTEM_FILES = [UI_CSS, PARTS_CSS];
 const DOC = "design/hewn/DESIGN-SYSTEM.md";
 const GALLERY = "design/hewn/gallery.html";
 const HOME = dirname(GALLERY);
@@ -155,9 +159,9 @@ test("the doc's shorthand names each class it spells", () => {
   assert.ok(!names.has("region"));
 });
 
-test("every class in ui.css is named in DESIGN-SYSTEM.md", () => {
+test("every class in ui.css and parts.css is named in DESIGN-SYSTEM.md", () => {
   const named = docNames(read(DOC));
-  const unnamed = classes(read(UI_CSS)).filter((c) => !named.has(c));
+  const unnamed = [...new Set(SYSTEM_FILES.flatMap((f) => classes(read(f))))].sort().filter((c) => !named.has(c));
   ratchet("classes not named in the doc", unnamed, NOT_YET_NAMED);
 });
 
@@ -167,9 +171,9 @@ test("the gallery lists every specimen card, once, and only cards that exist", (
   assert.deepEqual([...listed].sort(), cards());
 });
 
-test("every class in ui.css is shown in the gallery, in one of its cards", () => {
+test("every class in ui.css and parts.css is shown in the gallery, in one of its cards", () => {
   const used = new Set(cards().flatMap(cardClasses));
-  const hidden = classes(read(UI_CSS)).filter((c) => !used.has(c));
+  const hidden = [...new Set(SYSTEM_FILES.flatMap((f) => classes(read(f))))].sort().filter((c) => !used.has(c));
   ratchet("classes no card shows", hidden, NOT_YET_SHOWN);
 });
 
@@ -248,6 +252,11 @@ test("the layout files use the system's tokens only: no colours, radii or fonts 
   }
 });
 
+test("parts.css uses the system's tokens only, as the layout files do", () => {
+  const own = rules(read(PARTS_CSS)).flatMap(({ selector, declarations }) => declarations.filter((d) => ownValue(d)).map((d) => `${selector} { ${d} }`));
+  ratchet(`${PARTS_CSS}: declarations with their own colour, radius or font`, own, PARTS_DRIFT);
+});
+
 // The gaps known today. These lists only shrink.
 
 /** Classes in ui.css that DESIGN-SYSTEM.md does not name yet. */
@@ -255,20 +264,19 @@ const NOT_YET_NAMED: readonly string[] = [];
 
 /** Classes in ui.css that no specimen card shows yet. */
 const NOT_YET_SHOWN: readonly string[] = [
-  "add-n", "bad", "bare", "blocking-banner", "blocks", "brand", "btn", "building", "cap-ref", "caret", "chip", "code",
-  "code-body", "code-browser", "code-empty", "code-files", "code-head", "code-line", "code-pane", "command-block",
-  "composer-card", "del", "del-n", "detail", "dim", "drawer", "drawer-body", "drawer-grip", "drawer-head",
-  "drawer-main", "edit-x", "editing", "error", "faded", "fail", "field-hint", "field-label", "flat", "glass",
-  "glass-bar", "glyph-editor", "hl", "home-grid", "hue-range", "hunk", "ico", "icon-img", "icon-only", "inbox-btn",
-  "inbox-count", "inbox-head", "inbox-panel", "inbox-row", "jw", "jw-bar", "jw-body", "jw-button", "jw-buttons",
-  "jw-caption", "jw-chart", "jw-empty", "jw-fill", "jw-has-buttons", "jw-item", "jw-item-detail", "jw-item-text",
-  "jw-item-title", "jw-item-value", "jw-large", "jw-list", "jw-mark", "jw-marked", "jw-medium", "jw-reveal",
-  "jw-small", "jw-stale-note", "jw-t-progress", "jw-t-stat", "jw-text", "jw-title", "jw-unit", "jw-value",
-  "jw-value-sm", "list", "mark", "menu-item", "mini", "more", "no", "no-mark", "on", "page", "plain", "quote",
-  "range-mark", "resizing", "role-chips", "selected", "setting", "settings-layout", "settings-main", "sheet-steps",
-  "side-foot", "side-list", "size-tag", "source", "spacer", "spec-card", "stack", "stepper", "sub", "switch", "tile",
-  "tile-widget", "title", "tk-attr", "tk-com", "tk-fn", "tk-kw", "tk-lit", "tk-num", "tk-prop", "tk-str", "tk-tag",
-  "tk-type", "toast-region", "tried", "unlit", "waiting", "wallpaper", "with-drawer", "with-icon", "x",
+  "add-n", "bad", "bare", "blocking-banner", "blocks", "brand", "building", "cap-ref", "code", "code-body",
+  "code-browser", "code-empty", "code-files", "code-head", "code-line", "command-block", "composer-card", "del",
+  "del-n", "detail", "dim", "drawer", "drawer-body", "drawer-grip", "drawer-head", "drawer-main", "edit-x", "editing",
+  "error", "faded", "fail", "field-hint", "field-label", "flat", "glass", "glass-bar", "glyph-editor", "hl",
+  "home-grid", "hue-range", "hunk", "ico", "icon-img", "icon-only", "jw", "jw-bar", "jw-body", "jw-button",
+  "jw-buttons", "jw-caption", "jw-chart", "jw-empty", "jw-fill", "jw-has-buttons", "jw-item", "jw-item-detail",
+  "jw-item-text", "jw-item-title", "jw-item-value", "jw-large", "jw-list", "jw-mark", "jw-marked", "jw-medium",
+  "jw-reveal", "jw-small", "jw-stale-note", "jw-t-progress", "jw-t-stat", "jw-text", "jw-title", "jw-unit",
+  "jw-value", "jw-value-sm", "mark", "menu-item", "mini", "more", "no", "no-mark", "page", "quote", "range-mark",
+  "resizing", "role-chips", "selected", "setting", "settings-layout", "settings-main", "sheet-steps", "size-tag",
+  "source", "spec-card", "stack", "stepper", "switch", "tile-widget", "tk-attr", "tk-com", "tk-fn", "tk-kw", "tk-lit",
+  "tk-num", "tk-prop", "tk-str", "tk-tag", "tk-type", "toast-region", "tried", "unlit", "waiting", "wallpaper",
+  "with-drawer", "with-icon",
 ];
 
 /** Declarations in a layout file that bring their own colour, radius or font. */
@@ -276,61 +284,52 @@ const LAYOUT_DRIFT: Readonly<Record<string, readonly string[]>> = {
   "packages/host-workerd/web/app.css": [
     ".app-title { font-size: 16px }",
     ".brand-name { font-size: 17px }",
-    ".look { border-radius: 14px }",
     ".look-shots img { border-radius: 10px }",
     ".look-play { border-radius: 10px }",
-    ".first-run .first-display { font-size: 44px }",
     ".tile-skeleton { border-radius: 22px }",
     ".spec-name { font-size: 22px }",
     ".version-tile { border-radius: 16px }",
     ".version-tile { font: 650 18px var(--mono) }",
-    ".code-edit { font: 12.5px/1.75 var(--mono) }",
     ".sample-example { font-size: 11.5px }",
     ".list.activity > li::after { font-size: 18px }",
-    ".user-code { font: 600 15px/1 ui-monospace, monospace }",
-    ".pointer { font-family: ui-monospace, monospace }",
     ".start-file { border-radius: 9px }",
     ".start-file { font: 600 10px var(--mono) }",
     ".hub-shot-btn { border-radius: 16px }",
-    ".inset-block { border-radius: 14px }",
-    ".drawer-title { font-size: 24px }",
     ".build-panel .build-title { font-size: 20px }",
     ".about-name { font-size: 20px }",
-    ".big-figure { font-size: 24px }",
     ".code-input { font-size: 22px }",
-    ".check-mark { border-radius: 12px }",
-    ".check-mark { font-size: 20px }",
     ".signin-brand .brand-name { font-size: 22px }",
     ".signin .signin-title { font-size: 28px }",
     ".ascii-field pre.signin-ascii { font-size: 11px }",
     ".signin-art { mask-image: linear-gradient(transparent, #000 10%, #000 80%, transparent) }",
     ".signin-art pre { font: 13px/13px var(--mono) }",
     ".signin-art pre { font-size: 11px }",
-    ".home-grid .tile-label { font-size: 11px }",
-    ".inbox-building { border-radius: 1px }",
     ".bubble.typing > i { border-radius: 1px }",
-    ".palette-btn kbd { border-radius: 6px }",
-    ".palette-item { border-radius: 10px }",
-    ".palette-dot { border-radius: 7px }",
-    ".palette-btn::before { font-size: 16px }",
-    ".stop-square { border-radius: 2px }",
-    ".composer.boxed { border-radius: 22px }",
-    ".model-menu .mm-row { border-radius: 8px }",
-    "a.inbox-row, .inbox-row.link { border-radius: 10px }",
-    ".build-meta { border-radius: 12px }",
-    ".meta-label { font: 500 10px/1 var(--mono) }",
-    ".meta-sub { font-size: var(--fs-xs, 11px) }",
-    ".meta-value .meter i { border-radius: 1px }",
-    ".attachment img { border-radius: 6px }",
-    ".attachment .file-chip { border-radius: 999px }",
-    ".attachment > button.x { border-radius: 50% }",
-    ".attachment > button.x { font: 700 13px/1 var(--font) }",
-    ".attachment.tile { border-radius: 12px }",
-    ".attachment.tile .attachment-ext { font: 600 13px/1 var(--mono) }",
-    ".attachment.tile .attachment-name { border-radius: 4px }",
-    ".attachment.tile .attachment-name { font: 9px/1.3 var(--mono) }",
-    ".attachment.tile > button.x { border-radius: 6px }",
-    ".attachment.tile > button.x { font-size: 11px }",
     ".spec-step > .spec-text { border-radius: 10px }",
   ],
 };
+
+/** Declarations in parts.css that bring their own colour, radius or font (no token matches the value). */
+const PARTS_DRIFT: readonly string[] = [
+  ".look { border-radius: 14px }",
+  ".code-edit { font: 12.5px/1.75 var(--mono) }",
+  ".user-code { font: 600 var(--fs)/1 ui-monospace, monospace }",
+  ".pointer { font-family: ui-monospace, monospace }",
+  ".inset-block { border-radius: 14px }",
+  ".check-mark { font-size: 20px }",
+  ".inbox-building { border-radius: 1px }",
+  ".palette-btn kbd { border-radius: 6px }",
+  ".palette-item { border-radius: 10px }",
+  ".palette-dot { border-radius: 7px }",
+  ".palette-btn::before { font-size: 16px }",
+  ".composer.boxed { border-radius: 22px }",
+  ".attachment img { border-radius: 6px }",
+  ".attachment > button.x { border-radius: 50% }",
+  ".attachment > button.x { font: 700 13px/1 var(--font) }",
+  ".attachment.tile .attachment-ext { font: 600 13px/1 var(--mono) }",
+  ".attachment.tile .attachment-name { border-radius: 4px }",
+  ".attachment.tile .attachment-name { font: 9px/1.3 var(--mono) }",
+  ".attachment.tile > button.x { border-radius: 6px }",
+  ".meta-label { font: 500 10px/1 var(--mono) }",
+  ".meta-value .meter i { border-radius: 1px }",
+];
