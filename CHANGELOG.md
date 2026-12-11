@@ -11,6 +11,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 ### Changes
 
+- **A new look: leaf green.** Hewn's accent moves from lime to a deeper leaf green, and its mark sits on a gradient, lighter at the top left. The app icons change with it; a page that is open shows it after a reload.
 - **The one-line install says where else to go when a check fails.** When it stops (Node.js older than 24, no npm, an old glibc), it now also links to the waitlist on hewn.tools, after the reason and the fix. When it succeeds, it ends with one line on the hosted version. See the [quickstart](docs/quickstart.md#before-you-start).
 
 ### Fixes
