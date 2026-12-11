@@ -251,18 +251,7 @@ test("the layout files use the system's tokens only: no colours, radii or fonts 
 // The gaps known today. These lists only shrink.
 
 /** Classes in ui.css that DESIGN-SYSTEM.md does not name yet. */
-const NOT_YET_NAMED: readonly string[] = [
-  "add-n", "axis", "bad", "between", "btn", "caret", "code", "code-body", "code-browser", "code-empty", "code-files",
-  "code-head", "code-line", "code-pane", "del", "del-n", "detail", "dim", "drawer-grip", "err", "error", "field-hint",
-  "field-label", "grid", "grow", "hl", "hunk", "ico", "inbox-head", "jw", "jw-bar", "jw-body", "jw-button",
-  "jw-buttons", "jw-caption", "jw-chart", "jw-empty", "jw-fill", "jw-has-buttons", "jw-item", "jw-item-detail",
-  "jw-item-text", "jw-item-title", "jw-item-value", "jw-large", "jw-list", "jw-marked", "jw-medium", "jw-reveal",
-  "jw-small", "jw-t-progress", "jw-t-stat", "jw-text", "jw-title", "jw-unit", "jw-value", "jw-value-sm", "kv",
-  "label", "legend", "mark", "meta", "mini", "mono", "muted", "no", "no-mark", "num", "page", "primary", "resizing",
-  "row", "selected", "settings-main", "source", "spacer", "spec-card", "stack", "stat", "stats", "sub", "t",
-  "table-wrap", "tile", "tile-widget", "title", "tk-attr", "tk-com", "tk-fn", "tk-kw", "tk-lit", "tk-num", "tk-prop",
-  "tk-str", "tk-tag", "tk-type", "tried", "value", "waiting", "with-icon", "x",
-];
+const NOT_YET_NAMED: readonly string[] = [];
 
 /** Classes in ui.css that no specimen card shows yet. */
 const NOT_YET_SHOWN: readonly string[] = [

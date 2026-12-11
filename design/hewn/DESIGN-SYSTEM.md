@@ -14,6 +14,32 @@ Source: GitHub `hewntools/hewn` (main). See `packages/ui/src/ui.css` (the styles
 - Light and dark via `prefers-color-scheme`. `data-theme="dark|light"` forces either on any subtree.
 - WCAG AA, visible focus, keyboard-usable. Layouts must survive long AI-generated names and empty data.
 
+## Criteria
+What a change to anything built on `ui.css` is judged by. The design system steward judges its own screenshots of the change against them ([`steward/SKILL.md`](steward/SKILL.md)). The hard constraints and content fundamentals above count too. These are the maintainer's standing rulings; only the maintainer changes them.
+
+**Every screen**
+- **Long names and empty data.** A long name wraps or ends in an ellipsis inside its own box. It never runs past the screen's edge or under another control. An empty list or section says so in one line (`.empty`, or a muted line), not a blank space.
+- **A phone and a desktop, light and dark.** A screen works at 390 px wide as well as at 1280. Nothing runs off the right edge. A choice too wide to sit beside its words goes under them.
+- **Placement is the design passes'.** A change doesn't move existing controls or rearrange a page on its own. Something new (an element, a screen pattern, a layout) goes through the steward's fit check first, and the maintainer picks it.
+- **One dot and one time per entry.** An opened row's detail sits under the row's own line, from the text's edge. Its sub-items get no dot, a time only when it differs from the row's, and durations in one right-aligned column.
+- **Motion means work** (Visual foundations, below): only something in progress pulses.
+
+**Words**
+- The web client never names a CLI command. It says where to click ("Settings › Data › Deleted tools"). When something can only be done in a terminal, it prints the exact command, ready to copy.
+- A hosted Hewn's pages don't say "your host" or "the host's": there is one host, so it is implied. They say what the owner gets.
+
+**Actions**
+- A problem shown to the owner comes with a way to act on it, in the same place: a `file:line` opens the code browser at that line, and "Ask builder to fix" is there.
+- Whatever starts a build on an existing tool opens the Change drawer (a drawer mode and a proposal card), never a sheet of its own.
+- Text Hewn writes only fills the Change drawer's box. The owner sends it. Nothing Hewn wrote is sent, and no build starts, without the owner's press.
+
+**Taste** (raised as findings; a check doesn't fail on these alone)
+- **Neutral, untinted page backgrounds.** The page's own background carries no hue: ink in dark, near-white in light. Colour lives in the parts: the wallpaper's soft pixels, icons, data and accents.
+- **Big visuals over label:value forms.** Where a value can be shown (a chart, a big number, a picture), show it, rather than a row of labels and values.
+
+**Remit**
+- Everything built on `ui.css`, not the UIs of tools that builders make. The design system isn't changed to cover what a builder's UI gets wrong; that is the builder's to fix.
+
 ## Content fundamentals
 - **Say less.** One line beats a paragraph. No onboarding prose, no "Welcome to…". The owner hates bloated AI interfaces.
 - Sentence case everywhere. Buttons are verbs: *Authorize*, *Build it*, *Try again*, *Not now*.
@@ -54,17 +80,25 @@ All v1 names are kept. Changes:
 - Tokens added: `--surface-solid`, `--surface-3`, `--border-strong`, `--text-3`, `--accent-ink`, `--info(-soft)`, `--bg-2`, `--fs-2xs`, `--fs-3xl`, `--s8`, `--radius-xs/xl/pill`, `--blur`, `--ease`, `--dur`, `--shadow-lg`, `--glow`, `--scrim`, `--log-bg/text`.
 - Since then, `.palette-btn`/`dialog.palette`, the typing dots of `.bubble.typing` and `.icon-mask.logo` have moved to the web client's `app.css`. `ui.css` keeps a pulsing `.bubble.typing`.
 
+## The web client's own classes (`app.css`)
+`packages/host-workerd/web/app.css` is the web client's layout and the parts of its own screens: the top bar, Home's grid, the pages' columns, the sheets, the build and Info pages. It carries about 390 class names; about 320 are its own, and the rest place or adjust a `ui.css` component inside one screen. The rules for it:
+- **Tokens only**, the rule the file is moving to: no colour, radius or font of its own, every value from a `ui.css` token. Today's exceptions are the drift test's `LAYOUT_DRIFT` list (`test/design-system.test.ts`); a change adds none, and the list only shrinks.
+- **Its own parts stay its own.** A part only the web client uses lives here. A part a second product or a tool needs moves into `ui.css`, named in this doc.
+- **It places a `ui.css` component, it doesn't redraw it.** Margins, width, grid placement and order are fine. A component that needs to look different everywhere changes in `ui.css`.
+
 ## Index
 - `packages/ui/src/ui.css`: the shippable stylesheet (tokens + components)
 - `packages/ui/src/chart.js`: `barChart` (v1 API), `lineChart` and `barAxis`
 - `packages/ui/src/ascii.js`: the ASCII field (`hewnAscii`)
-- `packages/host-workerd/web/app.css`: the web client's layout, on top of ui.css
+- `packages/host-workerd/web/app.css`: the web client's layout and its own screens' parts, on top of ui.css ([its rules](#the-web-clients-own-classes-appcss))
 - `packages/host-workerd/web/logos/`: agent and provider marks + `SOURCES.md`
 - `design/hewn/gallery.html`: every card in one page, dark and light, at a desktop or a phone width (serve the repo root over HTTP). `test/design-system.test.ts` checks that every class in `ui.css` is named in this doc and shown on a card, and that the layout file `app.css` has no raw colours, radii or font sizes or families; its lists of today's gaps only shrink.
 - `design/hewn/cards/guidelines/*.card.html`: foundation specimens
 - `design/hewn/cards/components/*/`: component specimens (CSS-class components; no React, by product constraint). The cards load the repo's own `ui.css`, and `app.css` where a class they show lives there. Serve the repo root over HTTP to open them: the charts card loads `chart.js` as a module.
 - `design/hewn/glyphs/examples/`: example tool glyphs; `design/hewn/glyphs/hewn/`: Hewn's own glyphs, as `packages/host-workerd/web/app/glyphs.js` draws them
 - `design/hewn/skill/`: the design skill (`SKILL.md`) and what it adds (`readme.md`)
+- `design/hewn/steward/SKILL.md`: the design system steward's skill: the fit check on a plan, and the check of a change from its own screenshots
+- `test/e2e/design-shots.ts`: the steward's screenshots of the web client, light and dark, desktop and phone, with empty data and with long names
 - `design/hewn/handoff-v3/reference/ui_kits/web/`: reference markup for AppIcon (pixel-glyph tile), CapRef (icon + tool name), TopBar, HomeBoard
 
 ## Patterns
@@ -140,3 +174,19 @@ Agents (inbound MCP) show one row per identity with `.role-chips` ("uses your to
 - **Logos for agents and providers:** brand marks as `.icon-mask.logo` on the tile (from `packages/host-workerd/web/logos/`, Simple Icons and LobeHub; see its `SOURCES.md`); the monogram when there's none.
 - **Motion means work:** only something in progress pulses (a build, the Inbox's `.inbox-building` pixel). "Thinking" in a chat is three bouncing dots (`.bubble.typing > i`).
 - Dialogs open with no field focused (and ringed) unless one asks for it.
+
+## More classes in `ui.css`
+The classes not named above, by part. With the rest of this doc, every class selector in `ui.css` is named here.
+- **Page and rows:** `.page` (the 960px column), `.stack` (vertical rhythm), `.row`, `.row.between`, `.grid` (auto-fill cards), `.spacer` (pushes what follows to the end), `.with-icon` (an inline icon beside its text), `.ico` (that icon).
+- **Text:** `.mono`, `.muted`, `.error`, `.label` and `.value` (a stat's), `.title` and `.sub` (a row's two lines), `.meta` and `.detail` (a step's).
+- **Buttons and fields:** `.btn` (a link that looks like a button), `.primary`, `.field-label`, `.field-hint`, `form.tried` (shows invalid fields after a first try), `textarea.code`/`input.code` (mono input).
+- **Data:** `.table-wrap` (a scrolling table on a surface), `td.num`/`th.num`, `dl.kv` (key and value pairs), `.stats` and `.stat` (a row of stat tiles), `.pill.bad` (as `.pill.danger`).
+- **Lists:** `.grow` (the part of a `.list` row that takes the width), `.chip .caret` (a chip that opens a menu), `.chip .x` (a chip that removes), `.chip.selected` (as `aria-pressed`).
+- **Creation:** `.log .t` (a log line's time), `.log .err` (a failed line), `.wallpaper.dim` (the wallpaper behind a page, quieter).
+- **Charts:** `.chart .axis` and `.chart .legend`.
+- **App icons:** `.app-icon.brand.mini` (the mark without its glow), `.app-icon.building.waiting` (the builder is at work between milestones: the glyph breathes), `.range-mark.no-mark`.
+- **Overlays:** `.toast-region` (where toasts stack).
+- **The code browser:** `.code-browser` (files left, the file right), `.code-files` with `.add-n` and `.del-n` (a file's added and removed line counts), `.code-pane`, `.code-head`, `.code-body` (`.code-body.source` for a whole file), `.code-line` (`.del`, `.hunk`, `.hl` for the highlighted line) with `.no` (its number) and `.mark` (its + or −), `.code-empty`.
+- **Syntax colours** (the `--code-*` tokens): `.tk-com`, `.tk-str`, `.tk-kw`, `.tk-lit`, `.tk-num`, `.tk-fn`, `.tk-type`, `.tk-prop`, `.tk-attr`, `.tk-tag`.
+- **Widgets** (`/_platform/widgets.js` draws them from a view model): `.jw` (the card), `.jw-small`, `.jw-medium`, `.jw-large` (its size), `.jw-t-stat` and `.jw-t-progress` (its template), `.jw-marked` (it has the corner icon), `.jw-has-buttons`, `.jw-title`, `.jw-body`, `.jw-value` (`.jw-value-sm` for a long one), `.jw-unit`, `.jw-caption`, `.jw-empty`, `.jw-text`, `.jw-list`, `.jw-item` with `.jw-item-text`, `.jw-item-title`, `.jw-item-detail` and `.jw-item-value`, `.jw-bar` and `.jw-fill` (progress), `.jw-chart`, `.jw-button` and `.jw-buttons`, `.jw-reveal` (an answer shown in place).
+- **Inbox, drawer, Home and Settings:** `.inbox-head` (the panel's top line), `.drawer-grip` (the drawer's edge, which drags; `body.resizing` while it does), `.drawer .spec-card`, `.tile` and `.tile-widget` (Home's cells, which wiggle in `.home-grid.editing`), `.settings-main` (the part beside `.settings-layout`'s list).
