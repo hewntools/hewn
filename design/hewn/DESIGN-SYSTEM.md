@@ -33,6 +33,10 @@ What a change to anything built on `ui.css` is judged by. The design system stew
 - Whatever starts a build on an existing tool opens the Change drawer (a drawer mode and a proposal card), never a sheet of its own.
 - Text Hewn writes only fills the Change drawer's box. The owner sends it. Nothing Hewn wrote is sent, and no build starts, without the owner's press.
 
+**Taste** (raised as findings; a check doesn't fail on these alone)
+- **Neutral, untinted page backgrounds.** The page's own background carries no hue: ink in dark, near-white in light. Colour lives in the parts: the wallpaper's soft pixels, icons, data and accents.
+- **Big visuals over label:value forms.** Where a value can be shown (a chart, a big number, a picture), show it, rather than a row of labels and values.
+
 **Remit**
 - Everything built on `ui.css`, not the UIs of tools that builders make. The design system isn't changed to cover what a builder's UI gets wrong; that is the builder's to fix.
 
