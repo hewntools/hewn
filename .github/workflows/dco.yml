@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Every commit in a pull request must carry a Developer Certificate of Origin sign-off
 # (`git commit -s`): a "Signed-off-by: Name <email>" line matching the commit's author.
+# The one exception is the project's machine account, which authors the commits the maintainer's coding agents make:
+# the maintainer certifies those, so they carry the maintainer's sign-off and name the maintainer as co-author.
+# test/dco.test.ts runs this step's script.
 name: DCO
 on: pull_request
 
@@ -18,17 +21,36 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
+          MACHINE_EMAIL: 367569555+hewn-bot@users.noreply.github.com
+          MAINTAINER: Hampus Fors <h@f0.rs>
         run: |
-          fail=0
+          : "${MACHINE_EMAIL:?}" "${MAINTAINER:?}"
+          unsigned=0
+          unsigned_machine=0
           for c in $(git rev-list --no-merges "$BASE..$HEAD"); do
-            author="$(git log -1 --format='%an <%ae>' "$c")"
-            if ! git log -1 --format='%(trailers:key=Signed-off-by,valueonly)' "$c" | grep -qxF "$author"; then
-              echo "::error::$(git log -1 --format='%h %s' "$c"): no 'Signed-off-by: $author'"
-              fail=1
+            ok=1
+            signer="$(git log -1 --format='%an <%ae>' "$c")"
+            machine=0
+            if [ "$(git log -1 --format='%ae' "$c")" = "$MACHINE_EMAIL" ]; then
+              machine=1
+              signer="$MAINTAINER"
+              if ! git log -1 --format='%(trailers:key=Co-authored-by,valueonly)' "$c" | grep -qxF "$MAINTAINER"; then
+                echo "::error::$(git log -1 --format='%h %s' "$c"): the machine account's commit has no 'Co-authored-by: $MAINTAINER'"
+                ok=0
+              fi
             fi
+            if ! git log -1 --format='%(trailers:key=Signed-off-by,valueonly)' "$c" | grep -qxF "$signer"; then
+              echo "::error::$(git log -1 --format='%h %s' "$c"): no 'Signed-off-by: $signer'"
+              ok=0
+            fi
+            if [ "$ok" = 0 ] && [ "$machine" = 1 ]; then unsigned_machine=1; fi
+            if [ "$ok" = 0 ] && [ "$machine" = 0 ]; then unsigned=1; fi
           done
-          if [ "$fail" = 1 ]; then
+          if [ "$unsigned" = 1 ]; then
             echo "Sign your commits: git rebase --signoff $(git rev-parse --short "$BASE") && git push --force-with-lease (see CONTRIBUTING.md)"
-            exit 1
           fi
+          if [ "$unsigned_machine" = 1 ]; then
+            echo "The machine account's commits carry the maintainer's lines instead: --trailer \"Co-authored-by: $MAINTAINER\" --trailer \"Signed-off-by: $MAINTAINER\""
+          fi
+          if [ "$unsigned" = 1 ] || [ "$unsigned_machine" = 1 ]; then exit 1; fi
           echo "All commits are signed off."
