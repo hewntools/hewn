@@ -1,7 +1,7 @@
 {
   "name": "hewn",
   "displayName": "Hewn",
-  "version": "0.4.14",
+  "version": "0.4.15",
   "description": "Connects Claude Code to your Hewn, and adds the Skill that shows it how to write a Hewn tool itself",
   "author": {
     "name": "Hewn",
