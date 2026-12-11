@@ -14,6 +14,10 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 - **A new look: leaf green.** Hewn's lime accent becomes a deeper leaf green, and the mark and app icons sit on a gradient. A page that's already open shows it after a reload.
 - **The one-line install points to the hosted version.** When a check stops the install (Node.js older than 24, no npm, an old glibc), it now also links to the waitlist on hewn.tools, after the reason and the fix. A successful install ends with one line about it. See the [quickstart](docs/quickstart.md#before-you-start).
 
+### Safety and limits
+
+- **A tool's page stays off the network while Hewn checks it, in every Chrome-family browser.** When Hewn opened a new or changed tool's page in Chrome, Edge, Brave or Chromium to check it, the page could still reach the network over WebRTC; only Playwright's headless shell blocked that. Now all of them do. If a policy on the machine still lets WebRTC out, the check is skipped and says why. See [Troubleshooting](docs/troubleshooting.md#building).
+
 ### Fixes
 
 - Choosing **When I ask** for reading code in Settings › AI now sticks. Before, it went back to **Every time** without saying so, and the code was read every time. See [Models](docs/models.md#building-tools).

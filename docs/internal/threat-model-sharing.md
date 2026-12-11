@@ -28,7 +28,7 @@ Everything a tool brings runs before the owner grants it anything. Each step is 
 | Bundling (esbuild) | Hewn's process | No tool code runs. An import outside the tool's folder fails. |
 | Tests, migrations, sample replay | workerd isolates, on scratch state | No hosts, no secrets, no model, no other tools. Each state holds at most the tool's data limit, and a call is stopped at its deadline. |
 | The upgrade dry run (a change) | An isolate, on a copy of live state | The copy. Its error reaches the owner's log; an agent's build sees only that a migration failed on the data. |
-| The visual check | Headless Chromium on the machine | Only the page's own files and its tool's API. Other sites, the loopback, the LAN, popups and WebRTC are all blocked (`onlyOrigin` in `visual.ts`). |
+| The visual check | Headless Chromium on the machine | Only the page's own files and its tool's API. Other sites, the loopback, the LAN, popups and WebRTC are all blocked (`onlyOrigin` in `visual.ts`; WebRTC also by the profile preference `launchBrowser` sets, as full browsers ignore the flag, and the check is skipped if candidates still gather). |
 | Promotion | The platform | An agent's change that adds operations, or touches a connection, waits for the owner. This includes widgets an agent adds after a create that someone else asked for. Grants are asked one at a time after install. |
 
 ## The ways in

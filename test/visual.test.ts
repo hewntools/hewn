@@ -14,7 +14,7 @@ import { widgetAppHtml } from "@hewntools/host-workerd/surface/widget-app.ts";
 import type { CapabilityBuilder } from "@hewntools/cli/builders/types.ts";
 import type { Platform } from "@hewntools/core/platform.ts";
 import type { Home } from "@hewntools/cli/home.ts";
-import { chromiumCheck, findBrowser, type VisualCheck } from "@hewntools/cli/visual.ts";
+import { chromiumCheck, findBrowser, launchBrowser, type VisualCheck } from "@hewntools/cli/visual.ts";
 import type { Validation } from "@hewntools/core/platform/validation.ts";
 import { editJson, platformWith, setup } from "./helpers.ts";
 
@@ -220,6 +220,19 @@ test("a browser that won't start skips the check (with the reason) instead of fa
     const r = await chromiumCheck(bin)({ uiDir, manifest: {}, invoke: async () => ({}) });
     assert.match(r.skipped ?? "", why);
     assert.deepEqual(r.errors, []);
+  }
+});
+
+test("the browser's fresh profile keeps WebRTC from sending UDP, as a preference (full browsers ignore the flag)", async () => {
+  // A stand-in browser that copies the profile's Preferences it was given, then won't start.
+  const dir = mkdtempSync(join(tmpdir(), "hewn-fake-browser-"));
+  const bin = join(dir, "chrome");
+  writeFileSync(bin, `#!/bin/sh\nfor a in "$@"; do case "$a" in --user-data-dir=*) cp "\${a#--user-data-dir=}/Default/Preferences" "${dir}/seen.json";; esac; done\nexit 1\n`, { mode: 0o755 });
+  try {
+    await assert.rejects(launchBrowser(bin), /didn't start/);
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, "seen.json"), "utf8")), { webrtc: { ip_handling_policy: "disable_non_proxied_udp" } });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 
