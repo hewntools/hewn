@@ -41,6 +41,11 @@ export interface Settings {
    */
   codeReading?: "always" | "asked";
   /**
+   * Whether Hewn checks for a newer release (at most twice a day: npm or a checkout's remote for the versions, the
+   * changelog on GitHub once one is out). Unset: on. Off: neither request is made; About can't say an update is out.
+   */
+  releaseCheck?: boolean;
+  /**
    * Which login Hewn starts Claude Code with for a build on this machine, yours or an agent's: its sign-in on this
    * Hewn, or your Anthropic API key from Models ("key"; the sign-in while there's none). Unset: "sign-in".
    */
@@ -218,6 +223,7 @@ export function settingsProblems(next: Record<string, unknown>, opts: { remote?:
   if (next.claudeRunsOn !== undefined && !(RUNS_ON as readonly unknown[]).includes(next.claudeRunsOn)) bad.push(`claudeRunsOn must be ${RUNS_ON.map((r) => `"${r}"`).join(" or ")}`);
   if (next.firstRunDone !== undefined && typeof next.firstRunDone !== "boolean") bad.push("firstRunDone must be true or false");
   if (next.codeReading !== undefined && next.codeReading !== "always" && next.codeReading !== "asked") bad.push('codeReading must be "always" or "asked"');
+  if (next.releaseCheck !== undefined && typeof next.releaseCheck !== "boolean") bad.push("releaseCheck must be true or false");
   const days = next.logRetentionDays as number;
   if (!Number.isInteger(days) || days < 0 || days > 3650) bad.push("logRetentionDays must be 0 (forever) to 3650");
   const dataMB = (n: unknown) => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= MAX_TOOL_DATA_MB;

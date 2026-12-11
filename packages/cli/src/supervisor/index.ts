@@ -688,7 +688,11 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
     "/models/catalog": async (b) => models(String(b.agent), b.fresh === true),
     "/models/allowance": async (b) => ({ allowance: await allowance(b.fresh === true) }),
     "/status/version": async () => ({ version: VERSION }),
-    "/status/info": async () => ({ machine: hostname().replace(/\.local$/, ""), version: VERSION, dataFormat: DATA_FORMAT, lastBackup: listBackups(backupDir())[0]?.at ?? null, backupDir: backupDir(), latest: o.latest?.() ?? null, notes: o.latestNotes?.() ?? [] }),
+    "/status/info": async (b) => {
+      // The release check: off when the owner turned it off, or on a copy whose network is off (HEWN_NETWORK=off).
+      const check = b.releaseCheck !== false && o.network !== "off";
+      return { machine: hostname().replace(/\.local$/, ""), version: VERSION, dataFormat: DATA_FORMAT, lastBackup: listBackups(backupDir())[0]?.at ?? null, backupDir: backupDir(), latest: check ? (o.latest?.() ?? null) : null, notes: check ? (o.latestNotes?.() ?? []) : [] };
+    },
     "/setup/connect": async (b, req, res) => {
       const send = ndjson(res);
       const s = o.setup!;

@@ -6,6 +6,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 ### New
 
+- **Turn off the check for new versions.** Settings › About has a new row, **Check for new versions**, on by default. To show that an update is out, Hewn asks npm (or a git checkout's remote) at most twice a day, and reads the changelog on GitHub once a newer version is out. Off, it does neither, and About says it didn't check. `hewn upgrade` works either way. See the [quickstart](docs/quickstart.md#upgrade).
 - **Hewn runs where Unix sockets aren't allowed.** On a machine that refuses them (a locked-down container, a sandbox), `HEWN_CHANNEL=ports` has Hewn's two processes reach each other over local ports instead. The sockets stay the default: any program on the machine can reach a port. See [Troubleshooting](docs/troubleshooting.md#install-and-start).
 
 ### Changes
