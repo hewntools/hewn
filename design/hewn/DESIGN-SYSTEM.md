@@ -6,7 +6,7 @@ Source: GitHub `hewntools/hewn` (main). See `packages/ui/src/ui.css` (the styles
 
 **Jobs.** Hewn has two: **Builds tools** (talks the request through and builds it; one agent, one model and effort) and **Thinks inside tools** (a model provider's API, with your key).
 
-**Direction:** dark smoked glass, a lime signal accent, pixel glyphs, and a mono typeface for machine output. It should feel like a phone home screen for your own software: calm by default, alive only when something is being made.
+**Direction:** dark smoked glass, a leaf-green signal accent, pixel glyphs, and a mono typeface for machine output. It should feel like a phone home screen for your own software: calm by default, alive only when something is being made.
 
 ## Hard constraints (from the brief)
 - One stylesheet, `packages/ui/src/ui.css`, is served at `/_platform/ui.css` to the web client and to every capability UI. Plain CSS, no build step, no external fonts or CDNs.
@@ -49,7 +49,7 @@ What a change to anything built on `ui.css` is judged by. The design system stew
 - No emoji. No exclamation marks.
 
 ## Visual foundations
-- **Colour.** Ink background (`--bg` oklch 0.17, cool). Surfaces are translucent white over it (glass), with three text levels. A single accent, lime `--accent`, used as a **fill** (primary button, live dot, progress). Accent-coloured text uses `--accent-ink`, which darkens in light mode. Status: ok/warn/danger/info, each with a `-soft` fill. Charts: `--c1…--c8`, ordered for stacking, with lime first.
+- **Colour.** Ink background (`--bg` oklch 0.17, cool). Surfaces are translucent white over it (glass), with three text levels. A single accent, leaf green `--accent`, used as a **fill** (primary button, live dot, progress). Accent-coloured text uses `--accent-ink`, which darkens in light mode. Status: ok/warn/danger/info, each with a `-soft` fill. Charts: `--c1…--c8`, ordered for stacking, with leaf green first.
 - **Type.** System sans (SF Pro on Mac), weights 450/550/650, tight tracking (−0.02em) at 24px and above. Mono (`ui-monospace`/SF Mono) for op names, IDs, logs, table headers, stat labels and eyebrows: 11px caps at +0.06em. Scale: 11/12/13/15/18/24/32/44.
 - **Space.** 4px base, s1–s8 (4…64). Pages max out at 960px. The drawer grid uses 72px tiles.
 - **Shape.** Pixels (dots, glyph cells, progress blocks) get 1–2px corners and are always square, never round. UI corners are soft: inputs and buttons 8, cards 18, dialogs 24, app icons 28% of their size.
@@ -69,7 +69,7 @@ What a change to anything built on `ui.css` is judged by. The design system stew
 - **Saturation** (`--s` on `.app-icon`, 0–1.5, default 1): tile and glyph chroma scale with it; below 0.25 the glyph mixes to `--text`, so 0 is ink on grey. Set in `capability.json` as `saturation` (ABI 2.4), 0–150. Also drives `.wallpaper i` and `.app-icon.building`.
 - Glyphs render as separate pixels (`svg.glyph`, `viewBox="-0.2 -0.2 5.2 5.2"`, 0.8 cells): ~60% of the tile, square pixels under 56px.
 - **Logos** for agents and providers: `.icon-mask.logo` on a grey tile, from `packages/host-workerd/web/logos/` (third-party marks, used nominatively; see `SOURCES.md` there). Monogram when there's none.
-- **Brand mark (the flagged H):** a dark 5×5 pixel H with a flag on its left stem (`##..#/.#..#/.####/.#..#/.#..#`) on a lime tile with a 28% radius: `packages/host-workerd/web/hewn-mark.svg`, plus `hewn-glyph.svg` (currentColor). Lock-up: mark + "Hewn" in sans 650, tight tracking. In dark mode the tile carries `--glow`.
+- **Brand mark (the flagged H):** a dark 5×5 pixel H with a flag on its left stem (`##..#/.#..#/.####/.#..#/.#..#`) on a leaf-green tile with a 28% radius, light at the top left and deeper at the bottom right (`--accent-grad`): `packages/host-workerd/web/hewn-mark.svg`, plus `hewn-glyph.svg` (currentColor). Lock-up: mark + "Hewn" in sans 650, tight tracking. In dark mode the tile carries `--glow`.
 - The ASCII field is the same H, in chrome.
 
 ## v1 → v2 class mapping
