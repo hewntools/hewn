@@ -78,7 +78,7 @@ All v1 names are kept. Changes:
 
 ## The web client's own classes (`app.css`)
 `packages/host-workerd/web/app.css` is the web client's layout and the parts of its own screens: the top bar, Home's grid, the pages' columns, the sheets, the build and Info pages. It carries about 390 class names; about 320 are its own, and the rest place or adjust a `ui.css` component inside one screen. The rules for it:
-- **Tokens only**, the rule the file is moving to: no colour, radius or font of its own, every value from a `ui.css` token. Today's exceptions are listed in the drift test's known gaps (`test/design-system.test.ts`); a change adds none, and the list only shrinks.
+- **Tokens only**, the rule the file is moving to: no colour, radius or font of its own, every value from a `ui.css` token. Today's exceptions are the drift test's `LAYOUT_DRIFT` list (`test/design-system.test.ts`); a change adds none, and the list only shrinks.
 - **Its own parts stay its own.** A part only the web client uses lives here. A part a second product or a tool needs moves into `ui.css`, named in this doc.
 - **It places a `ui.css` component, it doesn't redraw it.** Margins, width, grid placement and order are fine. A component that needs to look different everywhere changes in `ui.css`.
 

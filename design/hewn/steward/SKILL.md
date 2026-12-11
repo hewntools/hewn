@@ -33,7 +33,7 @@ These are what the verdict rests on.
 | The rest of the design system: constraints, content, foundations, iconography, patterns, every class | [`DESIGN-SYSTEM.md`](../DESIGN-SYSTEM.md) |
 | The stylesheet, which wins where the doc disagrees | `packages/ui/src/ui.css` |
 | The web client's own classes and their rules | `packages/host-workerd/web/app.css`, [its section](../DESIGN-SYSTEM.md#the-web-clients-own-classes-appcss) |
-| How each element looks, light and dark | the specimen cards in `design/hewn/cards/` |
+| How each element looks, light and dark | the gallery (`design/hewn/gallery.html`) and its specimen cards in `design/hewn/cards/` |
 
 **Your remit** is everything built on `ui.css`: the web client and `ui.css` itself. A tool's own UI is its builder's: what a builder's UI gets wrong is the builder's to fix, so it is never a reason to change the system.
 
@@ -81,7 +81,7 @@ On the newest commit of the pull request, once CI is green.
 
    A page comes out eight times: light and dark, desktop (1280 px) and phone (390 px), with empty data and with three tools whose names are long. A `{tool}` page comes out four times, with long names only: with empty data there is no tool. The script runs a throwaway Hewn with sample data, with motion reduced. It needs a Chromium that `packages/cli/src/visual.ts`'s `findBrowser()` finds.
 4. **Open every screenshot and judge it** against [the criteria](../DESIGN-SYSTEM.md#criteria), then against the rest of the doc. Look hardest at the phone and long-name shots, where drift shows first: text past the screen's edge or under a control, a column squeezed to a word per line, labels over the ASCII field, a control moved from where the design passes put it. Each finding names its screenshot, the place on it, and the rule.
-5. **Run the static checks** on the branch: `npm run typecheck`, and the design system's drift test where the branch has it (`node --test test/design-system.test.ts`). Then read what the diff adds or changes in the stylesheets: a new class in `ui.css` needs its line in `DESIGN-SYSTEM.md`, and a new or changed rule in `app.css` follows [that file's rules](../DESIGN-SYSTEM.md#the-web-clients-own-classes-appcss). Judge only what the diff adds or changes; an old break it didn't touch is filed (step 8), not judged.
+5. **Run the static checks** on the branch: `npm run typecheck`, and the design system's drift test (`node --test test/design-system.test.ts`). Then read what the diff adds or changes in the stylesheets: a new class in `ui.css` needs its line in `DESIGN-SYSTEM.md`, and a new or changed rule in `app.css` follows [that file's rules](../DESIGN-SYSTEM.md#the-web-clients-own-classes-appcss). Judge only what the diff adds or changes; an old break it didn't touch is filed (step 8), not judged.
 6. **Decide.** Each finding gets its own verdict:
 
    | Finding | Verdict |
