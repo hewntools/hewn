@@ -1,6 +1,6 @@
 ---
 name: design-steward
-description: The design system steward's design review for Hewn. Use when started as the design system steward on a work item's plan (the fit check, before anything is implemented) or on a pull request that touches the web client, `ui.css` or anything built on it (the check, from your own screenshots). A worker may run it on its own change first.
+description: The design system steward's design review for Hewn. Use when started as the design system steward on a work item's plan (the fit check, before anything is implemented) or on a pull request that touches the web client, `ui.css`, `parts.css` or anything built on them (the check, from your own screenshots). A worker may run it on its own change first.
 license: AGPL-3.0-or-later
 ---
 
@@ -31,11 +31,11 @@ These are what the verdict rests on.
 | --- | --- |
 | The criteria: the maintainer's standing rulings | [`DESIGN-SYSTEM.md`, Criteria](../DESIGN-SYSTEM.md#criteria) |
 | The rest of the design system: constraints, content, foundations, iconography, patterns, every class | [`DESIGN-SYSTEM.md`](../DESIGN-SYSTEM.md) |
-| The stylesheet, which wins where the doc disagrees | `packages/ui/src/ui.css` |
+| The stylesheets, which win where the doc disagrees | `packages/ui/src/ui.css`; the web client's reusable parts on top of it, `packages/ui/src/parts.css` ([its section](../DESIGN-SYSTEM.md#parts-from-the-web-client)) |
 | The web client's own classes and their rules | `packages/host-workerd/web/app.css`, [its section](../DESIGN-SYSTEM.md#the-web-clients-own-classes-appcss) |
 | How each element looks, light and dark | the gallery (`design/hewn/gallery.html`) and its specimen cards in `design/hewn/cards/` |
 
-**Your remit** is everything built on `ui.css`: the web client and `ui.css` itself. A tool's own UI is its builder's: what a builder's UI gets wrong is the builder's to fix, so it is never a reason to change the system.
+**Your remit** is everything built on `ui.css`: the web client, `ui.css` and `parts.css`. A tool's own UI is its builder's: what a builder's UI gets wrong is the builder's to fix, so it is never a reason to change the system.
 
 ## Branches
 
@@ -57,8 +57,8 @@ On the plan, before anything is implemented.
    | It is | What happens |
    | --- | --- |
    | In the system | It fits. |
-   | A variant | Add it to the system without asking: the class in `ui.css` from existing tokens, its line in `DESIGN-SYSTEM.md`, its specimen. One pull request of your own. The maintainer sees it in the batch look. |
-   | Something new | The work item stops, on the wait list. Draw two or three options as HTML pages that load the real `ui.css` (and `app.css` where the web client's layout matters), light and dark. Put them to the maintainer as one Question, with your default and why. After the maintainer's pick, add it to the system in a pull request of its own, which a reviewer reads. Then the work goes on. |
+   | A variant | Add it to the system without asking: the class in `ui.css` (or `parts.css`, for a part only the web client and its kin use) from existing tokens, its line in `DESIGN-SYSTEM.md`, its specimen. One pull request of your own. The maintainer sees it in the batch look. |
+   | Something new | The work item stops, on the wait list. Draw two or three options as HTML pages that load the real `ui.css` and `parts.css` (and `app.css` where the web client's layout matters), light and dark. Put them to the maintainer as one Question, with your default and why. After the maintainer's pick, add it to the system in a pull request of its own, which a reviewer reads. Then the work goes on. |
 
 5. **Answer on the plan**: what fits, which variants you added (with the pull request), and what stopped for a Question. You are done when every item from step 2 has a line.
 
@@ -81,7 +81,7 @@ On the newest commit of the pull request, once CI is green.
 
    A page comes out eight times: light and dark, desktop (1280 px) and phone (390 px), with empty data and with three tools whose names are long. A `{tool}` page comes out four times, with long names only: with empty data there is no tool. The script runs a throwaway Hewn with sample data, with motion reduced. It needs a Chromium that `packages/cli/src/visual.ts`'s `findBrowser()` finds.
 4. **Open every screenshot and judge it** against [the criteria](../DESIGN-SYSTEM.md#criteria), every part of them, Taste included, then against the rest of the doc. Look hardest at the phone and long-name shots, where drift shows first: text past the screen's edge or under a control, a column squeezed to a word per line, labels over the ASCII field, a control moved from where the design passes put it. Each finding names its screenshot, the place on it, and the rule.
-5. **Run the static checks** on the branch: `npm run typecheck`, and the design system's drift test (`node --test test/design-system.test.ts`). Then read what the diff adds or changes in the stylesheets: a new class in `ui.css` needs its line in `DESIGN-SYSTEM.md`, and a new or changed rule in `app.css` follows [that file's rules](../DESIGN-SYSTEM.md#the-web-clients-own-classes-appcss). Judge only what the diff adds or changes; an old break it didn't touch is filed (step 8), not judged.
+5. **Run the static checks** on the branch: `npm run typecheck`, and the design system's drift test (`node --test test/design-system.test.ts`). Then read what the diff adds or changes in the stylesheets: a new class in `ui.css` or `parts.css` needs its line in `DESIGN-SYSTEM.md` and its card, and a new or changed rule in `app.css` follows [that file's rules](../DESIGN-SYSTEM.md#the-web-clients-own-classes-appcss). Judge only what the diff adds or changes; an old break it didn't touch is filed (step 8), not judged.
 6. **Decide.** Each finding gets its own verdict:
 
    | Finding | Verdict |

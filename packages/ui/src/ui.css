@@ -31,10 +31,12 @@
   --text: oklch(0.2 0.015 260);
   --text-2: oklch(0.45 0.015 260);
   --text-3: oklch(0.56 0.012 260);
-  --accent: oklch(0.86 0.17 125);
-  --accent-text: oklch(0.22 0.04 125);
-  --accent-ink: oklch(0.5 0.13 132);
-  --accent-soft: oklch(0.86 0.17 125 / 0.22);
+  --accent: oklch(0.8 0.17 130);
+  --accent-text: oklch(0.2 0.04 130);
+  --accent-ink: oklch(0.5 0.13 136);
+  --accent-soft: oklch(0.8 0.17 130 / 0.22);
+  /* The brand tile (the mark, .app-icon.brand): light at the top left, deeper at the bottom right. */
+  --accent-grad: linear-gradient(135deg, oklch(0.86 0.16 122), oklch(0.79 0.17 131), oklch(0.71 0.16 142));
   --ok: oklch(0.52 0.13 155);       --ok-soft: oklch(0.7 0.15 155 / 0.16);
   --warn: oklch(0.55 0.13 65);      --warn-soft: oklch(0.8 0.14 75 / 0.2);
   --danger: oklch(0.55 0.19 25);    --danger-soft: oklch(0.68 0.19 25 / 0.13);
@@ -66,12 +68,12 @@
     --surface-2: oklch(1 0 0 / 0.08); --surface-3: oklch(1 0 0 / 0.13);
     --border: oklch(1 0 0 / 0.1); --border-strong: oklch(1 0 0 / 0.18);
     --text: oklch(0.95 0.005 260); --text-2: oklch(0.74 0.012 260); --text-3: oklch(0.62 0.012 260);
-    --accent: oklch(0.86 0.17 125); --accent-text: oklch(0.2 0.03 125); --accent-ink: oklch(0.86 0.17 125); --accent-soft: oklch(0.86 0.17 125 / 0.14);
+    --accent: oklch(0.8 0.17 130); --accent-text: oklch(0.2 0.04 130); --accent-ink: oklch(0.8 0.17 130); --accent-soft: oklch(0.8 0.17 130 / 0.14);
     --ok: oklch(0.8 0.15 155); --ok-soft: oklch(0.8 0.15 155 / 0.13);
     --warn: oklch(0.84 0.13 75); --warn-soft: oklch(0.84 0.13 75 / 0.13);
     --danger: oklch(0.72 0.17 25); --danger-soft: oklch(0.72 0.17 25 / 0.14);
     --info: oklch(0.8 0.11 245); --info-soft: oklch(0.8 0.11 245 / 0.13);
-    --c1: oklch(0.86 0.17 125); --c2: oklch(0.76 0.12 245); --c3: oklch(0.72 0.14 300); --c4: oklch(0.74 0.15 30);
+    --c1: oklch(0.8 0.17 130); --c2: oklch(0.76 0.12 245); --c3: oklch(0.72 0.14 300); --c4: oklch(0.74 0.15 30);
     --c5: oklch(0.85 0.13 80);  --c6: oklch(0.78 0.1 190);  --c7: oklch(0.74 0.15 350); --c8: oklch(0.66 0.02 260);
     --glyph-l: 0.82; --glyph-c: 0.14; --tile-l: 0.3; --tile-c: 0.045; --tile-a: 0.75;
     --scrim: oklch(0.1 0.01 260 / 0.6);
@@ -91,12 +93,12 @@
   --surface-2: oklch(1 0 0 / 0.08); --surface-3: oklch(1 0 0 / 0.13);
   --border: oklch(1 0 0 / 0.1); --border-strong: oklch(1 0 0 / 0.18);
   --text: oklch(0.95 0.005 260); --text-2: oklch(0.74 0.012 260); --text-3: oklch(0.62 0.012 260);
-  --accent: oklch(0.86 0.17 125); --accent-text: oklch(0.2 0.03 125); --accent-ink: oklch(0.86 0.17 125); --accent-soft: oklch(0.86 0.17 125 / 0.14);
+  --accent: oklch(0.8 0.17 130); --accent-text: oklch(0.2 0.04 130); --accent-ink: oklch(0.8 0.17 130); --accent-soft: oklch(0.8 0.17 130 / 0.14);
   --ok: oklch(0.8 0.15 155); --ok-soft: oklch(0.8 0.15 155 / 0.13);
   --warn: oklch(0.84 0.13 75); --warn-soft: oklch(0.84 0.13 75 / 0.13);
   --danger: oklch(0.72 0.17 25); --danger-soft: oklch(0.72 0.17 25 / 0.14);
   --info: oklch(0.8 0.11 245); --info-soft: oklch(0.8 0.11 245 / 0.13);
-  --c1: oklch(0.86 0.17 125); --c2: oklch(0.76 0.12 245); --c3: oklch(0.72 0.14 300); --c4: oklch(0.74 0.15 30);
+  --c1: oklch(0.8 0.17 130); --c2: oklch(0.76 0.12 245); --c3: oklch(0.72 0.14 300); --c4: oklch(0.74 0.15 30);
   --c5: oklch(0.85 0.13 80);  --c6: oklch(0.78 0.1 190);  --c7: oklch(0.74 0.15 350); --c8: oklch(0.66 0.02 260);
   --glyph-l: 0.82; --glyph-c: 0.14; --tile-l: 0.3; --tile-c: 0.045; --tile-a: 0.75;
   --scrim: oklch(0.1 0.01 260 / 0.6);
@@ -164,7 +166,7 @@ small, .muted { color: var(--text-2); }
 .glass-bar > [aria-current], .glass-bar > [aria-pressed="true"] { background: var(--surface-3); color: var(--text); }
 /*! Wallpaper: big soft pixels behind glass. <div class="wallpaper"><i style="--h:250;--x:10%;--y:20%;--w:380px"></i>…</div> */
 .wallpaper { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
-.wallpaper i { position: absolute; left: var(--x, 0); top: var(--y, 0); width: var(--w, 360px); aspect-ratio: 1; border-radius: 32px; background: oklch(var(--wp-l) calc(var(--wp-c) * var(--s, 1)) var(--h, 125)); opacity: var(--wp-a); filter: blur(80px); }
+.wallpaper i { position: absolute; left: var(--x, 0); top: var(--y, 0); width: var(--w, 360px); aspect-ratio: 1; border-radius: 32px; background: oklch(var(--wp-l) calc(var(--wp-c) * var(--s, 1)) var(--h, 130)); opacity: var(--wp-a); filter: blur(80px); }
 .wallpaper.dim i { opacity: calc(var(--wp-a) * 0.5); }
 [data-wallpaper="off"] .wallpaper { display: none; }
 
@@ -412,7 +414,7 @@ input[type=checkbox].switch.danger:not(:checked) { background: var(--danger); }
 .setting:first-child { border-top: 0; }
 .setting > .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .setting .sub { font-size: var(--fs-sm); color: var(--text-2); }
-.app-icon.brand { background: var(--accent); color: var(--accent-text); border-color: transparent; box-shadow: var(--glow); }
+.app-icon.brand { background: var(--accent-grad); color: var(--accent-text); border-color: transparent; box-shadow: var(--glow); }
 /* A small mark (a pill's, a chip's) has no glow: the glow is as big as the tile. */
 .app-icon.brand.mini { box-shadow: none; }
 /* Building: tile desaturates, glyph fills pixel by pixel with progress; not openable (tap → build screen). */

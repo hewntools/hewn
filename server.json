@@ -8,13 +8,13 @@
     "url": "https://github.com/hewntools/hewn",
     "source": "github"
   },
-  "version": "0.4.14",
+  "version": "0.4.15",
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "@hewntools/cli",
-      "version": "0.4.14",
+      "version": "0.4.15",
       "runtimeHint": "npx",
       "transport": {
         "type": "streamable-http",

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { homedir, platform } from "node:os";
@@ -146,11 +146,13 @@ const QUIET = [
  * it navigating or opening a window, nor WebRTC. Every other request goes to a proxy that isn't
  * there (loopback too, which Chromium otherwise never proxies: `<-loopback>` comes first), no other
  * name is looked up (the rules apply to an address too, so the origin's own is left out), and
- * WebRTC sends no UDP of its own.
+ * WebRTC sends no UDP of its own. The headless shell takes that from its flag; Chrome, Edge, Brave and
+ * Chromium ignore the flag, so `launchBrowser` also sets it as a preference of the profile, and the
+ * check makes sure it holds before the tool's page runs. QUIC is off: no UDP at all.
  */
 export function onlyOrigin(origin: string): string[] {
   const { host, hostname } = new URL(origin);
-  return ["--proxy-server=http://127.0.0.1:9", `--proxy-bypass-list=<-loopback>;${host}`, `--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE ${hostname}`, "--force-webrtc-ip-handling-policy=disable_non_proxied_udp"];
+  return ["--proxy-server=http://127.0.0.1:9", `--proxy-bypass-list=<-loopback>;${host}`, `--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE ${hostname}`, "--force-webrtc-ip-handling-policy=disable_non_proxied_udp", "--disable-quic"];
 }
 
 /** A screen to render on: its size in CSS px, whether it's a touch screen, and its pixels per CSS px. */
@@ -277,6 +279,10 @@ export async function launchBrowser(binary: string, opts: { flags?: string[]; lo
   const loadTimeoutMs = opts.loadTimeoutMs ?? 30_000;
   const callTimeoutMs = opts.callTimeoutMs ?? 60_000;
   const profile = mkdtempSync(join(scratchDir(), "hewn-browser-"));
+  // WebRTC sends no UDP of its own: Chrome, Edge, Brave and Chromium ignore
+  // --force-webrtc-ip-handling-policy and read the preference only, which a fresh profile doesn't have.
+  mkdirSync(join(profile, "Default"), { recursive: true });
+  writeFileSync(join(profile, "Default", "Preferences"), JSON.stringify({ webrtc: { ip_handling_policy: "disable_non_proxied_udp" } }));
   const child = spawn(binary, ["--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--disable-extensions", ...QUIET, ...(opts.flags ?? []), "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
   let stderr = "";
   let exited = false;
@@ -420,6 +426,24 @@ export async function launchBrowser(binary: string, opts: { flags?: string[]; lo
   };
 }
 
+/** How many WebRTC candidates a blank page gathers: none when the browser keeps WebRTC in (no TURN, no UDP). */
+async function webrtcCandidates(b: Browser): Promise<number> {
+  const page = await b.page({ name: "probe", width: 100, height: 100, mobile: false, scale: 1 });
+  try {
+    return await page.eval<number>(`new Promise((done) => {
+      const pc = new RTCPeerConnection({ iceServers: [] });
+      let n = 0;
+      const end = () => (pc.close(), done(n));
+      pc.onicecandidate = (e) => (e.candidate ? n++ : end());
+      pc.createDataChannel("probe");
+      pc.createOffer().then((o) => pc.setLocalDescription(o));
+      setTimeout(end, 3000);
+    })`);
+  } finally {
+    await page.close();
+  }
+}
+
 export function chromiumCheck(browser: string | undefined = findBrowser()): VisualCheck {
   return async (req) => {
     if (!browser) return { skipped: "no Chromium-based browser found (Chrome, Edge, Brave or Chromium)", errors: [] };
@@ -434,6 +458,13 @@ export function chromiumCheck(browser: string | undefined = findBrowser()): Visu
       // Chromium won't run as root with its sandbox (containers): say how, rather than turn the sandbox off here.
       const root = process.getuid?.() === 0 ? " (Hewn runs as root: set HEWN_BROWSER to a browser that can, see docs/troubleshooting.md)" : "";
       return { skipped: `${(e as Error).message}${root}`, errors: [] };
+    }
+    // WebRTC must find no way out before the tool's code runs: a browser whose policy or version
+    // ignores Hewn's rule still gathers candidates, and then the check is skipped, not run open.
+    if ((await webrtcCandidates(b).catch(() => 1)) > 0) {
+      await b.close().catch(() => {});
+      await site.close().catch(() => {});
+      return { skipped: `the browser (${browser.split("/").pop()}) doesn't keep WebRTC to itself (a policy on this machine may allow it), so a tool's page could reach the network`, errors: [] };
     }
     try {
       // The widget sheet: on the desktop screen, light and dark.

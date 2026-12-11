@@ -787,6 +787,11 @@ describe("web client (owner surface)", () => {
       assert.equal(JSON.parse(readFileSync(`${t.home.root}/platform.json`, "utf8")).codeReading, "asked");
       assert.equal((await reading("sometimes")).status, 400, "only always or asked");
       assert.equal((await reading("always")).json.codeReading, "always");
+      // Settings › About › Check for new versions: off is kept, and on again.
+      assert.equal((await api("/settings", { method: "PUT", body: { releaseCheck: false } })).json.releaseCheck, false);
+      assert.equal(JSON.parse(readFileSync(`${t.home.root}/platform.json`, "utf8")).releaseCheck, false);
+      assert.equal((await api("/settings", { method: "PUT", body: { releaseCheck: 1 } })).status, 400, "only true or false");
+      assert.equal((await api("/settings", { method: "PUT", body: { releaseCheck: true } })).json.releaseCheck, true);
     });
 
     test("connect an agent: registers the address, then the harness signs in (no token anywhere)", async () => {

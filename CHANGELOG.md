@@ -2,19 +2,25 @@
 
 Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x line, and a new line (0.4 → 0.5) is a deliberate move. The tool contract (the ABI, [`spec/`](spec/README.md#versions)) is versioned separately as `major.minor`: minor versions only add, and a tool declares the lowest one it needs.
 
-## 0.4.15 (unreleased)
+## 0.4.15 (2026-12-11)
 
 ### New
 
-- **Hewn runs where Unix sockets aren't allowed.** On a machine that refuses them (a locked-down container, a sandbox), `HEWN_CHANNEL=ports` has Hewn's two processes reach each other over local ports instead. The sockets stay the default: any program on the machine can reach a port. See [Troubleshooting](docs/troubleshooting.md#install-and-start).
+- **Turn off the check for new versions.** Settings › About has a new switch, **Check for new versions**, on by default. Until now Hewn always asked npm (or a git checkout's remote) up to twice a day whether a newer version was out, then read its changelog on GitHub. Off, it does neither. `hewn upgrade` works either way. See the [quickstart](docs/quickstart.md#upgrade).
+- **Hewn runs where Unix sockets aren't allowed.** In a locked-down container or sandbox, set `HEWN_CHANNEL=ports` and Hewn's two processes talk over local ports instead. Sockets stay the default, since any program on the machine can reach a port. See [Troubleshooting](docs/troubleshooting.md#install-and-start).
 
 ### Changes
 
-- **The one-line install says where else to go when a check fails.** When it stops (Node.js older than 24, no npm, an old glibc), it now also links to the waitlist on hewn.tools, after the reason and the fix. When it succeeds, it ends with one line on the hosted version. See the [quickstart](docs/quickstart.md#before-you-start).
+- **A new look: leaf green.** Hewn's lime accent becomes a deeper leaf green, and the mark and app icons sit on a gradient. A page that's already open shows it after a reload.
+- **The one-line install points to the hosted version.** When a check stops the install (Node.js older than 24, no npm, an old glibc), it now also links to the waitlist on hewn.tools, after the reason and the fix. A successful install ends with one line about it. See the [quickstart](docs/quickstart.md#before-you-start).
+
+### Safety and limits
+
+- **A tool's page stays off the network while Hewn checks it, in every Chrome-family browser.** When Hewn opened a new or changed tool's page in Chrome, Edge, Brave or Chromium to check it, the page could still reach the network over WebRTC; only Playwright's headless shell blocked that. Now all of them do. If a policy on the machine still lets WebRTC out, the check is skipped and says why. See [Troubleshooting](docs/troubleshooting.md#building).
 
 ### Fixes
 
-- **Reading code: When I ask is kept.** Choosing it in Settings › AI went back to **Every time** without saying so, and the code was still read every time. It's kept now. See [Models](docs/models.md#building-tools).
+- Choosing **When I ask** for reading code in Settings › AI now sticks. Before, it went back to **Every time** without saying so, and the code was read every time. See [Models](docs/models.md#building-tools).
 
 ## 0.4.14 (2026-12-09)
 

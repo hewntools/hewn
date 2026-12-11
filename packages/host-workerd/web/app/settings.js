@@ -459,8 +459,11 @@ const DOCS_URL = "https://github.com/hewntools/hewn/tree/main/docs#readme";
 
 async function aboutSection() {
   const here = stillHere();
-  const [status, machine] = await Promise.all([api("/status").catch(() => ({})), hewnMachine()]);
+  const [status, machine, s] = await Promise.all([api("/status").catch(() => ({})), hewnMachine(), api("/settings").then(setSettings)]);
   const newer = status.latest && status.version && cmpVersion(status.latest, status.version) > 0;
+  const checking = s.releaseCheck !== false;
+  const releaseCheck = h("input", { type: "checkbox", class: "switch", checked: checking, "aria-label": "Check for new versions" });
+  releaseCheck.addEventListener("change", () => saveSettings({ releaseCheck: releaseCheck.checked }, releaseCheck.checked ? "Hewn checks for new versions" : "Hewn won't check for new versions"));
   if (!here()) return;
   settingsFrame(
     "about",
@@ -470,7 +473,7 @@ async function aboutSection() {
       { class: "card about-card" },
       brandTile(56),
       h("div", { class: "grow col" }, h("span", { class: "about-name" }, `${BRAND} ${status.version ?? ""}`), h("span", { class: "small muted" }, [status.dataFormat && `Data format ${status.dataFormat}`, status.abi && `ABI ${status.abi}`, !settings?.hosted && `on ${machine.word}`].filter(Boolean).join(" · "))),
-      newer ? h("span", { class: "pill warn with-dot" }, "update") : status.latest ? h("span", { class: "pill ok with-dot" }, "up to date") : h("span", { class: "pill" }, "can't check now"),
+      newer ? h("span", { class: "pill warn with-dot" }, "update") : status.latest ? h("span", { class: "pill ok with-dot" }, "up to date") : h("span", { class: "pill" }, checking ? "can't check now" : "not checked"),
     ),
     newer &&
       h(
@@ -487,6 +490,8 @@ async function aboutSection() {
     settingsCard(
       setting("Docs", "Getting started, building tools, agents, your data", h("a", { class: "btn sm", href: DOCS_URL, target: "_blank", rel: "noopener" }, "Open")),
       setting("Keyboard shortcuts", null, h("button", { class: "sm", onclick: shortcutsDialog }, "Show")),
+      // Hosted: the host moves this Hewn to new releases.
+      !s.hosted && setting("Check for new versions", "Asks npm and GitHub at most twice a day.", releaseCheck),
       setting("Licence", "AGPL-3.0-or-later · spec and UI kit Apache-2.0"),
     ),
   );
