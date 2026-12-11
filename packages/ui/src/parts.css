@@ -1,14 +1,29 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /*
- * Hewn UI parts: the web client's parts another screen, product or tool can use, on top of ui.css.
+ * Hewn UI parts: the web client's parts another screen or product can use, on top of ui.css.
  * Served at /_platform/parts.css; load it after ui.css. Same tokens, same cascade layer ("hewn"),
  * so the two cascade as one sheet. Named in design/hewn/DESIGN-SYSTEM.md ("Parts from the web client").
  *
  * Not in ui.css because a builder reads ui.css whole (a workspace copy without comments, kept under
  * 48 KB, as OpenCode reads 51,200 bytes of a file), and these parts would push it past that. Every
- * selector needs a class of its own, so nothing drawn with ui.css alone changes.
+ * selector needs a class of its own, so nothing drawn with ui.css alone changes. Tools don't load it.
  */
 @layer hewn {
+
+/* ---------- Helpers: a column, the part of a row that grows, words set apart ---------- */
+.flush { margin: 0; }
+.col { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.grow { flex: 1; min-width: 0; }
+.strong { font-weight: 600; }
+.lead { font-size: var(--fs-lg); }
+.actions.flush { margin-top: 0; }
+.clip { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.time { width: 44px; text-align: right; flex: none; }
+label.field.flush { margin: 0; }
+.pretty { text-wrap: pretty; }
+.wide { width: 100%; }
+.center { text-align: center; }
+.pointer { white-space: pre-wrap; margin: 0; padding: var(--s3); border-radius: var(--radius-xs); background: var(--warn-soft); font-family: ui-monospace, monospace; }
 
 /* ---------- Text and layout helpers ---------- */
 .row.tight { gap: var(--s2); }
@@ -55,7 +70,7 @@
 /* A pixel glyph inside a button. */
 .btn-glyph { width: 12px; height: 12px; fill: currentColor; flex: none; }
 /* Where files are dropped; .over while one is dragged over it. */
-.drop-zone { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 140px; border: 1.5px dashed var(--border-strong, var(--border)); border-radius: var(--radius-lg); background: var(--surface-2); }
+.drop-zone { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 140px; border: 1.5px dashed var(--border-strong); border-radius: var(--radius-lg); background: var(--surface-2); }
 .drop-zone.over { border-color: var(--accent); background: var(--accent-soft); }
 /* Code to edit, on the log surface (in a .code-pane, or on its own). */
 .code-edit { display: block; width: 100%; min-height: 360px; margin: 0; padding: 10px 14px; border: 0; border-radius: 0; resize: vertical; font: 12.5px/1.75 var(--mono); background: var(--log-bg); color: var(--log-text); }
@@ -119,6 +134,7 @@ fieldset.job legend .sub { color: var(--text-2); }
 .palette-btn { display: inline-flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 8px 0 14px; border-radius: var(--radius-pill); background: var(--surface); border: 1px solid var(--border); box-shadow: var(--hl), var(--shadow); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); color: var(--text-2); font-size: var(--fs-sm); font-weight: 450; }
 .palette-btn kbd { font: 500 var(--fs-2xs)/1 var(--mono); padding: 4px 6px; border-radius: 6px; background: var(--surface-2); color: var(--text-3); }
 dialog.palette { margin-top: 12vh; padding: 10px; gap: 6px; }
+dialog.palette[open] { display: flex; flex-direction: column; }
 .palette-input { width: 100%; font-size: var(--fs-lg); border: 0; background: transparent; box-shadow: none; padding: 10px 12px; }
 .palette-input:focus { outline: none; box-shadow: none; }
 .palette-list { list-style: none; margin: 0; padding: 4px 0 0; max-height: 52vh; overflow: auto; border-top: 1px solid var(--border); }
@@ -168,8 +184,7 @@ textarea.composer-input { flex: 1; min-height: 44px; max-height: 40vh; resize: n
 .attachment .file-chip { font-size: var(--fs-sm); padding: 4px 10px; border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .attachment > button.x { position: absolute; top: -7px; right: -7px; display: flex; align-items: center; justify-content: center; width: 18px; height: 18px; min-width: 0; min-height: 0; border-radius: 50%; border: 0; padding: 0; background: var(--text-2); color: var(--bg); font: 700 13px/1 var(--font); cursor: pointer; }
 .attachment > button.x:hover { background: var(--text); color: var(--bg); }
-/* inline-flex again: the web client's Home .tile (app.css, after this file) would make it flex. */
-.attachment.tile { display: inline-flex; width: 64px; height: 64px; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--border); background: var(--surface-3); }
+.attachment.tile { flex-direction: column; width: 64px; padding: var(--s1); color: var(--text); cursor: pointer; user-select: none; touch-action: manipulation; -webkit-touch-callout: none; height: 64px; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--border); background: var(--surface-3); }
 .attachment.tile > .attachment-open { position: relative; display: flex; align-items: flex-end; width: 100%; height: 100%; color: var(--text); text-decoration: none; }
 .attachment.tile img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; border: 0; border-radius: 0; }
 .attachment.tile .attachment-ext { position: absolute; top: 12px; left: 0; right: 0; text-align: center; font: 600 13px/1 var(--mono); color: var(--text-2); }
@@ -178,10 +193,9 @@ textarea.composer-input { flex: 1; min-height: 44px; max-height: 40vh; resize: n
 .composer.drop { outline: 2px dashed var(--accent); outline-offset: 2px; }
 
 /* ---------- Disclosure: a caret that opens what's under it ---------- */
-.caret-btn { margin-top: 6px; color: var(--text-3); }
 .expandable { display: flex; align-items: flex-start; gap: 6px; }
 .expandable > span { min-width: 0; overflow-wrap: anywhere; }
-.caret-btn { flex: none; width: 20px; min-height: 20px; height: 20px; padding: 0; border: 0; background: none; color: inherit; }
+.caret-btn { flex: none; margin-top: 6px; width: 20px; min-height: 20px; height: 20px; padding: 0; border: 0; background: none; color: inherit; }
 .caret-btn::before { content: ""; display: block; width: 6px; height: 6px; margin: 4px auto 0; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }
 .caret-btn[aria-expanded="true"]::before { transform: rotate(225deg); margin-top: 8px; }
 .caret-btn:hover, .caret-btn:focus, .caret-btn:active { background: none; transform: none; }

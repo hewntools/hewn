@@ -53,15 +53,7 @@ body > .wallpaper { position: fixed; }
 
 /* Generic column page (Activity, Agents, Settings, Info) */
 .column { width: min(var(--w, 760px), 100% - var(--s6)); margin: 0 auto; padding: var(--s4) 0 var(--s7); display: flex; flex-direction: column; gap: var(--s4); }
-.flush { margin: 0; }
-.col { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.grow { flex: 1; min-width: 0; }
-.strong { font-weight: 600; }
-.lead { font-size: var(--fs-lg); }
-.actions.flush { margin-top: 0; }
 .actions.between { justify-content: space-between; }
-.clip { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.time { width: 44px; text-align: right; flex: none; }
 .menu.context { position: fixed; z-index: 60; }
 .dialog { display: flex; flex-direction: column; gap: var(--s4); padding: 28px; }
 .dialog:not([open]) { display: none; }
@@ -90,8 +82,8 @@ code.token { overflow-wrap: anywhere; }
 @media (min-width: 1280px) { .home-grid { --col: 132px; width: min(calc(var(--n, 8) * var(--col)), calc(8 * var(--col))); max-width: 100%; row-gap: 40px; } }
 @media (min-width: 1720px) { .home-grid { --col: 140px; width: min(calc(var(--n, 10) * var(--col)), calc(10 * var(--col))); max-width: 100%; row-gap: 44px; } }
 @media (max-width: 860px) { .home-grid { grid-template-columns: repeat(auto-fill, 112px); justify-content: center; width: 100%; } }
-.tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: var(--s1); color: var(--text); text-decoration: none; cursor: pointer; border-radius: var(--radius); touch-action: manipulation; -webkit-touch-callout: none; user-select: none; }
-.tile:hover { color: var(--text); }
+.home-grid .tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: var(--s1); color: var(--text); text-decoration: none; cursor: pointer; border-radius: var(--radius); touch-action: manipulation; -webkit-touch-callout: none; user-select: none; }
+.home-grid .tile:hover { color: var(--text); }
 .tile-icon { display: inline-flex; }
 /* Two lines at most, broken between words; a word too long for the tile ends in an ellipsis. */
 .tile-label { font-size: var(--fs-sm); text-align: center; max-width: 112px; line-height: 1.3; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-overflow: ellipsis; }
@@ -211,8 +203,6 @@ body.app-mode #app { height: 100vh; }
 .version-panel .thread.kept { max-height: none; overflow: visible; margin-top: 0; }
 .version-log { max-height: none; }
 /* S1/S2 Share…, R1/R3 install, Write it yourself (design pass 3). */
-label.field.flush { margin: 0; }
-.pretty { text-wrap: pretty; }
 .share-eyebrow { padding-bottom: 4px; }
 .share-never { padding-top: 6px; }
 .share-ways.off { opacity: .45; }
@@ -294,13 +284,9 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .pending-card input[type="text"] { width: 180px; }
 .cap-pick { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); padding: var(--s2) 0 var(--s3); }
 .steps.plain { list-style: decimal; padding-left: 1.25em; gap: var(--s2); }
-.pointer { white-space: pre-wrap; margin: 0; padding: var(--s3); border-radius: var(--radius-xs); background: var(--warn-soft); font-family: ui-monospace, monospace; }
 
 .list > li.soon { opacity: .62; }
 
-/* A quiet way back to the parent page (Activity → Settings). */
-.back-link { color: var(--text-2); text-decoration: none; align-self: flex-start; }
-.back-link:hover { color: var(--text); }
 
 /* Settings → Models */
 .model-cap { width: 96px; }
@@ -345,8 +331,6 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 @media (max-width: 760px) { .hub-cols { grid-template-columns: 1fr; } .hub-shots { grid-template-columns: 1fr; } }
 .hub-what > .pretty, .hub-what > .small { padding-bottom: 6px; }
 .first-shelf { margin-top: var(--s4); }
-.wide { width: 100%; }
-.center { text-align: center; }
 
 /* Top bar: four tabs + the Inbox; on a phone the tabs fold into ☰. */
 .nav-menu { display: none; }

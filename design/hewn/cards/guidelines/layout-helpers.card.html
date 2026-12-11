@@ -1,5 +1,18 @@
-<!-- @dsCard group="Spacing" viewport="700x700" name="Layout and text helpers" subtitle="Rows, stacks, titles, one number, clipped and coloured text" -->
-<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../../../../packages/ui/src/ui.css"><link rel="stylesheet" href="../../../../packages/ui/src/parts.css"><link rel="stylesheet" href="../../../../packages/host-workerd/web/app.css"><style>body{margin:0;background:var(--bg)}.ds-pair{display:grid;grid-template-columns:1fr 1fr;min-height:100vh}.ds-pair>div{padding:20px 22px;display:flex;flex-direction:column;gap:12px;min-width:0}.ds-lbl{font:500 10px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--text-3)}.ds-box{background:var(--surface-2);border-radius:var(--radius-xs);padding:4px 8px;font-size:var(--fs-xs)}</style></head><body><div class="ds-pair"><div data-theme="dark"><div class="ds-lbl">.row.tight · .row.end · .row.baseline · .row.nowrap · .row.wrap</div>
+<!-- @dsCard group="Spacing" viewport="700x1060" name="Layout and text helpers" subtitle="Columns, rows, stacks, titles, one number, clipped and coloured text" -->
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../../../../packages/ui/src/ui.css"><link rel="stylesheet" href="../../../../packages/ui/src/parts.css"><style>body{margin:0;background:var(--bg)}.ds-pair{display:grid;grid-template-columns:1fr 1fr;min-height:100vh}.ds-pair>div{padding:20px 22px;display:flex;flex-direction:column;gap:12px;min-width:0}.ds-lbl{font:500 10px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--text-3)}.ds-box{background:var(--surface-2);border-radius:var(--radius-xs);padding:4px 8px;font-size:var(--fs-xs)}</style></head><body><div class="ds-pair"><div data-theme="dark"><div class="ds-lbl">.col · .grow · .strong · .lead · .time</div>
+<div class="row"><div class="col grow"><span class="strong">Running Log</span><span class="small muted">.col: two lines, 2px apart</span></div><span class="time faint small">07:40</span></div>
+<p class="lead flush">A larger first line, with no margin (.flush).</p>
+<div class="ds-lbl">.clip · .pretty · .wide · .center · .pointer</div>
+<div class="clip small">Three lines at most: every book, article and long read I mean to get to before the end of the year, with who recommended it, where I found it, how far in I am, and what I thought of it once it was done, so I can tell a friend.</div>
+<p class="pretty small flush">Lines balanced, so the last line isn't one lonely word at the end.</p>
+<button type="button" class="wide">.wide</button>
+<div class="center small muted">.center</div>
+<pre class="pointer small">Open Settings › Remote access
+and type the code there.</pre>
+<div class="ds-lbl">label.field.flush · .actions.flush</div>
+<label class="field flush"><span class="label">Name</span><input type="text" value="Running Log"></label>
+<div class="actions flush"><button type="button">Cancel</button><button type="button" class="primary">Save</button></div>
+<div class="ds-lbl">.row.tight · .row.end · .row.baseline · .row.nowrap · .row.wrap</div>
 <div class="row tight"><span class="ds-box">tight</span><span class="ds-box">8px</span><span class="ds-box">gap</span></div>
 <div class="row end"><span class="ds-box">to the</span><span class="ds-box">end</span></div>
 <div class="row baseline"><span class="big-figure">$4.20</span><span class="small muted">this month</span></div>
@@ -18,7 +31,20 @@
 first line
 second line</div>
 <div class="ds-lbl">.danger-text · .warn-text</div>
-<div class="row"><span class="danger-text">Didn't run</span><span class="warn-text">Needs a key</span></div></div><div data-theme="light"><div class="ds-lbl">.row.tight · .row.end · .row.baseline · .row.nowrap · .row.wrap</div>
+<div class="row"><span class="danger-text">Didn't run</span><span class="warn-text">Needs a key</span></div></div><div data-theme="light"><div class="ds-lbl">.col · .grow · .strong · .lead · .time</div>
+<div class="row"><div class="col grow"><span class="strong">Running Log</span><span class="small muted">.col: two lines, 2px apart</span></div><span class="time faint small">07:40</span></div>
+<p class="lead flush">A larger first line, with no margin (.flush).</p>
+<div class="ds-lbl">.clip · .pretty · .wide · .center · .pointer</div>
+<div class="clip small">Three lines at most: every book, article and long read I mean to get to before the end of the year, with who recommended it, where I found it, how far in I am, and what I thought of it once it was done, so I can tell a friend.</div>
+<p class="pretty small flush">Lines balanced, so the last line isn't one lonely word at the end.</p>
+<button type="button" class="wide">.wide</button>
+<div class="center small muted">.center</div>
+<pre class="pointer small">Open Settings › Remote access
+and type the code there.</pre>
+<div class="ds-lbl">label.field.flush · .actions.flush</div>
+<label class="field flush"><span class="label">Name</span><input type="text" value="Running Log"></label>
+<div class="actions flush"><button type="button">Cancel</button><button type="button" class="primary">Save</button></div>
+<div class="ds-lbl">.row.tight · .row.end · .row.baseline · .row.nowrap · .row.wrap</div>
 <div class="row tight"><span class="ds-box">tight</span><span class="ds-box">8px</span><span class="ds-box">gap</span></div>
 <div class="row end"><span class="ds-box">to the</span><span class="ds-box">end</span></div>
 <div class="row baseline"><span class="big-figure">$4.20</span><span class="small muted">this month</span></div>
