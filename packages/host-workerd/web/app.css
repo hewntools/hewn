@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-/* Web client page layout on top of the shared design system (/_platform/ui.css).
-   Components and colours live in ui.css; this file only places things. It's in ui.css's
-   cascade layer ("hewn"), so the two cascade as one sheet, by specificity and order. */
+/* The web client's layout and its own screens' parts, on top of the shared design system (/_platform/ui.css).
+   Tokens only: colours, radii and fonts come from ui.css. A part another product or a tool needs moves into
+   ui.css; here a ui.css component is placed, not redrawn (design/hewn/DESIGN-SYSTEM.md, "The web client's own
+   classes"). It's in ui.css's cascade layer ("hewn"), so the two cascade as one sheet, by specificity and order. */
 @layer hewn {
 [hidden] { display: none !important; }
 body { min-height: 100vh; }
