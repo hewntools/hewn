@@ -85,6 +85,7 @@ function signedOutPage(site: Site, status: number, title: string, line: string, 
   <link rel="icon" href="/hewn-mark.svg" type="image/svg+xml">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="/_platform/ui.css">
+  <link rel="stylesheet" href="/_platform/parts.css">
   <link rel="stylesheet" href="/app.css">${site.kind === "public" ? '\n  <script src="/_platform/ascii.js" defer></script>\n  <script type="module" src="/passkey.js"></script>' : ""}
 </head>
 <body>
