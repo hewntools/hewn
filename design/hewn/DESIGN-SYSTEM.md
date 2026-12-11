@@ -22,7 +22,7 @@ What a change to anything built on `ui.css` is judged by. The design system stew
 - **A phone and a desktop, light and dark.** A screen works at 390 px wide as well as at 1280. Nothing runs off the right edge. A choice too wide to sit beside its words goes under them.
 - **Placement is the design passes'.** A change doesn't move existing controls or rearrange a page on its own. Something new (an element, a screen pattern, a layout) goes through the steward's fit check first, and the maintainer picks it.
 - **One dot and one time per entry.** An opened row's detail sits under the row's own line, from the text's edge. Its sub-items get no dot, a time only when it differs from the row's, and durations in one right-aligned column.
-- **Motion means work** (above): only something in progress pulses.
+- **Motion means work** (Visual foundations, below): only something in progress pulses.
 
 **Words**
 - The web client never names a CLI command. It says where to click ("Settings › Data › Deleted tools"). When something can only be done in a terminal, it prints the exact command, ready to copy.
@@ -78,7 +78,7 @@ All v1 names are kept. Changes:
 
 ## The web client's own classes (`app.css`)
 `packages/host-workerd/web/app.css` is the web client's layout and the parts of its own screens: the top bar, Home's grid, the pages' columns, the sheets, the build and Info pages. It carries about 390 class names; about 320 are its own, and the rest place or adjust a `ui.css` component inside one screen. The rules for it:
-- **Tokens only.** No colour, radius or font of its own: every value comes from a `ui.css` token.
+- **Tokens only**, the rule the file is moving to: no colour, radius or font of its own, every value from a `ui.css` token. Today's exceptions are listed in the drift test's known gaps (`test/design-system.test.ts`); a change adds none, and the list only shrinks.
 - **Its own parts stay its own.** A part only the web client uses lives here. A part a second product or a tool needs moves into `ui.css`, named in this doc.
 - **It places a `ui.css` component, it doesn't redraw it.** Margins, width, grid placement and order are fine. A component that needs to look different everywhere changes in `ui.css`.
 

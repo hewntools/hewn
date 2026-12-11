@@ -3,7 +3,8 @@
 // a phone, with empty data and with long names. The steward picks the pages, never the change's author:
 // PLAYWRIGHT_NODE_MODULES=<playwright-core dir> node test/e2e/design-shots.ts [page…] → SHOTS_DIR (/tmp/design-shots)
 // A page is an address after `#`, such as `/settings/ai`; `{tool}` stands for a tool, and such a page is taken with
-// long names only. Each shot is <data>-<light|dark>-<desktop|phone>-<page>.png. Motion is reduced, so two runs match.
+// long names only (four shots, not eight). Each shot is <data>-<light|dark>-<desktop|phone>-<page>.png. Motion is
+// reduced, so two runs match.
 import { mkdirSync, readFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { createRequire } from "node:module";
@@ -24,12 +25,13 @@ const DEVICES = {
   desktop: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 },
   phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
 };
-/** Names as long as a builder may give: three of Hewn's own tools, installed with their sample data under them. */
-const LONG = [
-  "Every book, article and long read I mean to get to before the end of the year",
-  "Which houseplants need watering, feeding or repotting this week, and what each got",
-  "Gift ideas for family and friends, with sizes, budgets and who already gave what",
+/** Names as long as a builder may give: three of Hewn's own tools, each installed under one, with its sample data. */
+const LONG: readonly (readonly [id: string, name: string])[] = [
+  ["reading-list", "Every book, article and long read I mean to get to before the end of the year"],
+  ["plant-log", "Which houseplants need watering, feeding or repotting this week, and what each got"],
+  ["gift-ideas", "Gift ideas for family and friends, with sizes, budgets and who already gave what"],
 ];
+const SHELF = new Set((JSON.parse(readFileSync(join(SEEDS, "shelf.json"), "utf8")) as { tools: string[] }).tools);
 const slug = (p: string) => p.replace(/^\/|\/$/g, "").replace(/\{tool\}/g, "tool").replace(/[^a-z0-9]+/gi, "-") || "home";
 
 const browser = await pw.chromium.launch({ executablePath: findBrowser() });
@@ -91,11 +93,10 @@ async function installLong(t: ReturnType<typeof setup>, web: string): Promise<st
   await api("/models", "PUT", { provider: "anthropic" });
   const tiers = { light: "placeholder-light", standard: "placeholder-standard", strong: "placeholder-strong", max: "placeholder-max" };
   await api("/models", "PUT", { tiers: { anthropic: tiers }, prices: Object.fromEntries(Object.values(tiers).map((id) => [`anthropic/${id}`, { input: 1, output: 5 }])) });
-  const ids = ["reading-list", "plant-log", "gift-ideas"].filter((id) => (JSON.parse(readFileSync(join(SEEDS, "shelf.json"), "utf8")).tools as string[]).includes(id));
   const installed: string[] = [];
-  for (const [i, id] of ids.entries()) {
+  for (const [id, name] of LONG.filter(([id]) => SHELF.has(id))) {
     const preview = await api(`/hub/${id}/stage`, "POST");
-    const b = await t.platform.settle((await api(`/bundles/${preview.token}/install`, "POST", { name: LONG[i], sample: true })).buildId);
+    const b = await t.platform.settle((await api(`/bundles/${preview.token}/install`, "POST", { name, sample: true })).buildId);
     if (b.status !== "promoted") throw new Error(`${id}: ${b.log.join("\n")}`);
     // A tool's id comes from its name.
     installed.push(b.capabilityId);
