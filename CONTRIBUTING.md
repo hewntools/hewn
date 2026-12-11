@@ -62,6 +62,8 @@ git commit -s -m "Fix the thing"
 
 The name and email must match the commit's author. A check on every pull request refuses unsigned commits; to sign ones you already made, `git rebase --signoff main` and force-push. There's no CLA, so Hewn can't be relicensed without the people who wrote it.
 
+The one exception is the project's machine account, [hewn-bot](https://github.com/hewn-bot), which authors the commits the maintainer's coding agents make. The maintainer certifies those, so each carries the maintainer's `Signed-off-by` and names the maintainer in a `Co-authored-by` line.
+
 ## Style
 
 Write code like the code around it: its naming, comment density and idioms. Keep changes small and say why in the commit message. Docs are plain and direct: short sentences, what something is before why, no marketing.
