@@ -491,7 +491,7 @@ async function aboutSection() {
       setting("Docs", "Getting started, building tools, agents, your data", h("a", { class: "btn sm", href: DOCS_URL, target: "_blank", rel: "noopener" }, "Open")),
       setting("Keyboard shortcuts", null, h("button", { class: "sm", onclick: shortcutsDialog }, "Show")),
       // Hosted: the host moves this Hewn to new releases.
-      !s.hosted && setting("Check for new versions", "Asks npm and GitHub at most twice a day. Nothing about you is sent.", releaseCheck),
+      !s.hosted && setting("Check for new versions", "Asks npm and GitHub at most twice a day.", releaseCheck),
       setting("Licence", "AGPL-3.0-or-later · spec and UI kit Apache-2.0"),
     ),
   );
