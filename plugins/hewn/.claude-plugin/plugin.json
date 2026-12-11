@@ -7,8 +7,9 @@
     "name": "Hewn",
     "url": "https://hewn.tools"
   },
-  "homepage": "https://hewn.tools",
+  "homepage": "https://hewn.tools/?source=claude-plugin",
   "repository": "https://github.com/hewntools/hewn",
+  "privacyPolicyUrl": "https://hewn.tools/privacy#hewn",
   "license": "Apache-2.0",
   "keywords": ["hewn", "mcp", "tools", "self-hosted"],
   "userConfig": {
