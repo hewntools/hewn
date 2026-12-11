@@ -1,0 +1,5 @@
+# The owner's files. Everything else needs no approval beyond the gate's checks.
+/AGENTS.md                                @forsington
+/docs/internal/architecture.md            @forsington
+/docs/internal/architecture-steward/      @forsington
+/.github/CODEOWNERS                       @forsington
