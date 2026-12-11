@@ -67,6 +67,15 @@ describe("the Claude Code plugin", () => {
     assert.ok(opt.title && opt.description);
   });
 
+  test("its privacy policy is the section on hewn.tools about Hewn on your own machine", () => {
+    // Anthropic's directory asks for one when a plugin connects to an MCP server (claude plugin validate --strict).
+    assert.equal(manifest.privacyPolicyUrl, "https://hewn.tools/privacy#hewn");
+  });
+
+  test("its homepage link says it came from the plugin listing", () => {
+    assert.equal(manifest.homepage, "https://hewn.tools/?source=claude-plugin");
+  });
+
   test("carries the Skill as npm run skill writes it", () => {
     assert.equal(readFileSync(join(ROOT, PLUGIN, SKILL_PATH), "utf8"), readFileSync(join(ROOT, SKILL_PATH), "utf8"), `${PLUGIN}/${SKILL_PATH} is stale: npm run skill`);
   });
