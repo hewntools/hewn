@@ -14,10 +14,10 @@ const indent = (line: string) => line.length - line.trimStart().length;
 /** The "Check sign-offs" step: its literal env values and its script, as the workflow file has them. */
 function checkStep(workflow: string): { env: Record<string, string>; script: string } {
   const lines = workflow.split("\n");
-  const name = lines.findIndex((l) => /^\s*- name: Check sign-offs\s*$/.test(l));
-  assert.ok(name >= 0, "dco.yml has the Check sign-offs step");
+  const step = lines.findIndex((l) => /^\s*- name: Check sign-offs\s*$/.test(l));
+  assert.ok(step >= 0, "dco.yml has the Check sign-offs step");
   const env: Record<string, string> = {};
-  let i = name + 1;
+  let i = step + 1;
   for (; i < lines.length && !/^\s*run: \|\s*$/.test(lines[i]); i++) {
     const m = /^\s+([A-Z_]+): (.+)$/.exec(lines[i]);
     if (m && !m[2].startsWith("${{")) env[m[1]] = m[2].trim();
@@ -34,14 +34,16 @@ function checkStep(workflow: string): { env: Record<string, string>; script: str
 const { env: STEP_ENV, script: SCRIPT } = checkStep(readFileSync(join(ROOT, ".github", "workflows", "dco.yml"), "utf8"));
 const MACHINE = `hewn-bot <${STEP_ENV.MACHINE_EMAIL}>`;
 const { MAINTAINER } = STEP_ENV;
-const MODEL = "Claude <noreply@anthropic.com>";
+const AGENT_COAUTHOR = "Claude <noreply@anthropic.com>";
 const OUTSIDER = "Ada Lovelace <ada@example.com>";
 
-/** A repo with one base commit; `commit` adds one as the given author, `check` runs the step on base..HEAD. */
+/** A repo with one base commit; `commit` adds one as the given author, `check` runs the step on base..HEAD as GitHub
+ * runs a `run:` step (`bash -e`). */
 function repo() {
   const dir = mkdtempSync(join(tmpdir(), "hewn-dco-"));
   after(() => rmSync(dir, { recursive: true, force: true }));
-  const gitEnv = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+  // A clean env: none of the caller's git settings, and no GIT_DIR or GIT_WORK_TREE that would send the commits elsewhere.
+  const gitEnv = { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: dir, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
   const git = (args: string[], extra: Record<string, string> = {}) => {
     const r = spawnSync("git", args, { cwd: dir, env: { ...gitEnv, ...extra }, encoding: "utf8" });
     assert.equal(r.status, 0, r.stderr);
@@ -57,10 +59,10 @@ function repo() {
   const base = git(["rev-parse", "HEAD"]);
   return {
     commit,
-    check() {
-      const r = spawnSync("bash", ["-c", SCRIPT], {
+    check(settings: Record<string, string> = {}) {
+      const r = spawnSync("bash", ["-e", "-c", SCRIPT], {
         cwd: dir,
-        env: { ...gitEnv, ...STEP_ENV, BASE: base, HEAD: git(["rev-parse", "HEAD"]) },
+        env: { ...gitEnv, ...STEP_ENV, ...settings, BASE: base, HEAD: git(["rev-parse", "HEAD"]) },
         encoding: "utf8",
       });
       return { ok: r.status === 0, out: r.stdout + r.stderr };
@@ -76,7 +78,7 @@ test("the step's settings are read from the workflow", () => {
 
 test("the machine account's commit with the maintainer's sign-off and co-author line passes", () => {
   const r = repo();
-  r.commit(MACHINE, `Fix the thing\n\nCo-authored-by: ${MAINTAINER}\nCo-authored-by: ${MODEL}\nSigned-off-by: ${MAINTAINER}`);
+  r.commit(MACHINE, `Fix the thing\n\nCo-authored-by: ${MAINTAINER}\nCo-authored-by: ${AGENT_COAUTHOR}\nSigned-off-by: ${MAINTAINER}`);
   const { ok, out } = r.check();
   assert.ok(ok, out);
   assert.match(out, /All commits are signed off/);
@@ -94,7 +96,7 @@ test("the machine account's commit fails without the maintainer's sign-off, or s
 
 test("the machine account's commit fails without the maintainer as co-author", () => {
   const r = repo();
-  r.commit(MACHINE, `Fix the thing\n\nCo-authored-by: ${MODEL}\nSigned-off-by: ${MAINTAINER}`);
+  r.commit(MACHINE, `Fix the thing\n\nCo-authored-by: ${AGENT_COAUTHOR}\nSigned-off-by: ${MAINTAINER}`);
   const { ok, out } = r.check();
   assert.ok(!ok, out);
   assert.ok(out.includes(`has no 'Co-authored-by: ${MAINTAINER}'`), out);
@@ -125,4 +127,25 @@ test("one unsigned commit among signed ones fails the pull request", () => {
   assert.ok(!ok, out);
   assert.match(out, /Second: the machine account's commit has no/);
   assert.doesNotMatch(out, /(First|Third): /);
+  assert.match(out, /carry the maintainer's lines instead/, "the machine account's hint");
+  assert.doesNotMatch(out, /rebase --signoff/, "not the hint for a commit of one's own");
+});
+
+test("an outside contributor's unsigned commit gets the rebase hint, not the machine account's", () => {
+  const r = repo();
+  r.commit(OUTSIDER, "Fix the thing");
+  const { ok, out } = r.check();
+  assert.ok(!ok, out);
+  assert.match(out, /git rebase --signoff/);
+  assert.doesNotMatch(out, /maintainer's lines/);
+});
+
+test("the step fails closed when a setting is empty", () => {
+  for (const blank of ["MACHINE_EMAIL", "MAINTAINER"]) {
+    const r = repo();
+    r.commit(MACHINE, "Fix the thing");
+    const { ok, out } = r.check({ [blank]: "" });
+    assert.ok(!ok, `${blank} empty: ${out}`);
+    assert.match(out, new RegExp(blank));
+  }
 });
