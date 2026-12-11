@@ -36,3 +36,4 @@ Claude Code is a builder, not part of the domain model. MCP is how agents connec
 - The web client is plain DOM with a strict CSP: no `innerHTML` or other HTML sinks, no inline script (`test/web.test.ts` checks).
 - Owner-facing copy says "tool" (not "capability"), "connection", and "Accounts" for the page; sentence case, verbs on buttons, no emoji, no exclamation marks.
 - Never touch a running Hewn's data: develop against your own `HEWN_HOME` and `HEWN_PORT`.
+gate try e-owner
