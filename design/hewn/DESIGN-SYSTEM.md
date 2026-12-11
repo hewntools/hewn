@@ -60,6 +60,7 @@ All v1 names are kept. Changes:
 - `packages/ui/src/ascii.js`: the ASCII field (`hewnAscii`)
 - `packages/host-workerd/web/app.css`: the web client's layout, on top of ui.css
 - `packages/host-workerd/web/logos/`: agent and provider marks + `SOURCES.md`
+- `design/hewn/gallery.html`: every card in one page, dark and light, at a desktop or a phone width (serve the repo root over HTTP). `test/design-system.test.ts` checks that every class in `ui.css` is named in this doc and shown on a card, and that the layout files use tokens only; its lists of known gaps may only shrink.
 - `design/hewn/cards/guidelines/*.card.html`: foundation specimens
 - `design/hewn/cards/components/*/`: component specimens (CSS-class components; no React, by product constraint). The cards load the repo's own `ui.css`, and `app.css` where a class they show lives there. Serve the repo root over HTTP to open them: the charts card loads `chart.js` as a module.
 - `design/hewn/glyphs/examples/`: example tool glyphs; `design/hewn/glyphs/hewn/`: Hewn's own glyphs, as `packages/host-workerd/web/app/glyphs.js` draws them

@@ -1,0 +1,156 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- The design system's gallery: every specimen card in design/hewn/cards/, in dark and light, at a desktop or a
+     phone width. The cards load the repo's own ui.css, so the gallery shows today's look. Serve the repo root over
+     HTTP and open /design/hewn/gallery.html (a file:// page can't load the cards' modules or reach into them).
+     test/design-system.test.ts checks that CARDS lists every card. -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hewn design system: gallery</title>
+<link rel="stylesheet" href="../../packages/ui/src/ui.css">
+<style>
+  body { margin: 0; }
+  .gallery { max-width: 960px; margin: 0 auto; padding: var(--s7) var(--s5) var(--s8); }
+  .gallery > header { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--s4); margin-bottom: var(--s6); }
+  .gallery > header h1 { margin: var(--s1) 0 0; }
+  .gallery h2 { margin: var(--s7) 0 var(--s3); }
+  .specimen { margin: 0 0 var(--s6); }
+  .specimen h3 { margin: 0; font-size: var(--fs-lg); }
+  .specimen p { margin: var(--s1) 0 var(--s3); }
+  .specimen iframe { display: block; width: 100%; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); }
+  .specimen iframe + iframe { margin-top: var(--s2); }
+  .gallery.phone .specimen iframe { width: 390px; max-width: 100%; }
+</style>
+</head>
+<body>
+<main class="gallery">
+  <header>
+    <div>
+      <p class="eyebrow">Hewn design system</p>
+      <h1>Gallery</h1>
+    </div>
+    <div class="segmented" role="group" aria-label="Width">
+      <button type="button" data-width="desktop">Desktop</button>
+      <button type="button" data-width="phone">Phone</button>
+    </div>
+  </header>
+  <div id="specimens"></div>
+</main>
+<script type="module">
+// Every card, in the order the gallery shows them: the foundations first, then the components.
+const CARDS = [
+  "cards/guidelines/colors-surfaces.card.html",
+  "cards/guidelines/colors-accent.card.html",
+  "cards/guidelines/colors-semantic.card.html",
+  "cards/guidelines/colors-chart.card.html",
+  "cards/guidelines/type-display.card.html",
+  "cards/guidelines/type-body.card.html",
+  "cards/guidelines/type-mono.card.html",
+  "cards/guidelines/spacing.card.html",
+  "cards/guidelines/radii.card.html",
+  "cards/guidelines/elevation.card.html",
+  "cards/guidelines/icons-hewn.card.html",
+  "cards/guidelines/icons-logos.card.html",
+  "cards/guidelines/icons-saturation.card.html",
+  "cards/guidelines/app-icons.card.html",
+  "cards/guidelines/glyph-grid.card.html",
+  "cards/guidelines/ascii-field.card.html",
+  "cards/components/buttons/buttons.card.html",
+  "cards/components/forms/forms.card.html",
+  "cards/components/segmented/segmented.card.html",
+  "cards/components/cards/cards.card.html",
+  "cards/components/tables/tables.card.html",
+  "cards/components/charts/charts.card.html",
+  "cards/components/notices/notices.card.html",
+  "cards/components/empty/empty.card.html",
+  "cards/components/steps/steps.card.html",
+  "cards/components/log/log.card.html",
+  "cards/components/chat/chat.card.html",
+  "cards/components/overlays/overlays.card.html",
+  "cards/components/palette/palette.card.html",
+];
+
+const PHONE = 390;
+const gallery = document.querySelector(".gallery");
+const root = document.getElementById("specimens");
+const frames = [];
+
+/** A card's `@dsCard` line: its group, name, subtitle and the height it was drawn for. */
+function about(html) {
+  const line = /<!--\s*@dsCard([^>]*)-->/.exec(html)?.[1] ?? "";
+  const attr = (k) => new RegExp(`${k}="([^"]*)"`).exec(line)?.[1] ?? "";
+  return { group: attr("group"), name: attr("name"), subtitle: attr("subtitle"), height: Number(attr("viewport").split("x")[1]) || 200 };
+}
+
+/** Fit a loaded card to the gallery's width: on a phone its dark and light halves stack. */
+function fit(frame) {
+  const doc = frame.contentDocument;
+  if (!doc?.documentElement) return;
+  if (frame.dataset.light) {
+    for (const el of doc.querySelectorAll('[data-theme="dark"]')) el.dataset.theme = "light";
+    doc.documentElement.dataset.theme = "light";
+  }
+  let style = doc.getElementById("gallery-fit");
+  if (!style) {
+    style = doc.createElement("style");
+    style.id = "gallery-fit";
+    doc.head.append(style);
+  }
+  style.textContent = gallery.classList.contains("phone") ? ".pair { grid-template-columns: 1fr !important; }" : "";
+  frame.style.height = `${frame.dataset.height}px`;
+  requestAnimationFrame(() => (frame.style.height = `${doc.documentElement.scrollHeight}px`));
+}
+
+function frame(src, height, light) {
+  const f = document.createElement("iframe");
+  f.src = src;
+  f.title = light ? `${src}, light` : src;
+  f.loading = "lazy";
+  f.dataset.height = String(height);
+  if (light) f.dataset.light = "1";
+  f.addEventListener("load", () => fit(f));
+  frames.push(f);
+  return f;
+}
+
+function setWidth(width) {
+  gallery.classList.toggle("phone", width === "phone");
+  for (const b of document.querySelectorAll("[data-width]")) b.setAttribute("aria-pressed", String(b.dataset.width === width));
+  for (const f of frames) fit(f);
+}
+
+let group = "";
+for (const src of CARDS) {
+  const html = await fetch(src).then((r) => r.text());
+  const card = about(html);
+  if (card.group !== group) {
+    group = card.group;
+    const h = document.createElement("h2");
+    h.className = "eyebrow";
+    h.textContent = group;
+    root.append(h);
+  }
+  const section = document.createElement("section");
+  section.className = "specimen";
+  const name = document.createElement("h3");
+  name.textContent = card.name;
+  section.append(name);
+  if (card.subtitle) {
+    const sub = document.createElement("p");
+    sub.className = "small muted";
+    sub.textContent = card.subtitle;
+    section.append(sub);
+  }
+  section.append(frame(src, card.height, false));
+  // A card drawn in dark only gets a light copy, so every element is seen in both.
+  if (!/data-theme="light"/.test(html)) section.append(frame(src, card.height, true));
+  root.append(section);
+}
+
+for (const b of document.querySelectorAll("[data-width]")) b.addEventListener("click", () => setWidth(b.dataset.width));
+setWidth(matchMedia(`(max-width: ${PHONE + 200}px)`).matches ? "phone" : "desktop");
+</script>
+</body>
+</html>
