@@ -54,7 +54,7 @@ export const signedIn = (setCookie: string | string[], to = "/") => {
   return new Response(`<!doctype html><meta http-equiv="refresh" content="0;url=${to}"><title>Signing in…</title>`, { status: 200, headers });
 };
 
-const PLATFORM_ASSETS = new Set(["ui.css", "chart.js", "widgets.js", "ascii.js", "session.js"]);
+const PLATFORM_ASSETS = new Set(["ui.css", "parts.css", "chart.js", "widgets.js", "ascii.js", "session.js"]);
 
 /** The shared design system, served at /_platform/* (public, no session). */
 export async function platformAsset(host: SurfaceHost, path: string): Promise<Response | undefined> {

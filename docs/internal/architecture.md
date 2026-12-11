@@ -40,7 +40,7 @@ A [capability](../../spec/capability-model.md#capability) is called a tool in ev
 | `spec/` (`@hewntools/spec`) | The contract as types, JSON Schemas and docs: the manifest, `ctx`, the [ABI](../../spec/README.md#versions) version and its history, the MCP tools agents get. No runtime code. | Apache-2.0 |
 | `packages/core` | The platform logic: `Platform` and its domains (`src/platform/`), the registry, manifest and contract checks, migrations rules, auth, OAuth, schedules, widgets, the model port. Pure: no Node, no workerd. | AGPL |
 | `packages/host-workerd` | What runs inside workerd: the two Workers (the platform's and the tools') and their Durable Objects, the capability runtime wrapper, the HTTP and MCP surface, the web client (`web/`: `app.js`, one module per section in `web/app/`, the shared `kit.js`). | AGPL |
-| `packages/ui` | The UI kit tool UIs load from `/_platform/`: `ui.css`, `session.js`, `widgets.js`, `chart.js`, `ascii.js`. | Apache-2.0 |
+| `packages/ui` | The UI kit tool UIs load from `/_platform/`: `ui.css`, `parts.css` (the web client's reusable parts, on top of `ui.css`), `session.js`, `widgets.js`, `chart.js`, `ascii.js`. | Apache-2.0 |
 | `packages/cli` | `hewn`: the CLI, the supervisor, setup, builders, the intake, backups, the visual check and its measures (`defects.ts`, which the bench uses too). The only package published to npm. | AGPL |
 | `packages/test-host` | The core on Node for fast tests: `node:sqlite`, a blob directory, capability code run in-process with no isolation. Never shipped. | AGPL |
 
