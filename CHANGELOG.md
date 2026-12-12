@@ -2,6 +2,12 @@
 
 Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x line, and a new line (0.4 → 0.5) is a deliberate move. The tool contract (the ABI, [`spec/`](spec/README.md#versions)) is versioned separately as `major.minor`: minor versions only add, and a tool declares the lowest one it needs.
 
+## 0.5.0 (unreleased)
+
+### New
+
+- **A page on what Hewn sends.** It lists everything Hewn sends on its own (the check for new versions) and, only if you say yes, the usage counts it sends once a day, field by field, with what hewn.tools keeps and how to change your answer. Agents can read it through Hewn's docs too. See [What Hewn sends](docs/what-hewn-sends.md).
+
 ## 0.4.15 (2026-12-11)
 
 ### New
