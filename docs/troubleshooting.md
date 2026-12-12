@@ -77,7 +77,7 @@ Your key stays in `~/.hewn/master.key` and your secrets keep working.
 
 ## Sandbox (Linux)
 
-**"bubblewrap isn't installed"**: `sudo apt install bubblewrap`.
+**"bubblewrap isn't installed"**: `sudo apt install bubblewrap`. `hewn serve` says this and exits when bubblewrap is missing, as `hewn doctor` does; in a minimal container, install it there too. `hewn serve --no-sandbox` runs workerd without the sandbox.
 
 **bubblewrap is installed but fails** (`setting up uid map: Permission denied`)
 Ubuntu 24.04 restricts unprivileged user namespaces through AppArmor, and its bubblewrap package doesn't allow them. Give bwrap (only) its own profile:
