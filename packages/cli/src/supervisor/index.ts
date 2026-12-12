@@ -32,6 +32,7 @@ import { type KeySource, masterKey } from "./master-key.ts";
 import { Tunnel, validTunnelConfig } from "./tunnel.ts";
 import { type ToolStatus, toolStatus } from "../setup/tools.ts";
 import { claudeSignInCommand } from "../builders/sign-in.ts";
+import { builderSandboxAvailable } from "../builders/sandbox.ts";
 import { cliCatalogs } from "../builders/cli-agents.ts";
 import { hostAllowance, modelCatalogs } from "../builders/models.ts";
 import { remoteGenerate, type RemoteJobs } from "../builders/remote.ts";
@@ -442,10 +443,24 @@ async function readBody(req: IncomingMessage): Promise<any> {
   return raw ? JSON.parse(raw) : {};
 }
 
+/**
+ * Said before anything starts: workerd runs inside the OS sandbox, which isn't here. Without this, a missing bwrap
+ * is an unhandled spawn error. The words are `hewn doctor`'s. Exported for tests.
+ */
+export function requireSandbox(available = builderSandboxAvailable()) {
+  if (available.ok) return;
+  throw new Error(
+    available.how === "Seatbelt"
+      ? "Hewn runs workerd in the OS sandbox, and Seatbelt (sandbox-exec) isn't available: it is part of macOS, so check this Mac's security settings (or start with --no-sandbox, which runs workerd unconfined)"
+      : "Hewn runs workerd in the OS sandbox, and bubblewrap isn't installed: install it (sudo apt install bubblewrap); on Ubuntu 24.04, also allow it in AppArmor (docs/troubleshooting.md → Sandbox). Or start with --no-sandbox, which runs workerd unconfined",
+  );
+}
+
 export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor> {
   // What's opened before Hewn is up, closed again if it doesn't come up (a refused folder, workerd missing): nothing
   // left holding `hewn serve` (or a test) open.
   const undo: (() => unknown)[] = [];
+  if (o.sandbox) requireSandbox();
   try {
     return await startSupervisorWith(o, undo);
   } catch (e) {
