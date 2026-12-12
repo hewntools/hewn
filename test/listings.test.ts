@@ -76,6 +76,12 @@ describe("the Claude Code plugin", () => {
     assert.equal(manifest.homepage, "https://hewn.tools/?source=claude-plugin");
   });
 
+  test("its icon is Hewn's app icon, which the plugin directory takes once, at the first save", () => {
+    // claude plugin validate --strict: a square PNG of 512 to 2048 px, under 2 MB; the listing never takes a later change.
+    assert.equal(manifest.icon, ".claude-plugin/icon.png");
+    assert.deepEqual(readFileSync(join(ROOT, PLUGIN, manifest.icon)), readFileSync(join(ROOT, "packages/host-workerd/web/icons/hewn-512.png")));
+  });
+
   test("carries the Skill as npm run skill writes it", () => {
     assert.equal(readFileSync(join(ROOT, PLUGIN, SKILL_PATH), "utf8"), readFileSync(join(ROOT, SKILL_PATH), "utf8"), `${PLUGIN}/${SKILL_PATH} is stale: npm run skill`);
   });
@@ -84,7 +90,7 @@ describe("the Claude Code plugin", () => {
     const readme = readFileSync(join(ROOT, PLUGIN, "README.md"), "utf8").replace(/```[^]*?```/g, "");
     assert.ok(readme.split(/\s+/).filter(Boolean).length >= 40);
     const files = execFileSync("git", ["ls-files", "-co", "--exclude-standard", PLUGIN], { cwd: ROOT, encoding: "utf8" }).trim().split("\n").sort();
-    assert.deepEqual(files, [".claude-plugin/plugin.json", ".mcp.json", "LICENSE", "README.md", SKILL_PATH].map((f) => `plugins/hewn/${f}`).sort());
+    assert.deepEqual(files, [".claude-plugin/icon.png", ".claude-plugin/plugin.json", ".mcp.json", "LICENSE", "README.md", SKILL_PATH].map((f) => `plugins/hewn/${f}`).sort());
   });
 
   test("the repo's marketplace lists it, so `claude plugin marketplace add hewntools/hewn` installs it", () => {

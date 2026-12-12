@@ -11,6 +11,7 @@
   "repository": "https://github.com/hewntools/hewn",
   "privacyPolicyUrl": "https://hewn.tools/privacy#hewn",
   "license": "Apache-2.0",
+  "icon": ".claude-plugin/icon.png",
   "keywords": ["hewn", "mcp", "tools", "self-hosted"],
   "userConfig": {
     "hewn_url": {
