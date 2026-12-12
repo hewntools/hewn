@@ -469,7 +469,9 @@ describe("Polish", () => {
       // The drawer follows the build: a Polish's steps.
       const rows = await until("the build's steps", async () => {
         const r = await page.eval<[string, string][]>(`[...document.querySelectorAll(".drawer ol.steps li")].map((li) => [li.className.replace("step ", ""), (li.children[0].querySelector("summary") ?? li.children[0]).textContent.trim()])`);
-        return r.length >= 6 && r.some(([state]) => state === "live") ? r : null;
+        // Held at the design review (release() below): wait for that step, not the first live one, which a slow
+        // machine can catch before the drawer has moved on.
+        return r.length >= 6 && r.some(([state, name]) => state === "live" && name === "Reviewing the design") ? r : null;
       });
       assert.deepEqual(rows, [["done", "Spec agreed"], ["done", "Sample data"], ["done", "Running tests"], ["live", "Reviewing the design"], ["todo", "Fixing details"], ["todo", "Your authorization"]]);
       release();
