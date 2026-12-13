@@ -6,6 +6,10 @@ name: CI
 # a commit that has landed always keeps its own. (Only a release branch's own pull request to main runs both ways.)
 # Linux in parallel jobs: typecheck, the tests in shards, the browser E2E. `ci` reports them as one check, the one a
 # branch rule requires (with `docs` and `dco`, each a workflow of its own).
+# A tree runs that suite once. When CI already passed on a push of the very same tree to main or a release branch
+# (the release's pull request to main, the merge to main and the tag, when nothing else came in), `gate` says so and
+# the run is light: the tag equals package.json's version, and the package check. A run started by hand is always full.
+# A green tag stages its npm packages; a maintainer approves them with 2FA (docs/internal/releasing.md).
 # macOS is a workflow of its own (macos.yml): on a release branch after each merge, and on a pull request that
 # touches a macOS-sensitive file. It isn't part of `ci`, so a run it doesn't start holds nothing up.
 on:
@@ -23,7 +27,46 @@ permissions:
   contents: read
 
 jobs:
+  # Whether this tree needs the full suite: not when a push of the same tree to main or a release branch already
+  # passed CI. Git names a tree by its content, so the same tree is the same code and the same tests.
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      full: ${{ steps.seen.outputs.full }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Tag matches package.json
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: test "v$(node -p 'require("./package.json").version')" = "${GITHUB_REF_NAME}" || { echo "tag ${GITHUB_REF_NAME} != package.json version"; exit 1; }
+      - name: Already green?
+        id: seen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          tree="$(git rev-parse 'HEAD^{tree}')"
+          if [ "$EVENT" = workflow_dispatch ]; then
+            echo "Started by hand: the full suite."; echo "full=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          # The last 100 green pushes of this workflow; one on main or a release branch with this tree. Any error
+          # here means the full suite.
+          seen="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=push&status=success&per_page=100" \
+            --jq ".workflow_runs[] | select(.head_commit.tree_id == \"$tree\") | select(.head_branch == \"main\" or ((.head_branch // \"\") | startswith(\"release/\"))) | .html_url" | head -1)" || seen=""
+          if [ -n "$seen" ]; then
+            echo "::notice::Tree $tree is already green ($seen): the light run."
+            echo "full=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Tree $tree has no green push on main or a release branch: the full suite."
+            echo "full=true" >> "$GITHUB_OUTPUT"
+          fi
+
   typecheck:
+    needs: gate
+    if: needs.gate.outputs.full == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -32,9 +75,6 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - name: Tag matches package.json
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: test "v$(node -p 'require("./package.json").version')" = "${GITHUB_REF_NAME}" || { echo "tag ${GITHUB_REF_NAME} != package.json version"; exit 1; }
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
 
@@ -45,6 +85,8 @@ jobs:
       matrix:
         shard: [1, 2, 3]
     name: test (${{ matrix.shard }}/3)
+    needs: gate
+    if: needs.gate.outputs.full == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -70,6 +112,8 @@ jobs:
   # macos.yml runs the same steps on macOS: keep the two in step (Node's version, the browser and playwright-core's
   # version, the E2E and its screenshots).
   e2e:
+    needs: gate
+    if: needs.gate.outputs.full == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -103,22 +147,58 @@ jobs:
           path: ${{ runner.temp }}/e2e-shots/
           if-no-files-found: ignore
 
-  # One check for a branch rule to require, so that the rule doesn't name the shards.
+  # The package check: build the npm packages and check what's in them and that they run. In the full suite it is one
+  # of the tests; it runs here too in the light run, and on a tag, where it packs the tarballs `publish` stages.
+  package:
+    needs: gate
+    if: needs.gate.outputs.full == 'false' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      # No cache: what this job packs can go to npm.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - name: The npm packages (test/npm-package.test.ts builds them)
+        run: node --disable-warning=ExperimentalWarning --test --test-timeout=180000 test/npm-package.test.ts
+      - name: Pack
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        run: |
+          mkdir -p "$RUNNER_TEMP/npm"
+          npm pack ./build/npm/cli ./build/npm/spec --pack-destination "$RUNNER_TEMP/npm"
+          (cd "$RUNNER_TEMP/npm" && sha1sum *.tgz)
+      - if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@v7
+        with:
+          name: npm-packages
+          path: ${{ runner.temp }}/npm/*.tgz
+          if-no-files-found: error
+
+  # One check for a branch rule to require, so that the rule doesn't name the shards. Green is the full suite, or on a
+  # tree already green the light run; a tag needs its package check either way.
   ci:
     if: always()
-    needs: [typecheck, test, e2e]
+    needs: [gate, typecheck, test, e2e, package]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Typecheck, every shard of the tests and the E2E passed
+      - name: The full suite passed, or on a tree already green the light run
         env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+          GATE: ${{ needs.gate.result }}
+          FULL: ${{ needs.gate.outputs.full }}
+          SUITE: ${{ needs.typecheck.result }} ${{ needs.test.result }} ${{ needs.e2e.result }}
+          PACKAGE: ${{ needs.package.result }}
+          TAG: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
         run: |
-          echo "typecheck, test, e2e: $RESULTS"
-          for r in $RESULTS; do [ "$r" = success ] || exit 1; done
+          echo "gate: $GATE (full suite: $FULL); typecheck, test, e2e: $SUITE; package: $PACKAGE"
+          [ "$GATE" = success ] || exit 1
+          if [ "$FULL" = true ]; then for r in $SUITE; do [ "$r" = success ] || exit 1; done; fi
+          if [ "$FULL" != true ] || [ "$TAG" = true ]; then [ "$PACKAGE" = success ] || exit 1; fi
 
-  # A green tag gets its GitHub release: the version's section of CHANGELOG.md as the notes. npm is published by hand
-  # after (docs/internal/releasing.md). Green is `ci`: typecheck, every shard and the E2E.
+  # A green tag gets its GitHub release: the version's section of CHANGELOG.md as the notes; a pre-release (a version
+  # with a `-`) is marked as one, so it never becomes Latest. Green is `ci`.
   release:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: ci
@@ -139,4 +219,48 @@ jobs:
           node --disable-warning=ExperimentalWarning scripts/release-notes.ts "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
           # A re-run of a tag that has its release leaves it as it is.
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then echo "$GITHUB_REF_NAME has its release already."; exit 0; fi
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "${GITHUB_REF_NAME#v}" --notes-file "$RUNNER_TEMP/notes.md"
+          pre=""; case "$GITHUB_REF_NAME" in *-*) pre=--prerelease ;; esac
+          gh release create "$GITHUB_REF_NAME" --verify-tag $pre --title "${GITHUB_REF_NAME#v}" --notes-file "$RUNNER_TEMP/notes.md"
+
+  # A green tag stages its npm packages: on npm, but not installable until a maintainer approves them with 2FA
+  # (npmjs.com, Staged Packages, or `npm stage approve <id>`). npm's trusted publishing: the job proves to npm with
+  # GitHub's OIDC token that it is this workflow in this repository, so no npm token exists anywhere; the trusted
+  # publisher allows staging only, never `npm publish`. It stages the tarballs `package` checked, and installs
+  # nothing of the repo's. A package whose version is on npm already (the contract's, when it didn't change) is left.
+  publish:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [ci, package]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: npm-packages
+          path: ${{ runner.temp }}/npm
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      # `npm stage` came in npm 11.15.0; Node 24 brings an older npm.
+      - run: npm install -g --no-audit --no-fund npm@11.21.3
+      - name: Stage on npm
+        run: |
+          for tgz in "$RUNNER_TEMP"/npm/*.tgz; do
+            name="$(tar -xzOf "$tgz" package/package.json | node -p 'JSON.parse(require("fs").readFileSync(0)).name')"
+            version="$(tar -xzOf "$tgz" package/package.json | node -p 'JSON.parse(require("fs").readFileSync(0)).version')"
+            if [ -n "$(npm view "$name@$version" version 2>/dev/null)" ]; then echo "$name@$version is on npm already."; continue; fi
+            # A pre-release gets the `next` dist-tag: `latest` stays on the newest release.
+            case "$version" in *-*) tag=next ;; *) tag=latest ;; esac
+            npm stage publish "$tgz" --tag "$tag" 2>&1 | tee -a "$RUNNER_TEMP/staged.txt"
+            test "${PIPESTATUS[0]}" -eq 0
+          done
+          {
+            echo "### Staged on npm"
+            echo
+            if [ -s "$RUNNER_TEMP/staged.txt" ]; then grep -E '^\+ ' "$RUNNER_TEMP/staged.txt" | sed 's/^/    /'; else echo "Nothing new to stage."; fi
+            echo
+            echo "Approve with 2FA on npmjs.com (Staged Packages) or with \`npm stage approve <id>\`."
+          } >> "$GITHUB_STEP_SUMMARY"
