@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# A fresh review of every pull request by Claude Code: bugs, the spec (the issue it closes) and the documented
+# standards, with the stewards' standards where the change touches their paths. The instructions are in
+# .github/review.md. It writes one comment on the pull request and replaces it on each new commit.
+#
+# Advisory for now: no ruleset requires this check. It goes red when the review finds a blocker, or a possible
+# vulnerability, which it does not describe here because this repository is public.
+#
+# It needs the CLAUDE_CODE_OAUTH_TOKEN secret (a token from `claude setup-token`). Without it the job does nothing
+# and passes. Pull requests from forks are skipped by the action, so a fork never reaches the secret.
+name: Review
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+
+concurrency:
+  group: review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: read
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    if: ${{ !github.event.pull_request.draft }}
+    env:
+      HAS_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+    steps:
+      - name: No token, no review
+        if: env.HAS_TOKEN != 'true'
+        run: echo "::notice::The CLAUDE_CODE_OAUTH_TOKEN secret is not set, so there is no review."
+
+      - uses: actions/checkout@v7
+        if: env.HAS_TOKEN == 'true'
+        with:
+          fetch-depth: 0
+
+      - name: Review
+        id: review
+        if: env.HAS_TOKEN == 'true'
+        uses: anthropics/claude-code-action@v1
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          prompt: |
+            Repository: ${{ github.repository }}
+            Pull request: #${{ github.event.pull_request.number }}, commit ${{ github.event.pull_request.head.sha }}
+
+            Read .github/review.md and do the review it describes for this pull request.
+          claude_args: |
+            --model claude-opus-5-5
+            --effort high
+            --allowedTools "Read,Grep,Glob,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),Bash(gh issue view:*),Bash(git log:*),Bash(git diff:*),Bash(git show:*),Write"
+            --disallowedTools "Edit,NotebookEdit"
+            --json-schema '{"type":"object","properties":{"verdict":{"type":"string","enum":["pass","changes","held"]},"blockers":{"type":"integer"},"should_fix":{"type":"integer"},"summary":{"type":"string"}},"required":["verdict","summary"]}'
+
+      - name: Verdict
+        if: env.HAS_TOKEN == 'true'
+        env:
+          OUT: ${{ steps.review.outputs.structured_output }}
+        run: |
+          [ -n "$OUT" ] || OUT='{}'
+          verdict="$(printf '%s' "$OUT" | jq -r '.verdict // "none"')"
+          summary="$(printf '%s' "$OUT" | jq -r '.summary // ""')"
+          echo "Verdict: $verdict. $summary"
+          case "$verdict" in
+            pass) exit 0 ;;
+            changes) echo "::error::The review found a blocker; see its comment on the pull request." ; exit 1 ;;
+            held) echo "::error::Findings are with the maintainer." ; exit 1 ;;
+            *) echo "::warning::The review gave no verdict." ; exit 0 ;;
+          esac
