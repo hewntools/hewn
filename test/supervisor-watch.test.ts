@@ -114,3 +114,10 @@ test("metrics: a platform that doesn't answer gets a 503 after 5 s, not a scrape
   assert.match(await m.text(), /^metrics unavailable: /);
   assert.ok(Date.now() - started < 8000, `${Date.now() - started} ms`);
 });
+
+test("serve: a missing sandbox is said at once, with how to install it, not an unhandled spawn error", async () => {
+  const { requireSandbox } = await import("@hewntools/cli/supervisor/index.ts");
+  assert.throws(() => requireSandbox({ ok: false, how: "bubblewrap" }), /bubblewrap isn't installed.*apt install bubblewrap/);
+  assert.throws(() => requireSandbox({ ok: false, how: "Seatbelt" }), /Seatbelt/);
+  assert.doesNotThrow(() => requireSandbox({ ok: true, how: "bubblewrap" }));
+});

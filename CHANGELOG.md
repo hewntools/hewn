@@ -2,6 +2,12 @@
 
 Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x line, and a new line (0.4 → 0.5) is a deliberate move. The tool contract (the ABI, [`spec/`](spec/README.md#versions)) is versioned separately as `major.minor`: minor versions only add, and a tool declares the lowest one it needs.
 
+## Unreleased
+
+### Fixes
+
+- On Linux without bubblewrap, `hewn serve` now says so and how to install it (`sudo apt install bubblewrap`), then exits. Before, it died with an unhandled `spawn bwrap ENOENT` and a stack trace. See [Troubleshooting](docs/troubleshooting.md).
+
 ## 0.4.15 (2026-12-11)
 
 ### New
