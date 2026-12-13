@@ -1,13 +1,24 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# A fresh review of every pull request by Claude Code: bugs, the spec (the issue it closes) and the documented
+# A fresh review of every pull request by Claude Code: bugs, the spec (the issues it names) and the documented
 # standards, with the stewards' standards where the change touches their paths. The instructions are in
 # .github/review.md. It writes one comment on the pull request and replaces it on each new commit.
 #
-# Advisory for now: no ruleset requires this check. It goes red when the review finds a blocker, or a possible
-# vulnerability, which it does not describe here because this repository is public.
+# Advisory for now: no ruleset requires this check. It goes red on a blocker, on a finding that is not written
+# here (review.md), and when the review did not finish, each with its own message.
+#
+# What a pull request can and cannot change about its own review:
+# - review.md and the standards are read from the base branch, checked out by its commit, never from the pull
+#   request. A base branch without review.md gets no review.
+# - The pull request is only read. Its files are copied to a folder beside the checkout, and nothing in it is run.
+# - Claude Code gets three tools, all read-only (Read, Grep, Glob), and only the checkout and that folder. It has no
+#   shell and no GitHub token. A plain step posts what it wrote.
+# - This file is the pull request's own, as in every pull_request workflow. A pull request that changes it shows
+#   that in its diff. (pull_request_target would read it from the default branch, but nothing on a branch can be
+#   tried with it, and GitHub blocks it by default in public repositories.)
+# - A pull request from a fork gets no secret from GitHub, so it gets no review.
 #
 # It needs the CLAUDE_CODE_OAUTH_TOKEN secret (a token from `claude setup-token`). Without it the job does nothing
-# and passes. Pull requests from forks are skipped by the action, so a fork never reaches the secret.
+# and passes.
 name: Review
 on:
   pull_request:
@@ -17,61 +28,138 @@ concurrency:
   group: review-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
-permissions:
-  contents: read
-  pull-requests: write
-  issues: read
+permissions: {}
 
 jobs:
   review:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    if: ${{ !github.event.pull_request.draft }}
+    if: ${{ !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: read
     env:
       HAS_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      BASE: ${{ github.event.pull_request.base.sha }}
+      HEAD: ${{ github.event.pull_request.head.sha }}
+      # The Claude Code version this job was tried with. A newer one is a change to this line, tried the same way.
+      CLAUDE_CODE_VERSION: 2.1.346
     steps:
       - name: No token, no review
         if: env.HAS_TOKEN != 'true'
         run: echo "::notice::The CLAUDE_CODE_OAUTH_TOKEN secret is not set, so there is no review."
 
+      # The base branch: the instructions and the standards.
       - uses: actions/checkout@v7
         if: env.HAS_TOKEN == 'true'
         with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+
+      - name: The base branch has the instructions
+        id: base
+        if: env.HAS_TOKEN == 'true'
+        run: |
+          if [ -f .github/review.md ]; then echo "ready=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::The base branch has no .github/review.md, so there is no review."; fi
+
+      # The pull request, to read. No step runs anything from it.
+      - uses: actions/checkout@v7
+        if: steps.base.outputs.ready == 'true'
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: .pr
           fetch-depth: 0
+          persist-credentials: false
+
+      - name: The pull request, as files
+        if: steps.base.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          d="$RUNNER_TEMP/review"
+          mkdir -p "$d/issues"
+          git -C .pr diff "$BASE...$HEAD" > "$d/diff.patch"
+          git -C .pr log --format='%h %an <%ae>%n%B' "$BASE..$HEAD" > "$d/commits.txt"
+          gh api "repos/$REPO/pulls/$PR" \
+            --jq '{number, title, body, author: .user.login, base: .base.ref, labels: [.labels[].name]}' > "$d/pr.json"
+          # The issues it names in its title and body: "#12", not "owner/repo#12". Five at most.
+          jq -r '.title, (.body // "")' "$d/pr.json" \
+            | { grep -oE '(^|[^[:alnum:]/_-])#[0-9]+' || true; } | grep -oE '[0-9]+' | sort -un \
+            | { grep -vx "$PR" || true; } | head -5 > "$d/issues.txt"
+          while read -r n; do
+            gh api "repos/$REPO/issues/$n" \
+              --jq '{number, title, state, author: .user.login, labels: [.labels[].name], body}' \
+              > "$d/issues/$n.json" || rm -f "$d/issues/$n.json"
+            gh api "repos/$REPO/issues/$n/comments" --paginate \
+              --jq '.[] | {author: .user.login, association: .author_association, body}' \
+              > "$d/issues/$n.comments.jsonl" || rm -f "$d/issues/$n.comments.jsonl"
+          done < "$d/issues.txt"
+          rm -rf .pr/.git
+          find .pr -type l -delete
+          mv .pr "$d/head"
 
       - name: Review
-        id: review
-        if: env.HAS_TOKEN == 'true'
-        uses: anthropics/claude-code-action@v1
+        if: steps.base.outputs.ready == 'true'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          prompt: |
-            Repository: ${{ github.repository }}
-            Pull request: #${{ github.event.pull_request.number }}, commit ${{ github.event.pull_request.head.sha }}
-
-            Read .github/review.md and do the review it describes for this pull request.
-          claude_args: |
-            --model claude-opus-5-5
-            --effort high
-            --allowedTools "Read,Grep,Glob,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),Bash(gh issue view:*),Bash(git log:*),Bash(git diff:*),Bash(git show:*),Write"
-            --disallowedTools "Edit,NotebookEdit"
-            --json-schema '{"type":"object","properties":{"verdict":{"type":"string","enum":["pass","changes","held"]},"blockers":{"type":"integer"},"should_fix":{"type":"integer"},"summary":{"type":"string"}},"required":["verdict","summary"]}'
-
-      - name: Verdict
-        if: env.HAS_TOKEN == 'true'
-        env:
-          OUT: ${{ steps.review.outputs.structured_output }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          DISABLE_AUTOUPDATER: 1
+          CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: 1
+          SCHEMA: >-
+            {"type":"object","properties":{"verdict":{"type":"string","enum":["pass","changes"]},
+            "held":{"type":"boolean"},"blockers":{"type":"integer"},"should_fix":{"type":"integer"},
+            "comment":{"type":"string"}},"required":["verdict","held","comment"]}
         run: |
-          [ -n "$OUT" ] || OUT='{}'
-          verdict="$(printf '%s' "$OUT" | jq -r '.verdict // "none"')"
-          summary="$(printf '%s' "$OUT" | jq -r '.summary // ""')"
-          echo "Verdict: $verdict. $summary"
+          npm install --global --silent "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
+          d="$RUNNER_TEMP/review"
+          timeout 25m claude --print "Read .github/review.md and do the review it describes.
+          Repository: $REPO. Pull request: #$PR. Commit: $HEAD.
+          The pull request's material is in $d." \
+            --model claude-opus-5-5 --effort high \
+            --tools "Read,Grep,Glob" --add-dir "$d" \
+            --setting-sources "" --strict-mcp-config \
+            --settings '{"permissions":{"deny":["Read(//proc/**)"]}}' \
+            --output-format json --json-schema "$SCHEMA" < /dev/null > "$RUNNER_TEMP/review-out.json" || true
+
+      - name: Report
+        if: steps.base.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          out="$RUNNER_TEMP/review-out.json"
+          verdict="$(jq -r '.structured_output.verdict // "none"' "$out" 2>/dev/null || echo none)"
+          held="$(jq -r '.structured_output.held // false' "$out" 2>/dev/null || echo false)"
+          jq -r '"The run: \(.subtype // "no result"), \(.num_turns // 0) turns, \((.duration_ms // 0) / 1000 | floor) s."' "$out" 2>/dev/null || true
           case "$verdict" in
-            pass) exit 0 ;;
-            changes) echo "::error::The review found a blocker; see its comment on the pull request." ; exit 1 ;;
-            held) echo "::error::Findings are with the maintainer." ; exit 1 ;;
-            *) echo "::warning::The review gave no verdict." ; exit 0 ;;
+            pass) says="pass" ;;
+            changes) says="changes needed" ;;
+            *)
+              # An error's text is Claude Code's own (a limit reached, a token refused), never the review's.
+              jq -r 'select(.is_error == true) | .result // "" | .[0:300]' "$out" 2>/dev/null || true
+              echo "::error::The review did not finish, so there is no verdict. This is not a finding."
+              exit 1 ;;
           esac
+          body="$RUNNER_TEMP/review-comment.md"
+          {
+            echo "<!-- review -->"
+            echo "**Review (advisory):** $says — ${HEAD:0:7}"
+            echo
+            jq -r '.structured_output.comment' "$out" | head -c 60000
+            if [ "$held" = true ]; then
+              echo
+              echo "One more finding is not written here. Maintainer: see \"A finding that is not written here\" in \`.github/review.md\`."
+            fi
+          } > "$body"
+          last="$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- review -->"))) | .id' | tail -1)"
+          if [ -n "$last" ]; then
+            gh api --method PATCH "repos/$REPO/issues/comments/$last" -F body=@"$body" > /dev/null
+          else
+            gh api --method POST "repos/$REPO/issues/$PR/comments" -F body=@"$body" > /dev/null
+          fi
+          if [ "$held" = true ]; then echo "::error::One finding is not written here; it is for the maintainer."; exit 1; fi
+          if [ "$verdict" = changes ]; then echo "::error::The review found a blocker; see its comment on the pull request."; exit 1; fi
+          echo "The review passed."
