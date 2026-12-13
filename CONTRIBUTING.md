@@ -22,7 +22,7 @@ npm run typecheck
 npm test
 ```
 
-CI runs on a pull request's commits and on what has landed (main, a release branch, a tag), once per commit, as parallel jobs: typecheck, the tests in three shards and the browser E2E (`npm run e2e`). A branch with no pull request gets no CI. One shard, as CI runs it: `TEST_SHARD=1/3 npm test`. A pull request that touches a file on the macOS list in `.github/workflows/macos.yml` also gets a macOS check; it's advisory, not required to merge.
+CI runs on a pull request's commits and on what has landed (main, a release branch, a tag), once per commit, as parallel jobs: typecheck, the tests in three shards and the browser E2E (`npm run e2e`). A branch with no pull request gets no CI. One shard, as CI runs it: `TEST_SHARD=1/3 npm test`. A tree that already passed on a push to main or a release branch doesn't run them again: the release's pull request to main, the merge and the tag get a light run (the tag against the version, and the npm package check). A pull request that touches a file on the macOS list in `.github/workflows/macos.yml` also gets a macOS check; it's advisory, not required to merge.
 
 Run a development Hewn on its own data and port, so it never touches an installed one:
 
