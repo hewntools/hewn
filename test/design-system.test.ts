@@ -263,21 +263,7 @@ test("parts.css uses the system's tokens only, as the layout files do", () => {
 const NOT_YET_NAMED: readonly string[] = [];
 
 /** Classes in ui.css that no specimen card shows yet. */
-const NOT_YET_SHOWN: readonly string[] = [
-  "add-n", "bad", "bare", "blocking-banner", "blocks", "brand", "building", "cap-ref", "code", "code-body",
-  "code-browser", "code-empty", "code-files", "code-head", "code-line", "command-block", "composer-card", "del",
-  "del-n", "detail", "dim", "drawer", "drawer-body", "drawer-grip", "drawer-head", "drawer-main", "edit-x", "editing",
-  "error", "faded", "fail", "field-hint", "field-label", "flat", "glass", "glass-bar", "glyph-editor", "hl",
-  "home-grid", "hue-range", "hunk", "ico", "icon-img", "icon-only", "jw", "jw-bar", "jw-body", "jw-button",
-  "jw-buttons", "jw-caption", "jw-chart", "jw-empty", "jw-fill", "jw-has-buttons", "jw-item", "jw-item-detail",
-  "jw-item-text", "jw-item-title", "jw-item-value", "jw-large", "jw-list", "jw-mark", "jw-marked", "jw-medium",
-  "jw-reveal", "jw-small", "jw-stale-note", "jw-t-progress", "jw-t-stat", "jw-text", "jw-title", "jw-unit",
-  "jw-value", "jw-value-sm", "mark", "menu-item", "mini", "more", "no", "no-mark", "page", "quote", "range-mark",
-  "resizing", "role-chips", "selected", "setting", "settings-layout", "settings-main", "sheet-steps", "size-tag",
-  "source", "spec-card", "stack", "stepper", "switch", "tile-widget", "tk-attr", "tk-com", "tk-fn", "tk-kw", "tk-lit",
-  "tk-num", "tk-prop", "tk-str", "tk-tag", "tk-type", "toast-region", "tried", "unlit", "waiting", "wallpaper",
-  "with-drawer", "with-icon",
-];
+const NOT_YET_SHOWN: readonly string[] = [];
 
 /** Declarations in a layout file that bring their own colour, radius or font. */
 const LAYOUT_DRIFT: Readonly<Record<string, readonly string[]>> = {
