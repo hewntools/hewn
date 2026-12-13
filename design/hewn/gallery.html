@@ -64,16 +64,22 @@ const CARDS = [
   "cards/components/cards/cards.card.html",
   "cards/components/tables/tables.card.html",
   "cards/components/charts/charts.card.html",
+  "cards/components/widgets/widgets.card.html",
   "cards/components/notices/notices.card.html",
   "cards/components/empty/empty.card.html",
   "cards/components/steps/steps.card.html",
   "cards/components/log/log.card.html",
+  "cards/components/code/code.card.html",
   "cards/components/chat/chat.card.html",
   "cards/components/overlays/overlays.card.html",
+  "cards/components/sheets/sheets.card.html",
   "cards/components/palette/palette.card.html",
   "cards/components/composer/composer.card.html",
+  "cards/components/drawer/drawer.card.html",
   "cards/components/choices/choices.card.html",
   "cards/components/inbox/inbox.card.html",
+  "cards/components/home/home.card.html",
+  "cards/components/settings/settings.card.html",
   "cards/components/parts/parts.card.html",
 ];
 
@@ -103,9 +109,18 @@ function fit(frame) {
     style.id = "gallery-fit";
     doc.head.append(style);
   }
-  style.textContent = gallery.classList.contains("phone") ? ".pair { grid-template-columns: 1fr !important; }" : "";
+  style.textContent = gallery.classList.contains("phone") ? ".pair, .ds-pair { grid-template-columns: 1fr !important; }" : "";
   frame.style.height = `${frame.dataset.height}px`;
-  requestAnimationFrame(() => (frame.style.height = `${doc.documentElement.scrollHeight}px`));
+  requestAnimationFrame(() => fitHeight(frame));
+  // A card that settles after it loads (lines wrapping at a phone's width, a chart drawn) stays whole: measured
+  // once, a tall card was cut off at the phone width.
+  if (!frame.watch) (frame.watch = new frame.contentWindow.ResizeObserver(() => fitHeight(frame))).observe(doc.body);
+}
+
+/** A frame as tall as its card, borders included (so a card's 100vh is its own height and nothing shrinks it). */
+function fitHeight(frame) {
+  const doc = frame.contentDocument;
+  if (doc?.documentElement) frame.style.height = `${doc.documentElement.scrollHeight + frame.offsetHeight - frame.clientHeight}px`;
 }
 
 function frame(src, height, light) {
