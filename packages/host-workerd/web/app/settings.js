@@ -207,7 +207,7 @@ async function aiSection() {
   // When your builder reads code by itself (an agent's tool, a file or a link you install) or only when you ask: each read is a model call.
   const reading = h(
     "div",
-    { class: "setting" },
+    { class: "setting stack-narrow" },
     h("div", { class: "grow" }, h("span", { class: "strong" }, "Reading code"), h("span", { class: "sub" }, "Your builder says what an agent's tool, or one from a file or a link, does with your data before you allow or install it")),
     segmented([["always", "Every time"], ["asked", "When I ask"]], s.codeReading ?? "always", (v) => saveSettings({ codeReading: v }, v === "asked" ? "Code is read when you ask" : "Code is read every time"), { label: "Reading code" }),
   );
