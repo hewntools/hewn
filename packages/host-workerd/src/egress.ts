@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The egress gate's rules, runtime-neutral (the Egress entrypoint in tools-worker.ts applies them).
+import { hostReachable } from "@hewntools/core/hosts.ts";
 
-export const hostAllowed = (host: string, allowed: string[]) =>
-  allowed.some((h) => (h.startsWith("*.") ? host.endsWith(h.slice(1)) && host.length > h.length - 1 : host === h));
+/** Whether `host` is among the approved hosts (a name, or `*.example.com` for any site ending in it): core's rule. */
+export const hostAllowed = hostReachable;
 
 const denied = (host: string) => new Response(`egress denied: ${host} is not in this capability's approved hosts`, { status: 403 });
 

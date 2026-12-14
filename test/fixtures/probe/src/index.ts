@@ -15,6 +15,8 @@ export const operations = {
     switch (input.what) {
       case "globals":
         return { found: ["process", "Deno", "Bun", "require", "gc"].filter((k) => typeof (globalThis as any)[k] === "function" || (k === "process" && (globalThis as any).process?.env?.HOME)) };
+      case "wait":
+        return attempt(async () => (await new Promise((r) => setTimeout(r, input.port ?? 0)), "waited"));
       case "undeclared":
         return attempt(async () => gate(await fetch("https://example.com/")));
       case "declared":

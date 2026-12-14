@@ -7,7 +7,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 ### New
 
 - **`hewn mcp --inspect` lists Hewn's tools for MCP directories.** A directory that scores servers by starting one and reading its tools couldn't read Hewn's, which is behind sign-in on your machine. This mode answers over stdio with Hewn's own tools, the same everywhere, refuses tool calls, and touches nothing of yours: no home folder, no port, no sign-in. `mcp-inspect.Dockerfile` runs it in a container; it isn't a way to run Hewn. See [Connecting agents](docs/agents.md#for-mcp-directories).
-- **See the sites a tool tried and Hewn blocked.** When a tool's call tries a site it wasn't built to reach, Hewn still blocks it, and now the tool's Info page shows it under **Allowed to**, with how often it tried today. **Allow…** lets the tool reach that one site from its next call, with no rebuild, and you can revoke it like any grant. **Ignore** puts the row away. See [A tool's page](docs/using-hewn.md#a-tools-page).
+- **See the sites a tool tried and Hewn blocked.** When a tool's call tries a site it wasn't built to reach, Hewn still blocks it, and now the tool's Info page shows it under **Allowed to**, with how often it tried today. **Allow…** lets the tool reach that one site from its next call, with no rebuild, and you can revoke it like any grant. A new version with new code doesn't keep it. **Ignore** puts the row away. See [A tool's page](docs/using-hewn.md#a-tools-page).
 
 ### Changes
 

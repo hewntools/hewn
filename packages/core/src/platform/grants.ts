@@ -11,6 +11,7 @@ import { abiOf, abiUnsupported, type CapabilityManifest, connectOperation, isCon
 import { resolveModel } from "../models.ts";
 import type { Confirmation, GrantKind } from "../registry.ts";
 import { randomToken, sha256 } from "../sha256.ts";
+import { hostReachable, privateHost } from "../hosts.ts";
 import { Domain } from "./context.ts";
 
 /** What stands between a capability and being usable. Only the user can resolve it. */
@@ -237,6 +238,11 @@ export class Grants extends Domain {
     this.logger(`grant ${grant} revoked for ${capabilityId} by ${owner.id}`);
   }
 
+  /** The hosts a tool's calls run with now (as invocation resolves them). */
+  private reachable(capabilityId: string): string[] {
+    return resolveHosts(this.activeManifest(capabilityId), this.registry.config(capabilityId), allowedSites(this.registry.grants(capabilityId)));
+  }
+
   /** The owner's day now ("2026-12-14"), in their time zone: a blocked site's count is for it. */
   private today(): string {
     return new Intl.DateTimeFormat("en-CA", { timeZone: this.platform.timezone(), year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
@@ -245,6 +251,8 @@ export class Grants extends Domain {
   /** The host's word: a live tool's fetch to `host` was blocked (it's not among the sites it may reach). Counted for Info. */
   noteBlockedSite(capabilityId: string, host: string) {
     if (!this.registry.getCapability(capabilityId)) return;
+    // One it may reach was refused only where it ran with no hosts (its sample data replayed): not a blocked site.
+    if (hostReachable(host.toLowerCase(), this.reachable(capabilityId))) return;
     this.registry.noteBlockedSite(capabilityId, host.toLowerCase(), this.today(), BLOCKED_SITES_KEPT);
   }
 
@@ -253,7 +261,7 @@ export class Grants extends Domain {
     requireOwner(owner);
     const today = this.today();
     // A site it can reach now (allowed since, declared by a newer version, or the host a setting now names) isn't blocked.
-    const reachable = resolveHosts(this.activeManifest(capabilityId), this.registry.config(capabilityId), allowedSites(this.registry.grants(capabilityId)));
+    const reachable = this.reachable(capabilityId);
     return this.registry
       .blockedSites(capabilityId)
       .filter((s) => !hostReachable(s.host, reachable))
@@ -505,11 +513,11 @@ export function resolveHosts(m: CapabilityManifest, config: Record<string, strin
 /** The sites the owner allowed a tool beyond what it declares (Allow on a blocked site): its `site:` grants. */
 export const allowedSites = (granted: Set<string>): string[] => [...granted].filter((g) => g.startsWith("site:")).map((g) => g.slice(5));
 
-/** A site Allow can add: one host name, never a pattern (a bare `*`, `*.x`) or anything cut short ("…"). */
-export const allowableSite = (host: string) => host.length <= 253 && /^(?=.*[a-z])[a-z0-9-]+(\.[a-z0-9-]+)*$/i.test(host) && !host.split(".").some((l) => !l || l.length > 63 || l.startsWith("-") || l.endsWith("-"));
-
-/** Whether `host` is among `hosts` (a name, or `*.example.com` for any site ending in it), as the egress gate decides. */
-export const hostReachable = (host: string, hosts: string[]) => hosts.some((h) => (h.startsWith("*.") ? host.endsWith(h.slice(1)) && host.length > h.length - 1 : host === h));
+/**
+ * A site Allow can add: one host name on the public internet, never a pattern (a bare `*`, `*.x`), anything cut short
+ * ("…"), or a name on the owner's own network (`localhost`, `*.local`, one word), which tools can't reach anyway.
+ */
+export const allowableSite = (host: string) => !privateHost(host) && host.length <= 253 && /^(?=.*[a-z])[a-z0-9-]+(\.[a-z0-9-]+)*$/i.test(host) && !host.split(".").some((l) => !l || l.length > 63 || l.startsWith("-") || l.endsWith("-"));
 
 /** How many blocked sites Hewn keeps for a tool (Info's rows): one past them isn't kept. */
 export const BLOCKED_SITES_KEPT = 20;

@@ -77,7 +77,7 @@ Tools are isolated by default: no network, no keys, no model. A tool reaches out
 
 ![Aurora Watch wants to reach services.swpc.noaa.gov and api.met.no: a switch for each host, with Not now and Authorize](images/grant.png)
 
-A site a tool tried but didn't declare is blocked, and shows on its Info, where **Allow…** lets it reach that one site too. It's a grant like the others, kept across new versions until you revoke it.
+A site a tool tried but didn't declare is blocked, and shows on its Info, where **Allow…** lets it reach that one site too. It's a grant like the others, revoked from there. A new version with new code doesn't keep it: allow it again if that version still needs it.
 
 A tool is **not ready** until you've granted what it needs and filled in its settings; the Inbox says what's left. You can revoke any grant at any time, under **Allowed to** on the tool's [Info](using-hewn.md#a-tools-page). **Deny** says no: the tool stays not ready and nothing asks again until its next version, unless you authorize it after all or **Ask builder to work without it** (`hewn grants deny <id> <grant>` in the terminal).
 

@@ -44,16 +44,28 @@ describe("blocked sites, in the core", () => {
     assert.deepEqual(kept(), ["c.example", "d.example"]);
   });
 
-  test("a site the owner allowed is kept across the tool's new versions; nothing asks for it, so readiness doesn't change", async () => {
+  test("a site the owner allowed stays through a change to the manifest alone, and goes with new code; nothing asks for it, so readiness doesn't change", async () => {
     t.platform.noteBlockedSite("running-log", "api.example.com");
     t.platform.allowSite(USER, "running-log", "api.example.com");
     assert.ok(t.platform.registry.grants("running-log").has("site:api.example.com"));
-    const m = await t.build(() => t.platform.modify(USER, { capabilityId: "running-log", request: "add notes" }), () => {});
-    assert.equal(m.status, "promoted");
-    assert.ok(t.platform.registry.grants("running-log").has("site:api.example.com"), "kept by the new version");
-    assert.ok(!m.log.some((l) => l.includes("site:api.example.com")), "not dropped as unasked-for");
     assert.equal(t.platform.readiness("running-log").ready, true);
     assert.deepEqual(t.platform.blockedSites(USER, "running-log"), [], "allowed: not blocked");
+    // The manifest alone (as a model replacement does): the same code, so the site stays.
+    const quick = await (t.platform as any).d.builds.manifestOnlyModify(USER, "running-log", () => {}, "the same code");
+    assert.equal((await t.platform.settle(quick.buildId)).status, "promoted");
+    assert.ok(t.platform.registry.grants("running-log").has("site:api.example.com"), "kept: same code");
+    // New code: the owner allowed the site for the code that tried it, not for this.
+    const m = await t.build(() => t.platform.modify(USER, { capabilityId: "running-log", request: "add notes" }), () => {});
+    assert.equal(m.status, "promoted");
+    assert.ok(!t.platform.registry.grants("running-log").has("site:api.example.com"), "gone with new code");
+    assert.ok(m.log.some((l) => /site api\.example\.com no longer allowed: v\d+ is new code/.test(l)), m.log.join("\n"));
+    assert.equal(t.platform.readiness("running-log").ready, true, "nothing it asks for changed");
+  });
+
+  test("Allow takes one site on the public internet by name: never a pattern, an address or a name on the owner's own network", () => {
+    for (const host of ["*", "*.example.com", "localhost", "printer.local", "nas", "db.internal", "127.0.0.1", "[::1]", "a…"]) assert.throws(() => t.platform.allowSite(USER, "running-log", host), /isn't/, host);
+    t.platform.allowSite(USER, "running-log", "API.Example.com");
+    assert.ok(t.platform.registry.grants("running-log").has("site:api.example.com"), "by name, lower case");
   });
 
   test("a site the owner allowed that a new version declares becomes that version's host grant: no new ask, one row", async () => {

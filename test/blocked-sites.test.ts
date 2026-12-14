@@ -2,10 +2,12 @@
 // A site a live tool tried and Hewn blocked shows on its Info page, counted, with Allow (a grant beyond what it was
 // built for, revoked like the others) and Ignore. A bare * or a pattern is never allowed.
 import assert from "node:assert/strict";
+import { cpSync, mkdtempSync, rmSync } from "node:fs";
 import { request } from "node:http";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { FIXTURES } from "./helpers.ts";
+import { editJson, FIXTURES } from "./helpers.ts";
 import { startTestHost, type TestHost } from "./workerd-helpers.ts";
 
 /** The web client's /api, signed in as the owner. */
@@ -98,6 +100,40 @@ describe("a site a live tool tried and Hewn blocked", () => {
     assert.equal(row?.allowable, false);
     assert.equal((await api("/capabilities/probe/sites/allow", { host: "127.0.0.1" })).status, 400);
     assert.equal((await info("probe")).blockedSites.find((b) => b.host === "example.com")?.allowable, true);
+  });
+
+  test("never counted on a tool that didn't try it: two tools from the same files, both with calls running, each count only their own", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hewn-twin-"));
+    cpSync(join(FIXTURES, "probe"), dir, { recursive: true });
+    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "probe-twin", name: "Probe Twin" }));
+    const twin = await h.sv.admin("install", { name: "Probe Twin", purpose: "Twin", dir, wait: true });
+    rmSync(dir, { recursive: true, force: true });
+    assert.equal(twin.status, "promoted", twin.log?.join("\n"));
+    await h.sv.admin("approve", { capabilityId: "probe-twin" });
+    const before = (await info("probe")).blockedSites.find((b) => b.host === "example.com")?.today ?? 0;
+    // The twin's call is running (and listed first) when the probe's fetch is refused. Their isolates' keys differ: the
+    // code's hash covers its manifest, and so its id.
+    const waiting = h.sv.admin("invoke", { capabilityId: "probe-twin", operation: "probe", input: { what: "wait", port: 1500 } });
+    await new Promise((r) => setTimeout(r, 300));
+    assert.deepEqual(await probe("undeclared"), { ok: true, value: "denied" });
+    await waiting;
+    assert.deepEqual((await info("probe-twin")).blockedSites, [], "never on the twin");
+    assert.equal((await info("probe")).blockedSites.find((b) => b.host === "example.com")?.today, before + 1, "on the tool that tried it");
+  });
+
+  test("a build's refusals go to its own report, never to Info", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hewn-blocked-"));
+    try {
+      cpSync(join(FIXTURES, "probe"), dir, { recursive: true });
+      editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "probe-tested", name: "Probe Tested" }));
+      editJson(join(dir, "tests/cases.json"), (c) => c.push({ name: "tries a site", operation: "probe", input: { what: "undeclared" } }));
+      const b = await h.sv.admin("install", { name: "Probe Tested", purpose: "Tested", dir, wait: true });
+      assert.equal(b.status, "promoted", b.log?.join("\n"));
+      assert.match(b.log.join("\n"), /tried to reach example\.com, a host it doesn't declare/);
+      assert.deepEqual((await info("probe-tested")).blockedSites, []);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   test("Ignore puts the row away, and it stays away when the tool tries again; other tools' rows are their own", async () => {
