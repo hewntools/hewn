@@ -51,6 +51,8 @@ export interface NodePlatformOptions {
   readCode?: PlatformOptions["readCode"];
   readsCode?: PlatformOptions["readsCode"];
   reader?: PlatformOptions["reader"];
+  /** This Hewn's version (as the workerd host passes VERSION). */
+  version?: string;
 }
 
 export function nodePlatform(home: Home, opts: NodePlatformOptions = {}): Platform {
@@ -86,5 +88,6 @@ export function nodePlatform(home: Home, opts: NodePlatformOptions = {}): Platfo
     readCode: opts.readCode,
     readsCode: opts.readsCode,
     reader: opts.reader,
+    version: opts.version,
   });
 }

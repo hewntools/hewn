@@ -11,6 +11,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { INSPECT_REFUSAL } from "@hewntools/host-workerd/mcp.ts";
+import { VERSION } from "@hewntools/cli/supervisor/format.ts";
 import { serverUrl } from "@hewntools/test-host/server.ts";
 import { serve, setup, TOKENS } from "./helpers.ts";
 
@@ -43,7 +44,7 @@ describe("hewn mcp --inspect", () => {
   });
 
   test("answers initialize and tools/list; makes no home folder", async () => {
-    assert.equal(inspect.getServerVersion()?.name, "hewn");
+    assert.deepEqual(inspect.getServerVersion(), { name: "hewn", version: VERSION }, "the CLI's version");
     assert.match(inspect.getInstructions() ?? "", /^Hewn is the user's personal capability platform/);
     assert.ok((await inspect.listTools()).tools.length > 0);
     assert.deepEqual(readdirSync(home), [], "nothing written under HOME (no ~/.hewn)");

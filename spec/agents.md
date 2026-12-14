@@ -33,29 +33,29 @@ The owner stays in control after approval. They can turn scopes off and on again
 
 ## Scopes and MCP tools
 
-There are four scopes. The web client shows them as See, Use, Make and Change. An MCP tool is offered if the agent holds any of the scopes listed for it (from `AGENT_TOOLS`):
+There are four scopes. The web client shows them as See, Use, Make and Change. An MCP tool is offered if the agent holds any of the scopes listed for it (from `AGENT_TOOLS`). Each has a title, which apps show in place of its name, and some carry annotations, promises an app may act on (it may skip its confirmation for a read-only tool): `readOnlyHint` when no call of the tool changes any of the owner's tools, data, builds or schedules (Hewn's own bookkeeping aside: a log line, a cached widget view, a scratch folder it removes), `destructiveHint` when a call can undo work. For `widgets_show` the promise rests on the widget's operation being declared `read`, which the platform holds every operation in the call to; it isn't an isolation guarantee. Whether `capabilities_invoke` changes anything depends on the operation, its `sideEffect`, so it makes no promise.
 
-| MCP tool | `discover` | `invoke` | `create` | `modify` |
-| --- | :-: | :-: | :-: | :-: |
-| `capabilities_list` | yes | | | |
-| `capabilities_get` | yes | | | |
-| `schedules_list` | yes | | | |
-| `capabilities_invoke` | | yes | | |
-| `widgets_show` | | yes | | |
-| `schedules_propose` | | yes | | |
-| `capabilities_request_access` | | yes | yes | yes |
-| `capabilities_logs` | | yes | yes | yes |
-| `capabilities_create` | | | yes | |
-| `capabilities_modify` | | | | yes |
-| `capabilities_add_widgets` | | | | yes |
-| `capabilities_pack` | | | yes | yes |
-| `capabilities_check` | | | yes | yes |
-| `capabilities_submit` | | | yes | yes |
-| `builds_get` | | | yes | yes |
-| `builds_wait` | | | yes | yes |
-| `builds_retry` | | | yes | yes |
-| `builds_cancel` | | | yes | yes |
-| `hewn_docs` | yes | yes | yes | yes |
+| MCP tool | Title | `discover` | `invoke` | `create` | `modify` | Annotations |
+| --- | --- | :-: | :-: | :-: | :-: | --- |
+| `capabilities_list` | List your tools | yes | | | | `readOnlyHint` |
+| `capabilities_get` | Get a tool's details | yes | | | | `readOnlyHint` |
+| `schedules_list` | List schedules | yes | | | | `readOnlyHint` |
+| `capabilities_invoke` | Run a tool's operation | | yes | | | |
+| `widgets_show` | Show a widget | | yes | | | `readOnlyHint` |
+| `schedules_propose` | Propose a schedule | | yes | | | |
+| `capabilities_request_access` | Ask the owner for access | | yes | yes | yes | |
+| `capabilities_logs` | Read a tool's call log | | yes | yes | yes | `readOnlyHint` |
+| `capabilities_create` | Build a new tool | | | yes | | |
+| `capabilities_modify` | Change a tool | | | | yes | |
+| `capabilities_add_widgets` | Add widgets to a tool | | | | yes | |
+| `capabilities_pack` | Get the pack for writing a tool | | | yes | yes | |
+| `capabilities_check` | Check a tool you wrote | | | yes | yes | `readOnlyHint` |
+| `capabilities_submit` | Hand over a tool you wrote | | | yes | yes | |
+| `builds_get` | Get a build | | | yes | yes | `readOnlyHint` |
+| `builds_wait` | Wait for a build | | | yes | yes | `readOnlyHint` |
+| `builds_retry` | Retry a failed build | | | yes | yes | |
+| `builds_cancel` | Cancel a build | | | yes | yes | `destructiveHint` |
+| `hewn_docs` | Read Hewn's docs | yes | yes | yes | yes | `readOnlyHint` |
 
 Whatever its scopes, an agent can't approve [grants](capability-model.md#grant), set secrets or config, run a connection's sign-in step, enable schedules, see tools' source or raw data, promote a build, or manage other agents. Those are the owner's. An agent gets `not_found` for a tool it can't use: one not on its list if it's limited to some tools, or one the owner switched it off for (on the tool's page) if it sees every tool. An agent limited to some tools that the owner switches on for a tool gets that tool on its list.
 
