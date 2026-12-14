@@ -147,7 +147,7 @@ On a narrow screen, Home is a four-column grid, the menu folds into ☰ (the Inb
 
 ## Hewn's mark
 
-Behind the first run, a new tool, a build and the sign-in page is Hewn's mark, drawn in dots: the thirteen pixels of the H run together into one pixel and part again, every 26 seconds. It pauses while the tab is hidden. With your system's reduce motion setting on, it rests on the H. A browser without WebGL 2 shows the H standing still.
+Behind the first run, a new tool, a build and the sign-in page is Hewn's mark, drawn in dots: the thirteen pixels of the H run together into one pixel and part again, every 26 seconds. On a phone, a new tool's page has it below the box where you describe it. It pauses while the tab is hidden. With your system's reduce motion setting on, it rests on the H. A browser without WebGL 2 shows the H standing still.
 
 ## Shortcuts
 

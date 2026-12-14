@@ -6,6 +6,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 ### Fixes
 
+- On a phone, the H behind a new tool's page sits below the box where you describe it, so the small **New tool** and **Or install** lines no longer sit on its dots. See [Hewn's mark](docs/using-hewn.md#hewns-mark).
 - On Linux without bubblewrap, `hewn serve` now says so and how to install it (`sudo apt install bubblewrap`), then exits. Before, it died with an unhandled `spawn bwrap ENOENT` and a stack trace. See [Troubleshooting](docs/troubleshooting.md).
 
 ## 0.4.15 (2026-12-11)

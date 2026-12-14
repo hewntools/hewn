@@ -117,6 +117,10 @@ code.token { overflow-wrap: anywhere; }
 .widget-preview.w-large { width: 236px; height: 268px; }
 
 /* Moment screens: the ASCII H behind a bottom-anchored 640px column */
+/* New: the H at the right, under the top bar. On a phone it sits lower, below the heading and the box, where only the
+   install options' glass is over it: higher, its stems ran behind the small "New tool" and "Or install" lines. */
+.ascii-field pre.new-ascii { right: -20px; top: 60px; }
+@media (max-width: 640px) { .ascii-field pre.new-ascii { top: 360px; } }
 .moment { flex: 1; display: flex; flex-direction: column; min-height: 100vh; }
 /* Starts in the upper third and grows downward as the conversation does. */
 .moment-col { flex: 1; width: min(640px, 100% - var(--s6)); margin: 0 auto; display: flex; flex-direction: column; justify-content: flex-start; gap: var(--s5); padding: clamp(var(--s5), 12vh, 120px) 0 var(--s7); }
