@@ -253,6 +253,10 @@ try {
       const [s, r] = [await seg.boundingBox(), await phone.locator(".setting", { hasText: "Second look for new tools" }).boundingBox()];
       const buttons = await seg.locator("button").evaluateAll((bs: Element[]) => bs.reduce((w: number, b: Element) => w + b.getBoundingClientRect().width, 0));
       if (!s || !r || s.x + s.width > 390 || s.width > buttons + 16) throw new Error(`the choice on a phone: ${JSON.stringify({ s, r, buttons })}`);
+      // Reading code's choice goes under its words too: beside them, it squeezed them to a word or two a line.
+      const reading = phone.locator(".setting", { hasText: "Reading code" });
+      const [words, choice] = [await reading.locator(".grow").boundingBox(), await reading.locator(".segmented").boundingBox()];
+      if (!words || !choice || choice.y < words.y + words.height || choice.x + choice.width > 390) throw new Error(`Reading code on a phone: ${JSON.stringify({ words, choice })}`);
       await phone.screenshot({ path: shot("second-look-phone") });
     } finally {
       await ctx.close();

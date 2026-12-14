@@ -609,8 +609,6 @@ export class HewnDO extends DurableObject<Env> {
   private sessions!: McpSessions;
   private secrets!: EncryptedSecretStore;
   private visualInvokers = new Map<string, VisualInvoke>();
-  /** The version of Hewn this runs (the supervisor's), asked once. */
-  private hewnVersion?: Promise<string>;
   private sql: Sql;
   /** The supervisor's word that the disk with Hewn's data is nearly full: tools' data doesn't grow while it is. */
   private diskLow: { floor: number } | null = null;
@@ -932,8 +930,8 @@ export class HewnDO extends DurableObject<Env> {
       },
       tools: () => sv.json("/setup/tools", {}),
       signInCommand: () => sv.json<{ command?: string }>("/setup/sign-in-command", {}).then((r) => r.command),
-      // Unchanged while this runs (an upgrade restarts it): asked once, again only if that failed.
-      version: () => (this.hewnVersion ??= sv.json<{ version: string }>("/status/version", {}).then((r) => r.version, (e) => ((this.hewnVersion = undefined), Promise.reject(e)))),
+      // The supervisor's, handed to workerd at start (an upgrade restarts it).
+      version: async () => this.env.VERSION ?? "",
       // The release check runs there, unless the owner turned it off.
       status: () => sv.json("/status/info", { releaseCheck: this.settings().releaseCheck !== false }),
     };
