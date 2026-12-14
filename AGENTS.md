@@ -37,3 +37,12 @@ Claude Code is a builder, not part of the domain model. MCP is how agents connec
 - UI work goes through the design system: read [`design/hewn/DESIGN-SYSTEM.md`](design/hewn/DESIGN-SYSTEM.md) and look at [its gallery](design/hewn/gallery.html) first. Components and tokens come from `packages/ui/src/ui.css`, and the web client's reusable parts from `packages/ui/src/parts.css` (loaded after it; not in the builders' copy of `ui.css`, which is capped at 48 KB). A layout file (`packages/host-workerd/web/app.css`) only places things, with no colours, radii or fonts of its own. A new class in `ui.css` or `parts.css` joins the system first: named in the doc and shown on a card. `test/design-system.test.ts` checks that for both sheets' classes, and checks `parts.css` and `app.css` for raw colours, radii and font sizes or families.
 - Owner-facing copy says "tool" (not "capability"), "connection", and "Accounts" for the page; sentence case, verbs on buttons, no emoji, no exclamation marks.
 - Never touch a running Hewn's data: develop against your own `HEWN_HOME` and `HEWN_PORT`.
+
+## Merging
+
+The rulesets on `main` and the release branches require four checks: `ci`, `docs`, `dco` and `review`. `review` is a fresh review of the pull request ([`.github/review.md`](.github/review.md)).
+
+- **Into a release branch:** if you have write access, turn on auto-merge once the pull request is ready. GitHub merges it when the four checks are green.
+- **The maintainer's files and the UI:** a pull request that touches a file in [`.github/CODEOWNERS`](.github/CODEOWNERS), or changes how the UI looks, waits for the maintainer. Never set one to merge by itself.
+- **Into `main`:** the pull request waits for the maintainer.
+- **A red `review` is a blocker to fix,** not to pass by. Fix it and push, and the job reads the pull request again.
