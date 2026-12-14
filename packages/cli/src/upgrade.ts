@@ -26,20 +26,40 @@ export function releaseTags(): string[] {
   return git("tag", "-l", "v*", "--sort=-v:refname").stdout.split("\n").filter((t) => /^v\d+\.\d+\.\d+(-[\w.]+)?$/.test(t));
 }
 
-/** The newest tag in the same 0.x line as `version` (a move to 0.2 is deliberate: `--to`). Stable tags win over pre-releases of the same version. */
+/** "0.4.16" → [0, 4, 16, 1]; a pre-release ("0.4.16-rc.1") ranks before its release: [0, 4, 16, 0]. */
+const rank = (v: string) => {
+  const [core, pre] = v.replace(/^v/, "").split("-");
+  return [...core.split(".").map(Number), pre ? 0 : 1];
+};
+/** >0 when `a` is newer than `b`. */
+export function compareVersions(a: string, b: string): number {
+  const [x, y] = [rank(a), rank(b)];
+  for (let i = 0; i < 4; i++) if (x[i] !== y[i]) return x[i] - y[i];
+  return 0;
+}
+const mainline = (t: string) => !t.includes("-");
+const lineOf = (v: string) => v.replace(/^v/, "").split(".").slice(0, 2).join(".");
+
+/**
+ * The newest mainline release in the same 0.x line as `version`, when it isn't older than `version`
+ * (a move to 0.2 is deliberate: `--to`). Pre-releases are never offered: only `--to` installs one,
+ * and a Hewn on a pre-release is offered the release after it.
+ */
 export function newestInLine(version: string, tags: string[] = releaseTags()): string | undefined {
-  const [maj, min] = version.split(".");
-  const line = tags.filter((t) => t.startsWith(`v${maj}.${min}.`));
-  const key = (t: string) => {
-    const [core, pre] = t.slice(1).split("-");
-    return [...core.split(".").map(Number), pre ? 0 : 1, pre ?? ""] as const;
-  };
-  return line.sort((a, b) => {
-    const x = key(a);
-    const y = key(b);
-    for (let i = 0; i < 4; i++) if (x[i] !== y[i]) return (y[i] as number) - (x[i] as number);
-    return String(y[4]).localeCompare(String(x[4]), undefined, { numeric: true });
-  })[0];
+  const newest = tags.filter((t) => mainline(t) && lineOf(t) === lineOf(version)).sort((a, b) => compareVersions(b, a))[0];
+  return newest && compareVersions(newest, version) >= 0 ? newest : undefined;
+}
+
+/** The newest mainline release of a newer 0.x line than `version`'s (v0.5.0 for a Hewn on 0.4.x), if one is out. */
+export function newestNewerLine(version: string, tags: string[] = releaseTags()): string | undefined {
+  const newest = tags.filter(mainline).sort((a, b) => compareVersions(b, a))[0];
+  return newest && compareVersions(`${lineOf(newest)}.0`, `${lineOf(version)}.0`) > 0 ? newest : undefined;
+}
+
+/** What a plain `hewn upgrade` says when a newer line is out: it doesn't move there by itself. */
+export function newerLineNote(newer: string, version: string): string {
+  const v = newer.replace(/^v/, "");
+  return `Hewn ${v} is out: a new line (${lineOf(v)}). A new line can change how Hewn works, so moving is your choice; \`hewn upgrade\` stays on ${lineOf(version)}. To move (a backup runs first):\n  hewn upgrade --to ${v}`;
 }
 
 /** Install exactly what the lockfile says (a plain `npm install` over an old tree can leave it broken). */
@@ -65,21 +85,25 @@ export async function bundleProblem(): Promise<string | undefined> {
 }
 
 /**
- * Move the checkout to `to` (default: the newest tag in this version's line), install, and check
- * it builds. On failure, goes back to where it was. Returns the old and new refs.
+ * Move the checkout to `to` (default: the newest release in this version's line), install, and
+ * check it builds. On failure, goes back to where it was. Returns the old and new refs, and without
+ * `to` the newest release of a newer line, which it doesn't move to.
  */
-export async function upgradeCheckout(o: { to?: string; log?: (line: string) => void } = {}): Promise<{ from: string; to: string; changed: boolean }> {
+export async function upgradeCheckout(o: { to?: string; log?: (line: string) => void } = {}): Promise<{ from: string; to: string; changed: boolean; newerLine?: string }> {
   const log = o.log ?? (() => {});
   if (!isCheckout()) throw new Error(`${APP_DIR} isn't a git checkout: reinstall Hewn from the README`);
   if (git("status", "--porcelain", "--untracked-files=no").stdout.trim()) throw new Error(`${APP_DIR} has local changes; commit or discard them first`);
   const from = ok(git("describe", "--tags", "--always"), "git describe");
   log("fetching releases…");
   ok(git("fetch", "--tags", "--force", "--quiet", "origin"), "git fetch");
-  const to = o.to ?? newestInLine(appVersion());
-  if (!to) throw new Error("no release tags found");
-  if (!releaseTags().includes(to)) throw new Error(`no release ${to} (known: ${releaseTags().slice(0, 5).join(", ")})`);
+  const tags = releaseTags();
+  if (!tags.length) throw new Error("no release tags found");
+  const newerLine = o.to ? undefined : newestNewerLine(appVersion(), tags);
+  const to = o.to ? `v${o.to.replace(/^v/, "")}` : newestInLine(appVersion(), tags);
+  if (!to) return { from, to: from, changed: false, newerLine };
+  if (!tags.includes(to)) throw new Error(`no release ${to} (known: ${tags.slice(0, 5).join(", ")})`);
   const head = ok(git("rev-parse", "HEAD"), "git rev-parse");
-  if (ok(git("rev-parse", `${to}^{commit}`), "git rev-parse") === head) return { from, to, changed: false };
+  if (ok(git("rev-parse", `${to}^{commit}`), "git rev-parse") === head) return { from, to, changed: false, newerLine };
   log(`switching ${from} → ${to}…`);
   ok(git("-c", "advice.detachedHead=false", "checkout", "--quiet", to), "git checkout");
   try {
@@ -96,7 +120,7 @@ export async function upgradeCheckout(o: { to?: string; log?: (line: string) => 
     }
     throw e;
   }
-  return { from, to, changed: true };
+  return { from, to, changed: true, newerLine };
 }
 
 export const PACKAGE = "@hewntools/cli";
@@ -123,24 +147,26 @@ function writable(prefix: string): boolean {
 }
 
 /**
- * The npm package: install the newest published version in this version's line (or `to`), then
+ * The npm package: install the newest published release in this version's line (or `to`), then
  * check the new one starts. On failure, goes back to the old version. When the global folder needs
- * sudo, nothing runs: `command` is what to run instead.
+ * sudo, nothing runs: `command` is what to run instead. Without `to`, `newerLine` is the newest
+ * release of a newer line, which it doesn't move to.
  */
-export function upgradeNpm(o: { to?: string; log?: (line: string) => void } = {}): { from: string; to: string; changed: boolean; command?: string } {
+export function upgradeNpm(o: { to?: string; log?: (line: string) => void; tags?: () => string[] } = {}): { from: string; to: string; changed: boolean; command?: string; newerLine?: string } {
   const log = o.log ?? (() => {});
   const from = appVersion();
   log("looking for releases…");
-  const tags = publishedTags();
+  const tags = (o.tags ?? publishedTags)();
+  const newerLine = o.to ? undefined : newestNewerLine(from, tags);
   const tag = o.to ? `v${o.to.replace(/^v/, "")}` : newestInLine(from, tags);
-  if (!tag) throw new Error(`no published ${PACKAGE} in the ${from.split(".").slice(0, 2).join(".")} line`);
+  if (!tag) return { from, to: from, changed: false, newerLine };
   if (!tags.includes(tag)) throw new Error(`no release ${tag} (known: ${tags.slice(0, 5).join(", ")})`);
   const to = tag.slice(1);
-  if (to === from) return { from, to, changed: false };
+  if (to === from) return { from, to, changed: false, newerLine };
   // Into the prefix it came from (the global one, or ~/.local when that needed sudo).
   const prefix = NPM_PREFIX ?? npm("prefix", "-g").stdout.trim();
   const command = `npm install -g --prefix ${prefix} ${PACKAGE}@${to}`;
-  if (!writable(prefix)) return { from, to, changed: false, command: `sudo ${command}` };
+  if (!writable(prefix)) return { from, to, changed: false, command: `sudo ${command}`, newerLine };
   const install = (v: string) => ok(npm("install", "-g", "--prefix", prefix, "--no-audit", "--no-fund", `${PACKAGE}@${v}`), `npm install ${PACKAGE}@${v}`);
   log(`installing ${PACKAGE}@${to}…`);
   install(to);
@@ -150,15 +176,15 @@ export function upgradeNpm(o: { to?: string; log?: (line: string) => void } = {}
     install(from);
     throw new Error(`${PACKAGE}@${to} didn't start: ${(check.stderr || check.stdout).trim().split("\n").slice(-3).join(" ")}`);
   }
-  return { from, to, changed: true };
+  return { from, to, changed: true, newerLine };
 }
 
 /**
  * The newest release in this version's line ("0.3.4"), from the same feed `hewn upgrade` uses (npm,
  * or the checkout's release tags), checked in the background at most twice a day. null until known
- * or while offline.
+ * or while offline. A pre-release is never one (newestInLine).
  */
-let latestCache: { at: number; value: string | null; running: boolean } = { at: 0, value: null, running: false };
+let latestCache: { at: number; value: string | null; newer: string | null; running: boolean } = { at: 0, value: null, newer: null, running: false };
 const run = (cmd: string, args: string[], cwd?: string) =>
   new Promise<string>((resolve, reject) => execFile(cmd, args, { cwd, timeout: 15_000, encoding: "utf8" }, (e, out) => (e ? reject(e) : resolve(out))));
 export function latestRelease(now = Date.now()): string | null {
@@ -169,10 +195,16 @@ export function latestRelease(now = Date.now()): string | null {
       ? run("git", ["ls-remote", "--tags", "--refs", "origin", "v*"], APP_DIR).then((out) => out.split("\n").map((l) => l.split("refs/tags/")[1]).filter((t): t is string => !!t && /^v\d+\.\d+\.\d+(-[\w.]+)?$/.test(t)))
       : run("npm", ["view", PACKAGE, "versions", "--json"]).then((out) => publishedTags(() => out));
     tags
-      .then((t) => (latestCache = { at: Date.now(), value: newestInLine(version, t)?.slice(1) ?? null, running: false }))
-      .catch(() => (latestCache = { at: Date.now() - 11 * 3600_000, value: null, running: false }));
+      .then((t) => (latestCache = { at: Date.now(), value: newestInLine(version, t)?.slice(1) ?? version, newer: newestNewerLine(version, t)?.slice(1) ?? null, running: false }))
+      .catch(() => (latestCache = { at: Date.now() - 11 * 3600_000, value: null, newer: null, running: false }));
   }
   return latestCache.value;
+}
+
+/** The newest release of a newer line ("0.5.0" for a Hewn on 0.4.x), from the same check as latestRelease. null when none is out, or until known. */
+export function newerLineRelease(now = Date.now()): string | null {
+  latestRelease(now);
+  return latestCache.newer;
 }
 
 /** One release's notes, from CHANGELOG.md: its version, date, and its bullets as written. */

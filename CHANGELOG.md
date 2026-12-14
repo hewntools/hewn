@@ -1,8 +1,13 @@
 # Changelog
 
-Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x line, and a new line (0.4 → 0.5) is a deliberate move. The tool contract (the ABI, [`spec/`](spec/README.md#versions)) is versioned separately as `major.minor`: minor versions only add, and a tool declares the lowest one it needs.
+Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x line, and a new line (0.4 → 0.5) is a deliberate move. Settings › About and `hewn upgrade` tell you when a new line is out, with the command to move. The tool contract (the ABI, [`spec/`](spec/README.md#versions)) is versioned separately as `major.minor`: minor versions only add, and a tool declares the lowest one it needs.
 
 ## Unreleased
+
+### Changes
+
+- **Hewn tells you when a new line is out.** Settings › About now names a newer line's release too (0.5.0 for a Hewn on 0.4.x), says what a new line means, and shows the command to move: `hewn upgrade --to 0.5.0`. A plain `hewn upgrade` still stays in your line, then prints that command. See the [quickstart](docs/quickstart.md#upgrade).
+- **Only releases are offered, never a pre-release.** The check for new versions and a plain `hewn upgrade` skip versions like `0.4.17-rc.1`; a Hewn on a pre-release is offered the release after it. `hewn upgrade --to <version>` still installs one on purpose.
 
 ### Fixes
 

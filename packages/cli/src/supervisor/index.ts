@@ -109,6 +109,8 @@ export interface SupervisorOptions {
   browser?: string;
   /** The newest release in this version's line, for Settings › About (default: none). `hewn serve` checks the release feed. */
   latest?: () => string | null;
+  /** The newest release of a newer line ("0.5.0" on 0.4.x), which a plain `hewn upgrade` doesn't move to (default: none). */
+  newerLine?: () => string | null;
   /** The notes of releases newer than this one, for About's upgrade card (default: none). */
   latestNotes?: () => { version: string; date?: string; items: string[] }[];
   /**
@@ -706,7 +708,7 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
     "/status/info": async (b) => {
       // The release check: off when the owner turned it off, or on a copy whose network is off (HEWN_NETWORK=off).
       const check = b.releaseCheck !== false && o.network !== "off";
-      return { machine: hostname().replace(/\.local$/, ""), version: VERSION, dataFormat: DATA_FORMAT, lastBackup: listBackups(backupDir())[0]?.at ?? null, backupDir: backupDir(), latest: check ? (o.latest?.() ?? null) : null, notes: check ? (o.latestNotes?.() ?? []) : [] };
+      return { machine: hostname().replace(/\.local$/, ""), version: VERSION, dataFormat: DATA_FORMAT, lastBackup: listBackups(backupDir())[0]?.at ?? null, backupDir: backupDir(), latest: check ? (o.latest?.() ?? null) : null, newerLine: check ? (o.newerLine?.() ?? null) : null, notes: check ? (o.latestNotes?.() ?? []) : [] };
     },
     "/setup/connect": async (b, req, res) => {
       const send = ndjson(res);
