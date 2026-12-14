@@ -70,6 +70,20 @@ test("agents: the MCP server offers exactly the spec's tools, with its scopes an
   }
 });
 
+test("agents: every MCP tool's parameter is described, down to array items, and each tool says when to use it", () => {
+  const undescribed = (s: any, at: string): string[] => [
+    ...Object.entries(s.properties ?? {}).flatMap(([k, p]: [string, any]) => [...(p.description ? [] : [`${at}.${k}`]), ...undescribed(p, `${at}.${k}`)]),
+    ...(s.items ? [...(s.items.description || s.items.properties ? [] : [`${at}[]`]), ...undescribed(s.items, `${at}[]`)] : []),
+  ];
+  assert.deepEqual(AGENT_TOOLS.flatMap((t) => undescribed(t.inputSchema, t.name)), []);
+  // The ones a tool-quality score found silent on it (#260), and the two that could read as each other's job.
+  for (const name of ["capabilities_get", "schedules_list", "builds_get", "builds_cancel", "capabilities_modify", "capabilities_submit", "builds_wait"])
+    assert.match(AGENT_TOOLS.find((t) => t.name === name)!.description, /\bUse (it|when)\b/, name);
+  assert.match(AGENT_TOOLS.find((t) => t.name === "capabilities_modify")!.description, /files you wrote, use capabilities_submit instead/);
+  assert.match(AGENT_TOOLS.find((t) => t.name === "capabilities_submit")!.description, /builder make a change instead, use capabilities_modify/);
+  assert.match(AGENT_TOOLS.find((t) => t.name === "builds_get")!.description, /to follow one until it ends, use builds_wait/);
+});
+
 test("spec/agents.md's tool table matches AGENT_TOOLS: each tool's title, scopes and annotations", () => {
   const md = readFileSync(join(SPEC, "agents.md"), "utf8");
   // | `name` | Title | discover | invoke | create | modify | Annotations |

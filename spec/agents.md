@@ -4,7 +4,7 @@ An agent is any MCP client acting for the owner: Claude, ChatGPT, Codex, an IDE,
 
 In the API, the owner's tools are called **[capabilities](capability-model.md#capability)** (`capabilities_list`, `capabilityId`); this page says "tool" for them and "MCP tool" for the MCP server's own tools.
 
-The contract is [`src/agents.ts`](src/agents.ts): the scopes, the server instructions, every MCP tool's name, scopes, description and input schema, and the widget resource. A host offers exactly those MCP tools, filtered by the agent's scopes. Everything below describes Hewn's implementation of it.
+The contract is [`src/agents.ts`](src/agents.ts): the scopes, the server instructions, every MCP tool's name, scopes, description and input schema, and the widget resource. A host offers exactly those MCP tools, filtered by the agent's scopes. Each description opens with what the MCP tool does and when to use it (and when another one instead), and every parameter is described, with where an id comes from; the detail is on this page. Everything below describes Hewn's implementation of it.
 
 ## The endpoint
 
