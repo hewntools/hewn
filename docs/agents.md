@@ -128,6 +128,12 @@ An agent with **Use**, **Make** or **Change** can read what a tool printed durin
 
 An agent with **Make** or **Change** can write a tool in its own folder, instead of asking Hewn's builder, and hand it to Hewn to check: see [Building tools](building-tools.md#tools-an-agent-writes-itself). The Skill that shows it how comes with setup (above).
 
+## For MCP directories
+
+A directory that lists MCP servers by starting one and reading its tools can't read Hewn's: it's behind sign-in, on your machine. `hewn mcp --inspect` is for them. It speaks MCP over stdio and answers `initialize` and `tools/list` with Hewn's own tools, the same on every machine: none of your tools in the descriptions, and no list of your models. A tool call gets one sentence back, saying to connect to your own Hewn. It makes no home folder, reads none of your data, opens no port and signs nobody in.
+
+`mcp-inspect.Dockerfile`, in the repository, runs it in a container for the directories that start servers that way. It isn't an image for running Hewn.
+
 ## CLI reference
 
 ```
@@ -139,4 +145,5 @@ hewn agents scopes <agent> discover,invoke
 hewn agents tool <agent> <tool> on|off
 hewn agents revoke <agent>
 hewn tunnel [status|start …|stop]
+hewn mcp --inspect              Hewn's tool list over stdio, for MCP directories (runs no Hewn)
 ```
