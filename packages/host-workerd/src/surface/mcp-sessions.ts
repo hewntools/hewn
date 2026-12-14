@@ -200,10 +200,14 @@ function tooLarge(bytes?: number): Response {
   return json(413, { jsonrpc: "2.0", error: { code: -32000, message }, id: null });
 }
 
-/** A GET the transport answers with a stream: it accepts one, and names a protocol version the library knows, if any. */
+/**
+ * A GET the transport answers with a stream: it accepts one, and names a protocol version the library knows, if any
+ * (a header present but empty is a version it doesn't know). The same checks as the MCP SDK's handleGetRequest: keep
+ * them in step when the SDK is upgraded.
+ */
 function takesStream(req: Request): boolean {
   const version = req.headers.get("mcp-protocol-version");
-  return !!req.headers.get("accept")?.includes("text/event-stream") && (!version || SUPPORTED_PROTOCOL_VERSIONS.includes(version));
+  return !!req.headers.get("accept")?.includes("text/event-stream") && (version === null || SUPPORTED_PROTOCOL_VERSIONS.includes(version));
 }
 
 /** A session's standing stream, passed through so that a later GET can end it (session.endStanding). */

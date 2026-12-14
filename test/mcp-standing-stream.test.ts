@@ -123,9 +123,11 @@ describe("an agent's standing stream", () => {
     const wrong = await fetch(url, { headers: { ...headers(sid), accept: "application/json" } });
     assert.equal(wrong.status, 406);
     await wrong.text();
-    const old = await fetch(url, { headers: { ...headers(sid), accept: "text/event-stream", "mcp-protocol-version": "1999-01-01" } });
-    assert.equal(old.status, 400);
-    await old.text();
+    for (const version of ["1999-01-01", ""]) {
+      const old = await fetch(url, { headers: { ...headers(sid), accept: "text/event-stream", "mcp-protocol-version": version } });
+      assert.equal(old.status, 400, `version "${version}"`);
+      await old.text();
+    }
     t.platform.setCapabilityAgent(USER, "running-log", "codex", false);
     await until(() => s.text.includes("notifications/tools/list_changed"), "the change still reached the stream");
     assert.equal(s.ended, false);

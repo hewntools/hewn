@@ -15,8 +15,11 @@ import { serverUrl } from "@hewntools/test-host/server.ts";
 import { serve, setup, TOKENS } from "./helpers.ts";
 
 const CLI = resolve(import.meta.dirname, "../packages/cli/src/cli.ts");
-/** Loaded first in the inspect process: says on stderr if anything in it starts listening on a port or socket. */
-const LISTEN_WATCH = `data:text/javascript,import net from "node:net"; const listen = net.Server.prototype.listen; net.Server.prototype.listen = function (...a) { process.stderr.write("LISTENS\\n"); return listen.apply(this, a); };`;
+/** Loaded first in the inspect process: says on stderr if anything in it listens on a port or socket, or starts a child process. */
+const LISTEN_WATCH = `data:text/javascript,import net from "node:net"; import cp from "node:child_process"; import { syncBuiltinESMExports } from "node:module";
+const listen = net.Server.prototype.listen; net.Server.prototype.listen = function (...a) { process.stderr.write("LISTENS\\n"); return listen.apply(this, a); };
+for (const k of ["spawn", "spawnSync", "fork", "exec", "execSync", "execFile", "execFileSync"]) { const f = cp[k]; cp[k] = function (...a) { process.stderr.write("SPAWNS\\n"); return f.apply(this, a); }; }
+syncBuiltinESMExports();`;
 
 describe("hewn mcp --inspect", () => {
   let home: string;
@@ -46,6 +49,7 @@ describe("hewn mcp --inspect", () => {
     assert.deepEqual(readdirSync(home), [], "nothing written under HOME (no ~/.hewn)");
     assert.equal(existsSync(hewnHome), false, "HEWN_HOME not made");
     assert.doesNotMatch(stderr, /LISTENS/, "no port or socket opened");
+    assert.doesNotMatch(stderr, /SPAWNS/, "no child process (that could listen)");
   });
 
   test("a tool call is refused with one sentence", async () => {
