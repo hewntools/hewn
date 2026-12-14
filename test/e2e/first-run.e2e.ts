@@ -102,9 +102,11 @@ const page = await browser.newPage({ viewport: { width: 1000, height: 900 } });
 const began = Date.now();
 const trail: string[] = [];
 const mark = (line: string) => (trail.push(`${String(Date.now() - began).padStart(8)} ${line}`), trail.length > 200 && trail.shift());
-page.on("framenavigated", (f: any) => f === page.mainFrame() && mark(`nav ${f.url().replace(/^https?:\/\/[^/]+/, "")}`));
+page.on("framenavigated", (f: any) => f === page.mainFrame() && mark(`nav ${f.url().replace(/^https?:\/\/[^/]+/, "").replace(/([?&]ticket=)[^&#]+/, "$1…")}`));
 page.on("console", (m: any) => m.text().startsWith("[trail] ") && mark(m.text().slice(8)));
 await page.addInitScript(() => {
+  // The main page only: a tool's frame (and any inside it) runs as it would without the test.
+  if (window !== window.top) return;
   for (const k of ["pushState", "replaceState"] as const) {
     const orig = history[k].bind(history);
     history[k] = (...a: any[]) => (console.log(`[trail] ${k} ${a[2]} ${new Error().stack?.split("\n")[2]?.trim() ?? ""}`), orig(...(a as [any, string, string])));
