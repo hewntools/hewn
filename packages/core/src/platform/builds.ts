@@ -547,18 +547,8 @@ export class Builds extends Domain {
     const cap = this.registry.getCapability(capabilityId);
     if (!cap?.activeVersion || cap.archivedAt) throw new PlatformError("not_found", `${capabilityId} is not active`);
     this.noChangeOnItsWay(capabilityId, `allow ${host}`);
-    // Approved first, as a model replacement's grant is: the version goes live ready, with no moment between. If no
-    // build starts, the approval goes again (allowSite takes it back if the build fails).
-    this.ownersWorkNotLocked(owner, capabilityId, cap.activeVersion);
-    const asked = (this.registry.getVersion(capabilityId, cap.activeVersion)?.manifest.requires?.hosts ?? []).includes(host);
-    this.registry.approveGrant(capabilityId, "host", host, owner.id);
-    this.registry.addGrantEvent(capabilityId, "approve", `host:${host}`, owner.id);
-    try {
-      return await this.manifestOnlyModify(owner, capabilityId, (m) => (m.requires = { ...(m.requires ?? {}), hosts: [...new Set([...(m.requires?.hosts ?? []), host])] }), `Allow ${host} (it tried to reach it and Hewn blocked it)`, { site: host });
-    } catch (e) {
-      if (!asked) this.registry.revokeGrant(capabilityId, "host", host);
-      throw e;
-    }
+    // Its host is approved as the version goes live (`site`: validation's promotion), never before.
+    return this.manifestOnlyModify(owner, capabilityId, (m) => (m.requires = { ...(m.requires ?? {}), hosts: [...new Set([...(m.requires?.hosts ?? []), host])] }), `Allow ${host} (it tried to reach it and Hewn blocked it)`, { site: host });
   }
 
   /**

@@ -62,6 +62,7 @@ describe("blocked sites, in the core", () => {
     assert.ok(t.platform.registry.grants("running-log").has("host:api.example.com"));
     // While a change is on its way, Allow waits for it: one built on the version before would go live without the host.
     t.queue(() => new Promise((r) => setTimeout(r, 300)));
+    t.platform.noteBlockedSite("running-log", "other.example.com");
     const going = await t.platform.modify(USER, { capabilityId: "running-log", request: "slow" });
     await assert.rejects(t.platform.allowSite(USER, "running-log", "other.example.com"), /a change to running-log is on its way/);
     await t.platform.settle(going.buildId);
@@ -69,29 +70,31 @@ describe("blocked sites, in the core", () => {
 
   test("Allow takes one site on the public internet by name: never a pattern, an address or a name on the owner's own network", async () => {
     for (const host of ["*", "*.example.com", "localhost", "printer.local", "nas", "db.internal", "127.0.0.1", "[::1]", "a…"]) await assert.rejects(t.platform.allowSite(USER, "running-log", host), /isn't/, host);
+    // Only a site it tried: Allow isn't a way to add any host.
+    await assert.rejects(t.platform.allowSite(USER, "running-log", "api.example.com"), /hasn't tried to reach api\.example\.com/);
+    t.platform.noteBlockedSite("running-log", "api.example.com");
     await t.platform.allowSite(USER, "running-log", "API.Example.com");
     assert.ok(t.platform.registry.grants("running-log").has("host:api.example.com"), "by name, lower case");
   });
 
-  test("an Allow that makes no version leaves no approval behind (a build that doesn't start, an archived tool); a failed one's retry says to use Allow again", async () => {
+  test("an Allow's host is approved only as its version goes live, so one that never comes (a failed build, a restart) leaves none; a failed one's retry says to use Allow again", async () => {
     const asked = () => t.platform.registry.grants("running-log").has("host:api.example.com");
-    const builds = (t.platform as any).d.builds;
-    // A build that doesn't start.
-    const open = builds.manifestOnlyModify;
-    builds.manifestOnlyModify = async () => {
-      throw new Error("the workspace couldn't be opened");
-    };
-    await assert.rejects(t.platform.allowSite(USER, "running-log", "api.example.com"), /couldn't be opened/);
-    assert.ok(!asked(), "not left approved");
-    builds.manifestOnlyModify = open;
+    t.platform.noteBlockedSite("running-log", "api.example.com");
+    const b = await (t.platform as any).d.builds.siteOnlyModify(USER, "running-log", "api.example.com");
+    assert.ok(!asked(), "not approved while its build runs");
+    assert.equal((await t.platform.settle(b.buildId)).status, "promoted");
+    assert.ok(asked(), "approved as it went live");
+    assert.equal(t.platform.readiness("running-log").ready, true);
     // A failed Allow build: its retry says to use Allow again.
     const failed = "b-allow-failed";
-    t.platform.registry.insertBuild({ id: failed, capabilityId: "running-log", kind: "modify", request: { capabilityId: "running-log", request: "Allow api.example.com (it tried to reach it and Hewn blocked it)", manifestOnly: true, site: "api.example.com" } as any, requestedBy: USER.id, baseVersion: 1, builder: "keep" });
+    t.platform.registry.insertBuild({ id: failed, capabilityId: "running-log", kind: "modify", request: { capabilityId: "running-log", request: "Allow x.example.com (it tried to reach it and Hewn blocked it)", manifestOnly: true, site: "x.example.com" } as any, requestedBy: USER.id, baseVersion: 1, builder: "keep" });
     t.platform.registry.updateBuild(failed, { status: "failed" });
     await assert.rejects(t.platform.retryBuild(USER, failed), /this was Allow on a site; use Allow on its row again/);
+    assert.ok(!t.platform.registry.grants("running-log").has("host:x.example.com"));
     // An archived tool.
+    t.platform.noteBlockedSite("running-log", "y.example.com");
     t.platform.archive(USER, "running-log");
-    await assert.rejects(t.platform.allowSite(USER, "running-log", "api.example.com"), /not active|no tool/);
-    assert.ok(!asked(), "not left approved");
+    await assert.rejects(t.platform.allowSite(USER, "running-log", "y.example.com"), /not active|no tool/);
+    assert.ok(!t.platform.registry.grants("running-log").has("host:y.example.com"));
   });
 });

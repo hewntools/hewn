@@ -268,7 +268,7 @@ export class Grants extends Domain {
 
   /**
    * Allow (owner only): a new version of the tool, its manifest alone changed, that declares `host` among the hosts it
-   * reaches, its ask approved before it goes live: a declared host like any other, in its version history, kept by later versions as
+   * reaches, its ask approved as it goes live: a declared host like any other, in its version history, kept by later versions as
    * any declared host is. One site by name: never a bare `*`, a pattern, an address or a name on the owner's network.
    */
   async allowSite(owner: Agent, capabilityId: string, host: string): Promise<{ version: number }> {
@@ -276,11 +276,11 @@ export class Grants extends Domain {
     if (!this.registry.getCapability(capabilityId)?.activeVersion) throw new PlatformError("not_found", `no tool ${capabilityId}`);
     const site = host.trim().toLowerCase();
     if (!allowableSite(site)) throw new PlatformError("invalid_request", site.includes("*") ? `'${site}' isn't one site: Allow adds one site by its name, never a pattern like *` : `'${site}' isn't a site's name on the internet`);
+    // Allow is on a blocked row: a site this tool tried, not any host (asking for one is a change to the tool).
+    if (!this.registry.blockedSites(capabilityId).some((b) => b.host === site)) throw new PlatformError("invalid_request", `${capabilityId} hasn't tried to reach ${site}: Allow is for a site it tried and Hewn blocked`);
     const started = await this.d.builds.siteOnlyModify(owner, capabilityId, site);
     const done = await this.d.builds.settle(started.buildId);
     if (done.status !== "promoted" || !done.resultVersion) {
-      // No version: the grant approved for it goes, unless the version live asks for it.
-      if (!wantedGrants(this.activeManifest(capabilityId)).includes(`host:${site}`)) this.registry.revokeGrant(capabilityId, "host", site);
       throw new PlatformError("operation_failed", `Allowing ${site} didn't make a new version: ${done.failure ? `${done.failure.title}: ${done.failure.detail}` : done.status}`, { buildId: done.buildId });
     }
     this.registry.dropBlockedSite(capabilityId, site, false);
