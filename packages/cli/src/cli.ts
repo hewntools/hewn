@@ -31,6 +31,8 @@ import { SKILL_NAME } from "@hewntools/core/skill.ts";
 import { APP_DIR, BUNDLED, NPM_PREFIX } from "./app-dir.ts";
 
 const [cmd, ...args] = process.argv.slice(2);
+// Before anything opens the home folder: `hewn mcp --inspect` lists the tools for a directory and touches nothing.
+if (cmd === "mcp") process.exit(await (await import("./mcp-inspect.ts")).mcpCommand(args));
 const home = openHome();
 const port = Number(process.env.HEWN_PORT ?? 7717);
 const url = `http://127.0.0.1:${port}/mcp`;
@@ -103,7 +105,9 @@ Agents (MCP clients sign in with OAuth; you approve them)
   agents              connected agents; agents pending | approve <code> [--scopes a,b] [--name n] [--only id,id]
                       | deny <code> | scopes <agent> a,b | tool <agent> <tool> on|off | revoke <agent>
   tunnel [status]     reach Hewn from cloud agents (claude.ai, ChatGPT): only MCP and sign-in are exposed
-  tunnel start [--quick | --cloudflared <tunnel> --hostname <host> | --tailscale] | stop`;
+  tunnel start [--quick | --cloudflared <tunnel> --hostname <host> | --tailscale] | stop
+  mcp --inspect       list Hewn's agent tools over stdio, for directories that read an MCP server's tools; it
+                      runs no Hewn (no home folder, no port, no sign-in) and refuses tool calls`;
 
 const flag = (name: string) => args.includes(`--${name}`);
 const option = (name: string) => {
@@ -235,6 +239,7 @@ async function main() {
         sandbox: !flag("no-sandbox"),
         sandboxBuilders: () => readConfig(home).sandbox,
         latest: upgrade.latestRelease,
+        newerLine: upgrade.newerLineRelease,
         // Only once a newer release is out: then its notes are fetched (at most twice a day).
         latestNotes: () => (upgrade.latestRelease() && upgrade.latestRelease() !== upgrade.appVersion() ? upgrade.latestNotes() : []),
         log,
@@ -295,20 +300,25 @@ async function main() {
     case "upgrade": {
       // Move the checkout to the newest release (or --to <tag>), install it, check it builds.
       // Then: data is migrated by the new code at start (with a backup first).
-      const { isCheckout, upgradeCheckout, upgradeNpm } = await import("./upgrade.ts");
+      const { isCheckout, upgradeCheckout, upgradeNpm, newerLineNote, appVersion } = await import("./upgrade.ts");
       // The Skill as the code now on disk ships it (readSkill reads the file), for every agent set up with Hewn.
       const skill = () => {
         for (const dir of refreshSkill(defaultHome(), harnesses())) console.log(`✔ the Skill ${SKILL_NAME} written to ${dir}`);
       };
+      // A newer line (0.4 → 0.5) is a move the owner makes: a plain upgrade names it and the command, last.
+      const newer = (r: { newerLine?: string }) => r.newerLine && console.log(`\n${newerLineNote(r.newerLine, appVersion())}`);
+      let moved: { newerLine?: string } = {};
       if (BUNDLED && !flag("restart-only")) {
         const r = upgradeNpm({ to: option("to"), log: (l) => console.log(`  ${l}`) });
-        if (r.command) return console.log(`Hewn ${r.to} is out. npm needs more rights here; run:\n  ${r.command}\nthen: hewn upgrade --restart-only`);
-        if (!r.changed) return (console.log(`✔ already on ${r.to}`), skill());
+        if (r.command) return (console.log(`Hewn ${r.to} is out. npm needs more rights here; run:\n  ${r.command}\nthen: hewn upgrade --restart-only`), newer(r));
+        if (!r.changed) return (console.log(`✔ already on ${r.to}`), skill(), newer(r));
         console.log(`✔ ${r.from} → ${r.to}`);
+        moved = r;
       } else if (isCheckout() && !flag("restart-only")) {
         const r = await upgradeCheckout({ to: option("to"), log: (l) => console.log(`  ${l}`) });
-        if (!r.changed) return (console.log(`✔ already on ${r.to}`), skill());
+        if (!r.changed) return (console.log(`✔ already on ${r.to}`), skill(), newer(r));
         console.log(`✔ ${r.from} → ${r.to}`);
+        moved = r;
       }
       skill();
       const b = backupNow(home, backupLocation(home, readConfig(home).backupDir).dir);
@@ -317,6 +327,7 @@ async function main() {
         service.restart();
         console.log("✔ restarted on the installed code");
       } else console.log("Now restart hewn serve (it upgrades the data format at start).");
+      newer(moved);
       return;
     }
 
