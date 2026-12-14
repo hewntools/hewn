@@ -56,6 +56,20 @@ export function newestNewerLine(version: string, tags: string[] = releaseTags())
   return newest && compareVersions(`${lineOf(newest)}.0`, `${lineOf(version)}.0`) > 0 ? newest : undefined;
 }
 
+/**
+ * What an upgrade moves to, from the releases there are (`tags`, newest first: a checkout's tags or npm's versions):
+ * `--to`'s release, with or without its "v" (a pre-release too, on purpose), or else the newest release in this
+ * version's line, none when there's nothing newer. `newerLine`: a newer line's newest release, named only without `--to`.
+ */
+export function upgradeTarget(from: string, tags: string[], to?: string): { tag?: string; newerLine?: string } {
+  if (to) {
+    const tag = `v${to.replace(/^v/, "")}`;
+    if (!tags.includes(tag)) throw new Error(`no release ${tag} (known: ${tags.slice(0, 5).join(", ")})`);
+    return { tag };
+  }
+  return { tag: newestInLine(from, tags), newerLine: newestNewerLine(from, tags) };
+}
+
 /** What a plain `hewn upgrade` says when a newer line is out (a bigger update): it doesn't install it by itself. */
 export function newerLineNote(newer: string, version: string): string {
   const v = newer.replace(/^v/, "");
@@ -63,7 +77,7 @@ export function newerLineNote(newer: string, version: string): string {
     `Hewn ${v} is out. It's a bigger update, so a plain \`hewn upgrade\` doesn't install it.`,
     "",
     "When you're ready:",
-    `  1. See what changes: https://hewn.tools/changelog`,
+    `  1. See what changes: https://hewn.tools/changelog#v${v.split("-")[0].replaceAll(".", "-")}`,
     `  2. Run: hewn upgrade --to ${v}`,
     "     It backs up your data first. Your tools and data stay.",
     "",
@@ -107,10 +121,8 @@ export async function upgradeCheckout(o: { to?: string; log?: (line: string) => 
   ok(git("fetch", "--tags", "--force", "--quiet", "origin"), "git fetch");
   const tags = releaseTags();
   if (!tags.length) throw new Error("no release tags found");
-  const newerLine = o.to ? undefined : newestNewerLine(appVersion(), tags);
-  const to = o.to ? `v${o.to.replace(/^v/, "")}` : newestInLine(appVersion(), tags);
+  const { tag: to, newerLine } = upgradeTarget(appVersion(), tags, o.to);
   if (!to) return { from, to: from, changed: false, newerLine };
-  if (!tags.includes(to)) throw new Error(`no release ${to} (known: ${tags.slice(0, 5).join(", ")})`);
   const head = ok(git("rev-parse", "HEAD"), "git rev-parse");
   if (ok(git("rev-parse", `${to}^{commit}`), "git rev-parse") === head) return { from, to, changed: false, newerLine };
   log(`switching ${from} → ${to}…`);
@@ -166,10 +178,8 @@ export function upgradeNpm(o: { to?: string; log?: (line: string) => void; tags?
   const from = appVersion();
   log("looking for releases…");
   const tags = (o.tags ?? publishedTags)();
-  const newerLine = o.to ? undefined : newestNewerLine(from, tags);
-  const tag = o.to ? `v${o.to.replace(/^v/, "")}` : newestInLine(from, tags);
+  const { tag, newerLine } = upgradeTarget(from, tags, o.to);
   if (!tag) return { from, to: from, changed: false, newerLine };
-  if (!tags.includes(tag)) throw new Error(`no release ${tag} (known: ${tags.slice(0, 5).join(", ")})`);
   const to = tag.slice(1);
   if (to === from) return { from, to, changed: false, newerLine };
   // Into the prefix it came from (the global one, or ~/.local when that needed sudo).

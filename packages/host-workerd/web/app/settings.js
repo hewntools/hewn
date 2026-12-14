@@ -507,7 +507,7 @@ async function aboutSection() {
           h("li", {}, h("div", {}, h("span", { class: "step-title" }, "Run this in a terminal"), commandBlock(`${CLI} upgrade --to ${bigger}`))),
           h("li", {}, h("div", {}, h("span", { class: "step-title" }, "That's it"), h("span", { class: "small muted" }, "Hewn backs up your data, updates and restarts. Your tools and data stay."))),
         ),
-        h("div", { class: "small muted upgrade-foot" }, "Not now? Nothing changes. ", h("span", { class: "mono" }, `${CLI} upgrade`), ` keeps installing ${minor(status.version)} updates.`),
+        h("div", { class: "small muted upgrade-foot" }, `Not now? Nothing changes, and you keep getting ${minor(status.version)} updates.`),
       ),
     settingsCard(
       setting("Docs", "Getting started, building tools, agents, your data", h("a", { class: "btn sm", href: DOCS_URL, target: "_blank", rel: "noopener" }, "Open")),
