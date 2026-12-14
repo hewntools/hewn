@@ -19,5 +19,8 @@
   { "name": "unknown habit", "operation": "check_in", "input": { "habitId": "nope" }, "expectError": true },
   { "name": "rejects a bad date", "operation": "get_day", "input": { "date": "1 October" }, "expectError": true },
   { "name": "rejects an empty name", "operation": "add_habit", "input": { "name": "" }, "expectError": true },
-  { "name": "undo of nothing", "operation": "undo_check_in", "input": { "habitId": "nope" }, "expect": { "undone": false } }
+  { "name": "undo of nothing", "operation": "undo_check_in", "input": { "habitId": "nope" }, "expect": { "undone": false } },
+  { "name": "PROTOTYPE: its own widget", "operation": "widget_today_own", "input": {}, "expect": { "small": { "template": "own" }, "large": { "template": "own" } } },
+  { "name": "PROTOTYPE: its own widget, not escaped", "operation": "widget_today_raw", "input": {}, "expect": { "medium": { "template": "own" } } },
+  { "name": "PROTOTYPE: data for the layout file", "operation": "widget_today_data", "input": {}, "expect": { "total": 2 } }
 ]

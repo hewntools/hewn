@@ -1,0 +1,74 @@
+<!-- PROTOTYPE (hewn #249), way B: this tool's widget as a layout file. Hewn fills it with what widget_today_data@1
+     returns: {{name}} is a value as text, {{#list}}…{{/list}} repeats. The operations a tap runs are written here. -->
+<style>
+.hb { box-sizing: border-box; height: 100%; padding: 10px 12px; display: flex; gap: 10px; color: var(--text); font: 13px/1.25 system-ui, sans-serif; --v: #6a4bdc; --v-soft: #efeafe; --v-ring: #bfb0f5; --off: #d9cffc; --past: #bcaef0; }
+[data-theme="dark"] .hb { --v: #b4a0ff; --v-soft: #2a2346; --v-ring: #6a5aa8; --off: #4c4180; --past: #5a4b94; }
+.hb * { box-sizing: border-box; margin: 0; padding: 0; }
+.hb .sum { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
+.hb .n { font: 600 34px/1 ui-rounded, "SF Pro Rounded", system-ui, sans-serif; font-variant-numeric: tabular-nums; color: var(--v); }
+.hb .n small { font-size: 15px; font-weight: 500; color: var(--text-2); }
+.hb .cap { font-size: 12px; color: var(--text-2); white-space: nowrap; }
+.hb .chain { display: flex; gap: 3px; }
+.hb .chain i { width: 16px; height: 9px; border-radius: 5px; border: 2px solid var(--off); }
+.hb .chain i.on { background: var(--v); border-color: var(--v); }
+.hb ul { list-style: none; flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+.hb li { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 6px; border-radius: 10px; min-width: 0; }
+.hb li[data-tap]:hover, .hb li[data-run]:hover, .hb .next:hover { background: var(--v-soft); }
+.hb .tick { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--v-ring); }
+.hb .done .tick { border-color: var(--v); background: var(--v) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Cpath d='M6 11.5l3.2 3.2L16 8' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 22px no-repeat; }
+.hb .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hb .done .name { color: var(--text-2); }
+.hb .run { flex: none; font: 500 12px/1 ui-rounded, system-ui, sans-serif; font-variant-numeric: tabular-nums; color: var(--v); }
+.hb .week { flex: none; display: flex; }
+.hb .week i { width: 9px; height: 9px; margin-left: 2px; border-radius: 5px; background: var(--off); opacity: .55; }
+.hb .week i.on { background: var(--past); opacity: 1; }
+.hb .week i.on + i.on { margin-left: 0; width: 11px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.hb .week i.on:has(+ i.on) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.hb .week.live i.on { background: var(--v); }
+.hb .more { font-size: 12px; color: var(--text-2); padding: 0 6px; }
+.hb .next { display: flex; align-items: center; gap: 6px; min-height: 36px; margin: 0 -6px; padding: 0 6px; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; width: calc(100% + 12px); min-width: 0; }
+.hb.s { flex-direction: column; justify-content: space-between; gap: 4px; }
+.hb.s .n { font-size: 28px; }
+.hb.m .sum { width: 66px; flex: none; }
+.hb.l { flex-direction: column; gap: 8px; }
+.hb.l .head { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; }
+.hb.l .day { font: 600 19px/1.1 ui-rounded, "SF Pro Rounded", system-ui, sans-serif; }
+.hb.l ul { justify-content: flex-start; }
+.hb .none { color: var(--text-2); margin: auto; }
+</style>
+
+<template data-size="small">
+<div class="hb s">
+  <div class="cap">Today</div>
+  <div class="n">{{count}}<small>/{{total}}</small></div>
+  <div class="chain">{{#links}}<i class="{{cls}}"></i>{{/links}}</div>
+  {{#next}}<button class="next" data-run="check_in@1" data-in-habit-id="{{habitId}}"><span class="tick"></span><span class="name">{{name}}</span></button>{{/next}}
+  {{^next}}<div class="cap">All done</div>{{/next}}
+</div>
+</template>
+
+<template data-size="medium">
+<div class="hb m">
+  <div class="sum">
+    <div class="cap">Today</div>
+    <div class="n">{{count}}<small>/{{total}}</small></div>
+    <div class="chain">{{#links}}<i class="{{cls}}"></i>{{/links}}</div>
+  </div>
+  {{#total}}<ul>
+    {{#top2}}<li class="{{state}}" {{#open}}data-run="check_in@1" data-in-habit-id="{{habitId}}"{{/open}}><span class="tick"></span><span class="name">{{name}}</span><span class="run">{{run}}</span></li>{{/top2}}
+  </ul>{{/total}}
+  {{^total}}<div class="none">No habits yet</div>{{/total}}
+</div>
+</template>
+
+<template data-size="large">
+<div class="hb l">
+  <div class="head"><div class="day">{{weekday}}</div><div class="cap">{{count}} of {{total}} done</div></div>
+  <div class="chain">{{#links}}<i class="{{cls}}"></i>{{/links}}</div>
+  {{#total}}<ul>
+    {{#top4}}<li class="{{state}}" {{#open}}data-run="check_in@1" data-in-habit-id="{{habitId}}"{{/open}}><span class="tick"></span><span class="name">{{name}}</span><span class="week {{live}}">{{#week}}<i class="{{cls}}"></i>{{/week}}</span><span class="run">{{run}}</span></li>{{/top4}}
+  </ul>{{/total}}
+  {{#more4}}<div class="more">{{more4}} more in Habits</div>{{/more4}}
+  {{^total}}<div class="none">No habits yet</div>{{/total}}
+</div>
+</template>

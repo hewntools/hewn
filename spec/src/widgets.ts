@@ -27,7 +27,26 @@ export type WidgetView =
   | ({ template: "list"; items: { title: string; detail?: string; value?: string | number }[]; empty?: string; reveal?: string } & Actions)
   | ({ template: "chart"; kind?: "bar" | "line"; labels: string[]; series: { name: string; values: number[] }[]; unit?: string; caption?: string } & Actions)
   | ({ template: "progress"; value: number; max: number; label?: string; caption?: string } & Actions)
-  | ({ template: "text"; text: string; caption?: string; reveal?: string } & Actions);
+  | ({ template: "text"; text: string; caption?: string; reveal?: string } & Actions)
+  | OwnWidgetView;
+
+// ---------- PROTOTYPE (hewn #249), not for merging: a view the tool draws itself ----------
+/** What a tap may do: run one of the tool's own operations with a fixed input, or open the tool at a place. */
+export type WidgetTap = { run: string; input?: Record<string, unknown> } | { open: string };
+/**
+ * The tool's own layout at one size. `html` and `css` are shown in a frame where only Hewn's script runs.
+ * `text` is what an agent's model and a client without a widget page get. Taps: an element with
+ * `data-tap="<id>"` runs `taps[id]` (way A, the operation returned the strings), or an element with
+ * `data-run="<op>@<n>"` and `data-in-<key>` runs an operation `declares` names (way B, Hewn filled a layout file).
+ */
+export interface OwnWidgetView {
+  template: "own";
+  html: string;
+  css?: string;
+  text?: string;
+  taps?: Record<string, WidgetTap>;
+  declares?: string[];
+}
 
 /** What a widget operation returns: one view for every size, or a view per size (e.g. a list when large). */
 export type WidgetOutput = WidgetView | Partial<Record<"small" | "medium" | "large", WidgetView>>;

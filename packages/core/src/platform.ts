@@ -468,6 +468,9 @@ export class Platform {
   placeWidget(owner: Agent, entry: { id: string; widget: string; size: string; input?: Record<string, unknown> }): HomeEntryView[] { return this.d.widgets.placeWidget(owner, entry); }
   removeWidget(owner: Agent, capabilityId: string, name: string): Promise<BuildView> { return this.d.widgets.removeWidget(owner, capabilityId, name); }
   refreshHomeWidget(owner: Agent, key: string): Promise<{ view: unknown; at: string | null; error: string | null }> { return this.d.widgets.refreshHomeWidget(owner, key); }
+  // PROTOTYPE (hewn #249): a tap in one step, and a number per tool that goes up when a call changed its data.
+  tapHomeWidget(owner: Agent, key: string, tap: { id?: unknown; run?: unknown; input?: unknown }) { return this.d.widgets.tapHomeWidget(owner, key, tap); }
+  readonly dataChanges = new Map<string, number>();
 
   // ---------- housekeeping (platform/housekeeping.ts) ----------
 

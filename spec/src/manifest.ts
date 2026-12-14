@@ -124,6 +124,8 @@ export interface WidgetManifest {
   refresh?: { every?: string };
   /** Where a tap goes: "ui" or "ui#section" (the capability's UI). Default: its page in Hewn. */
   open?: string;
+  /** PROTOTYPE (hewn #249), way B: a layout file of the tool's that Hewn fills with the operation's data. */
+  layout?: string;
 }
 
 export const MODEL_TIERS = ["light", "standard", "strong", "max"] as const;

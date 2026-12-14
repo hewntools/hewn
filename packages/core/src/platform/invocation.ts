@@ -160,6 +160,8 @@ export class Invocation extends Domain {
     } finally {
       endCall?.();
       if (sideEffect !== "read") this.platform.activity.changed();
+      // PROTOTYPE (hewn #249): the tool's number goes up, and its cached views count as old.
+      if (sideEffect !== "read") (this.platform.dataChanges.set(req.capabilityId, (this.platform.dataChanges.get(req.capabilityId) ?? 0) + 1), this.registry.ageWidgetCache(req.capabilityId));
     }
     // `inserted` is validation's, not the caller's.
     const { secretUpdates, logs: rawLogs, inserted: _inserted, ...rest } = executed;

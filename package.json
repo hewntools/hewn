@@ -32,7 +32,8 @@
     "skill": "node --disable-warning=ExperimentalWarning scripts/build-skill.ts",
     "build:npm": "node --disable-warning=ExperimentalWarning scripts/build-npm.ts",
     "smoke:copy": "node --disable-warning=ExperimentalWarning scripts/smoke-copy/smoke-copy.ts",
-    "diagrams": "node --disable-warning=ExperimentalWarning scripts/diagram-pngs.ts"
+    "diagrams": "node --disable-warning=ExperimentalWarning scripts/diagram-pngs.ts",
+    "proto:widget": "node --disable-warning=ExperimentalWarning test/e2e/proto-own-widget.ts"
   },
   "dependencies": {
     "@cfworker/json-schema": "^4.1.1",

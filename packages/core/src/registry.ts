@@ -649,6 +649,11 @@ export class Registry {
       .run(key, capabilityId, error, now());
   }
 
+  /** PROTOTYPE (hewn #249): a call changed the tool's data, so its cached views are old: a Home that opens shows them and runs them again at once. */
+  ageWidgetCache(capabilityId: string) {
+    this.db.prepare("UPDATE widget_cache SET at = '1970-01-01T00:00:00.000Z' WHERE capability_id = ? AND at IS NOT NULL").run(capabilityId);
+  }
+
   dropWidgetCache(capabilityId: string) {
     this.db.prepare("DELETE FROM widget_cache WHERE capability_id = ?").run(capabilityId);
   }

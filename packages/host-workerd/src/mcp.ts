@@ -8,7 +8,7 @@ import { PlatformError } from "@hewntools/core/errors.ts";
 import type { JSONSchema } from "@hewntools/core/manifest.ts";
 import type { CapabilitySummary, ClientCheck, Platform } from "@hewntools/core/platform.ts";
 import { toBase64 } from "@hewntools/core/files.ts";
-import { viewText } from "@hewntools/core/widgets.ts";
+import { viewFor, viewText } from "@hewntools/core/widgets.ts";
 import { SKILL_PATH } from "@hewntools/core/skill.ts";
 import { AGENT_TOOLS, SERVER_INSTRUCTIONS } from "@hewntools/spec/agents.ts";
 import { WIDGET_APP_MIME, WIDGET_APP_URI } from "./surface/widget-app.ts";
@@ -28,7 +28,7 @@ interface Tool {
   /** Tool `_meta` (MCP Apps: the UI resource that renders the result). */
   meta?: Record<string, unknown>;
   /** Shape the result (default: its JSON as text). */
-  format?: (result: any) => { content: ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: string })[]; structuredContent?: Record<string, unknown> };
+  format?: (result: any) => { content: ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: string })[]; structuredContent?: Record<string, unknown>; _meta?: Record<string, unknown> };
 }
 
 /** A call's arguments for the log: a file list as its count and size, never the files. */
@@ -105,7 +105,15 @@ function platformTools(platform: Platform, agent: Agent, caps: CapabilitySummary
         const sizes = platform.activeManifest(a.capabilityId).widgets?.find((w) => w.name === a.widget)?.sizes ?? ["medium"];
         return { ...r, icon: await widgetIcon(platform, a.capabilityId), input: a.input ?? {}, size: sizes.includes(a.size) ? a.size : sizes.includes("medium") ? "medium" : sizes[0] };
       },
-      format: (r) => ({ content: [{ type: "text", text: viewText(r.title, r.view, r.size) }], structuredContent: r }),
+      // PROTOTYPE (hewn #249): a view the tool drew goes to the widget page in the result's `_meta`, the one part of a
+      // result that no client gives its model. The model gets the text; `structuredContent` says which widget it was.
+      format: (r) => {
+        const v = viewFor(r.view, r.size);
+        const content = [{ type: "text" as const, text: viewText(r.title, r.view, r.size) }];
+        if (v.template !== "own") return { content, structuredContent: r };
+        const { view: _view, ...rest } = r;
+        return { content, structuredContent: { ...rest, own: true }, _meta: { "hewn/widget": { html: v.html, css: v.css ?? "", taps: v.taps ?? {}, declares: v.declares ?? [] } } };
+      },
     },
     capabilities_logs: { handler: (a) => platform.callLog(agent, a.capabilityId, { n: a.n, operation: a.operation }) },
     capabilities_create: { handler: (a) => platform.create(agent, a as any) },

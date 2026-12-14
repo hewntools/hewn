@@ -4,7 +4,7 @@
 import { type Agent, requireOwner, requireScope } from "../auth.ts";
 import { PlatformError } from "../errors.ts";
 import { abiAtLeast, compileSchema, opKey, refreshMs, schemaErrors, WIDGET_SIZES, type WidgetManifest, type WidgetSize, widgetOf } from "../manifest.ts";
-import { viewErrors, type WidgetOutput } from "../widgets.ts";
+import { layoutViews, ownOperations, viewErrors, viewFor, type WidgetOutput } from "../widgets.ts";
 import { randomToken, sha256 } from "../sha256.ts";
 import type { BuildView } from "./builds.ts";
 import { Domain } from "./context.ts";
@@ -27,6 +27,12 @@ export class Widgets extends Domain {
     const key = widgetKey(capabilityId, name, input);
     try {
       const r = await this.platform.invoke(principal, { capabilityId, operation: op, operationVersion: Number(v), input }, [principal.id], Date.now() + WIDGET_DEADLINE_MS, { readOnly: true });
+      // PROTOTYPE (hewn #249), way B: the operation returned data, and Hewn fills the tool's layout file with it.
+      if (w.layout) {
+        const file = (await this.loadVersion(capabilityId, this.registry.getCapability(capabilityId)!.activeVersion!)).files[w.layout];
+        if (!file) throw new PlatformError("invalid_output", `widget ${name}: the tool has no ${w.layout}`);
+        r.result = layoutViews(new TextDecoder().decode(file), r.result);
+      }
       const problems = viewErrors(r.result);
       if (problems.length) throw new PlatformError("invalid_output", `widget ${name} returned something no template can draw`, problems);
       this.registry.putWidgetView(key, capabilityId, r.result);
@@ -177,6 +183,26 @@ export class Widgets extends Domain {
       const c = this.registry.widgetCache(widgetKey(entry.id, entry.widget, entry.input ?? {}));
       return { view: c?.view ?? null, at: c?.at ?? null, error: (e as Error).message };
     }
+  }
+
+  /**
+   * PROTOTYPE (hewn #249): a tap on a placed widget, in one step. It runs only what the widget's current view
+   * declares (`taps[id]`, or an operation its layout file names), as the owner, and answers with the redrawn view.
+   * Not here yet: asking first before a destructive operation.
+   */
+  async tapHomeWidget(owner: Agent, key: string, tap: { id?: unknown; run?: unknown; input?: unknown }): Promise<{ view: unknown; at: string | null; error: string | null }> {
+    requireOwner(owner);
+    const entry = this.homeLayout(owner).find((e) => e.type === "widget" && e.key === key) as Extract<HomeEntryView, { type: "widget" }> | undefined;
+    if (!entry) throw new PlatformError("not_found", "no such widget on Home");
+    const view = entry.view ? viewFor(entry.view as WidgetOutput, entry.size) : undefined;
+    if (view?.template !== "own") throw new PlatformError("invalid_request", "this widget's view declares no taps");
+    const declared = typeof tap.id === "string" ? view.taps?.[tap.id] : undefined;
+    const run = declared && "run" in declared ? declared.run : typeof tap.run === "string" && !view.taps && ownOperations(view).has(tap.run) ? tap.run : undefined;
+    if (!run) throw new PlatformError("forbidden", "the widget's current view doesn't declare that tap");
+    const input = declared && "run" in declared ? (declared.input ?? {}) : tap.input && typeof tap.input === "object" && !Array.isArray(tap.input) ? (tap.input as Record<string, unknown>) : {};
+    const [op, v] = run.split("@");
+    await this.platform.invoke(owner, { capabilityId: entry.id, operation: op, operationVersion: Number(v), input });
+    return this.refreshHomeWidget(owner, key);
   }
 }
 

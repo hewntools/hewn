@@ -1066,7 +1066,7 @@ export class Validation extends Domain {
         `on ${label}`,
       );
       if (c.expectError) throw new Error(`${label}: expected an error, got ${JSON.stringify(result)}`);
-      const problems = widget ? viewErrors(result) : [];
+      const problems = widget && !widget.layout ? viewErrors(result) : []; // PROTOTYPE (hewn #249): with a layout file the operation returns data
       if (problems.length) throw new Error(`${label}: widget ${widget!.name} returned something no template can draw: ${problems.join("; ")}`);
       if (c.expect !== undefined && !matches(c.expect, result)) {
         throw new Error(`${label}: expected ${JSON.stringify(c.expect)}, got ${JSON.stringify(result)}`);

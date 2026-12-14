@@ -102,6 +102,18 @@ async function home({ editing = false, auto = false } = {}) {
     return [stale ? setTimeout(() => w.refresh({ auto: true }), i * 150) : 0, setInterval(() => w.refresh({ auto: true }), Math.max(w.entry.refreshMs ?? 1_800_000, 300_000))];
   });
   onLeave(() => timers.forEach((t) => (clearTimeout(t), clearInterval(t))));
+  // PROTOTYPE (hewn #249): one cheap question every 3 s. A tool whose number went up had its data changed by a
+  // call (an agent's, its screen's, a schedule's), so its widgets are run again.
+  // The numbers as they were when this Home was drawn (the real thing sends them with the views, in one answer).
+  let seen;
+  api("/home/changes").then((v) => (seen ??= v), () => {});
+  const asking = setInterval(async () => {
+    const now = await api("/home/changes", { refresh: true }).catch(() => null);
+    if (!now || typeof now !== "object") return;
+    if (seen) for (const w of widgets) if (now[w.entry.id] !== seen[w.entry.id]) w.refresh({ auto: true });
+    seen = now;
+  }, 3000);
+  onLeave(() => clearInterval(asking));
 
   // F4 Edit Home: tiles wiggle, × hides a tool or removes a widget, S/M/L cycles a widget's size.
   const header = topBar("home");

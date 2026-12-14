@@ -25,9 +25,57 @@ function widgetTile(e, c, { remove, options }) {
   const staleNote = h("span", { class: "jw-stale-note", hidden: true });
   const el = h("div", { class: `tile-widget w-${e.size}`, role: "button", tabindex: 0, "data-key": e.key }, slot, staleNote);
   el.setAttribute("aria-label", `${e.title ?? e.widget}, ${c.name} widget`);
+  // ---------- PROTOTYPE (hewn #249), not for merging: a view the tool drew goes into a frame ----------
+  // The frame is Hewn's page (/widget-frame): it gets the tool's markup by message, and answers with taps.
+  let frame;
+  const ownView = () => {
+    const v = !e.view || e.view.template ? e.view : e.view[(e.size === "large" ? ["large", "medium", "small"] : e.size === "small" ? ["small", "medium", "large"] : ["medium", "large", "small"]).find((s) => e.view[s])];
+    return v?.template === "own" ? v : null;
+  };
+  const openAt = (at) => {
+    const place = /^ui#(.+)$/.exec(at ?? "")?.[1];
+    return at && c.ui ? go(`#/app/${enc(c.id)}${place ? `?at=${enc(place)}` : ""}`) : open();
+  };
+  const drawOwn = async (v) => {
+    if (!frame) {
+      let ready;
+      const el = h("iframe", { class: "widget-frame", src: `/widget-frame${localStorage.getItem("proto-raw") ? "?raw=1" : ""}`, sandbox: "allow-scripts", title: `${e.title ?? e.widget}, ${c.name} widget`, tabindex: -1 });
+      frame = { el, ready: new Promise((ok) => (ready = ok)) };
+      window.addEventListener("message", async (ev) => {
+        if (ev.source !== el.contentWindow || !ev.data) return;
+        const m = ev.data;
+        if (m.type === "ready") ready();
+        if (m.type === "drawn") (window.protoDrawn ??= {})[`${e.id}/${e.widget}/${e.size}`] = m;
+        if (m.type === "open") openAt(m.at);
+        if (m.type === "menu") {
+          const r = el.getBoundingClientRect();
+          el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.left + m.x, clientY: r.top + m.y }));
+        }
+        if (m.type === "tap") {
+          const declared = typeof m.id === "string" ? ownView()?.taps?.[m.id] : null;
+          if (declared?.open) return openAt(declared.open);
+          try {
+            Object.assign(e, await api(`/home/widgets/${enc(e.key)}/tap`, { method: "POST", body: { id: m.id, run: m.run, input: m.input } }));
+            mark();
+            await draw();
+          } catch (err) {
+            el.contentWindow.postMessage({ type: "failed" }, "*");
+            fail(err);
+          }
+        }
+      });
+      put(slot, h("div", { class: `jw-own jw-own-${e.size}` }, el));
+    }
+    frame.el.parentElement.className = `jw-own jw-own-${e.size}`;
+    await frame.ready;
+    const theme = document.documentElement.dataset.theme ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    frame.el.contentWindow.postMessage({ type: "draw", view: v, size: e.size, theme }, "*");
+  };
   const draw = async () => {
     if (e.missing) return put(slot, h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, c.name), h("div", { class: "jw-empty" }, "This widget is gone from the tool. Remove it in Edit Home.")));
     if (!e.view) return put(slot, h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, e.title), h("span", { class: "skeleton widget-skeleton" })));
+    if (ownView()) return drawOwn(ownView());
+    frame = undefined;
     (await renderer())(slot, e.view, { size: e.size, title: e.title, onButton: press, icon: widgetIcon(c) });
   };
   // Stale: the last view stays, with how old it is (an amber dot) instead of a "!".

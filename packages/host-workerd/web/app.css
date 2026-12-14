@@ -102,6 +102,11 @@ code.token { overflow-wrap: anywhere; }
 .tile-widget.w-large { grid-column: span 2; grid-row: span 2; height: auto; align-self: stretch; }
 .tile-widget .widget-slot { flex: 1; min-width: 0; display: flex; }
 .tile-widget .jw { flex: 1; }
+/* PROTOTYPE (hewn #249), not for merging: the frame around a widget its tool draws. Hewn draws the edge and the corners; the tool draws inside. */
+.tile-widget .jw-own { flex: 1; min-width: 0; display: flex; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--hl), var(--shadow); overflow: hidden; }
+.tile-widget:hover .jw-own { border-color: var(--border-strong); }
+.tile-widget .widget-frame { flex: 1; min-width: 0; width: 100%; border: 0; display: block; background: transparent; color-scheme: normal; }
+.home-grid.editing .widget-frame { pointer-events: none; }
 .tile-widget:hover .jw { border-color: var(--border-strong); }
 .tile-widget.stale .jw-body { opacity: .7; }
 .tile-widget.dragging { opacity: .4; }

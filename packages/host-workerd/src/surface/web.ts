@@ -20,7 +20,7 @@ import { body, cookieValue, errorBody, esc, json, readJson, sse, STATUS, typeOf 
 import { fetchLink } from "./fetch-link.ts";
 import { SHARE_PREFIX } from "./public.ts";
 import { dnsRecords, localSite, type Site } from "./site.ts";
-import { platformAsset, sameOrigin, signedIn } from "./ui.ts";
+import { platformAsset, sameOrigin, signedIn, widgetFrame } from "./ui.ts";
 
 /** Served without a session: branding and install metadata only (browsers fetch manifests without cookies). */
 export const PUBLIC_FILES = new Set(["app.css", "passkey.js", "hewn-mark.svg", "hewn-glyph.svg", "manifest.webmanifest", "icons/hewn-180.png", "icons/hewn-192.png", "icons/hewn-512.png"]);
@@ -40,7 +40,7 @@ const sessionCookie = (site: Site, session: string, maxAge = SESSION_MAX_AGE) =>
 
 // No inline scripts: the owner surface holds owner authority, so XSS must have nowhere to run.
 const webCsp = (site: Site) =>
-  `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src ${site.web}/tools/ ${site.web}/try/; frame-ancestors 'none'; form-action 'self'; base-uri 'none'`;
+  `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src ${site.web}/tools/ ${site.web}/try/ ${site.web}/widget-frame; frame-ancestors 'none'; form-action 'self'; base-uri 'none'`;
 export const WEB_CSP = webCsp(localSite(0));
 /**
  * The web client and the signed-out page keep no window handle for the page that opened them: an opener can't move
@@ -173,6 +173,7 @@ export async function handleWeb(platform: Platform, host: SurfaceHost, site: Sit
   const path = url.pathname;
   const asset = await platformAsset(host, path);
   if (asset) return asset;
+  if (path === "/widget-frame" && req.method === "GET") return widgetFrame(site.web); // PROTOTYPE (hewn #249)
   if (path === SKILL_URL && req.method === "GET") return skillResponse(platform);
   const command = site.kind === "public" ? "hewn open --print" : "hewn open";
   /** Signed out: the command to run, or (hosted) the host's sign-in, after `hostedLead`. */
@@ -706,6 +707,9 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
   if (resource === "home" && !id && method === "GET") return { layout: platform.homeLayout(owner), gallery: platform.widgetGallery(owner) };
   if (resource === "home" && id === "layout" && method === "PUT") return { layout: platform.setHomeLayout(owner, (await readJson(req)).entries) };
   if (resource === "home" && id === "widgets" && sub && arg === "refresh" && method === "POST") return platform.refreshHomeWidget(owner, sub);
+  // PROTOTYPE (hewn #249): a tap in one step, and the cheap question Home asks every few seconds.
+  if (resource === "home" && id === "widgets" && sub && arg === "tap" && method === "POST") return platform.tapHomeWidget(owner, sub, await readJson(req));
+  if (resource === "home" && id === "changes" && method === "GET") return Object.fromEntries(platform.dataChanges);
   // A widget's current view without placing it (the Widgets dialog's preview).
   if (resource === "home" && id === "preview" && method === "POST") {
     const b = await readJson(req);

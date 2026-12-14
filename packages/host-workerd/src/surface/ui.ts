@@ -54,11 +54,25 @@ export const signedIn = (setCookie: string | string[], to = "/") => {
   return new Response(`<!doctype html><meta http-equiv="refresh" content="0;url=${to}"><title>Signing in…</title>`, { status: 200, headers });
 };
 
-const PLATFORM_ASSETS = new Set(["ui.css", "parts.css", "chart.js", "widgets.js", "ascii.js", "session.js"]);
+const PLATFORM_ASSETS = new Set(["ui.css", "parts.css", "chart.js", "widgets.js", "ascii.js", "session.js", "widget-own.js", "widget-frame.js"]); // PROTOTYPE (hewn #249): the last two
+
+// ---------- PROTOTYPE (hewn #249), not for merging: the frame a tool's own widget is shown in ----------
+/**
+ * One page for every widget, with no data in it: Home posts the tool's markup to it. Its policy lets Hewn's two
+ * script files run and nothing else: no inline script or handler, nothing from another address (images are
+ * data: only), no forms. The sandbox gives it an origin of its own, so it can't reach Home's page or session.
+ */
+export const widgetFrameCsp = (web: string) =>
+  `sandbox allow-scripts; default-src 'none'; script-src ${web}/_platform/widget-frame.js ${web}/_platform/widget-own.js; style-src ${web}/_platform/ui.css 'unsafe-inline'; img-src data:; frame-ancestors ${web}; form-action 'none'; base-uri 'none'`;
+export const widgetFrame = (web: string) =>
+  new Response(
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Widget</title><link rel="stylesheet" href="${web}/_platform/ui.css"><style>html, html[data-theme], body { margin: 0; height: 100%; overflow: hidden; background: transparent; color-scheme: normal; } #w { height: 100%; overflow: hidden; } [data-tap], [data-run], [data-open], [data-show] { cursor: pointer; } [data-busy] { opacity: .45; }</style><style id="tool"></style><script type="module" src="${web}/_platform/widget-frame.js"></script></head><body><div id="w"></div></body></html>`,
+    { status: 200, headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": widgetFrameCsp(web), "x-content-type-options": "nosniff", "cache-control": "no-cache", "referrer-policy": "no-referrer" } },
+  );
 
 /** The shared design system, served at /_platform/* (public, no session). */
 export async function platformAsset(host: SurfaceHost, path: string): Promise<Response | undefined> {
-  const name = /^\/_platform\/([a-z.]+)$/.exec(path)?.[1];
+  const name = /^\/_platform\/([a-z.-]+)$/.exec(path)?.[1]; // PROTOTYPE (hewn #249): "-" for the two widget files
   if (!name || !PLATFORM_ASSETS.has(name)) return undefined;
   const data = await host.asset(`platform-ui/${name}`);
   if (!data) return undefined;

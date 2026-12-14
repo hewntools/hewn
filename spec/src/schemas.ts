@@ -101,6 +101,7 @@ export const MANIFEST_SCHEMA: JSONSchema = {
           sizes: { type: "array", minItems: 1, uniqueItems: true, items: { enum: [...WIDGET_SIZES] } },
           refresh: { type: "object", additionalProperties: false, properties: { every: { type: "string", pattern: "^[0-9]+(m|h)$" } } },
           open: { type: "string", pattern: "^ui(#[A-Za-z0-9_-]+)?$" },
+          layout: { type: "string", pattern: "^ui/widgets/[a-z0-9_-]+\\.html$" }, // PROTOTYPE (hewn #249)
         },
       },
     },
