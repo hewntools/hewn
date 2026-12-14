@@ -2,7 +2,9 @@
 // After an upgrade the Inbox has one quiet notice that names the version and links to the changelog, until the owner
 // opens it or puts it away; a new Hewn has none.
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
 import { request } from "node:http";
+import { tmpdir } from "node:os";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
@@ -10,7 +12,8 @@ import { USER } from "@hewntools/core/auth.ts";
 import { writeConfig } from "@hewntools/cli/config.ts";
 import { VERSION } from "@hewntools/cli/supervisor/format.ts";
 import { findBrowser, launchBrowser, PHONE } from "@hewntools/cli/visual.ts";
-import { STORE_CREATED } from "@hewntools/core/registry.ts";
+import { Registry, STORE_CREATED, STORE_MADE_BY } from "@hewntools/core/registry.ts";
+import { nodeSql } from "@hewntools/test-host/sql.ts";
 import { cmpVersion, releaseNotice } from "@hewntools/host-workerd/surface/web.ts";
 import { FIXTURES, installFrom, installSeed, serve, setup } from "./helpers.ts";
 
@@ -22,16 +25,17 @@ describe("the Inbox's notice after an upgrade", () => {
   let server: Awaited<ReturnType<typeof serve>>;
   let port: number;
   let cookie = "";
-  const http = (path: string, method = "GET") =>
+  const http = (path: string, method = "GET", send?: unknown) =>
     new Promise<{ status: number; headers: Record<string, unknown>; body: string }>((res, rej) => {
-      const r = request({ host: "127.0.0.1", port, path, method, headers: { host: `hewn.localhost:${port}`, "x-hewn-ui": "1", ...(cookie ? { cookie } : {}) } }, (m) => {
+      const r = request({ host: "127.0.0.1", port, path, method, headers: { host: `hewn.localhost:${port}`, "x-hewn-ui": "1", ...(send === undefined ? {} : { "content-type": "application/json" }), ...(cookie ? { cookie } : {}) } }, (m) => {
         let body = "";
         m.on("data", (d) => (body += d));
         m.on("end", () => res({ status: m.statusCode!, headers: m.headers, body }));
       });
       r.on("error", rej);
-      r.end();
+      r.end(send === undefined ? undefined : JSON.stringify(send));
     });
+  const seen = (version?: string) => http("/api/inbox/release", "POST", version === undefined ? undefined : { version });
   const needs = async () => JSON.parse((await http("/api/inbox")).body).needs as Need[];
   const notice = async () => (await needs()).filter((n) => n.kind === "release");
   const told = () => t.platform.registry.getKv<string>(TOLD);
@@ -103,13 +107,89 @@ describe("the Inbox's notice after an upgrade", () => {
     t.platform.registry.setKv(TOLD, "99.0.0");
     assert.deepEqual(await notice(), [], "after a downgrade, nothing");
     // Seen from a page of the older version: the newer told version stays.
-    assert.equal((await http("/api/inbox/release", "POST")).status, 200);
+    assert.equal((await seen(VERSION)).status, 200);
     assert.equal(told(), "99.0.0", "never lowered");
   });
 
   test("only the owner marks it seen", async () => {
     cookie = "";
-    assert.equal((await http("/api/inbox/release", "POST")).status, 401);
+    assert.equal((await seen(VERSION)).status, 401);
+  });
+
+  test("seen marks the version the Inbox showed: an upgrade while it was open still gets its notice; one newer than Hewn runs, or none named, marks nothing", async () => {
+    await installSeed(t.platform);
+    t.platform.registry.setKv(TOLD, "0.4.12");
+    // The Inbox showed 0.4.13's notice; Hewn was upgraded (to VERSION) before it closed.
+    assert.equal((await seen("0.4.13")).status, 200);
+    assert.equal(told(), "0.4.13");
+    assert.deepEqual((await notice()).map((n) => n.id), [VERSION], "the upgrade's own notice, not yet shown");
+    for (const v of [undefined, "99.0.0", "unknown"]) {
+      assert.equal((await seen(v)).status, 200);
+      assert.equal(told(), "0.4.13", String(v));
+    }
+    await seen(VERSION);
+    assert.deepEqual(await notice(), []);
+  });
+
+  test("a mark that can't be read shows the notice, and seeing it writes a good one", async () => {
+    await installSeed(t.platform);
+    for (const bad of ["not a version", 5, null, { v: 1 }]) {
+      t.platform.registry.setKv(TOLD, bad);
+      assert.deepEqual((await notice()).map((n) => n.id), [VERSION], JSON.stringify(bad));
+      await seen(VERSION);
+      assert.equal(told(), VERSION, JSON.stringify(bad));
+      assert.deepEqual(await notice(), []);
+    }
+  });
+
+  test("a Hewn whose Inbox never loaded before an upgrade still gets that upgrade's notice: its store says which version made it", async () => {
+    await installSeed(t.platform);
+    const del = (...keys: string[]) => (t.platform.registry as any).db.prepare(`DELETE FROM platform_kv WHERE key IN (${keys.map(() => "?").join(", ")})`).run(...keys);
+    // Made on 0.4.16, never opened there: on 0.4.17, a notice.
+    del(TOLD);
+    t.platform.registry.setKv(STORE_MADE_BY, "0.4.16");
+    assert.deepEqual((await releaseNotice(t.platform, { version: async () => "0.4.17" })).map((n) => n.id), ["0.4.17"]);
+    assert.equal(told(), undefined, "not told until seen");
+    // Still on the version that made it: none, and told quietly.
+    assert.deepEqual(await releaseNotice(t.platform, { version: async () => "0.4.16" }), []);
+    assert.equal(told(), "0.4.16");
+    // A store marked with its date alone (made on 0.4.14 or 0.4.15), or with a version that isn't one: a new Hewn, as before.
+    del(TOLD, STORE_MADE_BY);
+    assert.deepEqual(await releaseNotice(t.platform, { version: async () => "0.4.17" }), []);
+    assert.equal(told(), "0.4.17");
+    del(TOLD);
+    t.platform.registry.setKv(STORE_MADE_BY, "unknown");
+    assert.deepEqual(await releaseNotice(t.platform, { version: async () => "0.4.17" }), []);
+  });
+
+  test("a store made here is marked with the version that made it; one made before the marks gets neither", () => {
+    const dir = mkdtempSync(join(tmpdir(), "hewn-made-by-"));
+    try {
+      const fresh = new Registry(nodeSql(join(dir, "fresh.db")), "0.4.16");
+      assert.equal(fresh.getKv(STORE_MADE_BY), "0.4.16");
+      assert.ok(fresh.getKv(STORE_CREATED));
+      assert.equal(new Registry(nodeSql(join(dir, "unknown.db"))).getKv(STORE_MADE_BY), undefined, "no version, no mark");
+      // A store from before the marks (its capabilities table there already), opened by this version: no mark.
+      const old = nodeSql(join(dir, "old.db"));
+      old.exec(`CREATE TABLE capabilities (id TEXT PRIMARY KEY, name TEXT NOT NULL, purpose TEXT NOT NULL, active_version INTEGER, created_by TEXT NOT NULL, created_at TEXT NOT NULL)`);
+      const opened = new Registry(old, "0.4.16");
+      assert.equal(opened.getKv(STORE_MADE_BY), undefined);
+      assert.equal(opened.getKv(STORE_CREATED), undefined);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("the notice comes last among the items: after what needs the owner, quiet", async () => {
+    await installSeed(t.platform);
+    t.platform.registry.setKv(TOLD, "0.4.12");
+    const store = t.platform.agentStore;
+    const reg = store.register({ client_name: "Probe Agent", redirect_uris: ["http://127.0.0.1:1/cb"], token_endpoint_auth_method: "none" }) as { client_id: string };
+    store.startAuthorization({ client_id: reg.client_id, response_type: "code", code_challenge: "x".repeat(43), code_challenge_method: "S256", scope: "discover invoke" }, { via: "local", issuer: "https://j" });
+    const all = await needs();
+    assert.ok(all.length >= 2, JSON.stringify(all.map((n) => n.kind)));
+    assert.equal(all.at(-1)!.kind, "release", JSON.stringify(all.map((n) => n.kind)));
+    assert.ok(all.some((n) => n.kind === "agent"));
   });
   // In the web client: the badge counts it until the open Inbox has shown it; closing that Inbox is the owner told.
   const browser = process.platform === "darwin" ? findBrowser() : undefined;
@@ -149,6 +229,27 @@ describe("the Inbox's notice after an upgrade", () => {
         await click(".inbox-btn");
         await settle();
         assert.equal(await rows(), 0, "gone after a reload");
+        // Opening the row (the changelog, in a new tab) closes the Inbox, and that tells it too.
+        t.platform.registry.setKv(TOLD, "0.4.12");
+        await page.goto(home, 2000);
+        await page.eval(`(window.open = (...a) => ((window.__opened = a), null), 0)`);
+        await click(".inbox-btn");
+        await settle();
+        await click(".release-row");
+        await settle();
+        assert.match(await page.eval<string>(`String(window.__opened?.[0])`), /changelog#v/);
+        assert.equal(told(), VERSION, "told by opening the row");
+        assert.equal(await page.eval<boolean>(`!!document.querySelector(".inbox-panel")?.isConnected`), false, "the Inbox closed");
+        // Leaving the page with the Inbox open tells it all the same.
+        t.platform.registry.setKv(TOLD, "0.4.12");
+        await page.goto(home, 2000);
+        await click(".inbox-btn");
+        await settle();
+        assert.equal(await rows(), 1);
+        // A new page load (not a hash change, which closes the Inbox first): only pagehide's request can tell it.
+        await page.goto(`${home}?left=1`, 2000);
+        for (let i = 0; i < 20 && told() !== VERSION; i++) await settle(100);
+        assert.equal(told(), VERSION, "told by leaving the page");
         assert.deepEqual(page.errors, []);
       } finally {
         await b.close();
