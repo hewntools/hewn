@@ -387,7 +387,7 @@ describe("widgets: redrawn when their tool's data changes", () => {
     }
   });
 
-  test("a rollback and an import are changes too: Home hears of them, and a widget drawn before them is stale", async () => {
+  test("a rollback is a change too: Home hears of it, and a widget drawn before it is stale", async () => {
     t.platform.setHomeLayout(USER, [{ type: "widget", key: "k1", id: "widget-counter", widget: "count", size: "small" }]);
     const stale = () => (t.platform.homeLayout(USER)[0] as { stale?: true }).stale;
     const b = await t.build(() => t.platform.modify(USER, { capabilityId: "widget-counter", request: "x" }), () => {});
@@ -397,6 +397,47 @@ describe("widgets: redrawn when their tool's data changes", () => {
     await t.platform.rollback(USER, "widget-counter", 1);
     assert.deepEqual(Object.keys(changed(at).tools ?? {}), ["widget-counter"]);
     assert.equal(stale(), true);
+  });
+
+  test("a write that fails is a change too (what it wrote stays), and so is a start over", async () => {
+    let { at } = changed("");
+    await assert.rejects(t.platform.invoke(t.codex, { ...increment, input: { nope: 1 } }));
+    assert.deepEqual(Object.keys(changed(at).tools ?? {}), ["widget-counter"], "a write that failed");
+    ({ at } = changed(""));
+    await t.platform.startOver(USER, "widget-counter", { confirm: "widget-counter" });
+    assert.deepEqual(Object.keys(changed(at).tools ?? {}), ["widget-counter"], "a start over");
+  });
+
+  test("an update undone after its migrations ran is a change too", async () => {
+    const { at } = changed("");
+    const registry = (t.platform as any).registry;
+    const promote = registry.promote.bind(registry);
+    // Hewn's own database fails inside the activation, after the migrations ran: once.
+    registry.promote = () => {
+      registry.promote = promote;
+      throw new Error("the database is gone");
+    };
+    const b = await t.build(
+      () => t.platform.modify(USER, { capabilityId: "widget-counter", request: "a note" }),
+      (ws) => writeFileSync(join(ws, "migrations", "002_note.sql"), "ALTER TABLE counter ADD COLUMN note TEXT;"),
+    );
+    assert.equal(b.status, "failed", b.log.join("\n"));
+    assert.ok(b.log.some((l) => /may have been undone/.test(l)), b.log.join("\n"));
+    assert.deepEqual(Object.keys(changed(at).tools ?? {}), ["widget-counter"]);
+  });
+
+  test("what a placed widget's view shows is forgotten with its cached views, and when it leaves Home", async () => {
+    const seen = () => [...((t.platform as any).d.widgets.seen as Map<string, number>).keys()];
+    t.platform.setHomeLayout(USER, [{ type: "widget", key: "k1", id: "widget-counter", widget: "count", size: "small" }]);
+    await t.platform.refreshHomeWidget(USER, "k1");
+    assert.equal(seen().length, 1);
+    await t.platform.widget(USER, "widget-counter", "count", { caption: "a preview" });
+    assert.equal(seen().length, 1, "a preview's run adds nothing");
+    await t.platform.startOver(USER, "widget-counter", { confirm: "widget-counter" });
+    assert.deepEqual(seen(), [], "a start over");
+    await t.platform.refreshHomeWidget(USER, "k1");
+    t.platform.setHomeLayout(USER, []);
+    assert.deepEqual(seen(), [], "off Home");
   });
 
   test("an import is a change too", async () => {
