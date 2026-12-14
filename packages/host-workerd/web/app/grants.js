@@ -321,10 +321,12 @@ function approvedSheet(capId, c, cap, items, all, close) {
             await api(`/capabilities/${id}/grants/revoke`, { method: "POST", body: { grant: i.grant } });
             const rest = current.filter((x) => x !== i);
             render(rest);
-            toast(`Revoked ${i.kind === "host" ? "host access" : "access"}`, {
+            toast(`Revoked ${i.kind === "host" || i.kind === "site" ? "host access" : "access"}`, {
               dot: "",
               undo: async () => {
-                await api(`/capabilities/${id}/grants/approve`, { method: "POST", body: { grant: i.grant } });
+                // A site the owner allowed comes back through Allow; the rest are asked for, so approving brings them back.
+                if (i.kind === "site") await api(`/capabilities/${id}/sites/allow`, { method: "POST", body: { host: i.grant.slice(5) } });
+                else await api(`/capabilities/${id}/grants/approve`, { method: "POST", body: { grant: i.grant } });
                 render(current);
                 toast("Restored");
               },

@@ -388,7 +388,8 @@ async function infoPage(id) {
       kindTag("blocked", "warn"),
       h("div", { class: "grow" }, h("span", { class: "mono" }, b.host), h("span", { class: "sub" }, `Tried to reach it · ${tries(b)}`)),
       h("button", { class: "sm ghost", onclick: () => ignoreSite(b) }, "Ignore"),
-      h("button", { class: "sm", onclick: () => allowSite(b) }, "Allow…"),
+      // An address or a name cut short can't be allowed (Allow takes one site by name): Ignore only.
+      b.allowable && h("button", { class: "sm", onclick: () => allowSite(b) }, "Allow…"),
     );
   const allowed = section(
     "Allowed to",

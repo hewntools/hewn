@@ -1189,7 +1189,7 @@ export class Registry {
 
   /**
    * A live tool's fetch to `host` was blocked on `day` (the owner's): counted, the count starting again on a new day. A
-   * tool keeps at most `most` sites: one past them isn't kept.
+   * tool keeps at most `most` sites: a new one past them takes the place of the one tried longest ago (ignored or not).
    */
   noteBlockedSite(capabilityId: string, host: string, day: string, most: number) {
     const row = this.db.prepare("SELECT day, count FROM blocked_sites WHERE capability_id = ? AND host = ?").get(capabilityId, host) as Row | undefined;
@@ -1197,7 +1197,8 @@ export class Registry {
       this.db.prepare("UPDATE blocked_sites SET day = ?, count = ?, last_at = ? WHERE capability_id = ? AND host = ?").run(day, row.day === day ? Number(row.count) + 1 : 1, now(), capabilityId, host);
       return;
     }
-    if (Number((this.db.prepare("SELECT COUNT(*) AS n FROM blocked_sites WHERE capability_id = ?").get(capabilityId) as Row).n) >= most) return;
+    const over = Number((this.db.prepare("SELECT COUNT(*) AS n FROM blocked_sites WHERE capability_id = ?").get(capabilityId) as Row).n) - most + 1;
+    if (over > 0) this.db.prepare("DELETE FROM blocked_sites WHERE rowid IN (SELECT rowid FROM blocked_sites WHERE capability_id = ? ORDER BY last_at ASC LIMIT ?)").run(capabilityId, over);
     this.db.prepare("INSERT INTO blocked_sites (capability_id, host, day, count, last_at) VALUES (?, ?, ?, 1, ?)").run(capabilityId, host, day, now());
   }
 

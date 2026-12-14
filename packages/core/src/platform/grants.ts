@@ -249,14 +249,15 @@ export class Grants extends Domain {
   }
 
   /** The sites a tool tried and Hewn blocked (owner only), with how often today: Info's rows, each with Allow and Ignore. */
-  blockedSites(owner: Agent, capabilityId: string): { host: string; today: number; lastAt: string }[] {
+  blockedSites(owner: Agent, capabilityId: string): { host: string; today: number; lastAt: string; allowable: boolean }[] {
     requireOwner(owner);
     const today = this.today();
-    const granted = new Set(allowedSites(this.registry.grants(capabilityId)));
+    // A site it can reach now (allowed since, declared by a newer version, or the host a setting now names) isn't blocked.
+    const reachable = resolveHosts(this.activeManifest(capabilityId), this.registry.config(capabilityId), allowedSites(this.registry.grants(capabilityId)));
     return this.registry
       .blockedSites(capabilityId)
-      .filter((s) => !granted.has(s.host))
-      .map((s) => ({ host: s.host, today: s.day === today ? s.count : 0, lastAt: s.lastAt }));
+      .filter((s) => !hostReachable(s.host, reachable))
+      .map((s) => ({ host: s.host, today: s.day === today ? s.count : 0, lastAt: s.lastAt, allowable: allowableSite(s.host) }));
   }
 
   /**
@@ -506,6 +507,9 @@ export const allowedSites = (granted: Set<string>): string[] => [...granted].fil
 
 /** A site Allow can add: one host name, never a pattern (a bare `*`, `*.x`) or anything cut short ("…"). */
 export const allowableSite = (host: string) => host.length <= 253 && /^(?=.*[a-z])[a-z0-9-]+(\.[a-z0-9-]+)*$/i.test(host) && !host.split(".").some((l) => !l || l.length > 63 || l.startsWith("-") || l.endsWith("-"));
+
+/** Whether `host` is among `hosts` (a name, or `*.example.com` for any site ending in it), as the egress gate decides. */
+export const hostReachable = (host: string, hosts: string[]) => hosts.some((h) => (h.startsWith("*.") ? host.endsWith(h.slice(1)) && host.length > h.length - 1 : host === h));
 
 /** How many blocked sites Hewn keeps for a tool (Info's rows): one past them isn't kept. */
 export const BLOCKED_SITES_KEPT = 20;

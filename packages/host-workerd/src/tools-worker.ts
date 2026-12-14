@@ -11,7 +11,7 @@ import type { GenerateRequest, GenerateResult } from "@hewntools/core/models.ts"
 import type { Migration } from "@hewntools/core/migrations.ts";
 import type { CodeRef } from "@hewntools/core/ports.ts";
 import { sameDigest } from "@hewntools/core/sha256.ts";
-import { gatedFetch, networkMode } from "./egress.ts";
+import { gatedFetch, hostAllowed, networkMode } from "./egress.ts";
 import { CALL_TOKEN_HEADER, type CallbackKind, type Callbacks, CODES_KEPT, EGRESS_PATH, type EgressMark, HOST_METHODS, type HostCalls, type HostMethod, ISOLATE_HEADER, reportedHost, reportingBuild, type SentCode, STARTED_HEADER, TOOLS_TOKEN_HEADER } from "./tools-channel.ts";
 // Text modules, embedded by the supervisor's config.
 // @ts-expect-error text module
@@ -387,7 +387,10 @@ export class Egress extends WorkerEntrypoint<Env, { hosts: string[]; isolate: st
     try {
       // A refused host is told before the refusal is answered, so the call that tried it is still running: a build's to
       // that build, any other's by isolate (a live tool's shows on its Info page).
-      res = await gatedFetch(request, hosts ?? [], fetch, networkMode(this.env.NETWORK), (host) => egressMark(this.env, report ? { build: report, denied: reportedHost(host) } : { isolate, denied: reportedHost(host) }));
+      // Not a refusal by this Hewn's network mode (HEWN_NETWORK) of a host the tool may reach: that's no blocked site.
+      res = await gatedFetch(request, hosts ?? [], fetch, networkMode(this.env.NETWORK), (host) =>
+        report ? egressMark(this.env, { build: report, denied: reportedHost(host) }) : hostAllowed(host, hosts ?? []) ? Promise.resolve() : egressMark(this.env, { isolate, denied: reportedHost(host) }),
+      );
     } catch (e) {
       await over();
       throw e;

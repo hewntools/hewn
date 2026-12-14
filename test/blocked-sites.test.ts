@@ -28,12 +28,12 @@ async function owner(h: TestHost) {
   };
 }
 
-type Blocked = { host: string; today: number; lastAt: string };
+type Blocked = { host: string; today: number; lastAt: string; allowable: boolean };
 
 describe("a site a live tool tried and Hewn blocked", () => {
   let h: TestHost;
   let api: Awaited<ReturnType<typeof owner>>;
-  const probe = async (what: string) => (await h.sv.admin("invoke", { capabilityId: "probe", operation: "probe", input: { what } })).result;
+  const probe = async (what: string, extra = {}) => (await h.sv.admin("invoke", { capabilityId: "probe", operation: "probe", input: { what, ...extra } })).result;
   const site = async (url: string) => (await h.sv.admin("invoke", { capabilityId: "site-connection", operation: "site", input: { fetch: url } })).result;
   const info = async (id: string) => (await api(`/capabilities/${id}`)).json as { blockedSites: Blocked[]; authorization: { items: { grant: string; kind: string; approved: boolean }[] } };
   before(async () => {
@@ -85,13 +85,51 @@ describe("a site a live tool tried and Hewn blocked", () => {
     assert.equal((await info("probe")).blockedSites[0]?.host, "example.com");
   });
 
+  test("a site it can reach now isn't listed; an address can't be allowed, only ignored", async () => {
+    // site-connection reaches the host its SITE_URL names: one it tried before the setting named it drops off.
+    assert.equal((await site("https://example.net/")).status, 403);
+    assert.ok((await info("site-connection")).blockedSites.some((b) => b.host === "example.net"));
+    await h.sv.admin("call", { method: "setConfig", args: ["site-connection", "SITE_URL", "https://example.net"] });
+    assert.ok(!(await info("site-connection")).blockedSites.some((b) => b.host === "example.net"), "reachable now: not blocked");
+    await h.sv.admin("call", { method: "setConfig", args: ["site-connection", "SITE_URL", "https://example.com"] });
+    // The probe's fetch to Hewn's own admin port is to an address: listed, with no Allow.
+    assert.deepEqual(await probe("admin", { port: h.port }), { ok: true, value: 403 });
+    const row = (await info("probe")).blockedSites.find((b) => b.host === "127.0.0.1");
+    assert.equal(row?.allowable, false);
+    assert.equal((await api("/capabilities/probe/sites/allow", { host: "127.0.0.1" })).status, 400);
+    assert.equal((await info("probe")).blockedSites.find((b) => b.host === "example.com")?.allowable, true);
+  });
+
   test("Ignore puts the row away, and it stays away when the tool tries again; other tools' rows are their own", async () => {
+    const listed = async (id: string) => (await info(id)).blockedSites.some((b) => b.host === "example.org");
     assert.equal((await site("https://example.org/")).status, 403);
-    assert.deepEqual((await info("site-connection")).blockedSites.map((b) => b.host), ["example.org"]);
-    assert.ok(!(await info("probe")).blockedSites.some((b) => b.host === "example.org"), "only the tool that tried it");
+    assert.ok(await listed("site-connection"));
+    assert.ok(!(await listed("probe")), "only the tool that tried it");
     assert.equal((await api("/capabilities/site-connection/sites/ignore", { host: "example.org" })).status, 200);
-    assert.deepEqual((await info("site-connection")).blockedSites, []);
+    assert.ok(!(await listed("site-connection")));
     assert.equal((await site("https://example.org/")).status, 403, "still blocked");
-    assert.deepEqual((await info("site-connection")).blockedSites, [], "and still put away");
+    assert.ok(!(await listed("site-connection")), "and still put away");
+  });
+});
+
+describe("a Hewn whose network mode refuses a fetch (HEWN_NETWORK=get)", () => {
+  let h: TestHost;
+  let api: Awaited<ReturnType<typeof owner>>;
+  before(async () => {
+    h = await startTestHost({ network: "get" });
+    api = await owner(h);
+    const built = await h.sv.admin("install", { name: "Probe", purpose: "Probe", dir: join(FIXTURES, "probe"), wait: true });
+    assert.equal(built.status, "promoted", built.log?.join("\n"));
+    await h.sv.admin("approve", { capabilityId: "probe" });
+  });
+  after(() => h?.stop());
+
+  test("a host the tool may reach, refused only by the network mode, isn't a blocked site; one it may not reach is", async () => {
+    const probe = async (what: string) => (await h.sv.admin("invoke", { capabilityId: "probe", operation: "probe", input: { what } })).result;
+    // A POST to its declared host: refused here, as this Hewn sends only GET and HEAD.
+    assert.deepEqual(await probe("post"), { ok: true, value: "denied" });
+    await probe("undeclared");
+    const hosts = ((await api("/capabilities/probe")).json as { blockedSites: Blocked[] }).blockedSites.map((b) => b.host);
+    assert.deepEqual(hosts, ["example.com"]);
   });
 });

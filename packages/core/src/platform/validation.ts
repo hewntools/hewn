@@ -887,10 +887,11 @@ export class Validation extends Domain {
       throw e;
     }
     this.platform.activity.changed();
-    // Grants this version no longer asks for go: asking again later means asking the owner again.
+    // Grants this version no longer asks for go: asking again later means asking the owner again. A site the owner
+    // allowed beyond what the tool asks for (`site:`) was never asked for: it stays until the owner revokes it.
     const wanted = new Set(wantedGrants(manifest));
     for (const g of this.registry.grants(id)) {
-      if (wanted.has(g)) continue;
+      if (wanted.has(g) || g.startsWith("site:")) continue;
       const [kind, ...rest] = g.split(":");
       this.registry.revokeGrant(id, kind as GrantKind, rest.join(":"));
       this.registry.addGrantEvent(id, "revoke", g, "platform");
