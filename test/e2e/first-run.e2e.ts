@@ -1591,19 +1591,33 @@ export const operations = {
       // Info's bar is as it was (no name in it to make room for).
       await page.goto(`${web}/#/c/reading-list`);
       await page.getByRole("link", { name: "Change…" }).waitFor();
-      // Its head stacks on a phone: the purpose and Open take the head's width, under the icon and the name (beside
-      // them, a long name and its purpose had half the screen).
-      const head = await page.locator(".info-page > .info-head").evaluate((e: Element) => {
-        const w = (x: Element | null) => Math.round(x!.getBoundingClientRect().width);
-        return { head: w(e), purpose: w(e.querySelector(".col > :not(h1)")), open: w(e.querySelector(":scope > button")) };
-      });
-      if (head.purpose !== head.head || head.open !== head.head) throw new Error(`on a phone, Info's head is ${head.head} px wide, its purpose ${head.purpose} and Open ${head.open}`);
       await page.goto(`${web}/#/run/reading-list`);
       const name = page.locator(".app-title > span").first();
       await name.waitFor();
       if (await name.evaluate((e: Element) => e.scrollWidth > e.clientWidth)) throw new Error(`the name is cut: ${await name.evaluate((e: Element) => e.clientWidth)} px for "${await name.textContent()}"`);
     } finally {
       await page.setViewportSize({ width: 1000, height: 900 });
+    }
+  });
+
+  await step("on a phone, Info's head stacks: the name beside the icon, then the purpose and Open at the head's width (#231)", async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    await ctx.addCookies(await page.context().cookies());
+    const p = await ctx.newPage();
+    try {
+      await p.goto(`${web}/#/c/reading-list`);
+      await p.getByRole("link", { name: "Change…" }).waitFor();
+      // Beside the icon and Open, a long name and its purpose had half the screen (366 / 174 / 80 px).
+      const head = await p.locator(".info-page > .info-head").evaluate((e: Element) => {
+        const r = (x: Element | null) => x!.getBoundingClientRect();
+        const w = (x: Element | null) => Math.round(r(x).width);
+        const icon = r(e.firstElementChild), name = r(e.querySelector("h1"));
+        return { head: w(e), purpose: w(e.querySelector(".col > :not(h1)")), open: w(e.querySelector(":scope > button")), beside: name.left >= icon.right && name.top < icon.bottom && name.bottom > icon.top };
+      });
+      if (!head.beside) throw new Error("on a phone, Info's name isn't beside its icon");
+      if (head.purpose !== head.head || head.open !== head.head) throw new Error(`on a phone, Info's head is ${head.head} px wide, its purpose ${head.purpose} and Open ${head.open}`);
+    } finally {
+      await ctx.close();
     }
   });
 
