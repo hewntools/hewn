@@ -29,8 +29,9 @@ export const operations = {
   // token too, which it prints). `refresh`: API_TOKEN (or `set`) set to `fill`, printed after `pad` lines of the secret
   // twice and before 30,000 more characters; then the secret handed out (`end: "return"`), else `size` characters.
   // `flood`: ten console calls of 200,000 `fill` (its first character, or the secret's; none with `quiet`), then an
-  // error of 200,000, or a result of `size` (1,000,000 unless said; `end`). `probe`: the numbers the platform's code in this isolate has cut
-  // text at (String.prototype.slice, and a thrown error's message slicing itself), seen from the call before.
+  // error of 200,000, or a result of `size` (1,000,000 unless said; `end`). `probe`: the numbers the platform's code
+  // in this isolate has cut text at (String.prototype.slice, and a thrown error's message slicing itself), seen from
+  // the call before.
   // `later`: `fill`, after `pad` milliseconds. `length`: how long the secret is.
   "show@1"(input: { form: Form; with?: "PASSWORD" | "API_TOKEN"; fill?: string; pad?: number; end?: "throw" | "return"; size?: number; set?: "PASSWORD" | "API_TOKEN"; quiet?: boolean }, ctx: Ctx) {
     const secret = ctx.secrets[input.with ?? "PASSWORD"];
