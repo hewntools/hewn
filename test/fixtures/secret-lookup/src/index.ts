@@ -32,7 +32,7 @@ export const operations = {
   // result of `size` (1,000,000 unless said; `end`). `probe`: the numbers the platform's code in this isolate has cut
   // text at (String.prototype.slice, and a thrown error's message slicing itself), seen from the call before.
   // `later`: `fill`, after `pad` milliseconds. `length`: how long the secret is.
-  "show@1"(input: { form: Form; with?: "PASSWORD" | "API_TOKEN"; fill?: string; pad?: number; end?: "throw" | "return"; size?: number; set?: "PASSWORD" | "API_TOKEN" }, ctx: Ctx) {
+  "show@1"(input: { form: Form; with?: "PASSWORD" | "API_TOKEN"; fill?: string; pad?: number; end?: "throw" | "return"; size?: number; set?: "PASSWORD" | "API_TOKEN"; quiet?: boolean }, ctx: Ctx) {
     const secret = ctx.secrets[input.with ?? "PASSWORD"];
     if (input.form === "twice") {
       console.log(JSON.stringify({ a: JSON.stringify({ k: secret }) }));
@@ -60,7 +60,8 @@ export const operations = {
     }
     if (input.form === "flood") {
       const fill = (input.fill ?? secret).slice(0, 1);
-      for (let i = 0; i < 10; i++) console.log(fill.repeat(200_000));
+      // `quiet`: no console lines, so checking the result is all the call checks.
+      if (!input.quiet) for (let i = 0; i < 10; i++) console.log(fill.repeat(200_000));
       if (input.end === "return") return { found: fill.repeat(input.size ?? 1_000_000) };
       throw new Error(fill.repeat(200_000));
     }

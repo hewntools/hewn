@@ -305,7 +305,9 @@ describe("secrets and grants", () => {
           return left;
         }
       })(Date.now() + 1500);
-      const outcome = await t.platform.invoke(t.codex, { capabilityId: "secret-lookup", operation: "show", input: { form: "flood", fill: "k", end: "return", size: 16_000_000 } }, ["codex"], deadline).then(
+      // No console lines (quiet): checking them would look at the deadline after the result's check, so Hewn's last look
+      // is the result's.
+      const outcome = await t.platform.invoke(t.codex, { capabilityId: "secret-lookup", operation: "show", input: { form: "flood", fill: "k", end: "return", size: 16_000_000, quiet: true } }, ["codex"], deadline).then(
         () => "passed",
         (e: Error) => e.message,
       );
