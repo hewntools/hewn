@@ -188,5 +188,9 @@ async function route(platform: Platform, sessions: McpSessions, host: SurfaceHos
   const token = /^Bearer\s+(.+)$/i.exec(req.headers.get("authorization") ?? "")?.[1];
   const agent = platform.agentStore.authenticate(token);
   if (!agent) return challenge(origin);
+  // Hosted, Hewn may be suspended when idle: then it offers agents no standing stream (a session's GET). A suspend
+  // would cut it, and the agent asking for it again would wake Hewn. 405 is the protocol's answer for that, and clients
+  // take it without retrying; an agent sees a changed tool list at its next tools/list or connect.
+  if (host.hosted && req.method === "GET") return json(405, { jsonrpc: "2.0", error: { code: -32000, message: "Method not allowed: this Hewn offers no standing stream" }, id: null }, { allow: "POST, DELETE" });
   return sessions.handle(req, agent, linkOrigin(origin.url, isPublic, platform.publicUrl()));
 }
