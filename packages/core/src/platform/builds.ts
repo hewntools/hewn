@@ -545,6 +545,10 @@ export class Builds extends Domain {
   async siteOnlyModify(owner: Agent, capabilityId: string, host: string): Promise<BuildView> {
     requireOwner(owner);
     this.noChangeOnItsWay(capabilityId, `allow ${host}`);
+    // Approved first, as a model replacement's grant is: the version goes live ready, with no moment between.
+    this.ownersWorkNotLocked(owner, capabilityId, this.registry.getCapability(capabilityId)?.activeVersion ?? null);
+    this.registry.approveGrant(capabilityId, "host", host, owner.id);
+    this.registry.addGrantEvent(capabilityId, "approve", `host:${host}`, owner.id);
     return this.manifestOnlyModify(owner, capabilityId, (m) => (m.requires = { ...(m.requires ?? {}), hosts: [...new Set([...(m.requires?.hosts ?? []), host])] }), `Allow ${host} (it tried to reach it and Hewn blocked it)`);
   }
 
@@ -1406,7 +1410,7 @@ export class Builds extends Domain {
     }
     // The drawer's conversation goes with the build; else the one the failed build kept.
     const kept = this.checkConversation(agent, opts.with?.conversation);
-    if (old.kind === "modify" && old.request.manifestOnly) throw new PlatformError("conflict", "this was a model replacement; replace the model again instead of retrying");
+    if (old.kind === "modify" && old.request.manifestOnly) throw new PlatformError("conflict", /^Allow /.test(String(old.request.request ?? "")) ? "this was Allow on a site; use Allow on its row again instead of retrying" : "this was a model replacement; replace the model again instead of retrying");
     return (async () => {
       // A Polish again, with its conversation (`polish` takes it from the build it retries).
       if (old.kind === "modify" && isPolish(old.request)) return this.polish(agent, { capabilityId: old.capabilityId, ...(typeof req.note === "string" ? { note: req.note } : {}), ...(req.realData ? { realData: true } : {}), ...pickAsk(req) }, marks);

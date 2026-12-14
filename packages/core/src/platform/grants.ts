@@ -268,7 +268,7 @@ export class Grants extends Domain {
 
   /**
    * Allow (owner only): a new version of the tool, its manifest alone changed, that declares `host` among the hosts it
-   * reaches, its ask then approved: a declared host like any other, in its version history, kept by later versions as
+   * reaches, its ask approved before it goes live: a declared host like any other, in its version history, kept by later versions as
    * any declared host is. One site by name: never a bare `*`, a pattern, an address or a name on the owner's network.
    */
   async allowSite(owner: Agent, capabilityId: string, host: string): Promise<{ version: number }> {
@@ -278,9 +278,11 @@ export class Grants extends Domain {
     if (!allowableSite(site)) throw new PlatformError("invalid_request", site.includes("*") ? `'${site}' isn't one site: Allow adds one site by its name, never a pattern like *` : `'${site}' isn't a site's name on the internet`);
     const started = await this.d.builds.siteOnlyModify(owner, capabilityId, site);
     const done = await this.d.builds.settle(started.buildId);
-    if (done.status !== "promoted" || !done.resultVersion) throw new PlatformError("operation_failed", `Allowing ${site} didn't make a new version: ${done.failure ? `${done.failure.title}: ${done.failure.detail}` : done.status}`, { buildId: done.buildId });
-    // Its ask, the owner's own Allow: approved.
-    if (this.readiness(capabilityId).pendingGrants.includes(`host:${site}`)) this.approveGrant(owner, capabilityId, `host:${site}`);
+    if (done.status !== "promoted" || !done.resultVersion) {
+      // No version: the grant approved for it goes, unless the version live asks for it.
+      if (!wantedGrants(this.activeManifest(capabilityId)).includes(`host:${site}`)) this.registry.revokeGrant(capabilityId, "host", site);
+      throw new PlatformError("operation_failed", `Allowing ${site} didn't make a new version: ${done.failure ? `${done.failure.title}: ${done.failure.detail}` : done.status}`, { buildId: done.buildId });
+    }
     this.registry.dropBlockedSite(capabilityId, site, false);
     this.logger(`site ${site} allowed for ${capabilityId} by ${owner.id}: v${done.resultVersion}`);
     return { version: done.resultVersion };

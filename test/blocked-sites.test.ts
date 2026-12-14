@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// A site a live tool tried and Hewn blocked shows on its Info page, counted, with Allow (a grant beyond what it was
-// built for, revoked like the others) and Ignore. A bare * or a pattern is never allowed.
+// A site a live tool tried and Hewn blocked shows on its Info page, counted, with Allow (a version that declares it)
+// and Ignore. A bare * or a pattern is never allowed.
 import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, rmSync } from "node:fs";
 import { request } from "node:http";

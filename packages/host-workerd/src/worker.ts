@@ -351,6 +351,8 @@ export interface ToolCall extends CallInFlight {
   over: boolean;
   /** A fetch went out of its isolate while it ran (Egress's mark): it reached past its input (abi.ts Thrown). */
   reached?: boolean;
+  /** Sites a fetch of its was refused, counted once a call (a tool looping on one writes the owner's database once). */
+  blocked?: Set<string>;
 }
 
 /** What the runtime needs from the platform's DO besides the data limits. */
@@ -748,8 +750,12 @@ export class HewnDO extends DurableObject<Env> {
     // isn't). An isolate's key holds its code's hash, which covers the manifest and so the tool's id: one isolate is one
     // tool's. Were calls of two tools ever in one, the refusal isn't counted, never on a tool that didn't try it.
     if ("denied" in mark && "isolate" in mark) {
-      const tools = new Set([...this.toolCalls.values()].filter((c) => c.isolate === mark.isolate && c.state === "" && !c.over).map((c) => c.capabilityId));
-      if (tools.size === 1) this.platform.noteBlockedSite([...tools][0], mark.denied);
+      const calls = [...this.toolCalls.values()].filter((c) => c.isolate === mark.isolate && c.state === "" && !c.over);
+      if (new Set(calls.map((c) => c.capabilityId)).size !== 1) return;
+      const call = calls[0];
+      if (call.blocked?.has(mark.denied)) return;
+      (call.blocked ??= new Set()).add(mark.denied);
+      this.platform.noteBlockedSite(call.capabilityId, mark.denied);
       return;
     }
     if ("denied" in mark) {

@@ -361,7 +361,7 @@ async function infoPage(id) {
   // A site it tried and Hewn blocked: what it tried and how often, with Allow (a new version that declares it) and Ignore.
   const blocked = cap.blockedSites ?? [];
   const tries = (b) => (b.today ? `${b.today === 1 ? "once" : `${b.today} times`} today` : `last tried ${ago(b.lastAt)}`);
-  const allowSite = async (b) => {
+  const allowSite = async (b, btn) => {
     const ok = await confirmDialog({
       title: `Let ${cap.name} reach ${b.host}?`,
       body: h(
@@ -374,10 +374,11 @@ async function infoPage(id) {
       confirm: "Allow",
     });
     if (!ok) return;
-    toast("Saving a new version…", { dot: "" });
+    btn.disabled = true;
+    btn.textContent = "Saving…";
     await api(`/capabilities/${enc(id)}/sites/allow`, { method: "POST", body: { host: b.host } })
       .then((r) => (toast(`v${r.version} can reach ${b.host}`), refresh()))
-      .catch(fail);
+      .catch((e) => ((btn.disabled = false), (btn.textContent = "Allow…"), fail(e)));
   };
   const ignoreSite = (b) => api(`/capabilities/${enc(id)}/sites/ignore`, { method: "POST", body: { host: b.host } }).then(() => (toast("Put away"), refresh()), fail);
   const blockedRow = (b) =>
@@ -388,7 +389,7 @@ async function infoPage(id) {
       h("div", { class: "grow" }, h("span", { class: "mono" }, b.host), h("span", { class: "sub" }, `Tried to reach it · ${tries(b)}`)),
       h("button", { class: "sm ghost", onclick: () => ignoreSite(b) }, "Ignore"),
       // An address or a name cut short can't be allowed (Allow takes one site by name): Ignore only.
-      b.allowable && h("button", { class: "sm", onclick: () => allowSite(b) }, "Allow…"),
+      b.allowable && h("button", { class: "sm", onclick: (e) => allowSite(b, e.currentTarget) }, "Allow…"),
     );
   const allowed = section(
     "Allowed to",
