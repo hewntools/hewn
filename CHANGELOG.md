@@ -1,6 +1,6 @@
 # Changelog
 
-Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x line, and a new line (0.4 → 0.5) is a deliberate move. The tool contract (the ABI, [`spec/`](spec/README.md#versions)) is versioned separately as `major.minor`: minor versions only add, and a tool declares the lowest one it needs.
+Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x line, and a new line (0.4 → 0.5) is a deliberate move. Settings › About and `hewn upgrade` tell you when a new line is out, with the command to move. The tool contract (the ABI, [`spec/`](spec/README.md#versions)) is versioned separately as `major.minor`: minor versions only add, and a tool declares the lowest one it needs.
 
 ## Unreleased
 
@@ -10,6 +10,8 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 ### Changes
 
+- **Hewn tells you about bigger updates.** If you're on 0.4.x and 0.5.0 comes out, Settings › About now shows it, with the steps to install it when you're ready. A plain `hewn upgrade` never installs a bigger update. It keeps you on 0.4 updates and prints the same steps at the end. See the [quickstart](docs/quickstart.md#upgrade).
+- **Only releases are offered, never a pre-release.** The check for new versions and a plain `hewn upgrade` skip versions like `0.4.17-rc.1`. If you're on a pre-release, you're offered the release that follows it. `hewn upgrade --to <version>` still installs a pre-release if you ask for one.
 - With `HEWN_HOSTED=1`, Hewn offers agents no standing stream: MCP's GET on a session gets 405, which clients take without retrying. On a Hewn that may be suspended when idle, nothing is left for a suspend to cut, so an agent's reconnect no longer wakes it. An agent hears of a changed tool list the next time it lists the tools or connects. Self-hosted Hewn is unchanged. See [Running Hewn for someone else](docs/remote-access.md#running-hewn-for-someone-else-hewn_hosted).
 
 ### Fixes

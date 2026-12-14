@@ -178,7 +178,7 @@ export interface SurfaceHost {
   /** The version of Hewn this runs, alone: no update check, no backup listing (the Inbox's notice after an upgrade). */
   version?: () => Promise<string>;
   /** Backup and version status (Settings). */
-  status?: () => Promise<{ machine?: string; version: string; dataFormat: number; lastBackup: string | null; backupDir: string; latest?: string | null; notes?: { version: string; date?: string; items: string[] }[] }>;
+  status?: () => Promise<{ machine?: string; version: string; dataFormat: number; lastBackup: string | null; backupDir: string; latest?: string | null; newerLine?: string | null; notes?: { version: string; date?: string; items: string[] }[] }>;
   /**
    * Hosted (HEWN_HOSTED): a host runs this Hewn for its owner, who has no terminal. The web client
    * and signed-out pages send the owner to the host instead of to a command; `signInUrl` is where
