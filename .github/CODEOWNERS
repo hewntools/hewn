@@ -1,4 +1,5 @@
-# The maintainer's files: a pull request that changes one of these waits for the maintainer.
+# The maintainer's files: a pull request that changes one of these waits for the maintainer, and is never set to
+# merge by itself. The rulesets do not ask for the code owner's approval yet, so this is kept on trust for now.
 # Everything else needs no approval beyond the checks.
 /AGENTS.md                                @forsington
 /VISION.md                                @forsington

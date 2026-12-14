@@ -12,13 +12,16 @@
 # - The pull request is only read. Its files are copied to a folder beside the checkout, and nothing in it is run.
 # - Claude Code gets three tools, all read-only (Read, Grep, Glob), and only the checkout and that folder. It has no
 #   shell and no GitHub token. A plain step posts what it wrote.
-# - This file is the pull request's own, as in every pull_request workflow. A pull request that changes it shows
-#   that in its diff. (pull_request_target would read it from the default branch, but nothing on a branch can be
-#   tried with it, and GitHub blocks it by default in public repositories.)
-# - A pull request from a fork gets no secret from GitHub, so it gets no review.
+# - This file is the pull request's own, as in every pull_request workflow. (pull_request_target would read it
+#   from the default branch, but nothing on a branch can be tried with it, and GitHub blocks it by default in public
+#   repositories.) So the check does not hold against a pull request that changes this file or adds another job
+#   named review. That is why .github/ is on the maintainer's list (CODEOWNERS): such a pull request waits for the
+#   maintainer and is never set to merge by itself.
+# - A pull request from a fork gets no secret from GitHub, so it gets no review, and the check lets it through.
+#   A fork's author cannot merge; the maintainer reads those.
 #
-# It needs the CLAUDE_CODE_OAUTH_TOKEN secret (a token from `claude setup-token`). Without it the job does nothing
-# and passes.
+# It needs the CLAUDE_CODE_OAUTH_TOKEN secret (a token from `claude setup-token`). Without it the job fails: a
+# required review that did not happen is not a pass.
 name: Review
 on:
   pull_request:
@@ -50,7 +53,9 @@ jobs:
     steps:
       - name: No token, no review
         if: env.HAS_TOKEN != 'true'
-        run: echo "::notice::The CLAUDE_CODE_OAUTH_TOKEN secret is not set, so there is no review."
+        run: |
+          echo "::error::The CLAUDE_CODE_OAUTH_TOKEN secret is not set, so there was no review. This is not a finding."
+          exit 1
 
       # The base branch: the instructions and the standards.
       - uses: actions/checkout@v7
