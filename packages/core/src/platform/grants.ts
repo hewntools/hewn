@@ -277,7 +277,9 @@ export class Grants extends Domain {
     if (!this.registry.getCapability(capabilityId)?.activeVersion) throw new PlatformError("not_found", `no tool ${capabilityId}`);
     const site = host.trim().toLowerCase();
     if (!allowableSite(site)) throw new PlatformError("invalid_request", site.includes("*") ? `'${site}' isn't one site: Allow adds one site by its name, never a pattern like *` : `'${site}' isn't a site's name on the internet`);
-    // Allow is on a blocked row: a site this tool tried, not any host (asking for one is a change to the tool).
+    // Allow is on a blocked row: a site this tool tried and can't reach now (as Info lists them), not any host (asking
+    // for one is a change to the tool).
+    if (hostReachable(site, this.reachable(capabilityId))) throw new PlatformError("invalid_request", `${capabilityId} can reach ${site} already`);
     if (!this.registry.blockedSites(capabilityId).some((b) => b.host === site)) throw new PlatformError("invalid_request", `${capabilityId} hasn't tried to reach ${site}: Allow is for a site it tried and Hewn blocked`);
     // The build, answered at once (the web client waits for it, as for a model change): its promotion approves the host
     // and puts the row away.

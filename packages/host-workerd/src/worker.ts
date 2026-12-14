@@ -754,7 +754,8 @@ export class HewnDO extends DurableObject<Env> {
       if (new Set(calls.map((c) => c.capabilityId)).size !== 1) return;
       const call = calls[0];
       // Once a site a call, and no more sites a call than a tool keeps: a call trying a new site each time writes no more.
-      // Calls of one tool sharing its live isolate count as one here (the first listed): a count, at worst one short.
+      // Calls of one tool sharing its live isolate count as one here (the first listed): with N at once, the count can be
+      // up to N - 1 short, and their new sites past the first call's 20 aren't noted until it ends. It's a count.
       if (call.blocked?.has(mark.denied) || (call.blocked?.size ?? 0) >= BLOCKED_SITES_KEPT) return;
       (call.blocked ??= new Set()).add(mark.denied);
       this.platform.noteBlockedSite(call.capabilityId, mark.denied);

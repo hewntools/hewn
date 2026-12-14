@@ -76,6 +76,9 @@ describe("blocked sites, in the core", () => {
     t.platform.noteBlockedSite("running-log", "api.example.com");
     await t.platform.settle((await t.platform.allowSite(USER, "running-log", "API.Example.com")).buildId);
     assert.ok(t.platform.registry.grants("running-log").has("host:api.example.com"), "by name, lower case");
+    // Reachable already (allowed, or declared since): nothing to allow, even with its row still kept.
+    t.platform.registry.noteBlockedSite("running-log", "api.example.com", "2026-12-14", 20);
+    await assert.rejects(t.platform.allowSite(USER, "running-log", "api.example.com"), /can reach api\.example\.com already/);
   });
 
   test("an Allow's host is approved only as its version goes live, so one that never comes (a failed build, a restart) leaves none; a failed one's retry says to use Allow again", async () => {
