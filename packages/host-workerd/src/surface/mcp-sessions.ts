@@ -25,6 +25,8 @@ interface Session {
   lastSeen: number;
   /** Where links given to the client point (from its last request; see linkOrigin). */
   origin?: string;
+  /** No standing stream is offered (hosted): nothing to push tools/list_changed on, and the session doesn't say it will. */
+  noPush?: boolean;
   /** Ends the session's standing stream (its GET), if one is open. */
   endStanding?: () => Promise<void>;
 }
@@ -84,19 +86,20 @@ export class McpSessions {
       }
       if (signature === s.signature) continue;
       s.signature = signature;
-      s.server.sendToolListChanged().catch(() => {});
+      if (!s.noPush) s.server.sendToolListChanged().catch(() => {});
     }
   }
 
-  async handle(req: Request, agent: Agent, origin: string | undefined): Promise<Response> {
+  /** `standing: false`: no standing stream (the surface answers a GET with 405), so no list_changed either. */
+  async handle(req: Request, agent: Agent, origin: string | undefined, o: { standing?: boolean } = {}): Promise<Response> {
     const declared = Number(req.headers.get("content-length"));
     if (declared > MCP_MAX_BODY_BYTES) return (await drain(req), tooLarge(declared));
-    const res = await this.answer(req, agent, origin);
+    const res = await this.answer(req, agent, origin, o.standing !== false);
     // The transport's own refusal (a body sent without its length): in Hewn's words.
     return res.status === 413 ? (await drain(req), tooLarge()) : res;
   }
 
-  private async answer(req: Request, agent: Agent, origin: string | undefined): Promise<Response> {
+  private async answer(req: Request, agent: Agent, origin: string | undefined, offersStream: boolean): Promise<Response> {
     const id = req.headers.get("mcp-session-id");
     if (id) {
       const s = this.sessions.get(id);
@@ -115,7 +118,7 @@ export class McpSessions {
     }
     if (req.method !== "POST") return json(400, { jsonrpc: "2.0", error: { code: -32000, message: "Bad Request: Mcp-Session-Id header is required" }, id: null });
     this.evict(agent.id);
-    const session = { agent, origin } as Session;
+    const session = { agent, origin, ...(offersStream ? {} : { noPush: true }) } as Session;
     const transport = new WebStandardStreamableHTTPServerTransport({
       maxRequestBodySize: MCP_MAX_BODY_BYTES,
       sessionIdGenerator: () => randomToken(24),
@@ -126,7 +129,7 @@ export class McpSessions {
         this.sessions.set(sid, session);
       },
     });
-    const server = createMcpServer(this.platform, () => session.agent, this.log, { widgetHtml: this.widgetHtml, docs: this.docs, origin: () => session.origin });
+    const server = createMcpServer(this.platform, () => session.agent, this.log, { widgetHtml: this.widgetHtml, docs: this.docs, origin: () => session.origin, listChanged: offersStream });
     session.server = server;
     session.transport = transport;
     transport.onclose = () => session.id && this.sessions.delete(session.id);
