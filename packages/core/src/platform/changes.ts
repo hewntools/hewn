@@ -30,6 +30,11 @@ export class Changes {
     this.listAt = ++this.seq;
   }
 
+  /** The number of a tool's last data change since Hewn started (0: none). */
+  dataAt(capabilityId: string): number {
+    return this.tools.get(capabilityId) ?? 0;
+  }
+
   /** The number now: a widget's run that starts here shows every change up to it. */
   now(): number {
     return this.seq;

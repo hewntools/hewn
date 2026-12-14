@@ -95,10 +95,11 @@ async function home({ editing = false, auto = false } = {}) {
   const cells = shown + widgets.reduce((n, w) => n + (w.entry.size === "small" ? 1 : 2), 0) + 1;
   grid.style.setProperty("--n", String(cells));
   enableReorder(grid, () => !grid.classList.contains("editing") && saveLayout(grid, widgets, hiddenIds).then(() => invalidateCaps(), fail));
-  // Widgets draw their last view at once, then refresh (now if it's over a minute old), then on their interval while Home is open.
+  // Widgets draw their last view at once, then refresh (now if it's over a minute old, or its tool's data changed since
+  // it was drawn), then on their interval while Home is open.
   const timers = widgets.flatMap((w, i) => {
     if (w.entry.missing) return [];
-    const stale = !w.entry.at || Date.now() - Date.parse(w.entry.at) > 60_000;
+    const stale = w.entry.stale || !w.entry.at || Date.now() - Date.parse(w.entry.at) > 60_000;
     return [stale ? setTimeout(() => w.refresh({ auto: true }), i * 150) : 0, setInterval(() => w.refresh({ auto: true }), Math.max(w.entry.refreshMs ?? 1_800_000, 300_000))];
   });
   onLeave(() => timers.forEach((t) => (clearTimeout(t), clearInterval(t))));
@@ -180,15 +181,16 @@ async function home({ editing = false, auto = false } = {}) {
         else if (changed.tools[w.entry.id] > (w.want ?? -1)) w.want = changed.tools[w.entry.id];
       }
     }
-    for (const w of widgets) if (!w.entry.missing && w.want > (w.entry.seen ?? -1)) w.refresh({ auto: true });
+    for (const w of widgets) if (!w.entry.missing && w.want > (w.entry.seen ?? -1)) w.refresh({ auto: true, upTo: w.want });
     if (listChanged) {
       const next = await caps(true, { poll: true }).then(onHome, () => null);
       if (!document.body.contains(grid)) return;
       if (next) {
         const busy = grid.querySelector("input.rename") || document.querySelector(".menu.context") || grid.classList.contains("editing");
+        // A change Home doesn't show (a secret, a grant) is done with at once; one it shows waits until Home isn't busy.
         if (signature(next) !== last && !busy) return home({ auto: true });
         for (const c of next) if (c.building) tiles.get(c.id)?.update(c);
-        if (!busy) (last = signature(next)), (listChanged = false);
+        if (signature(next) === last) listChanged = false;
       }
     }
     timer = setTimeout(ask, CHANGES_POLL);

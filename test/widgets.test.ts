@@ -348,6 +348,20 @@ describe("widgets: redrawn when their tool's data changes", () => {
     assert.ok(changed(at).tools!["widget-counter"] > r.seen, "a later write is newer than what it shows");
   });
 
+  test("Home loaded after a write its widget's view doesn't show marks that widget stale, however recent the view", async () => {
+    t.platform.setHomeLayout(USER, [{ type: "widget", key: "k1", id: "widget-counter", widget: "count", size: "small" }]);
+    const entry = () => t.platform.homeLayout(USER)[0] as { stale?: true; view: { value: number } };
+    await t.platform.refreshHomeWidget(USER, "k1");
+    assert.equal(entry().stale, undefined);
+    // The owner opens the tool from Home, changes something on its screen and comes back, within the minute.
+    await t.platform.invoke(USER, increment);
+    assert.equal(entry().stale, true);
+    assert.equal(entry().view.value, 0, "the cached view, drawn before the write");
+    await t.platform.invoke(t.codex, { capabilityId: "ui-counter", operation: "increment" });
+    await t.platform.refreshHomeWidget(USER, "k1");
+    assert.equal(entry().stale, undefined, "redrawn; another tool's write doesn't touch it");
+  });
+
   test("the tool list: a change worth a log line, a build's steps", async () => {
     const { at } = changed("");
     t.platform.rename(USER, "ui-counter", "Tally");

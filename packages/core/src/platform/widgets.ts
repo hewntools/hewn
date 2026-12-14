@@ -11,6 +11,9 @@ import type { ChangesView } from "./changes.ts";
 import { Domain } from "./context.ts";
 
 export class Widgets extends Domain {
+  /** Per cached view: the change it shows everything up to (platform/changes.ts), since Hewn started. */
+  private seen = new Map<string, number>();
+
   /**
    * Run a widget: its read operation, read-only, without a model, and its output checked against
    * the template it names. The owner's widgets (Home) run as the widget's own identity
@@ -26,11 +29,13 @@ export class Widgets extends Domain {
     const [op, v] = w.operation.split("@");
     const principal: Agent = agent.kind === "user" ? { id: `widget:${capabilityId}/${name}`, kind: "widget", scopes: new Set(["invoke"]), capabilities: new Set([capabilityId]) } : agent;
     const key = widgetKey(capabilityId, name, input);
+    const seen = this.platform.changes.now();
     try {
       const r = await this.platform.invoke(principal, { capabilityId, operation: op, operationVersion: Number(v), input }, [principal.id], Date.now() + WIDGET_DEADLINE_MS, { readOnly: true });
       const problems = viewErrors(r.result);
       if (problems.length) throw new PlatformError("invalid_output", `widget ${name} returned something no template can draw`, problems);
       this.registry.putWidgetView(key, capabilityId, r.result);
+      this.seen.set(key, seen);
       return { capabilityId, widget: name, title: w.title, view: r.result as WidgetOutput, at: new Date().toISOString() };
     } catch (e) {
       this.registry.putWidgetError(key, capabilityId, (e as Error).message);
@@ -72,7 +77,11 @@ export class Widgets extends Domain {
       }
       const m = this.activeManifest(e.id);
       const w = abiAtLeast(m, "2.3") ? widgetOf(m, e.widget) : undefined;
-      const cached = this.registry.widgetCache(widgetKey(e.id, e.widget, e.input ?? {}));
+      const key = widgetKey(e.id, e.widget, e.input ?? {});
+      const cached = this.registry.widgetCache(key);
+      // Its tool's data changed after the cached view was drawn (or since Hewn started, for one drawn before): Home
+      // redraws it at once, whenever it was drawn.
+      const stale = !!cached?.view && this.platform.changes.dataAt(e.id) > (this.seen.get(key) ?? 0);
       out.push({
         ...e,
         ...(w ? { title: w.title, sizes: w.sizes, refreshMs: refreshMs(w), ...(w.open ? { open: w.open } : {}) } : { missing: true }),
@@ -81,6 +90,7 @@ export class Widgets extends Domain {
         view: cached?.view ?? null,
         at: cached?.at ?? null,
         error: cached?.error ?? null,
+        ...(stale ? { stale: true as const } : {}),
       });
     }
     return out;
@@ -201,7 +211,7 @@ export type HomeEntry = { type: "icon"; id: string; hidden?: true } | { type: "w
 /** A layout entry as Home draws it: placed widgets carry their title, sizes and last view. */
 export type HomeEntryView =
   | { type: "icon"; id: string; hidden?: true }
-  | (Extract<HomeEntry, { type: "widget" }> & { title?: string; sizes?: WidgetSize[]; refreshMs?: number; open?: string; missing?: true; view: unknown; at: string | null; error: string | null });
+  | (Extract<HomeEntry, { type: "widget" }> & { title?: string; sizes?: WidgetSize[]; refreshMs?: number; open?: string; missing?: true; view: unknown; at: string | null; error: string | null; stale?: true });
 
 export interface WidgetResult {
   capabilityId: string;
