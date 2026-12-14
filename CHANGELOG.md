@@ -4,6 +4,10 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 ## Unreleased
 
+### Changes
+
+- With `HEWN_HOSTED=1`, Hewn offers agents no standing stream: MCP's GET on a session gets 405, which clients take without retrying. On a Hewn that may be suspended when idle, nothing is left for a suspend to cut, so an agent's reconnect no longer wakes it. An agent hears of a changed tool list the next time it lists the tools or connects. Self-hosted Hewn is unchanged. See [Running Hewn for someone else](docs/remote-access.md#running-hewn-for-someone-else-hewn_hosted).
+
 ### Fixes
 
 - An agent that stays connected and asks nothing no longer keeps Hewn from going idle. The keep-alive its connection gets every 15 seconds counted as activity, so a Hewn set up to be suspended when idle never was. And after a wake, an agent that reconnected was turned away (409) and stopped hearing that its tool list changed; now its new connection replaces the old one. See [Suspending Hewn when idle](docs/remote-access.md#suspending-hewn-when-idle).
