@@ -125,7 +125,7 @@ export class Grants extends Domain {
     const manifest = this.activeManifest(capabilityId);
     const req = manifest.requires ?? {};
     const granted = this.registry.grants(capabilityId);
-    const items: { grant: string; kind: "capability" | "host" | "secret" | "model"; approved: boolean; label: string; sideEffect?: string; target?: string; description?: string; host?: string | null }[] = [];
+    const items: { grant: string; kind: "capability" | "host" | "secret" | "model" | "site"; approved: boolean; label: string; sideEffect?: string; target?: string; description?: string; host?: string | null }[] = [];
     for (const c of req.capabilities ?? []) {
       const callee = this.registry.getCapability(c.id);
       const calleeName = callee?.displayName ?? callee?.name ?? c.id;
@@ -150,6 +150,8 @@ export class Grants extends Domain {
       const label = derived ? `connect to the host in ${derived} (${host ?? "not set yet"})` : `connect to ${hostWords(h)}`;
       items.push({ grant: `host:${h}`, kind: "host", approved: granted.has(`host:${h}`), label, host });
     }
+    // Sites the owner allowed beyond what it declares: approved, and revoked like the others.
+    for (const site of allowedSites(granted)) items.push({ grant: `site:${site}`, kind: "site", approved: true, label: `connect to ${hostWords(site)}`, host: site });
     for (const s of req.secrets ?? []) {
       items.push({ grant: `secret:${s.name}`, kind: "secret", approved: granted.has(`secret:${s.name}`), label: `use secret ${s.name}`, description: s.description });
     }
@@ -229,10 +231,53 @@ export class Grants extends Domain {
   revokeGrant(owner: Agent, capabilityId: string, grant: string) {
     requireOwner(owner);
     const [kind, ...rest] = grant.split(":");
-    if (kind !== "secret" && kind !== "host" && kind !== "capability" && kind !== "model") throw new PlatformError("invalid_request", `bad grant '${grant}'`);
+    if (kind !== "secret" && kind !== "host" && kind !== "capability" && kind !== "model" && kind !== "site") throw new PlatformError("invalid_request", `bad grant '${grant}'`);
     this.registry.revokeGrant(capabilityId, kind, rest.join(":"));
     this.registry.addGrantEvent(capabilityId, "revoke", grant, owner.id);
     this.logger(`grant ${grant} revoked for ${capabilityId} by ${owner.id}`);
+  }
+
+  /** The owner's day now ("2026-12-14"), in their time zone: a blocked site's count is for it. */
+  private today(): string {
+    return new Intl.DateTimeFormat("en-CA", { timeZone: this.platform.timezone(), year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  }
+
+  /** The host's word: a live tool's fetch to `host` was blocked (it's not among the sites it may reach). Counted for Info. */
+  noteBlockedSite(capabilityId: string, host: string) {
+    if (!this.registry.getCapability(capabilityId)) return;
+    this.registry.noteBlockedSite(capabilityId, host.toLowerCase(), this.today(), BLOCKED_SITES_KEPT);
+  }
+
+  /** The sites a tool tried and Hewn blocked (owner only), with how often today: Info's rows, each with Allow and Ignore. */
+  blockedSites(owner: Agent, capabilityId: string): { host: string; today: number; lastAt: string }[] {
+    requireOwner(owner);
+    const today = this.today();
+    const granted = new Set(allowedSites(this.registry.grants(capabilityId)));
+    return this.registry
+      .blockedSites(capabilityId)
+      .filter((s) => !granted.has(s.host))
+      .map((s) => ({ host: s.host, today: s.day === today ? s.count : 0, lastAt: s.lastAt }));
+  }
+
+  /**
+   * Allow (owner only): the tool may reach `host` too, beyond what it declares, from its next call, with no new
+   * version. A grant like the others, revoked from Info. One site by name: never a bare `*` or any pattern.
+   */
+  allowSite(owner: Agent, capabilityId: string, host: string) {
+    requireOwner(owner);
+    if (!this.registry.getCapability(capabilityId)) throw new PlatformError("not_found", `no tool ${capabilityId}`);
+    const site = host.trim().toLowerCase();
+    if (!allowableSite(site)) throw new PlatformError("invalid_request", site.includes("*") ? `'${site}' isn't one site: Allow adds one site by its name, never a pattern like *` : `'${site}' isn't a site's name`);
+    this.registry.approveGrant(capabilityId, "site", site, owner.id);
+    this.registry.dropBlockedSite(capabilityId, site, false);
+    this.registry.addGrantEvent(capabilityId, "approve", `site:${site}`, owner.id);
+    this.logger(`site ${site} allowed for ${capabilityId} by ${owner.id}`);
+  }
+
+  /** Ignore (owner only): the blocked site's row is put away, and stays away however often the tool tries again. */
+  ignoreSite(owner: Agent, capabilityId: string, host: string) {
+    requireOwner(owner);
+    this.registry.dropBlockedSite(capabilityId, host.trim().toLowerCase(), true);
   }
 
   /**
@@ -447,13 +492,23 @@ export function hostOf(value: string): string | undefined {
 }
 
 /** Hosts a call may reach: declared hosts, with "config:NAME" replaced by the host in that value. */
-export function resolveHosts(m: CapabilityManifest, config: Record<string, string>): string[] {
-  return (m.requires?.hosts ?? []).flatMap((h) => {
+export function resolveHosts(m: CapabilityManifest, config: Record<string, string>, sites: string[] = []): string[] {
+  const declared = (m.requires?.hosts ?? []).flatMap((h) => {
     if (!h.startsWith("config:")) return [h];
     const host = hostOf(config[h.slice(7)] ?? "");
     return host ? [host] : [];
   });
+  return [...new Set([...declared, ...sites])];
 }
+
+/** The sites the owner allowed a tool beyond what it declares (Allow on a blocked site): its `site:` grants. */
+export const allowedSites = (granted: Set<string>): string[] => [...granted].filter((g) => g.startsWith("site:")).map((g) => g.slice(5));
+
+/** A site Allow can add: one host name, never a pattern (a bare `*`, `*.x`) or anything cut short ("…"). */
+export const allowableSite = (host: string) => host.length <= 253 && /^(?=.*[a-z])[a-z0-9-]+(\.[a-z0-9-]+)*$/i.test(host) && !host.split(".").some((l) => !l || l.length > 63 || l.startsWith("-") || l.endsWith("-"));
+
+/** How many blocked sites Hewn keeps for a tool (Info's rows): one past them isn't kept. */
+export const BLOCKED_SITES_KEPT = 20;
 
 /** Every grant a manifest asks for ("secret:NAME", "host:…", "capability:id/op@v", "model:…"). */
 export function wantedGrants(manifest: CapabilityManifest): string[] {

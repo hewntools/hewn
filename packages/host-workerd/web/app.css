@@ -392,6 +392,8 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .about-card { padding: 20px; display: flex; align-items: center; gap: 18px; }
 .about-name { font-size: 20px; font-weight: 650; letter-spacing: -0.01em; }
 .upgrade-card { padding: 16px 20px; }
+/* Allow on a blocked site: what Allow means, one line each. */
+.site-ask { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: var(--s2); }
 .month-card { padding: 16px 20px; }
 .blocks.warn i.on { background: var(--warn); }
 .tier-row { min-height: 52px; }

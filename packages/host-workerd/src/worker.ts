@@ -19,7 +19,7 @@ import { fromBase64, toBase64 } from "@hewntools/core/files.ts";
 import { checkToJson } from "@hewntools/core/checks.ts";
 import { Platform } from "@hewntools/core/platform.ts";
 import { NO_READER_SET_UP } from "@hewntools/core/platform/builds.ts";
-import { resolveHosts } from "@hewntools/core/platform/grants.ts";
+import { allowedSites, resolveHosts } from "@hewntools/core/platform/grants.ts";
 import type { Blobs, BuildJob, CapabilityRuntime, CodeRef, Files, SecretStore, Sql, StateRef, Workbench } from "@hewntools/core/ports.ts";
 import { randomToken, sameDigest } from "@hewntools/core/sha256.ts";
 import { handle, McpSessions } from "./surface/index.ts";
@@ -746,6 +746,12 @@ export class HewnDO extends DurableObject<Env> {
 
   /** Egress's mark (ToolCalls): a fetch out of a tool isolate went out (1) or is over (-1), or was refused. */
   async toolsFetch(mark: EgressMark): Promise<void> {
+    // A live tool's call was refused a host: counted for its Info page (a call on a scratch state, or one already over, isn't).
+    if ("denied" in mark && "isolate" in mark) {
+      const live = [...this.toolCalls.values()].find((c) => c.isolate === mark.isolate && c.state === "");
+      if (live) this.platform.noteBlockedSite(live.capabilityId, mark.denied);
+      return;
+    }
     if ("denied" in mark) {
       // Kept for the build's call to be told (or validation, at its end); bounded in hosts, and in each host's length.
       const hosts = this.refusedHosts.get(mark.build) ?? new Set<string>();
@@ -772,7 +778,7 @@ export class HewnDO extends DurableObject<Env> {
     const registry = this.platform.registry;
     const active = registry.getCapability(capabilityId)?.activeVersion;
     const version = active ? registry.getVersion(capabilityId, active) : undefined;
-    return version && version.contentHash === code.hash ? resolveHosts(version.manifest, registry.config(capabilityId)) : null;
+    return version && version.contentHash === code.hash ? resolveHosts(version.manifest, registry.config(capabilityId), allowedSites(registry.grants(capabilityId))) : null;
   }
 
   /** What a call that needed more room than `limit` gives fails with; the owner's log says so too. */

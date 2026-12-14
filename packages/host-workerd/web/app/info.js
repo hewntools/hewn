@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A tool's Info page (W1–W3: everything on the page), and a connection's page.
-import { ago, api, appIcon, capRef, caps, chip, enc, fail, h, invalidateCaps, modal, setWallpaper, sheetActions, sheetHead, skeleton, tintOf, toast } from "../kit.js";
+import { ago, api, appIcon, capRef, caps, chip, confirmDialog, enc, fail, h, invalidateCaps, kindTag, modal, setWallpaper, sheetActions, sheetHead, skeleton, tintOf, toast } from "../kit.js";
 import { HEALTH } from "./accounts.js";
 import { byDay } from "./activity.js";
 import { agentTile, catalogOf } from "./agents.js";
@@ -257,13 +257,15 @@ async function infoPage(id) {
     else if (isPending) actions = h("button", { class: "sm primary", onclick: giveWhatItNeeds }, i.kind === "secret" ? "Set…" : "Authorize…");
     else if (i.kind === "secret") actions = h("button", { class: "sm ghost", onclick: (e) => replaceSecret(i, e.currentTarget) }, "Replace");
     else actions = h("button", { class: "sm ghost", onclick: () => revoke(i) }, "Revoke");
-    const sub = isPending ? (denied(i) ? "You said no" : "Asked for, not allowed yet") : i.kind === "capability" ? i.grant.split("/").at(-1).split("@")[0] : i.kind === "secret" ? i.description : null;
+    const sub = isPending ? (denied(i) ? "You said no" : "Asked for, not allowed yet") : i.kind === "capability" ? i.grant.split("/").at(-1).split("@")[0] : i.kind === "secret" ? i.description : i.kind === "site" ? "You allowed it. It wasn't built for this site" : null;
     return h("li", {}, isPending && !denied(i) && h("span", { class: "dot warn" }), kindPill(i), h("div", { class: "grow" }, grantText(i, all), sub && h("span", { class: "sub" }, sub)), actions);
   };
   const revoke = async (i) => {
     try {
       await api(`/capabilities/${enc(id)}/grants/revoke`, { method: "POST", body: { grant: i.grant } });
-      toast(`Revoked ${i.kind === "host" ? "host access" : "access"}`, { dot: "", undo: () => api(`/capabilities/${enc(id)}/grants/approve`, { method: "POST", body: { grant: i.grant } }).then(() => (toast("Restored"), refresh()), fail) });
+      // A site the owner allowed comes back through Allow; the rest are asked for, so approving brings them back.
+      const again = i.kind === "site" ? () => api(`/capabilities/${enc(id)}/sites/allow`, { method: "POST", body: { host: i.grant.slice(5) } }) : () => api(`/capabilities/${enc(id)}/grants/approve`, { method: "POST", body: { grant: i.grant } });
+      toast(`Revoked ${i.kind === "host" || i.kind === "site" ? "host access" : "access"}`, { dot: "", undo: () => again().then(() => (toast("Restored"), refresh()), fail) });
       refresh();
     } catch (e) {
       fail(e);
@@ -358,6 +360,36 @@ async function infoPage(id) {
       h("span", { class: "row tight nowrap" }, !m.host && h("span", { class: "small faint" }, "$"), input, m.host && h("span", { class: "small faint" }, unit), save),
     );
   };
+  // A site it tried and Hewn blocked: what it tried and how often, with Allow (a grant beyond what it was built for) and Ignore.
+  const blocked = cap.blockedSites ?? [];
+  const tries = (b) => (b.today ? `${b.today === 1 ? "once" : `${b.today} times`} today` : `last tried ${ago(b.lastAt)}`);
+  const allowSite = async (b) => {
+    const ok = await confirmDialog({
+      title: `Let ${cap.name} reach ${b.host}?`,
+      body: h(
+        "ul",
+        { class: "site-ask" },
+        h("li", {}, `${cap.name} wasn't built to reach this site, so Hewn blocked it.`),
+        h("li", {}, "Allow it only if you know why the tool needs it."),
+        h("li", {}, "Its next call can reach it. You can revoke it here any time."),
+      ),
+      confirm: "Allow",
+    });
+    if (!ok) return;
+    await api(`/capabilities/${enc(id)}/sites/allow`, { method: "POST", body: { host: b.host } })
+      .then(() => (toast(`${cap.name} can reach ${b.host}`), refresh()))
+      .catch(fail);
+  };
+  const ignoreSite = (b) => api(`/capabilities/${enc(id)}/sites/ignore`, { method: "POST", body: { host: b.host } }).then(() => (toast("Put away"), refresh()), fail);
+  const blockedRow = (b) =>
+    h(
+      "li",
+      { class: "blocked-site" },
+      kindTag("blocked", "warn"),
+      h("div", { class: "grow" }, h("span", { class: "mono" }, b.host), h("span", { class: "sub" }, `Tried to reach it · ${tries(b)}`)),
+      h("button", { class: "sm ghost", onclick: () => ignoreSite(b) }, "Ignore"),
+      h("button", { class: "sm", onclick: () => allowSite(b) }, "Allow…"),
+    );
   const allowed = section(
     "Allowed to",
     h(
@@ -365,7 +397,8 @@ async function infoPage(id) {
       { class: "list" },
       missingConfig.map((x) => h("li", {}, h("span", { class: "dot warn" }), h("span", { class: "pill" }, "setting"), h("div", { class: "grow" }, h("span", { class: "mono" }, x.name), h("span", { class: "sub" }, x.description)), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Set…"))),
       items.map(grantRow),
-      !items.length && !missingConfig.length && h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Needs nothing outside itself")),
+      blocked.map(blockedRow),
+      !items.length && !missingConfig.length && !blocked.length && h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Needs nothing outside itself")),
     ),
     { order: 2 },
   );

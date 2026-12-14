@@ -73,6 +73,7 @@ One thing doesn't wait in the Inbox: an agent's call to a *destructive* operatio
 - **Allowed to:** the hosts, keys, other tools and model it may use: its [grants](concepts.md#grants).
   - **Authorize** or **Deny** a host, another tool or the model it asks for. A no is kept until its next version, and through a quick change such as another [tier](models.md#tiers); it can't run without it, so Info offers **Ask builder to work without it**.
   - **Set…** a key it asks for, **Revoke** what it has.
+  - A site the tool tried to reach but wasn't built for shows here too: "Tried to reach api.other.com · Blocked · 3 times today". **Allow…** lets its next call reach that one site, with no new version, and you can revoke it like any other grant. **Ignore** puts the row away. Allow never takes a pattern or a bare `*`. If the tool should reach sites you pick, a setting for the site is the better fix: **Change it** and ask for one.
   - The model's row has its tier (or **A specific model…**) in a menu, what it spent this month, and its own monthly cap ([Models](models.md))
 - **Agents:** a switch for each connected agent: whether it can use this tool. Off keeps an agent that sees every tool away from this one; on gives it to an agent limited to some tools ([Connecting agents](agents.md#what-agents-can-do))
 - **Data:** how many rows it keeps, when it last wrote, **Export**, and **Start over** (empty it, keep the tool: [Sharing tools](sharing.md#start-over))
