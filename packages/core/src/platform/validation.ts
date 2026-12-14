@@ -897,6 +897,14 @@ export class Validation extends Domain {
       this.registry.addGrantEvent(id, "revoke", g, "platform");
       step(`grant ${g} dropped: v${next} doesn't ask for it`);
     }
+    // A site the owner allowed that this version now declares: the owner's Allow answers its ask (one grant, as asked).
+    for (const g of this.registry.grants(id)) {
+      if (!g.startsWith("site:") || !wanted.has(`host:${g.slice(5)}`)) continue;
+      this.registry.approveGrant(id, "host", g.slice(5), "platform");
+      this.registry.revokeGrant(id, "site", g.slice(5));
+      this.registry.addGrantEvent(id, "approve", `host:${g.slice(5)}`, "platform");
+      step(`grant host:${g.slice(5)} kept: you allowed the site before v${next} asked for it`);
+    }
     // A quick change (the manifest only, no builder: another tier, a widget removed) isn't a new
     // ask: what the owner said no to stays said no to, for what this version still asks for.
     if (build.kind === "modify" && build.request.manifestOnly && before) this.registry.carryDeclines(id, before, next, wanted);

@@ -384,7 +384,7 @@ async function infoPage(id) {
   const blockedRow = (b) =>
     h(
       "li",
-      { class: "blocked-site" },
+      {},
       kindTag("blocked", "warn"),
       h("div", { class: "grow" }, h("span", { class: "mono" }, b.host), h("span", { class: "sub" }, `Tried to reach it · ${tries(b)}`)),
       h("button", { class: "sm ghost", onclick: () => ignoreSite(b) }, "Ignore"),

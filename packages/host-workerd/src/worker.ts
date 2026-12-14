@@ -744,10 +744,12 @@ export class HewnDO extends DurableObject<Env> {
 
   /** Egress's mark (ToolCalls): a fetch out of a tool isolate went out (1) or is over (-1), or was refused. */
   async toolsFetch(mark: EgressMark): Promise<void> {
-    // A live tool's call was refused a host: counted for its Info page (a call on a scratch state, or one already over, isn't).
+    // A live tool's call was refused a host: counted for its Info page (a call on a scratch state, or one already over,
+    // isn't). An isolate's key doesn't name its tool: two tools with the same code, hosts and limit share one, and while
+    // both have calls running the refusal can't be told apart, so it isn't counted (never on a tool that didn't try it).
     if ("denied" in mark && "isolate" in mark) {
-      const live = [...this.toolCalls.values()].find((c) => c.isolate === mark.isolate && c.state === "");
-      if (live) this.platform.noteBlockedSite(live.capabilityId, mark.denied);
+      const tools = new Set([...this.toolCalls.values()].filter((c) => c.isolate === mark.isolate && c.state === "").map((c) => c.capabilityId));
+      if (tools.size === 1) this.platform.noteBlockedSite([...tools][0], mark.denied);
       return;
     }
     if ("denied" in mark) {
