@@ -538,6 +538,17 @@ export class Builds extends Domain {
   }
 
   /**
+   * The owner's Allow on a site the tool tried and Hewn blocked: a version that declares `host` among the hosts it
+   * reaches, its manifest alone changed. Not while a change to it is on its way: that one, built on the version before,
+   * would go live without the host.
+   */
+  async siteOnlyModify(owner: Agent, capabilityId: string, host: string): Promise<BuildView> {
+    requireOwner(owner);
+    this.noChangeOnItsWay(capabilityId, `allow ${host}`);
+    return this.manifestOnlyModify(owner, capabilityId, (m) => (m.requires = { ...(m.requires ?? {}), hosts: [...new Set([...(m.requires?.hosts ?? []), host])] }), `Allow ${host} (it tried to reach it and Hewn blocked it)`);
+  }
+
+  /**
    * Platform-internal: a new version with the active version's files and `changes` (path →
    * contents), through the normal validation and promotion, no builder ("keep"). The owner's own
    * edit to a file that isn't code: sample data, written by hand.

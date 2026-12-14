@@ -9,7 +9,7 @@ import { secretNeedles, secretsRefusal } from "../secrets.ts";
 import { abiAtLeast, type CapabilityManifest, compileSchema, connectOperation, type OperationManifest, opKey, schemaErrors } from "../manifest.ts";
 import type { ModelHandler } from "../models.ts";
 import type { CallHandler, ExecutionTarget } from "../ports.ts";
-import { allowedSites, resolveHosts } from "./grants.ts";
+import { resolveHosts } from "./grants.ts";
 import { Domain } from "./context.ts";
 import { codeKey } from "./stalls.ts";
 
@@ -87,7 +87,7 @@ export class Invocation extends Domain {
       capabilityId: cap.id,
       code: version.code,
       state: { capabilityId: cap.id },
-      hosts: resolveHosts(manifest, config, allowedSites(this.registry.grants(cap.id))),
+      hosts: resolveHosts(manifest, config),
       secrets,
       config: Object.fromEntries((manifest.config ?? []).filter((c) => config[c.name] !== undefined).map((c) => [c.name, config[c.name]])),
       caller: { kind: agent.kind, id: agent.kind === "capability" ? agent.id.replace(/^capability:/, "") : agent.id },

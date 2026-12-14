@@ -255,7 +255,7 @@ Possible resources:
 - external account
 - external API scope
 
-In ABI 2, a Capability's grants come from its manifest's `requires`: a host it may reach, a secret it may hold, another Capability's operation it may call, and a model it may use (since 2.2). Each is approved by the owner, one by one, before the Capability is ready. Outside the contract, the owner's Hewn may also let a Capability reach a site its manifest doesn't name, after the Capability tried it and was refused. That isn't a grant a manifest can ask for or a Capability can see, and a Capability must not rely on it. An Agent's authority is its scopes.
+In ABI 2, a Capability's grants come from its manifest's `requires`: a host it may reach, a secret it may hold, another Capability's operation it may call, and a model it may use (since 2.2). Each is approved by the owner, one by one, before the Capability is ready. An Agent's authority is its scopes.
 
 The authorization representation may later use a relationship-based engine, but the conceptual model should not depend on one product.
 
@@ -463,7 +463,7 @@ Images: at most 20 per request, 5 MB and 8000 px a side each. Text: at most 400 
 ### Environment
 
 - Code runs as JavaScript in an isolate (V8, like a Cloudflare Worker), not as a Node.js process. Standard web APIs (`fetch`, `crypto`, `URL`, `TextEncoder`, …) and Node built-ins that need no host (`node:crypto`, `node:buffer`, `node:util`, …) are available.
-- `fetch` reaches only the hosts in `requires.hosts` that the owner approved; anything else gets a `403` response. (A host may also let through a site its owner allowed after a refusal: see Grants. A Capability must not rely on it.)
+- `fetch` reaches only the hosts in `requires.hosts` that the owner approved; anything else gets a `403` response.
 - No filesystem (`node:fs` sees an empty, throwaway disk), child processes, raw sockets or environment variables.
 - `console.log` (and `warn`/`error`) are the capability's logs, which the owner sees: up to 200 lines per call, 500 characters each. One call of `console.log` is kept up to 8,192 characters, and what a call prints up to 256 KB in all. One over 24,576 characters, or an error that long, is cut there, and its end goes where part of a stored secret could be: as much as the capability's longest stored secret takes, and all of it when that's over 16 KB (an error then reads only `…`). Hewn checks what a call gives back for the capability's stored secrets up to a limit per call, set by the length of the text whatever the secrets are, and until the call's deadline; past either, text reads `[hidden: too much to check]`, and a result is withheld.
 

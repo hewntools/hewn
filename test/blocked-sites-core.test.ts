@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The core of blocked sites: what's kept (per site, per day, at most so many a tool), and a site the owner allowed is
-// kept across the tool's new versions. The workerd side (a live call's refusal reported, Allow reaching the site):
+// The core of blocked sites: what's kept (per site, per day, at most so many a tool), and Allow, a new version that
+// declares the site. The workerd side (a live call's refusal reported, Allow reaching the site):
 // blocked-sites.test.ts.
 import assert from "node:assert/strict";
 import { cpSync } from "node:fs";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { USER } from "@hewntools/core/auth.ts";
-import { join } from "node:path";
-import { editJson, SEED, setup } from "./helpers.ts";
+import { SEED, setup } from "./helpers.ts";
 
 const seed = (ws: string) => cpSync(SEED, ws, { recursive: true });
 
@@ -44,41 +43,33 @@ describe("blocked sites, in the core", () => {
     assert.deepEqual(kept(), ["c.example", "d.example"]);
   });
 
-  test("a site the owner allowed stays through a change to the manifest alone, and goes with new code; nothing asks for it, so readiness doesn't change", async () => {
+  test("Allow saves a version that declares the site, its ask approved; later versions keep it as any declared host; not while a change is on its way", async () => {
     t.platform.noteBlockedSite("running-log", "api.example.com");
-    t.platform.allowSite(USER, "running-log", "api.example.com");
-    assert.ok(t.platform.registry.grants("running-log").has("site:api.example.com"));
+    const before = t.platform.registry.getCapability("running-log")!.activeVersion!;
+    const { version } = await t.platform.allowSite(USER, "running-log", "api.example.com");
+    assert.equal(version, before + 1);
+    assert.deepEqual(t.platform.registry.getVersion("running-log", version)!.manifest.requires?.hosts, ["api.example.com"]);
+    assert.ok(t.platform.registry.grants("running-log").has("host:api.example.com"), "its ask approved: the owner's own Allow");
     assert.equal(t.platform.readiness("running-log").ready, true);
     assert.deepEqual(t.platform.blockedSites(USER, "running-log"), [], "allowed: not blocked");
-    // The manifest alone (as a model replacement does): the same code, so the site stays.
-    const quick = await (t.platform as any).d.builds.manifestOnlyModify(USER, "running-log", () => {}, "the same code");
-    assert.equal((await t.platform.settle(quick.buildId)).status, "promoted");
-    assert.ok(t.platform.registry.grants("running-log").has("site:api.example.com"), "kept: same code");
-    // New code: the owner allowed the site for the code that tried it, not for this.
+    // Its history says what it was.
+    const build = t.platform.registry.recentBuilds(5).map((id) => t.platform.registry.getBuild(id)!).find((b) => b.resultVersion === version)!;
+    assert.match(String((build.request as { request?: string }).request), /^Allow api\.example\.com \(it tried to reach it and Hewn blocked it\)$/);
+    // A change with new code builds on that version: the host stays, declared and approved.
     const m = await t.build(() => t.platform.modify(USER, { capabilityId: "running-log", request: "add notes" }), () => {});
     assert.equal(m.status, "promoted");
-    assert.ok(!t.platform.registry.grants("running-log").has("site:api.example.com"), "gone with new code");
-    assert.ok(m.log.some((l) => /site api\.example\.com no longer allowed: v\d+ is new code/.test(l)), m.log.join("\n"));
-    assert.equal(t.platform.readiness("running-log").ready, true, "nothing it asks for changed");
+    assert.deepEqual(t.platform.registry.getVersion("running-log", m.resultVersion!)!.manifest.requires?.hosts, ["api.example.com"]);
+    assert.ok(t.platform.registry.grants("running-log").has("host:api.example.com"));
+    // While a change is on its way, Allow waits for it: one built on the version before would go live without the host.
+    t.queue(() => new Promise((r) => setTimeout(r, 300)));
+    const going = await t.platform.modify(USER, { capabilityId: "running-log", request: "slow" });
+    await assert.rejects(t.platform.allowSite(USER, "running-log", "other.example.com"), /a change to running-log is on its way/);
+    await t.platform.settle(going.buildId);
   });
 
-  test("Allow takes one site on the public internet by name: never a pattern, an address or a name on the owner's own network", () => {
-    for (const host of ["*", "*.example.com", "localhost", "printer.local", "nas", "db.internal", "127.0.0.1", "[::1]", "a…"]) assert.throws(() => t.platform.allowSite(USER, "running-log", host), /isn't/, host);
-    t.platform.allowSite(USER, "running-log", "API.Example.com");
-    assert.ok(t.platform.registry.grants("running-log").has("site:api.example.com"), "by name, lower case");
-  });
-
-  test("a site the owner allowed that a new version declares becomes that version's host grant: no new ask, one row", async () => {
-    t.platform.allowSite(USER, "running-log", "api.example.com");
-    const m = await t.build(
-      () => t.platform.modify(USER, { capabilityId: "running-log", request: "fetch from api.example.com" }),
-      (ws) => editJson(join(ws, "capability.json"), (c) => Object.assign(c, { requires: { ...(c.requires ?? {}), hosts: [...(c.requires?.hosts ?? []), "api.example.com"] } })),
-    );
-    assert.equal(m.status, "promoted", m.log.join("\n"));
-    const grants = t.platform.registry.grants("running-log");
-    assert.ok(grants.has("host:api.example.com"));
-    assert.ok(!grants.has("site:api.example.com"));
-    assert.equal(t.platform.readiness("running-log").ready, true, "not asked again");
-    assert.deepEqual(t.platform.authorization("running-log").items.filter((i) => i.grant.endsWith("api.example.com")).map((i) => i.grant), ["host:api.example.com"]);
+  test("Allow takes one site on the public internet by name: never a pattern, an address or a name on the owner's own network", async () => {
+    for (const host of ["*", "*.example.com", "localhost", "printer.local", "nas", "db.internal", "127.0.0.1", "[::1]", "a…"]) await assert.rejects(t.platform.allowSite(USER, "running-log", host), /isn't/, host);
+    await t.platform.allowSite(USER, "running-log", "API.Example.com");
+    assert.ok(t.platform.registry.grants("running-log").has("host:api.example.com"), "by name, lower case");
   });
 });

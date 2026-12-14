@@ -41,8 +41,7 @@ export interface VersionRow {
 
 /** "widgets": a follow-up build that adds or changes widgets only (the core stays as it is). */
 export type BuildKind = "create" | "modify" | "widgets";
-/** "site": a site the owner allowed beyond what the tool declares (Allow on a blocked site, Info). */
-export type GrantKind = "secret" | "host" | "capability" | "model" | "site";
+export type GrantKind = "secret" | "host" | "capability" | "model";
 export type GrantAction = "approve" | "revoke" | "decline" | "request";
 /** "waiting": a dependent build that starts once the build it depends on promotes. */
 export type BuildStatus = "waiting" | "open" | "building" | "validating" | "review" | "failed" | "promoted" | "cancelled";

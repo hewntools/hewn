@@ -19,7 +19,6 @@ function grantText(i, all) {
     return h("span", { class: "row tight wrap" }, `${verb} `, capRef(all.get(i.target), i.target));
   }
   if (i.kind === "host") return h("span", {}, `Reach ${reachText(i.grant.slice(5), i.host)}`);
-  if (i.kind === "site") return h("span", {}, `Reach ${hostWords(i.grant.slice(5))}`);
   if (i.kind === "model") return h("span", {}, "Use a model");
   return h("span", { class: "mono" }, i.grant.slice(7));
 }
@@ -54,7 +53,7 @@ function wontRun(name, { wants = [], unset = [], model = false, change = false }
 const kindPill = (i) =>
   i.kind === "capability"
     ? kindTag(i.sideEffect === "read" ? "read" : i.sideEffect === "missing" ? "missing" : "write", i.sideEffect === "read" ? "" : i.sideEffect === "missing" ? "danger" : "accent")
-    : kindTag(i.kind === "site" ? "host" : i.kind, i.kind === "model" ? "accent" : "");
+    : kindTag(i.kind, i.kind === "model" ? "accent" : "");
 
 const TIERS = ["light", "standard", "strong", "max"];
 /** Under a model's row: the tier asked for and about what a call costs ("Asked for Light · about $0.002 a call"). */
@@ -321,12 +320,10 @@ function approvedSheet(capId, c, cap, items, all, close) {
             await api(`/capabilities/${id}/grants/revoke`, { method: "POST", body: { grant: i.grant } });
             const rest = current.filter((x) => x !== i);
             render(rest);
-            toast(`Revoked ${i.kind === "host" || i.kind === "site" ? "host access" : "access"}`, {
+            toast(`Revoked ${i.kind === "host" ? "host access" : "access"}`, {
               dot: "",
               undo: async () => {
-                // A site the owner allowed comes back through Allow; the rest are asked for, so approving brings them back.
-                if (i.kind === "site") await api(`/capabilities/${id}/sites/allow`, { method: "POST", body: { host: i.grant.slice(5) } });
-                else await api(`/capabilities/${id}/grants/approve`, { method: "POST", body: { grant: i.grant } });
+                await api(`/capabilities/${id}/grants/approve`, { method: "POST", body: { grant: i.grant } });
                 render(current);
                 toast("Restored");
               },

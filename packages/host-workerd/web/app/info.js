@@ -257,15 +257,13 @@ async function infoPage(id) {
     else if (isPending) actions = h("button", { class: "sm primary", onclick: giveWhatItNeeds }, i.kind === "secret" ? "Set…" : "Authorize…");
     else if (i.kind === "secret") actions = h("button", { class: "sm ghost", onclick: (e) => replaceSecret(i, e.currentTarget) }, "Replace");
     else actions = h("button", { class: "sm ghost", onclick: () => revoke(i) }, "Revoke");
-    const sub = isPending ? (denied(i) ? "You said no" : "Asked for, not allowed yet") : i.kind === "capability" ? i.grant.split("/").at(-1).split("@")[0] : i.kind === "secret" ? i.description : i.kind === "site" ? "You allowed it. It wasn't built for this site" : null;
+    const sub = isPending ? (denied(i) ? "You said no" : "Asked for, not allowed yet") : i.kind === "capability" ? i.grant.split("/").at(-1).split("@")[0] : i.kind === "secret" ? i.description : null;
     return h("li", {}, isPending && !denied(i) && h("span", { class: "dot warn" }), kindPill(i), h("div", { class: "grow" }, grantText(i, all), sub && h("span", { class: "sub" }, sub)), actions);
   };
   const revoke = async (i) => {
     try {
       await api(`/capabilities/${enc(id)}/grants/revoke`, { method: "POST", body: { grant: i.grant } });
-      // A site the owner allowed comes back through Allow; the rest are asked for, so approving brings them back.
-      const again = i.kind === "site" ? () => api(`/capabilities/${enc(id)}/sites/allow`, { method: "POST", body: { host: i.grant.slice(5) } }) : () => api(`/capabilities/${enc(id)}/grants/approve`, { method: "POST", body: { grant: i.grant } });
-      toast(`Revoked ${i.kind === "host" || i.kind === "site" ? "host access" : "access"}`, { dot: "", undo: () => again().then(() => (toast("Restored"), refresh()), fail) });
+      toast(`Revoked ${i.kind === "host" ? "host access" : "access"}`, { dot: "", undo: () => api(`/capabilities/${enc(id)}/grants/approve`, { method: "POST", body: { grant: i.grant } }).then(() => (toast("Restored"), refresh()), fail) });
       refresh();
     } catch (e) {
       fail(e);
@@ -360,7 +358,7 @@ async function infoPage(id) {
       h("span", { class: "row tight nowrap" }, !m.host && h("span", { class: "small faint" }, "$"), input, m.host && h("span", { class: "small faint" }, unit), save),
     );
   };
-  // A site it tried and Hewn blocked: what it tried and how often, with Allow (a grant beyond what it was built for) and Ignore.
+  // A site it tried and Hewn blocked: what it tried and how often, with Allow (a new version that declares it) and Ignore.
   const blocked = cap.blockedSites ?? [];
   const tries = (b) => (b.today ? `${b.today === 1 ? "once" : `${b.today} times`} today` : `last tried ${ago(b.lastAt)}`);
   const allowSite = async (b) => {
@@ -370,14 +368,15 @@ async function infoPage(id) {
         "ul",
         { class: "site-ask" },
         h("li", {}, `${cap.name} wasn't built to reach this site, so Hewn blocked it.`),
+        h("li", {}, `Allow saves a new version of ${cap.name} that can reach it. It's in its versions, and going back to the one before undoes it.`),
         h("li", {}, "Allow it only if you know why the tool needs it."),
-        h("li", {}, "Its next call can reach it. You can revoke it here any time."),
       ),
       confirm: "Allow",
     });
     if (!ok) return;
+    toast("Saving a new version…", { dot: "" });
     await api(`/capabilities/${enc(id)}/sites/allow`, { method: "POST", body: { host: b.host } })
-      .then(() => (toast(`${cap.name} can reach ${b.host}`), refresh()))
+      .then((r) => (toast(`v${r.version} can reach ${b.host}`), refresh()))
       .catch(fail);
   };
   const ignoreSite = (b) => api(`/capabilities/${enc(id)}/sites/ignore`, { method: "POST", body: { host: b.host } }).then(() => (toast("Put away"), refresh()), fail);

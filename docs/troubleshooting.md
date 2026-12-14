@@ -187,7 +187,7 @@ Better still, run Hewn as a user other than root.
 ## Tools
 
 **A tool's call gets "egress denied: … is not in this capability's approved hosts"**
-The tool tried a site it wasn't built to reach, so Hewn blocked it. Its Info page lists the site under **Allowed to**, with how often it tried today. **Allow…** lets its next call reach that one site, and **Revoke** takes it back. If the site should be one you choose, ask for a setting instead (**Change it** on Info). See [A tool's page](using-hewn.md#a-tools-page).
+The tool tried a site it wasn't built to reach, so Hewn blocked it. Its Info page lists the site under **Allowed to**, with how often it tried today. **Allow…** saves a new version of the tool that declares that one site, so its next call reaches it. Going back to the version before undoes it. If the site should be one you choose, ask for a setting instead (**Change it** on Info). See [A tool's page](using-hewn.md#a-tools-page).
 
 **A call fails with "timed out (call chain deadline)", or "stopped: … ran past its deadline"**
 A call chain has 30 seconds (a widget 15), and past that the call is stopped, code and all. Other calls running on the same tool then stop with it and say which call ran out of time. A tool with long work should do part of it per call ([Writing a tool](../spec/tools.md#runtime)): **Ask builder to fix this** on the failed call.

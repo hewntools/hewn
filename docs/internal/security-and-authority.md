@@ -182,8 +182,6 @@ v5:
 
 `send email` is a new authority request and requires separate approval.
 
-A site the owner allowed beyond what a version declares (Allow on a blocked site, a `site:` grant) was allowed for that version's code. It stays through a version that changes only the manifest (another model tier), becomes the host grant of a version that declares that site, and goes with a version that has new code: the owner may not have read that code, and an agent's change on Full auto goes live without them. So a new version never carries an allowed site into code the owner hasn't seen.
-
 ## Builder authority
 
 A Builder's job is to create a candidate implementation.

@@ -887,26 +887,14 @@ export class Validation extends Domain {
       throw e;
     }
     this.platform.activity.changed();
-    // Grants this version no longer asks for go: asking again later means asking the owner again. A site the owner
-    // allowed beyond what the tool asks for (`site:`) was allowed for the code that tried it: it stays through a change
-    // to the manifest alone (another tier), becomes the host grant of a version that declares it (below), and goes with
-    // new code, which the owner may not have looked at (an agent's change on Full auto).
+    // Grants this version no longer asks for go: asking again later means asking the owner again.
     const wanted = new Set(wantedGrants(manifest));
-    const sameCode = build.kind === "modify" && !!build.request.manifestOnly;
     for (const g of this.registry.grants(id)) {
-      if (wanted.has(g) || (g.startsWith("site:") && (sameCode || wanted.has(`host:${g.slice(5)}`)))) continue;
+      if (wanted.has(g)) continue;
       const [kind, ...rest] = g.split(":");
       this.registry.revokeGrant(id, kind as GrantKind, rest.join(":"));
       this.registry.addGrantEvent(id, "revoke", g, "platform");
-      step(g.startsWith("site:") ? `site ${g.slice(5)} no longer allowed: v${next} is new code, which you allowed it for before (Allow it again on Info if it still needs it)` : `grant ${g} dropped: v${next} doesn't ask for it`);
-    }
-    // A site the owner allowed that this version now declares: the owner's Allow answers its ask (one grant, as asked).
-    for (const g of this.registry.grants(id)) {
-      if (!g.startsWith("site:") || !wanted.has(`host:${g.slice(5)}`)) continue;
-      this.registry.approveGrant(id, "host", g.slice(5), "platform");
-      this.registry.revokeGrant(id, "site", g.slice(5));
-      this.registry.addGrantEvent(id, "approve", `host:${g.slice(5)}`, "platform");
-      step(`grant host:${g.slice(5)} kept: you allowed the site before v${next} asked for it`);
+      step(`grant ${g} dropped: v${next} doesn't ask for it`);
     }
     // A quick change (the manifest only, no builder: another tier, a widget removed) isn't a new
     // ask: what the owner said no to stays said no to, for what this version still asks for.

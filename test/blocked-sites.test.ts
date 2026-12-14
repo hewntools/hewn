@@ -68,21 +68,25 @@ describe("a site a live tool tried and Hewn blocked", () => {
       const r = await api("/capabilities/probe/sites/allow", { host });
       assert.equal(r.status, 400, host);
     }
-    assert.ok(!(await info("probe")).authorization.items.some((i) => i.kind === "site"), "nothing was allowed");
+    const v0 = (await h.sv.admin("status", {})).capabilities.find((c: { id: string }) => c.id === "probe").version;
 
-    assert.equal((await api("/capabilities/probe/sites/allow", { host: "example.com" })).status, 200);
+    // Allow: a new version that declares the site, its ask approved.
+    const allowed = await api("/capabilities/probe/sites/allow", { host: "example.com" });
+    assert.equal(allowed.status, 200, JSON.stringify(allowed.json));
+    assert.deepEqual(allowed.json, { allowed: true, version: v0 + 1 });
     const now = await info("probe");
     assert.deepEqual(now.blockedSites, [], "allowed: no longer listed as blocked");
     assert.deepEqual(
-      now.authorization.items.filter((i) => i.kind === "site"),
-      [{ grant: "site:example.com", kind: "site", approved: true, label: "connect to example.com", host: "example.com" }],
+      now.authorization.items.filter((i) => i.grant === "host:example.com").map((i) => ({ kind: i.kind, approved: i.approved })),
+      [{ kind: "host", approved: true }],
+      "a declared host like any other",
     );
     // Its next call passes the gate (what the site answers, or that this machine is offline, is the site's business).
     assert.notDeepEqual(await probe("undeclared"), { ok: true, value: "denied" }, "reached past the gate");
-    assert.equal((await h.sv.admin("status", {})).capabilities.find((c: { id: string }) => c.id === "probe").ready, true, "still ready: nothing it asks for changed");
+    assert.equal((await h.sv.admin("status", {})).capabilities.find((c: { id: string }) => c.id === "probe").ready, true);
 
-    // Revoked like the others: blocked again.
-    assert.equal((await api("/capabilities/probe/grants/revoke", { grant: "site:example.com" })).status, 200);
+    // Going back to the version before undoes it: blocked again, and listed again once it tries.
+    await h.sv.admin("call", { method: "rollback", args: ["probe", v0] });
     assert.deepEqual(await probe("undeclared"), { ok: true, value: "denied" });
     assert.equal((await info("probe")).blockedSites[0]?.host, "example.com");
   });
