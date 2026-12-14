@@ -1618,6 +1618,28 @@ export const operations = {
         const w = await p.evaluate(() => document.documentElement.scrollWidth);
         if (w > 390) throw new Error(`#/${s} is ${w} px wide on a 390 px phone`);
       }
+      // The sections wrap onto rows inside the page (they used to scroll inside their own row, About cut off by the
+      // edge), each name on one line ("Remote access" took two).
+      await p.goto(`${web}/#/settings/general`);
+      // The page before (a version's, the same layout without these links) stays until this one is ready.
+      await p.locator(".side-list > .side-item[aria-current='page']", { hasText: "General" }).waitFor();
+      const sections = p.locator(".settings-layout > .side-list:has(> .side-item)");
+      const shown = await sections.evaluate((l: Element) => ({
+        over: l.scrollWidth - l.clientWidth,
+        lines: [...l.querySelectorAll(".side-item")].map((i): [string | null, number] => {
+          const r = document.createRange();
+          r.selectNodeContents(i);
+          return [i.textContent, new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size];
+        }),
+      }));
+      if (shown.over > 0 || shown.lines.length !== 5 || shown.lines.some(([, n]: [string | null, number]) => n !== 1)) throw new Error(`Settings' sections on a phone: ${JSON.stringify(shown)}`);
+      // Appearance's choice sits under its word, inside the screen, on a phone narrower than 390 px too.
+      await p.setViewportSize({ width: 360, height: 800 });
+      await p.waitForTimeout(300);
+      const appearance = p.locator(".setting", { hasText: "Appearance" });
+      const [word, choice] = [await appearance.locator(".grow").boundingBox(), await appearance.locator(".segmented").boundingBox()];
+      if (!word || !choice || choice.x + choice.width > 360 || choice.y < word.y + word.height) throw new Error(`Appearance on a 360 px phone: ${JSON.stringify({ word, choice })}`);
+      await p.setViewportSize({ width: 390, height: 844 });
       // A browser that hasn't been asked about the tool's newest version: the strip comes with the drawer open, hidden under it.
       await p.goto(`${web}/#/app/ui-counter?change=1`);
       await p.locator(".drawer").waitFor();
