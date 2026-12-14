@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { test } from "node:test";
 import { bundleProblem, newerLineNote, newestInLine, newestNewerLine, upgradeTarget } from "@hewntools/cli/upgrade.ts";
+
+/** The web client's link to a release on the changelog (About's), which the terminal note must match. */
+const { changelogAt } = (await import(join(import.meta.dirname, "../packages/host-workerd/web/app/links.js"))) as { changelogAt: (v?: string) => string };
 
 test("upgrade target: the newest release in the same 0.x line; stable beats its pre-releases", () => {
   const tags = ["v0.2.0", "v0.1.10", "v0.1.2", "v0.1.2-rc.1", "v0.1.1", "v0.1.0-rc.2", "v0.1.0-rc.10"];
@@ -50,7 +54,7 @@ test("a plain upgrade names a newer line with what it means and the --to command
   assert.match(note, /keeps installing 0\.4 updates\.$/);
   assert.doesNotMatch(note, /;|\bline\b/);
   assert.match(note, /\n {2}2\. Run: hewn upgrade --to 0\.5\.0\n/);
-  assert.match(note, /See what changes: https:\/\/hewn\.tools\/changelog#v0-5-0\n/, "the release's heading, as About links it");
+  assert.ok(note.includes(`See what changes: ${changelogAt("0.5.0")}\n`), "the release's heading, as About links it (changelogAt)");
 });
 
 test("this install builds the workerd host", async () => {
