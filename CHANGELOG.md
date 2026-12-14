@@ -4,6 +4,10 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 ## Unreleased
 
+### New
+
+- **`hewn mcp --inspect` lists Hewn's tools for MCP directories.** A directory that scores servers by starting one and reading its tools couldn't read Hewn's, which is behind sign-in on your machine. This mode answers over stdio with Hewn's own tools, the same everywhere, refuses tool calls, and touches nothing of yours: no home folder, no port, no sign-in. `mcp-inspect.Dockerfile` runs it in a container; it isn't a way to run Hewn. See [Connecting agents](docs/agents.md#for-mcp-directories).
+
 ### Changes
 
 - **Hewn tells you about bigger updates.** If you're on 0.4.x and 0.5.0 comes out, Settings › About now shows it, with the steps to install it when you're ready. A plain `hewn upgrade` never installs a bigger update. It keeps you on 0.4 updates and prints the same steps at the end. See the [quickstart](docs/quickstart.md#upgrade).
@@ -11,6 +15,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 ### Fixes
 
+- An agent that stays connected and asks nothing no longer keeps Hewn from going idle. The keep-alive its connection gets every 15 seconds counted as activity, so a Hewn set up to be suspended when idle never was. And after a wake, an agent that reconnected was turned away (409) and stopped hearing that its tool list changed; now its new connection replaces the old one. See [Suspending Hewn when idle](docs/remote-access.md#suspending-hewn-when-idle).
 - On Linux without bubblewrap, `hewn serve` now says so and how to install it (`sudo apt install bubblewrap`), then exits. Before, it died with an unhandled `spawn bwrap ENOENT` and a stack trace. See [Troubleshooting](docs/troubleshooting.md).
 
 ## 0.4.15 (2026-12-11)

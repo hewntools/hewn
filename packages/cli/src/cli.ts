@@ -31,6 +31,8 @@ import { SKILL_NAME } from "@hewntools/core/skill.ts";
 import { APP_DIR, BUNDLED, NPM_PREFIX } from "./app-dir.ts";
 
 const [cmd, ...args] = process.argv.slice(2);
+// Before anything opens the home folder: `hewn mcp --inspect` lists the tools for a directory and touches nothing.
+if (cmd === "mcp") process.exit(await (await import("./mcp-inspect.ts")).mcpCommand(args));
 const home = openHome();
 const port = Number(process.env.HEWN_PORT ?? 7717);
 const url = `http://127.0.0.1:${port}/mcp`;
@@ -103,7 +105,9 @@ Agents (MCP clients sign in with OAuth; you approve them)
   agents              connected agents; agents pending | approve <code> [--scopes a,b] [--name n] [--only id,id]
                       | deny <code> | scopes <agent> a,b | tool <agent> <tool> on|off | revoke <agent>
   tunnel [status]     reach Hewn from cloud agents (claude.ai, ChatGPT): only MCP and sign-in are exposed
-  tunnel start [--quick | --cloudflared <tunnel> --hostname <host> | --tailscale] | stop`;
+  tunnel start [--quick | --cloudflared <tunnel> --hostname <host> | --tailscale] | stop
+  mcp --inspect       list Hewn's agent tools over stdio, for directories that read an MCP server's tools; it
+                      runs no Hewn (no home folder, no port, no sign-in) and refuses tool calls`;
 
 const flag = (name: string) => args.includes(`--${name}`);
 const option = (name: string) => {
