@@ -55,6 +55,11 @@ describe("the release check, on and off", () => {
     assert.equal(asked, 0, "neither the versions, the newer line nor the notes were asked for");
 
     assert.equal((await api("/settings", { releaseCheck: "no" })).status, 400, "only true or false");
+    // Settings › General › Home keeps updating, on this host's store too.
+    assert.equal((await api("/settings", { homeIdleMinutes: 60 })).json.homeIdleMinutes, 60);
+    assert.equal((await api("/settings")).json.homeIdleMinutes, 60, "kept");
+    assert.equal((await api("/settings", { homeIdleMinutes: 45 })).status, 400);
+    await api("/settings", { homeIdleMinutes: 0 });
     await api("/settings", { releaseCheck: true });
     assert.equal((await api("/status")).json.latest, "9.9.9");
   });

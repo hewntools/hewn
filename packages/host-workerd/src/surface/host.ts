@@ -46,11 +46,23 @@ export interface Settings {
    */
   releaseCheck?: boolean;
   /**
+   * How long an open Home nobody touches (no pointer, key, touch or scroll in its tab) keeps asking for changes, in
+   * minutes; then it stops all its own requests until Refresh on its toast. Unset or 0: no limit. Hosted: always
+   * HOSTED_HOME_IDLE_MINUTES, and a change is refused (the host manages it).
+   */
+  homeIdleMinutes?: HomeIdleMinutes;
+  /**
    * Which login Hewn starts Claude Code with for a build on this machine, yours or an agent's: its sign-in on this
    * Hewn, or your Anthropic API key from Models ("key"; the sign-in while there's none). Unset: "sign-in".
    */
   claudeRunsOn?: RunsOn;
 }
+
+/** The times Settings offers for an untouched Home (0: no limit). */
+export const HOME_IDLE_MINUTES = [0, 10, 30, 60] as const;
+export type HomeIdleMinutes = (typeof HOME_IDLE_MINUTES)[number];
+/** A hosted Hewn's: Hewn's own quiet time before it says it's idle, so an open Home doesn't keep a cell awake. */
+export const HOSTED_HOME_IDLE_MINUTES = 10;
 
 /** Which login a build on this machine starts Claude Code with (Settings › AI: Runs on). */
 export const RUNS_ON = ["sign-in", "key"] as const;
@@ -224,6 +236,7 @@ export function settingsProblems(next: Record<string, unknown>, opts: { remote?:
   if (next.firstRunDone !== undefined && typeof next.firstRunDone !== "boolean") bad.push("firstRunDone must be true or false");
   if (next.codeReading !== undefined && next.codeReading !== "always" && next.codeReading !== "asked") bad.push('codeReading must be "always" or "asked"');
   if (next.releaseCheck !== undefined && typeof next.releaseCheck !== "boolean") bad.push("releaseCheck must be true or false");
+  if (next.homeIdleMinutes !== undefined && !(HOME_IDLE_MINUTES as readonly unknown[]).includes(next.homeIdleMinutes)) bad.push(`homeIdleMinutes must be ${HOME_IDLE_MINUTES.join(", ")} (0: no limit)`);
   const days = next.logRetentionDays as number;
   if (!Number.isInteger(days) || days < 0 || days > 3650) bad.push("logRetentionDays must be 0 (forever) to 3650");
   const dataMB = (n: unknown) => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= MAX_TOOL_DATA_MB;

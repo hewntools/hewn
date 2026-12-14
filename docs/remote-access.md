@@ -130,7 +130,7 @@ Then Hewn never sends the owner to a command:
 
 - Signed out, they get **Sign in** (to `HEWN_HOST_SIGNIN_URL`) or a passkey.
 - The first run skips "who builds".
-- Settings hides what you manage (address, sandbox, backup folder, upgrades, builder).
+- Settings hides what you manage (address, sandbox, backup folder, upgrades, builder), and how long an untouched Home keeps updating: on a hosted Hewn it's always 10 minutes, and a change to it is refused.
 - Agents connect through the public address only.
 - Agents get no standing stream (MCP's GET on a session is answered with 405), since Hewn may be suspended when idle and an agent asking for its stream again would wake it. An agent hears of a changed tool list the next time it lists the tools or connects, not by a push.
 
@@ -151,7 +151,7 @@ If you run Hewn on a machine you can suspend and wake (a VM that sleeps when unu
 - **`nextAlarmAt`** is when the next schedule runs, or null: wake Hewn before it. The daily backup isn't an alarm: **`backup`** says when the newest [backup](data.md#backups) was made (any backup: the nightly one or `hewn backup now`) and whether anything changed since, and you choose whether to wake Hewn for one.
 - What counts as activity: a request from you or an agent, a tool call, a build, a reply on its way, and an open stream writing something (a reply, a build's progress, a changed tool list sent to an agent). An agent that stays connected and asks nothing doesn't count: the keep-alive its connection gets every 15 seconds is Hewn's own. When it reconnects (after a wake, say), that request counts once, and its new connection replaces the old one. With [`HEWN_HOSTED=1`](#running-hewn-for-someone-else-hewn_hosted) agents keep no connection open at all, so there's nothing to reconnect.
 - What doesn't count as activity: `/status`, `/metrics`, the `hewn` commands, health checks, an open page's own refreshes (Home redrawing itself after a change included), refused requests, and what anyone may fetch (the sign-in page's files, the [Agent Skill](building-tools.md#the-skill), OAuth endpoints, `robots.txt`), so a scanner doesn't keep Hewn awake. A [share link](sharing.md#links)'s download does count.
-- An open Home asks Hewn every few seconds whether a tool's data changed, while its tab is visible. That doesn't count as activity, so Hewn still says it's idle, but on a machine that wakes Hewn on any request, a visible Home wakes it within seconds. Close the tab, or hide it, to let it sleep.
+- An open Home asks Hewn every few seconds whether a tool's data changed, while its tab is visible. That doesn't count as activity, so Hewn still says it's idle, but on a machine that wakes Hewn on any request, a visible Home wakes it within seconds. Set **Home keeps updating** (Settings › General) to a time, and a Home nobody touches stops asking after it; or close or hide the tab.
 - After a wake (more than 30 seconds between two of Hewn's looks at the clock, every 5 seconds), Hewn catches up: every schedule that came due runs once, and the day's backup if due. Later schedules run on time. `hewn.log` says what it caught up on.
 - `hewn status` shows the same in a line: `Idle since 14:02 · next alarm 06:00`.
 

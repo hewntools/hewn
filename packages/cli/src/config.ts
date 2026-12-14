@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { PlatformError } from "@hewntools/core/errors.ts";
-import { type JobModel, modelPrefProblems, ownerPrefProblems, RUNS_ON, type RunsOn, settingsProblems, TOOL_DATA_LIMIT_MB } from "@hewntools/host-workerd/surface/host.ts";
+import { HOME_IDLE_MINUTES, type HomeIdleMinutes, type JobModel, modelPrefProblems, ownerPrefProblems, RUNS_ON, type RunsOn, settingsProblems, TOOL_DATA_LIMIT_MB } from "@hewntools/host-workerd/surface/host.ts";
 import { defaultPasses, type Pass, passesIn } from "@hewntools/core/passes.ts";
 import type { Home } from "./home.ts";
 import { SYSTEM_FOLDERS } from "./builders/sandbox.ts";
@@ -47,6 +47,8 @@ export interface PlatformConfig {
   codeReading?: "always" | "asked";
   /** Whether Hewn checks for a newer release (see Settings in surface/host.ts). Unset: on. */
   releaseCheck?: boolean;
+  /** How long an open Home nobody touches keeps asking for changes, in minutes (see Settings in surface/host.ts). Unset: no limit. */
+  homeIdleMinutes?: HomeIdleMinutes;
   /** How long a builder on this machine may go with no activity (no output, no file change) before Hewn stops it and resumes it, in minutes. Unset: 15. Read for each build; platform.json only. */
   builderIdleMinutes?: number;
   /** When the owner accepted Anthropic's Commercial Terms for Claude Code on this Hewn (YYYY-MM-DD), asked once by `hewn builder sign-in claude`. */
@@ -58,7 +60,7 @@ export const DEFAULT_CONFIG: PlatformConfig = { builder: "claude", maxBuildAttem
 /** The defaults here: a host that runs the builder and intake (HEWN_BUILD_URL) makes them the default. */
 const defaults = (): PlatformConfig => ({ ...DEFAULT_CONFIG, ...(process.env.HEWN_BUILD_URL ? { builder: "remote", intake: "remote" } : {}) });
 
-const KEYS = ["builder", "maxBuildAttempts", "sandbox", "intake", "backupDir", "pastBackupDirs", "firstRunDone", "logRetentionDays", "publicListen", "timeZone", "jobsChosen", "jobModels", "agentModels", "buildPasses", "toolDataLimitMB", "toolDataLimitsMB", "builderIdleMinutes", "claudeTermsAccepted", "claudeRunsOn", "codeReading", "releaseCheck"] as const;
+const KEYS = ["builder", "maxBuildAttempts", "sandbox", "intake", "backupDir", "pastBackupDirs", "firstRunDone", "logRetentionDays", "publicListen", "timeZone", "jobsChosen", "jobModels", "agentModels", "buildPasses", "toolDataLimitMB", "toolDataLimitsMB", "builderIdleMinutes", "claudeTermsAccepted", "claudeRunsOn", "codeReading", "releaseCheck", "homeIdleMinutes"] as const;
 
 const path = (home: Home) => join(home.root, "platform.json");
 
@@ -95,7 +97,7 @@ function holdsHome(dir: string, homeRoot: string): boolean {
 /** Re-read on every call so edits apply without restarting Hewn. */
 export function readConfig(home: Home): PlatformConfig {
   // Unknown keys (e.g. the retired "discovery") are ignored.
-  const { builder, maxBuildAttempts, sandbox, intake, backupDir, firstRunDone, logRetentionDays, publicListen, timeZone, jobsChosen, jobModels, agentModels, buildPasses, toolDataLimitMB, toolDataLimitsMB, builderIdleMinutes, claudeTermsAccepted, claudeRunsOn, codeReading, releaseCheck } = { ...defaults(), ...stored(home) } as Record<string, any>;
+  const { builder, maxBuildAttempts, sandbox, intake, backupDir, firstRunDone, logRetentionDays, publicListen, timeZone, jobsChosen, jobModels, agentModels, buildPasses, toolDataLimitMB, toolDataLimitsMB, builderIdleMinutes, claudeTermsAccepted, claudeRunsOn, codeReading, releaseCheck, homeIdleMinutes } = { ...defaults(), ...stored(home) } as Record<string, any>;
   return {
     builder,
     maxBuildAttempts,
@@ -108,6 +110,7 @@ export function readConfig(home: Home): PlatformConfig {
     ...((RUNS_ON as readonly unknown[]).includes(claudeRunsOn) ? { claudeRunsOn } : {}),
     ...(codeReading === "always" || codeReading === "asked" ? { codeReading } : {}),
     ...(typeof releaseCheck === "boolean" ? { releaseCheck } : {}),
+    ...((HOME_IDLE_MINUTES as readonly unknown[]).includes(homeIdleMinutes) ? { homeIdleMinutes } : {}),
     // A whole number of minutes, at least 1; anything else: the default.
     ...(Number.isInteger(builderIdleMinutes) && builderIdleMinutes >= 1 ? { builderIdleMinutes } : {}),
     ...(typeof claudeTermsAccepted === "string" && /^\d{4}-\d{2}-\d{2}$/.test(claudeTermsAccepted) ? { claudeTermsAccepted } : {}),

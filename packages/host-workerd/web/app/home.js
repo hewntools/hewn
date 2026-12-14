@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Home: the first run, the grid of tools and widgets, and Edit Home; and who builds tools.
-import { api, appIcon, caps, commandBlock, enc, fail, glyphCells, h, invalidateCaps, menuFrom, openMenu, setWallpaper, skeleton, tintOf, withContextMenu } from "../kit.js";
+import { api, appIcon, caps, commandBlock, enc, fail, glyphCells, h, holdRefreshes, invalidateCaps, menuFrom, openMenu, resumeRefreshes, setWallpaper, skeleton, tintOf, toast, withContextMenu } from "../kit.js";
 import { agentTile, agentTileOf, buildJobs, jobPicker } from "./agents.js";
 import { connectDialog } from "./connect.js";
 import { grantsSheet } from "./grants.js";
@@ -209,7 +209,29 @@ async function home({ editing = false, auto = false } = {}) {
   };
   let timer = setTimeout(ask, CHANGES_POLL);
   onLeave(() => clearTimeout(timer));
+  untouched();
 }
+
+/**
+ * An untouched Home stops asking: after the owner's time (Settings › General › Home keeps updating; hosted, always
+ * 10 minutes) with no pointer, key, touch or scroll in the tab, the page's own requests are held (the question, the
+ * widgets' timers, the Inbox's) and a toast says so, with Refresh, which lets them go: the question catches up on what
+ * changed meanwhile. Leaving Home lets them go too.
+ */
+function untouched() {
+  const ms = (settings?.homeIdleMinutes ?? 0) * 60_000;
+  if (!ms) return;
+  let note = null;
+  const check = setInterval(() => {
+    if (note || Date.now() - touchedAt < ms) return;
+    holdRefreshes();
+    note = toast("This page stopped updating", { dot: "warn", ms: Infinity, action: ["Refresh", () => ((note = null), (touchedAt = Date.now()), resumeRefreshes())] });
+  }, 5000);
+  onLeave(() => (clearInterval(check), note?.remove(), resumeRefreshes()));
+}
+/** The last input in this tab: a pointer, a key, a touch or a scroll. */
+let touchedAt = Date.now();
+for (const kind of ["pointerdown", "keydown", "touchstart", "wheel", "scroll"]) document.addEventListener(kind, () => (touchedAt = Date.now()), { capture: true, passive: true });
 
 /** How often an open Home asks what changed: a tool's data (its widgets redraw), a build's step (its tile fills in), a new tool. */
 const CHANGES_POLL = 3000;
