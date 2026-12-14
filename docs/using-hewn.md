@@ -58,7 +58,7 @@ The **Inbox** button on the right of the top bar holds everything that needs you
 - model spend at 80% of your [budget](models.md#spending), or calls refused over it
 - tools Hewn suspended because they kept it from responding ([Troubleshooting](troubleshooting.md#tools))
 
-After Hewn is updated, the Inbox also has a notice that names the new version: **Hewn is updated to 0.4.14 · What's new ›**. It asks for nothing, so it sits below the rest. Opening it shows the [changelog](https://hewn.tools/changelog) in a new tab. It counts on the Inbox's badge until you've seen it: once the Inbox has shown it, it's gone when you close the Inbox, until the next update. A new Hewn doesn't get one.
+After Hewn is updated, the Inbox also has a notice that names the new version: **Hewn is updated to 0.4.14 · What's new ›**. It asks for nothing, so it sits below the rest. Opening it shows the [changelog](https://hewn.tools/changelog) in a new tab. It counts on the Inbox's badge until you've seen it: once the Inbox has shown it, it's gone when you close the Inbox, until the next update. If Hewn is updated again while the Inbox is open, the newer notice still shows. A new Hewn doesn't get one, but if it's updated before you ever open the Inbox, you get the notice for that update.
 
 Each row has one action. **Activity** in the Inbox shows what just happened, and builds in progress pulse.
 
@@ -144,6 +144,8 @@ Each step shows how long it took. You can leave: it keeps building. A failed bui
 On a narrow screen, Home is a four-column grid, the menu folds into ☰ (the Inbox stays), and tools open full screen, with **•••** alone in the top bar so the tool's name has the room (**Change…** and **Share…** are in it). The other pages work on a phone, but are laid out for a computer. To reach Hewn from your phone at all, see [Using Hewn from anywhere](remote-access.md).
 
 ![Home on a phone: tools in a four-column grid, the menu folded into ☰ next to the Inbox, and widgets full width below](images/phone-home.png)
+
+In Settings › AI, the choices for **Reading code** and **Second look for new tools** go under their words.
 
 ## Hewn's mark
 

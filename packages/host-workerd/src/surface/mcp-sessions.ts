@@ -24,6 +24,8 @@ interface Session {
   lastSeen: number;
   /** Where links given to the client point (from its last request; see linkOrigin). */
   origin?: string;
+  /** Ends the session's standing stream (its GET), if one is open. */
+  endStanding?: () => Promise<void>;
 }
 
 const IDLE_MS = 2 * 60 * 60 * 1000;
@@ -102,9 +104,12 @@ export class McpSessions {
       s.agent = agent;
       s.origin = origin;
       s.lastSeen = Date.now();
+      // A new request for the standing stream replaces the one Hewn holds: after a suspend that one is dead, and the
+      // library would answer the agent's reconnect with 409, after which it gives up and hears no more list changes.
+      if (req.method === "GET") await s.endStanding?.();
       const res = await s.transport.handleRequest(req);
       if (req.method === "DELETE") this.close(id);
-      return res;
+      return req.method === "GET" && res.ok && res.body ? standing(s, res) : res;
     }
     if (req.method !== "POST") return json(400, { jsonrpc: "2.0", error: { code: -32000, message: "Bad Request: Mcp-Session-Id header is required" }, id: null });
     this.evict(agent.id);
@@ -188,4 +193,34 @@ function tooLarge(bytes?: number): Response {
   const what = bytes ? `This request is ${mb(bytes)}` : "This request is too large";
   const message = `${what}: Hewn takes MCP requests of at most ${mb(MCP_MAX_BODY_BYTES)}. A tool's files may come to ${mb(MAX_BUNDLE_BYTES)} in all; as they travel, base64 makes a file about a third bigger, so send text files as UTF-8 (encoding "utf-8").`;
   return json(413, { jsonrpc: "2.0", error: { code: -32000, message }, id: null });
+}
+
+/** A session's standing stream, passed through so that a later GET can end it (session.endStanding). */
+function standing(s: Session, res: Response): Response {
+  const reader = res.body!.getReader();
+  let closed = false;
+  const end = async () => {
+    if (s.endStanding === end) s.endStanding = undefined;
+    if (closed) return;
+    closed = true;
+    await reader.cancel().catch(() => {});
+    try {
+      controller.close();
+    } catch {
+      // already closed
+    }
+  };
+  let controller!: ReadableStreamDefaultController<Uint8Array>;
+  const body = new ReadableStream<Uint8Array>({
+    start: (c) => void (controller = c),
+    async pull(c) {
+      const { value, done } = await reader.read().catch(() => ({ value: undefined, done: true as const }));
+      if (closed) return;
+      if (done) return void end();
+      c.enqueue(value);
+    },
+    cancel: () => end(),
+  });
+  s.endStanding = end;
+  return new Response(body, res);
 }
