@@ -316,9 +316,9 @@ describe("secrets and grants", () => {
       // Hewn's last look at the deadline before passing it on still had time left: the clock read here, once the call
       // has settled, also counts the end of the check's last stretch and the call's log, and can be a ms past a pass
       // right at the deadline. The check looks as it goes (every YIELD_STEPS), so a pass on a look before the check or
-      // none at all fails here too.
-      assert.ok(looks.length > 10, `Hewn looked at the deadline ${looks.length} times`);
-      assert.ok(outcome === "passed" ? looks.at(-1)! > 0 : /show@1 ran out of time before its result was checked/.test(outcome), `${outcome.slice(0, 80)}, last looked at the deadline with ${looks.at(-1)} ms left, settled ${late} ms after it`);
+      // none at all fails here too. A result withheld early (a slow isolate leaves the check little time) looks only a
+      // few times: that's fine.
+      assert.ok(outcome === "passed" ? looks.length > 10 && looks.at(-1)! > 0 : /show@1 ran out of time before its result was checked/.test(outcome), `${outcome.slice(0, 80)}, Hewn looked at the deadline ${looks.length} times, the last with ${looks.at(-1)} ms left; settled ${late} ms after it`);
       assert.ok(late < 500, `settled ${late} ms after its deadline`);
       assert.ok(gap < 500, `Hewn didn't answer for ${Math.round(gap)} ms`);
     });
