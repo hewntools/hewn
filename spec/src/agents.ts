@@ -39,7 +39,9 @@ export interface AgentTool {
   title: string;
   /**
    * Promises an app acts on (it may skip its confirmation for a read-only tool), so only ones that always hold:
-   * `readOnlyHint` when no call of the tool changes anything, `destructiveHint` when a call can undo work. Left out,
+   * `readOnlyHint` when no call of the tool changes any of the owner's tools, data, builds or schedules (Hewn's own
+   * bookkeeping aside: a log line, a cached widget view, a scratch folder it removes), `destructiveHint` when a call
+   * can undo work. Left out,
    * MCP's defaults apply (not read-only; possibly destructive).
    */
   annotations?: { readOnlyHint?: true; destructiveHint?: true };

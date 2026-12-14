@@ -69,3 +69,28 @@ test("agents: the MCP server offers exactly the spec's tools, with its scopes an
     t.cleanup();
   }
 });
+
+test("spec/agents.md's tool table matches AGENT_TOOLS: each tool's title, scopes and annotations", () => {
+  const md = readFileSync(join(SPEC, "agents.md"), "utf8");
+  // | `name` | Title | discover | invoke | create | modify | Annotations |
+  const lines = md.split("\n");
+  const head = lines.findIndex((l) => l.startsWith("| MCP tool | Title |"));
+  assert.ok(head > 0, "the table's header");
+  const table = lines.slice(head + 2, lines.findIndex((l, i) => i > head && !l.startsWith("|")));
+  const rows = table.map((l) => {
+    const cells = l.split("|").slice(1, -1).map((c) => c.trim());
+    return {
+      name: cells[0].slice(1, -1),
+      title: cells[1],
+      scopes: cells.slice(2, 6).map((c, i) => (c === "yes" ? SCOPES[i] : null)).filter(Boolean),
+      hints: [...cells[6].matchAll(/`(\w+)`/g)].map((h) => h[1]).sort(),
+    };
+  });
+  assert.deepEqual(rows.map((r) => r.name).sort(), AGENT_TOOLS.map((t) => t.name).sort(), "one row per tool");
+  for (const t of AGENT_TOOLS) {
+    const r = rows.find((x) => x.name === t.name)!;
+    assert.equal(r.title, t.title, `${t.name}: title`);
+    assert.deepEqual(r.scopes, SCOPES.filter((s) => t.scopes.includes(s)), `${t.name}: scopes`);
+    assert.deepEqual(r.hints, Object.keys(t.annotations ?? {}).sort(), `${t.name}: annotations`);
+  }
+});
