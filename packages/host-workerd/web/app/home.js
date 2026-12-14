@@ -51,7 +51,10 @@ async function home({ editing = false, auto = false } = {}) {
     view(topBar("home"), h("main", { class: "home", "aria-busy": "true" }, h("div", { class: "home-grid" }, Array.from({ length: 6 }, () => h("span", { class: "skeleton tile-skeleton" })))));
   // Connections live under Accounts, not on Home.
   const onHome = (cs) => [...cs.values()].filter((c) => c.kind !== "connection");
-  const [all0, homeData] = await Promise.all([caps(true, { poll: auto }), api("/home", { refresh: auto }).catch(() => ({ layout: [], gallery: [] }))]);
+  // Home first: where its question about changes starts (`changes`) comes before the tool list is read, so a tool
+  // added in between is a change it hears of.
+  const homeData = await api("/home", { refresh: auto }).catch(() => ({ layout: [], gallery: [] }));
+  const all0 = await caps(true, { poll: auto });
   if (!here()) return;
   const list = onHome(all0);
   setWallpaper(list.map(tintOf), { dim: !list.length });

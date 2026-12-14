@@ -1412,7 +1412,7 @@ export const operations = {
     }
   });
 
-  await step("an open Home redraws a tool's widgets within a few seconds of a write to it, not of a read or another tool's write; it asks nothing while hidden, a failed question waits for the next tick, and the widget's timer still fires (#251)", async () => {
+  await step("an open Home redraws a tool's widgets within a few seconds of a write to it, not of a read or another tool's write; it asks nothing while hidden, a failed question waits for the next tick, and the widget's timer still fires; a tool added while a menu is open waits for it to close (#251)", async () => {
     // ui-counter may be here already (an earlier step's): only what this step installs goes at its end.
     const installed: string[] = [];
     for (const [name, dir] of [["Widget Counter", "widget-counter"], ["UI Counter", "ui-counter"]]) {
@@ -1488,6 +1488,28 @@ export const operations = {
       await p.clock.runFor(15 * 60_000);
       await p.waitForTimeout(500);
       if (!asked.includes("refresh")) throw new Error(`no timed refresh after 15 minutes: ${asked.join(", ")}`);
+      // A tool added while Home is busy (a tile's menu open): no rebuild, and the list is read once, not every tick;
+      // once the menu closes, Home rebuilds on its next tick.
+      await p.evaluate(() => document.querySelector(".home-grid")!.setAttribute("data-e2e", "before"));
+      await p.locator(".home-grid .tile", { hasText: "Widget Counter" }).first().click({ button: "right" });
+      await p.locator(".menu.context").waitFor();
+      let lists = 0;
+      const onList = (r: { url(): string; method(): string }) => void (new URL(r.url()).pathname === "/api/capabilities" && r.method() === "GET" && lists++);
+      p.on("request", onList);
+      try {
+        const added = await sv.admin("install", { name: "Word Explainer", purpose: "Explains words", dir: join(FIX, "word-explainer"), wait: true });
+        if (added.status !== "promoted") throw new Error(added.log.join("\n"));
+        installed.push("word-explainer");
+        await ticks(5);
+        if (lists !== 1) throw new Error(`a busy Home read the list ${lists} times in 5 ticks`);
+        if (!(await p.locator('.home-grid[data-e2e="before"]').count())) throw new Error("Home rebuilt while a menu was open");
+        await p.keyboard.press("Escape");
+        await ticks(2);
+        await p.locator(".home-grid .tile", { hasText: "Word Explainer" }).first().waitFor({ timeout: 5000 });
+        if (await p.locator('.home-grid[data-e2e="before"]').count()) throw new Error("Home didn't rebuild once the menu closed");
+      } finally {
+        p.off("request", onList);
+      }
     } finally {
       await ctx.close();
       // Gone again: the steps after this one see the tools they did before it.
