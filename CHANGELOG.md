@@ -4,6 +4,10 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 ## Unreleased
 
+### New
+
+- **`hewn mcp --inspect` lists Hewn's tools for MCP directories.** A directory that scores servers by starting one and reading its tools couldn't read Hewn's, which is behind sign-in on your machine. This mode answers over stdio with Hewn's own tools, the same everywhere, refuses tool calls, and touches nothing of yours: no home folder, no port, no sign-in. `mcp-inspect.Dockerfile` runs it in a container; it isn't a way to run Hewn. See [Connecting agents](docs/agents.md#for-mcp-directories).
+
 ### Fixes
 
 - On Linux without bubblewrap, `hewn serve` now says so and how to install it (`sudo apt install bubblewrap`), then exits. Before, it died with an unhandled `spawn bwrap ENOENT` and a stack trace. See [Troubleshooting](docs/troubleshooting.md).
