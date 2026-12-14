@@ -8,6 +8,10 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 - **`hewn mcp --inspect` lists Hewn's tools for MCP directories.** A directory that scores servers by starting one and reading its tools couldn't read Hewn's, which is behind sign-in on your machine. This mode answers over stdio with Hewn's own tools, the same everywhere, refuses tool calls, and touches nothing of yours: no home folder, no port, no sign-in. `mcp-inspect.Dockerfile` runs it in a container; it isn't a way to run Hewn. See [Connecting agents](docs/agents.md#for-mcp-directories).
 
+### Changes
+
+- **Agent tools have titles and say which ones only read.** Each of Hewn's agent tools now has a title an app can show ("List your tools" for `capabilities_list`), and the ones no call of which changes anything are marked read-only, so an app may run them without asking first; cancelling a build is marked as one that can undo work. The server also reports Hewn's own version instead of 0.1.0. A connected agent sees its tool list change once. See [the agent contract](spec/agents.md#scopes-and-mcp-tools).
+
 ### Fixes
 
 - An agent that stays connected and asks nothing no longer keeps Hewn from going idle. The keep-alive its connection gets every 15 seconds counted as activity, so a Hewn set up to be suspended when idle never was. And after a wake, an agent that reconnected was turned away (409) and stopped hearing that its tool list changed; now its new connection replaces the old one. See [Suspending Hewn when idle](docs/remote-access.md#suspending-hewn-when-idle).
