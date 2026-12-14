@@ -159,25 +159,46 @@ async function home({ editing = false, auto = false } = {}) {
   view(header, sandboxNotice(), main);
   if (editing) enterEdit();
 
-  // Building tiles fill in live; when a build starts or finishes the grid is rebuilt.
+  // Home asks what changed since it last asked (Hewn's one number, core platform/changes.ts): a page's own refresh, so
+  // it waits while the tab is hidden and never counts as activity, and it reads no rows. A tool's data changed: its
+  // widgets redraw, unless they show that change already (`seen`). The tool list changed: building tiles fill in live,
+  // and the grid is rebuilt when a build starts or finishes. A question that fails waits for the next tick.
   const signature = (cs) => cs.map((c) => `${c.id}:${!!c.building}:${c.ready}:${c.lastBuild?.status}:${c.held}:${c.requests}`).join("|");
   let last = signature(list);
-  const poll = async () => {
+  let since = homeData.changes ?? "";
+  let listChanged = false;
+  const ask = async () => {
     if (!document.body.contains(grid)) return;
-    const next = onHome(await caps(true, { poll: true }).catch(() => new Map()));
-    const busy = grid.querySelector("input.rename") || document.querySelector(".menu.context") || grid.classList.contains("editing");
-    if (signature(next) !== last && !busy) return home({ auto: true });
-    for (const c of next) if (c.building) tiles.get(c.id)?.update(c);
-    last = busy ? last : signature(next);
-    timer = setTimeout(poll, list.some((c) => c.building) || next.some((c) => c.building) ? BUILDING_POLL : IDLE_POLL);
+    const changed = await api(`/home/changes?since=${enc(since)}`, { refresh: true }).catch(() => null);
+    if (!document.body.contains(grid)) return;
+    if (changed) {
+      since = changed.at;
+      listChanged ||= changed.list;
+      for (const w of widgets) {
+        // Hewn started again since: every widget redraws once.
+        if (!changed.tools) (w.want = 0), (w.entry.seen = -1);
+        else if (changed.tools[w.entry.id] > (w.want ?? -1)) w.want = changed.tools[w.entry.id];
+      }
+    }
+    for (const w of widgets) if (!w.entry.missing && w.want > (w.entry.seen ?? -1)) w.refresh({ auto: true });
+    if (listChanged) {
+      const next = await caps(true, { poll: true }).then(onHome, () => null);
+      if (!document.body.contains(grid)) return;
+      if (next) {
+        const busy = grid.querySelector("input.rename") || document.querySelector(".menu.context") || grid.classList.contains("editing");
+        if (signature(next) !== last && !busy) return home({ auto: true });
+        for (const c of next) if (c.building) tiles.get(c.id)?.update(c);
+        if (!busy) (last = signature(next)), (listChanged = false);
+      }
+    }
+    timer = setTimeout(ask, CHANGES_POLL);
   };
-  let timer = setTimeout(poll, list.some((c) => c.building) ? BUILDING_POLL : IDLE_POLL);
+  let timer = setTimeout(ask, CHANGES_POLL);
   onLeave(() => clearTimeout(timer));
 }
 
-/** How often Home looks for changes: while something builds (its tile fills in live), and otherwise (an agent's new tool, a build started elsewhere). */
-const BUILDING_POLL = 2500;
-const IDLE_POLL = 60_000;
+/** How often an open Home asks what changed: a tool's data (its widgets redraw), a build's step (its tile fills in), a new tool. */
+const CHANGES_POLL = 3000;
 
 /** Home label for a building tile: real milestones only (there's no honest % while code is written). */
 const buildingLabel = (b) => (b.step === "tests" && b.tests ? `Testing ${b.tests.passed}/${b.tests.total}` : b.step === "auth" ? "Needs you" : b.step === "waiting" ? "Waiting" : b.step === "critique" ? "Reviewing…" : b.step === "craft" ? "Polishing…" : "Building…");

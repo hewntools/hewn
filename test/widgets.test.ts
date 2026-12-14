@@ -298,6 +298,93 @@ describe("widgets: running", () => {
   });
 });
 
+describe("widgets: redrawn when their tool's data changes", () => {
+  let t: ReturnType<typeof setup>;
+  beforeEach(async () => {
+    t = setup();
+    await installFrom(t.platform, join(FIXTURES, "widget-counter"));
+    await installFrom(t.platform, join(FIXTURES, "ui-counter"));
+  });
+  afterEach(() => t.cleanup());
+  const changed = (since: string) => t.platform.homeChanges(USER, since);
+  const increment = { capabilityId: "widget-counter", operation: "increment" };
+
+  test("a write by an agent, the tool's screen, a schedule or a widget's button names that tool, and no other", async () => {
+    // ui-counter has the screen (its own UI session); widget-counter the rest.
+    const screen = t.platform.uiAgent(t.platform.redeemUiTicket(t.platform.createUiTicket("ui-counter"), "ui-counter"), "ui-counter")!;
+    const schedule = t.platform.createSchedule(USER, { capabilityId: "widget-counter", operation: "increment", input: {}, cadence: "hourly" });
+    const writes: [string, string, () => Promise<unknown>][] = [
+      ["an agent", "widget-counter", () => t.platform.invoke(t.codex, increment)],
+      ["the tool's screen", "ui-counter", () => t.platform.invoke(screen, { capabilityId: "ui-counter", operation: "increment" })],
+      ["a schedule", "widget-counter", () => t.platform.runDueSchedules(schedule.nextRunAt!)],
+      // A widget's button on Home: the owner's call.
+      ["a widget's button", "widget-counter", () => t.platform.invoke(USER, increment)],
+    ];
+    for (const [who, tool, write] of writes) {
+      const { at } = changed("");
+      await write();
+      const c = changed(at);
+      assert.deepEqual(Object.keys(c.tools ?? {}), [tool], who);
+      assert.ok(c.tools![tool] > Number(at.split(".")[1]), who);
+      assert.deepEqual(changed(c.at).tools, {}, `${who}: told once`);
+    }
+  });
+
+  test("a read, and a widget's own run, change nothing", async () => {
+    const { at } = changed("");
+    await t.platform.invoke(t.codex, { capabilityId: "widget-counter", operation: "widget_count" });
+    await t.platform.widget(USER, "widget-counter", "count");
+    assert.deepEqual(changed(at), { at, list: false, tools: {} });
+  });
+
+  test("a refresh says which change it shows, so Home doesn't run it again for that one", async () => {
+    t.platform.setHomeLayout(USER, [{ type: "widget", key: "k1", id: "widget-counter", widget: "count", size: "small" }]);
+    const { at } = changed("");
+    await t.platform.invoke(USER, increment);
+    const r = await t.platform.refreshHomeWidget(USER, "k1");
+    assert.equal((r.view as { value: number }).value, 1);
+    assert.ok(r.seen >= changed(at).tools!["widget-counter"], "shows the press");
+    await t.platform.invoke(t.codex, increment);
+    assert.ok(changed(at).tools!["widget-counter"] > r.seen, "a later write is newer than what it shows");
+  });
+
+  test("the tool list: a change worth a log line, a build's steps", async () => {
+    const { at } = changed("");
+    t.platform.rename(USER, "ui-counter", "Tally");
+    const c = changed(at);
+    assert.equal(c.list, true);
+    assert.deepEqual(c.tools, {}, "no tool's data");
+    assert.equal(changed(c.at).list, false);
+    const b = await t.build(() => t.platform.modify(USER, { capabilityId: "ui-counter", request: "x" }), () => {});
+    assert.equal(b.status, "promoted", b.log.join("\n"));
+    const after = changed(c.at);
+    assert.equal(after.list, true);
+    // A new version's migrations may change its data, and its widgets draw with its code.
+    assert.deepEqual(Object.keys(after.tools ?? {}), ["ui-counter"]);
+  });
+
+  test("asking reads no rows and starts no isolate; an answer from before a restart, or none, is everything", async () => {
+    const { at } = changed("");
+    const { registry, runtime } = t.platform as unknown as { registry: { db: { prepare: (s: string) => unknown; exec: (s: string) => void } }; runtime: { invoke: (...a: unknown[]) => unknown } };
+    const prepare = registry.db.prepare.bind(registry.db);
+    const invoke = runtime.invoke.bind(runtime);
+    const touched: string[] = [];
+    registry.db.prepare = (s) => (touched.push(s), prepare(s));
+    runtime.invoke = (...a) => (touched.push("isolate"), invoke(...a));
+    try {
+      for (let i = 0; i < 20; i++) changed(at);
+    } finally {
+      registry.db.prepare = prepare;
+      runtime.invoke = invoke;
+    }
+    assert.deepEqual(touched, []);
+    assert.deepEqual(changed(""), { at, list: true, tools: null });
+    assert.deepEqual(changed(`another.${at.split(".")[1]}`), { at, list: true, tools: null });
+    assert.deepEqual(changed(`${at.split(".")[0]}.999`), { at, list: true, tools: null }, "a number it never gave");
+    assert.throws(() => t.platform.homeChanges(t.codex, at), /owner/);
+  });
+});
+
 describe("widgets in agent chats (MCP Apps)", () => {
   let t: ReturnType<typeof setup>;
   let server: Server;

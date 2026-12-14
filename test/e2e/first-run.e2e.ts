@@ -1408,6 +1408,89 @@ export const operations = {
     }
   });
 
+  await step("an open Home redraws a tool's widgets within a few seconds of a write to it, not of a read or another tool's write; it asks nothing while hidden, a failed question waits for the next tick, and the widget's timer still fires (#251)", async () => {
+    // ui-counter may be here already (an earlier step's): only what this step installs goes at its end.
+    const installed: string[] = [];
+    for (const [name, dir] of [["Widget Counter", "widget-counter"], ["UI Counter", "ui-counter"]]) {
+      if ((await page.evaluate((id: string) => fetch(`/api/capabilities/${id}`, { headers: { "x-hewn-ui": "1" } }).then((r) => r.status), dir)) === 200) continue;
+      const b = await sv.admin("install", { name, purpose: "Counts", dir: join(FIX, dir), wait: true });
+      if (b.status !== "promoted") throw new Error(b.log.join("\n"));
+      installed.push(dir);
+    }
+    const call = (id: string, operation: string) => page.evaluate(([id, operation]: string[]) => fetch(`/api/capabilities/${id}/invoke`, { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ operation, input: {} }) }).then((r) => r.status), [id, operation]);
+    await page.evaluate(() => fetch("/api/home/widgets", { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ id: "widget-counter", widget: "count", size: "small" }) }));
+    const ctx = await browser.newContext({ viewport: { width: 1000, height: 900 } });
+    await ctx.addCookies(await page.context().cookies());
+    const p = await ctx.newPage();
+    try {
+      const asked: string[] = [];
+      p.on("request", (r: { url(): string; headers(): Record<string, string> }) => {
+        const path = new URL(r.url()).pathname;
+        if (path === "/api/home/changes" || /^\/api\/home\/widgets\/[^/]+\/refresh$/.test(path)) asked.push(path.endsWith("/refresh") ? "refresh" : r.headers()["x-hewn-refresh"] === "1" ? "changes" : "changes (not marked as a refresh)");
+      });
+      await p.clock.install();
+      await p.goto(`${web}/#/`);
+      const value = p.locator(".tile-widget .jw");
+      await value.waitFor();
+      // Its first refresh (no view cached yet), then quiet.
+      await p.clock.runFor(1000);
+      await p.waitForTimeout(500);
+      const ticks = async (n: number) => {
+        for (let i = 0; i < n; i++) await p.clock.runFor(3000), await p.waitForTimeout(150);
+      };
+      const shows = async (n: number) => {
+        for (let i = 0; i < 20 && !(await value.innerText()).includes(String(n)); i++) await ticks(1);
+        if (!(await value.innerText()).includes(String(n))) throw new Error(`the widget still shows ${await value.innerText()}, not ${n}`);
+      };
+      asked.length = 0;
+      // A write made elsewhere: within a tick or two.
+      if ((await call("widget-counter", "increment")) !== 200) throw new Error("increment failed");
+      await ticks(2);
+      await shows(1);
+      if (asked.filter((a) => a === "refresh").length !== 1) throw new Error(`one write, ${asked.filter((a) => a === "refresh").length} redraws`);
+      if (asked.includes("changes (not marked as a refresh)")) throw new Error("Home's question isn't marked as the page's own refresh");
+      // A read, and another tool's write: no redraw.
+      asked.length = 0;
+      if ((await call("widget-counter", "widget_count")) !== 200 || (await call("ui-counter", "increment")) !== 200) throw new Error("a call failed");
+      await ticks(3);
+      if (asked.includes("refresh")) throw new Error(`a read or another tool's write redrew the widget: ${asked.join(", ")}`);
+      if (!asked.includes("changes")) throw new Error("Home didn't ask");
+      // Hidden: nothing goes; shown, the question goes and the widget catches up.
+      await p.evaluate(() => {
+        let hidden = true;
+        Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+        Object.defineProperty(document, "visibilityState", { configurable: true, get: () => (hidden ? "hidden" : "visible") });
+        (window as any).__show = () => ((hidden = false), document.dispatchEvent(new Event("visibilitychange")));
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await ticks(1);
+      asked.length = 0;
+      if ((await call("widget-counter", "increment")) !== 200) throw new Error("increment failed");
+      await ticks(4);
+      if (asked.length) throw new Error(`a hidden Home asked: ${asked.join(", ")}`);
+      await p.evaluate(() => (window as any).__show());
+      await shows(2);
+      // A question that fails waits for the next tick: at most one a tick.
+      await p.route("**/api/home/changes*", (r: any) => r.abort());
+      await ticks(1);
+      asked.length = 0;
+      await ticks(5);
+      const failedAsks = asked.filter((a) => a === "changes").length;
+      if (failedAsks < 1 || failedAsks > 5) throw new Error(`${failedAsks} questions in 5 ticks while they fail`);
+      await p.unroute("**/api/home/changes*");
+      // The widget's own timer (15 minutes for this one) fires with no change.
+      await ticks(1);
+      asked.length = 0;
+      await p.clock.runFor(15 * 60_000);
+      await p.waitForTimeout(500);
+      if (!asked.includes("refresh")) throw new Error(`no timed refresh after 15 minutes: ${asked.join(", ")}`);
+    } finally {
+      await ctx.close();
+      // Gone again: the steps after this one see the tools they did before it.
+      for (const id of installed) await page.evaluate((id: string) => fetch(`/api/capabilities/${id}`, { method: "DELETE", headers: { "x-hewn-ui": "1" } }), id).catch(() => {});
+    }
+  });
+
   if (!real)
     await step("a build's page whose stream ends without done doesn't reconnect it; the page's tick opens it again after a minute and carries it to the end", async () => {
       let release!: () => void;

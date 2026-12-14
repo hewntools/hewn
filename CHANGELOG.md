@@ -11,6 +11,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 ### Changes
 
 - With `HEWN_HOSTED=1`, Hewn offers agents no standing stream: MCP's GET on a session gets 405, which clients take without retrying. On a Hewn that may be suspended when idle, nothing is left for a suspend to cut, so an agent's reconnect no longer wakes it. An agent hears of a changed tool list the next time it lists the tools or connects. Self-hosted Hewn is unchanged. See [Running Hewn for someone else](docs/remote-access.md#running-hewn-for-someone-else-hewn_hosted).
+- **Widgets redraw when their tool's data changes.** A change made anywhere (an agent's call, the tool's own screen, a schedule) now shows on an open Home within a few seconds, instead of at the widget's next timed refresh. Only that tool's widgets redraw. The timer stays, for what changes without a write, like the date. See [Using Hewn](docs/using-hewn.md#home).
 
 ### Fixes
 

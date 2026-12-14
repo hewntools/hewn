@@ -28,9 +28,9 @@ Right-click a widget for **Open**, **Refresh**, **Options…** (for a widget tha
 
 ![Edit Home: an × on every tile and widget, each widget's size below it, and + Add widget and Done at the top](images/edit-home.png)
 
-A widget shows a tool's data at a glance: today's habits, tonight's aurora forecast, a quote. It refreshes by itself. When it couldn't refresh, it keeps the last view and says how old it is.
+A widget shows a tool's data at a glance: today's habits, tonight's aurora forecast, a quote. It redraws when its tool's data changes: at once after one of its own buttons, and within a few seconds of a change made anywhere else (an agent's call, the tool's own screen, a schedule). Only that tool's widgets redraw, and reading data redraws nothing. It also refreshes on its own timer, for what changes without a write, like the date. When it couldn't refresh, it keeps the last view and says how old it is.
 
-Home keeps itself up to date while it's open: a tool being built fills in as it goes, and a tool an agent made or changed elsewhere shows up within a minute.
+Home keeps itself up to date while it's open: a tool being built fills in as it goes, and a tool an agent made or changed elsewhere shows up within a few seconds. While its tab is hidden, Home asks for nothing.
 
 ## Hewn's own tools
 

@@ -7,6 +7,7 @@ import { abiAtLeast, compileSchema, opKey, refreshMs, schemaErrors, WIDGET_SIZES
 import { viewErrors, type WidgetOutput } from "../widgets.ts";
 import { randomToken, sha256 } from "../sha256.ts";
 import type { BuildView } from "./builds.ts";
+import type { ChangesView } from "./changes.ts";
 import { Domain } from "./context.ts";
 
 export class Widgets extends Domain {
@@ -166,17 +167,27 @@ export class Widgets extends Domain {
     return b;
   }
 
-  /** Run a placed widget (Home's refresh). Failures come back as values: Home keeps the last view. */
-  async refreshHomeWidget(owner: Agent, key: string): Promise<{ view: unknown; at: string | null; error: string | null }> {
+  /**
+   * Run a placed widget (Home's refresh). Failures come back as values: Home keeps the last view. `seen`: the change
+   * it shows everything up to (platform/changes.ts), so Home doesn't run it again for a change it already shows.
+   */
+  async refreshHomeWidget(owner: Agent, key: string): Promise<{ view: unknown; at: string | null; error: string | null; seen: number }> {
     const entry = this.homeLayout(owner).find((e) => e.type === "widget" && e.key === key) as Extract<HomeEntryView, { type: "widget" }> | undefined;
     if (!entry) throw new PlatformError("not_found", "no such widget on Home");
+    const seen = this.platform.changes.now();
     try {
       const r = await this.widget(owner, entry.id, entry.widget, entry.input ?? {});
-      return { view: r.view, at: r.at, error: null };
+      return { view: r.view, at: r.at, error: null, seen };
     } catch (e) {
       const c = this.registry.widgetCache(widgetKey(entry.id, entry.widget, entry.input ?? {}));
-      return { view: c?.view ?? null, at: c?.at ?? null, error: (e as Error).message };
+      return { view: c?.view ?? null, at: c?.at ?? null, error: (e as Error).message, seen };
     }
+  }
+
+  /** What changed since an open Home last asked: the tool list, and which tools' data. It reads no rows and starts no isolate. */
+  homeChanges(owner: Agent, since: string | null): ChangesView {
+    requireOwner(owner);
+    return this.platform.changes.since(since);
   }
 }
 

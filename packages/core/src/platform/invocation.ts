@@ -159,7 +159,11 @@ export class Invocation extends Domain {
       throw e;
     } finally {
       endCall?.();
-      if (sideEffect !== "read") this.platform.activity.changed();
+      // Its writes stay even when it fails: Home redraws the tool's widgets either way.
+      if (sideEffect !== "read") {
+        this.platform.activity.changed();
+        this.platform.changes.data(cap.id);
+      }
     }
     // `inserted` is validation's, not the caller's.
     const { secretUpdates, logs: rawLogs, inserted: _inserted, ...rest } = executed;

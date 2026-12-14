@@ -887,6 +887,7 @@ export class Validation extends Domain {
       throw e;
     }
     this.platform.activity.changed();
+    this.platform.changes.data(id);
     // Grants this version no longer asks for go: asking again later means asking the owner again.
     const wanted = new Set(wantedGrants(manifest));
     for (const g of this.registry.grants(id)) {
