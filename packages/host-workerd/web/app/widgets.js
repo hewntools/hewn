@@ -56,21 +56,28 @@ function widgetTile(e, c, { remove, options }) {
     mark();
     await draw();
   };
-  // A widget's button runs one of the tool's own operations, as the owner; destructive ones are
-  // confirmed first. The button stays disabled until the widget has redrawn.
+  // A widget's button runs one of the tool's own operations, as the owner, in one request that brings the widget back
+  // redrawn (only a button its view shows now runs). A destructive one is confirmed first: Hewn answers `confirm`
+  // without running it. The button stays disabled until the widget has redrawn; meanwhile it counts as a refresh on its
+  // way, so Home's tick doesn't send one for the press's own write.
   async function press(b, btn) {
-    const [name, version] = b.operation.split("@");
+    btn.disabled = true;
+    waiting++;
+    const send = (confirmed) => api(`/home/widgets/${enc(e.key)}/press`, { method: "POST", body: { operation: b.operation, input: b.input ?? {}, ...(confirmed ? { confirmed: true } : {}) } });
     try {
-      const cap = await api(`/capabilities/${enc(c.id)}`);
-      const op = cap.operations.find((o) => o.name === name && o.version === Number(version));
-      if (!op) throw new Error(`${c.name} has no ${b.operation}`);
-      if (op.sideEffect === "destructive" && !(await confirmDialog({ title: `${b.label}?`, body: `Runs ${name} on ${c.name}. It changes or removes data, and can't be undone.`, confirm: b.label, danger: true }))) return;
-      btn.disabled = true;
-      await api(`/capabilities/${enc(c.id)}/invoke`, { method: "POST", body: { operation: name, operationVersion: Number(version), input: b.input ?? {} } });
-      await refresh();
+      let r = await send(false);
+      if (r.confirm) {
+        if (!(await confirmDialog({ title: `${b.label}?`, body: `Runs ${b.operation.split("@")[0]} on ${c.name}. It changes or removes data, and can't be undone.`, confirm: b.label, danger: true }))) return void (btn.disabled = false);
+        r = await send(true);
+      }
+      Object.assign(e, r);
+      mark();
+      await draw();
     } catch (err) {
       btn.disabled = false;
       fail(err);
+    } finally {
+      waiting--;
     }
   }
   const resize = (size) => {

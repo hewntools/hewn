@@ -4,7 +4,7 @@
 import { type Agent, requireOwner, requireScope } from "../auth.ts";
 import { PlatformError } from "../errors.ts";
 import { abiAtLeast, compileSchema, opKey, refreshMs, schemaErrors, WIDGET_SIZES, type WidgetManifest, type WidgetSize, widgetOf } from "../manifest.ts";
-import { viewErrors, type WidgetOutput } from "../widgets.ts";
+import { viewErrors, viewFor, type WidgetOutput } from "../widgets.ts";
 import { randomToken, sha256 } from "../sha256.ts";
 import type { BuildView } from "./builds.ts";
 import type { ChangesView } from "./changes.ts";
@@ -187,7 +187,7 @@ export class Widgets extends Domain {
    * Run a placed widget (Home's refresh). Failures come back as values: Home keeps the last view. `seen`: the change
    * it shows everything up to (platform/changes.ts), so Home doesn't run it again for a change it already shows.
    */
-  async refreshHomeWidget(owner: Agent, key: string): Promise<{ view: unknown; at: string | null; error: string | null; seen: number }> {
+  async refreshHomeWidget(owner: Agent, key: string): Promise<HomeRefresh> {
     const entry = this.homeLayout(owner).find((e) => e.type === "widget" && e.key === key) as Extract<HomeEntryView, { type: "widget" }> | undefined;
     if (!entry) throw new PlatformError("not_found", "no such widget on Home");
     const seen = this.platform.changes.now();
@@ -208,6 +208,27 @@ export class Widgets extends Domain {
     for (const key of this.seen.keys()) if (key.startsWith(`${capabilityId}/`)) this.seen.delete(key);
   }
 
+  /**
+   * A press on a placed widget's button (Home), in one step: Hewn runs it only if the widget's current view (its last
+   * one, at its size) declares that button with that input, as the owner, then runs the widget again and gives back
+   * its redrawn view. A destructive one runs only once the owner said yes (`confirmed`): without it, the answer is
+   * `confirm` and nothing ran.
+   */
+  async pressHomeWidget(owner: Agent, key: string, press: { operation: string; input?: unknown }, confirmed = false): Promise<HomeRefresh | { confirm: true }> {
+    const entry = this.homeLayout(owner).find((e) => e.type === "widget" && e.key === key) as Extract<HomeEntryView, { type: "widget" }> | undefined;
+    if (!entry || entry.missing) throw new PlatformError("not_found", "no such widget on Home");
+    const view = entry.view ? viewFor(entry.view as WidgetOutput, entry.size) : undefined;
+    const same = (a: unknown, b: unknown) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
+    const button = view?.buttons?.find((b) => b.operation === press.operation && same(b.input, press.input));
+    if (!button) throw new PlatformError("forbidden", `${entry.title ?? entry.widget} doesn't show that button now: its view has changed since`);
+    const [name, v] = button.operation.split("@");
+    const op = this.activeManifest(entry.id).operations.find((o) => o.name === name && o.version === Number(v));
+    if (!op) throw new PlatformError("not_found", `${entry.id} has no ${button.operation}`);
+    if (op.sideEffect === "destructive" && !confirmed) return { confirm: true };
+    await this.platform.invoke(owner, { capabilityId: entry.id, operation: name, operationVersion: Number(v), input: button.input ?? {} });
+    return this.refreshHomeWidget(owner, key);
+  }
+
   /** What changed since an open Home last asked: the tool list, and which tools' data. It reads no rows and starts no isolate. */
   homeChanges(owner: Agent, since: string | null): ChangesView {
     requireOwner(owner);
@@ -226,6 +247,14 @@ export type HomeEntry = { type: "icon"; id: string; hidden?: true } | { type: "w
 export type HomeEntryView =
   | { type: "icon"; id: string; hidden?: true }
   | (Extract<HomeEntry, { type: "widget" }> & { title?: string; sizes?: WidgetSize[]; refreshMs?: number; open?: string; missing?: true; view: unknown; at: string | null; error: string | null; stale?: true });
+
+/** A placed widget after a refresh: its view (the last one if this run failed), when it was drawn, and the change it shows everything up to. */
+export interface HomeRefresh {
+  view: unknown;
+  at: string | null;
+  error: string | null;
+  seen: number;
+}
 
 export interface WidgetResult {
   capabilityId: string;

@@ -1441,7 +1441,7 @@ export const operations = {
     }
   });
 
-  await step("an open Home redraws a tool's widgets within a few seconds of a write to it, not of a read or another tool's write; it asks nothing while hidden, a failed question waits for the next tick, and the widget's timer still fires; a tool added while a menu is open waits for it to close (#251)", async () => {
+  await step("an open Home redraws a tool's widgets within a few seconds of a write to it, not of a read or another tool's write; it asks nothing while hidden, a failed question waits for the next tick, and the widget's timer still fires; a tool added while a menu is open waits for it to close (#251); its button makes one request and redraws it (#252)", async () => {
     // ui-counter may be here already (an earlier step's): only what this step installs goes at its end.
     const installed: string[] = [];
     for (const [name, dir] of [["Widget Counter", "widget-counter"], ["UI Counter", "ui-counter"]]) {
@@ -1584,6 +1584,16 @@ export const operations = {
       } finally {
         p.off("request", onList);
       }
+      // Its button (#252): one request, and the widget redraws with its answer.
+      const before = Number((await value.innerText()).match(/\d+/)?.[0]);
+      const sent: string[] = [];
+      const onRequest = (r: { url(): string; method(): string }) => new URL(r.url()).pathname.startsWith("/api/") && sent.push(`${r.method()} ${new URL(r.url()).pathname}`);
+      p.on("request", onRequest);
+      await p.locator(".tile-widget").getByRole("button", { name: "Add one" }).click();
+      await shows(before + 1);
+      p.off("request", onRequest);
+      const own = sent.filter((x) => !x.endsWith("/api/home/changes"));
+      if (own.length !== 1 || !/^POST \/api\/home\/widgets\/[^/]+\/press$/.test(own[0])) throw new Error(`a press made ${own.join(", ")}`);
     } finally {
       await ctx.close();
       // Gone again: the steps after this one see the tools they did before it.
