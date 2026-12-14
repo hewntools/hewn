@@ -5,6 +5,8 @@ import type { CheckWarning, Sql } from "./ports.ts";
 
 /** platform_kv: when this store was made, set once by a store made from scratch (none on stores made before it was). */
 export const STORE_CREATED = "store:created";
+/** platform_kv: the version of Hewn that made this store, set with STORE_CREATED when the version is known (none on stores made before it was). */
+export const STORE_MADE_BY = "store:made-by";
 
 export interface CapabilityRow {
   id: string;
@@ -580,13 +582,15 @@ export class Registry {
    */
   private versionRows = new Map<string, Map<number, VersionRow>>();
 
-  constructor(db: Sql) {
+  /** `version`: this Hewn's, kept on a store made here and now (STORE_MADE_BY). */
+  constructor(db: Sql, version?: string) {
     this.db = db;
     // A store made here and now (no schema yet): marked, so what keeps track of Hewn's versions (the Inbox's notice
     // after an upgrade) can tell a new Hewn from one updated from a version before the mark.
     const fresh = !this.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'capabilities'").get();
     this.db.exec(SCHEMA);
     if (fresh) this.setKv(STORE_CREATED, new Date().toISOString());
+    if (fresh && version) this.setKv(STORE_MADE_BY, version);
     // Columns added after their table first shipped: CREATE TABLE IF NOT EXISTS leaves an existing table as it was.
     for (const [table, column, type] of ADDED_COLUMNS) {
       if (!(this.db.prepare(`PRAGMA table_info(${table})`).all() as Row[]).some((c) => c.name === column)) this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);

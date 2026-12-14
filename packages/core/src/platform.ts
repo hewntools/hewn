@@ -193,7 +193,7 @@ export class Platform {
   private d: Domains;
 
   constructor(opts: PlatformOptions) {
-    this.registry = new Registry(opts.sql);
+    this.registry = new Registry(opts.sql, opts.version);
     this.blobs = opts.blobs;
     this.runtime = opts.runtime;
     this.workbench = opts.workbench;
