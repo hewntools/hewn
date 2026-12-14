@@ -354,7 +354,7 @@ A widget is a small card the host draws from a tool's data: on the owner's Home,
 | `description` | Optional, at most 200. |
 | `operation` | `name@N` of a declared **read** operation. |
 | `sizes` | One or more of `small` (1×1), `medium` (2×1), `large` (2×2). |
-| `refresh.every` | How often Home refreshes it while open: `"15m"`, `"1h"`; between 5m and 24h, default 30m. Home also redraws it within a few seconds of any call that writes to the tool, so it needs no Refresh button; the timer is for what changes without a write, like the date. |
+| `refresh.every` | How often Home refreshes it while open: `"15m"`, `"1h"`; between 5m and 24h, default 30m. An open Home also redraws it within a few seconds of any call that writes to this tool, so it needs no Refresh button for this tool's own data; the timer is for what changes without a write here, like the date, or data the widget reads from another tool. |
 | `open` | Optional: `"ui"` or `"ui#section"`, where a tap goes. Needs `ui.available`; the UI sees `#section` as its `location.hash`. Without it, a tap opens the tool's page in the host. |
 
 A connection has no widgets.
