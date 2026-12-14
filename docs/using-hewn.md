@@ -145,7 +145,7 @@ On a narrow screen, Home is a four-column grid, the menu folds into ☰ (the Inb
 
 ![Home on a phone: tools in a four-column grid, the menu folded into ☰ next to the Inbox, and widgets full width below](images/phone-home.png)
 
-In Settings › AI, a choice too wide to sit beside its words goes under them: **Reading code**'s and **Second look for new tools**'.
+In Settings › AI, the choices for **Reading code** and **Second look for new tools** go under their words.
 
 ## Hewn's mark
 
