@@ -95,6 +95,28 @@ const sendOn = async (r: any) => {
 
 const browser = await pw.chromium.launch({ executablePath: findBrowser() });
 const page = await browser.newPage({ viewport: { width: 1000, height: 900 } });
+// The main page's trail, printed when a step fails: every address it goes to (navigations, history.pushState and
+// replaceState, with who called them, hashchange) and which page it draws (its <main>'s class, "busy" while loading),
+// each with the time since the run began. A step that waits for a page that never comes (hewn #257) then says what
+// was drawn instead, and what navigated there.
+const began = Date.now();
+const trail: string[] = [];
+const mark = (line: string) => (trail.push(`${String(Date.now() - began).padStart(8)} ${line}`), trail.length > 200 && trail.shift());
+page.on("framenavigated", (f: any) => f === page.mainFrame() && mark(`nav ${f.url().replace(/^https?:\/\/[^/]+/, "")}`));
+page.on("console", (m: any) => m.text().startsWith("[trail] ") && mark(m.text().slice(8)));
+await page.addInitScript(() => {
+  for (const k of ["pushState", "replaceState"] as const) {
+    const orig = history[k].bind(history);
+    history[k] = (...a: any[]) => (console.log(`[trail] ${k} ${a[2]} ${new Error().stack?.split("\n")[2]?.trim() ?? ""}`), orig(...(a as [any, string, string])));
+  }
+  addEventListener("hashchange", () => console.log(`[trail] hashchange ${location.hash}`));
+  let drawn = "";
+  new MutationObserver(() => {
+    const m = document.querySelector("#app main");
+    const now = m ? `${m.className || "(no class)"}${m.getAttribute("aria-busy") === "true" ? " busy" : ""}` : "none";
+    if (now !== drawn) (drawn = now), console.log(`[trail] drawn ${now} at ${location.hash}`);
+  }).observe(document, { childList: true, subtree: true });
+});
 let failed = false;
 const step = async (name: string, fn: () => Promise<void>) => {
   try {
@@ -103,6 +125,7 @@ const step = async (name: string, fn: () => Promise<void>) => {
   } catch (e) {
     failed = true;
     console.log("✖", name, (e as Error).message.split("\n")[0]);
+    console.log(`the main page's trail, last ${Math.min(trail.length, 80)} lines:\n${trail.slice(-80).join("\n")}`);
     await page.screenshot({ path: shot("fail") });
     throw e;
   }
