@@ -524,6 +524,55 @@ describe("widgets: redrawn when their tool's data changes", () => {
   });
 });
 
+describe("widgets: a button's press on Home, in one step", () => {
+  let t: ReturnType<typeof setup>;
+  let remove = () => {};
+  beforeEach(() => (t = setup()));
+  afterEach(() => (t.cleanup(), remove()));
+  const place = async (dir = join(FIXTURES, "widget-counter")) => {
+    await installFrom(t.platform, dir);
+    t.platform.setHomeLayout(USER, [{ type: "widget", key: "k1", id: "widget-counter", widget: "count", size: "small" }]);
+    await t.platform.refreshHomeWidget(USER, "k1");
+  };
+  const add = { operation: "increment@1", input: {} };
+
+  test("a press runs the button's operation as the owner and comes back with the widget redrawn", async () => {
+    await place();
+    const r = await t.platform.pressHomeWidget(USER, "k1", add);
+    assert.ok(!("confirm" in r));
+    assert.equal((r.view as { value: number }).value, 1);
+    assert.equal(r.error, null);
+    const log = t.platform.logLines("widget-counter", 5).join("\n");
+    assert.match(log, /user increment@1 ok/);
+    assert.match(log, /widget:widget-counter\/count widget_count@1 ok/);
+    assert.deepEqual(t.platform.homeChanges(USER, `${t.platform.homeChanges(USER, "").at.split(".")[0]}.${r.seen}`).tools, {}, "the redraw shows the press");
+  });
+
+  test("only a button the widget's current view declares runs, with its own input", async () => {
+    await assert.rejects(t.platform.pressHomeWidget(USER, "nope", add), /no such widget/);
+    await installFrom(t.platform, join(FIXTURES, "widget-counter"));
+    t.platform.setHomeLayout(USER, [{ type: "widget", key: "k1", id: "widget-counter", widget: "count", size: "small" }]);
+    await assert.rejects(t.platform.pressHomeWidget(USER, "k1", add), { code: "conflict", message: /hasn't drawn a view yet/ });
+    await t.platform.refreshHomeWidget(USER, "k1");
+    await assert.rejects(t.platform.pressHomeWidget(USER, "k1", { operation: "increment@1", input: { by: 5 } }), { code: "conflict", message: /doesn't show that button now/ });
+    await assert.rejects(t.platform.pressHomeWidget(USER, "k1", { operation: "widget_count@1", input: {} }), /doesn't show that button/);
+    await assert.rejects(t.platform.pressHomeWidget(t.claude, "k1", add), /owner/);
+    const { result } = await t.platform.invoke(USER, { capabilityId: "widget-counter", operation: "widget_count" });
+    assert.equal((result as { value: number }).value, 0, "nothing ran");
+  });
+
+  test("a destructive operation asks first: nothing runs until the owner said yes", async () => {
+    const f = fixtureCopy((m) => (m.operations.find((o: { name: string }) => o.name === "increment").sideEffect = "destructive"));
+    remove = f.remove;
+    await place(f.dir);
+    assert.deepEqual(await t.platform.pressHomeWidget(USER, "k1", add), { confirm: true });
+    const { result } = await t.platform.invoke(USER, { capabilityId: "widget-counter", operation: "widget_count" });
+    assert.equal((result as { value: number }).value, 0, "nothing ran");
+    const r = await t.platform.pressHomeWidget(USER, "k1", add, true);
+    assert.equal(((r as { view: { value: number } }).view).value, 1);
+  });
+});
+
 describe("widgets in agent chats (MCP Apps)", () => {
   let t: ReturnType<typeof setup>;
   let server: Server;

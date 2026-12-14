@@ -711,6 +711,11 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
   if (resource === "home" && id === "changes" && method === "GET") return platform.homeChanges(owner, url.searchParams.get("since"));
   if (resource === "home" && id === "layout" && method === "PUT") return { layout: platform.setHomeLayout(owner, (await readJson(req)).entries) };
   if (resource === "home" && id === "widgets" && sub && arg === "refresh" && method === "POST") return platform.refreshHomeWidget(owner, sub);
+  // A press on a widget's button: the call and the redraw in one step.
+  if (resource === "home" && id === "widgets" && sub && arg === "press" && method === "POST") {
+    const b = await readJson(req);
+    return platform.pressHomeWidget(owner, sub, { operation: String(b.operation ?? ""), input: b.input }, b.confirmed === true);
+  }
   // A widget's current view without placing it (the Widgets dialog's preview).
   if (resource === "home" && id === "preview" && method === "POST") {
     const b = await readJson(req);

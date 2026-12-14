@@ -28,7 +28,7 @@ import { Builds, BUILDS_PER_HOUR, type BuildView, type BuildStepState, MAX_RUNNI
 import { CHECKS_PER_HOUR, type ClientCheck, type Pack, PACK_LINK_MS, PACK_PAGE_BYTES, Submissions } from "./platform/submissions.ts";
 import type { CodeFile, CodeText } from "./code.ts";
 import { Validation } from "./platform/validation.ts";
-import { Widgets, type HomeEntryView, type WidgetResult } from "./platform/widgets.ts";
+import { Widgets, type HomeEntryView, type HomeRefresh, type WidgetResult } from "./platform/widgets.ts";
 import { Housekeeping, LOG_RETENTION_DAYS } from "./platform/housekeeping.ts";
 import { Activity, type ActivityView } from "./platform/activity.ts";
 import { Changes, type ChangesView } from "./platform/changes.ts";
@@ -472,7 +472,8 @@ export class Platform {
   setHomeLayout(owner: Agent, entries: unknown): HomeEntryView[] { return this.d.widgets.setHomeLayout(owner, entries); }
   placeWidget(owner: Agent, entry: { id: string; widget: string; size: string; input?: Record<string, unknown> }): HomeEntryView[] { return this.d.widgets.placeWidget(owner, entry); }
   removeWidget(owner: Agent, capabilityId: string, name: string): Promise<BuildView> { return this.d.widgets.removeWidget(owner, capabilityId, name); }
-  refreshHomeWidget(owner: Agent, key: string): Promise<{ view: unknown; at: string | null; error: string | null; seen: number }> { return this.d.widgets.refreshHomeWidget(owner, key); }
+  refreshHomeWidget(owner: Agent, key: string): Promise<HomeRefresh> { return this.d.widgets.refreshHomeWidget(owner, key); }
+  pressHomeWidget(owner: Agent, key: string, press: { operation: string; input?: unknown }, confirmed?: boolean): Promise<HomeRefresh | { confirm: true }> { return this.d.widgets.pressHomeWidget(owner, key, press, confirmed); }
   homeChanges(owner: Agent, since: string | null): ChangesView { return this.d.widgets.homeChanges(owner, since); }
 
   // ---------- housekeeping (platform/housekeeping.ts) ----------
