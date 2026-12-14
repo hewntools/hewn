@@ -123,6 +123,7 @@ export class Data extends Domain {
     await this.blobs.delete(`icons/${capabilityId}`);
     this.schedules.deleteFor(capabilityId);
     this.registry.dropWidgetCache(capabilityId);
+    this.d.widgets.forget(capabilityId);
     for (const name of await this.runtime.listStates(capabilityId, "")) await this.runtime.dropState({ capabilityId, scratch: name });
     await this.runtime.dropState({ capabilityId });
     // Others' grants to call it go too: a new capability under the same id starts with none.
@@ -265,6 +266,7 @@ export class Data extends Domain {
     await this.runtime.dropState(live);
     await this.runtime.migrate(live, migrationsOf(active.files), active.code);
     this.registry.dropWidgetCache(capabilityId);
+    this.d.widgets.forget(capabilityId);
     this.platform.changes.data(capabilityId);
     this.registry.addLifecycleEvent(capabilityId, "start-over", backup ? `data emptied; kept as ${backup}` : "data emptied", owner.id);
     this.logger(`${capabilityId}: started over by ${owner.id}${backup ? ` (backup ${backup})` : ""}`);

@@ -168,6 +168,9 @@ async function home({ editing = false, auto = false } = {}) {
   let last = signature(list);
   let since = homeData.changes ?? "";
   let listChanged = false;
+  // A change Home shows, seen while Home was busy (Edit Home, a rename, a menu): rebuilt once it isn't, asking no more meanwhile.
+  let rebuild = false;
+  const busy = () => grid.querySelector("input.rename") || document.querySelector(".menu.context") || grid.classList.contains("editing");
   const ask = async () => {
     if (!document.body.contains(grid)) return;
     const changed = await api(`/home/changes?since=${enc(since)}`, { refresh: true }).catch(() => null);
@@ -182,15 +185,17 @@ async function home({ editing = false, auto = false } = {}) {
       }
     }
     for (const w of widgets) if (!w.entry.missing && w.want > (w.entry.seen ?? -1)) w.refresh({ auto: true, upTo: w.want });
+    if (rebuild && !busy()) return home({ auto: true });
     if (listChanged) {
       const next = await caps(true, { poll: true }).then(onHome, () => null);
       if (!document.body.contains(grid)) return;
       if (next) {
-        const busy = grid.querySelector("input.rename") || document.querySelector(".menu.context") || grid.classList.contains("editing");
-        // A change Home doesn't show (a secret, a grant) is done with at once; one it shows waits until Home isn't busy.
-        if (signature(next) !== last && !busy) return home({ auto: true });
+        listChanged = false;
         for (const c of next) if (c.building) tiles.get(c.id)?.update(c);
-        if (signature(next) === last) listChanged = false;
+        if (signature(next) !== last) {
+          if (!busy()) return home({ auto: true });
+          rebuild = true;
+        }
       }
     }
     timer = setTimeout(ask, CHANGES_POLL);

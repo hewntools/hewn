@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
@@ -360,6 +360,31 @@ describe("widgets: redrawn when their tool's data changes", () => {
     await t.platform.invoke(t.codex, { capabilityId: "ui-counter", operation: "increment" });
     await t.platform.refreshHomeWidget(USER, "k1");
     assert.equal(entry().stale, undefined, "redrawn; another tool's write doesn't touch it");
+  });
+
+  test("Start over with sample data: the replay's writes are a change too, after the emptying Home may have asked about", async () => {
+    const f = fixtureCopy((_m, dir) => {
+      mkdirSync(join(dir, "sample"), { recursive: true });
+      writeFileSync(join(dir, "sample", "calls.json"), JSON.stringify([{ operation: "increment" }, { operation: "increment" }]));
+    });
+    try {
+      const s = setup();
+      try {
+        await installFrom(s.platform, f.dir);
+        // Home asks between the emptying and the replay (the start-over's own line comes between them).
+        let between = "";
+        const add = s.platform.registry.addLifecycleEvent.bind(s.platform.registry);
+        s.platform.registry.addLifecycleEvent = (id, action, ...rest) => (action === "start-over" && (between = s.platform.homeChanges(USER, "").at), add(id, action, ...rest));
+        const r = await s.platform.startOver(USER, "widget-counter", { confirm: "widget-counter", sample: true });
+        assert.equal(r.sample?.calls, 2);
+        assert.ok(between);
+        assert.deepEqual(Object.keys(s.platform.homeChanges(USER, between).tools ?? {}), ["widget-counter"], "the replay came after Home's question");
+      } finally {
+        s.cleanup();
+      }
+    } finally {
+      f.remove();
+    }
   });
 
   test("the tool list: a change worth a log line, a build's steps", async () => {

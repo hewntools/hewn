@@ -35,7 +35,8 @@ export class Widgets extends Domain {
       const problems = viewErrors(r.result);
       if (problems.length) throw new PlatformError("invalid_output", `widget ${name} returned something no template can draw`, problems);
       this.registry.putWidgetView(key, capabilityId, r.result);
-      this.seen.set(key, seen);
+      // Home's own: an agent's runs (any input, widgets_show) would only add keys Home never reads.
+      if (agent.kind === "user") this.seen.set(key, seen);
       return { capabilityId, widget: name, title: w.title, view: r.result as WidgetOutput, at: new Date().toISOString() };
     } catch (e) {
       this.registry.putWidgetError(key, capabilityId, (e as Error).message);
@@ -192,6 +193,11 @@ export class Widgets extends Domain {
       const c = this.registry.widgetCache(widgetKey(entry.id, entry.widget, entry.input ?? {}));
       return { view: c?.view ?? null, at: c?.at ?? null, error: (e as Error).message, seen };
     }
+  }
+
+  /** A tool's cached views are gone (start over, sample data, a purge): so is what they showed. */
+  forget(capabilityId: string) {
+    for (const key of this.seen.keys()) if (key.startsWith(`${capabilityId}/`)) this.seen.delete(key);
   }
 
   /** What changed since an open Home last asked: the tool list, and which tools' data. It reads no rows and starts no isolate. */
