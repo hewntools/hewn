@@ -1441,7 +1441,7 @@ export const operations = {
     }
   });
 
-  await step("an open Home redraws a tool's widgets within a few seconds of a write to it, not of a read or another tool's write; it asks nothing while hidden, a failed question waits for the next tick, and the widget's timer still fires; a tool added while a menu is open waits for it to close (#251); its button makes one request and redraws it (#252)", async () => {
+  await step("an open Home redraws a tool's widgets within a few seconds of a write to it, not of a read or another tool's write; it asks nothing while hidden, a failed question waits for the next tick, and the widget's timer still fires; a tool added while a menu is open waits for it to close (#251); its button makes one request and redraws it, and a destructive one asks first (#252)", async () => {
     // ui-counter may be here already (an earlier step's): only what this step installs goes at its end.
     const installed: string[] = [];
     for (const [name, dir] of [["Widget Counter", "widget-counter"], ["UI Counter", "ui-counter"]]) {
@@ -1594,6 +1594,44 @@ export const operations = {
       p.off("request", onRequest);
       const own = sent.filter((x) => !x.endsWith("/api/home/changes"));
       if (own.length !== 1 || !/^POST \/api\/home\/widgets\/[^/]+\/press$/.test(own[0])) throw new Error(`a press made ${own.join(", ")}`);
+      // A destructive button asks first: Cancel runs nothing, the button's own label runs it and the widget redraws.
+      const danger = mkdtempSync(join(tmpdir(), "hewn-e2e-danger-"));
+      cpSync(join(FIX, "widget-counter"), danger, { recursive: true });
+      editJson(join(danger, "capability.json"), (m) => {
+        m.id = "danger-counter";
+        m.name = "Danger Counter";
+        m.operations.find((o: { name: string }) => o.name === "increment").sideEffect = "destructive";
+      });
+      const dc = await sv.admin("install", { name: "Danger Counter", purpose: "Counts, destructively", dir: danger, wait: true });
+      rmSync(danger, { recursive: true, force: true });
+      if (dc.status !== "promoted") throw new Error(dc.log.join("\n"));
+      installed.push("danger-counter");
+      await page.evaluate(() => fetch("/api/home/widgets", { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ id: "danger-counter", widget: "count", size: "small" }) }));
+      await p.reload();
+      const dangerValue = p.locator('.tile-widget[aria-label="Count, Danger Counter widget"] .jw');
+      await dangerValue.waitFor();
+      await p.clock.runFor(1000);
+      await p.waitForTimeout(500);
+      const dangerCount = async () => Number((await dangerValue.innerText()).match(/\d+/)?.[0]);
+      const at = await dangerCount();
+      const dangerButton = p.locator('.tile-widget[aria-label="Count, Danger Counter widget"]').getByRole("button", { name: "Add one" });
+      await dangerButton.click();
+      const dialog = p.locator("dialog", { hasText: "Add one?" });
+      await dialog.waitFor();
+      await dialog.getByRole("button", { name: "Cancel" }).click();
+      await ticks(2);
+      if ((await dangerCount()) !== at) throw new Error("Cancel ran the destructive operation");
+      if (await dangerButton.isDisabled()) throw new Error("the button stayed off after Cancel");
+      await dangerButton.click();
+      await dialog.waitFor();
+      await dialog.getByRole("button", { name: "Add one" }).click();
+      for (let i = 0; i < 20 && (await dangerCount()) !== at + 1; i++) await ticks(1);
+      if ((await dangerCount()) !== at + 1) throw new Error(`the destructive press didn't redraw: ${await dangerCount()}`);
+      // Gone again, so the widget-counter's widget is the only one on Home.
+      await page.evaluate(() => fetch("/api/capabilities/danger-counter", { method: "DELETE", headers: { "x-hewn-ui": "1" } }));
+      installed.splice(installed.indexOf("danger-counter"), 1);
+      await p.reload();
+      await value.waitFor();
     } finally {
       await ctx.close();
       // Gone again: the steps after this one see the tools they did before it.

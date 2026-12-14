@@ -76,6 +76,9 @@ function widgetTile(e, c, { remove, options }) {
     } catch (err) {
       btn.disabled = false;
       fail(err);
+      // Refused: the view on screen isn't the one Hewn has (another tab, an agent's run). Drawn again, it shows the
+      // buttons it has now.
+      if (err.status === 409) refresh();
     } finally {
       waiting--;
     }

@@ -219,8 +219,9 @@ export class Widgets extends Domain {
     if (!entry || entry.missing) throw new PlatformError("not_found", "no such widget on Home");
     const view = entry.view ? viewFor(entry.view as WidgetOutput, entry.size) : undefined;
     const same = (a: unknown, b: unknown) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
-    const button = view?.buttons?.find((b) => b.operation === press.operation && same(b.input, press.input));
-    if (!button) throw new PlatformError("forbidden", `${entry.title ?? entry.widget} doesn't show that button now: its view has changed since`);
+    if (!view) throw new PlatformError("conflict", `${entry.title ?? entry.widget} hasn't drawn a view yet, so it has no buttons to press`);
+    const button = view.buttons?.find((b) => b.operation === press.operation && same(b.input, press.input));
+    if (!button) throw new PlatformError("conflict", `${entry.title ?? entry.widget} doesn't show that button now: its view has changed since`);
     const [name, v] = button.operation.split("@");
     const op = this.activeManifest(entry.id).operations.find((o) => o.name === name && o.version === Number(v));
     if (!op) throw new PlatformError("not_found", `${entry.id} has no ${button.operation}`);

@@ -552,9 +552,9 @@ describe("widgets: a button's press on Home, in one step", () => {
     await assert.rejects(t.platform.pressHomeWidget(USER, "nope", add), /no such widget/);
     await installFrom(t.platform, join(FIXTURES, "widget-counter"));
     t.platform.setHomeLayout(USER, [{ type: "widget", key: "k1", id: "widget-counter", widget: "count", size: "small" }]);
-    await assert.rejects(t.platform.pressHomeWidget(USER, "k1", add), /doesn't show that button/, "no view yet");
+    await assert.rejects(t.platform.pressHomeWidget(USER, "k1", add), { code: "conflict", message: /hasn't drawn a view yet/ });
     await t.platform.refreshHomeWidget(USER, "k1");
-    await assert.rejects(t.platform.pressHomeWidget(USER, "k1", { operation: "increment@1", input: { by: 5 } }), /doesn't show that button/);
+    await assert.rejects(t.platform.pressHomeWidget(USER, "k1", { operation: "increment@1", input: { by: 5 } }), { code: "conflict", message: /doesn't show that button now/ });
     await assert.rejects(t.platform.pressHomeWidget(USER, "k1", { operation: "widget_count@1", input: {} }), /doesn't show that button/);
     await assert.rejects(t.platform.pressHomeWidget(t.claude, "k1", add), /owner/);
     const { result } = await t.platform.invoke(USER, { capabilityId: "widget-counter", operation: "widget_count" });
