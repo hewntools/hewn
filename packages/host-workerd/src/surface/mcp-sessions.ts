@@ -6,6 +6,7 @@
 // sessions are gone; clients get 404 for their session id and initialize again (per the spec).
 import type { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { SUPPORTED_PROTOCOL_VERSIONS } from "@modelcontextprotocol/sdk/types.js";
 import type { Agent } from "@hewntools/core/auth.ts";
 import { MAX_BUNDLE_BYTES } from "@hewntools/core/bundle.ts";
 import { type DocPage, docsReader } from "@hewntools/core/docs.ts";
@@ -106,7 +107,8 @@ export class McpSessions {
       s.lastSeen = Date.now();
       // A new request for the standing stream replaces the one Hewn holds: after a suspend that one is dead, and the
       // library would answer the agent's reconnect with 409, after which it gives up and hears no more list changes.
-      if (req.method === "GET") await s.endStanding?.();
+      // Only for a GET the transport will take: one it refuses (406, 400) leaves the working stream alone.
+      if (req.method === "GET" && takesStream(req)) await s.endStanding?.();
       const res = await s.transport.handleRequest(req);
       if (req.method === "DELETE") this.close(id);
       return req.method === "GET" && res.ok && res.body ? standing(s, res) : res;
@@ -193,6 +195,12 @@ function tooLarge(bytes?: number): Response {
   const what = bytes ? `This request is ${mb(bytes)}` : "This request is too large";
   const message = `${what}: Hewn takes MCP requests of at most ${mb(MCP_MAX_BODY_BYTES)}. A tool's files may come to ${mb(MAX_BUNDLE_BYTES)} in all; as they travel, base64 makes a file about a third bigger, so send text files as UTF-8 (encoding "utf-8").`;
   return json(413, { jsonrpc: "2.0", error: { code: -32000, message }, id: null });
+}
+
+/** A GET the transport answers with a stream: it accepts one, and names a protocol version the library knows, if any. */
+function takesStream(req: Request): boolean {
+  const version = req.headers.get("mcp-protocol-version");
+  return !!req.headers.get("accept")?.includes("text/event-stream") && (!version || SUPPORTED_PROTOCOL_VERSIONS.includes(version));
 }
 
 /** A session's standing stream, passed through so that a later GET can end it (session.endStanding). */
