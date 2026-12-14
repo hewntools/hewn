@@ -72,4 +72,26 @@ describe("blocked sites, in the core", () => {
     await t.platform.allowSite(USER, "running-log", "API.Example.com");
     assert.ok(t.platform.registry.grants("running-log").has("host:api.example.com"), "by name, lower case");
   });
+
+  test("an Allow that makes no version leaves no approval behind (a build that doesn't start, an archived tool); a failed one's retry says to use Allow again", async () => {
+    const asked = () => t.platform.registry.grants("running-log").has("host:api.example.com");
+    const builds = (t.platform as any).d.builds;
+    // A build that doesn't start.
+    const open = builds.manifestOnlyModify;
+    builds.manifestOnlyModify = async () => {
+      throw new Error("the workspace couldn't be opened");
+    };
+    await assert.rejects(t.platform.allowSite(USER, "running-log", "api.example.com"), /couldn't be opened/);
+    assert.ok(!asked(), "not left approved");
+    builds.manifestOnlyModify = open;
+    // A failed Allow build: its retry says to use Allow again.
+    const failed = "b-allow-failed";
+    t.platform.registry.insertBuild({ id: failed, capabilityId: "running-log", kind: "modify", request: { capabilityId: "running-log", request: "Allow api.example.com (it tried to reach it and Hewn blocked it)", manifestOnly: true, site: "api.example.com" } as any, requestedBy: USER.id, baseVersion: 1, builder: "keep" });
+    t.platform.registry.updateBuild(failed, { status: "failed" });
+    await assert.rejects(t.platform.retryBuild(USER, failed), /this was Allow on a site; use Allow on its row again/);
+    // An archived tool.
+    t.platform.archive(USER, "running-log");
+    await assert.rejects(t.platform.allowSite(USER, "running-log", "api.example.com"), /not active|no tool/);
+    assert.ok(!asked(), "not left approved");
+  });
 });

@@ -521,7 +521,7 @@ export class Builds extends Domain {
    * Platform-internal: a new version with the active version's files and an edited manifest, run
    * through the normal validation and promotion, with no builder ("keep"). Never a way to change code.
    */
-  async manifestOnlyModify(owner: Agent, capabilityId: string, edit: (m: CapabilityManifest) => void, request: string): Promise<BuildView> {
+  async manifestOnlyModify(owner: Agent, capabilityId: string, edit: (m: CapabilityManifest) => void, request: string, marks: { site?: string } = {}): Promise<BuildView> {
     const cap = this.registry.getCapability(capabilityId);
     if (!cap?.activeVersion || cap.archivedAt) throw new PlatformError("not_found", `${capabilityId} is not active`);
     this.ownersWorkNotLocked(owner, cap.id, cap.activeVersion);
@@ -529,7 +529,7 @@ export class Builds extends Domain {
     const manifest = JSON.parse(text(base.files["capability.json"])) as CapabilityManifest;
     edit(manifest);
     const buildId = newBuildId();
-    this.registry.insertBuild({ id: buildId, capabilityId, kind: "modify", request: { capabilityId, request, manifestOnly: true }, requestedBy: owner.id, baseVersion: cap.activeVersion, builder: "keep" });
+    this.registry.insertBuild({ id: buildId, capabilityId, kind: "modify", request: { capabilityId, request, manifestOnly: true, ...marks }, requestedBy: owner.id, baseVersion: cap.activeVersion, builder: "keep" });
     await this.workbench.open(buildId, { ...base.files, "capability.json": bytes(JSON.stringify(manifest, null, 2) + "\n") });
     this.buildEvent(buildId, `opened from v${cap.activeVersion}: manifest only (${request})`, `build ${buildId} [modify ${capabilityId} by ${owner.id}]`);
     this.setStep(buildId, capabilityId, "spec");
@@ -544,12 +544,21 @@ export class Builds extends Domain {
    */
   async siteOnlyModify(owner: Agent, capabilityId: string, host: string): Promise<BuildView> {
     requireOwner(owner);
+    const cap = this.registry.getCapability(capabilityId);
+    if (!cap?.activeVersion || cap.archivedAt) throw new PlatformError("not_found", `${capabilityId} is not active`);
     this.noChangeOnItsWay(capabilityId, `allow ${host}`);
-    // Approved first, as a model replacement's grant is: the version goes live ready, with no moment between.
-    this.ownersWorkNotLocked(owner, capabilityId, this.registry.getCapability(capabilityId)?.activeVersion ?? null);
+    // Approved first, as a model replacement's grant is: the version goes live ready, with no moment between. If no
+    // build starts, the approval goes again (allowSite takes it back if the build fails).
+    this.ownersWorkNotLocked(owner, capabilityId, cap.activeVersion);
+    const asked = (this.registry.getVersion(capabilityId, cap.activeVersion)?.manifest.requires?.hosts ?? []).includes(host);
     this.registry.approveGrant(capabilityId, "host", host, owner.id);
     this.registry.addGrantEvent(capabilityId, "approve", `host:${host}`, owner.id);
-    return this.manifestOnlyModify(owner, capabilityId, (m) => (m.requires = { ...(m.requires ?? {}), hosts: [...new Set([...(m.requires?.hosts ?? []), host])] }), `Allow ${host} (it tried to reach it and Hewn blocked it)`);
+    try {
+      return await this.manifestOnlyModify(owner, capabilityId, (m) => (m.requires = { ...(m.requires ?? {}), hosts: [...new Set([...(m.requires?.hosts ?? []), host])] }), `Allow ${host} (it tried to reach it and Hewn blocked it)`, { site: host });
+    } catch (e) {
+      if (!asked) this.registry.revokeGrant(capabilityId, "host", host);
+      throw e;
+    }
   }
 
   /**
@@ -1410,7 +1419,7 @@ export class Builds extends Domain {
     }
     // The drawer's conversation goes with the build; else the one the failed build kept.
     const kept = this.checkConversation(agent, opts.with?.conversation);
-    if (old.kind === "modify" && old.request.manifestOnly) throw new PlatformError("conflict", /^Allow /.test(String(old.request.request ?? "")) ? "this was Allow on a site; use Allow on its row again instead of retrying" : "this was a model replacement; replace the model again instead of retrying");
+    if (old.kind === "modify" && old.request.manifestOnly) throw new PlatformError("conflict", typeof old.request.site === "string" ? "this was Allow on a site; use Allow on its row again instead of retrying" : "this was a model replacement; replace the model again instead of retrying");
     return (async () => {
       // A Polish again, with its conversation (`polish` takes it from the build it retries).
       if (old.kind === "modify" && isPolish(old.request)) return this.polish(agent, { capabilityId: old.capabilityId, ...(typeof req.note === "string" ? { note: req.note } : {}), ...(req.realData ? { realData: true } : {}), ...pickAsk(req) }, marks);

@@ -19,7 +19,7 @@ import { fromBase64, toBase64 } from "@hewntools/core/files.ts";
 import { checkToJson } from "@hewntools/core/checks.ts";
 import { Platform } from "@hewntools/core/platform.ts";
 import { NO_READER_SET_UP } from "@hewntools/core/platform/builds.ts";
-import { resolveHosts } from "@hewntools/core/platform/grants.ts";
+import { BLOCKED_SITES_KEPT, resolveHosts } from "@hewntools/core/platform/grants.ts";
 import type { Blobs, BuildJob, CapabilityRuntime, CodeRef, Files, SecretStore, Sql, StateRef, Workbench } from "@hewntools/core/ports.ts";
 import { randomToken, sameDigest } from "@hewntools/core/sha256.ts";
 import { handle, McpSessions } from "./surface/index.ts";
@@ -351,7 +351,7 @@ export interface ToolCall extends CallInFlight {
   over: boolean;
   /** A fetch went out of its isolate while it ran (Egress's mark): it reached past its input (abi.ts Thrown). */
   reached?: boolean;
-  /** Sites a fetch of its was refused, counted once a call (a tool looping on one writes the owner's database once). */
+  /** Sites a fetch of its was refused, each counted once a call, and at most BLOCKED_SITES_KEPT of them. */
   blocked?: Set<string>;
 }
 
@@ -753,7 +753,8 @@ export class HewnDO extends DurableObject<Env> {
       const calls = [...this.toolCalls.values()].filter((c) => c.isolate === mark.isolate && c.state === "" && !c.over);
       if (new Set(calls.map((c) => c.capabilityId)).size !== 1) return;
       const call = calls[0];
-      if (call.blocked?.has(mark.denied)) return;
+      // Once a site a call, and no more sites a call than a tool keeps: a call trying a new site each time writes no more.
+      if (call.blocked?.has(mark.denied) || (call.blocked?.size ?? 0) >= BLOCKED_SITES_KEPT) return;
       (call.blocked ??= new Set()).add(mark.denied);
       this.platform.noteBlockedSite(call.capabilityId, mark.denied);
       return;

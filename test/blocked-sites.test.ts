@@ -91,6 +91,12 @@ describe("a site a live tool tried and Hewn blocked", () => {
     assert.equal((await info("probe")).blockedSites[0]?.host, "example.com");
   });
 
+  test("a call that tries the same site again and again counts once", async () => {
+    const before = (await info("probe")).blockedSites.find((b) => b.host === "example.com")?.today ?? 0;
+    assert.deepEqual(await probe("undeclared-again"), { ok: true, value: "denied" });
+    assert.equal((await info("probe")).blockedSites.find((b) => b.host === "example.com")?.today, before + 1, "four refusals, one call: one");
+  });
+
   test("a site it can reach now isn't listed; an address can't be allowed, only ignored", async () => {
     // site-connection reaches the host its SITE_URL names: one it tried before the setting named it drops off.
     assert.equal((await site("https://example.net/")).status, 403);
