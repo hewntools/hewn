@@ -158,7 +158,14 @@ body.app-mode #app { height: 100vh; }
 .column.info { gap: 18px; padding-top: var(--s5); }
 .info-page { --w: 1100px; }
 .info-head { display: flex; align-items: center; gap: 20px; }
-@media (max-width: 760px) { .info-head { flex-wrap: wrap; } }
+/* On a phone the head stacks: the icon and the name on one row, then the purpose and the button at full width.
+   Beside the icon and the button, a long name and its purpose had half the screen (the name wrapped to five lines). */
+@media (max-width: 760px) {
+  .info-head { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px 16px; }
+  .info-head > .col { display: contents; }
+  .info-head > .col > :not(h1), .info-head > button { grid-column: 1 / -1; }
+  .info-head > button { width: 100%; }
+}
 .info-notice { align-items: center; }
 .info-sections { display: flex; flex-direction: column; gap: var(--s4); }
 .info-col { display: contents; }
