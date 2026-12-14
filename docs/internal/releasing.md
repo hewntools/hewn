@@ -1,6 +1,6 @@
 # Releasing
 
-Users install with `npm install -g @hewntools/cli` (or `curl -fsSL https://hewn.tools/install.sh | sh`, which does the same). `hewn upgrade` installs the newest published release in their 0.x line (or prints the command when npm's global folder needs sudo), then backs up and restarts; when a newer line is out, it prints the command to move there. Contributors who run Hewn from a checkout (`./install.sh`) upgrade by moving to the newest tag in their line. Either way, a release is a tag **and** a published package with the same version.
+Users install with `npm install -g @hewntools/cli` (or `curl -fsSL https://hewn.tools/install.sh | sh`, which does the same). `hewn upgrade` installs the newest published release in their 0.x line (or prints the command when npm's global folder needs sudo), then backs up and restarts. When a newer line is out, it prints the command to move there. Contributors who run Hewn from a checkout (`./install.sh`) upgrade by moving to the newest tag in their line. Either way, a release is a tag **and** a published package with the same version.
 
 ## Cut a release
 

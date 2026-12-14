@@ -488,11 +488,11 @@ async function aboutSection() {
           // Hosted: the host moves this Hewn to new releases.
           settings?.hosted
             ? h("div", { class: "small muted" }, "Upgrades happen for you. Your tools and data stay.")
-            : [h("div", { class: "small muted" }, "Upgrade from a terminal. Backups run first; your tools and data stay."), commandBlock(`${CLI} upgrade`)],
+            : [h("div", { class: "small muted" }, "Upgrade from a terminal. A backup runs first, and your tools and data stay."), commandBlock(`${CLI} upgrade`)],
         ],
         newerLine && [
-          h("span", { class: "strong" }, `${newerLine} is out: a new line`),
-          h("div", { class: "small muted" }, `A new line (${line(newerLine)}) can change how Hewn works, so moving to it is your choice; ${CLI} upgrade stays on ${line(status.version)}. Move from a terminal. Backups run first; your tools and data stay.`),
+          h("span", { class: "strong" }, `${newerLine} is out`),
+          h("div", { class: "small muted" }, `It starts a new line, so it can change more than a usual update. Move when it suits you. Until then, ${CLI} upgrade keeps you on ${line(status.version)}. A backup runs first, and your tools and data stay.`),
           commandBlock(`${CLI} upgrade --to ${newerLine}`),
         ],
         h("a", { class: "small", href: CHANGELOG_URL, target: "_blank", rel: "noopener" }, "What's new ›"),

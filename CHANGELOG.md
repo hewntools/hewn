@@ -6,8 +6,8 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 ### Changes
 
-- **Hewn tells you when a new line is out.** Settings › About now names a newer line's release too (0.5.0 for a Hewn on 0.4.x), says what a new line means, and shows the command to move: `hewn upgrade --to 0.5.0`. A plain `hewn upgrade` still stays in your line, then prints that command. See the [quickstart](docs/quickstart.md#upgrade).
-- **Only releases are offered, never a pre-release.** The check for new versions and a plain `hewn upgrade` skip versions like `0.4.17-rc.1`; a Hewn on a pre-release is offered the release after it. `hewn upgrade --to <version>` still installs one on purpose.
+- **Hewn tells you when a new line is out.** If you're on 0.4.x and 0.5.0 comes out, Settings › About now says so, explains that a new line can change more than a usual update, and shows the command to move: `hewn upgrade --to 0.5.0`. A plain `hewn upgrade` keeps you on your line and prints that command at the end. See the [quickstart](docs/quickstart.md#upgrade).
+- **Only releases are offered, never a pre-release.** The check for new versions and a plain `hewn upgrade` skip versions like `0.4.17-rc.1`. If you're on a pre-release, you're offered the release that follows it. `hewn upgrade --to <version>` still installs a pre-release if you ask for one.
 
 ### Fixes
 

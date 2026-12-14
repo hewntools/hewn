@@ -33,8 +33,9 @@ test("a newer line: its newest release is named, never a candidate of it, and ne
 
 test("a plain upgrade names a newer line with what it means and the --to command, and stays in its own", () => {
   const note = newerLineNote("v0.5.0", "0.4.16");
-  assert.match(note, /^Hewn 0\.5\.0 is out: a new line \(0\.5\)\./);
-  assert.match(note, /`hewn upgrade` stays on 0\.4\./);
+  assert.match(note, /^Hewn 0\.5\.0 is out\. It starts a new line/);
+  assert.match(note, /`hewn upgrade` keeps you on 0\.4 until you choose to move\./);
+  assert.doesNotMatch(note, /;/);
   assert.match(note, /\n {2}hewn upgrade --to 0\.5\.0$/);
 });
 
