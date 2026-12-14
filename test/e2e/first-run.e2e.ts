@@ -1604,6 +1604,32 @@ export const operations = {
     }
   });
 
+  await step("on a phone, New's small lines (New tool, Or install) stay off the H's dots, also with six lines in the box", async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    await ctx.addCookies(await page.context().cookies());
+    const p = await ctx.newPage();
+    try {
+      await p.goto(`${web}/#/new`);
+      const box = p.locator("textarea.composer-input");
+      await box.waitFor();
+      await p.locator(".start-from .eyebrow", { hasText: "Or install" }).waitFor();
+      for (const lines of [0, 6]) {
+        await box.fill(Array.from({ length: lines }, (_, i) => `Line ${i + 1} of what it should do`).join("\n"));
+        await p.waitForTimeout(300);
+        const m = await p.evaluate(() => {
+          const pre = document.querySelector(".ascii-field pre.new-ascii")!.getBoundingClientRect();
+          const lowest = Math.max(...[...document.querySelectorAll(".moment-col .eyebrow")].map((e) => e.getBoundingClientRect().bottom));
+          // At rest the H's dots start about a seventh of the way down its box (75 of 520 px at this size).
+          return { lowest, dots: pre.top + pre.height / 7 };
+        });
+        if (m.lowest > m.dots) throw new Error(`New on a phone, ${lines} lines in the box: a small line ends at ${m.lowest} px, the H's dots start at ${m.dots} px`);
+      }
+      await box.fill("");
+    } finally {
+      await ctx.close();
+    }
+  });
+
   await step("on a phone, Settings is no wider than the screen, and the Change drawer covers the tool's \"got what you asked for?\" strip", async () => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
     await ctx.addCookies(await page.context().cookies());
