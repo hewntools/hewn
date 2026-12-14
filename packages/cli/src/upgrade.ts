@@ -56,10 +56,19 @@ export function newestNewerLine(version: string, tags: string[] = releaseTags())
   return newest && compareVersions(`${lineOf(newest)}.0`, `${lineOf(version)}.0`) > 0 ? newest : undefined;
 }
 
-/** What a plain `hewn upgrade` says when a newer line is out: it doesn't move there by itself. */
+/** What a plain `hewn upgrade` says when a newer line is out (a bigger update): it doesn't install it by itself. */
 export function newerLineNote(newer: string, version: string): string {
   const v = newer.replace(/^v/, "");
-  return `Hewn ${v} is out. It starts a new line, so it can change more than a usual update. \`hewn upgrade\` keeps you on ${lineOf(version)} until you choose to move. To move (a backup runs first):\n  hewn upgrade --to ${v}`;
+  return [
+    `Hewn ${v} is out. It's a bigger update, so a plain \`hewn upgrade\` doesn't install it.`,
+    "",
+    "When you're ready:",
+    `  1. See what changes: https://hewn.tools/changelog`,
+    `  2. Run: hewn upgrade --to ${v}`,
+    "     It backs up your data first. Your tools and data stay.",
+    "",
+    `Not now? Nothing changes. \`hewn upgrade\` keeps installing ${lineOf(version)} updates.`,
+  ].join("\n");
 }
 
 /** Install exactly what the lockfile says (a plain `npm install` over an old tree can leave it broken). */

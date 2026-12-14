@@ -86,9 +86,9 @@ Or ask in the web client, in the **New** tile on Home: what you ask for there go
 hewn upgrade
 ```
 
-It installs the newest release in your minor line (e.g. 0.4.x), checks that it starts (and goes back if it doesn't), backs up your data, and restarts Hewn. If npm needs `sudo`, it prints the command, then `hewn upgrade --restart-only` finishes. It never installs a pre-release like `0.4.17-rc.1` unless you name it with `--to`. A new minor release is a move you choose. When one is out, `hewn upgrade` tells you at the end and prints the command: `hewn upgrade --to 0.5.0`. `hewn version` shows what you're on. Open pages say **Hewn was updated**, with **Reload**, and the Inbox has a notice that links to the changelog.
+It installs the newest release in your minor line (e.g. 0.4.x), checks that it starts (and goes back if it doesn't), backs up your data, and restarts Hewn. If npm needs `sudo`, it prints the command, then `hewn upgrade --restart-only` finishes. It never installs a pre-release like `0.4.17-rc.1` unless you name it with `--to`. A bigger update (from 0.4.x to 0.5.0) is never installed on its own. When one is out, `hewn upgrade` tells you at the end and prints the steps, ending with `hewn upgrade --to 0.5.0`. `hewn version` shows what you're on. Open pages say **Hewn was updated**, with **Reload**, and the Inbox has a notice that links to the changelog.
 
-Settings › About says when a newer release is out, in your line or in a new one. For a new line it also says what that means and shows the command to move. To know, Hewn asks npm (or a git checkout's remote) at most twice a day, and reads the changelog on GitHub once one is; **Check for new versions** there turns that off. `hewn upgrade` works either way.
+Settings › About says when a newer release is out. A bigger update gets its own card, with the steps to install it when you're ready. To know, Hewn asks npm (or a git checkout's remote) at most twice a day, and reads the changelog on GitHub once one is; **Check for new versions** there turns that off. `hewn upgrade` works either way.
 
 ## Uninstall
 

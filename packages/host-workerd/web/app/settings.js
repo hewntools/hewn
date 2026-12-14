@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Settings: General · AI · Remote access · Data · About.
-import { ago, api, appIcon, BRAND, CHANGELOG_URL, capRef, CLI, commandBlock, confirmDialog, enc, fail, formSheet, h, invalidateCaps, modal, setWallpaper, sheetActions, skeleton, toast } from "../kit.js";
+import { ago, api, appIcon, BRAND, CHANGELOG_URL, capRef, changelogAt, CLI, commandBlock, confirmDialog, enc, fail, formSheet, h, invalidateCaps, modal, setWallpaper, sheetActions, skeleton, toast } from "../kit.js";
 import { installFromFileOrLink } from "./install.js";
 import { addPasskey, knownPasskeys, passkeyError, passkeysSupported } from "../passkey.js";
 import { deviceName } from "./add-passkey.js";
@@ -461,9 +461,9 @@ async function aboutSection() {
   const here = stillHere();
   const [status, machine, s] = await Promise.all([api("/status").catch(() => ({})), hewnMachine(), api("/settings").then(setSettings)]);
   const newer = status.latest && status.version && cmpVersion(status.latest, status.version) > 0;
-  // A newer line (0.5 on 0.4): named with what it means; moving to it is the owner's choice. Hosted: the host moves it.
-  const newerLine = !s.hosted && status.newerLine && status.version && cmpVersion(status.newerLine, status.version) > 0 ? status.newerLine : null;
-  const line = (v) => String(v).split(".").slice(0, 2).join(".");
+  // A bigger update (0.5 on 0.4): never installed by a plain upgrade, so it gets its own card with the steps. Hosted: the host moves it.
+  const bigger = !s.hosted && status.newerLine && status.version && cmpVersion(status.newerLine, status.version) > 0 ? status.newerLine : null;
+  const minor = (v) => String(v).split(".").slice(0, 2).join(".");
   const checking = s.releaseCheck !== false;
   const releaseCheck = h("input", { type: "checkbox", class: "switch", checked: checking, "aria-label": "Check for new versions" });
   releaseCheck.addEventListener("change", () => saveSettings({ releaseCheck: releaseCheck.checked }, releaseCheck.checked ? "Hewn checks for new versions" : "Hewn won't check for new versions"));
@@ -476,26 +476,38 @@ async function aboutSection() {
       { class: "card about-card" },
       brandTile(56),
       h("div", { class: "grow col" }, h("span", { class: "about-name" }, `${BRAND} ${status.version ?? ""}`), h("span", { class: "small muted" }, [status.dataFormat && `Data format ${status.dataFormat}`, status.abi && `ABI ${status.abi}`, !settings?.hosted && `on ${machine.word}`].filter(Boolean).join(" · "))),
-      newer || newerLine ? h("span", { class: "pill warn with-dot" }, "update") : status.latest ? h("span", { class: "pill ok with-dot" }, "up to date") : h("span", { class: "pill" }, checking ? "can't check now" : "not checked"),
+      newer || bigger ? h("span", { class: "pill warn with-dot" }, "update") : status.latest ? h("span", { class: "pill ok with-dot" }, "up to date") : h("span", { class: "pill" }, checking ? "can't check now" : "not checked"),
     ),
-    (newer || newerLine) &&
+    newer &&
       h(
         "div",
         { class: "card stack-sm upgrade-card" },
-        newer && [
-          h("span", { class: "strong" }, `${status.latest} is out`),
-          (status.notes ?? []).map((r) => releaseNotes(r, status.notes.length > 1)),
-          // Hosted: the host moves this Hewn to new releases.
-          settings?.hosted
-            ? h("div", { class: "small muted" }, "Upgrades happen for you. Your tools and data stay.")
-            : [h("div", { class: "small muted" }, "Upgrade from a terminal. A backup runs first, and your tools and data stay."), commandBlock(`${CLI} upgrade`)],
-        ],
-        newerLine && [
-          h("span", { class: "strong" }, `${newerLine} is out`),
-          h("div", { class: "small muted" }, `It starts a new line, so it can change more than a usual update. Move when it suits you. Until then, ${CLI} upgrade keeps you on ${line(status.version)}. A backup runs first, and your tools and data stay.`),
-          commandBlock(`${CLI} upgrade --to ${newerLine}`),
-        ],
+        h("span", { class: "strong" }, `${status.latest} is out`),
+        (status.notes ?? []).map((r) => releaseNotes(r, status.notes.length > 1)),
+        // Hosted: the host moves this Hewn to new releases.
+        settings?.hosted
+          ? h("div", { class: "small muted" }, "Upgrades happen for you. Your tools and data stay.")
+          : [h("div", { class: "small muted" }, "Upgrade from a terminal. A backup runs first, and your tools and data stay."), commandBlock(`${CLI} upgrade`)],
         h("a", { class: "small", href: CHANGELOG_URL, target: "_blank", rel: "noopener" }, "What's new ›"),
+      ),
+    bigger &&
+      h(
+        "div",
+        { class: "card upgrade-card bigger-update" },
+        h(
+          "div",
+          { class: "col" },
+          h("div", { class: "row tight" }, h("span", { class: "strong grow" }, `${BRAND} ${bigger} is out`), h("span", { class: "pill info" }, "Bigger update")),
+          h("span", { class: "small muted" }, "Some things may work differently after it, so it waits until you choose to update."),
+        ),
+        h(
+          "ol",
+          { class: "upgrade-steps" },
+          h("li", {}, h("div", {}, h("span", { class: "step-title" }, "See what changes"), h("a", { class: "small", href: changelogAt(bigger), target: "_blank", rel: "noopener" }, `What's new in ${bigger} ›`))),
+          h("li", {}, h("div", {}, h("span", { class: "step-title" }, "Run this in a terminal"), commandBlock(`${CLI} upgrade --to ${bigger}`))),
+          h("li", {}, h("div", {}, h("span", { class: "step-title" }, "That's it"), h("span", { class: "small muted" }, "Hewn backs up your data, updates and restarts. Your tools and data stay."))),
+        ),
+        h("div", { class: "small muted upgrade-foot" }, "Not now? Nothing changes. ", h("span", { class: "mono" }, `${CLI} upgrade`), ` keeps installing ${minor(status.version)} updates.`),
       ),
     settingsCard(
       setting("Docs", "Getting started, building tools, agents, your data", h("a", { class: "btn sm", href: DOCS_URL, target: "_blank", rel: "noopener" }, "Open")),
