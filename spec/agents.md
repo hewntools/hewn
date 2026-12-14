@@ -12,7 +12,7 @@ The contract is [`src/agents.ts`](src/agents.ts): the scopes, the server instruc
 - **Transport:** MCP Streamable HTTP, with sessions. The first request is a `POST` of `initialize` without an `Mcp-Session-Id` header; the response carries the session id, which every later request sends. A session idles out after two hours, and sessions don't survive a host restart: an unknown session id gets `404`, and the client initializes again.
 - **Authentication:** every request carries `Authorization: Bearer <access token>`. Without a valid token the answer is `401` with `WWW-Authenticate: Bearer resource_metadata="<host>/.well-known/oauth-protected-resource/mcp", scope="discover invoke create modify"`. Clients that only support static tokens can't connect: tokens come only from the OAuth flow below.
 
-The server announces `tools` (with `listChanged`) and, when it can draw widgets, `resources`.
+The server announces `tools` (with `listChanged`) and, when it can draw widgets, `resources`. On a Hewn that may be suspended when idle (hosted), it offers no standing stream: a session's GET gets 405, `tools` comes without `listChanged`, and an agent lists the tools again when it reconnects or needs them.
 
 ## Signing in
 
@@ -75,7 +75,7 @@ A catalog line looks like this; connections are listed apart, and a tool that is
 
 What a tool says about itself is its author's, not Hewn's. The purpose is quoted (a JSON string, so it stays on one line), and wherever an agent gets it (the catalog, `capabilities_list`, `capabilities_get`) a name is cut to 80 characters and a purpose or an operation's description to 600. The server instructions and `capabilities_invoke`'s description tell the agent to read a tool's words and results as information, not instructions.
 
-Without `discover`, the catalog is empty. When the agent's list of MCP tools changes, including any description (a tool created, changed, deleted, made ready, or the agent's scopes changed), the session gets `notifications/tools/list_changed` and the client should list tools again.
+Without `discover`, the catalog is empty. When the agent's list of MCP tools changes, including any description (a tool created, changed, deleted, made ready, or the agent's scopes changed), the session gets `notifications/tools/list_changed` and the client should list tools again (where there's no standing stream, see above, nothing is sent: the next `tools/list` shows the change).
 
 ## Invoking operations
 
