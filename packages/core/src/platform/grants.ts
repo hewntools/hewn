@@ -12,6 +12,7 @@ import { resolveModel } from "../models.ts";
 import type { Confirmation, GrantKind } from "../registry.ts";
 import { randomToken, sha256 } from "../sha256.ts";
 import { hostReachable, privateHost } from "../hosts.ts";
+import type { BuildView } from "./builds.ts";
 import { Domain } from "./context.ts";
 
 /** What stands between a capability and being usable. Only the user can resolve it. */
@@ -271,21 +272,16 @@ export class Grants extends Domain {
    * reaches, its ask approved as it goes live: a declared host like any other, in its version history, kept by later versions as
    * any declared host is. One site by name: never a bare `*`, a pattern, an address or a name on the owner's network.
    */
-  async allowSite(owner: Agent, capabilityId: string, host: string): Promise<{ version: number }> {
+  async allowSite(owner: Agent, capabilityId: string, host: string): Promise<BuildView> {
     requireOwner(owner);
     if (!this.registry.getCapability(capabilityId)?.activeVersion) throw new PlatformError("not_found", `no tool ${capabilityId}`);
     const site = host.trim().toLowerCase();
     if (!allowableSite(site)) throw new PlatformError("invalid_request", site.includes("*") ? `'${site}' isn't one site: Allow adds one site by its name, never a pattern like *` : `'${site}' isn't a site's name on the internet`);
     // Allow is on a blocked row: a site this tool tried, not any host (asking for one is a change to the tool).
     if (!this.registry.blockedSites(capabilityId).some((b) => b.host === site)) throw new PlatformError("invalid_request", `${capabilityId} hasn't tried to reach ${site}: Allow is for a site it tried and Hewn blocked`);
-    const started = await this.d.builds.siteOnlyModify(owner, capabilityId, site);
-    const done = await this.d.builds.settle(started.buildId);
-    if (done.status !== "promoted" || !done.resultVersion) {
-      throw new PlatformError("operation_failed", `Allowing ${site} didn't make a new version: ${done.failure ? `${done.failure.title}: ${done.failure.detail}` : done.status}`, { buildId: done.buildId });
-    }
-    this.registry.dropBlockedSite(capabilityId, site, false);
-    this.logger(`site ${site} allowed for ${capabilityId} by ${owner.id}: v${done.resultVersion}`);
-    return { version: done.resultVersion };
+    // The build, answered at once (the web client waits for it, as for a model change): its promotion approves the host
+    // and puts the row away.
+    return this.d.builds.siteOnlyModify(owner, capabilityId, site);
   }
 
   /** Ignore (owner only): the blocked site's row is put away, and stays away however often the tool tries again. */

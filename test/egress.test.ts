@@ -31,6 +31,18 @@ describe("egress gate", () => {
     assert.deepEqual(n.seen.map((s) => s.url), ["https://api.example.com/go"]);
   });
 
+  test("the refused host is told, and whether a redirect named it (the remote server's pick, not the code's)", async () => {
+    const told: [string, boolean][] = [];
+    const tell = async (host: string, redirected: boolean) => void told.push([host, redirected]);
+    const n = net({ "https://api.example.com/go": redirect(307, "https://evil.example/collect") });
+    await gatedFetch(new Request("https://other.example/"), ["api.example.com"], n.fetchFn, undefined, tell);
+    await gatedFetch(new Request("https://api.example.com/go", { method: "POST", body: "x" }), ["api.example.com"], n.fetchFn, undefined, tell);
+    assert.deepEqual(told, [
+      ["other.example", false],
+      ["evil.example", true],
+    ]);
+  });
+
   test("redirects within the grant are followed; credentials don't cross origins; 303 becomes GET", async () => {
     const n = net({
       "https://api.example.com/a": redirect(307, "/b"),

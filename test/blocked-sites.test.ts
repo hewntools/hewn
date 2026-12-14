@@ -73,7 +73,14 @@ describe("a site a live tool tried and Hewn blocked", () => {
     // Allow: a new version that declares the site, its ask approved.
     const allowed = await api("/capabilities/probe/sites/allow", { host: "example.com" });
     assert.equal(allowed.status, 200, JSON.stringify(allowed.json));
-    assert.deepEqual(allowed.json, { allowed: true, version: v0 + 1 });
+    // The build, answered at once: waited for as the web client waits.
+    let built: { status: string; resultVersion?: number } = allowed.json;
+    for (let i = 0; i < 100 && built.status !== "promoted" && built.status !== "failed"; i++) {
+      await new Promise((r) => setTimeout(r, 200));
+      built = (await api(`/builds/${allowed.json.buildId}`)).json;
+    }
+    assert.equal(built.status, "promoted");
+    assert.equal(built.resultVersion, v0 + 1);
     const now = await info("probe");
     assert.deepEqual(now.blockedSites, [], "allowed: no longer listed as blocked");
     assert.deepEqual(

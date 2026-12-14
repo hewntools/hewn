@@ -388,8 +388,9 @@ export class Egress extends WorkerEntrypoint<Env, { hosts: string[]; isolate: st
       // A refused host is told before the refusal is answered, so the call that tried it is still running: a build's to
       // that build, any other's by isolate (a live tool's shows on its Info page).
       // Not a refusal by this Hewn's network mode (HEWN_NETWORK) of a host the tool may reach: that's no blocked site.
-      res = await gatedFetch(request, hosts ?? [], fetch, networkMode(this.env.NETWORK), (host) =>
-        report ? egressMark(this.env, { build: report, denied: reportedHost(host) }) : hostAllowed(host, hosts ?? []) ? Promise.resolve() : egressMark(this.env, { isolate, denied: reportedHost(host) }),
+      // Nor a host a redirect named: the remote server picked it, not the tool's code, so it's no site the tool tried.
+      res = await gatedFetch(request, hosts ?? [], fetch, networkMode(this.env.NETWORK), (host, redirected) =>
+        report ? egressMark(this.env, { build: report, denied: reportedHost(host) }) : redirected || hostAllowed(host, hosts ?? []) ? Promise.resolve() : egressMark(this.env, { isolate, denied: reportedHost(host) }),
       );
     } catch (e) {
       await over();

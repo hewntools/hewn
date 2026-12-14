@@ -297,7 +297,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       }
       // A blocked site: Allow saves a version that declares it (its next call reaches it); Ignore puts the row away.
       case "POST sites":
-        if (arg === "allow") return { allowed: true, ...(await platform.allowSite(owner, id, String((await readJson(req)).host ?? ""))) };
+        if (arg === "allow") return platform.allowSite(owner, id, String((await readJson(req)).host ?? ""));
         if (arg === "ignore") return (platform.ignoreSite(owner, id, String((await readJson(req)).host ?? "")), { ignored: true });
         break;
       case "POST invoke": {

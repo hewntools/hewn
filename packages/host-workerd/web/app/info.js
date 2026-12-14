@@ -13,7 +13,7 @@ import { modelPicker, titleCase } from "./models.js";
 import { route } from "./router.js";
 import { addScheduleSheet, scheduleRow } from "./schedules.js";
 import { changeHref, download, fixSuspended, inlineRename, openCapability, openChange, resumeSuspended, suspendedText, toolActions } from "./tool-actions.js";
-import { modelSpend, ownCap, quickModelChange, saveOwnCap, toolModelSheet } from "./tool-model.js";
+import { modelSpend, ownCap, quickBuild, quickModelChange, saveOwnCap, toolModelSheet } from "./tool-model.js";
 import { runnableOps, sidePill } from "./tool.js";
 import { shareButton } from "./share.js";
 import { madeBy, versionRow } from "./versions.js";
@@ -376,8 +376,9 @@ async function infoPage(id) {
     if (!ok) return;
     btn.disabled = true;
     btn.textContent = "Saving…";
-    await api(`/capabilities/${enc(id)}/sites/allow`, { method: "POST", body: { host: b.host } })
-      .then((r) => (toast(`v${r.version} can reach ${b.host}`), refresh()))
+    // The new version is waited for as a model change's is: a dropped connection doesn't lose it.
+    await quickBuild(() => api(`/capabilities/${enc(id)}/sites/allow`, { method: "POST", body: { host: b.host } }))
+      .then((v) => v && (toast(`v${v.resultVersion} can reach ${b.host}`), refresh()))
       .catch((e) => ((btn.disabled = false), (btn.textContent = "Allow…"), fail(e)));
   };
   const ignoreSite = (b) => api(`/capabilities/${enc(id)}/sites/ignore`, { method: "POST", body: { host: b.host } }).then(() => (toast("Put away"), refresh()), fail);

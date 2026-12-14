@@ -46,7 +46,8 @@ describe("blocked sites, in the core", () => {
   test("Allow saves a version that declares the site, its ask approved; later versions keep it as any declared host; not while a change is on its way", async () => {
     t.platform.noteBlockedSite("running-log", "api.example.com");
     const before = t.platform.registry.getCapability("running-log")!.activeVersion!;
-    const { version } = await t.platform.allowSite(USER, "running-log", "api.example.com");
+    const started = await t.platform.allowSite(USER, "running-log", "api.example.com");
+    const version = (await t.platform.settle(started.buildId)).resultVersion!;
     assert.equal(version, before + 1);
     assert.deepEqual(t.platform.registry.getVersion("running-log", version)!.manifest.requires?.hosts, ["api.example.com"]);
     assert.ok(t.platform.registry.grants("running-log").has("host:api.example.com"), "its ask approved: the owner's own Allow");
@@ -73,7 +74,7 @@ describe("blocked sites, in the core", () => {
     // Only a site it tried: Allow isn't a way to add any host.
     await assert.rejects(t.platform.allowSite(USER, "running-log", "api.example.com"), /hasn't tried to reach api\.example\.com/);
     t.platform.noteBlockedSite("running-log", "api.example.com");
-    await t.platform.allowSite(USER, "running-log", "API.Example.com");
+    await t.platform.settle((await t.platform.allowSite(USER, "running-log", "API.Example.com")).buildId);
     assert.ok(t.platform.registry.grants("running-log").has("host:api.example.com"), "by name, lower case");
   });
 
