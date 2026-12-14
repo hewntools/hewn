@@ -6,6 +6,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 ### Fixes
 
+- A tool's **Change it** box asks *What should it also do?*. It used to repeat the tool's whole name, which a long name ran past and a phone cut off. See [A tool's page](docs/using-hewn.md#a-tools-page).
 - On Linux without bubblewrap, `hewn serve` now says so and how to install it (`sudo apt install bubblewrap`), then exits. Before, it died with an unhandled `spawn bwrap ENOENT` and a stack trace. See [Troubleshooting](docs/troubleshooting.md).
 
 ## 0.4.15 (2026-12-11)
