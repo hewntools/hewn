@@ -1463,7 +1463,7 @@ export const operations = {
       });
       await p.clock.install();
       await p.goto(`${web}/#/`);
-      const value = p.locator(".tile-widget .jw");
+      const value = p.locator('.tile-widget[aria-label="Count, Widget Counter widget"] .jw');
       await value.waitFor();
       // Its first refresh (no view cached yet), then quiet.
       await p.clock.runFor(1000);
@@ -1628,14 +1628,15 @@ export const operations = {
       for (let i = 0; i < 20 && (await dangerCount()) !== at + 1; i++) await ticks(1);
       if ((await dangerCount()) !== at + 1) throw new Error(`the destructive press didn't redraw: ${await dangerCount()}`);
       // Gone again, so the widget-counter's widget is the only one on Home.
-      await page.evaluate(() => fetch("/api/capabilities/danger-counter", { method: "DELETE", headers: { "x-hewn-ui": "1" } }));
+      const gone = await page.evaluate(() => fetch("/api/capabilities/danger-counter", { method: "DELETE", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ confirm: "danger-counter" }) }).then((r) => r.status));
+      if (gone !== 200) throw new Error(`deleting Danger Counter: ${gone}`);
       installed.splice(installed.indexOf("danger-counter"), 1);
       await p.reload();
       await value.waitFor();
     } finally {
       await ctx.close();
       // Gone again: the steps after this one see the tools they did before it.
-      for (const id of installed) await page.evaluate((id: string) => fetch(`/api/capabilities/${id}`, { method: "DELETE", headers: { "x-hewn-ui": "1" } }), id).catch(() => {});
+      for (const id of installed) await page.evaluate((id: string) => fetch(`/api/capabilities/${id}`, { method: "DELETE", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ confirm: id }) }), id).catch(() => {});
     }
   });
 
