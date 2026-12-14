@@ -31,15 +31,19 @@ describe("egress gate", () => {
     assert.deepEqual(n.seen.map((s) => s.url), ["https://api.example.com/go"]);
   });
 
-  test("the refused host is told, and whether a redirect named it (the remote server's pick, not the code's)", async () => {
-    const told: [string, boolean][] = [];
-    const tell = async (host: string, redirected: boolean) => void told.push([host, redirected]);
+  test("the refused host is told, and why: not approved, named by a redirect (the remote server's pick), or the network mode", async () => {
+    const told: [string, string][] = [];
+    const tell = async (host: string, why: string) => void told.push([host, why]);
     const n = net({ "https://api.example.com/go": redirect(307, "https://evil.example/collect") });
     await gatedFetch(new Request("https://other.example/"), ["api.example.com"], n.fetchFn, undefined, tell);
     await gatedFetch(new Request("https://api.example.com/go", { method: "POST", body: "x" }), ["api.example.com"], n.fetchFn, undefined, tell);
+    await gatedFetch(new Request("https://other.example/"), ["api.example.com"], n.fetchFn, "off", tell);
+    await gatedFetch(new Request("https://other.example/", { method: "POST", body: "x" }), ["api.example.com"], n.fetchFn, "get", tell);
     assert.deepEqual(told, [
-      ["other.example", false],
-      ["evil.example", true],
+      ["other.example", "host"],
+      ["evil.example", "redirect"],
+      ["other.example", "network"],
+      ["other.example", "network"],
     ]);
   });
 
