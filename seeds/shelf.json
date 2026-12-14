@@ -7,7 +7,8 @@
     "idea-tracker",
     "reading-list",
     "running-log",
-    "aurora-watch"
+    "aurora-watch",
+    "widget-prototype"
   ],
   "firstRun": [
     "habits",

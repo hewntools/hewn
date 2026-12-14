@@ -28,11 +28,11 @@ const OUT = process.env.SHOTS_DIR ?? "/tmp/proto-own-widget";
 const t = setup();
 const server = await startServer(t.platform, Number(process.env.PROTO_PORT ?? 0), (port) => nodeSurfaceHost(t.home, { port, log: () => {} }));
 const web = `http://hewn.localhost:${(server.address() as AddressInfo).port}`;
-const invoke = (operation: string, input: Record<string, unknown>, as = USER) => t.platform.invoke(as, { capabilityId: "habits", operation, operationVersion: 1, input }).then((r) => r.result as Record<string, any>);
+const invoke = (operation: string, input: Record<string, unknown>, as = USER) => t.platform.invoke(as, { capabilityId: "widget-prototype", operation, operationVersion: 1, input }).then((r) => r.result as Record<string, any>);
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const daysAgo = (n: number) => iso(new Date(Date.now() - n * 86_400_000));
 
-await installFrom(t.platform, join(import.meta.dirname, "../../seeds/habits"));
+await installFrom(t.platform, join(import.meta.dirname, "../../seeds/widget-prototype"));
 const ids: Record<string, string> = {};
 for (const name of ["Stretch for ten minutes", "Read to the kids", "No phone after 22:00"]) ids[name] = (await invoke("add_habit", { name })).habitId;
 // Some history, so the chains have something to show.
@@ -41,8 +41,8 @@ for (const n of [1, 2, 4, 5]) await invoke("check_in", { habitId: ids["Read to t
 for (const n of [2, 3]) await invoke("check_in", { habitId: ids["No phone after 22:00"], date: daysAgo(n) });
 const WIDGETS = process.env.PROTO_WIDGETS?.split(",") ?? (CHECK ? ["today", "today_own", "today_layout", "today_raw"] : ["today", "today_own"]);
 const place = (widgets = WIDGETS) => {
-  t.platform.setHomeLayout(USER, [{ type: "icon", id: "habits" }]);
-  for (const size of ["small", "medium", "large"]) for (const widget of widgets) t.platform.placeWidget(USER, { id: "habits", widget, size });
+  t.platform.setHomeLayout(USER, [{ type: "icon", id: "widget-prototype" }]);
+  for (const size of ["small", "medium", "large"]) for (const widget of widgets) t.platform.placeWidget(USER, { id: "widget-prototype", widget, size });
 };
 place();
 const link = () => `${web}/auth?ticket=${t.platform.createWebTicket(USER)}`;
@@ -251,7 +251,7 @@ try {
       const { name, args } = await body();
       return void res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(await call(name, args)));
     }
-    if (url.pathname === "/attack") return void res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ content: [{ type: "text", text: "x" }], structuredContent: { capabilityId: "habits", widget: "today_own", size: "medium", own: true }, _meta: { "hewn/widget": attackView } }));
+    if (url.pathname === "/attack") return void res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ content: [{ type: "text", text: "x" }], structuredContent: { capabilityId: "widget-prototype", widget: "today_own", size: "medium", own: true }, _meta: { "hewn/widget": attackView } }));
     res.writeHead(200, { "content-type": "text/html" }).end(`<!doctype html><title>stand-in chat client</title><body style="background:#111;color:#ddd;font:14px system-ui"><p>A chat. The widget:</p><div id="slot"></div><script>
       const q = new URLSearchParams(location.search);
       window.log = { ran: [], sizes: [], notes: [], calls: [] };
@@ -260,13 +260,13 @@ try {
       f.style.cssText = "border:0;width:440px;height:40px";
       f.src = "http://localhost:" + location.port + "/view?" + (q.get("page") || "");
       const send = (m) => f.contentWindow.postMessage({ jsonrpc: "2.0", ...m }, "*");
-      const first = () => q.has("attack") ? fetch("/attack").then((r) => r.json()) : fetch("/call", { method: "POST", body: JSON.stringify({ name: "widgets_show", args: { capabilityId: "habits", widget: q.get("widget") || "today_own", size: q.get("size") || "large" } }) }).then((r) => r.json());
+      const first = () => q.has("attack") ? fetch("/attack").then((r) => r.json()) : fetch("/call", { method: "POST", body: JSON.stringify({ name: "widgets_show", args: { capabilityId: "widget-prototype", widget: q.get("widget") || "today_own", size: q.get("size") || "large" } }) }).then((r) => r.json());
       window.addEventListener("message", async (e) => {
         if (e.source !== f.contentWindow) return;
         const m = e.data || {};
         if (m.type === "ran") return log.ran.push(m.via);
         if (m.method === "ui/initialize") return send({ id: m.id, result: { protocolVersion: "2026-01-26", hostInfo: { name: "stand-in", version: "0" }, hostCapabilities: {}, hostContext: { theme: q.get("theme") || "dark" } } });
-        if (m.method === "ui/notifications/initialized") { window.firstResult = await first(); return send({ method: "ui/notifications/tool-result", params: window.firstResult }); }
+        if (m.method === "ui/notifications/initialized") { window.firstResult = await first(); const pushed = { ...window.firstResult }; if (q.has("strip")) delete pushed._meta; return send({ method: "ui/notifications/tool-result", params: pushed }); }
         if (m.method === "ui/notifications/size-changed") { log.sizes.push(m.params); f.style.width = Math.max(m.params.width, 40) + 8 + "px"; f.style.height = m.params.height + "px"; return; }
         if (m.method === "notifications/message") return log.notes.push(m.params.data);
         if (m.method === "tools/call") { log.calls.push(m.params.name); const r = await fetch("/call", { method: "POST", body: JSON.stringify({ name: m.params.name, args: m.params.arguments }) }).then((r) => r.json()); return send({ id: m.id, result: r }); }
@@ -307,6 +307,15 @@ try {
   chatResults["the layout file's widget in a chat"] = (await layoutView.evaluate(() => document.body.innerText)).replace(/\s+/g, " ").slice(0, 70);
   const card = await inChat("widget=today&size=medium");
   chatResults["a card widget still draws"] = (await card.evaluate(() => document.querySelectorAll(".jw-body").length)) === 1;
+  // How the markup reached the page, as the page says it: in the result's _meta, or (a client that keeps _meta
+  // from the page) by the page's own call.
+  const says = async (query: string) => {
+    const f = await inChat(query);
+    await chat.waitForTimeout(500);
+    return [await f.evaluate(() => document.querySelector(".proto-via")?.textContent ?? null), `${await f.evaluate(() => document.querySelectorAll("li").length)} rows drawn`];
+  };
+  chatResults["the page says, when _meta arrives"] = await says("widget=today_own&size=medium");
+  chatResults["the page says, when the client keeps _meta from it"] = await says("widget=today_own&size=medium&strip=1");
   // The hostile tool again, in the chat page: as Hewn draws it, with the copying off (the page's own policy alone),
   // and with the page's policy taken out (the copying alone, under a client's policy that allows inline script).
   const chatAttacks: Record<string, unknown> = {};
@@ -332,8 +341,8 @@ try {
   client.close();
 
   // 6. Many frames: 30 placed widgets its tool draws, and how long Home takes until every one has drawn.
-  t.platform.setHomeLayout(USER, [{ type: "icon", id: "habits" }]);
-  for (let i = 0; i < 30; i++) t.platform.placeWidget(USER, { id: "habits", widget: "today_own", size: i % 3 ? "medium" : "small" });
+  t.platform.setHomeLayout(USER, [{ type: "icon", id: "widget-prototype" }]);
+  for (let i = 0; i < 30; i++) t.platform.placeWidget(USER, { id: "widget-prototype", widget: "today_own", size: i % 3 ? "medium" : "small" });
   const many = async (count: number) => {
     const at = Date.now();
     await page.goto(`${web}/#/`);
@@ -348,8 +357,8 @@ try {
     (window as any).page_frames_drawn = () => drawn;
   });
   results.manyFrames = { "30 frames, ms from reload until all had drawn": await many(30) };
-  t.platform.setHomeLayout(USER, [{ type: "icon", id: "habits" }]);
-  for (let i = 0; i < 30; i++) t.platform.placeWidget(USER, { id: "habits", widget: "today", size: i % 3 ? "medium" : "small" });
+  t.platform.setHomeLayout(USER, [{ type: "icon", id: "widget-prototype" }]);
+  for (let i = 0; i < 30; i++) t.platform.placeWidget(USER, { id: "widget-prototype", widget: "today", size: i % 3 ? "medium" : "small" });
   const at = Date.now();
   await page.goto(`${web}/#/`);
   await page.reload();

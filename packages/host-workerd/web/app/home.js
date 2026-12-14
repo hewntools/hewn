@@ -108,6 +108,7 @@ async function home({ editing = false, auto = false } = {}) {
   let seen;
   api("/home/changes").then((v) => (seen ??= v), () => {});
   const asking = setInterval(async () => {
+    if (document.hidden) return; // each question counts as use of this Hewn: a tab nobody looks at asks nothing
     const now = await api("/home/changes", { refresh: true }).catch(() => null);
     if (!now || typeof now !== "object") return;
     if (seen) for (const w of widgets) if (now[w.entry.id] !== seen[w.entry.id]) w.refresh({ auto: true });

@@ -24,7 +24,8 @@ const size = () => root.scrollHeight > 0 && post({ method: "ui/notifications/siz
 // ---------- PROTOTYPE (hewn #249), not for merging: a view the tool drew ----------
 // It arrives in the result's _meta, and is copied into this page by Hewn's own code (widget-own.js, inlined above).
 // The page's own policy (the <meta> in its head) lets this script run and nothing a tool wrote.
-const RAW = new URLSearchParams(location.search).has("raw");
+// The checks' switch (the copying off) works only on a localhost address: never on a Hewn someone uses.
+const RAW = /(^|\\.)localhost$/.test(location.hostname) && new URLSearchParams(location.search).has("raw");
 let ownNow;
 const ownStyle = document.head.appendChild(document.createElement("style"));
 wireTaps(root, {
@@ -39,23 +40,39 @@ wireTaps(root, {
     draw(await request("tools/call", { name: "widgets_show", arguments: { capabilityId: s.capabilityId, widget: s.widget, input: s.input || {}, size: s.size } }));
   },
 });
-function drawOwnView(s, view) {
+// How the markup first reached this page, in a line under the widget: a try in a real client answers the report's
+// second question by reading it.
+let via;
+const viaLine = (text) => Object.assign(document.createElement("p"), { className: "proto-via", textContent: "prototype: " + text });
+const within = (p, ms) => Promise.race([p, new Promise((ok) => setTimeout(ok, ms))]);
+function drawOwnView(s, view, how) {
   ownNow = { s, view };
+  via = via || how;
   const box = Object.assign(document.createElement("div"), { className: "own own-" + (s.size || "medium") });
-  root.replaceChildren(box);
+  root.replaceChildren(box, viaLine("the markup arrived " + via));
   const dropped = drawOwn(box, ownStyle, view, { raw: RAW });
   post({ method: "notifications/message", params: { level: "debug", logger: "hewn-widget", data: { dropped, ...measure(box) } } });
   setTimeout(size, 0);
 }
-function draw(result) {
+function draw(result, how) {
   const s = result && result.structuredContent;
   const own = result && result._meta && result._meta["hewn/widget"];
-  if (s && own) return drawOwnView(s, own);
+  if (s && own) return drawOwnView(s, own, how || "in the result's _meta");
   ownNow = undefined;
   ownStyle.textContent = "";
   if (!s || !s.view) {
     const t = result && Array.isArray(result.content) ? result.content.find((c) => c.type === "text") : null;
     root.replaceChildren(Object.assign(document.createElement("pre"), { className: "jw-fallback", textContent: t ? t.text : "" }));
+    // The widget is one its tool draws, but the client kept the result's _meta from this page: ask for the widget
+    // from here (a page's own call gets the whole result). The text stays if that brings no markup either.
+    if (s && s.own && !how) {
+      within(request("tools/call", { name: "widgets_show", arguments: { capabilityId: s.capabilityId, widget: s.widget, input: s.input || {}, size: s.size } }), 8000).then((again) => {
+        const o = again && again._meta && again._meta["hewn/widget"];
+        if (o) return drawOwnView(again.structuredContent || s, o, "by this page's own call (not in the result's _meta)");
+        root.append(viaLine("no markup reached this page: not in the result's _meta, and this page's own call " + (again ? "brought none" : "got no answer")));
+        setTimeout(size, 0);
+      });
+    }
   } else renderWidget(root, s.view, { size: s.size || "medium", title: s.title || "", icon: s.icon, onButton: (b, btn) => press(s, b, btn) });
   setTimeout(size, 0);
 }
@@ -96,6 +113,7 @@ const CSS = `
 html, html[data-theme], body { background: transparent; color-scheme: normal; }
 body { margin: 0; padding: 4px; }
 #w { width: 100%; max-width: 420px; }
+.proto-via { margin: 6px 2px 0; font: 11px/1.3 ui-monospace, monospace; color: var(--text-2, #888); }
 #w .jw { height: auto; min-height: 120px; }
 #w .jw-large { min-height: 300px; }
 .jw-fallback { margin: 0; white-space: pre-wrap; font: var(--fs-sm)/1.4 var(--font); }

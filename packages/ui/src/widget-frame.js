@@ -6,7 +6,8 @@ import { drawOwn, measure, wireTaps } from "./widget-own.js";
 
 const root = document.getElementById("w");
 const style = document.getElementById("tool");
-const raw = new URLSearchParams(location.search).has("raw");
+// The checks' switch (the copying off) works only on a localhost address: never on a Hewn someone uses.
+const raw = /(^|\.)localhost$/.test(location.hostname) && new URLSearchParams(location.search).has("raw");
 const post = (m) => window.parent.postMessage(m, "*");
 
 wireTaps(root, { tap: (tap) => post({ type: "tap", ...tap }), open: (at) => post({ type: "open", at }) });
