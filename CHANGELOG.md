@@ -6,6 +6,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 ### Fixes
 
+- The Inbox's notice after an update no longer goes missing in a few rare cases: when Hewn was updated while the Inbox was open, when a new Hewn was updated before its Inbox was ever opened, or when the stored note of the last version you saw couldn't be read. See [The Inbox](docs/using-hewn.md#the-inbox).
 - On Linux without bubblewrap, `hewn serve` now says so and how to install it (`sudo apt install bubblewrap`), then exits. Before, it died with an unhandled `spawn bwrap ENOENT` and a stack trace. See [Troubleshooting](docs/troubleshooting.md).
 
 ## 0.4.15 (2026-12-11)
