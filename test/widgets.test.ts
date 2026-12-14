@@ -387,6 +387,32 @@ describe("widgets: redrawn when their tool's data changes", () => {
     }
   });
 
+  test("sample data that stops part way is a change too: what it wrote stays", async () => {
+    const f = fixtureCopy((_m, dir) => {
+      mkdirSync(join(dir, "sample"), { recursive: true });
+      writeFileSync(join(dir, "sample", "calls.json"), JSON.stringify([{ operation: "increment" }, { operation: "increment" }]));
+    });
+    const s = setup();
+    try {
+      await installFrom(s.platform, f.dir);
+      // The second call fails this time (the first one's write stays).
+      const validation = (s.platform as any).d.validation;
+      const replay = validation.replayCall.bind(validation);
+      let n = 0;
+      validation.replayCall = (...a: unknown[]) => (++n === 2 ? Promise.reject(new Error("it broke")) : replay(...a));
+      let between = "";
+      const add = s.platform.registry.addLifecycleEvent.bind(s.platform.registry);
+      s.platform.registry.addLifecycleEvent = (id, action, ...rest) => (action === "start-over" && (between = s.platform.homeChanges(USER, "").at), add(id, action, ...rest));
+      const r = await s.platform.startOver(USER, "widget-counter", { confirm: "widget-counter", sample: true });
+      assert.equal(r.sample?.calls, 1);
+      assert.ok(r.sample?.failed);
+      assert.deepEqual(Object.keys(s.platform.homeChanges(USER, between).tools ?? {}), ["widget-counter"]);
+    } finally {
+      s.cleanup();
+      f.remove();
+    }
+  });
+
   test("a rollback is a change too: Home hears of it, and a widget drawn before it is stale", async () => {
     t.platform.setHomeLayout(USER, [{ type: "widget", key: "k1", id: "widget-counter", widget: "count", size: "small" }]);
     const stale = () => (t.platform.homeLayout(USER)[0] as { stale?: true }).stale;

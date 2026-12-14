@@ -173,6 +173,9 @@ async function home({ editing = false, auto = false } = {}) {
   let listChanged = false;
   // A change Home shows, seen while Home was busy (Edit Home, a rename, a menu): rebuilt once it isn't, asking no more meanwhile.
   let rebuild = false;
+  // While a tool builds, its tile fills in from the list on every tick, as before: what it shows (the icon the builder
+  // drew, say) can change between two of the build's steps, which are all the list's number follows.
+  let building = list.some((c) => c.building);
   const busy = () => grid.querySelector("input.rename") || document.querySelector(".menu.context") || grid.classList.contains("editing");
   const ask = async () => {
     if (!document.body.contains(grid)) return;
@@ -189,11 +192,12 @@ async function home({ editing = false, auto = false } = {}) {
     }
     for (const w of widgets) if (!w.entry.missing && w.want > (w.entry.seen ?? -1)) w.refresh({ auto: true, upTo: w.want });
     if (rebuild && !busy()) return home({ auto: true });
-    if (listChanged) {
+    if (listChanged || (building && !rebuild)) {
       const next = await caps(true, { poll: true }).then(onHome, () => null);
       if (!document.body.contains(grid)) return;
       if (next) {
         listChanged = false;
+        building = next.some((c) => c.building);
         for (const c of next) if (c.building) tiles.get(c.id)?.update(c);
         if (signature(next) !== last) {
           if (!busy()) return home({ auto: true });

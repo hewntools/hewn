@@ -1517,6 +1517,51 @@ export const operations = {
       await p.clock.runFor(15 * 60_000);
       await p.waitForTimeout(500);
       if (!asked.includes("refresh")) throw new Error(`no timed refresh after 15 minutes: ${asked.join(", ")}`);
+      // An answer that says Hewn started again since (no tools named): every widget redraws, once.
+      await ticks(1);
+      let restarted = false;
+      await p.route("**/api/home/changes*", async (r: any) => {
+        if (restarted) return r.fallback();
+        restarted = true;
+        const real = await (await sendOn(r)).json();
+        await r.fulfill({ json: { ...real, list: false, tools: null } });
+      });
+      asked.length = 0;
+      await ticks(4);
+      await p.unroute("**/api/home/changes*");
+      if (asked.filter((a) => a === "refresh").length !== 1) throw new Error(`after a restart's answer: ${asked.join(", ")}`);
+      // A refresh that gets no answer counts as done for the change it was sent for: the next tick doesn't send it again.
+      let dropped = 0;
+      await p.route("**/api/home/widgets/*/refresh", (r: any) => (dropped++ ? r.fallback() : r.abort()));
+      asked.length = 0;
+      if ((await call("widget-counter", "increment")) !== 200) throw new Error("increment failed");
+      await ticks(4);
+      await p.unroute("**/api/home/widgets/*/refresh");
+      if (dropped !== 1 || asked.filter((a) => a === "refresh").length !== 1) throw new Error(`a refresh that got no answer went ${asked.filter((a) => a === "refresh").length} times`);
+      // While a tool builds, its tile fills in from the list on every tick: what it shows (the builder's icon) can change
+      // between two of the build's steps.
+      let release!: () => void;
+      hold = new Promise<void>((r) => (release = r));
+      let buildLists = 0;
+      const onBuildList = (r: { url(): string; method(): string }) => void (new URL(r.url()).pathname === "/api/capabilities" && r.method() === "GET" && buildLists++);
+      const rl = await page.evaluate(async () => ((await (await fetch("/api/capabilities", { headers: { "x-hewn-ui": "1" } })).json()) as { id: string; name: string }[]).find((c) => c.name === "Reading List")!.id);
+      const change = await page.evaluate(async (id: string) => (await fetch(`/api/capabilities/${id}/modify`, { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ request: "Add a line" }) })).json(), rl);
+      try {
+        await ticks(2);
+        p.on("request", onBuildList);
+        await ticks(4);
+        p.off("request", onBuildList);
+        if (buildLists < 3) throw new Error(`the list was read ${buildLists} times in 4 ticks while a tool built`);
+      } finally {
+        release();
+        hold = Promise.resolve();
+        for (let i = 0; i < 60; i++) {
+          const st = await page.evaluate(async (id: string) => (await (await fetch(`/api/builds/${id}`, { headers: { "x-hewn-ui": "1" } })).json()).status, change.buildId);
+          if (!["waiting", "open", "building", "validating"].includes(st)) break;
+          await page.waitForTimeout(500);
+        }
+      }
+      await ticks(2);
       // A tool added while Home is busy (a tile's menu open): no rebuild, and the list is read once, not every tick;
       // once the menu closes, Home rebuilds on its next tick.
       await p.evaluate(() => document.querySelector(".home-grid")!.setAttribute("data-e2e", "before"));
