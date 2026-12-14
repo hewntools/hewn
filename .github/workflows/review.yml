@@ -3,8 +3,8 @@
 # standards, with the stewards' standards where the change touches their paths. The instructions are in
 # .github/review.md. It writes one comment on the pull request and replaces it on each new commit.
 #
-# Advisory for now: no ruleset requires this check. It goes red on a blocker, on a finding that is not written
-# here (review.md), and when the review did not finish, each with its own message.
+# The rulesets on main and the release branches require this check. It goes red on a blocker, on a finding that
+# is not written here (review.md), and when the review did not finish, each with its own message.
 #
 # What a pull request can and cannot change about its own review:
 # - review.md and the standards are read from the base branch, checked out by its commit, never from the pull
@@ -145,7 +145,7 @@ jobs:
           body="$RUNNER_TEMP/review-comment.md"
           {
             echo "<!-- review -->"
-            echo "**Review (advisory):** $says — ${HEAD:0:7}"
+            echo "**Review:** $says — ${HEAD:0:7}"
             echo
             jq -r '.structured_output.comment' "$out" | head -c 60000
             if [ "$held" = true ]; then

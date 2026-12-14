@@ -1,0 +1,9 @@
+# The maintainer's files: a pull request that changes one of these waits for the maintainer.
+# Everything else needs no approval beyond the checks.
+/AGENTS.md                                @forsington
+/VISION.md                                @forsington
+/docs/internal/target-architecture.md     @forsington
+/docs/internal/repo-layout.md             @forsington
+/docs/internal/architecture-steward/      @forsington
+/design/hewn/steward/                     @forsington
+/.github/                                 @forsington
