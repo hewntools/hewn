@@ -112,11 +112,15 @@ await page.addInitScript(() => {
     history[k] = (...a: any[]) => (console.log(`[trail] ${k} ${a[2]} ${new Error().stack?.split("\n")[2]?.trim() ?? ""}`), orig(...(a as [any, string, string])));
   }
   addEventListener("hashchange", () => console.log(`[trail] hashchange ${location.hash}`));
+  // A draw: a new <main>, or the one there turning busy or ready (busy as the web client's own view() tells it: the
+  // <main> or anything in it marked aria-busy, a loading skeleton).
+  let main: Element | null = null;
   let drawn = "";
   new MutationObserver(() => {
     const m = document.querySelector("#app main");
-    const now = m ? `${m.className || "(no class)"}${m.getAttribute("aria-busy") === "true" ? " busy" : ""}` : "none";
-    if (now !== drawn) (drawn = now), console.log(`[trail] drawn ${now} at ${location.hash}`);
+    const busy = !!m && (m.matches('[aria-busy="true"]') || !!m.querySelector('[aria-busy="true"]'));
+    const now = m ? `${m.className || "(no class)"}${busy ? " busy" : ""}` : "none";
+    if (m !== main || now !== drawn) (main = m), (drawn = now), console.log(`[trail] drawn ${now} at ${location.hash}`);
   }).observe(document, { childList: true, subtree: true });
 });
 let failed = false;
