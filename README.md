@@ -7,17 +7,24 @@
     </picture>
   </a>
 </p>
-<p align="center">Your own tools. Every agent.<br><a href="https://hewn.tools"><b>hewn.tools</b></a></p>
+<h1 align="center">Your agents build software for you.<br>Give them somewhere to run it.</h1>
+
+<p align="center"><img src="docs/images/home.png" alt="Hewn's Home: your tools and widgets" width="840"></p>
+
+<p align="center">Hewn is a runtime for agent-built tools, reachable from all your agents.<br><a href="https://hewn.tools"><b>hewn.tools</b></a></p>
+
+| Where | Which agents | Requirements | |
+| --- | --- | --- | --- |
+| **Your laptop** | Claude Code, Codex, OpenCode | Node 24 and one of them, signed in | `curl -fsSL https://hewn.tools/install.sh \| sh` |
+| **A machine that stays on** | The same, and claude.ai, ChatGPT, your phone | A public address or a tunnel | [Using Hewn from anywhere](docs/remote-access.md) |
+| **Hewn Cloud** | All of them, from anywhere | Invite-only alpha, invites in small waves. The price isn't set yet. | [Join the waitlist](https://hewn.tools/?source=readme#cloud) |
+
 <p align="center">
   <a href="https://www.npmjs.com/package/@hewntools/cli"><img alt="npm" src="https://img.shields.io/npm/v/@hewntools/cli?style=flat-square"></a>
   <a href="https://github.com/hewntools/hewn/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/hewntools/hewn/ci.yml?style=flat-square&branch=main"></a>
   <a href="LICENSING.md"><img alt="Licence" src="https://img.shields.io/badge/licence-AGPL--3.0%20%7C%20Apache--2.0-blue?style=flat-square"></a>
   <a href="https://glama.ai/mcp/servers/hewntools/hewn"><img alt="Hewn MCP server on Glama" src="https://glama.ai/mcp/servers/hewntools/hewn/badges/score.svg"></a>
 </p>
-
----
-
-<p align="center"><img src="docs/images/home.png" alt="Hewn's Home: your tools and widgets" width="840"></p>
 
 Hewn keeps small [tools](docs/concepts.md#tools) of your own (a running log, a reading list, a word quiz) on your machine, each with its own data. Describe a tool, and your coding agent builds it in a sandbox; Hewn tests it on a copy of your data before it goes live. Claude, ChatGPT, Codex, OpenCode and any MCP client can then use it, once you've approved them: what you record in one, you can read in another.
 
