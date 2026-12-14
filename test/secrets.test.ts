@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { USER } from "@hewntools/core/auth.ts";
+import { Deadline } from "@hewntools/core/deadline.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
 import { maskInput } from "@hewntools/core/platform.ts";
 import { ISOLATE_CHARS, MAX_TAIL, RAW_CHARS } from "@hewntools/core/abi.ts";
@@ -295,16 +296,31 @@ describe("secrets and grants", () => {
         last = now;
       };
       const timer = setInterval(beat, 5);
-      const deadline = Date.now() + 1500;
-      const outcome = await t.platform.invoke(t.codex, { capabilityId: "secret-lookup", operation: "show", input: { form: "flood", fill: "k", end: "return", size: 16_000_000 } }, ["codex"], deadline).then(
+      // Hewn's own looks at the deadline, as it checks: what each said was left.
+      const looks: number[] = [];
+      const deadline = new (class extends Deadline {
+        override remaining(now = Date.now()) {
+          const left = super.remaining(now);
+          looks.push(left);
+          return left;
+        }
+      })(Date.now() + 1500);
+      // No console lines (quiet): checking them would look at the deadline after the result's check, so Hewn's last look
+      // is the result's.
+      const outcome = await t.platform.invoke(t.codex, { capabilityId: "secret-lookup", operation: "show", input: { form: "flood", fill: "k", end: "return", size: 16_000_000, quiet: true } }, ["codex"], deadline).then(
         () => "passed",
         (e: Error) => e.message,
       );
-      const late = Date.now() - deadline;
+      const late = Date.now() - deadline.at;
       beat();
       clearInterval(timer);
-      // Checked in time and passed, or withheld once its time is up; never passed later than that.
-      assert.ok(outcome === "passed" ? late <= 0 : /show@1 ran out of time before its result was checked/.test(outcome), `${outcome.slice(0, 80)}, ${late} ms after the deadline`);
+      // Checked in time and passed, or withheld once its time is up; never passed later than that. A pass is in time when
+      // Hewn's last look at the deadline before passing it on still had time left: the clock read here, once the call
+      // has settled, also counts the end of the check's last stretch and the call's log, and can be a ms past a pass
+      // right at the deadline. The check looks as it goes (every YIELD_STEPS), so a pass on a look before the check or
+      // none at all fails here too. A result withheld early (a slow isolate leaves the check little time) looks only a
+      // few times: that's fine.
+      assert.ok(outcome === "passed" ? looks.length > 10 && looks.at(-1)! > 0 : /show@1 ran out of time before its result was checked/.test(outcome), `${outcome.slice(0, 80)}, Hewn looked at the deadline ${looks.length} times, the last with ${looks.at(-1)} ms left; settled ${late} ms after it`);
       assert.ok(late < 500, `settled ${late} ms after its deadline`);
       assert.ok(gap < 500, `Hewn didn't answer for ${Math.round(gap)} ms`);
     });
