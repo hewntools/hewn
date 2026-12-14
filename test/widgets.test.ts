@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
@@ -383,6 +383,39 @@ describe("widgets: redrawn when their tool's data changes", () => {
         s.cleanup();
       }
     } finally {
+      f.remove();
+    }
+  });
+
+  test("a rollback and an import are changes too: Home hears of them, and a widget drawn before them is stale", async () => {
+    t.platform.setHomeLayout(USER, [{ type: "widget", key: "k1", id: "widget-counter", widget: "count", size: "small" }]);
+    const stale = () => (t.platform.homeLayout(USER)[0] as { stale?: true }).stale;
+    const b = await t.build(() => t.platform.modify(USER, { capabilityId: "widget-counter", request: "x" }), () => {});
+    assert.equal(b.status, "promoted", b.log.join("\n"));
+    await t.platform.refreshHomeWidget(USER, "k1");
+    const { at } = changed("");
+    await t.platform.rollback(USER, "widget-counter", 1);
+    assert.deepEqual(Object.keys(changed(at).tools ?? {}), ["widget-counter"]);
+    assert.equal(stale(), true);
+  });
+
+  test("an import is a change too", async () => {
+    // A counter whose table starts empty (an import needs empty tables), and a widget that reads it empty.
+    const f = fixtureCopy((_m, dir) => {
+      writeFileSync(join(dir, "migrations", readdirSync(join(dir, "migrations"))[0]), "CREATE TABLE counter (id INTEGER PRIMARY KEY, n INTEGER NOT NULL);");
+      editText(join(dir, "src", "index.ts"), (src) => src.replace(".get() as { n: number }).n", ".get() as { n: number } | undefined)?.n ?? 0").replace('"UPDATE counter SET n = n + 1 WHERE id = 1"', '"INSERT INTO counter VALUES (1, 1) ON CONFLICT (id) DO UPDATE SET n = n + 1"'));
+    });
+    const s = setup();
+    try {
+      await installFrom(s.platform, f.dir);
+      s.platform.setHomeLayout(USER, [{ type: "widget", key: "k1", id: "widget-counter", widget: "count", size: "small" }]);
+      assert.equal(((await s.platform.refreshHomeWidget(USER, "k1")).view as { value: number }).value, 0);
+      const { at } = s.platform.homeChanges(USER, "");
+      assert.deepEqual(await s.platform.importData(USER, "widget-counter", { counter: [{ id: 1, n: 5 }] }), { rows: 1 });
+      assert.deepEqual(Object.keys(s.platform.homeChanges(USER, at).tools ?? {}), ["widget-counter"]);
+      assert.equal((s.platform.homeLayout(USER)[0] as { stale?: true }).stale, true);
+    } finally {
+      s.cleanup();
       f.remove();
     }
   });

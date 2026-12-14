@@ -11,7 +11,7 @@ import type { ChangesView } from "./changes.ts";
 import { Domain } from "./context.ts";
 
 export class Widgets extends Domain {
-  /** Per cached view: the change it shows everything up to (platform/changes.ts), since Hewn started. */
+  /** Per placed widget's cached view: the change it shows everything up to (platform/changes.ts), since Hewn started. */
   private seen = new Map<string, number>();
 
   /**
@@ -29,14 +29,11 @@ export class Widgets extends Domain {
     const [op, v] = w.operation.split("@");
     const principal: Agent = agent.kind === "user" ? { id: `widget:${capabilityId}/${name}`, kind: "widget", scopes: new Set(["invoke"]), capabilities: new Set([capabilityId]) } : agent;
     const key = widgetKey(capabilityId, name, input);
-    const seen = this.platform.changes.now();
     try {
       const r = await this.platform.invoke(principal, { capabilityId, operation: op, operationVersion: Number(v), input }, [principal.id], Date.now() + WIDGET_DEADLINE_MS, { readOnly: true });
       const problems = viewErrors(r.result);
       if (problems.length) throw new PlatformError("invalid_output", `widget ${name} returned something no template can draw`, problems);
       this.registry.putWidgetView(key, capabilityId, r.result);
-      // Home's own: an agent's runs (any input, widgets_show) would only add keys Home never reads.
-      if (agent.kind === "user") this.seen.set(key, seen);
       return { capabilityId, widget: name, title: w.title, view: r.result as WidgetOutput, at: new Date().toISOString() };
     } catch (e) {
       this.registry.putWidgetError(key, capabilityId, (e as Error).message);
@@ -188,6 +185,8 @@ export class Widgets extends Domain {
     const seen = this.platform.changes.now();
     try {
       const r = await this.widget(owner, entry.id, entry.widget, entry.input ?? {});
+      // Kept for placed widgets only (a preview's or an agent's run, any input, would only add keys Home never reads).
+      this.seen.set(widgetKey(entry.id, entry.widget, entry.input ?? {}), seen);
       return { view: r.view, at: r.at, error: null, seen };
     } catch (e) {
       const c = this.registry.widgetCache(widgetKey(entry.id, entry.widget, entry.input ?? {}));
