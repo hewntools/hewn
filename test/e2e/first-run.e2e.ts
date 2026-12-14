@@ -1591,6 +1591,13 @@ export const operations = {
       // Info's bar is as it was (no name in it to make room for).
       await page.goto(`${web}/#/c/reading-list`);
       await page.getByRole("link", { name: "Change…" }).waitFor();
+      // Its head stacks on a phone: the purpose and Open take the head's width, under the icon and the name (beside
+      // them, a long name and its purpose had half the screen).
+      const head = await page.locator(".info-page > .info-head").evaluate((e: Element) => {
+        const w = (x: Element | null) => Math.round(x!.getBoundingClientRect().width);
+        return { head: w(e), purpose: w(e.querySelector(".col > :not(h1)")), open: w(e.querySelector(":scope > button")) };
+      });
+      if (head.purpose !== head.head || head.open !== head.head) throw new Error(`on a phone, Info's head is ${head.head} px wide, its purpose ${head.purpose} and Open ${head.open}`);
       await page.goto(`${web}/#/run/reading-list`);
       const name = page.locator(".app-title > span").first();
       await name.waitFor();
