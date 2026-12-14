@@ -37,17 +37,21 @@ function widgetTile(e, c, { remove, options }) {
     staleNote.title = e.error ? `Couldn't refresh: ${e.error}` : "";
     el.classList.toggle("stale", !!e.error);
   };
-  // `auto`: Home's own timer (one at a time: a hidden tab's ticks don't pile up), not the owner's Refresh.
-  let waiting = false;
-  const refresh = async ({ auto = false } = {}) => {
+  // `auto`: Home's own (its timer, its question about changes), not the owner's Refresh or a button: it doesn't go while
+  // any refresh of this widget is on its way, so a hidden tab's ticks don't pile up and a button's redraw isn't sent
+  // twice. `upTo`: the change it's run for (home.js); a refresh that didn't get an answer counts as done for it, so
+  // Home's next tick doesn't send it again (the next change does).
+  let waiting = 0;
+  const refresh = async ({ auto = false, upTo } = {}) => {
     if (auto && waiting) return;
-    waiting = auto;
+    waiting++;
     try {
       Object.assign(e, await api(`/home/widgets/${enc(e.key)}/refresh`, { method: "POST", refresh: auto }));
     } catch (err) {
       e.error = err.message;
+      if (upTo !== undefined) e.seen = Math.max(e.seen ?? -1, upTo);
     } finally {
-      if (auto) waiting = false;
+      waiting--;
     }
     mark();
     await draw();

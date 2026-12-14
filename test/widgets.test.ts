@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
@@ -295,6 +295,232 @@ describe("widgets: running", () => {
     // It may stay where it is, but can't be placed anew.
     t.platform.setHomeLayout(USER, [{ type: "widget", key: "k1", id: "widget-counter", widget: "count", size: "small" }]);
     await assert.rejects(async () => t.platform.setHomeLayout(USER, [{ type: "widget", key: "k2", id: "widget-counter", widget: "count", size: "small" }]), /has no widget/);
+  });
+});
+
+describe("widgets: redrawn when their tool's data changes", () => {
+  let t: ReturnType<typeof setup>;
+  beforeEach(async () => {
+    t = setup();
+    await installFrom(t.platform, join(FIXTURES, "widget-counter"));
+    await installFrom(t.platform, join(FIXTURES, "ui-counter"));
+  });
+  afterEach(() => t.cleanup());
+  const changed = (since: string) => t.platform.homeChanges(USER, since);
+  const increment = { capabilityId: "widget-counter", operation: "increment" };
+
+  test("a write by an agent, the tool's screen, a schedule or a widget's button names that tool, and no other", async () => {
+    // ui-counter has the screen (its own UI session); widget-counter the rest.
+    const screen = t.platform.uiAgent(t.platform.redeemUiTicket(t.platform.createUiTicket("ui-counter"), "ui-counter"), "ui-counter")!;
+    const schedule = t.platform.createSchedule(USER, { capabilityId: "widget-counter", operation: "increment", input: {}, cadence: "hourly" });
+    const writes: [string, string, () => Promise<unknown>][] = [
+      ["an agent", "widget-counter", () => t.platform.invoke(t.codex, increment)],
+      ["the tool's screen", "ui-counter", () => t.platform.invoke(screen, { capabilityId: "ui-counter", operation: "increment" })],
+      ["a schedule", "widget-counter", () => t.platform.runDueSchedules(schedule.nextRunAt!)],
+      // A widget's button on Home: the owner's call.
+      ["a widget's button", "widget-counter", () => t.platform.invoke(USER, increment)],
+    ];
+    for (const [who, tool, write] of writes) {
+      const { at } = changed("");
+      await write();
+      const c = changed(at);
+      assert.deepEqual(Object.keys(c.tools ?? {}), [tool], who);
+      assert.ok(c.tools![tool] > Number(at.split(".")[1]), who);
+      assert.deepEqual(changed(c.at).tools, {}, `${who}: told once`);
+    }
+  });
+
+  test("a read, and a widget's own run, change nothing", async () => {
+    const { at } = changed("");
+    await t.platform.invoke(t.codex, { capabilityId: "widget-counter", operation: "widget_count" });
+    await t.platform.widget(USER, "widget-counter", "count");
+    assert.deepEqual(changed(at), { at, list: false, tools: {} });
+  });
+
+  test("a refresh says which change it shows, so Home doesn't run it again for that one", async () => {
+    t.platform.setHomeLayout(USER, [{ type: "widget", key: "k1", id: "widget-counter", widget: "count", size: "small" }]);
+    const { at } = changed("");
+    await t.platform.invoke(USER, increment);
+    const r = await t.platform.refreshHomeWidget(USER, "k1");
+    assert.equal((r.view as { value: number }).value, 1);
+    assert.ok(r.seen >= changed(at).tools!["widget-counter"], "shows the press");
+    await t.platform.invoke(t.codex, increment);
+    assert.ok(changed(at).tools!["widget-counter"] > r.seen, "a later write is newer than what it shows");
+  });
+
+  test("Home loaded after a write its widget's view doesn't show marks that widget stale, however recent the view", async () => {
+    t.platform.setHomeLayout(USER, [{ type: "widget", key: "k1", id: "widget-counter", widget: "count", size: "small" }]);
+    const entry = () => t.platform.homeLayout(USER)[0] as { stale?: true; view: { value: number } };
+    await t.platform.refreshHomeWidget(USER, "k1");
+    assert.equal(entry().stale, undefined);
+    // The owner opens the tool from Home, changes something on its screen and comes back, within the minute.
+    await t.platform.invoke(USER, increment);
+    assert.equal(entry().stale, true);
+    assert.equal(entry().view.value, 0, "the cached view, drawn before the write");
+    await t.platform.invoke(t.codex, { capabilityId: "ui-counter", operation: "increment" });
+    await t.platform.refreshHomeWidget(USER, "k1");
+    assert.equal(entry().stale, undefined, "redrawn; another tool's write doesn't touch it");
+  });
+
+  test("Start over with sample data: the replay's writes are a change too, after the emptying Home may have asked about", async () => {
+    const f = fixtureCopy((_m, dir) => {
+      mkdirSync(join(dir, "sample"), { recursive: true });
+      writeFileSync(join(dir, "sample", "calls.json"), JSON.stringify([{ operation: "increment" }, { operation: "increment" }]));
+    });
+    try {
+      const s = setup();
+      try {
+        await installFrom(s.platform, f.dir);
+        // Home asks between the emptying and the replay (the start-over's own line comes between them).
+        let between = "";
+        const add = s.platform.registry.addLifecycleEvent.bind(s.platform.registry);
+        s.platform.registry.addLifecycleEvent = (id, action, ...rest) => (action === "start-over" && (between = s.platform.homeChanges(USER, "").at), add(id, action, ...rest));
+        const r = await s.platform.startOver(USER, "widget-counter", { confirm: "widget-counter", sample: true });
+        assert.equal(r.sample?.calls, 2);
+        assert.ok(between);
+        assert.deepEqual(Object.keys(s.platform.homeChanges(USER, between).tools ?? {}), ["widget-counter"], "the replay came after Home's question");
+      } finally {
+        s.cleanup();
+      }
+    } finally {
+      f.remove();
+    }
+  });
+
+  test("sample data that stops part way is a change too: what it wrote stays", async () => {
+    const f = fixtureCopy((_m, dir) => {
+      mkdirSync(join(dir, "sample"), { recursive: true });
+      writeFileSync(join(dir, "sample", "calls.json"), JSON.stringify([{ operation: "increment" }, { operation: "increment" }]));
+    });
+    const s = setup();
+    try {
+      await installFrom(s.platform, f.dir);
+      // The second call fails this time (the first one's write stays).
+      const validation = (s.platform as any).d.validation;
+      const replay = validation.replayCall.bind(validation);
+      let n = 0;
+      validation.replayCall = (...a: unknown[]) => (++n === 2 ? Promise.reject(new Error("it broke")) : replay(...a));
+      let between = "";
+      const add = s.platform.registry.addLifecycleEvent.bind(s.platform.registry);
+      s.platform.registry.addLifecycleEvent = (id, action, ...rest) => (action === "start-over" && (between = s.platform.homeChanges(USER, "").at), add(id, action, ...rest));
+      const r = await s.platform.startOver(USER, "widget-counter", { confirm: "widget-counter", sample: true });
+      assert.equal(r.sample?.calls, 1);
+      assert.ok(r.sample?.failed);
+      assert.deepEqual(Object.keys(s.platform.homeChanges(USER, between).tools ?? {}), ["widget-counter"]);
+    } finally {
+      s.cleanup();
+      f.remove();
+    }
+  });
+
+  test("a rollback is a change too: Home hears of it, and a widget drawn before it is stale", async () => {
+    t.platform.setHomeLayout(USER, [{ type: "widget", key: "k1", id: "widget-counter", widget: "count", size: "small" }]);
+    const stale = () => (t.platform.homeLayout(USER)[0] as { stale?: true }).stale;
+    const b = await t.build(() => t.platform.modify(USER, { capabilityId: "widget-counter", request: "x" }), () => {});
+    assert.equal(b.status, "promoted", b.log.join("\n"));
+    await t.platform.refreshHomeWidget(USER, "k1");
+    const { at } = changed("");
+    await t.platform.rollback(USER, "widget-counter", 1);
+    assert.deepEqual(Object.keys(changed(at).tools ?? {}), ["widget-counter"]);
+    assert.equal(stale(), true);
+  });
+
+  test("a write that fails is a change too (what it wrote stays), and so is a start over", async () => {
+    let { at } = changed("");
+    await assert.rejects(t.platform.invoke(t.codex, { ...increment, input: { nope: 1 } }));
+    assert.deepEqual(Object.keys(changed(at).tools ?? {}), ["widget-counter"], "a write that failed");
+    ({ at } = changed(""));
+    await t.platform.startOver(USER, "widget-counter", { confirm: "widget-counter" });
+    assert.deepEqual(Object.keys(changed(at).tools ?? {}), ["widget-counter"], "a start over");
+  });
+
+  test("an update undone after its migrations ran is a change too", async () => {
+    const { at } = changed("");
+    const registry = (t.platform as any).registry;
+    const promote = registry.promote.bind(registry);
+    // Hewn's own database fails inside the activation, after the migrations ran: once.
+    registry.promote = () => {
+      registry.promote = promote;
+      throw new Error("the database is gone");
+    };
+    const b = await t.build(
+      () => t.platform.modify(USER, { capabilityId: "widget-counter", request: "a note" }),
+      (ws) => writeFileSync(join(ws, "migrations", "002_note.sql"), "ALTER TABLE counter ADD COLUMN note TEXT;"),
+    );
+    assert.equal(b.status, "failed", b.log.join("\n"));
+    assert.ok(b.log.some((l) => /may have been undone/.test(l)), b.log.join("\n"));
+    assert.deepEqual(Object.keys(changed(at).tools ?? {}), ["widget-counter"]);
+  });
+
+  test("what a placed widget's view shows is forgotten with its cached views, and when it leaves Home", async () => {
+    const seen = () => [...((t.platform as any).d.widgets.seen as Map<string, number>).keys()];
+    t.platform.setHomeLayout(USER, [{ type: "widget", key: "k1", id: "widget-counter", widget: "count", size: "small" }]);
+    await t.platform.refreshHomeWidget(USER, "k1");
+    assert.equal(seen().length, 1);
+    await t.platform.widget(USER, "widget-counter", "count", { caption: "a preview" });
+    assert.equal(seen().length, 1, "a preview's run adds nothing");
+    await t.platform.startOver(USER, "widget-counter", { confirm: "widget-counter" });
+    assert.deepEqual(seen(), [], "a start over");
+    await t.platform.refreshHomeWidget(USER, "k1");
+    t.platform.setHomeLayout(USER, []);
+    assert.deepEqual(seen(), [], "off Home");
+  });
+
+  test("an import is a change too", async () => {
+    // A counter whose table starts empty (an import needs empty tables), and a widget that reads it empty.
+    const f = fixtureCopy((_m, dir) => {
+      writeFileSync(join(dir, "migrations", readdirSync(join(dir, "migrations"))[0]), "CREATE TABLE counter (id INTEGER PRIMARY KEY, n INTEGER NOT NULL);");
+      editText(join(dir, "src", "index.ts"), (src) => src.replace(".get() as { n: number }).n", ".get() as { n: number } | undefined)?.n ?? 0").replace('"UPDATE counter SET n = n + 1 WHERE id = 1"', '"INSERT INTO counter VALUES (1, 1) ON CONFLICT (id) DO UPDATE SET n = n + 1"'));
+    });
+    const s = setup();
+    try {
+      await installFrom(s.platform, f.dir);
+      s.platform.setHomeLayout(USER, [{ type: "widget", key: "k1", id: "widget-counter", widget: "count", size: "small" }]);
+      assert.equal(((await s.platform.refreshHomeWidget(USER, "k1")).view as { value: number }).value, 0);
+      const { at } = s.platform.homeChanges(USER, "");
+      assert.deepEqual(await s.platform.importData(USER, "widget-counter", { counter: [{ id: 1, n: 5 }] }), { rows: 1 });
+      assert.deepEqual(Object.keys(s.platform.homeChanges(USER, at).tools ?? {}), ["widget-counter"]);
+      assert.equal((s.platform.homeLayout(USER)[0] as { stale?: true }).stale, true);
+    } finally {
+      s.cleanup();
+      f.remove();
+    }
+  });
+
+  test("the tool list: a change worth a log line, a build's steps", async () => {
+    const { at } = changed("");
+    t.platform.rename(USER, "ui-counter", "Tally");
+    const c = changed(at);
+    assert.equal(c.list, true);
+    assert.deepEqual(c.tools, {}, "no tool's data");
+    assert.equal(changed(c.at).list, false);
+    const b = await t.build(() => t.platform.modify(USER, { capabilityId: "ui-counter", request: "x" }), () => {});
+    assert.equal(b.status, "promoted", b.log.join("\n"));
+    const after = changed(c.at);
+    assert.equal(after.list, true);
+    // A new version's migrations may change its data, and its widgets draw with its code.
+    assert.deepEqual(Object.keys(after.tools ?? {}), ["ui-counter"]);
+  });
+
+  test("asking reads no rows and starts no isolate; an answer from before a restart, or none, is everything", async () => {
+    const { at } = changed("");
+    const { registry, runtime } = t.platform as unknown as { registry: { db: { prepare: (s: string) => unknown; exec: (s: string) => void } }; runtime: { invoke: (...a: unknown[]) => unknown } };
+    const prepare = registry.db.prepare.bind(registry.db);
+    const invoke = runtime.invoke.bind(runtime);
+    const touched: string[] = [];
+    registry.db.prepare = (s) => (touched.push(s), prepare(s));
+    runtime.invoke = (...a) => (touched.push("isolate"), invoke(...a));
+    try {
+      for (let i = 0; i < 20; i++) changed(at);
+    } finally {
+      registry.db.prepare = prepare;
+      runtime.invoke = invoke;
+    }
+    assert.deepEqual(touched, []);
+    assert.deepEqual(changed(""), { at, list: true, tools: null });
+    assert.deepEqual(changed(`another.${at.split(".")[1]}`), { at, list: true, tools: null });
+    assert.deepEqual(changed(`${at.split(".")[0]}.999`), { at, list: true, tools: null }, "a number it never gave");
+    assert.throws(() => t.platform.homeChanges(t.codex, at), /owner/);
   });
 });
 
