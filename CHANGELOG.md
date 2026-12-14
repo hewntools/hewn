@@ -12,10 +12,12 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 - **Hewn tells you about bigger updates.** If you're on 0.4.x and 0.5.0 comes out, Settings › About now shows it, with the steps to install it when you're ready. A plain `hewn upgrade` never installs a bigger update. It keeps you on 0.4 updates and prints the same steps at the end. See the [quickstart](docs/quickstart.md#upgrade).
 - **Only releases are offered, never a pre-release.** The check for new versions and a plain `hewn upgrade` skip versions like `0.4.17-rc.1`. If you're on a pre-release, you're offered the release that follows it. `hewn upgrade --to <version>` still installs a pre-release if you ask for one.
+- With `HEWN_HOSTED=1`, Hewn offers agents no standing stream: MCP's GET on a session gets 405, which clients take without retrying. On a Hewn that may be suspended when idle, nothing is left for a suspend to cut, so an agent's reconnect no longer wakes it. An agent hears of a changed tool list the next time it lists the tools or connects. Self-hosted Hewn is unchanged. See [Running Hewn for someone else](docs/remote-access.md#running-hewn-for-someone-else-hewn_hosted).
 
 ### Fixes
 
 - An agent that stays connected and asks nothing no longer keeps Hewn from going idle. The keep-alive its connection gets every 15 seconds counted as activity, so a Hewn set up to be suspended when idle never was. And after a wake, an agent that reconnected was turned away (409) and stopped hearing that its tool list changed; now its new connection replaces the old one. See [Suspending Hewn when idle](docs/remote-access.md#suspending-hewn-when-idle).
+- The Inbox's notice after an update no longer goes missing in a few rare cases: when Hewn was updated while the Inbox was open, when a new Hewn was updated before its Inbox was ever opened, or when the stored note of the last version you saw couldn't be read. See [The Inbox](docs/using-hewn.md#the-inbox).
 - On Linux without bubblewrap, `hewn serve` now says so and how to install it (`sudo apt install bubblewrap`), then exits. Before, it died with an unhandled `spawn bwrap ENOENT` and a stack trace. See [Troubleshooting](docs/troubleshooting.md).
 
 ## 0.4.15 (2026-12-11)

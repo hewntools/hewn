@@ -704,7 +704,6 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
     "/setup/tools": async () => [...(o.hosted ? [] : await (o.tools ?? (() => toolStatus(o.home.root)))()), ...(o.remote ? [{ name: "remote", label: o.remote.label, found: true, loggedIn: true, remote: true }] : [])],
     "/models/catalog": async (b) => models(String(b.agent), b.fresh === true),
     "/models/allowance": async (b) => ({ allowance: await allowance(b.fresh === true) }),
-    "/status/version": async () => ({ version: VERSION }),
     "/status/info": async (b) => {
       // The release check: off when the owner turned it off, or on a copy whose network is off (HEWN_NETWORK=off).
       const check = b.releaseCheck !== false && o.network !== "off";
