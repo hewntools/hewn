@@ -267,8 +267,10 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .glass-bar > a, .glass-bar > button { white-space: nowrap; }
 @media (max-width: 640px) {
   .topbar { grid-template-columns: auto minmax(0, 1fr) auto; padding: var(--s3) var(--s4); min-height: 64px; }
-  .topbar-center { justify-self: start; overflow: hidden; }
+  /* At most its cell: sized to its content, a long name would push the page past the screen. */
+  .topbar-center { justify-self: start; overflow: hidden; max-width: 100%; }
   .app-title > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .app-title > .pill { flex: none; }
   .app-subtitle { display: none; }
   .glass-bar > a, .glass-bar > button { padding: 0 10px; }
   /* An opened tool's bar keeps ••• alone, which holds Change… and Share… too: the tool's name gets the room. */
