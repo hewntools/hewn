@@ -117,6 +117,10 @@ code.token { overflow-wrap: anywhere; }
 .widget-preview.w-large { width: 236px; height: 268px; }
 
 /* Moment screens: the ASCII H behind a bottom-anchored 640px column */
+/* New: the H at the right, under the top bar. On a phone intake.js moves it down to just below the small "New tool"
+   and "Or install" lines, wherever the screen's height and the box put them: under the top bar its stems ran
+   behind them. */
+.ascii-field pre.new-ascii { right: -20px; top: 60px; }
 .moment { flex: 1; display: flex; flex-direction: column; min-height: 100vh; }
 /* Starts in the upper third and grows downward as the conversation does. */
 .moment-col { flex: 1; width: min(640px, 100% - var(--s6)); margin: 0 auto; display: flex; flex-direction: column; justify-content: flex-start; gap: var(--s5); padding: clamp(var(--s5), 12vh, 120px) 0 var(--s7); }
@@ -242,7 +246,7 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 /* Build log: shown by default, five lines tall, newest at the bottom; scroll up for the rest. */
 .log.tail { height: calc(8 * 1.65em + 2 * var(--s3)); max-height: none; }
 .setting.stacked { flex-direction: column; align-items: stretch; gap: var(--s2); }
-/* A row whose choice is too wide to sit beside its words on a phone (Reading code, Second look for new tools): under them there. */
+/* A row whose choice is too wide to sit beside its words on a phone (Appearance, Reading code, Second look for new tools): under them there. */
 @media (max-width: 640px) { .setting.stack-narrow { flex-direction: column; align-items: flex-start; gap: var(--s2); } }
 /* Settings and a version's page on a phone (one column): as wide as the screen, not as their widest line; a long path
    or name in a row (the backup folder) breaks where it must, not past the card. */
@@ -394,6 +398,11 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .upgrade-card { padding: 16px 20px; }
 .bigger-update { display: flex; flex-direction: column; gap: var(--s4); }
 .upgrade-foot { border-top: 1px solid var(--border); padding-top: var(--s3); }
+/* A blocked site's name, which the tool's code picks (up to 253 characters, no spaces): it wraps, in its row and in
+   the Allow sheet's title, rather than running past the screen's edge. */
+.blocked-host, dialog:has(.site-ask) h2 { overflow-wrap: anywhere; }
+/* Allow on a blocked site: what Allow means, one line each. */
+.site-ask { margin: 0; padding-left: var(--s4); display: flex; flex-direction: column; gap: var(--s2); }
 .month-card { padding: 16px 20px; }
 .blocks.warn i.on { background: var(--warn); }
 .tier-row { min-height: 52px; }
