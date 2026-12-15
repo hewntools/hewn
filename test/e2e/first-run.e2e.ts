@@ -1661,6 +1661,21 @@ export const operations = {
         await page.waitForTimeout(0);
         await stopped.getByRole("button", { name: "Refresh" }).click();
         await shows(now + 1);
+        // A tab hidden for longer than that asks nothing, then catches up as it's shown: no toast.
+        await p.evaluate(() => {
+          let hidden = true;
+          Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+          Object.defineProperty(document, "visibilityState", { configurable: true, get: () => (hidden ? "hidden" : "visible") });
+          (window as any).__show = () => ((hidden = false), document.dispatchEvent(new Event("visibilitychange")));
+          document.dispatchEvent(new Event("visibilitychange"));
+        });
+        if ((await call("widget-counter", "increment")) !== 200) throw new Error("increment failed");
+        await p.clock.runFor(15 * 60_000);
+        await p.waitForTimeout(300);
+        if (await stopped.count()) throw new Error("a hidden Home said it stopped updating");
+        await p.evaluate(() => (window as any).__show());
+        await shows(now + 2);
+        if (await stopped.count()) throw new Error("a Home shown again said it stopped updating");
       } finally {
         await page.evaluate(() => fetch("/api/settings", { method: "PUT", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ homeIdleMinutes: 0 }) }));
       }

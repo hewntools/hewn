@@ -46,6 +46,7 @@ export const holdRefreshes = () => {
   held = { promise: new Promise((r) => (resolve = r)), resolve };
 };
 export const resumeRefreshes = () => (held?.resolve(), (held = null));
+export const refreshesHeld = () => !!held;
 
 /** Resolves when the tab is shown (at once if it is). */
 export const shown = () =>
