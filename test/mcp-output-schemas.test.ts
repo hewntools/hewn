@@ -36,7 +36,10 @@ test("each one's results match it, as structured content and the same as text", 
       const checked = new Validator(schema as any, "2020-12", false).validate(r.structuredContent);
       assert.ok(checked.valid, `${name}: ${JSON.stringify(checked.errors.slice(0, 3))}`);
       // The text stays as it was: the result's JSON (a list of schedules is wrapped only in structured content, which is an object); the check's is its report.
-      if (name === "capabilities_check") assert.match(content[0].text, /^(PASS|FAIL)/);
+      if (name === "capabilities_check") {
+        assert.match(content[0].text, /^(PASS|FAIL)/);
+        assert.equal((r.structuredContent as { report: string }).report, content[0].text, "the report in structured content too");
+      }
       else if (name === "schedules_list") assert.deepEqual(r.structuredContent, { schedules: JSON.parse(content[0].text) });
       else assert.deepEqual(r.structuredContent, JSON.parse(content[0].text), name);
       called.add(name);

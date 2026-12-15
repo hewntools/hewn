@@ -206,12 +206,13 @@ const OUT = {
   check: result(
     {
       passed: { type: "boolean" },
+      report: text("The check's report, the same as its text: PASS or FAIL and what to do next, what to look for in the screenshots, what passed, and what only submitting runs"),
       failures: texts(),
       warnings: list(result({ check: text(), message: text(), file: text(), line: integer }, ["check", "message"]), "What doesn't fail it; the owner sees them on the build"),
       defects: texts("What to fix, measured on the UI"),
       screenshots: texts("The images sent, in order"),
     },
-    ["passed", "failures", "warnings", "defects", "screenshots"],
+    ["passed", "report", "failures", "warnings", "defects", "screenshots"],
   ),
   access: result({ ...readiness, requested: { type: "boolean" } }, ["ready", "requested"]),
   schedules: result({ schedules: list(schedule) }, ["schedules"]),
