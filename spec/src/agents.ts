@@ -52,7 +52,7 @@ export interface AgentTool {
 const obj = (properties: Record<string, JSONSchema>, required: string[] = []): JSONSchema => ({ type: "object", properties, required, additionalProperties: false });
 const str = (description: string): JSONSchema => ({ type: "string", description });
 const capabilityId = str("The capability's id, e.g. 'running-log': from capabilities_list");
-const buildId = str("The build's id: buildId in what capabilities_create, capabilities_modify, capabilities_add_widgets, capabilities_submit or builds_retry returned");
+const buildId = str("The build's id: buildId in what capabilities_create, capabilities_modify, capabilities_add_widgets, capabilities_submit or builds_retry returned, or any other build id Hewn gave you (widgetsBuildId, changesComing, continuedAs)");
 const operationVersion: JSONSchema = { type: "integer", description: "The operation's contract version (capabilities_get lists them); leave it out for the latest" };
 /** Files as they travel to and from the host: UTF-8 text, or base64 for anything that isn't (images, fonts). */
 const files: JSONSchema = {
@@ -341,7 +341,7 @@ export const AGENT_TOOLS: AgentTool[] = [
     annotations: { destructiveHint: true },
     scopes: ["create", "modify"],
     description:
-      "Cancel a build you requested (the owner can cancel any): the builder stops and nothing is promoted. Use it when the build is no longer wanted, waiting for the owner's review included (the user changed their mind, or it asks for the wrong thing); a cancelled build can be retried. A build being validated can't be cancelled until that finishes, in a moment.",
+      "Cancel a build you requested (the owner can cancel any): the builder stops and nothing is promoted. Use it when the build is no longer wanted, waiting for the owner's review included (the user changed their mind, or it asks for the wrong thing); a cancelled build can be retried, unless you submitted it. A build being validated can be cancelled while its code is being read; after that, not until validation finishes, in a moment.",
     inputSchema: obj({ buildId }, ["buildId"]),
   },
   {

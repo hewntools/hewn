@@ -76,6 +76,9 @@ test("agents: every MCP tool's parameter is described, down to array items, and 
     ...(s.items ? [...(s.items.description || s.items.properties ? [] : [`${at}[]`]), ...undescribed(s.items, `${at}[]`)] : []),
   ];
   assert.deepEqual(AGENT_TOOLS.flatMap((t) => undescribed(t.inputSchema, t.name)), []);
+  // Each opens with what it does: a verb.
+  const verbs = ["Add", "Ask", "Cancel", "Check", "Follow", "Get", "Hand", "Invoke", "List", "Propose", "Re-run", "Read", "Show"];
+  for (const t of AGENT_TOOLS) assert.ok(verbs.includes(t.description.split(" ")[0]), `${t.name} opens with "${t.description.split(" ")[0]}", not a verb`);
   // The ones a tool-quality score found silent on it (#260), and the two that could read as each other's job.
   for (const name of ["capabilities_get", "schedules_list", "builds_get", "builds_cancel", "capabilities_modify", "capabilities_submit", "builds_wait"])
     assert.match(AGENT_TOOLS.find((t) => t.name === name)!.description, /\bUse (it|when)\b/, name);
