@@ -522,20 +522,31 @@ export class Builds extends Domain {
   /**
    * Platform-internal: a new version with the active version's files and an edited manifest, run
    * through the normal validation and promotion, with no builder ("keep"). Never a way to change code.
+   * `marks.approve`: grants the owner chose with it (a model, an allowed site's host), approved as the version goes live
+   * (validation's promotion), never before: a change that doesn't go live leaves none behind.
    */
-  async manifestOnlyModify(owner: Agent, capabilityId: string, edit: (m: CapabilityManifest) => void, request: string, marks: { site?: string } = {}): Promise<BuildView> {
+  async manifestOnlyModify(owner: Agent, capabilityId: string, edit: (m: CapabilityManifest) => void, request: string, marks: { site?: string; approve?: string[] } = {}): Promise<BuildView> {
     const cap = this.registry.getCapability(capabilityId);
     if (!cap?.activeVersion || cap.archivedAt) throw new PlatformError("not_found", `${capabilityId} is not active`);
     this.ownersWorkNotLocked(owner, cap.id, cap.activeVersion);
-    const base = await this.loadVersion(cap.id, cap.activeVersion);
-    // An Allow asks again after the wait: another started meanwhile is a change on its way too. (Not a model change:
-    // its grant is approved before it gets here, and a refusal now would leave that grant with no version.)
-    if (marks.site) this.noChangeOnItsWay(capabilityId, `allow ${marks.site}`);
-    const manifest = JSON.parse(text(base.files["capability.json"])) as CapabilityManifest;
-    edit(manifest);
+    // The tool is claimed before any wait: the check and the build's row in one step, so a quick change started a moment
+    // later (a model, a widget, an Allow) sees this one on its way and is refused, rather than building on the same
+    // version and failing as it goes live.
+    this.noChangeOnItsWay(capabilityId, "make this change");
     const buildId = newBuildId();
     this.registry.insertBuild({ id: buildId, capabilityId, kind: "modify", request: { capabilityId, request, manifestOnly: true, ...marks }, requestedBy: owner.id, baseVersion: cap.activeVersion, builder: "keep" });
-    await this.workbench.open(buildId, { ...base.files, "capability.json": bytes(JSON.stringify(manifest, null, 2) + "\n") });
+    try {
+      const base = await this.loadVersion(cap.id, cap.activeVersion);
+      const manifest = JSON.parse(text(base.files["capability.json"])) as CapabilityManifest;
+      edit(manifest);
+      await this.workbench.open(buildId, { ...base.files, "capability.json": bytes(JSON.stringify(manifest, null, 2) + "\n") });
+    } catch (e) {
+      // Stopped meanwhile: it stays cancelled, as the owner left it.
+      if (this.registry.getBuild(buildId)?.status !== "cancelled") this.failBuild(buildId, `couldn't start: ${(e as Error).message}`);
+      throw e;
+    }
+    // Stopped while it opened: nothing more starts.
+    if (this.cancelledWhileOpening(buildId)) return this.buildView(this.mustBuild(buildId));
     this.buildEvent(buildId, `opened from v${cap.activeVersion}: manifest only (${request})`, `build ${buildId} [modify ${capabilityId} by ${owner.id}]`);
     this.setStep(buildId, capabilityId, "spec");
     this.startBuilder(buildId, "keep");
@@ -552,8 +563,9 @@ export class Builds extends Domain {
     const cap = this.registry.getCapability(capabilityId);
     if (!cap?.activeVersion || cap.archivedAt) throw new PlatformError("not_found", `${capabilityId} is not active`);
     this.noChangeOnItsWay(capabilityId, `allow ${host}`);
-    // Its host is approved as the version goes live (`site`: validation's promotion), never before.
-    return this.manifestOnlyModify(owner, capabilityId, (m) => (m.requires = { ...(m.requires ?? {}), hosts: [...new Set([...(m.requires?.hosts ?? []), host])] }), `Allow ${host} (it tried to reach it and Hewn blocked it)`, { site: host });
+    // Its host is approved as the version goes live (`approve`: validation's promotion), never before; `site` puts its
+    // blocked-site row away then.
+    return this.manifestOnlyModify(owner, capabilityId, (m) => (m.requires = { ...(m.requires ?? {}), hosts: [...new Set([...(m.requires?.hosts ?? []), host])] }), `Allow ${host} (it tried to reach it and Hewn blocked it)`, { site: host, approve: [`host:${host}`] });
   }
 
   /**
@@ -565,12 +577,19 @@ export class Builds extends Domain {
     requireOwner(owner);
     const cap = this.registry.getCapability(capabilityId);
     if (!cap?.activeVersion || cap.archivedAt) throw new PlatformError("not_found", `${capabilityId} is not active`);
-    this.noChangeOnItsWay(capabilityId, "write the sample data");
     this.ownersWorkNotLocked(owner, cap.id, cap.activeVersion);
-    const base = await this.loadVersion(cap.id, cap.activeVersion);
+    // Claimed before any wait, as a quick change is (manifestOnlyModify).
+    this.noChangeOnItsWay(capabilityId, "write the sample data");
     const buildId = newBuildId();
     this.registry.insertBuild({ id: buildId, capabilityId, kind: "modify", request: { capabilityId, request, filesOnly: Object.keys(changes) }, requestedBy: owner.id, baseVersion: cap.activeVersion, builder: "keep" });
-    await this.workbench.open(buildId, { ...base.files, ...changes });
+    try {
+      const base = await this.loadVersion(cap.id, cap.activeVersion);
+      await this.workbench.open(buildId, { ...base.files, ...changes });
+    } catch (e) {
+      if (this.registry.getBuild(buildId)?.status !== "cancelled") this.failBuild(buildId, `couldn't start: ${(e as Error).message}`);
+      throw e;
+    }
+    if (this.cancelledWhileOpening(buildId)) return this.buildView(this.mustBuild(buildId));
     this.buildEvent(buildId, `opened from v${cap.activeVersion}: ${Object.keys(changes).join(", ")} (${request})`, `build ${buildId} [modify ${capabilityId} by ${owner.id}]`);
     this.setStep(buildId, capabilityId, "spec");
     this.startBuilder(buildId, "keep");
