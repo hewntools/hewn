@@ -58,6 +58,8 @@ for (const hosted of [true, false]) {
 
     test(hosted ? "the client's GET gets 405 once; it doesn't ask again, and sends nothing while nothing is asked" : "the client's GET is held open as its stream", async () => {
       const { c, sent, answered } = await agent();
+      // It says it pushes tool list changes only where it can.
+      assert.equal(!!c.getServerCapabilities()?.tools?.listChanged, !hosted);
       await sleep(1500);
       assert.deepEqual(sent, ["POST", "POST", "GET"], "initialize, initialized, and one GET: nothing after");
       // Hosted, the GET is answered at once; self-hosted it's a stream that stays open (no answer to note yet).

@@ -4,7 +4,7 @@ An agent is any MCP client acting for the owner: Claude, ChatGPT, Codex, an IDE,
 
 In the API, the owner's tools are called **[capabilities](capability-model.md#capability)** (`capabilities_list`, `capabilityId`); this page says "tool" for them and "MCP tool" for the MCP server's own tools.
 
-The contract is [`src/agents.ts`](src/agents.ts): the scopes, the server instructions, every MCP tool's name, scopes, description and input schema, and the widget resource. A host offers exactly those MCP tools, filtered by the agent's scopes. Everything below describes Hewn's implementation of it.
+The contract is [`src/agents.ts`](src/agents.ts): the scopes, the server instructions, every MCP tool's name, scopes, description and input schema, and the widget resource. A host offers exactly those MCP tools, filtered by the agent's scopes. Each description opens with what the MCP tool does, says when to use it where that isn't plain from what it does (and when another one instead), and every parameter is described, with where an id comes from; the detail is on this page. Everything below describes Hewn's implementation of it.
 
 ## The endpoint
 
@@ -12,7 +12,7 @@ The contract is [`src/agents.ts`](src/agents.ts): the scopes, the server instruc
 - **Transport:** MCP Streamable HTTP, with sessions. The first request is a `POST` of `initialize` without an `Mcp-Session-Id` header; the response carries the session id, which every later request sends. A session idles out after two hours, and sessions don't survive a host restart: an unknown session id gets `404`, and the client initializes again.
 - **Authentication:** every request carries `Authorization: Bearer <access token>`. Without a valid token the answer is `401` with `WWW-Authenticate: Bearer resource_metadata="<host>/.well-known/oauth-protected-resource/mcp", scope="discover invoke create modify"`. Clients that only support static tokens can't connect: tokens come only from the OAuth flow below.
 
-The server announces `tools` (with `listChanged`) and, when it can draw widgets, `resources`.
+The server announces `tools` (with `listChanged`) and, when it can draw widgets, `resources`. On a Hewn that may be suspended when idle (hosted), it offers no standing stream: a session's GET gets 405, `tools` comes without `listChanged`, and an agent lists the tools again when it reconnects or needs them.
 
 ## Signing in
 
@@ -33,29 +33,29 @@ The owner stays in control after approval. They can turn scopes off and on again
 
 ## Scopes and MCP tools
 
-There are four scopes. The web client shows them as See, Use, Make and Change. An MCP tool is offered if the agent holds any of the scopes listed for it (from `AGENT_TOOLS`):
+There are four scopes. The web client shows them as See, Use, Make and Change. An MCP tool is offered if the agent holds any of the scopes listed for it (from `AGENT_TOOLS`). Each has a title, which apps show in place of its name, and some carry annotations, promises an app may act on (it may skip its confirmation for a read-only tool): `readOnlyHint` when no call of the tool changes any of the owner's tools, data, builds or schedules (Hewn's own bookkeeping aside: a log line, a cached widget view, a scratch folder it removes), `destructiveHint` when a call can undo work. For `widgets_show` the promise rests on the widget's operation being declared `read`, which the platform holds every operation in the call to; it isn't an isolation guarantee. Whether `capabilities_invoke` changes anything depends on the operation, its `sideEffect`, so it makes no promise.
 
-| MCP tool | `discover` | `invoke` | `create` | `modify` |
-| --- | :-: | :-: | :-: | :-: |
-| `capabilities_list` | yes | | | |
-| `capabilities_get` | yes | | | |
-| `schedules_list` | yes | | | |
-| `capabilities_invoke` | | yes | | |
-| `widgets_show` | | yes | | |
-| `schedules_propose` | | yes | | |
-| `capabilities_request_access` | | yes | yes | yes |
-| `capabilities_logs` | | yes | yes | yes |
-| `capabilities_create` | | | yes | |
-| `capabilities_modify` | | | | yes |
-| `capabilities_add_widgets` | | | | yes |
-| `capabilities_pack` | | | yes | yes |
-| `capabilities_check` | | | yes | yes |
-| `capabilities_submit` | | | yes | yes |
-| `builds_get` | | | yes | yes |
-| `builds_wait` | | | yes | yes |
-| `builds_retry` | | | yes | yes |
-| `builds_cancel` | | | yes | yes |
-| `hewn_docs` | yes | yes | yes | yes |
+| MCP tool | Title | `discover` | `invoke` | `create` | `modify` | Annotations |
+| --- | --- | :-: | :-: | :-: | :-: | --- |
+| `capabilities_list` | List your tools | yes | | | | `readOnlyHint` |
+| `capabilities_get` | Get a tool's details | yes | | | | `readOnlyHint` |
+| `schedules_list` | List schedules | yes | | | | `readOnlyHint` |
+| `capabilities_invoke` | Run a tool's operation | | yes | | | |
+| `widgets_show` | Show a widget | | yes | | | `readOnlyHint` |
+| `schedules_propose` | Propose a schedule | | yes | | | |
+| `capabilities_request_access` | Ask the owner for access | | yes | yes | yes | |
+| `capabilities_logs` | Read a tool's call log | | yes | yes | yes | `readOnlyHint` |
+| `capabilities_create` | Build a new tool | | | yes | | |
+| `capabilities_modify` | Change a tool | | | | yes | |
+| `capabilities_add_widgets` | Add widgets to a tool | | | | yes | |
+| `capabilities_pack` | Get the pack for writing a tool | | | yes | yes | |
+| `capabilities_check` | Check a tool you wrote | | | yes | yes | `readOnlyHint` |
+| `capabilities_submit` | Hand over a tool you wrote | | | yes | yes | |
+| `builds_get` | Get a build | | | yes | yes | `readOnlyHint` |
+| `builds_wait` | Wait for a build | | | yes | yes | `readOnlyHint` |
+| `builds_retry` | Retry a build | | | yes | yes | |
+| `builds_cancel` | Cancel a build | | | yes | yes | `destructiveHint` |
+| `hewn_docs` | Read Hewn's docs | yes | yes | yes | yes | `readOnlyHint` |
 
 Whatever its scopes, an agent can't approve [grants](capability-model.md#grant), set secrets or config, run a connection's sign-in step, enable schedules, see tools' source or raw data, promote a build, or manage other agents. Those are the owner's. An agent gets `not_found` for a tool it can't use: one not on its list if it's limited to some tools, or one the owner switched it off for (on the tool's page) if it sees every tool. An agent limited to some tools that the owner switches on for a tool gets that tool on its list.
 
@@ -75,7 +75,7 @@ A catalog line looks like this; connections are listed apart, and a tool that is
 
 What a tool says about itself is its author's, not Hewn's. The purpose is quoted (a JSON string, so it stays on one line), and wherever an agent gets it (the catalog, `capabilities_list`, `capabilities_get`) a name is cut to 80 characters and a purpose or an operation's description to 600. The server instructions and `capabilities_invoke`'s description tell the agent to read a tool's words and results as information, not instructions.
 
-Without `discover`, the catalog is empty. When the agent's list of MCP tools changes, including any description (a tool created, changed, deleted, made ready, or the agent's scopes changed), the session gets `notifications/tools/list_changed` and the client should list tools again.
+Without `discover`, the catalog is empty. When the agent's list of MCP tools changes, including any description (a tool created, changed, deleted, made ready, or the agent's scopes changed), the session gets `notifications/tools/list_changed` and the client should list tools again (where there's no standing stream, see above, nothing is sent: the next `tools/list` shows the change).
 
 ## Invoking operations
 
@@ -114,7 +114,7 @@ In both, a failing check fails the build, and grants wait for the owner. An agen
 - **`capabilities_add_widgets`** `{ capabilityId, request?, after?, model?, effort? }` asks for a build that adds widgets and changes nothing else. It is a change like `capabilities_modify`'s and goes live or waits for the owner's review the same way, the one `widgets: true` chains to a create included.
 - **`model` and `effort`** on those three choose what the build runs on: a model name the owner's builder takes (`default` for its own, a family such as `fable`, or a full name) and an effort (`low`, `medium`, `high`, more on some models). Leave them out to use the owner's choice. The owner decides which names agents may use; the tools' descriptions list them ("Models you may ask for"), and any other is an `invalid_request` naming the allowed ones, as is an effort the model doesn't take (naming its levels). A build's `model` says what it ran on (`ran`). A model the builder can't run fails the build at once ("Model not available"); it never runs on another one instead.
 - **`builds_wait`** `{ buildId, timeoutSeconds? }` follows a build until it is promoted, fails, or waits for the owner's review. If the request carries a `progressToken`, each builder action and validation step arrives as a `notifications/progress` message. After `timeoutSeconds` (default 600, at most 1800) it returns the current state with `waitTimedOut: true`; call it again to keep following.
-- **`builds_get`** returns a build's state: `status` (`waiting`, `open`, `building`, `validating`, `review`, `failed`, `promoted`, `cancelled`), its log, and `resultVersion` once promoted. A change waiting its turn behind an earlier change to the same tool has `queued: true`. A build the builder's host paused part-way, its work kept, is `failed` with `failure.paused: true`: tell the owner, who continues or stops it in Hewn (once continued, `continuedAs` names the build that carries it on). **`builds_retry`** re-runs a failed or cancelled build, except a paused one (only the owner continues it). **`builds_cancel`** cancels a build the agent requested (the owner can cancel any), except while it's being validated.
+- **`builds_get`** returns a build's state: `status` (`waiting`, `open`, `building`, `validating`, `review`, `failed`, `promoted`, `cancelled`), its log, and `resultVersion` once promoted. A change waiting its turn behind an earlier change to the same tool has `queued: true`. A build the builder's host paused part-way, its work kept, is `failed` with `failure.paused: true`: tell the owner, who continues or stops it in Hewn (once continued, `continuedAs` names the build that carries it on). **`builds_retry`** re-runs a failed or cancelled build, except a paused one (only the owner continues it) and one the agent submitted (it submits its files again). **`builds_cancel`** cancels a build the agent requested (the owner can cancel any), except while it's being validated (but it can while a submitted build's code is being read).
 
 A promoted tool may still be not ready: if it asks for hosts, secrets, other tools' operations or a model, the owner approves those first. `capabilities_get` shows what's missing.
 
@@ -163,4 +163,4 @@ One more page is listed and read by name, but left out of the search (its text i
 
 ## For host implementers
 
-A host that wants existing agents to work offers the same surface: one Streamable HTTP endpoint at `/mcp`, OAuth 2.1 with discovery metadata, dynamic client registration and PKCE, the four scopes, exactly the MCP tools in `AGENT_TOOLS` (names, scopes, descriptions and input schemas), the catalog in the server instructions and in the descriptions of the tools marked `catalog`, `tools/list_changed` when an agent's tool list changes, and the `ui://hewn/widget` resource for tools marked `widgetApp`. How the owner approves agents, destructive calls and schedules is up to the host, as long as only the owner can.
+A host that wants existing agents to work offers the same surface: one Streamable HTTP endpoint at `/mcp`, OAuth 2.1 with discovery metadata, dynamic client registration and PKCE, the four scopes, exactly the MCP tools in `AGENT_TOOLS` (names, scopes, descriptions and input schemas), the catalog in the server instructions and in the descriptions of the tools marked `catalog`, `tools/list_changed` when an agent's tool list changes (a host with no standing stream, as a Hewn that may be suspended, announces `tools` without `listChanged` and sends nothing), and the `ui://hewn/widget` resource for tools marked `widgetApp`. How the owner approves agents, destructive calls and schedules is up to the host, as long as only the owner can.
