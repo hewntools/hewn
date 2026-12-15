@@ -63,13 +63,22 @@ test("each one's results match it, as structured content and the same as text", 
     const fail = () => {
       throw new Error("no build here");
     };
-    t.queue(fail, fail, fail, fail);
+    // The change waits at a gate, so the widgets queue behind it and both are on their way.
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    t.queue(fail, fail, async () => (await gate, fail()), fail);
     const created = await call("capabilities_create", { name: "Reading List", purpose: "Books to read.", requirements: "Add a book; list them." });
     assert.equal((await t.platform.settle(created.buildId)).status, "failed");
     const retried = await call("builds_retry", { buildId: created.buildId });
+    await t.platform.settle(retried.buildId);
+    assert.ok((await call("builds_get", { buildId: created.buildId })).failure, "a failed build's failure");
     const changed = await call("capabilities_modify", { capabilityId: "running-log", request: "add a note field" });
     const widgets = await call("capabilities_add_widgets", { capabilityId: "running-log" });
-    for (const b of [retried, changed, widgets]) await t.platform.settle(b.buildId);
+    assert.deepEqual((await call("capabilities_get", { capabilityId: "running-log" })).changesComing.map((c: { buildId: string }) => c.buildId), [changed.buildId, widgets.buildId]);
+    assert.equal((await call("builds_get", { buildId: widgets.buildId })).queued, true);
+    assert.equal((await call("builds_wait", { buildId: changed.buildId, timeoutSeconds: 1 })).waitTimedOut, true);
+    release();
+    for (const b of [changed, widgets]) await t.platform.settle(b.buildId);
 
     assert.deepEqual([...called].sort(), AGENT_TOOLS.filter((x) => x.outputSchema).map((x) => x.name).sort(), "each one called");
   } finally {
