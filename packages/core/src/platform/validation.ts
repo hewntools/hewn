@@ -811,7 +811,13 @@ export class Validation extends Domain {
     }
     // An owner's or an agent's build whose version moved meanwhile: it fails, before anything changes (as approveBuild's).
     if ((builtOn ?? null) !== (cap?.activeVersion ?? null) || cap?.archivedAt) throw new Error(MOVED_UNDER_IT);
-    return { version: await this.activate(build, manifest, files, code, step) };
+    // The owner's Allow on a blocked site: its host is approved as the version goes live, in the same transaction, so
+    // nothing is approved for a version that never came (a failed build, a restart) and none goes live waiting for it.
+    // Only an owner's manifest-only build whose manifest declares the site (siteOnlyModify's), whatever else a request holds.
+    const site = (build.request as { site?: unknown; manifestOnly?: unknown }).site;
+    const isAllow = typeof site === "string" && build.request.manifestOnly === true && byOwner(build) && (manifest.requires?.hosts ?? []).includes(site);
+    const allowed = isAllow ? () => (this.registry.approveGrant(build.capabilityId, "host", site, build.requestedBy), this.registry.addGrantEvent(build.capabilityId, "approve", `host:${site}`, build.requestedBy), this.registry.dropBlockedSite(build.capabilityId, site, false)) : undefined;
+    return { version: await this.activate(build, manifest, files, code, step, allowed) };
   }
 
   /**

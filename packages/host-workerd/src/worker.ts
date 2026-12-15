@@ -19,7 +19,7 @@ import { fromBase64, toBase64 } from "@hewntools/core/files.ts";
 import { checkToJson } from "@hewntools/core/checks.ts";
 import { Platform } from "@hewntools/core/platform.ts";
 import { NO_READER_SET_UP } from "@hewntools/core/platform/builds.ts";
-import { resolveHosts } from "@hewntools/core/platform/grants.ts";
+import { BLOCKED_SITES_KEPT, resolveHosts } from "@hewntools/core/platform/grants.ts";
 import type { Blobs, BuildJob, CapabilityRuntime, CodeRef, Files, SecretStore, Sql, StateRef, Workbench } from "@hewntools/core/ports.ts";
 import { randomToken, sameDigest } from "@hewntools/core/sha256.ts";
 import { handle, McpSessions } from "./surface/index.ts";
@@ -351,6 +351,8 @@ export interface ToolCall extends CallInFlight {
   over: boolean;
   /** A fetch went out of its isolate while it ran (Egress's mark): it reached past its input (abi.ts Thrown). */
   reached?: boolean;
+  /** Sites a fetch of its was refused, each counted once a call, and at most BLOCKED_SITES_KEPT of them. */
+  blocked?: Set<string>;
 }
 
 /** What the runtime needs from the platform's DO besides the data limits. */
@@ -744,6 +746,21 @@ export class HewnDO extends DurableObject<Env> {
 
   /** Egress's mark (ToolCalls): a fetch out of a tool isolate went out (1) or is over (-1), or was refused. */
   async toolsFetch(mark: EgressMark): Promise<void> {
+    // A live tool's call was refused a host: counted for its Info page (a call on a scratch state, or one already over,
+    // isn't). An isolate's key holds its code's hash, which covers the manifest and so the tool's id: one isolate is one
+    // tool's. Were calls of two tools ever in one, the refusal isn't counted, never on a tool that didn't try it.
+    if ("denied" in mark && "isolate" in mark) {
+      const calls = [...this.toolCalls.values()].filter((c) => c.isolate === mark.isolate && c.state === "" && !c.over);
+      if (new Set(calls.map((c) => c.capabilityId)).size !== 1) return;
+      const call = calls[0];
+      // Once a site a call, and no more sites a call than a tool keeps: a call trying a new site each time writes no more.
+      // Calls of one tool sharing its live isolate count as one here (the first listed): with N at once, the count can be
+      // up to N - 1 short, and their new sites past the first call's 20 aren't noted until it ends. It's a count.
+      if (call.blocked?.has(mark.denied) || (call.blocked?.size ?? 0) >= BLOCKED_SITES_KEPT) return;
+      (call.blocked ??= new Set()).add(mark.denied);
+      this.platform.noteBlockedSite(call.capabilityId, mark.denied);
+      return;
+    }
     if ("denied" in mark) {
       // Kept for the build's call to be told (or validation, at its end); bounded in hosts, and in each host's length.
       const hosts = this.refusedHosts.get(mark.build) ?? new Set<string>();

@@ -365,6 +365,10 @@ export class Platform {
   approveGrants(owner: Agent, capabilityId: string): string[] { return this.d.grants.approveGrants(owner, capabilityId); }
   approveGrant(owner: Agent, capabilityId: string, grant: string) { return this.d.grants.approveGrant(owner, capabilityId, grant); }
   revokeGrant(owner: Agent, capabilityId: string, grant: string) { return this.d.grants.revokeGrant(owner, capabilityId, grant); }
+  noteBlockedSite(capabilityId: string, host: string) { return this.d.grants.noteBlockedSite(capabilityId, host); }
+  blockedSites(owner: Agent, capabilityId: string) { return this.d.grants.blockedSites(owner, capabilityId); }
+  allowSite(owner: Agent, capabilityId: string, host: string): Promise<BuildView> { return this.d.grants.allowSite(owner, capabilityId, host); }
+  ignoreSite(owner: Agent, capabilityId: string, host: string) { return this.d.grants.ignoreSite(owner, capabilityId, host); }
   declineGrant(owner: Agent, capabilityId: string, grant: string) { return this.d.grants.declineGrant(owner, capabilityId, grant); }
   deleteSecret(owner: Agent, capabilityId: string, name: string) { return this.d.grants.deleteSecret(owner, capabilityId, name); }
   agents(owner: Agent): AgentDetails[] { return this.d.grants.agents(owner); }
