@@ -9,6 +9,7 @@ import { randomToken, sha256 } from "../sha256.ts";
 import type { BuildView } from "./builds.ts";
 import type { ChangesView } from "./changes.ts";
 import { Domain } from "./context.ts";
+import type { Registry } from "../registry.ts";
 
 export class Widgets extends Domain {
   /**
@@ -169,7 +170,8 @@ export class Widgets extends Domain {
 
   /**
    * Delete a widget: a new version without it (manifest only, no builder; its operation stays, an
-   * ordinary read), and it leaves Home now, unless it was stopped before it started.
+   * ordinary read). It leaves Home as that version goes live (`dropFromHome`, in the promotion's transaction): a
+   * deletion that fails or is stopped leaves Home as it was.
    */
   async removeWidget(owner: Agent, capabilityId: string, name: string): Promise<BuildView> {
     requireOwner(owner);
@@ -177,10 +179,7 @@ export class Widgets extends Domain {
     this.d.builds.noChangeOnItsWay(capabilityId, "delete the widget");
     const w = widgetOf(this.activeManifest(capabilityId), name);
     if (!w) throw new PlatformError("not_found", `${capabilityId} has no widget ${name}`);
-    const b = await this.d.builds.manifestOnlyModify(owner, capabilityId, (m) => { const rest = (m.widgets ?? []).filter((x) => x.name !== name); if (rest.length) m.widgets = rest; else delete m.widgets; }, `delete the "${w.title}" widget`, { widget: name });
-    const layout = b.status === "cancelled" ? undefined : this.registry.getKv<HomeEntry[]>(HOME_LAYOUT);
-    if (layout) this.registry.setKv(HOME_LAYOUT, layout.filter((e) => !(e.type === "widget" && e.id === capabilityId && e.widget === name)));
-    return b;
+    return this.d.builds.manifestOnlyModify(owner, capabilityId, (m) => { const rest = (m.widgets ?? []).filter((x) => x.name !== name); if (rest.length) m.widgets = rest; else delete m.widgets; }, `delete the "${w.title}" widget`, { widget: name });
   }
 
   /**
@@ -242,6 +241,12 @@ export const WIDGET_DEADLINE_MS = 15_000;
 
 /** Home's stored layout (platform_kv). */
 const HOME_LAYOUT = "home:layout";
+
+/** A deleted widget's places on Home go, as the version without it goes live (validation's promotion). */
+export function dropFromHome(registry: Registry, capabilityId: string, widget: string): void {
+  const layout = registry.getKv<HomeEntry[]>(HOME_LAYOUT);
+  if (layout) registry.setKv(HOME_LAYOUT, layout.filter((e) => !(e.type === "widget" && e.id === capabilityId && e.widget === widget)));
+}
 
 export type HomeEntry = { type: "icon"; id: string; hidden?: true } | { type: "widget"; key: string; id: string; widget: string; size: WidgetSize; input?: Record<string, unknown> };
 /** A layout entry as Home draws it: placed widgets carry their title, sizes and last view. */

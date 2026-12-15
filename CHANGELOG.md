@@ -29,6 +29,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 - On a phone, a version's page ends a long tool name in … above its sections, instead of letting it run off the screen in a row you could only scroll. See [On a phone](docs/using-hewn.md#on-a-phone).
 - A tool's **Change it** box says *Ask for a change*. It used to ask what the tool should also do with the tool's whole name in it, which a long name ran past and a phone cut off. See [A tool's page](docs/using-hewn.md#a-tools-page).
+- A widget you delete leaves Home when the version without it goes live. A deletion that fails or that you stop no longer takes it off Home while the tool still has it. See [Building tools](docs/building-tools.md#changing-a-tool).
 - Retrying a widget deletion that failed no longer says it was a model replacement. It says to delete the widget again. See [Building tools](docs/building-tools.md#changing-a-tool).
 - On a phone, a tool with a long name no longer pushes the page past the screen's edge: the name ends in … in the top bar, and its version and **•••** stay in view. See [On a phone](docs/using-hewn.md#on-a-phone).
 - On a phone, the H behind a new tool's page sits below the small **New tool** and **Or install** lines, so they no longer sit on its dots, on a short phone or with several lines typed too. See [Hewn's mark](docs/using-hewn.md#hewns-mark).
