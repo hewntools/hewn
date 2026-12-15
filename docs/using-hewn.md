@@ -30,7 +30,7 @@ Right-click a widget for **Open**, **Refresh**, **Options…** (for a widget tha
 
 A widget shows a tool's data at a glance: today's habits, tonight's aurora forecast, a quote. A widget's button (**Add one**, **Done**) runs in one step and the widget redraws with its answer; one that deletes or can't be undone asks first. It redraws when its tool's data changes: at once after one of its own buttons, and within a few seconds of a change made anywhere else (an agent's call, the tool's own screen, a schedule). Only that tool's widgets redraw (a widget that also shows another tool's data catches up with that one on its timer), and reading data redraws nothing. It also refreshes on its own timer, for what changes without a write, like the date. When it couldn't refresh, it keeps the last view and says how old it is.
 
-Home keeps itself up to date while it's open: a tool being built fills in as it goes, and a tool an agent made or changed elsewhere shows up within a few seconds. While its tab is hidden, Home asks for nothing, and with **Home keeps updating** set to a time in Settings › General, neither does a Home nobody has touched for that long (no pointer, key, touch or scroll): it says **This page stopped updating**, and **Refresh** catches up.
+Home keeps itself up to date while it's open: a tool being built fills in as it goes, and a tool an agent made or changed elsewhere shows up within a few seconds. While its tab is hidden, Home asks for nothing, and with **Home keeps updating** set to a time in Settings › General, neither does a Home nobody has touched for that long (no pointer, key, touch or scroll): it shows **Tap to refresh** (**Click to refresh** with a mouse), which catches up.
 
 ## Hewn's own tools
 

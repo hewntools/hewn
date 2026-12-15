@@ -1634,12 +1634,12 @@ export const operations = {
       await p.reload();
       await value.waitFor();
       // Settings › General › Home keeps updating, set to 10 minutes (#276): input in the tab starts the count again; once
-      // it runs out, Home makes no request of its own and says so; Refresh lets them go and catches up.
+      // it runs out, Home makes no request of its own and offers Click to refresh, which lets them go and catches up.
       if ((await page.evaluate(() => fetch("/api/settings", { method: "PUT", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ homeIdleMinutes: 10 }) }).then((r) => r.status))) !== 200) throw new Error("the setting wasn't saved");
       try {
         await p.reload();
         await value.waitFor();
-        const stopped = p.locator(".toast", { hasText: "This page stopped updating" });
+        const stopped = p.locator(".toast", { hasText: "Click to refresh" });
         await p.clock.runFor(6 * 60_000);
         await p.mouse.move(5, 5);
         await p.mouse.down();
@@ -1659,7 +1659,7 @@ export const operations = {
         p.off("request", onQuiet);
         if (quiet.length) throw new Error(`a Home that stopped still asked: ${quiet.join(", ")}`);
         await page.waitForTimeout(0);
-        await stopped.getByRole("button", { name: "Refresh" }).click();
+        await stopped.getByRole("button", { name: "Click to refresh" }).click();
         await shows(now + 1);
         // A tab hidden for longer than that asks nothing, then catches up as it's shown: no toast.
         await p.evaluate(() => {

@@ -218,7 +218,7 @@ async function home({ editing = false, auto = false } = {}) {
 /**
  * An untouched Home stops asking: after the owner's time (Settings › General › Home keeps updating; hosted, always
  * 10 minutes) with no pointer, key, touch or scroll in the tab, the page's own requests are held (the question, the
- * widgets' timers, the Inbox's) and a toast says so, with Refresh, which lets them go: the question catches up on what
+ * widgets' timers, the Inbox's) and a toast offers "Tap to refresh" ("Click" with a mouse), which lets them go: the question catches up on what
  * changed meanwhile. Leaving Home lets them go too, and so does anything the owner asks of Hewn (kit's api). A hidden
  * tab asks nothing anyway, and coming back to it counts as a touch: it catches up as it shows.
  */
@@ -230,7 +230,8 @@ function untouched() {
     if (note || document.hidden || Date.now() - touchedAt < ms) return;
     // Let go by Refresh, or by the owner's own request (a dialog opened from Home): the toast goes either way.
     holdRefreshes(() => (note?.remove(), (note = null), touch()));
-    note = toast("This page stopped updating", { dot: "warn", ms: Infinity, action: ["Refresh", resumeRefreshes] });
+    const tap = matchMedia("(hover: none)").matches ? "Tap" : "Click";
+    note = toast(h("button", { class: "link", onclick: resumeRefreshes }, `${tap} to refresh`), { dot: false, ms: Infinity });
   }, 5000);
   onLeave(() => (clearInterval(check), note?.remove(), resumeRefreshes()));
 }
