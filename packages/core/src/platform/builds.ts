@@ -448,6 +448,8 @@ export class Builds extends Domain {
     if (prev && prev.step !== step) spent[prev.step] = (spent[prev.step] ?? 0) + (now - prev.since);
     this.steps.set(buildId, { capabilityId, step, tests, since: prev?.step === step ? prev.since : now, spent, ...(prev?.passes ? { passes: prev.passes } : {}) });
     this.events.emit(`${buildId}:step`, this.stepState(buildId));
+    // Home's building tile follows its steps.
+    this.platform.changes.list();
   }
 
   stepState(buildId: string): BuildStepState | undefined {

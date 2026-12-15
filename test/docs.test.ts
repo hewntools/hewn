@@ -162,7 +162,7 @@ describe("docs: hewn_docs", () => {
       const found = text(await agent.callTool({ name: "hewn_docs", arguments: { query: "how do grants work?" } }));
       assert.match(found, /--- docs\/concepts\.md#grants \(Concepts › Grants\) ---\n## Grants\n/);
       const page = text(await agent.callTool({ name: "hewn_docs", arguments: { page: "spec/agents.md#scopes-and-mcp-tools" } }));
-      assert.match(page, /^spec\/agents\.md#scopes-and-mcp-tools\n\n## Scopes and MCP tools\n[^]*\| `hewn_docs` \| yes \| yes \| yes \| yes \|/);
+      assert.match(page, /^spec\/agents\.md#scopes-and-mcp-tools\n\n## Scopes and MCP tools\n[^]*\| `hewn_docs` \| Read Hewn's docs \| yes \| yes \| yes \| yes \| `readOnlyHint` \|/);
       const missing = await agent.callTool({ name: "hewn_docs", arguments: { page: "nope" } });
       assert.equal(missing.isError, true);
       assert.match(text(missing), /"error": "not_found"/);
