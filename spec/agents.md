@@ -53,7 +53,7 @@ There are four scopes. The web client shows them as See, Use, Make and Change. A
 | `capabilities_submit` | Hand over a tool you wrote | | | yes | yes | |
 | `builds_get` | Get a build | | | yes | yes | `readOnlyHint` |
 | `builds_wait` | Wait for a build | | | yes | yes | `readOnlyHint` |
-| `builds_retry` | Retry a failed build | | | yes | yes | |
+| `builds_retry` | Retry a build | | | yes | yes | |
 | `builds_cancel` | Cancel a build | | | yes | yes | `destructiveHint` |
 | `hewn_docs` | Read Hewn's docs | yes | yes | yes | yes | `readOnlyHint` |
 

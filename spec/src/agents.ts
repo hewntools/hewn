@@ -51,14 +51,14 @@ export interface AgentTool {
 
 const obj = (properties: Record<string, JSONSchema>, required: string[] = []): JSONSchema => ({ type: "object", properties, required, additionalProperties: false });
 const str = (description: string): JSONSchema => ({ type: "string", description });
-const capabilityId = str("The capability's id, e.g. 'running-log': from capabilities_list");
+const capabilityId = str("The capability's id, e.g. 'running-log': from capabilities_list, or capabilityId on the build that made it");
 const buildId = str("The build's id: buildId in what capabilities_create, capabilities_modify, capabilities_add_widgets, capabilities_submit or builds_retry returned, or any other build id Hewn gave you (widgetsBuildId, changesComing, continuedAs)");
 const operationVersion: JSONSchema = { type: "integer", description: "The operation's contract version (capabilities_get lists them); leave it out for the latest" };
 /** Files as they travel to and from the host: UTF-8 text, or base64 for anything that isn't (images, fonts). */
 const files: JSONSchema = {
   type: "array",
   maxItems: 1000,
-  description: "The tool's own files, at most 5 MB in all; the request itself may be at most 8 MB, and base64 makes a file about a third bigger as it travels, so send text as UTF-8. Not the pack's CONTRACTS.md, .hewn-contracts/, OTHER_TOOLS.md or PLATFORM_UI.css, no screenshots/, no dotfiles, CLAUDE.md or AGENTS.md (refused, naming the rule).",
+  description: "The tool's own files, at most 5 MB in all; the request itself may be at most 8 MB, and base64 makes a file about a third bigger as it travels, so send text as UTF-8. Not the pack's CONTRACTS.md, .hewn-contracts/, OTHER_TOOLS.md, PLATFORM_UI.css or owner-instructions/, no screenshots/, no dotfiles, CLAUDE.md or AGENTS.md (refused, naming the rule).",
   items: obj(
     {
       path: str("Relative to the tool's folder: capability.json, src/index.ts, tests/cases.json, ui/index.html …"),
@@ -187,7 +187,7 @@ export const AGENT_TOOLS: AgentTool[] = [
     description:
       "Ask the platform's builder to change an existing capability: you say what should change, and the builder changes it. Use it for a change you aren't writing yourself; to hand over files you wrote, use capabilities_submit instead. Returns the build: follow it with builds_wait. " +
       GATE +
-      " Changes to one capability take turns: one asked for while another is queued or building waits for it (status waiting) and is built on the version it makes.",
+      " If it waits for review, tell the owner. Changes to one capability take turns: one asked for while another is queued or building waits for it (status waiting) and is built on the version it makes.",
     inputSchema: obj(
       {
         capabilityId,
@@ -205,7 +205,7 @@ export const AGENT_TOOLS: AgentTool[] = [
     description:
       "Add widgets to an existing capability: glanceable cards (a number, a short list, a chart…) the owner can place on Hewn's Home and agents can show with widgets_show. A focused follow-up build that changes nothing but widgets, so it can't break the capability. " +
       GATE +
-      " Follow it with builds_wait.",
+      " If it waits for review, tell the owner. Follow it with builds_wait.",
     inputSchema: obj(
       {
         capabilityId,
@@ -329,7 +329,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   },
   {
     name: "builds_retry",
-    title: "Retry a failed build",
+    title: "Retry a build",
     scopes: ["create", "modify"],
     description:
       "Re-run a failed or cancelled build with the same request (e.g. after a transient builder failure). Returns the new build; follow it with builds_wait. Not a paused one (failure.paused): only the owner continues it, in Hewn. Not one you submitted: submit it again.",
