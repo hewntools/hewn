@@ -27,6 +27,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 ### Fixes
 
+- On a phone, a tool with a long name no longer pushes the page past the screen's edge: the name ends in … in the top bar, and its version and **•••** stay in view. See [On a phone](docs/using-hewn.md#on-a-phone).
 - On a phone, the H behind a new tool's page sits below the small **New tool** and **Or install** lines, so they no longer sit on its dots, on a short phone or with several lines typed too. See [Hewn's mark](docs/using-hewn.md#hewns-mark).
 - `hewn serve` no longer stops when its metrics port (`HEWN_METRICS_PORT`) can't be opened. On a machine without IPv6 the port now listens on IPv4. If the port is taken, `hewn.log` says the metrics port is off and why, and Hewn keeps running. See [Remote access](docs/remote-access.md#metrics-hewn_metrics_port).
 - On a phone, Settings › AI puts **Reading code**'s choice under its words, as **Second look for new tools** does. Beside them, it squeezed the words to a word or two a line. See [On a phone](docs/using-hewn.md#on-a-phone).
