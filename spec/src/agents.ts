@@ -341,7 +341,7 @@ export const AGENT_TOOLS: AgentTool[] = [
     annotations: { destructiveHint: true },
     scopes: ["create", "modify"],
     description:
-      "Cancel a build you requested (the owner can cancel any): the builder stops and nothing is promoted. Use it when the build is no longer wanted, waiting for the owner's review included (the user changed their mind, or it asks for the wrong thing); a cancelled build can be retried, unless you submitted it. A build being validated can be cancelled while its code is being read, and again once it waits for review.",
+      "Cancel a build you requested (the owner can cancel any): the builder stops and nothing is promoted. Use it when the build is no longer wanted, waiting for the owner's review included (the user changed their mind, or it asks for the wrong thing); a cancelled build can be retried, unless you submitted it. A build being validated can't be cancelled, but for the moment a submitted build's code is being read; once it waits for review, it can.",
     inputSchema: obj({ buildId }, ["buildId"]),
   },
   {
