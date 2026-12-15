@@ -640,17 +640,23 @@ export class Sharing extends Domain {
     if (!calls) throw new PlatformError("not_found", `${capabilityId} has no sample data`);
     const target = { capabilityId, code: v.code, state: { capabilityId }, secrets: {}, config: {}, caller: { kind: "user", id: actor } };
     const breathe = breather();
-    for (const [i, c] of calls.entries()) {
-      await breathe();
-      try {
-        await this.d.validation.replayCall(v.row.manifest, target, c);
-      } catch (e) {
-        const failed = { index: i, operation: c.operation, error: (e as Error).message };
-        this.registry.addLifecycleEvent(capabilityId, "sample", `Sample data: ${i} of ${calls.length} calls; ${c.operation} failed: ${failed.error}`, actor);
-        return { calls: i, of: calls.length, failed };
+    try {
+      for (const [i, c] of calls.entries()) {
+        await breathe();
+        try {
+          await this.d.validation.replayCall(v.row.manifest, target, c);
+        } catch (e) {
+          const failed = { index: i, operation: c.operation, error: (e as Error).message };
+          this.registry.addLifecycleEvent(capabilityId, "sample", `Sample data: ${i} of ${calls.length} calls; ${c.operation} failed: ${failed.error}`, actor);
+          return { calls: i, of: calls.length, failed };
+        }
       }
+    } finally {
+      // Its writes don't go through invoke, and those of a replay that stopped part way stay: Home redraws either way.
+      this.platform.changes.data(capabilityId);
     }
     this.registry.dropWidgetCache(capabilityId);
+    this.d.widgets.forget(capabilityId);
     this.registry.addLifecycleEvent(capabilityId, "sample", `Sample data: ${calls.length} calls`, actor);
     return { calls: calls.length, of: calls.length };
   }
