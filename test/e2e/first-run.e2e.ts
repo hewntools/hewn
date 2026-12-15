@@ -1892,6 +1892,18 @@ export const operations = {
         await p.waitForTimeout(500);
         const w = await p.evaluate(() => document.documentElement.scrollWidth);
         if (w > 390) throw new Error(`a version's page of a tool with a long name is ${w} px wide on a 390 px phone`);
+        // Its way back, the tool's name, ends in … inside its row, which doesn't scroll (#311), at 390 and 360 px.
+        for (const width of [390, 360]) {
+          await p.setViewportSize({ width, height: 844 });
+          await p.waitForTimeout(300);
+          const back = await p.evaluate(() => {
+            const link = document.querySelector(".side-list > .side-back") as HTMLElement;
+            const name = link.querySelector(".cap-ref > span:last-child") as HTMLElement;
+            return { rowOver: link.parentElement!.scrollWidth - link.parentElement!.clientWidth, right: link.getBoundingClientRect().right, nameCut: name.scrollWidth > name.clientWidth, ending: getComputedStyle(name).textOverflow };
+          });
+          if (back.rowOver > 0 || back.right > width || !back.nameCut || back.ending !== "ellipsis") throw new Error(`a version page's way back on a ${width} px phone: ${JSON.stringify(back)}`);
+        }
+        await p.setViewportSize({ width: 390, height: 844 });
         // The tool's own bar, on its screen and its Run view (#230): the name ends in … inside its cell, clear of •••, the
         // version pill whole, and the page as wide as the screen (a long name made it about twice as wide). In a browser
         // of its own: opening the tool here would use up this one's "got what you asked for?", which the drawer covers below.
