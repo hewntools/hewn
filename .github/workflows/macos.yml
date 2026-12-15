@@ -66,6 +66,7 @@ on:
       - "test/workerd-group.test.ts"
       # A real browser, looked for on macOS only:
       - "test/bench.test.ts"
+      - "test/connection-head.test.ts"
       - "test/passes.test.ts"
       - "test/polish.test.ts"
       - "test/upgrade-notice.test.ts"

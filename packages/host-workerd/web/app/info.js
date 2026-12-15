@@ -541,7 +541,8 @@ async function connectionPage(c, cap, all, agents, calls) {
       fail(e);
     }
   });
-  const needsSetup = !cap.status.ready && (cap.status.pendingGrants.length || cap.status.missingConfig.length);
+  // A boolean: a count of 0 would be drawn as the text "0" (h() skips only false, null, undefined and "").
+  const needsSetup = !cap.status.ready && (cap.status.pendingGrants.length > 0 || cap.status.missingConfig.length > 0);
   view(
     backBar("Accounts", "#/accounts", toolActions(c, { rename: () => inlineRename(c, name), extra: shareButton(c) })),
     sandboxNotice(),
