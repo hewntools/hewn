@@ -541,8 +541,10 @@ export class Builds extends Domain {
       edit(manifest);
       await this.workbench.open(buildId, { ...base.files, "capability.json": bytes(JSON.stringify(manifest, null, 2) + "\n") });
     } catch (e) {
-      // Stopped meanwhile: it stays cancelled, as the owner left it.
+      // Stopped meanwhile: it stays cancelled, as the owner left it. Either way its half-opened workspace goes: a
+      // build with no builder is never retried.
       if (this.registry.getBuild(buildId)?.status !== "cancelled") this.failBuild(buildId, `couldn't start: ${(e as Error).message}`);
+      await this.workbench.remove(buildId).catch(() => {});
       throw e;
     }
     // Stopped while it opened: nothing more starts.
@@ -587,6 +589,7 @@ export class Builds extends Domain {
       await this.workbench.open(buildId, { ...base.files, ...changes });
     } catch (e) {
       if (this.registry.getBuild(buildId)?.status !== "cancelled") this.failBuild(buildId, `couldn't start: ${(e as Error).message}`);
+      await this.workbench.remove(buildId).catch(() => {});
       throw e;
     }
     if (this.cancelledWhileOpening(buildId)) return this.buildView(this.mustBuild(buildId));
