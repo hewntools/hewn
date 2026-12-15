@@ -813,11 +813,24 @@ export class Validation extends Domain {
     if ((builtOn ?? null) !== (cap?.activeVersion ?? null) || cap?.archivedAt) throw new Error(MOVED_UNDER_IT);
     // The owner's Allow on a blocked site: its host is approved as the version goes live, in the same transaction, so
     // nothing is approved for a version that never came (a failed build, a restart) and none goes live waiting for it.
-    // Only an owner's manifest-only build whose manifest declares the site (siteOnlyModify's), whatever else a request holds.
-    const site = (build.request as { site?: unknown; manifestOnly?: unknown }).site;
-    const isAllow = typeof site === "string" && build.request.manifestOnly === true && byOwner(build) && (manifest.requires?.hosts ?? []).includes(site);
-    const allowed = isAllow ? () => (this.registry.approveGrant(build.capabilityId, "host", site, build.requestedBy), this.registry.addGrantEvent(build.capabilityId, "approve", `host:${site}`, build.requestedBy), this.registry.dropBlockedSite(build.capabilityId, site, false)) : undefined;
-    return { version: await this.activate(build, manifest, files, code, step, allowed) };
+    // What the owner chose with a quick change (manifestOnlyModify's `approve`: a model, an Allow's host) is approved as
+    // the version goes live, in the same transaction. Only for an owner's manifest-only build, only what the new
+    // manifest asks for, whatever else a request holds.
+    const marks = build.request as { site?: unknown; approve?: unknown; manifestOnly?: unknown };
+    const wanted = new Set(wantedGrants(manifest));
+    const chosen = marks.manifestOnly === true && byOwner(build) && Array.isArray(marks.approve) ? marks.approve.filter((g): g is string => typeof g === "string" && wanted.has(g)) : [];
+    const site = typeof marks.site === "string" && chosen.includes(`host:${marks.site}`) ? marks.site : undefined;
+    const approved = chosen.length
+      ? () => {
+          for (const g of chosen) {
+            const [kind, ...rest] = g.split(":");
+            this.registry.approveGrant(build.capabilityId, kind as GrantKind, rest.join(":"), build.requestedBy);
+            this.registry.addGrantEvent(build.capabilityId, "approve", g, build.requestedBy);
+          }
+          if (site) this.registry.dropBlockedSite(build.capabilityId, site, false);
+        }
+      : undefined;
+    return { version: await this.activate(build, manifest, files, code, step, approved) };
   }
 
   /**

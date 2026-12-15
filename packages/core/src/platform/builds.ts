@@ -23,7 +23,7 @@ import { MAX_SATURATION } from "./presentation.ts";
 import { attachmentRefs } from "./attachments.ts";
 import { ownerInstructionFiles, ownerInstructionsNote } from "./instructions.ts";
 import type { ApprovedSchedule } from "./schedules.ts";
-import { Domain, type Shared } from "./context.ts";
+import { Domain, type LoadedVersion, type Shared } from "./context.ts";
 import { byOwner, type Candidate, reviewShotKey, SCRATCH_KINDS, warningText } from "./validation.ts";
 import { candidateFiles } from "./submissions.ts";
 import { placed, readable, type SummaryInput } from "./sharing.ts";
@@ -522,20 +522,30 @@ export class Builds extends Domain {
   /**
    * Platform-internal: a new version with the active version's files and an edited manifest, run
    * through the normal validation and promotion, with no builder ("keep"). Never a way to change code.
+   * `marks.approve`: grants the owner chose with it (a model, an allowed site's host), approved as the version goes live
+   * (validation's promotion), never before: a change that doesn't go live leaves none behind.
    */
-  async manifestOnlyModify(owner: Agent, capabilityId: string, edit: (m: CapabilityManifest) => void, request: string, marks: { site?: string } = {}): Promise<BuildView> {
+  async manifestOnlyModify(owner: Agent, capabilityId: string, edit: (m: CapabilityManifest) => void, request: string, marks: { site?: string; approve?: string[] } = {}): Promise<BuildView> {
     const cap = this.registry.getCapability(capabilityId);
     if (!cap?.activeVersion || cap.archivedAt) throw new PlatformError("not_found", `${capabilityId} is not active`);
     this.ownersWorkNotLocked(owner, cap.id, cap.activeVersion);
-    const base = await this.loadVersion(cap.id, cap.activeVersion);
-    // An Allow asks again after the wait: another started meanwhile is a change on its way too. (Not a model change:
-    // its grant is approved before it gets here, and a refusal now would leave that grant with no version.)
-    if (marks.site) this.noChangeOnItsWay(capabilityId, `allow ${marks.site}`);
-    const manifest = JSON.parse(text(base.files["capability.json"])) as CapabilityManifest;
-    edit(manifest);
+    // The tool is claimed before any wait: the check and the build's row in one step, so a quick change started a moment
+    // later (a model, a widget, an Allow) sees this one on its way and is refused, rather than building on the same
+    // version and failing as it goes live.
+    this.noChangeOnItsWay(capabilityId, "make this change");
     const buildId = newBuildId();
     this.registry.insertBuild({ id: buildId, capabilityId, kind: "modify", request: { capabilityId, request, manifestOnly: true, ...marks }, requestedBy: owner.id, baseVersion: cap.activeVersion, builder: "keep" });
-    await this.workbench.open(buildId, { ...base.files, "capability.json": bytes(JSON.stringify(manifest, null, 2) + "\n") });
+    let base: LoadedVersion;
+    let manifest: CapabilityManifest;
+    try {
+      base = await this.loadVersion(cap.id, cap.activeVersion);
+      manifest = JSON.parse(text(base.files["capability.json"])) as CapabilityManifest;
+      edit(manifest);
+      await this.workbench.open(buildId, { ...base.files, "capability.json": bytes(JSON.stringify(manifest, null, 2) + "\n") });
+    } catch (e) {
+      this.failBuild(buildId, `couldn't start: ${(e as Error).message}`);
+      throw e;
+    }
     this.buildEvent(buildId, `opened from v${cap.activeVersion}: manifest only (${request})`, `build ${buildId} [modify ${capabilityId} by ${owner.id}]`);
     this.setStep(buildId, capabilityId, "spec");
     this.startBuilder(buildId, "keep");
@@ -553,7 +563,7 @@ export class Builds extends Domain {
     if (!cap?.activeVersion || cap.archivedAt) throw new PlatformError("not_found", `${capabilityId} is not active`);
     this.noChangeOnItsWay(capabilityId, `allow ${host}`);
     // Its host is approved as the version goes live (`site`: validation's promotion), never before.
-    return this.manifestOnlyModify(owner, capabilityId, (m) => (m.requires = { ...(m.requires ?? {}), hosts: [...new Set([...(m.requires?.hosts ?? []), host])] }), `Allow ${host} (it tried to reach it and Hewn blocked it)`, { site: host });
+    return this.manifestOnlyModify(owner, capabilityId, (m) => (m.requires = { ...(m.requires ?? {}), hosts: [...new Set([...(m.requires?.hosts ?? []), host])] }), `Allow ${host} (it tried to reach it and Hewn blocked it)`, { site: host, approve: [`host:${host}`] });
   }
 
   /**
