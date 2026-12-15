@@ -184,7 +184,7 @@ The proposal is a short brief: what changes, what must keep working, what you de
 
 Changes to one tool take turns: a second one waits, then starts from whatever version the first leaves. An agent's change waiting for approval doesn't hold the next one up.
 
-Text Hewn puts in the box for you ("Polish it.", what failed, why a build failed) waits for you to send it. A tool without a screen shows its operations as forms; **Give it a proper screen** asks for one. Some changes need no builder (another model [tier](models.md#tiers), a widget deleted, **Allow** on a blocked site) and are live at once. One at a time: while one is on its way, a second is refused until the first is done, so try it again then.
+Text Hewn puts in the box for you ("Polish it.", what failed, why a build failed) waits for you to send it. A tool without a screen shows its operations as forms; **Give it a proper screen** asks for one. Some changes need no builder (another model [tier](models.md#tiers), a widget deleted, **Allow** on a blocked site, sample data you write yourself) and are live at once. One at a time: while one is on its way, a second is refused until the first is done, so try it again then.
 
 A change an agent makes, or asks Hewn's builder for, waits for [your approval](#your-approval).
 

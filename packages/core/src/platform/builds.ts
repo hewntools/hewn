@@ -578,12 +578,19 @@ export class Builds extends Domain {
     requireOwner(owner);
     const cap = this.registry.getCapability(capabilityId);
     if (!cap?.activeVersion || cap.archivedAt) throw new PlatformError("not_found", `${capabilityId} is not active`);
-    this.noChangeOnItsWay(capabilityId, "write the sample data");
     this.ownersWorkNotLocked(owner, cap.id, cap.activeVersion);
-    const base = await this.loadVersion(cap.id, cap.activeVersion);
+    // Claimed before any wait, as a quick change is (manifestOnlyModify).
+    this.noChangeOnItsWay(capabilityId, "write the sample data");
     const buildId = newBuildId();
     this.registry.insertBuild({ id: buildId, capabilityId, kind: "modify", request: { capabilityId, request, filesOnly: Object.keys(changes) }, requestedBy: owner.id, baseVersion: cap.activeVersion, builder: "keep" });
-    await this.workbench.open(buildId, { ...base.files, ...changes });
+    try {
+      const base = await this.loadVersion(cap.id, cap.activeVersion);
+      await this.workbench.open(buildId, { ...base.files, ...changes });
+    } catch (e) {
+      if (this.registry.getBuild(buildId)?.status !== "cancelled") this.failBuild(buildId, `couldn't start: ${(e as Error).message}`);
+      throw e;
+    }
+    if (this.cancelledWhileOpening(buildId)) return this.buildView(this.mustBuild(buildId));
     this.buildEvent(buildId, `opened from v${cap.activeVersion}: ${Object.keys(changes).join(", ")} (${request})`, `build ${buildId} [modify ${capabilityId} by ${owner.id}]`);
     this.setStep(buildId, capabilityId, "spec");
     this.startBuilder(buildId, "keep");

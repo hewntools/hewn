@@ -169,7 +169,7 @@ export class Widgets extends Domain {
 
   /**
    * Delete a widget: a new version without it (manifest only, no builder; its operation stays, an
-   * ordinary read), and it leaves Home now.
+   * ordinary read), and it leaves Home now, unless it was stopped before it started.
    */
   async removeWidget(owner: Agent, capabilityId: string, name: string): Promise<BuildView> {
     requireOwner(owner);
@@ -178,7 +178,7 @@ export class Widgets extends Domain {
     const w = widgetOf(this.activeManifest(capabilityId), name);
     if (!w) throw new PlatformError("not_found", `${capabilityId} has no widget ${name}`);
     const b = await this.d.builds.manifestOnlyModify(owner, capabilityId, (m) => { const rest = (m.widgets ?? []).filter((x) => x.name !== name); if (rest.length) m.widgets = rest; else delete m.widgets; }, `delete the "${w.title}" widget`);
-    const layout = this.registry.getKv<HomeEntry[]>(HOME_LAYOUT);
+    const layout = b.status === "cancelled" ? undefined : this.registry.getKv<HomeEntry[]>(HOME_LAYOUT);
     if (layout) this.registry.setKv(HOME_LAYOUT, layout.filter((e) => !(e.type === "widget" && e.id === capabilityId && e.widget === name)));
     return b;
   }

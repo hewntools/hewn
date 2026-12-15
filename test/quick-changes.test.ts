@@ -39,6 +39,8 @@ describe("two quick changes to one tool at once", () => {
     widget: () => t.platform.removeWidget(USER, id, "count"),
     allow: () => t.platform.allowSite(USER, id, "a.example.com"),
     allow2: () => t.platform.allowSite(USER, id, "b.example.com"),
+    // The owner's own sample data: no builder either.
+    sample: () => t.platform.setSample(USER, id, JSON.stringify([{ operation: "increment", input: {} }])),
   };
   /** Both started in the same tick: the first is on its way, the second refused. The first runs to its end (a version
    * without the widget fails this fixture's own widget test: it ends all the same). */
@@ -51,7 +53,7 @@ describe("two quick changes to one tool at once", () => {
   };
   const grants = () => t.platform.registry.grants(id);
 
-  for (const [a, b] of [["model", "model2"], ["model", "allow"], ["allow", "model"], ["model", "widget"], ["widget", "model"], ["allow", "widget"], ["widget", "allow"], ["allow", "allow2"]] as const) {
+  for (const [a, b] of [["model", "model2"], ["model", "allow"], ["allow", "model"], ["model", "widget"], ["widget", "model"], ["allow", "widget"], ["widget", "allow"], ["allow", "allow2"], ["sample", "model"], ["model", "sample"]] as const) {
     test(`${a} then ${b}: the second is refused as a change on its way`, async () => {
       await race(a, b);
     });
