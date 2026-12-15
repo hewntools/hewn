@@ -23,7 +23,7 @@ import { MAX_SATURATION } from "./presentation.ts";
 import { attachmentRefs } from "./attachments.ts";
 import { ownerInstructionFiles, ownerInstructionsNote } from "./instructions.ts";
 import type { ApprovedSchedule } from "./schedules.ts";
-import { Domain, type LoadedVersion, type Shared } from "./context.ts";
+import { Domain, type Shared } from "./context.ts";
 import { byOwner, type Candidate, reviewShotKey, SCRATCH_KINDS, warningText } from "./validation.ts";
 import { candidateFiles } from "./submissions.ts";
 import { placed, readable, type SummaryInput } from "./sharing.ts";
@@ -535,11 +535,9 @@ export class Builds extends Domain {
     this.noChangeOnItsWay(capabilityId, "make this change");
     const buildId = newBuildId();
     this.registry.insertBuild({ id: buildId, capabilityId, kind: "modify", request: { capabilityId, request, manifestOnly: true, ...marks }, requestedBy: owner.id, baseVersion: cap.activeVersion, builder: "keep" });
-    let base: LoadedVersion;
-    let manifest: CapabilityManifest;
     try {
-      base = await this.loadVersion(cap.id, cap.activeVersion);
-      manifest = JSON.parse(text(base.files["capability.json"])) as CapabilityManifest;
+      const base = await this.loadVersion(cap.id, cap.activeVersion);
+      const manifest = JSON.parse(text(base.files["capability.json"])) as CapabilityManifest;
       edit(manifest);
       await this.workbench.open(buildId, { ...base.files, "capability.json": bytes(JSON.stringify(manifest, null, 2) + "\n") });
     } catch (e) {
