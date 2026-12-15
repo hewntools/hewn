@@ -1676,6 +1676,23 @@ export const operations = {
         await p.evaluate(() => (window as any).__show());
         await shows(now + 2);
         if (await stopped.count()) throw new Error("a Home shown again said it stopped updating");
+        // Back on Home after longer than that on a tool's screen (its input never reaches the page): arriving is input.
+        await p.goto(`${web}/#/app/ui-counter`);
+        await p.locator("iframe").first().waitFor();
+        await p.clock.runFor(12 * 60_000);
+        await p.goBack();
+        await value.waitFor();
+        await ticks(3);
+        if (await stopped.count()) throw new Error("Home said it stopped updating as soon as the owner came back to it");
+        // A held Home: the owner's own request lets its refreshes go, and the toast goes with them.
+        await p.clock.runFor(11 * 60_000);
+        await stopped.waitFor({ timeout: 5000 });
+        await p.evaluate(() => {
+          const kit = "/kit.js";
+          return import(kit).then((k) => k.api("/capabilities"));
+        });
+        await p.waitForTimeout(300);
+        if (await stopped.count()) throw new Error("the toast stayed after the owner's own request");
       } finally {
         await page.evaluate(() => fetch("/api/settings", { method: "PUT", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ homeIdleMinutes: 0 }) }));
       }

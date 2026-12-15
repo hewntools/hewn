@@ -192,7 +192,6 @@ async function home({ editing = false, auto = false } = {}) {
     }
     for (const w of widgets) if (!w.entry.missing && w.want > (w.entry.seen ?? -1)) w.refresh({ auto: true, upTo: w.want });
     // An answer that was on its way when Home stopped asking: the rebuild waits for Refresh, as everything else does.
-    if (refreshesHeld()) rebuild ||= listChanged;
     if (rebuild && !busy() && !refreshesHeld()) return home({ auto: true });
     if (listChanged || (building && !rebuild)) {
       const next = await caps(true, { poll: true }).then(onHome, () => null);
@@ -211,6 +210,8 @@ async function home({ editing = false, auto = false } = {}) {
   };
   let timer = setTimeout(ask, CHANGES_POLL);
   onLeave(() => clearTimeout(timer));
+  // Arriving on Home is input too (a tool's screen is a frame of its own, whose input the page never hears of).
+  if (!auto) touch();
   untouched();
 }
 
@@ -218,8 +219,8 @@ async function home({ editing = false, auto = false } = {}) {
  * An untouched Home stops asking: after the owner's time (Settings › General › Home keeps updating; hosted, always
  * 10 minutes) with no pointer, key, touch or scroll in the tab, the page's own requests are held (the question, the
  * widgets' timers, the Inbox's) and a toast says so, with Refresh, which lets them go: the question catches up on what
- * changed meanwhile. Leaving Home lets them go too. A hidden tab asks nothing anyway, and coming back to it counts as
- * a touch: it catches up as it shows.
+ * changed meanwhile. Leaving Home lets them go too, and so does anything the owner asks of Hewn (kit's api). A hidden
+ * tab asks nothing anyway, and coming back to it counts as a touch: it catches up as it shows.
  */
 function untouched() {
   const ms = (settings?.homeIdleMinutes ?? 0) * 60_000;
@@ -227,8 +228,9 @@ function untouched() {
   let note = null;
   const check = setInterval(() => {
     if (note || document.hidden || Date.now() - touchedAt < ms) return;
-    holdRefreshes();
-    note = toast("This page stopped updating", { dot: "warn", ms: Infinity, action: ["Refresh", () => ((note = null), (touchedAt = Date.now()), resumeRefreshes())] });
+    // Let go by Refresh, or by the owner's own request (a dialog opened from Home): the toast goes either way.
+    holdRefreshes(() => (note?.remove(), (note = null), touch()));
+    note = toast("This page stopped updating", { dot: "warn", ms: Infinity, action: ["Refresh", resumeRefreshes] });
   }, 5000);
   onLeave(() => (clearInterval(check), note?.remove(), resumeRefreshes()));
 }

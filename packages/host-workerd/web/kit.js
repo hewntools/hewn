@@ -37,15 +37,21 @@ export const offerReload = () => reloadOffered || ((reloadOffered = true), toast
 
 /**
  * Held: the page's own refreshes wait, as in a hidden tab, until resumed (an untouched Home that stopped asking,
- * home.js). They go then, so nothing has to start them again.
+ * home.js), or until the owner asks Hewn for something themself (api): the page is in use then. They go then, so
+ * nothing has to start them again. `onResume`: told once, when they go.
  */
 let held = null;
-export const holdRefreshes = () => {
+export const holdRefreshes = (onResume) => {
   if (held) return;
   let resolve;
-  held = { promise: new Promise((r) => (resolve = r)), resolve };
+  held = { promise: new Promise((r) => (resolve = r)), resolve, onResume };
 };
-export const resumeRefreshes = () => (held?.resolve(), (held = null));
+export const resumeRefreshes = () => {
+  const was = held;
+  held = null;
+  was?.resolve();
+  was?.onResume?.();
+};
 export const refreshesHeld = () => !!held;
 
 /** Resolves when the tab is shown (at once if it is). */
@@ -66,6 +72,7 @@ export const shown = () =>
 export async function api(path, { method = "GET", body, refresh = false } = {}) {
   if (refresh) await shown();
   while (refresh && held) await held.promise;
+  if (!refresh && held) resumeRefreshes();
   if (refresh && outdated) return unanswered;
   const res = await fetch(`/api${path}`, {
     method,
