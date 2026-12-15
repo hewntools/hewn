@@ -216,9 +216,11 @@ const backBar = (label, href, right) => bar({ left: glassBack(label, href), righ
 /** A standard page: top bar (its tab active, or `{ back: [label, href] }` for a page a step in), notices, a centred column of the given width. */
 const page = (active, width, ...content) => view(typeof active === "string" ? topBar(active) : topBar("", active), sandboxNotice(), h("main", { class: "column", style: { "--w": `${width}px` } }, content));
 
-/** The ASCII H, only on moment screens. Returns [field, ...rest] wrapper so the rest sits above it. */
+/** The ASCII H, only on moment screens. Returns [field, ...rest] wrapper so the rest sits above it. `asciiPos` places it
+ *  (a style), or names its class (`{ class }`) where app.css places it, as it does where a phone needs it elsewhere. */
 function moment(asciiPos, ...content) {
-  const pre = h("pre", { style: asciiPos });
+  const { class: cls, ...style } = asciiPos;
+  const pre = h("pre", { class: cls, style });
   if (window.hewnAscii) {
     const stop = window.hewnAscii(pre, { cols: 64, rows: 40 });
     onLeave(stop);
