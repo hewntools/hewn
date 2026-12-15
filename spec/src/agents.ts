@@ -29,7 +29,7 @@ export interface AgentTool {
   name: string;
   /** The tool is offered if the agent holds any of these scopes. */
   scopes: Scope[];
-  /** What it does, opening with a verb, and when to use it (and when another tool instead). Detail goes in the parameters' descriptions and the docs. */
+  /** What it does, opening with a verb, and when to use it where that isn't plain (and when another tool instead). Detail goes in the parameters' descriptions and the docs. */
   description: string;
   /** Every property described, down to array items: what it is, and where an id comes from. */
   inputSchema: JSONSchema;
@@ -341,7 +341,7 @@ export const AGENT_TOOLS: AgentTool[] = [
     annotations: { destructiveHint: true },
     scopes: ["create", "modify"],
     description:
-      "Cancel a build you requested (the owner can cancel any): the builder stops and nothing is promoted. Use it when the build is no longer wanted, waiting for the owner's review included (the user changed their mind, or it asks for the wrong thing); a cancelled build can be retried, unless you submitted it. A build being validated can't be cancelled, but for the moment a submitted build's code is being read; once it waits for review, it can.",
+      "Cancel a build you requested (the owner can cancel any): the builder stops and nothing is promoted. Use it when the build is no longer wanted, waiting for the owner's review included (the user changed their mind, or it asks for the wrong thing); a cancelled build can be retried, unless you submitted it. A build being validated can't be cancelled, except while a submitted build's code is being read; once it waits for review, it can.",
     inputSchema: obj({ buildId }, ["buildId"]),
   },
   {
