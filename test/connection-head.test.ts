@@ -29,7 +29,7 @@ test("a connection that lacks only its secret: what it lacks, as the head reads 
   const status = t.platform.readiness("site-connection");
   assert.equal(status.ready, false);
   assert.deepEqual(status.pendingGrants, []);
-  assert.deepEqual(status.missingConfig ?? [], []);
+  assert.deepEqual(status.missingConfig, []);
 });
 
 test("in a browser: its head has no stray text, no 0", { skip: !browser && "no Chromium-based browser on this machine" }, async () => {

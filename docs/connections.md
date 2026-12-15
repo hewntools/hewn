@@ -32,10 +32,12 @@ Each connection reports its health: **connected**, **expired** (sign in again) o
 
 ## A connection's page
 
-Click a connection on Accounts. Its head shows its health and what it still needs (a key, a setting), with **Set up** when you have to approve something or fill in a setting:
+Click a connection on Accounts:
 - **Operations:** run any of them from a form, including `health`
 - **Used by:** the tools that call it
 - **Settings**, when it has any: sign in again, and its settings, with one Save
+
+The page's head shows the connection's health and what it still needs (a key, a setting), with **Set up** when you have to approve something or fill in a setting.
 
 ![Todo Service's page: connected and checked just now, its operations (list_tasks, complete_task, health) and the tool that uses it](images/connection-page.png)
 
