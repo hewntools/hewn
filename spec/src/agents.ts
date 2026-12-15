@@ -157,9 +157,9 @@ export const AGENT_TOOLS: AgentTool[] = [
     title: "Build a new tool",
     scopes: ["create"],
     description:
-      "Ask the platform's builder for a new capability for the user: you say what it is for and what it must do, and the builder writes it. Use it when the user wants a new tool and you aren't writing it yourself (for that: capabilities_pack, capabilities_check, capabilities_submit). Returns the build (status building): follow it with builds_wait. " +
+      "Ask the platform's builder for a new capability for the user: you say what it is for and what it must do, and the builder writes it. Use it when the user wants a new tool and you aren't writing it yourself (for that: capabilities_pack, capabilities_check, capabilities_submit). Returns the build (status building, or waiting with after): follow it with builds_wait. " +
       GATE +
-      " Its grants wait for the owner either way: tell the owner. Only connections hold credentials: a capability that needs a service with a key, token or login calls a connection (kind 'connection') that wraps it; if there is none, create the connection first, then this capability with after: <the connection's buildId>. A connection signs in with a key or token the user pastes, or with a username-and-password sign-in step; services that only allow OAuth (Google Calendar, Gmail, Spotify…) can't be connected yet.",
+      " Its grants wait for the owner either way: tell the owner. Only connections hold credentials: a capability that needs a service with a key, token or login (GitHub, Notion, a self-hosted server…) calls a connection (kind 'connection') that wraps it; if there is none, create the connection first, then this capability with after: <the connection's buildId>. A connection signs in with a key or token the user pastes, or with a username-and-password sign-in step; services that only allow OAuth (Google Calendar, Gmail, Spotify…) can't be connected yet.",
     inputSchema: obj(
       {
         name: str("Human name, e.g. 'Reading List'. The stable id is derived from it."),
@@ -222,7 +222,7 @@ export const AGENT_TOOLS: AgentTool[] = [
     scopes: ["create", "modify"],
     description:
       "Get the pack for writing a capability yourself instead of asking the platform's builder: what its builder finds in its workspace besides the request (the owner's instructions for building, the user's other capabilities' contracts and looks, the design system; for a change, also the capability's current files, its baseVersion and its schedules). Use it first, then follow the Skill \"build a Hewn tool\" (hewn_docs page skills/build-a-hewn-tool/SKILL.md): capabilities_check while you work, capabilities_submit when the check passes. " +
-      "With a shell, fetch download.url, the whole pack as a zip, once and yourself, not through a tool that may fetch it first (curl -fsSL -o pack.zip '<url>'), and unzip it into your workspace: it works once, for 10 minutes; on a 404, call this again. Without one, files is a page of the pack (about 40 KB) and more lists the rest; fetch them with paths, and write only the tool's own files.",
+      "With a shell, fetch download.url, the whole pack as a zip, once and yourself, not through a tool that may fetch it first (curl -fsSL -o pack.zip '<url>'), and unzip it into your workspace: it works once, for 10 minutes; on a 404, call this again. Without one, files is a page of the pack (about 40 KB) and more lists the rest; fetch them with paths (a capability's full contract: capabilities_get), and write only the tool's own files.",
     inputSchema: obj(
       {
         kind: { type: "string", enum: ["create", "modify"], description: "'create' for a new capability, 'modify' for a change to the one capabilityId names" },
