@@ -481,7 +481,7 @@ input[type=checkbox].switch.danger:not(:checked) { background: var(--danger); }
 /* Composer card: the prominent "Change it" input (eyebrow, borderless input, primary action). */
 .composer-card { display: flex; align-items: center; gap: 14px; padding: var(--s2) var(--s2) var(--s2) 20px; border-radius: 20px; border-color: var(--accent-soft); box-shadow: var(--hl), 0 0 0 4px var(--accent-soft); }
 .eyebrow.accent { color: var(--accent-ink); }
-input.bare, input.bare:focus { flex: 1; min-height: 44px; border: 0; background: transparent; box-shadow: none; font-size: 16px; }
+input.bare, input.bare:focus { flex: 1; min-height: 44px; border: 0; background: transparent; box-shadow: none; font-size: 16px; text-overflow: ellipsis; }
 
 /* Quote: an agent's note, quoted (grants sheet). */
 .quote { padding: 10px var(--s3); border-radius: 10px; background: var(--surface-2); color: var(--text-2); }

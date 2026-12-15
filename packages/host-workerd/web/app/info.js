@@ -225,7 +225,7 @@ async function infoPage(id) {
     notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, h("span", { class: "mono" }, x.operation.split("@")[0]), ` paused after ${x.failures} failures in a row`), h("button", { class: "sm primary", onclick: () => api(`/schedules/${enc(x.id)}`, { method: "PUT", body: { status: "active" } }).then(() => (toast("Resumed"), route()), fail) }, "Resume")));
 
   // "Change it" opens the tool with the drawer (P1) and sends the text.
-  const ask = h("input", { type: "text", class: "bare", placeholder: "What should it also do?", "aria-label": "Change it" });
+  const ask = h("input", { type: "text", class: "bare", placeholder: "Ask for a change", "aria-label": "Change it" });
   const composer = h(
     "form",
     { class: "card composer-card", onsubmit: (e) => (e.preventDefault(), ask.value.trim() && openChange(c, { m: ask.value.trim(), send: true })) },

@@ -16,7 +16,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 ### Fixes
 
-- A tool's **Change it** box asks *What should it also do?*. It used to repeat the tool's whole name, which a long name ran past and a phone cut off. See [A tool's page](docs/using-hewn.md#a-tools-page).
+- A tool's **Change it** box says *Ask for a change*. It used to ask what the tool should also do with the tool's whole name in it, which a long name ran past and a phone cut off. See [A tool's page](docs/using-hewn.md#a-tools-page).
 - On a phone, Settings › AI puts **Reading code**'s choice under its words, as **Second look for new tools** does. Beside them, it squeezed the words to a word or two a line. See [On a phone](docs/using-hewn.md#on-a-phone).
 - An agent that stays connected and asks nothing no longer keeps Hewn from going idle. The keep-alive its connection gets every 15 seconds counted as activity, so a Hewn set up to be suspended when idle never was. And after a wake, an agent that reconnected was turned away (409) and stopped hearing that its tool list changed; now its new connection replaces the old one. See [Suspending Hewn when idle](docs/remote-access.md#suspending-hewn-when-idle).
 - The Inbox's notice after an update no longer goes missing in a few rare cases: when Hewn was updated while the Inbox was open, when a new Hewn was updated before its Inbox was ever opened, or when the stored note of the last version you saw couldn't be read. See [The Inbox](docs/using-hewn.md#the-inbox).
