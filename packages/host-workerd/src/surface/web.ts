@@ -290,9 +290,16 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
           versions: platform.registry.versions(id),
           grants: [...platform.registry.grants(id)],
           authorization: platform.authorization(id),
+          // Sites it tried and Hewn blocked (Info, under Allowed to, with Allow and Ignore).
+          blockedSites: platform.blockedSites(owner, id),
           usedBy: platform.usedBy(id),
         };
       }
+      // A blocked site: Allow saves a version that declares it (its next call reaches it); Ignore puts the row away.
+      case "POST sites":
+        if (arg === "allow") return platform.allowSite(owner, id, String((await readJson(req)).host ?? ""));
+        if (arg === "ignore") return (platform.ignoreSite(owner, id, String((await readJson(req)).host ?? "")), { ignored: true });
+        break;
       case "POST invoke": {
         const body = await readJson(req);
         return platform.invoke(owner, { capabilityId: id, operation: body.operation, operationVersion: body.operationVersion, input: body.input });
