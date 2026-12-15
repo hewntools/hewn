@@ -28,8 +28,30 @@ async function intakePage(q) {
   if (!here()) return;
   const intake = intakeView({ mode: "create", q, connection: service, onBuilt: (b) => go(`#/b/${enc(b.buildId)}`) });
   // The normal top bar, its back button where the brand is.
-  view(...moment({ class: "new-ascii" }, topBar(service ? "accounts" : "", { back: service ? ["Accounts", "#/accounts"] : ["Home", "#/"] }), h("div", { class: "moment-col" }, intake.el)));
+  const [field, ...rest] = moment({ class: "new-ascii" }, topBar(service ? "accounts" : "", { back: service ? ["Accounts", "#/accounts"] : ["Home", "#/"] }), h("div", { class: "moment-col" }, intake.el));
+  view(field, ...rest);
+  markBelowSmallLines(field.querySelector("pre"), intake.el);
   intake.focus();
+}
+
+/** New on a phone: the H's dots start just below the page's small lines ("New tool", "Or install"), wherever the screen's
+ *  height and the box's growth put them, and the rest of it runs off the foot. Wider, app.css places it. */
+function markBelowSmallLines(pre, col) {
+  const phone = matchMedia("(max-width: 640px)");
+  const place = () => {
+    if (!phone.matches) return pre.style.removeProperty("top");
+    const field = pre.parentElement.getBoundingClientRect();
+    const lines = [...col.querySelectorAll(".eyebrow")].filter((e) => !e.closest(".thread") && e.getClientRects().length);
+    const lowest = Math.max(0, ...lines.map((e) => e.getBoundingClientRect().bottom - field.top));
+    // At rest the H's dots start about a seventh of the way down its box.
+    pre.style.top = `${Math.round(lowest + 16 - pre.offsetHeight / 7)}px`;
+  };
+  const watch = new ResizeObserver(place);
+  watch.observe(col);
+  phone.addEventListener("change", place);
+  addEventListener("resize", place);
+  onLeave(() => (watch.disconnect(), phone.removeEventListener("change", place), removeEventListener("resize", place)));
+  place();
 }
 
 /** A reply as a turn of the conversation: its text, as the intake reads it back next turn, and the reply (for its card). */
