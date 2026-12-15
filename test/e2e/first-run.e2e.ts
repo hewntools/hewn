@@ -95,6 +95,34 @@ const sendOn = async (r: any) => {
 
 const browser = await pw.chromium.launch({ executablePath: findBrowser() });
 const page = await browser.newPage({ viewport: { width: 1000, height: 900 } });
+// The main page's trail, printed when a step fails: every address it goes to (navigations, history.pushState and
+// replaceState, with who called them, hashchange) and which page it draws (its <main>'s class, "busy" while loading),
+// each with the time since the run began. A step that waits for a page that never comes (hewn #257) then says what
+// was drawn instead, and what navigated there.
+const began = Date.now();
+const trail: string[] = [];
+const mark = (line: string) => (trail.push(`${String(Date.now() - began).padStart(8)} ${line}`), trail.length > 200 && trail.shift());
+page.on("framenavigated", (f: any) => f === page.mainFrame() && mark(`nav ${f.url().replace(/^https?:\/\/[^/]+/, "").replace(/([?&]ticket=)[^&#]+/, "$1…")}`));
+page.on("console", (m: any) => m.text().startsWith("[trail] ") && mark(m.text().slice(8)));
+await page.addInitScript(() => {
+  // The main page only: a tool's frame (and any inside it) runs as it would without the test.
+  if (window !== window.top) return;
+  for (const k of ["pushState", "replaceState"] as const) {
+    const orig = history[k].bind(history);
+    history[k] = (...a: any[]) => (console.log(`[trail] ${k} ${a[2]} ${new Error().stack?.split("\n")[2]?.trim() ?? ""}`), orig(...(a as [any, string, string])));
+  }
+  addEventListener("hashchange", () => console.log(`[trail] hashchange ${location.hash}`));
+  // A draw: a new <main>, or the one there turning busy or ready (busy as the web client's own view() tells it: the
+  // <main> or anything in it marked aria-busy, a loading skeleton).
+  let main: Element | null = null;
+  let drawn = "";
+  new MutationObserver(() => {
+    const m = document.querySelector("#app main");
+    const busy = !!m && (m.matches('[aria-busy="true"]') || !!m.querySelector('[aria-busy="true"]'));
+    const now = m ? `${m.className || "(no class)"}${busy ? " busy" : ""}` : "none";
+    if (m !== main || now !== drawn) (main = m), (drawn = now), console.log(`[trail] drawn ${now} at ${location.hash}`);
+  }).observe(document, { childList: true, subtree: true });
+});
 let failed = false;
 const step = async (name: string, fn: () => Promise<void>) => {
   try {
@@ -103,6 +131,7 @@ const step = async (name: string, fn: () => Promise<void>) => {
   } catch (e) {
     failed = true;
     console.log("✖", name, (e as Error).message.split("\n")[0]);
+    console.log(`the main page's trail, last ${Math.min(trail.length, 80)} lines:\n${trail.slice(-80).join("\n")}`);
     await page.screenshot({ path: shot("fail") });
     throw e;
   }
@@ -1409,6 +1438,205 @@ export const operations = {
       // Gone again: the steps after this one see the tools they did before it.
       await p.evaluate(() => fetch("/api/capabilities/probe", { method: "DELETE", headers: { "x-hewn-ui": "1" } })).catch(() => {});
       await ctx.close();
+    }
+  });
+
+  await step("an open Home redraws a tool's widgets within a few seconds of a write to it, not of a read or another tool's write; it asks nothing while hidden, a failed question waits for the next tick, and the widget's timer still fires; a tool added while a menu is open waits for it to close (#251); its button makes one request and redraws it, and a destructive one asks first (#252)", async () => {
+    // ui-counter may be here already (an earlier step's): only what this step installs goes at its end.
+    const installed: string[] = [];
+    for (const [name, dir] of [["Widget Counter", "widget-counter"], ["UI Counter", "ui-counter"]]) {
+      if ((await page.evaluate((id: string) => fetch(`/api/capabilities/${id}`, { headers: { "x-hewn-ui": "1" } }).then((r) => r.status), dir)) === 200) continue;
+      const b = await sv.admin("install", { name, purpose: "Counts", dir: join(FIX, dir), wait: true });
+      if (b.status !== "promoted") throw new Error(b.log.join("\n"));
+      installed.push(dir);
+    }
+    const call = (id: string, operation: string) => page.evaluate(([id, operation]: string[]) => fetch(`/api/capabilities/${id}/invoke`, { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ operation, input: {} }) }).then((r) => r.status), [id, operation]);
+    await page.evaluate(() => fetch("/api/home/widgets", { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ id: "widget-counter", widget: "count", size: "small" }) }));
+    const ctx = await browser.newContext({ viewport: { width: 1000, height: 900 } });
+    await ctx.addCookies(await page.context().cookies());
+    const p = await ctx.newPage();
+    try {
+      const asked: string[] = [];
+      p.on("request", (r: { url(): string; headers(): Record<string, string> }) => {
+        const path = new URL(r.url()).pathname;
+        if (path === "/api/home/changes" || /^\/api\/home\/widgets\/[^/]+\/refresh$/.test(path)) asked.push(path.endsWith("/refresh") ? "refresh" : r.headers()["x-hewn-refresh"] === "1" ? "changes" : "changes (not marked as a refresh)");
+      });
+      await p.clock.install();
+      await p.goto(`${web}/#/`);
+      const value = p.locator('.tile-widget[aria-label="Count, Widget Counter widget"] .jw');
+      await value.waitFor();
+      // Its first refresh (no view cached yet), then quiet.
+      await p.clock.runFor(1000);
+      await p.waitForTimeout(500);
+      const ticks = async (n: number) => {
+        for (let i = 0; i < n; i++) await p.clock.runFor(3000), await p.waitForTimeout(150);
+      };
+      const shows = async (n: number) => {
+        for (let i = 0; i < 20 && !(await value.innerText()).includes(String(n)); i++) await ticks(1);
+        if (!(await value.innerText()).includes(String(n))) throw new Error(`the widget still shows ${await value.innerText()}, not ${n}`);
+      };
+      asked.length = 0;
+      // A write made elsewhere: within a tick or two.
+      if ((await call("widget-counter", "increment")) !== 200) throw new Error("increment failed");
+      await ticks(2);
+      await shows(1);
+      if (asked.filter((a) => a === "refresh").length !== 1) throw new Error(`one write, ${asked.filter((a) => a === "refresh").length} redraws`);
+      if (asked.includes("changes (not marked as a refresh)")) throw new Error("Home's question isn't marked as the page's own refresh");
+      // A read, and another tool's write: no redraw.
+      asked.length = 0;
+      if ((await call("widget-counter", "widget_count")) !== 200 || (await call("ui-counter", "increment")) !== 200) throw new Error("a call failed");
+      await ticks(3);
+      if (asked.includes("refresh")) throw new Error(`a read or another tool's write redrew the widget: ${asked.join(", ")}`);
+      if (!asked.includes("changes")) throw new Error("Home didn't ask");
+      // Hidden: nothing goes; shown, the question goes and the widget catches up.
+      await p.evaluate(() => {
+        let hidden = true;
+        Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+        Object.defineProperty(document, "visibilityState", { configurable: true, get: () => (hidden ? "hidden" : "visible") });
+        (window as any).__show = () => ((hidden = false), document.dispatchEvent(new Event("visibilitychange")));
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await ticks(1);
+      asked.length = 0;
+      if ((await call("widget-counter", "increment")) !== 200) throw new Error("increment failed");
+      await ticks(4);
+      if (asked.length) throw new Error(`a hidden Home asked: ${asked.join(", ")}`);
+      await p.evaluate(() => (window as any).__show());
+      await shows(2);
+      // A question that fails waits for the next tick: at most one a tick.
+      await p.route("**/api/home/changes*", (r: any) => r.abort());
+      await ticks(1);
+      asked.length = 0;
+      await ticks(5);
+      const failedAsks = asked.filter((a) => a === "changes").length;
+      if (failedAsks < 1 || failedAsks > 5) throw new Error(`${failedAsks} questions in 5 ticks while they fail`);
+      await p.unroute("**/api/home/changes*");
+      // The widget's own timer (15 minutes for this one) fires with no change.
+      await ticks(1);
+      asked.length = 0;
+      await p.clock.runFor(15 * 60_000);
+      await p.waitForTimeout(500);
+      if (!asked.includes("refresh")) throw new Error(`no timed refresh after 15 minutes: ${asked.join(", ")}`);
+      // An answer that says Hewn started again since (no tools named): every widget redraws, once.
+      await ticks(1);
+      let restarted = false;
+      await p.route("**/api/home/changes*", async (r: any) => {
+        if (restarted) return r.fallback();
+        restarted = true;
+        const real = await (await sendOn(r)).json();
+        await r.fulfill({ json: { ...real, list: false, tools: null } });
+      });
+      asked.length = 0;
+      await ticks(4);
+      await p.unroute("**/api/home/changes*");
+      if (asked.filter((a) => a === "refresh").length !== 1) throw new Error(`after a restart's answer: ${asked.join(", ")}`);
+      // A refresh that gets no answer counts as done for the change it was sent for: the next tick doesn't send it again.
+      let dropped = 0;
+      await p.route("**/api/home/widgets/*/refresh", (r: any) => (dropped++ ? r.fallback() : r.abort()));
+      asked.length = 0;
+      if ((await call("widget-counter", "increment")) !== 200) throw new Error("increment failed");
+      await ticks(4);
+      await p.unroute("**/api/home/widgets/*/refresh");
+      if (dropped !== 1 || asked.filter((a) => a === "refresh").length !== 1) throw new Error(`a refresh that got no answer went ${asked.filter((a) => a === "refresh").length} times`);
+      // While a tool builds, its tile fills in from the list on every tick: what it shows (the builder's icon) can change
+      // between two of the build's steps.
+      let release!: () => void;
+      hold = new Promise<void>((r) => (release = r));
+      let buildLists = 0;
+      const onBuildList = (r: { url(): string; method(): string }) => void (new URL(r.url()).pathname === "/api/capabilities" && r.method() === "GET" && buildLists++);
+      const rl = await page.evaluate(async () => ((await (await fetch("/api/capabilities", { headers: { "x-hewn-ui": "1" } })).json()) as { id: string; name: string }[]).find((c) => c.name === "Reading List")!.id);
+      const change = await page.evaluate(async (id: string) => (await fetch(`/api/capabilities/${id}/modify`, { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ request: "Add a line" }) })).json(), rl);
+      try {
+        await ticks(2);
+        p.on("request", onBuildList);
+        await ticks(4);
+        p.off("request", onBuildList);
+        if (buildLists < 3) throw new Error(`the list was read ${buildLists} times in 4 ticks while a tool built`);
+      } finally {
+        release();
+        hold = Promise.resolve();
+        for (let i = 0; i < 60; i++) {
+          const st = await page.evaluate(async (id: string) => (await (await fetch(`/api/builds/${id}`, { headers: { "x-hewn-ui": "1" } })).json()).status, change.buildId);
+          if (!["waiting", "open", "building", "validating"].includes(st)) break;
+          await page.waitForTimeout(500);
+        }
+      }
+      await ticks(2);
+      // A tool added while Home is busy (a tile's menu open): no rebuild, and the list is read once, not every tick;
+      // once the menu closes, Home rebuilds on its next tick.
+      await p.evaluate(() => document.querySelector(".home-grid")!.setAttribute("data-e2e", "before"));
+      await p.locator(".home-grid .tile", { hasText: "Widget Counter" }).first().click({ button: "right" });
+      await p.locator(".menu.context").waitFor();
+      let lists = 0;
+      const onList = (r: { url(): string; method(): string }) => void (new URL(r.url()).pathname === "/api/capabilities" && r.method() === "GET" && lists++);
+      p.on("request", onList);
+      try {
+        const added = await sv.admin("install", { name: "Word Explainer", purpose: "Explains words", dir: join(FIX, "word-explainer"), wait: true });
+        if (added.status !== "promoted") throw new Error(added.log.join("\n"));
+        installed.push("word-explainer");
+        await ticks(5);
+        if (lists !== 1) throw new Error(`a busy Home read the list ${lists} times in 5 ticks`);
+        if (!(await p.locator('.home-grid[data-e2e="before"]').count())) throw new Error("Home rebuilt while a menu was open");
+        await p.keyboard.press("Escape");
+        await ticks(2);
+        await p.locator(".home-grid .tile", { hasText: "Word Explainer" }).first().waitFor({ timeout: 5000 });
+        if (await p.locator('.home-grid[data-e2e="before"]').count()) throw new Error("Home didn't rebuild once the menu closed");
+      } finally {
+        p.off("request", onList);
+      }
+      // Its button (#252): one request, and the widget redraws with its answer.
+      const before = Number((await value.innerText()).match(/\d+/)?.[0]);
+      const sent: string[] = [];
+      const onRequest = (r: { url(): string; method(): string }) => new URL(r.url()).pathname.startsWith("/api/") && sent.push(`${r.method()} ${new URL(r.url()).pathname}`);
+      p.on("request", onRequest);
+      await p.locator(".tile-widget").getByRole("button", { name: "Add one" }).click();
+      await shows(before + 1);
+      p.off("request", onRequest);
+      const own = sent.filter((x) => !x.endsWith("/api/home/changes"));
+      if (own.length !== 1 || !/^POST \/api\/home\/widgets\/[^/]+\/press$/.test(own[0])) throw new Error(`a press made ${own.join(", ")}`);
+      // A destructive button asks first: Cancel runs nothing, the button's own label runs it and the widget redraws.
+      const danger = mkdtempSync(join(tmpdir(), "hewn-e2e-danger-"));
+      cpSync(join(FIX, "widget-counter"), danger, { recursive: true });
+      editJson(join(danger, "capability.json"), (m) => {
+        m.id = "danger-counter";
+        m.name = "Danger Counter";
+        m.operations.find((o: { name: string }) => o.name === "increment").sideEffect = "destructive";
+      });
+      const dc = await sv.admin("install", { name: "Danger Counter", purpose: "Counts, destructively", dir: danger, wait: true });
+      rmSync(danger, { recursive: true, force: true });
+      if (dc.status !== "promoted") throw new Error(dc.log.join("\n"));
+      installed.push("danger-counter");
+      await page.evaluate(() => fetch("/api/home/widgets", { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ id: "danger-counter", widget: "count", size: "small" }) }));
+      await p.reload();
+      const dangerValue = p.locator('.tile-widget[aria-label="Count, Danger Counter widget"] .jw');
+      await dangerValue.waitFor();
+      await p.clock.runFor(1000);
+      await p.waitForTimeout(500);
+      const dangerCount = async () => Number((await dangerValue.innerText()).match(/\d+/)?.[0]);
+      const at = await dangerCount();
+      const dangerButton = p.locator('.tile-widget[aria-label="Count, Danger Counter widget"]').getByRole("button", { name: "Add one" });
+      await dangerButton.click();
+      const dialog = p.locator("dialog", { hasText: "Add one?" });
+      await dialog.waitFor();
+      await dialog.getByRole("button", { name: "Cancel" }).click();
+      await ticks(2);
+      if ((await dangerCount()) !== at) throw new Error("Cancel ran the destructive operation");
+      if (await dangerButton.isDisabled()) throw new Error("the button stayed off after Cancel");
+      await dangerButton.click();
+      await dialog.waitFor();
+      await dialog.getByRole("button", { name: "Add one" }).click();
+      for (let i = 0; i < 20 && (await dangerCount()) !== at + 1; i++) await ticks(1);
+      if ((await dangerCount()) !== at + 1) throw new Error(`the destructive press didn't redraw: ${await dangerCount()}`);
+      // Gone again, so the widget-counter's widget is the only one on Home.
+      const gone = await page.evaluate(() => fetch("/api/capabilities/danger-counter", { method: "DELETE", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ confirm: "danger-counter" }) }).then((r) => r.status));
+      if (gone !== 200) throw new Error(`deleting Danger Counter: ${gone}`);
+      installed.splice(installed.indexOf("danger-counter"), 1);
+      await p.reload();
+      await value.waitFor();
+    } finally {
+      await ctx.close();
+      // Gone again: the steps after this one see the tools they did before it.
+      for (const id of installed) await page.evaluate((id: string) => fetch(`/api/capabilities/${id}`, { method: "DELETE", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ confirm: id }) }), id).catch(() => {});
     }
   });
 

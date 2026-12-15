@@ -192,5 +192,5 @@ async function route(platform: Platform, sessions: McpSessions, host: SurfaceHos
   // would cut it, and the agent asking for it again would wake Hewn. 405 is the protocol's answer for that, and clients
   // take it without retrying; an agent sees a changed tool list at its next tools/list or connect.
   if (host.hosted && req.method === "GET") return json(405, { jsonrpc: "2.0", error: { code: -32000, message: "Method not allowed: this Hewn offers no standing stream" }, id: null }, { allow: "POST, DELETE" });
-  return sessions.handle(req, agent, linkOrigin(origin.url, isPublic, platform.publicUrl()));
+  return sessions.handle(req, agent, linkOrigin(origin.url, isPublic, platform.publicUrl()), { standing: !host.hosted });
 }

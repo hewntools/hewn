@@ -71,12 +71,19 @@ describe("an agent's standing stream", () => {
     for (let i = 0; i < 200 && !check(); i++) await sleep(10);
     assert.ok(check(), what);
   };
+  /** Opens the session's standing stream and waits until Hewn has answered the GET (it counts as a request then). */
+  const answered = async (sid: string) => {
+    await sleep(2); // a later millisecond than the last request
+    const before = t.platform.idleActivity().lastRequestAt ?? 0;
+    const s = stream(sid);
+    await until(() => (t.platform.idleActivity().lastRequestAt ?? 0) > before, "the GET answered");
+    return s;
+  };
 
   test("a keep-alive is no activity: with a session open and nothing asked, the clocks stay; an event still counts", async () => {
     const sid = await open();
     mock.timers.enable({ apis: ["setInterval"] });
-    const s = stream(sid);
-    await sleep(50); // answered: the GET itself counts as a request
+    const s = await answered(sid);
     const at = t.platform.idleActivity();
     mock.timers.tick(15_000);
     await until(() => s.status === 200 && s.text.includes(": keepalive"), "a keep-alive written");
@@ -98,8 +105,7 @@ describe("an agent's standing stream", () => {
   test("a new GET replaces the stream Hewn holds (dead after a suspend): no 409, and the next change reaches the agent", async () => {
     const sid = await open();
     // The first stream: the agent's side went away during a suspend, but Hewn still holds it.
-    const first = stream(sid);
-    await sleep(50);
+    const first = await answered(sid);
     const second = stream(sid);
     await until(() => first.ended, "the old stream ended");
     assert.equal(first.status, 200);
@@ -107,6 +113,24 @@ describe("an agent's standing stream", () => {
     await until(() => second.text.includes("notifications/tools/list_changed"), "the change reached the new stream");
     assert.equal(second.status, 200, "a stream, not 409");
     assert.doesNotMatch(first.text, /list_changed/);
+    t.platform.setCapabilityAgent(USER, "running-log", "codex", true);
+    await fetch(url, { method: "DELETE", headers: headers(sid) });
+  });
+
+  test("a GET the transport refuses leaves the session's stream as it was", async () => {
+    const sid = await open();
+    const s = await answered(sid);
+    const wrong = await fetch(url, { headers: { ...headers(sid), accept: "application/json" } });
+    assert.equal(wrong.status, 406);
+    await wrong.text();
+    for (const version of ["1999-01-01", ""]) {
+      const old = await fetch(url, { headers: { ...headers(sid), accept: "text/event-stream", "mcp-protocol-version": version } });
+      assert.equal(old.status, 400, `version "${version}"`);
+      await old.text();
+    }
+    t.platform.setCapabilityAgent(USER, "running-log", "codex", false);
+    await until(() => s.text.includes("notifications/tools/list_changed"), "the change still reached the stream");
+    assert.equal(s.ended, false);
     t.platform.setCapabilityAgent(USER, "running-log", "codex", true);
     await fetch(url, { method: "DELETE", headers: headers(sid) });
   });
