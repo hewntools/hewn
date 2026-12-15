@@ -1892,6 +1892,31 @@ export const operations = {
         await p.waitForTimeout(500);
         const w = await p.evaluate(() => document.documentElement.scrollWidth);
         if (w > 390) throw new Error(`a version's page of a tool with a long name is ${w} px wide on a 390 px phone`);
+        // The tool's own bar, on its screen and its Run view (#230): the name ends in … inside its cell, clear of •••, the
+        // version pill whole, and the page as wide as the screen (a long name made it about twice as wide). In a browser
+        // of its own: opening the tool here would use up this one's "got what you asked for?", which the drawer covers below.
+        const own = await browser.newContext({ viewport: { width: 390, height: 844 } });
+        await own.addCookies(await page.context().cookies());
+        const q = await own.newPage();
+        try {
+          for (const at of ["app", "run"]) {
+            await q.goto(`${web}/#/${at}/ui-counter`);
+            await q.locator(".app-title > span", { hasText: long }).waitFor();
+            await q.waitForTimeout(500);
+            const bar = await q.evaluate(() => {
+              const pill = document.querySelector(".app-title > .pill") as HTMLElement;
+              return {
+                page: document.documentElement.scrollWidth,
+                title: document.querySelector(".topbar-center")!.getBoundingClientRect().right,
+                more: document.querySelector(".tool-actions")!.getBoundingClientRect().left,
+                pillCut: pill.scrollWidth - pill.clientWidth,
+              };
+            });
+            if (bar.page > 390 || bar.title > bar.more || bar.pillCut > 0) throw new Error(`#/${at}/ui-counter with a long name on a 390 px phone: ${JSON.stringify(bar)}`);
+          }
+        } finally {
+          await own.close();
+        }
       } finally {
         await rename(named);
       }
