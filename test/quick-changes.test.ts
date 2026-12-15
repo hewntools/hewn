@@ -87,4 +87,31 @@ describe("two quick changes to one tool at once", () => {
     const next = await changes.model();
     assert.equal((await t.platform.settle(next.buildId)).status, "promoted");
   });
+
+  test("stopped while it opens: it stays stopped, and nothing more starts", async () => {
+    const builds = (t.platform as any).d.builds;
+    const load = builds.loadVersion.bind(builds);
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    builds.loadVersion = async (...a: unknown[]) => (await gate, load(...a));
+    const started = changes.model();
+    const [buildId] = t.platform.registry.recentBuilds(1);
+    t.platform.cancelBuild(USER, buildId);
+    release();
+    const view = await started;
+    builds.loadVersion = load;
+    assert.equal(view.status, "cancelled");
+    assert.equal(t.platform.registry.getBuild(buildId)!.status, "cancelled");
+    assert.ok(!grants().has("model:strong"));
+  });
+
+  test("going live approves only what the new manifest asks for", async () => {
+    // A quick change whose build carries a grant its manifest doesn't ask for: that one stays unapproved.
+    const view = await (t.platform as any).d.builds.manifestOnlyModify(USER, id, (m: any) => (m.requires.model = { tier: "strong" }), "use strong", {
+      approve: ["model:strong", "host:elsewhere.example"],
+    });
+    assert.equal((await t.platform.settle(view.buildId)).status, "promoted");
+    assert.ok(grants().has("model:strong"));
+    assert.ok(!grants().has("host:elsewhere.example"));
+  });
 });

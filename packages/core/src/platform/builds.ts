@@ -543,9 +543,12 @@ export class Builds extends Domain {
       edit(manifest);
       await this.workbench.open(buildId, { ...base.files, "capability.json": bytes(JSON.stringify(manifest, null, 2) + "\n") });
     } catch (e) {
-      this.failBuild(buildId, `couldn't start: ${(e as Error).message}`);
+      // Stopped meanwhile: it stays cancelled, as the owner left it.
+      if (this.registry.getBuild(buildId)?.status !== "cancelled") this.failBuild(buildId, `couldn't start: ${(e as Error).message}`);
       throw e;
     }
+    // Stopped while it opened: nothing more starts.
+    if (this.cancelledWhileOpening(buildId)) return this.buildView(this.mustBuild(buildId));
     this.buildEvent(buildId, `opened from v${cap.activeVersion}: manifest only (${request})`, `build ${buildId} [modify ${capabilityId} by ${owner.id}]`);
     this.setStep(buildId, capabilityId, "spec");
     this.startBuilder(buildId, "keep");
