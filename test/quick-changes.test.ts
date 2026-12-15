@@ -71,4 +71,20 @@ describe("two quick changes to one tool at once", () => {
     assert.equal((await t.platform.settle(w.buildId)).status, "failed");
     assert.ok(t.platform.activeManifest(id).widgets?.length, "still live: the version before");
   });
+
+  test("a quick change whose version can't be loaded ends failed, and doesn't hold up the next", async () => {
+    const builds = (t.platform as any).d.builds;
+    const load = builds.loadVersion;
+    builds.loadVersion = async () => {
+      throw new Error("version 1 of widget-counter failed its integrity check");
+    };
+    await assert.rejects(changes.model(), /failed its integrity check/);
+    builds.loadVersion = load;
+    const [recorded] = t.platform.registry.recentBuilds(1).map((b) => t.platform.registry.getBuild(b)!);
+    assert.equal(recorded.status, "failed");
+    assert.ok(!grants().has("model:strong"));
+    // Nothing is on its way: the next quick change starts.
+    const next = await changes.model();
+    assert.equal((await t.platform.settle(next.buildId)).status, "promoted");
+  });
 });
