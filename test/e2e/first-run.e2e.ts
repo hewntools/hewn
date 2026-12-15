@@ -1832,6 +1832,34 @@ export const operations = {
     }
   });
 
+  await step("on a phone, New's small lines (New tool, Or install) stay off the H's dots, on a short phone and with six lines in the box", async () => {
+    for (const [width, height] of [[390, 844], [375, 667]]) {
+      const ctx = await browser.newContext({ viewport: { width, height } });
+      await ctx.addCookies(await page.context().cookies());
+      const p = await ctx.newPage();
+      try {
+        await p.goto(`${web}/#/new`);
+        const box = p.locator("textarea.composer-input");
+        await box.waitFor();
+        await p.locator(".start-from .eyebrow", { hasText: "Or install" }).waitFor();
+        for (const lines of [0, 6]) {
+          await box.fill(Array.from({ length: lines }, (_, i) => `Line ${i + 1} of what it should do`).join("\n"));
+          await p.waitForTimeout(300);
+          const m = await p.evaluate(() => {
+            const pre = document.querySelector(".ascii-field pre.new-ascii")!.getBoundingClientRect();
+            const lowest = Math.max(...[...document.querySelectorAll(".moment-col .eyebrow")].filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect().bottom));
+            // At rest the H's dots start about a seventh of the way down its box (75 of 520 px at this size).
+            return { lowest, dots: pre.top + pre.height / 7 };
+          });
+          if (m.lowest > m.dots) throw new Error(`New on a ${width}x${height} phone, ${lines} lines in the box: a small line ends at ${m.lowest} px, the H's dots start at ${m.dots} px`);
+        }
+        await box.fill("");
+      } finally {
+        await ctx.close();
+      }
+    }
+  });
+
   await step("on a phone, Settings is no wider than the screen, and the Change drawer covers the tool's \"got what you asked for?\" strip", async () => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
     await ctx.addCookies(await page.context().cookies());
@@ -1846,6 +1874,74 @@ export const operations = {
         const w = await p.evaluate(() => document.documentElement.scrollWidth);
         if (w > 390) throw new Error(`#/${s} is ${w} px wide on a 390 px phone`);
       }
+      // A version's page of a tool with a long name: the way back to the tool, its name, stays inside the screen.
+      await p.goto(`${web}/#/c/ui-counter/v/1`);
+      const back = p.locator(".side-back .cap-ref");
+      await back.waitFor();
+      const named = (await back.textContent())!.trim();
+      const rename = (to: string) =>
+        p.evaluate(async (to: string) => {
+          const r = await fetch("/api/capabilities/ui-counter/rename", { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ name: to }) });
+          if (!r.ok) throw new Error(`rename: ${r.status}`);
+        }, to);
+      const long = "Every book, article and long read I mean to get to this year"; // a name's most: 60 characters
+      await rename(long);
+      try {
+        await p.reload();
+        await p.locator(".side-back .cap-ref", { hasText: long }).waitFor();
+        await p.waitForTimeout(500);
+        const w = await p.evaluate(() => document.documentElement.scrollWidth);
+        if (w > 390) throw new Error(`a version's page of a tool with a long name is ${w} px wide on a 390 px phone`);
+        // The tool's own bar, on its screen and its Run view (#230): the name ends in … inside its cell, clear of •••, the
+        // version pill whole, and the page as wide as the screen (a long name made it about twice as wide). In a browser
+        // of its own: opening the tool here would use up this one's "got what you asked for?", which the drawer covers below.
+        const own = await browser.newContext({ viewport: { width: 390, height: 844 } });
+        await own.addCookies(await page.context().cookies());
+        const q = await own.newPage();
+        try {
+          for (const at of ["app", "run"]) {
+            await q.goto(`${web}/#/${at}/ui-counter`);
+            await q.locator(".app-title > span", { hasText: long }).waitFor();
+            await q.waitForTimeout(500);
+            const bar = await q.evaluate(() => {
+              const pill = document.querySelector(".app-title > .pill") as HTMLElement;
+              return {
+                page: document.documentElement.scrollWidth,
+                title: document.querySelector(".topbar-center")!.getBoundingClientRect().right,
+                more: document.querySelector(".tool-actions")!.getBoundingClientRect().left,
+                pillCut: pill.scrollWidth - pill.clientWidth,
+              };
+            });
+            if (bar.page > 390 || bar.title > bar.more || bar.pillCut > 0) throw new Error(`#/${at}/ui-counter with a long name on a 390 px phone: ${JSON.stringify(bar)}`);
+          }
+        } finally {
+          await own.close();
+        }
+      } finally {
+        await rename(named);
+      }
+      // The sections wrap onto rows inside the page (they used to scroll inside their own row, About cut off by the
+      // edge), each name on one line ("Remote access" took two).
+      await p.goto(`${web}/#/settings/general`);
+      // The page before (a version's, the same layout without these links) stays until this one is ready.
+      await p.locator(".side-list > .side-item[aria-current='page']", { hasText: "General" }).waitFor();
+      const sections = p.locator(".settings-layout > .side-list:has(> .side-item)");
+      const shown = await sections.evaluate((l: Element) => ({
+        over: l.scrollWidth - l.clientWidth,
+        lines: [...l.querySelectorAll(".side-item")].map((i): [string | null, number] => {
+          const r = document.createRange();
+          r.selectNodeContents(i);
+          return [i.textContent, new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size];
+        }),
+      }));
+      if (shown.over > 0 || shown.lines.length !== 5 || shown.lines.some(([, n]: [string | null, number]) => n !== 1)) throw new Error(`Settings' sections on a phone: ${JSON.stringify(shown)}`);
+      // Appearance's choice sits under its word, inside the screen, on a phone narrower than 390 px too.
+      await p.setViewportSize({ width: 360, height: 800 });
+      await p.waitForTimeout(300);
+      const appearance = p.locator(".setting", { hasText: "Appearance" });
+      const [word, choice] = [await appearance.locator(".grow").boundingBox(), await appearance.locator(".segmented").boundingBox()];
+      if (!word || !choice || choice.x + choice.width > 360 || choice.y < word.y + word.height) throw new Error(`Appearance on a 360 px phone: ${JSON.stringify({ word, choice })}`);
+      await p.setViewportSize({ width: 390, height: 844 });
       // A browser that hasn't been asked about the tool's newest version: the strip comes with the drawer open, hidden under it.
       await p.goto(`${web}/#/app/ui-counter?change=1`);
       await p.locator(".drawer").waitFor();
@@ -1859,6 +1955,13 @@ export const operations = {
     } finally {
       await ctx.close();
     }
+  });
+  await step("Agents: the builder's \"builds tools\" pill is a link, not underlined", async () => {
+    await page.goto(`${web}/#/agents`);
+    const pill = page.locator(".agent-row", { hasText: "Claude Code" }).locator(".role-chips a.pill", { hasText: "builds tools" });
+    await pill.waitFor();
+    const line = await pill.evaluate((e: Element) => getComputedStyle(e).textDecorationLine);
+    if (line !== "none") throw new Error(`"builds tools" is drawn with ${line}`);
   });
   await step("a change goes live while the tool is open and its Change drawer closed: a toast says v… is ready, with Reload; the page waits for it (#110)", async () => {
     let release!: () => void;

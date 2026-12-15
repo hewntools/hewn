@@ -142,7 +142,7 @@ Each step shows how long it took. You can leave: it keeps building. A failed bui
 
 ## On a phone
 
-On a narrow screen, Home is a four-column grid, the menu folds into ☰ (the Inbox stays), and tools open full screen, with **•••** alone in the top bar so the tool's name has the room (**Change…** and **Share…** are in it). The other pages work on a phone, but are laid out for a computer. To reach Hewn from your phone at all, see [Using Hewn from anywhere](remote-access.md).
+On a narrow screen, Home is a four-column grid, the menu folds into ☰ (the Inbox stays), and tools open full screen, with **•••** alone in the top bar so the tool's name has the room (**Change…** and **Share…** are in it); a long name ends in …. The other pages work on a phone, but are laid out for a computer. Settings' sections wrap onto a second row, and **Appearance**'s choice sits under its name. To reach Hewn from your phone at all, see [Using Hewn from anywhere](remote-access.md).
 
 ![Home on a phone: tools in a four-column grid, the menu folded into ☰ next to the Inbox, and widgets full width below](images/phone-home.png)
 
@@ -150,7 +150,7 @@ In Settings › AI, the choices for **Reading code** and **Second look for new t
 
 ## Hewn's mark
 
-Behind the first run, a new tool, a build and the sign-in page is Hewn's mark, drawn in dots: the thirteen pixels of the H run together into one pixel and part again, every 26 seconds. It pauses while the tab is hidden. With your system's reduce motion setting on, it rests on the H. A browser without WebGL 2 shows the H standing still.
+Behind the first run, a new tool, a build and the sign-in page is Hewn's mark, drawn in dots: the thirteen pixels of the H run together into one pixel and part again, every 26 seconds. On a phone, before you start talking, a new tool's page has it below the small **New tool** and **Or install** lines. It pauses while the tab is hidden. With your system's reduce motion setting on, it rests on the H. A browser without WebGL 2 shows the H standing still.
 
 ## Shortcuts
 

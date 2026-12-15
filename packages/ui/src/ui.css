@@ -263,6 +263,7 @@ dl.kv dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywher
 .pill.accent { background: var(--accent-soft); color: var(--accent-ink); }
 .pill.info { background: var(--info-soft); color: var(--info); }
 .pill.with-dot::before { content: ""; width: 6px; height: 6px; border-radius: 1px; background: currentColor; }
+a.pill { text-decoration: none; }
 
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: var(--radius-xs); background: var(--text-3); flex: none; }
 .dot.live { background: var(--accent); box-shadow: var(--glow); animation: ws-pulse 1.6s var(--ease) infinite; }
@@ -492,7 +493,8 @@ input.bare, input.bare:focus { flex: 1; min-height: 44px; border: 0; background:
 .glyph-editor { display: grid; grid-template-columns: repeat(5, 40px); gap: var(--pixel-gap); align-self: center; }
 .glyph-editor > button { width: 40px; min-height: 40px; padding: 0; border-radius: var(--radius-xs); background: var(--surface-2); border-color: var(--border); }
 .glyph-editor > button[aria-pressed="true"] { background: var(--text); border-color: transparent; }
-input[type=range].hue-range { width: 100%; accent-color: var(--accent); }
+/* The darker accent: with the light one, a browser draws the unfilled track almost black in light mode. */
+input[type=range].hue-range { width: 100%; accent-color: var(--accent-ink); }
 /* A mark under a slider where its default is (Set icon's Saturation: 100%). --at: 0–1 along the
    track, which runs from the thumb's centre at one end to the other (a native thumb is about 16px). */
 .range-mark { --thumb: 16px; --x: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--at)); position: relative; display: block; padding-bottom: 12px; }
@@ -617,7 +619,9 @@ body.resizing iframe { pointer-events: none; }
 .settings-layout { width: min(900px, calc(100% - var(--s5))); margin: 0 auto; display: flex; gap: 28px; align-items: flex-start; }
 .settings-layout > .side-list { width: 180px; position: sticky; top: var(--s4); }
 .settings-layout > .settings-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--s4); }
-@media (max-width: 760px) { .settings-layout { flex-direction: column; } .settings-layout > .side-list { width: 100%; flex-direction: row; overflow-x: auto; position: static; } }
+/* On a phone the sections wrap onto a second row (each on one line: parts.css's .side-item); a part wider than the
+   screen (a version page's long tool name) scrolls in its row. */
+@media (max-width: 760px) { .settings-layout { flex-direction: column; } .settings-layout > .side-list { width: 100%; flex-direction: row; flex-wrap: wrap; overflow-x: auto; position: static; } }
 
 /* ---------- Small parts ---------- */
 .with-icon { display: inline-flex; align-items: center; gap: 6px; }
