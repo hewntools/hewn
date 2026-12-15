@@ -4,7 +4,7 @@ An agent is any MCP client acting for the owner: Claude, ChatGPT, Codex, an IDE,
 
 In the API, the owner's tools are called **[capabilities](capability-model.md#capability)** (`capabilities_list`, `capabilityId`); this page says "tool" for them and "MCP tool" for the MCP server's own tools.
 
-The contract is [`src/agents.ts`](src/agents.ts): the scopes, the server instructions, every MCP tool's name, scopes, description and input schema, and the widget resource. A host offers exactly those MCP tools, filtered by the agent's scopes. Each description opens with what the MCP tool does, says when to use it where that isn't plain from what it does (and when another one instead), and every parameter is described, with where an id comes from; the detail is on this page. Everything below describes Hewn's implementation of it.
+The contract is [`src/agents.ts`](src/agents.ts): the scopes, the server instructions, every MCP tool's name, scopes, description, input schema and output schema, and the widget resource. A host offers exactly those MCP tools, filtered by the agent's scopes. Each description opens with what the MCP tool does, says when to use it where that isn't plain from what it does (and when another one instead), and every parameter is described, with where an id comes from; the detail is on this page. Everything below describes Hewn's implementation of it.
 
 ## The endpoint
 
@@ -57,6 +57,8 @@ There are four scopes. The web client shows them as See, Use, Make and Change. A
 | `builds_cancel` | Cancel a build | | | yes | yes | `destructiveHint` |
 | `hewn_docs` | Read Hewn's docs | yes | yes | yes | yes | `readOnlyHint` |
 
+**What they return.** Each MCP tool whose result has a fixed shape declares it as its `outputSchema`, and a successful call carries the result as `structuredContent`, with the same JSON as its text for apps that read only text: every one in the table but `hewn_docs`, whose result is plain text, and `widgets_show`, which declares no `outputSchema` since its result depends on the tool's widgets, though it still carries `structuredContent` ([Widgets in the chat](#widgets-in-the-chat)). `schedules_list`'s structured content is `{ schedules }`, since structured content is an object; its text stays the list. `capabilities_check`'s text is its report, and its structured content what the check found, with the same report as `report`: some apps (Claude Code) show their model the structured content in place of the text. A schema requires only what every result has, and a result may carry more, so an app that checks results against them keeps working as Hewn adds to them. A failed call (`isError`) carries no structured content.
+
 Whatever its scopes, an agent can't approve [grants](capability-model.md#grant), set secrets or config, run a connection's sign-in step, enable schedules, see tools' source or raw data, promote a build, or manage other agents. Those are the owner's. An agent gets `not_found` for a tool it can't use: one not on its list if it's limited to some tools, or one the owner switched it off for (on the tool's page) if it sees every tool. An agent limited to some tools that the owner switches on for a tool gets that tool on its list.
 
 ## Discovery
@@ -81,7 +83,7 @@ Without `discover`, the catalog is empty. When the agent's list of MCP tools cha
 
 `capabilities_invoke` takes `{ capabilityId, operation, operationVersion?, input? }`. Without `operationVersion` it calls the highest version of that operation. A new version may change the contract, so a client that saves calls for later (a script, a recurring workflow) should pass `operationVersion`; every result names the version that ran (`operation: "name@N"`). The host validates `input` against the operation's `inputSchema`, runs it, and validates the output.
 
-A successful result is JSON text: `{ capabilityId, operation: "record_run@1", result }`, plus `deprecated` (a message naming the replacement) when the operation is deprecated.
+A successful result is JSON text, and the same as `structuredContent`: `{ capabilityId, operation: "record_run@1", result }`, plus `deprecated` (a message naming the replacement) when the operation is deprecated.
 
 A failed call is an MCP tool result with `isError: true` and JSON text `{ error, message, details? }`. The codes:
 
@@ -163,4 +165,4 @@ One more page is listed and read by name, but left out of the search (its text i
 
 ## For host implementers
 
-A host that wants existing agents to work offers the same surface: one Streamable HTTP endpoint at `/mcp`, OAuth 2.1 with discovery metadata, dynamic client registration and PKCE, the four scopes, exactly the MCP tools in `AGENT_TOOLS` (names, scopes, descriptions and input schemas), the catalog in the server instructions and in the descriptions of the tools marked `catalog`, `tools/list_changed` when an agent's tool list changes (a host with no standing stream, as a Hewn that may be suspended, announces `tools` without `listChanged` and sends nothing), and the `ui://hewn/widget` resource for tools marked `widgetApp`. How the owner approves agents, destructive calls and schedules is up to the host, as long as only the owner can.
+A host that wants existing agents to work offers the same surface: one Streamable HTTP endpoint at `/mcp`, OAuth 2.1 with discovery metadata, dynamic client registration and PKCE, the four scopes, exactly the MCP tools in `AGENT_TOOLS` (names, scopes, descriptions, input schemas, and output schemas with the result as structured content), the catalog in the server instructions and in the descriptions of the tools marked `catalog`, `tools/list_changed` when an agent's tool list changes (a host with no standing stream, as a Hewn that may be suspended, announces `tools` without `listChanged` and sends nothing), and the `ui://hewn/widget` resource for tools marked `widgetApp`. How the owner approves agents, destructive calls and schedules is up to the host, as long as only the owner can.
