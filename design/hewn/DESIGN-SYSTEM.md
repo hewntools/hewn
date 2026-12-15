@@ -30,7 +30,7 @@ What a change to anything built on `ui.css` is judged by. The design system stew
 
 **Actions**
 - A problem shown to the owner comes with a way to act on it, in the same place: a `file:line` opens the code browser at that line, and "Ask builder to fix" is there.
-- Whatever starts a build on an existing tool opens the Change drawer (a drawer mode and a proposal card), never a sheet of its own. The exception is a quick change to the manifest alone, with no builder and nothing to describe: a tool's model on Info, and Allow on a site the tool tried and Hewn blocked. It is confirmed where it's chosen, and its new version is waited for there (maintainer, 2026-12-14).
+- Whatever starts a build on an existing tool opens the Change drawer (a drawer mode and a proposal card), never a sheet of its own. The exception is the whole class of quick changes to the manifest alone, with no builder and nothing to describe. A tool's model or tier is one, wherever it's picked: Info's tier menu, its Replace… sheet, Authorize, Settings › Models, the Inbox. Allow on a site the tool tried and Hewn blocked is another. Such a change is started where it's chosen (picking it, or its one confirm), and its new version is waited for there or on its build page (maintainer, 2026-12-14).
 - Text Hewn writes only fills the Change drawer's box. The owner sends it. Nothing Hewn wrote is sent, and no build starts, without the owner's press.
 
 **Taste** (raised as findings; a check doesn't fail on these alone)
