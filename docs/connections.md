@@ -32,7 +32,7 @@ Each connection reports its health: **connected**, **expired** (sign in again) o
 
 ## A connection's page
 
-Click a connection on Accounts:
+Click a connection on Accounts. Its head shows its health and what it still needs (a key, a setting), with **Set up** when you have to approve something or fill in a setting:
 - **Operations:** run any of them from a form, including `health`
 - **Used by:** the tools that call it
 - **Settings**, when it has any: sign in again, and its settings, with one Save
