@@ -90,21 +90,53 @@ describe("two quick changes to one tool at once", () => {
     assert.equal((await t.platform.settle(next.buildId)).status, "promoted");
   });
 
-  test("stopped while it opens: it stays stopped, and nothing more starts", async () => {
+  /** Starts a change with loading its version held, Stops its build meanwhile, then lets it go on. */
+  const stopWhileOpening = async (change: keyof typeof changes) => {
     const builds = (t.platform as any).d.builds;
-    const load = builds.loadVersion.bind(builds);
+    const load = builds.loadVersion;
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
-    builds.loadVersion = async (...a: unknown[]) => (await gate, load(...a));
-    const started = changes.model();
-    const [buildId] = t.platform.registry.recentBuilds(1);
-    t.platform.cancelBuild(USER, buildId);
-    release();
-    const view = await started;
-    builds.loadVersion = load;
-    assert.equal(view.status, "cancelled");
-    assert.equal(t.platform.registry.getBuild(buildId)!.status, "cancelled");
+    builds.loadVersion = async (...a: unknown[]) => (await gate, load.apply(builds, a));
+    try {
+      const started = changes[change]();
+      const [buildId] = t.platform.registry.recentBuilds(1);
+      t.platform.cancelBuild(USER, buildId);
+      release();
+      const view = await started;
+      assert.equal(view.status, "cancelled");
+      assert.equal(t.platform.registry.getBuild(buildId)!.status, "cancelled");
+    } finally {
+      builds.loadVersion = load;
+    }
+  };
+
+  test("stopped while it opens: it stays stopped, and nothing more starts", async () => {
+    await stopWhileOpening("model");
     assert.ok(!grants().has("model:strong"));
+  });
+
+  test("a widget deletion stopped while it opens leaves the widget on Home", async () => {
+    t.platform.placeWidget(USER, { id, widget: "count", size: "small" });
+    await stopWhileOpening("widget");
+    assert.ok(t.platform.homeLayout(USER).some((e: any) => e.type === "widget" && e.id === id && e.widget === "count"));
+  });
+
+  test("sample data you write: stopped while it opens stays stopped; a version that can't be loaded ends failed", async () => {
+    await stopWhileOpening("sample");
+    const builds = (t.platform as any).d.builds;
+    const load = builds.loadVersion;
+    builds.loadVersion = async () => {
+      throw new Error("version 1 of widget-counter failed its integrity check");
+    };
+    try {
+      await assert.rejects(changes.sample(), /failed its integrity check/);
+    } finally {
+      builds.loadVersion = load;
+    }
+    const [buildId] = t.platform.registry.recentBuilds(1);
+    assert.equal(t.platform.registry.getBuild(buildId)!.status, "failed");
+    const next = await changes.sample();
+    assert.equal((await t.platform.settle(next.buildId)).status, "promoted");
   });
 
   test("going live approves only what the new manifest asks for", async () => {

@@ -811,8 +811,6 @@ export class Validation extends Domain {
     }
     // An owner's or an agent's build whose version moved meanwhile: it fails, before anything changes (as approveBuild's).
     if ((builtOn ?? null) !== (cap?.activeVersion ?? null) || cap?.archivedAt) throw new Error(MOVED_UNDER_IT);
-    // The owner's Allow on a blocked site: its host is approved as the version goes live, in the same transaction, so
-    // nothing is approved for a version that never came (a failed build, a restart) and none goes live waiting for it.
     // What the owner chose with a quick change (manifestOnlyModify's `approve`: a model, an Allow's host) is approved as
     // the version goes live, in the same transaction. Only for an owner's manifest-only build, only what the new
     // manifest asks for, whatever else a request holds.

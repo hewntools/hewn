@@ -565,7 +565,8 @@ export class Builds extends Domain {
     const cap = this.registry.getCapability(capabilityId);
     if (!cap?.activeVersion || cap.archivedAt) throw new PlatformError("not_found", `${capabilityId} is not active`);
     this.noChangeOnItsWay(capabilityId, `allow ${host}`);
-    // Its host is approved as the version goes live (`site`: validation's promotion), never before.
+    // Its host is approved as the version goes live (`approve`: validation's promotion), never before; `site` puts its
+    // blocked-site row away then.
     return this.manifestOnlyModify(owner, capabilityId, (m) => (m.requires = { ...(m.requires ?? {}), hosts: [...new Set([...(m.requires?.hosts ?? []), host])] }), `Allow ${host} (it tried to reach it and Hewn blocked it)`, { site: host, approve: [`host:${host}`] });
   }
 
