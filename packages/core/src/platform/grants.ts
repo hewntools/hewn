@@ -289,6 +289,7 @@ export class Grants extends Domain {
   /** Ignore (owner only): the blocked site's row is put away, and stays away however often the tool tries again. */
   ignoreSite(owner: Agent, capabilityId: string, host: string) {
     requireOwner(owner);
+    if (!this.registry.getCapability(capabilityId)) throw new PlatformError("not_found", `no tool ${capabilityId}`);
     this.registry.dropBlockedSite(capabilityId, host.trim().toLowerCase(), true);
   }
 

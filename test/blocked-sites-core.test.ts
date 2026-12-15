@@ -69,6 +69,21 @@ describe("blocked sites, in the core", () => {
     await t.platform.settle(going.buildId);
   });
 
+  test("two Allows at once: the second is refused as a change on its way, not left to fail as it goes live", async () => {
+    t.platform.noteBlockedSite("running-log", "a.example.com");
+    t.platform.noteBlockedSite("running-log", "b.example.com");
+    const both = await Promise.allSettled([t.platform.allowSite(USER, "running-log", "a.example.com"), t.platform.allowSite(USER, "running-log", "b.example.com")]);
+    const refused = both.filter((r) => r.status === "rejected") as PromiseRejectedResult[];
+    assert.equal(refused.length, 1, JSON.stringify(both.map((r) => r.status)));
+    assert.match(String(refused[0].reason), /is on its way/);
+    const started = both.find((r) => r.status === "fulfilled") as PromiseFulfilledResult<{ buildId: string }>;
+    assert.equal((await t.platform.settle(started.value.buildId)).status, "promoted");
+  });
+
+  test("Ignore on a tool that doesn't exist says so", () => {
+    assert.throws(() => t.platform.ignoreSite(USER, "no-such-tool", "a.example.com"), /no tool no-such-tool/);
+  });
+
   test("Allow takes one site on the public internet by name: never a pattern, an address or a name on the owner's own network", async () => {
     for (const host of ["*", "*.example.com", "localhost", "printer.local", "nas", "db.internal", "127.0.0.1", "[::1]", "a…"]) await assert.rejects(t.platform.allowSite(USER, "running-log", host), /isn't/, host);
     // Only a site it tried: Allow isn't a way to add any host.
