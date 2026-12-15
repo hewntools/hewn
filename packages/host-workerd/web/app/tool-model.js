@@ -6,7 +6,7 @@ import { perCall, tierModel, TIERS } from "./grants.js";
 import { pollInbox } from "./inbox.js";
 import { modelPicker, TIER_TEXT, titleCase, usd } from "./models.js";
 
-export { modelSpend, ownCap, quickModelChange, saveOwnCap, toolModelSheet };
+export { modelSpend, ownCap, quickBuild, quickModelChange, saveOwnCap, toolModelSheet };
 
 // ---------- J3: a tool's model (tier or a pinned model, and its own cap) ----------
 
@@ -17,10 +17,15 @@ export { modelSpend, ownCap, quickModelChange, saveOwnCap, toolModelSheet };
  * on): whatever is on screen by then isn't redrawn. A check that fails on the way is tried twice more.
  */
 async function quickModelChange(c, body) {
+  return quickBuild(() => api(`/capabilities/${enc(c.id)}/model`, { method: "POST", body }));
+}
+
+/** A quick change started by `start` (it answers with the build's id), waited for as quickModelChange's is. */
+async function quickBuild(start) {
   // The page it was asked on (a drawer toggled on a tool page changes only the query).
   const page = location.hash.split("?")[0];
   const samePage = () => location.hash.split("?")[0] === page;
-  const b = await api(`/capabilities/${enc(c.id)}/model`, { method: "POST", body });
+  const b = await start();
   let misses = 0;
   for (let i = 0; i < 150; i++) {
     if (!samePage()) return null;

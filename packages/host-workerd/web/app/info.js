@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A tool's Info page (W1–W3: everything on the page), and a connection's page.
-import { ago, api, appIcon, capRef, caps, chip, enc, fail, h, invalidateCaps, modal, setWallpaper, sheetActions, sheetHead, skeleton, tintOf, toast } from "../kit.js";
+import { ago, api, appIcon, capRef, caps, chip, confirmDialog, enc, fail, h, invalidateCaps, kindTag, modal, setWallpaper, sheetActions, sheetHead, skeleton, tintOf, toast } from "../kit.js";
 import { HEALTH } from "./accounts.js";
 import { byDay } from "./activity.js";
 import { agentTile, catalogOf } from "./agents.js";
@@ -13,7 +13,7 @@ import { modelPicker, titleCase } from "./models.js";
 import { route } from "./router.js";
 import { addScheduleSheet, scheduleRow } from "./schedules.js";
 import { changeHref, download, fixSuspended, inlineRename, openCapability, openChange, resumeSuspended, suspendedText, toolActions } from "./tool-actions.js";
-import { modelSpend, ownCap, quickModelChange, saveOwnCap, toolModelSheet } from "./tool-model.js";
+import { modelSpend, ownCap, quickBuild, quickModelChange, saveOwnCap, toolModelSheet } from "./tool-model.js";
 import { runnableOps, sidePill } from "./tool.js";
 import { shareButton } from "./share.js";
 import { madeBy, versionRow } from "./versions.js";
@@ -358,6 +358,40 @@ async function infoPage(id) {
       h("span", { class: "row tight nowrap" }, !m.host && h("span", { class: "small faint" }, "$"), input, m.host && h("span", { class: "small faint" }, unit), save),
     );
   };
+  // A site it tried and Hewn blocked: what it tried and how often, with Allow (a new version that declares it) and Ignore.
+  const blocked = cap.blockedSites ?? [];
+  const tries = (b) => (b.today ? `${b.today === 1 ? "once" : `${b.today} times`} today` : `last tried ${ago(b.lastAt)}`);
+  const allowSite = async (b, btn) => {
+    const ok = await confirmDialog({
+      title: `Let ${cap.name} reach ${b.host}?`,
+      body: h(
+        "ul",
+        { class: "site-ask" },
+        h("li", {}, `${cap.name} wasn't built to reach this site, so Hewn blocked it.`),
+        h("li", {}, `Allow saves a new version of ${cap.name} that can reach it. It's in its versions, and going back to the one before undoes it.`),
+        h("li", {}, "Allow it only if you know why the tool needs it."),
+      ),
+      confirm: "Allow",
+    });
+    if (!ok) return;
+    btn.disabled = true;
+    btn.textContent = "Saving…";
+    // The new version is waited for as a model change's is: a dropped connection doesn't lose it.
+    await quickBuild(() => api(`/capabilities/${enc(id)}/sites/allow`, { method: "POST", body: { host: b.host } }))
+      .then((v) => v && (toast(`v${v.resultVersion} can reach ${b.host}`), refresh()))
+      .catch((e) => ((btn.disabled = false), (btn.textContent = "Allow…"), fail(e)));
+  };
+  const ignoreSite = (b) => api(`/capabilities/${enc(id)}/sites/ignore`, { method: "POST", body: { host: b.host } }).then(() => (toast("Put away"), refresh()), fail);
+  const blockedRow = (b) =>
+    h(
+      "li",
+      {},
+      kindTag("blocked", "warn"),
+      h("div", { class: "grow" }, h("span", { class: "mono blocked-host" }, b.host), h("span", { class: "sub" }, `Tried to reach it · ${tries(b)}`)),
+      h("button", { class: "sm ghost", onclick: () => ignoreSite(b) }, "Ignore"),
+      // An address or a name cut short can't be allowed (Allow takes one site by name): Ignore only.
+      b.allowable && h("button", { class: "sm", onclick: (e) => allowSite(b, e.currentTarget) }, "Allow…"),
+    );
   const allowed = section(
     "Allowed to",
     h(
@@ -365,7 +399,8 @@ async function infoPage(id) {
       { class: "list" },
       missingConfig.map((x) => h("li", {}, h("span", { class: "dot warn" }), h("span", { class: "pill" }, "setting"), h("div", { class: "grow" }, h("span", { class: "mono" }, x.name), h("span", { class: "sub" }, x.description)), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Set…"))),
       items.map(grantRow),
-      !items.length && !missingConfig.length && h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Needs nothing outside itself")),
+      blocked.map(blockedRow),
+      !items.length && !missingConfig.length && !blocked.length && h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Needs nothing outside itself")),
     ),
     { order: 2 },
   );
