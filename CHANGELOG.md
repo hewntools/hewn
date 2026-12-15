@@ -24,7 +24,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 ### Fixes
 
-- On a phone, the H behind a new tool's page sits just below the box where you describe it, so the small **New tool** and **Or install** lines no longer sit on its dots, on a short phone or with several lines typed too. See [Hewn's mark](docs/using-hewn.md#hewns-mark).
+- On a phone, the H behind a new tool's page sits below the small **New tool** and **Or install** lines, so they no longer sit on its dots, on a short phone or with several lines typed too. See [Hewn's mark](docs/using-hewn.md#hewns-mark).
 - `hewn serve` no longer stops when its metrics port (`HEWN_METRICS_PORT`) can't be opened. On a machine without IPv6 the port now listens on IPv4. If the port is taken, `hewn.log` says the metrics port is off and why, and Hewn keeps running. See [Remote access](docs/remote-access.md#metrics-hewn_metrics_port).
 - On a phone, Settings › AI puts **Reading code**'s choice under its words, as **Second look for new tools** does. Beside them, it squeezed the words to a word or two a line. See [On a phone](docs/using-hewn.md#on-a-phone).
 - An agent that stays connected and asks nothing no longer keeps Hewn from going idle. The keep-alive its connection gets every 15 seconds counted as activity, so a Hewn set up to be suspended when idle never was. And after a wake, an agent that reconnected was turned away (409) and stopped hearing that its tool list changed; now its new connection replaces the old one (a request Hewn turns away, say for an unknown protocol version, leaves the old one as it was). See [Suspending Hewn when idle](docs/remote-access.md#suspending-hewn-when-idle).
