@@ -148,4 +148,49 @@ describe("two quick changes to one tool at once", () => {
     assert.ok(grants().has("model:strong"));
     assert.ok(!grants().has("host:elsewhere.example"));
   });
+
+  test("a quick change that can't start leaves no workspace behind, failed or stopped meanwhile", async () => {
+    const builds = (t.platform as any).d.builds;
+    const load = builds.loadVersion;
+    const remove = builds.workbench.remove;
+    const removed: string[] = [];
+    builds.workbench.remove = async (id: string) => (removed.push(id), remove.call(builds.workbench, id));
+    let release!: () => void;
+    // The build a change just recorded: the one not seen before (two can share a timestamp).
+    const seen = new Set<string>(t.platform.registry.recentBuilds(100));
+    const newest = () => {
+      const fresh = t.platform.registry.recentBuilds(100).filter((b) => !seen.has(b));
+      assert.equal(fresh.length, 1);
+      seen.add(fresh[0]);
+      return fresh[0];
+    };
+    try {
+      for (const change of ["model", "sample"] as const) {
+        // Fails: its version can't be loaded.
+        builds.loadVersion = async () => {
+          throw new Error("version 1 of widget-counter failed its integrity check");
+        };
+        await assert.rejects(changes[change](), /integrity check/);
+        let buildId = newest();
+        assert.equal(t.platform.registry.getBuild(buildId)!.status, "failed");
+        assert.ok(removed.includes(buildId), `${change}: failed, its workspace removed`);
+        // Stopped while it loads, then the load fails: it stays stopped, and its workspace goes too.
+        const gate = new Promise<void>((r) => (release = r));
+        builds.loadVersion = async () => {
+          await gate;
+          throw new Error("version 1 of widget-counter is missing from storage");
+        };
+        const started = changes[change]();
+        buildId = newest();
+        t.platform.cancelBuild(USER, buildId);
+        release();
+        await assert.rejects(started, /missing from storage/);
+        assert.equal(t.platform.registry.getBuild(buildId)!.status, "cancelled");
+        assert.ok(removed.includes(buildId), `${change}: stopped, its workspace removed`);
+      }
+    } finally {
+      builds.loadVersion = load;
+      builds.workbench.remove = remove;
+    }
+  });
 });
