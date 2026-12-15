@@ -168,7 +168,7 @@ If you run Hewn on a machine you can suspend and wake (a VM that sleeps when unu
 
 ### Metrics (`HEWN_METRICS_PORT`)
 
-Set `HEWN_METRICS_PORT` in `hewn serve`'s environment to serve Prometheus text at `GET /metrics` on that port, for whoever runs Hewn to scrape. It listens on all interfaces, so let only your scraper reach it. Off unless set, and pulled only: Hewn sends it nowhere.
+Set `HEWN_METRICS_PORT` in `hewn serve`'s environment to serve Prometheus text at `GET /metrics` on that port, for whoever runs Hewn to scrape. It listens on all interfaces, so let only your scraper reach it. Off unless set, and pulled only: Hewn sends it nowhere. On a machine without IPv6 it listens on IPv4 alone, and `hewn.log` says so. If the port can't be opened (another program has it, say), `hewn.log` says the metrics port is off and why, and Hewn keeps running without it: set a free port and restart.
 
 It has counts and sums, never what's in your tools, and its labels are fixed categories: no tool, widget or agent is ever named, so what you called your tools stays with you, also in whatever stores the scraped series:
 
