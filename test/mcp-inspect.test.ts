@@ -2,7 +2,7 @@
 // `hewn mcp --inspect`: Hewn's agent tools over stdio for a directory, from the same definitions a running Hewn
 // serves, with nothing of an owner's: no home folder, no tool call.
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -11,20 +11,32 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { INSPECT_REFUSAL } from "@hewntools/host-workerd/mcp.ts";
+import { VERSION } from "@hewntools/cli/supervisor/format.ts";
 import { serverUrl } from "@hewntools/test-host/server.ts";
 import { serve, setup, TOKENS } from "./helpers.ts";
 
 const CLI = resolve(import.meta.dirname, "../packages/cli/src/cli.ts");
+/** Loaded first in the inspect process: says on stderr if anything in it listens on a port or socket, or starts a child process. */
+const LISTEN_WATCH = `data:text/javascript,import net from "node:net"; import cp from "node:child_process"; import { syncBuiltinESMExports } from "node:module";
+const listen = net.Server.prototype.listen; net.Server.prototype.listen = function (...a) { process.stderr.write("LISTENS\\n"); return listen.apply(this, a); };
+for (const k of ["spawn", "spawnSync", "fork", "exec", "execSync", "execFile", "execFileSync"]) { const f = cp[k]; cp[k] = function (...a) { process.stderr.write("SPAWNS\\n"); return f.apply(this, a); }; }
+syncBuiltinESMExports();`;
 
 describe("hewn mcp --inspect", () => {
   let home: string;
+  let hewnHome: string;
   let inspect: Client;
+  let stderr = "";
 
   before(async () => {
     home = mkdtempSync(join(tmpdir(), "hewn-inspect-home-"));
+    // A HEWN_HOME that doesn't exist: the CLI would make it on any other command.
+    hewnHome = join(home, "hewn-home");
     const env = Object.fromEntries(Object.entries(process.env).filter(([k, v]) => v !== undefined && !k.startsWith("HEWN_"))) as Record<string, string>;
     inspect = new Client({ name: "directory", version: "0" });
-    await inspect.connect(new StdioClientTransport({ command: process.execPath, args: ["--disable-warning=ExperimentalWarning", CLI, "mcp", "--inspect"], env: { ...env, HOME: home }, cwd: home, stderr: "pipe" }));
+    const transport = new StdioClientTransport({ command: process.execPath, args: ["--disable-warning=ExperimentalWarning", `--import=${LISTEN_WATCH}`, CLI, "mcp", "--inspect"], env: { ...env, HOME: home, HEWN_HOME: hewnHome }, cwd: home, stderr: "pipe" });
+    transport.stderr?.on("data", (d) => (stderr += String(d)));
+    await inspect.connect(transport);
   });
   after(async () => {
     await inspect.close();
@@ -32,10 +44,13 @@ describe("hewn mcp --inspect", () => {
   });
 
   test("answers initialize and tools/list; makes no home folder", async () => {
-    assert.equal(inspect.getServerVersion()?.name, "hewn");
+    assert.deepEqual(inspect.getServerVersion(), { name: "hewn", version: VERSION }, "the CLI's version");
     assert.match(inspect.getInstructions() ?? "", /^Hewn is the user's personal capability platform/);
     assert.ok((await inspect.listTools()).tools.length > 0);
     assert.deepEqual(readdirSync(home), [], "nothing written under HOME (no ~/.hewn)");
+    assert.equal(existsSync(hewnHome), false, "HEWN_HOME not made");
+    assert.doesNotMatch(stderr, /LISTENS/, "no port or socket opened");
+    assert.doesNotMatch(stderr, /SPAWNS/, "no child process (that could listen)");
   });
 
   test("a tool call is refused with one sentence", async () => {

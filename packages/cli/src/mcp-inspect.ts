@@ -4,6 +4,7 @@
 // and a tool call is refused. It is not a way to run Hewn (mcp-inspect.Dockerfile says the same).
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { inspectServer } from "@hewntools/host-workerd/mcp.ts";
+import { VERSION } from "./supervisor/format.ts";
 
 export const MCP_USAGE = `usage: hewn mcp --inspect
 
@@ -16,7 +17,7 @@ export async function mcpCommand(args: string[]): Promise<number> {
     console.error(MCP_USAGE);
     return args.includes("--help") || args.includes("-h") ? 0 : 2;
   }
-  const server = inspectServer();
+  const server = inspectServer(VERSION);
   const closed = new Promise<void>((r) => process.stdin.once("end", r).once("close", r));
   await server.connect(new StdioServerTransport());
   await closed;

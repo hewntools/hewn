@@ -872,6 +872,8 @@ export class Validation extends Domain {
       // this is a failure of Hewn's own database.
       if (applied.length || !backup) {
         await (backup ? this.runtime.copyState(backup, live) : this.runtime.dropState(live));
+        // Calls made meanwhile may be undone: a widget that redrew for one redraws again.
+        this.platform.changes.data(id);
         if (applied.length) {
           const c = this.registry.getCapability(id);
           const name = c?.displayName ?? c?.name ?? id;
@@ -887,6 +889,7 @@ export class Validation extends Domain {
       throw e;
     }
     this.platform.activity.changed();
+    this.platform.changes.data(id);
     // Grants this version no longer asks for go: asking again later means asking the owner again.
     const wanted = new Set(wantedGrants(manifest));
     for (const g of this.registry.grants(id)) {

@@ -704,10 +704,18 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     return { ...(host.status ? await host.status() : {}), abi: ABI, firstRun, agents: platform.agents(owner).length };
   }
 
-  // Home: a layout of icons and widgets. Widgets draw their cached view first, then refresh one by one.
-  if (resource === "home" && !id && method === "GET") return { layout: platform.homeLayout(owner), gallery: platform.widgetGallery(owner) };
+  // Home: a layout of icons and widgets. Widgets draw their cached view first, then refresh one by one. `changes`: where
+  // Home's question for what changed since starts.
+  if (resource === "home" && !id && method === "GET") return { layout: platform.homeLayout(owner), gallery: platform.widgetGallery(owner), changes: platform.homeChanges(owner, null).at };
+  // An open Home's question, every few seconds: what changed since it last asked.
+  if (resource === "home" && id === "changes" && method === "GET") return platform.homeChanges(owner, url.searchParams.get("since"));
   if (resource === "home" && id === "layout" && method === "PUT") return { layout: platform.setHomeLayout(owner, (await readJson(req)).entries) };
   if (resource === "home" && id === "widgets" && sub && arg === "refresh" && method === "POST") return platform.refreshHomeWidget(owner, sub);
+  // A press on a widget's button: the call and the redraw in one step.
+  if (resource === "home" && id === "widgets" && sub && arg === "press" && method === "POST") {
+    const b = await readJson(req);
+    return platform.pressHomeWidget(owner, sub, { operation: String(b.operation ?? ""), input: b.input }, b.confirmed === true);
+  }
   // A widget's current view without placing it (the Widgets dialog's preview).
   if (resource === "home" && id === "preview" && method === "POST") {
     const b = await readJson(req);
