@@ -32,7 +32,7 @@ Each one also gets the Skill **build a Hewn tool** ([Tools an agent writes itsel
 
 Start a new agent session afterwards, so it sees the tools.
 
-Running Codex with no one there to approve (`codex exec`)? It refuses Hewn's tools that aren't marked read-only. To let it use them, add this to `~/.codex/config.toml`:
+Running Codex with no one there to approve (`codex exec`)? It refuses Hewn's tools that aren't marked read-only: it can check a tool it writes, but not get the pack or hand the tool over, and it can't record anything in your tools. To let it use them, add this to `~/.codex/config.toml`:
 
 ```toml
 [mcp_servers.hewn]

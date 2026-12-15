@@ -9,7 +9,8 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { AGENT_TOOLS } from "@hewntools/spec/agents.ts";
 import { serverUrl } from "@hewntools/test-host/server.ts";
-import { installSeed, serve, setup, TOKENS } from "./helpers.ts";
+import { join } from "node:path";
+import { FIXTURES, installFrom, installSeed, serve, setup, TOKENS } from "./helpers.ts";
 
 test("every tool declares what it returns, but hewn_docs (plain text) and widgets_show (its widgets')", () => {
   assert.deepEqual(AGENT_TOOLS.filter((t) => !t.outputSchema).map((t) => t.name).sort(), ["hewn_docs", "widgets_show"]);
@@ -84,6 +85,46 @@ test("each one's results match it, as structured content and the same as text", 
     for (const b of [changed, widgets]) await t.platform.settle(b.buildId);
 
     assert.deepEqual([...called].sort(), AGENT_TOOLS.filter((x) => x.outputSchema).map((x) => x.name).sort(), "each one called");
+  } finally {
+    await c.close();
+    await new Promise((r) => server.close(r));
+    t.cleanup();
+  }
+});
+
+test("the check's report is in its structured content too, in the same words, on a pass and on a fail", async () => {
+  // Some apps (Claude Code) show their model the structured content in place of the text: the report has to be there.
+  const shots = ["desktop-light", "desktop-dark", "mobile-light", "mobile-dark"].map((name) => ({ name, png: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0]) }));
+  const t = setup({ visualCheck: async () => ({ errors: [], screenshot: Buffer.from("png"), shots }) });
+  await installFrom(t.platform, join(FIXTURES, "ui-counter"));
+  const server: Server = await serve(t.platform, t.home);
+  const c = new Client({ name: "agent", version: "0" });
+  try {
+    await c.connect(new StreamableHTTPClientTransport(new URL(serverUrl(server)), { requestInit: { headers: { Authorization: `Bearer ${TOKENS.claude}` } } }));
+    await c.listTools();
+    // Its data makes "Not in a check" (the upgrade dry run on a copy of it) part of the report.
+    await c.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "ui-counter", operation: "increment", input: {} } });
+    const pack = (await c.callTool({ name: "capabilities_pack", arguments: { kind: "modify", capabilityId: "ui-counter" } })).structuredContent as { files: { path: string }[] };
+    const files = pack.files.filter((f) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|owner-instructions\/)/.test(f.path));
+    const check = async (files: unknown[]) => {
+      const r = await c.callTool({ name: "capabilities_check", arguments: { files, capabilityId: "ui-counter" } });
+      const s = r.structuredContent as { passed: boolean; report: string };
+      assert.equal(s.report, (r.content as { text: string }[])[0].text, "the same words as the text");
+      return s;
+    };
+
+    const passed = await check(files);
+    assert.equal(passed.passed, true, passed.report);
+    assert.match(passed.report, /^PASS: validation would accept this\./);
+    assert.match(passed.report, /at 1280 and 390 px wide, light and dark: [\s\S]*Open every one and fix what looks broken/);
+    assert.match(passed.report, /Not in a check: the upgrade dry run/);
+
+    const broken = files.map((f: any) => (f.path === "capability.json" ? { ...f, content: f.content.replace(/"version": 1\b/, '"version": "1"') } : f));
+    const failed = await check(broken);
+    assert.equal(failed.passed, false);
+    assert.match(failed.report, /^FAIL: \d+ problems?\. Fix (it|them), then check again\./);
+    assert.match(failed.report, /No screenshots: the UI wasn't rendered/);
+    assert.match(failed.report, /Not in a check: the upgrade dry run/);
   } finally {
     await c.close();
     await new Promise((r) => server.close(r));
