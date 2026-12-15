@@ -2,12 +2,46 @@
 // The supervisor survives a failed answer on its metrics port, and its watchdog backs off from restarting a workerd
 // that doesn't answer (supervisor/metrics.ts, supervisor/watch.ts).
 import assert from "node:assert/strict";
+import http from "node:http";
 import { test } from "node:test";
 import { startMetrics } from "@hewntools/cli/supervisor/metrics.ts";
 import { allowedStall, BACKOFF_MAX_MS, watchHealth } from "@hewntools/cli/supervisor/watch.ts";
+import { HAS_IPV6 } from "./helpers.ts";
 
 const listening = (server: ReturnType<typeof startMetrics>) =>
   new Promise<number>((resolve) => (server.listening ? resolve((server.address() as { port: number }).port) : server.once("listening", () => resolve((server.address() as { port: number }).port))));
+
+test("metrics: a port that can't be opened is logged and left off, and the process keeps running", async (t) => {
+  const taken = http.createServer();
+  // Taken on every address, as the metrics port asks for it (IPv4 alone where there's no IPv6).
+  await new Promise<void>((r) => taken.listen(0, HAS_IPV6 ? "::" : "0.0.0.0", r));
+  t.after(() => taken.close());
+  const port = (taken.address() as { port: number }).port;
+  const logs: string[] = [];
+  const server = startMetrics({ port, url: "http://127.0.0.1:9", adminToken: "x", version: "1.2.3", log: (m) => logs.push(m), status: async () => ({ idle: true }) as never });
+  t.after(() => server.close());
+  // Only an uncaught exception would end the test process: it goes on, with the reason in the log.
+  for (let i = 0; i < 50 && !logs.length; i++) await new Promise((r) => setTimeout(r, 20));
+  assert.equal(server.listening, false);
+  assert.match(logs.join("\n"), new RegExp(`^metrics port :${port} is off: something else is using it \\(EADDRINUSE\\)\\. Hewn keeps running`));
+});
+
+test("metrics: on a machine without IPv6 (:: refused with EAFNOSUPPORT), it listens on IPv4 and says so", async (t) => {
+  const listen = http.Server.prototype.listen;
+  // The kernel's answer on a machine with no IPv6, for the listen on :: alone.
+  http.Server.prototype.listen = function (this: http.Server, ...args: any[]) {
+    if (args[1] === "::") return process.nextTick(() => this.emit("error", Object.assign(new Error("listen EAFNOSUPPORT: address family not supported :::0"), { code: "EAFNOSUPPORT" }))), this;
+    return (listen as any).apply(this, args);
+  } as any;
+  t.after(() => (http.Server.prototype.listen = listen));
+  const logs: string[] = [];
+  const server = startMetrics({ port: 0, url: "http://127.0.0.1:9", adminToken: "x", version: "1.2.3", log: (m) => logs.push(m), status: async () => ({ idle: true }) as never });
+  t.after(() => server.close());
+  const port = await listening(server);
+  assert.equal((server.address() as { address: string }).address, "0.0.0.0");
+  assert.match(logs.join("\n"), /\(IPv4 only: this machine has no IPv6\)/);
+  assert.equal((await fetch(`http://127.0.0.1:${port}/status`, { signal: AbortSignal.timeout(5000) })).status, 200);
+});
 
 test("metrics: /status and /metrics answer 503 while the platform is down, once, and the server keeps serving", async (t) => {
   const unhandled: unknown[] = [];

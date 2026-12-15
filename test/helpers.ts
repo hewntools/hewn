@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { networkInterfaces, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { type Agent, USER } from "@hewntools/core/auth.ts";
 import type { BuildJob, CapabilityBuilder } from "@hewntools/cli/builders/types.ts";
@@ -15,6 +15,8 @@ import { MemorySecretStore } from "@hewntools/test-host/secrets.ts";
 
 /** The suite's tool: Running Log as it was before the shelf's polish (seeds/ moves with the shelf; this doesn't). */
 export const SEED = resolve(import.meta.dirname, "fixtures/running-log");
+/** Whether this machine has IPv6 (any interface, loopback's ::1 included): a test that listens on :: skips without it. */
+export const HAS_IPV6 = Object.values(networkInterfaces()).some((as) => as?.some((a) => a.family === "IPv6"));
 export const FIXTURES = resolve(import.meta.dirname, "fixtures");
 /** How much of a file OpenCode reads: the bytes of its lines and their newlines (not the line numbers it shows). */
 export const OPENCODE_READ = 51_200;

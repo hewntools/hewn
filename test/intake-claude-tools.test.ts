@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 import { builderSandboxAvailable, runEgress, wrapBuilder } from "@hewntools/cli/builders/sandbox.ts";
 import { startGate, unexpectedTools } from "@hewntools/cli/builders/tool-gate.ts";
+import { HAS_IPV6 } from "./helpers.ts";
 import { claudeIntakeArgs, claudeIntakeSandbox, claudeIntakeTools, claudeTalk } from "@hewntools/cli/intake.ts";
 
 const flag = (args: string[], name: string) => args[args.indexOf(name) + 1];
@@ -175,7 +176,7 @@ test(`the installed Claude Code (${claude.stdout?.trim() || "none"}) starts a ta
 const sb = builderSandboxAvailable();
 
 describe("Claude Code's talk reaches public addresses only", { skip: !sb.ok && `${sb.how} isn't installed` }, () => {
-  test("not Hewn on this machine (127.0.0.1, localhost, ::1, ::ffff:127.0.0.1), its LAN address or link-local: through Hewn's proxy or around it", async () => {
+  test("not Hewn on this machine (127.0.0.1, localhost, ::1, ::ffff:127.0.0.1), its LAN address or link-local: through Hewn's proxy or around it", { skip: !HAS_IPV6 && "this machine has no IPv6 (the test's stand-in listens on ::)" }, async () => {
     const root = mkdtempSync(join(tmpdir(), "hewn-cc-reach-"));
     // Stands for Hewn's own port and for a device on the LAN, on IPv4 and IPv6 alike.
     let hits = 0;
