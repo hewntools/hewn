@@ -526,8 +526,8 @@ export class Builds extends Domain {
     if (!cap?.activeVersion || cap.archivedAt) throw new PlatformError("not_found", `${capabilityId} is not active`);
     this.ownersWorkNotLocked(owner, cap.id, cap.activeVersion);
     const base = await this.loadVersion(cap.id, cap.activeVersion);
-    // Asked again after the wait: an Allow on another site meanwhile is a change on its way too.
-    if (marks.site) this.noChangeOnItsWay(capabilityId, `allow ${marks.site}`);
+    // Asked again after the wait: another quick change meanwhile (an Allow, a model) is a change on its way too.
+    this.noChangeOnItsWay(capabilityId, marks.site ? `allow ${marks.site}` : request);
     const manifest = JSON.parse(text(base.files["capability.json"])) as CapabilityManifest;
     edit(manifest);
     const buildId = newBuildId();

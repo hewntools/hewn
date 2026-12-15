@@ -91,6 +91,11 @@ describe("a site a live tool tried and Hewn blocked", () => {
     // Its next call passes the gate (what the site answers, or that this machine is offline, is the site's business).
     assert.notDeepEqual(await probe("undeclared"), { ok: true, value: "denied" }, "reached past the gate");
     assert.equal((await h.sv.admin("status", {})).capabilities.find((c: { id: string }) => c.id === "probe").ready, true);
+    // Revoke on it stops the tool, as for any declared host (its version asks for it); approving it again brings it back.
+    assert.equal((await api("/capabilities/probe/grants/revoke", { grant: "host:example.com" })).status, 200);
+    assert.equal((await h.sv.admin("status", {})).capabilities.find((c: { id: string }) => c.id === "probe").ready, false);
+    assert.equal((await api("/capabilities/probe/grants/approve", { grant: "host:example.com" })).status, 200);
+    assert.equal((await h.sv.admin("status", {})).capabilities.find((c: { id: string }) => c.id === "probe").ready, true);
 
     // Going back to the version before undoes it: blocked again, and listed again once it tries.
     await h.sv.admin("call", { method: "rollback", args: ["probe", v0] });
@@ -177,7 +182,7 @@ describe("a Hewn whose network mode refuses a fetch (HEWN_NETWORK=get)", () => {
   });
   after(() => h?.stop());
 
-  test("a host the tool may reach, refused only by the network mode, isn't a blocked site; one it may not reach is", async () => {
+  test("a refusal by the network mode isn't a blocked site, whatever the host; a GET to a host it may not reach is", async () => {
     const probe = async (what: string) => (await h.sv.admin("invoke", { capabilityId: "probe", operation: "probe", input: { what } })).result;
     // A POST to its declared host: refused here, as this Hewn sends only GET and HEAD.
     assert.deepEqual(await probe("post"), { ok: true, value: "denied" });
