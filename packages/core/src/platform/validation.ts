@@ -811,7 +811,13 @@ export class Validation extends Domain {
     }
     // An owner's or an agent's build whose version moved meanwhile: it fails, before anything changes (as approveBuild's).
     if ((builtOn ?? null) !== (cap?.activeVersion ?? null) || cap?.archivedAt) throw new Error(MOVED_UNDER_IT);
-    return { version: await this.activate(build, manifest, files, code, step) };
+    // The owner's Allow on a blocked site: its host is approved as the version goes live, in the same transaction, so
+    // nothing is approved for a version that never came (a failed build, a restart) and none goes live waiting for it.
+    // Only an owner's manifest-only build whose manifest declares the site (siteOnlyModify's), whatever else a request holds.
+    const site = (build.request as { site?: unknown; manifestOnly?: unknown }).site;
+    const isAllow = typeof site === "string" && build.request.manifestOnly === true && byOwner(build) && (manifest.requires?.hosts ?? []).includes(site);
+    const allowed = isAllow ? () => (this.registry.approveGrant(build.capabilityId, "host", site, build.requestedBy), this.registry.addGrantEvent(build.capabilityId, "approve", `host:${site}`, build.requestedBy), this.registry.dropBlockedSite(build.capabilityId, site, false)) : undefined;
+    return { version: await this.activate(build, manifest, files, code, step, allowed) };
   }
 
   /**
@@ -872,6 +878,8 @@ export class Validation extends Domain {
       // this is a failure of Hewn's own database.
       if (applied.length || !backup) {
         await (backup ? this.runtime.copyState(backup, live) : this.runtime.dropState(live));
+        // Calls made meanwhile may be undone: a widget that redrew for one redraws again.
+        this.platform.changes.data(id);
         if (applied.length) {
           const c = this.registry.getCapability(id);
           const name = c?.displayName ?? c?.name ?? id;
@@ -887,6 +895,7 @@ export class Validation extends Domain {
       throw e;
     }
     this.platform.activity.changed();
+    this.platform.changes.data(id);
     // Grants this version no longer asks for go: asking again later means asking the owner again.
     const wanted = new Set(wantedGrants(manifest));
     for (const g of this.registry.grants(id)) {

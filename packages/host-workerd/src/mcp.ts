@@ -10,7 +10,7 @@ import type { CapabilitySummary, ClientCheck, Platform } from "@hewntools/core/p
 import { toBase64 } from "@hewntools/core/files.ts";
 import { viewText } from "@hewntools/core/widgets.ts";
 import { SKILL_PATH } from "@hewntools/core/skill.ts";
-import { AGENT_TOOLS, SERVER_INSTRUCTIONS } from "@hewntools/spec/agents.ts";
+import { AGENT_TOOLS, type AgentTool, SERVER_INSTRUCTIONS } from "@hewntools/spec/agents.ts";
 import { WIDGET_APP_MIME, WIDGET_APP_URI } from "./surface/widget-app.ts";
 
 /** Per-call context: lets long-running tools stream progress back over the open response. */
@@ -21,6 +21,8 @@ interface CallContext {
 
 interface Tool {
   name: string;
+  title: string;
+  annotations?: AgentTool["annotations"];
   scopes: Scope[];
   description: string;
   inputSchema: JSONSchema;
@@ -83,6 +85,39 @@ async function widgetIcon(platform: Platform, id: string) {
 
 /** Hewn's docs, from the host (its assets); undefined where it has none. */
 type Docs = () => Promise<DocPage[]>;
+
+/** The server's name and Hewn's version in `initialize` (a Hewn run without one, as in tests, says so). */
+const serverInfo = (version: string | undefined) => ({ name: "hewn", version: version ?? "unknown" });
+
+/** The tools that ask Hewn's builder for a build: a running Hewn tells the agent which models it may ask for. */
+const BUILDS = new Set(["capabilities_create", "capabilities_modify", "capabilities_add_widgets"]);
+
+/**
+ * A tool's definition as the spec has it, with what a running Hewn appends for its owner: the owner's tools on the
+ * tools that list them (`catalog`), and the models this agent may ask for on the build tools (`models`). Without
+ * either, the same on every machine: what `hewn mcp --inspect` lists.
+ */
+function definition(t: AgentTool, owner: { catalog?: string; models?: string } = {}): Pick<Tool, "name" | "title" | "annotations" | "description" | "inputSchema" | "meta"> {
+  return {
+    name: t.name,
+    title: t.title,
+    ...(t.annotations ? { annotations: t.annotations } : {}),
+    description: t.description + (t.catalog && owner.catalog ? owner.catalog : "") + (BUILDS.has(t.name) && owner.models ? owner.models : ""),
+    inputSchema: t.inputSchema,
+    ...(t.widgetApp ? { meta: { ui: { resourceUri: WIDGET_APP_URI }, "ui/resourceUri": WIDGET_APP_URI } } : {}),
+  };
+}
+
+/** A tool as tools/list sends it. */
+const listed = ({ name, title, annotations, description, inputSchema, meta }: Pick<Tool, "name" | "title" | "annotations" | "description" | "inputSchema" | "meta">) => ({
+  name,
+  title,
+  description,
+  inputSchema: inputSchema as any,
+  // The title again for clients that read it there (an older revision of MCP), with the tool's promises if it makes any.
+  annotations: { title, ...annotations },
+  ...(meta ? { _meta: meta } : {}),
+});
 
 function platformTools(platform: Platform, agent: Agent, caps: CapabilitySummary[], docs?: Docs, origin?: () => string | undefined): Tool[] {
   const known = `\n\n${catalog(caps)}`;
@@ -156,18 +191,10 @@ function platformTools(platform: Platform, agent: Agent, caps: CapabilitySummary
   };
   // Build tools say which models this agent may ask for (the owner ticks them in Settings › AI).
   const models = `\n\nModels you may ask for (model): ${platform.agentModelChoices().join(", ")}.`;
-  const builds = new Set(["capabilities_create", "capabilities_modify", "capabilities_add_widgets"]);
   return AGENT_TOOLS.map((t) => {
     const impl = run[t.name];
     if (!impl) throw new Error(`no handler for the spec's tool ${t.name}`);
-    return {
-      name: t.name,
-      scopes: [...t.scopes],
-      description: (t.catalog ? t.description + known : t.description) + (builds.has(t.name) ? models : ""),
-      inputSchema: t.inputSchema,
-      ...(t.widgetApp ? { meta: { ui: { resourceUri: WIDGET_APP_URI }, "ui/resourceUri": WIDGET_APP_URI } } : {}),
-      ...impl,
-    };
+    return { ...definition(t, { catalog: known, models }), scopes: [...t.scopes], ...impl };
   });
 }
 
@@ -184,18 +211,16 @@ export const toolSignature = (platform: Platform, agent: Agent) => JSON.stringif
  * One MCP server per session, for the authenticated agent. `agent()` is read per request, so
  * scope changes apply mid-session; tools are listed fresh each time.
  */
-export function createMcpServer(platform: Platform, agent: () => Agent, log: (line: string) => void = (l) => console.error(l), opts: { widgetHtml?: () => Promise<string>; docs?: Docs; origin?: () => string | undefined } = {}): Server {
+export function createMcpServer(platform: Platform, agent: () => Agent, log: (line: string) => void = (l) => console.error(l), opts: { widgetHtml?: () => Promise<string>; docs?: Docs; origin?: () => string | undefined; listChanged?: boolean } = {}): Server {
   const caps = agent().scopes.has("discover") ? platform.list(agent()) : [];
   const instructions = `${SERVER_INSTRUCTIONS}\n\n${catalog(caps)}`;
   // cfworker validation: no eval, so the same server runs on workerd.
   const server = new Server(
-    { name: "hewn", version: "0.1.0" },
-    { capabilities: { tools: { listChanged: true }, ...(opts.widgetHtml ? { resources: {} } : {}) }, instructions, jsonSchemaValidator: new CfWorkerJsonSchemaValidator() },
+    serverInfo(platform.version),
+    { capabilities: { tools: opts.listChanged === false ? {} : { listChanged: true }, ...(opts.widgetHtml ? { resources: {} } : {}) }, instructions, jsonSchemaValidator: new CfWorkerJsonSchemaValidator() },
   );
 
-  server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: toolsFor(platform, agent()).map(({ name, description, inputSchema, meta }) => ({ name, description, inputSchema: inputSchema as any, ...(meta ? { _meta: meta } : {}) })),
-  }));
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: toolsFor(platform, agent()).map(listed) }));
 
   // MCP Apps: the one UI resource, platform code that draws widgets_show results in the chat.
   const widgetHtml = opts.widgetHtml;
@@ -237,5 +262,20 @@ export function createMcpServer(platform: Platform, agent: () => Agent, log: (li
     }
   });
 
+  return server;
+}
+
+/** What `hewn mcp --inspect` answers a tool call with. */
+export const INSPECT_REFUSAL = "This only lists Hewn's tools: to use them, connect your agent to your own Hewn (see https://docs.hewn.tools/agents).";
+
+/**
+ * `hewn mcp --inspect`: Hewn's agent tools as every Hewn defines them, for a directory that reads a server's tool
+ * list. No platform, no owner: initialize and tools/list answer, and a tool call is refused (INSPECT_REFUSAL).
+ * `version`: the CLI's.
+ */
+export function inspectServer(version: string): Server {
+  const server = new Server(serverInfo(version), { capabilities: { tools: {} }, instructions: SERVER_INSTRUCTIONS });
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: AGENT_TOOLS.map((t) => listed(definition(t))) }));
+  server.setRequestHandler(CallToolRequestSchema, async () => ({ isError: true, content: [{ type: "text", text: INSPECT_REFUSAL }] }));
   return server;
 }

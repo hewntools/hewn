@@ -32,19 +32,22 @@ document.body.append(banner);
 
 /**
  * The notice after an upgrade, once the open Inbox showed it: seen, so it goes when that Inbox closes (however it
- * closes, also by leaving the page). Until then it counts on the badge.
+ * closes, also by leaving the page). Until then it counts on the badge. Hewn is told the version it showed, so an
+ * upgrade while the Inbox was open still gets its own notice.
  */
 let releaseShown = null;
 const releaseTold = () => {
   if (!releaseShown) return;
+  const version = releaseShown;
   releaseShown = null;
-  api("/inbox/release", { method: "POST" })
+  api("/inbox/release", { method: "POST", body: { version } })
     .then(() => pollInbox())
     .catch(() => {});
 };
 // Leaving the page with the Inbox open: told all the same (a request that outlives the page).
 addEventListener("pagehide", () => {
-  if (inboxPanel.isConnected && releaseShown) fetch("/api/inbox/release", { method: "POST", keepalive: true, headers: { "x-hewn-ui": "1" } }).catch(() => {});
+  if (inboxPanel.isConnected && releaseShown)
+    fetch("/api/inbox/release", { method: "POST", keepalive: true, headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ version: releaseShown }) }).catch(() => {});
 });
 const closeInbox = (focus = false) => {
   const wasOpen = inboxPanel.isConnected;

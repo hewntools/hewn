@@ -12,7 +12,7 @@ export interface ActivityView {
   lastRequestAt: number | null;
   /** Now while a tool call runs. */
   lastCallAt: number | null;
-  /** A stream's newest write (one that stays open and quiet doesn't count again). */
+  /** A stream's newest write (one that stays open and quiet doesn't count again, nor does a keep-alive). */
   lastStreamAt: number | null;
   intakes: number;
   lastIntakeAt: number | null;
@@ -62,7 +62,7 @@ export class Activity {
     }
   }
 
-  /** A response stream wrote. */
+  /** A response stream wrote something (a keep-alive isn't counted: the surface leaves it out). */
   streamWrote() {
     this.lastStreamAt = Date.now();
   }

@@ -145,6 +145,9 @@
             "minimum": 0,
             "maximum": 16000000
           },
+          "quiet": {
+            "type": "boolean"
+          },
           "set": {
             "type": "string",
             "enum": [

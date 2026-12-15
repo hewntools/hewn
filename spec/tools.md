@@ -354,7 +354,7 @@ A widget is a small card the host draws from a tool's data: on the owner's Home,
 | `description` | Optional, at most 200. |
 | `operation` | `name@N` of a declared **read** operation. |
 | `sizes` | One or more of `small` (1×1), `medium` (2×1), `large` (2×2). |
-| `refresh.every` | How often Home refreshes it while open: `"15m"`, `"1h"`; between 5m and 24h, default 30m. |
+| `refresh.every` | How often Home refreshes it while open: `"15m"`, `"1h"`; between 5m and 24h, default 30m. An open Home also redraws it within a few seconds of any call that writes to this tool, so it needs no Refresh button for this tool's own data; the timer is for what changes without a write here, like the date, or data the widget reads from another tool. |
 | `open` | Optional: `"ui"` or `"ui#section"`, where a tap goes. Needs `ui.available`; the UI sees `#section` as its `location.hash`. Without it, a tap opens the tool's page in the host. |
 
 A connection has no widgets.
@@ -372,7 +372,7 @@ The operation returns one view, or a view per size (`{ "medium": {…}, "large":
 | `text` | `text` (≤ 280), `caption`? (≤ 80), `reveal`? |
 
 - **`reveal`** (≤ 280): text hidden behind a "Show" button until tapped, such as the answer on a practice card. The host shows it; nothing is written.
-- **`buttons`** (any template, up to 3): `[{ "label": "Done" (≤ 24), "operation": "op@N", "input"?: { … } }]`. A button runs one of the tool's own operations, writes included, as whoever pressed it: the owner on Home (the host asks first for a destructive one), or the agent in a chat (where a destructive one waits for the owner's confirmation). The widget then refreshes. Put the item's id in `input`.
+- **`buttons`** (any template, up to 3): `[{ "label": "Done" (≤ 24), "operation": "op@N", "input"?: { … } }]`. A button runs one of the tool's own operations, writes included, as whoever pressed it: the owner on Home (the host asks first for a destructive one, and runs only a button the widget's current view declares, with its input), or the agent in a chat (where a destructive one waits for the owner's confirmation). The widget then refreshes: on Home, in the same request. Put the item's id in `input`.
 
 Declare the widget operation's `outputSchema` loosely (`{ "type": "object" }`); the host checks each view against its template. A top-level required `template` works only for a single view, not views per size.
 

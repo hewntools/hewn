@@ -81,6 +81,8 @@ export class Data extends Domain {
     for (const u of this.platform.usedBy(capabilityId)) for (const op of u.operations) if (!offered.has(op)) problems.push(`${u.name} calls ${op}, which v${to} doesn't have`);
     if (problems.length) throw new PlatformError("conflict", `can't roll back to v${to}: ${problems.join("; ")}`, { problems });
     this.registry.activate(capabilityId, to);
+    // Its widgets draw with that version's code.
+    this.platform.changes.data(capabilityId);
     this.registry.addLifecycleEvent(capabilityId, "rollback", `v${from} → v${to}`, owner.id);
     this.logger(`${capabilityId} rolled back v${from} → v${to} by ${owner.id}`);
     return { from, to };
@@ -121,6 +123,7 @@ export class Data extends Domain {
     await this.blobs.delete(`icons/${capabilityId}`);
     this.schedules.deleteFor(capabilityId);
     this.registry.dropWidgetCache(capabilityId);
+    this.d.widgets.forget(capabilityId);
     for (const name of await this.runtime.listStates(capabilityId, "")) await this.runtime.dropState({ capabilityId, scratch: name });
     await this.runtime.dropState({ capabilityId });
     // Others' grants to call it go too: a new capability under the same id starts with none.
@@ -190,6 +193,7 @@ export class Data extends Domain {
     const active = await this.loadVersion(capabilityId, cap.activeVersion!);
     try {
       const rows = await this.runtime.loadState({ capabilityId }, tables, active.code);
+      this.platform.changes.data(capabilityId);
       this.logger(`${capabilityId}: imported ${rows} rows by ${owner.id}`);
       return { rows };
     } catch (e) {
@@ -262,6 +266,8 @@ export class Data extends Domain {
     await this.runtime.dropState(live);
     await this.runtime.migrate(live, migrationsOf(active.files), active.code);
     this.registry.dropWidgetCache(capabilityId);
+    this.d.widgets.forget(capabilityId);
+    this.platform.changes.data(capabilityId);
     this.registry.addLifecycleEvent(capabilityId, "start-over", backup ? `data emptied; kept as ${backup}` : "data emptied", owner.id);
     this.logger(`${capabilityId}: started over by ${owner.id}${backup ? ` (backup ${backup})` : ""}`);
     return backup;

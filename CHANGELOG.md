@@ -1,12 +1,37 @@
 # Changelog
 
-Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x line, and a new line (0.4 → 0.5) is a deliberate move. The tool contract (the ABI, [`spec/`](spec/README.md#versions)) is versioned separately as `major.minor`: minor versions only add, and a tool declares the lowest one it needs.
+Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x line, and a new line (0.4 → 0.5) is a deliberate move. Settings › About and `hewn upgrade` tell you when a new line is out, with the command to move. The tool contract (the ABI, [`spec/`](spec/README.md#versions)) is versioned separately as `major.minor`: minor versions only add, and a tool declares the lowest one it needs.
 
 ## Unreleased
+
+### New
+
+- **`hewn mcp --inspect` lists Hewn's tools for MCP directories.** A directory that scores servers by starting one and reading its tools couldn't read Hewn's, which is behind sign-in on your machine. This mode answers over stdio with Hewn's own tools, the same everywhere, refuses tool calls, and touches nothing of yours: no home folder, no port, no sign-in. `mcp-inspect.Dockerfile` runs it in a container; it isn't a way to run Hewn. See [Connecting agents](docs/agents.md#for-mcp-directories).
+- **See the sites a tool tried and Hewn blocked.** When a tool's call tries a site it wasn't built to reach, Hewn still blocks it, and now the tool's Info page shows it under **Allowed to**, with how often it tried today. **Allow…** saves a new version of the tool that declares that one site, with the same code, so its next call reaches it. It's in the tool's versions, and going back to the one before undoes it. **Ignore** puts the row away. See [A tool's page](docs/using-hewn.md#a-tools-page).
+
+### Changes
+
+- **Hewn tells you about bigger updates.** If you're on 0.4.x and 0.5.0 comes out, Settings › About now shows it, with the steps to install it when you're ready. A plain `hewn upgrade` never installs a bigger update. It keeps you on 0.4 updates and prints the same steps at the end. See the [quickstart](docs/quickstart.md#upgrade).
+- **Only releases are offered, never a pre-release.** The check for new versions and a plain `hewn upgrade` skip versions like `0.4.17-rc.1`. If you're on a pre-release, you're offered the release that follows it. `hewn upgrade --to <version>` still installs a pre-release if you ask for one.
+- With `HEWN_HOSTED=1`, Hewn offers agents no standing stream: MCP's GET on a session gets 405, which clients take without retrying. On a Hewn that may be suspended when idle, nothing is left for a suspend to cut, so an agent's reconnect no longer wakes it. An agent hears of a changed tool list the next time it lists the tools or connects. Self-hosted Hewn is unchanged. See [Running Hewn for someone else](docs/remote-access.md#running-hewn-for-someone-else-hewn_hosted).
+- **Agent tools have titles and say which ones only read.** Each of Hewn's agent tools now has a title an app can show ("List your tools" for `capabilities_list`), and the ones no call of which changes anything are marked read-only, so an app may run them without asking first; cancelling a build is marked as one that can undo work. The server also reports Hewn's own version instead of 0.1.0. A connected agent sees its tool list change once. See [the agent contract](spec/agents.md#scopes-and-mcp-tools).
+- **Agent tools describe every parameter, and say when to use the ones easily mixed up.** Each of Hewn's agent tools now opens with what it does, and the ones an agent could mix up say when to use each (`builds_get` against `builds_wait`, `capabilities_modify` against `capabilities_submit`), and every parameter says what it is and where an id comes from. The longest descriptions are shorter: their detail moved into the parameters and [Hewn's docs](spec/agents.md#builds). `builds_retry` now says it also retries a cancelled build, which it always did. See [the agent contract](spec/agents.md#scopes-and-mcp-tools).
+- **Widgets redraw when their tool's data changes.** A change made anywhere (an agent's call, the tool's own screen, a schedule) now shows on an open Home within a few seconds, instead of at the widget's next timed refresh. Only that tool's widgets redraw. The timer stays, for what changes without a write, like the date. See [Using Hewn](docs/using-hewn.md#home).
+- **A widget's button runs in one step.** A press on Home now makes one request that runs the operation and brings the widget back redrawn, instead of three in a row, so the button is busy for less time. A destructive one still asks first. See [Using Hewn](docs/using-hewn.md#home).
+
+### Safety and limits
+
+- **Home runs only the buttons a widget shows.** A press on Home runs only if the widget's current view declares that button, with that input; anything else is refused. In an agent's chat a press still runs as the agent, under its grants. See [Tools](spec/tools.md#widgets-since-23).
 
 ### Fixes
 
 - On a phone, a tool with a long name no longer pushes the page past the screen's edge: the name ends in … in the top bar, and its version and **•••** stay in view. See [On a phone](docs/using-hewn.md#on-a-phone).
+- On a phone, the H behind a new tool's page sits below the small **New tool** and **Or install** lines, so they no longer sit on its dots, on a short phone or with several lines typed too. See [Hewn's mark](docs/using-hewn.md#hewns-mark).
+- `hewn serve` no longer stops when its metrics port (`HEWN_METRICS_PORT`) can't be opened. On a machine without IPv6 the port now listens on IPv4. If the port is taken, `hewn.log` says the metrics port is off and why, and Hewn keeps running. See [Remote access](docs/remote-access.md#metrics-hewn_metrics_port).
+- On a phone, Settings › AI puts **Reading code**'s choice under its words, as **Second look for new tools** does. Beside them, it squeezed the words to a word or two a line. See [On a phone](docs/using-hewn.md#on-a-phone).
+- **Small fixes to the look.** On a phone, Settings' sections wrap onto a second row instead of running off the edge, each name on one line, and **Appearance**'s choice sits under its name. A file you attached shows clearly in your message in dark mode, the sliders in Set icon and the model menu no longer draw an almost black track in light mode, and the **builds tools** label on Agents isn't underlined. See [On a phone](docs/using-hewn.md#on-a-phone).
+- An agent that stays connected and asks nothing no longer keeps Hewn from going idle. The keep-alive its connection gets every 15 seconds counted as activity, so a Hewn set up to be suspended when idle never was. And after a wake, an agent that reconnected was turned away (409) and stopped hearing that its tool list changed; now its new connection replaces the old one (a request Hewn turns away, say for an unknown protocol version, leaves the old one as it was). See [Suspending Hewn when idle](docs/remote-access.md#suspending-hewn-when-idle).
+- The Inbox's notice after an update no longer goes missing in a few rare cases: when Hewn was updated while the Inbox was open, when a new Hewn was updated before its Inbox was ever opened, or when the stored note of the last version you saw couldn't be read. See [The Inbox](docs/using-hewn.md#the-inbox).
 - On Linux without bubblewrap, `hewn serve` now says so and how to install it (`sudo apt install bubblewrap`), then exits. Before, it died with an unhandled `spawn bwrap ENOENT` and a stack trace. See [Troubleshooting](docs/troubleshooting.md).
 
 ## 0.4.15 (2026-12-11)

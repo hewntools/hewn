@@ -6,6 +6,7 @@
 // sessions are gone; clients get 404 for their session id and initialize again (per the spec).
 import type { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { SUPPORTED_PROTOCOL_VERSIONS } from "@modelcontextprotocol/sdk/types.js";
 import type { Agent } from "@hewntools/core/auth.ts";
 import { MAX_BUNDLE_BYTES } from "@hewntools/core/bundle.ts";
 import { type DocPage, docsReader } from "@hewntools/core/docs.ts";
@@ -24,6 +25,10 @@ interface Session {
   lastSeen: number;
   /** Where links given to the client point (from its last request; see linkOrigin). */
   origin?: string;
+  /** No standing stream is offered (hosted): nothing to push tools/list_changed on, and the session doesn't say it will. */
+  noPush?: boolean;
+  /** Ends the session's standing stream (its GET), if one is open. */
+  endStanding?: () => Promise<void>;
 }
 
 const IDLE_MS = 2 * 60 * 60 * 1000;
@@ -81,19 +86,20 @@ export class McpSessions {
       }
       if (signature === s.signature) continue;
       s.signature = signature;
-      s.server.sendToolListChanged().catch(() => {});
+      if (!s.noPush) s.server.sendToolListChanged().catch(() => {});
     }
   }
 
-  async handle(req: Request, agent: Agent, origin: string | undefined): Promise<Response> {
+  /** `standing: false`: no standing stream (the surface answers a GET with 405), so no list_changed either. */
+  async handle(req: Request, agent: Agent, origin: string | undefined, o: { standing?: boolean } = {}): Promise<Response> {
     const declared = Number(req.headers.get("content-length"));
     if (declared > MCP_MAX_BODY_BYTES) return (await drain(req), tooLarge(declared));
-    const res = await this.answer(req, agent, origin);
+    const res = await this.answer(req, agent, origin, o.standing !== false);
     // The transport's own refusal (a body sent without its length): in Hewn's words.
     return res.status === 413 ? (await drain(req), tooLarge()) : res;
   }
 
-  private async answer(req: Request, agent: Agent, origin: string | undefined): Promise<Response> {
+  private async answer(req: Request, agent: Agent, origin: string | undefined, offersStream: boolean): Promise<Response> {
     const id = req.headers.get("mcp-session-id");
     if (id) {
       const s = this.sessions.get(id);
@@ -102,13 +108,17 @@ export class McpSessions {
       s.agent = agent;
       s.origin = origin;
       s.lastSeen = Date.now();
+      // A new request for the standing stream replaces the one Hewn holds: after a suspend that one is dead, and the
+      // library would answer the agent's reconnect with 409, after which it gives up and hears no more list changes.
+      // Only for a GET the transport will take: one it refuses (406, 400) leaves the working stream alone.
+      if (req.method === "GET" && takesStream(req)) await s.endStanding?.();
       const res = await s.transport.handleRequest(req);
       if (req.method === "DELETE") this.close(id);
-      return res;
+      return req.method === "GET" && res.ok && res.body ? standing(s, res) : res;
     }
     if (req.method !== "POST") return json(400, { jsonrpc: "2.0", error: { code: -32000, message: "Bad Request: Mcp-Session-Id header is required" }, id: null });
     this.evict(agent.id);
-    const session = { agent, origin } as Session;
+    const session = { agent, origin, ...(offersStream ? {} : { noPush: true }) } as Session;
     const transport = new WebStandardStreamableHTTPServerTransport({
       maxRequestBodySize: MCP_MAX_BODY_BYTES,
       sessionIdGenerator: () => randomToken(24),
@@ -119,7 +129,7 @@ export class McpSessions {
         this.sessions.set(sid, session);
       },
     });
-    const server = createMcpServer(this.platform, () => session.agent, this.log, { widgetHtml: this.widgetHtml, docs: this.docs, origin: () => session.origin });
+    const server = createMcpServer(this.platform, () => session.agent, this.log, { widgetHtml: this.widgetHtml, docs: this.docs, origin: () => session.origin, listChanged: offersStream });
     session.server = server;
     session.transport = transport;
     transport.onclose = () => session.id && this.sessions.delete(session.id);
@@ -188,4 +198,44 @@ function tooLarge(bytes?: number): Response {
   const what = bytes ? `This request is ${mb(bytes)}` : "This request is too large";
   const message = `${what}: Hewn takes MCP requests of at most ${mb(MCP_MAX_BODY_BYTES)}. A tool's files may come to ${mb(MAX_BUNDLE_BYTES)} in all; as they travel, base64 makes a file about a third bigger, so send text files as UTF-8 (encoding "utf-8").`;
   return json(413, { jsonrpc: "2.0", error: { code: -32000, message }, id: null });
+}
+
+/**
+ * A GET the transport answers with a stream: it accepts one, and names a protocol version the library knows, if any
+ * (a header present but empty is a version it doesn't know). The same checks as the MCP SDK's handleGetRequest: keep
+ * them in step when the SDK is upgraded.
+ */
+function takesStream(req: Request): boolean {
+  const version = req.headers.get("mcp-protocol-version");
+  return !!req.headers.get("accept")?.includes("text/event-stream") && (version === null || SUPPORTED_PROTOCOL_VERSIONS.includes(version));
+}
+
+/** A session's standing stream, passed through so that a later GET can end it (session.endStanding). */
+function standing(s: Session, res: Response): Response {
+  const reader = res.body!.getReader();
+  let closed = false;
+  const end = async () => {
+    if (s.endStanding === end) s.endStanding = undefined;
+    if (closed) return;
+    closed = true;
+    await reader.cancel().catch(() => {});
+    try {
+      controller.close();
+    } catch {
+      // already closed
+    }
+  };
+  let controller!: ReadableStreamDefaultController<Uint8Array>;
+  const body = new ReadableStream<Uint8Array>({
+    start: (c) => void (controller = c),
+    async pull(c) {
+      const { value, done } = await reader.read().catch(() => ({ value: undefined, done: true as const }));
+      if (closed) return;
+      if (done) return void end();
+      c.enqueue(value);
+    },
+    cancel: () => end(),
+  });
+  s.endStanding = end;
+  return new Response(body, res);
 }

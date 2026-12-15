@@ -95,6 +95,34 @@ const sendOn = async (r: any) => {
 
 const browser = await pw.chromium.launch({ executablePath: findBrowser() });
 const page = await browser.newPage({ viewport: { width: 1000, height: 900 } });
+// The main page's trail, printed when a step fails: every address it goes to (navigations, history.pushState and
+// replaceState, with who called them, hashchange) and which page it draws (its <main>'s class, "busy" while loading),
+// each with the time since the run began. A step that waits for a page that never comes (hewn #257) then says what
+// was drawn instead, and what navigated there.
+const began = Date.now();
+const trail: string[] = [];
+const mark = (line: string) => (trail.push(`${String(Date.now() - began).padStart(8)} ${line}`), trail.length > 200 && trail.shift());
+page.on("framenavigated", (f: any) => f === page.mainFrame() && mark(`nav ${f.url().replace(/^https?:\/\/[^/]+/, "").replace(/([?&]ticket=)[^&#]+/, "$1…")}`));
+page.on("console", (m: any) => m.text().startsWith("[trail] ") && mark(m.text().slice(8)));
+await page.addInitScript(() => {
+  // The main page only: a tool's frame (and any inside it) runs as it would without the test.
+  if (window !== window.top) return;
+  for (const k of ["pushState", "replaceState"] as const) {
+    const orig = history[k].bind(history);
+    history[k] = (...a: any[]) => (console.log(`[trail] ${k} ${a[2]} ${new Error().stack?.split("\n")[2]?.trim() ?? ""}`), orig(...(a as [any, string, string])));
+  }
+  addEventListener("hashchange", () => console.log(`[trail] hashchange ${location.hash}`));
+  // A draw: a new <main>, or the one there turning busy or ready (busy as the web client's own view() tells it: the
+  // <main> or anything in it marked aria-busy, a loading skeleton).
+  let main: Element | null = null;
+  let drawn = "";
+  new MutationObserver(() => {
+    const m = document.querySelector("#app main");
+    const busy = !!m && (m.matches('[aria-busy="true"]') || !!m.querySelector('[aria-busy="true"]'));
+    const now = m ? `${m.className || "(no class)"}${busy ? " busy" : ""}` : "none";
+    if (m !== main || now !== drawn) (main = m), (drawn = now), console.log(`[trail] drawn ${now} at ${location.hash}`);
+  }).observe(document, { childList: true, subtree: true });
+});
 let failed = false;
 const step = async (name: string, fn: () => Promise<void>) => {
   try {
@@ -103,6 +131,7 @@ const step = async (name: string, fn: () => Promise<void>) => {
   } catch (e) {
     failed = true;
     console.log("✖", name, (e as Error).message.split("\n")[0]);
+    console.log(`the main page's trail, last ${Math.min(trail.length, 80)} lines:\n${trail.slice(-80).join("\n")}`);
     await page.screenshot({ path: shot("fail") });
     throw e;
   }
@@ -253,6 +282,10 @@ try {
       const [s, r] = [await seg.boundingBox(), await phone.locator(".setting", { hasText: "Second look for new tools" }).boundingBox()];
       const buttons = await seg.locator("button").evaluateAll((bs: Element[]) => bs.reduce((w: number, b: Element) => w + b.getBoundingClientRect().width, 0));
       if (!s || !r || s.x + s.width > 390 || s.width > buttons + 16) throw new Error(`the choice on a phone: ${JSON.stringify({ s, r, buttons })}`);
+      // Reading code's choice goes under its words too: beside them, it squeezed them to a word or two a line.
+      const reading = phone.locator(".setting", { hasText: "Reading code" });
+      const [words, choice] = [await reading.locator(".grow").boundingBox(), await reading.locator(".segmented").boundingBox()];
+      if (!words || !choice || choice.y < words.y + words.height || choice.x + choice.width > 390) throw new Error(`Reading code on a phone: ${JSON.stringify({ words, choice })}`);
       await phone.screenshot({ path: shot("second-look-phone") });
     } finally {
       await ctx.close();
@@ -1408,6 +1441,205 @@ export const operations = {
     }
   });
 
+  await step("an open Home redraws a tool's widgets within a few seconds of a write to it, not of a read or another tool's write; it asks nothing while hidden, a failed question waits for the next tick, and the widget's timer still fires; a tool added while a menu is open waits for it to close (#251); its button makes one request and redraws it, and a destructive one asks first (#252)", async () => {
+    // ui-counter may be here already (an earlier step's): only what this step installs goes at its end.
+    const installed: string[] = [];
+    for (const [name, dir] of [["Widget Counter", "widget-counter"], ["UI Counter", "ui-counter"]]) {
+      if ((await page.evaluate((id: string) => fetch(`/api/capabilities/${id}`, { headers: { "x-hewn-ui": "1" } }).then((r) => r.status), dir)) === 200) continue;
+      const b = await sv.admin("install", { name, purpose: "Counts", dir: join(FIX, dir), wait: true });
+      if (b.status !== "promoted") throw new Error(b.log.join("\n"));
+      installed.push(dir);
+    }
+    const call = (id: string, operation: string) => page.evaluate(([id, operation]: string[]) => fetch(`/api/capabilities/${id}/invoke`, { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ operation, input: {} }) }).then((r) => r.status), [id, operation]);
+    await page.evaluate(() => fetch("/api/home/widgets", { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ id: "widget-counter", widget: "count", size: "small" }) }));
+    const ctx = await browser.newContext({ viewport: { width: 1000, height: 900 } });
+    await ctx.addCookies(await page.context().cookies());
+    const p = await ctx.newPage();
+    try {
+      const asked: string[] = [];
+      p.on("request", (r: { url(): string; headers(): Record<string, string> }) => {
+        const path = new URL(r.url()).pathname;
+        if (path === "/api/home/changes" || /^\/api\/home\/widgets\/[^/]+\/refresh$/.test(path)) asked.push(path.endsWith("/refresh") ? "refresh" : r.headers()["x-hewn-refresh"] === "1" ? "changes" : "changes (not marked as a refresh)");
+      });
+      await p.clock.install();
+      await p.goto(`${web}/#/`);
+      const value = p.locator('.tile-widget[aria-label="Count, Widget Counter widget"] .jw');
+      await value.waitFor();
+      // Its first refresh (no view cached yet), then quiet.
+      await p.clock.runFor(1000);
+      await p.waitForTimeout(500);
+      const ticks = async (n: number) => {
+        for (let i = 0; i < n; i++) await p.clock.runFor(3000), await p.waitForTimeout(150);
+      };
+      const shows = async (n: number) => {
+        for (let i = 0; i < 20 && !(await value.innerText()).includes(String(n)); i++) await ticks(1);
+        if (!(await value.innerText()).includes(String(n))) throw new Error(`the widget still shows ${await value.innerText()}, not ${n}`);
+      };
+      asked.length = 0;
+      // A write made elsewhere: within a tick or two.
+      if ((await call("widget-counter", "increment")) !== 200) throw new Error("increment failed");
+      await ticks(2);
+      await shows(1);
+      if (asked.filter((a) => a === "refresh").length !== 1) throw new Error(`one write, ${asked.filter((a) => a === "refresh").length} redraws`);
+      if (asked.includes("changes (not marked as a refresh)")) throw new Error("Home's question isn't marked as the page's own refresh");
+      // A read, and another tool's write: no redraw.
+      asked.length = 0;
+      if ((await call("widget-counter", "widget_count")) !== 200 || (await call("ui-counter", "increment")) !== 200) throw new Error("a call failed");
+      await ticks(3);
+      if (asked.includes("refresh")) throw new Error(`a read or another tool's write redrew the widget: ${asked.join(", ")}`);
+      if (!asked.includes("changes")) throw new Error("Home didn't ask");
+      // Hidden: nothing goes; shown, the question goes and the widget catches up.
+      await p.evaluate(() => {
+        let hidden = true;
+        Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+        Object.defineProperty(document, "visibilityState", { configurable: true, get: () => (hidden ? "hidden" : "visible") });
+        (window as any).__show = () => ((hidden = false), document.dispatchEvent(new Event("visibilitychange")));
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await ticks(1);
+      asked.length = 0;
+      if ((await call("widget-counter", "increment")) !== 200) throw new Error("increment failed");
+      await ticks(4);
+      if (asked.length) throw new Error(`a hidden Home asked: ${asked.join(", ")}`);
+      await p.evaluate(() => (window as any).__show());
+      await shows(2);
+      // A question that fails waits for the next tick: at most one a tick.
+      await p.route("**/api/home/changes*", (r: any) => r.abort());
+      await ticks(1);
+      asked.length = 0;
+      await ticks(5);
+      const failedAsks = asked.filter((a) => a === "changes").length;
+      if (failedAsks < 1 || failedAsks > 5) throw new Error(`${failedAsks} questions in 5 ticks while they fail`);
+      await p.unroute("**/api/home/changes*");
+      // The widget's own timer (15 minutes for this one) fires with no change.
+      await ticks(1);
+      asked.length = 0;
+      await p.clock.runFor(15 * 60_000);
+      await p.waitForTimeout(500);
+      if (!asked.includes("refresh")) throw new Error(`no timed refresh after 15 minutes: ${asked.join(", ")}`);
+      // An answer that says Hewn started again since (no tools named): every widget redraws, once.
+      await ticks(1);
+      let restarted = false;
+      await p.route("**/api/home/changes*", async (r: any) => {
+        if (restarted) return r.fallback();
+        restarted = true;
+        const real = await (await sendOn(r)).json();
+        await r.fulfill({ json: { ...real, list: false, tools: null } });
+      });
+      asked.length = 0;
+      await ticks(4);
+      await p.unroute("**/api/home/changes*");
+      if (asked.filter((a) => a === "refresh").length !== 1) throw new Error(`after a restart's answer: ${asked.join(", ")}`);
+      // A refresh that gets no answer counts as done for the change it was sent for: the next tick doesn't send it again.
+      let dropped = 0;
+      await p.route("**/api/home/widgets/*/refresh", (r: any) => (dropped++ ? r.fallback() : r.abort()));
+      asked.length = 0;
+      if ((await call("widget-counter", "increment")) !== 200) throw new Error("increment failed");
+      await ticks(4);
+      await p.unroute("**/api/home/widgets/*/refresh");
+      if (dropped !== 1 || asked.filter((a) => a === "refresh").length !== 1) throw new Error(`a refresh that got no answer went ${asked.filter((a) => a === "refresh").length} times`);
+      // While a tool builds, its tile fills in from the list on every tick: what it shows (the builder's icon) can change
+      // between two of the build's steps.
+      let release!: () => void;
+      hold = new Promise<void>((r) => (release = r));
+      let buildLists = 0;
+      const onBuildList = (r: { url(): string; method(): string }) => void (new URL(r.url()).pathname === "/api/capabilities" && r.method() === "GET" && buildLists++);
+      const rl = await page.evaluate(async () => ((await (await fetch("/api/capabilities", { headers: { "x-hewn-ui": "1" } })).json()) as { id: string; name: string }[]).find((c) => c.name === "Reading List")!.id);
+      const change = await page.evaluate(async (id: string) => (await fetch(`/api/capabilities/${id}/modify`, { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ request: "Add a line" }) })).json(), rl);
+      try {
+        await ticks(2);
+        p.on("request", onBuildList);
+        await ticks(4);
+        p.off("request", onBuildList);
+        if (buildLists < 3) throw new Error(`the list was read ${buildLists} times in 4 ticks while a tool built`);
+      } finally {
+        release();
+        hold = Promise.resolve();
+        for (let i = 0; i < 60; i++) {
+          const st = await page.evaluate(async (id: string) => (await (await fetch(`/api/builds/${id}`, { headers: { "x-hewn-ui": "1" } })).json()).status, change.buildId);
+          if (!["waiting", "open", "building", "validating"].includes(st)) break;
+          await page.waitForTimeout(500);
+        }
+      }
+      await ticks(2);
+      // A tool added while Home is busy (a tile's menu open): no rebuild, and the list is read once, not every tick;
+      // once the menu closes, Home rebuilds on its next tick.
+      await p.evaluate(() => document.querySelector(".home-grid")!.setAttribute("data-e2e", "before"));
+      await p.locator(".home-grid .tile", { hasText: "Widget Counter" }).first().click({ button: "right" });
+      await p.locator(".menu.context").waitFor();
+      let lists = 0;
+      const onList = (r: { url(): string; method(): string }) => void (new URL(r.url()).pathname === "/api/capabilities" && r.method() === "GET" && lists++);
+      p.on("request", onList);
+      try {
+        const added = await sv.admin("install", { name: "Word Explainer", purpose: "Explains words", dir: join(FIX, "word-explainer"), wait: true });
+        if (added.status !== "promoted") throw new Error(added.log.join("\n"));
+        installed.push("word-explainer");
+        await ticks(5);
+        if (lists !== 1) throw new Error(`a busy Home read the list ${lists} times in 5 ticks`);
+        if (!(await p.locator('.home-grid[data-e2e="before"]').count())) throw new Error("Home rebuilt while a menu was open");
+        await p.keyboard.press("Escape");
+        await ticks(2);
+        await p.locator(".home-grid .tile", { hasText: "Word Explainer" }).first().waitFor({ timeout: 5000 });
+        if (await p.locator('.home-grid[data-e2e="before"]').count()) throw new Error("Home didn't rebuild once the menu closed");
+      } finally {
+        p.off("request", onList);
+      }
+      // Its button (#252): one request, and the widget redraws with its answer.
+      const before = Number((await value.innerText()).match(/\d+/)?.[0]);
+      const sent: string[] = [];
+      const onRequest = (r: { url(): string; method(): string }) => new URL(r.url()).pathname.startsWith("/api/") && sent.push(`${r.method()} ${new URL(r.url()).pathname}`);
+      p.on("request", onRequest);
+      await p.locator(".tile-widget").getByRole("button", { name: "Add one" }).click();
+      await shows(before + 1);
+      p.off("request", onRequest);
+      const own = sent.filter((x) => !x.endsWith("/api/home/changes"));
+      if (own.length !== 1 || !/^POST \/api\/home\/widgets\/[^/]+\/press$/.test(own[0])) throw new Error(`a press made ${own.join(", ")}`);
+      // A destructive button asks first: Cancel runs nothing, the button's own label runs it and the widget redraws.
+      const danger = mkdtempSync(join(tmpdir(), "hewn-e2e-danger-"));
+      cpSync(join(FIX, "widget-counter"), danger, { recursive: true });
+      editJson(join(danger, "capability.json"), (m) => {
+        m.id = "danger-counter";
+        m.name = "Danger Counter";
+        m.operations.find((o: { name: string }) => o.name === "increment").sideEffect = "destructive";
+      });
+      const dc = await sv.admin("install", { name: "Danger Counter", purpose: "Counts, destructively", dir: danger, wait: true });
+      rmSync(danger, { recursive: true, force: true });
+      if (dc.status !== "promoted") throw new Error(dc.log.join("\n"));
+      installed.push("danger-counter");
+      await page.evaluate(() => fetch("/api/home/widgets", { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ id: "danger-counter", widget: "count", size: "small" }) }));
+      await p.reload();
+      const dangerValue = p.locator('.tile-widget[aria-label="Count, Danger Counter widget"] .jw');
+      await dangerValue.waitFor();
+      await p.clock.runFor(1000);
+      await p.waitForTimeout(500);
+      const dangerCount = async () => Number((await dangerValue.innerText()).match(/\d+/)?.[0]);
+      const at = await dangerCount();
+      const dangerButton = p.locator('.tile-widget[aria-label="Count, Danger Counter widget"]').getByRole("button", { name: "Add one" });
+      await dangerButton.click();
+      const dialog = p.locator("dialog", { hasText: "Add one?" });
+      await dialog.waitFor();
+      await dialog.getByRole("button", { name: "Cancel" }).click();
+      await ticks(2);
+      if ((await dangerCount()) !== at) throw new Error("Cancel ran the destructive operation");
+      if (await dangerButton.isDisabled()) throw new Error("the button stayed off after Cancel");
+      await dangerButton.click();
+      await dialog.waitFor();
+      await dialog.getByRole("button", { name: "Add one" }).click();
+      for (let i = 0; i < 20 && (await dangerCount()) !== at + 1; i++) await ticks(1);
+      if ((await dangerCount()) !== at + 1) throw new Error(`the destructive press didn't redraw: ${await dangerCount()}`);
+      // Gone again, so the widget-counter's widget is the only one on Home.
+      const gone = await page.evaluate(() => fetch("/api/capabilities/danger-counter", { method: "DELETE", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ confirm: "danger-counter" }) }).then((r) => r.status));
+      if (gone !== 200) throw new Error(`deleting Danger Counter: ${gone}`);
+      installed.splice(installed.indexOf("danger-counter"), 1);
+      await p.reload();
+      await value.waitFor();
+    } finally {
+      await ctx.close();
+      // Gone again: the steps after this one see the tools they did before it.
+      for (const id of installed) await page.evaluate((id: string) => fetch(`/api/capabilities/${id}`, { method: "DELETE", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ confirm: id }) }), id).catch(() => {});
+    }
+  });
+
   if (!real)
     await step("a build's page whose stream ends without done doesn't reconnect it; the page's tick opens it again after a minute and carries it to the end", async () => {
       let release!: () => void;
@@ -1600,6 +1832,34 @@ export const operations = {
     }
   });
 
+  await step("on a phone, New's small lines (New tool, Or install) stay off the H's dots, on a short phone and with six lines in the box", async () => {
+    for (const [width, height] of [[390, 844], [375, 667]]) {
+      const ctx = await browser.newContext({ viewport: { width, height } });
+      await ctx.addCookies(await page.context().cookies());
+      const p = await ctx.newPage();
+      try {
+        await p.goto(`${web}/#/new`);
+        const box = p.locator("textarea.composer-input");
+        await box.waitFor();
+        await p.locator(".start-from .eyebrow", { hasText: "Or install" }).waitFor();
+        for (const lines of [0, 6]) {
+          await box.fill(Array.from({ length: lines }, (_, i) => `Line ${i + 1} of what it should do`).join("\n"));
+          await p.waitForTimeout(300);
+          const m = await p.evaluate(() => {
+            const pre = document.querySelector(".ascii-field pre.new-ascii")!.getBoundingClientRect();
+            const lowest = Math.max(...[...document.querySelectorAll(".moment-col .eyebrow")].filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect().bottom));
+            // At rest the H's dots start about a seventh of the way down its box (75 of 520 px at this size).
+            return { lowest, dots: pre.top + pre.height / 7 };
+          });
+          if (m.lowest > m.dots) throw new Error(`New on a ${width}x${height} phone, ${lines} lines in the box: a small line ends at ${m.lowest} px, the H's dots start at ${m.dots} px`);
+        }
+        await box.fill("");
+      } finally {
+        await ctx.close();
+      }
+    }
+  });
+
   await step("on a phone, Settings is no wider than the screen, and the Change drawer covers the tool's \"got what you asked for?\" strip", async () => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
     await ctx.addCookies(await page.context().cookies());
@@ -1614,6 +1874,49 @@ export const operations = {
         const w = await p.evaluate(() => document.documentElement.scrollWidth);
         if (w > 390) throw new Error(`#/${s} is ${w} px wide on a 390 px phone`);
       }
+      // A version's page of a tool with a long name: the way back to the tool, its name, stays inside the screen.
+      await p.goto(`${web}/#/c/ui-counter/v/1`);
+      const back = p.locator(".side-back .cap-ref");
+      await back.waitFor();
+      const named = (await back.textContent())!.trim();
+      const rename = (to: string) =>
+        p.evaluate(async (to: string) => {
+          const r = await fetch("/api/capabilities/ui-counter/rename", { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ name: to }) });
+          if (!r.ok) throw new Error(`rename: ${r.status}`);
+        }, to);
+      const long = "Every book, article and long read I mean to get to this year"; // a name's most: 60 characters
+      await rename(long);
+      try {
+        await p.reload();
+        await p.locator(".side-back .cap-ref", { hasText: long }).waitFor();
+        await p.waitForTimeout(500);
+        const w = await p.evaluate(() => document.documentElement.scrollWidth);
+        if (w > 390) throw new Error(`a version's page of a tool with a long name is ${w} px wide on a 390 px phone`);
+      } finally {
+        await rename(named);
+      }
+      // The sections wrap onto rows inside the page (they used to scroll inside their own row, About cut off by the
+      // edge), each name on one line ("Remote access" took two).
+      await p.goto(`${web}/#/settings/general`);
+      // The page before (a version's, the same layout without these links) stays until this one is ready.
+      await p.locator(".side-list > .side-item[aria-current='page']", { hasText: "General" }).waitFor();
+      const sections = p.locator(".settings-layout > .side-list:has(> .side-item)");
+      const shown = await sections.evaluate((l: Element) => ({
+        over: l.scrollWidth - l.clientWidth,
+        lines: [...l.querySelectorAll(".side-item")].map((i): [string | null, number] => {
+          const r = document.createRange();
+          r.selectNodeContents(i);
+          return [i.textContent, new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size];
+        }),
+      }));
+      if (shown.over > 0 || shown.lines.length !== 5 || shown.lines.some(([, n]: [string | null, number]) => n !== 1)) throw new Error(`Settings' sections on a phone: ${JSON.stringify(shown)}`);
+      // Appearance's choice sits under its word, inside the screen, on a phone narrower than 390 px too.
+      await p.setViewportSize({ width: 360, height: 800 });
+      await p.waitForTimeout(300);
+      const appearance = p.locator(".setting", { hasText: "Appearance" });
+      const [word, choice] = [await appearance.locator(".grow").boundingBox(), await appearance.locator(".segmented").boundingBox()];
+      if (!word || !choice || choice.x + choice.width > 360 || choice.y < word.y + word.height) throw new Error(`Appearance on a 360 px phone: ${JSON.stringify({ word, choice })}`);
+      await p.setViewportSize({ width: 390, height: 844 });
       // A browser that hasn't been asked about the tool's newest version: the strip comes with the drawer open, hidden under it.
       await p.goto(`${web}/#/app/ui-counter?change=1`);
       await p.locator(".drawer").waitFor();
@@ -1627,6 +1930,13 @@ export const operations = {
     } finally {
       await ctx.close();
     }
+  });
+  await step("Agents: the builder's \"builds tools\" pill is a link, not underlined", async () => {
+    await page.goto(`${web}/#/agents`);
+    const pill = page.locator(".agent-row", { hasText: "Claude Code" }).locator(".role-chips a.pill", { hasText: "builds tools" });
+    await pill.waitFor();
+    const line = await pill.evaluate((e: Element) => getComputedStyle(e).textDecorationLine);
+    if (line !== "none") throw new Error(`"builds tools" is drawn with ${line}`);
   });
   await step("a change goes live while the tool is open and its Change drawer closed: a toast says v… is ready, with Reload; the page waits for it (#110)", async () => {
     let release!: () => void;

@@ -55,10 +55,11 @@ export const CODES_KEPT = 200;
 
 /**
  * Egress's mark to the platform (POST `/egress`): a fetch out of `isolate` went out (1) or is over (-1);
- * or one was refused, and to which host (`denied`).
+ * or one was refused, and to which host (`denied`): a build's, told to that build, or any other isolate's, by isolate
+ * (the platform counts a live tool's for its Info page).
  */
 export const EGRESS_PATH = "/egress";
-export type EgressMark = { isolate: string; delta: 1 | -1 } | { build: string; denied: string };
+export type EgressMark = { isolate: string; delta: 1 | -1 } | { build: string; denied: string } | { isolate: string; denied: string };
 
 /** The scratch states whose refused hosts the hosts report reads: the tests', the sample data's and the visual check's. */
 const REPORTING = new Set(["test", "sample", "visual"]);

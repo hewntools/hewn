@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Settings: General · AI · Remote access · Data · About.
-import { ago, api, appIcon, BRAND, CHANGELOG_URL, capRef, CLI, commandBlock, confirmDialog, enc, fail, formSheet, h, invalidateCaps, modal, setWallpaper, sheetActions, skeleton, toast } from "../kit.js";
+import { ago, api, appIcon, BRAND, CHANGELOG_URL, capRef, changelogAt, CLI, commandBlock, confirmDialog, enc, fail, formSheet, h, invalidateCaps, modal, setWallpaper, sheetActions, skeleton, toast } from "../kit.js";
 import { installFromFileOrLink } from "./install.js";
 import { addPasskey, knownPasskeys, passkeyError, passkeysSupported } from "../passkey.js";
 import { deviceName } from "./add-passkey.js";
@@ -85,7 +85,8 @@ async function generalSection() {
     "general",
     h("h1", { class: "flush" }, "General"),
     settingsCard(
-      setting("Appearance", null, appearance),
+      // Under its word on a phone: beside it, the choice cuts "Appearance" off on a narrow one.
+      h("div", { class: "setting stack-narrow" }, h("div", { class: "grow" }, h("span", {}, "Appearance")), appearance),
       setting("Time zone", `${zone}${zone === browserZone() ? " · from this browser" : ""} · new schedules use it`, h("button", { class: "sm", onclick: () => timeZoneSheet(zone) }, "Change")),
       // Hosted: the host runs the sandbox.
       !s.hosted && setting("Sandbox", "Confines tool code and its network access", sandbox),
@@ -207,7 +208,7 @@ async function aiSection() {
   // When your builder reads code by itself (an agent's tool, a file or a link you install) or only when you ask: each read is a model call.
   const reading = h(
     "div",
-    { class: "setting" },
+    { class: "setting stack-narrow" },
     h("div", { class: "grow" }, h("span", { class: "strong" }, "Reading code"), h("span", { class: "sub" }, "Your builder says what an agent's tool, or one from a file or a link, does with your data before you allow or install it")),
     segmented([["always", "Every time"], ["asked", "When I ask"]], s.codeReading ?? "always", (v) => saveSettings({ codeReading: v }, v === "asked" ? "Code is read when you ask" : "Code is read every time"), { label: "Reading code" }),
   );
@@ -461,6 +462,9 @@ async function aboutSection() {
   const here = stillHere();
   const [status, machine, s] = await Promise.all([api("/status").catch(() => ({})), hewnMachine(), api("/settings").then(setSettings)]);
   const newer = status.latest && status.version && cmpVersion(status.latest, status.version) > 0;
+  // A bigger update (0.5 on 0.4): never installed by a plain upgrade, so it gets its own card with the steps. Hosted: the host moves it.
+  const bigger = !s.hosted && status.newerLine && status.version && cmpVersion(status.newerLine, status.version) > 0 ? status.newerLine : null;
+  const minor = (v) => String(v).split(".").slice(0, 2).join(".");
   const checking = s.releaseCheck !== false;
   const releaseCheck = h("input", { type: "checkbox", class: "switch", checked: checking, "aria-label": "Check for new versions" });
   releaseCheck.addEventListener("change", () => saveSettings({ releaseCheck: releaseCheck.checked }, releaseCheck.checked ? "Hewn checks for new versions" : "Hewn won't check for new versions"));
@@ -473,7 +477,7 @@ async function aboutSection() {
       { class: "card about-card" },
       brandTile(56),
       h("div", { class: "grow col" }, h("span", { class: "about-name" }, `${BRAND} ${status.version ?? ""}`), h("span", { class: "small muted" }, [status.dataFormat && `Data format ${status.dataFormat}`, status.abi && `ABI ${status.abi}`, !settings?.hosted && `on ${machine.word}`].filter(Boolean).join(" · "))),
-      newer ? h("span", { class: "pill warn with-dot" }, "update") : status.latest ? h("span", { class: "pill ok with-dot" }, "up to date") : h("span", { class: "pill" }, checking ? "can't check now" : "not checked"),
+      newer || bigger ? h("span", { class: "pill warn with-dot" }, "update") : status.latest ? h("span", { class: "pill ok with-dot" }, "up to date") : h("span", { class: "pill" }, checking ? "can't check now" : "not checked"),
     ),
     newer &&
       h(
@@ -484,8 +488,27 @@ async function aboutSection() {
         // Hosted: the host moves this Hewn to new releases.
         settings?.hosted
           ? h("div", { class: "small muted" }, "Upgrades happen for you. Your tools and data stay.")
-          : [h("div", { class: "small muted" }, "Upgrade from a terminal. Backups run first; your tools and data stay."), commandBlock(`${CLI} upgrade`)],
+          : [h("div", { class: "small muted" }, "Upgrade from a terminal. A backup runs first, and your tools and data stay."), commandBlock(`${CLI} upgrade`)],
         h("a", { class: "small", href: CHANGELOG_URL, target: "_blank", rel: "noopener" }, "What's new ›"),
+      ),
+    bigger &&
+      h(
+        "div",
+        { class: "card upgrade-card bigger-update" },
+        h(
+          "div",
+          { class: "col" },
+          h("div", { class: "row tight" }, h("span", { class: "strong grow" }, `${BRAND} ${bigger} is out`), h("span", { class: "pill info" }, "Bigger update")),
+          h("span", { class: "small muted" }, "Some things may work differently after it, so it waits until you choose to update."),
+        ),
+        h(
+          "ol",
+          { class: "numbered-steps" },
+          h("li", {}, h("div", {}, h("span", { class: "strong" }, "See what changes"), h("a", { class: "small", href: changelogAt(bigger), target: "_blank", rel: "noopener" }, `What's new in ${bigger} ›`))),
+          h("li", {}, h("div", {}, h("span", { class: "strong" }, "Run this in a terminal"), commandBlock(`${CLI} upgrade --to ${bigger}`))),
+          h("li", {}, h("div", {}, h("span", { class: "strong" }, "That's it"), h("span", { class: "small muted" }, "Hewn backs up your data, updates and restarts. Your tools and data stay."))),
+        ),
+        h("div", { class: "small muted upgrade-foot" }, `Not now? Nothing changes, and you keep getting ${minor(status.version)} updates.`),
       ),
     settingsCard(
       setting("Docs", "Getting started, building tools, agents, your data", h("a", { class: "btn sm", href: DOCS_URL, target: "_blank", rel: "noopener" }, "Open")),

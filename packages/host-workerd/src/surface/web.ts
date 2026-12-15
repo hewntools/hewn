@@ -12,7 +12,7 @@ import { fromBase64 } from "@hewntools/core/files.ts";
 import { cellsFromRows, cellsFromSvg } from "@hewntools/core/glyph.ts";
 import type { CallLogEntry, Platform } from "@hewntools/core/platform.ts";
 import { failureOf } from "@hewntools/core/platform/builds.ts";
-import { type CapabilityRow, STORE_CREATED } from "@hewntools/core/registry.ts";
+import { type CapabilityRow, STORE_CREATED, STORE_MADE_BY } from "@hewntools/core/registry.ts";
 import { SKILL_URL } from "@hewntools/core/skill.ts";
 import type { IntakeProgress, IntakeReply, IntakeRequest } from "./intake-types.ts";
 import { agentModels, intakeJob, jobModel, type Hosted, type SurfaceHost, type TunnelStatus } from "./host.ts";
@@ -290,9 +290,16 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
           versions: platform.registry.versions(id),
           grants: [...platform.registry.grants(id)],
           authorization: platform.authorization(id),
+          // Sites it tried and Hewn blocked (Info, under Allowed to, with Allow and Ignore).
+          blockedSites: platform.blockedSites(owner, id),
           usedBy: platform.usedBy(id),
         };
       }
+      // A blocked site: Allow saves a version that declares it (its next call reaches it); Ignore puts the row away.
+      case "POST sites":
+        if (arg === "allow") return platform.allowSite(owner, id, String((await readJson(req)).host ?? ""));
+        if (arg === "ignore") return (platform.ignoreSite(owner, id, String((await readJson(req)).host ?? "")), { ignored: true });
+        break;
       case "POST invoke": {
         const body = await readJson(req);
         return platform.invoke(owner, { capabilityId: id, operation: body.operation, operationVersion: body.operationVersion, input: body.input });
@@ -530,12 +537,14 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
   }
 
   if (resource === "inbox" && method === "GET") return inbox(platform, host, owner, url.searchParams.get("recent") === "1");
-  // The notice after an upgrade, seen (the Inbox that showed it closed, or it was opened): told about the version
-  // Hewn runs now, never lowering what was told.
+  // The notice after an upgrade, seen (the Inbox that showed it closed, or it was opened): told about the version that
+  // notice named, never one newer than Hewn runs (an upgrade while the Inbox was open is still to be shown), never
+  // lowering what was told. A page that doesn't say which tells nothing.
   if (resource === "inbox" && id === "release" && method === "POST") {
     platform.agents(owner); // owner only
-    const version = host.version ? await host.version().catch(() => undefined) : undefined;
-    if (version && parseVersion(version)) tell(platform, version);
+    const shown: unknown = (await readJson(req)).version;
+    const running = host.version ? await host.version().catch(() => undefined) : undefined;
+    if (typeof shown === "string" && parseVersion(shown) && running && (cmpVersion(shown, running) ?? 1) <= 0) tell(platform, shown);
     return { ok: true };
   }
 
@@ -702,10 +711,18 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     return { ...(host.status ? await host.status() : {}), abi: ABI, firstRun, agents: platform.agents(owner).length };
   }
 
-  // Home: a layout of icons and widgets. Widgets draw their cached view first, then refresh one by one.
-  if (resource === "home" && !id && method === "GET") return { layout: platform.homeLayout(owner), gallery: platform.widgetGallery(owner) };
+  // Home: a layout of icons and widgets. Widgets draw their cached view first, then refresh one by one. `changes`: where
+  // Home's question for what changed since starts.
+  if (resource === "home" && !id && method === "GET") return { layout: platform.homeLayout(owner), gallery: platform.widgetGallery(owner), changes: platform.homeChanges(owner, null).at };
+  // An open Home's question, every few seconds: what changed since it last asked.
+  if (resource === "home" && id === "changes" && method === "GET") return platform.homeChanges(owner, url.searchParams.get("since"));
   if (resource === "home" && id === "layout" && method === "PUT") return { layout: platform.setHomeLayout(owner, (await readJson(req)).entries) };
   if (resource === "home" && id === "widgets" && sub && arg === "refresh" && method === "POST") return platform.refreshHomeWidget(owner, sub);
+  // A press on a widget's button: the call and the redraw in one step.
+  if (resource === "home" && id === "widgets" && sub && arg === "press" && method === "POST") {
+    const b = await readJson(req);
+    return platform.pressHomeWidget(owner, sub, { operation: String(b.operation ?? ""), input: b.input }, b.confirmed === true);
+  }
   // A widget's current view without placing it (the Widgets dialog's preview).
   if (resource === "home" && id === "preview" && method === "POST") {
     const b = await readJson(req);
@@ -1123,13 +1140,13 @@ export interface InboxItem {
 export const RELEASE_TOLD = "inbox:release-told";
 /** The first version that says so: a Hewn on an older one runs a checkout ahead of its release, and says nothing. */
 const RELEASE_TOLD_FROM = "0.4.14";
-/** A release version: its numbers and pre-release identifiers ("0.4.14-rc.2+abc" → [0, 4, 14], ["rc", 2]); null for anything else ("unknown"). */
-function parseVersion(v: string): { core: number[]; pre: (string | number)[] } | null {
-  const m = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(v.trim());
+/** A release version: its numbers and pre-release identifiers ("0.4.14-rc.2+abc" → [0, 4, 14], ["rc", 2]); null for anything else ("unknown", a number). */
+function parseVersion(v: unknown): { core: number[]; pre: (string | number)[] } | null {
+  const m = typeof v === "string" ? /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(v.trim()) : null;
   return m ? { core: [m[1], m[2], m[3]].map(Number), pre: m[4] ? m[4].split(".").map((x) => (/^\d+$/.test(x) ? Number(x) : x)) : [] } : null;
 }
 /** "0.4.14" vs "0.4.13": >0 when a is newer, by semver's rules (a pre-release before its release, rc.1 before rc.2); null when either isn't a version. */
-export function cmpVersion(a: string, b: string): number | null {
+export function cmpVersion(a: unknown, b: unknown): number | null {
   const x = parseVersion(a);
   const y = parseVersion(b);
   if (!x || !y) return null;
@@ -1145,24 +1162,34 @@ export function cmpVersion(a: string, b: string): number | null {
   }
   return x.pre.length - y.pre.length;
 }
+/**
+ * Whether `version` is newer than the one told (`told`, as stored): a mark that can't be read (not a version) counts as
+ * not told, so the notice shows and seeing it writes a good one. Reading and writing the mark both ask this.
+ */
+const newerThanTold = (version: string, told: unknown) => (cmpVersion(version, told) ?? 1) > 0;
 /** Told about `version`: kept as the newest told (a stale page after a downgrade doesn't lower it). */
 function tell(platform: Platform, version: string) {
-  const told = platform.registry.getKv<string>(RELEASE_TOLD);
-  if (told === undefined || (cmpVersion(version, told) ?? 1) > 0) platform.registry.setKv(RELEASE_TOLD, version);
+  const told = platform.registry.getKv<unknown>(RELEASE_TOLD);
+  if (told === undefined || newerThanTold(version, told)) platform.registry.setKv(RELEASE_TOLD, version);
 }
 /**
  * After an upgrade: one quiet notice that names the version Hewn runs now, linking to the changelog, until the owner
  * has seen it (`POST /api/inbox/release`: the Inbox that showed it closed). After several unseen upgrades, one, for the
- * newest. A new Hewn (its store made on a version that marks it) starts told. Hewn fetches nothing for it: the version
- * is the running one's, asked of the host alone.
+ * newest. A new Hewn starts told: until its Inbox first loads, the version that made its store (STORE_MADE_BY) is the
+ * one told, so an upgrade before then still shows. Hewn fetches nothing for it: the version is the running one's, the
+ * host's own.
  */
 export async function releaseNotice(platform: Platform, host: Pick<SurfaceHost, "version">): Promise<InboxItem[]> {
   const version = host.version ? await host.version().catch(() => undefined) : undefined;
   // Not a release's version ("unknown"): nothing to say, nothing kept.
   if (!version || !parseVersion(version)) return [];
-  const told = platform.registry.getKv<string>(RELEASE_TOLD);
+  const madeBy = platform.registry.getKv<unknown>(STORE_MADE_BY);
+  // Never told yet: a store that says which version made it counts that one as told; one made before that mark but
+  // marked with its date is a new Hewn (told now, quietly); one made before either mark was updated from before 0.4.14.
+  const stored = platform.registry.getKv<unknown>(RELEASE_TOLD);
+  const told = stored !== undefined ? stored : parseVersion(madeBy) ? madeBy : undefined;
   if (told === undefined && (platform.registry.getKv(STORE_CREATED) !== undefined || (cmpVersion(version, RELEASE_TOLD_FROM) ?? 0) < 0)) return (tell(platform, version), []);
-  if (told !== undefined && (cmpVersion(version, told) ?? 0) <= 0) return [];
+  if (told !== undefined && !newerThanTold(version, told)) return (stored === undefined && tell(platform, version), []);
   return [{ kind: "release", id: version, title: `Hewn is updated to ${version}`, detail: "What's new ›", severity: "info", action: "What's new ›" }];
 }
 
