@@ -12,8 +12,8 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 import { builderSandboxAvailable, runEgress, wrapBuilder } from "@hewntools/cli/builders/sandbox.ts";
 import { startGate, unexpectedTools } from "@hewntools/cli/builders/tool-gate.ts";
-import { HAS_IPV6 } from "./helpers.ts";
 import { claudeIntakeArgs, claudeIntakeSandbox, claudeIntakeTools, claudeTalk } from "@hewntools/cli/intake.ts";
+import { HAS_IPV6 } from "./helpers.ts";
 
 const flag = (args: string[], name: string) => args[args.indexOf(name) + 1];
 

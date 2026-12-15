@@ -320,8 +320,11 @@ describe("the idle report on the workerd host", () => {
   before(async () => {
     h = await startTestHost({ resume: { intervalMs: 100, recheckMs: 1500, wall: () => Date.now() + wallOffset } });
     metricsPort = await freePort();
-    metrics = startMetrics({ port: metricsPort, url: h.sv.url, adminToken: h.sv.adminToken, version: "1.2.3", log: () => {}, status: h.sv.status });
-    await new Promise((r) => metrics.once("listening", r));
+    // Listening, or failing at once with the reason (its port taken meanwhile), not waiting for the runner's timeout.
+    let off: (line: string) => void = () => {};
+    const failed = new Promise<never>((_, reject) => (off = (line) => /is off/.test(line) && reject(new Error(line))));
+    metrics = startMetrics({ port: metricsPort, url: h.sv.url, adminToken: h.sv.adminToken, version: "1.2.3", log: (l) => off(l), status: h.sv.status });
+    await Promise.race([new Promise((r) => metrics.once("listening", r)), failed]);
     const b = await h.sv.admin("install", { name: "Running Log", purpose: "x", dir: SEED, wait: true });
     assert.equal(b.status, "promoted", b.log.join("\n"));
   });

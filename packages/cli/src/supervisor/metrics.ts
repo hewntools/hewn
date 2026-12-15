@@ -129,6 +129,11 @@ export function startMetrics(o: { port: number; url: string; adminToken: string;
   // (taken, not allowed) is logged and left off: Hewn itself keeps running.
   let host = "::";
   const listen = (on: string) => ((host = on), server.listen(o.port, on));
+  // Not a port at all (70000, -1, 1.5): listen would throw before any error event. Said, and left off.
+  if (!Number.isInteger(o.port) || o.port < 0 || o.port > 65535) {
+    o.log(`metrics port :${o.port} is off: HEWN_METRICS_PORT must be a whole number from 1 to 65535. Hewn keeps running.`);
+    return server;
+  }
   server.on("listening", () => {
     const { address } = server.address() as { address: string };
     o.log(`metrics on :${o.port}/metrics, the idle report on :${o.port}/status${address === "0.0.0.0" ? " (IPv4 only: this machine has no IPv6)" : ""}`);

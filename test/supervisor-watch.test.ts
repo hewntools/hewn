@@ -26,6 +26,15 @@ test("metrics: a port that can't be opened is logged and left off, and the proce
   assert.match(logs.join("\n"), new RegExp(`^metrics port :${port} is off: something else is using it\\. Set HEWN_METRICS_PORT to a free port and restart to have it \\(EADDRINUSE\\)\\. Hewn keeps running\\.$`));
 });
 
+test("metrics: a value that isn't a port is said, and left off, not thrown", () => {
+  for (const port of [70000, -1, 1.5]) {
+    const logs: string[] = [];
+    const server = startMetrics({ port, url: "http://127.0.0.1:9", adminToken: "x", version: "1.2.3", log: (m) => logs.push(m), status: async () => ({ idle: true }) as never });
+    assert.equal(server.listening, false);
+    assert.match(logs.join("\n"), /^metrics port :.* is off: HEWN_METRICS_PORT must be a whole number from 1 to 65535\. Hewn keeps running\.$/, String(port));
+  }
+});
+
 test("metrics: on a machine without IPv6 (:: refused with EAFNOSUPPORT), it listens on IPv4 and says so", async (t) => {
   const listen = http.Server.prototype.listen;
   // The kernel's answer on a machine with no IPv6, for the listen on :: alone.
