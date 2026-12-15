@@ -23,7 +23,7 @@ test("metrics: a port that can't be opened is logged and left off, and the proce
   // Only an uncaught exception would end the test process: it goes on, with the reason in the log.
   for (let i = 0; i < 50 && !logs.length; i++) await new Promise((r) => setTimeout(r, 20));
   assert.equal(server.listening, false);
-  assert.match(logs.join("\n"), new RegExp(`^metrics port :${port} is off: something else is using it \\(EADDRINUSE\\)\\. Hewn keeps running`));
+  assert.match(logs.join("\n"), new RegExp(`^metrics port :${port} is off: something else is using it\\. Set HEWN_METRICS_PORT to a free port and restart to have it \\(EADDRINUSE\\)\\. Hewn keeps running\\.$`));
 });
 
 test("metrics: on a machine without IPv6 (:: refused with EAFNOSUPPORT), it listens on IPv4 and says so", async (t) => {

@@ -127,14 +127,23 @@ export function startMetrics(o: { port: number; url: string; adminToken: string;
   });
   // On every address (IPv6 and IPv4 both), or IPv4 alone where the machine has no IPv6. A port that can't be opened
   // (taken, not allowed) is logged and left off: Hewn itself keeps running.
-  const listen = (host: string) => server.listen(o.port, host);
+  let host = "::";
+  const listen = (on: string) => ((host = on), server.listen(o.port, on));
   server.on("listening", () => {
     const { address } = server.address() as { address: string };
     o.log(`metrics on :${o.port}/metrics, the idle report on :${o.port}/status${address === "0.0.0.0" ? " (IPv4 only: this machine has no IPv6)" : ""}`);
   });
   server.on("error", (e: NodeJS.ErrnoException) => {
-    if (e.code === "EAFNOSUPPORT" && !server.listening) return listen("0.0.0.0");
-    o.log(`metrics port :${o.port} is off: ${e.code === "EADDRINUSE" ? "something else is using it" : e.code === "EACCES" ? "not allowed to listen on it" : e.message} (${e.code ?? "error"}). Hewn keeps running; set HEWN_METRICS_PORT to a free port and restart to have it.`);
+    // Once it's serving, an error (an accept that failed, EMFILE) leaves the port open: it's only said.
+    if (server.listening) return o.log(`metrics: ${e.message}`);
+    if (e.code === "EAFNOSUPPORT" && host === "::") return listen("0.0.0.0");
+    const why =
+      e.code === "EADDRINUSE"
+        ? "something else is using it. Set HEWN_METRICS_PORT to a free port and restart to have it"
+        : e.code === "EACCES"
+          ? "not allowed to listen on it. Use a port above 1023, or allow Hewn to listen on this one, and restart to have it"
+          : `${e.message}. Restart to try again`;
+    o.log(`metrics port :${o.port} is off: ${why} (${e.code ?? "error"}). Hewn keeps running.`);
   });
   listen("::");
   return server;
