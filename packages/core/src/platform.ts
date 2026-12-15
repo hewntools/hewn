@@ -28,9 +28,10 @@ import { Builds, BUILDS_PER_HOUR, type BuildView, type BuildStepState, MAX_RUNNI
 import { CHECKS_PER_HOUR, type ClientCheck, type Pack, PACK_LINK_MS, PACK_PAGE_BYTES, Submissions } from "./platform/submissions.ts";
 import type { CodeFile, CodeText } from "./code.ts";
 import { Validation } from "./platform/validation.ts";
-import { Widgets, type HomeEntryView, type WidgetResult } from "./platform/widgets.ts";
+import { Widgets, type HomeEntryView, type HomeRefresh, type WidgetResult } from "./platform/widgets.ts";
 import { Housekeeping, LOG_RETENTION_DAYS } from "./platform/housekeeping.ts";
 import { Activity, type ActivityView } from "./platform/activity.ts";
+import { Changes, type ChangesView } from "./platform/changes.ts";
 import { type StallRole, Stalls, type Suspension } from "./platform/stalls.ts";
 import { type TryOpened, Trying } from "./platform/trying.ts";
 import { type Pass, passesIn } from "./passes.ts";
@@ -187,6 +188,8 @@ export class Platform {
   interruptWaitMs = 10_000;
   /** What the owner and their agents are doing, for a host's idle report (platform/activity.ts). */
   activity: Activity;
+  /** What changed in tools' data and in the tool list, for an open Home's question (platform/changes.ts). */
+  readonly changes = new Changes();
   /** Per-build live events: `${buildId}` → line; `${buildId}:done` → final view. */
   private events = new Events();
   /** The domains (platform/) the methods below hand their calls to. */
@@ -200,6 +203,8 @@ export class Platform {
     this.agentStore = new AgentStore(opts.sql);
     this.activity = new Activity(this.registry);
     this.agentStore.onChange = () => this.events.emit("changed");
+    // What may change what agents see may change Home's tool list too.
+    this.events.on("changed", () => this.changes.list());
     // Everything worth a log line may change what agents see (catalog, readiness): open MCP
     // sessions re-check their tool lists (debounced, and only notified when it differs).
     const log = opts.logger ?? (() => {});
@@ -467,7 +472,9 @@ export class Platform {
   setHomeLayout(owner: Agent, entries: unknown): HomeEntryView[] { return this.d.widgets.setHomeLayout(owner, entries); }
   placeWidget(owner: Agent, entry: { id: string; widget: string; size: string; input?: Record<string, unknown> }): HomeEntryView[] { return this.d.widgets.placeWidget(owner, entry); }
   removeWidget(owner: Agent, capabilityId: string, name: string): Promise<BuildView> { return this.d.widgets.removeWidget(owner, capabilityId, name); }
-  refreshHomeWidget(owner: Agent, key: string): Promise<{ view: unknown; at: string | null; error: string | null }> { return this.d.widgets.refreshHomeWidget(owner, key); }
+  refreshHomeWidget(owner: Agent, key: string): Promise<HomeRefresh> { return this.d.widgets.refreshHomeWidget(owner, key); }
+  pressHomeWidget(owner: Agent, key: string, press: { operation: string; input?: unknown }, confirmed?: boolean): Promise<HomeRefresh | { confirm: true }> { return this.d.widgets.pressHomeWidget(owner, key, press, confirmed); }
+  homeChanges(owner: Agent, since: string | null): ChangesView { return this.d.widgets.homeChanges(owner, since); }
 
   // ---------- housekeeping (platform/housekeeping.ts) ----------
 

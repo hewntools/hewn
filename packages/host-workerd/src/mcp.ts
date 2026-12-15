@@ -220,13 +220,13 @@ export const toolSignature = (platform: Platform, agent: Agent) => JSON.stringif
  * One MCP server per session, for the authenticated agent. `agent()` is read per request, so
  * scope changes apply mid-session; tools are listed fresh each time.
  */
-export function createMcpServer(platform: Platform, agent: () => Agent, log: (line: string) => void = (l) => console.error(l), opts: { widgetHtml?: () => Promise<string>; docs?: Docs; origin?: () => string | undefined } = {}): Server {
+export function createMcpServer(platform: Platform, agent: () => Agent, log: (line: string) => void = (l) => console.error(l), opts: { widgetHtml?: () => Promise<string>; docs?: Docs; origin?: () => string | undefined; listChanged?: boolean } = {}): Server {
   const caps = agent().scopes.has("discover") ? platform.list(agent()) : [];
   const instructions = `${SERVER_INSTRUCTIONS}\n\n${catalog(caps)}`;
   // cfworker validation: no eval, so the same server runs on workerd.
   const server = new Server(
     serverInfo(platform.version),
-    { capabilities: { tools: { listChanged: true }, ...(opts.widgetHtml ? { resources: {} } : {}) }, instructions, jsonSchemaValidator: new CfWorkerJsonSchemaValidator() },
+    { capabilities: { tools: opts.listChanged === false ? {} : { listChanged: true }, ...(opts.widgetHtml ? { resources: {} } : {}) }, instructions, jsonSchemaValidator: new CfWorkerJsonSchemaValidator() },
   );
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: toolsFor(platform, agent()).map(listed) }));

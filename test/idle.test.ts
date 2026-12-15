@@ -206,6 +206,8 @@ describe("requests: the owner and agents count; refreshes, /health and refused r
     assert.ok(at);
     await tick();
     assert.equal((await api("/capabilities", { headers: { "x-hewn-refresh": "1" } })).status, 200);
+    // Home's question for what changed, every few seconds.
+    assert.equal((await api("/home/changes?since=", { headers: { "x-hewn-refresh": "1" } })).status, 200);
     assert.equal((await http("/health", { host: "127.0.0.1" })).status, 200);
     const saved = cookie;
     cookie = "";
