@@ -85,7 +85,8 @@ async function generalSection() {
     "general",
     h("h1", { class: "flush" }, "General"),
     settingsCard(
-      setting("Appearance", null, appearance),
+      // Under its word on a phone: beside it, the choice cuts "Appearance" off on a narrow one.
+      h("div", { class: "setting stack-narrow" }, h("div", { class: "grow" }, h("span", {}, "Appearance")), appearance),
       setting("Time zone", `${zone}${zone === browserZone() ? " · from this browser" : ""} · new schedules use it`, h("button", { class: "sm", onclick: () => timeZoneSheet(zone) }, "Change")),
       // Hosted: the host runs the sandbox.
       !s.hosted && setting("Sandbox", "Confines tool code and its network access", sandbox),

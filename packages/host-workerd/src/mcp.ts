@@ -26,10 +26,12 @@ interface Tool {
   scopes: Scope[];
   description: string;
   inputSchema: JSONSchema;
+  /** What a successful call returns (the spec's): the result goes out as structured content too. */
+  outputSchema?: JSONSchema;
   handler: (args: Record<string, any>, ctx: CallContext) => unknown;
   /** Tool `_meta` (MCP Apps: the UI resource that renders the result). */
   meta?: Record<string, unknown>;
-  /** Shape the result (default: its JSON as text). */
+  /** Shape the result (default: its JSON as text, and with an outputSchema the result itself as structured content). */
   format?: (result: any) => { content: ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: string })[]; structuredContent?: Record<string, unknown> };
 }
 
@@ -97,23 +99,25 @@ const BUILDS = new Set(["capabilities_create", "capabilities_modify", "capabilit
  * tools that list them (`catalog`), and the models this agent may ask for on the build tools (`models`). Without
  * either, the same on every machine: what `hewn mcp --inspect` lists.
  */
-function definition(t: AgentTool, owner: { catalog?: string; models?: string } = {}): Pick<Tool, "name" | "title" | "annotations" | "description" | "inputSchema" | "meta"> {
+function definition(t: AgentTool, owner: { catalog?: string; models?: string } = {}): Pick<Tool, "name" | "title" | "annotations" | "description" | "inputSchema" | "outputSchema" | "meta"> {
   return {
     name: t.name,
     title: t.title,
     ...(t.annotations ? { annotations: t.annotations } : {}),
     description: t.description + (t.catalog && owner.catalog ? owner.catalog : "") + (BUILDS.has(t.name) && owner.models ? owner.models : ""),
     inputSchema: t.inputSchema,
+    ...(t.outputSchema ? { outputSchema: t.outputSchema } : {}),
     ...(t.widgetApp ? { meta: { ui: { resourceUri: WIDGET_APP_URI }, "ui/resourceUri": WIDGET_APP_URI } } : {}),
   };
 }
 
 /** A tool as tools/list sends it. */
-const listed = ({ name, title, annotations, description, inputSchema, meta }: Pick<Tool, "name" | "title" | "annotations" | "description" | "inputSchema" | "meta">) => ({
+const listed = ({ name, title, annotations, description, inputSchema, outputSchema, meta }: Pick<Tool, "name" | "title" | "annotations" | "description" | "inputSchema" | "outputSchema" | "meta">) => ({
   name,
   title,
   description,
   inputSchema: inputSchema as any,
+  ...(outputSchema ? { outputSchema: outputSchema as any } : {}),
   // The title again for clients that read it there (an older revision of MCP), with the tool's promises if it makes any.
   annotations: { title, ...annotations },
   ...(meta ? { _meta: meta } : {}),
@@ -147,7 +151,11 @@ function platformTools(platform: Platform, agent: Agent, caps: CapabilitySummary
     capabilities_modify: { handler: (a) => platform.modify(agent, a as any) },
     capabilities_add_widgets: { handler: (a) => platform.addWidgets(agent, a as any) },
     capabilities_request_access: { handler: (a) => platform.requestAccess(agent, a.capabilityId, a.note) },
-    schedules_list: { handler: (a) => platform.listSchedules(agent, a.capabilityId) },
+    schedules_list: {
+      handler: (a) => platform.listSchedules(agent, a.capabilityId),
+      // Structured content is an object: the list goes in one, and the text stays the list, as it always was.
+      format: (r) => ({ content: [{ type: "text", text: JSON.stringify(r, null, 2) }], structuredContent: { schedules: r } }),
+    },
     schedules_propose: { handler: (a) => platform.proposeSchedule(agent, a as any) },
     builds_get: { handler: (a) => platform.getBuild(agent, a.buildId) },
     builds_wait: {
@@ -171,9 +179,10 @@ function platformTools(platform: Platform, agent: Agent, caps: CapabilitySummary
     capabilities_check: {
       handler: (a) => platform.checkFiles(agent, a),
       // The check's text first (what passed and failed, what to fix), then its renders as images; their names, in that order, in structuredContent (no image data there: a client may show it to the model as text).
+      // The report goes in structuredContent too: Claude Code shows its model structuredContent in place of the text.
       format: (r: ClientCheck) => ({
         content: [{ type: "text", text: r.text }, ...r.images.map((i) => ({ type: "image" as const, data: toBase64(i.png), mimeType: "image/png" }))],
-        structuredContent: { passed: r.passed, failures: r.failures, warnings: r.warnings, defects: r.defects, screenshots: r.images.map((i) => i.name) },
+        structuredContent: { passed: r.passed, report: r.text, failures: r.failures, warnings: r.warnings, defects: r.defects, screenshots: r.images.map((i) => i.name) },
       }),
     },
     capabilities_submit: { handler: (a) => platform.submitFiles(agent, a) },
@@ -251,7 +260,9 @@ export function createMcpServer(platform: Platform, agent: () => Agent, log: (li
                 .sendNotification({ method: "notifications/progress", params: { progressToken: token, progress: ++n, message } })
                 .catch(() => {});
       const result = await tool.handler(args, { progress, signal: extra.signal });
-      return tool.format ? tool.format(result) : { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+      if (tool.format) return tool.format(result);
+      // The text for apps that read only text; the same result as structured content where the spec gives its shape.
+      return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }], ...(tool.outputSchema ? { structuredContent: result as Record<string, unknown> } : {}) };
     } catch (e) {
       const err =
         e instanceof PlatformError
