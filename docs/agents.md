@@ -32,6 +32,13 @@ Each one also gets the Skill **build a Hewn tool** ([Tools an agent writes itsel
 
 Start a new agent session afterwards, so it sees the tools.
 
+Running Codex with no one there to approve (`codex exec`)? It refuses Hewn's tools that aren't marked read-only: it can check a tool it writes, but not get the pack or hand the tool over, and it can't record anything in your tools. To let it use them, add this to `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.hewn]
+default_tools_approval_mode = "approve"
+```
+
 The same agent can also [build your tools](concepts.md#hewns-two-jobs). The last step of connecting it offers that, or choose later in Settings › AI.
 
 ## claude.ai, Claude Desktop and ChatGPT
