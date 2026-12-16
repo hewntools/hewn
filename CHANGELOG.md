@@ -28,6 +28,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 ### Fixes
 
+- **On a Mac, a connection that closes at once no longer stops Hewn's processes.** A program that connected to one of the sockets between Hewn's two workerd processes and hung up before workerd read it made that process exit, and calls running then failed; under load, Hewn's own check on the tools' process could do it. Hewn now runs workerd 1.20261201.1, which takes such a connection and moves on, and the check no longer hangs up early. Linux wasn't affected.
 - On a desktop, a version's page keeps a long tool name in its side column, ending in … (hover it for the whole name), instead of running into the page beside it. See [A tool's page](docs/using-hewn.md#a-tools-page).
 - On a phone, a version's page ends a long tool name in … above its sections, instead of letting it run off the screen in a row you could only scroll. See [On a phone](docs/using-hewn.md#on-a-phone).
 - A tool's **Change it** box says *Ask for a change*. It used to ask what the tool should also do with the tool's whole name in it, which a long name ran past and a phone cut off. See [A tool's page](docs/using-hewn.md#a-tools-page).

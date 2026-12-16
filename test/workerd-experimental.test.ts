@@ -16,18 +16,12 @@ import { buildHostFiles } from "@hewntools/cli/supervisor/bundle.ts";
 import { freePort } from "./workerd-helpers.ts";
 
 /**
- * What tool code sees with the flag, --expose-gc and the guard that it doesn't see without them: one method on the
- * context of its own entrypoint (mapVirtualHost routes a host name to a Fetcher, and the only Fetchers a tool holds
- * are its own), and a `gc` global that is undefined and read-only (V8 makes the one --expose-gc adds non-configurable;
- * the guard takes its value away).
+ * What tool code sees with the flag, --expose-gc and the guard that it doesn't see without them: a `gc` global that is
+ * undefined and read-only (V8 makes the one --expose-gc adds non-configurable; the guard takes its value away). On
+ * workerd 1.20261201.1, `mapVirtualHost` on a context is there without the flag too (it routes a host name to a
+ * Fetcher, and the only Fetchers a tool holds are its own), so it's no longer the flag's.
  */
-const ADDED = [
-  "entrypointCtx^.constructor.prototype.mapVirtualHost",
-  "entrypointCtx^.mapVirtualHost",
-  "entrypointCtx^.mapVirtualHost.length",
-  "entrypointCtx^.mapVirtualHost.name",
-  "globalThis.gc",
-];
+const ADDED = ["globalThis.gc"];
 /** And what it no longer sees: nested facets, and deleteAll (the guard's own, flag or not). */
 const REMOVED = [
   "ctx.facets",
@@ -97,7 +91,7 @@ export default class extends WorkerEntrypoint {
 
 const MODULES = [
   ...builtinModules.filter((m) => !m.startsWith("_")).map((m) => (m.startsWith("node:") ? m : `node:${m}`)),
-  ...["sockets", "workers", "email", "workflows", "pipelines", "node"].map((m) => `cloudflare:${m}`),
+  ...["sockets", "workers", "durable-objects", "email", "workflows", "pipelines", "node"].map((m) => `cloudflare:${m}`),
   ...["fuzzilli", "stdin", "unsafe", "unsafe-eval"].map((m) => `workerd:${m}`),
 ];
 
@@ -180,7 +174,7 @@ after(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-test("the experimental flag gives a tool's code nothing the guard doesn't take away, but one method on its own entrypoint's context", () => {
+test("the experimental flag gives a tool's code nothing the guard doesn't take away, but a gc that's undefined", () => {
   const before = new Set(surfaces.before), now = new Set(surfaces.now);
   // The probe really looked: globals, storage, builtin modules.
   for (const k of ["globalThis^.fetch", "sql^.exec", "cursor^.toArray", "node:buffer:Buffer", "cloudflare:sockets:connect"]) assert.ok(before.has(k) && now.has(k), k);

@@ -37,6 +37,12 @@ export const operations = {
     tick(db, "slow");
     return {};
   },
+  // One SQL statement that never ends (a recursive count with no stop): the time goes in SQLite, not in the tool's code.
+  // It takes an input, so checks that call every read without one (the no-loss check's) leave it alone.
+  "grind@1": (_: unknown, ctx: Ctx) => {
+    if (fuzzed(ctx)) return {};
+    return ctx.db.prepare("WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c) SELECT max(x) AS m FROM c").all()[0];
+  },
   "spin@1": (_: unknown, ctx: Ctx) => {
     if (fuzzed(ctx)) return {};
     for (;;) {}

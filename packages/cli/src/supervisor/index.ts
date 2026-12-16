@@ -1022,7 +1022,10 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
         }
         done(res.statusCode === 200);
       });
-      req.on("timeout", () => (req.destroy(), done(false)));
+      // Too slow is a failed check, but the connection stays until the answer comes: one closed before workerd has
+      // accepted it made workerd exit on macOS before 1.20261126 (#328). A tools process that never answers is
+      // restarted by the watchdog, which ends it.
+      req.on("timeout", () => done(false));
       req.on("error", () => done(false));
       req.end();
     });

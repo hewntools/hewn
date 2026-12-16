@@ -103,7 +103,7 @@ strip(protoOf(globalThis), ["Datagram"]);
 // inherited), a tool that can still see a `gc` doesn't start.
 if (own(globalThis, "gc")) defineProperty(globalThis, "gc", { value: undefined, writable: false });
 if (typeof (globalThis as { gc?: unknown }).gc !== "undefined") throw new Failure("can't take gc away from this tool");
-strip(AbortSignal.prototype as unknown as Record<string, unknown>, ["skipReleaseForTest", "getNativeRegistrationCountForTest"]);
+strip(AbortSignal.prototype as unknown as Record<string, unknown>, ["skipReleaseForTest", "getNativeRegistrationCountForTest", "dropRpcTriggersForTest"]);
 
 /** Limit the database of the facet being constructed (call before `super`). */
 export function lockStorage(ctx: DurableObjectState): void {

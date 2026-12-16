@@ -217,6 +217,34 @@ const hewn = (home: string, ...args: string[]) =>
   );
 
 /** Wait until `fn` holds (at most 20 s). */
+
+describe("one SQL statement that never ends (workerd host)", () => {
+  let h: TestHost;
+  before(async () => {
+    h = await startTestHost();
+    const r = await h.sv.admin("install", { name: "Runaway", purpose: "runs on", dir: join(FIXTURES, "runaway"), wait: true });
+    assert.equal(r.status, "promoted", r.log.join("\n"));
+  });
+  after(() => h?.stop());
+
+  // SQLite runs it outside the tool's code, where nothing in the isolate can stop it, and workerd caps a statement's
+  // size, not its running time (SQLITE_LIMIT_VDBE_OP is the compiled program's length). What holds is Hewn's: the
+  // tools stop answering, the watchdog restarts them, the call fails, the platform keeps running.
+  test("the tools are restarted as for code that never yields, and the call fails, well within a call's deadline", { timeout: CALL_DEADLINE_MS }, async () => {
+    const before = { platform: h.sv.restarts(), tools: h.sv.toolsRestarts() };
+    const started = Date.now();
+    await assert.rejects(h.invoke("runaway", "grind", { forever: true }), "the stuck call fails");
+    await until(() => h.sv.toolsRestarts() > before.tools);
+    assert.ok(Date.now() - started < CALL_DEADLINE_MS, `it took ${Date.now() - started} ms`);
+    assert.equal(h.sv.restarts(), before.platform, "the platform kept running");
+    await until(() => fetch(`${h.sv.url}/health`).then((r) => r.ok, () => false));
+    const log: string[] = (await h.sv.admin("logs", { capabilityId: "runaway", n: 20 })).lines;
+    assert.ok(log.some((l) => /^\S+ user grind@1 ERROR stalled: Hewn's tools stopped responding while this ran and were restarted \d+ms$/.test(l)), log.join("\n"));
+    await h.invoke("runaway", "tick", { tag: "after-grind" });
+    assert.equal((await h.invoke("runaway", "count")).result.rows["after-grind"], 1, "the next call goes through");
+  });
+});
+
 async function until(fn: () => boolean | Promise<boolean>) {
   const end = Date.now() + 20_000;
   while (!(await fn())) {
