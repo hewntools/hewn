@@ -263,9 +263,13 @@ export async function runCli(command: string, args: string[], job: BuildJob, for
     // On a loaded machine the timer can fire late, before the output already waiting is read (timers run before I/O):
     // it gives that output a turn first, and a sign of life read then has put it off. A file written since the last
     // sign, that its watch hasn't told of yet, puts it off too (hewn #329).
+    // Not quiet that long after all (a sign of life read meanwhile, or a timer a moment early by the wall clock):
+    // it waits out the rest.
     const stopIdle = () =>
       setImmediate(() => {
-        if (ended || Date.now() - lastSign < idleMs) return;
+        if (ended) return;
+        const quiet = Date.now() - lastSign;
+        if (quiet < idleMs) return void (clearTimeout(idleTimer), (idleTimer = setTimeout(stopIdle, idleMs - quiet)));
         if (writtenSince(job.workspace, lastSign)) busy(true);
         else ((idle = true), stopRun(child));
       });
