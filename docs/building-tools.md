@@ -182,7 +182,7 @@ Within a week of a build, the tool asks once: **Got what you asked for?** **Not 
 
 The proposal is a short brief: what changes, what must keep working, what you decided. The builder must keep existing operations working; Hewn's checks refuse a version that breaks one.
 
-A change can build a [connection](connections.md) first, then wait for it. It can't build a separate new tool (say, a Weather tool this one would read): the chat says so and offers **Start it in New tool**, which opens New with that tool's draft in the box, to send when you're ready. Back in the tool's change panel (in the same browser tab, which keeps the conversation), the note says once the new tool is built: send a message and the change goes on, with the new tool to use.
+A change can build a [connection](connections.md) first, then wait for it. It can't build a separate new tool (say, a Weather tool this one would read): the chat says so and offers **Start it in New tool**, which opens New with that tool's draft in the box, to send when you're ready. Back in the tool's change panel (in the same browser tab, which keeps the conversation), the note says once the new tool is built: send a message and the change goes on, with the new tool to use. A change on held work or a failed build isn't kept that way: its note says to ask for the change again once the new tool is built.
 
 Changes to one tool take turns: a second one waits, then starts from whatever version the first leaves. An agent's change waiting for approval doesn't hold the next one up.
 

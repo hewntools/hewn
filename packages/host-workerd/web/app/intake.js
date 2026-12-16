@@ -368,7 +368,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
       // It takes a proposal's place: an earlier card (a change that needs this tool) can't be built from here any more,
       // and a later one replaces it.
       messages.push(turnOf(reply));
-      showProposal(newToolNote(reply.draft), `new tool ${reply.draft.name}`);
+      showProposal(newToolNote(reply.draft, false, keeps), `new tool ${reply.draft.name}`);
     } else {
       // The whole draft, so "Keep talking" changes it instead of starting over.
       messages.push(turnOf(reply));
@@ -898,15 +898,16 @@ const conversationNodes = (turns, ctx = {}) =>
  * A separate new tool a change needs: only New tool builds one, so the chat stops here, with the way on. Once a tool
  * by that name is in Hewn (looked up as the note shows, and when its tab is shown again), the note says where it is
  * instead (building, live, or neither yet: held or failed), and offers no second one. `readOnly` (a kept conversation shown elsewhere, a build's or a version's): only
- * the record of what it needed.
+ * the record of what it needed. `kept`: this conversation waits in the tab for the owner to come back to (one on held
+ * work or a failed build isn't kept, so it says to start the change again).
  */
-function newToolNote(d, readOnly = false) {
+function newToolNote(d, readOnly = false, kept = true) {
   if (readOnly) return h("div", { class: "notice info new-tool-note" }, h("span", { class: "grow" }, "It needed ", capRef({ id: slug(d.name), name: d.name }), " built from New tool first."));
   const open = () => goWith("#/new", { target: "new", text: [`${d.name}: ${d.purpose}`, d.requirements].filter(Boolean).join("\n\n") });
   const el = h(
     "div",
     { class: "notice info new-tool-note" },
-    h("span", { class: "grow" }, "Build ", capRef({ id: slug(d.name), name: d.name }), " from New tool first, then come back for this change."),
+    h("span", { class: "grow" }, "Build ", capRef({ id: slug(d.name), name: d.name }), kept ? " from New tool first, then come back for this change." : " from New tool first, then ask for this change again."),
     h("button", { type: "button", class: "sm", onclick: open }, "Start it in New tool"),
   );
   const look = () =>
