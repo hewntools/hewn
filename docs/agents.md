@@ -39,6 +39,8 @@ Running Codex with no one there to approve (`codex exec`)? It refuses Hewn's too
 default_tools_approval_mode = "approve"
 ```
 
+That approves every Hewn tool for that Codex, not just these: cancelling a build and running your tools' operations too. An operation marked **destructive** still [waits for you](#what-agents-can-do) to allow it in Hewn; cancelling a build doesn't.
+
 The same agent can also [build your tools](concepts.md#hewns-two-jobs). The last step of connecting it offers that, or choose later in Settings › AI.
 
 ## claude.ai, Claude Desktop and ChatGPT
