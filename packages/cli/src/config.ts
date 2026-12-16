@@ -171,9 +171,11 @@ export function writeConfig(home: Home, change: Partial<Omit<PlatformConfig, "ba
 /**
  * What hewn serve says at start when platform.json names a builder or intake: it keeps those in its own
  * settings (Settings › AI), so the file's are never read (homes up to 0.4.2 stored them, and a hand edit
- * would look like it worked). Undefined when there's neither.
+ * would look like it worked). Undefined when there's neither, or when hosted (the host builds; the owner
+ * has no terminal to see it).
  */
-export function unreadJobsLine(home: Home): string | undefined {
+export function unreadJobsLine(home: Home, opts: { hosted?: boolean } = {}): string | undefined {
+  if (opts.hosted) return undefined;
   const p = path(home);
   const raw: Record<string, unknown> = existsSync(p) ? JSON.parse(readFileSync(p, "utf8")) : {};
   const keys = (["builder", "intake"] as const).filter((k) => raw[k] !== undefined);

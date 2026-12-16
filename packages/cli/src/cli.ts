@@ -214,7 +214,7 @@ async function main() {
       const hosted = hostedFromEnv();
       if (hosted) log("hosted: the web client sends the owner to the host, not to a terminal");
       // A builder or intake in platform.json looks set but isn't: said at start, where the owner looks.
-      const unread = hosted ? undefined : unreadJobsLine(home);
+      const unread = unreadJobsLine(home, { hosted: !!hosted });
       if (unread) log(unread);
       // A copy of someone's Hewn (a restore drill): no schedules (HEWN_SCHEDULES=off), little or no network (HEWN_NETWORK).
       const copy = copySwitchesFromEnv();
