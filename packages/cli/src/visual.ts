@@ -37,6 +37,10 @@ figure { margin: 0; display: flex; flex-direction: column; gap: 6px; } figcaptio
 .cell { display: flex; --font: ${FIT_FONT}; font-family: var(--font); letter-spacing: ${FIT_TRACK}; }
 .cell .jw-value { letter-spacing: calc(-0.03em + ${FIT_TRACK}); } .cell .jw .jw-value.jw-value-sm { letter-spacing: calc(-0.01em + ${FIT_TRACK}); } .cell .jw-unit { letter-spacing: ${FIT_TRACK}; } .cell > .jw { flex: 1; } .small { width: 112px; height: 116px; } .medium { width: 236px; height: 116px; } .large { width: 236px; height: 268px; }`;
 const SHEET_JS = `import { renderWidget } from "/_platform/widgets.js";
+// First, so a widget that fails to render can't leave it unanswered: whether the fit's fonts are here.
+const probe = document.createElement("canvas").getContext("2d");
+probe.font = "100px " + ${JSON.stringify(FIT_FONT)};
+window.fitFont = Math.abs(probe.measureText(${JSON.stringify(FIT_PROBE.text)}).width - ${FIT_PROBE.width}) < 1;
 const widgets = await (await fetch("/api/sheet")).json();
 const sheet = document.getElementById("sheet");
 for (const w of widgets) for (const size of w.sizes) {
@@ -52,9 +56,6 @@ for (const w of widgets) for (const size of w.sizes) {
 // Content cut off at a size fails the check: the widget should drop that size or show less there.
 // Revealed text counts too (it replaces the body when "Show" is tapped). Only in the fit's own fonts: in any other
 // the verdict would be the machine's, so it isn't given (the check says so).
-const probe = document.createElement("canvas").getContext("2d");
-probe.font = "100px " + ${JSON.stringify(FIT_FONT)};
-window.fitFont = Math.abs(probe.measureText(${JSON.stringify(FIT_PROBE.text)}).width - ${FIT_PROBE.width}) < 1;
 await document.fonts.ready;
 await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 const clipped = (el) => el && el.scrollHeight > el.clientHeight + 2;
@@ -499,7 +500,7 @@ export function chromiumCheck(browser: string | undefined = findBrowser()): Visu
         const light = await sheet.shot();
         await sheet.scheme("dark");
         const dark = await sheet.shot();
-        const fit = await sheet.eval<boolean>("window.fitFont === true").catch(() => true);
+        const fit = await sheet.eval<boolean>("window.fitFont !== false").catch(() => true);
         return { errors: [...new Set(sheet.errors)], screenshot: light, screenshotDark: dark, ...(fit ? {} : { notes: [NO_FIT_FONT] }) };
       }
 

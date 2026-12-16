@@ -419,6 +419,16 @@ describe("visual validation: widgets", () => {
     platform.close();
   });
 
+  test("a fit the check couldn't measure on this machine is said in the build's log, and doesn't fail it", async () => {
+    const note = "the widgets' fit isn't measured: this machine has none of Arial, Liberation Sans or Arimo (on Linux, install fonts-liberation)";
+    const platform = platformWith(t.home, () => widgetCounter, { attempts: 1, visualCheck: async () => ({ errors: [], screenshot: Buffer.from("png"), notes: [note] }) });
+    const done = await build(platform);
+    assert.equal(done.status, "promoted", done.log.join("\n"));
+    assert.ok(done.log.some((l) => l.includes(note)), done.log.join("\n"));
+    assert.ok(done.log.some((l) => /widgets render in every size/.test(l)));
+    platform.close();
+  });
+
   test("widgets that don't render fail the build, and the build page shows them", async () => {
     const platform = platformWith(t.home, () => widgetCounter, { attempts: 1, visualCheck: async () => ({ errors: ["count (small): the content is cut off"], screenshot: Buffer.from("png") }) });
     const done = await build(platform);
@@ -501,8 +511,10 @@ describe("visual validation: widgets", () => {
     const check = chromiumCheck(anyBrowser);
     const fits = async (view: unknown) => {
       const r = await check({ uiDir: t.home.root, manifest: {}, invoke: async () => null, widgets: [{ name: "w", title: "Today", sizes: ["small"], view: view as any }] });
+      assert.equal(r.skipped, undefined);
       assert.equal(r.notes, undefined, "the fit's fonts are here: it's measured");
-      return r.errors.length === 0;
+      assert.deepEqual(r.errors.filter((e) => !/doesn't fit/.test(e)), [], "nothing else went wrong");
+      return !r.errors.some((e) => /doesn't fit/.test(e));
     };
     // SF fits a bold "Done today" here with a pixel or two to spare: too close, it's cut. A wider system-ui (Liberation
     // Mono on a Linux machine with only the Liberation fonts) would cut it too, but also text that fits everywhere else.
