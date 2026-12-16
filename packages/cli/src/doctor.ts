@@ -54,6 +54,8 @@ export interface DoctorDeps {
   /** The running supervisor's status (hewn serve), if any. */
   control?: () => Promise<{ restarts: number; toolsRestarts?: number; keySource: KeySource; sandbox: boolean; secrets?: { folder: string; startError: { message: string } | null } } | undefined>;
   /** The owner's builder and intake settings, from the running Hewn. Absent when it isn't running: then they can't be read. */
+  /** The pid in supervisor.json when that process is gone: the file is left from a Hewn that died, and what answers isn't it. */
+  deadSupervisor?: () => number | undefined;
   settings?: () => Promise<{ builder: string; intake?: string; jobModels?: { builder?: Record<string, { model?: string; effort?: string }> } }>;
   service?: () => { installed: boolean; running: boolean; busLost?: boolean };
   hasWorkerd?: () => boolean;
@@ -96,7 +98,10 @@ function sandboxWorks(): { ok: boolean; how: string; detail?: string } {
 }
 
 
-export async function runDoctor(d: DoctorDeps): Promise<Check[]> {
+export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
+  // A supervisor.json left by a Hewn that died: nothing in it is this Hewn now, and its tokens go to no one else (#334).
+  const dead = deps.deadSupervisor?.();
+  const d: DoctorDeps = dead === undefined ? deps : { ...deps, control: undefined, tunnel: undefined, settings: undefined, pendingAgents: undefined, unreadableSecrets: undefined, claudeOnKey: undefined };
   const which = d.which ?? onPath;
   const checks: Check[] = [];
   const add = (c: Check) => checks.push(c);
@@ -112,7 +117,9 @@ export async function runDoctor(d: DoctorDeps): Promise<Check[]> {
   add(
     elsewhere
       ? // This home's own Hewn is briefly like this too, starting or stopping (supervisor.json comes after workerd and goes before it).
-        { name: "Hewn", state: "warn", detail: `something answers on port ${d.port}, but not as this home's Hewn (${d.home.root} has no running supervisor): another Hewn or program holds the port, or this one is starting or stopping`, fix: "run hewn doctor again in a moment; if it says this again, stop what holds the port, or start this one on another port (HEWN_PORT=<port> hewn service install, or hewn serve in a terminal)" }
+        dead !== undefined
+        ? { name: "Hewn", state: "fail", detail: `something answers on port ${d.port}, but it isn't this home's Hewn: ${d.home.root}'s supervisor.json is left from a Hewn that stopped (pid ${dead}), and another Hewn or program holds the port`, fix: "stop what holds the port, or start this one on another port (HEWN_PORT=<port> hewn service install, or hewn serve in a terminal)" }
+        : { name: "Hewn", state: "warn", detail: `something answers on port ${d.port}, but not as this home's Hewn (${d.home.root} has no running supervisor): another Hewn or program holds the port, or this one is starting or stopping`, fix: "run hewn doctor again in a moment; if it says this again, stop what holds the port, or start this one on another port (HEWN_PORT=<port> hewn service install, or hewn serve in a terminal)" }
       : up
       ? { name: "Hewn", state: "ok", detail: `running on port ${d.port}${status?.restarts ? ` · workerd restarted ${status.restarts}× (watchdog/crash)` : ""}${status?.toolsRestarts ? ` · the tools restarted ${status.toolsRestarts}× (a tool stuck in a loop, or a crash)` : ""}` }
       : { name: "Hewn", state: "fail", detail: "not running", fix: "hewn service install (or hewn serve in a terminal)" },

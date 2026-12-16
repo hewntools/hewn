@@ -216,6 +216,23 @@ describe("service and doctor", () => {
       assert.equal(hewnLine.fix, "run hewn doctor again in a moment; if it says this again, stop what holds the port, or start this one on another port (HEWN_PORT=<port> hewn service install, or hewn serve in a terminal)");
       assert.equal(other.find((c) => c.name === "Builds tools")!.detail, line.detail, "this home's Hewn isn't running: the not-running line");
 
+      // supervisor.json left by a Hewn that died (its pid is gone), and another Hewn now on the port: not this one, said
+      // with the leftover file; nothing is asked of whatever answers, so this home's tokens go nowhere (#334).
+      const asked: string[] = [];
+      const takenOver = await runDoctor({
+        ...common,
+        health: async () => true,
+        deadSupervisor: () => 4242,
+        settings: async () => (asked.push("settings"), { builder: "claude", intake: "claude" }),
+        control: async () => (asked.push("control"), { restarts: 0, keySource: "keychain", sandbox: true }),
+      });
+      const takenLine = takenOver.find((c) => c.name === "Hewn")!;
+      assert.equal(takenLine.state, "fail");
+      assert.equal(takenLine.detail, `something answers on port 1, but it isn't this home's Hewn: ${t.home.root}'s supervisor.json is left from a Hewn that stopped (pid 4242), and another Hewn or program holds the port`);
+      assert.equal(takenLine.fix, "stop what holds the port, or start this one on another port (HEWN_PORT=<port> hewn service install, or hewn serve in a terminal)");
+      assert.equal(takenOver.find((c) => c.name === "Builds tools")!.detail, line.detail, "this home's Hewn isn't running");
+      assert.deepEqual(asked, [], "neither settings nor control asked of what answers");
+
       // Running, but its settings don't come (a stale admin token, a timeout): said as that, not "start Hewn".
       const mute = await runDoctor({ ...common, health: async () => true, control: async () => ({ restarts: 0, keySource: "keychain", sandbox: true }), settings: async () => Promise.reject(new Error("401")) });
       assert.equal(mute.find((c) => c.name === "Hewn")!.state, "ok");

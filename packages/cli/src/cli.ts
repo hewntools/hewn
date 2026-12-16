@@ -393,6 +393,17 @@ async function main() {
       const checks = await runDoctor({
         home,
         port: info ? Number(new URL(info.url).port) : port,
+        // Its pid gone (kill 0: ESRCH), the file is left from a Hewn that died; EPERM means someone's process is there.
+        deadSupervisor: info
+          ? () => {
+              try {
+                process.kill(info.pid, 0);
+                return undefined;
+              } catch (e) {
+                return (e as NodeJS.ErrnoException).code === "ESRCH" ? info.pid : undefined;
+              }
+            }
+          : undefined,
         userHome: defaultHome(),
         harnesses: harnesses(),
         service: () => service.status(),
