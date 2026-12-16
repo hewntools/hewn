@@ -3,7 +3,7 @@
 // The `hewn` CLI: runs Hewn (serve, service), and acts as the owner on it. Platform commands go to
 // the running host (`hewn serve`) over its admin channel.
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -14,6 +14,7 @@ import { idleLine } from "./supervisor/idle.ts";
 import { connect, type PlatformClient, supervisorInfo } from "./cli-client.ts";
 import { initConfig, readConfig, unreadJobsLine, writeConfig } from "./config.ts";
 import { deadPid, livePid } from "./pids.ts";
+import { isLeftover } from "./supervisor/group.ts";
 import { CLAUDE_TERMS_ASK, CLAUDE_TERMS_URL, claudeSignedIn, claudeSignIn, claudeSignInCommand, claudeSignInUnclear } from "./builders/sign-in.ts";
 import { formatChecks, runDoctor } from "./doctor.ts";
 import { openHome, writeFileAtomic } from "./home.ts";
@@ -396,7 +397,11 @@ async function main() {
         port: info ? Number(new URL(info.url).port) : port,
         // Its pid gone, the file is left from a Hewn that died; then a workerd of that run may still be what answers.
         deadSupervisor: info ? () => deadPid(info.pid) : undefined,
-        leftoverWorkerd: () => livePid(join(home.root, "workerd", "workerd.pid")),
+        // Only a process that runs this home's own config, as stopLeftover checks: a reused pid is someone else's.
+        leftoverWorkerd: () => {
+          const pid = livePid(join(home.root, "workerd", "workerd.pid"));
+          return pid && isLeftover(pid, join(realpathSync(join(home.root, "workerd")), "config.capnp")) ? pid : undefined;
+        },
         userHome: defaultHome(),
         harnesses: harnesses(),
         service: () => service.status(),

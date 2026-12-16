@@ -122,7 +122,7 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
       ? // This home's own Hewn is briefly like this too, starting or stopping (supervisor.json comes after workerd and goes before it).
         dead !== undefined && leftover !== undefined
         ? // kill -9 on the supervisor: its workerd answers on; the next start stops it (stopLeftover).
-          { name: "Hewn", state: "warn", detail: `this home's Hewn stopped (pid ${dead}), but its workerd from that run (pid ${leftover}) still answers on port ${d.port}`, fix: "hewn service start (or hewn serve in a terminal): it stops that workerd and starts again" }
+          { name: "Hewn", state: "warn", detail: `this home's Hewn stopped (pid ${dead}), but its workerd from that run (pid ${leftover}) still answers on port ${d.port}`, fix: "hewn service start (or hewn serve in a terminal): it stops that workerd and starts again; if the service is restarting Hewn, run hewn doctor again in a moment instead" }
         : dead !== undefined
         ? // Another Hewn or program on the port, or this one being restarted by the service (workerd answers before supervisor.json).
           { name: "Hewn", state: "warn", detail: `something answers on port ${d.port}, but not as this home's Hewn: ${d.home.root}'s supervisor.json is left from a Hewn that stopped (pid ${dead})`, fix: "run hewn doctor again in a moment; if it says this again, stop what holds the port, or start this one on another port (HEWN_PORT=<port> hewn service install, or hewn serve in a terminal)" }
@@ -177,8 +177,9 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
   // Who builds tools: the builder's agent talks each request through and builds it.
   // Hewn keeps them in its own settings (Settings › AI): with Hewn not running they can't be read, and platform.json's
   // (or the default) would name an agent Hewn never uses (#325). The checks that need to know which one wait for it.
-  // A supervisor.json left by a Hewn that died, or a supervisor whose workerd is down, still gives `settings`: what it
-  // throws or answers without a builder counts as not running.
+  // A supervisor.json whose pid looks alive (running, or reused, or someone's: EPERM) still gives `settings`, as does a
+  // supervisor whose workerd is down: what it throws or answers without a builder counts as not running. A gone pid
+  // gives none (deadSupervisor, above).
   const cfg = d.settings ? await d.settings().then((s) => (typeof s?.builder === "string" ? s : undefined), () => undefined) : undefined;
   if (!cfg && up && !elsewhere) add({ name: "Builds tools", state: "warn", detail: "Hewn is running but didn't answer with its settings, so who builds tools and talks requests through can't be read", fix: "run hewn doctor again in a moment" });
   else if (!cfg) add({ name: "Builds tools", state: "warn", detail: "who builds tools and talks requests through can't be read until Hewn is running: it keeps them in its own settings (Settings › AI)", fix: "start Hewn (hewn serve), then run hewn doctor again" });

@@ -237,7 +237,7 @@ describe("service and doctor", () => {
       const leftoverRun = await runDoctor({ ...common, health: async () => true, deadSupervisor: () => 4242, leftoverWorkerd: () => 4343 });
       const leftoverLine = leftoverRun.find((c) => c.name === "Hewn")!;
       assert.equal(leftoverLine.detail, "this home's Hewn stopped (pid 4242), but its workerd from that run (pid 4343) still answers on port 1");
-      assert.equal(leftoverLine.fix, "hewn service start (or hewn serve in a terminal): it stops that workerd and starts again");
+      assert.equal(leftoverLine.fix, "hewn service start (or hewn serve in a terminal): it stops that workerd and starts again; if the service is restarting Hewn, run hewn doctor again in a moment instead");
 
       // Running, but its settings don't come (a stale admin token, a timeout): said as that, not "start Hewn".
       const mute = await runDoctor({ ...common, health: async () => true, control: async () => ({ restarts: 0, keySource: "keychain", sandbox: true }), settings: async () => Promise.reject(new Error("401")) });
