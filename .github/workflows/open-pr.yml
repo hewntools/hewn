@@ -1,0 +1,136 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Opens a pull request for one of the maintainer's coding agents.
+#
+# Some of those agents are Claude Code sessions that run in Anthropic's cloud and act on GitHub as the project's
+# machine account. Such a session cannot write a pull request's text without a footer that links to the session:
+# the service adds it after the session's request leaves it, and GitHub keeps every version of a text in its edit
+# history. So the session does not open its pull request, and never writes its title or text. It pushes its
+# branch and asks in a comment on the issue it works on, and this job opens the pull request with the machine
+# account's token. A second ask for the same branch changes the title and the text.
+#
+# - The run is read from the default branch only: an `issue_comment` run takes its workflow from there, and the
+#   script is fetched from there. Nothing on a work branch is run or read.
+# - It acts only on a comment by the machine account, on an issue, that starts with the line `<!-- open-pr -->`.
+#   Every comment on an issue starts a run of this workflow; all the others are skipped at once.
+# - The comment never becomes part of a script: it is read into a file, and .github/open-pr.mjs says what it
+#   asks for. test/open-pr.test.ts runs that script on sample comments.
+# - The pull request is for a branch named after the issue, `claude/<the issue's number>-…`, into a release branch.
+# - The token is a secret of the environment `worker`, which only the default branch may use. A workflow on any
+#   other branch cannot read it.
+# - The job writes what it did into the comment that asked. That is how the session learns the number, and it is
+#   why a run that is started again does nothing: the comment no longer starts with that line. The answers are
+#   `Pull request: #N.`, `Could not open the pull request: <why>.` and, when a change of an open pull request is
+#   refused, `Could not change the pull request #N: <why>.`
+name: Open PR
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  open:
+    if: >-
+      !github.event.issue.pull_request &&
+      github.event.comment.user.login == 'hewn-bot' &&
+      startsWith(github.event.comment.body, '<!-- open-pr -->')
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    environment: worker
+    concurrency:
+      group: open-pr-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    steps:
+      - name: Open the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BOT_TOKEN: ${{ secrets.BOT_PR_TOKEN }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          DEFAULT: ${{ github.event.repository.default_branch }}
+          ISSUE: ${{ github.event.issue.number }}
+          COMMENT: ${{ github.event.comment.id }}
+        run: |
+          cd "$RUNNER_TEMP"
+          # What the job did goes into the comment that asked. The write is with the job's own token.
+          say() {
+            jq -n --arg body "$1" '{body: $body}' | gh api -X PATCH "repos/$REPO/issues/comments/$COMMENT" --input - --jq .id > /dev/null
+            echo "$1"
+          }
+
+          gh api "repos/$REPO/issues/comments/$COMMENT" --jq '.body // ""' > comment.txt
+          first="$(head -n 1 comment.txt | tr -d '\r' | sed 's/[[:space:]]*$//')"
+          case "$first" in
+            '<!-- open-pr -->') ;;
+            '<!-- open-pr -->'*)
+              say "Could not open the pull request: the comment's first line is not the mark alone."
+              exit 1 ;;
+            *)
+              echo "The comment does not ask any more: it was answered already, or changed."
+              exit 0 ;;
+          esac
+          # From here on the comment is an ask, so it gets an answer also when a call below fails.
+          trap 'say "Could not open the pull request: the job failed. The run'"'"'s log has the answer."' ERR
+          if [ -z "$BOT_TOKEN" ]; then
+            say "Could not open the pull request: the machine account's token is not stored for this job."
+            exit 1
+          fi
+
+          gh api "repos/$REPO/contents/.github/open-pr.mjs?ref=$DEFAULT" -H "Accept: application/vnd.github.raw" > open-pr.mjs
+          # The one program that reads the comment's text holds no token.
+          env -u BOT_TOKEN -u GH_TOKEN node open-pr.mjs "$ISSUE" < comment.txt > ask.json
+          if [ "$(jq -r .ok ask.json)" != "true" ]; then
+            say "Could not open the pull request: $(jq -r .why ask.json)."
+            exit 1
+          fi
+          head="$(jq -r .head ask.json)"
+          base="$(jq -r .base ask.json)"
+
+          for branch in "$head" "$base"; do
+            if ! answer="$(gh api "repos/$REPO/branches/$branch" --jq .name 2>&1)"; then
+              case "$answer" in
+                *"HTTP 404"*)
+                  say "Could not open the pull request: the branch \`$branch\` is not on GitHub." ;;
+                *)
+                  echo "$answer"
+                  say "Could not open the pull request: GitHub did not answer about the branch \`$branch\`. The run's log has the answer." ;;
+              esac
+              exit 1
+            fi
+          done
+
+          # A pull request for the branch is open already: this ask is how a session changes its title or text,
+          # which it must not write itself. The base stays as it is.
+          there="$(gh api "repos/$REPO/pulls?state=open&head=$OWNER:$head" --jq '.[0].number // empty')"
+
+          # A session that got no answer in time takes its ask back by rewriting the comment. Reading it again
+          # just before the write makes that gap small; it does not close it. A comment that changed in any way
+          # is not what was read above, so nothing is written for it.
+          again="$(gh api "repos/$REPO/issues/comments/$COMMENT" --jq '.body // ""')"
+          if [ "$again" != "$(cat comment.txt)" ]; then
+            echo "The ask was taken back or changed meanwhile: nothing is written."
+            exit 0
+          fi
+
+          if [ -n "$there" ]; then
+            gh api "repos/$REPO/pulls/$there" --jq '{title, body: (.body // "")}' > now.json
+            if [ "$(jq -cS '{title, body}' ask.json)" != "$(jq -cS . now.json)" ]; then
+              if ! jq '{title, body}' ask.json | GH_TOKEN="$BOT_TOKEN" gh api -X PATCH "repos/$REPO/pulls/$there" --input - --jq .number > /dev/null; then
+                say "Could not change the pull request #$there: GitHub refused it. The run's log has the answer."
+                exit 1
+              fi
+            fi
+            say "Pull request: #$there."
+            exit 0
+          fi
+
+          if ! number="$(jq '{title, body, head, base}' ask.json | GH_TOKEN="$BOT_TOKEN" gh api -X POST "repos/$REPO/pulls" --input - --jq .number)"; then
+            say "Could not open the pull request: GitHub refused it. The run's log has the answer."
+            exit 1
+          fi
+          say "Pull request: #$number."
