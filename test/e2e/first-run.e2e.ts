@@ -2656,12 +2656,9 @@ export const operations = {
       // this tab) says where it is and offers no second one.
       const withWeather = (extra: object) => async (r: any) => {
         if (r.request().method() !== "GET") return r.fallback();
-        try {
-          const res = await r.fetch();
-          await r.fulfill({ response: res, json: [...(await res.json()), { id: "weather", name: "Weather", purpose: "Today's forecast", operations: [], ...extra }] });
-        } catch {
-          // A request the page dropped (it went on to another page) has no one left to answer.
-        }
+        // On to Hewn by its loopback address: not every machine can look hewn.localhost up from Node (sendOn).
+        const res = await sendOn(r);
+        await r.fulfill({ response: res, json: [...(await res.json()), { id: "weather", name: "Weather", purpose: "Today's forecast", operations: [], ...extra }] });
       };
       await page.route("**/api/capabilities", withWeather({ building: true }));
       try {
