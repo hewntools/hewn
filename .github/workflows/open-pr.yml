@@ -73,8 +73,10 @@ jobs:
           }
 
           # No answer can be written before the comment is known to be an ask, so this read gets a second try.
-          gh api "repos/$REPO/issues/comments/$COMMENT" --jq '.body // ""' > comment.txt ||
+          gh api "repos/$REPO/issues/comments/$COMMENT" --jq '.body // ""' > comment.txt || {
+            sleep 5
             gh api "repos/$REPO/issues/comments/$COMMENT" --jq '.body // ""' > comment.txt
+          }
           first="$(head -n 1 comment.txt | tr -d '\r' | sed 's/[[:space:]]*$//')"
           case "$first" in
             '<!-- open-pr -->') ;;
@@ -119,9 +121,18 @@ jobs:
           # A pull request for the branch is open already: this ask is how a session changes its title or text,
           # which it must not write itself. The base stays as it is, and an ask that names another is refused.
           there="$(gh api "repos/$REPO/pulls?state=open&head=$OWNER:$head" --jq '.[0].number // empty')"
+          if [ -n "$there" ]; then
+            doing="change the pull request #$there"
+            gh api "repos/$REPO/pulls/$there" --jq '{title, body: (.body // ""), base: .base.ref}' > now.json
+            into="$(jq -r .base now.json)"
+            if [ "$into" != "$base" ]; then
+              say "Could not change the pull request #$there: it goes into \`$into\`, and the ask names \`$base\`. The job does not change a base."
+              exit 1
+            fi
+          fi
 
           # A session that got no answer in time takes its ask back by rewriting the comment. Reading it again
-          # just before the write makes that gap small; it does not close it. A comment that changed in any way
+          # as the last thing before the write makes that gap small; it does not close it. A comment that changed in any way
           # is not what was read above, so nothing is written for it.
           again="$(gh api "repos/$REPO/issues/comments/$COMMENT" --jq '.body // ""')"
           if [ "$again" != "$(cat comment.txt)" ]; then
@@ -130,14 +141,7 @@ jobs:
           fi
 
           if [ -n "$there" ]; then
-            doing="change the pull request #$there"
-            into="$(gh api "repos/$REPO/pulls/$there" --jq .base.ref)"
-            if [ "$into" != "$base" ]; then
-              say "Could not change the pull request #$there: it goes into \`$into\`, and the ask names \`$base\`. The job does not change a base."
-              exit 1
-            fi
-            gh api "repos/$REPO/pulls/$there" --jq '{title, body: (.body // "")}' > now.json
-            if [ "$(jq -cS '{title, body}' ask.json)" != "$(jq -cS . now.json)" ]; then
+            if [ "$(jq -cS '{title, body}' ask.json)" != "$(jq -cS '{title, body}' now.json)" ]; then
               if ! jq '{title, body}' ask.json | GH_TOKEN="$BOT_TOKEN" gh api -X PATCH "repos/$REPO/pulls/$there" --input - --jq .number > /dev/null; then
                 say "Could not change the pull request #$there: GitHub refused it. The run's log has the answer."
                 exit 1
