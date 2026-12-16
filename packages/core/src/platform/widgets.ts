@@ -177,7 +177,7 @@ export class Widgets extends Domain {
     this.d.builds.noChangeOnItsWay(capabilityId, "delete the widget");
     const w = widgetOf(this.activeManifest(capabilityId), name);
     if (!w) throw new PlatformError("not_found", `${capabilityId} has no widget ${name}`);
-    const b = await this.d.builds.manifestOnlyModify(owner, capabilityId, (m) => { const rest = (m.widgets ?? []).filter((x) => x.name !== name); if (rest.length) m.widgets = rest; else delete m.widgets; }, `delete the "${w.title}" widget`);
+    const b = await this.d.builds.manifestOnlyModify(owner, capabilityId, (m) => { const rest = (m.widgets ?? []).filter((x) => x.name !== name); if (rest.length) m.widgets = rest; else delete m.widgets; }, `delete the "${w.title}" widget`, { widget: name });
     const layout = b.status === "cancelled" ? undefined : this.registry.getKv<HomeEntry[]>(HOME_LAYOUT);
     if (layout) this.registry.setKv(HOME_LAYOUT, layout.filter((e) => !(e.type === "widget" && e.id === capabilityId && e.widget === name)));
     return b;

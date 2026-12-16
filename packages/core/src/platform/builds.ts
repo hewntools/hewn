@@ -525,7 +525,7 @@ export class Builds extends Domain {
    * `marks.approve`: grants the owner chose with it (a model, an allowed site's host), approved as the version goes live
    * (validation's promotion), never before: a change that doesn't go live leaves none behind.
    */
-  async manifestOnlyModify(owner: Agent, capabilityId: string, edit: (m: CapabilityManifest) => void, request: string, marks: { site?: string; approve?: string[] } = {}): Promise<BuildView> {
+  async manifestOnlyModify(owner: Agent, capabilityId: string, edit: (m: CapabilityManifest) => void, request: string, marks: { site?: string; approve?: string[]; widget?: string } = {}): Promise<BuildView> {
     const cap = this.registry.getCapability(capabilityId);
     if (!cap?.activeVersion || cap.archivedAt) throw new PlatformError("not_found", `${capabilityId} is not active`);
     this.ownersWorkNotLocked(owner, cap.id, cap.activeVersion);
@@ -1436,7 +1436,11 @@ export class Builds extends Domain {
     }
     // The drawer's conversation goes with the build; else the one the failed build kept.
     const kept = this.checkConversation(agent, opts.with?.conversation);
-    if (old.kind === "modify" && old.request.manifestOnly) throw new PlatformError("conflict", typeof old.request.site === "string" ? "this was Allow on a site; use Allow on its row again instead of retrying" : "this was a model replacement; replace the model again instead of retrying");
+    // A quick change is made again, not retried: say which (a widget deletion carries its widget, an Allow its site).
+    if (old.kind === "modify" && old.request.manifestOnly) {
+      const again = typeof old.request.site === "string" ? "this was Allow on a site; use Allow on its row again" : typeof old.request.widget === "string" ? "this deleted a widget; delete it again" : "this was a model replacement; replace the model again";
+      throw new PlatformError("conflict", `${again} instead of retrying`);
+    }
     return (async () => {
       // A Polish again, with its conversation (`polish` takes it from the build it retries).
       if (old.kind === "modify" && isPolish(old.request)) return this.polish(agent, { capabilityId: old.capabilityId, ...(typeof req.note === "string" ? { note: req.note } : {}), ...(req.realData ? { realData: true } : {}), ...pickAsk(req) }, marks);
