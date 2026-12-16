@@ -108,7 +108,8 @@ test("public only: loopback, this machine's names and the private, link-local an
     "http://[fe80::1]/",
   ]) {
     const r = await through("public", url);
-    assert.ok(r.error && r.status === undefined, `${url}: ${JSON.stringify(r)}`);
+    // The filter's own refusal, not an address that just doesn't answer.
+    assert.match(r.error ?? "", /is not allowed/, `${url}: ${JSON.stringify(r)}`);
   }
   assert.equal(hits, before, "a refused request reached the local server");
 });
@@ -117,7 +118,7 @@ test("off: nothing goes out, the local server included", async () => {
   const before = hits;
   for (const url of [`http://127.0.0.1:${localPort}/`, "http://192.0.2.1/", "https://example.com/"]) {
     const r = await through("off", url);
-    assert.ok(r.error && r.status === undefined, `${url}: ${JSON.stringify(r)}`);
+    assert.match(r.error ?? "", /is not allowed/, `${url}: ${JSON.stringify(r)}`);
   }
   assert.equal(hits, before);
 });

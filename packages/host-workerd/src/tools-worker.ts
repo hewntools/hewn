@@ -75,7 +75,8 @@ export default {
       // Its headers go now, the result after: the platform knows the call started here (one queued behind a tool
       // that never yields doesn't), and in which isolate (whose fetches Egress tells it about). The call starts a turn
       // later, so they go out first: on workerd 1.20261201 a call started in this turn that never yields kept them in,
-      // and its stall was blamed on a call "queued".
+      // and its stall was blamed on a call "queued". No workerd promises that order: the stall tests (workerd-runaway,
+      // workerd-tools-process) are what hold it.
       const c = body as unknown as HostCalls["invoke"];
       const reply = new TransformStream<Uint8Array, Uint8Array>();
       const writer = reply.writable.getWriter();

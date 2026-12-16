@@ -216,8 +216,6 @@ const hewn = (home: string, ...args: string[]) =>
     execFile(process.execPath, ["--disable-warning=ExperimentalWarning", CLI, ...args], { env: { ...process.env, HEWN_HOME: home } }, (e, out, err) => (e ? reject(new Error(`hewn ${args.join(" ")}: ${err || out}`)) : resolve(out))),
   );
 
-/** Wait until `fn` holds (at most 20 s). */
-
 describe("one SQL statement that never ends (workerd host)", () => {
   let h: TestHost;
   before(async () => {
@@ -245,6 +243,7 @@ describe("one SQL statement that never ends (workerd host)", () => {
   });
 });
 
+/** Wait until `fn` holds (at most 20 s). */
 async function until(fn: () => boolean | Promise<boolean>) {
   const end = Date.now() + 20_000;
   while (!(await fn())) {
