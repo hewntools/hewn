@@ -122,12 +122,11 @@ await page.addInitScript(() => {
     const busy = !!m && (m.matches('[aria-busy="true"]') || !!m.querySelector('[aria-busy="true"]'));
     const now = m ? `${m.className || "(no class)"}${busy ? " busy" : ""}` : "none";
     // A page drawn (again) by a route(): each <main> counted once, when it's first ready (not the router's loading draw,
-    // nor a page's own skeleton), per address, for a step that checks a page is drawn once.
+    // nor a page's own skeleton), by its class, for a step that checks a page is drawn once.
     if (m && !busy && !ready.has(m)) {
       ready.add(m);
       const draws = ((window as any).hewnDraws ??= {});
-      const at = location.hash.split("?")[0] || "#/";
-      draws[at] = (draws[at] ?? 0) + 1;
+      for (const k of m.classList) draws[k] = (draws[k] ?? 0) + 1;
     }
     if (m !== main || now !== drawn) console.log(`[trail] drawn ${now} at ${location.hash}${m !== main ? " (new)" : ""}`), (main = m), (drawn = now);
   }).observe(document, { childList: true, subtree: true });
@@ -229,7 +228,8 @@ try {
     // Home is drawn once on the way there. The agent's sheet just closed on Agents, whose page used to draw itself
     // again once the sheet's promise settled, on whatever page was shown by then: Home, a second time, closing the
     // picker opened in between (hewn #327).
-    const homeDraws = () => page.evaluate(() => ((window as any).hewnDraws?.["#/"] ?? 0) as number);
+    // Home's own <main>: first run's, or Home's once a tool exists.
+    const homeDraws = () => page.evaluate(() => (((window as any).hewnDraws?.["first-run"] ?? 0) + ((window as any).hewnDraws?.home ?? 0)) as number);
     const before = await homeDraws();
     await page.goto(`${web}/#/`);
     await page.locator(".first-card li", { hasText: "Builds tools" }).getByRole("button", { name: "Choose…" }).click();

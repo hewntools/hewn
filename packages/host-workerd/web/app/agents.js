@@ -320,7 +320,7 @@ async function agentsPage() {
   page(
     "agents",
     720,
-    h("div", { class: "row between" }, h("h1", { class: "flush" }, "Agents"), h("button", { class: "primary", onclick: () => addSheet().then(() => !location.hash.startsWith("#/settings/ai/models") && again()) }, "Add…")),
+    h("div", { class: "row between" }, h("h1", { class: "flush" }, "Agents"), h("button", { class: "primary", onclick: () => addSheet().then(again) }, "Add…")),
     h("div", { class: "card list-card" }, h("ul", { class: "list" }, agents.length ? agents.map(row) : h("li", {}, h("span", { class: "grow muted" }, "No agents connected yet."), h("button", { class: "sm", onclick: () => connectDialog().then(again) }, "Connect an agent")))),
     h("div", { class: "small faint" }, "What Hewn itself runs AI for is under ", h("a", { href: "#/settings/ai" }, "Settings › AI"), "."),
   );
