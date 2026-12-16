@@ -162,10 +162,6 @@ export function copySwitchesFromEnv(env: NodeJS.ProcessEnv = process.env): { sch
 export type ChannelKind = "sockets" | "ports";
 
 /**
- * HEWN_CHANNEL=ports: the platform and the tools talk over loopback ports, for a machine that makes no Unix sockets.
- * Unset is sockets. Anything else is refused, so that a typo doesn't pass for a choice.
- */
-/**
  * GET /health on a process's socket or port: true once it answers 200 within `timeoutMs`. Too slow is a failed check,
  * but the connection stays until the answer comes (`answered` hears it then): one closed before workerd has accepted
  * it made workerd exit on macOS before 1.20261126 (#328). A process that never answers is restarted by the watchdog,
@@ -184,6 +180,10 @@ export function askHealth(at: { socketPath: string } | { host: string; port: num
   });
 }
 
+/**
+ * HEWN_CHANNEL=ports: the platform and the tools talk over loopback ports, for a machine that makes no Unix sockets.
+ * Unset is sockets. Anything else is refused, so that a typo doesn't pass for a choice.
+ */
 export function channelFromEnv(env: NodeJS.ProcessEnv = process.env): { ports?: true } {
   const c = env.HEWN_CHANNEL ?? "";
   if (c !== "" && c !== "ports") throw new Error("HEWN_CHANNEL must be ports, or unset");
