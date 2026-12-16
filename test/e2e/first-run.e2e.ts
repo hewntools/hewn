@@ -116,11 +116,19 @@ await page.addInitScript(() => {
   // <main> or anything in it marked aria-busy, a loading skeleton).
   let main: Element | null = null;
   let drawn = "";
+  const ready = new WeakSet<Element>();
   new MutationObserver(() => {
     const m = document.querySelector("#app main");
     const busy = !!m && (m.matches('[aria-busy="true"]') || !!m.querySelector('[aria-busy="true"]'));
     const now = m ? `${m.className || "(no class)"}${busy ? " busy" : ""}` : "none";
-    if (m !== main || now !== drawn) (main = m), (drawn = now), console.log(`[trail] drawn ${now} at ${location.hash}`);
+    // A page drawn (again) by a route(): each <main> counted once, when it's first ready (not the router's loading draw,
+    // nor a page's own skeleton), by its class, for a step that checks a page is drawn once.
+    if (m && !busy && !ready.has(m)) {
+      ready.add(m);
+      const draws = ((window as any).hewnDraws ??= {});
+      for (const k of m.classList) draws[k] = (draws[k] ?? 0) + 1;
+    }
+    if (m !== main || now !== drawn) console.log(`[trail] drawn ${now} at ${location.hash}${m !== main ? " (new)" : ""}`), (main = m), (drawn = now);
   }).observe(document, { childList: true, subtree: true });
 });
 let failed = false;
@@ -217,6 +225,12 @@ try {
   });
 
   await step("first run: choose who builds; Codex can't be picked and says how to fix", async () => {
+    // Home is drawn once on the way there. The agent's sheet just closed on Agents, whose page used to draw itself
+    // again once the sheet's promise settled, on whatever page was shown by then: Home, a second time, closing the
+    // picker opened in between (hewn #327).
+    // Home's own <main>: first run's, or Home's once a tool exists.
+    const homeDraws = () => page.evaluate(() => (((window as any).hewnDraws?.["first-run"] ?? 0) + ((window as any).hewnDraws?.home ?? 0)) as number);
+    const before = await homeDraws();
     await page.goto(`${web}/#/`);
     await page.locator(".first-card li", { hasText: "Builds tools" }).getByRole("button", { name: "Choose…" }).click();
     const picker = page.locator("dialog[open]", { hasText: "Who builds tools?" });
@@ -229,6 +243,8 @@ try {
     await picker.getByRole("button", { name: "Use Claude Code" }).click();
     await page.locator(".first-card li", { hasText: "Builds tools" }).getByText(/Claude Code/).waitFor();
     await page.getByLabel("Describe it").and(page.locator(":enabled")).waitFor();
+    const drawn = (await homeDraws()) - before;
+    if (drawn !== 1) throw new Error(`Home was drawn ${drawn} times on the way there`);
     await page.screenshot({ path: shot("agents") });
   });
 
