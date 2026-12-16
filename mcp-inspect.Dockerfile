@@ -7,8 +7,9 @@
 #   docker build -f mcp-inspect.Dockerfile -t hewn-mcp-inspect .
 #   docker run -i --rm hewn-mcp-inspect
 FROM node:24-slim
-# The published CLI; pass another npm spec (a version, or a tarball's URL) to try one before it's published.
-ARG HEWN_CLI=@hewntools/cli
+# The published CLI, from the first version with `hewn mcp --inspect` on; pass another npm spec (a version, or a
+# tarball's URL) to try one before it's published.
+ARG HEWN_CLI=@hewntools/cli@>=0.4.16
 RUN npm install --global --no-fund --no-audit "$HEWN_CLI" && npm cache clean --force
 USER node
 ENTRYPOINT ["hewn", "mcp", "--inspect"]

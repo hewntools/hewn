@@ -811,7 +811,24 @@ export class Validation extends Domain {
     }
     // An owner's or an agent's build whose version moved meanwhile: it fails, before anything changes (as approveBuild's).
     if ((builtOn ?? null) !== (cap?.activeVersion ?? null) || cap?.archivedAt) throw new Error(MOVED_UNDER_IT);
-    return { version: await this.activate(build, manifest, files, code, step) };
+    // What the owner chose with a quick change (manifestOnlyModify's `approve`: a model, an Allow's host) is approved as
+    // the version goes live, in the same transaction. Only for an owner's manifest-only build, only what the new
+    // manifest asks for, whatever else a request holds.
+    const marks = build.request as { site?: unknown; approve?: unknown; manifestOnly?: unknown };
+    const wanted = new Set(wantedGrants(manifest));
+    const chosen = marks.manifestOnly === true && byOwner(build) && Array.isArray(marks.approve) ? marks.approve.filter((g): g is string => typeof g === "string" && wanted.has(g)) : [];
+    const site = typeof marks.site === "string" && chosen.includes(`host:${marks.site}`) ? marks.site : undefined;
+    const approved = chosen.length
+      ? () => {
+          for (const g of chosen) {
+            const [kind, ...rest] = g.split(":");
+            this.registry.approveGrant(build.capabilityId, kind as GrantKind, rest.join(":"), build.requestedBy);
+            this.registry.addGrantEvent(build.capabilityId, "approve", g, build.requestedBy);
+          }
+          if (site) this.registry.dropBlockedSite(build.capabilityId, site, false);
+        }
+      : undefined;
+    return { version: await this.activate(build, manifest, files, code, step, approved) };
   }
 
   /**
@@ -872,6 +889,8 @@ export class Validation extends Domain {
       // this is a failure of Hewn's own database.
       if (applied.length || !backup) {
         await (backup ? this.runtime.copyState(backup, live) : this.runtime.dropState(live));
+        // Calls made meanwhile may be undone: a widget that redrew for one redraws again.
+        this.platform.changes.data(id);
         if (applied.length) {
           const c = this.registry.getCapability(id);
           const name = c?.displayName ?? c?.name ?? id;
@@ -887,6 +906,7 @@ export class Validation extends Domain {
       throw e;
     }
     this.platform.activity.changed();
+    this.platform.changes.data(id);
     // Grants this version no longer asks for go: asking again later means asking the owner again.
     const wanted = new Set(wantedGrants(manifest));
     for (const g of this.registry.grants(id)) {

@@ -37,6 +37,8 @@ Click a connection on Accounts:
 - **Used by:** the tools that call it
 - **Settings**, when it has any: sign in again, and its settings, with one Save
 
+The page's head shows the connection's health and what it still needs (a key, a setting), with **Set up** when you have to approve something or fill in a setting.
+
 ![Todo Service's page: connected and checked just now, its operations (list_tasks, complete_task, health) and the tool that uses it](images/connection-page.png)
 
 **Change…** works as for any tool ([Building tools](building-tools.md#changing-a-tool)). A change that an agent asks for to a connection waits for [your approval](building-tools.md#your-approval) while the agent is on Checking required. On Full auto it goes live once the automated checks pass, unless it reaches a new host or asks for a new key or setting: that waits for you.

@@ -117,6 +117,10 @@ code.token { overflow-wrap: anywhere; }
 .widget-preview.w-large { width: 236px; height: 268px; }
 
 /* Moment screens: the ASCII H behind a bottom-anchored 640px column */
+/* New: the H at the right, under the top bar. On a phone intake.js moves it down to just below the small "New tool"
+   and "Or install" lines, wherever the screen's height and the box put them: under the top bar its stems ran
+   behind them. */
+.ascii-field pre.new-ascii { right: -20px; top: 60px; }
 .moment { flex: 1; display: flex; flex-direction: column; min-height: 100vh; }
 /* Starts in the upper third and grows downward as the conversation does. */
 .moment-col { flex: 1; width: min(640px, 100% - var(--s6)); margin: 0 auto; display: flex; flex-direction: column; justify-content: flex-start; gap: var(--s5); padding: clamp(var(--s5), 12vh, 120px) 0 var(--s7); }
@@ -205,6 +209,12 @@ body.app-mode #app { height: 100vh; }
 .version-tile { flex: none; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 16px; background: var(--surface-2); border: 1px solid var(--border); font: 650 18px var(--mono); letter-spacing: -0.02em; }
 .back-ref { display: inline-flex; align-items: center; gap: 6px; }
 .back-ref .cap-ref { font-weight: 600; }
+/* On a phone a version page's way back, the tool's name, ends in … inside its row rather than scrolling in it. */
+@media (max-width: 760px) {
+  .side-list > .back-ref { min-width: 0; max-width: 100%; }
+  .side-list > .back-ref .cap-ref { min-width: 0; }
+  .side-list > .back-ref .cap-ref > span:last-child { display: block; overflow: hidden; text-overflow: ellipsis; }
+}
 .version-actions { flex: none; }
 .card.version-panel { margin: 0; padding: 20px; }
 /* Loading the next part: its text fades only if it takes a while; the panel's ground never changes (that flashed). */
@@ -251,7 +261,7 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 /* Build log: shown by default, five lines tall, newest at the bottom; scroll up for the rest. */
 .log.tail { height: calc(8 * 1.65em + 2 * var(--s3)); max-height: none; }
 .setting.stacked { flex-direction: column; align-items: stretch; gap: var(--s2); }
-/* A row whose choice is too wide to sit beside its words on a phone (Second look for new tools): under them there. */
+/* A row whose choice is too wide to sit beside its words on a phone (Appearance, Reading code, Second look for new tools): under them there. */
 @media (max-width: 640px) { .setting.stack-narrow { flex-direction: column; align-items: flex-start; gap: var(--s2); } }
 /* Settings and a version's page on a phone (one column): as wide as the screen, not as their widest line; a long path
    or name in a row (the backup folder) breaks where it must, not past the card. */
@@ -276,8 +286,10 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .glass-bar > a, .glass-bar > button { white-space: nowrap; }
 @media (max-width: 640px) {
   .topbar { grid-template-columns: auto minmax(0, 1fr) auto; padding: var(--s3) var(--s4); min-height: 64px; }
-  .topbar-center { justify-self: start; overflow: hidden; }
+  /* At most its cell: sized to its content, a long name would push the page past the screen. */
+  .topbar-center { justify-self: start; overflow: hidden; max-width: 100%; }
   .app-title > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .app-title > .pill { flex: none; }
   .app-subtitle { display: none; }
   .glass-bar > a, .glass-bar > button { padding: 0 10px; }
   /* An opened tool's bar keeps ••• alone, which holds Change… and Share… too: the tool's name gets the room. */
@@ -401,6 +413,13 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .about-card { padding: 20px; display: flex; align-items: center; gap: 18px; }
 .about-name { font-size: 20px; font-weight: 650; letter-spacing: -0.01em; }
 .upgrade-card { padding: 16px 20px; }
+.bigger-update { display: flex; flex-direction: column; gap: var(--s4); }
+.upgrade-foot { border-top: 1px solid var(--border); padding-top: var(--s3); }
+/* A blocked site's name, which the tool's code picks (up to 253 characters, no spaces): it wraps, in its row and in
+   the Allow sheet's title, rather than running past the screen's edge. */
+.blocked-host, dialog:has(.site-ask) h2 { overflow-wrap: anywhere; }
+/* Allow on a blocked site: what Allow means, one line each. */
+.site-ask { margin: 0; padding-left: var(--s4); display: flex; flex-direction: column; gap: var(--s2); }
 .month-card { padding: 16px 20px; }
 .blocks.warn i.on { background: var(--warn); }
 .tier-row { min-height: 52px; }

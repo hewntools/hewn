@@ -4,12 +4,20 @@
 import { type Agent, requireOwner, requireScope } from "../auth.ts";
 import { PlatformError } from "../errors.ts";
 import { abiAtLeast, compileSchema, opKey, refreshMs, schemaErrors, WIDGET_SIZES, type WidgetManifest, type WidgetSize, widgetOf } from "../manifest.ts";
-import { viewErrors, type WidgetOutput } from "../widgets.ts";
+import { viewErrors, viewFor, type WidgetOutput } from "../widgets.ts";
 import { randomToken, sha256 } from "../sha256.ts";
 import type { BuildView } from "./builds.ts";
+import type { ChangesView } from "./changes.ts";
 import { Domain } from "./context.ts";
 
 export class Widgets extends Domain {
+  /**
+   * Per placed widget's cached view: the change it shows everything up to (platform/changes.ts), since Hewn started.
+   * Written with the cache by any run of a placed widget's key (an agent's, a preview with the same input), so the two
+   * never disagree; a Home refresh adds the key, and saving Home's layout drops the keys it no longer places.
+   */
+  private seen = new Map<string, number>();
+
   /**
    * Run a widget: its read operation, read-only, without a model, and its output checked against
    * the template it names. The owner's widgets (Home) run as the widget's own identity
@@ -25,11 +33,13 @@ export class Widgets extends Domain {
     const [op, v] = w.operation.split("@");
     const principal: Agent = agent.kind === "user" ? { id: `widget:${capabilityId}/${name}`, kind: "widget", scopes: new Set(["invoke"]), capabilities: new Set([capabilityId]) } : agent;
     const key = widgetKey(capabilityId, name, input);
+    const seen = this.platform.changes.now();
     try {
       const r = await this.platform.invoke(principal, { capabilityId, operation: op, operationVersion: Number(v), input }, [principal.id], Date.now() + WIDGET_DEADLINE_MS, { readOnly: true });
       const problems = viewErrors(r.result);
       if (problems.length) throw new PlatformError("invalid_output", `widget ${name} returned something no template can draw`, problems);
       this.registry.putWidgetView(key, capabilityId, r.result);
+      if (this.seen.has(key)) this.seen.set(key, seen);
       return { capabilityId, widget: name, title: w.title, view: r.result as WidgetOutput, at: new Date().toISOString() };
     } catch (e) {
       this.registry.putWidgetError(key, capabilityId, (e as Error).message);
@@ -71,7 +81,11 @@ export class Widgets extends Domain {
       }
       const m = this.activeManifest(e.id);
       const w = abiAtLeast(m, "2.3") ? widgetOf(m, e.widget) : undefined;
-      const cached = this.registry.widgetCache(widgetKey(e.id, e.widget, e.input ?? {}));
+      const key = widgetKey(e.id, e.widget, e.input ?? {});
+      const cached = this.registry.widgetCache(key);
+      // Its tool's data changed after the cached view was drawn (or since Hewn started, for one drawn before): Home
+      // redraws it at once, whenever it was drawn.
+      const stale = !!cached?.view && this.platform.changes.dataAt(e.id) > (this.seen.get(key) ?? 0);
       out.push({
         ...e,
         ...(w ? { title: w.title, sizes: w.sizes, refreshMs: refreshMs(w), ...(w.open ? { open: w.open } : {}) } : { missing: true }),
@@ -80,6 +94,7 @@ export class Widgets extends Domain {
         view: cached?.view ?? null,
         at: cached?.at ?? null,
         error: cached?.error ?? null,
+        ...(stale ? { stale: true as const } : {}),
       });
     }
     return out;
@@ -126,6 +141,8 @@ export class Widgets extends Domain {
       clean.push({ type: "widget", key, id, widget, size: size as WidgetSize, ...(input ? { input: input as Record<string, unknown> } : {}) });
     }
     this.registry.setKv(HOME_LAYOUT, clean);
+    const placedKeys = new Set(clean.flatMap((e) => (e.type === "widget" ? [widgetKey(e.id, e.widget, e.input ?? {})] : [])));
+    for (const key of this.seen.keys()) if (!placedKeys.has(key)) this.seen.delete(key);
     // Icons keep their place in the capability order too (search, agents' lists).
     this.registry.setHomeOrder(clean.filter((e) => e.type === "icon").map((e) => e.id));
     return this.homeLayout(owner);
@@ -152,7 +169,7 @@ export class Widgets extends Domain {
 
   /**
    * Delete a widget: a new version without it (manifest only, no builder; its operation stays, an
-   * ordinary read), and it leaves Home now.
+   * ordinary read), and it leaves Home now, unless it was stopped before it started.
    */
   async removeWidget(owner: Agent, capabilityId: string, name: string): Promise<BuildView> {
     requireOwner(owner);
@@ -160,23 +177,63 @@ export class Widgets extends Domain {
     this.d.builds.noChangeOnItsWay(capabilityId, "delete the widget");
     const w = widgetOf(this.activeManifest(capabilityId), name);
     if (!w) throw new PlatformError("not_found", `${capabilityId} has no widget ${name}`);
-    const b = await this.d.builds.manifestOnlyModify(owner, capabilityId, (m) => { const rest = (m.widgets ?? []).filter((x) => x.name !== name); if (rest.length) m.widgets = rest; else delete m.widgets; }, `delete the "${w.title}" widget`);
-    const layout = this.registry.getKv<HomeEntry[]>(HOME_LAYOUT);
+    const b = await this.d.builds.manifestOnlyModify(owner, capabilityId, (m) => { const rest = (m.widgets ?? []).filter((x) => x.name !== name); if (rest.length) m.widgets = rest; else delete m.widgets; }, `delete the "${w.title}" widget`, { widget: name });
+    const layout = b.status === "cancelled" ? undefined : this.registry.getKv<HomeEntry[]>(HOME_LAYOUT);
     if (layout) this.registry.setKv(HOME_LAYOUT, layout.filter((e) => !(e.type === "widget" && e.id === capabilityId && e.widget === name)));
     return b;
   }
 
-  /** Run a placed widget (Home's refresh). Failures come back as values: Home keeps the last view. */
-  async refreshHomeWidget(owner: Agent, key: string): Promise<{ view: unknown; at: string | null; error: string | null }> {
+  /**
+   * Run a placed widget (Home's refresh). Failures come back as values: Home keeps the last view. `seen`: the change
+   * it shows everything up to (platform/changes.ts), so Home doesn't run it again for a change it already shows.
+   */
+  async refreshHomeWidget(owner: Agent, key: string): Promise<HomeRefresh> {
     const entry = this.homeLayout(owner).find((e) => e.type === "widget" && e.key === key) as Extract<HomeEntryView, { type: "widget" }> | undefined;
     if (!entry) throw new PlatformError("not_found", "no such widget on Home");
+    const seen = this.platform.changes.now();
+    // Placed: its runs keep what its view shows (widget()). Until one has, nothing of its tool's changes is shown.
+    const cacheKey = widgetKey(entry.id, entry.widget, entry.input ?? {});
+    if (!this.seen.has(cacheKey)) this.seen.set(cacheKey, 0);
     try {
       const r = await this.widget(owner, entry.id, entry.widget, entry.input ?? {});
-      return { view: r.view, at: r.at, error: null };
+      return { view: r.view, at: r.at, error: null, seen };
     } catch (e) {
       const c = this.registry.widgetCache(widgetKey(entry.id, entry.widget, entry.input ?? {}));
-      return { view: c?.view ?? null, at: c?.at ?? null, error: (e as Error).message };
+      return { view: c?.view ?? null, at: c?.at ?? null, error: (e as Error).message, seen };
     }
+  }
+
+  /** A tool's cached views are gone (start over, sample data, a purge): so is what they showed. */
+  forget(capabilityId: string) {
+    for (const key of this.seen.keys()) if (key.startsWith(`${capabilityId}/`)) this.seen.delete(key);
+  }
+
+  /**
+   * A press on a placed widget's button (Home), in one step: Hewn runs it only if the widget's current view (its last
+   * one, at its size) declares that button with that input, as the owner, then runs the widget again and gives back
+   * its redrawn view. A destructive one runs only once the owner said yes (`confirmed`): without it, the answer is
+   * `confirm` and nothing ran.
+   */
+  async pressHomeWidget(owner: Agent, key: string, press: { operation: string; input?: unknown }, confirmed = false): Promise<HomeRefresh | { confirm: true }> {
+    const entry = this.homeLayout(owner).find((e) => e.type === "widget" && e.key === key) as Extract<HomeEntryView, { type: "widget" }> | undefined;
+    if (!entry || entry.missing) throw new PlatformError("not_found", "no such widget on Home");
+    const view = entry.view ? viewFor(entry.view as WidgetOutput, entry.size) : undefined;
+    const same = (a: unknown, b: unknown) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
+    if (!view) throw new PlatformError("conflict", `${entry.title ?? entry.widget} hasn't drawn a view yet, so it has no buttons to press`);
+    const button = view.buttons?.find((b) => b.operation === press.operation && same(b.input, press.input));
+    if (!button) throw new PlatformError("conflict", `${entry.title ?? entry.widget} doesn't show that button now: its view has changed since`);
+    const [name, v] = button.operation.split("@");
+    const op = this.activeManifest(entry.id).operations.find((o) => o.name === name && o.version === Number(v));
+    if (!op) throw new PlatformError("not_found", `${entry.id} has no ${button.operation}`);
+    if (op.sideEffect === "destructive" && !confirmed) return { confirm: true };
+    await this.platform.invoke(owner, { capabilityId: entry.id, operation: name, operationVersion: Number(v), input: button.input ?? {} });
+    return this.refreshHomeWidget(owner, key);
+  }
+
+  /** What changed since an open Home last asked: the tool list, and which tools' data. It reads no rows and starts no isolate. */
+  homeChanges(owner: Agent, since: string | null): ChangesView {
+    requireOwner(owner);
+    return this.platform.changes.since(since);
   }
 }
 
@@ -190,7 +247,15 @@ export type HomeEntry = { type: "icon"; id: string; hidden?: true } | { type: "w
 /** A layout entry as Home draws it: placed widgets carry their title, sizes and last view. */
 export type HomeEntryView =
   | { type: "icon"; id: string; hidden?: true }
-  | (Extract<HomeEntry, { type: "widget" }> & { title?: string; sizes?: WidgetSize[]; refreshMs?: number; open?: string; missing?: true; view: unknown; at: string | null; error: string | null });
+  | (Extract<HomeEntry, { type: "widget" }> & { title?: string; sizes?: WidgetSize[]; refreshMs?: number; open?: string; missing?: true; view: unknown; at: string | null; error: string | null; stale?: true });
+
+/** A placed widget after a refresh: its view (the last one if this run failed), when it was drawn, and the change it shows everything up to. */
+export interface HomeRefresh {
+  view: unknown;
+  at: string | null;
+  error: string | null;
+  seen: number;
+}
 
 export interface WidgetResult {
   capabilityId: string;

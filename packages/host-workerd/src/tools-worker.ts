@@ -233,7 +233,7 @@ export class CapabilityHost extends DurableObject<Env> {
       mainModule: "hewn-runtime.js",
       modules: { "hewn-runtime.js": RUNTIME, "hewn-guard.js": GUARD, "hewn-limit.js": `export default ${bytes};`, "capability.js": code.js },
       env: {},
-      // A build's isolate reports the hosts it's refused, to that build (validation's hosts report); the live tool's don't.
+      // A build's isolate reports the hosts it's refused to that build (validation's hosts report); any other by isolate.
       globalOutbound: (this.ctx as any).exports.Egress({ props: { hosts, isolate: key, ...(report ? { report } : {}) } }),
     };
   }
@@ -385,8 +385,13 @@ export class Egress extends WorkerEntrypoint<Env, { hosts: string[]; isolate: st
     await egressMark(this.env, { isolate, delta: 1 });
     let res: Response;
     try {
-      // A build's refused host is told before the refusal is answered, so the call that tried it is still running.
-      res = await gatedFetch(request, hosts ?? [], fetch, networkMode(this.env.NETWORK), report ? (host) => egressMark(this.env, { build: report, denied: reportedHost(host) }) : undefined);
+      // A refused host is told before the refusal is answered, so the call that tried it is still running: a build's to
+      // that build, any other's by isolate (a live tool's shows on its Info page).
+      // A blocked site is only the host gate's refusal of a host the tool's code named: not one by this Hewn's network
+      // mode (HEWN_NETWORK: Allow wouldn't let it through), nor a host a redirect named (the remote server's pick).
+      res = await gatedFetch(request, hosts ?? [], fetch, networkMode(this.env.NETWORK), (host, why) =>
+        report ? egressMark(this.env, { build: report, denied: reportedHost(host) }) : why === "host" ? egressMark(this.env, { isolate, denied: reportedHost(host) }) : Promise.resolve(),
+      );
     } catch (e) {
       await over();
       throw e;
