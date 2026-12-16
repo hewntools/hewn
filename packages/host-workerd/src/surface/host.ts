@@ -47,7 +47,7 @@ export interface Settings {
   releaseCheck?: boolean;
   /**
    * How long an open Home nobody touches (no pointer, key, touch or scroll in its tab) keeps asking for changes, in
-   * minutes; then it stops all its own requests until Refresh on its toast. Unset or 0: no limit. Hosted: always
+   * minutes; then it stops all its own requests until its toast (Tap or Click to refresh) is pressed. Unset or 0: no limit. Hosted: always
    * HOSTED_HOME_IDLE_MINUTES, and a change is refused (the host manages it).
    */
   homeIdleMinutes?: HomeIdleMinutes;
