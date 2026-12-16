@@ -149,6 +149,31 @@ describe("two quick changes to one tool at once", () => {
     assert.ok(!grants().has("host:elsewhere.example"));
   });
 
+  test("a failed quick change isn't retried: it says which change to make again", async () => {
+    // A widget deletion that fails its checks (this fixture's widget test).
+    const w = await changes.widget();
+    assert.equal((await t.platform.settle(w.buildId)).status, "failed");
+    await assert.rejects(t.platform.retryBuild(USER, w.buildId), /this deleted a widget; delete it again instead of retrying/);
+    // A model change and an Allow whose version can't be loaded.
+    const builds = (t.platform as any).d.builds;
+    const load = builds.loadVersion;
+    builds.loadVersion = async () => {
+      throw new Error("version 1 of widget-counter failed its integrity check");
+    };
+    const failed: string[] = [];
+    try {
+      for (const change of ["model", "allow"] as const) {
+        const before = new Set(t.platform.registry.recentBuilds(100));
+        await assert.rejects(changes[change](), /integrity check/);
+        failed.push(t.platform.registry.recentBuilds(100).find((b) => !before.has(b))!);
+      }
+    } finally {
+      builds.loadVersion = load;
+    }
+    await assert.rejects(t.platform.retryBuild(USER, failed[0]), /this was a model replacement; replace the model again instead of retrying/);
+    await assert.rejects(t.platform.retryBuild(USER, failed[1]), /this was Allow on a site; use Allow on its row again instead of retrying/);
+  });
+
   test("a quick change that can't start leaves no workspace behind, failed or stopped meanwhile", async () => {
     const builds = (t.platform as any).d.builds;
     const load = builds.loadVersion;
