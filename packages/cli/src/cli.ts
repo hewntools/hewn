@@ -13,6 +13,7 @@ import { startMetrics } from "./supervisor/metrics.ts";
 import { idleLine } from "./supervisor/idle.ts";
 import { connect, type PlatformClient, supervisorInfo } from "./cli-client.ts";
 import { initConfig, readConfig, unreadJobsLine, writeConfig } from "./config.ts";
+import { deadPid, livePid } from "./pids.ts";
 import { CLAUDE_TERMS_ASK, CLAUDE_TERMS_URL, claudeSignedIn, claudeSignIn, claudeSignInCommand, claudeSignInUnclear } from "./builders/sign-in.ts";
 import { formatChecks, runDoctor } from "./doctor.ts";
 import { openHome, writeFileAtomic } from "./home.ts";
@@ -393,17 +394,9 @@ async function main() {
       const checks = await runDoctor({
         home,
         port: info ? Number(new URL(info.url).port) : port,
-        // Its pid gone (kill 0: ESRCH), the file is left from a Hewn that died; EPERM means someone's process is there.
-        deadSupervisor: info
-          ? () => {
-              try {
-                process.kill(info.pid, 0);
-                return undefined;
-              } catch (e) {
-                return (e as NodeJS.ErrnoException).code === "ESRCH" ? info.pid : undefined;
-              }
-            }
-          : undefined,
+        // Its pid gone, the file is left from a Hewn that died; then a workerd of that run may still be what answers.
+        deadSupervisor: info ? () => deadPid(info.pid) : undefined,
+        leftoverWorkerd: () => livePid(join(home.root, "workerd", "workerd.pid")),
         userHome: defaultHome(),
         harnesses: harnesses(),
         service: () => service.status(),

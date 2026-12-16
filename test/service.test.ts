@@ -227,11 +227,17 @@ describe("service and doctor", () => {
         control: async () => (asked.push("control"), { restarts: 0, keySource: "keychain", sandbox: true }),
       });
       const takenLine = takenOver.find((c) => c.name === "Hewn")!;
-      assert.equal(takenLine.state, "fail");
-      assert.equal(takenLine.detail, `something answers on port 1, but it isn't this home's Hewn: ${t.home.root}'s supervisor.json is left from a Hewn that stopped (pid 4242), and another Hewn or program holds the port`);
-      assert.equal(takenLine.fix, "stop what holds the port, or start this one on another port (HEWN_PORT=<port> hewn service install, or hewn serve in a terminal)");
+      // A warning that asks to run again first: the service restarting this Hewn looks the same for a moment.
+      assert.equal(takenLine.state, "warn");
+      assert.equal(takenLine.detail, `something answers on port 1, but not as this home's Hewn: ${t.home.root}'s supervisor.json is left from a Hewn that stopped (pid 4242)`);
+      assert.equal(takenLine.fix, "run hewn doctor again in a moment; if it says this again, stop what holds the port, or start this one on another port (HEWN_PORT=<port> hewn service install, or hewn serve in a terminal)");
       assert.equal(takenOver.find((c) => c.name === "Builds tools")!.detail, line.detail, "this home's Hewn isn't running");
       assert.deepEqual(asked, [], "neither settings nor control asked of what answers");
+      // The supervisor killed (kill -9) and its own workerd still answering: that's this home's, and a start clears it.
+      const leftoverRun = await runDoctor({ ...common, health: async () => true, deadSupervisor: () => 4242, leftoverWorkerd: () => 4343 });
+      const leftoverLine = leftoverRun.find((c) => c.name === "Hewn")!;
+      assert.equal(leftoverLine.detail, "this home's Hewn stopped (pid 4242), but its workerd from that run (pid 4343) still answers on port 1");
+      assert.equal(leftoverLine.fix, "hewn service start (or hewn serve in a terminal): it stops that workerd and starts again");
 
       // Running, but its settings don't come (a stale admin token, a timeout): said as that, not "start Hewn".
       const mute = await runDoctor({ ...common, health: async () => true, control: async () => ({ restarts: 0, keySource: "keychain", sandbox: true }), settings: async () => Promise.reject(new Error("401")) });
