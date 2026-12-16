@@ -138,6 +138,36 @@ const minutesText = (ms: number) => {
 };
 
 /**
+ * Whether a file in the workspace was written at or after `since`: the idle stop's last look, for writes a watch
+ * hasn't told of yet (macOS's FSEvents delivers late under load, and elsewhere a folder made after the run started
+ * isn't watched). The workspace's own folders, as the watch takes them; a bounded walk. A time ahead of now (a file
+ * copied from a clock that runs fast) isn't a write: it would put the stop off until then.
+ */
+export function writtenSince(workspace: string, since: number): boolean {
+  const now = Date.now();
+  let seen = 0;
+  const walk = (dir: string, depth: number): boolean => {
+    for (const e of readdirSync(join(workspace, dir), { withFileTypes: true })) {
+      if (++seen > 5000) return false;
+      const rel = join(dir, e.name);
+      if (e.name.startsWith(".") || isArtefact(rel)) continue;
+      try {
+        if (e.isDirectory() ? depth < 4 && walk(rel, depth + 1) : e.isFile() && within(statSync(join(workspace, rel)).mtimeMs, since, now)) return true;
+      } catch {
+        // Gone meanwhile: nothing written there to tell.
+      }
+    }
+    return false;
+  };
+  try {
+    return walk("", 0);
+  } catch {
+    return false;
+  }
+}
+const within = (t: number, since: number, now: number) => t >= since && t <= now;
+
+/**
  * Watch a workspace for files written, calling `changed` with a path inside it. macOS watches the whole tree
  * cheaply; elsewhere a recursive watch walks the tree (a node_modules too) and holds a watch per file, so only
  * the workspace's own folders are watched, as they are when the run starts. No watching at all: output alone counts.
@@ -218,18 +248,21 @@ export async function runCli(command: string, args: string[], job: BuildJob, for
     let idle = false;
     // Whether it did any work: a line of activity (its words, a tool) or a file written; not its start-up events.
     let active = false;
-    const stopIdle = () => ((idle = true), stopRun(child));
-    // Never before the quiet start's own stop, which says better what happened.
-    let idleTimer = setTimeout(stopIdle, Math.max(idleMs, quietStartMs ?? 0));
-    /** Any sign of life puts the idle stop off; `work` also counts as having done something. */
-    const busy = (work = false) => {
-      if (work) active = true;
-      clearTimeout(idleTimer);
-      idleTimer = setTimeout(stopIdle, idleMs);
-    };
     // A file it writes counts as activity too (a long edit, a write that prints nothing). Only one written
     // since the run started: macOS replays the last moments' events (the workspace being written) to a new watch.
     const started = Date.now();
+    let lastSign = started;
+    // A file written since the last sign of life, that its watch hasn't told of yet, puts it off too (hewn #329).
+    const stopIdle = () => (writtenSince(job.workspace, lastSign) ? busy(true) : ((idle = true), stopRun(child)));
+    // Never before the quiet start's own stop, which says better what happened.
+    let idleTimer = setTimeout(stopIdle, Math.max(idleMs, quietStartMs ?? 0));
+    /** Any sign of life puts the idle stop off; `work` also counts as having done something. */
+    function busy(work = false) {
+      if (work) active = true;
+      lastSign = Date.now();
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(stopIdle, idleMs);
+    }
     const changed = (file: string | null) => {
       try {
         if (file && statSync(join(job.workspace, file)).mtimeMs >= started) busy(true);

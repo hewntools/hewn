@@ -146,7 +146,7 @@ A build gets no terminal (the sandbox can't tell one of its own from your other 
 OpenCode sometimes never gets going (seen with 1.18.18, mostly when a model it can't resolve is involved). Hewn stops it after three silent minutes instead of waiting the whole build out. Retry the build; if it keeps happening, check that the model in Settings › AI is one `opencode models` lists.
 
 **"no activity for 15 minutes"** in a build's log
-The builder did nothing (no output, no file written) for 15 minutes.
+The builder did nothing (no output, no file written) for 15 minutes. Before it stops one, Hewn looks through the workspace for a file written since, so a machine slow to report writes doesn't stop a builder that's working.
 
 - If it had been working, Hewn resumed it where it was (the log says "; resuming") and the attempt goes on.
 - If it never did anything, it hung from the start, and the attempt failed: retry it, and if it keeps happening, check the builder's sign-in and the model in Settings › AI.

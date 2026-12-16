@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 import { claudeActivity, codexActivity, USED_TOOL } from "@hewntools/cli/builders/activity.ts";
 import { claudeSessionsDir, claudeSignInHome } from "@hewntools/cli/builders/sign-in.ts";
-import { builderPrompt, claudeArgs, OPENCODE_BUILDER_RULES, opencodeHome, codexArgs, codexBuildHome, codexBuilder, forgetSession, noteSession, resumePrompt, runCli, sessionOf, signInStopped, withResume } from "@hewntools/cli/builders/cli.ts";
+import { builderPrompt, claudeArgs, OPENCODE_BUILDER_RULES, opencodeHome, codexArgs, codexBuildHome, codexBuilder, forgetSession, noteSession, resumePrompt, runCli, sessionOf, signInStopped, withResume, writtenSince } from "@hewntools/cli/builders/cli.ts";
 import { builderTools } from "@hewntools/cli/builders/sandbox.ts";
 import type { BuildJob } from "@hewntools/cli/builders/types.ts";
 import { readConfig } from "@hewntools/cli/config.ts";
@@ -399,6 +399,27 @@ describe("a builder is stopped only when it does nothing (no time limit)", () =>
     abort.abort();
     stopped.j.signal = abort.signal;
     assert.equal((await failure(stopped.run())).cancelled, true);
+  });
+
+  test("the idle stop's last look: a file written since the last sign of life, in the workspace's own folders, puts it off", () => {
+    // A watch can tell of a write late (macOS under load), or not at all (a folder made after the run started, elsewhere).
+    const ws = mkdtempSync(join(tmpdir(), "hewn-written-"));
+    try {
+      const since = Date.now() - 5_000;
+      const at = (path: string, ms: number) => (mkdirSync(join(ws, path, ".."), { recursive: true }), writeFileSync(join(ws, path), "x"), utimesSync(join(ws, path), ms / 1000, ms / 1000));
+      at("old.txt", since - 60_000);
+      assert.equal(writtenSince(ws, since), false);
+      at("src/new/deep.ts", Date.now() - 1_000);
+      assert.equal(writtenSince(ws, since), true, "a folder made since, two down");
+      rmSync(join(ws, "src"), { recursive: true });
+      at("node_modules/x/index.js", Date.now() - 1_000);
+      at(".git/index", Date.now() - 1_000);
+      assert.equal(writtenSince(ws, since), false, "not in what a build never keeps");
+      at("ahead.txt", Date.now() + 3_600_000);
+      assert.equal(writtenSince(ws, since), false, "a time ahead of now isn't a write");
+    } finally {
+      rmSync(ws, { recursive: true, force: true });
+    }
   });
 
   test("a run stopped for no activity resumes its session in the same attempt, as many times as it works on; a hung one is a failed attempt", async () => {
