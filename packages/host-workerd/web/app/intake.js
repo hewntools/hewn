@@ -366,6 +366,8 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     } else if (reply.kind === "new_tool") {
       // Only a connection is built first from a change: a new tool starts from New tool, its draft in the box (not sent).
       messages.push(turnOf(reply));
+      // One way on: an earlier note's button goes, as an earlier proposal's card does.
+      thread.querySelectorAll(".new-tool-note button").forEach((b) => b.remove());
       thread.append(newToolNote(reply.draft));
     } else {
       // The whole draft, so "Keep talking" changes it instead of starting over.
@@ -894,8 +896,8 @@ const conversationNodes = (turns, ctx = {}) =>
 
 /**
  * A separate new tool a change needs: only New tool builds one, so the chat stops here, with the way on. Once a tool
- * by that name is building or live (looked up as the note shows, and when its tab is shown again), the note says so
- * instead, and offers no second one. `readOnly` (a kept conversation shown elsewhere, a build's or a version's): only
+ * by that name is in Hewn (looked up as the note shows, and when its tab is shown again), the note says where it is
+ * instead (building, live, or neither yet: held or failed), and offers no second one. `readOnly` (a kept conversation shown elsewhere, a build's or a version's): only
  * the record of what it needed.
  */
 function newToolNote(d, readOnly = false) {
@@ -913,6 +915,7 @@ function newToolNote(d, readOnly = false) {
         const c = [...all.values()].find((x) => x.id === slug(d.name) || x.name.toLowerCase() === d.name.toLowerCase());
         if (c?.version) (el.classList.replace("info", "ok"), put(el, h("span", { class: "grow" }, capRef(c), " is built. Send a message to go on with this change.")));
         else if (c?.building) put(el, h("span", { class: "grow" }, capRef(c), " is being built. Come back once it's ready."));
+        else if (c) put(el, h("span", { class: "grow" }, capRef(c), " isn't live yet. Come back once it is."));
       })
       .catch(() => {});
   const shown = () => !document.hidden && el.isConnected && look();

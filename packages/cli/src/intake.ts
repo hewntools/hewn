@@ -485,10 +485,11 @@ function replyOf(j: any, mode: IntakeRequest["mode"], current?: CapabilityManife
   if (mode === "modify") {
     // A separate new tool can't be built from a change (only a connection can, first): the owner starts it from New tool.
     // Also when the intake drafts one anyway, as a draft or as ideas, with no change in "request".
+    // Never the tool being changed, redrafted whole: that would send the owner to build what they have.
     if (j.kind === "new_tool" || !j.request) {
       const other = createDraft(j) ?? (Array.isArray(j.ideas) ? j.ideas.map(createDraft).find(Boolean) : undefined);
-      if (other) return { kind: "new_tool", message, draft: other };
-      if (j.kind === "new_tool") throw new Error("intake new tool missing name/purpose/requirements");
+      if (other && !isCurrent(other, current)) return { kind: "new_tool", message, draft: other };
+      if (j.kind === "new_tool") throw new Error(other ? "intake new tool is the tool being changed" : "intake new tool missing name/purpose/requirements");
     }
     if (!j.request) throw new Error("intake draft missing 'request'");
     return { kind: "draft", message, draft: { request: String(j.request), ...extras(j) } };
@@ -497,6 +498,10 @@ function replyOf(j: any, mode: IntakeRequest["mode"], current?: CapabilityManife
   if (!draft) throw new Error("intake draft missing name/purpose/requirements");
   return { kind: "draft", message, draft };
 }
+
+/** Whether a new tool's draft names the tool being changed (its id or its name). */
+const isCurrent = (d: CreateDraft, current?: CapabilityManifest) =>
+  !!current && (d.name.trim().toLowerCase() === current.name?.trim().toLowerCase() || d.name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") === current.id);
 
 /** The spec card summary, the connection step and suggested schedules, when the draft has them. */
 function extras(j: Record<string, unknown>) {

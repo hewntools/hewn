@@ -626,6 +626,12 @@ describe("intake: a connection first", () => {
     // A change is still a change, and a draft that's neither is still the error it was.
     assert.deepEqual(parseIntake(JSON.stringify({ ...base, kind: "draft", name: "", request: "Show the weather" }), "modify"), { kind: "draft", message: base.message, draft: { request: "Show the weather" } });
     assert.throws(() => parseIntake(JSON.stringify({ ...base, kind: "draft", name: "" }), "modify"), /missing 'request'/);
+    // The tool being changed, redrafted whole, is no new tool: by its name or its id, never a note to build what they have.
+    const runs = { id: "weather", name: "Forecast", operations: [] } as any;
+    assert.throws(() => parseIntake(JSON.stringify({ ...base, kind: "draft" }), "modify", runs), /missing 'request'/);
+    assert.throws(() => parseIntake(JSON.stringify({ ...base, kind: "draft", name: " forecast " }), "modify", runs), /missing 'request'/);
+    assert.throws(() => parseIntake(JSON.stringify({ ...base, kind: "new_tool" }), "modify", runs), /new tool is the tool being changed/);
+    assert.equal(parseIntake(JSON.stringify({ ...base, kind: "new_tool", name: "Rain" }), "modify", runs).kind, "new_tool");
     // Creating, there's no such reply: a new tool is just a draft.
     assert.equal(parseIntake(JSON.stringify({ ...base, kind: "draft" }), "create").kind, "draft");
     // Told plainly: only a connection comes first; a new tool starts from New tool, and nothing is saved as an idea.
