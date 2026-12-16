@@ -85,7 +85,7 @@ One thing doesn't wait in the Inbox: an agent's call to a *destructive* operatio
 
 Anything that needs you (something to authorize, a failed change, a model to set up, a paused schedule, **Resume** for a suspended tool) sits at the top with its one button. Every section shows, with a way to add one when it's empty. In a wide window the sections sit in two columns.
 
-The **Change it** box asks for a change ([Building tools](building-tools.md#changing-a-tool)); **Polish…** in the menu asks for a second look at its design ([Polishing a tool](building-tools.md#polishing-a-tool)).
+Type into the **Change it** box to ask for a change ([Building tools](building-tools.md#changing-a-tool)); **Polish…** in the menu asks for a second look at its design ([Polishing a tool](building-tools.md#polishing-a-tool)).
 
 **When something in a tool fails** (an operation, a widget, a schedule's run), **Ask builder to fix this** opens a change with what failed in the box (the operation, the error, its input, the last log lines). Add what you know, and send it.
 

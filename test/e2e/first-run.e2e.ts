@@ -2370,6 +2370,9 @@ export const operations = {
       if (toIntake) throw new Error(`Add a connection sent ${toIntake} times`);
       // A tool's Change it: the drawer sends what you typed, once; a reload doesn't send it again.
       await paste("#/c/link-counter");
+      // Its box asks without the tool's name, which a long one ran past and a phone cut off (#232).
+      const placeholder = await page.getByLabel("Change it").getAttribute("placeholder");
+      if (placeholder !== "Ask for a change") throw new Error(`Change it's box says "${placeholder}"`);
       await page.getByLabel("Change it").fill("Count by twos");
       await page.getByRole("button", { name: "Ask", exact: true }).click();
       await page.locator(".drawer .bubble.me", { hasText: "Count by twos" }).waitFor();
