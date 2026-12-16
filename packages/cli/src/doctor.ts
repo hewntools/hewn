@@ -157,8 +157,10 @@ export async function runDoctor(d: DoctorDeps): Promise<Check[]> {
   // Who builds tools: the builder's agent talks each request through and builds it.
   // Hewn keeps them in its own settings (Settings › AI): with Hewn not running they can't be read, and platform.json's
   // (or the default) would name an agent Hewn never uses (#325). The checks that need to know which one wait for it.
-  const cfg = d.settings ? await d.settings() : undefined;
-  if (!cfg) add({ name: "Builds tools", state: "warn", detail: "who builds tools can't be read until Hewn is running: it keeps the builder in its own settings (Settings › AI)", fix: "start Hewn (hewn serve), then run hewn doctor again" });
+  // A supervisor.json left by a Hewn that died, or a supervisor whose workerd is down, still gives `settings`: what it
+  // throws or answers without a builder counts as not running.
+  const cfg = d.settings ? await d.settings().then((s) => (typeof s?.builder === "string" ? s : undefined), () => undefined) : undefined;
+  if (!cfg) add({ name: "Builds tools", state: "warn", detail: "who builds tools and talks requests through can't be read until Hewn is running: it keeps them in its own settings (Settings › AI)", fix: "start Hewn (hewn serve), then run hewn doctor again" });
   else {
     const unclearWhy = () => {
       const why = claudeSignInUnclear(d.home.root);

@@ -194,10 +194,17 @@ describe("service and doctor", () => {
       const stopped = await runDoctor({ ...common, health: async () => false });
       const line = stopped.find((c) => c.name === "Builds tools")!;
       assert.equal(line.state, "warn");
-      assert.equal(line.detail, "who builds tools can't be read until Hewn is running: it keeps the builder in its own settings (Settings › AI)");
+      assert.equal(line.detail, "who builds tools and talks requests through can't be read until Hewn is running: it keeps them in its own settings (Settings › AI)");
       assert.equal(line.fix, "start Hewn (hewn serve), then run hewn doctor again");
       assert.ok(!/codex/i.test(JSON.stringify(stopped)), "nothing from platform.json's builder or intake");
       assert.ok(!stopped.some((c) => c.name === "Builder sandbox" || c.name.startsWith("Claude")), "no check that needs to know which agent");
+
+      // Not serving, but supervisor.json left behind (a Hewn that died) or the supervisor up without workerd: settings throws,
+      // or answers without a builder. The same line, not a stack trace or "undefined isn't on PATH".
+      for (const settings of [async () => Promise.reject(new Error("fetch failed")), async () => ({ error: "workerd isn't running" }) as never]) {
+        const left = await runDoctor({ ...common, health: async () => false, settings });
+        assert.equal(left.find((c) => c.name === "Builds tools")!.detail, line.detail);
+      }
 
       const running = await runDoctor({ ...common, health: async () => true, control: async () => ({ restarts: 0, keySource: "keychain", sandbox: true }), settings: async () => ({ builder: "claude", intake: "claude" }) });
       assert.match(running.find((c) => c.name === "Builds tools")!.detail, /^Claude Code found, signed in on this Hewn/, "the one Hewn uses, not platform.json's");
