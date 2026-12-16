@@ -9,7 +9,7 @@ import { agentHand, byOwner } from "./hands.ts";
 import { deadlineOf } from "../deadline.ts";
 import { fuzz } from "../fuzz.ts";
 import { bytes, contentHash, encodeVersion, text, versionFiles } from "../files.ts";
-import { abiAtLeast, type CapabilityManifest, connectOperation, contractBreaks, isConnection, type OperationManifest, opKey, sourceWords, stampSource, type ToolSource, validateManifest } from "../manifest.ts";
+import { abiAtLeast, type CapabilityManifest, connectOperation, contractBreaks, isConnection, type OperationManifest, opKey, sourceWords, stampSource, type ToolSource, validateManifest, widgetOf } from "../manifest.ts";
 import { viewErrors, widgetsBuildProblems } from "../widgets.ts";
 import { inspectRequest, type ModelHandler, structured } from "../models.ts";
 import { migrationProblems, migrationsOf } from "../migrations.ts";
@@ -22,6 +22,7 @@ import { hostOf, resolveHosts, wantedGrants } from "./grants.ts";
 import { isPart, isPolish } from "../passes.ts";
 import { breather, Domain } from "./context.ts";
 import { codeKey, FUZZ_OLD_VIA, NO_LOSS_BASE_VIA, NO_LOSS_VIA, STALL_MS } from "./stalls.ts";
+import { dropFromHome } from "./widgets.ts";
 
 /** Why a version didn't go live: the tool moved under it while it was made active. */
 export const MOVED_UNDER_IT = "the tool changed while this went live (a rollback, another change, or it was deleted): nothing went live; retry it to build on the version live now";
@@ -814,11 +815,13 @@ export class Validation extends Domain {
     // What the owner chose with a quick change (manifestOnlyModify's `approve`: a model, an Allow's host) is approved as
     // the version goes live, in the same transaction. Only for an owner's manifest-only build, only what the new
     // manifest asks for, whatever else a request holds.
-    const marks = build.request as { site?: unknown; approve?: unknown; manifestOnly?: unknown };
+    const marks = build.request as { site?: unknown; approve?: unknown; manifestOnly?: unknown; widget?: unknown };
     const wanted = new Set(wantedGrants(manifest));
     const chosen = marks.manifestOnly === true && byOwner(build) && Array.isArray(marks.approve) ? marks.approve.filter((g): g is string => typeof g === "string" && wanted.has(g)) : [];
     const site = typeof marks.site === "string" && chosen.includes(`host:${marks.site}`) ? marks.site : undefined;
-    const approved = chosen.length
+    // A widget the owner deleted (manifestOnlyModify's `widget`) leaves Home in the same transaction, if it's gone.
+    const gone = marks.manifestOnly === true && byOwner(build) && typeof marks.widget === "string" && !widgetOf(manifest, marks.widget) ? marks.widget : undefined;
+    const withVersion = chosen.length || gone
       ? () => {
           for (const g of chosen) {
             const [kind, ...rest] = g.split(":");
@@ -826,9 +829,10 @@ export class Validation extends Domain {
             this.registry.addGrantEvent(build.capabilityId, "approve", g, build.requestedBy);
           }
           if (site) this.registry.dropBlockedSite(build.capabilityId, site, false);
+          if (gone) dropFromHome(this.registry, build.capabilityId, gone);
         }
       : undefined;
-    return { version: await this.activate(build, manifest, files, code, step, approved) };
+    return { version: await this.activate(build, manifest, files, code, step, withVersion) };
   }
 
   /**

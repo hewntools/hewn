@@ -66,7 +66,7 @@ const saveSettings = async (change, message) => {
   route();
 };
 
-/** N1 General: appearance, the owner's time zone, the sandbox. */
+/** N1 General: appearance, the owner's time zone, how long an untouched Home updates, the sandbox. */
 async function generalSection() {
   const here = stillHere();
   const s = setSettings(await api("/settings"));
@@ -80,6 +80,10 @@ async function generalSection() {
   const theme = localStorage.getItem(THEME_KEY) ?? "system";
   const appearance = segmented([["system", "System"], ["dark", "Dark"], ["light", "Light"]], theme, (v) => (v === "system" ? localStorage.removeItem(THEME_KEY) : localStorage.setItem(THEME_KEY, v), applyTheme(v)), { label: "Appearance" });
   const zone = s.timeZone ?? browserZone();
+  // How long an open Home nobody touches keeps asking for changes (home.js). Hosted: the host's, not shown.
+  const idleOptions = [[0, "Always"], [10, "10 minutes"], [30, "30 minutes"], [60, "1 hour"]];
+  const idle = h("select", { class: "setting-select", "aria-label": "Home keeps updating" }, idleOptions.map(([v, l]) => h("option", { value: v, selected: v === (s.homeIdleMinutes ?? 0) }, l)));
+  idle.addEventListener("change", () => saveSettings({ homeIdleMinutes: Number(idle.value) }, Number(idle.value) ? `An untouched Home stops updating after ${idleOptions.find(([v]) => v === Number(idle.value))[1]}` : "Home keeps updating while it's open"));
   if (!here()) return;
   settingsFrame(
     "general",
@@ -88,6 +92,7 @@ async function generalSection() {
       // Under its word on a phone: beside it, the choice cuts "Appearance" off on a narrow one.
       h("div", { class: "setting stack-narrow" }, h("div", { class: "grow" }, h("span", {}, "Appearance")), appearance),
       setting("Time zone", `${zone}${zone === browserZone() ? " · from this browser" : ""} · new schedules use it`, h("button", { class: "sm", onclick: () => timeZoneSheet(zone) }, "Change")),
+      !s.hosted && setting("Home keeps updating", "How long an open Home nobody touches keeps showing changes", idle),
       // Hosted: the host runs the sandbox.
       !s.hosted && setting("Sandbox", "Confines tool code and its network access", sandbox),
     ),

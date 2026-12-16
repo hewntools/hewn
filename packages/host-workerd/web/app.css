@@ -163,6 +163,15 @@ body.app-mode #app { height: 100vh; }
 .info-page { --w: 1100px; }
 .info-head { display: flex; align-items: center; gap: 20px; }
 @media (max-width: 760px) { .info-head { flex-wrap: wrap; } }
+/* On a phone, Info's own head (a tool's and a connection's) stacks: the icon and the name on one row, then the
+   purpose and the button at full width. Beside the icon and the button, a long name and its purpose had half the
+   screen (the name wrapped to five lines). The heads of a shelf tool, a version and the sample data keep the wrap. */
+@media (max-width: 760px) {
+  .info-page > .info-head { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s3) var(--s4); }
+  .info-page > .info-head > .col { display: contents; }
+  .info-page > .info-head > .col > :not(h1), .info-page > .info-head > button { grid-column: 1 / -1; }
+  .info-page > .info-head > button { width: 100%; }
+}
 .info-notice { align-items: center; }
 .info-sections { display: flex; flex-direction: column; gap: var(--s4); }
 .info-col { display: contents; }
@@ -200,12 +209,11 @@ body.app-mode #app { height: 100vh; }
 .version-tile { flex: none; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 16px; background: var(--surface-2); border: 1px solid var(--border); font: 650 18px var(--mono); letter-spacing: -0.02em; }
 .back-ref { display: inline-flex; align-items: center; gap: 6px; }
 .back-ref .cap-ref { font-weight: 600; }
-/* On a phone a version page's way back, the tool's name, ends in … inside its row rather than scrolling in it. */
-@media (max-width: 760px) {
-  .side-list > .back-ref { min-width: 0; max-width: 100%; }
-  .side-list > .back-ref .cap-ref { min-width: 0; }
-  .side-list > .back-ref .cap-ref > span:last-child { display: block; overflow: hidden; text-overflow: ellipsis; }
-}
+/* A version page's way back, the tool's name, ends in … inside the side list: in its column on a desktop, rather than
+   running into the page beside it, and in its row on a phone, rather than scrolling in it. The whole name is its title. */
+.side-list > .side-back { min-width: 0; max-width: 100%; }
+.side-list > .side-back .cap-ref { min-width: 0; }
+.side-list > .side-back .cap-ref > span:last-child { display: block; overflow: hidden; text-overflow: ellipsis; }
 .version-actions { flex: none; }
 .card.version-panel { margin: 0; padding: 20px; }
 /* Loading the next part: its text fades only if it takes a while; the panel's ground never changes (that flashed). */
