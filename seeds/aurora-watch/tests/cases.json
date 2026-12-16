@@ -2114,8 +2114,7 @@
   "operation": "dark_window",
   "version": 1,
   "input": {
-   "date": "tomorrow",
-   "now": "tomorrowT12:00:00Z"
+   "date": "tomorrow"
   },
   "expectError": true
  },
