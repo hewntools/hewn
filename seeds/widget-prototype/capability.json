@@ -315,7 +315,6 @@
       "title": "Today",
       "operation": "widget_today@1",
       "sizes": [
-        "small",
         "medium",
         "large"
       ],
