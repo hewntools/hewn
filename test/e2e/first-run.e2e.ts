@@ -132,6 +132,8 @@ await page.addInitScript(() => {
   }).observe(document, { childList: true, subtree: true });
 });
 let failed = false;
+/** How many times Home has been drawn (its own <main>: first run's, or Home's once a tool exists), by the trail's count. */
+const homeDraws = () => page.evaluate(() => (((window as any).hewnDraws?.["first-run"] ?? 0) + ((window as any).hewnDraws?.home ?? 0)) as number);
 const step = async (name: string, fn: () => Promise<void>) => {
   try {
     await fn();
@@ -228,8 +230,6 @@ try {
     // Home is drawn once on the way there. The agent's sheet just closed on Agents, whose page used to draw itself
     // again once the sheet's promise settled, on whatever page was shown by then: Home, a second time, closing the
     // picker opened in between (hewn #327).
-    // Home's own <main>: first run's, or Home's once a tool exists.
-    const homeDraws = () => page.evaluate(() => (((window as any).hewnDraws?.["first-run"] ?? 0) + ((window as any).hewnDraws?.home ?? 0)) as number);
     const before = await homeDraws();
     await page.goto(`${web}/#/`);
     await page.locator(".first-card li", { hasText: "Builds tools" }).getByRole("button", { name: "Choose…" }).click();
@@ -265,7 +265,6 @@ try {
     await row.getByRole("button", { name: "Change" }).click();
     const picker = page.locator("dialog[open]", { hasText: "Who builds tools?" });
     await picker.waitFor();
-    const homeDraws = () => page.evaluate(() => (((window as any).hewnDraws?.["first-run"] ?? 0) + ((window as any).hewnDraws?.home ?? 0)) as number);
     const before = await homeDraws();
     await picker.getByRole("button", { name: "Cancel" }).click();
     await picker.waitFor({ state: "detached" });
@@ -545,7 +544,14 @@ try {
     await page.screenshot({ path: shot("said-no") });
     await saidNo.getByRole("button", { name: "Authorize" }).click();
     await saidNo.waitFor({ state: "detached" });
-    await page.locator(".pill.ok", { hasText: /^ready$/ }).waitFor();
+    const ready = page.locator(".pill.ok", { hasText: /^ready$/ });
+    await ready.waitFor();
+    // Revoke, then the toast's Undo: the page shows it allowed again. Undo draws the page it's on, though Revoke has
+    // drawn it once already (hewn #335's review).
+    await page.locator("li", { hasText: "api.example.com" }).getByRole("button", { name: "Revoke" }).click();
+    await ready.waitFor({ state: "detached" });
+    await page.locator(".toast").getByRole("button", { name: "Undo" }).click();
+    await ready.waitFor();
   });
 
   await step("a setting with a suggested value: the form opens with it in the field, and the tool is ready only after Save", async () => {
