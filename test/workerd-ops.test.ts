@@ -101,10 +101,13 @@ describe("hewn serve killed hard", () => {
       });
     // The test home uses a file key, not the Keychain.
     mkdirSync(root, { recursive: true });
+    // A builder in platform.json (as homes up to 0.4.2 stored, or a hand edit): hewn serve doesn't read it, and says so (#312).
+    writeFileSync(join(root, "platform.json"), JSON.stringify({ builder: "claude" }));
     const first = serve();
     let second: ChildProcess | undefined;
     try {
       await started(first);
+      assert.match(output.join(""), /platform\.json has "builder", which hewn serve doesn't read: who builds tools is chosen in Settings › AI/);
       first.kill("SIGKILL");
       await exited(first);
       second = serve();

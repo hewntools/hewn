@@ -115,6 +115,41 @@ describe("two quick changes to one tool at once", () => {
     assert.ok(!grants().has("model:strong"));
   });
 
+  const onHome = () => t.platform.homeLayout(USER).some((e: any) => e.type === "widget" && e.id === id && e.widget === "count");
+
+  test("a widget leaves Home as its deletion goes live; one that fails leaves it there", async () => {
+    t.platform.placeWidget(USER, { id, widget: "count", size: "small" });
+    // This fixture's own widget test fails without the widget.
+    const failed = await changes.widget();
+    assert.ok(onHome(), "still on Home while its deletion is checked");
+    assert.equal((await t.platform.settle(failed.buildId)).status, "failed");
+    assert.ok(onHome(), "a failed deletion leaves it on Home");
+    // One stopped after it started (while it's checked): still on Home.
+    const stopped = await changes.widget();
+    t.platform.cancelBuild(USER, stopped.buildId);
+    assert.equal((await t.platform.settle(stopped.buildId)).status, "cancelled");
+    assert.ok(onHome(), "a stopped deletion leaves it on Home");
+    // A tool that keeps another widget: the deletion goes live, and the widget leaves Home with it.
+    const plain = mkdtempSync(join(tmpdir(), "hewn-quick-"));
+    try {
+      cpSync(dir, plain, { recursive: true });
+      // A second widget on the same operation: its test still runs once "count" is gone.
+      const pm = JSON.parse(readFileSync(join(plain, "capability.json"), "utf8"));
+      writeFileSync(join(plain, "capability.json"), JSON.stringify({ ...pm, id: "plain-counter", name: "Plain Counter", widgets: [...pm.widgets, { ...pm.widgets[0], name: "total", title: "Total" }] }));
+      const other = (await installFrom(t.platform, plain, "Plain Counter")).capabilityId;
+      t.platform.approveGrants(USER, other);
+      t.platform.placeWidget(USER, { id: other, widget: "count", size: "small" });
+      const placed = () => t.platform.homeLayout(USER).some((e: any) => e.type === "widget" && e.id === other);
+      const live = await t.platform.removeWidget(USER, other, "count");
+      assert.ok(placed(), "still on Home while its deletion is checked");
+      assert.equal((await t.platform.settle(live.buildId)).status, "promoted");
+      assert.ok(!placed(), "gone from Home with the version without it");
+      assert.ok(onHome(), "the other tool's widget stays");
+    } finally {
+      rmSync(plain, { recursive: true, force: true });
+    }
+  });
+
   test("a widget deletion stopped while it opens leaves the widget on Home", async () => {
     t.platform.placeWidget(USER, { id, widget: "count", size: "small" });
     await stopWhileOpening("widget");

@@ -12,7 +12,7 @@ import { BUILDERS, cliIntake, isCliAgent } from "./builders/cli-agents.ts";
 import { startMetrics } from "./supervisor/metrics.ts";
 import { idleLine } from "./supervisor/idle.ts";
 import { connect, type PlatformClient, supervisorInfo } from "./cli-client.ts";
-import { initConfig, readConfig, writeConfig } from "./config.ts";
+import { initConfig, readConfig, unreadJobsLine, writeConfig } from "./config.ts";
 import { CLAUDE_TERMS_ASK, CLAUDE_TERMS_URL, claudeSignedIn, claudeSignIn, claudeSignInCommand, claudeSignInUnclear } from "./builders/sign-in.ts";
 import { formatChecks, runDoctor } from "./doctor.ts";
 import { openHome, writeFileAtomic } from "./home.ts";
@@ -213,6 +213,9 @@ async function main() {
       // A host that runs this Hewn for its owner, who has no terminal (HEWN_HOSTED).
       const hosted = hostedFromEnv();
       if (hosted) log("hosted: the web client sends the owner to the host, not to a terminal");
+      // A builder or intake in platform.json looks set but isn't: said at start, where the owner looks.
+      const unread = unreadJobsLine(home, { hosted: !!hosted });
+      if (unread) log(unread);
       // A copy of someone's Hewn (a restore drill): no schedules (HEWN_SCHEDULES=off), little or no network (HEWN_NETWORK).
       const copy = copySwitchesFromEnv();
       // A machine that makes no Unix sockets: the two processes on loopback ports (HEWN_CHANNEL=ports).
