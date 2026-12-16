@@ -29,12 +29,11 @@ import {
 } from "../kit.js";
 import { mmss } from "./build.js";
 import { connectDialog } from "./connect.js";
-import { brandTile, go, hewnMachine, hues, page, put, setSettings, settings, stillHere } from "./frame.js";
+import { brandTile, go, hewnMachine, hues, page, put, routeAgain, setSettings, settings, stillHere } from "./frame.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
 import { buildsChosen, jobModelOf, modelWords, saveBuildModel } from "./home.js";
 import { pollInbox } from "./inbox.js";
 import { PROVIDERS } from "./models.js";
-import { route } from "./router.js";
 
 export {
   addSheet,
@@ -292,11 +291,8 @@ async function agentsPage() {
   setWallpaper(await hues([300, 125]));
   if (!here()) return;
   const { settings: s } = jobs;
-  // After a sheet, the page again; not once the owner has gone elsewhere: a late route() there would draw that page a
-  // second time and close the dialog it had just opened (hewn #327). The address too: it changes a moment before the
-  // hashchange whose route() tells here().
-  const at = location.hash;
-  const again = () => here() && location.hash === at && route();
+  // After a sheet, the page again, while it's the page shown (hewn #327).
+  const again = routeAgain();
   const from = (a) => (a.via === "local" ? `On ${machine.word}` : a.via === "tunnel" ? `Through ${a.address ?? "the public address"}` : "Connected");
   const roleChips = (a) => {
     const tool = toolOf(a);

@@ -260,7 +260,23 @@ try {
     await row.getByText(/Fable · high effort/).waitFor();
     await page.locator(".setting", { hasText: "Agents may ask for" }).getByText(/Default, Fable, Opus/).waitFor();
     await page.screenshot({ path: shot("ai") });
+    // Change… closed and straight on to Home: Settings draws itself again only while it's shown, so Home is drawn once,
+    // and the picker opened there right away isn't closed by a late route() (hewn #335).
+    await row.getByRole("button", { name: "Change" }).click();
+    const picker = page.locator("dialog[open]", { hasText: "Who builds tools?" });
+    await picker.waitFor();
+    const homeDraws = () => page.evaluate(() => (((window as any).hewnDraws?.["first-run"] ?? 0) + ((window as any).hewnDraws?.home ?? 0)) as number);
+    const before = await homeDraws();
+    await picker.getByRole("button", { name: "Cancel" }).click();
+    await picker.waitFor({ state: "detached" });
     await page.goto(`${web}/#/`);
+    await page.locator(".first-card li", { hasText: "Builds tools" }).getByRole("button", { name: "Choose…" }).click();
+    const again = page.locator("dialog[open]", { hasText: "Who builds tools?" });
+    await again.waitFor();
+    const drawn = (await homeDraws()) - before;
+    if (drawn !== 1) throw new Error(`Home was drawn ${drawn} times after Settings' picker`);
+    await again.getByRole("button", { name: "Cancel" }).click();
+    await again.waitFor({ state: "detached" });
   });
 
   await step("Settings › AI: Second look for new tools is Critique and craft at first; Critique only and Off set the passes, and back", async () => {

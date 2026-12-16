@@ -29,6 +29,7 @@ export {
   page,
   put,
   releaseHeld,
+  routeAgain,
   sandboxNotice,
   setSettings,
   settings,
@@ -123,6 +124,17 @@ const stillHere = () => {
   let here = true;
   onLeave(() => (here = false));
   return () => here;
+};
+/**
+ * For an action that ends by drawing its page again (a sheet saved, a call made): call it as the action starts, and call
+ * what it returns where it ends. That draws the page again only if it's still the page shown, at the same address. Once
+ * the owner has gone on, a route() would draw the next page a second time and close any dialog just opened there
+ * (hewn #327, #335). The address too: it changes a moment before the hashchange whose route() tells stillHere.
+ */
+const routeAgain = () => {
+  const here = stillHere();
+  const at = location.hash;
+  return () => here() && location.hash === at && route();
 };
 
 /** replaceChildren, skipping the false/null/"" that conditional children produce. */

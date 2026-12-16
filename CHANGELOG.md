@@ -28,6 +28,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 ### Fixes
 
+- Leaving **Settings**, **Accounts**, a tool's page or **Models** right after one of their sheets closes, or while one of their actions finishes (a backup, a restore, a passkey removed), no longer draws the next page twice, which could close a dialog you had just opened there. See [Settings](docs/using-hewn.md#settings).
 - Closing a sheet on **Agents** (an agent's, **Add…**, **Connect…**) and going straight to another page no longer draws that page twice, which could close a dialog you had just opened there. See [Connecting agents](docs/agents.md).
 - On a phone, a tool's Info page puts the purpose and **Open** under the icon and name, at full width, and a connection's page does the same with its status and **Set up**. Beside them, a long name wrapped to five lines and its purpose to seven. See [On a phone](docs/using-hewn.md#on-a-phone).
 - On a desktop, a version's page keeps a long tool name in its side column, ending in … (hover it for the whole name), instead of running into the page beside it. See [A tool's page](docs/using-hewn.md#a-tools-page).

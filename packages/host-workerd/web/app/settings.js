@@ -6,11 +6,10 @@ import { addPasskey, knownPasskeys, passkeyError, passkeysSupported } from "../p
 import { deviceName } from "./add-passkey.js";
 import { addSheet, agentModelsSheet, agentTileOf, buildJobs, jobPicker, modelSheet, providerTile } from "./agents.js";
 import { applyTheme, THEME_KEY } from "./appearance.js";
-import { brandTile, browserZone, hewnMachine, hues, sandboxNotice, setSettings, settings, shortcutsDialog, stillHere, topBar, view } from "./frame.js";
+import { brandTile, browserZone, hewnMachine, hues, routeAgain, sandboxNotice, setSettings, settings, shortcutsDialog, stillHere, topBar, view } from "./frame.js";
 import { buildsChosen, jobModelOf, modelWords } from "./home.js";
 import { plural } from "./intake.js";
 import { allowanceWords, creditWords, modelsPage, PROVIDERS, usd } from "./models.js";
-import { route } from "./router.js";
 import { instructionsSheet } from "./tool-actions.js";
 import { segmented } from "./widgets.js";
 
@@ -57,13 +56,14 @@ async function settingsPage(section = "general", sub) {
 }
 
 const saveSettings = async (change, message) => {
+  const again = routeAgain();
   try {
     setSettings(await api("/settings", { method: "PUT", body: change }));
     toast(message);
   } catch (e) {
     fail(e);
   }
-  route();
+  again();
 };
 
 /** N1 General: appearance, the owner's time zone, how long an untouched Home updates, the sandbox. */
@@ -147,6 +147,7 @@ function runsOnSheet(current, keySet) {
  */
 async function aiSection() {
   const here = stillHere();
+  const again = routeAgain();
   const [{ tools, settings: s, ready, fixCommand }, m, machine] = await Promise.all([buildJobs(), api("/models").catch(() => null), hewnMachine()]);
   const tile = (t) => agentTileOf(t, 20);
   const builder = tools.find((x) => x.name === s.builder);
@@ -164,9 +165,9 @@ async function aiSection() {
         h("span", { class: "strong" }, "Builds tools"),
         h("span", { class: "sub row tight" }, chosen && builder ? [tile(builder), `${agentWords(builder)} · ${modelWords(jobModelOf(s, "builder"), catalogs.get(builder.name))}`] : "Not chosen"),
       ),
-      chosen && builder && h("button", { class: "sm", onclick: () => modelSheet(builder).then((saved) => saved && route()) }, "Model…"),
+      chosen && builder && h("button", { class: "sm", onclick: () => modelSheet(builder).then((saved) => saved && again()) }, "Model…"),
       // Hosted: the host builds; only the model and effort are the owner's.
-      !s.hosted && h("button", { class: "sm", onclick: () => jobPicker({ thenModel: true }).then(() => route()) }, chosen ? "Change" : "Choose…"),
+      !s.hosted && h("button", { class: "sm", onclick: () => jobPicker({ thenModel: true }).then(again) }, chosen ? "Change" : "Choose…"),
     );
   };
   const n = s.maxBuildAttempts;
@@ -199,7 +200,7 @@ async function aiSection() {
       "div",
       { class: "setting" },
       h("div", { class: "grow" }, h("span", { class: "strong" }, "Agents may ask for"), h("span", { class: "sub" }, allowed.map((id) => catalogs.get(s.builder)?.models.find((x) => x.id === id)?.label ?? id).join(", "))),
-      h("button", { class: "sm", onclick: () => agentModelsSheet(builder).then((saved) => saved && route()) }, "Change…"),
+      h("button", { class: "sm", onclick: () => agentModelsSheet(builder).then((saved) => saved && again()) }, "Change…"),
     );
   const prov = m?.provider && m.providers.find((p) => p.id === m.provider);
   // The owner's standing rules for building: the intake remembers them, the builder reads them on every build.
@@ -208,7 +209,7 @@ async function aiSection() {
     "div",
     { class: "setting" },
     h("div", { class: "grow" }, h("span", { class: "strong" }, "Instructions for building"), h("span", { class: "sub clip-1" }, rules.length ? `${plural(rules.length, "rule")} · ${rules.join(" · ")}` : "None yet · tell the intake a rule, or write one here")),
-    h("button", { class: "sm", onclick: () => instructionsSheet().then((saved) => saved && route()) }, "Edit…"),
+    h("button", { class: "sm", onclick: () => instructionsSheet().then((saved) => saved && again()) }, "Edit…"),
   );
   // When your builder reads code by itself (an agent's tool, a file or a link you install) or only when you ask: each read is a model call.
   const reading = h(
@@ -235,7 +236,7 @@ async function aiSection() {
   if (!here()) return;
   settingsFrame(
     "ai",
-    h("div", { class: "row between" }, h("h1", { class: "flush" }, "AI"), h("button", { onclick: () => addSheet().then(() => !location.hash.startsWith("#/settings/ai/models") && route()) }, "Add…")),
+    h("div", { class: "row between" }, h("h1", { class: "flush" }, "AI"), h("button", { onclick: () => addSheet().then(again) }, "Add…")),
     settingsCard(
       h(
         "div",
@@ -282,13 +283,14 @@ async function aiSection() {
 /** M1 Remote access: the public address (DNS and Caddy behind Set up…), passkeys, signed-in browsers. */
 async function remoteSection() {
   const here = stillHere();
+  const again = routeAgain();
   const [remote, sessions] = await Promise.all([api("/remote").catch(() => null), api("/sessions").catch(() => [])]);
   const removePasskey = (p) => async () => {
     if (!(await confirmDialog({ title: `Remove “${p.name}”?`, body: settings?.hosted ? "That device then signs in from your account again." : "That device then needs a sign-in link from the server again.", confirm: "Remove", danger: true }))) return;
     try {
       await api(`/passkeys/${enc(p.id)}`, { method: "DELETE" });
       toast("Passkey removed");
-      route();
+      again();
     } catch (e) {
       fail(e);
     }
@@ -297,7 +299,7 @@ async function remoteSection() {
     try {
       await addPasskey(deviceName(navigator.userAgent));
       toast("Passkey added");
-      route();
+      again();
     } catch (e) {
       fail(new Error(passkeyError(e)));
     }
@@ -306,7 +308,7 @@ async function remoteSection() {
     try {
       await api(`/sessions/${enc(x.id)}`, { method: "DELETE" });
       toast("Signed out that browser");
-      route();
+      again();
     } catch (e) {
       fail(e);
     }
@@ -362,6 +364,7 @@ async function remoteSection() {
 /** N2 Data: backups (with a warning when they share a disk with the data), call logs, deleted tools. */
 async function dataSection() {
   const here = stillHere();
+  const again = routeAgain();
   const [s, backups, deleted] = await Promise.all([api("/settings"), api("/backups").catch(() => null), api("/capabilities?archived=1").catch(() => [])]);
   setSettings(s);
   const restore = (d) => async () => {
@@ -369,7 +372,7 @@ async function dataSection() {
       await api(`/capabilities/${enc(d.id)}/restore`, { method: "POST" });
       invalidateCaps();
       toast(`Restored ${d.name}`);
-      route();
+      again();
     } catch (e) {
       fail(e);
     }
@@ -394,7 +397,7 @@ async function dataSection() {
     try {
       await api(`/capabilities/${enc(d.id)}/purge`, { method: "POST", body: { confirm: d.id } });
       toast(`${d.name} permanently deleted`, { dot: "" });
-      route();
+      again();
     } catch (e) {
       fail(e);
     }
@@ -405,7 +408,7 @@ async function dataSection() {
     try {
       const b = await api("/backups", { method: "POST" });
       toast(`Backed up · ${Math.round(b.bytes / 1024)} KB`);
-      route();
+      again();
     } catch (e) {
       backupBtn.disabled = false;
       fail(e);
