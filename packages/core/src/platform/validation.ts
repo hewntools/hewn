@@ -497,6 +497,7 @@ export class Validation extends Domain {
         const v = await visualCheck(copyId, { manifest, widgets, invoke: async () => ({ result: null }) });
         if (v.skipped) step(`widget check skipped: ${v.skipped}`);
         else {
+          for (const n of v.notes ?? []) step(n);
           await (shot ? keepSheet(v) : keep(v));
           const filled = sampled.size ? ", with the sample data" : "";
           const attached = shot ? "widget sheet attached" : "screenshot attached";

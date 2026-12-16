@@ -25,6 +25,10 @@ import { uiCsp, withShim } from "@hewntools/host-workerd/surface/ui.ts";
  */
 export const FIT_FONT = `Arial, "Liberation Sans", Arimo, sans-serif`;
 export const FIT_TRACK = "0.6px";
+/** A probe's width at 100 px in Arial, and so in Liberation Sans and Arimo: another width means none of them is here. */
+const FIT_PROBE = { text: "Hamburgefonstiv 0123456789", width: 1339.84 };
+/** In the build's log when the fit can't be measured. */
+export const NO_FIT_FONT = "the widgets' fit isn't measured: this machine has none of Arial, Liberation Sans or Arimo (on Linux, install fonts-liberation)";
 
 /** The widget sheet: every widget in every size it offers, at Home's sizes, drawn by the platform renderer. */
 const SHEET_HTML = `<!doctype html><html><head><meta charset="utf-8"><title>Widgets</title><link rel="stylesheet" href="/_platform/ui.css"><link rel="stylesheet" href="/sheet.css"></head><body><main id="sheet"></main><script type="module" src="/sheet.js"></script></body></html>`;
@@ -46,11 +50,15 @@ for (const w of widgets) for (const size of w.sizes) {
   sheet.append(fig);
 }
 // Content cut off at a size fails the check: the widget should drop that size or show less there.
-// Revealed text counts too (it replaces the body when "Show" is tapped).
+// Revealed text counts too (it replaces the body when "Show" is tapped). Only in the fit's own fonts: in any other
+// the verdict would be the machine's, so it isn't given (the check says so).
+const probe = document.createElement("canvas").getContext("2d");
+probe.font = "100px " + ${JSON.stringify(FIT_FONT)};
+window.fitFont = Math.abs(probe.measureText(${JSON.stringify(FIT_PROBE.text)}).width - ${FIT_PROBE.width}) < 1;
 await document.fonts.ready;
 await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 const clipped = (el) => el && el.scrollHeight > el.clientHeight + 2;
-for (const fig of sheet.children) {
+if (window.fitFont) for (const fig of sheet.children) {
   const label = fig.querySelector("figcaption").textContent;
   const body = () => fig.querySelector(".jw-body");
   if (clipped(body()) || clipped(fig.querySelector(".jw-text"))) console.error(\`widget \${label}: the content doesn't fit. Show less at this size, or don't offer it.\`);
@@ -103,6 +111,8 @@ export interface VisualResult {
   shots?: VisualShot[];
   /** With `measure`: what to fix, one line each (defectLines). */
   defects?: string[];
+  /** What the check couldn't measure on this machine, for the build's log (the widgets' fit without its fonts). */
+  notes?: string[];
 }
 
 export type VisualCheck = (req: VisualRequest) => Promise<VisualResult>;
@@ -489,7 +499,8 @@ export function chromiumCheck(browser: string | undefined = findBrowser()): Visu
         const light = await sheet.shot();
         await sheet.scheme("dark");
         const dark = await sheet.shot();
-        return { errors: [...new Set(sheet.errors)], screenshot: light, screenshotDark: dark };
+        const fit = await sheet.eval<boolean>("window.fitFont === true").catch(() => true);
+        return { errors: [...new Set(sheet.errors)], screenshot: light, screenshotDark: dark, ...(fit ? {} : { notes: [NO_FIT_FONT] }) };
       }
 
       // The UI: on the desktop screen (what's on screen is the build page's screenshot, light and

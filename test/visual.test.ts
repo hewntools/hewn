@@ -499,7 +499,11 @@ describe("visual validation: widgets", () => {
   const anyBrowser = findBrowser();
   test("the fit is measured at least as wide as SF, the same on every machine, not in the machine's system-ui", { skip: !anyBrowser && "no Chromium-based browser on this machine" }, async () => {
     const check = chromiumCheck(anyBrowser);
-    const fits = async (view: unknown) => (await check({ uiDir: t.home.root, manifest: {}, invoke: async () => null, widgets: [{ name: "w", title: "Today", sizes: ["small"], view: view as any }] })).errors.length === 0;
+    const fits = async (view: unknown) => {
+      const r = await check({ uiDir: t.home.root, manifest: {}, invoke: async () => null, widgets: [{ name: "w", title: "Today", sizes: ["small"], view: view as any }] });
+      assert.equal(r.notes, undefined, "the fit's fonts are here: it's measured");
+      return r.errors.length === 0;
+    };
     // SF fits a bold "Done today" here with a pixel or two to spare: too close, it's cut. A wider system-ui (Liberation
     // Mono on a Linux machine with only the Liberation fonts) would cut it too, but also text that fits everywhere else.
     const progress = (label: string) => ({ template: "progress", value: 0, max: 4, label, caption: "0 of 4", buttons: [{ label: "Done: Stretch for ten mi", operation: "check_in@1" }] });

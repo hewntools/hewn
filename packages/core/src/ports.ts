@@ -314,6 +314,8 @@ export interface VisualCheckResult {
   shots?: VisualShot[];
   /** With `measure`: what to fix, one line each. */
   defects?: string[];
+  /** What it couldn't measure on this machine, for the build's log. */
+  notes?: string[];
 }
 export interface VisualShot {
   name: string;

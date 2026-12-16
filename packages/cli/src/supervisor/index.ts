@@ -652,6 +652,7 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
         screenshotDark: r.screenshotDark ? toBase64(new Uint8Array(r.screenshotDark)) : undefined,
         ...(r.shots ? { shots: r.shots.map((s) => ({ name: s.name, png: toBase64(new Uint8Array(s.png)) })) } : {}),
         ...(r.defects ? { defects: r.defects } : {}),
+        ...(r.notes ? { notes: r.notes } : {}),
       };
     },
     // The platform's stop of a call past its deadline went unanswered: the tools are stuck.
