@@ -365,10 +365,10 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
       showProposal(...proposalCard("polish", [reply.polish], ctx));
     } else if (reply.kind === "new_tool") {
       // Only a connection is built first from a change: a new tool starts from New tool, its draft in the box (not sent).
+      // It takes a proposal's place: an earlier card (a change that needs this tool) can't be built from here any more,
+      // and a later one replaces it.
       messages.push(turnOf(reply));
-      // One way on: an earlier note's button goes, as an earlier proposal's card does.
-      thread.querySelectorAll(".new-tool-note button").forEach((b) => b.remove());
-      thread.append(newToolNote(reply.draft));
+      showProposal(newToolNote(reply.draft), `new tool ${reply.draft.name}`);
     } else {
       // The whole draft, so "Keep talking" changes it instead of starting over.
       messages.push(turnOf(reply));

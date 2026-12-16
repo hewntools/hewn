@@ -2498,8 +2498,13 @@ export const operations = {
     }
   });
   await step("a change chat that drafts a separate new tool stops on a note, not a parse error: Start it in New tool fills New's box and sends nothing; once it's built, the note says so (#310)", async () => {
-    const reply = { kind: "new_tool", message: "That needs a Weather tool first.", draft: { name: "Weather", purpose: "Today's forecast for my town.", requirements: "Shows today's high, low and rain." } };
-    await page.route("**/api/intake", (r: any) => r.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: `event: reply\ndata: ${JSON.stringify(reply)}\n\n` }));
+    // First a change that reads the weather, then (asked where from) the new tool it needs.
+    const replies = [
+      { kind: "draft", message: "Like this?", draft: { request: "Show the weather next to each run." } },
+      { kind: "new_tool", message: "That needs a Weather tool first.", draft: { name: "Weather", purpose: "Today's forecast for my town.", requirements: "Shows today's high, low and rain." } },
+    ];
+    let n = 0;
+    await page.route("**/api/intake", (r: any) => r.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: `event: reply\ndata: ${JSON.stringify(replies[Math.min(n++, replies.length - 1)])}\n\n` }));
     let sent = 0;
     const count = (r: any) => void (/\/api\/(intake|capabilities|capabilities\/[^/]+\/modify)$/.test(new URL(r.url()).pathname) && r.method() === "POST" && sent++);
     try {
@@ -2509,10 +2514,15 @@ export const operations = {
       const box = drawer.getByRole("textbox", { name: "Message" });
       await box.fill("Show the weather next to each run");
       await box.press("Enter");
+      await drawer.getByRole("button", { name: /^Build/ }).waitFor();
+      await box.fill("Where does the weather come from?");
+      await box.press("Enter");
       const note = drawer.locator(".new-tool-note");
       await note.filter({ hasText: /from New tool first, then come back for this change/ }).locator(".cap-ref", { hasText: "Weather" }).waitFor();
       if (await drawer.getByText(/missing 'request'/).count()) throw new Error("the chat showed the parse error");
-      if (await drawer.getByRole("button", { name: /^Build/ }).count()) throw new Error("the chat offered to build the change anyway");
+      // The change card before it is replaced: its Build can't build the change before the tool it needs.
+      await drawer.locator(".earlier-proposal").waitFor();
+      if (await drawer.getByRole("button", { name: /^Build/ }).count()) throw new Error("the change before the note can still be built");
       await page.screenshot({ path: shot("new-tool-note") });
       page.on("request", count);
       await note.getByRole("button", { name: "Start it in New tool" }).click();
