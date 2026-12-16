@@ -116,12 +116,15 @@ await page.addInitScript(() => {
   // <main> or anything in it marked aria-busy, a loading skeleton).
   let main: Element | null = null;
   let drawn = "";
+  const ready = new WeakSet<Element>();
   new MutationObserver(() => {
     const m = document.querySelector("#app main");
     const busy = !!m && (m.matches('[aria-busy="true"]') || !!m.querySelector('[aria-busy="true"]'));
     const now = m ? `${m.className || "(no class)"}${busy ? " busy" : ""}` : "none";
-    // A new <main> is a page drawn (again), by a route(): counted per address, for a step that checks a page is drawn once.
-    if (m !== main) {
+    // A page drawn (again) by a route(): each <main> counted once, when it's first ready (not the router's loading draw,
+    // nor a page's own skeleton), per address, for a step that checks a page is drawn once.
+    if (m && !busy && !ready.has(m)) {
+      ready.add(m);
       const draws = ((window as any).hewnDraws ??= {});
       const at = location.hash.split("?")[0] || "#/";
       draws[at] = (draws[at] ?? 0) + 1;

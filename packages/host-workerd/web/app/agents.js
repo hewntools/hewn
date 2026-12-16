@@ -293,8 +293,10 @@ async function agentsPage() {
   if (!here()) return;
   const { settings: s } = jobs;
   // After a sheet, the page again; not once the owner has gone elsewhere: a late route() there would draw that page a
-  // second time and close the dialog it had just opened (hewn #327).
-  const again = () => here() && route();
+  // second time and close the dialog it had just opened (hewn #327). The address too: it changes a moment before the
+  // hashchange whose route() tells here().
+  const at = location.hash;
+  const again = () => here() && location.hash === at && route();
   const from = (a) => (a.via === "local" ? `On ${machine.word}` : a.via === "tunnel" ? `Through ${a.address ?? "the public address"}` : "Connected");
   const roleChips = (a) => {
     const tool = toolOf(a);
