@@ -28,7 +28,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 ### Fixes
 
-- A builder that only writes files, saying nothing, is no longer stopped for "no activity" when the machine reports its writes late (macOS under load), or when it writes in a folder it made. Before it stops a builder, Hewn looks through the workspace for a file written since. See [Troubleshooting](docs/troubleshooting.md).
+- On a busy machine, a builder that's working is no longer stopped for "no activity". Before it stops one, Hewn reads the output already waiting (its own timer can be late), and looks through the workspace for a file written since (macOS reports writes late under load, and a folder the builder made isn't watched elsewhere). See [Troubleshooting](docs/troubleshooting.md).
 - On a phone, a tool's Info page puts the purpose and **Open** under the icon and name, at full width, and a connection's page does the same with its status and **Set up**. Beside them, a long name wrapped to five lines and its purpose to seven. See [On a phone](docs/using-hewn.md#on-a-phone).
 - On a desktop, a version's page keeps a long tool name in its side column, ending in … (hover it for the whole name), instead of running into the page beside it. See [A tool's page](docs/using-hewn.md#a-tools-page).
 - On a phone, a version's page ends a long tool name in … above its sections, instead of letting it run off the screen in a row you could only scroll. See [On a phone](docs/using-hewn.md#on-a-phone).

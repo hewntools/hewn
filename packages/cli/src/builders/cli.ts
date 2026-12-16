@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { execFile, execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { appendFileSync, constants, copyFileSync, createWriteStream, existsSync, type FSWatcher, mkdirSync, readdirSync, readFileSync, rmSync, statSync, watch, writeFileSync } from "node:fs";
+import { appendFileSync, constants, copyFileSync, createWriteStream, existsSync, type FSWatcher, mkdirSync, opendirSync, readdirSync, readFileSync, rmSync, statSync, watch, writeFileSync } from "node:fs";
 import { cp } from "node:fs/promises";
 import { createInterface } from "node:readline";
 import { homedir, platform } from "node:os";
@@ -138,26 +138,32 @@ const minutesText = (ms: number) => {
 };
 
 /**
- * Whether a file in the workspace was written at or after `since`: the idle stop's last look, for writes a watch
- * hasn't told of yet (macOS's FSEvents delivers late under load, and elsewhere a folder made after the run started
- * isn't watched). The workspace's own folders, as the watch takes them; a bounded walk. A time ahead of now (a file
- * copied from a clock that runs fast) isn't a write: it would put the stop off until then.
+ * Whether a file in the workspace was written since `since`: the idle stop's last look, for writes a watch hasn't
+ * told of yet (macOS's FSEvents delivers late under load, and elsewhere a folder made after the run started isn't
+ * watched). A bounded walk (4 folders down, 5,000 entries, read one at a time) past dot folders and what a build never
+ * keeps; dot files count, as the watch's do. Two seconds before `since` count too, for file times kept to the second.
+ * A time ahead of now (a file copied from a clock that runs fast) isn't a write: it would put the stop off until then.
  */
 export function writtenSince(workspace: string, since: number): boolean {
   const now = Date.now();
   let seen = 0;
   const walk = (dir: string, depth: number): boolean => {
-    for (const e of readdirSync(join(workspace, dir), { withFileTypes: true })) {
-      if (++seen > 5000) return false;
-      const rel = join(dir, e.name);
-      if (e.name.startsWith(".") || isArtefact(rel)) continue;
-      try {
-        if (e.isDirectory() ? depth < 4 && walk(rel, depth + 1) : e.isFile() && within(statSync(join(workspace, rel)).mtimeMs, since, now)) return true;
-      } catch {
-        // Gone meanwhile: nothing written there to tell.
+    const d = opendirSync(join(workspace, dir));
+    try {
+      for (let e = d.readSync(); e; e = d.readSync()) {
+        if (++seen > 5000) return false;
+        const rel = join(dir, e.name);
+        if (isArtefact(rel)) continue;
+        try {
+          if (e.isDirectory() ? !e.name.startsWith(".") && depth < 4 && walk(rel, depth + 1) : e.isFile() && within(statSync(join(workspace, rel)).mtimeMs, since - 2000, now)) return true;
+        } catch {
+          // Gone meanwhile: nothing written there to tell.
+        }
       }
+      return false;
+    } finally {
+      d.closeSync();
     }
-    return false;
   };
   try {
     return walk("", 0);
@@ -252,8 +258,17 @@ export async function runCli(command: string, args: string[], job: BuildJob, for
     // since the run started: macOS replays the last moments' events (the workspace being written) to a new watch.
     const started = Date.now();
     let lastSign = started;
-    // A file written since the last sign of life, that its watch hasn't told of yet, puts it off too (hewn #329).
-    const stopIdle = () => (writtenSince(job.workspace, lastSign) ? busy(true) : ((idle = true), stopRun(child)));
+    // The run is over: a stop deferred to the next turn does nothing then.
+    let ended = false;
+    // On a loaded machine the timer can fire late, before the output already waiting is read (timers run before I/O):
+    // it gives that output a turn first, and a sign of life read then has put it off. A file written since the last
+    // sign, that its watch hasn't told of yet, puts it off too (hewn #329).
+    const stopIdle = () =>
+      setImmediate(() => {
+        if (ended || Date.now() - lastSign < idleMs) return;
+        if (writtenSince(job.workspace, lastSign)) busy(true);
+        else ((idle = true), stopRun(child));
+      });
     // Never before the quiet start's own stop, which says better what happened.
     let idleTimer = setTimeout(stopIdle, Math.max(idleMs, quietStartMs ?? 0));
     /** Any sign of life puts the idle stop off; `work` also counts as having done something. */
@@ -313,7 +328,7 @@ export async function runCli(command: string, args: string[], job: BuildJob, for
       write(`! ${line}`);
     });
     const cancel = () => stopRun(child);
-    const done = () => (clearTimeout(idleTimer), watchers.forEach((w) => w.close()), spoke());
+    const done = () => ((ended = true), clearTimeout(idleTimer), watchers.forEach((w) => w.close()), spoke());
     job.signal?.addEventListener("abort", cancel, { once: true });
     child.once("error", (e) => (done(), net.done(), reject(e)));
     child.once("close", (code, signal) => {

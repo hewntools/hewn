@@ -190,13 +190,16 @@ echo '${lines.done}'
 
 describe("a builder is stopped only when it does nothing (no time limit)", () => {
   const node = (code: string) => [process.execPath, ["-e", code]] as const;
-  const quiet = (code: string, idleMs: number) => {
+  // A shell script: it starts in milliseconds even on a loaded machine, where node's own start-up can take longer
+  // than a 400 ms idle time before its first line (hewn #329).
+  const sh = (script: string) => ["/bin/sh", ["-c", script]] as const;
+  const quiet = (code: string, idleMs: number, run: (code: string) => readonly [string, readonly string[]] = node) => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-idle-"));
     const ws = join(dir, "ws");
     mkdirSync(ws);
     const j = job({ buildId: "b-idle", workspace: ws, logPath: join(dir, "b-idle.log") });
     writeFileSync(j.logPath, "");
-    const [cmd, args] = node(code);
+    const [cmd, args] = run(code);
     j.idleMs = idleMs;
     return { j, run: () => runCli(cmd, [...args], j, (e) => (e && typeof e === "object" ? "worked" : null), { ownState: [], denyKeychain: false, ...builderTools(undefined) }, process.env) };
   };
@@ -375,10 +378,23 @@ describe("a builder is stopped only when it does nothing (no time limit)", () =>
 
   test("a run that talks, or changes files, goes on past the idle time; one that falls silent is stopped, saying so", async () => {
     // 1.2 s of work against a 400 ms idle time: a line every 150 ms, then files every 150 ms.
-    const talks = quiet("let n = 0; const t = setInterval(() => { console.log(JSON.stringify({ n })); if (++n === 8) clearInterval(t); }, 150);", 400);
+    const talks = quiet(`for n in 1 2 3 4 5 6 7 8; do echo '{"n":'$n'}'; sleep 0.15; done`, 400, sh);
     await talks.run();
-    const writes = quiet("const fs = require('fs'); let n = 0; const t = setInterval(() => { fs.writeFileSync('f' + n + '.txt', 'x'); if (++n === 8) clearInterval(t); }, 150);", 400);
+    // Hewn itself busy past the idle time (a loaded machine) while the run talks on: when it wakes, the idle stop is
+    // overdue and the run's lines are waiting. They're read first, and it goes on.
+    const late = quiet(`for n in 1 2 3 4 5 6 7 8; do echo '{"n":'$n'}'; sleep 0.15; done`, 400, sh);
+    const going = late.run();
+    await new Promise((r) => setTimeout(r, 200));
+    // Busy after the loop's timers, so it wakes to timers first: as Hewn would, busy elsewhere.
+    await new Promise((r) => setImmediate(r));
+    const until = Date.now() + 700;
+    while (Date.now() < until);
+    await going;
+    const writes = quiet("for n in 1 2 3 4 5 6 7 8; do echo x > f$n.txt; sleep 0.15; done", 400, sh);
     await writes.run();
+    // Into a folder it made after it started: watched on macOS, not elsewhere, where only the idle stop's look sees it.
+    const inNew = quiet("mkdir -p src/new; for n in 1 2 3 4 5 6 7 8; do echo x > src/new/f$n.ts; sleep 0.15; done", 400, sh);
+    await inNew.run();
     // Talks, then hangs: stopped, and it had done something (so it resumes).
     const hangs = quiet("console.log('{}'); setTimeout(() => {}, 60_000);", 400);
     const e = await failure(hangs.run());
@@ -417,6 +433,8 @@ describe("a builder is stopped only when it does nothing (no time limit)", () =>
       assert.equal(writtenSince(ws, since), false, "not in what a build never keeps");
       at("ahead.txt", Date.now() + 3_600_000);
       assert.equal(writtenSince(ws, since), false, "a time ahead of now isn't a write");
+      at(".env", Date.now() - 1_000);
+      assert.equal(writtenSince(ws, since), true, "a dot file counts, as the watch's do");
     } finally {
       rmSync(ws, { recursive: true, force: true });
     }
