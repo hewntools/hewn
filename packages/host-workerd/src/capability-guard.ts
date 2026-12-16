@@ -12,8 +12,8 @@
 // storage object, and keeps it to itself; with it go the other members the flag adds to storage,
 // and `facets` (each facet would be a database of its own). The flag adds a few things outside
 // storage too (workerd's test hooks, and a class for UDP ingress): those go as well, so capability
-// code sees what it would see without the flag, except one method on its own entrypoint's context
-// (test/workerd-experimental.test.ts holds the list). Capability code can import this module
+// code sees what it would see without the flag, except a socket's `protocol` and `proxyTo`, which only a socket
+// reaches (test/workerd-experimental.test.ts holds the list, and why they stay). Capability code can import this module
 // and patch any global: everything used here once that code has run was captured when this module
 // was evaluated, a state that workerd didn't make is refused (DurableObject's constructor checks),
 // and calling `lockStorage` again only applies the same limit.

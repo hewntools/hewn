@@ -3,12 +3,13 @@
 // (HEWN_CHANNEL=ports).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { platform as osPlatform } from "node:os";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
+import { platform as osPlatform, tmpdir } from "node:os";
 import { createConnection } from "node:net";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { channelFromEnv } from "@hewntools/cli/supervisor/index.ts";
+import { askHealth, channelFromEnv } from "@hewntools/cli/supervisor/index.ts";
 import { FIXTURES } from "./helpers.ts";
 import { startTestHost, type TestHost } from "./workerd-helpers.ts";
 
@@ -103,4 +104,27 @@ describe("the platform and the tools on sockets: a peer that hangs up at once (#
     assert.equal((await h.invoke("runaway", "count")).result.rows["after-churn"], 1);
     assert.deepEqual({ platform: h.sv.restarts(), tools: h.sv.toolsRestarts() }, { platform: 0, tools: 0 });
   });
+});
+
+test("the tools' health check, too slow: it fails on time, keeps its connection until the answer comes, and hears the answer (#328)", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "hewn-health-"));
+  const path = join(dir, "h.sock");
+  let closedEarly = false;
+  let answered = false;
+  const server = createServer((_req, res) => setTimeout(() => ((answered = true), res.end("ok")), 600));
+  server.on("connection", (c) => c.on("close", () => void (answered || (closedEarly = true))));
+  await new Promise<void>((r) => server.listen(path, r));
+  try {
+    const heard: number[] = [];
+    const started = Date.now();
+    assert.equal(await askHealth({ socketPath: path }, 150, (status) => void heard.push(status)), false, "too slow is a failed check");
+    assert.ok(Date.now() - started < 500, `it failed on time (${Date.now() - started} ms)`);
+    for (let i = 0; i < 40 && !heard.length; i++) await new Promise((r) => setTimeout(r, 50));
+    assert.deepEqual(heard, [200], "the late answer still reaches the check");
+    assert.equal(closedEarly, false, "the connection wasn't closed before the answer");
+  } finally {
+    server.closeAllConnections();
+    await new Promise((r) => server.close(r));
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
