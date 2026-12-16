@@ -25,7 +25,7 @@ body > .wallpaper { position: fixed; }
 .notice > span { min-width: 0; overflow-wrap: anywhere; }
 /* The tool a change needs, named in its note's sentence: inline text, so its name sits on the line with the words around
    it and a long one wraps like them; its icon on the line's middle. */
-.new-tool-note > span .cap-ref { display: inline; white-space: normal; }
+.new-tool-note > span .cap-ref { display: inline; white-space: normal; vertical-align: baseline; }
 .new-tool-note > span .cap-ref > span:last-child { display: inline; }
 .new-tool-note > span .cap-ref > .app-icon { display: inline-grid; vertical-align: middle; margin-right: var(--s1); }
 /* A finding: title and file:line, then why. */

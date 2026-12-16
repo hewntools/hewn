@@ -2676,7 +2676,7 @@ export const operations = {
       await waitBuildDone(built.buildId);
       await page.goto(`${web}/#/b/${built.buildId}`);
       await page.locator("details.conversation > summary").click();
-      const record = page.locator("details.conversation .new-tool-note", { hasText: /It needed\s*Weather\s*built from New tool first\./ });
+      const record = page.locator("details.conversation .new-tool-note", { hasText: /It needed[\s\S]*built from New tool first\./ });
       await record.locator(".cap-ref", { hasText: "Weather" }).waitFor();
       if (await record.getByRole("button").count()) throw new Error("the record has a button");
       if (await page.locator("details.conversation .new-tool-note", { hasText: /is built|being built|isn't live/ }).count()) throw new Error("the record looked Weather up");
