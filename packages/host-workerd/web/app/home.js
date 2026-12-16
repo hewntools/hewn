@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Home: the first run, the grid of tools and widgets, and Edit Home; and who builds tools.
-import { api, appIcon, caps, commandBlock, enc, fail, glyphCells, h, invalidateCaps, menuFrom, openMenu, setWallpaper, skeleton, tintOf, withContextMenu } from "../kit.js";
+import { api, appIcon, caps, commandBlock, enc, fail, glyphCells, h, holdRefreshes, invalidateCaps, menuFrom, openMenu, refreshesHeld, resumeRefreshes, setWallpaper, skeleton, tintOf, toast, withContextMenu } from "../kit.js";
 import { agentTile, agentTileOf, buildJobs, jobPicker } from "./agents.js";
 import { connectDialog } from "./connect.js";
 import { grantsSheet } from "./grants.js";
@@ -191,7 +191,8 @@ async function home({ editing = false, auto = false } = {}) {
       }
     }
     for (const w of widgets) if (!w.entry.missing && w.want > (w.entry.seen ?? -1)) w.refresh({ auto: true, upTo: w.want });
-    if (rebuild && !busy()) return home({ auto: true });
+    // An answer that was on its way when Home stopped asking: the rebuild waits for Refresh, as everything else does.
+    if (rebuild && !busy() && !refreshesHeld()) return home({ auto: true });
     if (listChanged || (building && !rebuild)) {
       const next = await caps(true, { poll: true }).then(onHome, () => null);
       if (!document.body.contains(grid)) return;
@@ -200,7 +201,7 @@ async function home({ editing = false, auto = false } = {}) {
         building = next.some((c) => c.building);
         for (const c of next) if (c.building) tiles.get(c.id)?.update(c);
         if (signature(next) !== last) {
-          if (!busy()) return home({ auto: true });
+          if (!busy() && !refreshesHeld()) return home({ auto: true });
           rebuild = true;
         }
       }
@@ -209,7 +210,36 @@ async function home({ editing = false, auto = false } = {}) {
   };
   let timer = setTimeout(ask, CHANGES_POLL);
   onLeave(() => clearTimeout(timer));
+  // Arriving on Home is input too (a tool's screen is a frame of its own, whose input the page never hears of).
+  if (!auto) touch();
+  untouched();
 }
+
+/**
+ * An untouched Home stops asking: after the owner's time (Settings › General › Home keeps updating; hosted, always
+ * 10 minutes) with no pointer, key, touch or scroll in the tab, the page's own requests are held (the question, the
+ * widgets' timers, the Inbox's) and a toast offers "Tap to refresh" ("Click" with a mouse), which lets them go: the question catches up on what
+ * changed meanwhile. Leaving Home lets them go too, and so does anything the owner asks of Hewn (kit's api). A hidden
+ * tab asks nothing anyway, and coming back to it counts as a touch: it catches up as it shows.
+ */
+function untouched() {
+  const ms = (settings?.homeIdleMinutes ?? 0) * 60_000;
+  if (!ms) return;
+  let note = null;
+  const check = setInterval(() => {
+    if (note || document.hidden || Date.now() - touchedAt < ms) return;
+    // Let go by Refresh, or by the owner's own request (a dialog opened from Home): the toast goes either way.
+    holdRefreshes(() => (note?.remove(), (note = null), touch()));
+    const tap = matchMedia("(hover: none)").matches ? "Tap" : "Click";
+    note = toast(h("button", { class: "link", onclick: resumeRefreshes }, `${tap} to refresh`), { dot: false, ms: Infinity });
+  }, 5000);
+  onLeave(() => (clearInterval(check), note?.remove(), resumeRefreshes()));
+}
+/** The last input in this tab (a pointer, a key, a touch or a scroll), or the last time it was shown again. */
+let touchedAt = Date.now();
+const touch = () => (touchedAt = Date.now());
+for (const kind of ["pointerdown", "pointermove", "keydown", "touchstart", "wheel", "scroll"]) document.addEventListener(kind, touch, { capture: true, passive: true });
+document.addEventListener("visibilitychange", () => !document.hidden && touch());
 
 /** How often an open Home asks what changed: a tool's data (its widgets redraw), a build's step (its tile fills in), a new tool. */
 const CHANGES_POLL = 3000;

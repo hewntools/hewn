@@ -113,4 +113,15 @@ describe("hosted mode: the public web client", () => {
     assert.doesNotMatch(agents.body, /hewn setup/);
     assert.match(JSON.parse((await http("/api/setup/manual", { cookie })).body).publicUrl, /^https:\/\/hewn\.example\.com\/mcp$/);
   });
+
+  test("an untouched Home stops asking after 10 minutes, which the host sets: a change is refused", async () => {
+    const cookie = [(await http(`/auth?ticket=${t.platform.createWebTicket(USER)}`)).headers["set-cookie"]].flat().find((c) => c?.startsWith("__Host-hewn_web="))!.split(";")[0];
+    assert.equal(JSON.parse((await http("/api/settings", { cookie })).body).homeIdleMinutes, 10);
+    for (const homeIdleMinutes of [0, 30, 10]) {
+      const r = await http("/api/settings", { method: "PUT", cookie, body: JSON.stringify({ homeIdleMinutes }) });
+      assert.equal(r.status, 400, String(homeIdleMinutes));
+      assert.match(JSON.parse(r.body).message ?? r.body, /the host sets how long an untouched Home keeps asking/);
+    }
+    assert.equal(JSON.parse((await http("/api/settings", { cookie })).body).homeIdleMinutes, 10);
+  });
 });

@@ -35,6 +35,25 @@ function checkBuild(res) {
 let reloadOffered = false;
 export const offerReload = () => reloadOffered || ((reloadOffered = true), toast(`${BRAND} was updated`, { dot: "warn", ms: Infinity, action: ["Reload", () => location.reload()] }));
 
+/**
+ * Held: the page's own refreshes wait, as in a hidden tab, until resumed (an untouched Home that stopped asking,
+ * home.js), or until the owner asks Hewn for something themself (api): the page is in use then. They go then, so
+ * nothing has to start them again. `onResume`: told once, when they go.
+ */
+let held = null;
+export const holdRefreshes = (onResume) => {
+  if (held) return;
+  let resolve;
+  held = { promise: new Promise((r) => (resolve = r)), resolve, onResume };
+};
+export const resumeRefreshes = () => {
+  const was = held;
+  held = null;
+  was?.resolve();
+  was?.onResume?.();
+};
+export const refreshesHeld = () => !!held;
+
 /** Resolves when the tab is shown (at once if it is). */
 export const shown = () =>
   !document.hidden
@@ -47,10 +66,13 @@ export const shown = () =>
 /**
  * `refresh`: the page's own refresh (a poll, Home's widgets), not something the owner did. It waits while the tab is
  * hidden, so a forgotten tab makes no requests (and catches up when shown), and Hewn's idle clock ignores it, so an
- * open page doesn't keep Hewn awake. Once Hewn was updated under the page, a refresh never goes (see checkBuild).
+ * open page doesn't keep Hewn awake; it waits while refreshes are held too (holdRefreshes). Once Hewn was updated under
+ * the page, a refresh never goes (see checkBuild).
  */
 export async function api(path, { method = "GET", body, refresh = false } = {}) {
   if (refresh) await shown();
+  while (refresh && held) await held.promise;
+  if (!refresh && held) resumeRefreshes();
   if (refresh && outdated) return unanswered;
   const res = await fetch(`/api${path}`, {
     method,
