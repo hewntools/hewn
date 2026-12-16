@@ -172,7 +172,7 @@ The agent asked for a model you haven't allowed. Tick it under **Agents may ask 
 Built UIs aren't rendered before promotion. Install one: `npx playwright install chromium-headless-shell` (on Linux and WSL, `npx playwright install --with-deps chromium-headless-shell`).
 
 **A widget fits on one machine and is cut off ("the content doesn't fit") on another**
-The check measures widgets in Arial's widths, so the verdict is the same on any machine that has Arial or a font cut to its widths. macOS and Windows have Arial. On Linux, install Liberation Sans (`fonts-liberation`, which `npx playwright install --with-deps` brings) or Arimo. Without one, the browser falls back to whatever it has, and a widget that fits elsewhere can fail.
+The check measures widgets in Arial's widths, a little wider than SF, so the verdict is the same on any machine that has Arial or a font cut to its widths. macOS and Windows have Arial. On Linux, install Liberation Sans (`fonts-liberation`, which `npx playwright install --with-deps` brings) or Arimo. Without one, the browser falls back to whatever it has, and a widget that fits elsewhere can fail.
 
 **"Visual check: the browser … doesn't keep WebRTC to itself"**
 The browser lets a page's WebRTC reach the network, often because of a policy on this machine (an organisation's Chrome or Edge settings). Hewn skips the check rather than run a tool's page that way. Install Playwright's headless shell, which Hewn uses first: `npx playwright install chromium-headless-shell`.

@@ -495,14 +495,19 @@ describe("visual validation: widgets", () => {
     assert.deepEqual((await sheet(["large"])).errors, []);
   });
 
-  test("the fit is measured in fonts of the same width on every machine, not the machine's system-ui", { skip: !browser && "no Chromium-based browser on this machine" }, async () => {
-    // In Arial's widths (Liberation Sans and Arimo on Linux are cut to them), 7 of these words fit a small widget and 8
-    // don't. In a wider system-ui (SF on a Mac, Liberation Mono on a Linux machine with only the Liberation fonts) the
-    // 7 don't fit either: that verdict would depend on the machine (hewn #323).
-    const words = "Water the ferns and repot the basil before Sunday".split(" ");
-    const check = chromiumCheck(browser);
-    const fits = async (n: number) => (await check({ uiDir: t.home.root, manifest: {}, invoke: async () => null, widgets: [{ name: "w", title: "W", sizes: ["small"], view: { template: "text", text: Array.from({ length: n }, (_, i) => words[i % words.length]).join(" ") } }] })).errors;
-    assert.deepEqual(await fits(7), []);
-    assert.ok((await fits(8)).some((e) => /w · small: the content doesn't fit/.test(e)));
+  // On every machine with a browser: #323 is about Linux, where CI runs with the Liberation fonts.
+  const anyBrowser = findBrowser();
+  test("the fit is measured at least as wide as SF, the same on every machine, not in the machine's system-ui", { skip: !anyBrowser && "no Chromium-based browser on this machine" }, async () => {
+    const check = chromiumCheck(anyBrowser);
+    const fits = async (view: unknown) => (await check({ uiDir: t.home.root, manifest: {}, invoke: async () => null, widgets: [{ name: "w", title: "Today", sizes: ["small"], view: view as any }] })).errors.length === 0;
+    // SF fits a bold "Done today" here with a pixel or two to spare: too close, it's cut. A wider system-ui (Liberation
+    // Mono on a Linux machine with only the Liberation fonts) would cut it too, but also text that fits everywhere else.
+    const progress = (label: string) => ({ template: "progress", value: 0, max: 4, label, caption: "0 of 4", buttons: [{ label: "Done: Stretch for ten mi", operation: "check_in@1" }] });
+    assert.equal(await fits(progress("Done today")), false, "at the edge of SF: cut");
+    assert.equal(await fits(progress("Done")), true);
+    // Six of these fit, here and on Linux with Liberation Sans; seven don't. Measured in Liberation Mono, three would.
+    const text = (n: number) => ({ template: "text", text: "notion ".repeat(n).trim() });
+    assert.equal(await fits(text(6)), true, "6 fit");
+    assert.equal(await fits(text(7)), false, "7 don't");
   });
 });

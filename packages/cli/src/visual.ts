@@ -15,19 +15,23 @@ import { uiCsp, withShim } from "@hewntools/host-workerd/surface/ui.ts";
 
 /**
  * The fit is measured in fonts whose glyphs are the same width wherever the check runs: Arial (macOS, Windows), or
- * Liberation Sans or Arimo (Linux), cut to Arial's metrics. (A widget's mono is its title, one line that's cut short
- * with an ellipsis, so it can't change the fit and stays Home's.) Home's
- * own stack starts at system-ui, which a machine resolves as it likes (a Linux one with only the Liberation fonts to
- * Liberation Mono, far wider), so the same widget would fit on one machine and not on another (hewn #323). Owners'
- * browsers still draw widgets in Home's fonts.
+ * Liberation Sans or Arimo (Linux), cut to Arial's metrics, with `FIT_TRACK` added between letters so text is at least
+ * as wide as SF, the widest font Home is seen in (Macs, iPhones): SF is up to 0.6 px a letter wider at 11–13 px, less
+ * as it grows. What fits here fits there. Home's own stack starts at system-ui, which a machine resolves as it likes
+ * (a Linux one with only the Liberation fonts to Liberation Mono, far wider), so measured in it the same widget would
+ * fit on one machine and not on another (hewn #323). Mono stays Home's: a widget's title is one line cut short with an
+ * ellipsis, and a chart's legend can wrap, but monospace advances barely differ between machines. Owners' browsers
+ * still draw widgets in Home's fonts.
  */
 export const FIT_FONT = `Arial, "Liberation Sans", Arimo, sans-serif`;
+export const FIT_TRACK = "0.6px";
 
 /** The widget sheet: every widget in every size it offers, at Home's sizes, drawn by the platform renderer. */
 const SHEET_HTML = `<!doctype html><html><head><meta charset="utf-8"><title>Widgets</title><link rel="stylesheet" href="/_platform/ui.css"><link rel="stylesheet" href="/sheet.css"></head><body><main id="sheet"></main><script type="module" src="/sheet.js"></script></body></html>`;
 const SHEET_CSS = `body { padding: 24px; } #sheet { display: flex; flex-wrap: wrap; gap: 28px 20px; align-items: flex-start; }
 figure { margin: 0; display: flex; flex-direction: column; gap: 6px; } figcaption { font: 11px var(--mono); color: var(--text-3); }
-.cell { display: flex; --font: ${FIT_FONT}; font-family: var(--font); } .cell > .jw { flex: 1; } .small { width: 112px; height: 116px; } .medium { width: 236px; height: 116px; } .large { width: 236px; height: 268px; }`;
+.cell { display: flex; --font: ${FIT_FONT}; font-family: var(--font); letter-spacing: ${FIT_TRACK}; }
+.cell .jw-value { letter-spacing: calc(-0.03em + ${FIT_TRACK}); } .cell .jw .jw-value.jw-value-sm { letter-spacing: calc(-0.01em + ${FIT_TRACK}); } .cell .jw-unit { letter-spacing: ${FIT_TRACK}; } .cell > .jw { flex: 1; } .small { width: 112px; height: 116px; } .medium { width: 236px; height: 116px; } .large { width: 236px; height: 268px; }`;
 const SHEET_JS = `import { renderWidget } from "/_platform/widgets.js";
 const widgets = await (await fetch("/api/sheet")).json();
 const sheet = document.getElementById("sheet");

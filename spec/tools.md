@@ -380,7 +380,7 @@ Declare the widget operation's `outputSchema` loosely (`{ "type": "object" }`); 
 
 - **Drawing is read-only.** The widget's operation runs with a database it can only read (a statement that would write is refused before it runs), may call only read operations of other tools, gets no `ctx.model`, and its secret updates are dropped. Compute from stored data; fetch and generate in other operations. Pressing a button is a normal call.
 - **Input:** if the operation takes input (which list to show), the owner sets it when placing the widget, and it's checked against `inputSchema`. Give every property a default so `{}` works.
-- **Tests:** every widget's operation needs a test case; it runs read-only and its output must be a view a template can draw. Seed data with earlier cases so the check sees real content. Hewn also draws every offered size during validation and fails a size whose content doesn't fit. It measures in Arial's widths (Liberation Sans or Arimo on Linux), so a widget gets the same verdict on every machine. Owners' browsers draw it in their own fonts, so leave a little room.
+- **Tests:** every widget's operation needs a test case; it runs read-only and its output must be a view a template can draw. Seed data with earlier cases so the check sees real content. Hewn also draws every offered size during validation and fails a size whose content doesn't fit. It measures text at least as wide as SF, the widest font Home is seen in (Arial's widths with a little added between letters; Liberation Sans or Arimo on Linux), so a widget gets the same verdict on every machine, and what passes isn't cut off on a Mac or an iPhone.
 
 ## Tool UIs
 
