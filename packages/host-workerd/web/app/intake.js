@@ -2,7 +2,7 @@
 // The intake (a page, or in the change drawer), its proposal card, and kept conversations.
 import { actorLabel, ago, api, appIcon, builderLabel, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, kindTag, markdown, postStream, setWallpaper, toast } from "../kit.js";
 import { briefParts } from "./brief.js";
-import { brandTile, go, HEWNS_TOOLS, hues, moment, onLeave, put, settings, stillHere, takeHanded, topBar, view } from "./frame.js";
+import { brandTile, go, goWith, HEWNS_TOOLS, hues, moment, onLeave, put, settings, stillHere, takeHanded, topBar, view } from "./frame.js";
 import { installFromFileOrLink } from "./install.js";
 import { jobModelOf, saveBuildModel } from "./home.js";
 import { cadenceText } from "./schedules.js";
@@ -70,6 +70,8 @@ const turnOf = (reply) => ({
       ? [reply.message, `SCHEDULES\n${scheduleText(reply.schedules)}`].filter(Boolean).join("\n\n")
     : reply.kind === "polish"
       ? [reply.message, `POLISH${reply.polish.note ? `\nNote: ${reply.polish.note}` : ""}`].filter(Boolean).join("\n\n")
+    : reply.kind === "new_tool"
+      ? [reply.message, `NEW TOOL (not built from here: the owner starts it from New tool)\n${draftText(reply.draft)}`].filter(Boolean).join("\n\n")
     : [reply.message, `DRAFT\n${draftText(reply.draft)}`].filter(Boolean).join("\n\n"),
   reply,
 });
@@ -361,6 +363,12 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
       // The note as text too, so "and darker" revises it.
       messages.push(turnOf(reply));
       showProposal(...proposalCard("polish", [reply.polish], ctx));
+    } else if (reply.kind === "new_tool") {
+      // Only a connection is built first from a change: a new tool starts from New tool, its draft in the box (not sent).
+      // It takes a proposal's place: an earlier card (a change that needs this tool) can't be built from here any more,
+      // and a later one replaces it.
+      messages.push(turnOf(reply));
+      showProposal(newToolNote(reply.draft, false, keeps), `new tool ${reply.draft.name}`);
     } else {
       // The whole draft, so "Keep talking" changes it instead of starting over.
       messages.push(turnOf(reply));
@@ -876,6 +884,7 @@ const conversationNodes = (turns, ctx = {}) =>
     // A turn kept as text only (from before replies were kept) is read back into the reply it was.
     const r = t.role === "intake" ? (t.reply ?? legacyReply(t.content, ctx.mode)) : null;
     if (r?.kind === "questions") return themBubble(chatText(r.message, r.questions));
+    if (r?.kind === "new_tool") return [r.message && themBubble(r.message), newToolNote(r.draft, true)];
     const list = r?.kind === "draft" ? [r.draft] : r?.kind === "ideas" ? r.ideas : r?.kind === "widgets" ? r.proposals : r?.kind === "schedules" ? r.schedules : r?.kind === "polish" ? [r.polish] : null;
     if (list?.length && "cap" in ctx) {
       const mode = ctx.mode ?? (r.kind === "draft" && r.draft?.name ? "create" : "modify");
@@ -884,6 +893,44 @@ const conversationNodes = (turns, ctx = {}) =>
     }
     return t.role === "user" ? h("div", { class: "bubble me" }, t.content, attachmentsView(t.attachments)) : themBubble(t.content, t.attachments);
   });
+
+/**
+ * A separate new tool a change needs: only New tool builds one, so the chat stops here, with the way on. Once a tool
+ * by that name is in Hewn (looked up as the note shows, and when its tab is shown again), the note says where it is
+ * instead (building, live, or neither yet: held or failed), and offers no second one. `readOnly` (a kept conversation shown elsewhere, a build's or a version's): only
+ * the record of what it needed. `kept`: this conversation waits in the tab for the owner to come back to (one that isn't
+ * kept, on held work, a failed build or picked up from an earlier one, says to ask for the change again).
+ */
+function newToolNote(d, readOnly = false, kept = true) {
+  if (readOnly) return h("div", { class: "notice info new-tool-note" }, h("span", { class: "grow" }, "It needed ", capRef({ id: slug(d.name), name: d.name }), " built from New tool first."));
+  const open = () => goWith("#/new", { target: "new", text: [`${d.name}: ${d.purpose}`, d.requirements].filter(Boolean).join("\n\n") });
+  const el = h(
+    "div",
+    { class: "notice info new-tool-note" },
+    h("span", { class: "grow" }, "Build ", capRef({ id: slug(d.name), name: d.name }), kept ? " from New tool first, then come back for this change." : " from New tool first, then ask for this change again."),
+    h("button", { type: "button", class: "sm", onclick: open }, "Start it in New tool"),
+  );
+  const look = () =>
+    caps(true)
+      .then((all) => {
+        const c = [...all.values()].find((x) => x.id === slug(d.name) || x.name.toLowerCase() === d.name.toLowerCase());
+        if (c?.version) (el.classList.replace("info", "ok"), put(el, h("span", { class: "grow" }, capRef(c), " is built. Send a message to go on with this change.")));
+        else if (c?.building) put(el, h("span", { class: "grow" }, capRef(c), " is being built. Come back once it's ready."));
+        else if (c) put(el, h("span", { class: "grow" }, capRef(c), " isn't live yet. Come back once it is."));
+      })
+      .catch(() => {});
+  // Looked up again as its tab shows, while it's the chat's latest: replaced by a later proposal (folded away) or gone
+  // with the panel, it stops.
+  const stop = () => document.removeEventListener("visibilitychange", shown);
+  function shown() {
+    if (!el.isConnected || el.classList.contains("superseded")) return stop();
+    if (!document.hidden) look();
+  }
+  look();
+  document.addEventListener("visibilitychange", shown);
+  onLeave(stop);
+  return el;
+}
 
 /** A draft (or one idea) in full, as the intake's own turn in the conversation. */
 const draftText = (d) =>
