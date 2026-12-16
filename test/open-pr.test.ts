@@ -93,6 +93,7 @@ const refused: [string, string, number][] = [
   ["a title with a character of no width", form({ title: "The test\u200b waits" }), 381],
   ["a title with a letter from the tag block", form({ title: "The test\u{e0041} waits" }), 381],
   ["a title with a soft hyphen", form({ title: "The test\u00ad waits" }), 381],
+  ["a title with a filler that shows as nothing", form({ title: "The test\u3164 waits" }), 381],
   ["a text with a letter from the tag block", form({ text: `${TEXT}\u{e0041}` }), 381],
   ["a text with a character that turns the reading direction", form({ text: `The test\u202e waits.\n\n${TEXT}` }), 381],
   ["a text with a control character that is no newline or tab", form({ text: `The test\u0007 waits.\n\n${TEXT}` }), 381],
@@ -138,14 +139,13 @@ const { readFileSync, writeFileSync } = require("node:fs");
 const state = JSON.parse(readFileSync(process.env.STUB_STATE, "utf8"));
 const save = () => writeFileSync(process.env.STUB_STATE, JSON.stringify(state));
 const args = process.argv.slice(2);
-let method = "GET", path = "", input = false, jq = "";
+let method = "GET", path = "", input = false;
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === "api") continue;
   if (a === "-X") method = args[++i];
   else if (a === "--input") { input = true; i++; }
-  else if (a === "--jq") jq = args[++i];
-  else if (a === "-H") i++;
+  else if (a === "--jq" || a === "-H") i++;
   else if (!a.startsWith("-")) path = a;
 }
 const sent = input ? JSON.parse(readFileSync(0, "utf8")) : null;
@@ -175,7 +175,7 @@ if (path.startsWith(repo + "/pulls?")) {
 const one = /\\/pulls\\/(\\d+)$/.exec(path);
 if (one) {
   const pull = state.pulls.find((p) => p.number === Number(one[1]));
-  if (method === "GET") out(jq === ".base.ref" ? pull.base : JSON.stringify({ title: pull.title, body: pull.body }));
+  if (method === "GET") out(JSON.stringify({ title: pull.title, body: pull.body, base: pull.base }));
   if (process.env.GH_TOKEN !== "bot-token") fail("Bad credentials (HTTP 401)");
   Object.assign(pull, sent);
   out(String(pull.number));
@@ -205,6 +205,8 @@ function job(world: Partial<World>, env: Record<string, string> = {}): { status:
   const before: World = { comment: form(), branches: [HEAD, "release/0.4.16"], pulls: [], fail: {}, once: [], meanwhile: null, calls: [], ...world };
   writeFileSync(state, JSON.stringify(before));
   writeFileSync(join(dir, "gh"), GH, { mode: 0o755 });
+  // The step waits before its second try of a read; the test does not.
+  writeFileSync(join(dir, "sleep"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
   writeFileSync(join(dir, "step.sh"), STEP);
   mkdirSync(join(dir, "temp"));
   const run = spawnSync("bash", ["-e", join(dir, "step.sh")], {
