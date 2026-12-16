@@ -2656,7 +2656,6 @@ export const operations = {
       // this tab) says where it is and offers no second one.
       const withWeather = (extra: object) => async (r: any) => {
         if (r.request().method() !== "GET") return r.fallback();
-        // On to Hewn by its loopback address: not every machine can look hewn.localhost up from Node (sendOn).
         const res = await sendOn(r);
         await r.fulfill({ response: res, json: [...(await res.json()), { id: "weather", name: "Weather", purpose: "Today's forecast", operations: [], ...extra }] });
       };
