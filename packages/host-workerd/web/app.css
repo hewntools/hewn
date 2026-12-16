@@ -168,6 +168,15 @@ body.app-mode #app { height: 100vh; }
 .info-page { --w: 1100px; }
 .info-head { display: flex; align-items: center; gap: 20px; }
 @media (max-width: 760px) { .info-head { flex-wrap: wrap; } }
+/* On a phone, Info's own head (a tool's and a connection's) stacks: the icon and the name on one row, then the
+   purpose and the button at full width. Beside the icon and the button, a long name and its purpose had half the
+   screen (the name wrapped to five lines). The heads of a shelf tool, a version and the sample data keep the wrap. */
+@media (max-width: 760px) {
+  .info-page > .info-head { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s3) var(--s4); }
+  .info-page > .info-head > .col { display: contents; }
+  .info-page > .info-head > .col > :not(h1), .info-page > .info-head > button { grid-column: 1 / -1; }
+  .info-page > .info-head > button { width: 100%; }
+}
 .info-notice { align-items: center; }
 .info-sections { display: flex; flex-direction: column; gap: var(--s4); }
 .info-col { display: contents; }
