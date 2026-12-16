@@ -27,6 +27,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 ### Fixes
 
+- **A change that needs a separate new tool no longer gets stuck.** When a tool's change chat agreed on a new tool of its own (say, a Weather tool your tool would read), every reply failed with "intake draft missing 'request'", and the chat could claim the new tool was saved as an idea when nothing was. Now the chat stops on a note: **Start it in New tool** opens New with the draft in its box, to send when you're ready. Once it's built, the note in the change chat says so: send a message to go on. Only a connection is built first from a change. See [Changing a tool](docs/building-tools.md#changing-a-tool).
 - On a phone, a version's page ends a long tool name in … above its sections, instead of letting it run off the screen in a row you could only scroll. See [On a phone](docs/using-hewn.md#on-a-phone).
 - A tool's **Change it** box says *Ask for a change*. It used to ask what the tool should also do with the tool's whole name in it, which a long name ran past and a phone cut off. See [A tool's page](docs/using-hewn.md#a-tools-page).
 - Retrying a widget deletion that failed no longer says it was a model replacement. It says to delete the widget again. See [Building tools](docs/building-tools.md#changing-a-tool).

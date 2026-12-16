@@ -2497,6 +2497,50 @@ export const operations = {
       await page.goto(`${web}/#/`);
     }
   });
+  await step("a change chat that drafts a separate new tool stops on a note, not a parse error: Start it in New tool fills New's box and sends nothing; once it's built, the note says so (#310)", async () => {
+    const reply = { kind: "new_tool", message: "That needs a Weather tool first.", draft: { name: "Weather", purpose: "Today's forecast for my town.", requirements: "Shows today's high, low and rain." } };
+    await page.route("**/api/intake", (r: any) => r.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: `event: reply\ndata: ${JSON.stringify(reply)}\n\n` }));
+    let sent = 0;
+    const count = (r: any) => void (/\/api\/(intake|capabilities|capabilities\/[^/]+\/modify)$/.test(new URL(r.url()).pathname) && r.method() === "POST" && sent++);
+    try {
+      await page.evaluate(() => sessionStorage.clear());
+      await page.goto(`${web}/#/run/reading-list?change=1`);
+      const drawer = page.locator(".drawer");
+      const box = drawer.getByRole("textbox", { name: "Message" });
+      await box.fill("Show the weather next to each run");
+      await box.press("Enter");
+      const note = drawer.locator(".new-tool-note");
+      await note.filter({ hasText: /from New tool first, then come back for this change/ }).locator(".cap-ref", { hasText: "Weather" }).waitFor();
+      if (await drawer.getByText(/missing 'request'/).count()) throw new Error("the chat showed the parse error");
+      if (await drawer.getByRole("button", { name: /^Build/ }).count()) throw new Error("the chat offered to build the change anyway");
+      await page.screenshot({ path: shot("new-tool-note") });
+      page.on("request", count);
+      await note.getByRole("button", { name: "Start it in New tool" }).click();
+      await page.waitForURL(/#\/new$/);
+      // New's own page, not the change panel it replaces.
+      await page.locator(".display", { hasText: "What should it do?" }).waitFor();
+      const newBox = page.getByLabel("Message");
+      const text = await newBox.inputValue();
+      if (text !== "Weather: Today's forecast for my town.\n\nShows today's high, low and rain.") throw new Error(`New's box holds ${JSON.stringify(text)}`);
+      await page.waitForTimeout(500);
+      if (sent) throw new Error(`${sent} request(s) to the intake or a build before Send`);
+      // Once Weather is built, the change chat (kept in this tab) says so, and offers no second one.
+      const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-weather-"));
+      cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
+      editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "weather", name: "Weather" }));
+      const installed = await sv.admin("install", { name: "Weather", purpose: "Today's forecast", dir, wait: true });
+      rmSync(dir, { recursive: true, force: true });
+      if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+      await page.goto(`${web}/#/run/reading-list?change=1`);
+      await drawer.locator(".new-tool-note.ok", { hasText: /is built\. Send a message to go on with this change\./ }).locator(".cap-ref", { hasText: "Weather" }).waitFor();
+      if (await drawer.getByRole("button", { name: "Start it in New tool" }).count()) throw new Error("the note still offered to start Weather");
+    } finally {
+      page.off("request", count);
+      await page.unroute("**/api/intake");
+      await page.evaluate(() => sessionStorage.clear());
+      await page.goto(`${web}/#/`);
+    }
+  });
 
   // The public address with the browser's own cookie rules: links from another site, a passkey sign-in (#166, #114).
   await publicSignInSteps({ browser, step, sv, publicPort });

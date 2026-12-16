@@ -612,6 +612,28 @@ describe("intake: a connection first", () => {
     assert.doesNotMatch(intakePrompt({ mode: "create", messages: [{ role: "user", content: "x" }] }), /CHANGES \(|STAYS \(/, "a new tool's brief is unchanged");
   });
 
+  test("a change chat that wants a separate new tool sends the owner to New tool, and is told only a connection comes first (#310)", async () => {
+    const { parseIntake, intakePrompt } = await import("@hewntools/cli/intake.ts");
+    const none = { action: "none", capabilityId: "", name: "", purpose: "", requirements: "", request: "" };
+    const base = { message: "That needs a Weather tool first.", questions: [], name: "Weather", purpose: "Today's forecast.", requirements: "High, low and rain.", request: "", operations: [], widgets: [], model: "none", uses: [], hosts: [], secrets: [], connection: none, proposals: [], ideas: [], schedules: [] };
+    const weather = { kind: "new_tool", message: "That needs a Weather tool first.", draft: { name: "Weather", purpose: "Today's forecast.", requirements: "High, low and rain." } };
+    // Asked for, or drafted anyway as a new tool's draft: the same, never the parse error.
+    assert.deepEqual(parseIntake(JSON.stringify({ ...base, kind: "new_tool" }), "modify"), weather);
+    assert.deepEqual(parseIntake(JSON.stringify({ ...base, kind: "draft" }), "modify"), weather);
+    // Asked for, even with a change beside it: the new tool, which the change would need.
+    assert.equal(parseIntake(JSON.stringify({ ...base, kind: "new_tool", request: "Show the weather" }), "modify").kind, "new_tool");
+    assert.throws(() => parseIntake(JSON.stringify({ ...base, kind: "new_tool", purpose: "" }), "modify"), /new tool missing name\/purpose\/requirements/);
+    // A change is still a change, and a draft that's neither is still the error it was.
+    assert.deepEqual(parseIntake(JSON.stringify({ ...base, kind: "draft", name: "", request: "Show the weather" }), "modify"), { kind: "draft", message: base.message, draft: { request: "Show the weather" } });
+    assert.throws(() => parseIntake(JSON.stringify({ ...base, kind: "draft", name: "" }), "modify"), /missing 'request'/);
+    // Creating, there's no such reply: a new tool is just a draft.
+    assert.equal(parseIntake(JSON.stringify({ ...base, kind: "draft" }), "create").kind, "draft");
+    // Told plainly: only a connection comes first; a new tool starts from New tool, and nothing is saved as an idea.
+    const change = intakePrompt({ mode: "modify", messages: [{ role: "user", content: "show the weather" }], current: { id: "runs", name: "Runs", purpose: "p", operations: [] } as any });
+    assert.match(change, /Only a connection can be built first from a change[^]*reply kind "new_tool"[^]*start it from New tool[^]*Never say it was saved, listed or kept as an idea/);
+    assert.doesNotMatch(intakePrompt({ mode: "create", messages: [{ role: "user", content: "x" }] }), /reply kind "new_tool"/);
+  });
+
   test("creating: several ideas at once, each a full draft (incomplete ones dropped, at most five)", async () => {
     const { parseIntake, intakePrompt } = await import("@hewntools/cli/intake.ts");
     const none = { action: "none", capabilityId: "", name: "", purpose: "", requirements: "", request: "" };
@@ -627,8 +649,9 @@ describe("intake: a connection first", () => {
     const many = parseIntake(JSON.stringify({ ...base, ideas: ["A", "B", "C", "D", "E", "F", "G"].map((n) => idea(n)) }), "create") as any;
     assert.equal(many.ideas.length, 5);
     assert.throws(() => parseIntake(JSON.stringify({ ...base, ideas: [idea("")] }), "create"), /ideas missing/);
-    // Ideas only exist when creating.
-    assert.throws(() => parseIntake(JSON.stringify({ ...base, ideas: [idea("A")] }), "modify"), /missing 'request'/);
+    // Ideas only exist when creating: in a change, a complete one is a new tool to start from New tool (#310).
+    assert.deepEqual(parseIntake(JSON.stringify({ ...base, ideas: [idea(""), idea("A")] }), "modify"), { kind: "new_tool", message: "Three for you", draft: { name: "A", purpose: "A purpose", requirements: "r", spec: { operations: [{ name: "add", sideEffect: "write" }], widgets: [], uses: [], hosts: [], secrets: [] } } });
+    assert.throws(() => parseIntake(JSON.stringify({ ...base, ideas: [idea("")] }), "modify"), /missing 'request'/);
     const prompt = intakePrompt({ mode: "create", messages: [{ role: "user", content: "suggest some tools" }] });
     assert.match(prompt, /reply kind "ideas"[^]*build on another idea[^]*Never a cycle/);
     // One idea building on another: each says under PLATFORM what passes between them; the builder finds the operation names.
