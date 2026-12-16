@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Whether a process Hewn wrote down is still there, for hewn doctor: `kill 0` sends nothing, it only asks.
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { isLeftover } from "./supervisor/group.ts";
 
@@ -23,38 +23,35 @@ function recordedPid(file: string): number | undefined {
   return Number.isInteger(pid) && pid > 0 ? pid : undefined;
 }
 
-/** When a process started (ms since the epoch); undefined when that can't be told (it's gone, or no ps). */
-export function startedAt(pid: number): number | undefined {
+/**
+ * A process's start as the system keeps it, to tell it from a later process with the same pid: Linux, its start in clock
+ * ticks since boot (/proc/<pid>/stat field 22); macOS, ps's lstart. Neither moves when the wall clock steps. Undefined
+ * when it can't be read (gone, or no ps).
+ */
+export function startMark(pid: number): string | undefined {
   if (existsSync("/proc/self/stat")) {
     try {
-      // Field 22 of /proc/<pid>/stat (after the command in parentheses): clock ticks since boot.
-      const ticks = Number(readFileSync(`/proc/${pid}/stat`, "utf8").split(") ")[1].split(" ")[19]);
-      const boot = Number(/^btime (\d+)$/m.exec(readFileSync("/proc/stat", "utf8"))?.[1]);
-      const hz = Number(spawnSync("getconf", ["CLK_TCK"], { encoding: "utf8" }).stdout) || 100;
-      return Number.isFinite(ticks) && boot ? boot * 1000 + (ticks / hz) * 1000 : undefined;
+      // After the command in parentheses, which may itself hold ") ": from the last one, as group.ts reads it.
+      const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+      return stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19] || undefined;
     } catch {
       return undefined;
     }
   }
-  const t = Date.parse(spawnSync("ps", ["-p", String(pid), "-o", "lstart="], { encoding: "utf8" }).stdout?.trim() ?? "");
-  return Number.isFinite(t) ? t : undefined;
+  // lstart is written for the locale: the C one, so it reads the same every time.
+  return spawnSync("ps", ["-p", String(pid), "-o", "lstart="], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } }).stdout?.trim() || undefined;
 }
 
 /**
- * The pid in supervisor.json when it isn't the supervisor that wrote the file: gone, or a process that started after
- * the file was written (a pid used again after a crash or a reboot; the supervisor writes it once it's up). Undefined
- * when it may still be that supervisor.
+ * The pid in supervisor.json when it isn't the supervisor that wrote the file: gone, or a process with another start
+ * mark than the one the file recorded (a pid used again after a crash or a reboot). Undefined when it may still be that
+ * supervisor, or the file has no mark (an older Hewn's).
  */
-export function staleSupervisor(file: string, pid: unknown): number | undefined {
+export function staleSupervisor(pid: unknown, mark: unknown): number | undefined {
   const dead = deadPid(pid);
-  if (dead !== undefined || !Number.isInteger(pid) || (pid as number) <= 0) return dead;
-  const started = startedAt(pid as number);
-  try {
-    // ps gives whole seconds: a second's slack.
-    return started !== undefined && started > statSync(file).mtimeMs + 1000 ? (pid as number) : undefined;
-  } catch {
-    return undefined;
-  }
+  if (dead !== undefined || typeof mark !== "string" || !Number.isInteger(pid) || (pid as number) <= 0) return dead;
+  const now = startMark(pid as number);
+  return now !== undefined && now !== mark ? (pid as number) : undefined;
 }
 
 /**

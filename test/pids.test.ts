@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { deadPid, leftoverWorkerd, staleSupervisor, startedAt } from "@hewntools/cli/pids.ts";
+import { deadPid, leftoverWorkerd, staleSupervisor, startMark } from "@hewntools/cli/pids.ts";
 import { isLeftover } from "@hewntools/cli/supervisor/group.ts";
 
 // Until the child has exec'd, its command line is still the forked runner's.
@@ -26,26 +26,24 @@ test("deadPid: a process that has exited is gone; this one, and another user's (
   for (const none of [undefined, null, 0, -1, "12", 1.5]) assert.equal(deadPid(none), undefined, String(none));
 });
 
-test("staleSupervisor: the pid in supervisor.json counts as gone when it's gone, or started after the file was written (used again)", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "hewn-pids-"));
-  const file = join(dir, "supervisor.json");
-  writeFileSync(file, "{}");
-  // Started after the file: a reused pid (ps tells start times to the second).
-  await new Promise((r) => setTimeout(r, 2100));
-  const later = spawn(process.execPath, ["-e", "setTimeout(() => {}, 20000)"], { detached: true, stdio: "ignore" });
+test("staleSupervisor: the pid in supervisor.json counts as gone when it's gone, or has another start mark than the file recorded (used again)", async () => {
+  // macOS's lstart counts whole seconds: start the other one in a later second than this process, as a reused pid is.
+  await new Promise((r) => setTimeout(r, 1100));
+  const other = spawn(process.execPath, ["-e", "setTimeout(() => {}, 20000)"], { detached: true, stdio: "ignore" });
   try {
-    await until(() => startedAt(later.pid!) !== undefined);
-    assert.equal(staleSupervisor(file, later.pid), later.pid, "started after the file");
-    assert.equal(staleSupervisor(file, process.pid), undefined, "this process started before the file: may be the one");
+    await until(() => startMark(other.pid!) !== undefined);
+    const mine = startMark(process.pid)!;
+    assert.equal(staleSupervisor(process.pid, mine), undefined, "the same process: may be the one");
+    assert.equal(staleSupervisor(other.pid, mine), other.pid, "a pid now held by a process that started otherwise");
+    assert.equal(staleSupervisor(process.pid, undefined), undefined, "an older Hewn's file, with no mark");
     const gone = spawnSync(process.execPath, ["-e", ""]).pid!;
-    assert.equal(staleSupervisor(file, gone), gone);
-    assert.equal(staleSupervisor(file, undefined), undefined, "an older Hewn's file with no pid");
+    assert.equal(staleSupervisor(gone, mine), gone);
+    // A mark is the system's own record of the start, not a time read now: it reads the same each time.
+    assert.equal(startMark(process.pid), mine);
   } finally {
-    later.kill("SIGKILL");
-    rmSync(dir, { recursive: true, force: true });
+    other.kill("SIGKILL");
   }
 });
-
 
 test("isLeftover: a live pid counts as this home's workerd only when it runs this home's config (a reused pid doesn't)", async () => {
   const config = join(tmpdir(), "hewn-pids-home", "workerd", "config.capnp");
