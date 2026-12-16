@@ -223,7 +223,10 @@ describe("a builder is stopped only when it does nothing (no time limit)", () =>
         assert.match(out.message, /^Claude Code's sign-in was renewed or ended while this build ran, and Hewn couldn't get a fresh copy: use Claude Code once to sign in, then retry the build$/);
       }
       // Something else that retrying won't help: as before.
-      assert.match((await ran("Claude AI usage limit reached")).message, /log in to Claude Code/);
+      const limited = (await ran("Claude AI usage limit reached")).message;
+      // Who builds is chosen in Settings › AI; platform.json's "builder" isn't read (#312).
+      assert.match(limited, /log in to Claude Code, or choose another builder in Settings › AI/);
+      assert.doesNotMatch(limited, /platform\.json/);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

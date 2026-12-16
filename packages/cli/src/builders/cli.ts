@@ -300,7 +300,7 @@ export async function runCli(command: string, args: string[], job: BuildJob, for
       else if (stalled) reject(Object.assign(new Error(`${command} said nothing for ${minutesText(quietStartMs!)}, so Hewn stopped it (it never started); try again`), { usedTools }));
       else if (modelRejected) reject(Object.assign(new Error(modelRejected), { modelRejected: true }));
       else if (unavailable && (signInFailed || (confine.signInUntil !== undefined && Date.now() >= confine.signInUntil))) reject(signInStopped(job.builderName ?? "the builder CLI", confine));
-      else if (unavailable) reject(Object.assign(new Error(`${unavailable} (log in to ${job.builderName ?? "the builder CLI"}, or switch "builder" in platform.json)`), { unavailable: true }));
+      else if (unavailable) reject(Object.assign(new Error(`${unavailable} (log in to ${job.builderName ?? "the builder CLI"}, or choose another builder in Settings › AI)`), { unavailable: true }));
       else reject(Object.assign(new Error(`${command} exited with ${signal ?? code} (see ${job.logPath})`), { usedTools }));
     });
   });

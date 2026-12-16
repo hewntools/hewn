@@ -168,6 +168,19 @@ export function writeConfig(home: Home, change: Partial<Omit<PlatformConfig, "ba
   return next;
 }
 
+/**
+ * What hewn serve says at start when platform.json names a builder or intake: it keeps those in its own
+ * settings (Settings › AI), so the file's are never read (homes up to 0.4.2 stored them, and a hand edit
+ * would look like it worked). Undefined when there's neither.
+ */
+export function unreadJobsLine(home: Home): string | undefined {
+  const p = path(home);
+  const raw: Record<string, unknown> = existsSync(p) ? JSON.parse(readFileSync(p, "utf8")) : {};
+  const keys = (["builder", "intake"] as const).filter((k) => raw[k] !== undefined);
+  if (!keys.length) return undefined;
+  return `platform.json has ${keys.map((k) => `"${k}"`).join(" and ")}, which hewn serve doesn't read: who builds tools is chosen in Settings › AI (hewn open). Remove ${keys.length > 1 ? "them" : "it"} from ${p} to stop this line.`;
+}
+
 /** An empty platform.json: every setting starts at its default. */
 export function initConfig(home: Home) {
   if (!existsSync(path(home))) writeFileSync(path(home), "{}\n");
