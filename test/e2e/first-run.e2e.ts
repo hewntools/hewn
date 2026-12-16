@@ -1441,7 +1441,7 @@ export const operations = {
     }
   });
 
-  await step("an open Home redraws a tool's widgets within a few seconds of a write to it, not of a read or another tool's write; it asks nothing while hidden, a failed question waits for the next tick, and the widget's timer still fires; a tool added while a menu is open waits for it to close (#251); its button makes one request and redraws it, and a destructive one asks first (#252)", async () => {
+  await step("an open Home redraws a tool's widgets within a few seconds of a write to it, not of a read or another tool's write; it asks nothing while hidden, a failed question waits for the next tick, and the widget's timer still fires; a tool added while a menu is open waits for it to close (#251); its button makes one request and redraws it, and a destructive one asks first (#252); set to stop when untouched, it stops and Refresh catches up (#276)", async () => {
     // ui-counter may be here already (an earlier step's): only what this step installs goes at its end.
     const installed: string[] = [];
     for (const [name, dir] of [["Widget Counter", "widget-counter"], ["UI Counter", "ui-counter"]]) {
@@ -1633,6 +1633,69 @@ export const operations = {
       installed.splice(installed.indexOf("danger-counter"), 1);
       await p.reload();
       await value.waitFor();
+      // Settings › General › Home keeps updating, set to 10 minutes (#276): input in the tab starts the count again; once
+      // it runs out, Home makes no request of its own and offers Click to refresh, which lets them go and catches up.
+      if ((await page.evaluate(() => fetch("/api/settings", { method: "PUT", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ homeIdleMinutes: 10 }) }).then((r) => r.status))) !== 200) throw new Error("the setting wasn't saved");
+      try {
+        await p.reload();
+        await value.waitFor();
+        const stopped = p.locator(".toast", { hasText: "Click to refresh" });
+        await p.clock.runFor(6 * 60_000);
+        await p.mouse.move(5, 5);
+        await p.mouse.down();
+        await p.mouse.up();
+        await p.clock.runFor(6 * 60_000);
+        await p.waitForTimeout(300);
+        if (await stopped.count()) throw new Error("Home stopped though it was touched 6 minutes ago");
+        await p.clock.runFor(5 * 60_000);
+        await stopped.waitFor({ timeout: 5000 });
+        const quiet: string[] = [];
+        const onQuiet = (r: { url(): string; headers(): Record<string, string> }) => void (r.headers()["x-hewn-refresh"] === "1" && quiet.push(new URL(r.url()).pathname));
+        p.on("request", onQuiet);
+        const now = Number((await value.innerText()).match(/\d+/)?.[0]);
+        if ((await call("widget-counter", "increment")) !== 200) throw new Error("increment failed");
+        await p.clock.runFor(20 * 60_000);
+        await p.waitForTimeout(500);
+        p.off("request", onQuiet);
+        if (quiet.length) throw new Error(`a Home that stopped still asked: ${quiet.join(", ")}`);
+        await page.waitForTimeout(0);
+        await stopped.getByRole("button", { name: "Click to refresh" }).click();
+        await shows(now + 1);
+        // A tab hidden for longer than that asks nothing, then catches up as it's shown: no toast.
+        await p.evaluate(() => {
+          let hidden = true;
+          Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+          Object.defineProperty(document, "visibilityState", { configurable: true, get: () => (hidden ? "hidden" : "visible") });
+          (window as any).__show = () => ((hidden = false), document.dispatchEvent(new Event("visibilitychange")));
+          document.dispatchEvent(new Event("visibilitychange"));
+        });
+        if ((await call("widget-counter", "increment")) !== 200) throw new Error("increment failed");
+        await p.clock.runFor(15 * 60_000);
+        await p.waitForTimeout(300);
+        if (await stopped.count()) throw new Error("a hidden Home said it stopped updating");
+        await p.evaluate(() => (window as any).__show());
+        await shows(now + 2);
+        if (await stopped.count()) throw new Error("a Home shown again said it stopped updating");
+        // Back on Home after longer than that on a tool's screen (its input never reaches the page): arriving is input.
+        await p.goto(`${web}/#/app/ui-counter`);
+        await p.locator("iframe").first().waitFor();
+        await p.clock.runFor(12 * 60_000);
+        await p.goBack();
+        await value.waitFor();
+        await ticks(3);
+        if (await stopped.count()) throw new Error("Home said it stopped updating as soon as the owner came back to it");
+        // A held Home: the owner's own request lets its refreshes go, and the toast goes with them.
+        await p.clock.runFor(11 * 60_000);
+        await stopped.waitFor({ timeout: 5000 });
+        await p.evaluate(() => {
+          const kit = "/kit.js";
+          return import(kit).then((k) => k.api("/capabilities"));
+        });
+        await p.waitForTimeout(300);
+        if (await stopped.count()) throw new Error("the toast stayed after the owner's own request");
+      } finally {
+        await page.evaluate(() => fetch("/api/settings", { method: "PUT", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ homeIdleMinutes: 0 }) }));
+      }
     } finally {
       await ctx.close();
       // Gone again: the steps after this one see the tools they did before it.
@@ -1924,6 +1987,16 @@ export const operations = {
           });
           if (back.rowOver > 0 || back.right > width || !back.nameCut || back.ending !== "ellipsis") throw new Error(`a version page's way back on a ${width} px phone: ${JSON.stringify(back)}`);
         }
+        // On a desktop it stays in its column, ending in … before the page beside it (#316); the whole name is its title.
+        await p.setViewportSize({ width: 1280, height: 800 });
+        await p.waitForTimeout(300);
+        const column = await p.evaluate(() => {
+          const link = document.querySelector(".side-list > .side-back") as HTMLElement;
+          const name = link.querySelector(".cap-ref > span:last-child") as HTMLElement;
+          const list = link.parentElement!;
+          return { listOver: list.scrollWidth - list.clientWidth, nameEnd: name.getBoundingClientRect().right, mainStart: document.querySelector(".settings-main")!.getBoundingClientRect().left, nameCut: name.scrollWidth > name.clientWidth, ending: getComputedStyle(name).textOverflow, title: link.title };
+        });
+        if (column.listOver > 0 || column.nameEnd > column.mainStart || !column.nameCut || column.ending !== "ellipsis" || column.title !== long) throw new Error(`a version page's way back on a desktop: ${JSON.stringify(column)}`);
         await p.setViewportSize({ width: 390, height: 844 });
         // The tool's own bar, on its screen and its Run view (#230): the name ends in … inside its cell, clear of •••, the
         // version pill whole, and the page as wide as the screen (a long name made it about twice as wide). In a browser
