@@ -28,6 +28,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 ### Fixes
 
+- Closing an agent's sheet on **Agents** and going straight to another page no longer draws that page twice, which could close a dialog you had just opened there. See [Connecting agents](docs/agents.md).
 - On a desktop, a version's page keeps a long tool name in its side column, ending in … (hover it for the whole name), instead of running into the page beside it. See [A tool's page](docs/using-hewn.md#a-tools-page).
 - On a phone, a version's page ends a long tool name in … above its sections, instead of letting it run off the screen in a row you could only scroll. See [On a phone](docs/using-hewn.md#on-a-phone).
 - A tool's **Change it** box says *Ask for a change*. It used to ask what the tool should also do with the tool's whole name in it, which a long name ran past and a phone cut off. See [A tool's page](docs/using-hewn.md#a-tools-page).

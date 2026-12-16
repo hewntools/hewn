@@ -120,7 +120,9 @@ await page.addInitScript(() => {
     const m = document.querySelector("#app main");
     const busy = !!m && (m.matches('[aria-busy="true"]') || !!m.querySelector('[aria-busy="true"]'));
     const now = m ? `${m.className || "(no class)"}${busy ? " busy" : ""}` : "none";
-    if (m !== main || now !== drawn) (main = m), (drawn = now), console.log(`[trail] drawn ${now} at ${location.hash}`);
+    // A new <main> is a page drawn again, by a route(): counted, for a step that checks a page is drawn once.
+    if (m !== main) (window as any).hewnMains = ((window as any).hewnMains ?? 0) + 1;
+    if (m !== main || now !== drawn) console.log(`[trail] drawn ${now} at ${location.hash}${m !== main ? " (new)" : ""}`), (main = m), (drawn = now);
   }).observe(document, { childList: true, subtree: true });
 });
 let failed = false;
@@ -217,6 +219,10 @@ try {
   });
 
   await step("first run: choose who builds; Codex can't be picked and says how to fix", async () => {
+    // Home is drawn once on the way there. The agent's sheet just closed on Agents, whose page used to draw itself
+    // again once the sheet's promise settled, on whatever page was shown by then: Home, a second time, closing the
+    // picker opened in between (hewn #327).
+    const mains = await page.evaluate(() => (window as any).hewnMains as number);
     await page.goto(`${web}/#/`);
     await page.locator(".first-card li", { hasText: "Builds tools" }).getByRole("button", { name: "Choose…" }).click();
     const picker = page.locator("dialog[open]", { hasText: "Who builds tools?" });
@@ -229,6 +235,8 @@ try {
     await picker.getByRole("button", { name: "Use Claude Code" }).click();
     await page.locator(".first-card li", { hasText: "Builds tools" }).getByText(/Claude Code/).waitFor();
     await page.getByLabel("Describe it").and(page.locator(":enabled")).waitFor();
+    const drawn = (await page.evaluate(() => (window as any).hewnMains as number)) - mains;
+    if (drawn !== 1) throw new Error(`Home was drawn ${drawn} times on the way there`);
     await page.screenshot({ path: shot("agents") });
   });
 

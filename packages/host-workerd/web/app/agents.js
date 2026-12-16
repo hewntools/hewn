@@ -292,6 +292,9 @@ async function agentsPage() {
   setWallpaper(await hues([300, 125]));
   if (!here()) return;
   const { settings: s } = jobs;
+  // After a sheet, the page again; not once the owner has gone elsewhere: a late route() there would draw that page a
+  // second time and close the dialog it had just opened (hewn #327).
+  const again = () => here() && route();
   const from = (a) => (a.via === "local" ? `On ${machine.word}` : a.via === "tunnel" ? `Through ${a.address ?? "the public address"}` : "Connected");
   const roleChips = (a) => {
     const tool = toolOf(a);
@@ -302,7 +305,7 @@ async function agentsPage() {
   const row = (a) =>
     h(
       "li",
-      { class: "link agent-row", tabindex: 0, onclick: () => agentSheet(a, all).then(() => route()), onkeydown: (e) => e.key === "Enter" && agentSheet(a, all).then(() => route()) },
+      { class: "link agent-row", tabindex: 0, onclick: () => agentSheet(a, all).then(again), onkeydown: (e) => e.key === "Enter" && agentSheet(a, all).then(again) },
       agentTile(catalogOf(a)?.id ?? a.id, a.name),
       h(
         "div",
@@ -315,8 +318,8 @@ async function agentsPage() {
   page(
     "agents",
     720,
-    h("div", { class: "row between" }, h("h1", { class: "flush" }, "Agents"), h("button", { class: "primary", onclick: () => addSheet().then(() => !location.hash.startsWith("#/settings/ai/models") && route()) }, "Add…")),
-    h("div", { class: "card list-card" }, h("ul", { class: "list" }, agents.length ? agents.map(row) : h("li", {}, h("span", { class: "grow muted" }, "No agents connected yet."), h("button", { class: "sm", onclick: () => connectDialog().then(() => route()) }, "Connect an agent")))),
+    h("div", { class: "row between" }, h("h1", { class: "flush" }, "Agents"), h("button", { class: "primary", onclick: () => addSheet().then(() => !location.hash.startsWith("#/settings/ai/models") && again()) }, "Add…")),
+    h("div", { class: "card list-card" }, h("ul", { class: "list" }, agents.length ? agents.map(row) : h("li", {}, h("span", { class: "grow muted" }, "No agents connected yet."), h("button", { class: "sm", onclick: () => connectDialog().then(again) }, "Connect an agent")))),
     h("div", { class: "small faint" }, "What Hewn itself runs AI for is under ", h("a", { href: "#/settings/ai" }, "Settings › AI"), "."),
   );
 }
