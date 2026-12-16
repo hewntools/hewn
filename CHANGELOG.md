@@ -27,6 +27,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 ### Fixes
 
+- A widget gets the same "does it fit" verdict on every machine. The check measured it in the machine's own system font: on a Linux machine with only the Liberation fonts that's a wide monospace font, so Habits from the shelf failed to install there. It now measures in Arial's widths (Liberation Sans or Arimo on Linux). See [Troubleshooting](docs/troubleshooting.md).
 - On a phone, a version's page ends a long tool name in … above its sections, instead of letting it run off the screen in a row you could only scroll. See [On a phone](docs/using-hewn.md#on-a-phone).
 - A tool's **Change it** box says *Ask for a change*. It used to ask what the tool should also do with the tool's whole name in it, which a long name ran past and a phone cut off. See [A tool's page](docs/using-hewn.md#a-tools-page).
 - Retrying a widget deletion that failed no longer says it was a model replacement. It says to delete the widget again. See [Building tools](docs/building-tools.md#changing-a-tool).
