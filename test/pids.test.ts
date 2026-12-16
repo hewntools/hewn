@@ -40,6 +40,17 @@ test("staleSupervisor: the pid in supervisor.json counts as gone when it's gone,
     assert.equal(staleSupervisor(gone, mine), gone);
     // A mark is the system's own record of the start, not a time read now: it reads the same each time.
     assert.equal(startMark(process.pid), mine);
+    // Nor does it move with the reader's time zone (the supervisor and doctor may run under different ones).
+    const tz = process.env.TZ;
+    try {
+      process.env.TZ = "Asia/Tokyo";
+      const tokyo = startMark(process.pid);
+      process.env.TZ = "America/New_York";
+      assert.equal(startMark(process.pid), tokyo);
+    } finally {
+      if (tz === undefined) delete process.env.TZ;
+      else process.env.TZ = tz;
+    }
   } finally {
     other.kill("SIGKILL");
   }

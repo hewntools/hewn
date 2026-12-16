@@ -38,8 +38,8 @@ export function startMark(pid: number): string | undefined {
       return undefined;
     }
   }
-  // lstart is written for the locale: the C one, so it reads the same every time.
-  return spawnSync("ps", ["-p", String(pid), "-o", "lstart="], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } }).stdout?.trim() || undefined;
+  // lstart is written for the locale and time zone: C and UTC, so the writer and the reader get the same string.
+  return spawnSync("ps", ["-p", String(pid), "-o", "lstart="], { encoding: "utf8", env: { ...process.env, LC_ALL: "C", TZ: "UTC" } }).stdout?.trim() || undefined;
 }
 
 /**

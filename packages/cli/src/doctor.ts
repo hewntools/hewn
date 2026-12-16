@@ -177,7 +177,8 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
   // Who builds tools: the builder's agent talks each request through and builds it.
   // Hewn keeps them in its own settings (Settings › AI): with Hewn not running they can't be read, and platform.json's
   // (or the default) would name an agent Hewn never uses (#325). The checks that need to know which one wait for it.
-  // A supervisor.json whose pid looks alive (running, or reused, or someone's: EPERM) still gives `settings`, as does a
+  // A supervisor.json whose pid is still its supervisor (or, in an older Hewn's file with no start mark, any live pid)
+  // still gives `settings`, as does a
   // supervisor whose workerd is down: what it throws or answers without a builder counts as not running. A gone pid
   // gives none (deadSupervisor, above).
   const cfg = d.settings ? await d.settings().then((s) => (typeof s?.builder === "string" ? s : undefined), () => undefined) : undefined;
