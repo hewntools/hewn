@@ -1603,13 +1603,17 @@ export const operations = {
       // Its button (#252): one request, and the widget redraws with its answer.
       const before = Number((await value.innerText()).match(/\d+/)?.[0]);
       const sent: string[] = [];
-      const onRequest = (r: { url(): string; method(): string }) => new URL(r.url()).pathname.startsWith("/api/") && sent.push(`${r.method()} ${new URL(r.url()).pathname}`);
+      // The page's own polls (Home's question, the Inbox's) say so (x-hewn-refresh) and may land meanwhile: they aren't
+      // the press's. A widget's refresh still counts, its own included: the press is the one redraw it gets.
+      const onRequest = (r: { url(): string; method(): string; headers(): Record<string, string> }) => {
+        const path = new URL(r.url()).pathname;
+        if (path.startsWith("/api/") && (r.headers()["x-hewn-refresh"] !== "1" || /^\/api\/home\/widgets\/[^/]+\/refresh$/.test(path))) sent.push(`${r.method()} ${path}`);
+      };
       p.on("request", onRequest);
       await p.locator(".tile-widget").getByRole("button", { name: "Add one" }).click();
       await shows(before + 1);
       p.off("request", onRequest);
-      const own = sent.filter((x) => !x.endsWith("/api/home/changes"));
-      if (own.length !== 1 || !/^POST \/api\/home\/widgets\/[^/]+\/press$/.test(own[0])) throw new Error(`a press made ${own.join(", ")}`);
+      if (sent.length !== 1 || !/^POST \/api\/home\/widgets\/[^/]+\/press$/.test(sent[0])) throw new Error(`a press made ${sent.join(", ")}`);
       // A destructive button asks first: Cancel runs nothing, the button's own label runs it and the widget redraws.
       const danger = mkdtempSync(join(tmpdir(), "hewn-e2e-danger-"));
       cpSync(join(FIX, "widget-counter"), danger, { recursive: true });
