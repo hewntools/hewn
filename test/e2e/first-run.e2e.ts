@@ -116,11 +116,19 @@ await page.addInitScript(() => {
   // <main> or anything in it marked aria-busy, a loading skeleton).
   let main: Element | null = null;
   let drawn = "";
+  const ready = new WeakSet<Element>();
   new MutationObserver(() => {
     const m = document.querySelector("#app main");
     const busy = !!m && (m.matches('[aria-busy="true"]') || !!m.querySelector('[aria-busy="true"]'));
     const now = m ? `${m.className || "(no class)"}${busy ? " busy" : ""}` : "none";
-    if (m !== main || now !== drawn) (main = m), (drawn = now), console.log(`[trail] drawn ${now} at ${location.hash}`);
+    // A page drawn (again) by a route(): each <main> counted once, when it's first ready (not the router's loading draw,
+    // nor a page's own skeleton), by its class, for a step that checks a page is drawn once.
+    if (m && !busy && !ready.has(m)) {
+      ready.add(m);
+      const draws = ((window as any).hewnDraws ??= {});
+      for (const k of m.classList) draws[k] = (draws[k] ?? 0) + 1;
+    }
+    if (m !== main || now !== drawn) console.log(`[trail] drawn ${now} at ${location.hash}${m !== main ? " (new)" : ""}`), (main = m), (drawn = now);
   }).observe(document, { childList: true, subtree: true });
 });
 let failed = false;
@@ -217,6 +225,12 @@ try {
   });
 
   await step("first run: choose who builds; Codex can't be picked and says how to fix", async () => {
+    // Home is drawn once on the way there. The agent's sheet just closed on Agents, whose page used to draw itself
+    // again once the sheet's promise settled, on whatever page was shown by then: Home, a second time, closing the
+    // picker opened in between (hewn #327).
+    // Home's own <main>: first run's, or Home's once a tool exists.
+    const homeDraws = () => page.evaluate(() => (((window as any).hewnDraws?.["first-run"] ?? 0) + ((window as any).hewnDraws?.home ?? 0)) as number);
+    const before = await homeDraws();
     await page.goto(`${web}/#/`);
     await page.locator(".first-card li", { hasText: "Builds tools" }).getByRole("button", { name: "Choose…" }).click();
     const picker = page.locator("dialog[open]", { hasText: "Who builds tools?" });
@@ -229,6 +243,8 @@ try {
     await picker.getByRole("button", { name: "Use Claude Code" }).click();
     await page.locator(".first-card li", { hasText: "Builds tools" }).getByText(/Claude Code/).waitFor();
     await page.getByLabel("Describe it").and(page.locator(":enabled")).waitFor();
+    const drawn = (await homeDraws()) - before;
+    if (drawn !== 1) throw new Error(`Home was drawn ${drawn} times on the way there`);
     await page.screenshot({ path: shot("agents") });
   });
 
@@ -1587,13 +1603,17 @@ export const operations = {
       // Its button (#252): one request, and the widget redraws with its answer.
       const before = Number((await value.innerText()).match(/\d+/)?.[0]);
       const sent: string[] = [];
-      const onRequest = (r: { url(): string; method(): string }) => new URL(r.url()).pathname.startsWith("/api/") && sent.push(`${r.method()} ${new URL(r.url()).pathname}`);
+      // The page's own polls (Home's question, the Inbox's) say so (x-hewn-refresh) and may land meanwhile: they aren't
+      // the press's. A widget's refresh still counts, its own included: the press is the one redraw it gets.
+      const onRequest = (r: { url(): string; method(): string; headers(): Record<string, string> }) => {
+        const path = new URL(r.url()).pathname;
+        if (path.startsWith("/api/") && (r.headers()["x-hewn-refresh"] !== "1" || /^\/api\/home\/widgets\/[^/]+\/refresh$/.test(path))) sent.push(`${r.method()} ${path}`);
+      };
       p.on("request", onRequest);
       await p.locator(".tile-widget").getByRole("button", { name: "Add one" }).click();
       await shows(before + 1);
       p.off("request", onRequest);
-      const own = sent.filter((x) => !x.endsWith("/api/home/changes"));
-      if (own.length !== 1 || !/^POST \/api\/home\/widgets\/[^/]+\/press$/.test(own[0])) throw new Error(`a press made ${own.join(", ")}`);
+      if (sent.length !== 1 || !/^POST \/api\/home\/widgets\/[^/]+\/press$/.test(sent[0])) throw new Error(`a press made ${sent.join(", ")}`);
       // A destructive button asks first: Cancel runs nothing, the button's own label runs it and the widget redraws.
       const danger = mkdtempSync(join(tmpdir(), "hewn-e2e-danger-"));
       cpSync(join(FIX, "widget-counter"), danger, { recursive: true });
