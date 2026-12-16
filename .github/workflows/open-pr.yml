@@ -8,9 +8,16 @@
 # branch and asks in a comment on the issue it works on, and this job opens the pull request with the machine
 # account's token. A second ask for the same branch changes the title and the text.
 #
+# What this keeps out of public view is the link to the session, in a pull request's text and its history. It
+# does not hide that an agent wrote: every comment of a session ends with the service's plain footer line, which
+# has no link to the session, and the ask is such a comment. Its first version, that line included, stays in the
+# comment's edit history. A title or a text that still names the service's site once the footer is off is
+# refused, so a footer in a new shape does not get through.
+#
 # - The run is read from the default branch only: an `issue_comment` run takes its workflow from there, and the
 #   script is fetched from there. Nothing on a work branch is run or read.
 # - It acts only on a comment by the machine account, on an issue, that starts with the line `<!-- open-pr -->`.
+#   The account is known by its id, as in dco.yml, since a login can be renamed and taken by another.
 #   Every comment on an issue starts a run of this workflow; all the others are skipped at once.
 # - The comment never becomes part of a script: it is read into a file, and .github/open-pr.mjs says what it
 #   asks for. test/open-pr.test.ts runs that script on sample comments.
@@ -33,7 +40,7 @@ jobs:
   open:
     if: >-
       !github.event.issue.pull_request &&
-      github.event.comment.user.login == 'hewn-bot' &&
+      github.event.comment.user.id == 367569555 &&
       startsWith(github.event.comment.body, '<!-- open-pr -->')
     runs-on: ubuntu-latest
     timeout-minutes: 3
@@ -75,7 +82,8 @@ jobs:
               exit 0 ;;
           esac
           # From here on the comment is an ask, so it gets an answer also when a call below fails.
-          trap 'say "Could not open the pull request: the job failed. The run'"'"'s log has the answer."' ERR
+          doing="open the pull request"
+          trap 'say "Could not $doing: the job failed. The run'"'"'s log has the answer."' ERR
           if [ -z "$BOT_TOKEN" ]; then
             say "Could not open the pull request: the machine account's token is not stored for this job."
             exit 1
@@ -118,6 +126,7 @@ jobs:
           fi
 
           if [ -n "$there" ]; then
+            doing="change the pull request #$there"
             gh api "repos/$REPO/pulls/$there" --jq '{title, body: (.body // "")}' > now.json
             if [ "$(jq -cS '{title, body}' ask.json)" != "$(jq -cS . now.json)" ]; then
               if ! jq '{title, body}' ask.json | GH_TOKEN="$BOT_TOKEN" gh api -X PATCH "repos/$REPO/pulls/$there" --input - --jq .number > /dev/null; then

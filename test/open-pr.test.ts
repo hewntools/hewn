@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The job that opens a pull request for one of the maintainer's agents (.github/workflows/open-pr.yml): what its
-// script (.github/open-pr.mjs) makes of an agent's comment, on sample comments, and the workflow's lines that keep
-// the job safe.
+// script (.github/open-pr.mjs) makes of an agent's comment, on sample comments; the job's own step, run against a
+// stand-in for `gh`; and the workflow's lines that decide when the job runs and what it may reach.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { test } from "node:test";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { after, test } from "node:test";
 
 const ROOT = join(import.meta.dirname, "..");
 const SCRIPT = join(ROOT, ".github", "open-pr.mjs");
@@ -87,6 +88,12 @@ const refused: [string, string, number][] = [
   ["no text", form({ text: "" }), 381],
   ["a text that is only the footer", form({ text: `---\n${PLAIN}` }), 381],
   ["a text over 60,000 characters", form({ text: "x".repeat(60001) }), 381],
+  ["a title with a character that turns the reading direction", form({ title: "The test\u202e waits" }), 381],
+  ["a title with a link to the service", form({ title: "See claude.ai/code/session_01AB" }), 381],
+  ["a footer with an empty line after its rule", form({ text: `${TEXT}\n\n---\n\n${LINKED}` }), 381],
+  ["a footer without its rule", form({ text: `${TEXT}\n${LINKED}` }), 381],
+  ["a footer that is not at the end", form({ text: `${TEXT}\n\n---\n${LINKED}\n\nMore after.` }), 381],
+  ["a link to a session in the middle of the text", form({ text: `See https://claude.ai/code/session_01AB.\n\n${TEXT}` }), 381],
 ];
 for (const [name, comment, issue] of refused) {
   test(`refused: ${name}`, () => {
@@ -98,13 +105,193 @@ for (const [name, comment, issue] of refused) {
   });
 }
 
-// The lines that keep the job safe. A change to one of them should be a decision, not a slip.
-const run = workflow.slice(workflow.indexOf("        run: |"));
+// The job's step, as the workflow file has it, run the way GitHub runs a `run:` step (`bash -e`), with a stand-in
+// for `gh` first on the PATH. The stand-in keeps a comment, branches and pull requests in a file, and notes every
+// call with the token it came with.
+const indent = (line: string) => line.length - line.trimStart().length;
+function openStep(): string {
+  const lines = workflow.split("\n");
+  const step = lines.findIndex((l) => /^\s*- name: Open the pull request\s*$/.test(l));
+  assert.ok(step >= 0, "open-pr.yml has the Open the pull request step");
+  const at = lines.findIndex((l, i) => i > step && /^\s*run: \|\s*$/.test(l));
+  assert.ok(at >= 0, "the step has a `run: |` block");
+  const body: string[] = [];
+  for (const line of lines.slice(at + 1)) {
+    if (line.trim() && indent(line) <= indent(lines[at])) break;
+    body.push(line);
+  }
+  return body.join("\n");
+}
+const STEP = openStep();
 
+const GH = `#!/usr/bin/env node
+const { readFileSync, writeFileSync } = require("node:fs");
+const state = JSON.parse(readFileSync(process.env.STUB_STATE, "utf8"));
+const save = () => writeFileSync(process.env.STUB_STATE, JSON.stringify(state));
+const args = process.argv.slice(2);
+let method = "GET", path = "", input = false;
+for (let i = 0; i < args.length; i++) {
+  const a = args[i];
+  if (a === "api") continue;
+  if (a === "-X") method = args[++i];
+  else if (a === "--input") { input = true; i++; }
+  else if (a === "--jq" || a === "-H") i++;
+  else if (!a.startsWith("-")) path = a;
+}
+const sent = input ? JSON.parse(readFileSync(0, "utf8")) : null;
+state.calls.push({ method, path, token: process.env.GH_TOKEN || "" });
+const fail = (text) => { save(); process.stderr.write("gh: " + text + "\\n"); process.exit(1); };
+const out = (text) => { save(); process.stdout.write(text + "\\n"); process.exit(0); };
+for (const [key, text] of Object.entries(state.fail)) if ((method + " " + path).startsWith(key)) fail(text);
+const repo = "repos/hewntools/hewn";
+if (path === repo + "/issues/comments/77") {
+  if (method === "GET") out(state.comment);
+  state.comment = sent.body;
+  out("77");
+}
+if (path.startsWith(repo + "/contents/.github/open-pr.mjs")) out(readFileSync(process.env.STUB_SCRIPT, "utf8"));
+if (path.startsWith(repo + "/branches/")) {
+  const name = path.slice((repo + "/branches/").length);
+  if (state.branches.includes(name)) out(name);
+  fail("Branch not found (HTTP 404)");
+}
+if (path.startsWith(repo + "/pulls?")) {
+  if (state.meanwhile !== null) state.comment = state.meanwhile;
+  const head = new URLSearchParams(path.split("?")[1]).get("head").split(":")[1];
+  const open = state.pulls.find((p) => p.head === head);
+  out(open ? String(open.number) : "");
+}
+const one = /\\/pulls\\/(\\d+)$/.exec(path);
+if (one) {
+  const pull = state.pulls.find((p) => p.number === Number(one[1]));
+  if (method === "GET") out(JSON.stringify({ title: pull.title, body: pull.body }));
+  if (process.env.GH_TOKEN !== "bot-token") fail("Bad credentials (HTTP 401)");
+  Object.assign(pull, sent);
+  out(String(pull.number));
+}
+if (path === repo + "/pulls" && method === "POST") {
+  if (process.env.GH_TOKEN !== "bot-token") fail("Bad credentials (HTTP 401)");
+  state.pulls.push({ number: 500, ...sent });
+  out("500");
+}
+fail("the stand-in knows no " + method + " " + path);
+`;
+
+type Pull = { number: number; head: string; base: string; title: string; body: string };
+type Call = { method: string; path: string; token: string };
+type World = { comment: string; branches: string[]; pulls: Pull[]; fail: Record<string, string>; meanwhile: string | null; calls: Call[] };
+
+const HEAD = "claude/381-revoke-test-wait";
+const OPEN: Pull = { number: 7, head: HEAD, base: "release/0.4.16", title: "An older title", body: "An older text." };
+const HAS_JQ = spawnSync("jq", ["--version"]).status === 0;
+const needsJq = { skip: HAS_JQ ? false : "the step uses jq, which is not on this machine" };
+
+/** One run of the step. `world` is what GitHub holds before it; the answer has what it holds after. */
+function job(world: Partial<World>, env: Record<string, string> = {}): { status: number | null; out: string; world: World } {
+  const dir = mkdtempSync(join(tmpdir(), "hewn-open-pr-"));
+  after(() => rmSync(dir, { recursive: true, force: true }));
+  const state = join(dir, "state.json");
+  const before: World = { comment: form(), branches: [HEAD, "release/0.4.16"], pulls: [], fail: {}, meanwhile: null, calls: [], ...world };
+  writeFileSync(state, JSON.stringify(before));
+  writeFileSync(join(dir, "gh"), GH, { mode: 0o755 });
+  writeFileSync(join(dir, "step.sh"), STEP);
+  mkdirSync(join(dir, "temp"));
+  const run = spawnSync("bash", ["-e", join(dir, "step.sh")], {
+    encoding: "utf8",
+    env: {
+      PATH: `${dir}:${dirname(process.execPath)}:${process.env.PATH}`,
+      RUNNER_TEMP: join(dir, "temp"),
+      REPO: "hewntools/hewn",
+      OWNER: "hewntools",
+      DEFAULT: "main",
+      ISSUE: "381",
+      COMMENT: "77",
+      GH_TOKEN: "job-token",
+      BOT_TOKEN: "bot-token",
+      STUB_STATE: state,
+      STUB_SCRIPT: SCRIPT,
+      ...env,
+    },
+  });
+  return { status: run.status, out: run.stdout + run.stderr, world: JSON.parse(readFileSync(state, "utf8")) as World };
+}
+/** The calls that changed a pull request, and the calls that changed the comment. */
+const writes = (world: World, what: "pulls" | "comments") =>
+  world.calls.filter((call) => call.method !== "GET" && call.path.includes(`/${what}`));
+
+test("the step opens the pull request with the machine account's token and answers in the comment", needsJq, () => {
+  const { status, world, out } = job({ comment: `${form()}\n\n---\n${PLAIN}` });
+  assert.equal(status, 0, out);
+  assert.deepEqual(world.pulls, [{ number: 500, title: "The test waits for the tries", body: TEXT, head: HEAD, base: "release/0.4.16" }]);
+  assert.equal(world.comment, "Pull request: #500.");
+  assert.deepEqual(writes(world, "pulls").map((call) => call.token), ["bot-token"]);
+  assert.deepEqual(writes(world, "comments").map((call) => call.token), ["job-token"]);
+});
+
+test("a step that is run again finds an answered comment and writes nothing", needsJq, () => {
+  const { status, world } = job({ comment: "Pull request: #500." });
+  assert.equal(status, 0);
+  assert.equal(world.comment, "Pull request: #500.");
+  assert.equal(world.calls.length, 1);
+});
+
+test("a second ask changes the open pull request's title and text, and leaves its base", needsJq, () => {
+  const { status, world, out } = job({ pulls: [{ ...OPEN }] });
+  assert.equal(status, 0, out);
+  assert.deepEqual(world.pulls, [{ ...OPEN, title: "The test waits for the tries", body: TEXT }]);
+  assert.equal(world.comment, "Pull request: #7.");
+  assert.deepEqual(writes(world, "pulls").map((call) => `${call.method} ${call.token}`), ["PATCH bot-token"]);
+});
+
+test("an ask for the title and text that are there already writes nothing to the pull request", needsJq, () => {
+  const { status, world } = job({ pulls: [{ ...OPEN, title: "The test waits for the tries", body: TEXT }] });
+  assert.equal(status, 0);
+  assert.equal(world.comment, "Pull request: #7.");
+  assert.deepEqual(writes(world, "pulls"), []);
+});
+
+const stops: [string, Partial<World>, Record<string, string>, string][] = [
+  ["a first line with more than the mark", { comment: form().replace(MARK, `${MARK} please`) }, {}, "Could not open the pull request: the comment's first line is not the mark alone."],
+  ["no token stored", {}, { BOT_TOKEN: "" }, "Could not open the pull request: the machine account's token is not stored for this job."],
+  ["a branch for another issue", { comment: form({ head: "claude/380-other" }) }, {}, "Could not open the pull request: `head` is a branch for another issue than this one."],
+  ["a footer in a shape the script does not know", { comment: `${form()}\n\n---\n\n${LINKED}` }, {}, "Could not open the pull request: the text still has the service's footer, or a link to the service's site."],
+  ["a branch that GitHub does not know", { branches: ["release/0.4.16"] }, {}, `Could not open the pull request: the branch \`${HEAD}\` is not on GitHub.`],
+  ["a branch lookup that fails another way", { fail: { "GET repos/hewntools/hewn/branches/": "Server Error (HTTP 502)" } }, {}, `Could not open the pull request: GitHub did not answer about the branch \`${HEAD}\`. The run's log has the answer.`],
+  ["GitHub refuses the pull request", { fail: { "POST repos/hewntools/hewn/pulls": "Validation Failed (HTTP 422)" } }, {}, "Could not open the pull request: GitHub refused it. The run's log has the answer."],
+  ["GitHub refuses the change", { pulls: [{ ...OPEN }], fail: { "PATCH repos/hewntools/hewn/pulls/7": "Validation Failed (HTTP 422)" } }, {}, "Could not change the pull request #7: GitHub refused it. The run's log has the answer."],
+  ["another call fails while opening", { fail: { "GET repos/hewntools/hewn/contents/": "Server Error (HTTP 502)" } }, {}, "Could not open the pull request: the job failed. The run's log has the answer."],
+  ["another call fails while changing", { pulls: [{ ...OPEN }], fail: { "GET repos/hewntools/hewn/pulls/7": "Server Error (HTTP 502)" } }, {}, "Could not change the pull request #7: the job failed. The run's log has the answer."],
+];
+for (const [name, world, env, answer] of stops) {
+  test(`the step stops and says why: ${name}`, needsJq, () => {
+    const before = world.pulls?.map((pull) => ({ ...pull })) ?? [];
+    const run = job(world, env);
+    assert.equal(run.status, 1, run.out);
+    assert.equal(run.world.comment, answer);
+    assert.deepEqual(run.world.pulls, before);
+  });
+}
+
+test("an ask that was taken back or changed before the write gets no pull request and no answer", needsJq, () => {
+  for (const meanwhile of ["No pull request: the Open PR job did not answer.", form({ title: "Another title" })]) {
+    const { status, world, out } = job({ meanwhile });
+    assert.equal(status, 0, out);
+    assert.equal(world.comment, meanwhile);
+    assert.deepEqual(world.pulls, []);
+    assert.deepEqual(writes(world, "comments"), []);
+  }
+});
+
+// The lines that decide when the job runs and what it may reach. They cannot be run here, so they are pinned: a
+// change to one of them should be a decision, not a slip.
 test("the workflow runs only for the machine account's marked comment on an issue", () => {
   assert.match(workflow, /^on:\n  issue_comment:\n    types: \[created\]\n/m);
   assert.ok(workflow.includes("!github.event.issue.pull_request &&"));
-  assert.ok(workflow.includes("github.event.comment.user.login == 'hewn-bot' &&"));
+  // The account's id, the one the sign-off check knows it by.
+  const dco = readFileSync(join(ROOT, ".github", "workflows", "dco.yml"), "utf8");
+  const id = /MACHINE_EMAIL: (\d+)\+hewn-bot@users\.noreply\.github\.com/.exec(dco)?.[1];
+  assert.ok(id);
+  assert.ok(workflow.includes(`github.event.comment.user.id == ${id} &&`));
   assert.ok(workflow.includes(`startsWith(github.event.comment.body, '${MARK}')`));
 });
 
@@ -118,32 +305,5 @@ test("the workflow gives the job no rights by default, and the token only throug
 test("the comment's text reaches the script only as a file, and the script holds no token", () => {
   assert.ok(!workflow.includes("github.event.comment.body }}"));
   assert.ok(!workflow.includes("github.event.issue.title"));
-  assert.ok(workflow.includes('env -u BOT_TOKEN -u GH_TOKEN node open-pr.mjs "$ISSUE" < comment.txt > ask.json'));
-});
-
-test("a run that is started again leaves an answered comment alone", () => {
-  // A first line that does not start with the mark ends the run with exit 0 and no write, before anything else.
-  const silent = /\n            \*\)\n              echo "The comment does not ask any more[^\n]*\n              exit 0 ;;\n          esac\n/.exec(run);
-  assert.ok(silent);
-  assert.ok(silent.index < run.indexOf('if [ -z "$BOT_TOKEN" ]'));
-  assert.ok(silent.index < run.indexOf("open-pr.mjs"));
-});
-
-test("a call that fails after the mark check still answers the comment", () => {
-  const trap = run.indexOf("trap 'say \"Could not open the pull request: the job failed.");
-  assert.ok(trap > run.indexOf("esac"));
-  assert.ok(trap < run.indexOf('if [ -z "$BOT_TOKEN" ]'));
-});
-
-test("the comment is read again just before the pull request is written", () => {
-  const read = `gh api "repos/$REPO/issues/comments/$COMMENT" --jq '.body // ""'`;
-  const second = run.indexOf(read, run.indexOf(read) + 1);
-  assert.ok(second > run.indexOf("open-pr.mjs"));
-  assert.ok(second < run.indexOf('-X PATCH "repos/$REPO/pulls/'));
-  assert.ok(second < run.indexOf('-X POST "repos/$REPO/pulls"'));
-});
-
-test("only a branch that GitHub does not know is called missing", () => {
-  assert.ok(workflow.includes('*"HTTP 404"*)'));
-  assert.ok(workflow.includes("GitHub did not answer about the branch"));
+  assert.ok(STEP.includes('env -u BOT_TOKEN -u GH_TOKEN node open-pr.mjs "$ISSUE" < comment.txt > ask.json'));
 });
