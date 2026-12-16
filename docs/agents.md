@@ -98,7 +98,7 @@ When you approve an agent, you choose its scopes. You can narrow what it asked f
 | Make | make new tools: write them itself, or ask Hewn's builder |
 | Change | change existing ones, the same two ways |
 
-You can also limit it to **some tools**. Later, click the agent on **Agents** to turn scopes off and back on, within what you approved, or to disconnect it. Each switch there takes effect at once; **Done** closes the sheet. To give it a scope it didn't ask for, disconnect it and let it ask again.
+You can also limit it to **some tools**. Later, click the agent on **Agents** to turn scopes off and back on, within what you approved, or to disconnect it. Each switch there takes effect at once; **Done** closes the sheet, and **Agents** shows what you changed. To give it a scope it didn't ask for, disconnect it and let it ask again.
 
 **Which agents can use a tool** is also on the tool's page, under **Agents**: a switch for each agent, which takes effect at once. **Agents** sums it up per agent ("every tool except Aurora Watch", or "only" its list). Turning **Only some tools** on or off, or disconnecting the agent, resets those switches.
 
