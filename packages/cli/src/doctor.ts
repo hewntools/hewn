@@ -111,7 +111,8 @@ export async function runDoctor(d: DoctorDeps): Promise<Check[]> {
   const elsewhere = up && !d.settings;
   add(
     elsewhere
-      ? { name: "Hewn", state: "fail", detail: `something answers on port ${d.port}, but it isn't this home's Hewn (${d.home.root} has none running): another Hewn, or another program, holds the port`, fix: `stop it, or start this one on another port (HEWN_PORT=<port> hewn serve)` }
+      ? // This home's own Hewn is briefly like this too, starting or stopping (supervisor.json comes after workerd and goes before it).
+        { name: "Hewn", state: "warn", detail: `something answers on port ${d.port}, but not as this home's Hewn (${d.home.root} has no running supervisor): another Hewn or program holds the port, or this one is starting or stopping`, fix: "run hewn doctor again in a moment; if it says this again, stop what holds the port, or start this one on another port (HEWN_PORT=<port> hewn service install, or hewn serve in a terminal)" }
       : up
       ? { name: "Hewn", state: "ok", detail: `running on port ${d.port}${status?.restarts ? ` · workerd restarted ${status.restarts}× (watchdog/crash)` : ""}${status?.toolsRestarts ? ` · the tools restarted ${status.toolsRestarts}× (a tool stuck in a loop, or a crash)` : ""}` }
       : { name: "Hewn", state: "fail", detail: "not running", fix: "hewn service install (or hewn serve in a terminal)" },

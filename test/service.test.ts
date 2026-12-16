@@ -210,9 +210,10 @@ describe("service and doctor", () => {
       // with what helps, not "run again" (#325's follow-up).
       const other = await runDoctor({ ...common, health: async () => true });
       const hewnLine = other.find((c) => c.name === "Hewn")!;
-      assert.equal(hewnLine.state, "fail");
-      assert.equal(hewnLine.detail, `something answers on port 1, but it isn't this home's Hewn (${t.home.root} has none running): another Hewn, or another program, holds the port`);
-      assert.equal(hewnLine.fix, "stop it, or start this one on another port (HEWN_PORT=<port> hewn serve)");
+      // A warning: this home's own Hewn looks the same for a moment while it starts or stops.
+      assert.equal(hewnLine.state, "warn");
+      assert.equal(hewnLine.detail, `something answers on port 1, but not as this home's Hewn (${t.home.root} has no running supervisor): another Hewn or program holds the port, or this one is starting or stopping`);
+      assert.equal(hewnLine.fix, "run hewn doctor again in a moment; if it says this again, stop what holds the port, or start this one on another port (HEWN_PORT=<port> hewn service install, or hewn serve in a terminal)");
       assert.equal(other.find((c) => c.name === "Builds tools")!.detail, line.detail, "this home's Hewn isn't running: the not-running line");
 
       // Running, but its settings don't come (a stale admin token, a timeout): said as that, not "start Hewn".
