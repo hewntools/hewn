@@ -206,6 +206,13 @@ describe("service and doctor", () => {
         assert.equal(left.find((c) => c.name === "Builds tools")!.detail, line.detail);
       }
 
+      // Running, but its settings don't come (a stale admin token, a timeout): said as that, not "start Hewn".
+      const mute = await runDoctor({ ...common, health: async () => true, control: async () => ({ restarts: 0, keySource: "keychain", sandbox: true }), settings: async () => Promise.reject(new Error("401")) });
+      assert.equal(mute.find((c) => c.name === "Hewn")!.state, "ok");
+      const muteLine = mute.find((c) => c.name === "Builds tools")!;
+      assert.equal(muteLine.detail, "Hewn is running but didn't answer with its settings, so who builds tools and talks requests through can't be read");
+      assert.equal(muteLine.fix, "run hewn doctor again in a moment");
+
       const running = await runDoctor({ ...common, health: async () => true, control: async () => ({ restarts: 0, keySource: "keychain", sandbox: true }), settings: async () => ({ builder: "claude", intake: "claude" }) });
       assert.match(running.find((c) => c.name === "Builds tools")!.detail, /^Claude Code found, signed in on this Hewn/, "the one Hewn uses, not platform.json's");
       assert.ok(!/codex/i.test(JSON.stringify(running)));
