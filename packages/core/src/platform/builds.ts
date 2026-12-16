@@ -2995,6 +2995,7 @@ function turnText(t: BuildTurn): string {
   let text = t.content.trim();
   if (r?.kind === "draft" && named(r.draft)) text = [message, `(It drafted ${named(r.draft)})`].filter(Boolean).join("\n");
   else if (r?.kind === "draft" && change(r.draft)) text = [message, `(It drafted a change: ${change(r.draft)})`].filter(Boolean).join("\n");
+  else if (r?.kind === "new_tool" && named(r.draft)) text = [message, `(It drafted a new tool to start from New tool: ${named(r.draft)})`].filter(Boolean).join("\n");
   else if (r?.kind === "ideas" && Array.isArray(r.ideas) && r.ideas.length && r.ideas.every(named)) text = [message, `(It offered:\n${r.ideas.map((d) => `- ${named(d)}`).join("\n")})`].filter(Boolean).join("\n");
   if (text.length > OWNERS_TURN_CHARS) text = `${cutAt(text, OWNERS_TURN_CHARS)}…`;
   // Room for who said it ("INTAKE: ", the longer) or the indent.

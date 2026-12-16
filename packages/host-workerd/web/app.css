@@ -23,6 +23,11 @@ body > .wallpaper { position: fixed; }
 .glass-bar > a { display: inline-flex; align-items: center; text-decoration: none; font-size: var(--fs-sm); font-weight: 550; }
 .glass-bar > a:hover, .glass-bar > button:hover { color: var(--text); }
 .notice > span { min-width: 0; overflow-wrap: anywhere; }
+/* The tool a change needs, named in its note's sentence: inline text, so its name sits on the line with the words around
+   it and a long one wraps like them; its icon on the line's middle. */
+.new-tool-note > span .cap-ref { display: inline; white-space: normal; vertical-align: baseline; }
+.new-tool-note > span .cap-ref > span:last-child { display: inline; }
+.new-tool-note > span .cap-ref > .app-icon { display: inline-grid; vertical-align: middle; margin-right: var(--s1); }
 /* A finding: title and file:line, then why. */
 .finding-title { font-weight: 600; }
 /* Its screen: the desktop and the phone render side by side, the same height. */
@@ -163,6 +168,15 @@ body.app-mode #app { height: 100vh; }
 .info-page { --w: 1100px; }
 .info-head { display: flex; align-items: center; gap: 20px; }
 @media (max-width: 760px) { .info-head { flex-wrap: wrap; } }
+/* On a phone, Info's own head (a tool's and a connection's) stacks: the icon and the name on one row, then the
+   purpose and the button at full width. Beside the icon and the button, a long name and its purpose had half the
+   screen (the name wrapped to five lines). The heads of a shelf tool, a version and the sample data keep the wrap. */
+@media (max-width: 760px) {
+  .info-page > .info-head { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s3) var(--s4); }
+  .info-page > .info-head > .col { display: contents; }
+  .info-page > .info-head > .col > :not(h1), .info-page > .info-head > button { grid-column: 1 / -1; }
+  .info-page > .info-head > button { width: 100%; }
+}
 .info-notice { align-items: center; }
 .info-sections { display: flex; flex-direction: column; gap: var(--s4); }
 .info-col { display: contents; }

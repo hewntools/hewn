@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Start with `hewn doctor`. It checks Hewn, the service, the install, the sandbox, the secrets key, [the agent that builds your tools](concepts.md#hewns-two-jobs), the browser for visual checks, your agents, approvals waiting, the tunnel and backups. Each problem comes with the fix.
+Start with `hewn doctor`. It checks Hewn, the service, the install, the sandbox, the secrets key, [the agent that builds your tools](concepts.md#hewns-two-jobs), the browser for visual checks, your agents, approvals waiting, the tunnel and backups. Each problem comes with the fix. Which agent builds your tools is in Hewn's own settings (Settings › AI), so with Hewn not running doctor says it can't tell and checks that agent once Hewn runs.
 
 For example, with Claude Code missing from `PATH` (trimmed):
 
@@ -63,7 +63,7 @@ Hewn runs as two processes, and they reach each other over Unix sockets in Hewn'
 The sockets are safer: their folder is open to you alone, and a port can be reached by any program on the machine. Each call between the two still needs its token, but while one of the two restarts, another program could take its port and get the calls sent there. Use the ports only where the sockets can't be made. See [the threat model](threat-model.md).
 
 **Port 7717 is in use**
-Another Hewn is probably running. Choose another port: `HEWN_PORT=7727 hewn service install`. The tunnel listener uses the next port (7728). If something else holds the tunnel port, `hewn serve` stops with "workerd did not start" instead of staying up without it: free the port or choose another.
+Another Hewn is probably running (`hewn doctor` says "something answers on port 7717, but not as this home's Hewn"; right after a restart, run it again first). Choose another port: `HEWN_PORT=7727 hewn service install`. The tunnel listener uses the next port (7728). If something else holds the tunnel port, `hewn serve` stops with "workerd did not start" instead of staying up without it: free the port or choose another.
 
 **Hewn keeps restarting: "can't store the secrets key with secret-tool: … Could not connect"** (WSL, a server)
 Hewn 0.4.0 used `secret-tool` (from `libsecret-tools`) even with no keyring to talk to. Upgrade, or remove it or tell Hewn to use its key file, then restart:
