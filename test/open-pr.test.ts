@@ -167,7 +167,7 @@ if (path.startsWith(repo + "/branches/")) {
   fail("Branch not found (HTTP 404)");
 }
 if (path.startsWith(repo + "/pulls?")) {
-  if (state.meanwhile !== null) state.comment = state.meanwhile;
+  if (state.meanwhile !== null && state.at === "list") state.comment = state.meanwhile;
   const head = new URLSearchParams(path.split("?")[1]).get("head").split(":")[1];
   const open = state.pulls.find((p) => p.head === head);
   out(open ? String(open.number) : "");
@@ -175,7 +175,10 @@ if (path.startsWith(repo + "/pulls?")) {
 const one = /\\/pulls\\/(\\d+)$/.exec(path);
 if (one) {
   const pull = state.pulls.find((p) => p.number === Number(one[1]));
-  if (method === "GET") out(JSON.stringify({ title: pull.title, body: pull.body, base: pull.base }));
+  if (method === "GET") {
+    if (state.meanwhile !== null && state.at === "pull") state.comment = state.meanwhile;
+    out(JSON.stringify({ title: pull.title, body: pull.body, base: pull.base }));
+  }
   if (process.env.GH_TOKEN !== "bot-token") fail("Bad credentials (HTTP 401)");
   Object.assign(pull, sent);
   out(String(pull.number));
@@ -190,7 +193,7 @@ fail("the stand-in knows no " + method + " " + path);
 
 type Pull = { number: number; head: string; base: string; title: string; body: string };
 type Call = { method: string; path: string; token: string };
-type World = { comment: string; branches: string[]; pulls: Pull[]; fail: Record<string, string>; once: string[]; meanwhile: string | null; calls: Call[] };
+type World = { comment: string; branches: string[]; pulls: Pull[]; fail: Record<string, string>; once: string[]; meanwhile: string | null; at: "list" | "pull"; calls: Call[] };
 
 const HEAD = "claude/381-revoke-test-wait";
 const OPEN: Pull = { number: 7, head: HEAD, base: "release/0.4.16", title: "An older title", body: "An older text." };
@@ -202,7 +205,7 @@ function job(world: Partial<World>, env: Record<string, string> = {}): { status:
   const dir = mkdtempSync(join(tmpdir(), "hewn-open-pr-"));
   after(() => rmSync(dir, { recursive: true, force: true }));
   const state = join(dir, "state.json");
-  const before: World = { comment: form(), branches: [HEAD, "release/0.4.16"], pulls: [], fail: {}, once: [], meanwhile: null, calls: [], ...world };
+  const before: World = { comment: form(), branches: [HEAD, "release/0.4.16"], pulls: [], fail: {}, once: [], meanwhile: null, at: "list", calls: [], ...world };
   writeFileSync(state, JSON.stringify(before));
   writeFileSync(join(dir, "gh"), GH, { mode: 0o755 });
   // The step waits before its second try of a read; the test does not.
@@ -298,6 +301,18 @@ test("an ask that was taken back or changed before the write gets no pull reques
     assert.equal(status, 0, out);
     assert.equal(world.comment, meanwhile);
     assert.deepEqual(world.pulls, []);
+    assert.deepEqual(writes(world, "comments"), []);
+  }
+});
+
+test("an ask that was taken back while the open pull request was read changes nothing", needsJq, () => {
+  // The comment changes at the last read of the pull request: only a re-read that comes after it can see that.
+  for (const meanwhile of ["Taken back: the Open PR job did not answer.", form({ title: "Another title" })]) {
+    const { status, world, out } = job({ pulls: [{ ...OPEN }], meanwhile, at: "pull" });
+    assert.equal(status, 0, out);
+    assert.equal(world.comment, meanwhile);
+    assert.deepEqual(world.pulls, [{ ...OPEN }]);
+    assert.deepEqual(writes(world, "pulls"), []);
     assert.deepEqual(writes(world, "comments"), []);
   }
 });
