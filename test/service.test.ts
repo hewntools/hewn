@@ -223,8 +223,13 @@ describe("service and doctor", () => {
         ...common,
         health: async () => true,
         deadSupervisor: () => 4242,
+        // Every hook that talks to the supervisor, with this home's admin or control token: none asked.
         settings: async () => (asked.push("settings"), { builder: "claude", intake: "claude" }),
         control: async () => (asked.push("control"), { restarts: 0, keySource: "keychain", sandbox: true }),
+        tunnel: async () => (asked.push("tunnel"), undefined),
+        pendingAgents: async () => (asked.push("pendingAgents"), 0),
+        unreadableSecrets: async () => (asked.push("unreadableSecrets"), []),
+        claudeOnKey: async () => (asked.push("claudeOnKey"), false),
       });
       const takenLine = takenOver.find((c) => c.name === "Hewn")!;
       // A warning that asks to run again first: the service restarting this Hewn looks the same for a moment.
@@ -232,7 +237,7 @@ describe("service and doctor", () => {
       assert.equal(takenLine.detail, `something answers on port 1, but not as this home's Hewn: ${t.home.root}'s supervisor.json is left from a Hewn that stopped (pid 4242)`);
       assert.equal(takenLine.fix, "run hewn doctor again in a moment; if it says this again, stop what holds the port, or start this one on another port (HEWN_PORT=<port> hewn service install, or hewn serve in a terminal)");
       assert.equal(takenOver.find((c) => c.name === "Builds tools")!.detail, line.detail, "this home's Hewn isn't running");
-      assert.deepEqual(asked, [], "neither settings nor control asked of what answers");
+      assert.deepEqual(asked, [], "nothing asked of what answers");
       // The supervisor killed (kill -9) and its own workerd still answering: that's this home's, and a start clears it.
       const leftoverRun = await runDoctor({ ...common, health: async () => true, deadSupervisor: () => 4242, leftoverWorkerd: () => 4343 });
       const leftoverLine = leftoverRun.find((c) => c.name === "Hewn")!;

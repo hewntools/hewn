@@ -6,8 +6,16 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { deadPid, leftoverWorkerd, livePid } from "@hewntools/cli/pids.ts";
+import { deadPid, leftoverWorkerd, staleSupervisor, startedAt } from "@hewntools/cli/pids.ts";
 import { isLeftover } from "@hewntools/cli/supervisor/group.ts";
+
+// Until the child has exec'd, its command line is still the forked runner's.
+async function until(ok: () => boolean, ms = 5000) {
+  for (const end = Date.now() + ms; !ok(); ) {
+    if (Date.now() > end) throw new Error("timed out");
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
 
 test("deadPid: a process that has exited is gone; this one, and another user's (EPERM), are there; no pid is no answer", () => {
   const gone = spawnSync(process.execPath, ["-e", ""]).pid!;
@@ -18,33 +26,30 @@ test("deadPid: a process that has exited is gone; this one, and another user's (
   for (const none of [undefined, null, 0, -1, "12", 1.5]) assert.equal(deadPid(none), undefined, String(none));
 });
 
-test("livePid: the pid file's process when it's still there; nothing for no file, a gone process or junk", () => {
+test("staleSupervisor: the pid in supervisor.json counts as gone when it's gone, or started after the file was written (used again)", async () => {
   const dir = mkdtempSync(join(tmpdir(), "hewn-pids-"));
+  const file = join(dir, "supervisor.json");
+  writeFileSync(file, "{}");
+  // Started after the file: a reused pid (ps tells start times to the second).
+  await new Promise((r) => setTimeout(r, 2100));
+  const later = spawn(process.execPath, ["-e", "setTimeout(() => {}, 20000)"], { detached: true, stdio: "ignore" });
   try {
-    const file = join(dir, "workerd.pid");
-    assert.equal(livePid(file), undefined, "no file");
-    writeFileSync(file, `${process.pid}\n`);
-    assert.equal(livePid(file), process.pid);
-    writeFileSync(file, String(spawnSync(process.execPath, ["-e", ""]).pid));
-    assert.equal(livePid(file), undefined, "gone");
-    writeFileSync(file, "not a pid");
-    assert.equal(livePid(file), undefined);
+    await until(() => startedAt(later.pid!) !== undefined);
+    assert.equal(staleSupervisor(file, later.pid), later.pid, "started after the file");
+    assert.equal(staleSupervisor(file, process.pid), undefined, "this process started before the file: may be the one");
+    const gone = spawnSync(process.execPath, ["-e", ""]).pid!;
+    assert.equal(staleSupervisor(file, gone), gone);
+    assert.equal(staleSupervisor(file, undefined), undefined, "an older Hewn's file with no pid");
   } finally {
+    later.kill("SIGKILL");
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-// Until the child has exec'd, its command line is still the forked runner's.
-async function until(ok: () => boolean, ms = 5000) {
-  for (const end = Date.now() + ms; !ok(); ) {
-    if (Date.now() > end) throw new Error("timed out");
-    await new Promise((r) => setTimeout(r, 50));
-  }
-}
 
 test("isLeftover: a live pid counts as this home's workerd only when it runs this home's config (a reused pid doesn't)", async () => {
   const config = join(tmpdir(), "hewn-pids-home", "workerd", "config.capnp");
-  const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 20000)", config], { stdio: "ignore" });
+  const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 20000)", config], { detached: true, stdio: "ignore" });
   try {
     await until(() => isLeftover(child.pid!, config));
     assert.equal(isLeftover(child.pid!, join(tmpdir(), "another-home", "workerd", "config.capnp")), false, "another home's config");
@@ -56,7 +61,7 @@ test("isLeftover: a live pid counts as this home's workerd only when it runs thi
 
 test("leftoverWorkerd: from a real home, the recorded pid when it runs that home's config; nothing for no folder or someone else's pid", async () => {
   const root = mkdtempSync(join(tmpdir(), "hewn-pids-home-"));
-  const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 20000)", join(realpathSync(root), "workerd", "config.capnp")], { stdio: "ignore" });
+  const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 20000)", join(realpathSync(root), "workerd", "config.capnp")], { detached: true, stdio: "ignore" });
   try {
     assert.equal(leftoverWorkerd(root), undefined, "no workerd folder");
     mkdirSync(join(root, "workerd"));

@@ -53,7 +53,7 @@ export interface DoctorDeps {
   health?: () => Promise<boolean>;
   /** The running supervisor's status (hewn serve), if any. */
   control?: () => Promise<{ restarts: number; toolsRestarts?: number; keySource: KeySource; sandbox: boolean; secrets?: { folder: string; startError: { message: string } | null } } | undefined>;
-  /** The pid in supervisor.json when that process is gone: the file is left from a Hewn that died. */
+  /** The pid in supervisor.json when it isn't the supervisor that wrote it (gone, or used again since): the file is left from a Hewn that died. */
   deadSupervisor?: () => number | undefined;
   /** This home's workerd from an earlier run, still there (its pid file names a live process): what may answer then. */
   leftoverWorkerd?: () => number | undefined;
