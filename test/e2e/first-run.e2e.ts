@@ -1910,9 +1910,9 @@ export const operations = {
           const link = document.querySelector(".side-list > .side-back") as HTMLElement;
           const name = link.querySelector(".cap-ref > span:last-child") as HTMLElement;
           const list = link.parentElement!;
-          return { listOver: list.scrollWidth - list.clientWidth, nameEnd: name.getBoundingClientRect().right, mainStart: document.querySelector(".settings-main")!.getBoundingClientRect().left, nameCut: name.scrollWidth > name.clientWidth, title: link.title };
+          return { listOver: list.scrollWidth - list.clientWidth, nameEnd: name.getBoundingClientRect().right, mainStart: document.querySelector(".settings-main")!.getBoundingClientRect().left, nameCut: name.scrollWidth > name.clientWidth, ending: getComputedStyle(name).textOverflow, title: link.title };
         });
-        if (column.listOver > 0 || column.nameEnd > column.mainStart || !column.nameCut || column.title !== long) throw new Error(`a version page's way back on a desktop: ${JSON.stringify(column)}`);
+        if (column.listOver > 0 || column.nameEnd > column.mainStart || !column.nameCut || column.ending !== "ellipsis" || column.title !== long) throw new Error(`a version page's way back on a desktop: ${JSON.stringify(column)}`);
         await p.setViewportSize({ width: 390, height: 844 });
         // The tool's own bar, on its screen and its Run view (#230): the name ends in … inside its cell, clear of •••, the
         // version pill whole, and the page as wide as the screen (a long name made it about twice as wide). In a browser
