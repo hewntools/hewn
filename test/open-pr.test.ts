@@ -89,6 +89,10 @@ const refused: [string, string, number][] = [
   ["a text that is only the footer", form({ text: `---\n${PLAIN}` }), 381],
   ["a text over 60,000 characters", form({ text: "x".repeat(60001) }), 381],
   ["a title with a character that turns the reading direction", form({ title: "The test\u202e waits" }), 381],
+  ["a title with a direction mark", form({ title: "The test\u200f waits" }), 381],
+  ["a title with a character of no width", form({ title: "The test\u200b waits" }), 381],
+  ["a footer on another host of the service", form({ text: `${TEXT}\n\n_Made with [Claude Code](https://claude.com/code/session_01ABCDEFGHJKLMNOPQRSTUVW)_` }), 381],
+  ["a session's id with no link", form({ text: `${TEXT}\n\nSession: session_01ABCDEFGHJKLMNOPQRSTUVW` }), 381],
   ["a title with a link to the service", form({ title: "See claude.ai/code/session_01AB" }), 381],
   ["a footer with an empty line after its rule", form({ text: `${TEXT}\n\n---\n\n${LINKED}` }), 381],
   ["a footer without its rule", form({ text: `${TEXT}\n${LINKED}` }), 381],
@@ -129,13 +133,14 @@ const { readFileSync, writeFileSync } = require("node:fs");
 const state = JSON.parse(readFileSync(process.env.STUB_STATE, "utf8"));
 const save = () => writeFileSync(process.env.STUB_STATE, JSON.stringify(state));
 const args = process.argv.slice(2);
-let method = "GET", path = "", input = false;
+let method = "GET", path = "", input = false, jq = "";
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === "api") continue;
   if (a === "-X") method = args[++i];
   else if (a === "--input") { input = true; i++; }
-  else if (a === "--jq" || a === "-H") i++;
+  else if (a === "--jq") jq = args[++i];
+  else if (a === "-H") i++;
   else if (!a.startsWith("-")) path = a;
 }
 const sent = input ? JSON.parse(readFileSync(0, "utf8")) : null;
@@ -143,6 +148,7 @@ state.calls.push({ method, path, token: process.env.GH_TOKEN || "" });
 const fail = (text) => { save(); process.stderr.write("gh: " + text + "\\n"); process.exit(1); };
 const out = (text) => { save(); process.stdout.write(text + "\\n"); process.exit(0); };
 for (const [key, text] of Object.entries(state.fail)) if ((method + " " + path).startsWith(key)) fail(text);
+if (state.once.length && (method + " " + path).startsWith(state.once[0])) { state.once.shift(); fail("Server Error (HTTP 502)"); }
 const repo = "repos/hewntools/hewn";
 if (path === repo + "/issues/comments/77") {
   if (method === "GET") out(state.comment);
@@ -164,7 +170,7 @@ if (path.startsWith(repo + "/pulls?")) {
 const one = /\\/pulls\\/(\\d+)$/.exec(path);
 if (one) {
   const pull = state.pulls.find((p) => p.number === Number(one[1]));
-  if (method === "GET") out(JSON.stringify({ title: pull.title, body: pull.body }));
+  if (method === "GET") out(jq === ".base.ref" ? pull.base : JSON.stringify({ title: pull.title, body: pull.body }));
   if (process.env.GH_TOKEN !== "bot-token") fail("Bad credentials (HTTP 401)");
   Object.assign(pull, sent);
   out(String(pull.number));
@@ -179,7 +185,7 @@ fail("the stand-in knows no " + method + " " + path);
 
 type Pull = { number: number; head: string; base: string; title: string; body: string };
 type Call = { method: string; path: string; token: string };
-type World = { comment: string; branches: string[]; pulls: Pull[]; fail: Record<string, string>; meanwhile: string | null; calls: Call[] };
+type World = { comment: string; branches: string[]; pulls: Pull[]; fail: Record<string, string>; once: string[]; meanwhile: string | null; calls: Call[] };
 
 const HEAD = "claude/381-revoke-test-wait";
 const OPEN: Pull = { number: 7, head: HEAD, base: "release/0.4.16", title: "An older title", body: "An older text." };
@@ -191,7 +197,7 @@ function job(world: Partial<World>, env: Record<string, string> = {}): { status:
   const dir = mkdtempSync(join(tmpdir(), "hewn-open-pr-"));
   after(() => rmSync(dir, { recursive: true, force: true }));
   const state = join(dir, "state.json");
-  const before: World = { comment: form(), branches: [HEAD, "release/0.4.16"], pulls: [], fail: {}, meanwhile: null, calls: [], ...world };
+  const before: World = { comment: form(), branches: [HEAD, "release/0.4.16"], pulls: [], fail: {}, once: [], meanwhile: null, calls: [], ...world };
   writeFileSync(state, JSON.stringify(before));
   writeFileSync(join(dir, "gh"), GH, { mode: 0o755 });
   writeFileSync(join(dir, "step.sh"), STEP);
@@ -254,13 +260,14 @@ const stops: [string, Partial<World>, Record<string, string>, string][] = [
   ["a first line with more than the mark", { comment: form().replace(MARK, `${MARK} please`) }, {}, "Could not open the pull request: the comment's first line is not the mark alone."],
   ["no token stored", {}, { BOT_TOKEN: "" }, "Could not open the pull request: the machine account's token is not stored for this job."],
   ["a branch for another issue", { comment: form({ head: "claude/380-other" }) }, {}, "Could not open the pull request: `head` is a branch for another issue than this one."],
-  ["a footer in a shape the script does not know", { comment: `${form()}\n\n---\n\n${LINKED}` }, {}, "Could not open the pull request: the text still has the service's footer, or a link to the service's site."],
+  ["a footer in a shape the script does not know", { comment: `${form()}\n\n---\n\n${LINKED}` }, {}, "Could not open the pull request: the text still has the service's footer, or names the service's site or a session."],
   ["a branch that GitHub does not know", { branches: ["release/0.4.16"] }, {}, `Could not open the pull request: the branch \`${HEAD}\` is not on GitHub.`],
   ["a branch lookup that fails another way", { fail: { "GET repos/hewntools/hewn/branches/": "Server Error (HTTP 502)" } }, {}, `Could not open the pull request: GitHub did not answer about the branch \`${HEAD}\`. The run's log has the answer.`],
   ["GitHub refuses the pull request", { fail: { "POST repos/hewntools/hewn/pulls": "Validation Failed (HTTP 422)" } }, {}, "Could not open the pull request: GitHub refused it. The run's log has the answer."],
   ["GitHub refuses the change", { pulls: [{ ...OPEN }], fail: { "PATCH repos/hewntools/hewn/pulls/7": "Validation Failed (HTTP 422)" } }, {}, "Could not change the pull request #7: GitHub refused it. The run's log has the answer."],
   ["another call fails while opening", { fail: { "GET repos/hewntools/hewn/contents/": "Server Error (HTTP 502)" } }, {}, "Could not open the pull request: the job failed. The run's log has the answer."],
   ["another call fails while changing", { pulls: [{ ...OPEN }], fail: { "GET repos/hewntools/hewn/pulls/7": "Server Error (HTTP 502)" } }, {}, "Could not change the pull request #7: the job failed. The run's log has the answer."],
+  ["a second ask that names another base", { pulls: [{ ...OPEN, base: "release/0.4.15" }], branches: [HEAD, "release/0.4.16", "release/0.4.15"] }, {}, "Could not change the pull request #7: it goes into `release/0.4.15`, and the ask names `release/0.4.16`. The job does not change a base."],
 ];
 for (const [name, world, env, answer] of stops) {
   test(`the step stops and says why: ${name}`, needsJq, () => {
@@ -271,6 +278,12 @@ for (const [name, world, env, answer] of stops) {
     assert.deepEqual(run.world.pulls, before);
   });
 }
+
+test("the first read of the comment gets a second try", needsJq, () => {
+  const { status, world, out } = job({ once: ["GET repos/hewntools/hewn/issues/comments/77"] });
+  assert.equal(status, 0, out);
+  assert.equal(world.comment, "Pull request: #500.");
+});
 
 test("an ask that was taken back or changed before the write gets no pull request and no answer", needsJq, () => {
   for (const meanwhile of ["No pull request: the Open PR job did not answer.", form({ title: "Another title" })]) {
