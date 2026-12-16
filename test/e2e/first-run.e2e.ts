@@ -2591,11 +2591,14 @@ export const operations = {
       await page.goto(`${web}/#/`);
     }
   });
-  await step("a change chat that drafts a separate new tool stops on a note, not a parse error: Start it in New tool fills New's box and sends nothing; once it's built, the note says so (#310)", async () => {
-    // First a change that reads the weather, then (asked where from) the new tool it needs.
+  await step("a change chat that drafts a separate new tool stops on a note, not a parse error: Start it in New tool fills New's box and sends nothing; the note follows the tool (building, not live yet, built); the build's conversation keeps it as a record; a chat that isn't kept says to ask again (#310)", async () => {
+    // First a change that reads the weather, then (asked where from) the new tool it needs, then (once it's built) the
+    // change again.
+    const weather = { kind: "new_tool", message: "That needs a Weather tool first.", draft: { name: "Weather", purpose: "Today's forecast for my town.", requirements: "Shows today's high, low and rain." } };
     const replies = [
       { kind: "draft", message: "Like this?", draft: { request: "Show the weather next to each run." } },
-      { kind: "new_tool", message: "That needs a Weather tool first.", draft: { name: "Weather", purpose: "Today's forecast for my town.", requirements: "Shows today's high, low and rain." } },
+      weather,
+      { kind: "draft", message: "Now it can.", draft: { request: "Show Weather's forecast next to each run." } },
     ];
     let n = 0;
     await page.route("**/api/intake", (r: any) => r.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: `event: reply\ndata: ${JSON.stringify(replies[Math.min(n++, replies.length - 1)])}\n\n` }));
@@ -2628,7 +2631,28 @@ export const operations = {
       if (text !== "Weather: Today's forecast for my town.\n\nShows today's high, low and rain.") throw new Error(`New's box holds ${JSON.stringify(text)}`);
       await page.waitForTimeout(500);
       if (sent) throw new Error(`${sent} request(s) to the intake or a build before Send`);
-      // Once Weather is built, the change chat (kept in this tab) says so, and offers no second one.
+      page.off("request", count);
+      // While a Weather builds, and once it's in Hewn but neither building nor live (held, failed), the chat (kept in
+      // this tab) says where it is and offers no second one.
+      const withWeather = (extra: object) => async (r: any) => {
+        if (r.request().method() !== "GET") return r.fallback();
+        const res = await r.fetch();
+        await r.fulfill({ response: res, json: [...(await res.json()), { id: "weather", name: "Weather", purpose: "Today's forecast", operations: [], ...extra }] });
+      };
+      await page.route("**/api/capabilities", withWeather({ building: true }));
+      try {
+        await page.goto(`${web}/#/run/reading-list?change=1`);
+        await drawer.locator(".new-tool-note", { hasText: /is being built\. Come back once it's ready\./ }).locator(".cap-ref", { hasText: "Weather" }).waitFor();
+        if (await drawer.getByRole("button", { name: "Start it in New tool" }).count()) throw new Error("a note on a Weather being built offered to start another");
+        await page.unroute("**/api/capabilities");
+        await page.route("**/api/capabilities", withWeather({}));
+        await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+        await drawer.locator(".new-tool-note", { hasText: /isn't live yet\. Come back once it is\./ }).waitFor();
+        if (await drawer.getByRole("button", { name: "Start it in New tool" }).count()) throw new Error("a note on a Weather not live yet offered to start another");
+      } finally {
+        await page.unroute("**/api/capabilities");
+      }
+      // Once Weather is built, the change chat says so, and offers no second one.
       const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-weather-"));
       cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
       editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "weather", name: "Weather" }));
@@ -2638,6 +2662,32 @@ export const operations = {
       await page.goto(`${web}/#/run/reading-list?change=1`);
       await drawer.locator(".new-tool-note.ok", { hasText: /is built\. Send a message to go on with this change\./ }).locator(".cap-ref", { hasText: "Weather" }).waitFor();
       if (await drawer.getByRole("button", { name: "Start it in New tool" }).count()) throw new Error("the note still offered to start Weather");
+      // The change, built: its conversation on the build's page keeps the note as a record, with no lookup or button.
+      await box.fill("Weather is built, go on");
+      await box.press("Enter");
+      await drawer.getByRole("button", { name: /^Build/ }).click();
+      const built = await (async () => {
+        for (let i = 0; i < 40; i++, await page.waitForTimeout(250)) {
+          const x = (await sv.admin("status")).builds.find((y: any) => y.capabilityId === "reading-list" && y.request?.request === "Show Weather's forecast next to each run.");
+          if (x) return x;
+        }
+        throw new Error("no build");
+      })();
+      await waitBuildDone(built.buildId);
+      await page.goto(`${web}/#/b/${built.buildId}`);
+      await page.locator("details.conversation > summary").click();
+      const record = page.locator("details.conversation .new-tool-note", { hasText: /It needed\s*Weather\s*built from New tool first\./ });
+      await record.locator(".cap-ref", { hasText: "Weather" }).waitFor();
+      if (await record.getByRole("button").count()) throw new Error("the record has a button");
+      if (await page.locator("details.conversation .new-tool-note", { hasText: /is built|being built|isn't live/ }).count()) throw new Error("the record looked Weather up");
+      // A chat the tab doesn't keep (here one picked up from that build) says to ask for the change again, not to come back.
+      await page.unroute("**/api/intake");
+      await page.route("**/api/intake", (r: any) => r.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: `event: reply\ndata: ${JSON.stringify({ ...weather, draft: { ...weather.draft, name: "Rain Radar" } })}\n\n` }));
+      await page.evaluate(() => sessionStorage.clear());
+      await page.goto(`${web}/#/run/reading-list?change=1&from=${encodeURIComponent(built.buildId)}`);
+      await box.fill("And a rain radar");
+      await box.press("Enter");
+      await drawer.locator(".new-tool-note", { hasText: /from New tool first, then ask for this change again\./ }).locator(".cap-ref", { hasText: "Rain Radar" }).waitFor();
     } finally {
       page.off("request", count);
       await page.unroute("**/api/intake");

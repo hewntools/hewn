@@ -898,8 +898,8 @@ const conversationNodes = (turns, ctx = {}) =>
  * A separate new tool a change needs: only New tool builds one, so the chat stops here, with the way on. Once a tool
  * by that name is in Hewn (looked up as the note shows, and when its tab is shown again), the note says where it is
  * instead (building, live, or neither yet: held or failed), and offers no second one. `readOnly` (a kept conversation shown elsewhere, a build's or a version's): only
- * the record of what it needed. `kept`: this conversation waits in the tab for the owner to come back to (one on held
- * work or a failed build isn't kept, so it says to start the change again).
+ * the record of what it needed. `kept`: this conversation waits in the tab for the owner to come back to (one that isn't
+ * kept, on held work, a failed build or picked up from an earlier one, says to ask for the change again).
  */
 function newToolNote(d, readOnly = false, kept = true) {
   if (readOnly) return h("div", { class: "notice info new-tool-note" }, h("span", { class: "grow" }, "It needed ", capRef({ id: slug(d.name), name: d.name }), " built from New tool first."));
@@ -919,10 +919,16 @@ function newToolNote(d, readOnly = false, kept = true) {
         else if (c) put(el, h("span", { class: "grow" }, capRef(c), " isn't live yet. Come back once it is."));
       })
       .catch(() => {});
-  const shown = () => !document.hidden && el.isConnected && look();
+  // Looked up again as its tab shows, while it's the chat's latest: replaced by a later proposal (folded away) or gone
+  // with the panel, it stops.
+  const stop = () => document.removeEventListener("visibilitychange", shown);
+  function shown() {
+    if (!el.isConnected || el.classList.contains("superseded")) return stop();
+    if (!document.hidden) look();
+  }
   look();
   document.addEventListener("visibilitychange", shown);
-  onLeave(() => document.removeEventListener("visibilitychange", shown));
+  onLeave(stop);
   return el;
 }
 
