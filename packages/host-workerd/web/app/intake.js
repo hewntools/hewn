@@ -893,17 +893,19 @@ const conversationNodes = (turns, ctx = {}) =>
   });
 
 /**
- * A separate new tool a change needs: only New tool builds one, so the chat stops here, with the way on. `readOnly`
- * (a kept conversation shown elsewhere): the note without its button. Once a tool by that name is building or live
- * (looked up as the note shows, and when its tab is shown again), the note says so instead, and offers no second one.
+ * A separate new tool a change needs: only New tool builds one, so the chat stops here, with the way on. Once a tool
+ * by that name is building or live (looked up as the note shows, and when its tab is shown again), the note says so
+ * instead, and offers no second one. `readOnly` (a kept conversation shown elsewhere, a build's or a version's): only
+ * the record of what it needed.
  */
 function newToolNote(d, readOnly = false) {
+  if (readOnly) return h("div", { class: "notice info new-tool-note" }, h("span", { class: "grow" }, "It needed ", capRef({ id: slug(d.name), name: d.name }), " built from New tool first."));
   const open = () => goWith("#/new", { target: "new", text: [`${d.name}: ${d.purpose}`, d.requirements].filter(Boolean).join("\n\n") });
   const el = h(
     "div",
     { class: "notice info new-tool-note" },
     h("span", { class: "grow" }, "Build ", capRef({ id: slug(d.name), name: d.name }), " from New tool first, then come back for this change."),
-    !readOnly && h("button", { type: "button", class: "sm", onclick: open }, "Start it in New tool"),
+    h("button", { type: "button", class: "sm", onclick: open }, "Start it in New tool"),
   );
   const look = () =>
     caps(true)
