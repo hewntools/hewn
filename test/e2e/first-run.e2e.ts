@@ -1903,6 +1903,16 @@ export const operations = {
           });
           if (back.rowOver > 0 || back.right > width || !back.nameCut || back.ending !== "ellipsis") throw new Error(`a version page's way back on a ${width} px phone: ${JSON.stringify(back)}`);
         }
+        // On a desktop it stays in its column, ending in … before the page beside it (#316); the whole name is its title.
+        await p.setViewportSize({ width: 1280, height: 800 });
+        await p.waitForTimeout(300);
+        const column = await p.evaluate(() => {
+          const link = document.querySelector(".side-list > .side-back") as HTMLElement;
+          const name = link.querySelector(".cap-ref > span:last-child") as HTMLElement;
+          const list = link.parentElement!;
+          return { listOver: list.scrollWidth - list.clientWidth, nameEnd: name.getBoundingClientRect().right, mainStart: document.querySelector(".settings-main")!.getBoundingClientRect().left, nameCut: name.scrollWidth > name.clientWidth, title: link.title };
+        });
+        if (column.listOver > 0 || column.nameEnd > column.mainStart || !column.nameCut || column.title !== long) throw new Error(`a version page's way back on a desktop: ${JSON.stringify(column)}`);
         await p.setViewportSize({ width: 390, height: 844 });
         // The tool's own bar, on its screen and its Run view (#230): the name ends in … inside its cell, clear of •••, the
         // version pill whole, and the page as wide as the screen (a long name made it about twice as wide). In a browser

@@ -46,7 +46,7 @@ async function load(id) {
 /** Info's top bar, the same on a tool's version pages (where Share… opens on the version on screen). */
 const toolBar = (c, version) => backBar("Home", "#/", toolActions(c, { extra: shareButton(c, { version }) }));
 /** Back to the tool's Info: the tool itself, at the top left of the page. */
-const backRef = (c, id, cls = "") => h("a", { class: `back-ref ${cls}`.trim(), href: `#/c/${enc(id)}` }, "‹", capRef(c, id, { size: 28 }));
+const backRef = (c, id, cls = "") => h("a", { class: `back-ref ${cls}`.trim(), href: `#/c/${enc(id)}`, title: c?.name ?? id }, "‹", capRef(c, id, { size: 28 }));
 
 /** U3 Every version of a tool, newest first. */
 async function versionsPage(id) {
