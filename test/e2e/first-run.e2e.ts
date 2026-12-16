@@ -1895,6 +1895,27 @@ export const operations = {
     }
   });
 
+  await step("on a phone, Info's head stacks: the name beside the icon, then the purpose and Open at the head's width (#231)", async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    await ctx.addCookies(await page.context().cookies());
+    const p = await ctx.newPage();
+    try {
+      await p.goto(`${web}/#/c/reading-list`);
+      await p.getByRole("link", { name: "Change…" }).waitFor();
+      // Beside the icon and Open, a long name and its purpose had half the screen (366 / 174 / 80 px).
+      const head = await p.locator(".info-page > .info-head").evaluate((e: Element) => {
+        const r = (x: Element | null) => x!.getBoundingClientRect();
+        const w = (x: Element | null) => Math.round(r(x).width);
+        const icon = r(e.firstElementChild), name = r(e.querySelector("h1"));
+        return { head: w(e), purpose: w(e.querySelector(".col > :not(h1)")), open: w(e.querySelector(":scope > button")), beside: name.left >= icon.right && name.top < icon.bottom && name.bottom > icon.top };
+      });
+      if (!head.beside) throw new Error("on a phone, Info's name isn't beside its icon");
+      if (head.purpose !== head.head || head.open !== head.head) throw new Error(`on a phone, Info's head is ${head.head} px wide, its purpose ${head.purpose} and Open ${head.open}`);
+    } finally {
+      await ctx.close();
+    }
+  });
+
   await step("on a phone, New's small lines (New tool, Or install) stay off the H's dots, on a short phone and with six lines in the box", async () => {
     for (const [width, height] of [[390, 844], [375, 667]]) {
       const ctx = await browser.newContext({ viewport: { width, height } });

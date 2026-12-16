@@ -146,6 +146,8 @@ On a narrow screen, Home is a four-column grid, the menu folds into ☰ (the Inb
 
 ![Home on a phone: tools in a four-column grid, the menu folded into ☰ next to the Inbox, and widgets full width below](images/phone-home.png)
 
+On a narrow screen, a tool's Info page and a connection's page stack their head: the icon and the name, then the rest at full width (the purpose and **Open**; a connection's status and **Set up**).
+
 In Settings › AI, the choices for **Reading code** and **Second look for new tools** go under their words.
 
 ## Hewn's mark
