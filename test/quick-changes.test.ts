@@ -124,6 +124,11 @@ describe("two quick changes to one tool at once", () => {
     assert.ok(onHome(), "still on Home while its deletion is checked");
     assert.equal((await t.platform.settle(failed.buildId)).status, "failed");
     assert.ok(onHome(), "a failed deletion leaves it on Home");
+    // One stopped after it started (while it's checked): still on Home.
+    const stopped = await changes.widget();
+    t.platform.cancelBuild(USER, stopped.buildId);
+    assert.equal((await t.platform.settle(stopped.buildId)).status, "cancelled");
+    assert.ok(onHome(), "a stopped deletion leaves it on Home");
     // A tool that keeps another widget: the deletion goes live, and the widget leaves Home with it.
     const plain = mkdtempSync(join(tmpdir(), "hewn-quick-"));
     try {
