@@ -73,6 +73,16 @@ function commandOf(pid: number): string {
 /** Whether a command line has `path` as one of its arguments (paths may have spaces: macOS's Application Support). */
 const hasArg = (command: string, path: string) => command.trimEnd().endsWith(path) || command.includes(`${path} `);
 
+/** How `pid` is a workerd of this home's (`config`, its capnp path): its process group, the process alone, or not at all. */
+function leftover(pid: number, config: string): "group" | "process" | undefined {
+  if (!pid) return undefined;
+  if (processes().some(([group, command]) => group === pid && hasArg(command, config))) return "group";
+  return hasArg(commandOf(pid), config) ? "process" : undefined;
+}
+
+/** Whether `pid` is still a workerd running this home's config (hewn doctor's question; stopLeftover's, without the stop). */
+export const isLeftover = (pid: number, config: string) => leftover(pid, config) !== undefined;
+
 /**
  * A workerd a previous run of this Hewn left (its supervisor died), by the pid it recorded: the whole process group,
  * when anything in it runs this home's own config (`config`: its capnp path; the leader, an outer bwrap, may be gone
@@ -80,12 +90,12 @@ const hasArg = (command: string, path: string) => command.trimEnd().endsWith(pat
  * of another Hewn on the machine: a recorded pid may be another Hewn's group by now. Says whether it stopped one.
  */
 export function stopLeftover(pid: number, config: string): boolean {
-  if (!pid) return false;
-  if (processes().some(([group, command]) => group === pid && hasArg(command, config))) {
+  const which = leftover(pid, config);
+  if (which === "group") {
     signalGroup(pid, "SIGKILL");
     return true;
   }
-  if (hasArg(commandOf(pid), config)) {
+  if (which === "process") {
     try {
       process.kill(pid, "SIGKILL");
       return true;
