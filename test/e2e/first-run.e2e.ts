@@ -1592,7 +1592,8 @@ export const operations = {
       await p.locator(".tile-widget").getByRole("button", { name: "Add one" }).click();
       await shows(before + 1);
       p.off("request", onRequest);
-      const own = sent.filter((x) => !x.endsWith("/api/home/changes"));
+      // The page's own polls (Home's question, the Inbox's) may land meanwhile: not the press's.
+      const own = sent.filter((x) => !x.endsWith("/api/home/changes") && x !== "GET /api/inbox");
       if (own.length !== 1 || !/^POST \/api\/home\/widgets\/[^/]+\/press$/.test(own[0])) throw new Error(`a press made ${own.join(", ")}`);
       // A destructive button asks first: Cancel runs nothing, the button's own label runs it and the widget redraws.
       const danger = mkdtempSync(join(tmpdir(), "hewn-e2e-danger-"));
