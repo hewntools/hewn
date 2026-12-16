@@ -23,7 +23,9 @@
 #   asks for. test/open-pr.test.ts runs that script on sample comments.
 # - The pull request is for a branch named after the issue, `claude/<the issue's number>-…`, into a release branch.
 # - The token is a secret of the environment `worker`, which only the default branch may use. A workflow on any
-#   other branch cannot read it.
+#   other branch cannot read it. That holds only if the environment is made by hand, with the default branch as
+#   its one deployment branch, before this file is on the default branch and before the token is stored: GitHub
+#   makes a missing environment by itself the first time a job names it, and then any branch may use it.
 # - The job writes what it did into the comment that asked. That is how the session learns the number, and it is
 #   why a run that is started again does nothing: the comment no longer starts with that line. The answers are
 #   `Pull request: #N.`, `Could not open the pull request: <why>.` and, when a change of an open pull request is
