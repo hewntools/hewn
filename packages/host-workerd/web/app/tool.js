@@ -549,10 +549,15 @@ function runForm(id, cap, op) {
       runBtn.disabled = false;
     }
   };
+  // Review's sheet, then this page again, while it's shown: taken as it's clicked, as the address changes with the operation.
+  const review = () => {
+    const again = routeAgain();
+    grantsSheet(id).then((ok) => ok && again());
+  };
   return [
     cap.status.suspended
       ? h("div", { class: "notice danger" }, h("span", { class: "grow" }, `Suspended: ${cap.status.suspended.reason}.`), h("a", { class: "btn sm", href: `#/c/${enc(id)}` }, "Show"))
-      : !cap.status.ready && h("div", { class: "notice" }, h("span", { class: "grow" }, cap.status.onlySaidNo ? "You said no to what it asks for, so it can't run." : cap.status.missingModel && !cap.status.pendingGrants.length ? "Needs a model." : "Needs your authorization."), h("button", { class: "sm", onclick: () => ((again) => grantsSheet(id).then((ok) => ok && again()))(routeAgain()) }, "Review")),
+      : !cap.status.ready && h("div", { class: "notice" }, h("span", { class: "grow" }, cap.status.onlySaidNo ? "You said no to what it asks for, so it can't run." : cap.status.missingModel && !cap.status.pendingGrants.length ? "Needs a model." : "Needs your authorization."), h("button", { class: "sm", onclick: review }, "Review")),
     h("form", { class: "card run-form", onsubmit: run }, h("div", { class: "muted small" }, op.description), fields.length ? h("div", { class: "fields" }, fields.map(([, f]) => f.el)) : null, h("div", { class: "actions flush" }, runBtn)),
     result,
   ];

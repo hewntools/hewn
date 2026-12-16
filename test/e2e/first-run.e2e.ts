@@ -324,6 +324,39 @@ try {
     await page.goto(`${web}/#/`);
   });
 
+  await step("Settings › AI: two saves that end close together each draw the page: the one held back shows its choice too (hewn #335)", async () => {
+    await page.goto(`${web}/#/settings/ai`);
+    const reading = page.locator(".setting", { hasText: "Reading code" });
+    const looking = page.locator(".setting", { hasText: "Second look for new tools" });
+    await reading.locator('button[aria-pressed="true"]', { hasText: "Every time" }).waitFor();
+    // Reading code's save waits at the network until let go; Second look's goes through and draws the page meanwhile.
+    let letGo!: () => void;
+    const held = new Promise<void>((go) => (letGo = go));
+    let holding = false;
+    await page.route("**/api/settings", async (r: any) => {
+      if (r.request().method() === "PUT" && /codeReading/.test(r.request().postData() ?? "") && !holding) (holding = true), await held;
+      await r.continue();
+    });
+    try {
+      await reading.getByRole("button", { name: "When I ask", exact: true }).click();
+      for (let i = 0; i < 50 && !holding; i++) await page.waitForTimeout(50);
+      if (!holding) throw new Error("Reading code's save never reached the network");
+      const drawnBefore = await page.evaluate(() => ((window as any).hewnDraws?.["settings-layout"] ?? 0) as number);
+      await looking.getByRole("button", { name: "Off", exact: true }).click();
+      // Second look's save draws the page again, from Hewn's settings, where Reading code is still as it was.
+      await page.waitForFunction((n: number) => ((window as any).hewnDraws?.["settings-layout"] ?? 0) > n, drawnBefore);
+      await reading.locator('button[aria-pressed="true"]', { hasText: "Every time" }).waitFor();
+      letGo();
+      // Its own redraw: the page was drawn once since this save started, by the other one, and that doesn't spend it.
+      await page.locator(".setting", { hasText: "Reading code" }).locator('button[aria-pressed="true"]', { hasText: "When I ask" }).waitFor();
+    } finally {
+      letGo();
+      await page.unroute("**/api/settings");
+      await sv.admin("settings", { codeReading: "always", buildPasses: ["critique", "craft"] });
+      await page.goto(`${web}/#/`);
+    }
+  });
+
   // Requests to the intake from any of the page's tabs, and an empty box with nothing sent (an address alone).
   let toIntake = 0;
   page.context().on("request", (r: any) => void (new URL(r.url()).pathname === "/api/intake" && r.method() === "POST" && toIntake++));

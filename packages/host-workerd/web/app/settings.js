@@ -55,8 +55,8 @@ async function settingsPage(section = "general", sub) {
   return generalSection();
 }
 
-const saveSettings = async (change, message) => {
-  const again = routeAgain();
+/** Saves a change, then draws the page again (`again`: taken where the action started, when that's before a wait). */
+const saveSettings = async (change, message, again = routeAgain()) => {
   try {
     setSettings(await api("/settings", { method: "PUT", body: change }));
     toast(message);
@@ -72,9 +72,11 @@ async function generalSection() {
   const s = setSettings(await api("/settings"));
   const sandbox = h("input", { type: "checkbox", class: "switch danger", checked: s.sandbox, "aria-label": "Sandbox" });
   sandbox.addEventListener("change", async () => {
-    if (sandbox.checked) return saveSettings({ sandbox: true }, "Sandbox is on");
+    // Taken before the confirm: its answer comes a task after the dialog closes, when the owner may have gone on.
+    const again = routeAgain();
+    if (sandbox.checked) return saveSettings({ sandbox: true }, "Sandbox is on", again);
     const ok = await confirmDialog({ title: "Turn off the sandbox?", body: "Tool code and builders then run with your full access, network included, until you turn it back on.", confirm: "Turn off", danger: true });
-    if (ok) saveSettings({ sandbox: false }, "Sandbox is off");
+    if (ok) saveSettings({ sandbox: false }, "Sandbox is off", again);
     else sandbox.checked = true;
   });
   const theme = localStorage.getItem(THEME_KEY) ?? "system";

@@ -127,14 +127,18 @@ const stillHere = () => {
 };
 /**
  * For an action that ends by drawing its page again (a sheet saved, a call made): call it as the action starts, and call
- * what it returns where it ends. That draws the page again only if it's still the page shown, at the same address. Once
- * the owner has gone on, a route() would draw the next page a second time and close any dialog just opened there
- * (hewn #327, #335). The address too: it changes a moment before the hashchange whose route() tells stillHere.
+ * what it returns where it ends. That draws the page again only while the owner is still at the address the action
+ * started on. Once they've gone on, a route() would draw the next page a second time and close any dialog just opened
+ * there (hewn #327, #335). Only leaving spends it: a route() that draws the same address again (another action's
+ * redraw) keeps it, so two actions on one page each draw it when they end. And the address is read where it ends too:
+ * it changes a moment before the hashchange whose route() is the leaving.
  */
 const routeAgain = () => {
-  const here = stillHere();
   const at = location.hash;
-  return () => here() && location.hash === at && route();
+  let left = false;
+  const watch = () => onLeave(() => (location.hash === at ? watch() : (left = true)));
+  watch();
+  return () => !left && location.hash === at && route();
 };
 
 /** replaceChildren, skipping the false/null/"" that conditional children produce. */
