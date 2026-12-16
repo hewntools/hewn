@@ -106,8 +106,14 @@ export async function runDoctor(d: DoctorDeps): Promise<Check[]> {
   const status = up ? await (d.control ?? (async () => undefined))().catch(() => undefined) : undefined;
   // The supervisor may be up with workerd not (a start refused, tried again): asked anyway for why.
   const supervisor = status ?? (await (d.control ?? (async () => undefined))().catch(() => undefined));
+  // Settings come only from this home's supervisor (supervisor.json): something answering on the port without one is
+  // another Hewn (another home) or another program, not this one.
+  const elsewhere = up && !d.settings;
   add(
-    up
+    elsewhere
+      ? // This home's own Hewn is briefly like this too, starting or stopping (supervisor.json comes after workerd and goes before it).
+        { name: "Hewn", state: "warn", detail: `something answers on port ${d.port}, but not as this home's Hewn (${d.home.root} has no running supervisor): another Hewn or program holds the port, or this one is starting or stopping`, fix: "run hewn doctor again in a moment; if it says this again, stop what holds the port, or start this one on another port (HEWN_PORT=<port> hewn service install, or hewn serve in a terminal)" }
+      : up
       ? { name: "Hewn", state: "ok", detail: `running on port ${d.port}${status?.restarts ? ` · workerd restarted ${status.restarts}× (watchdog/crash)` : ""}${status?.toolsRestarts ? ` · the tools restarted ${status.toolsRestarts}× (a tool stuck in a loop, or a crash)` : ""}` }
       : { name: "Hewn", state: "fail", detail: "not running", fix: "hewn service install (or hewn serve in a terminal)" },
   );
@@ -160,7 +166,7 @@ export async function runDoctor(d: DoctorDeps): Promise<Check[]> {
   // A supervisor.json left by a Hewn that died, or a supervisor whose workerd is down, still gives `settings`: what it
   // throws or answers without a builder counts as not running.
   const cfg = d.settings ? await d.settings().then((s) => (typeof s?.builder === "string" ? s : undefined), () => undefined) : undefined;
-  if (!cfg && up) add({ name: "Builds tools", state: "warn", detail: "Hewn is running but didn't answer with its settings, so who builds tools and talks requests through can't be read", fix: "run hewn doctor again in a moment" });
+  if (!cfg && up && !elsewhere) add({ name: "Builds tools", state: "warn", detail: "Hewn is running but didn't answer with its settings, so who builds tools and talks requests through can't be read", fix: "run hewn doctor again in a moment" });
   else if (!cfg) add({ name: "Builds tools", state: "warn", detail: "who builds tools and talks requests through can't be read until Hewn is running: it keeps them in its own settings (Settings › AI)", fix: "start Hewn (hewn serve), then run hewn doctor again" });
   else {
     const unclearWhy = () => {
