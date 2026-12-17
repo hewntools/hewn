@@ -380,9 +380,10 @@ const tools :Workerd.Worker = (
 /**
  * The OS sandbox around a workerd: it may read `readable` (directories, or files) and `writable`, write only
  * `writable`, and nothing in `hidden` past those (the tools' process: the data dir is hidden but for its own
- * storage and the sockets). `profile`: where macOS's profile is written.
+ * storage and the sockets). On macOS its profile goes in the command itself, so nothing the sandboxed workerd may write
+ * is read to make it, at this start or the next.
  */
-export function sandboxed(cmd: string[], o: { readable: string[]; writable: string[]; hidden?: string[]; listable?: string[]; profile: string }): string[] {
+export function sandboxed(cmd: string[], o: { readable: string[]; writable: string[]; hidden?: string[]; listable?: string[] }): string[] {
   if (osPlatform() === "darwin") {
     const home = process.env.HOME!;
     // A file as itself; a directory, or one made later, with what's in it.
@@ -395,11 +396,11 @@ export function sandboxed(cmd: string[], o: { readable: string[]; writable: stri
 (deny file-write* (subpath "/"))
 (allow file-write* ${o.writable.map(path).join(" ")} (subpath "/private/var/folders") (subpath "/private/tmp") (literal "/dev/null"))
 `;
-    writeFileSync(o.profile, profile);
-    return ["sandbox-exec", "-f", o.profile, ...cmd];
+    return ["/usr/bin/sandbox-exec", "-p", profile, ...cmd];
   }
   return [
-    "bwrap", "--ro-bind", "/usr", "/usr", "--ro-bind-try", "/lib", "/lib", "--ro-bind-try", "/lib64", "/lib64", "--ro-bind-try", "/bin", "/bin",
+    // By its full path, as macOS's: not whatever a PATH finds first.
+    ["/usr/bin/bwrap", "/bin/bwrap", "/usr/local/bin/bwrap"].find((b) => existsSync(b)) ?? "bwrap", "--ro-bind", "/usr", "/usr", "--ro-bind-try", "/lib", "/lib", "--ro-bind-try", "/lib64", "/lib64", "--ro-bind-try", "/bin", "/bin",
     "--ro-bind", "/etc/resolv.conf", "/etc/resolv.conf", "--ro-bind-try", "/etc/ssl", "/etc/ssl", "--ro-bind-try", "/etc/ca-certificates", "/etc/ca-certificates",
     "--ro-bind-try", "/etc/hosts", "/etc/hosts", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
     // A readable path that isn't there (the tools' secrets, gone once workerd has read them) is left out, as on macOS.
@@ -447,8 +448,65 @@ export const toolsSandbox = (home: string, data: string, binDir: string, secrets
   listable: [join(data, "do")],
   writable: [join(data, "do", STORAGE_KEYS.capability), join(data, "run")],
   hidden: [realpathSync(home), data, ...(secrets === join(data, "tools-secrets") ? [] : [dirname(secrets)])],
-  profile: join(data, "workerd-tools.sb"),
 });
+
+/**
+ * The platform's own sandbox: it reads the data dir, Hewn's code and its secret files, and writes only its storage, the
+ * blobs and the sockets' directory. Nothing at the data dir's top (the tools' config and files, their storage, the
+ * sockets' directory itself) can it change: what the tools' sandbox binds stays what the supervisor made. Exported for
+ * tests.
+ */
+export const platformSandbox = (data: string, readable: string[]) => ({
+  readable: [...readable, data],
+  writable: [join(data, "do", STORAGE_KEYS.owner), join(data, "blobs"), join(data, "run")],
+});
+
+/**
+ * Refuses to start a sandbox through a link: each of `paths` under `data` that's there must be where it says (bwrap
+ * binds where a link points, and the supervisor's own steps there would follow it). Checked before each start of either
+ * workerd (`what`). Exported for tests.
+ */
+export function noLinks(paths: string[], data: string, what = "the tools' workerd") {
+  for (const p of paths) {
+    if (p !== data && !p.startsWith(`${data}/`)) continue;
+    let real: string;
+    try {
+      real = realpathSync(p);
+    } catch {
+      // Not there (one bound only if it is).
+      continue;
+    }
+    if (real !== p) throw new Error(`${p} is a link to ${real}, and Hewn doesn't start ${what} in its sandbox through a link: make it a folder (or file) of its own again; to keep Hewn's data somewhere else, link the whole workerd folder instead`);
+  }
+}
+
+/** The build ids the core makes: `b-<8 hex>`, a client's check's `chk-<8 hex>`, and their `-validate` and `-check` copies. */
+const BUILD_ID = /^(b|chk)-[0-9a-f]{8}(-validate|-check)?$/;
+
+/**
+ * A build's id as workerd names it to the workbench's routes, checked: one the core makes, whose workspace (when it's
+ * there) is a folder of its own, not a link. Nothing else of the home is reached through those routes. Exported for
+ * tests.
+ */
+export function buildIdOf(v: unknown, builds: string): string {
+  if (typeof v !== "string" || !BUILD_ID.test(v)) throw new Error(`not a build's id: ${JSON.stringify(v)?.slice(0, 60)}`);
+  if (lstatSync(join(builds, v), { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`${join(builds, v)} is a link, not a build's workspace`);
+  return v;
+}
+
+/**
+ * Where the blob `key` is under `root`: a blob's key (a folder, a name, a build's shots one deeper) with no link on the
+ * folders' way to it; else undefined. workerd names it, and may have put links in its blobs folder. Exported for tests.
+ */
+export function blobFile(key: unknown, root: string): string | undefined {
+  if (typeof key !== "string" || !/^[a-z]+(\/[A-Za-z0-9][A-Za-z0-9._-]*){1,2}$/.test(key)) return undefined;
+  const p = join(root, key);
+  try {
+    return realpathSync(dirname(p)) === dirname(p) ? p : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /** Whether `p` is a file (false for a directory, or anything missing or unreadable). */
 function isFile(p: string): boolean {
@@ -501,6 +559,8 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
   // Real paths: the OS sandbox matches them (on macOS /tmp is /private/tmp).
   const data = realpathSync(resolve(o.home.root, "workerd"));
   for (const d of ["blobs", "do"]) mkdirSync(join(data, d), { recursive: true });
+  // The sandbox profiles a Hewn before 0.4.16 wrote here: none is read now (sandboxed).
+  for (const f of ["workerd.sb", "workerd-tools.sb"]) rmSync(join(data, f), { force: true });
   await buildHost(data);
   // workerd's secret files (the secrets key among them), written before each start and gone once it answers: in the
   // runtime folder on Linux (in memory) or HEWN_SECRETS_DIR, so they never reach the data disk; else in the data dir.
@@ -584,20 +644,20 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
   /** Builders' checks waiting for the core's answer (`${buildId}/${id}`). */
   const checks = new Map<string, { resolve: (r: CheckResult) => void; reject: (e: Error) => void }>();
   const routes: Record<string, (body: any, req: IncomingMessage, res: ServerResponse) => Promise<unknown>> = {
-    "/workbench/open": async (b) => workbench.open(b.buildId, decodeFiles(b.files)),
-    "/workbench/read": async (b) => ({ files: Object.fromEntries(Object.entries(await workbench.read(b.buildId)).map(([p, x]) => [p, toBase64(x)])) }),
+    "/workbench/open": async (b) => workbench.open(buildIdOf(b.buildId, o.home.builds), decodeFiles(b.files)),
+    "/workbench/read": async (b) => ({ files: Object.fromEntries(Object.entries(await workbench.read(buildIdOf(b.buildId, o.home.builds))).map(([p, x]) => [p, toBase64(x)])) }),
     "/workbench/file": async (b) => {
-      const f = await workbench.file(b.buildId, b.path);
+      const f = await workbench.file(buildIdOf(b.buildId, o.home.builds), b.path);
       return { data: f ? toBase64(f) : null };
     },
-    "/workbench/remove": async (b) => workbench.remove(b.buildId),
-    "/workbench/snapshot": async (b) => workbench.snapshot(String(b.buildId), String(b.to)),
-    "/workbench/carry-over": async (b) => ({ carried: await workbench.carryOver(String(b.from), String(b.to), decodeFiles(b.overlay)) }),
-    "/workbench/write-folder": async (b) => workbench.writeFolder(String(b.buildId), String(b.folder), decodeFiles(b.files)),
-    "/workbench/bundle": async (b) => workbench.bundle(b.buildId),
-    "/workbench/note": async (b) => workbench.note(b.buildId, b.line),
-    "/workbench/transcript": async (b) => ({ text: (await workbench.transcript(b.buildId)) ?? null }),
-    "/workbench/remove-transcript": async (b) => workbench.removeTranscript(b.buildId),
+    "/workbench/remove": async (b) => workbench.remove(buildIdOf(b.buildId, o.home.builds)),
+    "/workbench/snapshot": async (b) => workbench.snapshot(buildIdOf(b.buildId, o.home.builds), buildIdOf(b.to, o.home.builds)),
+    "/workbench/carry-over": async (b) => ({ carried: await workbench.carryOver(buildIdOf(b.from, o.home.builds), buildIdOf(b.to, o.home.builds), decodeFiles(b.overlay)) }),
+    "/workbench/write-folder": async (b) => workbench.writeFolder(buildIdOf(b.buildId, o.home.builds), String(b.folder), decodeFiles(b.files)),
+    "/workbench/bundle": async (b) => workbench.bundle(buildIdOf(b.buildId, o.home.builds)),
+    "/workbench/note": async (b) => workbench.note(buildIdOf(b.buildId, o.home.builds), b.line),
+    "/workbench/transcript": async (b) => ({ text: (await workbench.transcript(buildIdOf(b.buildId, o.home.builds))) ?? null }),
+    "/workbench/remove-transcript": async (b) => workbench.removeTranscript(buildIdOf(b.buildId, o.home.builds)),
     "/workbench/build": async (b, req, res) => {
       // Streams activity; the host aborting the request cancels the builder.
       const send = ndjson(res);
@@ -605,6 +665,7 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
       res.on("close", () => abort.abort());
       // `check`: the core answers the builder's checks. Each goes up as an event; its result comes back on /workbench/check-result.
       const { check, ...job } = b;
+      job.buildId = buildIdOf(job.buildId, o.home.builds);
       const asked = new Set<string>();
       const onCheck = (id: string) =>
         new Promise<CheckResult>((resolve, reject) => {
@@ -657,7 +718,7 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
       const browser = o.browser === undefined ? findBrowser() : o.browser || undefined;
       const check = chromiumCheck(browser);
       const r = await check({
-        uiDir: join(o.home.builds, String(b.buildId), "ui"),
+        uiDir: join(o.home.builds, buildIdOf(b.buildId, o.home.builds), "ui"),
         manifest: b.manifest,
         ...(Array.isArray(b.widgets) ? { widgets: b.widgets } : {}),
         ...(b.measure === true ? { measure: true } : {}),
@@ -679,8 +740,9 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
     // The platform's stop of a call past its deadline went unanswered: the tools are stuck.
     "/tools/stalled": async (b) => toolsStalled(String(b.reason ?? "a call didn't stop")),
     "/blobs/delete": async (b) => {
-      const p = resolve(blobRoot, String(b.key));
-      if (p.startsWith(blobRoot + "/")) rmSync(p, { force: true });
+      // The blob alone (no link followed on the way; the last part, a link itself, is what goes).
+      const p = blobFile(b.key, blobRoot);
+      if (p) rmSync(p, { force: true });
     },
     "/intake": async (b, req, res) => {
       const send = ndjson(res);
@@ -822,6 +884,8 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
   // (docs/threat-model.md).
   const run = join(data, "run");
   mkdirSync(run, { recursive: true, mode: 0o700 });
+  // Not through a link a sandboxed workerd could have left there (on macOS it may replace the folder itself).
+  if (o.sandbox) noLinks([run], data, "its workerds");
   chmodSync(run, 0o700);
   const socketPath = (name: "tools" | "calls") => join(run, `${name}.sock`);
   const tooLong = Buffer.byteLength(socketPath("tools")) > (osPlatform() === "darwin" ? 103 : 107);
@@ -851,8 +915,11 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
   const toolsStorage = join(data, "do", STORAGE_KEYS.capability);
   const platformBase = [bin, "serve", "--experimental", join(data, "config.capnp")];
   const toolsBase = [bin, "serve", "--experimental", join(data, "tools.capnp"), ...(o.toolsInspector ? ["--inspector-addr", o.toolsInspector] : [])];
-  const platformCommand = o.sandbox ? sandboxed(platformBase, { readable: [binDir, ...Object.values(assetDirs()).map((d) => realpathSync(d)), ...(secretsPlace ? [join(secretsPlace, "secrets")] : [])], writable: [data], profile: join(data, "workerd.sb") }) : platformBase;
-  const toolsCommand = o.sandbox ? sandboxed(toolsBase, toolsSandbox(o.home.root, data, binDir, secretsPlace ? join(secretsPlace, "tools-secrets") : undefined)) : toolsBase;
+  const ownerStorage = join(data, "do", STORAGE_KEYS.owner);
+  const platformRules = platformSandbox(data, [binDir, ...Object.values(assetDirs()).map((d) => realpathSync(d)), ...(secretsPlace ? [join(secretsPlace, "secrets")] : [])]);
+  const platformCommand = o.sandbox ? sandboxed(platformBase, platformRules) : platformBase;
+  const toolsRules = toolsSandbox(o.home.root, data, binDir, secretsPlace ? join(secretsPlace, "tools-secrets") : undefined);
+  const toolsCommand = o.sandbox ? sandboxed(toolsBase, toolsRules) : toolsBase;
   const url = `http://127.0.0.1:${o.port}`;
   /** The admin channel to the platform (as the owner). */
   const admin = async (path: string, body?: unknown, timeoutMs?: number) => {
@@ -871,7 +938,7 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
    * One workerd: started, restarted when it exits (backing off from a crash loop), its pid on disk. `label` starts
    * its lines in the log; `onExit`, when it exits by itself (not stopped on purpose); `onStarted`, after each start.
    */
-  const workerdProcess = (o: { label: string; command: string[]; env: () => NodeJS.ProcessEnv; beforeStart?: () => void; secretsDir?: () => string; pidFile: string; socket?: string; cwd: string; onExit?: () => void; onStarted?: () => void }) => {
+  const workerdProcess = (o: { label: string; command: string[]; env: () => NodeJS.ProcessEnv; links?: () => void; beforeStart?: () => void; secretsDir?: () => string; pidFile: string; socket?: string; cwd: string; onExit?: () => void; onStarted?: () => void }) => {
     const p = {
       child: undefined as ChildProcess | undefined,
       restarts: 0,
@@ -885,9 +952,12 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
       startError: null as { message: string; at: string } | null,
       start() {
         const startedAt = Date.now();
+        // No link where a sandboxed workerd may write, before the steps below follow one (and before bwrap binds one).
+        o.links?.();
         // The sockets' directory and the tools' storage, again (a restore swaps do/ for the backup's).
         mkdirSync(run, { recursive: true, mode: 0o700 });
         mkdirSync(toolsStorage, { recursive: true });
+        mkdirSync(ownerStorage, { recursive: true });
         // workerd doesn't remove its socket when it ends, and won't bind over one that's there.
         if (o.socket) rmSync(o.socket, { force: true });
         // Its secrets, written again before every start (a restart, a restore).
@@ -984,7 +1054,11 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
     // process's environment: another program can read a process's environment.
     env: () => ({ ...systemEnv(), HEWN_TIMEZONE: timezone, HEWN_PROXY_CLIENT_IP: proxyClientIp ? "1" : "", HEWN_REMOTE_JOBS: o.remote ? "1" : "", HEWN_HOSTED: o.hosted ? "1" : "", HEWN_HOST_SIGNIN_URL: o.hosted?.signInUrl ?? "" }),
     secretsDir: () => secretDirs.platform,
-    beforeStart: () => (platformStarts++, writeSecrets(placeSecrets("platform"), { "admin-token": adminToken, "supervisor-token": supervisorToken, "secrets-key": secretsKey.key, "tools-token": toolsToken, "proxy-secret": proxySecret })),
+    links: () => o.sandbox && noLinks(platformRules.writable, data, "its own workerd"),
+    beforeStart: () => {
+      platformStarts++;
+      writeSecrets(placeSecrets("platform"), { "admin-token": adminToken, "supervisor-token": supervisorToken, "secrets-key": secretsKey.key, "tools-token": toolsToken, "proxy-secret": proxySecret });
+    },
     pidFile: pidFiles.platform,
     socket: unix ? socketPath("calls") : undefined,
     cwd: data,
@@ -1007,6 +1081,7 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
     command: toolsCommand,
     env: toolsEnv,
     secretsDir: () => secretDirs.tools,
+    links: () => o.sandbox && noLinks([...toolsRules.readable, ...(toolsRules.listable ?? []), ...toolsRules.writable], data),
     beforeStart: () => writeSecrets(placeSecrets("tools"), { "tools-token": toolsToken }),
     pidFile: pidFiles.tools,
     socket: unix ? socketPath("tools") : undefined,

@@ -95,8 +95,9 @@ export interface TestHost {
   stop: () => Promise<void>;
 }
 
-export async function startTestHost(opts: { attempts?: number; publicListen?: string; proxySecret?: string; proxyClientIp?: boolean; remote?: RemoteJobs; hosted?: Hosted; intake?: Intake; passes?: Pass[]; resume?: SupervisorOptions["resume"]; watchdog?: SupervisorOptions["watchdog"]; disk?: SupervisorOptions["disk"]; idleGc?: SupervisorOptions["idleGc"]; sandbox?: boolean; prepare?: (root: string) => void; schedulesOff?: boolean; network?: SupervisorOptions["network"]; latest?: SupervisorOptions["latest"]; newerLine?: SupervisorOptions["newerLine"]; latestNotes?: SupervisorOptions["latestNotes"]; log?: (line: string) => void; toolsInspector?: string; ports?: true } = {}): Promise<TestHost> {
-  const root = mkdtempSync(join(tmpdir(), "hewn-workerd-"));
+export async function startTestHost(opts: { attempts?: number; publicListen?: string; proxySecret?: string; proxyClientIp?: boolean; remote?: RemoteJobs; hosted?: Hosted; intake?: Intake; passes?: Pass[]; resume?: SupervisorOptions["resume"]; watchdog?: SupervisorOptions["watchdog"]; disk?: SupervisorOptions["disk"]; idleGc?: SupervisorOptions["idleGc"]; sandbox?: boolean; prepare?: (root: string) => void; schedulesOff?: boolean; network?: SupervisorOptions["network"]; latest?: SupervisorOptions["latest"]; newerLine?: SupervisorOptions["newerLine"]; latestNotes?: SupervisorOptions["latestNotes"]; log?: (line: string) => void; toolsInspector?: string; ports?: true; parent?: string } = {}): Promise<TestHost> {
+  // `parent`: where its home is made (a temp folder unless said: the OS sandbox lets anything write there on macOS).
+  const root = mkdtempSync(join(opts.parent ?? tmpdir(), "hewn-workerd-"));
   // A home as an earlier Hewn left it, say.
   opts.prepare?.(root);
   const scripts: Script[] = [];

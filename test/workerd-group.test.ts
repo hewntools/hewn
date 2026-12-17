@@ -53,7 +53,7 @@ test("a signal to the process alone leaves what it started; to its group, nothin
 const bwrap = platform() === "linux" && ["/usr/bin/bwrap", "/bin/bwrap", "/usr/local/bin/bwrap"].some(existsSync);
 test("Linux: a SIGKILL to the tools' bwrap sandbox as a group leaves no process inside it", { skip: !bwrap && "bubblewrap on Linux" }, async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "hewn-group-"));
-  const command = (m: string) => sandboxed(["sh", "-c", `sleep ${m} & wait`], { readable: [], writable: [dir], profile: join(dir, "p.sb") });
+  const command = (m: string) => sandboxed(["sh", "-c", `sleep ${m} & wait`], { readable: [], writable: [dir] });
   // The bug: the outer bwrap killed alone, the inner one keeps the command running (under init).
   const m1 = marker();
   const [c1, ...a1] = command(m1);

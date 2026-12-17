@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { defaultBackupDir } from "./backup-dir.ts";
 import { scratchDir } from "./scratch.ts";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { Home } from "./home.ts";
@@ -128,7 +128,8 @@ function tree(root: string, prefix: string, skip: (rel: string) => boolean, entr
       }
     }
   };
-  if (existsSync(root)) walk(root);
+  // Not through a link (a sandboxed workerd may have swapped its folder for one): what's in a link is never Hewn's.
+  if (existsSync(root) && !lstatSync(root).isSymbolicLink()) walk(root);
 }
 
 /**
