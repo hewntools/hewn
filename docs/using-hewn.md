@@ -4,6 +4,12 @@
 
 The top bar has Search, **Home · Agents · Accounts · Settings**, and the **Inbox** on the right.
 
+## Pages and sheets
+
+What you change in a page's sheet shows on the page once the sheet closes. If you've already gone on to another page, that page is left as it is. If you leave and come back before the change is saved (a backup still running, say), open the page again to see it. A sheet you open meanwhile stays open when the page under it shows the change.
+
+An action that ends on another page, such as a build it starts, a version restored or a tool deleted, takes you there only if you're still where you started it.
+
 ## Home
 
 Home holds your tools as icons, and the widgets you've put there. Click a tool to open it: its own screen if it has one, otherwise its [operations](concepts.md#tools) as forms. A tool with a dot opens what the dot is about instead: a failed build's page (with a link to the tool), or what it waits for you on. The **New** tile asks for a new tool ([Building tools](building-tools.md)), or installs one ([below](#hewns-own-tools)).
@@ -131,8 +137,6 @@ Each step shows how long it took. You can leave: it keeps building. A failed bui
 - **Accounts** lists your connections to other services, and their health. See [Connections](connections.md).
 
 ## Settings
-
-What you change in one of its sheets shows on the page once the sheet closes. If you've already gone on to another page, that page is left as it is. If you leave and come back before the change is saved (a backup still running, say), open the page again to see it.
 
 - **General:** appearance (system, light or dark; a tool open in Hewn follows it too, if its screen uses Hewn's styles or handles light and dark itself: [Tool UIs](../spec/tools.md#tool-uis)), your time zone, **Home keeps updating** (how long an open Home nobody touches keeps showing changes: always, or 10 minutes, 30 minutes or 1 hour; then it stops asking Hewn for anything and shows **Tap to refresh**, or **Click to refresh** with a mouse), and whether the sandbox is on.
 - **AI:** who does [Hewn's two jobs](concepts.md#hewns-two-jobs) (builds tools, on which model, and thinks inside tools), which models agents may ask for, your [instructions for building](building-tools.md#instructions), and the Models page ([Models](models.md)).

@@ -15,6 +15,7 @@ export {
   forgetHanded,
   glassBack,
   go,
+  goAfter,
   goWith,
   HEWNS_TOOLS,
   hewnMachine,
@@ -153,6 +154,17 @@ const routeAgain = ({ once = false, draw = route, ignoreQuery = false } = {}) =>
     if (once) done = true;
     draw();
   };
+};
+/**
+ * For an action that ends by going to another address (the build it started, the tool it restored): call it as the
+ * action starts, and go through what it returns. It goes only if the owner is still where the action started, as
+ * routeAgain() draws (hewn #346): once they've gone on, it would take them off the page they went to and close any dialog
+ * just opened there. `ignoreQuery` as routeAgain's; `once: false` for a guard a page takes for every action on it.
+ */
+const goAfter = (opts = {}) => {
+  let to = "";
+  const again = routeAgain({ once: true, ...opts, draw: () => go(to) });
+  return (hash) => ((to = hash), again());
 };
 
 /** replaceChildren, skipping the false/null/"" that conditional children produce. */
