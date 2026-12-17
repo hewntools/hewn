@@ -62,6 +62,11 @@ test("the site's bare name passes: Hewn's pages name it as a client", () => {
   assert.equal(got.ok, true);
 });
 
+test("a host under the site's name passes: the service's documentation is there", () => {
+  const got = ask(form({ text: `See https://code.claude.com/docs/en/settings and platform.claude.com/docs.\n\n${TEXT}` }), 381);
+  assert.equal(got.ok, true);
+});
+
 test("Windows line endings give the same answer", () => {
   assert.deepEqual(ask(form().replace(/\n/g, "\r\n"), 381), ask(form(), 381));
 });
@@ -106,6 +111,7 @@ const refused: [string, string, number][] = [
   ["a session's id with no link", form({ text: `${TEXT}\n\nSession: session_01ABCDEFGHJKLMNOPQRSTUVW` }), 381],
   ["a link to the service's site with another path", form({ text: `${TEXT}\n\nhttps://claude.ai/s/01ABCDEF` }), 381],
   ["a link to the service's site with only a query", form({ text: `${TEXT}\n\nhttps://claude.ai?session=01ABCDEF` }), 381],
+  ["the site's name with a slash in a sentence", form({ text: `${TEXT}\n\nConnectors added on claude.ai/Desktop.` }), 381],
   ["the service's other footer wording", form({ text: `${TEXT}\n\nGenerated with [Claude Code](https://example.com/x)` }), 381],
   ["a session's id inside a longer word", form({ text: `${TEXT}\n\nx_session_01ABCDEFGHJKLMNOPQRSTUVW` }), 381],
   ["a text with an emoji that has a variation selector", form({ text: `${TEXT}\n\nDone \u2714\ufe0f` }), 381],
@@ -299,6 +305,22 @@ for (const [name, world, env, answer] of stops) {
     assert.deepEqual(run.world.pulls, before);
   });
 }
+
+test("an answer that cannot be written is followed by no other answer", needsJq, () => {
+  // The pull request is open or changed by then. The step stops inside its own function, where the ERR trap does
+  // not run, so the comment never reads that the pull request could not be opened.
+  // The write fails once: a second answer, if the step wrote one, would get through and show in the comment.
+  const once = () => ["PATCH repos/hewntools/hewn/issues/comments/77"];
+  const opened = job({ once: once() });
+  assert.notEqual(opened.status, 0);
+  assert.equal(opened.world.comment, form());
+  assert.deepEqual(opened.world.pulls.map((pull) => pull.number), [500]);
+  const changed = job({ pulls: [{ ...OPEN }], once: once() });
+  assert.notEqual(changed.status, 0);
+  assert.equal(changed.world.comment, form());
+  assert.equal(changed.world.pulls[0].title, "The test waits for the tries");
+  for (const run of [opened, changed]) assert.equal(writes(run.world, "comments").length, 1);
+});
 
 test("the first read of the comment gets a second try", needsJq, () => {
   const { status, world, out } = job({ once: ["GET repos/hewntools/hewn/issues/comments/77"] });

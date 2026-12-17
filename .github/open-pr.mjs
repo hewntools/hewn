@@ -25,9 +25,11 @@ const HEAD = /^claude\/([1-9][0-9]*)-[a-z0-9][a-z0-9-]*$/;
 const BASE = /^release\/[0-9]+\.[0-9]+\.[0-9]+$/;
 const NAMES = ["head", "base", "title"];
 // What no title or text may hold once the footer is off: a link into the service's site, whatever the path, the
-// footer's own words in either wording, or a session's id. The site's bare name passes: Hewn's own pages name it
-// as a client that Hewn works with.
-const SERVICE = /\bclaude\.(?:ai|com)[\/?#]|Generated (?:by|with) \[Claude Code\]|session_[0-9A-Za-z]{16,}/i;
+// footer's own words in either wording, or a session's id. The site is the app's host itself, where a session
+// lives. Two things pass: the site's bare name, since Hewn's own pages name it as a client that Hewn works with,
+// and a host under it, since the service's documentation is on such hosts. `claude.ai/Desktop` in a sentence is
+// refused like a link; the session words it another way.
+const SERVICE = /(?<![\w.-])claude\.(?:ai|com)[\/?#]|Generated (?:by|with) \[Claude Code\]|session_[0-9A-Za-z]{16,}/i;
 // Characters that cannot be seen: the format characters (those that turn the reading direction, those with no
 // width, the tag block that can carry hidden letters), the line and paragraph separators, and what Unicode says
 // a display may leave out (the variation selectors and the fillers among them). A title may have no control

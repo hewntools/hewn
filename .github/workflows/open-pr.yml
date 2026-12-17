@@ -69,6 +69,8 @@ jobs:
         run: |
           cd "$RUNNER_TEMP"
           # What the job did goes into the comment that asked. The write is with the job's own token.
+          # A write that fails stops the step here, inside the function: bash does not run the ERR trap below for a
+          # command in a function. So an answer that cannot be written is never followed by another answer.
           say() {
             jq -n --arg body "$1" '{body: $body}' | gh api -X PATCH "repos/$REPO/issues/comments/$COMMENT" --input - --jq .id > /dev/null
             echo "$1"
@@ -149,8 +151,6 @@ jobs:
                 exit 1
               fi
             fi
-            # The change is written. A failure from here on must not answer that it failed.
-            trap - ERR
             say "Pull request: #$there."
             exit 0
           fi
@@ -159,6 +159,4 @@ jobs:
             say "Could not open the pull request: GitHub refused it. The run's log has the answer."
             exit 1
           fi
-          # The pull request is open. A failure from here on must not answer that it failed.
-          trap - ERR
           say "Pull request: #$number."
