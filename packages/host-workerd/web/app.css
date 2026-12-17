@@ -88,8 +88,12 @@ code.token { overflow-wrap: anywhere; }
 .home-grid { --cols: 8; --cell-w: 68px; --cell-h: 60px; --gap-x: 22px; --gap-y: 38px; display: grid; grid-template-columns: repeat(min(var(--n, var(--cols)), var(--cols)), var(--cell-w)); grid-auto-rows: var(--cell-h); column-gap: var(--gap-x); row-gap: var(--gap-y); grid-auto-flow: row dense; }
 @media (min-width: 1280px) { .home-grid { --cols: 12; } }
 @media (min-width: 1720px) { .home-grid { --cols: 16; } }
-/* Too narrow for 8 columns (698 px inside Home's padding, whatever a scrollbar takes): 4, like a phone. */
-@container home (max-width: 697px) { .home-grid { --cols: 4; } }
+/* Too narrow for 8 columns (698 px inside Home's padding, whatever a scrollbar takes): as many as fit, never fewer
+   than 4 (n columns take 90n − 22 px). */
+@container home (max-width: 697px) { .home-grid { --cols: 7; } }
+@container home (max-width: 607px) { .home-grid { --cols: 6; } }
+@container home (max-width: 517px) { .home-grid { --cols: 5; } }
+@container home (max-width: 427px) { .home-grid { --cols: 4; } }
 /* A tool's tile: its 60 px icon fills the cell; its name hangs 6 px under it, in the row gap. */
 .home-grid .tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; height: var(--cell-h); color: var(--text); text-decoration: none; cursor: pointer; border-radius: var(--radius); touch-action: manipulation; -webkit-touch-callout: none; user-select: none; }
 .home-grid .tile:hover { color: var(--text); }
