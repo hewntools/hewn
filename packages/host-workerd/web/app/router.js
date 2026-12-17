@@ -44,10 +44,12 @@ const BAR_MS = 120;
 async function route() {
   for (const fn of leaving.splice(0)) fn();
   forgetHanded();
-  for (const d of document.querySelectorAll("dialog[open]")) d.close();
+  const refresh = location.hash === shown;
+  // Going somewhere closes what's open. A refresh (this page drawn again, after one of its actions) keeps a sheet the
+  // owner has opened since: it's theirs, and it's still over the page it belongs to (hewn #345).
+  if (!refresh) for (const d of document.querySelectorAll("dialog[open]")) d.close();
   const n = ++routing;
   const { page: p, id, sub, arg, q } = parseHash();
-  const refresh = location.hash === shown;
   document.body.classList.remove("app-mode");
   if (p !== "" && !refresh) setWallpaper(await hues(), { dim: true });
   if (n !== routing) return;

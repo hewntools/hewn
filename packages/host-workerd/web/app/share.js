@@ -4,7 +4,7 @@
 // the links that still work, each with Revoke. S3 a link: one version, an expiry, the link shown
 // once. Write it yourself: a tool's sample data, edited by hand.
 import { api, appIcon, confirmDialog, enc, fail, h, modal, setWallpaper, sheetActions, skeleton, svg, tintOf, toast, caps } from "../kit.js";
-import { backBar, go, hues, put, stillHere, view } from "./frame.js";
+import { backBar, go, goAfter, hues, put, stillHere, view } from "./frame.js";
 import { plural } from "./intake.js";
 import { download, openChange } from "./tool-actions.js";
 import { segmented } from "./widgets.js";
@@ -308,10 +308,11 @@ async function samplePage(id) {
   const save = h("button", { class: "primary" }, "Save as a new version");
   save.addEventListener("click", async () => {
     save.disabled = true;
+    const goOn = goAfter();
     status.textContent = "";
     try {
       const b = await api(`/capabilities/${enc(id)}/sample`, { method: "POST", body: { text: text.value } });
-      go(`#/b/${enc(b.buildId)}`);
+      goOn(`#/b/${enc(b.buildId)}`);
     } catch (e) {
       status.textContent = e.message;
       save.disabled = false;

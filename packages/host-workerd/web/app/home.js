@@ -4,7 +4,7 @@ import { api, appIcon, caps, commandBlock, enc, fail, glyphCells, h, holdRefresh
 import { agentTile, agentTileOf, buildJobs, jobPicker } from "./agents.js";
 import { connectDialog } from "./connect.js";
 import { grantsSheet } from "./grants.js";
-import { bar, brand, go, goWith, hewnMachine, leaving, loadSettings, moment, onKey, onLeave, put, routeAgain, sandboxNotice, setSettings, settings, stillHere, topBar, view } from "./frame.js";
+import { bar, brand, go, goAfter, goWith, hewnMachine, leaving, loadSettings, moment, onKey, onLeave, put, routeAgain, sandboxNotice, setSettings, settings, stillHere, topBar, view } from "./frame.js";
 import { hubCard } from "./hub.js";
 import { inboxBtn } from "./inbox.js";
 import { modelChip } from "./intake.js";
@@ -472,10 +472,11 @@ async function firstRun() {
           title: st.purpose,
           onclick: async (e) => {
             e.currentTarget.disabled = true;
+            const goOn = goAfter();
             try {
               const b = await api("/capabilities", { method: "POST", body: { name: st.name, purpose: st.purpose, requirements: st.requirements, ...((await chip?.choice()) ?? {}) } });
               invalidateCaps();
-              go(`#/b/${b.buildId}`);
+              goOn(`#/b/${b.buildId}`);
             } catch (err) {
               e.currentTarget.disabled = false;
               fail(err);

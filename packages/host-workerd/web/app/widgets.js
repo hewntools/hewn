@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Widgets on Home: a placed widget, Add a widget, a widget's options, and a tool's widgets.
 import { ago, api, appIcon, capRef, caps, chip, confirmDialog, enc, fail, h, hueOf, iconUrl, modal, pickerSheet, sheetActions, sheetHead, toast, withContextMenu } from "../kit.js";
-import { go, put, routeAgain } from "./frame.js";
+import { go, goAfter, put, routeAgain } from "./frame.js";
 import { storedEntry } from "./home.js";
 import { askFixLatest, openCapability, openChange } from "./tool-actions.js";
 import { field } from "./tool.js";
@@ -321,11 +321,12 @@ async function toolWidgetsSheet(c) {
                   {
                     class: "ghost sm danger",
                     onclick: async () => {
+                      const goOn = goAfter({ ignoreQuery: true });
                       if (!(await confirmDialog({ title: `Delete “${w.title}”?`, body: `It's removed from ${c.name} (a quick change, no builder) and from Home. The tool and its data stay.`, confirm: "Delete widget", danger: true }))) return;
                       try {
                         const b = await api(`/capabilities/${enc(c.id)}/widgets/${enc(w.name)}`, { method: "DELETE" });
                         close();
-                        go(`#/b/${enc(b.buildId)}`);
+                        goOn(`#/b/${enc(b.buildId)}`);
                       } catch (e) {
                         fail(e);
                       }

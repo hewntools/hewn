@@ -6,7 +6,7 @@ import { actorLabel, ago, api, builderLabel, capRef, caps, confirmDialog, enc, f
 import { changeLine } from "./brief.js";
 import { buildModelWords, installedFrom } from "./build.js";
 import { codeBrowser, versionSource } from "./files.js";
-import { backBar, go, hues, put, sandboxNotice, stillHere, view } from "./frame.js";
+import { backBar, go, goAfter, hues, put, sandboxNotice, stillHere, view } from "./frame.js";
 import { conversationThread } from "./intake.js";
 import { shareButton } from "./share.js";
 import { changeHref, rollbackTo, toolActions } from "./tool-actions.js";
@@ -135,8 +135,9 @@ async function versionPage(id, n, q) {
       "button",
       {
         onclick: async () => {
+          const goOn = goAfter({ ignoreQuery: true });
           const ok = await confirmDialog({ title: `Restore v${v.version}?`, body: `${cap.name} goes back to v${v.version}'s code. Its data stays as it is; restoring is refused if a newer version changed the data in a way older code can't read.`, confirm: "Restore" });
-          if (ok) rollbackTo(c, v.version).then(() => go(`#/c/${enc(id)}`), fail);
+          if (ok) rollbackTo(c, v.version).then(() => goOn(`#/c/${enc(id)}`), fail);
         },
       },
       "Restore…",
