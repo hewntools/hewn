@@ -21,15 +21,10 @@ const slug = (s) =>
     .replace(/^-|-$/g, "");
 
 /** #/new: the intake as a moment screen. `?connection=<service>` asks for a connection only. */
-/**
- * Where a build started on the intake page goes: its page, while the owner is still on this one (hewn #346). A view is
- * kept across visits (its chat goes on), so each visit takes its own guard; the query changes as it's used (replaceState).
- * Nothing until the page is drawn: this module loads while frame.js is still loading (a cycle through the router), so
- * goAfter can't be called here.
- */
-let goHere = () => {};
 async function intakePage(q) {
-  goHere = goAfter({ once: false, ignoreQuery: true });
+  // Where a build started here goes: its page, only while the owner is still on this visit of it (hewn #346). Each
+  // visit draws its own view, with its own guard; the query changes as it's used (replaceState).
+  const goHere = goAfter({ once: false, ignoreQuery: true });
   const here = stillHere();
   const service = q.get("connection");
   setWallpaper(await hues(service ? [260, 200] : [125, 250]));

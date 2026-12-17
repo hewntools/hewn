@@ -771,6 +771,37 @@ try {
       await page.unroute("**/api/capabilities/reading-list/rollback");
       await page.goto(`${web}/#/`);
     }
+    // Gone and come back before it's done: the visit it started on is over, so it stays where the owner is (hewn #346).
+    let letGo2!: () => void;
+    const held2 = new Promise<void>((go) => (letGo2 = go));
+    let holding2 = false;
+    await page.route("**/api/capabilities/reading-list/rollback", async (r: any) => {
+      holding2 = true;
+      await held2;
+      await r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ from: 2, to: 1 }) });
+    });
+    try {
+      // The first restore's toast gone, so the one waited for below is this one's.
+      await page.waitForFunction(() => ![...document.querySelectorAll(".toast")].some((t) => t.textContent?.includes("is back on v1")), null, { timeout: 30_000 });
+      await page.goto(`${web}/#/c/reading-list/v/1`);
+      await page.getByRole("button", { name: "Restore…" }).click();
+      const confirm = page.locator("dialog[open]", { hasText: "Restore v1?" });
+      await confirm.getByRole("button", { name: "Restore", exact: true }).click();
+      for (let i = 0; i < 50 && !holding2; i++) await page.waitForTimeout(50);
+      if (!holding2) throw new Error("the second restore never reached the network");
+      await page.goto(`${web}/#/settings/ai`);
+      await page.locator("main.settings-layout").waitFor();
+      await page.goto(`${web}/#/c/reading-list/v/1`);
+      await page.getByRole("button", { name: "Restore…" }).waitFor();
+      letGo2();
+      await page.locator(".toast", { hasText: "is back on v1" }).waitFor();
+      const at = await page.evaluate(() => location.hash);
+      if (at !== "#/c/reading-list/v/1") throw new Error(`the restore from an earlier visit took the owner to ${at}`);
+    } finally {
+      letGo2();
+      await page.unroute("**/api/capabilities/reading-list/rollback");
+      await page.goto(`${web}/#/`);
+    }
     const status = await sv.admin("status", {});
     if (status.capabilities.find((c: any) => c.id === "reading-list")?.version !== 2) throw new Error("the held restore reached Hewn");
   });
