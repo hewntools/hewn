@@ -15,11 +15,12 @@ import { uiCsp, withShim } from "@hewntools/host-workerd/surface/ui.ts";
 
 /**
  * The fit is measured in fonts whose glyphs are the same width wherever the check runs: Arial (macOS, Windows), or
- * Liberation Sans or Arimo (Linux), cut to Arial's metrics, with `FIT_TRACK` added between letters so text is at least
- * as wide as SF, Home's font on Macs and iPhones: SF is up to 0.6 px a letter wider at 11–13 px, less as it grows.
- * What fits here fits there. (A Linux desktop's system-ui, DejaVu Sans say, can be wider still.) Home's own stack starts at system-ui, which a machine resolves as it likes
- * (a Linux one with only the Liberation fonts to Liberation Mono, far wider), so measured in it the same widget would
- * fit on one machine and not on another (hewn #323). Mono stays Home's: a widget's title is one line cut short with an
+ * Liberation Sans or Arimo (Linux), cut to Arial's metrics, with `FIT_TRACK` added between letters (buttons too, which
+ * don't inherit it) so text is at least as wide as SF, Home's font on Macs and iPhones: SF is up to 0.6 px a letter
+ * wider at 11–13 px, less as it grows. What fits here fits there. (A Linux desktop's system-ui, DejaVu Sans say, can be
+ * wider still.) Home's own stack starts at system-ui, which a machine resolves as it likes (a Linux one with only the
+ * Liberation fonts to Liberation Mono, far wider), so measured in it the same widget would fit on one machine and not
+ * on another (hewn #323). Mono stays Home's, a chart's included: a widget's title is one line cut short with an
  * ellipsis, and a chart's legend can wrap, but monospace advances barely differ between machines. Owners' browsers
  * still draw widgets in Home's fonts.
  */
@@ -35,7 +36,8 @@ const SHEET_HTML = `<!doctype html><html><head><meta charset="utf-8"><title>Widg
 const SHEET_CSS = `body { padding: 24px; } #sheet { display: flex; flex-wrap: wrap; gap: 28px 20px; align-items: flex-start; }
 figure { margin: 0; display: flex; flex-direction: column; gap: 6px; } figcaption { font: 11px var(--mono); color: var(--text-3); }
 .cell { display: flex; --font: ${FIT_FONT}; font-family: var(--font); letter-spacing: ${FIT_TRACK}; }
-.cell .jw-value { letter-spacing: calc(-0.03em + ${FIT_TRACK}); } .cell .jw .jw-value.jw-value-sm { letter-spacing: calc(-0.01em + ${FIT_TRACK}); } .cell .jw-unit { letter-spacing: ${FIT_TRACK}; } .cell > .jw { flex: 1; } .small { width: 112px; height: 116px; } .medium { width: 236px; height: 116px; } .large { width: 236px; height: 268px; }`;
+.cell .jw-value { letter-spacing: calc(-0.03em + ${FIT_TRACK}); } .cell .jw .jw-value.jw-value-sm { letter-spacing: calc(-0.01em + ${FIT_TRACK}); } .cell .jw-unit { letter-spacing: ${FIT_TRACK}; }
+.cell button { letter-spacing: ${FIT_TRACK}; } .cell .chart { letter-spacing: normal; } .cell > .jw { flex: 1; } .small { width: 112px; height: 116px; } .medium { width: 236px; height: 116px; } .large { width: 236px; height: 268px; }`;
 const SHEET_JS = `import { renderWidget } from "/_platform/widgets.js";
 // First, so a widget that fails to render can't leave it unanswered: whether the fit's fonts are here.
 const probe = document.createElement("canvas").getContext("2d");
