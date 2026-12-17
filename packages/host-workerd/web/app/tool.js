@@ -6,7 +6,6 @@ import { buildPanel } from "./build.js";
 import { bar, glassBack, hues, onLeave, put, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
 import { grantsSheet } from "./grants.js";
 import { askFeedbackOnOpen, intakeView } from "./intake.js";
-import { route } from "./router.js";
 import { runFailure } from "./schedules.js";
 import { shareButton } from "./share.js";
 import { askFix, capabilityMenu, fixButton, inlineRename, rollbackTo, wideOnly } from "./tool-actions.js";
@@ -499,9 +498,10 @@ async function runPage(id, q) {
   );
   const main = h("main", { class: "run" }, list, right);
   const drawerApi = {};
-  // Reload (and the drawer's Undo, after its call) draws this page again only while it's shown. The page itself, not its
-  // address: picking an operation rewrites that (replaceState).
-  const [barEl, layout] = withDrawer(c, q, main, { reload: () => here() && route(), noUi: true, api: drawerApi });
+  // Reload (and the drawer's Undo, after its call) draws this page again only while it's shown: its path, as picking an
+  // operation rewrites the query (replaceState).
+  const reload = routeAgain({ ignoreQuery: true });
+  const [barEl, layout] = withDrawer(c, q, main, { reload, noUi: true, api: drawerApi });
   const feedbackSlot = h("div", { class: "feedback-slot" });
   view(barEl, sandboxNotice(), layout, feedbackSlot);
   if (selected) select(selected);

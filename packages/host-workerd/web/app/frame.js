@@ -132,17 +132,22 @@ const stillHere = () => {
  * there (hewn #327, #335). Only leaving spends it: a route() that draws the same address again (another action's
  * redraw) keeps it, so two actions on one page each draw it when they end. And the address is read where it ends too:
  * it changes a moment before the hashchange whose route() is the leaving.
+ * - `once`: one action's own guard; it stops watching once it has drawn the page.
+ * - `draw`: what drawing the page again is, when it isn't route() (Home's edit mode redraws itself).
+ * - `ignoreQuery`: the page rewrites its own query as it's used (the run view's `?op=`), so only the path counts.
+ * Until then each guard stays on the leaving list, put back after every redraw at its address: a few small closures per
+ * visit, all dropped when the owner leaves.
  */
-const routeAgain = ({ once = false } = {}) => {
-  const at = location.hash;
-  // Done once the owner has left, or (`once`: one action's own guard) once it has drawn the page: it stops watching then.
+const routeAgain = ({ once = false, draw = route, ignoreQuery = false } = {}) => {
+  const where = () => (ignoreQuery ? location.hash.split("?")[0] : location.hash);
+  const at = where();
   let done = false;
-  const watch = () => onLeave(() => !done && (location.hash === at ? watch() : (done = true)));
+  const watch = () => onLeave(() => !done && (where() === at ? watch() : (done = true)));
   watch();
   return () => {
-    if (done || location.hash !== at) return;
+    if (done || where() !== at) return;
     if (once) done = true;
-    route();
+    draw();
   };
 };
 

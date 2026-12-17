@@ -157,7 +157,8 @@ function widgetPreview(cap, capabilityId, w, { size, input = {} }) {
  * size you pick, add it. Making new widgets goes to the intake ("Describe a new one ›").
  */
 async function addWidgetSheet({ capabilityId, widget, onAdded } = {}) {
-  const again = routeAgain({ once: true });
+  // The page again once a widget is added, while it's still shown: its own redraw (onAdded), or route().
+  const again = routeAgain({ once: true, ...(onAdded ? { draw: onAdded } : {}) });
   const [{ gallery }, all] = await Promise.all([api("/home"), caps(true)]);
   const offered = gallery.flatMap((g) => g.widgets.map((w) => ({ g, w, cap: all.get(g.capabilityId) ?? { id: g.capabilityId, name: g.name } })));
   let only = capabilityId ?? null;
@@ -234,7 +235,7 @@ async function addWidgetSheet({ capabilityId, widget, onAdded } = {}) {
     },
     { width: 520 },
   );
-  if (added) onAdded ? onAdded() : (location.hash === "" || location.hash === "#/") && again();
+  if (added) onAdded ? again() : (location.hash === "" || location.hash === "#/") && again();
 }
 
 /** A placed widget's options: the form it was added with, filled in, live preview; saves the layout with the new input. */
