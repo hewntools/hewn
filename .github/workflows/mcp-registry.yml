@@ -4,7 +4,8 @@ name: MCP Registry
 # Publishes a released version's server.json to the official MCP Registry (io.github.hewntools/hewn). It signs in with
 # GitHub's OIDC token, which proves it is this workflow in this repository: no credential exists anywhere. Started by
 # hand once the version's npm package is approved, since the registry checks that @hewntools/cli at that version is on
-# npm and names the server (docs/internal/releasing.md). A version can't be published twice.
+# npm and names the server (docs/internal/releasing.md). Releases only: a pre-release stays off the registry. A version
+# can't be published twice.
 on:
   workflow_dispatch:
     inputs:
@@ -18,6 +19,7 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
       id-token: write
@@ -32,7 +34,8 @@ jobs:
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::not a release's tag: $TAG"; exit 1; }
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.tag }}
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
       - name: server.json names the tag's version
         run: |
           v="${TAG#v}"
