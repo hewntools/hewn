@@ -151,9 +151,10 @@ async function rollbackTo(c, version) {
   const r = await api(`/capabilities/${id}/rollback`, { method: "POST", body: { version } });
   invalidateCaps();
   toast(`${c.name} is back on v${r.to}`, {
-    // The page shown when Undo is pressed, drawn again once it's done, if the owner is still there.
+    // The page shown when Undo is pressed, drawn again once it's done, if the owner is still there: its path, as a tool's
+    // page rewrites its query when the drawer opens or closes (replaceState).
     undo: () => {
-      const again = routeAgain({ once: true });
+      const again = routeAgain({ once: true, ignoreQuery: true });
       return api(`/capabilities/${id}/rollback`, { method: "POST", body: { version: r.from } }).then(() => (invalidateCaps(), again()));
     },
   });
@@ -281,7 +282,7 @@ async function deleteDialog(c) {
     toast(`Deleted ${c.name}`, {
       dot: "",
       undo: async () => {
-        const again = routeAgain({ once: true });
+        const again = routeAgain({ once: true, ignoreQuery: true });
         await api(`/capabilities/${enc(c.id)}/restore`, { method: "POST" });
         invalidateCaps();
         toast(`Restored ${c.name}`);
