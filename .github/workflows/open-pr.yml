@@ -11,8 +11,8 @@
 # What this keeps out of public view is the link to the session, in a pull request's text and its history. It
 # does not hide that an agent wrote: every comment of a session ends with the service's plain footer line, which
 # has no link to the session, and the ask is such a comment. Its first version, that line included, stays in the
-# comment's edit history. A title or a text that still names the service's site once the footer is off is
-# refused, so a footer in a new shape does not get through.
+# comment's edit history. A title or a text that still links into the service's site, or names a session, once
+# the footer is off is refused, so a footer in a new shape does not get through.
 #
 # - The run is read from the default branch only: an `issue_comment` run takes its workflow from there, and the
 #   script is fetched from there. Nothing on a work branch is run or read.
@@ -149,6 +149,8 @@ jobs:
                 exit 1
               fi
             fi
+            # The change is written. A failure from here on must not answer that it failed.
+            trap - ERR
             say "Pull request: #$there."
             exit 0
           fi
@@ -157,4 +159,6 @@ jobs:
             say "Could not open the pull request: GitHub refused it. The run's log has the answer."
             exit 1
           fi
+          # The pull request is open. A failure from here on must not answer that it failed.
+          trap - ERR
           say "Pull request: #$number."

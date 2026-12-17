@@ -57,6 +57,11 @@ for (const [name, text] of footers) {
   });
 }
 
+test("the site's bare name passes: Hewn's pages name it as a client", () => {
+  const got = ask(form({ title: "Connect claude.ai through the tunnel", text: `claude.ai and Claude Desktop connect the same way.\n\n${TEXT}` }), 381);
+  assert.equal(got.ok, true);
+});
+
 test("Windows line endings give the same answer", () => {
   assert.deepEqual(ask(form().replace(/\n/g, "\r\n"), 381), ask(form(), 381));
 });
@@ -100,6 +105,7 @@ const refused: [string, string, number][] = [
   ["a footer on another host of the service", form({ text: `${TEXT}\n\n_Made with [Claude Code](https://claude.com/code/session_01ABCDEFGHJKLMNOPQRSTUVW)_` }), 381],
   ["a session's id with no link", form({ text: `${TEXT}\n\nSession: session_01ABCDEFGHJKLMNOPQRSTUVW` }), 381],
   ["a link to the service's site with another path", form({ text: `${TEXT}\n\nhttps://claude.ai/s/01ABCDEF` }), 381],
+  ["a link to the service's site with only a query", form({ text: `${TEXT}\n\nhttps://claude.ai?session=01ABCDEF` }), 381],
   ["the service's other footer wording", form({ text: `${TEXT}\n\nGenerated with [Claude Code](https://example.com/x)` }), 381],
   ["a session's id inside a longer word", form({ text: `${TEXT}\n\nx_session_01ABCDEFGHJKLMNOPQRSTUVW` }), 381],
   ["a text with an emoji that has a variation selector", form({ text: `${TEXT}\n\nDone \u2714\ufe0f` }), 381],
@@ -275,7 +281,7 @@ const stops: [string, Partial<World>, Record<string, string>, string][] = [
   ["a first line with more than the mark", { comment: form().replace(MARK, `${MARK} please`) }, {}, "Could not open the pull request: the comment's first line is not the mark alone."],
   ["no token stored", {}, { BOT_TOKEN: "" }, "Could not open the pull request: the machine account's token is not stored for this job."],
   ["a branch for another issue", { comment: form({ head: "claude/380-other" }) }, {}, "Could not open the pull request: `head` is a branch for another issue than this one."],
-  ["a footer in a shape the script does not know", { comment: `${form()}\n\n---\n\n${LINKED}` }, {}, "Could not open the pull request: the text still has the service's footer, or names the service's site or a session."],
+  ["a footer in a shape the script does not know", { comment: `${form()}\n\n---\n\n${LINKED}` }, {}, "Could not open the pull request: the text still has the service's footer, or links into the service's site or names a session."],
   ["a branch that GitHub does not know", { branches: ["release/0.4.16"] }, {}, `Could not open the pull request: the branch \`${HEAD}\` is not on GitHub.`],
   ["a branch lookup that fails another way", { fail: { "GET repos/hewntools/hewn/branches/": "Server Error (HTTP 502)" } }, {}, `Could not open the pull request: GitHub did not answer about the branch \`${HEAD}\`. The run's log has the answer.`],
   ["GitHub refuses the pull request", { fail: { "POST repos/hewntools/hewn/pulls": "Validation Failed (HTTP 422)" } }, {}, "Could not open the pull request: GitHub refused it. The run's log has the answer."],
