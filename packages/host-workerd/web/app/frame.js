@@ -133,12 +133,17 @@ const stillHere = () => {
  * redraw) keeps it, so two actions on one page each draw it when they end. And the address is read where it ends too:
  * it changes a moment before the hashchange whose route() is the leaving.
  */
-const routeAgain = () => {
+const routeAgain = ({ once = false } = {}) => {
   const at = location.hash;
-  let left = false;
-  const watch = () => onLeave(() => (location.hash === at ? watch() : (left = true)));
+  // Done once the owner has left, or (`once`: one action's own guard) once it has drawn the page: it stops watching then.
+  let done = false;
+  const watch = () => onLeave(() => !done && (location.hash === at ? watch() : (done = true)));
   watch();
-  return () => !left && location.hash === at && route();
+  return () => {
+    if (done || location.hash !== at) return;
+    if (once) done = true;
+    route();
+  };
 };
 
 /** replaceChildren, skipping the false/null/"" that conditional children produce. */

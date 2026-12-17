@@ -551,7 +551,7 @@ function runForm(id, cap, op) {
   };
   // Review's sheet, then this page again, while it's shown: taken as it's clicked, as the address changes with the operation.
   const review = () => {
-    const again = routeAgain();
+    const again = routeAgain({ once: true });
     grantsSheet(id).then((ok) => ok && again());
   };
   return [

@@ -79,7 +79,7 @@ function needIcon(n, all, size = 36) {
 /** What a Needs-you row opens: its own sheet (or page). */
 async function openNeed(n) {
   // Home again once the need is dealt with, if that's where it started and still is.
-  const again = routeAgain();
+  const again = routeAgain({ once: true });
   closeInbox();
   try {
     if (n.kind === "grant") await grantsSheet(n.capabilityId);

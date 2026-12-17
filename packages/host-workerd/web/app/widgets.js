@@ -157,7 +157,7 @@ function widgetPreview(cap, capabilityId, w, { size, input = {} }) {
  * size you pick, add it. Making new widgets goes to the intake ("Describe a new one ›").
  */
 async function addWidgetSheet({ capabilityId, widget, onAdded } = {}) {
-  const again = routeAgain();
+  const again = routeAgain({ once: true });
   const [{ gallery }, all] = await Promise.all([api("/home"), caps(true)]);
   const offered = gallery.flatMap((g) => g.widgets.map((w) => ({ g, w, cap: all.get(g.capabilityId) ?? { id: g.capabilityId, name: g.name } })));
   let only = capabilityId ?? null;

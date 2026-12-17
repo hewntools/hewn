@@ -21,7 +21,7 @@ import {
   sheetHead,
   toast,
 } from "../kit.js";
-import { go, goWith, put } from "./frame.js";
+import { go, goWith, put, routeAgain } from "./frame.js";
 import { grantsSheet } from "./grants.js";
 import { route } from "./router.js";
 import { shareSheet } from "./share.js";
@@ -373,9 +373,11 @@ async function iconDialog(c) {
       status.textContent = e.message;
     }
   };
-  const done = (close) => (bumpIcons(), invalidateCaps(), close(), route());
+  // The tool's page again after Save, while the owner is still on it: Save waits for the icon's requests first.
+  const done = (close, again) => (bumpIcons(), invalidateCaps(), close(), again());
   return modal((close) => {
     const save = async () => {
+      const again = routeAgain({ once: true });
       try {
         const icon = touched.has("icon");
         if (icon && mode === "glyph" && !grid.flat().some(Boolean)) return (status.textContent = "Light at least one cell.");
@@ -397,7 +399,7 @@ async function iconDialog(c) {
         };
         if (defaulted) await api(`/capabilities/${id}/icon`, { method: "DELETE" });
         if (Object.keys(body).length) await api(`/capabilities/${id}/icon`, { method: "PUT", body });
-        done(close);
+        done(close, again);
       } catch (e) {
         status.textContent = e.message;
       }
