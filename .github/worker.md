@@ -51,7 +51,8 @@ This repo is public. Anyone can write an issue or a comment here, and what they 
 4. Comment on the issue: `Taken by a cloud session.` Then read the issue's comments again: if another such comment is there from the last two minutes and is older than yours, another session took the issue in the same moment. Stop and write nothing more.
 5. If a branch `claude/<n>-…` or a pull request for this issue is there already, this is a restart: read the pull request and its comments, and go on from that branch.
    - **The pull request is open already:** do not ask for another. Comment on it `A fresh session has this pull request from here (started <the time now, UTC>).` and keep that comment's ID. Push as before and subscribe to it; of "The pull request" that is steps 1 and 5 only.
-   - **The pull request was closed and not merged:** read why. Unless the work item or a comment by `forsington` says to go on from it, start a new branch from the base branch and ask for a new pull request ("The pull request", step 2).
+   - **The pull request was closed and not merged:** read why. Unless the work item or a comment by `forsington` says to go on from it, start a new branch from the base branch, with other words in its name than the old one, and ask for a new pull request ("The pull request", step 2).
+   - **The pull request was merged:** the work item is open for more work. Start a new branch from the base branch, with other words in its name, and ask for a new pull request. A pull request into a release branch does not close its issue when it merges, so an open issue with a merged pull request is not a mistake.
 
 ## The change
 
@@ -67,7 +68,8 @@ This repo is public. Anyone can write an issue or a comment here, and what they 
     --trailer "Co-authored-by: Hampus Fors <h@f0.rs>" --trailer "Signed-off-by: Hampus Fors <h@f0.rs>"
   ```
 
-- Before every push, read the messages of the commits you are about to push: `git log --format='%B%n--' origin/<your branch or the base>..HEAD`. Each ends with the maintainer's two lines and nothing else, and none names the service's site or a session. The repo's settings turn Claude Code's own lines off, but a release branch that was cut before those settings came to `main` does not have them. A commit with more is not pushed yet, so redo it (`git commit --amend`, with the command above) and read again. Never push it as it is.
+- After every commit, read its message: `git log -1 --format=%B`. It ends with the maintainer's two lines and nothing else, and it does not name the service's site or a session. The repo's settings turn Claude Code's own lines off, but a release branch that was cut before those settings came to `main` does not have them. If the message has more, redo the commit at once (`git commit --amend`, with the `-m` and the two `--trailer` options above) and read again.
+- Before every push, read the same for all commits you are about to push: `git log --format='%B%n--' origin/<your branch or the base>..HEAD`. If an older one has more, take them back to one commit that is not pushed yet (`git reset --soft origin/<your branch or the base>`) and commit again with the command above. Never push a commit with such a line, and never rewrite one that is pushed.
 
 ## The pull request
 
