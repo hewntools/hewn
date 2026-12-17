@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { execFile, execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { appendFileSync, constants, copyFileSync, createWriteStream, existsSync, type FSWatcher, mkdirSync, opendirSync, readdirSync, readFileSync, rmSync, statSync, watch, writeFileSync } from "node:fs";
+import { appendFileSync, constants, copyFileSync, createWriteStream, existsSync, type FSWatcher, lstatSync, mkdirSync, opendirSync, readdirSync, readFileSync, rmSync, statSync, watch, writeFileSync } from "node:fs";
 import { cp } from "node:fs/promises";
 import { createInterface } from "node:readline";
 import { homedir, platform } from "node:os";
@@ -138,16 +138,19 @@ const minutesText = (ms: number) => {
 };
 
 /**
- * Whether a file in the workspace was written since `since`: the idle stop's last look, for writes a watch hasn't
+ * Whether a file in the workspace was written at or after `since`: the idle stop's last look, for writes a watch hasn't
  * told of yet (macOS's FSEvents delivers late under load, and elsewhere a folder made after the run started isn't
- * watched). A bounded walk (4 folders down, 5,000 entries, read one at a time) past dot folders and what a build never
- * keeps; dot files count, as the watch's do. Two seconds before `since` count too, for file times kept to the second.
- * A time ahead of now (a file copied from a clock that runs fast) isn't a write: it would put the stop off until then.
+ * watched). A bounded walk (4 folders down, 5,000 entries, read one at a time) past dot folders, links and what a build
+ * never keeps; dot files count, as the watch's do. A time ahead of now (a file copied from a clock that runs fast) isn't
+ * a write: it would put the stop off until then. On a file system that keeps times to the second, a write in the second
+ * before `since` isn't counted: the run is resumed, as for any idle stop.
  */
 export function writtenSince(workspace: string, since: number): boolean {
   const now = Date.now();
   let seen = 0;
   const walk = (dir: string, depth: number): boolean => {
+    // Not a link (swapped in since it was listed): the walk stays inside the workspace.
+    if (dir && lstatSync(join(workspace, dir)).isSymbolicLink()) return false;
     const d = opendirSync(join(workspace, dir));
     try {
       for (let e = d.readSync(); e; e = d.readSync()) {
@@ -155,7 +158,7 @@ export function writtenSince(workspace: string, since: number): boolean {
         const rel = join(dir, e.name);
         if (isArtefact(rel)) continue;
         try {
-          if (e.isDirectory() ? !e.name.startsWith(".") && depth < 4 && walk(rel, depth + 1) : e.isFile() && within(statSync(join(workspace, rel)).mtimeMs, since - 2000, now)) return true;
+          if (e.isDirectory() ? !e.name.startsWith(".") && depth < 4 && walk(rel, depth + 1) : e.isFile() && within(statSync(join(workspace, rel)).mtimeMs, since, now)) return true;
         } catch {
           // Gone meanwhile: nothing written there to tell.
         }
@@ -268,8 +271,8 @@ export async function runCli(command: string, args: string[], job: BuildJob, for
     const stopIdle = () =>
       setImmediate(() => {
         if (ended) return;
-        const quiet = Date.now() - lastSign;
-        if (quiet < idleMs) return void (clearTimeout(idleTimer), (idleTimer = setTimeout(stopIdle, idleMs - quiet)));
+        const quietFor = Date.now() - lastSign;
+        if (quietFor < idleMs) return void (clearTimeout(idleTimer), (idleTimer = setTimeout(stopIdle, idleMs - quietFor)));
         if (writtenSince(job.workspace, lastSign)) busy(true);
         else ((idle = true), stopRun(child));
       });

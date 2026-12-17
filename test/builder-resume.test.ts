@@ -405,6 +405,24 @@ describe("a builder is stopped only when it does nothing (no time limit)", () =>
     const dead = await failure(quiet("setTimeout(() => {}, 60_000);", 300).run());
     assert.equal(dead.idle, true);
     assert.equal(dead.active, false);
+    // Files Hewn wrote just before the run (BUILDER.md, the brief) aren't the run's work: still hung from the start.
+    const briefed = quiet("setTimeout(() => {}, 60_000);", 300);
+    writeFileSync(join(briefed.j.workspace, "BUILDER.md"), "x");
+    const unbriefed = await failure(briefed.run());
+    assert.equal(unbriefed.idle, true);
+    assert.equal(unbriefed.active, false, "Hewn's own files don't count as work");
+    // Its timer a moment early by the wall clock: the stop isn't quiet that long yet, waits out the rest, and stops.
+    const realNow = Date.now;
+    const early = quiet("setTimeout(() => {}, 5_000);", 300);
+    const ran = failure(early.run());
+    const lag = Date.now() + 50;
+    Date.now = () => (realNow() > lag ? realNow() - 150 : realNow());
+    try {
+      const e = await ran;
+      assert.equal(e.idle, true, "stopped, not left to run out");
+    } finally {
+      Date.now = realNow;
+    }
     // Start-up events alone (a line its formatter shows nothing for) aren't work done: hung all the same.
     const started = await failure(quiet(`console.log('"init"'); setTimeout(() => {}, 60_000);`, 300).run());
     assert.equal(started.idle, true);
@@ -431,6 +449,8 @@ describe("a builder is stopped only when it does nothing (no time limit)", () =>
       at("node_modules/x/index.js", Date.now() - 1_000);
       at(".git/index", Date.now() - 1_000);
       assert.equal(writtenSince(ws, since), false, "not in what a build never keeps");
+      at("just-before.txt", since - 1_000);
+      assert.equal(writtenSince(ws, since), false, "a write before the last sign of life was counted then");
       at("ahead.txt", Date.now() + 3_600_000);
       assert.equal(writtenSince(ws, since), false, "a time ahead of now isn't a write");
       at(".env", Date.now() - 1_000);
