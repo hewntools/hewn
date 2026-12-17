@@ -10,8 +10,6 @@ import { grantsSheet, grantText, kindPill, signInDialog, TIERS } from "./grants.
 import { buildingLabel } from "./home.js";
 import { plural } from "./intake.js";
 import { modelPicker, titleCase } from "./models.js";
-// The toast's Undo draws the page you're on, whichever it is: a plain route().
-import { route } from "./router.js";
 import { addScheduleSheet, scheduleRow } from "./schedules.js";
 import { changeHref, download, fixSuspended, inlineRename, openCapability, openChange, resumeSuspended, suspendedText, toolActions } from "./tool-actions.js";
 import { modelSpend, ownCap, quickBuild, quickModelChange, saveOwnCap, toolModelSheet } from "./tool-model.js";
@@ -265,7 +263,7 @@ async function infoPage(id) {
   const revoke = async (i) => {
     try {
       await api(`/capabilities/${enc(id)}/grants/revoke`, { method: "POST", body: { grant: i.grant } });
-      toast(`Revoked ${i.kind === "host" ? "host access" : "access"}`, { dot: "", undo: () => api(`/capabilities/${enc(id)}/grants/approve`, { method: "POST", body: { grant: i.grant } }).then(() => (toast("Restored"), invalidateCaps(), route()), fail) });
+      toast(`Revoked ${i.kind === "host" ? "host access" : "access"}`, { dot: "", undo: () => api(`/capabilities/${enc(id)}/grants/approve`, { method: "POST", body: { grant: i.grant } }).then(() => (toast("Restored"), refresh()), fail) });
       refresh();
     } catch (e) {
       fail(e);
@@ -453,7 +451,7 @@ async function infoPage(id) {
       "div",
       { class: "info-widget" },
       preview.el,
-      h("div", { class: "row tight info-widget-foot" }, onHome ? h("span", { class: "small faint grow" }, `${SIZE_LETTER[onHome.size] ?? ""} on Home`) : h("button", { class: "link sm grow", onclick: () => addWidgetSheet({ capabilityId: id, widget: w.name, onAdded: again }).then(again) }, "Add to Home"), sizes),
+      h("div", { class: "row tight info-widget-foot" }, onHome ? h("span", { class: "small faint grow" }, `${SIZE_LETTER[onHome.size] ?? ""} on Home`) : h("button", { class: "link sm grow", onclick: () => addWidgetSheet({ capabilityId: id, widget: w.name, onAdded: again }) }, "Add to Home"), sizes),
     );
   };
   const widgetSection = section(
