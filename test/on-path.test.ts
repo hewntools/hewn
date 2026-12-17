@@ -36,7 +36,8 @@ test("a program is found on PATH as `command -v` finds it: a file it may run, by
     const path0 = process.env.PATH;
     delete process.env.PATH;
     try {
-      assert.equal(whereOnPath("sh"), "/bin/sh");
+      // The shell's default PATH has /usr/bin first: where /bin is merged into it (most Linux), sh is found there.
+      assert.equal(whereOnPath("sh"), existsSync("/usr/bin/sh") ? "/usr/bin/sh" : "/bin/sh");
       assert.equal(whereOnPath("runs"), undefined);
     } finally {
       process.env.PATH = path0;
