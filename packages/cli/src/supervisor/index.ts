@@ -162,6 +162,25 @@ export function copySwitchesFromEnv(env: NodeJS.ProcessEnv = process.env): { sch
 export type ChannelKind = "sockets" | "ports";
 
 /**
+ * GET /health on a process's socket or port: true once it answers 200 within `timeoutMs`. Too slow is a failed check,
+ * but the connection stays until the answer comes (`answered` hears it then): one closed before workerd has accepted
+ * it made workerd exit on macOS before 1.20261126 (#328). A process that never answers is restarted by the watchdog,
+ * which ends it.
+ */
+export function askHealth(at: { socketPath: string } | { host: string; port: number }, timeoutMs: number, answered?: (status: number) => void): Promise<boolean> {
+  return new Promise<boolean>((done) => {
+    const req = httpRequest({ ...at, path: "/health", timeout: timeoutMs }, (res) => {
+      res.resume();
+      answered?.(res.statusCode ?? 0);
+      done(res.statusCode === 200);
+    });
+    req.on("timeout", () => done(false));
+    req.on("error", () => done(false));
+    req.end();
+  });
+}
+
+/**
  * HEWN_CHANNEL=ports: the platform and the tools talk over loopback ports, for a machine that makes no Unix sockets.
  * Unset is sockets. Anything else is refused, so that a typo doesn't pass for a choice.
  */
@@ -1010,22 +1029,16 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
     }
   };
   /** The tools process's /health, on its socket. */
-  const toolsHealthy = (timeoutMs: number) =>
-    new Promise<boolean>((done) => {
-      // An answer to a check sent before the latest start (the old process's) doesn't count for the new one.
-      const start = toolsStarts;
-      const req = httpRequest({ ...toolsAt, path: "/health", timeout: timeoutMs }, (res) => {
-        res.resume();
-        if (res.statusCode === 200 && toolsStarts === start) {
-          toolsAnswered = start;
-          rmSync(secretDirs.tools, { recursive: true, force: true });
-        }
-        done(res.statusCode === 200);
-      });
-      req.on("timeout", () => (req.destroy(), done(false)));
-      req.on("error", () => done(false));
-      req.end();
+  const toolsHealthy = (timeoutMs: number) => {
+    // An answer to a check sent before the latest start (the old process's) doesn't count for the new one.
+    const start = toolsStarts;
+    return askHealth(toolsAt, timeoutMs, (status) => {
+      if (status === 200 && toolsStarts === start) {
+        toolsAnswered = start;
+        rmSync(secretDirs.tools, { recursive: true, force: true });
+      }
     });
+  };
   const waitFor = async (check: (ms: number) => Promise<boolean>, what: string) => {
     for (let i = 0; !(await check(500)); i++) {
       if (i > 150) throw new Error(`${what} did not start`);
