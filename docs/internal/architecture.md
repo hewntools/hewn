@@ -285,6 +285,7 @@ The home is `~/.hewn` for an npm install and `data/` in a checkout run with `./i
 - `workerd/blobs/`: version blobs, owner icons, build screenshots, build transcripts, the owner's attachments.
 - `builds/`: workspaces (deleted a day after the build ends) and transcripts (copied into blobs when the build ends; the copy here goes after 30 days).
 - `builder-home/`: the builders' and intake's own config directories.
+- The home is its owner's alone (`owner-only.ts`): made 0700; `hewn serve` runs with umask 077, so what it and its workerds make is 0600; and at a start that finds the home open to other users (an earlier version's), it closes it, all in it, once (`closeTree`, as `chmod -R go-rwx`, links left and never followed), and so its data folder where that's a link elsewhere, and the homes a restore set aside. Never the user's own home folder, nor one that holds it; best effort. Backups are written 0600 (a partial an interrupted write left is replaced), and the backups in every folder that holds them (`backupDirs`) are made so, regular files only. `hewn export --out` writes 0600.
 - `platform.json`: machine settings (backup folder, `publicListen`, sandbox). `supervisor.json`: the running supervisor's address and tokens. `format.json`: the data format version. `logs/hewn.log`: the service log.
 - Backups: nightly zip files of consistent SQLite snapshots plus blobs, never the secrets key (`backup.ts`, `zip.ts`), in `<home>-backups/` or the owner's backup folder; 7 daily and 4 weekly are kept.
 

@@ -50,6 +50,7 @@ import { workerdBinary } from "../app-dir.ts";
 import { signalChild, signalGroup, stopLeftover } from "./group.ts";
 import { makeSecretsFolder, secretsFolder, secretsFolderName } from "../secrets-dir.ts";
 import { setScratch } from "../scratch.ts";
+import { keepToOwner } from "../owner-only.ts";
 
 /** The watchdog an owner's Hewn runs: a health check a second, and a restart past the stall rule's 10 s. */
 export const WATCHDOG = { intervalMs: 1000, stallMs: STALL_MS };
@@ -558,6 +559,7 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
   mkdirSync(resolve(o.home.root, "workerd"), { recursive: true });
   // Real paths: the OS sandbox matches them (on macOS /tmp is /private/tmp).
   const data = realpathSync(resolve(o.home.root, "workerd"));
+  keepToOwner(o.home.root, data);
   for (const d of ["blobs", "do"]) mkdirSync(join(data, d), { recursive: true });
   // The sandbox profiles a Hewn before 0.4.16 wrote here: none is read now (sandboxed).
   for (const f of ["workerd.sb", "workerd-tools.sb"]) rmSync(join(data, f), { force: true });

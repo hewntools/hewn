@@ -6,6 +6,7 @@ import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { Home } from "./home.ts";
 import { createZip, readZip, type ZipEntry } from "./zip.ts";
+import { closeBackups } from "./owner-only.ts";
 
 /**
  * Backups: one zipped snapshot of the platform home per day. Never secrets in plain text: the
@@ -168,8 +169,12 @@ export function backupNow(home: Home, dir: string, now = new Date()): BackupInfo
   const name = `hewn-backup-${localDate(now)}.zip`;
   // Write next to the target, then rename: a synced folder never sees half a file.
   const partial = join(dir, `.${name}.partial`);
-  writeFileSync(partial, createZip(entries, now));
+  // The owner's alone from its first byte, as the home is (a partial left by an earlier write is replaced, not reused);
+  // and the ones an earlier version made readable to others.
+  rmSync(partial, { force: true });
+  writeFileSync(partial, createZip(entries, now), { mode: 0o600, flag: "wx" });
   renameSync(partial, join(dir, name));
+  closeBackups(dir, name);
   prune(dir);
   const st = statSync(join(dir, name));
   return { file: join(dir, name), name, date: localDate(now), bytes: st.size, at: st.mtime.toISOString() };
@@ -209,7 +214,7 @@ export function restoreBackup(home: Home, file: string): { aside: string; capabi
   }
   const aside = `${home.root}.before-restore-${stamp}`;
   renameSync(home.root, aside);
-  mkdirSync(home.root, { recursive: true });
+  mkdirSync(home.root, { recursive: true, mode: 0o700 });
   write(home.root, "");
   mkdirSync(home.builds, { recursive: true });
   return { aside, capabilities: meta.capabilities ?? [], kind };

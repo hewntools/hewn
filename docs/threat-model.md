@@ -163,3 +163,5 @@ The builder CLIs need their own sign-in as the `hewn` user (`claude`, `codex log
 **macOS:** create a Standard user "hewn" (System Settings → Users & Groups). Install Hewn as that user. The background service is a launchd *agent*, so it runs while that user is logged in (fast user switching keeps it running). A LaunchDaemon variant is future work.
 
 Your own agents connect as usual (`http://127.0.0.1:<port>/mcp`), and you approve them in the web client.
+
+Backups then belong to the `hewn` account, readable by it alone, like the rest of its data. Put them in a folder that account syncs, or on a disk: a folder your own account syncs can't read them. To copy or restore one, use `sudo -iu hewn` (for example `sudo -iu hewn hewn backup list`).

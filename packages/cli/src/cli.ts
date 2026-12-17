@@ -639,7 +639,7 @@ async function main() {
       await owner(async (c) => {
         const data = JSON.stringify(await c.call("exportData", positional()[0] ?? ""), null, 2);
         const out = option("out");
-        if (out) writeFileSync(out, data + "\n"), console.error(`✔ wrote ${out}`);
+        if (out) writeFileSync(out, data + "\n", { mode: 0o600 }), console.error(`✔ wrote ${out}`);
         else console.log(data);
       });
       return;
