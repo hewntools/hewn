@@ -5,7 +5,7 @@
 // ask for (a preview: grants still happen after install), Name, Start with sample data; R4 the
 // build page; R7 one reason and one way forward when it can't be installed.
 import { api, appIcon, builderLabel, commandBlock, enc, fail, h, hueOf, kindTag, modal, pixelGlyph, postStream, satOf, sheetActions, sheetHead } from "../kit.js";
-import { go, put, settings } from "./frame.js";
+import { goAfter, put, settings } from "./frame.js";
 import { codeBrowser } from "./files.js";
 import { reachText } from "./grants.js";
 import { titleCase } from "./models.js";
@@ -244,12 +244,13 @@ function installSheet(p, { from }) {
       install.addEventListener("click", async () => {
         if (!name.value.trim()) return name.focus();
         install.disabled = true;
+        const goOn = goAfter({ ignoreQuery: true });
         status.textContent = "";
         try {
           const b = await api(`/bundles/${enc(p.token)}/install`, { method: "POST", body: { name: name.value.trim(), sample: sample.checked } });
           installed = true;
           close();
-          go(`#/b/${enc(b.buildId)}`);
+          goOn(`#/b/${enc(b.buildId)}`);
         } catch (e) {
           // A deleted tool has this name: where to bring it back, or a new name here.
           const archived = e.data?.details?.archived;

@@ -357,6 +357,41 @@ try {
     }
   });
 
+  await step("Settings › AI: a save that ends while a sheet is open on the same page draws the page and leaves the sheet open (hewn #345)", async () => {
+    await page.goto(`${web}/#/settings/ai`);
+    const reading = page.locator(".setting", { hasText: "Reading code" });
+    await reading.locator('button[aria-pressed="true"]', { hasText: "Every time" }).waitFor();
+    // Reading code's save waits at the network until let go; the owner opens Builds tools' sheet meanwhile.
+    let letGo!: () => void;
+    const held = new Promise<void>((go) => (letGo = go));
+    let holding = false;
+    await page.route("**/api/settings", async (r: any) => {
+      if (r.request().method() === "PUT" && /codeReading/.test(r.request().postData() ?? "") && !holding) (holding = true), await held;
+      await r.continue();
+    });
+    try {
+      await reading.getByRole("button", { name: "When I ask", exact: true }).click();
+      for (let i = 0; i < 50 && !holding; i++) await page.waitForTimeout(50);
+      if (!holding) throw new Error("Reading code's save never reached the network");
+      await page.locator(".setting", { hasText: "Builds tools" }).first().getByRole("button", { name: "Change" }).click();
+      const picker = page.locator("dialog[open]", { hasText: "Who builds tools?" });
+      await picker.waitFor();
+      const drawnBefore = await page.evaluate(() => ((window as any).hewnDraws?.["settings-layout"] ?? 0) as number);
+      letGo();
+      // The save's own redraw, under the sheet: it shows the choice, and the sheet stays (a refresh closes nothing).
+      await page.waitForFunction((n: number) => ((window as any).hewnDraws?.["settings-layout"] ?? 0) > n, drawnBefore);
+      await reading.locator('button[aria-pressed="true"]', { hasText: "When I ask" }).waitFor();
+      if (!(await picker.count())) throw new Error("Settings' redraw closed the sheet opened meanwhile");
+      await picker.getByRole("button", { name: "Cancel" }).click();
+      await picker.waitFor({ state: "detached" });
+    } finally {
+      letGo();
+      await page.unroute("**/api/settings");
+      await sv.admin("settings", { codeReading: "always" });
+      await page.goto(`${web}/#/`);
+    }
+  });
+
   // Requests to the intake from any of the page's tabs, and an empty box with nothing sent (an address alone).
   let toIntake = 0;
   page.context().on("request", (r: any) => void (new URL(r.url()).pathname === "/api/intake" && r.method() === "POST" && toIntake++));
@@ -699,6 +734,76 @@ try {
     await confirm.waitFor({ state: "detached" });
     const status = await sv.admin("status", {});
     if (status.capabilities.find((c: any) => c.id === "reading-list")?.version !== 2) throw new Error("Cancel restored it");
+  });
+
+  await step("Versions › Restore…: gone on to Settings before the restore is done, the owner stays there, and so does the sheet they opened (hewn #346)", async () => {
+    await page.goto(`${web}/#/c/reading-list/v/1`);
+    // The restore is held at the network and answered here once the owner has gone on: the live version stays v2.
+    let letGo!: () => void;
+    const held = new Promise<void>((go) => (letGo = go));
+    let holding = false;
+    await page.route("**/api/capabilities/reading-list/rollback", async (r: any) => {
+      holding = true;
+      await held;
+      await r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ from: 2, to: 1 }) });
+    });
+    try {
+      await page.getByRole("button", { name: "Restore…" }).click();
+      const confirm = page.locator("dialog[open]", { hasText: "Restore v1?" });
+      await confirm.waitFor();
+      await confirm.getByRole("button", { name: "Restore", exact: true }).click();
+      for (let i = 0; i < 50 && !holding; i++) await page.waitForTimeout(50);
+      if (!holding) throw new Error("the restore never reached the network");
+      await page.goto(`${web}/#/settings/ai`);
+      await page.locator(".setting", { hasText: "Builds tools" }).first().getByRole("button", { name: "Change" }).click();
+      const picker = page.locator("dialog[open]", { hasText: "Who builds tools?" });
+      await picker.waitFor();
+      letGo();
+      // The restore's toast comes as it's done; going on to the tool's page would come straight after it.
+      await page.locator(".toast", { hasText: "is back on v1" }).waitFor();
+      const at = await page.evaluate(() => location.hash);
+      if (at !== "#/settings/ai") throw new Error(`the restore took the owner to ${at}`);
+      if (!(await picker.count())) throw new Error("the restore closed the sheet opened on Settings");
+      await picker.getByRole("button", { name: "Cancel" }).click();
+      await picker.waitFor({ state: "detached" });
+    } finally {
+      letGo();
+      await page.unroute("**/api/capabilities/reading-list/rollback");
+      await page.goto(`${web}/#/`);
+    }
+    // Gone and come back before it's done: the visit it started on is over, so it stays where the owner is (hewn #346).
+    let letGo2!: () => void;
+    const held2 = new Promise<void>((go) => (letGo2 = go));
+    let holding2 = false;
+    await page.route("**/api/capabilities/reading-list/rollback", async (r: any) => {
+      holding2 = true;
+      await held2;
+      await r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ from: 2, to: 1 }) });
+    });
+    try {
+      // The first restore's toast gone, so the one waited for below is this one's.
+      await page.waitForFunction(() => ![...document.querySelectorAll(".toast")].some((t) => t.textContent?.includes("is back on v1")), null, { timeout: 30_000 });
+      await page.goto(`${web}/#/c/reading-list/v/1`);
+      await page.getByRole("button", { name: "Restore…" }).click();
+      const confirm = page.locator("dialog[open]", { hasText: "Restore v1?" });
+      await confirm.getByRole("button", { name: "Restore", exact: true }).click();
+      for (let i = 0; i < 50 && !holding2; i++) await page.waitForTimeout(50);
+      if (!holding2) throw new Error("the second restore never reached the network");
+      await page.goto(`${web}/#/settings/ai`);
+      await page.locator("main.settings-layout").waitFor();
+      await page.goto(`${web}/#/c/reading-list/v/1`);
+      await page.getByRole("button", { name: "Restore…" }).waitFor();
+      letGo2();
+      await page.locator(".toast", { hasText: "is back on v1" }).waitFor();
+      const at = await page.evaluate(() => location.hash);
+      if (at !== "#/c/reading-list/v/1") throw new Error(`the restore from an earlier visit took the owner to ${at}`);
+    } finally {
+      letGo2();
+      await page.unroute("**/api/capabilities/reading-list/rollback");
+      await page.goto(`${web}/#/`);
+    }
+    const status = await sv.admin("status", {});
+    if (status.capabilities.find((c: any) => c.id === "reading-list")?.version !== 2) throw new Error("the held restore reached Hewn");
   });
 
   // v2 comes from the step before; only the scripted builder's change is known (it adds a line).

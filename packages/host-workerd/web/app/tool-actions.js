@@ -21,7 +21,7 @@ import {
   sheetHead,
   toast,
 } from "../kit.js";
-import { go, goWith, put, routeAgain } from "./frame.js";
+import { go, goAfter, goWith, put, routeAgain } from "./frame.js";
 import { grantsSheet } from "./grants.js";
 import { shareSheet } from "./share.js";
 import { toolWidgetsSheet } from "./widgets.js";
@@ -31,6 +31,8 @@ export { askFix, askFixLatest, capabilityMenu, changeHref, download, fixButton, 
 // ---------- tool actions (menu, change, rename, delete, icon, versions) ----------
 
 async function openCapability(c) {
+  // The tool opens once its sheets are answered, only while the owner is still where they asked for it (hewn #346).
+  const goOn = goAfter();
   if (c.building && !c.version) return go(`#/b/${c.building.buildId}`);
   // A change waiting for the owner comes up first, as what a tool asks for does (Later on it opens the tool as it is).
   if (c.held) return go(`#/b/${enc(c.held)}`);
@@ -40,7 +42,7 @@ async function openCapability(c) {
     c = (await caps(true)).get(c.id) ?? c;
   }
   if (!c.ready && !(await grantsSheet(c.id))) return;
-  go(c.ui ? `#/app/${enc(c.id)}` : `#/run/${enc(c.id)}`);
+  goOn(c.ui ? `#/app/${enc(c.id)}` : `#/run/${enc(c.id)}`);
 }
 
 // ---------- a tool Hewn suspended (it kept Hewn's tools from responding) ----------
@@ -250,6 +252,7 @@ function inlineRename(c, labelEl, { onSaved } = {}) {
 }
 
 async function deleteDialog(c) {
+  const goOn = goAfter({ ignoreQuery: true });
   const [detail, all] = await Promise.all([api(`/capabilities/${enc(c.id)}`).catch(() => ({ usedBy: [] })), caps()]);
   const usedBy = detail.usedBy ?? [];
   // The id typed to confirm, as Start over and Delete forever ask.
@@ -289,7 +292,7 @@ async function deleteDialog(c) {
         again();
       },
     });
-    go(c.kind === "connection" ? "#/accounts" : "#/");
+    goOn(c.kind === "connection" ? "#/accounts" : "#/");
   } catch (e) {
     fail(e);
   }
