@@ -7,6 +7,7 @@ import { CALLER_KINDS } from "@hewntools/core/platform/housekeeping.ts";
 import type { BuildStatus } from "@hewntools/core/registry.ts";
 import type { ScheduleStatus } from "@hewntools/core/schedules.ts";
 import { afterParam, BUSY_REASONS, type IdleStatus } from "./idle.ts";
+import { tokenFetch } from "../token-fetch.ts";
 
 type Snapshot = {
   tools: { active: number; archived: number; unversioned: number };
@@ -109,7 +110,7 @@ export function startMetrics(o: { port: number; url: string; adminToken: string;
     if (req.method !== "GET" || req.url !== "/metrics") return answer(res, 404, undefined);
     let body: string;
     try {
-      const r = await fetch(`${o.url}/_admin/call`, { method: "POST", headers: { "x-hewn-admin": o.adminToken, "content-type": "application/json" }, body: JSON.stringify({ method: "metrics" }), signal: AbortSignal.timeout(5000) });
+      const r = await tokenFetch(`${o.url}/_admin/call`, "x-hewn-admin", o.adminToken, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ method: "metrics" }), signal: AbortSignal.timeout(5000) });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const { result } = (await r.json()) as { result: Snapshot };
       const idle = await o.status().catch(() => undefined);
@@ -125,6 +126,31 @@ export function startMetrics(o: { port: number; url: string; adminToken: string;
       try { answer(res, 500, "text/plain", "metrics error\n"); } catch { res.destroy(); }
     });
   });
-  server.listen(o.port, "::", () => o.log(`metrics on :${o.port}/metrics, the idle report on :${o.port}/status`));
+  // On every address (IPv6 and IPv4 both), or IPv4 alone where the machine has no IPv6. A port that can't be opened
+  // (taken, not allowed) is logged and left off: Hewn itself keeps running.
+  let host = "::";
+  const listen = (on: string) => ((host = on), server.listen(o.port, on));
+  // Not a port at all (70000, -1, 1.5): listen would throw before any error event. Said, and left off.
+  if (!Number.isInteger(o.port) || o.port < 0 || o.port > 65535) {
+    o.log(`metrics port :${o.port} is off: HEWN_METRICS_PORT must be a whole number from 1 to 65535. Hewn keeps running.`);
+    return server;
+  }
+  server.on("listening", () => {
+    const { address } = server.address() as { address: string };
+    o.log(`metrics on :${o.port}/metrics, the idle report on :${o.port}/status${address === "0.0.0.0" ? " (IPv4 only: this machine has no IPv6)" : ""}`);
+  });
+  server.on("error", (e: NodeJS.ErrnoException) => {
+    // Once it's serving, an error (an accept that failed, EMFILE) leaves the port open: it's only said.
+    if (server.listening) return o.log(`metrics: ${e.message}`);
+    if (e.code === "EAFNOSUPPORT" && host === "::") return listen("0.0.0.0");
+    const why =
+      e.code === "EADDRINUSE"
+        ? "something else is using it. Set HEWN_METRICS_PORT to a free port and restart to have it"
+        : e.code === "EACCES"
+          ? "not allowed to listen on it. Use a port above 1023, or allow Hewn to listen on this one, and restart to have it"
+          : `${e.message}. Restart to try again`;
+    o.log(`metrics port :${o.port} is off: ${why} (${e.code ?? "error"}). Hewn keeps running.`);
+  });
+  listen("::");
   return server;
 }

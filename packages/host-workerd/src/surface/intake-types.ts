@@ -145,6 +145,8 @@ export type IntakeReply = (
   | { kind: "polish"; message: string; polish: { note: string } }
   /** Creating: several separate new capabilities, each a full draft; the owner ticks which to build (in parallel). */
   | { kind: "ideas"; message: string; ideas: CreateDraft[] }
+  /** Modifying: a separate new tool the change needs, which only New tool builds (the owner starts it there, with this draft in the box). */
+  | { kind: "new_tool"; message: string; draft: CreateDraft }
   /** Modifying: nothing to build, only existing operations to run on a timetable. */
   | { kind: "schedules"; message: string; schedules: ScheduleSuggestion[] }
   | { kind: "draft"; message: string; draft: CreateDraft }

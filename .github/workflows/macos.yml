@@ -64,8 +64,10 @@ on:
       - "test/workerd-tools-process.test.ts"
       # `ps` and `pgrep` where Linux reads /proc:
       - "test/workerd-group.test.ts"
+      - "test/pids.test.ts"
       # A real browser, looked for on macOS only:
       - "test/bench.test.ts"
+      - "test/connection-head.test.ts"
       - "test/passes.test.ts"
       - "test/polish.test.ts"
       - "test/upgrade-notice.test.ts"

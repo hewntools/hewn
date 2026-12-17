@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Settings: General · AI · Remote access · Data · About.
-import { ago, api, appIcon, BRAND, CHANGELOG_URL, capRef, CLI, commandBlock, confirmDialog, enc, fail, formSheet, h, invalidateCaps, modal, setWallpaper, sheetActions, skeleton, toast } from "../kit.js";
+import { ago, api, appIcon, BRAND, CHANGELOG_URL, capRef, changelogAt, CLI, commandBlock, confirmDialog, enc, fail, formSheet, h, invalidateCaps, modal, setWallpaper, sheetActions, skeleton, toast } from "../kit.js";
 import { installFromFileOrLink } from "./install.js";
 import { addPasskey, knownPasskeys, passkeyError, passkeysSupported } from "../passkey.js";
 import { deviceName } from "./add-passkey.js";
 import { addSheet, agentModelsSheet, agentTileOf, buildJobs, jobPicker, modelSheet, providerTile } from "./agents.js";
 import { applyTheme, THEME_KEY } from "./appearance.js";
-import { brandTile, browserZone, hewnMachine, hues, sandboxNotice, setSettings, settings, shortcutsDialog, stillHere, topBar, view } from "./frame.js";
+import { brandTile, browserZone, hewnMachine, hues, routeAgain, sandboxNotice, setSettings, settings, shortcutsDialog, stillHere, topBar, view } from "./frame.js";
 import { buildsChosen, jobModelOf, modelWords } from "./home.js";
 import { plural } from "./intake.js";
 import { allowanceWords, creditWords, modelsPage, PROVIDERS, usd } from "./models.js";
-import { route } from "./router.js";
 import { instructionsSheet } from "./tool-actions.js";
 import { segmented } from "./widgets.js";
 
@@ -56,37 +55,46 @@ async function settingsPage(section = "general", sub) {
   return generalSection();
 }
 
-const saveSettings = async (change, message) => {
+/** Saves a change, then draws the page again (`again`: taken where the action started, when that's before a wait). */
+const saveSettings = async (change, message, again = routeAgain({ once: true })) => {
   try {
     setSettings(await api("/settings", { method: "PUT", body: change }));
     toast(message);
   } catch (e) {
     fail(e);
   }
-  route();
+  again();
 };
 
-/** N1 General: appearance, the owner's time zone, the sandbox. */
+/** N1 General: appearance, the owner's time zone, how long an untouched Home updates, the sandbox. */
 async function generalSection() {
   const here = stillHere();
   const s = setSettings(await api("/settings"));
   const sandbox = h("input", { type: "checkbox", class: "switch danger", checked: s.sandbox, "aria-label": "Sandbox" });
   sandbox.addEventListener("change", async () => {
-    if (sandbox.checked) return saveSettings({ sandbox: true }, "Sandbox is on");
+    // Taken before the confirm: its answer comes a task after the dialog closes, when the owner may have gone on.
+    const again = routeAgain({ once: true });
+    if (sandbox.checked) return saveSettings({ sandbox: true }, "Sandbox is on", again);
     const ok = await confirmDialog({ title: "Turn off the sandbox?", body: "Tool code and builders then run with your full access, network included, until you turn it back on.", confirm: "Turn off", danger: true });
-    if (ok) saveSettings({ sandbox: false }, "Sandbox is off");
+    if (ok) saveSettings({ sandbox: false }, "Sandbox is off", again);
     else sandbox.checked = true;
   });
   const theme = localStorage.getItem(THEME_KEY) ?? "system";
   const appearance = segmented([["system", "System"], ["dark", "Dark"], ["light", "Light"]], theme, (v) => (v === "system" ? localStorage.removeItem(THEME_KEY) : localStorage.setItem(THEME_KEY, v), applyTheme(v)), { label: "Appearance" });
   const zone = s.timeZone ?? browserZone();
+  // How long an open Home nobody touches keeps asking for changes (home.js). Hosted: the host's, not shown.
+  const idleOptions = [[0, "Always"], [10, "10 minutes"], [30, "30 minutes"], [60, "1 hour"]];
+  const idle = h("select", { class: "setting-select", "aria-label": "Home keeps updating" }, idleOptions.map(([v, l]) => h("option", { value: v, selected: v === (s.homeIdleMinutes ?? 0) }, l)));
+  idle.addEventListener("change", () => saveSettings({ homeIdleMinutes: Number(idle.value) }, Number(idle.value) ? `An untouched Home stops updating after ${idleOptions.find(([v]) => v === Number(idle.value))[1]}` : "Home keeps updating while it's open"));
   if (!here()) return;
   settingsFrame(
     "general",
     h("h1", { class: "flush" }, "General"),
     settingsCard(
-      setting("Appearance", null, appearance),
+      // Under its word on a phone: beside it, the choice cuts "Appearance" off on a narrow one.
+      h("div", { class: "setting stack-narrow" }, h("div", { class: "grow" }, h("span", {}, "Appearance")), appearance),
       setting("Time zone", `${zone}${zone === browserZone() ? " · from this browser" : ""} · new schedules use it`, h("button", { class: "sm", onclick: () => timeZoneSheet(zone) }, "Change")),
+      !s.hosted && setting("Home keeps updating", "How long an open Home nobody touches keeps showing changes", idle),
       // Hosted: the host runs the sandbox.
       !s.hosted && setting("Sandbox", "Confines tool code and its network access", sandbox),
     ),
@@ -141,6 +149,7 @@ function runsOnSheet(current, keySet) {
  */
 async function aiSection() {
   const here = stillHere();
+  const again = routeAgain();
   const [{ tools, settings: s, ready, fixCommand }, m, machine] = await Promise.all([buildJobs(), api("/models").catch(() => null), hewnMachine()]);
   const tile = (t) => agentTileOf(t, 20);
   const builder = tools.find((x) => x.name === s.builder);
@@ -158,9 +167,9 @@ async function aiSection() {
         h("span", { class: "strong" }, "Builds tools"),
         h("span", { class: "sub row tight" }, chosen && builder ? [tile(builder), `${agentWords(builder)} · ${modelWords(jobModelOf(s, "builder"), catalogs.get(builder.name))}`] : "Not chosen"),
       ),
-      chosen && builder && h("button", { class: "sm", onclick: () => modelSheet(builder).then((saved) => saved && route()) }, "Model…"),
+      chosen && builder && h("button", { class: "sm", onclick: () => modelSheet(builder).then((saved) => saved && again()) }, "Model…"),
       // Hosted: the host builds; only the model and effort are the owner's.
-      !s.hosted && h("button", { class: "sm", onclick: () => jobPicker({ thenModel: true }).then(() => route()) }, chosen ? "Change" : "Choose…"),
+      !s.hosted && h("button", { class: "sm", onclick: () => jobPicker({ thenModel: true }).then(again) }, chosen ? "Change" : "Choose…"),
     );
   };
   const n = s.maxBuildAttempts;
@@ -193,7 +202,7 @@ async function aiSection() {
       "div",
       { class: "setting" },
       h("div", { class: "grow" }, h("span", { class: "strong" }, "Agents may ask for"), h("span", { class: "sub" }, allowed.map((id) => catalogs.get(s.builder)?.models.find((x) => x.id === id)?.label ?? id).join(", "))),
-      h("button", { class: "sm", onclick: () => agentModelsSheet(builder).then((saved) => saved && route()) }, "Change…"),
+      h("button", { class: "sm", onclick: () => agentModelsSheet(builder).then((saved) => saved && again()) }, "Change…"),
     );
   const prov = m?.provider && m.providers.find((p) => p.id === m.provider);
   // The owner's standing rules for building: the intake remembers them, the builder reads them on every build.
@@ -202,12 +211,12 @@ async function aiSection() {
     "div",
     { class: "setting" },
     h("div", { class: "grow" }, h("span", { class: "strong" }, "Instructions for building"), h("span", { class: "sub clip-1" }, rules.length ? `${plural(rules.length, "rule")} · ${rules.join(" · ")}` : "None yet · tell the intake a rule, or write one here")),
-    h("button", { class: "sm", onclick: () => instructionsSheet().then((saved) => saved && route()) }, "Edit…"),
+    h("button", { class: "sm", onclick: () => instructionsSheet().then((saved) => saved && again()) }, "Edit…"),
   );
   // When your builder reads code by itself (an agent's tool, a file or a link you install) or only when you ask: each read is a model call.
   const reading = h(
     "div",
-    { class: "setting" },
+    { class: "setting stack-narrow" },
     h("div", { class: "grow" }, h("span", { class: "strong" }, "Reading code"), h("span", { class: "sub" }, "Your builder says what an agent's tool, or one from a file or a link, does with your data before you allow or install it")),
     segmented([["always", "Every time"], ["asked", "When I ask"]], s.codeReading ?? "always", (v) => saveSettings({ codeReading: v }, v === "asked" ? "Code is read when you ask" : "Code is read every time"), { label: "Reading code" }),
   );
@@ -229,7 +238,7 @@ async function aiSection() {
   if (!here()) return;
   settingsFrame(
     "ai",
-    h("div", { class: "row between" }, h("h1", { class: "flush" }, "AI"), h("button", { onclick: () => addSheet().then(() => !location.hash.startsWith("#/settings/ai/models") && route()) }, "Add…")),
+    h("div", { class: "row between" }, h("h1", { class: "flush" }, "AI"), h("button", { onclick: () => addSheet().then(again) }, "Add…")),
     settingsCard(
       h(
         "div",
@@ -276,13 +285,14 @@ async function aiSection() {
 /** M1 Remote access: the public address (DNS and Caddy behind Set up…), passkeys, signed-in browsers. */
 async function remoteSection() {
   const here = stillHere();
+  const again = routeAgain();
   const [remote, sessions] = await Promise.all([api("/remote").catch(() => null), api("/sessions").catch(() => [])]);
   const removePasskey = (p) => async () => {
     if (!(await confirmDialog({ title: `Remove “${p.name}”?`, body: settings?.hosted ? "That device then signs in from your account again." : "That device then needs a sign-in link from the server again.", confirm: "Remove", danger: true }))) return;
     try {
       await api(`/passkeys/${enc(p.id)}`, { method: "DELETE" });
       toast("Passkey removed");
-      route();
+      again();
     } catch (e) {
       fail(e);
     }
@@ -291,7 +301,7 @@ async function remoteSection() {
     try {
       await addPasskey(deviceName(navigator.userAgent));
       toast("Passkey added");
-      route();
+      again();
     } catch (e) {
       fail(new Error(passkeyError(e)));
     }
@@ -300,7 +310,7 @@ async function remoteSection() {
     try {
       await api(`/sessions/${enc(x.id)}`, { method: "DELETE" });
       toast("Signed out that browser");
-      route();
+      again();
     } catch (e) {
       fail(e);
     }
@@ -356,6 +366,7 @@ async function remoteSection() {
 /** N2 Data: backups (with a warning when they share a disk with the data), call logs, deleted tools. */
 async function dataSection() {
   const here = stillHere();
+  const again = routeAgain();
   const [s, backups, deleted] = await Promise.all([api("/settings"), api("/backups").catch(() => null), api("/capabilities?archived=1").catch(() => [])]);
   setSettings(s);
   const restore = (d) => async () => {
@@ -363,7 +374,7 @@ async function dataSection() {
       await api(`/capabilities/${enc(d.id)}/restore`, { method: "POST" });
       invalidateCaps();
       toast(`Restored ${d.name}`);
-      route();
+      again();
     } catch (e) {
       fail(e);
     }
@@ -388,7 +399,7 @@ async function dataSection() {
     try {
       await api(`/capabilities/${enc(d.id)}/purge`, { method: "POST", body: { confirm: d.id } });
       toast(`${d.name} permanently deleted`, { dot: "" });
-      route();
+      again();
     } catch (e) {
       fail(e);
     }
@@ -399,7 +410,7 @@ async function dataSection() {
     try {
       const b = await api("/backups", { method: "POST" });
       toast(`Backed up · ${Math.round(b.bytes / 1024)} KB`);
-      route();
+      again();
     } catch (e) {
       backupBtn.disabled = false;
       fail(e);
@@ -461,6 +472,9 @@ async function aboutSection() {
   const here = stillHere();
   const [status, machine, s] = await Promise.all([api("/status").catch(() => ({})), hewnMachine(), api("/settings").then(setSettings)]);
   const newer = status.latest && status.version && cmpVersion(status.latest, status.version) > 0;
+  // A bigger update (0.5 on 0.4): never installed by a plain upgrade, so it gets its own card with the steps. Hosted: the host moves it.
+  const bigger = !s.hosted && status.newerLine && status.version && cmpVersion(status.newerLine, status.version) > 0 ? status.newerLine : null;
+  const minor = (v) => String(v).split(".").slice(0, 2).join(".");
   const checking = s.releaseCheck !== false;
   const releaseCheck = h("input", { type: "checkbox", class: "switch", checked: checking, "aria-label": "Check for new versions" });
   releaseCheck.addEventListener("change", () => saveSettings({ releaseCheck: releaseCheck.checked }, releaseCheck.checked ? "Hewn checks for new versions" : "Hewn won't check for new versions"));
@@ -473,7 +487,7 @@ async function aboutSection() {
       { class: "card about-card" },
       brandTile(56),
       h("div", { class: "grow col" }, h("span", { class: "about-name" }, `${BRAND} ${status.version ?? ""}`), h("span", { class: "small muted" }, [status.dataFormat && `Data format ${status.dataFormat}`, status.abi && `ABI ${status.abi}`, !settings?.hosted && `on ${machine.word}`].filter(Boolean).join(" · "))),
-      newer ? h("span", { class: "pill warn with-dot" }, "update") : status.latest ? h("span", { class: "pill ok with-dot" }, "up to date") : h("span", { class: "pill" }, checking ? "can't check now" : "not checked"),
+      newer || bigger ? h("span", { class: "pill warn with-dot" }, "update") : status.latest ? h("span", { class: "pill ok with-dot" }, "up to date") : h("span", { class: "pill" }, checking ? "can't check now" : "not checked"),
     ),
     newer &&
       h(
@@ -484,8 +498,27 @@ async function aboutSection() {
         // Hosted: the host moves this Hewn to new releases.
         settings?.hosted
           ? h("div", { class: "small muted" }, "Upgrades happen for you. Your tools and data stay.")
-          : [h("div", { class: "small muted" }, "Upgrade from a terminal. Backups run first; your tools and data stay."), commandBlock(`${CLI} upgrade`)],
+          : [h("div", { class: "small muted" }, "Upgrade from a terminal. A backup runs first, and your tools and data stay."), commandBlock(`${CLI} upgrade`)],
         h("a", { class: "small", href: CHANGELOG_URL, target: "_blank", rel: "noopener" }, "What's new ›"),
+      ),
+    bigger &&
+      h(
+        "div",
+        { class: "card upgrade-card bigger-update" },
+        h(
+          "div",
+          { class: "col" },
+          h("div", { class: "row tight" }, h("span", { class: "strong grow" }, `${BRAND} ${bigger} is out`), h("span", { class: "pill info" }, "Bigger update")),
+          h("span", { class: "small muted" }, "Some things may work differently after it, so it waits until you choose to update."),
+        ),
+        h(
+          "ol",
+          { class: "numbered-steps" },
+          h("li", {}, h("div", {}, h("span", { class: "strong" }, "See what changes"), h("a", { class: "small", href: changelogAt(bigger), target: "_blank", rel: "noopener" }, `What's new in ${bigger} ›`))),
+          h("li", {}, h("div", {}, h("span", { class: "strong" }, "Run this in a terminal"), commandBlock(`${CLI} upgrade --to ${bigger}`))),
+          h("li", {}, h("div", {}, h("span", { class: "strong" }, "That's it"), h("span", { class: "small muted" }, "Hewn backs up your data, updates and restarts. Your tools and data stay."))),
+        ),
+        h("div", { class: "small muted upgrade-foot" }, `Not now? Nothing changes, and you keep getting ${minor(status.version)} updates.`),
       ),
     settingsCard(
       setting("Docs", "Getting started, building tools, agents, your data", h("a", { class: "btn sm", href: DOCS_URL, target: "_blank", rel: "noopener" }, "Open")),

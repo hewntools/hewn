@@ -354,7 +354,7 @@ A widget is a small card the host draws from a tool's data: on the owner's Home,
 | `description` | Optional, at most 200. |
 | `operation` | `name@N` of a declared **read** operation. |
 | `sizes` | One or more of `small` (1×1), `medium` (2×1), `large` (2×2). |
-| `refresh.every` | How often Home refreshes it while open: `"15m"`, `"1h"`; between 5m and 24h, default 30m. |
+| `refresh.every` | How often Home refreshes it while open: `"15m"`, `"1h"`; between 5m and 24h, default 30m. An open Home also redraws it within a few seconds of any call that writes to this tool, so it needs no Refresh button for this tool's own data; the timer is for what changes without a write here, like the date, or data the widget reads from another tool. |
 | `open` | Optional: `"ui"` or `"ui#section"`, where a tap goes. Needs `ui.available`; the UI sees `#section` as its `location.hash`. Without it, a tap opens the tool's page in the host. |
 
 A connection has no widgets.
@@ -372,7 +372,7 @@ The operation returns one view, or a view per size (`{ "medium": {…}, "large":
 | `text` | `text` (≤ 280), `caption`? (≤ 80), `reveal`? |
 
 - **`reveal`** (≤ 280): text hidden behind a "Show" button until tapped, such as the answer on a practice card. The host shows it; nothing is written.
-- **`buttons`** (any template, up to 3): `[{ "label": "Done" (≤ 24), "operation": "op@N", "input"?: { … } }]`. A button runs one of the tool's own operations, writes included, as whoever pressed it: the owner on Home (the host asks first for a destructive one), or the agent in a chat (where a destructive one waits for the owner's confirmation). The widget then refreshes. Put the item's id in `input`.
+- **`buttons`** (any template, up to 3): `[{ "label": "Done" (≤ 24), "operation": "op@N", "input"?: { … } }]`. A button runs one of the tool's own operations, writes included, as whoever pressed it: the owner on Home (the host asks first for a destructive one, and runs only a button the widget's current view declares, with its input), or the agent in a chat (where a destructive one waits for the owner's confirmation). The widget then refreshes: on Home, in the same request. Put the item's id in `input`.
 
 Declare the widget operation's `outputSchema` loosely (`{ "type": "object" }`); the host checks each view against its template. A top-level required `template` works only for a single view, not views per size.
 
@@ -380,7 +380,7 @@ Declare the widget operation's `outputSchema` loosely (`{ "type": "object" }`); 
 
 - **Drawing is read-only.** The widget's operation runs with a database it can only read (a statement that would write is refused before it runs), may call only read operations of other tools, gets no `ctx.model`, and its secret updates are dropped. Compute from stored data; fetch and generate in other operations. Pressing a button is a normal call.
 - **Input:** if the operation takes input (which list to show), the owner sets it when placing the widget, and it's checked against `inputSchema`. Give every property a default so `{}` works.
-- **Tests:** every widget's operation needs a test case; it runs read-only and its output must be a view a template can draw. Seed data with earlier cases so the check sees real content. Hewn also draws every offered size during validation and fails a size whose content doesn't fit.
+- **Tests:** every widget's operation needs a test case; it runs read-only and its output must be a view a template can draw. Seed data with earlier cases so the check sees real content. Hewn also draws every offered size during validation and fails a size whose content doesn't fit. It measures text at least as wide as SF, the widest font Home is seen in (Arial's widths with a little added between letters; Liberation Sans or Arimo on Linux), so a widget's Latin, Greek or Cyrillic text gets the same verdict on every machine, and what passes isn't cut off on a Mac or an iPhone. Other scripts and emoji are drawn in the machine's own fonts. On a machine with none of those fonts, the fit isn't measured, and the build's log says so.
 
 ## Tool UIs
 

@@ -9,8 +9,9 @@
 // the supervisor over an authenticated HTTP channel.
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import { type Agent, USER } from "@hewntools/core/auth.ts";
-import { deadlineOf, deadlineTimer } from "@hewntools/core/deadline.ts";
+import { deadlineOf, deadlineTimer, timedOut } from "@hewntools/core/deadline.ts";
 import { DOC_NAME } from "@hewntools/core/docs.ts";
+import { isProofNonce, tokenProof } from "@hewntools/core/token-proof.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
 import type { GenerateRequest, GenerateResult, HostAllowance, HostGenerateResult } from "@hewntools/core/models.ts";
 import { readSummary, type ShelfTool } from "@hewntools/core/bundle.ts";
@@ -19,12 +20,12 @@ import { fromBase64, toBase64 } from "@hewntools/core/files.ts";
 import { checkToJson } from "@hewntools/core/checks.ts";
 import { Platform } from "@hewntools/core/platform.ts";
 import { NO_READER_SET_UP } from "@hewntools/core/platform/builds.ts";
-import { resolveHosts } from "@hewntools/core/platform/grants.ts";
+import { BLOCKED_SITES_KEPT, resolveHosts } from "@hewntools/core/platform/grants.ts";
 import type { Blobs, BuildJob, CapabilityRuntime, CodeRef, Files, SecretStore, Sql, StateRef, Workbench } from "@hewntools/core/ports.ts";
 import { randomToken, sameDigest } from "@hewntools/core/sha256.ts";
-import { handle, McpSessions } from "./surface/index.ts";
+import { handle, hostName, isLoopbackName, McpSessions } from "./surface/index.ts";
 import { defaultPasses } from "@hewntools/core/passes.ts";
-import { agentModels, intakeJob, jobModel, type ModelCatalog, type Settings, settingsProblems, type SurfaceHost, TOOL_DATA_LIMIT_MB, toolDataLimitMB } from "./surface/host.ts";
+import { agentModels, HOSTED_HOME_IDLE_MINUTES, intakeJob, jobModel, type ModelCatalog, type Settings, settingsProblems, type SurfaceHost, TOOL_DATA_LIMIT_MB, toolDataLimitMB } from "./surface/host.ts";
 import { CLIENT_IP_HEADER, gatePublic, PROXY_CLIENT_IP_HEADER, PROXY_SECRET_HEADER, PUBLIC_HEADER, RateLimiter } from "./surface/public.ts";
 import { fetchLink } from "./surface/fetch-link.ts";
 import { NO_READER } from "./surface/web.ts";
@@ -247,7 +248,7 @@ function remoteWorkbench(env: Env, visualInvokers: Map<string, VisualInvoke>): W
     async visualCheck(buildId, args) {
       visualInvokers.set(buildId, args.invoke);
       try {
-        const r = await sv.json<{ skipped?: string; errors: string[]; screenshot?: string; screenshotDark?: string; shots?: { name: string; png: string }[]; defects?: string[] }>("/workbench/visual", { buildId, manifest: args.manifest, ...(args.widgets ? { widgets: args.widgets } : {}), ...(args.measure ? { measure: true } : {}) });
+        const r = await sv.json<{ skipped?: string; errors: string[]; screenshot?: string; screenshotDark?: string; shots?: { name: string; png: string }[]; defects?: string[]; notes?: string[] }>("/workbench/visual", { buildId, manifest: args.manifest, ...(args.widgets ? { widgets: args.widgets } : {}), ...(args.measure ? { measure: true } : {}) });
         return {
           skipped: r.skipped,
           errors: r.errors ?? [],
@@ -255,6 +256,7 @@ function remoteWorkbench(env: Env, visualInvokers: Map<string, VisualInvoke>): W
           screenshotDark: r.screenshotDark ? fromBase64(r.screenshotDark) : undefined,
           ...(r.shots ? { shots: r.shots.map((s) => ({ name: s.name, png: fromBase64(s.png) })) } : {}),
           ...(r.defects ? { defects: r.defects } : {}),
+          ...(r.notes ? { notes: r.notes } : {}),
         };
       } finally {
         visualInvokers.delete(buildId);
@@ -351,6 +353,8 @@ export interface ToolCall extends CallInFlight {
   over: boolean;
   /** A fetch went out of its isolate while it ran (Egress's mark): it reached past its input (abi.ts Thrown). */
   reached?: boolean;
+  /** Sites a fetch of its was refused, each counted once a call, and at most BLOCKED_SITES_KEPT of them. */
+  blocked?: Set<string>;
 }
 
 /** What the runtime needs from the platform's DO besides the data limits. */
@@ -480,7 +484,7 @@ function workerdRuntime(env: Env, data: DataLimits, liveHosts: LiveHosts, tools:
         model: onModel ?? null,
       };
       tools.calls.set(token, running);
-      const timer = deadlineTimer(deadlineOf(target.deadline, CALL_TIMEOUT_MS), () => new PlatformError("operation_failed", `${key} timed out (call chain deadline)`));
+      const timer = deadlineTimer(deadlineOf(target.deadline, CALL_TIMEOUT_MS), () => timedOut(key));
       // Past the deadline the call is stopped, not only no longer waited for: its code, and anything
       // else running on that state with it, ends there. Code that never yields doesn't answer the stop:
       // the tools process is restarted (what was running there is told so, this call with it).
@@ -609,8 +613,6 @@ export class HewnDO extends DurableObject<Env> {
   private sessions!: McpSessions;
   private secrets!: EncryptedSecretStore;
   private visualInvokers = new Map<string, VisualInvoke>();
-  /** The version of Hewn this runs (the supervisor's), asked once. */
-  private hewnVersion?: Promise<string>;
   private sql: Sql;
   /** The supervisor's word that the disk with Hewn's data is nearly full: tools' data doesn't grow while it is. */
   private diskLow: { floor: number } | null = null;
@@ -746,6 +748,21 @@ export class HewnDO extends DurableObject<Env> {
 
   /** Egress's mark (ToolCalls): a fetch out of a tool isolate went out (1) or is over (-1), or was refused. */
   async toolsFetch(mark: EgressMark): Promise<void> {
+    // A live tool's call was refused a host: counted for its Info page (a call on a scratch state, or one already over,
+    // isn't). An isolate's key holds its code's hash, which covers the manifest and so the tool's id: one isolate is one
+    // tool's. Were calls of two tools ever in one, the refusal isn't counted, never on a tool that didn't try it.
+    if ("denied" in mark && "isolate" in mark) {
+      const calls = [...this.toolCalls.values()].filter((c) => c.isolate === mark.isolate && c.state === "" && !c.over);
+      if (new Set(calls.map((c) => c.capabilityId)).size !== 1) return;
+      const call = calls[0];
+      // Once a site a call, and no more sites a call than a tool keeps: a call trying a new site each time writes no more.
+      // Calls of one tool sharing its live isolate count as one here (the first listed): with N at once, the count can be
+      // up to N - 1 short, and their new sites past the first call's 20 aren't noted until it ends. It's a count.
+      if (call.blocked?.has(mark.denied) || (call.blocked?.size ?? 0) >= BLOCKED_SITES_KEPT) return;
+      (call.blocked ??= new Set()).add(mark.denied);
+      this.platform.noteBlockedSite(call.capabilityId, mark.denied);
+      return;
+    }
     if ("denied" in mark) {
       // Kept for the build's call to be told (or validation, at its end); bounded in hosts, and in each host's length.
       const hosts = this.refusedHosts.get(mark.build) ?? new Set<string>();
@@ -834,17 +851,18 @@ export class HewnDO extends DurableObject<Env> {
     const out: Record<string, unknown> = { ...DEFAULT_SETTINGS, ...(this.env.REMOTE_JOBS === "1" ? { builder: "remote", intake: "remote" } : {}) };
     for (const r of this.sql.prepare("SELECT key, value FROM settings").all()) out[r.key] = JSON.parse(r.value);
     // Hosted: the host builds, whatever was stored before (a home moved from a machine with agents).
-    if (this.env.HOSTED === "1") Object.assign(out, { builder: "remote", intake: "remote" });
+    if (this.env.HOSTED === "1") Object.assign(out, { builder: "remote", intake: "remote", homeIdleMinutes: HOSTED_HOME_IDLE_MINUTES });
     return out as unknown as Settings;
   }
 
   /** Validate the whole result, store only what changed: settings left alone keep following their defaults. */
   private writeSettings(change: Record<string, unknown>): Settings {
     if (this.env.HOSTED === "1" && [change.builder, change.intake].some((a) => a !== undefined && a !== "remote")) throw new PlatformError("invalid_request", "the host builds tools here");
+    if (this.env.HOSTED === "1" && change.homeIdleMinutes !== undefined) throw new PlatformError("invalid_request", `the host sets how long an untouched Home keeps asking for changes (${HOSTED_HOME_IDLE_MINUTES} minutes)`);
     const next = { ...this.settings(), ...change } as Settings;
     const bad = settingsProblems(next as unknown as Record<string, unknown>, { remote: this.env.REMOTE_JOBS === "1", changed: Object.keys(change) });
     if (bad.length) throw new PlatformError("invalid_request", bad.join("; "));
-    for (const k of ["builder", "intake", "maxBuildAttempts", "sandbox", "firstRunDone", "logRetentionDays", "timeZone", "jobsChosen", "jobModels", "agentModels", "buildPasses", "toolDataLimitMB", "toolDataLimitsMB", "codeReading", "releaseCheck", "claudeRunsOn"] as const)
+    for (const k of ["builder", "intake", "maxBuildAttempts", "sandbox", "firstRunDone", "logRetentionDays", "timeZone", "jobsChosen", "jobModels", "agentModels", "buildPasses", "toolDataLimitMB", "toolDataLimitsMB", "codeReading", "releaseCheck", "claudeRunsOn", "homeIdleMinutes"] as const)
       if (k in change && next[k] !== undefined) this.sql.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)").run(k, JSON.stringify(next[k]));
     return next;
   }
@@ -932,8 +950,8 @@ export class HewnDO extends DurableObject<Env> {
       },
       tools: () => sv.json("/setup/tools", {}),
       signInCommand: () => sv.json<{ command?: string }>("/setup/sign-in-command", {}).then((r) => r.command),
-      // Unchanged while this runs (an upgrade restarts it): asked once, again only if that failed.
-      version: () => (this.hewnVersion ??= sv.json<{ version: string }>("/status/version", {}).then((r) => r.version, (e) => ((this.hewnVersion = undefined), Promise.reject(e)))),
+      // The supervisor's, handed to workerd at start (an upgrade restarts it).
+      version: async () => this.env.VERSION ?? "",
       // The release check runs there, unless the owner turned it off.
       status: () => sv.json("/status/info", { releaseCheck: this.settings().releaseCheck !== false }),
     };
@@ -956,6 +974,12 @@ export class HewnDO extends DurableObject<Env> {
 
   /** The supervisor's channel: CLI actions as the owner (open, init, install, status). */
   private async admin(request: Request, url: URL): Promise<Response> {
+    // Asked before the token is sent (token-fetch.ts): that this is the Hewn that holds it, over the asker's nonce.
+    if (url.pathname === "/_admin/proof") {
+      const nonce = url.searchParams.get("nonce") ?? "";
+      if (!isLoopbackName(hostName(request.headers.get("host")))) return Response.json({ error: "misdirected_request" }, { status: 421 });
+      return isProofNonce(nonce) ? Response.json({ proof: await tokenProof(this.env.ADMIN_TOKEN, nonce, "admin") }) : Response.json({ error: "bad_request" }, { status: 400 });
+    }
     if (!sameDigest(request.headers.get("x-hewn-admin") ?? "", this.env.ADMIN_TOKEN)) return Response.json({ error: "unauthorized" }, { status: 401 });
     const body: any = request.method === "POST" ? await request.json() : {};
     if (!tickCall(url.pathname, body)) this.idleGc.work();

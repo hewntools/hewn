@@ -22,7 +22,7 @@ Not yet: services that only let other apps in through their own **Sign in withâ€
 
 Keys are stored encrypted, with the secrets key in your Keychain (macOS) or keyring (Linux), and passed to the connection per call. No tool or agent ever sees them, and a result that contains one is withheld.
 
-Hewn hides a key where a connection hands it out in a result, an error or a log line, within [limits](threat-model.md#what-isnt-protected): a key of 8 characters or more whole, and in one written as JSON (such as a key file), each of its fields of 16 characters or more other than an email address. A shorter one isn't looked for: it would match ordinary text by accident. A key is at most 64 KB, a connection's keys at most 256 KB together, and at most 16 of the values Hewn hides. For a certificate bundle, store only the certificate the service needs. Keys stored before these limits keep working.
+Hewn hides a key where a connection hands it out in a result, an error or a log line, within [limits](threat-model.md#what-isnt-protected): a key of 8 characters or more whole, and in one written as JSON (such as a key file), each of its fields of 16 characters or more other than an email address alone (a connection string with a password in it is looked for) or a field that holds something public and looks so (a token set's scopes, a Google key file's addresses). A shorter one isn't looked for: it would match ordinary text by accident. A key is at most 64 KB, a connection's keys at most 256 KB together, and at most 16 of the values Hewn hides. For a certificate bundle, store only the certificate the service needs. Keys stored before these limits keep working.
 
 ## Health
 
@@ -36,6 +36,8 @@ Click a connection on Accounts:
 - **Operations:** run any of them from a form, including `health`
 - **Used by:** the tools that call it
 - **Settings**, when it has any: sign in again, and its settings, with one Save
+
+The page's head shows the connection's health and what it still needs (a key, a setting), with **Set up** when you have to approve something or fill in a setting.
 
 ![Todo Service's page: connected and checked just now, its operations (list_tasks, complete_task, health) and the tool that uses it](images/connection-page.png)
 

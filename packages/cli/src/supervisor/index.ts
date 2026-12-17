@@ -10,11 +10,13 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { appendFileSync, chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, statfsSync, statSync, writeFileSync } from "node:fs";
 import { createServer, request as httpRequest, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { type AddressInfo, createServer as createNetServer } from "node:net";
-import { hostname, platform as osPlatform } from "node:os";
+import { hostname, networkInterfaces, platform as osPlatform } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { CapabilityBuilder } from "../builders/types.ts";
 import { toBase64, fromBase64 } from "@hewntools/core/files.ts";
+import { isProofNonce, tokenProof } from "@hewntools/core/token-proof.ts";
+import { tokenFetch } from "../token-fetch.ts";
 import { checkFromJson } from "@hewntools/core/checks.ts";
 import { STALL_MS } from "@hewntools/core/platform/stalls.ts";
 import type { CheckResult, Files } from "@hewntools/core/ports.ts";
@@ -48,6 +50,7 @@ import { workerdBinary } from "../app-dir.ts";
 import { signalChild, signalGroup, stopLeftover } from "./group.ts";
 import { makeSecretsFolder, secretsFolder, secretsFolderName } from "../secrets-dir.ts";
 import { setScratch } from "../scratch.ts";
+import { keepToOwner } from "../owner-only.ts";
 
 /** The watchdog an owner's Hewn runs: a health check a second, and a restart past the stall rule's 10 s. */
 export const WATCHDOG = { intervalMs: 1000, stallMs: STALL_MS };
@@ -109,6 +112,8 @@ export interface SupervisorOptions {
   browser?: string;
   /** The newest release in this version's line, for Settings › About (default: none). `hewn serve` checks the release feed. */
   latest?: () => string | null;
+  /** The newest release of a newer line ("0.5.0" on 0.4.x), which a plain `hewn upgrade` doesn't move to (default: none). */
+  newerLine?: () => string | null;
   /** The notes of releases newer than this one, for About's upgrade card (default: none). */
   latestNotes?: () => { version: string; date?: string; items: string[] }[];
   /**
@@ -158,6 +163,25 @@ export function copySwitchesFromEnv(env: NodeJS.ProcessEnv = process.env): { sch
 
 /** How the platform's and the tools' processes reach each other: Unix sockets in the data dir, or loopback ports. */
 export type ChannelKind = "sockets" | "ports";
+
+/**
+ * GET /health on a process's socket or port: true once it answers 200 within `timeoutMs`. Too slow is a failed check,
+ * but the connection stays until the answer comes (`answered` hears it then): one closed before workerd has accepted
+ * it made workerd exit on macOS before 1.20261126 (#328). A process that never answers is restarted by the watchdog,
+ * which ends it.
+ */
+export function askHealth(at: { socketPath: string } | { host: string; port: number }, timeoutMs: number, answered?: (status: number) => void): Promise<boolean> {
+  return new Promise<boolean>((done) => {
+    const req = httpRequest({ ...at, path: "/health", timeout: timeoutMs }, (res) => {
+      res.resume();
+      answered?.(res.statusCode ?? 0);
+      done(res.statusCode === 200);
+    });
+    req.on("timeout", () => done(false));
+    req.on("error", () => done(false));
+    req.end();
+  });
+}
 
 /**
  * HEWN_CHANNEL=ports: the platform and the tools talk over loopback ports, for a machine that makes no Unix sockets.
@@ -241,7 +265,7 @@ export interface Channel {
 }
 
 /** The platform's workerd config (capnp) for this home. Exported for tests. */
-export function config(o: { dir: string; keys: typeof STORAGE_KEYS; port: number; publicPort: number; publicListen?: string; supervisorPort: number; data: string; assets: { web: string; ui: string; docs: string; spec: string }; channel: Channel; schedulesOff?: boolean; network?: NetworkMode; secrets?: string }) {
+export function config(o: { dir: string; keys: typeof STORAGE_KEYS; port: number; publicPort: number; publicListen?: string; supervisorPort: number; data: string; assets: { web: string; ui: string; docs: string; spec: string }; channel: Channel; schedulesOff?: boolean; network?: NetworkMode; secrets?: string; loopback6?: boolean }) {
   // Its secret files' folder, relative to this config's (workerd reads no absolute path in an `embed`).
   const secrets = o.secrets ?? "secrets";
   return `using Workerd = import "/workerd/workerd.capnp";
@@ -259,9 +283,15 @@ const config :Workerd.Config = (
     (name = "internet", network = (allow = [${o.network ? "" : '"public"'}], tlsOptions = (trustBrowserCas = true))),
   ],
   sockets = [
-    (name = "http", address = "127.0.0.1:${o.port}", http = (), service = "main"),
+    (name = "http", address = "127.0.0.1:${o.port}", http = (), service = "main"),${
+      // IPv6's loopback too, where there's one: a browser opening hewn.localhost tries [::1] first.
+      o.loopback6 ? `\n    (name = "http-v6", address = "[::1]:${o.port}", http = (), service = "main"),` : ""
+    }
     (name = "tool-calls", address = "${o.channel.calls}", http = (), service = (name = "main", entrypoint = "ToolCalls")),
     (name = "public", address = "${o.publicListen === "0.0.0.0" ? "0.0.0.0" : "127.0.0.1"}:${o.publicPort}", http = (), service = (name = "main", entrypoint = "Public")),${
+      // On IPv6's loopback too, when it's on loopback: a proxy of the owner's set to localhost may try [::1] first.
+      o.loopback6 && o.publicListen !== "0.0.0.0" ? `\n    (name = "public-v6", address = "[::1]:${o.publicPort}", http = (), service = (name = "main", entrypoint = "Public")),` : ""
+    }${
       // Another address too (a LAN address for a proxy on another machine). 0.0.0.0 already
       // covers loopback, and a second socket on the same port would fail to bind.
       o.publicListen && o.publicListen !== "0.0.0.0" ? `\n    (name = "public-network", address = "${o.publicListen}:${o.publicPort}", http = (), service = (name = "main", entrypoint = "Public")),` : ""
@@ -357,9 +387,10 @@ const tools :Workerd.Worker = (
 /**
  * The OS sandbox around a workerd: it may read `readable` (directories, or files) and `writable`, write only
  * `writable`, and nothing in `hidden` past those (the tools' process: the data dir is hidden but for its own
- * storage and the sockets). `profile`: where macOS's profile is written.
+ * storage and the sockets). On macOS its profile goes in the command itself, so nothing the sandboxed workerd may write
+ * is read to make it, at this start or the next.
  */
-export function sandboxed(cmd: string[], o: { readable: string[]; writable: string[]; hidden?: string[]; listable?: string[]; profile: string }): string[] {
+export function sandboxed(cmd: string[], o: { readable: string[]; writable: string[]; hidden?: string[]; listable?: string[] }): string[] {
   if (osPlatform() === "darwin") {
     const home = process.env.HOME!;
     // A file as itself; a directory, or one made later, with what's in it.
@@ -372,11 +403,11 @@ export function sandboxed(cmd: string[], o: { readable: string[]; writable: stri
 (deny file-write* (subpath "/"))
 (allow file-write* ${o.writable.map(path).join(" ")} (subpath "/private/var/folders") (subpath "/private/tmp") (literal "/dev/null"))
 `;
-    writeFileSync(o.profile, profile);
-    return ["sandbox-exec", "-f", o.profile, ...cmd];
+    return ["/usr/bin/sandbox-exec", "-p", profile, ...cmd];
   }
   return [
-    "bwrap", "--ro-bind", "/usr", "/usr", "--ro-bind-try", "/lib", "/lib", "--ro-bind-try", "/lib64", "/lib64", "--ro-bind-try", "/bin", "/bin",
+    // By its full path, as macOS's: not whatever a PATH finds first.
+    ["/usr/bin/bwrap", "/bin/bwrap", "/usr/local/bin/bwrap"].find((b) => existsSync(b)) ?? "bwrap", "--ro-bind", "/usr", "/usr", "--ro-bind-try", "/lib", "/lib", "--ro-bind-try", "/lib64", "/lib64", "--ro-bind-try", "/bin", "/bin",
     "--ro-bind", "/etc/resolv.conf", "/etc/resolv.conf", "--ro-bind-try", "/etc/ssl", "/etc/ssl", "--ro-bind-try", "/etc/ca-certificates", "/etc/ca-certificates",
     "--ro-bind-try", "/etc/hosts", "/etc/hosts", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
     // A readable path that isn't there (the tools' secrets, gone once workerd has read them) is left out, as on macOS.
@@ -424,8 +455,100 @@ export const toolsSandbox = (home: string, data: string, binDir: string, secrets
   listable: [join(data, "do")],
   writable: [join(data, "do", STORAGE_KEYS.capability), join(data, "run")],
   hidden: [realpathSync(home), data, ...(secrets === join(data, "tools-secrets") ? [] : [dirname(secrets)])],
-  profile: join(data, "workerd-tools.sb"),
 });
+
+/**
+ * The platform's own sandbox: it reads the data dir, Hewn's code and its secret files, and writes only its storage, the
+ * blobs and the sockets' directory. Nothing at the data dir's top (the tools' config and files, their storage, the
+ * sockets' directory itself) can it change: what the tools' sandbox binds stays what the supervisor made. Exported for
+ * tests.
+ */
+export const platformSandbox = (data: string, readable: string[]) => ({
+  readable: [...readable, data],
+  writable: [join(data, "do", STORAGE_KEYS.owner), join(data, "blobs"), join(data, "run")],
+});
+
+/**
+ * Refuses to start a sandbox through a link: each of `paths` under `data` that's there must be where it says (bwrap
+ * binds where a link points, and the supervisor's own steps there would follow it). Checked before each start of either
+ * workerd (`what`). Exported for tests.
+ */
+export function noLinks(paths: string[], data: string, what = "the tools' workerd") {
+  for (const p of paths) {
+    if (p !== data && !p.startsWith(`${data}/`)) continue;
+    let real: string;
+    try {
+      real = realpathSync(p);
+    } catch {
+      // Not there (one bound only if it is).
+      continue;
+    }
+    if (real !== p) throw new Error(`${p} is a link to ${real}, and Hewn doesn't start ${what} in its sandbox through a link: make it a folder (or file) of its own again; to keep Hewn's data somewhere else, link the whole workerd folder instead`);
+  }
+}
+
+/** The build ids the core makes: `b-<8 hex>`, a client's check's `chk-<8 hex>`, and their `-validate` and `-check` copies. */
+const BUILD_ID = /^(b|chk)-[0-9a-f]{8}(-validate|-check)?$/;
+
+/**
+ * A build's id as workerd names it to the workbench's routes, checked: one the core makes, whose workspace (when it's
+ * there) is a folder of its own, not a link. Nothing else of the home is reached through those routes. Exported for
+ * tests.
+ */
+export function buildIdOf(v: unknown, builds: string): string {
+  if (typeof v !== "string" || !BUILD_ID.test(v)) throw new Error(`not a build's id: ${JSON.stringify(v)?.slice(0, 60)}`);
+  if (lstatSync(join(builds, v), { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`${join(builds, v)} is a link, not a build's workspace`);
+  return v;
+}
+
+/**
+ * Where the blob `key` is under `root`: a blob's key (a folder, a name, a build's shots one deeper) with no link on the
+ * folders' way to it; else undefined. workerd names it, and may have put links in its blobs folder. Exported for tests.
+ */
+export function blobFile(key: unknown, root: string): string | undefined {
+  if (typeof key !== "string" || !/^[a-z]+(\/[A-Za-z0-9][A-Za-z0-9._-]*){1,2}$/.test(key)) return undefined;
+  const p = join(root, key);
+  try {
+    return realpathSync(dirname(p)) === dirname(p) ? p : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Whether this machine has IPv6's loopback (`::1`): then a browser opening hewn.localhost tries it first. */
+export const hasLoopback6 = () => Object.values(networkInterfaces()).some((as) => as?.some((a) => a.internal && a.family === "IPv6" && a.address === "::1"));
+
+/** Whether `[::1]:port` is free to listen on: "free", or why not (EADDRINUSE: something else holds it). */
+export const freeOnLoopback6 = (port: number) =>
+  new Promise<string>((done) => {
+    const probe = createNetServer();
+    probe.once("error", (e: NodeJS.ErrnoException) => done(e.code ?? "error"));
+    probe.listen({ host: "::1", port, ipv6Only: true }, () => probe.close(() => done("free")));
+  });
+
+/**
+ * Whether Hewn listens on IPv6's loopback too: where this machine has one that can be listened on. Where not, Hewn
+ * says so and listens on 127.0.0.1 only.
+ */
+export async function onLoopback6(log: (line: string) => void): Promise<boolean> {
+  if (!hasLoopback6()) return (log("this machine has no IPv6 loopback: Hewn listens on 127.0.0.1 only"), false);
+  const free = await freeOnLoopback6(0);
+  if (free !== "free") return (log(`[::1] can't be listened on here (${free}): Hewn listens on 127.0.0.1 only`), false);
+  return true;
+}
+
+/**
+ * Refuses to start beside something already listening on [::1] at one of `ports`: it would get a browser's visits to
+ * hewn.localhost (its ticket, its session). Asked right before workerd's first start, once this home's own workerd left
+ * from an earlier run has been stopped.
+ */
+export async function claimLoopback6(ports: number[]) {
+  for (const port of ports) {
+    const free = await freeOnLoopback6(port);
+    if (free === "EADDRINUSE") throw new Error(`something else listens on [::1]:${port} (another program, or another account on this machine), where a browser opening hewn.localhost goes first, so Hewn won't start beside it: stop it, or start Hewn on another port (HEWN_PORT=<port>)`);
+    if (free !== "free") throw new Error(`[::1]:${port} can't be listened on (${free}), so Hewn won't start: start it on another port (HEWN_PORT=<port>)`);
+  }
+}
 
 /** Whether `p` is a file (false for a directory, or anything missing or unreadable). */
 function isFile(p: string): boolean {
@@ -477,7 +600,13 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
   mkdirSync(resolve(o.home.root, "workerd"), { recursive: true });
   // Real paths: the OS sandbox matches them (on macOS /tmp is /private/tmp).
   const data = realpathSync(resolve(o.home.root, "workerd"));
+  keepToOwner(o.home.root, data);
+  // Whether workerd listens on IPv6's loopback too (config): its local port, and its public one where that's on loopback.
+  const publicOnLoopback = o.publicListen !== "0.0.0.0";
+  const loopback6 = await onLoopback6(log);
   for (const d of ["blobs", "do"]) mkdirSync(join(data, d), { recursive: true });
+  // The sandbox profiles a Hewn before 0.4.16 wrote here: none is read now (sandboxed).
+  for (const f of ["workerd.sb", "workerd-tools.sb"]) rmSync(join(data, f), { force: true });
   await buildHost(data);
   // workerd's secret files (the secrets key among them), written before each start and gone once it answers: in the
   // runtime folder on Linux (in memory) or HEWN_SECRETS_DIR, so they never reach the data disk; else in the data dir.
@@ -561,20 +690,20 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
   /** Builders' checks waiting for the core's answer (`${buildId}/${id}`). */
   const checks = new Map<string, { resolve: (r: CheckResult) => void; reject: (e: Error) => void }>();
   const routes: Record<string, (body: any, req: IncomingMessage, res: ServerResponse) => Promise<unknown>> = {
-    "/workbench/open": async (b) => workbench.open(b.buildId, decodeFiles(b.files)),
-    "/workbench/read": async (b) => ({ files: Object.fromEntries(Object.entries(await workbench.read(b.buildId)).map(([p, x]) => [p, toBase64(x)])) }),
+    "/workbench/open": async (b) => workbench.open(buildIdOf(b.buildId, o.home.builds), decodeFiles(b.files)),
+    "/workbench/read": async (b) => ({ files: Object.fromEntries(Object.entries(await workbench.read(buildIdOf(b.buildId, o.home.builds))).map(([p, x]) => [p, toBase64(x)])) }),
     "/workbench/file": async (b) => {
-      const f = await workbench.file(b.buildId, b.path);
+      const f = await workbench.file(buildIdOf(b.buildId, o.home.builds), b.path);
       return { data: f ? toBase64(f) : null };
     },
-    "/workbench/remove": async (b) => workbench.remove(b.buildId),
-    "/workbench/snapshot": async (b) => workbench.snapshot(String(b.buildId), String(b.to)),
-    "/workbench/carry-over": async (b) => ({ carried: await workbench.carryOver(String(b.from), String(b.to), decodeFiles(b.overlay)) }),
-    "/workbench/write-folder": async (b) => workbench.writeFolder(String(b.buildId), String(b.folder), decodeFiles(b.files)),
-    "/workbench/bundle": async (b) => workbench.bundle(b.buildId),
-    "/workbench/note": async (b) => workbench.note(b.buildId, b.line),
-    "/workbench/transcript": async (b) => ({ text: (await workbench.transcript(b.buildId)) ?? null }),
-    "/workbench/remove-transcript": async (b) => workbench.removeTranscript(b.buildId),
+    "/workbench/remove": async (b) => workbench.remove(buildIdOf(b.buildId, o.home.builds)),
+    "/workbench/snapshot": async (b) => workbench.snapshot(buildIdOf(b.buildId, o.home.builds), buildIdOf(b.to, o.home.builds)),
+    "/workbench/carry-over": async (b) => ({ carried: await workbench.carryOver(buildIdOf(b.from, o.home.builds), buildIdOf(b.to, o.home.builds), decodeFiles(b.overlay)) }),
+    "/workbench/write-folder": async (b) => workbench.writeFolder(buildIdOf(b.buildId, o.home.builds), String(b.folder), decodeFiles(b.files)),
+    "/workbench/bundle": async (b) => workbench.bundle(buildIdOf(b.buildId, o.home.builds)),
+    "/workbench/note": async (b) => workbench.note(buildIdOf(b.buildId, o.home.builds), b.line),
+    "/workbench/transcript": async (b) => ({ text: (await workbench.transcript(buildIdOf(b.buildId, o.home.builds))) ?? null }),
+    "/workbench/remove-transcript": async (b) => workbench.removeTranscript(buildIdOf(b.buildId, o.home.builds)),
     "/workbench/build": async (b, req, res) => {
       // Streams activity; the host aborting the request cancels the builder.
       const send = ndjson(res);
@@ -582,6 +711,7 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
       res.on("close", () => abort.abort());
       // `check`: the core answers the builder's checks. Each goes up as an event; its result comes back on /workbench/check-result.
       const { check, ...job } = b;
+      job.buildId = buildIdOf(job.buildId, o.home.builds);
       const asked = new Set<string>();
       const onCheck = (id: string) =>
         new Promise<CheckResult>((resolve, reject) => {
@@ -634,12 +764,12 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
       const browser = o.browser === undefined ? findBrowser() : o.browser || undefined;
       const check = chromiumCheck(browser);
       const r = await check({
-        uiDir: join(o.home.builds, String(b.buildId), "ui"),
+        uiDir: join(o.home.builds, buildIdOf(b.buildId, o.home.builds), "ui"),
         manifest: b.manifest,
         ...(Array.isArray(b.widgets) ? { widgets: b.widgets } : {}),
         ...(b.measure === true ? { measure: true } : {}),
         invoke: async (body) => {
-          const res = await fetch(`${url}/_admin/visual-invoke`, { method: "POST", headers: { "x-hewn-admin": adminToken, "content-type": "application/json" }, body: JSON.stringify({ buildId: b.buildId, body }) });
+          const res = await tokenFetch(`${url}/_admin/visual-invoke`, "x-hewn-admin", adminToken, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ buildId: b.buildId, body }) });
           return res.json();
         },
       });
@@ -650,13 +780,15 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
         screenshotDark: r.screenshotDark ? toBase64(new Uint8Array(r.screenshotDark)) : undefined,
         ...(r.shots ? { shots: r.shots.map((s) => ({ name: s.name, png: toBase64(new Uint8Array(s.png)) })) } : {}),
         ...(r.defects ? { defects: r.defects } : {}),
+        ...(r.notes ? { notes: r.notes } : {}),
       };
     },
     // The platform's stop of a call past its deadline went unanswered: the tools are stuck.
     "/tools/stalled": async (b) => toolsStalled(String(b.reason ?? "a call didn't stop")),
     "/blobs/delete": async (b) => {
-      const p = resolve(blobRoot, String(b.key));
-      if (p.startsWith(blobRoot + "/")) rmSync(p, { force: true });
+      // The blob alone (no link followed on the way; the last part, a link itself, is what goes).
+      const p = blobFile(b.key, blobRoot);
+      if (p) rmSync(p, { force: true });
     },
     "/intake": async (b, req, res) => {
       const send = ndjson(res);
@@ -702,11 +834,10 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
     "/setup/tools": async () => [...(o.hosted ? [] : await (o.tools ?? (() => toolStatus(o.home.root)))()), ...(o.remote ? [{ name: "remote", label: o.remote.label, found: true, loggedIn: true, remote: true }] : [])],
     "/models/catalog": async (b) => models(String(b.agent), b.fresh === true),
     "/models/allowance": async (b) => ({ allowance: await allowance(b.fresh === true) }),
-    "/status/version": async () => ({ version: VERSION }),
     "/status/info": async (b) => {
       // The release check: off when the owner turned it off, or on a copy whose network is off (HEWN_NETWORK=off).
       const check = b.releaseCheck !== false && o.network !== "off";
-      return { machine: hostname().replace(/\.local$/, ""), version: VERSION, dataFormat: DATA_FORMAT, lastBackup: listBackups(backupDir())[0]?.at ?? null, backupDir: backupDir(), latest: check ? (o.latest?.() ?? null) : null, notes: check ? (o.latestNotes?.() ?? []) : [] };
+      return { machine: hostname().replace(/\.local$/, ""), version: VERSION, dataFormat: DATA_FORMAT, lastBackup: listBackups(backupDir())[0]?.at ?? null, backupDir: backupDir(), latest: check ? (o.latest?.() ?? null) : null, newerLine: check ? (o.newerLine?.() ?? null) : null, notes: check ? (o.latestNotes?.() ?? []) : [] };
     },
     "/setup/connect": async (b, req, res) => {
       const send = ndjson(res);
@@ -737,6 +868,8 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
       channel: unix ? "sockets" : "ports",
       // Where workerd's secret files go now, and why a start failed before workerd ran (if the last one did).
       secrets: { folder: secretDirs.platform ? dirname(secretDirs.platform) : data, startError: platform.startError ?? tools.startError },
+      // A workerd that couldn't listen on its port, while it isn't running: why.
+      portTaken: [platform, tools].map((p) => (!p.child || p.child.exitCode !== null || p.child.signalCode !== null ? p.portTaken : null)).find(Boolean) ?? null,
       upSeconds: Math.round((Date.now() - startedAt) / 1000),
       keySource: secretsKey.source,
       sandbox: !!o.sandbox,
@@ -766,7 +899,14 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
     return a.length === e.length && timingSafeEqual(a, e);
   };
   const supervisorServer: Server = createServer(async (req, res) => {
-    const path = new URL(req.url ?? "/", "http://x").pathname;
+    const asked = new URL(req.url ?? "/", "http://x");
+    const path = asked.pathname;
+    // Asked before the control token is sent (token-fetch.ts): that this is the supervisor that holds it.
+    if (path === "/control/proof") {
+      const nonce = asked.searchParams.get("nonce") ?? "";
+      if (!isProofNonce(nonce)) return void res.writeHead(400).end();
+      return void res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ proof: await tokenProof(controlToken, nonce, "control") }));
+    }
     const isControl = path.startsWith("/control/");
     if (!tokenOk(isControl ? req.headers["x-hewn-control"] : req.headers["x-hewn-token"], isControl ? controlToken : supervisorToken)) return void res.writeHead(401).end();
     const route = (isControl ? control : routes)[path];
@@ -792,6 +932,8 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
   // (docs/threat-model.md).
   const run = join(data, "run");
   mkdirSync(run, { recursive: true, mode: 0o700 });
+  // Not through a link a sandboxed workerd could have left there (on macOS it may replace the folder itself).
+  if (o.sandbox) noLinks([run], data, "its workerds");
   chmodSync(run, 0o700);
   const socketPath = (name: "tools" | "calls") => join(run, `${name}.sock`);
   const tooLong = Buffer.byteLength(socketPath("tools")) > (osPlatform() === "darwin" ? 103 : 107);
@@ -805,7 +947,7 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
   /** Each process's folder for its secret files now, and what its config embeds. */
   const secretDirs = { platform: "", tools: "" };
   const writeConfig = {
-    platform: () => writeFileSync(join(data, "config.capnp"), config({ dir: data, keys: STORAGE_KEYS, port: o.port, publicPort, publicListen: o.publicListen, supervisorPort, data, assets: assetDirs(), channel, schedulesOff: o.schedulesOff, network: o.network, secrets: relative(data, secretDirs.platform) })),
+    platform: () => writeFileSync(join(data, "config.capnp"), config({ dir: data, keys: STORAGE_KEYS, port: o.port, publicPort, publicListen: o.publicListen, supervisorPort, data, assets: assetDirs(), channel, schedulesOff: o.schedulesOff, network: o.network, secrets: relative(data, secretDirs.platform), loopback6 })),
     tools: () => writeFileSync(join(data, "tools.capnp"), toolsConfig({ keys: STORAGE_KEYS, data, channel, network: o.network, secrets: relative(data, secretDirs.tools) })),
   };
   /** The folder for this start of `which`: its config is written again when that changed (a fallback, or back from one). */
@@ -821,14 +963,17 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
   const toolsStorage = join(data, "do", STORAGE_KEYS.capability);
   const platformBase = [bin, "serve", "--experimental", join(data, "config.capnp")];
   const toolsBase = [bin, "serve", "--experimental", join(data, "tools.capnp"), ...(o.toolsInspector ? ["--inspector-addr", o.toolsInspector] : [])];
-  const platformCommand = o.sandbox ? sandboxed(platformBase, { readable: [binDir, ...Object.values(assetDirs()).map((d) => realpathSync(d)), ...(secretsPlace ? [join(secretsPlace, "secrets")] : [])], writable: [data], profile: join(data, "workerd.sb") }) : platformBase;
-  const toolsCommand = o.sandbox ? sandboxed(toolsBase, toolsSandbox(o.home.root, data, binDir, secretsPlace ? join(secretsPlace, "tools-secrets") : undefined)) : toolsBase;
+  const ownerStorage = join(data, "do", STORAGE_KEYS.owner);
+  const platformRules = platformSandbox(data, [binDir, ...Object.values(assetDirs()).map((d) => realpathSync(d)), ...(secretsPlace ? [join(secretsPlace, "secrets")] : [])]);
+  const platformCommand = o.sandbox ? sandboxed(platformBase, platformRules) : platformBase;
+  const toolsRules = toolsSandbox(o.home.root, data, binDir, secretsPlace ? join(secretsPlace, "tools-secrets") : undefined);
+  const toolsCommand = o.sandbox ? sandboxed(toolsBase, toolsRules) : toolsBase;
   const url = `http://127.0.0.1:${o.port}`;
   /** The admin channel to the platform (as the owner). */
   const admin = async (path: string, body?: unknown, timeoutMs?: number) => {
-    const res = await fetch(`${url}/_admin/${path}`, {
+    const res = await tokenFetch(`${url}/_admin/${path}`, "x-hewn-admin", adminToken, {
       method: body === undefined ? "GET" : "POST",
-      headers: { "x-hewn-admin": adminToken, "content-type": "application/json" },
+      headers: { "content-type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
       ...(timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
     });
@@ -841,7 +986,16 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
    * One workerd: started, restarted when it exits (backing off from a crash loop), its pid on disk. `label` starts
    * its lines in the log; `onExit`, when it exits by itself (not stopped on purpose); `onStarted`, after each start.
    */
-  const workerdProcess = (o: { label: string; command: string[]; env: () => NodeJS.ProcessEnv; beforeStart?: () => void; secretsDir?: () => string; pidFile: string; socket?: string; cwd: string; onExit?: () => void; onStarted?: () => void }) => {
+  /** Each of workerd's sockets by its name in the configs, at its address: what workerd says it couldn't bind names only the socket. */
+  const socketAt: Record<string, string> = {
+    http: `127.0.0.1:${o.port}`,
+    "http-v6": `[::1]:${o.port}`,
+    public: `${o.publicListen === "0.0.0.0" ? "0.0.0.0" : "127.0.0.1"}:${publicPort}`,
+    "public-v6": `[::1]:${publicPort}`,
+    ...(o.publicListen && o.publicListen !== "0.0.0.0" ? { "public-network": `${o.publicListen}:${publicPort}` } : {}),
+    "tool-calls": channel.calls,
+  };
+  const workerdProcess = (o: { label: string; command: string[]; env: () => NodeJS.ProcessEnv; links?: () => void; beforeStart?: () => void; secretsDir?: () => string; pidFile: string; socket?: string; cwd: string; onExit?: () => void; onStarted?: () => void }) => {
     const p = {
       child: undefined as ChildProcess | undefined,
       restarts: 0,
@@ -853,11 +1007,16 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
       restartNow: false,
       /** Why its last start failed before workerd ran (its secret files' folder refused), until one goes through. */
       startError: null as { message: string; at: string } | null,
+      /** What workerd said when it couldn't listen (another program on one of its ports), on its last run. */
+      portTaken: null as string | null,
       start() {
         const startedAt = Date.now();
+        // No link where a sandboxed workerd may write, before the steps below follow one (and before bwrap binds one).
+        o.links?.();
         // The sockets' directory and the tools' storage, again (a restore swaps do/ for the backup's).
         mkdirSync(run, { recursive: true, mode: 0o700 });
         mkdirSync(toolsStorage, { recursive: true });
+        mkdirSync(ownerStorage, { recursive: true });
         // workerd doesn't remove its socket when it ends, and won't bind over one that's there.
         if (o.socket) rmSync(o.socket, { force: true });
         // Its secrets, written again before every start (a restart, a restore).
@@ -871,7 +1030,16 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
           detached: true,
         });
         p.child = child;
-        const forward = (b: Buffer) => b.toString().split("\n").filter(Boolean).forEach((l) => log(`${o.label}${l.replace(/^\[\S+\] /, "")}`));
+        p.portTaken = null;
+        const forward = (b: Buffer) =>
+          b
+            .toString()
+            .split("\n")
+            .filter(Boolean)
+            .forEach((l) => {
+              log(`${o.label}${l.replace(/^\[\S+\] /, "")}`);
+              if (/address already in use/i.test(l)) p.portTaken = `something else listens on ${socketAt[/Socket "([^"]+)"/.exec(l)?.[1] ?? ""] ?? "one of Hewn's ports"} (another program, or another account on this machine), so workerd can't start until it's gone`;
+            });
         child.stdout!.on("data", forward);
         child.stderr!.on("data", forward);
         o.onStarted?.();
@@ -954,7 +1122,11 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
     // process's environment: another program can read a process's environment.
     env: () => ({ ...systemEnv(), HEWN_TIMEZONE: timezone, HEWN_PROXY_CLIENT_IP: proxyClientIp ? "1" : "", HEWN_REMOTE_JOBS: o.remote ? "1" : "", HEWN_HOSTED: o.hosted ? "1" : "", HEWN_HOST_SIGNIN_URL: o.hosted?.signInUrl ?? "" }),
     secretsDir: () => secretDirs.platform,
-    beforeStart: () => (platformStarts++, writeSecrets(placeSecrets("platform"), { "admin-token": adminToken, "supervisor-token": supervisorToken, "secrets-key": secretsKey.key, "tools-token": toolsToken, "proxy-secret": proxySecret })),
+    links: () => o.sandbox && noLinks(platformRules.writable, data, "its own workerd"),
+    beforeStart: () => {
+      platformStarts++;
+      writeSecrets(placeSecrets("platform"), { "admin-token": adminToken, "supervisor-token": supervisorToken, "secrets-key": secretsKey.key, "tools-token": toolsToken, "proxy-secret": proxySecret });
+    },
     pidFile: pidFiles.platform,
     socket: unix ? socketPath("calls") : undefined,
     cwd: data,
@@ -977,6 +1149,7 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
     command: toolsCommand,
     env: toolsEnv,
     secretsDir: () => secretDirs.tools,
+    links: () => o.sandbox && noLinks([...toolsRules.readable, ...(toolsRules.listable ?? []), ...toolsRules.writable], data),
     beforeStart: () => writeSecrets(placeSecrets("tools"), { "tools-token": toolsToken }),
     pidFile: pidFiles.tools,
     socket: unix ? socketPath("tools") : undefined,
@@ -1009,22 +1182,16 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
     }
   };
   /** The tools process's /health, on its socket. */
-  const toolsHealthy = (timeoutMs: number) =>
-    new Promise<boolean>((done) => {
-      // An answer to a check sent before the latest start (the old process's) doesn't count for the new one.
-      const start = toolsStarts;
-      const req = httpRequest({ ...toolsAt, path: "/health", timeout: timeoutMs }, (res) => {
-        res.resume();
-        if (res.statusCode === 200 && toolsStarts === start) {
-          toolsAnswered = start;
-          rmSync(secretDirs.tools, { recursive: true, force: true });
-        }
-        done(res.statusCode === 200);
-      });
-      req.on("timeout", () => (req.destroy(), done(false)));
-      req.on("error", () => done(false));
-      req.end();
+  const toolsHealthy = (timeoutMs: number) => {
+    // An answer to a check sent before the latest start (the old process's) doesn't count for the new one.
+    const start = toolsStarts;
+    return askHealth(toolsAt, timeoutMs, (status) => {
+      if (status === 200 && toolsStarts === start) {
+        toolsAnswered = start;
+        rmSync(secretDirs.tools, { recursive: true, force: true });
+      }
     });
+  };
   const waitFor = async (check: (ms: number) => Promise<boolean>, what: string) => {
     for (let i = 0; !(await check(500)); i++) {
       if (i > 150) throw new Error(`${what} did not start`);
@@ -1088,6 +1255,8 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
   process.on("exit", killOnExit);
   process.on("exit", removeSecrets);
   try {
+    // Its ports on [::1] free, now that a workerd of this home's left from an earlier run is gone.
+    if (loopback6) await claimLoopback6([o.port, ...(publicOnLoopback ? [publicPort] : [])]);
     await startBoth((p) => p.start());
   } catch (e) {
     // Leave nothing running: workerd restarting forever would keep this process (hewn serve, a test) alive.

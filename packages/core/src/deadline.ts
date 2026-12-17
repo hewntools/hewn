@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { PlatformError } from "./errors.ts";
+
 // One deadline per call chain (the outermost call's). Code time counts against it; time spent
 // waiting on the model port is added back, up to MODEL_WAIT_MS per chain, so a slow
 // generation doesn't eat the code's 30 s, and a slow provider can't hold a chain open for long.
@@ -46,6 +48,12 @@ export class Deadline {
 
 export const deadlineOf = (d: Deadline | number | undefined, fallbackMs: number): Deadline =>
   d instanceof Deadline ? d : new Deadline(d ?? Date.now() + fallbackMs);
+
+/**
+ * What a runtime fails a call with once its chain's deadline passes: the platform's own words, naming only the
+ * operation, so they're passed on as they are (`timedOut` rides on the error, not in what a caller sees).
+ */
+export const timedOut = (key: string, details?: unknown) => Object.assign(new PlatformError("operation_failed", `${key} timed out (call chain deadline)`, details), { timedOut: true as const });
 
 /**
  * A promise that rejects with `error()` once the deadline passes. It re-checks when it fires, so a

@@ -16,17 +16,22 @@ import { buildHostFiles } from "@hewntools/cli/supervisor/bundle.ts";
 import { freePort } from "./workerd-helpers.ts";
 
 /**
- * What tool code sees with the flag, --expose-gc and the guard that it doesn't see without them: one method on the
- * context of its own entrypoint (mapVirtualHost routes a host name to a Fetcher, and the only Fetchers a tool holds
- * are its own), and a `gc` global that is undefined and read-only (V8 makes the one --expose-gc adds non-configurable;
- * the guard takes its value away).
+ * What tool code sees with the flag, --expose-gc and the guard that it doesn't see without them: on a socket (one
+ * connect() hands back, before it knows whether the connection opens), `protocol` ("tcp" or "udp", read only) and
+ * `proxyTo` (two pipes between that socket and another the tool holds: no new way out, connect() still goes through the
+ * tool's own outbound), which only a socket reaches, so the guard would have to open one to take them; and a `gc`
+ * global that is undefined and read-only (V8 makes the one --expose-gc adds non-configurable; the guard takes its value
+ * away). On workerd 1.20261201.1, `mapVirtualHost` on a context is there without the flag too (it routes a host name
+ * to a Fetcher, and the only Fetchers a tool holds are its own), so it's no longer the flag's.
  */
 const ADDED = [
-  "entrypointCtx^.constructor.prototype.mapVirtualHost",
-  "entrypointCtx^.mapVirtualHost",
-  "entrypointCtx^.mapVirtualHost.length",
-  "entrypointCtx^.mapVirtualHost.name",
   "globalThis.gc",
+  "socket^.constructor.prototype.protocol",
+  "socket^.constructor.prototype.proxyTo",
+  "socket^.protocol",
+  "socket^.proxyTo",
+  "socket^.proxyTo.length",
+  "socket^.proxyTo.name",
 ];
 /** And what it no longer sees: nested facets, and deleteAll (the guard's own, flag or not). */
 const REMOVED = [
@@ -78,7 +83,13 @@ export class Probe extends DurableObject {
   }
   async surface() {
     const { storage } = this.ctx;
-    const roots = [["globalThis", globalThis], ["ctx", this.ctx], ["storage", storage], ["sql", storage.sql], ["cursor", storage.sql.exec("SELECT 0")], ["fetcher", this.ctx.exports.default], ["signal", new AbortController().signal]];
+    // A socket, as a tool's connect() hands one back before it knows whether the connection opens (it doesn't here).
+    let socket;
+    try {
+      socket = (await import("cloudflare:sockets")).connect("192.0.2.1:9");
+      socket.opened.catch(() => {});
+    } catch {}
+    const roots = [["globalThis", globalThis], ["ctx", this.ctx], ["storage", storage], ["sql", storage.sql], ["cursor", storage.sql.exec("SELECT 0")], ["fetcher", this.ctx.exports.default], ["signal", new AbortController().signal], ...(socket ? [["socket", socket]] : [])];
     const modules = [];
     for (const m of MODULES) {
       let ns;
@@ -97,7 +108,7 @@ export default class extends WorkerEntrypoint {
 
 const MODULES = [
   ...builtinModules.filter((m) => !m.startsWith("_")).map((m) => (m.startsWith("node:") ? m : `node:${m}`)),
-  ...["sockets", "workers", "email", "workflows", "pipelines", "node"].map((m) => `cloudflare:${m}`),
+  ...["sockets", "workers", "durable-objects", "email", "workflows", "pipelines", "node"].map((m) => `cloudflare:${m}`),
   ...["fuzzilli", "stdin", "unsafe", "unsafe-eval"].map((m) => `workerd:${m}`),
 ];
 
@@ -116,7 +127,7 @@ before(async () => {
   const guard = (await buildHostFiles())["capability-guard.js"];
   writeFileSync(
     join(dir, "main.js"),
-    `import { DurableObject } from "cloudflare:workers";
+    `import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 const NOW = ${JSON.stringify({ date, flags, guard, probe: PROBE, modules: MODULES })};
 export class Host extends DurableObject {
   async fetch(req) {
@@ -129,10 +140,16 @@ export class Host extends DurableObject {
       mainModule: "probe.js",
       modules: { "probe.js": NOW.probe, "hewn-guard.js": now ? NOW.guard : "export function lockStorage() {}", "hewn-limit.js": "export default 1048576;", "modules.js": "export default " + JSON.stringify(NOW.modules) + ";" },
       env: {},
-      globalOutbound: null,
+      // As a tool's: a Fetcher with a fetch handler only (Hewn's Egress), through which connect() fails once tried.
+      globalOutbound: this.ctx.exports.Outbound({}),
     }));
     const probe = this.ctx.facets.get(key, () => ({ class: worker.getDurableObjectClass("Probe") }));
     return Response.json(await probe.surface());
+  }
+}
+export class Outbound extends WorkerEntrypoint {
+  fetch() {
+    return new Response("no", { status: 403 });
   }
 }
 export default { fetch: (req, env) => env.HOST.get(env.HOST.idFromName("host")).fetch(req) };
@@ -180,10 +197,10 @@ after(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-test("the experimental flag gives a tool's code nothing the guard doesn't take away, but one method on its own entrypoint's context", () => {
+test("the experimental flag gives a tool's code nothing the guard doesn't take away, but a gc that's undefined and a socket's protocol and proxyTo", () => {
   const before = new Set(surfaces.before), now = new Set(surfaces.now);
   // The probe really looked: globals, storage, builtin modules.
-  for (const k of ["globalThis^.fetch", "sql^.exec", "cursor^.toArray", "node:buffer:Buffer", "cloudflare:sockets:connect"]) assert.ok(before.has(k) && now.has(k), k);
+  for (const k of ["globalThis^.fetch", "sql^.exec", "cursor^.toArray", "socket^.close", "node:buffer:Buffer", "cloudflare:sockets:connect"]) assert.ok(before.has(k) && now.has(k), k);
   const added = [...now].filter((k) => !before.has(k)).sort();
   const removed = [...before].filter((k) => !now.has(k)).sort();
   assert.deepEqual({ added, removed }, { added: ADDED, removed: REMOVED });

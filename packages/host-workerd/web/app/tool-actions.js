@@ -21,9 +21,8 @@ import {
   sheetHead,
   toast,
 } from "../kit.js";
-import { go, goWith, put } from "./frame.js";
+import { go, goAfter, goWith, put, routeAgain } from "./frame.js";
 import { grantsSheet } from "./grants.js";
-import { route } from "./router.js";
 import { shareSheet } from "./share.js";
 import { toolWidgetsSheet } from "./widgets.js";
 
@@ -32,6 +31,8 @@ export { askFix, askFixLatest, capabilityMenu, changeHref, download, fixButton, 
 // ---------- tool actions (menu, change, rename, delete, icon, versions) ----------
 
 async function openCapability(c) {
+  // The tool opens once its sheets are answered, only while the owner is still where they asked for it (hewn #346).
+  const goOn = goAfter();
   if (c.building && !c.version) return go(`#/b/${c.building.buildId}`);
   // A change waiting for the owner comes up first, as what a tool asks for does (Later on it opens the tool as it is).
   if (c.held) return go(`#/b/${enc(c.held)}`);
@@ -41,7 +42,7 @@ async function openCapability(c) {
     c = (await caps(true)).get(c.id) ?? c;
   }
   if (!c.ready && !(await grantsSheet(c.id))) return;
-  go(c.ui ? `#/app/${enc(c.id)}` : `#/run/${enc(c.id)}`);
+  goOn(c.ui ? `#/app/${enc(c.id)}` : `#/run/${enc(c.id)}`);
 }
 
 // ---------- a tool Hewn suspended (it kept Hewn's tools from responding) ----------
@@ -151,7 +152,14 @@ async function rollbackTo(c, version) {
   const id = enc(c.id);
   const r = await api(`/capabilities/${id}/rollback`, { method: "POST", body: { version } });
   invalidateCaps();
-  toast(`${c.name} is back on v${r.to}`, { undo: () => api(`/capabilities/${id}/rollback`, { method: "POST", body: { version: r.from } }).then(() => (invalidateCaps(), route())) });
+  toast(`${c.name} is back on v${r.to}`, {
+    // The page shown when Undo is pressed, drawn again once it's done, if the owner is still there: its path, as a tool's
+    // page rewrites its query when the drawer opens or closes (replaceState).
+    undo: () => {
+      const again = routeAgain({ once: true, ignoreQuery: true });
+      return api(`/capabilities/${id}/rollback`, { method: "POST", body: { version: r.from } }).then(() => (invalidateCaps(), again()));
+    },
+  });
   return r;
 }
 
@@ -244,6 +252,7 @@ function inlineRename(c, labelEl, { onSaved } = {}) {
 }
 
 async function deleteDialog(c) {
+  const goOn = goAfter({ ignoreQuery: true });
   const [detail, all] = await Promise.all([api(`/capabilities/${enc(c.id)}`).catch(() => ({ usedBy: [] })), caps()]);
   const usedBy = detail.usedBy ?? [];
   // The id typed to confirm, as Start over and Delete forever ask.
@@ -276,13 +285,14 @@ async function deleteDialog(c) {
     toast(`Deleted ${c.name}`, {
       dot: "",
       undo: async () => {
+        const again = routeAgain({ once: true, ignoreQuery: true });
         await api(`/capabilities/${enc(c.id)}/restore`, { method: "POST" });
         invalidateCaps();
         toast(`Restored ${c.name}`);
-        route();
+        again();
       },
     });
-    go(c.kind === "connection" ? "#/accounts" : "#/");
+    goOn(c.kind === "connection" ? "#/accounts" : "#/");
   } catch (e) {
     fail(e);
   }
@@ -373,9 +383,11 @@ async function iconDialog(c) {
       status.textContent = e.message;
     }
   };
-  const done = (close) => (bumpIcons(), invalidateCaps(), close(), route());
+  // The tool's page again after Save, while the owner is still on it: Save waits for the icon's requests first.
+  const done = (close, again) => (bumpIcons(), invalidateCaps(), close(), again());
   return modal((close) => {
     const save = async () => {
+      const again = routeAgain({ once: true });
       try {
         const icon = touched.has("icon");
         if (icon && mode === "glyph" && !grid.flat().some(Boolean)) return (status.textContent = "Light at least one cell.");
@@ -397,7 +409,7 @@ async function iconDialog(c) {
         };
         if (defaulted) await api(`/capabilities/${id}/icon`, { method: "DELETE" });
         if (Object.keys(body).length) await api(`/capabilities/${id}/icon`, { method: "PUT", body });
-        done(close);
+        done(close, again);
       } catch (e) {
         status.textContent = e.message;
       }

@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Start with `hewn doctor`. It checks Hewn, the service, the install, the sandbox, the secrets key, [the agent that builds your tools](concepts.md#hewns-two-jobs), the browser for visual checks, your agents, approvals waiting, the tunnel and backups. Each problem comes with the fix.
+Start with `hewn doctor`. It checks Hewn, the service, the install, the sandbox, the secrets key, [the agent that builds your tools](concepts.md#hewns-two-jobs), the browser for visual checks, your agents, approvals waiting, the tunnel and backups. Each problem comes with the fix. Which agent builds your tools is in Hewn's own settings (Settings › AI), so with Hewn not running doctor says it can't tell and checks that agent once Hewn runs.
 
 For example, with Claude Code missing from `PATH` (trimmed):
 
@@ -63,7 +63,7 @@ Hewn runs as two processes, and they reach each other over Unix sockets in Hewn'
 The sockets are safer: their folder is open to you alone, and a port can be reached by any program on the machine. Each call between the two still needs its token, but while one of the two restarts, another program could take its port and get the calls sent there. Use the ports only where the sockets can't be made. See [the threat model](threat-model.md).
 
 **Port 7717 is in use**
-Another Hewn is probably running. Choose another port: `HEWN_PORT=7727 hewn service install`. The tunnel listener uses the next port (7728). If something else holds the tunnel port, `hewn serve` stops with "workerd did not start" instead of staying up without it: free the port or choose another.
+Another Hewn is probably running (`hewn doctor` says "something answers on port 7717, but not as this home's Hewn"; right after a restart, run it again first; or that this home's `supervisor.json` is left from a Hewn that stopped). Choose another port: `HEWN_PORT=7727 hewn service install`. If doctor says instead that this home's workerd from a stopped run still answers, it isn't another Hewn: `hewn service start` (or `hewn serve` in a terminal, if you don't run Hewn as a service) stops it and starts again. The tunnel listener uses the next port (7728). If something else holds the tunnel port, `hewn serve` stops with "workerd did not start" instead of staying up without it: free the port or choose another.
 
 **Hewn keeps restarting: "can't store the secrets key with secret-tool: … Could not connect"** (WSL, a server)
 Hewn 0.4.0 used `secret-tool` (from `libsecret-tools`) even with no keyring to talk to. Upgrade, or remove it or tell Hewn to use its key file, then restart:
@@ -146,7 +146,7 @@ A build gets no terminal (the sandbox can't tell one of its own from your other 
 OpenCode sometimes never gets going (seen with 1.18.18, mostly when a model it can't resolve is involved). Hewn stops it after three silent minutes instead of waiting the whole build out. Retry the build; if it keeps happening, check that the model in Settings › AI is one `opencode models` lists.
 
 **"no activity for 15 minutes"** in a build's log
-The builder did nothing (no output, no file written) for 15 minutes.
+The builder did nothing (no output, no file written) for 15 minutes. Before it stops one, Hewn looks through the workspace for a file written since, so a machine slow to report writes doesn't stop a builder that's working.
 
 - If it had been working, Hewn resumed it where it was (the log says "; resuming") and the attempt goes on.
 - If it never did anything, it hung from the start, and the attempt failed: retry it, and if it keeps happening, check the builder's sign-in and the model in Settings › AI.
@@ -171,6 +171,9 @@ The agent asked for a model you haven't allowed. Tick it under **Agents may ask 
 **"Visual check: no Chromium-based browser"**
 Built UIs aren't rendered before promotion. Install one: `npx playwright install chromium-headless-shell` (on Linux and WSL, `npx playwright install --with-deps chromium-headless-shell`).
 
+**A widget fits on one machine and is cut off ("the content doesn't fit") on another**
+The check measures widgets in Arial's widths, a little wider than SF, so the verdict is the same on any machine that has Arial or a font cut to its widths. macOS and Windows have Arial. On Linux, install Liberation Sans (`fonts-liberation`, which `npx playwright install --with-deps` brings) or Arimo. Without any of them, the check gives no fit verdict: the build's log says "the widgets' fit isn't measured: this machine has none of Arial, Liberation Sans or Arimo (on Linux, install fonts-liberation)", and the rest of the check runs.
+
 **"Visual check: the browser … doesn't keep WebRTC to itself"**
 The browser lets a page's WebRTC reach the network, often because of a policy on this machine (an organisation's Chrome or Edge settings). Hewn skips the check rather than run a tool's page that way. Install Playwright's headless shell, which Hewn uses first: `npx playwright install chromium-headless-shell`.
 
@@ -185,6 +188,9 @@ exec /path/to/chrome-headless-shell --no-sandbox "$@"
 Better still, run Hewn as a user other than root.
 
 ## Tools
+
+**A tool's call gets "egress denied: … is not in this capability's approved hosts"**
+The tool tried a site it wasn't built to reach, so Hewn blocked it. Its Info page lists the site under **Allowed to**, with how often it tried today. **Allow…** saves a new version of the tool that declares that one site, so its next call reaches it. Going back to the version before undoes it. If the site should be one you choose, ask for a setting instead (**Change it** on Info). See [A tool's page](using-hewn.md#a-tools-page).
 
 **A call fails with "timed out (call chain deadline)", or "stopped: … ran past its deadline"**
 A call chain has 30 seconds (a widget 15), and past that the call is stopped, code and all. Other calls running on the same tool then stop with it and say which call ran out of time. A tool with long work should do part of it per call ([Writing a tool](../spec/tools.md#runtime)): **Ask builder to fix this** on the failed call.
