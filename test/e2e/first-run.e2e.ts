@@ -2711,7 +2711,7 @@ export const operations = {
       // this tab) says where it is and offers no second one.
       const withWeather = (extra: object) => async (r: any) => {
         if (r.request().method() !== "GET") return r.fallback();
-        const res = await r.fetch();
+        const res = await sendOn(r);
         await r.fulfill({ response: res, json: [...(await res.json()), { id: "weather", name: "Weather", purpose: "Today's forecast", operations: [], ...extra }] });
       };
       await page.route("**/api/capabilities", withWeather({ building: true }));
