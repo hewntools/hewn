@@ -7,6 +7,7 @@ import { CALLER_KINDS } from "@hewntools/core/platform/housekeeping.ts";
 import type { BuildStatus } from "@hewntools/core/registry.ts";
 import type { ScheduleStatus } from "@hewntools/core/schedules.ts";
 import { afterParam, BUSY_REASONS, type IdleStatus } from "./idle.ts";
+import { tokenFetch } from "../token-fetch.ts";
 
 type Snapshot = {
   tools: { active: number; archived: number; unversioned: number };
@@ -109,7 +110,7 @@ export function startMetrics(o: { port: number; url: string; adminToken: string;
     if (req.method !== "GET" || req.url !== "/metrics") return answer(res, 404, undefined);
     let body: string;
     try {
-      const r = await fetch(`${o.url}/_admin/call`, { method: "POST", headers: { "x-hewn-admin": o.adminToken, "content-type": "application/json" }, body: JSON.stringify({ method: "metrics" }), signal: AbortSignal.timeout(5000) });
+      const r = await tokenFetch(`${o.url}/_admin/call`, "x-hewn-admin", o.adminToken, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ method: "metrics" }), signal: AbortSignal.timeout(5000) });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const { result } = (await r.json()) as { result: Snapshot };
       const idle = await o.status().catch(() => undefined);

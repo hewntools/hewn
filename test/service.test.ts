@@ -254,6 +254,16 @@ describe("service and doctor", () => {
       const running = await runDoctor({ ...common, health: async () => true, control: async () => ({ restarts: 0, keySource: "keychain", sandbox: true }), settings: async () => ({ builder: "claude", intake: "claude" }) });
       assert.match(running.find((c) => c.name === "Builds tools")!.detail, /^Claude Code found, signed in on this Hewn/, "the one Hewn uses, not platform.json's");
       assert.ok(!/codex/i.test(JSON.stringify(running)));
+
+      // A builder or intake Hewn doesn't know is read as no answer, and nothing named in it runs (PATH as it is).
+      const ran = join(t.home.root, "ran");
+      for (const settings of [{ builder: `x;touch ${ran};:` }, { builder: "claude", intake: `$(touch ${ran})` }]) {
+        const odd = await runDoctor({ ...common, which: undefined, health: async () => true, control: async () => ({ restarts: 0, keySource: "keychain", sandbox: true }), settings: async () => settings });
+        assert.equal(odd.find((c) => c.name === "Builds tools")!.detail, muteLine.detail, JSON.stringify(settings));
+      }
+      assert.equal(existsSync(ran), false);
+      // What it prints holds no control characters, whatever answered.
+      assert.equal(formatChecks([{ name: "Hewn", state: "ok", detail: "a\u001b]0;b\u0007c\u009bd\u202ee\u2066f" }]).split("\n")[0], `✔ ${"Hewn".padEnd(13)} a]0;bcdef`);
     } finally {
       t.cleanup();
     }

@@ -30,6 +30,7 @@ import { dnsRecords, localSite, publicSite } from "@hewntools/host-workerd/surfa
 import { webOrigin } from "@hewntools/host-workerd/surface/web.ts";
 import { SKILL_NAME } from "@hewntools/core/skill.ts";
 import { APP_DIR, BUNDLED, NPM_PREFIX } from "./app-dir.ts";
+import { tokenFetch } from "./token-fetch.ts";
 
 const [cmd, ...args] = process.argv.slice(2);
 // Before anything opens the home folder: `hewn mcp --inspect` lists the tools for a directory and touches nothing.
@@ -164,7 +165,7 @@ const waitsFor = (kind: string | undefined, id: string, fill: string[]) => {
  */
 /** Whether the running Hewn starts Claude Code on the owner's key (Runs on, a key set): yes or no, never the key. */
 const claudeOnKey = (at: { url: string; adminToken: string }) =>
-  fetch(`${at.url}/_admin/call`, { method: "POST", headers: { "x-hewn-admin": at.adminToken, "content-type": "application/json" }, body: JSON.stringify({ method: "claudeOnKey" }) })
+  tokenFetch(`${at.url}/_admin/call`, "x-hewn-admin", at.adminToken, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ method: "claudeOnKey" }) })
     .then((r) => r.json())
     .then((r: { result?: unknown }) => r.result === true)
     .catch(() => false);
@@ -257,7 +258,7 @@ async function main() {
       // Claude Code builds or talks requests through here and isn't signed in on this Hewn: said at once, not at its first build.
       if (!hosted)
         void (async () => {
-          const set = (await fetch(`${sv.url}/_admin/settings`, { headers: { "x-hewn-admin": sv.adminToken } }).then((r) => r.json()).catch(() => undefined)) as { builder?: string; intake?: string } | undefined;
+          const set = (await tokenFetch(`${sv.url}/_admin/settings`, "x-hewn-admin", sv.adminToken).then((r) => r.json()).catch(() => undefined)) as { builder?: string; intake?: string } | undefined;
           if ((set?.builder === "claude" || set?.intake === "claude") && !(await claudeOnKey(sv)) && (await claudeSignedIn(home.root)) === false) log(`Claude Code isn't signed in on this Hewn: its builds stop until it is. Sign it in once: ${claudeSignInCommand(home.root)}`);
         })().catch(() => {
           // A line at start only: Settings › AI, the Inbox and doctor say it too.
@@ -390,7 +391,7 @@ async function main() {
 
     case "doctor": {
       const info = supervisorInfo(home);
-      const ctl = info ? (path: string) => fetch(`${info.control.url}${path}`, { method: "POST", headers: { "x-hewn-control": info.control.token, "content-type": "application/json" }, body: "{}" }).then((r) => (r.ok ? r.json() : undefined)) : undefined;
+      const ctl = info ? (path: string) => tokenFetch(`${info.control.url}${path}`, "x-hewn-control", info.control.token, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }).then((r) => (r.ok ? r.json() : undefined)) : undefined;
       const checks = await runDoctor({
         home,
         port: info ? Number(new URL(info.url).port) : port,
@@ -403,13 +404,13 @@ async function main() {
         control: ctl ? () => ctl("/control/status") as any : undefined,
         tunnel: ctl ? () => ctl("/control/tunnel") as any : undefined,
         pendingAgents: info
-          ? async () => ((await fetch(`${info.url}/_admin/call`, { method: "POST", headers: { "x-hewn-admin": info.adminToken, "content-type": "application/json" }, body: JSON.stringify({ method: "pendingAgents" }) }).then((r) => r.json())) as { result: unknown[] }).result.length
+          ? async () => ((await tokenFetch(`${info.url}/_admin/call`, "x-hewn-admin", info.adminToken, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ method: "pendingAgents" }) }).then((r) => r.json())) as { result: unknown[] }).result.length
           : undefined,
         unreadableSecrets: info
-          ? async () => ((await fetch(`${info.url}/_admin/call`, { method: "POST", headers: { "x-hewn-admin": info.adminToken, "content-type": "application/json" }, body: JSON.stringify({ method: "unreadableSecrets" }) }).then((r) => r.json())) as { result: { capabilityId: string; name: string }[] }).result
+          ? async () => ((await tokenFetch(`${info.url}/_admin/call`, "x-hewn-admin", info.adminToken, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ method: "unreadableSecrets" }) }).then((r) => r.json())) as { result: { capabilityId: string; name: string }[] }).result
           : undefined,
         settings: info
-          ? async () => (await fetch(`${info.url}/_admin/settings`, { headers: { "x-hewn-admin": info.adminToken } }).then((r) => r.json())) as { builder: string; intake: string }
+          ? async () => (await tokenFetch(`${info.url}/_admin/settings`, "x-hewn-admin", info.adminToken).then((r) => r.json())) as { builder: string; intake: string }
           : undefined,
         claudeOnKey: info ? () => claudeOnKey(info) : undefined,
       });
@@ -524,7 +525,7 @@ async function main() {
       const manifest = zip || link ? null : JSON.parse(readFileSync(resolve(dir, "capability.json"), "utf8"));
       const shared = { ...(option("name") ? { name: option("name") } : {}), sample: !args.includes("--no-sample"), wait: true };
       const body = link ? { url: given, ...shared } : zip ? { bundle: readFileSync(dir).toString("base64"), ...shared } : { name: manifest.name, purpose: manifest.purpose, dir, wait: true };
-      const res = await fetch(`${info.url}/_admin/install`, { method: "POST", headers: { "x-hewn-admin": info.adminToken, "content-type": "application/json" }, body: JSON.stringify(body) });
+      const res = await tokenFetch(`${info.url}/_admin/install`, "x-hewn-admin", info.adminToken, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       const result = (await res.json()) as any;
       // A deleted tool has that id: how to bring it back, or to install this one beside it.
       const archived = result.details?.archived;
@@ -648,7 +649,7 @@ async function main() {
       const info = supervisorInfo(home);
       if (!info) throw new Error("Hewn isn't running: start it with hewn serve (or hewn service install)");
       const version = option("version");
-      const res = await fetch(`${info.url}/_admin/share`, { method: "POST", headers: { "x-hewn-admin": info.adminToken, "content-type": "application/json" }, body: JSON.stringify({ capabilityId: id, ...(version ? { version: Number(version.replace(/^v/, "")) } : {}) }) });
+      const res = await tokenFetch(`${info.url}/_admin/share`, "x-hewn-admin", info.adminToken, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ capabilityId: id, ...(version ? { version: Number(version.replace(/^v/, "")) } : {}) }) });
       const out = (await res.json()) as any;
       if (!res.ok) throw new Error(out.message ?? out.error);
       const { check } = out;
@@ -708,7 +709,7 @@ async function main() {
       const info = supervisorInfo(home);
       const running = info && (await fetch(`${info.url}/health`).then((r) => r.ok, () => false));
       const ctl = async (path: string, body: unknown = {}) => {
-        const res = await fetch(`${info!.control.url}${path}`, { method: "POST", headers: { "x-hewn-control": info!.control.token, "content-type": "application/json" }, body: JSON.stringify(body) });
+        const res = await tokenFetch(`${info!.control.url}${path}`, "x-hewn-control", info!.control.token, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
         const out = (await res.json()) as any;
         if (!res.ok) throw new Error(out.error ?? `HTTP ${res.status}`);
         return out;

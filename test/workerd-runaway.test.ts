@@ -9,6 +9,9 @@ import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { CALL_DEADLINE_MS } from "@hewntools/core/platform.ts";
+import { proofNonce } from "@hewntools/core/token-proof.ts";
+import { connect } from "@hewntools/cli/cli-client.ts";
+import { openHome } from "@hewntools/cli/home.ts";
 import { editJson, editText, FIXTURES } from "./helpers.ts";
 import { signedIn, startTestHost, type TestHost } from "./workerd-helpers.ts";
 
@@ -139,6 +142,10 @@ describe("code that doesn't stop on its own (workerd host)", () => {
     // Resumed (hewn resume), it runs again.
     writeFileSync(join(h.root, "supervisor.json"), JSON.stringify({ url: h.sv.url, adminToken: h.sv.adminToken, control: h.sv.control, pid: process.pid }));
     assert.match(await hewn(h.root, "resume", "runaway"), /runaway resumed/);
+    // The supervisor shows it holds the control token, and workerd the admin token, only on a loopback name.
+    assert.equal(typeof (await (await connect(openHome(h.root))).control("/control/status")).restarts, "number");
+    const proofOn = (host: string) => new Promise<number>((done, fail) => request(`${h.sv.url}/_admin/proof?nonce=${proofNonce()}`, { headers: { host } }, (res) => (res.resume(), done(res.statusCode ?? 0))).on("error", fail).end());
+    assert.deepEqual([await proofOn("hewn.localhost"), await proofOn("evil.example")], [200, 421]);
     await h.invoke("runaway", "tick", { tag: "resumed" });
     assert.equal(await rows("resumed"), 1);
     assert.equal((await web("/api/inbox")).needs.filter((n: any) => n.kind === "suspended").length, 0);

@@ -15,6 +15,8 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { CapabilityBuilder } from "../builders/types.ts";
 import { toBase64, fromBase64 } from "@hewntools/core/files.ts";
+import { isProofNonce, tokenProof } from "@hewntools/core/token-proof.ts";
+import { tokenFetch } from "../token-fetch.ts";
 import { checkFromJson } from "@hewntools/core/checks.ts";
 import { STALL_MS } from "@hewntools/core/platform/stalls.ts";
 import type { CheckResult, Files } from "@hewntools/core/ports.ts";
@@ -660,7 +662,7 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
         ...(Array.isArray(b.widgets) ? { widgets: b.widgets } : {}),
         ...(b.measure === true ? { measure: true } : {}),
         invoke: async (body) => {
-          const res = await fetch(`${url}/_admin/visual-invoke`, { method: "POST", headers: { "x-hewn-admin": adminToken, "content-type": "application/json" }, body: JSON.stringify({ buildId: b.buildId, body }) });
+          const res = await tokenFetch(`${url}/_admin/visual-invoke`, "x-hewn-admin", adminToken, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ buildId: b.buildId, body }) });
           return res.json();
         },
       });
@@ -787,7 +789,14 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
     return a.length === e.length && timingSafeEqual(a, e);
   };
   const supervisorServer: Server = createServer(async (req, res) => {
-    const path = new URL(req.url ?? "/", "http://x").pathname;
+    const asked = new URL(req.url ?? "/", "http://x");
+    const path = asked.pathname;
+    // Asked before the control token is sent (token-fetch.ts): that this is the supervisor that holds it.
+    if (path === "/control/proof") {
+      const nonce = asked.searchParams.get("nonce") ?? "";
+      if (!isProofNonce(nonce)) return void res.writeHead(400).end();
+      return void res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ proof: await tokenProof(controlToken, nonce, "control") }));
+    }
     const isControl = path.startsWith("/control/");
     if (!tokenOk(isControl ? req.headers["x-hewn-control"] : req.headers["x-hewn-token"], isControl ? controlToken : supervisorToken)) return void res.writeHead(401).end();
     const route = (isControl ? control : routes)[path];
@@ -847,9 +856,9 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
   const url = `http://127.0.0.1:${o.port}`;
   /** The admin channel to the platform (as the owner). */
   const admin = async (path: string, body?: unknown, timeoutMs?: number) => {
-    const res = await fetch(`${url}/_admin/${path}`, {
+    const res = await tokenFetch(`${url}/_admin/${path}`, "x-hewn-admin", adminToken, {
       method: body === undefined ? "GET" : "POST",
-      headers: { "x-hewn-admin": adminToken, "content-type": "application/json" },
+      headers: { "content-type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
       ...(timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
     });

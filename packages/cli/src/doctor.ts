@@ -8,6 +8,7 @@ import { CLI_AGENTS, type CliAgentName, isCliAgent } from "./builders/cli-agents
 import { claudeCaches } from "./builders/cli.ts";
 import { builderSandboxAvailable, egressPathTooLong, probeBuilderSandbox } from "./builders/sandbox.ts";
 import { readConfig } from "./config.ts";
+import { onPath } from "./on-path.ts";
 import type { Home } from "./home.ts";
 import { busFix } from "./service.ts";
 import type { Harness } from "./setup/harnesses.ts";
@@ -85,8 +86,6 @@ export interface DoctorDeps {
 
 /** `claude --help`, without a synchronous wait. */
 const claudeHelp = () => new Promise<string | undefined>((done) => execFile("claude", ["--help"], { encoding: "utf8", timeout: 20_000 }, (e, out) => done(e ? undefined : out)));
-
-const onPath = (bin: string) => spawnSync("sh", ["-c", `command -v ${bin}`], { encoding: "utf8" }).status === 0;
 
 /** Exercise the OS sandbox for real (bubblewrap can be installed but blocked by user-namespace policy). */
 function sandboxWorks(): { ok: boolean; how: string; detail?: string } {
@@ -181,7 +180,9 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
   // still gives `settings`, as does a
   // supervisor whose workerd is down: what it throws or answers without a builder counts as not running. A gone pid
   // gives none (deadSupervisor, above).
-  const cfg = d.settings ? await d.settings().then((s) => (typeof s?.builder === "string" ? s : undefined), () => undefined) : undefined;
+  // Only names Hewn knows (a CLI agent's, or "remote") are read: any other answer can't be, and nothing in it is run.
+  const known = (a: unknown) => a === "remote" || (typeof a === "string" && isCliAgent(a));
+  const cfg = d.settings ? await d.settings().then((s) => (known(s?.builder) && (s.intake === undefined || known(s.intake)) ? s : undefined), () => undefined) : undefined;
   if (!cfg && up && !elsewhere) add({ name: "Builds tools", state: "warn", detail: "Hewn is running but didn't answer with its settings, so who builds tools and talks requests through can't be read", fix: "run hewn doctor again in a moment" });
   else if (!cfg) add({ name: "Builds tools", state: "warn", detail: "who builds tools and talks requests through can't be read until Hewn is running: it keeps them in its own settings (Settings › AI)", fix: "start Hewn (hewn serve), then run hewn doctor again" });
   else {
@@ -306,7 +307,9 @@ function secretFiles(root: string, running?: { folder: string; startError: { mes
 
 export function formatChecks(checks: Check[]): string {
   const icon = { ok: "✔", warn: "!", fail: "✖" };
-  const lines = checks.map((c) => `${icon[c.state]} ${c.name.padEnd(13)} ${c.detail}${c.fix ? `\n  ${" ".repeat(13)} → ${c.fix}` : ""}`);
+  // What a check says may hold what something answered: no control or format characters (bidi among them) reach the terminal.
+  const plain = (s: string) => s.replace(/[\p{Cc}\p{Cf}]/gu, "");
+  const lines = checks.map((c) => `${icon[c.state]} ${plain(c.name).padEnd(13)} ${plain(c.detail)}${c.fix ? `\n  ${" ".repeat(13)} → ${plain(c.fix)}` : ""}`);
   const bad = checks.filter((c) => c.state === "fail").length;
   const warn = checks.filter((c) => c.state === "warn").length;
   return `${lines.join("\n")}\n\n${bad ? `${bad} problem${bad > 1 ? "s" : ""}` : "No problems"}${warn ? `, ${warn} warning${warn > 1 ? "s" : ""}` : ""}.`;

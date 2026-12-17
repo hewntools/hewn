@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { onPath } from "./on-path.ts";
 
 /** WSL: Linux under Windows, where the browser is Windows' own. */
 export const isWsl = (procVersion = (() => {
@@ -21,11 +22,10 @@ export function openCommand(o: { platform: NodeJS.Platform; wsl: boolean; has: (
   return ["xdg-open"];
 }
 
-const has = (bin: string) => spawnSync("sh", ["-c", `command -v ${bin}`], { encoding: "utf8" }).status === 0;
 
 /** Open a URL in the browser. False if that failed (the caller prints the URL instead). */
 export function openUrl(url: string): boolean {
-  const [cmd, ...args] = openCommand({ platform: process.platform, wsl: isWsl(), has });
+  const [cmd, ...args] = openCommand({ platform: process.platform, wsl: isWsl(), has: onPath });
   const r = spawnSync(cmd, [...args, url], { stdio: "ignore" });
   return !r.error && r.status === 0;
 }
