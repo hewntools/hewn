@@ -24,8 +24,10 @@ const slug = (s) =>
 /**
  * Where a build started on the intake page goes: its page, while the owner is still on this one (hewn #346). A view is
  * kept across visits (its chat goes on), so each visit takes its own guard; the query changes as it's used (replaceState).
+ * Nothing until the page is drawn: this module loads while frame.js is still loading (a cycle through the router), so
+ * goAfter can't be called here.
  */
-let goHere = goAfter();
+let goHere = () => {};
 async function intakePage(q) {
   goHere = goAfter({ once: false, ignoreQuery: true });
   const here = stillHere();
