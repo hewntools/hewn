@@ -5,12 +5,11 @@ import { api, appIcon, BRAND, caps, changelogAt, commandBlock, confirmDialog, en
 import { activityRow, groupItems } from "./activity.js";
 import { agentRequestSheet, agentTile, confirmationSheet, providerTile } from "./agents.js";
 import { waitingPill } from "./build.js";
-import { brandTile, go, put } from "./frame.js";
+import { brandTile, go, put, routeAgain } from "./frame.js";
 import { BELL } from "./glyphs.js";
 import { grantsSheet, signInDialog } from "./grants.js";
 import { buildingLabel } from "./home.js";
 import { keySheet } from "./models.js";
-import { route } from "./router.js";
 import { proposalSheet, schedulesSheet } from "./schedules.js";
 import { toolModelSheet } from "./tool-model.js";
 import { runnableOps } from "./tool.js";
@@ -79,6 +78,8 @@ function needIcon(n, all, size = 36) {
 
 /** What a Needs-you row opens: its own sheet (or page). */
 async function openNeed(n) {
+  // Home again once the need is dealt with, if that's where it started and still is.
+  const again = routeAgain({ once: true });
   closeInbox();
   try {
     if (n.kind === "grant") await grantsSheet(n.capabilityId);
@@ -130,7 +131,7 @@ async function openNeed(n) {
     fail(e);
   }
   pollInbox();
-  if (location.hash === "" || location.hash === "#/") route();
+  if (location.hash === "" || location.hash === "#/") again();
 }
 
 /** One Activity row, compact (the Inbox's Recent). */

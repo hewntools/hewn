@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Accounts: the connections, and adding one.
 import { api, appIcon, capRef, caps, enc, formSheet, h, setWallpaper, sheetActions, skeleton } from "../kit.js";
-import { go, goWith, hues, onLeave, page, stillHere } from "./frame.js";
+import { go, goWith, hues, onLeave, page, routeAgain, stillHere } from "./frame.js";
 import { grantsSheet, signInDialog } from "./grants.js";
 import { buildingLabel } from "./home.js";
-import { route } from "./router.js";
 
 export { accountsPage, addConnectionSheet, HEALTH };
 
@@ -21,6 +20,7 @@ const HEALTH = {
 /** `auto`: redrawn by the page's own poll (a connection's build moved on), not by the owner: its requests are the page's own. */
 async function accountsPage({ auto = false } = {}) {
   const here = stillHere();
+  const again = routeAgain();
   page("accounts", 720, h("h1", { class: "flush" }, "Accounts"), skeleton("60%", "90%", "70%"));
   const [{ connections }, all] = await Promise.all([api("/accounts", { refresh: auto }), caps(true, { poll: auto })]);
   if (!here()) return;
@@ -35,11 +35,11 @@ async function accountsPage({ auto = false } = {}) {
     const action = b
       ? null
       : needsGrants
-        ? h("button", { class: "primary sm", onclick: (e) => (e.stopPropagation(), grantsSheet(x.id).then(() => route())) }, "Set up")
+        ? h("button", { class: "primary sm", onclick: (e) => (e.stopPropagation(), grantsSheet(x.id).then(again)) }, "Set up")
         : x.signIn && x.health?.status !== "connected"
-          ? h("button", { class: "primary sm", onclick: (e) => (e.stopPropagation(), signInDialog(x.id).then((ok) => ok && route())) }, "Sign in")
+          ? h("button", { class: "primary sm", onclick: (e) => (e.stopPropagation(), signInDialog(x.id).then((ok) => ok && again())) }, "Sign in")
           : x.health?.status === "needs_setup"
-            ? h("button", { class: "primary sm", onclick: (e) => (e.stopPropagation(), grantsSheet(x.id).then(() => route())) }, "Set up")
+            ? h("button", { class: "primary sm", onclick: (e) => (e.stopPropagation(), grantsSheet(x.id).then(again)) }, "Set up")
             : null;
     const lit = b?.step === "tests" && b.tests?.total ? b.tests.passed / b.tests.total : b ? 0 : undefined;
     const href = b && !c.version ? `#/b/${enc(b.buildId)}` : `#/c/${enc(x.id)}`;

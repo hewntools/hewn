@@ -24,11 +24,13 @@ export {
   leaving,
   loadSettings,
   moment,
+  moved,
   onKey,
   onLeave,
   page,
   put,
   releaseHeld,
+  routeAgain,
   sandboxNotice,
   setSettings,
   settings,
@@ -123,6 +125,34 @@ const stillHere = () => {
   let here = true;
   onLeave(() => (here = false));
   return () => here;
+};
+/**
+ * How many times the owner has gone somewhere (or come back): the router counts each hashchange with moved() before it
+ * draws, so a guard the new page takes as it's drawn counts from the new visit.
+ */
+let visits = 0;
+const moved = () => visits++;
+/**
+ * For an action that ends by drawing its page again (a sheet saved, a call made): call it as the action starts, and call
+ * what it returns where it ends. That draws the page again only if the owner is still where the action started: no
+ * hashchange since, and the same address now (it changes a moment before its hashchange). Once they've gone on, a
+ * route() would draw the next page a second time and close any dialog just opened there (hewn #327, #335). A redraw of
+ * the same address (another action's) doesn't move them, so two actions on one page each draw it when they end. It's a
+ * closure and nothing more: nothing is registered, and it goes with the page.
+ * - `once`: one action's own guard; it draws the page at most once.
+ * - `draw`: what drawing the page again is, when it isn't route() (Home redraws itself).
+ * - `ignoreQuery`: the page rewrites its own query as it's used (the run view's `?op=`, by replaceState, no hashchange).
+ */
+const routeAgain = ({ once = false, draw = route, ignoreQuery = false } = {}) => {
+  const where = () => (ignoreQuery ? location.hash.split("?")[0] : location.hash);
+  const at = where();
+  const visit = visits;
+  let done = false;
+  return () => {
+    if (done || visits !== visit || where() !== at) return;
+    if (once) done = true;
+    draw();
+  };
 };
 
 /** replaceChildren, skipping the false/null/"" that conditional children produce. */

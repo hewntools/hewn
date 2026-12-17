@@ -2,9 +2,8 @@
 // Settings › AI › Models: providers and keys, tiers, prices, this month's spend and its cap.
 import { ago, api, appIcon, capRef, caps, fail, formSheet, h, kindTag, modal, sheetActions, sheetHead, toast } from "../kit.js";
 import { providerTile } from "./agents.js";
-import { browserZone, put, settings, stillHere } from "./frame.js";
+import { browserZone, put, routeAgain, settings, stillHere } from "./frame.js";
 import { pollInbox } from "./inbox.js";
-import { route } from "./router.js";
 import { settingsFrame } from "./settings.js";
 import { toolModelSheet } from "./tool-model.js";
 
@@ -246,11 +245,12 @@ async function hostedModelsPage(m, all) {
 
 async function modelsPage() {
   const here = stillHere();
+  const again = routeAgain();
   // Hosted: the allowance read now, not the last 10 minutes'.
   const [m, all] = await Promise.all([api("/models?fresh=1"), caps().catch(() => new Map())]);
   if (!here()) return;
   if (m.host) return hostedModelsPage(m, all);
-  const reload = (next) => next && route();
+  const reload = (next) => next && again();
   const back = h("a", { class: "link back-inline", href: "#/settings/ai" }, "‹ AI");
   const spend = m.spend;
   const pct = spend.capUsd > 0 ? Math.min(1, spend.totalUsd / spend.capUsd) : 1;
@@ -258,7 +258,7 @@ async function modelsPage() {
   const providerRow = (p) => {
     const inUse = p.id === m.provider;
     const status = (!p.keySet ? "No key" : p.check?.ok ? `${inUse ? "In use · " : ""}key works` : (p.check?.error ?? "Key saved")) + (p.keySet && p.expiresOn ? ` · expires ${dayText(p.expiresOn)}` : "");
-    const checkBtn = p.keySet && p.check && !p.check.ok && h("button", { class: "sm ghost", onclick: () => api(`/models/check/${p.id}`, { method: "POST" }).then(() => route(), fail) }, "Check again");
+    const checkBtn = p.keySet && p.check && !p.check.ok && h("button", { class: "sm ghost", onclick: () => api(`/models/check/${p.id}`, { method: "POST" }).then(again, fail) }, "Check again");
     return h(
       "div",
       { class: "setting" },
@@ -269,7 +269,7 @@ async function modelsPage() {
       inUse
         ? kindTag("in use", "ok")
         : p.keySet
-          ? h("button", { class: "sm", onclick: () => api("/models", { method: "PUT", body: { provider: p.id } }).then(() => (toast(`Now using ${PROVIDERS[p.id].label}`), route()), fail) }, "Use")
+          ? h("button", { class: "sm", onclick: () => api("/models", { method: "PUT", body: { provider: p.id } }).then(() => (toast(`Now using ${PROVIDERS[p.id].label}`), again()), fail) }, "Use")
           : h("button", { class: "sm", onclick: () => keySheet(m, p.id, { use: !m.provider }).then(reload) }, "Add key"),
     );
   };
@@ -294,13 +294,13 @@ async function modelsPage() {
   };
   const differs = prov && Object.keys(prov.suggested.tiers).length && m.tierNames.some((t) => (prov.tiers[t] ?? null) !== (prov.suggested.tiers[t] ?? null));
   const reset = () =>
-    api("/models", { method: "PUT", body: { tiers: { [prov.id]: Object.fromEntries(m.tierNames.map((t) => [t, prov.suggested.tiers[t] ?? null])) } } }).then(() => (toast("Tiers reset to the suggestion"), route()), fail);
+    api("/models", { method: "PUT", body: { tiers: { [prov.id]: Object.fromEntries(m.tierNames.map((t) => [t, prov.suggested.tiers[t] ?? null])) } } }).then(() => (toast("Tiers reset to the suggestion"), again()), fail);
   const refreshBtn = h("button", { class: "link sm" }, "Refresh");
   refreshBtn.addEventListener("click", async () => {
     refreshBtn.disabled = true;
     const r = await api("/models/catalog", { method: "POST" }).catch((e) => ({ error: e.message }));
     if (r.error) fail(new Error(r.error));
-    route();
+    again();
   });
   settingsFrame(
     "ai",

@@ -132,6 +132,8 @@ await page.addInitScript(() => {
   }).observe(document, { childList: true, subtree: true });
 });
 let failed = false;
+/** How many times Home has been drawn (its own <main>: first run's, or Home's once a tool exists), by the trail's count. */
+const homeDraws = () => page.evaluate(() => (((window as any).hewnDraws?.["first-run"] ?? 0) + ((window as any).hewnDraws?.home ?? 0)) as number);
 const step = async (name: string, fn: () => Promise<void>) => {
   try {
     await fn();
@@ -228,8 +230,6 @@ try {
     // Home is drawn once on the way there. The agent's sheet just closed on Agents, whose page used to draw itself
     // again once the sheet's promise settled, on whatever page was shown by then: Home, a second time, closing the
     // picker opened in between (hewn #327).
-    // Home's own <main>: first run's, or Home's once a tool exists.
-    const homeDraws = () => page.evaluate(() => (((window as any).hewnDraws?.["first-run"] ?? 0) + ((window as any).hewnDraws?.home ?? 0)) as number);
     const before = await homeDraws();
     await page.goto(`${web}/#/`);
     await page.locator(".first-card li", { hasText: "Builds tools" }).getByRole("button", { name: "Choose…" }).click();
@@ -260,7 +260,22 @@ try {
     await row.getByText(/Fable · high effort/).waitFor();
     await page.locator(".setting", { hasText: "Agents may ask for" }).getByText(/Default, Fable, Opus/).waitFor();
     await page.screenshot({ path: shot("ai") });
+    // Change… closed and straight on to Home: Settings draws itself again only while it's shown, so Home is drawn once,
+    // and the picker opened there right away isn't closed by a late route() (hewn #335).
+    await row.getByRole("button", { name: "Change" }).click();
+    const picker = page.locator("dialog[open]", { hasText: "Who builds tools?" });
+    await picker.waitFor();
+    const before = await homeDraws();
+    await picker.getByRole("button", { name: "Cancel" }).click();
+    await picker.waitFor({ state: "detached" });
     await page.goto(`${web}/#/`);
+    await page.locator(".first-card li", { hasText: "Builds tools" }).getByRole("button", { name: "Choose…" }).click();
+    const again = page.locator("dialog[open]", { hasText: "Who builds tools?" });
+    await again.waitFor();
+    const drawn = (await homeDraws()) - before;
+    if (drawn !== 1) throw new Error(`Home was drawn ${drawn} times after Settings' picker`);
+    await again.getByRole("button", { name: "Cancel" }).click();
+    await again.waitFor({ state: "detached" });
   });
 
   await step("Settings › AI: Second look for new tools is Critique and craft at first; Critique only and Off set the passes, and back", async () => {
@@ -307,6 +322,39 @@ try {
       await ctx.close();
     }
     await page.goto(`${web}/#/`);
+  });
+
+  await step("Settings › AI: two saves that end close together each draw the page: the one held back shows its choice too (hewn #335)", async () => {
+    await page.goto(`${web}/#/settings/ai`);
+    const reading = page.locator(".setting", { hasText: "Reading code" });
+    const looking = page.locator(".setting", { hasText: "Second look for new tools" });
+    await reading.locator('button[aria-pressed="true"]', { hasText: "Every time" }).waitFor();
+    // Reading code's save waits at the network until let go; Second look's goes through and draws the page meanwhile.
+    let letGo!: () => void;
+    const held = new Promise<void>((go) => (letGo = go));
+    let holding = false;
+    await page.route("**/api/settings", async (r: any) => {
+      if (r.request().method() === "PUT" && /codeReading/.test(r.request().postData() ?? "") && !holding) (holding = true), await held;
+      await r.continue();
+    });
+    try {
+      await reading.getByRole("button", { name: "When I ask", exact: true }).click();
+      for (let i = 0; i < 50 && !holding; i++) await page.waitForTimeout(50);
+      if (!holding) throw new Error("Reading code's save never reached the network");
+      const drawnBefore = await page.evaluate(() => ((window as any).hewnDraws?.["settings-layout"] ?? 0) as number);
+      await looking.getByRole("button", { name: "Off", exact: true }).click();
+      // Second look's save draws the page again, from Hewn's settings, where Reading code is still as it was.
+      await page.waitForFunction((n: number) => ((window as any).hewnDraws?.["settings-layout"] ?? 0) > n, drawnBefore);
+      await reading.locator('button[aria-pressed="true"]', { hasText: "Every time" }).waitFor();
+      letGo();
+      // Its own redraw: the page was drawn once since this save started, by the other one, and that doesn't spend it.
+      await page.locator(".setting", { hasText: "Reading code" }).locator('button[aria-pressed="true"]', { hasText: "When I ask" }).waitFor();
+    } finally {
+      letGo();
+      await page.unroute("**/api/settings");
+      await sv.admin("settings", { codeReading: "always", buildPasses: ["critique", "craft"] });
+      await page.goto(`${web}/#/`);
+    }
   });
 
   // Requests to the intake from any of the page's tabs, and an empty box with nothing sent (an address alone).
@@ -529,7 +577,14 @@ try {
     await page.screenshot({ path: shot("said-no") });
     await saidNo.getByRole("button", { name: "Authorize" }).click();
     await saidNo.waitFor({ state: "detached" });
-    await page.locator(".pill.ok", { hasText: /^ready$/ }).waitFor();
+    const ready = page.locator(".pill.ok", { hasText: /^ready$/ });
+    await ready.waitFor();
+    // Revoke, then the toast's Undo: the page shows it allowed again. Undo draws the page it's on, though Revoke has
+    // drawn it once already (hewn #335's review).
+    await page.locator("li", { hasText: "api.example.com" }).getByRole("button", { name: "Revoke" }).click();
+    await ready.waitFor({ state: "detached" });
+    await page.locator(".toast").getByRole("button", { name: "Undo" }).click();
+    await ready.waitFor();
   });
 
   await step("a setting with a suggested value: the form opens with it in the field, and the tool is ready only after Save", async () => {
@@ -1454,6 +1509,41 @@ export const operations = {
       // Gone again: the steps after this one see the tools they did before it.
       await p.evaluate(() => fetch("/api/capabilities/probe", { method: "DELETE", headers: { "x-hewn-ui": "1" } })).catch(() => {});
       await ctx.close();
+    }
+  });
+
+  await step("Home: Done in edit mode and straight on to Settings before the layout is saved: Home isn't drawn over Settings (hewn #335)", async () => {
+    await page.goto(`${web}/#/`);
+    await page.locator("main.home .home-grid").waitFor();
+    // Home's layout save waits at the network until let go; the owner goes on to Settings meanwhile.
+    let letGo!: () => void;
+    const held = new Promise<void>((go) => (letGo = go));
+    let holding = false;
+    await page.route("**/api/home/layout", async (r: any) => {
+      if (r.request().method() === "PUT" && !holding) (holding = true), await held;
+      await r.continue();
+    });
+    try {
+      await page.keyboard.press("e");
+      await page.getByRole("button", { name: "Done" }).click();
+      for (let i = 0; i < 50 && !holding; i++) await page.waitForTimeout(50);
+      if (!holding) throw new Error("Home's layout save never reached the network");
+      await page.goto(`${web}/#/settings`);
+      await page.locator("main.settings-layout").waitFor();
+      const before = await homeDraws();
+      const saved = page.waitForResponse((r: any) => new URL(r.url()).pathname === "/api/home/layout" && r.request().method() === "PUT");
+      letGo();
+      await saved;
+      await page.waitForTimeout(500);
+      // Home's redraw after its save is for Home only while it's shown: home() would run Settings' leave handlers and
+      // draw Home at Settings' address.
+      const drawn = (await homeDraws()) - before;
+      if (drawn) throw new Error(`Home was drawn ${drawn} time(s) over Settings once its layout was saved`);
+      if (!(await page.locator("main.settings-layout").count())) throw new Error("Settings isn't shown once Home's layout was saved");
+    } finally {
+      letGo();
+      await page.unroute("**/api/home/layout");
+      await page.goto(`${web}/#/`);
     }
   });
 

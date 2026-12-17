@@ -4,7 +4,7 @@ import { api, appIcon, caps, commandBlock, enc, fail, glyphCells, h, holdRefresh
 import { agentTile, agentTileOf, buildJobs, jobPicker } from "./agents.js";
 import { connectDialog } from "./connect.js";
 import { grantsSheet } from "./grants.js";
-import { bar, brand, go, goWith, hewnMachine, leaving, loadSettings, moment, onKey, onLeave, put, sandboxNotice, setSettings, settings, stillHere, topBar, view } from "./frame.js";
+import { bar, brand, go, goWith, hewnMachine, leaving, loadSettings, moment, onKey, onLeave, put, routeAgain, sandboxNotice, setSettings, settings, stillHere, topBar, view } from "./frame.js";
 import { hubCard } from "./hub.js";
 import { inboxBtn } from "./inbox.js";
 import { modelChip } from "./intake.js";
@@ -42,6 +42,9 @@ const modelWords = (m = {}, catalog) => {
 
 /** `auto`: redrawn by Home's own poll (a build started or ended elsewhere), not by the owner: its requests are the page's own (see kit's api). */
 async function home({ editing = false, auto = false } = {}) {
+  // Home again once a save or a sheet ends, while it's still shown (hewn #335): home() runs the leaving list and draws
+  // Home wherever the owner is by then.
+  const homeAgain = () => routeAgain({ once: true, draw: () => home() });
   // Redrawn in place (a layout save, a build starting or ending): stop the last drawing's timers first.
   for (const fn of leaving.splice(0)) fn();
   const here = stillHere();
@@ -73,7 +76,12 @@ async function home({ editing = false, auto = false } = {}) {
   const byId = new Map(list.map((c) => [c.id, c]));
   const items = [];
   const addTile = (c) => {
-    const t = tile(c, { hidden: hiddenIds.has(c.id), editHome: () => enterEdit(), show: () => (hiddenIds.delete(c.id), saveLayout(grid, widgets, hiddenIds).then(() => home(), fail)) });
+    const show = () => {
+      const again = homeAgain();
+      hiddenIds.delete(c.id);
+      saveLayout(grid, widgets, hiddenIds).then(again, fail);
+    };
+    const t = tile(c, { hidden: hiddenIds.has(c.id), editHome: () => enterEdit(), show });
     tiles.set(c.id, t);
     t.el.hidden = hiddenIds.has(c.id);
     items.push(t.el);
@@ -85,8 +93,19 @@ async function home({ editing = false, auto = false } = {}) {
     if (e.type === "widget") {
       // Its options (the operation's input), when it takes any: set when placed, changeable here.
       const gw = homeData.gallery.find((g) => g.capabilityId === e.id)?.widgets.find((x) => x.name === e.widget);
-      const options = Object.keys(gw?.inputSchema?.properties ?? {}).length ? () => widgetOptionsSheet(w.entry, c, gw).then((saved) => saved && home(), fail) : undefined;
-      const w = widgetTile(e, c, { remove: () => (w.el.remove(), widgets.splice(widgets.indexOf(w), 1), saveLayout(grid, widgets, hiddenIds).then(() => home(), fail)), options });
+      const options = Object.keys(gw?.inputSchema?.properties ?? {}).length
+        ? () => {
+            const again = homeAgain();
+            widgetOptionsSheet(w.entry, c, gw).then((saved) => saved && again(), fail);
+          }
+        : undefined;
+      const remove = () => {
+        const again = homeAgain();
+        w.el.remove();
+        widgets.splice(widgets.indexOf(w), 1);
+        saveLayout(grid, widgets, hiddenIds).then(again, fail);
+      };
+      const w = widgetTile(e, c, { remove, options });
       widgets.push(w);
       items.push(w.el);
     }
@@ -143,9 +162,16 @@ async function home({ editing = false, auto = false } = {}) {
     }
     add.hidden = true;
   }
-  const exitEdit = () => saveLayout(grid, widgets, hiddenIds).then(() => home(), fail);
+  const exitEdit = () => {
+    const again = homeAgain();
+    saveLayout(grid, widgets, hiddenIds).then(again, fail);
+  };
   doneBtn.addEventListener("click", exitEdit);
-  addWidgetBtn.addEventListener("click", () => saveLayout(grid, widgets, hiddenIds).then(() => addWidgetSheet({ onAdded: () => home({ editing: true }) }), fail));
+  addWidgetBtn.addEventListener("click", () => {
+    // The sheet opens once the layout is saved, only while Home is still shown.
+    const open = routeAgain({ once: true, draw: () => addWidgetSheet({ onAdded: () => home({ editing: true }) }) });
+    saveLayout(grid, widgets, hiddenIds).then(open, fail);
+  });
   // Taps don't open anything while editing.
   grid.addEventListener("click", (e) => grid.classList.contains("editing") && !e.target.closest(".edit-x, .size-tag") && (e.stopPropagation(), e.preventDefault()), true);
   grid.addEventListener("contextmenu", (e) => {
