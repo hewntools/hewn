@@ -122,8 +122,8 @@ export class Invocation extends Domain {
     // a log line. What to look for is worked out once the call is back, from its secrets as they're stored then and as
     // it was given them (another call may have refreshed them meanwhile); one is hidden wherever it turns up, in what
     // the caller sent too. The tail taken off text the isolate cut (clean) comes from them, never from the text. The
-    // call checks on a budget of its own (CHECK_BUDGET) and by its deadline.
-    const budget = { left: this.platform.checkBudget, steps: 0 };
+    // call checks on a budget of its own (CHECK_BUDGET) and by its deadline, taking turns with other checks (run).
+    const budget = { left: this.platform.checkBudget };
     let executed: Awaited<ReturnType<Invocation["execute"]>>;
     // The idle report: a call keeps Hewn awake while it runs, and a write wants a backup. A widget's reads don't count:
     // the page that asked for them does, unless it was the page's own refresh.
@@ -135,8 +135,10 @@ export class Invocation extends Domain {
       if (held) throw held;
       const err = e as PlatformError;
       const hide = new Hide(this.ownSecrets(cap.id, declared, secrets), budget, deadline);
-      // Cut to what's kept and passed on once stored secrets are out (execute's `raw`).
-      if (err instanceof Error) err.message = capError(await clean(err.message, hide));
+      // Cut to what's kept and passed on once stored secrets are out (execute's `raw`). A call that ran out of time is
+      // told so in the platform's own words (timedOut), passed on as they are, never withheld for being checked past
+      // its deadline.
+      if (err instanceof Error && !(err as { timedOut?: boolean }).timedOut) err.message = capError(await clean(err.message, hide));
       const logs = await keptLines((err.details as { logs?: string[] } | undefined)?.logs ?? [], hide);
       // The sign-in step handles credentials: neither its message nor its console lines are kept. A call that
       // failed because the tools stopped responding was told already, as a stall (stalls.ts).
@@ -186,8 +188,8 @@ export class Invocation extends Domain {
       return over ? `set its stored secrets to ${over}` : undefined;
     };
     const refused = updates.length ? refusal() : undefined;
-    const pending = updates.length && !refused ? ToolSecrets.of(updates.flatMap(([, v]) => secretNeedles(v))) : undefined;
-    const hide = new Hide([...(pending ? [pending] : []), ...this.ownSecrets(cap.id, declared, secrets)], budget, deadline);
+    const pending = updates.length && !refused ? this.forms.sought(cap.id, updates.map(([, v]) => v), false) : [];
+    const hide = new Hide([...pending, ...this.ownSecrets(cap.id, declared, secrets)], budget, deadline);
     const input = () => hide.redactStart(JSON.stringify(maskInput(req.input ?? {})) ?? "{}", FAILURE_INPUT_CHARS);
     const operation = req.operationVersion ? `${req.operation}@${req.operationVersion}` : req.operation;
     const fail = async (code: "operation_failed" | "forbidden", message: string, note: boolean, logs: string[]) => {
@@ -333,57 +335,67 @@ export class Invocation extends Domain {
 
   private async callLogHeads(capabilityId: string, n: number, redact = this.storedSecretRedactor(capabilityId)) {
     const out: (Omit<CallLogEntry, "lines"> & { id: number; lineCount: number })[] = [];
-    for (const r of this.registry.capabilityLogHeadersWithIds(capabilityId, n)) {
+    const rows = this.registry.capabilityLogHeadersWithIds(capabilityId, n);
+    const texts = await redact(rows.map((r) => r.header));
+    rows.forEach((r, x) => {
       const kept = callLogHeader(r.header);
-      const text = await redact(r.header);
-      const head = text === TOO_MUCH ? kept && withheld(kept) : callLogHeader(text);
+      const head = texts[x] === TOO_MUCH ? kept && withheld(kept) : callLogHeader(texts[x]);
       if (head) out.push({ ...head, id: r.id, lineCount: r.lines });
-    }
+    });
     return out;
   }
 
   private async callLogEntries(capabilityId: string, ids: number[], redact = this.storedSecretRedactor(capabilityId)): Promise<Map<number, CallLogEntry>> {
     const out = new Map<number, CallLogEntry>();
-    for (const r of this.registry.capabilityLogEntriesByIds(capabilityId, ids)) {
+    const rows = this.registry.capabilityLogEntriesByIds(capabilityId, ids);
+    const texts = await redact(rows.map((r) => r.entry));
+    rows.forEach((r, x) => {
       const kept = callLogEntry(r.entry);
-      const text = await redact(r.entry);
-      const e = text === TOO_MUCH ? kept && { ...withheld(kept), lines: kept.lines.length ? [TOO_MUCH] : [] } : callLogEntry(text);
+      const e = texts[x] === TOO_MUCH ? kept && { ...withheld(kept), lines: kept.lines.length ? [TOO_MUCH] : [] } : callLogEntry(texts[x]);
       if (e) out.set(r.id, e);
-    }
+    });
     return out;
   }
 
   /**
    * Replaces the tool's stored secrets (those its live version declares) with [secret] in its call log as it's read,
    * for one set after a line was kept, worked out once for the read. A read has a call's budget and deadline: past
-   * either, an entry is withheld (TOO_MUCH).
+   * either, an entry is withheld (TOO_MUCH). Each batch of texts is checked in one turn (Hide.redactEach).
    */
-  private storedSecretRedactor(capabilityId: string): (s: string) => Promise<string> {
-    const needles = this.storedNeedles(capabilityId);
-    const sets = needles.length ? [ToolSecrets.of(needles)] : [];
-    const budget = { left: this.platform.checkBudget, steps: 0 };
+  private storedSecretRedactor(capabilityId: string): (texts: string[]) => Promise<string[]> {
+    const sets = this.forms.sought(capabilityId, Object.values(this.storedSecrets(capabilityId)));
+    const budget = { left: this.platform.checkBudget };
     const until = deadlineOf(undefined, CALL_DEADLINE_MS);
-    return (s) => new Hide(sets, budget, until).redact(s);
-  }
-
-  /** A tool's stored secrets (those its live version declares), as what to look for (secretNeedles). */
-  private storedNeedles(capabilityId: string): string[] {
-    return Object.values(this.storedSecrets(capabilityId)).flatMap(secretNeedles);
+    return (texts) => new Hide(sets, budget, until).redactEach(texts);
   }
 
   /**
-   * What a call of a tool looks for (ToolSecrets), none if it has no secrets: those `declared` as they're stored now,
-   * and the values it was `given`.
+   * What a call of a tool looks for (Sought), none if it has no secrets: those `declared` as they're stored now, and
+   * the values it was `given`.
    */
-  private ownSecrets(capabilityId: string, declared: string[], given: Record<string, string>): ToolSecrets[] {
+  private ownSecrets(capabilityId: string, declared: string[], given: Record<string, string>): Sought[] {
     const values = new Set(Object.values(given));
     for (const name of declared) {
       const v = this.secrets.get(capabilityId, name);
       if (v !== undefined) values.add(v);
     }
-    const needles = [...new Set([...values].flatMap(secretNeedles))];
-    return needles.length ? [ToolSecrets.of(needles)] : [];
+    return this.forms.sought(capabilityId, [...values]);
   }
+
+  /** What tools' stored secrets are looked for as, shared by the calls and reads of the log that look for the same. */
+  private readonly forms = new Forms();
+}
+
+/**
+ * One check's look at `texts` for tool `id`'s `values` (the tests'), with forms kept as Hewn keeps them, or (`fresh`)
+ * held by nothing, so the check works them out again each time its search goes on: what it kept, and how many sets of
+ * forms were worked out meanwhile.
+ */
+export async function checkedNow(texts: string[], values: string[], { fresh = false, until = Date.now() + CALL_DEADLINE_MS } = {}) {
+  const built = checkStats.built;
+  const forms = fresh ? new Forms(0, 0, () => ({ deref: () => undefined })) : new Forms();
+  const kept = await new Hide(forms.sought("tool", values), { left: CHECK_BUDGET }, deadlineOf(until, CALL_DEADLINE_MS)).redactEach(texts);
+  return { kept, built: checkStats.built - built };
 }
 
 /** The scopes an agent reads a tool's log with: any that lets it call, make or change tools. */
@@ -491,15 +503,34 @@ export const FORMS_PER_TOOL = FORMS_PER_NEEDLE * SECRET_NEEDLES;
 
 /**
  * How much a call, or a read of a log, checks for stored secrets (Platform.checkBudget, this unless said): each text
- * counts its length × FORMS_PER_TOOL (× ToolSecrets.weight), whatever the secrets hold and whatever's found, so where
- * it runs out says nothing about them. Enough for a result of 32 Mi characters; past it, text is withheld (TOO_MUCH),
- * never passed on unchecked. A check lets other work run every YIELD_STEPS steps of its search, and stops at its call's
- * deadline, so however much a call has to check, Hewn keeps answering meanwhile.
+ * counts its length × FORMS_PER_TOOL (× Sought.weight), whatever the secrets hold and whatever's found, so where it
+ * runs out says nothing about them. Enough for a result of 32 Mi characters; past it, text is withheld (TOO_MUCH), never
+ * passed on unchecked. Checks take turns (run), every YIELD_STEPS steps of their searches let other work run, and a
+ * check stops at its call's deadline, so however much calls have to check, Hewn keeps answering meanwhile.
  */
 export const CHECK_BUDGET = 32 * 1024 * 1024 * FORMS_PER_TOOL;
 const YIELD_STEPS = 256 * 1024;
+/** How many checks search at once across Hewn, one per call chain (run). */
+const CHECKS_AT_ONCE = 2;
+/**
+ * What the forms Hewn keeps between checks may take, their values and tables included (Forms). One tool's at the limits
+ * take under 48 MiB with every table built (at most 31 characters of forms for each of its 256 Ki, at 2 bytes, and 4
+ * bytes each in a table); a set over half of this is never kept.
+ */
+const CACHE_BYTES = 64 * 1024 * 1024;
+/** How many sets of forms Hewn keeps between checks (one for each tool's values looked for), however small. */
+const CACHE_SETS = 64;
 /** In place of text a call, or a read of a log, had no budget or time left to check. */
 export const TOO_MUCH = "[hidden: too much to check]";
+
+/** What the tests read: the most checks seen searching at once, how many sets of forms were worked out, and turns taken. */
+export const checkStats = { most: 0, built: 0, turns: 0 };
+
+/**
+ * The steps spent working out forms and their tables since a check last counted them (ToolSecrets): they're worked out
+ * within a check's turn, so the check counts them as its own (run).
+ */
+let building = 0;
 
 /**
  * One tool's stored secrets as what's looked for (hidden), each form's KMP table built when it's first needed. `weight`:
@@ -510,52 +541,160 @@ class ToolSecrets {
   readonly forms: string[];
   readonly tail: number;
   readonly weight: number;
+  private readonly chars: number;
+  private tableChars = 0;
   private readonly tables = new Map<string, Int32Array>();
   constructor(forms: string[], tail: number) {
     this.forms = forms;
     this.tail = tail;
     this.weight = Math.max(1, Math.ceil(forms.length / FORMS_PER_TOOL));
+    this.chars = forms.reduce((n, f) => n + f.length, 0);
   }
 
   static of(needles: string[]): ToolSecrets {
     const { forms, tail } = hidden(needles);
-    return new ToolSecrets(forms, tail);
+    const set = new ToolSecrets(forms, tail);
+    checkStats.built++;
+    building += set.chars;
+    return set;
+  }
+
+  /** What its forms and the tables built so far take at most: 2 bytes a character, and 4 for each in a table. */
+  bytes(): number {
+    return this.chars * 2 + this.tableChars * 4;
   }
 
   table(form: string): Int32Array {
-    return this.tables.get(form) ?? this.tables.set(form, kmpTable(form)).get(form)!;
+    let table = this.tables.get(form);
+    if (!table) {
+      this.tables.set(form, (table = kmpTable(form)));
+      this.tableChars += form.length;
+      building += form.length;
+    }
+    return table;
   }
 }
 
 /**
- * How much a call, or a read of a log, may still check (`left`), and how many steps its checks have taken since other
- * work last ran (`steps`), all its texts together.
+ * Tools' stored secrets as what's looked for (ToolSecrets), shared by every check that looks for the same values of a
+ * tool, and kept while those stay the same: `most` bytes (CACHE_BYTES; the values, the forms and the tables built when
+ * a set was last got) and `sets` sets (CACHE_SETS) at most among all tools, the least recently used going first. A set
+ * over half of `most` is never kept, so it doesn't push out the rest: each check works it out again. A check holds its
+ * forms only while it searches (Sought, held by `hold`), so the calls waiting for their turn, however many, hold none.
  */
-interface Budget {
-  left: number;
-  steps: number;
+export class Forms {
+  /** The least recently used first. */
+  private readonly kept: { id: string; values: string[]; set: ToolSecrets; bytes: number }[] = [];
+  private readonly most: number;
+  private readonly sets: number;
+  private readonly hold: (set: ToolSecrets) => { deref(): ToolSecrets | undefined };
+  constructor(most = CACHE_BYTES, sets = CACHE_SETS, hold: (set: ToolSecrets) => { deref(): ToolSecrets | undefined } = (set) => new WeakRef(set)) {
+    this.most = most;
+    this.sets = sets;
+    this.hold = hold;
+  }
+
+  /**
+   * What a check of tool `id` looks for of `values`, worked out when its search first needs it (in its turn): none if
+   * none of them is one to hide (secretNeedles). `kept: false` for a call's refreshed values, which are its own: never
+   * kept, so they don't push out what calls share.
+   */
+  sought(id: string, values: string[], kept = true): Sought[] {
+    const unique = [...new Set(values)];
+    if (!unique.some((v) => secretNeedles(v).length)) return [];
+    return [new Sought(kept ? () => this.get(id, unique) : () => formsOf(unique), this.hold)];
+  }
+
+  private get(id: string, values: string[]): ToolSecrets {
+    const at = this.kept.findIndex((e) => e.id === id && e.values.length === values.length && e.values.every((v, i) => v === values[i]));
+    const entry = at < 0 ? { id, values, set: formsOf(values), bytes: 0 } : this.kept.splice(at, 1)[0];
+    entry.bytes = entry.set.bytes() + values.reduce((n, v) => n + v.length * 2, 0);
+    if (entry.bytes > this.most / 2) return entry.set;
+    this.kept.push(entry);
+    let bytes = 0;
+    for (const e of this.kept) bytes += e.bytes;
+    while (bytes > this.most || this.kept.length > this.sets) bytes -= this.kept.shift()!.bytes;
+    return entry.set;
+  }
 }
 
-/** What a call, or a read of a log, hides: `sets` on `budget`, and `tail`, the most any of them takes off text the isolate cut. */
+/** What's looked for of a tool's `values` (secretNeedles, hidden). */
+const formsOf = (values: string[]) => ToolSecrets.of([...new Set(values.flatMap(secretNeedles))]);
+
+/**
+ * One tool's forms as a check looks for them (ToolSecrets): worked out when its search first needs them, then held only
+ * weakly, so a check waiting for its turn keeps none of them alive, and got again each time its search goes on (from
+ * Forms, which works them out again if they went meanwhile). `tail` and `weight` are the set's, known once it's got.
+ */
+class Sought {
+  private held?: { deref(): ToolSecrets | undefined };
+  private known?: { tail: number; weight: number };
+  private readonly make: () => ToolSecrets;
+  private readonly hold: (set: ToolSecrets) => { deref(): ToolSecrets | undefined };
+  constructor(make: () => ToolSecrets, hold: (set: ToolSecrets) => { deref(): ToolSecrets | undefined }) {
+    this.make = make;
+    this.hold = hold;
+  }
+
+  get(): ToolSecrets {
+    const set = this.held?.deref();
+    if (set) return set;
+    const made = this.make();
+    this.held = this.hold(made);
+    this.known = { tail: made.tail, weight: made.weight };
+    return made;
+  }
+
+  get tail(): number {
+    return (this.known ?? this.get()).tail;
+  }
+
+  get weight(): number {
+    return (this.known ?? this.get()).weight;
+  }
+}
+
+/** How much a call, or a read of a log, may still check, all its texts together. */
+interface Budget {
+  left: number;
+}
+
+/**
+ * What a call, or a read of a log, hides: `sets` on `budget`. Each check takes one turn (run), however many texts it
+ * looks at, and works out its sets in it.
+ */
 class Hide {
-  readonly sets: ToolSecrets[];
-  readonly tail: number;
+  readonly sets: Sought[];
   private readonly budget: Budget;
-  private readonly until?: Deadline;
-  /** `until`: a call's deadline, past which a check stops, withholding what it was to check. */
-  constructor(sets: ToolSecrets[], budget: Budget, until?: Deadline) {
+  private readonly until: Deadline;
+  /** `until`: the call chain's deadline (a read's own), past which a check stops, withholding what it was to check. */
+  constructor(sets: Sought[], budget: Budget, until: Deadline) {
     this.sets = sets;
     this.budget = budget;
     this.until = until;
-    this.tail = sets.reduce((n, x) => Math.max(n, x.tail), TAIL_STEP);
+  }
+
+  /** The most any of its sets takes off text the isolate cut (clean): worked out from them, never from the text. */
+  get tail(): number {
+    return this.sets.reduce((n, x) => Math.max(n, x.tail), TAIL_STEP);
   }
 
   /** `s` with each form found replaced by [secret], ones that overlap as one; TOO_MUCH past the budget or the deadline. */
   async redact(s: string): Promise<string> {
-    if (!this.sets.length) return s;
-    if (!this.charge(s)) return TOO_MUCH;
-    const r = await run(search(s, this.sets, false), this.budget, this.until);
-    return r ? redactAt(s, r.ends) : TOO_MUCH;
+    return (await this.redactEach([s]))[0];
+  }
+
+  /** Each of `texts` as `redact` gives it, one after another in one check: TOO_MUCH for each past the budget or the deadline. */
+  async redactEach(texts: string[]): Promise<string[]> {
+    if (!this.sets.length || !texts.length) return texts;
+    const out: string[] = [];
+    await run(this.each(texts, out), this.until);
+    return texts.map((_, x) => out[x] ?? TOO_MUCH);
+  }
+
+  private *each(texts: string[], out: string[]): Generator<number, true, void> {
+    for (let x = 0; x < texts.length; x++) out[x] = this.charge(texts[x]) ? redactAt(texts[x], (yield* search(texts[x], this.sets, false)).ends) : TOO_MUCH;
+    return true;
   }
 
   /**
@@ -565,18 +704,24 @@ class Hide {
   async redactStart(s: string, n: number): Promise<string> {
     if (s.length <= n) return this.redact(s);
     if (!this.sets.length) return s.slice(0, n);
-    const head = s.slice(0, n + this.tail);
-    if (!this.charge(head)) return TOO_MUCH;
-    const r = await run(search(head, this.sets, false), this.budget, this.until);
-    return r ? redactAt(head, r.ends, n) : TOO_MUCH;
+    return (await run(this.start(s, n), this.until)) ?? TOO_MUCH;
   }
 
-  /** The set of the first form found in `s`: null if none, "budget" past the budget, "late" past the deadline. */
-  async find(s: string): Promise<ToolSecrets | null | "budget" | "late"> {
+  private *start(s: string, n: number): Generator<number, string, void> {
+    const head = s.slice(0, n + this.tail);
+    return this.charge(head) ? redactAt(head, (yield* search(head, this.sets, false)).ends, n) : TOO_MUCH;
+  }
+
+  /** Whether a form is in `s`: "found", null if none, "budget" past the budget, "late" past the deadline. */
+  async find(s: string): Promise<"found" | null | "budget" | "late"> {
     if (!this.sets.length) return null;
+    const r = await run(this.first(s), this.until);
+    return r === undefined ? "late" : r;
+  }
+
+  private *first(s: string): Generator<number, "found" | null | "budget", void> {
     if (!this.charge(s)) return "budget";
-    const r = await run(search(s, this.sets, true), this.budget, this.until);
-    return r ? r.by : "late";
+    return (yield* search(s, this.sets, true)).found ? "found" : null;
   }
 
   /** Whether there's budget left to check `s`, which then takes its share. */
@@ -590,54 +735,150 @@ class Hide {
 
 /**
  * Where `sets`' forms are in `s`: for each place one starts, the furthest end of one there (0: none; null when `first`),
- * and the set the first one found is of; `first`: done at that one. KMP, skipping ahead to where the form's first
- * LEAD characters are (seek): time linear in the text and the form, never in matches × length. A form whose first
- * characters aren't in `s` (looked for once for each) is passed over. Steps every STEP_BATCH steps it takes, and at its
- * end, saying how many: each character it compares, and each it passes over looking for a form's start.
+ * and whether one was found; `first`: done at the first. KMP, skipping ahead to where the form's first LEAD characters
+ * are (seek): time linear in the text and the form, never in matches × length. Each lead is looked for once, for all the
+ * forms that start with it, each going on from the first place it is after where that form's own search got to, and
+ * those going on from a place compare as far as they start alike together; forms whose lead isn't in `s` are passed
+ * over. Each form takes the steps its own search would. Steps every STEP_BATCH steps it takes, and at its end, saying how many:
+ * each character it compares, and each it passes over looking for a form's start. It lets go of a form and its table at
+ * each step and gets them again after (Sought), so a search waiting for its turn keeps no forms alive.
  */
-function* search(s: string, sets: ToolSecrets[], first: boolean): Generator<number, { ends: Int32Array | null; by: ToolSecrets | null }, void> {
+function* search(s: string, sets: Pick<Sought, "get">[], first: boolean): Generator<number, { ends: Int32Array | null; found: boolean }, void> {
   let ends: Int32Array | null = null;
-  let by: ToolSecrets | null = null;
-  const starts = new Map<string, number>();
+  let found = false;
   let steps = 0;
-  for (const set of sets) {
-    for (const f of set.forms) {
+  // What it holds of the forms, in these alone: none before each yield, got again after (formsAt).
+  let forms: string[] = [];
+  let tables: Int32Array[] = [];
+  let f = "";
+  let table: Int32Array = NO_TABLE;
+  // The forms, by their first LEAD characters: each lead is looked for once, for all the forms that start with it.
+  const leads = new Map<string, [number, number][]>();
+  for (let x = 0; x < sets.length; x++) {
+    forms = sets[x].get().forms;
+    for (let k = 0; k < forms.length; k++) {
+      f = forms[k];
       if (!f || f.length > s.length) continue;
       const lead = f.slice(0, LEAD);
-      let start = starts.get(lead);
-      if (start === undefined) starts.set(lead, (start = yield* seek(s, lead, 0)));
-      if (start < 0) continue;
-      const table = set.table(f);
-      for (let i = start, j = 0; i >= 0 && i < s.length; ) {
+      (leads.get(lead) ?? leads.set(lead, []).get(lead)!).push([x, k]);
+    }
+  }
+  [forms, f] = [[], ""];
+  for (const [lead, those] of leads) {
+    let p = yield* seek(s, lead, 0);
+    if (p < 0) continue;
+    // Where each form goes on from: the first place the lead is at or after it, as each form's own search would.
+    const at = new Int32Array(those.length).fill(p);
+    [forms, tables] = formsAt(sets, those);
+    // How far the forms start alike: the ones that go on from a place compare that far together, as one, with any one's
+    // table (each one's is the same that far), and only then each on its own.
+    const alike = sameStart(forms);
+    steps += alike * forms.length;
+    const going: number[] = [];
+    for (;;) {
+      // The next place to look for the lead from: where the first of its forms goes on.
+      let from = s.length;
+      going.length = 0;
+      for (let m = 0; m < those.length; m++) {
+        // One whose own search went past here already goes on from where it got to.
+        if (at[m] > p) from = Math.min(from, at[m]);
+        else going.push(m);
+      }
+      steps += Math.ceil(those.length / SCAN_CHARS);
+      let i = p;
+      let j = 0;
+      f = forms[0];
+      table = tables[0];
+      while (j < alike && i < s.length) {
         if (++steps >= STEP_BATCH) {
+          [forms, tables, f, table] = [[], [], "", NO_TABLE];
           yield steps;
           steps = 0;
+          [forms, tables] = formsAt(sets, those);
+          [f, table] = [forms[0], tables[0]];
         }
         if (s.charCodeAt(i) === f.charCodeAt(j)) {
           i++;
-          if (++j < f.length) continue;
-          if (first) return { ends: null, by: set };
-          ends ??= new Int32Array(s.length);
-          ends[i - j] = Math.max(ends[i - j], i);
-          by ??= set;
-          j = table[j - 1];
+          j++;
         } else if (j > 0) j = table[j - 1];
-        else {
-          // Most often within the first stretch looked through (leadIn); past it, a stretch at a time (seek).
-          const from = i + 1;
-          i = leadIn(s, lead, from);
-          if (i >= 0) steps += Math.ceil((i - from + 1) / SCAN_CHARS);
-          else if (from + SEEK_CHARS < s.length) {
-            steps += SEEK_CHARS / SCAN_CHARS;
-            i = yield* seek(s, lead, from + SEEK_CHARS);
-          } else steps += Math.ceil((s.length - from) / SCAN_CHARS);
-        }
+        else break;
       }
+      for (const m of going) {
+        // Each on its own from where they parted, as far as its own search would have gone from `p`.
+        f = forms[m];
+        table = tables[m];
+        let k = i;
+        let n = j;
+        if (n === alike) {
+          for (;;) {
+            if (n === f.length) {
+              found = true;
+              if (first) return { ends: null, found };
+              ends ??= new Int32Array(s.length);
+              ends[k - n] = Math.max(ends[k - n], k);
+              n = table[n - 1];
+            }
+            if (++steps >= STEP_BATCH) {
+              [forms, tables, f, table] = [[], [], "", NO_TABLE];
+              yield steps;
+              steps = 0;
+              [forms, tables] = formsAt(sets, those);
+              [f, table] = [forms[m], tables[m]];
+            }
+            if (k >= s.length) break;
+            if (s.charCodeAt(k) === f.charCodeAt(n)) {
+              k++;
+              n++;
+            } else if (n > 0) n = table[n - 1];
+            else break;
+          }
+        }
+        at[m] = k + 1;
+        from = Math.min(from, at[m]);
+      }
+      f = "";
+      table = NO_TABLE;
+      // Most often within the first stretch looked through (leadIn); past it, a stretch at a time (seek).
+      if (from >= s.length) break;
+      p = leadIn(s, lead, from);
+      if (p >= 0) steps += Math.ceil((p - from + 1) / SCAN_CHARS);
+      else if (from + SEEK_CHARS < s.length) {
+        steps += SEEK_CHARS / SCAN_CHARS;
+        [forms, tables] = [[], []];
+        p = yield* seek(s, lead, from + SEEK_CHARS);
+        [forms, tables] = formsAt(sets, those);
+      } else steps += Math.ceil((s.length - from) / SCAN_CHARS);
+      if (p < 0) break;
     }
+    [forms, tables] = [[], []];
   }
   if (steps) yield steps;
-  return { ends, by };
+  return { ends, found };
 }
+
+/** How many characters `forms` start with alike. */
+function sameStart(forms: string[]): number {
+  let n = forms[0].length;
+  for (const f of forms) {
+    let k = 0;
+    while (k < n && f.charCodeAt(k) === forms[0].charCodeAt(k)) k++;
+    n = k;
+  }
+  return n;
+}
+
+/** The forms `those` name ([set, form]) and their KMP tables (built when first needed). */
+function formsAt(sets: Pick<Sought, "get">[], those: [number, number][]): [string[], Int32Array[]] {
+  const forms: string[] = [];
+  const tables: Int32Array[] = [];
+  for (const [x, k] of those) {
+    const got = sets[x].get();
+    forms.push(got.forms[k]);
+    tables.push(got.table(got.forms[k]));
+  }
+  return [forms, tables];
+}
+const NO_TABLE = new Int32Array(0);
 
 /**
  * Where `lead` next is in `s` from `from` (-1: nowhere), looked for SEEK_CHARS at a time (a search for so few characters
@@ -684,20 +925,115 @@ function kmpTable(f: string): Int32Array {
 }
 
 /**
- * Runs a search, letting other work run every YIELD_STEPS steps, counted across the texts of one call or read (`pace`):
- * its result, or undefined once `until` has passed.
+ * Checks take turns, first come first served: CHECKS_AT_ONCE search at once across Hewn at most, one per call chain (its
+ * deadline; a read of a log has one of its own), and one that has searched YIELD_STEPS lets other work run, then gives
+ * its turn to the next waiting, if any. So however many calls are checked at once, only so many searches run and
+ * hold forms (Sought), and a chain with much to check holds up others a turn at a time. A turn passes from whichever
+ * check gives it up (all within the one platform).
  */
-async function run<T>(steps: Generator<number, T, void>, pace: { steps: number }, until?: Deadline): Promise<T | undefined> {
-  for (;;) {
-    const r = steps.next();
-    if (r.done) return r.value;
-    if ((pace.steps += r.value) >= YIELD_STEPS) {
-      pace.steps = 0;
-      await new Promise((ok) => setTimeout(ok, 0));
-      if (until && until.remaining() <= 0) return undefined;
+const turns = { running: new Set<Deadline>(), waiting: [] as { chain: Deadline; go: () => void }[] };
+
+/** Whether `chain` got a turn, "now" when one was free, "waited" once one came; false once its deadline passes while it waits. */
+function takeTurn(chain: Deadline): Promise<"now" | "waited" | false> {
+  return new Promise((done) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let started = false;
+    let asking = true;
+    const entry = {
+      chain,
+      go: () => {
+        started = true;
+        if (timer !== undefined) clearTimeout(timer);
+        done(asking ? "now" : "waited");
+      },
+    };
+    // Its deadline may move on (a model's wait is added back to it): it's out only once that has passed.
+    const arm = () => {
+      timer = setTimeout(
+        () => {
+          if (chain.remaining() > 0) return arm();
+          const i = turns.waiting.indexOf(entry);
+          if (i < 0) return;
+          turns.waiting.splice(i, 1);
+          done(false);
+        },
+        Math.max(0, chain.remaining()),
+      );
+    };
+    checkStats.turns++;
+    turns.waiting.push(entry);
+    nextTurns();
+    asking = false;
+    if (!started) arm();
+  });
+}
+
+function giveTurn(chain: Deadline) {
+  turns.running.delete(chain);
+  nextTurns();
+}
+
+/** Starts the first waiting checks of chains not running one, while there's room. */
+function nextTurns() {
+  for (let i = 0; i < turns.waiting.length && turns.running.size < CHECKS_AT_ONCE; ) {
+    const { chain, go } = turns.waiting[i];
+    if (turns.running.has(chain)) {
+      i++;
+      continue;
     }
+    turns.waiting.splice(i, 1);
+    turns.running.add(chain);
+    checkStats.most = Math.max(checkStats.most, turns.running.size);
+    go();
   }
 }
+
+/**
+ * How many steps the checks have searched since other work last ran. A turn passes in a promise, so checks that follow
+ * one another would run on without a break: counted across them all, every YIELD_STEPS lets other work run.
+ */
+let searched = 0;
+
+/**
+ * Runs a search in turns (takeTurn): its result, or undefined once `until`, its chain's deadline, has passed. One that
+ * has its turn at once searches until it lets other work run, whenever it starts (a timed-out call's lines are checked
+ * so); one that had to wait for it searches nothing past the deadline. What it works out of its forms meanwhile counts
+ * as its steps (building).
+ */
+async function run<T>(steps: Generator<number, T, void>, until: Deadline): Promise<T | undefined> {
+  const turn = await takeTurn(until);
+  if (!turn) return undefined;
+  let holding = true;
+  try {
+    if (turn === "waited" && until.remaining() <= 0) return undefined;
+    for (;;) {
+      const r = steps.next();
+      searched += building;
+      building = 0;
+      if (r.done) return r.value;
+      if ((searched += r.value) >= YIELD_STEPS) {
+        searched = 0;
+        // After other work, then behind everyone waiting, if anyone is: the next starts at once, so one check's steps
+        // and the next one's are never run without other work between them.
+        await new Promise((ok) => setTimeout(ok, 0));
+        if (until.remaining() <= 0) return undefined;
+        if (turns.waiting.length) {
+          holding = false;
+          giveTurn(until);
+          if (!(await takeTurn(until))) return undefined;
+          holding = true;
+          if (until.remaining() <= 0) return undefined;
+        }
+      }
+    }
+  } finally {
+    if (holding) giveTurn(until);
+  }
+}
+
+/** A search run in turns as a check's is (the tests'), and how many checks hold or wait for a turn. */
+export const inTurns = run;
+export const turnsNow = () => ({ running: turns.running.size, waiting: turns.waiting.length });
 
 /** `s` with what `ends` marks replaced by [secret], ones that overlap as one; to `stop` of it only (one starting before it whole). */
 function redactAt(s: string, ends: Int32Array | null, stop = s.length): string {
@@ -715,16 +1051,15 @@ function redactAt(s: string, ends: Int32Array | null, stop = s.length): string {
   return text + s.slice(at, Math.max(at, stop));
 }
 
-/** Console entries as the isolate handed them back: stored secrets out (clean), then as lines, cut to what the log keeps. */
+/** Console entries as the isolate handed them back: stored secrets out (cleanEach), then as lines, cut to what the log keeps. */
 async function keptLines(entries: string[], hide: Hide): Promise<string[]> {
-  const kept: string[] = [];
-  for (const e of entries) {
-    // Its "| " or "! " stays, however little of it is kept.
-    const mark = /^[|!] /.exec(e)?.[0] ?? "";
-    const k = await clean(e, hide);
-    kept.push(k.startsWith(mark) ? k : `${mark}${k}`);
-  }
-  return capLines(consoleLines(kept));
+  const kept = await cleanEach(entries, hide);
+  // Its "| " or "! " stays, however little of it is kept.
+  const marked = kept.map((k, x) => {
+    const mark = /^[|!] /.exec(entries[x])?.[0] ?? "";
+    return k.startsWith(mark) ? k : `${mark}${k}`;
+  });
+  return capLines(consoleLines(marked));
 }
 
 /** Console entries none of which could be checked, each withheld (TOO_MUCH). */
@@ -733,19 +1068,32 @@ const withheldLines = (entries: string[]) => capLines(entries.map((e) => `${/^[|
 /**
  * `s` with stored secrets out: each whole one; then, if the isolate cut it (ISOLATE_CHARS, ending in "…"), its last
  * `tail` characters, where part of one the cut went through could be; and what's left cut to RAW_CHARS. As much goes
- * whatever the text holds, so what goes says nothing about it; a tail over MAX_TAIL leaves only "…".
+ * whatever the text holds, so what goes says nothing about it; a tail over MAX_TAIL leaves only "…". All of `texts` in
+ * one check.
  */
-async function clean(s: string, hide: Hide): Promise<string> {
-  const cut = s.length >= ISOLATE_CHARS && s.endsWith("…");
-  const kept = await hide.redact(cut ? s.slice(0, -1) : s);
-  if (kept === TOO_MUCH) return kept;
-  if (!cut) return kept.length > RAW_CHARS ? `${kept.slice(0, RAW_CHARS - 1)}…` : kept;
-  return `${hide.tail > MAX_TAIL ? "" : kept.slice(0, Math.max(0, Math.min(RAW_CHARS - 1, kept.length - hide.tail)))}…`;
+async function cleanEach(texts: string[], hide: Hide): Promise<string[]> {
+  const cut = texts.map((s) => s.length >= ISOLATE_CHARS && s.endsWith("…"));
+  const kept = await hide.redactEach(texts.map((s, x) => (cut[x] ? s.slice(0, -1) : s)));
+  return kept.map((k, x) => {
+    if (k === TOO_MUCH) return k;
+    if (!cut[x]) return k.length > RAW_CHARS ? `${k.slice(0, RAW_CHARS - 1)}…` : k;
+    return `${hide.tail > MAX_TAIL ? "" : k.slice(0, Math.max(0, Math.min(RAW_CHARS - 1, k.length - hide.tail)))}…`;
+  });
+}
+const clean = async (s: string, hide: Hide) => (await cleanEach([s], hide))[0];
+
+/** `v` with stored secrets out of every string in it, keys too, through arrays and objects (an error's details), in one check. */
+async function redactedAll(v: unknown, hide: Hide): Promise<unknown> {
+  const texts: string[] = [];
+  everyString(v, (s) => (texts.push(s), s));
+  const kept = await hide.redactEach(texts);
+  let x = 0;
+  return everyString(v, () => kept[x++]);
 }
 
-/** `v` with stored secrets out of every string in it, keys too, through arrays and objects (an error's details). */
-async function redactedAll(v: unknown, hide: Hide, depth = 0): Promise<unknown> {
-  if (typeof v === "string") return hide.redact(v);
+/** `v` with `f` applied to every string in it, keys too, through arrays and objects, and to what's deeper than 6 as JSON. */
+function everyString(v: unknown, f: (s: string) => string, depth = 0): unknown {
+  if (typeof v === "string") return f(v);
   if (!v || typeof v !== "object") return v;
   if (depth > 6) {
     let s: string;
@@ -754,16 +1102,10 @@ async function redactedAll(v: unknown, hide: Hide, depth = 0): Promise<unknown> 
     } catch {
       return "…";
     }
-    return hide.redact(s);
+    return f(s);
   }
-  if (Array.isArray(v)) {
-    const out: unknown[] = [];
-    for (const x of v) out.push(await redactedAll(x, hide, depth + 1));
-    return out;
-  }
-  const out: [string, unknown][] = [];
-  for (const [k, x] of Object.entries(v)) out.push([await hide.redact(k), await redactedAll(x, hide, depth + 1)]);
-  return Object.fromEntries(out);
+  if (Array.isArray(v)) return v.map((x) => everyString(x, f, depth + 1));
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => [f(k), everyString(x, f, depth + 1)]));
 }
 
 /** A search run to its end at once (the tests'). */
@@ -774,8 +1116,14 @@ const runNow = <T>(steps: Generator<number, T, void>): T => {
   }
 };
 
+/** `needles` as they are, as a search gets them: the same set each time, or one worked out again each time if `fresh`. */
+const soughtNow = (needles: string[], fresh: boolean) => {
+  const set = new ToolSecrets(needles, 0);
+  return [{ get: () => (fresh ? new ToolSecrets(needles, 0) : set) }];
+};
+
 /** `s` with each of `needles`, as they are, replaced by [secret], ones that overlap as one (the tests'). */
-export const redacted = (s: string, needles: string[]) => redactAt(s, runNow(search(s, [new ToolSecrets(needles, 0)], false)).ends);
+export const redacted = (s: string, needles: string[], fresh = false) => redactAt(s, runNow(search(s, soughtNow(needles, fresh), false)).ends);
 
 /** Whether one of `needles`, as it is, is in `s` (the tests'). */
-export const contains = (s: string, needles: string[]) => runNow(search(s, [new ToolSecrets(needles, 0)], true)).by !== null;
+export const contains = (s: string, needles: string[], fresh = false) => runNow(search(s, soughtNow(needles, fresh), true)).found;

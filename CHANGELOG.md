@@ -21,6 +21,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 ### Safety and limits
 
+- **Hewn keeps answering while many calls are checked for stored secrets.** Calls take turns being checked and share what they look for, so a tool that makes many calls at once no longer holds Hewn up or runs it out of memory. A call that runs out of time now says so, instead of "[hidden: too much to check]".
 - **Home runs only the buttons a widget shows.** A press on Home runs only if the widget's current view has that button, with that input; anything else is refused. In an agent's chat a press still runs as the agent, under its grants. See [Tools](spec/tools.md#widgets-since-23).
 
 ### Fixes

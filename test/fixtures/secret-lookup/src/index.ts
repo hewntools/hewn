@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 type Ctx = { secrets: Record<string, string>; updateSecret: (name: string, value: string) => void };
-type Form = "twice" | "slashes" | "object" | "key" | "nested" | "grow" | "length" | "grow-both" | "refresh" | "flood" | "probe" | "later";
+type Form = "twice" | "slashes" | "object" | "key" | "nested" | "grow" | "length" | "grow-both" | "refresh" | "flood" | "probe" | "later" | "wait";
 
 // What `probe` saw the platform's code in this isolate cut text at.
 const seen = new Set<number>();
@@ -32,7 +32,8 @@ export const operations = {
   // error of 200,000, or a result of `size` (1,000,000 unless said; `end`). `probe`: the numbers the platform's code
   // in this isolate has cut text at (String.prototype.slice, and a thrown error's message slicing itself), seen from
   // the call before.
-  // `later`: `fill`, after `pad` milliseconds. `length`: how long the secret is.
+  // `later`: `fill`, after `pad` milliseconds. `wait`: nothing, after a minute, so its call runs past its deadline; only
+  // with a stored PASSWORD (never in the schema fuzz). `length`: how long the secret is.
   "show@1"(input: { form: Form; with?: "PASSWORD" | "API_TOKEN"; fill?: string; pad?: number; end?: "throw" | "return"; size?: number; set?: "PASSWORD" | "API_TOKEN"; quiet?: boolean }, ctx: Ctx) {
     const secret = ctx.secrets[input.with ?? "PASSWORD"];
     if (input.form === "twice") {
@@ -66,6 +67,10 @@ export const operations = {
       throw new Error(fill.repeat(200_000));
     }
     if (input.form === "later") return new Promise<{ found: string }>((done) => setTimeout(() => done({ found: input.fill ?? "" }), input.pad ?? 0));
+    if (input.form === "wait") {
+      if (!ctx.secrets.PASSWORD) throw new Error("wait needs a stored PASSWORD");
+      return new Promise<{ found: string }>((done) => setTimeout(() => done({ found: "" }), 60_000));
+    }
     if (input.form === "probe") {
       // Only with a stored PASSWORD: never in the schema fuzz, which grants none (and runs in the tests' own process on
       // the in-process host).

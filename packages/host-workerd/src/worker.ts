@@ -9,7 +9,7 @@
 // the supervisor over an authenticated HTTP channel.
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import { type Agent, USER } from "@hewntools/core/auth.ts";
-import { deadlineOf, deadlineTimer } from "@hewntools/core/deadline.ts";
+import { deadlineOf, deadlineTimer, timedOut } from "@hewntools/core/deadline.ts";
 import { DOC_NAME } from "@hewntools/core/docs.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
 import type { GenerateRequest, GenerateResult, HostAllowance, HostGenerateResult } from "@hewntools/core/models.ts";
@@ -483,7 +483,7 @@ function workerdRuntime(env: Env, data: DataLimits, liveHosts: LiveHosts, tools:
         model: onModel ?? null,
       };
       tools.calls.set(token, running);
-      const timer = deadlineTimer(deadlineOf(target.deadline, CALL_TIMEOUT_MS), () => new PlatformError("operation_failed", `${key} timed out (call chain deadline)`));
+      const timer = deadlineTimer(deadlineOf(target.deadline, CALL_TIMEOUT_MS), () => timedOut(key));
       // Past the deadline the call is stopped, not only no longer waited for: its code, and anything
       // else running on that state with it, ends there. Code that never yields doesn't answer the stop:
       // the tools process is restarted (what was running there is told so, this call with it).

@@ -291,9 +291,9 @@ describe("tool logs on the real host: capabilities_logs, Activity and the tool's
 describe("checking for stored secrets on the real host, with Hewn's own watchdog: Hewn keeps answering", () => {
   let h: TestHost;
   const logs: string[] = [];
-  // As many values as a tool may hold (PASSWORD is one of Secret Lookup's), all starting with "kkkk": in text of "k",
-  // each is searched for all through.
-  const tokens = (n: number) => JSON.stringify(Array.from({ length: n }, (_, i) => `kkkk${String(i).padStart(4, "0")}-0123456789abcdef`));
+  // As many values as a tool may hold (PASSWORD is one of Secret Lookup's), all starting with "kkkk" and parting right
+  // after, so each is compared on its own: in text of "k", each is searched for all through.
+  const tokens = (n: number) => JSON.stringify(Array.from({ length: n }, (_, i) => `kkkk${String.fromCharCode(65 + i)}${String(i).padStart(3, "0")}-0123456789abcdef`));
   before(async () => {
     h = await startTestHost({ log: (l) => logs.push(l), watchdog: WATCHDOG });
     // Running Log has no secrets: a call to it never waits for a check.
@@ -355,7 +355,7 @@ describe("checking for stored secrets on the real host, with Hewn's own watchdog
 
   test("a result of 1 Mi characters, checked for 16 values in all their 9 forms (144) it repeats the start of: comes back whole, Hewn answering meanwhile", async () => {
     // Each value with a "/", a quote and a line break: as it is and with "\/", each escaped up to twice, and over lines.
-    const value = (i: number) => `kkkk/${String(i).padStart(4, "0")}\n"0123456789abcdef`;
+    const value = (i: number) => `kkkk${String.fromCharCode(65 + i)}/${String(i).padStart(4, "0")}\n"0123456789abcdef`;
     await h.sv.admin("secret", { capabilityId: "secret-lookup", name: "PASSWORD", value: value(99) });
     await h.sv.admin("secret", { capabilityId: "secret-lookup", name: "API_TOKEN", value: JSON.stringify(Array.from({ length: 15 }, (_, i) => value(i))) });
     try {

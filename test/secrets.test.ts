@@ -7,7 +7,7 @@ import { Deadline } from "@hewntools/core/deadline.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
 import { maskInput } from "@hewntools/core/platform.ts";
 import { ISOLATE_CHARS, MAX_TAIL, RAW_CHARS } from "@hewntools/core/abi.ts";
-import { contains, FORMS_PER_TOOL, redacted, TOO_MUCH } from "@hewntools/core/platform/invocation.ts";
+import { checkedNow, checkStats, contains, Forms, FORMS_PER_TOOL, inTurns, redacted, TOO_MUCH, turnsNow } from "@hewntools/core/platform/invocation.ts";
 import { secretNeedles, secretsRefusal } from "@hewntools/core/secrets.ts";
 import { editJson, FIXTURES, installFrom, setup } from "./helpers.ts";
 
@@ -275,8 +275,9 @@ describe("secrets and grants", () => {
       }
     });
 
-    // 15 values whose first characters are all "k": 16 million "k" take seconds to check; the call itself, a fraction of that.
-    const slow = JSON.stringify(Array.from({ length: 15 }, (_, i) => `kkkk${String(i).padStart(4, "0")}-0123456789abcdef`));
+    // 15 values that start "kkkk" and part right after, so each is compared on its own: 16 million "k" take seconds to
+    // check; the call itself, a fraction of that.
+    const slow = JSON.stringify(Array.from({ length: 15 }, (_, i) => `kkkk${String.fromCharCode(65 + i)}${String(i).padStart(3, "0")}-0123456789abcdef`));
 
     test("a call checks by its deadline: a check still running at it withholds the result, never passing it on unchecked", async () => {
       t.platform.setSecret(USER, "secret-lookup", "API_TOKEN", slow);
@@ -323,6 +324,84 @@ describe("secrets and grants", () => {
       assert.ok(outcome === "passed" ? looks.length > 10 && looks.at(-1)! > 0 : /show@1 ran out of time before its result was checked/.test(outcome), `${outcome.slice(0, 80)}, Hewn looked at the deadline ${looks.length} times, the last with ${looks.at(-1)} ms left; settled ${late} ms after it`);
       assert.ok(late < 500, `settled ${late} ms after its deadline`);
       assert.ok(gap < 500, `Hewn didn't answer for ${Math.round(gap)} ms`);
+    });
+
+    test("checks take turns, one per call chain and two across Hewn at most, and calls that look for the same secrets share what they look for", async () => {
+      await installFrom(t.platform, join(FIXTURES, "lookup-relay"));
+      t.platform.setSecret(USER, "lookup-relay", "COPY", "relay-own-0123456");
+      t.platform.approveGrants(USER, "lookup-relay");
+      // A lookup's 50,000 "k" take several steps to check for values starting "kkkk", so checks of calls at once overlap.
+      t.platform.setSecret(USER, "secret-lookup", "API_TOKEN", slow);
+      const relay = () => t.platform.invoke(t.codex, { capabilityId: "lookup-relay", operation: "relay", input: { name: "k".repeat(50_000), fan: 50 } });
+      Object.assign(checkStats, { most: 0, built: 0 });
+      assert.deepEqual((await relay()).result, { found: "50 failed" });
+      // One chain's checks one at a time; Secret Lookup's forms and Lookup Relay's, each worked out once.
+      assert.deepEqual([checkStats.most, checkStats.built], [1, 2]);
+      const entries = (await t.platform.callLog(USER, "secret-lookup", { n: 50 })).entries;
+      assert.equal(entries.length, 50);
+      for (const e of entries) {
+        assert.match(e.outcome, /^ERROR operation_failed: find@1 failed: nothing named k+…$/, e.outcome.slice(0, 80));
+        assert.ok(e.lines.length && e.lines.every((l) => /^\| looking for k+…$/.test(l)), JSON.stringify(e.lines).slice(0, 200));
+      }
+      Object.assign(checkStats, { most: 0, built: 0 });
+      const three = await Promise.all([relay(), relay(), relay()]);
+      assert.deepEqual(
+        three.map((r) => r.result),
+        Array.from({ length: 3 }, () => ({ found: "50 failed" })),
+      );
+      assert.deepEqual([checkStats.most, checkStats.built], [2, 0]);
+    });
+
+    test("a check takes one turn however many texts it looks at: a call's ten console lines, and a read of 50 calls' headers and lines", async () => {
+      const show = (input: Record<string, unknown>) => t.platform.invoke(t.codex, { capabilityId: "secret-lookup", operation: "show", input });
+      checkStats.turns = 0;
+      // Ten console lines of 200,000 "z", and a result of 10.
+      await show({ form: "flood", fill: "z", end: "return", size: 10 });
+      // The result, then the lines.
+      assert.equal(checkStats.turns, 2);
+      for (let i = 0; i < 49; i++) await show({ form: "length" });
+      checkStats.turns = 0;
+      const { entries } = await t.platform.callLog(USER, "secret-lookup", { n: 50 });
+      assert.equal(entries.length, 50);
+      assert.equal(entries.at(-1)?.lines.length, 10);
+      // The headers, then the entries.
+      assert.equal(checkStats.turns, 2);
+    });
+
+    test("a call checked while other chains check a lot keeps to its deadline too", async () => {
+      t.platform.setSecret(USER, "secret-lookup", "API_TOKEN", slow);
+      const flood = (deadline: number) =>
+        t.platform.invoke(t.codex, { capabilityId: "secret-lookup", operation: "show", input: { form: "flood", fill: "k", end: "return", size: 16_000_000 } }, ["codex"], deadline).then(
+          () => "passed",
+          (e: Error) => e.message,
+        );
+      const others = [flood(Date.now() + 4000), flood(Date.now() + 4000)];
+      const deadline = Date.now() + 1500;
+      const outcome = await flood(deadline);
+      const late = Date.now() - deadline;
+      assert.match(outcome, /show@1 ran out of time before its result was checked for stored secrets, so it was withheld/);
+      assert.ok(late < 500, `settled ${late} ms after its deadline`);
+      // Each of the others checked in time, or withheld once its time was up.
+      for (const o of await Promise.all(others)) assert.match(o, /^passed$|ran out of time before its result was checked/);
+    });
+
+    test("a call that runs out of time says so in the platform's words, whoever else is checking; with a turn free, its failure record's input is checked as any", async () => {
+      t.platform.setSecret(USER, "secret-lookup", "API_TOKEN", slow);
+      const said = "show@1 timed out (call chain deadline)";
+      const late = () => t.platform.invoke(t.codex, { capabilityId: "secret-lookup", operation: "show", input: { form: "later", pad: 1000 } }, ["codex"], Date.now() + 300).then(() => "passed", (e: Error) => e.message);
+      assert.equal(await late(), said);
+      // Two other chains hold both turns meanwhile.
+      function* hold(): Generator<number, string, void> {
+        for (const end = Date.now() + 1500; Date.now() < end; ) yield 1 << 20;
+        return "held";
+      }
+      const holding = [inTurns(hold(), new Deadline(Date.now() + 5000)), inTurns(hold(), new Deadline(Date.now() + 5000))];
+      assert.equal(await late(), said);
+      assert.deepEqual(await Promise.all(holding), ["held", "held"]);
+      const outcomes = (await t.platform.callLog(USER, "secret-lookup", { n: 2 })).entries.map((e) => e.outcome);
+      assert.deepEqual(outcomes, [`ERROR operation_failed: ${said}`, `ERROR operation_failed: ${said}`]);
+      const [busy, free] = t.platform.recentFailures(USER, "secret-lookup");
+      assert.deepEqual([free.error, free.input, busy.error, busy.input], [said, '{"form":"later","pad":1000}', said, TOO_MUCH]);
     });
 
     test("a call further down a chain checks by the chain's deadline too: the tool that called it gets none of its result", async () => {
@@ -514,7 +593,125 @@ describe("secrets and grants", () => {
       assert.equal(redacted(s, needles), want, String(k));
       assert.equal(contains(s, needles), true, String(k));
       assert.equal(contains(s, ["XYZV"]), false, String(k));
+      assert.equal(redacted(s, needles, true), want, String(k));
+      assert.equal(contains(s, needles, true), true, String(k));
     }
+    // Long enough to step many times, with what's looked for worked out again after each step (as for a check that let go
+    // of it while it waited for its turn): found as when it's kept throughout.
+    for (let k = 0; k < 40; k++) {
+      const alphabet = alphabets[k % alphabets.length];
+      const s = str(alphabet, 20_000 + Math.floor(rnd() * 80_000));
+      const needles = Array.from({ length: 1 + (k % 4) }, () => {
+        const a = Math.floor(rnd() * s.length);
+        return rnd() < 0.7 ? s.slice(a, a + 1 + Math.floor(rnd() * 40)) : str(alphabet, 4 + Math.floor(rnd() * 12));
+      });
+      const want = plain(s, needles);
+      assert.equal(redacted(s, needles, true), want, String(k));
+      assert.equal(contains(s, needles, true), want !== s, String(k));
+    }
+    // Many needles that start alike, and a text that starts them over and over: compared as far as they're alike
+    // together, then each on its own.
+    for (let k = 0; k < 400; k++) {
+      const alphabet = alphabets[k % alphabets.length];
+      const start = str(alphabet, 1 + Math.floor(rnd() * 12));
+      const needles = Array.from({ length: 2 + Math.floor(rnd() * 8) }, () => `${start}${str(alphabet, Math.floor(rnd() * 6))}`);
+      const s = Array.from({ length: 1 + Math.floor(rnd() * 60) }, () => (rnd() < 0.5 ? needles[Math.floor(rnd() * needles.length)].slice(0, 1 + Math.floor(rnd() * 20)) : str(alphabet, Math.floor(rnd() * 5)))).join("");
+      const want = plain(s, needles);
+      assert.equal(redacted(s, needles), want, JSON.stringify({ s, needles }));
+      assert.equal(contains(s, needles), want !== s, JSON.stringify({ s, needles }));
+    }
+    // The same, long enough to step many times, with the forms worked out again after each step.
+    for (let k = 0; k < 60; k++) {
+      const alphabet = alphabets[k % alphabets.length];
+      const start = str(alphabet, 1 + Math.floor(rnd() * 12));
+      const needles = Array.from({ length: 2 + Math.floor(rnd() * 8) }, () => `${start}${str(alphabet, Math.floor(rnd() * 6))}`);
+      const s = Array.from({ length: 2_000 + Math.floor(rnd() * 4_000) }, () => (rnd() < 0.5 ? needles[Math.floor(rnd() * needles.length)].slice(0, 1 + Math.floor(rnd() * 20)) : str(alphabet, Math.floor(rnd() * 5)))).join("");
+      const want = plain(s, needles);
+      assert.equal(redacted(s, needles, true), want, String(k));
+      assert.equal(contains(s, needles, true), want !== s, String(k));
+    }
+  });
+
+  test("checks give their turn back: one that throws, and one whose deadline passes while it waits, which searches nothing; one that has its turn at once past its deadline searches until it lets other work run", async () => {
+    const until = (ms: number) => new Deadline(Date.now() + ms);
+    // Steps enough each time to let other work run, so a check holds its turn across it.
+    function* steps(n: number, fail = false): Generator<number, string, void> {
+      for (let i = 0; i < n; i++) yield 1 << 20;
+      if (fail) throw new Error("broke");
+      return "done";
+    }
+    await assert.rejects(inTurns(steps(3, true), until(5000)), /broke/);
+    assert.deepEqual(turnsNow(), { running: 0, waiting: 0 });
+    // Two chains hold both turns; a third, its deadline passed, never starts.
+    let started = false;
+    const late = (function* (): Generator<number, string, void> {
+      started = true;
+      yield 1;
+      return "late";
+    })();
+    const all = await Promise.all([inTurns(steps(20), until(5000)), inTurns(steps(20), until(5000)), inTurns(late, until(-1))]);
+    assert.deepEqual(all, ["done", "done", undefined]);
+    assert.equal(started, false);
+    // Two chains hold both turns for 30 ms each without letting other work run; a third, whose deadline passes meanwhile,
+    // gets one as the first ends, and searches nothing.
+    function* busy(): Generator<number, string, void> {
+      for (const end = Date.now() + 30; Date.now() < end; );
+      return "busy";
+    }
+    const waited = (function* (): Generator<number, string, void> {
+      started = true;
+      yield 1;
+      return "waited";
+    })();
+    assert.deepEqual(await Promise.all([inTurns(busy(), until(5000)), inTurns(busy(), until(5000)), inTurns(waited, until(10))]), ["busy", "busy", undefined]);
+    assert.equal(started, false);
+    // A turn free at once, its deadline passed (a timed-out call's lines): a short search runs to its end, a long one
+    // stops where it lets other work run.
+    assert.equal(await inTurns(steps(0), until(-1)), "done");
+    let ran = 0;
+    const long = (function* (): Generator<number, string, void> {
+      for (; ran < 5; ran++) yield 1 << 20;
+      return "long";
+    })();
+    assert.equal(await inTurns(long, until(-1)), undefined);
+    assert.equal(ran, 0);
+    assert.deepEqual(turnsNow(), { running: 0, waiting: 0 });
+  });
+
+  test("forms are kept for the calls that share them, the least recently used going first, within their bytes and sets; a set over half the bytes never is", () => {
+    const got = (forms: Forms, id: string, v: string) => forms.sought(id, [v])[0].get();
+    const built = checkStats.built;
+    const two = new Forms(1024 * 1024, 2);
+    const a = got(two, "a", "secret-value-aaaa");
+    assert.equal(got(two, "a", "secret-value-aaaa"), a);
+    got(two, "b", "secret-value-bbbb");
+    got(two, "c", "secret-value-cccc");
+    assert.notEqual(got(two, "a", "secret-value-aaaa"), a);
+    assert.equal(checkStats.built - built, 4);
+    // 10,000 characters take 40,000 bytes (the value and its one form): two fit in 100,000, a third pushes out the first.
+    const small = new Forms(100_000, 64);
+    const x = got(small, "x", "x".repeat(10_000));
+    const y = got(small, "y", "y".repeat(10_000));
+    got(small, "z", "z".repeat(10_000));
+    assert.notEqual(got(small, "x", "x".repeat(10_000)), x);
+    assert.notEqual(got(small, "y", "y".repeat(10_000)), y);
+    // 30,000 take 120,000, over half: worked out each time, and nothing else goes.
+    const z = got(small, "z", "z".repeat(10_000));
+    assert.notEqual(got(small, "big", "w".repeat(30_000)), got(small, "big", "w".repeat(30_000)));
+    assert.equal(got(small, "z", "z".repeat(10_000)), z);
+  });
+
+  test("a check whose forms went while it waited gets them again, and finds what it would have", async () => {
+    const secret = "QWERTY-0123456789-abcdef";
+    // 20,000 places its first characters are: many steps, each a place a check could let them go.
+    const text = `${"lorem ipsum QWERTY- ".repeat(20_000)}${secret} and ${JSON.stringify(secret)}`;
+    const kept = await checkedNow([text, "nothing here"], [secret]);
+    const fresh = await checkedNow([text, "nothing here"], [secret], { fresh: true });
+    assert.ok(kept.kept[0].endsWith(`[secret] and "[secret]"`), kept.kept[0].slice(-40));
+    assert.equal(kept.kept[1], "nothing here");
+    assert.deepEqual(fresh.kept, kept.kept);
+    assert.equal(kept.built, 1);
+    assert.ok(fresh.built > 10, `worked out ${fresh.built} times`);
   });
 
   test("redacted(): ones that overlap go as one", () => {

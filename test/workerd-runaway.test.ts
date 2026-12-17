@@ -21,6 +21,11 @@ describe("code that doesn't stop on its own (workerd host)", () => {
     h = await startTestHost();
     const r = await h.sv.admin("install", { name: "Runaway", purpose: "runs on", dir: join(FIXTURES, "runaway"), wait: true });
     assert.equal(r.status, "promoted", r.log.join("\n"));
+    const lookup = await h.sv.admin("install", { name: "Secret Lookup", purpose: "looks up", dir: join(FIXTURES, "secret-lookup"), wait: true });
+    assert.equal(lookup.status, "promoted", lookup.log.join("\n"));
+    await h.sv.admin("secret", { capabilityId: "secret-lookup", name: "PASSWORD", value: "horse-battery-1" });
+    await h.sv.admin("secret", { capabilityId: "secret-lookup", name: "API_TOKEN", value: "QWERTY-0123456789" });
+    await h.sv.admin("approve", { capabilityId: "secret-lookup" });
   });
   after(() => h?.stop());
 
@@ -74,10 +79,13 @@ describe("code that doesn't stop on its own (workerd host)", () => {
 
   test("a call past its deadline is stopped, and calls running on the same tool stop with it", { timeout: CALL_DEADLINE_MS + 30_000 }, async () => {
     const overrun = h.invoke("runaway", "overrun").then(() => assert.fail("overrun returned"), (e: Error) => e);
+    // A tool with stored secrets says so in the platform's words, never "[hidden: too much to check]".
+    const waited = h.invoke("secret-lookup", "show", { form: "wait" }).then(() => assert.fail("wait returned"), (e: Error) => e);
     await sleep(CALL_DEADLINE_MS - 3000);
     // Started late enough that the first call's deadline comes while it waits.
     const slow = h.invoke("runaway", "slow", { ms: 10_000 }).then(() => assert.fail("slow returned"), (e: Error) => e);
     assert.match((await overrun).message, /overrun@1 timed out/);
+    assert.match((await waited).message, /show@1 timed out \(call chain deadline\)/);
     assert.match((await slow).message, /slow@1 failed: stopped: runaway\/overrun@1 ran past its deadline/);
     const at = await rows("overrun");
     assert.ok(at > 100, `it wrote until its deadline (${at} rows)`);

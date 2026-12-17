@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import { type AbiDb, applyMigrations, CALL_TIMEOUT_MS, capEntries, countTables, dumpTables, exportedOperations, keysSince, loadTables, markKeys, runOperation, thrownOf } from "@hewntools/core/abi.ts";
-import { deadlineOf, deadlineTimer } from "@hewntools/core/deadline.ts";
+import { deadlineOf, deadlineTimer, timedOut } from "@hewntools/core/deadline.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
 import type { CapabilityRuntime, CodeRef, StateRef } from "@hewntools/core/ports.ts";
 
@@ -200,7 +200,10 @@ export function inProcessRuntime(home: { root: string; capabilities: string }): 
       const mod = await load(target.code);
       const lines: string[] = [];
       const db = open(target.state);
-      const timer = deadlineTimer(deadlineOf(target.deadline, CALL_TIMEOUT_MS), () => new PlatformError("operation_failed", `${key} timed out (call chain deadline)`, { timeout: true }));
+      // The timer's own error is the one a call times out with (as on workerd): whatever the tool's code throws, carrying
+      // what it may, is its failure.
+      let late: ReturnType<typeof timedOut> | undefined;
+      const timer = deadlineTimer(deadlineOf(target.deadline, CALL_TIMEOUT_MS), () => (late = timedOut(key)));
       try {
         const run = logs.run(lines, () =>
           runOperation(mod, key, input, {
@@ -221,9 +224,9 @@ export function inProcessRuntime(home: { root: string; capabilities: string }): 
         const { output, secretUpdates, inserted } = await Promise.race([run, timer.expired]);
         return { output, secretUpdates, logs: capEntries(lines), inserted, ...(reached.has(lines) ? { reached: true } : {}) };
       } catch (e) {
-        if (e instanceof PlatformError && (e.details as { timeout?: boolean } | undefined)?.timeout) {
-          e.details = { logs: capEntries(lines), ...(reached.has(lines) ? { reached: true } : {}) };
-          throw e;
+        if (late && e === late) {
+          late.details = { logs: capEntries(lines), ...(reached.has(lines) ? { reached: true } : {}) };
+          throw late;
         }
         // Anything the capability throws (including a refused nested call) is its failure, as it
         // would be across an isolate boundary.
