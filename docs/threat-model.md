@@ -135,9 +135,9 @@ Also:
 
 - **Approval cards:** an agent's name is whatever it says. Approve only a request you just started, and check the code matches the one in its browser window.
 
-- **Text too long to check:** Hewn looks for a tool's stored secrets in what a call of it gives back up to a limit per call, and until the call's deadline. Past either, text reads `[hidden: too much to check]` and a result is withheld: never shown unchecked.
+- **Text too long to check:** Hewn looks for the stored secrets of the tools a call chain may reach in what each of its calls gives back, up to a limit per call (smaller the more tools' secrets it's checked for), and until the chain's deadline. Past either, text reads `[hidden: too much to check]` and a result is withheld: never shown unchecked.
 
-- **A guessed secret:** Hewn hides a tool's stored secret where it finds it in what the tool gives back (a result, an error, a log line), also where the caller's own input held it. So a caller can tell whether a value it sent is a secret of a tool its call reached or, reading a tool's log, of that tool. Give secrets random values, not words someone could guess. A tool that changes a secret before handing it out (reversing it, say), nests it deeper than JSON inside JSON, or hands it to another tool, which prints it, isn't caught.
+- **A guessed secret:** Hewn hides a tool's stored secret where it finds it in what a call gives back (a result, an error, a log line), in every call of a chain that may reach the tool, also where the caller's own input held it. So a caller can tell whether a value it sent is a secret of a tool its call may reach or, reading a tool's log, of a tool a logged call's chain may reach. Give secrets random values, not words someone could guess. A tool that changes a secret before handing it out (reversing it, say), or nests it deeper than JSON inside JSON, isn't caught; nor is a secret a caller sends to a tool that doesn't reach the secret's own tool, which prints it.
 
 - **workerd** has no CPU limits standalone, and runs every tool on one thread, in the tools' process.
   - A call that waits (on a timer, the network, another tool) is stopped at its deadline.

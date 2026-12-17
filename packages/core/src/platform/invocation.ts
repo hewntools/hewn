@@ -37,14 +37,16 @@ export class Invocation extends Domain {
    * `readOnly`: a widget's call. Its own state may only be read, and the whole chain may run read
    * operations only, without a model (`readChain`, passed on to the operations it calls).
    * `origin`: who started the call chain (passed on to the operations it calls): an agent's
-   * destructive call waits for the owner however many capabilities it goes through.
+   * destructive call waits for the owner however many capabilities it goes through. `reaching`: the tools the chain may
+   * reach, whose stored secrets each of its calls looks for (each call adds those it may reach: reachedFrom), passed on
+   * too.
    */
   async invoke(
     agent: Agent,
     req: InvokeRequest,
     trace: string[] = [agent.id],
     within: Deadline | number = Date.now() + CALL_DEADLINE_MS,
-    { record = true, readOnly = false, readChain = readOnly, origin = agent, reloaded = false, confirmed }: { record?: boolean; readOnly?: boolean; readChain?: boolean; origin?: Agent; reloaded?: boolean; confirmed?: { op: string; code: string } } = {},
+    { record = true, readOnly = false, readChain = readOnly, origin = agent, reloaded = false, confirmed, reaching = new Set<string>() }: { record?: boolean; readOnly?: boolean; readChain?: boolean; origin?: Agent; reloaded?: boolean; confirmed?: { op: string; code: string }; reaching?: Set<string> } = {},
   ): Promise<{ capabilityId: string; operation: string; result: unknown; deprecated?: string }> {
     const deadline = deadlineOf(within, CALL_DEADLINE_MS);
     requireScope(agent, "invoke");
@@ -77,7 +79,7 @@ export class Invocation extends Domain {
     // Changed again by then: refused, to be called again; not the tool's failure.
     if (this.registry.getCapability(cap.id)?.activeVersion !== cap.activeVersion) {
       if (reloaded) throw new PlatformError("conflict", `${cap.id} was updated twice while this call waited; call it again`);
-      return this.invoke(agent, req, trace, deadline, { record, readOnly, readChain, origin, reloaded: true, confirmed: yes });
+      return this.invoke(agent, req, trace, deadline, { record, readOnly, readChain, origin, reloaded: true, confirmed: yes, reaching });
     }
     // Only what is declared, granted and stored reaches the capability.
     const declared = manifest.requires?.secrets?.map((s) => s.name) ?? [];
@@ -107,7 +109,7 @@ export class Invocation extends Domain {
       const [name, v] = c.operation.split("@");
       const principal: Agent = { id: `capability:${cap.id}`, kind: "capability", scopes: new Set(["invoke"]), capabilities: new Set([c.capabilityId]) };
       try {
-        const r = await this.invoke(principal, { capabilityId: c.capabilityId, operation: name, operationVersion: Number(v), input: c.input }, [...trace, cap.id], deadline, { readChain, origin });
+        const r = await this.invoke(principal, { capabilityId: c.capabilityId, operation: name, operationVersion: Number(v), input: c.input }, [...trace, cap.id], deadline, { readChain, origin, reaching });
         return r.result;
       } catch (e) {
         if (e instanceof PlatformError && e.code === "awaiting_confirmation") held = e;
@@ -118,11 +120,14 @@ export class Invocation extends Domain {
     // Widgets never call a model: background refreshes would quietly drain the budget.
     const onModel = model && abiAtLeast(manifest, "2.2") && !readChain ? this.d.models.modelHandler(cap.id, model, deadline, trace[0]) : undefined;
     const started = Date.now();
-    // A backstop for code that hands out its credentials: no stored secret of this tool leaves in a result, an error or
-    // a log line. What to look for is worked out once the call is back, from its secrets as they're stored then and as
-    // it was given them (another call may have refreshed them meanwhile); one is hidden wherever it turns up, in what
-    // the caller sent too. The tail taken off text the isolate cut (clean) comes from them, never from the text. The
-    // call checks on a budget of its own (CHECK_BUDGET) and by its deadline, taking turns with other checks (run).
+    // A backstop for code that hands out credentials: no stored secret of a tool the call chain may reach leaves in a
+    // result, an error or a log line. What to look for is worked out once the call is back: its own secrets as they're
+    // stored then and as it was given them (another call may have refreshed them meanwhile), then those of the chain's
+    // other tools as they're stored then (othersIn), in time that says nothing of them (sweep); one is hidden wherever it
+    // turns up, in what the caller sent too. The tail taken off text the isolate cut (clean) comes from them, never from
+    // the text. The call checks on a budget of its own (CHECK_BUDGET) and by its chain's deadline, taking turns with
+    // other checks, one at a time in its chain (run).
+    for (const id of this.reachedFrom(cap.id)) reaching.add(id);
     const budget = { left: this.platform.checkBudget };
     let executed: Awaited<ReturnType<Invocation["execute"]>>;
     // The idle report: a call keeps Hewn awake while it runs, and a write wants a backup. A widget's reads don't count:
@@ -134,7 +139,7 @@ export class Invocation extends Domain {
     } catch (e) {
       if (held) throw held;
       const err = e as PlatformError;
-      const hide = new Hide(this.ownSecrets(cap.id, declared, secrets), budget, deadline);
+      const hide = new Hide(this.ownSecrets(cap.id, declared, secrets), budget, deadline, this.othersIn(reaching, cap.id));
       // Cut to what's kept and passed on once stored secrets are out (execute's `raw`). A call that ran out of time is
       // told so in the platform's own words (timedOut), passed on as they are, never withheld for being checked past
       // its deadline.
@@ -148,7 +153,7 @@ export class Invocation extends Domain {
       else {
         this.capabilityLog(cap.id, trace.join(" → "), req, started, `ERROR ${err.code ?? "internal"}: ${err.message}`, logs);
         // Held up by another tool's code (Hewn's tools stopped responding): not this tool's failure to fix.
-        if (!(err.details as { heldUp?: boolean } | undefined)?.heldUp) this.noteFailure(cap.id, { caller: trace[0], operation: req.operationVersion ? `${req.operation}@${req.operationVersion}` : req.operation, error: err.message, input: await hide.redactStart(JSON.stringify(maskInput(req.input ?? {})) ?? "{}", FAILURE_INPUT_CHARS), logs });
+        if (!(err.details as { heldUp?: boolean } | undefined)?.heldUp) this.noteFailure(cap.id, { caller: trace[0], via: trace.slice(1), operation: req.operationVersion ? `${req.operation}@${req.operationVersion}` : req.operation, error: err.message, input: await hide.redactStart(JSON.stringify(maskInput(req.input ?? {})) ?? "{}", FAILURE_INPUT_CHARS), logs });
       }
       // Capability logs are for the user, not agents; what it threw, reached and whether its isolate stopped (abi.ts
       // Thrown) are the schema fuzz's: whichever of them the details hold.
@@ -189,12 +194,14 @@ export class Invocation extends Domain {
     };
     const refused = updates.length ? refusal() : undefined;
     const pending = updates.length && !refused ? this.forms.sought(cap.id, updates.map(([, v]) => v), false) : [];
-    const hide = new Hide([...pending, ...this.ownSecrets(cap.id, declared, secrets)], budget, deadline);
+    const own = [...pending, ...this.ownSecrets(cap.id, declared, secrets)];
+    const others = this.othersIn(reaching, cap.id);
+    const hide = new Hide(own, budget, deadline, others);
     const input = () => hide.redactStart(JSON.stringify(maskInput(req.input ?? {})) ?? "{}", FAILURE_INPUT_CHARS);
     const operation = req.operationVersion ? `${req.operation}@${req.operationVersion}` : req.operation;
     const fail = async (code: "operation_failed" | "forbidden", message: string, note: boolean, logs: string[]) => {
       if (record) this.capabilityLog(cap.id, trace.join(" → "), req, started, `ERROR ${code}: ${message}`, isSignIn ? [] : logs);
-      if (record && !isSignIn && note) this.noteFailure(cap.id, { caller: trace[0], operation, error: message, input: await input(), logs });
+      if (record && !isSignIn && note) this.noteFailure(cap.id, { caller: trace[0], via: trace.slice(1), operation, error: message, input: await input(), logs });
       this.logger(message);
       return new PlatformError(code, message);
     };
@@ -204,24 +211,33 @@ export class Invocation extends Domain {
     const logs = refused ? withheldLines(rawLogs) : await keptLines(rawLogs, hide);
     // A refreshed secret it can't keep (a sign-in that stops working next time): the tool's failure, said so.
     if (refused) throw await fail("operation_failed", `${cap.id} ${refused}, so ${updates.length > 1 ? "none of its updates were" : "it wasn't"} kept`, true, logs);
+    const keep = () => {
+      for (const [name, value] of updates) {
+        this.secrets.set(cap.id, name, value);
+        this.logger(`secret ${name} refreshed by ${cap.id}`);
+      }
+    };
     if (found !== null) {
-      // One of its stored secrets is the tool's bug, worth asking the builder to fix, and so is a result too large to
-      // check.
+      // Its own refresh isn't lost to the chain's other tools: when its result was too large to check for them all, its
+      // updates are still kept if the result carries none of its own secrets, old or new (checked for those alone, on a
+      // budget of their own).
+      if (found === "budget" && pending.length && others.length && (await new Hide(own, { left: this.platform.checkBudget }, deadline).find(result)) === null && !refusal()) keep();
+      // One of its own is the tool's bug, worth asking the builder to fix, and so is a result too large to check. Another
+      // tool's in the chain is what that tool handed it (a value to work with, given back): not this one's to fix. Which
+      // one is the first found, when it holds both.
+      const mine = typeof found !== "string" && own.includes(found);
       const message =
         found === "budget"
           ? `${cap.id}/${rest.operation} returned a result too large to check for stored secrets, so it was withheld: return less at once (page it)`
           : found === "late"
             ? `${cap.id}/${rest.operation} ran out of time before its result was checked for stored secrets, so it was withheld`
-            : `${cap.id}/${rest.operation} returned one of its stored secrets; the result was withheld`;
-      throw await fail("forbidden", message, found !== "late", logs);
+            : `${cap.id}/${rest.operation} returned ${mine ? "one of its stored secrets" : "a stored secret of another tool in its call chain"}; the result was withheld`;
+      throw await fail("forbidden", message, mine || found === "budget", logs);
     }
     if (updates.length) {
       const late = refusal();
       if (late) throw await fail("operation_failed", `${cap.id} ${late}, so ${updates.length > 1 ? "none of its updates were" : "it wasn't"} kept`, true, logs);
-      for (const [name, value] of updates) {
-        this.secrets.set(cap.id, name, value);
-        this.logger(`secret ${name} refreshed by ${cap.id}`);
-      }
+      keep();
     }
     const used = resolveOperation(manifest, req.operation, req.operationVersion);
     const out = used.deprecated ? { ...rest, deprecated: `${rest.operation} is deprecated${used.deprecated.replacement ? `; use ${used.deprecated.replacement}` : ""}${used.deprecated.note ? ` (${used.deprecated.note})` : ""}` } : rest;
@@ -274,25 +290,34 @@ export class Invocation extends Domain {
   /**
    * The tool's last failed calls (newest first, at most 10), for "Ask builder to fix this": what ran,
    * who started it, the error, the input and the last console lines. Owner only; never secrets (the
-   * sign-in step isn't kept, and stored secrets are redacted as in the log).
+   * sign-in step isn't kept, and stored secrets are redacted as in the log, again when read: `via`).
    */
-  private noteFailure(id: string, f: { caller: string; operation: string; error: string; input: string; logs: string[] }) {
+  private noteFailure(id: string, f: Omit<Failure, "at">) {
     try {
       const key = `failures:${id}`;
-      const entry = { at: new Date().toISOString(), caller: f.caller, operation: f.operation, error: f.error.slice(0, 1000), input: f.input.slice(0, FAILURE_INPUT_CHARS), logs: f.logs.slice(-10).map((l) => l.slice(0, 300)) };
+      const entry: Failure = { at: new Date().toISOString(), caller: f.caller, via: f.via, operation: f.operation, error: f.error.slice(0, 1000), input: f.input.slice(0, FAILURE_INPUT_CHARS), logs: f.logs.slice(-10).map((l) => l.slice(0, 300)) };
       // Kept no longer than the call log (Settings › Data › Keep call logs; 0 = forever).
       const days = this.platform.logRetentionDays();
       const since = days > 0 ? new Date(Date.now() - days * 86_400_000).toISOString() : "";
-      this.registry.setKv(key, [entry, ...(this.registry.getKv<(typeof entry)[]>(key) ?? [])].filter((x) => x.at >= since).slice(0, 10));
+      this.registry.setKv(key, [entry, ...(this.registry.getKv<Failure[]>(key) ?? [])].filter((x) => x.at >= since).slice(0, 10));
     } catch {
       // never breaks a call
     }
   }
 
-  recentFailures(owner: Agent, capabilityId: string) {
+  /**
+   * The tool's failure records (noteFailure), stored secrets redacted again as a read of the log does, for one set after
+   * a record was kept: a value a calling tool refreshed and handed this one before its own call ended, say.
+   */
+  async recentFailures(owner: Agent, capabilityId: string): Promise<Omit<Failure, "via">[]> {
     requireOwner(owner);
     this.visibleActive(owner, capabilityId);
-    return this.registry.getKv<{ at: string; caller: string; operation: string; error: string; input: string; logs: string[] }[]>(`failures:${capabilityId}`) ?? [];
+    const kept = this.registry.getKv<Failure[]>(`failures:${capabilityId}`) ?? [];
+    const texts = kept.flatMap((f) => [f.error, f.input, ...f.logs]);
+    // Ones kept before 0.4.16 say no `via`: read as the tool's own calls.
+    const out = await this.storedSecretRedactor(capabilityId)(texts, kept.flatMap((f) => [f.error, f.input, ...f.logs].map(() => f.via ?? [])));
+    let x = 0;
+    return kept.map(({ via: _via, ...f }) => ({ ...f, error: out[x++], input: out[x++], logs: f.logs.map(() => out[x++]) }));
   }
 
   /** The last `n` lines of a capability's call log. */
@@ -336,7 +361,10 @@ export class Invocation extends Domain {
   private async callLogHeads(capabilityId: string, n: number, redact = this.storedSecretRedactor(capabilityId)) {
     const out: (Omit<CallLogEntry, "lines"> & { id: number; lineCount: number })[] = [];
     const rows = this.registry.capabilityLogHeadersWithIds(capabilityId, n);
-    const texts = await redact(rows.map((r) => r.header));
+    const texts = await redact(
+      rows.map((r) => r.header),
+      rows.map((r) => callLogHeader(r.header)?.via ?? []),
+    );
     rows.forEach((r, x) => {
       const kept = callLogHeader(r.header);
       const head = texts[x] === TOO_MUCH ? kept && withheld(kept) : callLogHeader(texts[x]);
@@ -348,7 +376,10 @@ export class Invocation extends Domain {
   private async callLogEntries(capabilityId: string, ids: number[], redact = this.storedSecretRedactor(capabilityId)): Promise<Map<number, CallLogEntry>> {
     const out = new Map<number, CallLogEntry>();
     const rows = this.registry.capabilityLogEntriesByIds(capabilityId, ids);
-    const texts = await redact(rows.map((r) => r.entry));
+    const texts = await redact(
+      rows.map((r) => r.entry),
+      rows.map((r) => callLogEntry(r.entry)?.via ?? []),
+    );
     rows.forEach((r, x) => {
       const kept = callLogEntry(r.entry);
       const e = texts[x] === TOO_MUCH ? kept && { ...withheld(kept), lines: kept.lines.length ? [TOO_MUCH] : [] } : callLogEntry(texts[x]);
@@ -358,15 +389,54 @@ export class Invocation extends Domain {
   }
 
   /**
-   * Replaces the tool's stored secrets (those its live version declares) with [secret] in its call log as it's read,
-   * for one set after a line was kept, worked out once for the read. A read has a call's budget and deadline: past
-   * either, an entry is withheld (TOO_MUCH). Each batch of texts is checked in one turn (Hide.redactEach).
+   * Replaces stored secrets (those each tool's live version declares, as they're stored when a batch is read) with
+   * [secret] in a tool's call log as it's read, for one set after a line was kept, as each call looked for them: those
+   * of the tools its chain may reach from its first tool (`via`'s first, or the tool itself: reachedFrom), of the tools
+   * it came through (`via`) and of those the tool may call; the other tools' as sweep does. A batch's texts whose calls
+   * looked for the same tools are checked together, in one turn (Hide.redactEach), one such group after another. A read
+   * has a call's budget and deadline: past either, an entry is withheld (TOO_MUCH).
    */
-  private storedSecretRedactor(capabilityId: string): (texts: string[]) => Promise<string[]> {
-    const sets = this.forms.sought(capabilityId, Object.values(this.storedSecrets(capabilityId)));
+  private storedSecretRedactor(capabilityId: string): (texts: string[], via: string[][]) => Promise<string[]> {
+    const own = this.reachedFrom(capabilityId);
+    const from = new Map<string, Set<string>>();
     const budget = { left: this.platform.checkBudget };
     const until = deadlineOf(undefined, CALL_DEADLINE_MS);
-    return (texts) => new Hide(sets, budget, until).redactEach(texts);
+    return async (texts, via) => {
+      const groups = new Map<string, { ids: string[]; at: number[] }>();
+      via.forEach((path, x) => {
+        const first = path[0] ?? capabilityId;
+        const chain = from.get(first) ?? from.set(first, this.reachedFrom(first)).get(first)!;
+        const ids = [...new Set([capabilityId, ...chain, ...path, ...own])];
+        const key = ids.join("\n");
+        (groups.get(key) ?? groups.set(key, { ids, at: [] }).get(key)!).at.push(x);
+      });
+      const out = [...texts];
+      for (const { ids, at } of groups.values()) {
+        const others = ids.filter((id) => id !== capabilityId).flatMap((id) => this.storedSought(id));
+        const kept = await new Hide(this.storedSought(capabilityId), budget, until, others).redactEach(at.map((x) => texts[x]));
+        at.forEach((x, k) => (out[x] = kept[k]));
+      }
+      return out;
+    };
+  }
+
+  /** A tool and the tools it may call, MAX_CALL_DEPTH down (their live versions' requires.capabilities). */
+  private reachedFrom(capabilityId: string): Set<string> {
+    const reached = new Set([capabilityId]);
+    for (let level = [capabilityId], depth = 0; level.length && depth < MAX_CALL_DEPTH; depth++) {
+      level = level.flatMap((id) => (this.registry.getCapability(id)?.activeVersion ? (this.activeManifest(id).requires?.capabilities ?? []).map((d) => d.id) : [])).filter((id) => !reached.has(id) && !!reached.add(id));
+    }
+    return reached;
+  }
+
+  /** What a call looks for of the other tools its chain may reach (`reaching`): their stored secrets as they are now. */
+  private othersIn(reaching: Set<string>, capabilityId: string): Sought[] {
+    return [...reaching].flatMap((id) => (id === capabilityId ? [] : this.storedSought(id)));
+  }
+
+  /** What's looked for of a tool's stored secrets (those its live version declares), none if it has none. */
+  private storedSought(capabilityId: string): Sought[] {
+    return this.forms.sought(capabilityId, Object.values(this.storedSecrets(capabilityId)));
   }
 
   /**
@@ -389,12 +459,13 @@ export class Invocation extends Domain {
 /**
  * One check's look at `texts` for tool `id`'s `values` (the tests'), with forms kept as Hewn keeps them, or (`fresh`)
  * held by nothing, so the check works them out again each time its search goes on: what it kept, and how many sets of
- * forms were worked out meanwhile.
+ * forms were worked out meanwhile. `other`: looked for as another tool's in a call's chain (sweep).
  */
-export async function checkedNow(texts: string[], values: string[], { fresh = false, until = Date.now() + CALL_DEADLINE_MS } = {}) {
+export async function checkedNow(texts: string[], values: string[], { fresh = false, until = Date.now() + CALL_DEADLINE_MS, other = false } = {}) {
   const built = checkStats.built;
   const forms = fresh ? new Forms(0, 0, () => ({ deref: () => undefined })) : new Forms();
-  const kept = await new Hide(forms.sought("tool", values), { left: CHECK_BUDGET }, deadlineOf(until, CALL_DEADLINE_MS)).redactEach(texts);
+  const sought = forms.sought("tool", values);
+  const kept = await new Hide(other ? [] : sought, { left: CHECK_BUDGET }, deadlineOf(until, CALL_DEADLINE_MS), other ? sought : []).redactEach(texts);
   return { kept, built: checkStats.built - built };
 }
 
@@ -422,6 +493,17 @@ export interface CallLogEntry {
   ms: number;
   /** What its code printed, in order: "| " for console.log, info and debug, "! " for warn and error. */
   lines: string[];
+}
+
+/** A failed call's record (noteFailure). `via`: the tools it went through to this one (records kept before 0.4.16 have none). */
+interface Failure {
+  at: string;
+  caller: string;
+  via?: string[];
+  operation: string;
+  error: string;
+  input: string;
+  logs: string[];
 }
 
 /** A call-log header: "<at> <call path> <op> <outcome…> <ms>ms" (the call path may hold " → "). */
@@ -523,8 +605,11 @@ const CACHE_SETS = 64;
 /** In place of text a call, or a read of a log, had no budget or time left to check. */
 export const TOO_MUCH = "[hidden: too much to check]";
 
-/** What the tests read: the most checks seen searching at once, how many sets of forms were worked out, and turns taken. */
-export const checkStats = { most: 0, built: 0, turns: 0 };
+/**
+ * What the tests read: the most checks seen searching at once, how many sets of forms were worked out, turns taken, and
+ * characters swept for other tools' forms (sweep).
+ */
+export const checkStats = { most: 0, built: 0, turns: 0, swept: 0 };
 
 /**
  * The steps spent working out forms and their tables since a check last counted them (ToolSecrets): they're worked out
@@ -544,6 +629,7 @@ class ToolSecrets {
   private readonly chars: number;
   private tableChars = 0;
   private readonly tables = new Map<string, Int32Array>();
+  private keyed?: [Int32Array, Int32Array];
   constructor(forms: string[], tail: number) {
     this.forms = forms;
     this.tail = tail;
@@ -559,9 +645,19 @@ class ToolSecrets {
     return set;
   }
 
-  /** What its forms and the tables built so far take at most: 2 bytes a character, and 4 for each in a table. */
+  /** What its forms and the tables built so far take at most: 2 bytes a character, 4 for each in a table, and 8 a form hashed. */
   bytes(): number {
-    return this.chars * 2 + this.tableChars * 4;
+    return this.chars * 2 + this.tableChars * 4 + (this.keyed ? this.forms.length * 8 : 0);
+  }
+
+  /** Each form's two hashes (sweep), worked out when first needed. */
+  hashes(): [Int32Array, Int32Array] {
+    if (!this.keyed) {
+      const [a, b] = hashKeys();
+      this.keyed = [Int32Array.from(this.forms, (f) => hashOf(f, a)), Int32Array.from(this.forms, (f) => hashOf(f, b))];
+      building += this.chars * 2;
+    }
+    return this.keyed;
   }
 
   table(form: string): Int32Array {
@@ -660,23 +756,30 @@ interface Budget {
 }
 
 /**
- * What a call, or a read of a log, hides: `sets` on `budget`. Each check takes one turn (run), however many texts it
- * looks at, and works out its sets in it.
+ * What a call, or a read of a log, hides: `sets` (the tool's own, looked for as search does) and `others` (the other
+ * tools' its chain may reach, as sweep does), on `budget`. Each check takes one turn (run), however many texts it looks
+ * at, and works out its sets in it.
  */
 class Hide {
   readonly sets: Sought[];
+  readonly others: Sought[];
   private readonly budget: Budget;
   private readonly until: Deadline;
   /** `until`: the call chain's deadline (a read's own), past which a check stops, withholding what it was to check. */
-  constructor(sets: Sought[], budget: Budget, until: Deadline) {
+  constructor(sets: Sought[], budget: Budget, until: Deadline, others: Sought[] = []) {
     this.sets = sets;
+    this.others = others;
     this.budget = budget;
     this.until = until;
   }
 
   /** The most any of its sets takes off text the isolate cut (clean): worked out from them, never from the text. */
   get tail(): number {
-    return this.sets.reduce((n, x) => Math.max(n, x.tail), TAIL_STEP);
+    return [...this.sets, ...this.others].reduce((n, x) => Math.max(n, x.tail), TAIL_STEP);
+  }
+
+  private get none(): boolean {
+    return !this.sets.length && !this.others.length;
   }
 
   /** `s` with each form found replaced by [secret], ones that overlap as one; TOO_MUCH past the budget or the deadline. */
@@ -686,15 +789,24 @@ class Hide {
 
   /** Each of `texts` as `redact` gives it, one after another in one check: TOO_MUCH for each past the budget or the deadline. */
   async redactEach(texts: string[]): Promise<string[]> {
-    if (!this.sets.length || !texts.length) return texts;
+    if (this.none || !texts.length) return texts;
     const out: string[] = [];
     await run(this.each(texts, out), this.until);
     return texts.map((_, x) => out[x] ?? TOO_MUCH);
   }
 
   private *each(texts: string[], out: string[]): Generator<number, true, void> {
-    for (let x = 0; x < texts.length; x++) out[x] = this.charge(texts[x]) ? redactAt(texts[x], (yield* search(texts[x], this.sets, false)).ends) : TOO_MUCH;
+    for (let x = 0; x < texts.length; x++) out[x] = this.charge(texts[x]) ? redactAt(texts[x], yield* this.ends(texts[x])) : TOO_MUCH;
     return true;
+  }
+
+  /** Where its sets' forms are in `s`, as search says it: the tool's own, then the others'. */
+  private *ends(s: string): Generator<number, Int32Array | null, void> {
+    const own = this.sets.length ? (yield* search(s, this.sets, false)).ends : null;
+    const theirs = this.others.length ? (yield* sweep(s, this.others, false)).ends : null;
+    if (!own || !theirs) return own ?? theirs;
+    for (let i = 0; i < own.length; i++) own[i] = Math.max(own[i], theirs[i]);
+    return own;
   }
 
   /**
@@ -703,30 +815,36 @@ class Hide {
    */
   async redactStart(s: string, n: number): Promise<string> {
     if (s.length <= n) return this.redact(s);
-    if (!this.sets.length) return s.slice(0, n);
+    if (this.none) return s.slice(0, n);
     return (await run(this.start(s, n), this.until)) ?? TOO_MUCH;
   }
 
   private *start(s: string, n: number): Generator<number, string, void> {
     const head = s.slice(0, n + this.tail);
-    return this.charge(head) ? redactAt(head, (yield* search(head, this.sets, false)).ends, n) : TOO_MUCH;
+    return this.charge(head) ? redactAt(head, yield* this.ends(head), n) : TOO_MUCH;
   }
 
-  /** Whether a form is in `s`: "found", null if none, "budget" past the budget, "late" past the deadline. */
-  async find(s: string): Promise<"found" | null | "budget" | "late"> {
-    if (!this.sets.length) return null;
+  /**
+   * The set a form in `s` is of, null if none, "budget" past the budget, "late" past the deadline: the first of the
+   * tool's own found, else the first of the others'. The others' are swept all through whatever's found.
+   */
+  async find(s: string): Promise<Sought | null | "budget" | "late"> {
+    if (this.none) return null;
     const r = await run(this.first(s), this.until);
     return r === undefined ? "late" : r;
   }
 
-  private *first(s: string): Generator<number, "found" | null | "budget", void> {
+  private *first(s: string): Generator<number, Sought | null | "budget", void> {
     if (!this.charge(s)) return "budget";
-    return (yield* search(s, this.sets, true)).found ? "found" : null;
+    const own = this.sets.length ? (yield* search(s, this.sets, true)).found : -1;
+    if (own >= 0) return this.sets[own];
+    const theirs = this.others.length ? (yield* sweep(s, this.others, true)).found : -1;
+    return theirs < 0 ? null : this.others[theirs];
   }
 
   /** Whether there's budget left to check `s`, which then takes its share. */
   private charge(s: string): boolean {
-    const cost = s.length * FORMS_PER_TOOL * this.sets.reduce((n, x) => n + x.weight, 0);
+    const cost = s.length * FORMS_PER_TOOL * [...this.sets, ...this.others].reduce((n, x) => n + x.weight, 0);
     if (cost > this.budget.left) return false;
     this.budget.left -= cost;
     return true;
@@ -734,18 +852,19 @@ class Hide {
 }
 
 /**
- * Where `sets`' forms are in `s`: for each place one starts, the furthest end of one there (0: none; null when `first`),
- * and whether one was found; `first`: done at the first. KMP, skipping ahead to where the form's first LEAD characters
- * are (seek): time linear in the text and the form, never in matches × length. Each lead is looked for once, for all the
- * forms that start with it, each going on from the first place it is after where that form's own search got to, and
- * those going on from a place compare as far as they start alike together; forms whose lead isn't in `s` are passed
- * over. Each form takes the steps its own search would. Steps every STEP_BATCH steps it takes, and at its end, saying how many:
- * each character it compares, and each it passes over looking for a form's start. It lets go of a form and its table at
- * each step and gets them again after (Sought), so a search waiting for its turn keeps no forms alive.
+ * Where `sets`' forms are in `s`: for each place one starts, the furthest end of one there (0: none; null when
+ * `first`), and the set of one found (its index, -1: none); `first`: done at the first found. KMP, skipping ahead to
+ * where the form's first LEAD characters are (seek): time linear in the text and the form, never in matches × length.
+ * Each lead is looked for once, for all the forms that start with it, each going on from the first place it is after
+ * where that form's own search got to, and those going on from a place compare as far as they start alike together;
+ * forms whose lead isn't in `s` are passed over. Each form takes the steps its own search would. Steps every STEP_BATCH
+ * steps it takes, and at its end, saying how many: each character it compares, and each it passes over looking for a
+ * form's start. It lets go of a form and its table at each step and gets them again after (Sought), so a search waiting
+ * for its turn keeps no forms alive.
  */
-function* search(s: string, sets: Pick<Sought, "get">[], first: boolean): Generator<number, { ends: Int32Array | null; found: boolean }, void> {
+function* search(s: string, sets: Pick<Sought, "get">[], first: boolean): Generator<number, { ends: Int32Array | null; found: number }, void> {
   let ends: Int32Array | null = null;
-  let found = false;
+  let found = -1;
   let steps = 0;
   // What it holds of the forms, in these alone: none before each yield, got again after (formsAt).
   let forms: string[] = [];
@@ -812,7 +931,7 @@ function* search(s: string, sets: Pick<Sought, "get">[], first: boolean): Genera
         if (n === alike) {
           for (;;) {
             if (n === f.length) {
-              found = true;
+              found = those[m][0];
               if (first) return { ends: null, found };
               ends ??= new Int32Array(s.length);
               ends[k - n] = Math.max(ends[k - n], k);
@@ -922,6 +1041,89 @@ function kmpTable(f: string): Int32Array {
     table[i] = k;
   }
   return table;
+}
+
+/**
+ * Where `sets`' forms are in `s`, as search says it (the set of one found: the first found), in time that grows with
+ * the text's length and its forms' lengths alone, never with what the text holds or how far it goes alike with one. For
+ * each length a form has, every stretch of the text that long is hashed (two rolling hashes, keyed for each run of Hewn:
+ * hashKeys) and compared with each form that long: none passed over, none left early, whatever's found. A stretch whose
+ * hashes match a form's counts as found, so one that isn't it is hidden too; no text can be made so without the form.
+ * For the stored secrets of the other tools a call's chain may reach, so a tool that hands back what its caller sends
+ * can't be used to time a search for them. `first`: whether any is found, and which set (no `ends`), swept all through
+ * as well. Steps for each stretch and each form compared; it holds the forms' hashes only.
+ */
+function* sweep(s: string, sets: Pick<Sought, "get">[], first: boolean): Generator<number, { ends: Int32Array | null; found: number }, void> {
+  let ends: Int32Array | null = null;
+  let found = -1;
+  let steps = 0;
+  const [a, b] = hashKeys();
+  checkStats.swept += s.length;
+  for (const { n, one, two, set } of sweepPlan(s, sets)) {
+    // What the character leaving a stretch counted for in its hashes.
+    const outA = powerOf(a, n - 1);
+    const outB = powerOf(b, n - 1);
+    let ha = 0;
+    let hb = 0;
+    for (let i = 0; i < s.length; i++) {
+      const out = i < n ? 0 : s.charCodeAt(i - n);
+      const c = s.charCodeAt(i);
+      ha = (Math.imul((ha - Math.imul(out, outA)) | 0, a) + c) | 0;
+      hb = (Math.imul((hb - Math.imul(out, outB)) | 0, b) + c) | 0;
+      if (i + 1 >= n) {
+        for (let k = 0; k < one.length; k++) {
+          if (ha === one[k] && hb === two[k]) {
+            if (found < 0) found = set[k];
+            if (first) continue;
+            ends ??= new Int32Array(s.length);
+            ends[i + 1 - n] = Math.max(ends[i + 1 - n], i + 1);
+          }
+        }
+      }
+      if ((steps += 1 + one.length) >= STEP_BATCH) {
+        yield steps;
+        steps = 0;
+      }
+    }
+  }
+  if (steps) yield steps;
+  return { ends, found };
+}
+
+/** The lengths `sets`' forms have, up to `s`'s, each with its forms' hashes and sets: worked out from the forms, not held. */
+function sweepPlan(s: string, sets: Pick<Sought, "get">[]): { n: number; one: Int32Array; two: Int32Array; set: Int32Array }[] {
+  const by = new Map<number, [number, number, number][]>();
+  for (let x = 0; x < sets.length; x++) {
+    const got = sets[x].get();
+    const [one, two] = got.hashes();
+    got.forms.forEach((f, k) => {
+      if (f.length && f.length <= s.length) (by.get(f.length) ?? by.set(f.length, []).get(f.length)!).push([one[k], two[k], x]);
+    });
+  }
+  return [...by].map(([n, those]) => ({ n, one: Int32Array.from(those, (t) => t[0]), two: Int32Array.from(those, (t) => t[1]), set: Int32Array.from(those, (t) => t[2]) }));
+}
+
+/**
+ * The keys of sweep's two hashes (polynomials in them over 2^32): odd, of the largest order, and random for each run of
+ * Hewn, so what the text holds can't be made to land on a form's hashes. Drawn when first needed (workerd draws no
+ * random values at a module's start).
+ */
+const hashKeys = (): [number, number] => (keys ??= [key(), key()]);
+let keys: [number, number] | undefined;
+const key = () => (crypto.getRandomValues(new Uint32Array(1))[0] & ~7) | 5;
+
+/** `f`'s hash with key `k`, as sweep works out a stretch's. */
+function hashOf(f: string, k: number): number {
+  let h = 0;
+  for (let i = 0; i < f.length; i++) h = (Math.imul(h, k) + f.charCodeAt(i)) | 0;
+  return h;
+}
+
+/** Key `k` to the power `e`, over 2^32. */
+function powerOf(k: number, e: number): number {
+  let r = 1;
+  for (let x = k, n = e; n > 0; n >>>= 1, x = Math.imul(x, x)) if (n & 1) r = Math.imul(r, x);
+  return r;
 }
 
 /**
@@ -1126,4 +1328,18 @@ const soughtNow = (needles: string[], fresh: boolean) => {
 export const redacted = (s: string, needles: string[], fresh = false) => redactAt(s, runNow(search(s, soughtNow(needles, fresh), false)).ends);
 
 /** Whether one of `needles`, as it is, is in `s` (the tests'). */
-export const contains = (s: string, needles: string[], fresh = false) => runNow(search(s, soughtNow(needles, fresh), true)).found;
+export const contains = (s: string, needles: string[], fresh = false) => runNow(search(s, soughtNow(needles, fresh), true)).found >= 0;
+
+/**
+ * `s` as `redacted` gives it, swept as another tool's (the tests'; `first`: only whether one is found), the steps the
+ * sweep took, and whether it marked where (`ends`).
+ */
+export const swept = (s: string, needles: string[], first = false) => {
+  const steps = sweep(s, soughtNow(needles, false), first);
+  let taken = 0;
+  for (;;) {
+    const r = steps.next();
+    if (r.done) return { text: redactAt(s, r.value.ends), found: r.value.found >= 0, steps: taken, marked: r.value.ends !== null };
+    taken += r.value;
+  }
+};

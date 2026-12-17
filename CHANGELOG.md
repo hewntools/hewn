@@ -22,6 +22,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 ### Safety and limits
 
 - **Hewn keeps answering while many calls are checked for stored secrets.** Calls take turns being checked and share what they look for, so a tool that makes many calls at once no longer holds Hewn up or runs it out of memory. A call that runs out of time now says so, instead of "[hidden: too much to check]".
+- **A connection's keys are hidden wherever a chain of tools takes them.** Hewn now hides a tool's stored keys in what every tool whose calls may reach it gives back, in its log and in its failed calls, not only in that tool's own. In a key written as JSON, a password in a connection string or an address is hidden too, and fields that hold public things (a sign-in's scopes, a key file's Google addresses) no longer withhold a result that names them. See [What's protected](docs/threat-model.md#whats-protected).
 - **Home runs only the buttons a widget shows.** A press on Home runs only if the widget's current view has that button, with that input; anything else is refused. In an agent's chat a press still runs as the agent, under its grants. See [Tools](spec/tools.md#widgets-since-23).
 
 ### Fixes
