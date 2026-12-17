@@ -263,7 +263,12 @@ async function infoPage(id) {
   const revoke = async (i) => {
     try {
       await api(`/capabilities/${enc(id)}/grants/revoke`, { method: "POST", body: { grant: i.grant } });
-      toast(`Revoked ${i.kind === "host" ? "host access" : "access"}`, { dot: "", undo: () => api(`/capabilities/${enc(id)}/grants/approve`, { method: "POST", body: { grant: i.grant } }).then(() => (toast("Restored"), refresh()), fail) });
+      toast(`Revoked ${i.kind === "host" ? "host access" : "access"}`, { dot: "", undo: () => {
+          // The page shown when Undo is pressed, drawn again once it's done, if the owner is still there.
+          const again = routeAgain({ once: true });
+          return api(`/capabilities/${enc(id)}/grants/approve`, { method: "POST", body: { grant: i.grant } }).then(() => (toast("Restored"), invalidateCaps(), again()), fail);
+        },
+      });
       refresh();
     } catch (e) {
       fail(e);

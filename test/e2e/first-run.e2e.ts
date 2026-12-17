@@ -1512,6 +1512,41 @@ export const operations = {
     }
   });
 
+  await step("Home: Done in edit mode and straight on to Settings before the layout is saved: Home isn't drawn over Settings (hewn #335)", async () => {
+    await page.goto(`${web}/#/`);
+    await page.locator("main.home .home-grid").waitFor();
+    // Home's layout save waits at the network until let go; the owner goes on to Settings meanwhile.
+    let letGo!: () => void;
+    const held = new Promise<void>((go) => (letGo = go));
+    let holding = false;
+    await page.route("**/api/home/layout", async (r: any) => {
+      if (r.request().method() === "PUT" && !holding) (holding = true), await held;
+      await r.continue();
+    });
+    try {
+      await page.keyboard.press("e");
+      await page.getByRole("button", { name: "Done" }).click();
+      for (let i = 0; i < 50 && !holding; i++) await page.waitForTimeout(50);
+      if (!holding) throw new Error("Home's layout save never reached the network");
+      await page.goto(`${web}/#/settings`);
+      await page.locator("main.settings-layout").waitFor();
+      const before = await homeDraws();
+      const saved = page.waitForResponse((r: any) => new URL(r.url()).pathname === "/api/home/layout" && r.request().method() === "PUT");
+      letGo();
+      await saved;
+      await page.waitForTimeout(500);
+      // Home's redraw after its save is for Home only while it's shown: home() would run Settings' leave handlers and
+      // draw Home at Settings' address.
+      const drawn = (await homeDraws()) - before;
+      if (drawn) throw new Error(`Home was drawn ${drawn} time(s) over Settings once its layout was saved`);
+      if (!(await page.locator("main.settings-layout").count())) throw new Error("Settings isn't shown once Home's layout was saved");
+    } finally {
+      letGo();
+      await page.unroute("**/api/home/layout");
+      await page.goto(`${web}/#/`);
+    }
+  });
+
   await step("an open Home redraws a tool's widgets within a few seconds of a write to it, not of a read or another tool's write; it asks nothing while hidden, a failed question waits for the next tick, and the widget's timer still fires; a tool added while a menu is open waits for it to close (#251); its button makes one request and redraws it, and a destructive one asks first (#252); set to stop when untouched, it stops and Refresh catches up (#276)", async () => {
     // ui-counter may be here already (an earlier step's): only what this step installs goes at its end.
     const installed: string[] = [];

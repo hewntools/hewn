@@ -23,7 +23,6 @@ import {
 } from "../kit.js";
 import { go, goWith, put, routeAgain } from "./frame.js";
 import { grantsSheet } from "./grants.js";
-import { route } from "./router.js";
 import { shareSheet } from "./share.js";
 import { toolWidgetsSheet } from "./widgets.js";
 
@@ -151,7 +150,13 @@ async function rollbackTo(c, version) {
   const id = enc(c.id);
   const r = await api(`/capabilities/${id}/rollback`, { method: "POST", body: { version } });
   invalidateCaps();
-  toast(`${c.name} is back on v${r.to}`, { undo: () => api(`/capabilities/${id}/rollback`, { method: "POST", body: { version: r.from } }).then(() => (invalidateCaps(), route())) });
+  toast(`${c.name} is back on v${r.to}`, {
+    // The page shown when Undo is pressed, drawn again once it's done, if the owner is still there.
+    undo: () => {
+      const again = routeAgain({ once: true });
+      return api(`/capabilities/${id}/rollback`, { method: "POST", body: { version: r.from } }).then(() => (invalidateCaps(), again()));
+    },
+  });
   return r;
 }
 
@@ -276,10 +281,11 @@ async function deleteDialog(c) {
     toast(`Deleted ${c.name}`, {
       dot: "",
       undo: async () => {
+        const again = routeAgain({ once: true });
         await api(`/capabilities/${enc(c.id)}/restore`, { method: "POST" });
         invalidateCaps();
         toast(`Restored ${c.name}`);
-        route();
+        again();
       },
     });
     go(c.kind === "connection" ? "#/accounts" : "#/");

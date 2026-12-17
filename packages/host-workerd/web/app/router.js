@@ -3,7 +3,7 @@
 import { empty, errorBox, h, setWallpaper } from "../kit.js";
 // No module reads another's binding as it loads, so the order below is free; the client starts at the end of this module.
 import "./appearance.js";
-import { forgetHanded, holdDraws, hues, leaving, loadSettings, page, releaseHeld } from "./frame.js";
+import { forgetHanded, holdDraws, hues, leaving, loadSettings, moved, page, releaseHeld } from "./frame.js";
 import { accountsPage } from "./accounts.js";
 import { activityPage } from "./activity.js";
 import { passkeyPage } from "./add-passkey.js";
@@ -84,7 +84,7 @@ async function route() {
   }
 }
 
-window.addEventListener("hashchange", () => (route(), pollInbox()));
+window.addEventListener("hashchange", () => (moved(), route(), pollInbox()));
 // Here signed in: the signed-out page that sent this browser on is done with it.
 opened();
 loadSettings().then(() => (route(), pollInbox()));
