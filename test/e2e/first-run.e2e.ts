@@ -2005,6 +2005,49 @@ export const operations = {
     }
   });
 
+  await step("Home's cells are one size on every screen: a card widget's small, medium and large are the same box on a phone and at three desktop widths, which get 8, 12 and 16 columns; nothing scrolls sideways (#263)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-sizes-"));
+    cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
+    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "size-counter", name: "Size Counter", widgets: m.widgets.map((w: any) => ({ ...w, sizes: ["small", "medium", "large"] })) }));
+    const installed = await sv.admin("install", { name: "Size Counter", purpose: "Sizes", dir, wait: true });
+    rmSync(dir, { recursive: true, force: true });
+    if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    try {
+      for (const size of ["small", "medium", "large"]) {
+        const status = await page.evaluate((size: string) => fetch("/api/home/widgets", { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ id: "size-counter", widget: "count", size }) }).then((r) => r.status), size);
+        if (status !== 200) throw new Error(`placing ${size}: ${status}`);
+      }
+      const BOX: Record<string, [number, number]> = { small: [158, 158], medium: [338, 158], large: [338, 354] };
+      for (const [width, cols] of [[390, 4], [1000, 8], [1280, 12], [1728, 16]] as const) {
+        const ctx = await browser.newContext({ viewport: { width, height: 900 }, ...(width < 640 ? { isMobile: true, hasTouch: true } : {}) });
+        await ctx.addCookies(await page.context().cookies());
+        const p = await ctx.newPage();
+        try {
+          await p.goto(`${web}/#/`);
+          const widgets = p.locator('.tile-widget[aria-label="Count, Size Counter widget"]');
+          await widgets.nth(2).waitFor();
+          const seen = await p.evaluate(() => ({
+            columns: getComputedStyle(document.querySelector(".home-grid")!).gridTemplateColumns.split(" "),
+            boxes: [...document.querySelectorAll('.tile-widget[aria-label="Count, Size Counter widget"]')].map((w) => [w.className.match(/w-(\w+)/)![1], Math.round(w.getBoundingClientRect().width), Math.round(w.getBoundingClientRect().height)]),
+            icon: Math.round(document.querySelector(".home-grid .tile .app-icon")!.getBoundingClientRect().width),
+            sideways: document.documentElement.scrollWidth > innerWidth,
+          }));
+          if (seen.columns.length !== cols || seen.columns.some((c: string) => c !== "68px")) throw new Error(`at ${width} px: columns ${seen.columns.join(" ")}, not ${cols} of 68px`);
+          for (const [size, w, h] of seen.boxes as [string, number, number][]) if (w !== BOX[size][0] || h !== BOX[size][1]) throw new Error(`at ${width} px a ${size} widget is ${w} × ${h}, not ${BOX[size].join(" × ")}`);
+          if (seen.boxes.length !== 3) throw new Error(`at ${width} px: ${seen.boxes.length} widgets`);
+          if (seen.icon !== 60) throw new Error(`at ${width} px a tool's icon is ${seen.icon} px`);
+          if (seen.sideways) throw new Error(`at ${width} px Home scrolls sideways`);
+          await p.screenshot({ path: shot(`sizes-${width}`), fullPage: true });
+        } finally {
+          await ctx.close();
+        }
+      }
+    } finally {
+      const gone = await page.evaluate(() => fetch("/api/capabilities/size-counter", { method: "DELETE", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ confirm: "size-counter" }) }).then((r) => r.status));
+      if (gone !== 200) throw new Error(`deleting Size Counter: ${gone}`);
+    }
+  });
+
   await step("on a phone, Info's head stacks: the name beside the icon, then the purpose and Open at the head's width (#231)", async () => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
     await ctx.addCookies(await page.context().cookies());
