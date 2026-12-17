@@ -107,7 +107,7 @@ code.token { overflow-wrap: anywhere; }
 .tile .more { opacity: 0; cursor: pointer; transition: opacity var(--dur) var(--ease); }
 .tile:hover .more, .tile:focus-visible .more { opacity: 1; }
 @media (hover: none) { .tile .more { display: none; } }
-.tile-skeleton { width: 60px; height: 60px; margin: 0 auto; border-radius: 16px; }
+.tile-skeleton { width: 60px; height: 60px; margin: 0 auto; border-radius: var(--radius-lg); }
 /* Widgets share the icon grid, the same box on every screen: a card's small is 2 × 2 cells (158 × 158), medium 4 × 2
    (338 × 158), large 4 × 4 (338 × 354). Icons fill the cells around them. */
 .tile-widget { position: relative; display: flex; min-width: 0; grid-column: span 2; grid-row: span 2; cursor: pointer; border-radius: var(--radius-lg); user-select: none; -webkit-touch-callout: none; }

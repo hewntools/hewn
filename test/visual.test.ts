@@ -516,19 +516,15 @@ describe("visual validation: widgets", () => {
       assert.deepEqual(r.errors.filter((e) => !/doesn't fit/.test(e)), [], "nothing else went wrong");
       return !r.errors.some((e) => /doesn't fit/.test(e));
     };
-    // SF fits a bold "Done today" here with a pixel or two to spare: too close, it's cut. A wider system-ui (Liberation
-    // Mono on a Linux machine with only the Liberation fonts) would cut it too, but also text that fits everywhere else.
-    const progress = (label: string) => ({ template: "progress", value: 0, max: 4, label, caption: "0 of 4", buttons: [{ label: "Done: Stretch for ten mi", operation: "check_in@1" }] });
-    assert.equal(await fits(progress("Done today")), false, "at the edge of SF: cut");
-    assert.equal(await fits(progress("Done")), true);
-    // Six of these fit, here and on Linux with Liberation Sans; seven don't. Measured in Liberation Mono, three would.
+    // At Home's boxes (#263: small 158 × 158, large 338 × 354), in fonts as wide as SF on every machine (#324): twelve
+    // of these fit a small widget, thirteen don't; seventy fit a large one above its buttons, seventy-one don't.
     const text = (n: number) => ({ template: "text", text: "notion ".repeat(n).trim() });
-    assert.equal(await fits(text(6)), true, "6 fit");
-    assert.equal(await fits(text(7)), false, "7 don't");
-    // A large widget's buttons wrap to a second row when they don't fit one, and buttons don't inherit letter-spacing:
-    // measured as wide as SF, two "Mark it done" take two rows, and forty "notion" no longer fit above them.
-    const withButtons = (label: string) => ({ ...text(40), buttons: [label, label].map((l) => ({ label: l, operation: "x@1" })) });
-    assert.equal(await fits(withButtons("Done"), "large"), true, "one row of buttons");
-    assert.equal(await fits(withButtons("Mark it done"), "large"), false, "two rows of buttons");
+    assert.equal(await fits(text(12)), true, "12 fit");
+    assert.equal(await fits(text(13)), false, "13 don't");
+    const progress = { template: "progress", value: 0, max: 4, label: "Done", caption: "0 of 4", buttons: [{ label: "Done: Stretch for ten mi", operation: "check_in@1" }] };
+    assert.equal(await fits(progress), true);
+    const withButtons = (n: number) => ({ ...text(n), buttons: ["Done", "Done"].map((l) => ({ label: l, operation: "x@1" })) });
+    assert.equal(await fits(withButtons(70), "large"), true, "70 fit above the buttons");
+    assert.equal(await fits(withButtons(71), "large"), false, "71 don't");
   });
 });
