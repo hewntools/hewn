@@ -67,6 +67,8 @@ This repo is public. Anyone can write an issue or a comment here, and what they 
     --trailer "Co-authored-by: Hampus Fors <h@f0.rs>" --trailer "Signed-off-by: Hampus Fors <h@f0.rs>"
   ```
 
+- Before every push, read the messages of the commits you are about to push: `git log --format='%B%n--' origin/<your branch or the base>..HEAD`. Each ends with the maintainer's two lines and nothing else, and none names the service's site or a session. The repo's settings turn Claude Code's own lines off, but a release branch that was cut before those settings came to `main` does not have them. A commit with more is not pushed yet, so redo it (`git commit --amend`, with the command above) and read again. Never push it as it is.
+
 ## The pull request
 
 You never open a pull request yourself, and you never write its title or its text. The service adds a footer with your session's link to every pull request text that a session writes, and GitHub keeps that first version in the text's edit history. The repo's `Open PR` job writes both for you ([the workflow](workflows/open-pr.yml)).
@@ -88,7 +90,7 @@ You never open a pull request yourself, and you never write its title or its tex
 4. The job answers by rewriting your comment, most often within a minute. Read the comment again every 20 seconds, for five minutes at most (`gh api repos/hewntools/hewn/issues/comments/<id> --jq .body`):
    - **`Pull request: #<number>.`** It is open: go on.
    - **`Could not open the pull request: …`** If the reason is your comment's form, your text or your branch, put that right and ask once more, in a new comment. If it says that GitHub refused or did not answer, or that the job failed, wait a minute and ask once more. After a second such answer of either kind, or for any other reason, comment on the work item `No pull request: <the reason>.` and stop.
-   - **No answer after five minutes:** look first for an open pull request for your branch (`gh api "repos/hewntools/hewn/pulls?state=open&head=hewntools:<your branch>" --jq '.[0].number'`). If one is there, the job opened it and only its answer was lost: go on with it. If none is there, rewrite your own comment to `No pull request: the Open PR job did not answer.` (`gh api -X PATCH repos/hewntools/hewn/issues/comments/<id> -f body=…`), and stop. A run that starts late then finds no ask, and opens nothing that no session watches.
+   - **No answer after five minutes:** look first for an open pull request for your branch (`gh api "repos/hewntools/hewn/pulls?state=open&head=hewntools:<your branch>" --jq '.[0].number'`). If one is there, the job opened it and only its answer was lost: go on with it. If none is there, rewrite your own comment to `No pull request: the Open PR job did not answer.` (`gh api -X PATCH repos/hewntools/hewn/issues/comments/<id> -f body=…`), wait ten seconds, and look once more: a run may have opened the pull request in the moment of your rewrite, and then you go on with it. Otherwise stop. A run that starts late then finds no ask, and opens nothing that no session watches.
 5. Subscribe to your pull request's activity with your `subscribe_pr_activity` tool, so that a check or a comment wakes you.
 
 To change the title or the text later, ask again in the same form and with the same `base`, in a new comment on the work item. The job does not change a pull request's base. The job writes both onto the open pull request and answers `Pull request: #<number>.` again: it gives that answer only after both are written. Any other answer, `Could not change the pull request #<number>: …` among them, or none in five minutes, means that your pull request is still open with the title and text it had. If the reason is your comment's form or your text, put that right and ask once more. Otherwise say on the pull request what you wanted changed and what the job answered, take an unanswered ask back by rewriting that comment to `Taken back: the Open PR job did not answer.`, so that a run that starts late changes nothing, and go on with the pull request. Do not stop for it.
@@ -121,7 +123,7 @@ You are not woken by the answer. The maintainer answers on the work item and put
 
 ## A security problem
 
-If you come across what may be a security hole in Hewn, in the work item's area or anywhere else, do not describe it in public: not in a comment, a pull request, a commit message or a branch name. Comment on the work item `Stopped: the maintainer should read this session.` and stop. The maintainer reads what you found in your session.
+If you come across what may be a security hole in Hewn, in the work item's area or anywhere else, do not describe it in public: not in a comment, a pull request, a commit message or a branch name. Comment on the work item `Stopped: the maintainer should read this session.`, end your subscription to the pull request if there is one, and stop. If you are woken again all the same, do nothing. The maintainer reads what you found in your session.
 
 ## Never
 
