@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 import { claudeActivity, codexActivity, USED_TOOL } from "@hewntools/cli/builders/activity.ts";
 import { claudeSessionsDir, claudeSignInHome } from "@hewntools/cli/builders/sign-in.ts";
-import { builderPrompt, claudeArgs, OPENCODE_BUILDER_RULES, opencodeHome, codexArgs, codexBuildHome, codexBuilder, forgetSession, noteSession, resumePrompt, runCli, sessionOf, signInStopped, withResume } from "@hewntools/cli/builders/cli.ts";
+import { builderPrompt, claudeArgs, OPENCODE_BUILDER_RULES, opencodeHome, codexArgs, codexBuildHome, codexBuilder, forgetSession, noteSession, resumePrompt, runCli, sessionOf, signInStopped, withResume, writtenSince } from "@hewntools/cli/builders/cli.ts";
 import { builderTools } from "@hewntools/cli/builders/sandbox.ts";
 import type { BuildJob } from "@hewntools/cli/builders/types.ts";
 import { readConfig } from "@hewntools/cli/config.ts";
@@ -190,13 +190,16 @@ echo '${lines.done}'
 
 describe("a builder is stopped only when it does nothing (no time limit)", () => {
   const node = (code: string) => [process.execPath, ["-e", code]] as const;
-  const quiet = (code: string, idleMs: number) => {
+  // A shell script: it starts in milliseconds even on a loaded machine, where node's own start-up can take longer
+  // than a 400 ms idle time before its first line (hewn #329).
+  const sh = (script: string) => ["/bin/sh", ["-c", script]] as const;
+  const quiet = (code: string, idleMs: number, run: (code: string) => readonly [string, readonly string[]] = node) => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-idle-"));
     const ws = join(dir, "ws");
     mkdirSync(ws);
     const j = job({ buildId: "b-idle", workspace: ws, logPath: join(dir, "b-idle.log") });
     writeFileSync(j.logPath, "");
-    const [cmd, args] = node(code);
+    const [cmd, args] = run(code);
     j.idleMs = idleMs;
     return { j, run: () => runCli(cmd, [...args], j, (e) => (e && typeof e === "object" ? "worked" : null), { ownState: [], denyKeychain: false, ...builderTools(undefined) }, process.env) };
   };
@@ -375,10 +378,23 @@ describe("a builder is stopped only when it does nothing (no time limit)", () =>
 
   test("a run that talks, or changes files, goes on past the idle time; one that falls silent is stopped, saying so", async () => {
     // 1.2 s of work against a 400 ms idle time: a line every 150 ms, then files every 150 ms.
-    const talks = quiet("let n = 0; const t = setInterval(() => { console.log(JSON.stringify({ n })); if (++n === 8) clearInterval(t); }, 150);", 400);
+    const talks = quiet(`for n in 1 2 3 4 5 6 7 8; do echo '{"n":'$n'}'; sleep 0.15; done`, 400, sh);
     await talks.run();
-    const writes = quiet("const fs = require('fs'); let n = 0; const t = setInterval(() => { fs.writeFileSync('f' + n + '.txt', 'x'); if (++n === 8) clearInterval(t); }, 150);", 400);
+    // Hewn itself busy past the idle time (a loaded machine) while the run talks on: when it wakes, the idle stop is
+    // overdue and the run's lines are waiting. They're read first, and it goes on.
+    const late = quiet(`for n in 1 2 3 4 5 6 7 8; do echo '{"n":'$n'}'; sleep 0.15; done`, 400, sh);
+    const going = late.run();
+    await new Promise((r) => setTimeout(r, 200));
+    // Busy after the loop's timers, so it wakes to timers first: as Hewn would, busy elsewhere.
+    await new Promise((r) => setImmediate(r));
+    const until = Date.now() + 700;
+    while (Date.now() < until);
+    await going;
+    const writes = quiet("for n in 1 2 3 4 5 6 7 8; do echo x > f$n.txt; sleep 0.15; done", 400, sh);
     await writes.run();
+    // Into a folder it made after it started: watched on macOS, not elsewhere, where only the idle stop's look sees it.
+    const inNew = quiet("mkdir -p src/new; for n in 1 2 3 4 5 6 7 8; do echo x > src/new/f$n.ts; sleep 0.15; done", 400, sh);
+    await inNew.run();
     // Talks, then hangs: stopped, and it had done something (so it resumes).
     const hangs = quiet("console.log('{}'); setTimeout(() => {}, 60_000);", 400);
     const e = await failure(hangs.run());
@@ -389,6 +405,30 @@ describe("a builder is stopped only when it does nothing (no time limit)", () =>
     const dead = await failure(quiet("setTimeout(() => {}, 60_000);", 300).run());
     assert.equal(dead.idle, true);
     assert.equal(dead.active, false);
+    // Files Hewn wrote just before the run (BUILDER.md, the brief) aren't the run's work: still hung from the start.
+    const briefed = quiet("setTimeout(() => {}, 60_000);", 300);
+    writeFileSync(join(briefed.j.workspace, "BUILDER.md"), "x");
+    const unbriefed = await failure(briefed.run());
+    assert.equal(unbriefed.idle, true);
+    assert.equal(unbriefed.active, false, "Hewn's own files don't count as work");
+    // Its timer a moment early by the clock it measures quiet on: the stop isn't quiet that long yet, waits out the
+    // rest, and stops. The lag starts once its one line is in the log, so that last sign of life is on the real clock.
+    const realNow = performance.now.bind(performance);
+    const early = quiet("echo '{}'; sleep 5", 1_000, sh);
+    let over = false;
+    const ran = failure(early.run()).finally(() => (over = true));
+    // A run stopped before its line (it shouldn't be) fails at once, rather than waiting here.
+    while (!/worked/.test(readFileSync(early.j.logPath, "utf8"))) {
+      assert.equal(over, false, "stopped before its line");
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    performance.now = () => realNow() - 150;
+    try {
+      const e = await ran;
+      assert.equal(e.idle, true, "stopped, not left to run out");
+    } finally {
+      performance.now = realNow;
+    }
     // Start-up events alone (a line its formatter shows nothing for) aren't work done: hung all the same.
     const started = await failure(quiet(`console.log('"init"'); setTimeout(() => {}, 60_000);`, 300).run());
     assert.equal(started.idle, true);
@@ -399,6 +439,36 @@ describe("a builder is stopped only when it does nothing (no time limit)", () =>
     abort.abort();
     stopped.j.signal = abort.signal;
     assert.equal((await failure(stopped.run())).cancelled, true);
+  });
+
+  test("the idle stop's last look: a file written since the last sign of life, in the workspace's own folders, puts it off", () => {
+    // A watch can tell of a write late (macOS under load), or not at all (a folder made after the run started, elsewhere).
+    const ws = mkdtempSync(join(tmpdir(), "hewn-written-"));
+    try {
+      const since = Date.now() - 5_000;
+      const at = (path: string, ms: number) => (mkdirSync(join(ws, path, ".."), { recursive: true }), writeFileSync(join(ws, path), "x"), utimesSync(join(ws, path), ms / 1000, ms / 1000));
+      at("old.txt", since - 60_000);
+      assert.equal(writtenSince(ws, since), false);
+      at("src/new/deep.ts", Date.now() - 1_000);
+      assert.equal(writtenSince(ws, since), true, "a folder made since, two down");
+      rmSync(join(ws, "src"), { recursive: true });
+      at("node_modules/x/index.js", Date.now() - 1_000);
+      at(".git/index", Date.now() - 1_000);
+      assert.equal(writtenSince(ws, since), false, "not in what a build never keeps");
+      at("just-before.txt", since - 1_000);
+      assert.equal(writtenSince(ws, since), false, "a write before the last sign of life was counted then");
+      const elsewhere = mkdtempSync(join(tmpdir(), "hewn-elsewhere-"));
+      writeFileSync(join(elsewhere, "fresh.txt"), "x");
+      symlinkSync(elsewhere, join(ws, "linked"));
+      assert.equal(writtenSince(ws, since), false, "not through a link");
+      rmSync(elsewhere, { recursive: true, force: true });
+      at("ahead.txt", Date.now() + 3_600_000);
+      assert.equal(writtenSince(ws, since), false, "a time ahead of now isn't a write");
+      at(".env", Date.now() - 1_000);
+      assert.equal(writtenSince(ws, since), true, "a dot file counts, as the watch's do");
+    } finally {
+      rmSync(ws, { recursive: true, force: true });
+    }
   });
 
   test("a run stopped for no activity resumes its session in the same attempt, as many times as it works on; a hung one is a failed attempt", async () => {
