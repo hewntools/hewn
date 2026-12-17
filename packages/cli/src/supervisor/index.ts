@@ -10,7 +10,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { appendFileSync, chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, statfsSync, statSync, writeFileSync } from "node:fs";
 import { createServer, request as httpRequest, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { type AddressInfo, createServer as createNetServer } from "node:net";
-import { hostname, platform as osPlatform } from "node:os";
+import { hostname, networkInterfaces, platform as osPlatform } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { CapabilityBuilder } from "../builders/types.ts";
@@ -265,7 +265,7 @@ export interface Channel {
 }
 
 /** The platform's workerd config (capnp) for this home. Exported for tests. */
-export function config(o: { dir: string; keys: typeof STORAGE_KEYS; port: number; publicPort: number; publicListen?: string; supervisorPort: number; data: string; assets: { web: string; ui: string; docs: string; spec: string }; channel: Channel; schedulesOff?: boolean; network?: NetworkMode; secrets?: string }) {
+export function config(o: { dir: string; keys: typeof STORAGE_KEYS; port: number; publicPort: number; publicListen?: string; supervisorPort: number; data: string; assets: { web: string; ui: string; docs: string; spec: string }; channel: Channel; schedulesOff?: boolean; network?: NetworkMode; secrets?: string; loopback6?: boolean }) {
   // Its secret files' folder, relative to this config's (workerd reads no absolute path in an `embed`).
   const secrets = o.secrets ?? "secrets";
   return `using Workerd = import "/workerd/workerd.capnp";
@@ -283,9 +283,15 @@ const config :Workerd.Config = (
     (name = "internet", network = (allow = [${o.network ? "" : '"public"'}], tlsOptions = (trustBrowserCas = true))),
   ],
   sockets = [
-    (name = "http", address = "127.0.0.1:${o.port}", http = (), service = "main"),
+    (name = "http", address = "127.0.0.1:${o.port}", http = (), service = "main"),${
+      // IPv6's loopback too, where there's one: a browser opening hewn.localhost tries [::1] first.
+      o.loopback6 ? `\n    (name = "http-v6", address = "[::1]:${o.port}", http = (), service = "main"),` : ""
+    }
     (name = "tool-calls", address = "${o.channel.calls}", http = (), service = (name = "main", entrypoint = "ToolCalls")),
     (name = "public", address = "${o.publicListen === "0.0.0.0" ? "0.0.0.0" : "127.0.0.1"}:${o.publicPort}", http = (), service = (name = "main", entrypoint = "Public")),${
+      // On IPv6's loopback too, when it's on loopback: a proxy of the owner's set to localhost may try [::1] first.
+      o.loopback6 && o.publicListen !== "0.0.0.0" ? `\n    (name = "public-v6", address = "[::1]:${o.publicPort}", http = (), service = (name = "main", entrypoint = "Public")),` : ""
+    }${
       // Another address too (a LAN address for a proxy on another machine). 0.0.0.0 already
       // covers loopback, and a second socket on the same port would fail to bind.
       o.publicListen && o.publicListen !== "0.0.0.0" ? `\n    (name = "public-network", address = "${o.publicListen}:${o.publicPort}", http = (), service = (name = "main", entrypoint = "Public")),` : ""
@@ -509,6 +515,41 @@ export function blobFile(key: unknown, root: string): string | undefined {
   }
 }
 
+/** Whether this machine has IPv6's loopback (`::1`): then a browser opening hewn.localhost tries it first. */
+export const hasLoopback6 = () => Object.values(networkInterfaces()).some((as) => as?.some((a) => a.internal && a.family === "IPv6" && a.address === "::1"));
+
+/** Whether `[::1]:port` is free to listen on: "free", or why not (EADDRINUSE: something else holds it). */
+export const freeOnLoopback6 = (port: number) =>
+  new Promise<string>((done) => {
+    const probe = createNetServer();
+    probe.once("error", (e: NodeJS.ErrnoException) => done(e.code ?? "error"));
+    probe.listen({ host: "::1", port, ipv6Only: true }, () => probe.close(() => done("free")));
+  });
+
+/**
+ * Whether Hewn listens on IPv6's loopback too: where this machine has one that can be listened on. Where not, Hewn
+ * says so and listens on 127.0.0.1 only.
+ */
+export async function onLoopback6(log: (line: string) => void): Promise<boolean> {
+  if (!hasLoopback6()) return (log("this machine has no IPv6 loopback: Hewn listens on 127.0.0.1 only"), false);
+  const free = await freeOnLoopback6(0);
+  if (free !== "free") return (log(`[::1] can't be listened on here (${free}): Hewn listens on 127.0.0.1 only`), false);
+  return true;
+}
+
+/**
+ * Refuses to start beside something already listening on [::1] at one of `ports`: it would get a browser's visits to
+ * hewn.localhost (its ticket, its session). Asked right before workerd's first start, once this home's own workerd left
+ * from an earlier run has been stopped.
+ */
+export async function claimLoopback6(ports: number[]) {
+  for (const port of ports) {
+    const free = await freeOnLoopback6(port);
+    if (free === "EADDRINUSE") throw new Error(`something else listens on [::1]:${port} (another program, or another account on this machine), where a browser opening hewn.localhost goes first, so Hewn won't start beside it: stop it, or start Hewn on another port (HEWN_PORT=<port>)`);
+    if (free !== "free") throw new Error(`[::1]:${port} can't be listened on (${free}), so Hewn won't start: start it on another port (HEWN_PORT=<port>)`);
+  }
+}
+
 /** Whether `p` is a file (false for a directory, or anything missing or unreadable). */
 function isFile(p: string): boolean {
   try {
@@ -560,6 +601,9 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
   // Real paths: the OS sandbox matches them (on macOS /tmp is /private/tmp).
   const data = realpathSync(resolve(o.home.root, "workerd"));
   keepToOwner(o.home.root, data);
+  // Whether workerd listens on IPv6's loopback too (config): its local port, and its public one where that's on loopback.
+  const publicOnLoopback = o.publicListen !== "0.0.0.0";
+  const loopback6 = await onLoopback6(log);
   for (const d of ["blobs", "do"]) mkdirSync(join(data, d), { recursive: true });
   // The sandbox profiles a Hewn before 0.4.16 wrote here: none is read now (sandboxed).
   for (const f of ["workerd.sb", "workerd-tools.sb"]) rmSync(join(data, f), { force: true });
@@ -824,6 +868,8 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
       channel: unix ? "sockets" : "ports",
       // Where workerd's secret files go now, and why a start failed before workerd ran (if the last one did).
       secrets: { folder: secretDirs.platform ? dirname(secretDirs.platform) : data, startError: platform.startError ?? tools.startError },
+      // A workerd that couldn't listen on its port, while it isn't running: why.
+      portTaken: [platform, tools].map((p) => (!p.child || p.child.exitCode !== null || p.child.signalCode !== null ? p.portTaken : null)).find(Boolean) ?? null,
       upSeconds: Math.round((Date.now() - startedAt) / 1000),
       keySource: secretsKey.source,
       sandbox: !!o.sandbox,
@@ -901,7 +947,7 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
   /** Each process's folder for its secret files now, and what its config embeds. */
   const secretDirs = { platform: "", tools: "" };
   const writeConfig = {
-    platform: () => writeFileSync(join(data, "config.capnp"), config({ dir: data, keys: STORAGE_KEYS, port: o.port, publicPort, publicListen: o.publicListen, supervisorPort, data, assets: assetDirs(), channel, schedulesOff: o.schedulesOff, network: o.network, secrets: relative(data, secretDirs.platform) })),
+    platform: () => writeFileSync(join(data, "config.capnp"), config({ dir: data, keys: STORAGE_KEYS, port: o.port, publicPort, publicListen: o.publicListen, supervisorPort, data, assets: assetDirs(), channel, schedulesOff: o.schedulesOff, network: o.network, secrets: relative(data, secretDirs.platform), loopback6 })),
     tools: () => writeFileSync(join(data, "tools.capnp"), toolsConfig({ keys: STORAGE_KEYS, data, channel, network: o.network, secrets: relative(data, secretDirs.tools) })),
   };
   /** The folder for this start of `which`: its config is written again when that changed (a fallback, or back from one). */
@@ -940,6 +986,15 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
    * One workerd: started, restarted when it exits (backing off from a crash loop), its pid on disk. `label` starts
    * its lines in the log; `onExit`, when it exits by itself (not stopped on purpose); `onStarted`, after each start.
    */
+  /** Each of workerd's sockets by its name in the configs, at its address: what workerd says it couldn't bind names only the socket. */
+  const socketAt: Record<string, string> = {
+    http: `127.0.0.1:${o.port}`,
+    "http-v6": `[::1]:${o.port}`,
+    public: `${o.publicListen === "0.0.0.0" ? "0.0.0.0" : "127.0.0.1"}:${publicPort}`,
+    "public-v6": `[::1]:${publicPort}`,
+    ...(o.publicListen && o.publicListen !== "0.0.0.0" ? { "public-network": `${o.publicListen}:${publicPort}` } : {}),
+    "tool-calls": channel.calls,
+  };
   const workerdProcess = (o: { label: string; command: string[]; env: () => NodeJS.ProcessEnv; links?: () => void; beforeStart?: () => void; secretsDir?: () => string; pidFile: string; socket?: string; cwd: string; onExit?: () => void; onStarted?: () => void }) => {
     const p = {
       child: undefined as ChildProcess | undefined,
@@ -952,6 +1007,8 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
       restartNow: false,
       /** Why its last start failed before workerd ran (its secret files' folder refused), until one goes through. */
       startError: null as { message: string; at: string } | null,
+      /** What workerd said when it couldn't listen (another program on one of its ports), on its last run. */
+      portTaken: null as string | null,
       start() {
         const startedAt = Date.now();
         // No link where a sandboxed workerd may write, before the steps below follow one (and before bwrap binds one).
@@ -973,7 +1030,16 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
           detached: true,
         });
         p.child = child;
-        const forward = (b: Buffer) => b.toString().split("\n").filter(Boolean).forEach((l) => log(`${o.label}${l.replace(/^\[\S+\] /, "")}`));
+        p.portTaken = null;
+        const forward = (b: Buffer) =>
+          b
+            .toString()
+            .split("\n")
+            .filter(Boolean)
+            .forEach((l) => {
+              log(`${o.label}${l.replace(/^\[\S+\] /, "")}`);
+              if (/address already in use/i.test(l)) p.portTaken = `something else listens on ${socketAt[/Socket "([^"]+)"/.exec(l)?.[1] ?? ""] ?? "one of Hewn's ports"} (another program, or another account on this machine), so workerd can't start until it's gone`;
+            });
         child.stdout!.on("data", forward);
         child.stderr!.on("data", forward);
         o.onStarted?.();
@@ -1189,6 +1255,8 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
   process.on("exit", killOnExit);
   process.on("exit", removeSecrets);
   try {
+    // Its ports on [::1] free, now that a workerd of this home's left from an earlier run is gone.
+    if (loopback6) await claimLoopback6([o.port, ...(publicOnLoopback ? [publicPort] : [])]);
     await startBoth((p) => p.start());
   } catch (e) {
     // Leave nothing running: workerd restarting forever would keep this process (hewn serve, a test) alive.

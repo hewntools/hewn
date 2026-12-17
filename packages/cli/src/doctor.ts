@@ -53,7 +53,7 @@ export interface DoctorDeps {
   /** Hewn answering on its port. */
   health?: () => Promise<boolean>;
   /** The running supervisor's status (hewn serve), if any. */
-  control?: () => Promise<{ restarts: number; toolsRestarts?: number; keySource: KeySource; sandbox: boolean; secrets?: { folder: string; startError: { message: string } | null } } | undefined>;
+  control?: () => Promise<{ restarts: number; toolsRestarts?: number; keySource: KeySource; sandbox: boolean; secrets?: { folder: string; startError: { message: string } | null }; portTaken?: string | null } | undefined>;
   /** The pid in supervisor.json when it isn't the supervisor that wrote it (gone, or another start mark: used again since): the file is left from a Hewn that died. */
   deadSupervisor?: () => number | undefined;
   /** This home's workerd from an earlier run, still there (its pid file names a live process): what may answer then. */
@@ -128,6 +128,9 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
         : { name: "Hewn", state: "warn", detail: `something answers on port ${d.port}, but not as this home's Hewn (${d.home.root} has no running supervisor): another Hewn or program holds the port, or this one is starting or stopping`, fix: "run hewn doctor again in a moment; if it says this again, stop what holds the port, or start this one on another port (HEWN_PORT=<port> hewn service install, or hewn serve in a terminal)" }
       : up
       ? { name: "Hewn", state: "ok", detail: `running on port ${d.port}${status?.restarts ? ` · workerd restarted ${status.restarts}× (watchdog/crash)` : ""}${status?.toolsRestarts ? ` · the tools restarted ${status.toolsRestarts}× (a tool stuck in a loop, or a crash)` : ""}` }
+      : status?.portTaken
+      ? // The supervisor runs, but its workerd can't listen: another program holds one of its ports.
+        { name: "Hewn", state: "fail", detail: `not running: ${status.portTaken}`, fix: "stop what holds the port, or start Hewn on another port (HEWN_PORT=<port> hewn service install, or hewn serve in a terminal)" }
       : { name: "Hewn", state: "fail", detail: "not running", fix: "hewn service install (or hewn serve in a terminal)" },
   );
   if (d.service) {
