@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
@@ -414,9 +414,14 @@ describe("a builder is stopped only when it does nothing (no time limit)", () =>
     // Its timer a moment early by the clock it measures quiet on: the stop isn't quiet that long yet, waits out the
     // rest, and stops. The lag starts once its one line is in the log, so that last sign of life is on the real clock.
     const realNow = performance.now.bind(performance);
-    const early = quiet("console.log('{}'); setTimeout(() => {}, 5_000);", 1_000);
-    const ran = failure(early.run());
-    while (!/worked/.test(readFileSync(early.j.logPath, "utf8"))) await new Promise((r) => setTimeout(r, 10));
+    const early = quiet("echo '{}'; sleep 5", 1_000, sh);
+    let over = false;
+    const ran = failure(early.run()).finally(() => (over = true));
+    // A run stopped before its line (it shouldn't be) fails at once, rather than waiting here.
+    while (!/worked/.test(readFileSync(early.j.logPath, "utf8"))) {
+      assert.equal(over, false, "stopped before its line");
+      await new Promise((r) => setTimeout(r, 10));
+    }
     performance.now = () => realNow() - 150;
     try {
       const e = await ran;
@@ -452,6 +457,11 @@ describe("a builder is stopped only when it does nothing (no time limit)", () =>
       assert.equal(writtenSince(ws, since), false, "not in what a build never keeps");
       at("just-before.txt", since - 1_000);
       assert.equal(writtenSince(ws, since), false, "a write before the last sign of life was counted then");
+      const elsewhere = mkdtempSync(join(tmpdir(), "hewn-elsewhere-"));
+      writeFileSync(join(elsewhere, "fresh.txt"), "x");
+      symlinkSync(elsewhere, join(ws, "linked"));
+      assert.equal(writtenSince(ws, since), false, "not through a link");
+      rmSync(elsewhere, { recursive: true, force: true });
       at("ahead.txt", Date.now() + 3_600_000);
       assert.equal(writtenSince(ws, since), false, "a time ahead of now isn't a write");
       at(".env", Date.now() - 1_000);

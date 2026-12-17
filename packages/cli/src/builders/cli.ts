@@ -149,7 +149,8 @@ export function writtenSince(workspace: string, since: number): boolean {
   const now = Date.now();
   let seen = 0;
   const walk = (dir: string, depth: number): boolean => {
-    // Not a link (swapped in since it was listed): the walk stays inside the workspace.
+    // Not a link (swapped in since it was listed). One swapped in between this look and the open below is followed:
+    // the gap left, for one folder, and all it can tell is whether the stop is put off.
     if (dir && lstatSync(join(workspace, dir)).isSymbolicLink()) return false;
     const d = opendirSync(join(workspace, dir));
     try {
@@ -158,7 +159,7 @@ export function writtenSince(workspace: string, since: number): boolean {
         const rel = join(dir, e.name);
         if (isArtefact(rel)) continue;
         try {
-          if (e.isDirectory() ? !e.name.startsWith(".") && depth < 4 && walk(rel, depth + 1) : e.isFile() && within(statSync(join(workspace, rel)).mtimeMs, since, now)) return true;
+          if (e.isDirectory() ? !e.name.startsWith(".") && depth < 4 && walk(rel, depth + 1) : e.isFile() && within(lstatSync(join(workspace, rel)).mtimeMs, since, now)) return true;
         } catch {
           // Gone meanwhile: nothing written there to tell.
         }
