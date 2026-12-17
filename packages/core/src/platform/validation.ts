@@ -504,7 +504,7 @@ export class Validation extends Domain {
           if (v.errors.length) {
             if (v.screenshot) step(`widgets rendered with errors (${attached}${filled})`);
             softFail("widgets didn't render cleanly", v.errors);
-          } else step(`widgets render in every size (${attached}${filled})`);
+          } else step(`widgets render in every size${v.notes?.length ? ", fit not measured" : ""} (${attached}${filled})`);
         }
       }
 

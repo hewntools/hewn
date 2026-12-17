@@ -16,8 +16,8 @@ import { uiCsp, withShim } from "@hewntools/host-workerd/surface/ui.ts";
 /**
  * The fit is measured in fonts whose glyphs are the same width wherever the check runs: Arial (macOS, Windows), or
  * Liberation Sans or Arimo (Linux), cut to Arial's metrics, with `FIT_TRACK` added between letters so text is at least
- * as wide as SF, the widest font Home is seen in (Macs, iPhones): SF is up to 0.6 px a letter wider at 11–13 px, less
- * as it grows. What fits here fits there. Home's own stack starts at system-ui, which a machine resolves as it likes
+ * as wide as SF, Home's font on Macs and iPhones: SF is up to 0.6 px a letter wider at 11–13 px, less as it grows.
+ * What fits here fits there. (A Linux desktop's system-ui, DejaVu Sans say, can be wider still.) Home's own stack starts at system-ui, which a machine resolves as it likes
  * (a Linux one with only the Liberation fonts to Liberation Mono, far wider), so measured in it the same widget would
  * fit on one machine and not on another (hewn #323). Mono stays Home's: a widget's title is one line cut short with an
  * ellipsis, and a chart's legend can wrap, but monospace advances barely differ between machines. Owners' browsers
