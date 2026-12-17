@@ -13,6 +13,7 @@ import { startMetrics } from "./supervisor/metrics.ts";
 import { idleLine } from "./supervisor/idle.ts";
 import { connect, type PlatformClient, supervisorInfo } from "./cli-client.ts";
 import { initConfig, readConfig, unreadJobsLine, writeConfig } from "./config.ts";
+import { leftoverWorkerd, staleSupervisor, startMark } from "./pids.ts";
 import { CLAUDE_TERMS_ASK, CLAUDE_TERMS_URL, claudeSignedIn, claudeSignIn, claudeSignInCommand, claudeSignInUnclear } from "./builders/sign-in.ts";
 import { formatChecks, runDoctor } from "./doctor.ts";
 import { openHome, writeFileAtomic } from "./home.ts";
@@ -248,7 +249,7 @@ async function main() {
         log,
       });
       writeFormat(home);
-      writeFileAtomic(supervisorFile(home), JSON.stringify({ url: sv.url, adminToken: sv.adminToken, control: sv.control, publicListener: sv.publicNetwork ?? sv.publicUrl, pid: process.pid }) + "\n", 0o600);
+      writeFileAtomic(supervisorFile(home), JSON.stringify({ url: sv.url, adminToken: sv.adminToken, control: sv.control, publicListener: sv.publicNetwork ?? sv.publicUrl, pid: process.pid, start: startMark(process.pid) }) + "\n", 0o600);
       // Off unless set: a host that scrapes Hewn turns it on.
       const metricsPort = Number(process.env.HEWN_METRICS_PORT ?? 0);
       if (metricsPort) startMetrics({ port: metricsPort, url: sv.url, adminToken: sv.adminToken, version: (await import("./upgrade.ts")).appVersion(), log, status: sv.status });
@@ -393,6 +394,9 @@ async function main() {
       const checks = await runDoctor({
         home,
         port: info ? Number(new URL(info.url).port) : port,
+        // Its pid gone or used again since, the file is left from a Hewn that died; a workerd of that run may still answer.
+        deadSupervisor: info ? () => staleSupervisor(info.pid, info.start) : undefined,
+        leftoverWorkerd: () => leftoverWorkerd(home.root),
         userHome: defaultHome(),
         harnesses: harnesses(),
         service: () => service.status(),

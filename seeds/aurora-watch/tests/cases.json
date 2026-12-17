@@ -154,6 +154,7 @@
   "version": 1,
   "input": {
    "date": "2026-12-17",
+   "now": "2026-12-17T12:00:00Z",
    "noaa": [
     [
      "time_tag",
@@ -460,6 +461,7 @@
   "version": 1,
   "input": {
    "date": "2026-12-17",
+   "now": "2026-12-17T12:00:00Z",
    "noaa": [
     [
      "time_tag",
@@ -763,6 +765,7 @@
   "version": 1,
   "input": {
    "date": "2026-12-17",
+   "now": "2026-12-17T12:00:00Z",
    "noaa": [
     [
      "time_tag",
@@ -1067,6 +1070,7 @@
   "version": 1,
   "input": {
    "date": "2026-12-17",
+   "now": "2026-12-17T12:00:00Z",
    "noaa": [
     [
      "time_tag",
@@ -1371,6 +1375,7 @@
   "version": 1,
   "input": {
    "date": "2026-12-17",
+   "now": "2026-12-17T12:00:00Z",
    "noaa": [
     [
      "time_tag",
@@ -1981,6 +1986,7 @@
   "version": 1,
   "input": {
    "date": "2026-12-17",
+   "now": "2026-12-17T12:00:00Z",
    "noaa": [
     [
      "time_tag",
@@ -2006,7 +2012,8 @@
   "operation": "get_tonight",
   "version": 1,
   "input": {
-   "date": "2026-12-17"
+   "date": "2026-12-17",
+   "now": "2026-12-17T12:00:00Z"
   },
   "expect": {
    "kp_max": 9,
@@ -2060,7 +2067,8 @@
   "operation": "dark_window",
   "version": 1,
   "input": {
-   "date": "2026-12-15"
+   "date": "2026-12-15",
+   "now": "2026-12-15T12:00:00Z"
   },
   "expect": {
    "date": "2026-12-15",
@@ -2076,7 +2084,8 @@
   "operation": "dark_window",
   "version": 1,
   "input": {
-   "date": "2026-06-21"
+   "date": "2026-06-21",
+   "now": "2026-06-21T12:00:00Z"
   },
   "expect": {
    "dark": false,
@@ -2090,7 +2099,8 @@
   "operation": "dark_window",
   "version": 1,
   "input": {
-   "date": "2026-03-20"
+   "date": "2026-03-20",
+   "now": "2026-03-20T12:00:00Z"
   },
   "expect": {
    "dark": true,
@@ -2556,7 +2566,8 @@
   "operation": "get_tonight",
   "version": 1,
   "input": {
-   "date": "2026-12-15"
+   "date": "2026-12-15",
+   "now": "2026-12-15T12:00:00Z"
   },
   "expect": {
    "night_date": "2026-12-15",
@@ -2623,6 +2634,7 @@
   "version": 1,
   "input": {
    "date": "2026-12-15",
+   "now": "2026-12-15T12:00:00Z",
    "noaa": [
     [
      "time_tag",
@@ -2663,6 +2675,7 @@
   "version": 1,
   "input": {
    "date": "2026-12-15",
+   "now": "2026-12-15T12:00:00Z",
    "quiet": true,
    "noaa": [
     [
@@ -2703,7 +2716,8 @@
   "operation": "get_tonight",
   "version": 1,
   "input": {
-   "date": "2026-12-15"
+   "date": "2026-12-15",
+   "now": "2026-12-15T12:00:00Z"
   },
   "expect": {
    "kp_max": 3.67,
@@ -2716,6 +2730,7 @@
   "version": 1,
   "input": {
    "date": "2026-12-16",
+   "now": "2026-12-16T12:00:00Z",
    "noaa": [
     {
      "time_tag": "2026-12-16T18:00:00",

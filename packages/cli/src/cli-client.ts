@@ -21,6 +21,8 @@ export interface SupervisorInfo {
   /** Where the reverse proxy or tunnel points (the public listener). */
   publicListener?: string;
   pid: number;
+  /** The supervisor's start mark (pids.ts startMark), so doctor can tell it from a later process with its pid. */
+  start?: string;
 }
 
 export function supervisorInfo(home: Home): SupervisorInfo | undefined {
