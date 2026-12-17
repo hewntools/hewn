@@ -411,17 +411,18 @@ describe("a builder is stopped only when it does nothing (no time limit)", () =>
     const unbriefed = await failure(briefed.run());
     assert.equal(unbriefed.idle, true);
     assert.equal(unbriefed.active, false, "Hewn's own files don't count as work");
-    // Its timer a moment early by the wall clock: the stop isn't quiet that long yet, waits out the rest, and stops.
-    const realNow = Date.now;
-    const early = quiet("setTimeout(() => {}, 5_000);", 300);
+    // Its timer a moment early by the clock it measures quiet on: the stop isn't quiet that long yet, waits out the
+    // rest, and stops. The lag starts once its one line is in the log, so that last sign of life is on the real clock.
+    const realNow = performance.now.bind(performance);
+    const early = quiet("console.log('{}'); setTimeout(() => {}, 5_000);", 1_000);
     const ran = failure(early.run());
-    const lag = Date.now() + 50;
-    Date.now = () => (realNow() > lag ? realNow() - 150 : realNow());
+    while (!/worked/.test(readFileSync(early.j.logPath, "utf8"))) await new Promise((r) => setTimeout(r, 10));
+    performance.now = () => realNow() - 150;
     try {
       const e = await ran;
       assert.equal(e.idle, true, "stopped, not left to run out");
     } finally {
-      Date.now = realNow;
+      performance.now = realNow;
     }
     // Start-up events alone (a line its formatter shows nothing for) aren't work done: hung all the same.
     const started = await failure(quiet(`console.log('"init"'); setTimeout(() => {}, 60_000);`, 300).run());

@@ -142,8 +142,8 @@ const minutesText = (ms: number) => {
  * told of yet (macOS's FSEvents delivers late under load, and elsewhere a folder made after the run started isn't
  * watched). A bounded walk (4 folders down, 5,000 entries, read one at a time) past dot folders, links and what a build
  * never keeps; dot files count, as the watch's do. A time ahead of now (a file copied from a clock that runs fast) isn't
- * a write: it would put the stop off until then. On a file system that keeps times to the second, a write in the second
- * before `since` isn't counted: the run is resumed, as for any idle stop.
+ * a write: it would put the stop off until then. On a file system that keeps times to the second, a write in the same
+ * second as `since`, after it, can get a time before it and be missed: the run is resumed, as for any idle stop.
  */
 export function writtenSince(workspace: string, since: number): boolean {
   const now = Date.now();
@@ -261,6 +261,8 @@ export async function runCli(command: string, args: string[], job: BuildJob, for
     // since the run started: macOS replays the last moments' events (the workspace being written) to a new watch.
     const started = Date.now();
     let lastSign = started;
+    // The same moment on the monotonic clock the timers run on: how long it's been quiet, whatever the wall clock does.
+    let lastSignAt = performance.now();
     // The run is over: a stop deferred to the next turn does nothing then.
     let ended = false;
     // On a loaded machine the timer can fire late, before the output already waiting is read (timers run before I/O):
@@ -271,7 +273,7 @@ export async function runCli(command: string, args: string[], job: BuildJob, for
     const stopIdle = () =>
       setImmediate(() => {
         if (ended) return;
-        const quietFor = Date.now() - lastSign;
+        const quietFor = performance.now() - lastSignAt;
         if (quietFor < idleMs) return void (clearTimeout(idleTimer), (idleTimer = setTimeout(stopIdle, idleMs - quietFor)));
         if (writtenSince(job.workspace, lastSign)) busy(true);
         else ((idle = true), stopRun(child));
@@ -282,6 +284,7 @@ export async function runCli(command: string, args: string[], job: BuildJob, for
     function busy(work = false) {
       if (work) active = true;
       lastSign = Date.now();
+      lastSignAt = performance.now();
       clearTimeout(idleTimer);
       idleTimer = setTimeout(stopIdle, idleMs);
     }
