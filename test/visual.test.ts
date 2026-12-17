@@ -419,6 +419,16 @@ describe("visual validation: widgets", () => {
     platform.close();
   });
 
+  test("a fit the check couldn't measure on this machine is said in the build's log, and doesn't fail it", async () => {
+    const note = "the widgets' fit isn't measured: this machine has none of Arial, Liberation Sans or Arimo (on Linux, install fonts-liberation)";
+    const platform = platformWith(t.home, () => widgetCounter, { attempts: 1, visualCheck: async () => ({ errors: [], screenshot: Buffer.from("png"), notes: [note] }) });
+    const done = await build(platform);
+    assert.equal(done.status, "promoted", done.log.join("\n"));
+    assert.ok(done.log.some((l) => l.includes(note)), done.log.join("\n"));
+    assert.ok(done.log.some((l) => /widgets render in every size/.test(l)));
+    platform.close();
+  });
+
   test("widgets that don't render fail the build, and the build page shows them", async () => {
     const platform = platformWith(t.home, () => widgetCounter, { attempts: 1, visualCheck: async () => ({ errors: ["count (small): the content is cut off"], screenshot: Buffer.from("png") }) });
     const done = await build(platform);
@@ -493,5 +503,32 @@ describe("visual validation: widgets", () => {
     assert.ok(bad.errors.some((e) => /word · small: the content doesn't fit/.test(e)), bad.errors.join("\n"));
     assert.ok(!bad.errors.some((e) => /· large/.test(e)), bad.errors.join("\n"));
     assert.deepEqual((await sheet(["large"])).errors, []);
+  });
+
+  // On every machine with a browser: #323 is about Linux, where CI runs with the Liberation fonts.
+  const anyBrowser = findBrowser();
+  test("the fit is measured at least as wide as SF, the same on every machine, not in the machine's system-ui", { skip: !anyBrowser && "no Chromium-based browser on this machine" }, async () => {
+    const check = chromiumCheck(anyBrowser);
+    const fits = async (view: unknown, size: "small" | "large" = "small") => {
+      const r = await check({ uiDir: t.home.root, manifest: {}, invoke: async () => null, widgets: [{ name: "w", title: "Today", sizes: [size], view: view as any }] });
+      assert.equal(r.skipped, undefined);
+      assert.equal(r.notes, undefined, "the fit's fonts are here: it's measured");
+      assert.deepEqual(r.errors.filter((e) => !/doesn't fit/.test(e)), [], "nothing else went wrong");
+      return !r.errors.some((e) => /doesn't fit/.test(e));
+    };
+    // SF fits a bold "Done today" here with a pixel or two to spare: too close, it's cut. A wider system-ui (Liberation
+    // Mono on a Linux machine with only the Liberation fonts) would cut it too, but also text that fits everywhere else.
+    const progress = (label: string) => ({ template: "progress", value: 0, max: 4, label, caption: "0 of 4", buttons: [{ label: "Done: Stretch for ten mi", operation: "check_in@1" }] });
+    assert.equal(await fits(progress("Done today")), false, "at the edge of SF: cut");
+    assert.equal(await fits(progress("Done")), true);
+    // Six of these fit, here and on Linux with Liberation Sans; seven don't. Measured in Liberation Mono, three would.
+    const text = (n: number) => ({ template: "text", text: "notion ".repeat(n).trim() });
+    assert.equal(await fits(text(6)), true, "6 fit");
+    assert.equal(await fits(text(7)), false, "7 don't");
+    // A large widget's buttons wrap to a second row when they don't fit one, and buttons don't inherit letter-spacing:
+    // measured as wide as SF, two "Mark it done" take two rows, and forty "notion" no longer fit above them.
+    const withButtons = (label: string) => ({ ...text(40), buttons: [label, label].map((l) => ({ label: l, operation: "x@1" })) });
+    assert.equal(await fits(withButtons("Done"), "large"), true, "one row of buttons");
+    assert.equal(await fits(withButtons("Mark it done"), "large"), false, "two rows of buttons");
   });
 });

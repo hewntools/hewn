@@ -63,7 +63,7 @@ Hewn runs as two processes, and they reach each other over Unix sockets in Hewn'
 The sockets are safer: their folder is open to you alone, and a port can be reached by any program on the machine. Each call between the two still needs its token, but while one of the two restarts, another program could take its port and get the calls sent there. Use the ports only where the sockets can't be made. See [the threat model](threat-model.md).
 
 **Port 7717 is in use**
-Another Hewn is probably running (`hewn doctor` says "something answers on port 7717, but not as this home's Hewn"; right after a restart, run it again first; or that this home's `supervisor.json` is left from a Hewn that stopped). Choose another port: `HEWN_PORT=7727 hewn service install`. If doctor says instead that this home's workerd from a stopped run still answers, it isn't another Hewn: `hewn service start` stops it and starts again. The tunnel listener uses the next port (7728). If something else holds the tunnel port, `hewn serve` stops with "workerd did not start" instead of staying up without it: free the port or choose another.
+Another Hewn is probably running (`hewn doctor` says "something answers on port 7717, but not as this home's Hewn"; right after a restart, run it again first; or that this home's `supervisor.json` is left from a Hewn that stopped). Choose another port: `HEWN_PORT=7727 hewn service install`. If doctor says instead that this home's workerd from a stopped run still answers, it isn't another Hewn: `hewn service start` (or `hewn serve` in a terminal, if you don't run Hewn as a service) stops it and starts again. The tunnel listener uses the next port (7728). If something else holds the tunnel port, `hewn serve` stops with "workerd did not start" instead of staying up without it: free the port or choose another.
 
 **Hewn keeps restarting: "can't store the secrets key with secret-tool: … Could not connect"** (WSL, a server)
 Hewn 0.4.0 used `secret-tool` (from `libsecret-tools`) even with no keyring to talk to. Upgrade, or remove it or tell Hewn to use its key file, then restart:
@@ -170,6 +170,9 @@ The agent asked for a model you haven't allowed. Tick it under **Agents may ask 
 
 **"Visual check: no Chromium-based browser"**
 Built UIs aren't rendered before promotion. Install one: `npx playwright install chromium-headless-shell` (on Linux and WSL, `npx playwright install --with-deps chromium-headless-shell`).
+
+**A widget fits on one machine and is cut off ("the content doesn't fit") on another**
+The check measures widgets in Arial's widths, a little wider than SF, so the verdict is the same on any machine that has Arial or a font cut to its widths. macOS and Windows have Arial. On Linux, install Liberation Sans (`fonts-liberation`, which `npx playwright install --with-deps` brings) or Arimo. Without any of them, the check gives no fit verdict: the build's log says "the widgets' fit isn't measured: this machine has none of Arial, Liberation Sans or Arimo (on Linux, install fonts-liberation)", and the rest of the check runs.
 
 **"Visual check: the browser … doesn't keep WebRTC to itself"**
 The browser lets a page's WebRTC reach the network, often because of a policy on this machine (an organisation's Chrome or Edge settings). Hewn skips the check rather than run a tool's page that way. Install Playwright's headless shell, which Hewn uses first: `npx playwright install chromium-headless-shell`.

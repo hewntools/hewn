@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Widgets on Home: a placed widget, Add a widget, a widget's options, and a tool's widgets.
 import { ago, api, appIcon, capRef, caps, chip, confirmDialog, enc, fail, h, hueOf, iconUrl, modal, pickerSheet, sheetActions, sheetHead, toast, withContextMenu } from "../kit.js";
-import { go, put } from "./frame.js";
+import { go, put, routeAgain } from "./frame.js";
 import { storedEntry } from "./home.js";
-import { route } from "./router.js";
 import { askFixLatest, openCapability, openChange } from "./tool-actions.js";
 import { field } from "./tool.js";
 
@@ -158,6 +157,8 @@ function widgetPreview(cap, capabilityId, w, { size, input = {} }) {
  * size you pick, add it. Making new widgets goes to the intake ("Describe a new one ›").
  */
 async function addWidgetSheet({ capabilityId, widget, onAdded } = {}) {
+  // The page again once a widget is added, while it's still shown: its own redraw (onAdded), or route().
+  const again = routeAgain({ once: true, ...(onAdded ? { draw: onAdded } : {}) });
   const [{ gallery }, all] = await Promise.all([api("/home"), caps(true)]);
   const offered = gallery.flatMap((g) => g.widgets.map((w) => ({ g, w, cap: all.get(g.capabilityId) ?? { id: g.capabilityId, name: g.name } })));
   let only = capabilityId ?? null;
@@ -234,7 +235,7 @@ async function addWidgetSheet({ capabilityId, widget, onAdded } = {}) {
     },
     { width: 520 },
   );
-  if (added) onAdded ? onAdded() : (location.hash === "" || location.hash === "#/") && route();
+  if (added) onAdded ? again() : (location.hash === "" || location.hash === "#/") && again();
 }
 
 /** A placed widget's options: the form it was added with, filled in, live preview; saves the layout with the new input. */

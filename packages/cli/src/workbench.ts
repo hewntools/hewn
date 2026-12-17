@@ -551,6 +551,7 @@ export function localWorkbench(opts: LocalWorkbenchOptions): Workbench {
               screenshotDark: r.screenshotDark ? new Uint8Array(r.screenshotDark) : undefined,
               ...(r.shots ? { shots: r.shots.map((s) => ({ name: s.name, png: new Uint8Array(s.png) })) } : {}),
               ...(r.defects ? { defects: r.defects } : {}),
+              ...(r.notes ? { notes: r.notes } : {}),
             };
           },
         }
