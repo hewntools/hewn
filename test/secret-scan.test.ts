@@ -20,7 +20,7 @@ import type { FileEntry } from "@hewntools/core/platform.ts";
 import { OWN_KEY_FOUND } from "@hewntools/core/platform/validation.ts";
 import { KEY_LOCKED, OWNERS_WORK_LOCKED } from "@hewntools/core/platform/builds.ts";
 import type { VisualCheck } from "@hewntools/cli/visual.ts";
-import { installFrom, installSeed, platformWith, SEED, serve, setup } from "./helpers.ts";
+import { answerProof, installFrom, installSeed, platformWith, SEED, serve, setup } from "./helpers.ts";
 
 const CLI = fileURLToPath(new URL("../packages/cli/src/cli.ts", import.meta.url));
 
@@ -654,6 +654,7 @@ test("hewn share on a key shape: the finding marked ✖, the reason said, nothin
   const home = mkdtempSync(join(tmpdir(), "hewn-cli-share-"));
   const finding = { file: "tests/notes.txt", line: 2, kind: "key", label: "Looks like a GitHub token", masked: "ghp_••••", blocks: true };
   const server = createServer((req, res) => {
+    if (answerProof(req, res)) return;
     if (req.url === "/health") return void res.end("ok");
     req.resume();
     req.on("end", () => res.setHeader("content-type", "application/json").end(JSON.stringify({ check: { name: "Running Log", version: 1, files: 6, sample: { calls: 3 }, findings: [finding], blocked: { kind: "key", file: finding.file, line: finding.line, label: finding.label } } })));

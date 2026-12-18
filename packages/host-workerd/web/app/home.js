@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Home: the first run, the grid of tools and widgets, and Edit Home; and who builds tools.
-import { api, appIcon, caps, commandBlock, enc, fail, glyphCells, h, invalidateCaps, menuFrom, openMenu, setWallpaper, skeleton, tintOf, withContextMenu } from "../kit.js";
+import { api, appIcon, caps, commandBlock, enc, fail, glyphCells, h, holdRefreshes, invalidateCaps, menuFrom, openMenu, refreshesHeld, resumeRefreshes, setWallpaper, skeleton, tintOf, toast, withContextMenu } from "../kit.js";
 import { agentTile, agentTileOf, buildJobs, jobPicker } from "./agents.js";
 import { connectDialog } from "./connect.js";
 import { grantsSheet } from "./grants.js";
-import { bar, brand, go, goWith, hewnMachine, leaving, loadSettings, moment, onKey, onLeave, put, sandboxNotice, setSettings, settings, stillHere, topBar, view } from "./frame.js";
+import { bar, brand, go, goAfter, goWith, hewnMachine, leaving, loadSettings, moment, onKey, onLeave, put, routeAgain, sandboxNotice, setSettings, settings, stillHere, topBar, view } from "./frame.js";
 import { hubCard } from "./hub.js";
 import { inboxBtn } from "./inbox.js";
 import { modelChip } from "./intake.js";
@@ -42,6 +42,9 @@ const modelWords = (m = {}, catalog) => {
 
 /** `auto`: redrawn by Home's own poll (a build started or ended elsewhere), not by the owner: its requests are the page's own (see kit's api). */
 async function home({ editing = false, auto = false } = {}) {
+  // Home again once a save or a sheet ends, while it's still shown (hewn #335): home() runs the leaving list and draws
+  // Home wherever the owner is by then.
+  const homeAgain = () => routeAgain({ once: true, draw: () => home() });
   // Redrawn in place (a layout save, a build starting or ending): stop the last drawing's timers first.
   for (const fn of leaving.splice(0)) fn();
   const here = stillHere();
@@ -51,7 +54,10 @@ async function home({ editing = false, auto = false } = {}) {
     view(topBar("home"), h("main", { class: "home", "aria-busy": "true" }, h("div", { class: "home-grid" }, Array.from({ length: 6 }, () => h("span", { class: "skeleton tile-skeleton" })))));
   // Connections live under Accounts, not on Home.
   const onHome = (cs) => [...cs.values()].filter((c) => c.kind !== "connection");
-  const [all0, homeData] = await Promise.all([caps(true, { poll: auto }), api("/home", { refresh: auto }).catch(() => ({ layout: [], gallery: [] }))]);
+  // Home first: where its question about changes starts (`changes`) comes before the tool list is read, so a tool
+  // added in between is a change it hears of.
+  const homeData = await api("/home", { refresh: auto }).catch(() => ({ layout: [], gallery: [] }));
+  const all0 = await caps(true, { poll: auto });
   if (!here()) return;
   const list = onHome(all0);
   setWallpaper(list.map(tintOf), { dim: !list.length });
@@ -70,7 +76,12 @@ async function home({ editing = false, auto = false } = {}) {
   const byId = new Map(list.map((c) => [c.id, c]));
   const items = [];
   const addTile = (c) => {
-    const t = tile(c, { hidden: hiddenIds.has(c.id), editHome: () => enterEdit(), show: () => (hiddenIds.delete(c.id), saveLayout(grid, widgets, hiddenIds).then(() => home(), fail)) });
+    const show = () => {
+      const again = homeAgain();
+      hiddenIds.delete(c.id);
+      saveLayout(grid, widgets, hiddenIds).then(again, fail);
+    };
+    const t = tile(c, { hidden: hiddenIds.has(c.id), editHome: () => enterEdit(), show });
     tiles.set(c.id, t);
     t.el.hidden = hiddenIds.has(c.id);
     items.push(t.el);
@@ -82,8 +93,19 @@ async function home({ editing = false, auto = false } = {}) {
     if (e.type === "widget") {
       // Its options (the operation's input), when it takes any: set when placed, changeable here.
       const gw = homeData.gallery.find((g) => g.capabilityId === e.id)?.widgets.find((x) => x.name === e.widget);
-      const options = Object.keys(gw?.inputSchema?.properties ?? {}).length ? () => widgetOptionsSheet(w.entry, c, gw).then((saved) => saved && home(), fail) : undefined;
-      const w = widgetTile(e, c, { remove: () => (w.el.remove(), widgets.splice(widgets.indexOf(w), 1), saveLayout(grid, widgets, hiddenIds).then(() => home(), fail)), options });
+      const options = Object.keys(gw?.inputSchema?.properties ?? {}).length
+        ? () => {
+            const again = homeAgain();
+            widgetOptionsSheet(w.entry, c, gw).then((saved) => saved && again(), fail);
+          }
+        : undefined;
+      const remove = () => {
+        const again = homeAgain();
+        w.el.remove();
+        widgets.splice(widgets.indexOf(w), 1);
+        saveLayout(grid, widgets, hiddenIds).then(again, fail);
+      };
+      const w = widgetTile(e, c, { remove, options });
       widgets.push(w);
       items.push(w.el);
     }
@@ -95,10 +117,11 @@ async function home({ editing = false, auto = false } = {}) {
   const cells = shown + widgets.reduce((n, w) => n + (w.entry.size === "small" ? 1 : 2), 0) + 1;
   grid.style.setProperty("--n", String(cells));
   enableReorder(grid, () => !grid.classList.contains("editing") && saveLayout(grid, widgets, hiddenIds).then(() => invalidateCaps(), fail));
-  // Widgets draw their last view at once, then refresh (now if it's over a minute old), then on their interval while Home is open.
+  // Widgets draw their last view at once, then refresh (now if it's over a minute old, or its tool's data changed since
+  // it was drawn), then on their interval while Home is open.
   const timers = widgets.flatMap((w, i) => {
     if (w.entry.missing) return [];
-    const stale = !w.entry.at || Date.now() - Date.parse(w.entry.at) > 60_000;
+    const stale = w.entry.stale || !w.entry.at || Date.now() - Date.parse(w.entry.at) > 60_000;
     return [stale ? setTimeout(() => w.refresh({ auto: true }), i * 150) : 0, setInterval(() => w.refresh({ auto: true }), Math.max(w.entry.refreshMs ?? 1_800_000, 300_000))];
   });
   onLeave(() => timers.forEach((t) => (clearTimeout(t), clearInterval(t))));
@@ -139,9 +162,16 @@ async function home({ editing = false, auto = false } = {}) {
     }
     add.hidden = true;
   }
-  const exitEdit = () => saveLayout(grid, widgets, hiddenIds).then(() => home(), fail);
+  const exitEdit = () => {
+    const again = homeAgain();
+    saveLayout(grid, widgets, hiddenIds).then(again, fail);
+  };
   doneBtn.addEventListener("click", exitEdit);
-  addWidgetBtn.addEventListener("click", () => saveLayout(grid, widgets, hiddenIds).then(() => addWidgetSheet({ onAdded: () => home({ editing: true }) }), fail));
+  addWidgetBtn.addEventListener("click", () => {
+    // The sheet opens once the layout is saved, only while Home is still shown.
+    const open = routeAgain({ once: true, draw: () => addWidgetSheet({ onAdded: () => home({ editing: true }) }) });
+    saveLayout(grid, widgets, hiddenIds).then(open, fail);
+  });
   // Taps don't open anything while editing.
   grid.addEventListener("click", (e) => grid.classList.contains("editing") && !e.target.closest(".edit-x, .size-tag") && (e.stopPropagation(), e.preventDefault()), true);
   grid.addEventListener("contextmenu", (e) => {
@@ -159,25 +189,86 @@ async function home({ editing = false, auto = false } = {}) {
   view(header, sandboxNotice(), main);
   if (editing) enterEdit();
 
-  // Building tiles fill in live; when a build starts or finishes the grid is rebuilt.
+  // Home asks what changed since it last asked (Hewn's one number, core platform/changes.ts): a page's own refresh, so
+  // it waits while the tab is hidden and never counts as activity, and it reads no rows. A tool's data changed: its
+  // widgets redraw, unless they show that change already (`seen`). The tool list changed: building tiles fill in live,
+  // and the grid is rebuilt when a build starts or finishes. A question that fails waits for the next tick.
   const signature = (cs) => cs.map((c) => `${c.id}:${!!c.building}:${c.ready}:${c.lastBuild?.status}:${c.held}:${c.requests}`).join("|");
   let last = signature(list);
-  const poll = async () => {
+  let since = homeData.changes ?? "";
+  let listChanged = false;
+  // A change Home shows, seen while Home was busy (Edit Home, a rename, a menu): rebuilt once it isn't, asking no more meanwhile.
+  let rebuild = false;
+  // While a tool builds, its tile fills in from the list on every tick, as before: what it shows (the icon the builder
+  // drew, say) can change between two of the build's steps, which are all the list's number follows.
+  let building = list.some((c) => c.building);
+  const busy = () => grid.querySelector("input.rename") || document.querySelector(".menu.context") || grid.classList.contains("editing");
+  const ask = async () => {
     if (!document.body.contains(grid)) return;
-    const next = onHome(await caps(true, { poll: true }).catch(() => new Map()));
-    const busy = grid.querySelector("input.rename") || document.querySelector(".menu.context") || grid.classList.contains("editing");
-    if (signature(next) !== last && !busy) return home({ auto: true });
-    for (const c of next) if (c.building) tiles.get(c.id)?.update(c);
-    last = busy ? last : signature(next);
-    timer = setTimeout(poll, list.some((c) => c.building) || next.some((c) => c.building) ? BUILDING_POLL : IDLE_POLL);
+    const changed = await api(`/home/changes?since=${enc(since)}`, { refresh: true }).catch(() => null);
+    if (!document.body.contains(grid)) return;
+    if (changed) {
+      since = changed.at;
+      listChanged ||= changed.list;
+      for (const w of widgets) {
+        // Hewn started again since: every widget redraws once.
+        if (!changed.tools) (w.want = 0), (w.entry.seen = -1);
+        else if (changed.tools[w.entry.id] > (w.want ?? -1)) w.want = changed.tools[w.entry.id];
+      }
+    }
+    for (const w of widgets) if (!w.entry.missing && w.want > (w.entry.seen ?? -1)) w.refresh({ auto: true, upTo: w.want });
+    // An answer that was on its way when Home stopped asking: the rebuild waits for Refresh, as everything else does.
+    if (rebuild && !busy() && !refreshesHeld()) return home({ auto: true });
+    if (listChanged || (building && !rebuild)) {
+      const next = await caps(true, { poll: true }).then(onHome, () => null);
+      if (!document.body.contains(grid)) return;
+      if (next) {
+        listChanged = false;
+        building = next.some((c) => c.building);
+        for (const c of next) if (c.building) tiles.get(c.id)?.update(c);
+        if (signature(next) !== last) {
+          if (!busy() && !refreshesHeld()) return home({ auto: true });
+          rebuild = true;
+        }
+      }
+    }
+    timer = setTimeout(ask, CHANGES_POLL);
   };
-  let timer = setTimeout(poll, list.some((c) => c.building) ? BUILDING_POLL : IDLE_POLL);
+  let timer = setTimeout(ask, CHANGES_POLL);
   onLeave(() => clearTimeout(timer));
+  // Arriving on Home is input too (a tool's screen is a frame of its own, whose input the page never hears of).
+  if (!auto) touch();
+  untouched();
 }
 
-/** How often Home looks for changes: while something builds (its tile fills in live), and otherwise (an agent's new tool, a build started elsewhere). */
-const BUILDING_POLL = 2500;
-const IDLE_POLL = 60_000;
+/**
+ * An untouched Home stops asking: after the owner's time (Settings › General › Home keeps updating; hosted, always
+ * 10 minutes) with no pointer, key, touch or scroll in the tab, the page's own requests are held (the question, the
+ * widgets' timers, the Inbox's) and a toast offers "Tap to refresh" ("Click" with a mouse), which lets them go: the question catches up on what
+ * changed meanwhile. Leaving Home lets them go too, and so does anything the owner asks of Hewn (kit's api). A hidden
+ * tab asks nothing anyway, and coming back to it counts as a touch: it catches up as it shows.
+ */
+function untouched() {
+  const ms = (settings?.homeIdleMinutes ?? 0) * 60_000;
+  if (!ms) return;
+  let note = null;
+  const check = setInterval(() => {
+    if (note || document.hidden || Date.now() - touchedAt < ms) return;
+    // Let go by Refresh, or by the owner's own request (a dialog opened from Home): the toast goes either way.
+    holdRefreshes(() => (note?.remove(), (note = null), touch()));
+    const tap = matchMedia("(hover: none)").matches ? "Tap" : "Click";
+    note = toast(h("button", { class: "link", onclick: resumeRefreshes }, `${tap} to refresh`), { dot: false, ms: Infinity });
+  }, 5000);
+  onLeave(() => (clearInterval(check), note?.remove(), resumeRefreshes()));
+}
+/** The last input in this tab (a pointer, a key, a touch or a scroll), or the last time it was shown again. */
+let touchedAt = Date.now();
+const touch = () => (touchedAt = Date.now());
+for (const kind of ["pointerdown", "pointermove", "keydown", "touchstart", "wheel", "scroll"]) document.addEventListener(kind, touch, { capture: true, passive: true });
+document.addEventListener("visibilitychange", () => !document.hidden && touch());
+
+/** How often an open Home asks what changed: a tool's data (its widgets redraw), a build's step (its tile fills in), a new tool. */
+const CHANGES_POLL = 3000;
 
 /** Home label for a building tile: real milestones only (there's no honest % while code is written). */
 const buildingLabel = (b) => (b.step === "tests" && b.tests ? `Testing ${b.tests.passed}/${b.tests.total}` : b.step === "auth" ? "Needs you" : b.step === "waiting" ? "Waiting" : b.step === "critique" ? "Reviewing…" : b.step === "craft" ? "Polishing…" : "Building…");
@@ -381,10 +472,11 @@ async function firstRun() {
           title: st.purpose,
           onclick: async (e) => {
             e.currentTarget.disabled = true;
+            const goOn = goAfter();
             try {
               const b = await api("/capabilities", { method: "POST", body: { name: st.name, purpose: st.purpose, requirements: st.requirements, ...((await chip?.choice()) ?? {}) } });
               invalidateCaps();
-              go(`#/b/${b.buildId}`);
+              goOn(`#/b/${b.buildId}`);
             } catch (err) {
               e.currentTarget.disabled = false;
               fail(err);

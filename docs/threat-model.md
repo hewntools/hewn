@@ -15,7 +15,7 @@ Written by a builder (an AI), or installed from a file someone shared.
 - **Files:** its code can import only its own files and npm dependencies, never other files on your disk.
 - **npm:** installed outside the builder's sandbox, from the npm registry only: no paths, links, git or URLs, no `.npmrc`, and no install scripts. The same goes for their dependencies.
 - **Isolation:** each tool runs in its own workerd isolate (a build's candidates in their own), with no filesystem, processes or environment. Its only state is its own SQLite database.
-- **Network:** only the hosts you granted, redirects included. Everything else gets a 403.
+- **Network:** only the hosts you granted, redirects included. Everything else gets a 403. **Allow** on a site a tool tried and Hewn blocked saves a new version that declares that one site (never a pattern, `*`, an address or a name on your own network), a host like any other from then on. The tool's code wasn't written with that site in mind, so allow it only when you know why the tool needs it.
 - **Secrets:** only if declared and granted, per call. A result that contains one is withheld, and errors and log lines show `[secret]` in its place.
 - **Other tools:** only through operations you [granted](concepts.md#grants).
 - **Time:** a call is stopped at its deadline, and nothing it leaves running outlives it. A tool stuck in a loop is cut off by a watchdog, and suspended if it does it 3 times within an hour.
@@ -30,7 +30,7 @@ Your tools run in a workerd process of their own, apart from the platform's (the
 
 - **What it holds:** their code, their data and their network access (the hosts you granted), and nothing else of yours. Not the secrets key, your Hewn's own database (your agents, their grants and tokens, sign-ins, call logs) or its files.
 - **Its sandbox** hides the data directory but for the tools' own storage and the sockets to the platform. It gets none of Hewn's environment.
-- **Reaching the platform:** only over those sockets, with a token. With `HEWN_CHANNEL=ports`, or a data directory too deep for a socket, it is two ports on `127.0.0.1` instead, which any program on the machine can reach: each call still needs its token, but while one of the two processes restarts, another program could take its port and get the calls sent there, tokens included. A running call's requests back (to another tool, or a model) carry that call's own token, good only while it runs.
+- **Reaching the platform:** only over those sockets, with a token. A program of yours that connects to one and hangs up at once is let go; on a Mac, before 0.4.16, it could make that process exit (it was restarted). With `HEWN_CHANNEL=ports`, or a data directory too deep for a socket, it is two ports on `127.0.0.1` instead, which any program on the machine can reach: each call still needs its token, but while one of the two processes restarts, another program could take its port and get the calls sent there, tokens included. A running call's requests back (to another tool, or a model) carry that call's own token, good only while it runs.
 - **Secrets:** one reaches it inside a call it's granted to, never the key that stores it.
 - **Stalls:** a tool stuck in a loop stalls only this process. The watchdog restarts the tools alone, and the web client and your agents' connections keep answering meanwhile.
 
@@ -135,9 +135,9 @@ Also:
 
 - **Approval cards:** an agent's name is whatever it says. Approve only a request you just started, and check the code matches the one in its browser window.
 
-- **Text too long to check:** Hewn looks for a tool's stored secrets in what a call of it gives back up to a limit per call, and until the call's deadline. Past either, text reads `[hidden: too much to check]` and a result is withheld: never shown unchecked.
+- **Text too long to check:** Hewn looks for the stored secrets of the tools a call chain may reach in what each of its calls gives back, up to a limit per call (smaller the more tools' secrets it's checked for), and until the chain's deadline. Past either, text reads `[hidden: too much to check]` and a result is withheld: never shown unchecked.
 
-- **A guessed secret:** Hewn hides a tool's stored secret where it finds it in what the tool gives back (a result, an error, a log line), also where the caller's own input held it. So a caller can tell whether a value it sent is a secret of a tool its call reached or, reading a tool's log, of that tool. Give secrets random values, not words someone could guess. A tool that changes a secret before handing it out (reversing it, say), nests it deeper than JSON inside JSON, or hands it to another tool, which prints it, isn't caught.
+- **A guessed secret:** Hewn hides a tool's stored secret where it finds it in what a call gives back (a result, an error, a log line), in every call of a chain that may reach the tool, also where the caller's own input held it. So a caller can tell whether a value it sent is a secret of a tool its call may reach or, reading a tool's log, of a tool a logged call's chain may reach. Give secrets random values, not words someone could guess. A tool that changes a secret before handing it out (reversing it, say), or nests it deeper than JSON inside JSON, isn't caught; nor is a secret a caller sends to a tool that doesn't reach the secret's own tool, which prints it.
 
 - **workerd** has no CPU limits standalone, and runs every tool on one thread, in the tools' process.
   - A call that waits (on a timer, the network, another tool) is stopped at its deadline.
@@ -163,3 +163,5 @@ The builder CLIs need their own sign-in as the `hewn` user (`claude`, `codex log
 **macOS:** create a Standard user "hewn" (System Settings → Users & Groups). Install Hewn as that user. The background service is a launchd *agent*, so it runs while that user is logged in (fast user switching keeps it running). A LaunchDaemon variant is future work.
 
 Your own agents connect as usual (`http://127.0.0.1:<port>/mcp`), and you approve them in the web client.
+
+Backups then belong to the `hewn` account, readable by it alone, like the rest of its data. Put them in a folder that account syncs, or on a disk: a folder your own account syncs can't read them. To copy or restore one, use `sudo -iu hewn` (for example `sudo -iu hewn hewn backup list`).

@@ -15,6 +15,7 @@ export {
   forgetHanded,
   glassBack,
   go,
+  goAfter,
   goWith,
   HEWNS_TOOLS,
   hewnMachine,
@@ -24,11 +25,13 @@ export {
   leaving,
   loadSettings,
   moment,
+  moved,
   onKey,
   onLeave,
   page,
   put,
   releaseHeld,
+  routeAgain,
   sandboxNotice,
   setSettings,
   settings,
@@ -124,6 +127,45 @@ const stillHere = () => {
   onLeave(() => (here = false));
   return () => here;
 };
+/**
+ * How many times the owner has gone somewhere (or come back): the router counts each hashchange with moved() before it
+ * draws, so a guard the new page takes as it's drawn counts from the new visit.
+ */
+let visits = 0;
+const moved = () => visits++;
+/**
+ * For an action that ends by drawing its page again (a sheet saved, a call made): call it as the action starts, and call
+ * what it returns where it ends. That draws the page again only if the owner is still where the action started: no
+ * hashchange since, and the same address now (it changes a moment before its hashchange). Once they've gone on, a
+ * route() would draw the next page a second time and close any dialog just opened there (hewn #327, #335). A redraw of
+ * the same address (another action's) doesn't move them, so two actions on one page each draw it when they end. It's a
+ * closure and nothing more: nothing is registered, and it goes with the page.
+ * - `once`: one action's own guard; it draws the page at most once.
+ * - `draw`: what drawing the page again is, when it isn't route() (Home redraws itself).
+ * - `ignoreQuery`: the page rewrites its own query as it's used (the run view's `?op=`, by replaceState, no hashchange).
+ */
+const routeAgain = ({ once = false, draw = route, ignoreQuery = false } = {}) => {
+  const where = () => (ignoreQuery ? location.hash.split("?")[0] : location.hash);
+  const at = where();
+  const visit = visits;
+  let done = false;
+  return () => {
+    if (done || visits !== visit || where() !== at) return;
+    if (once) done = true;
+    draw();
+  };
+};
+/**
+ * For an action that ends by going to another address (the build it started, the tool it restored): call it as the
+ * action starts, and go through what it returns. It goes only if the owner is still where the action started, as
+ * routeAgain() draws (hewn #346): once they've gone on, it would take them off the page they went to and close any dialog
+ * just opened there. `ignoreQuery` as routeAgain's; `once: false` for a guard a page takes for every action on it.
+ */
+const goAfter = (opts = {}) => {
+  let to = "";
+  const again = routeAgain({ once: true, ...opts, draw: () => go(to) });
+  return (hash) => ((to = hash), again());
+};
 
 /** replaceChildren, skipping the false/null/"" that conditional children produce. */
 const put = (el, ...nodes) => el.replaceChildren(...nodes.flat(Infinity).filter((n) => n !== null && n !== undefined && n !== false && n !== ""));
@@ -216,9 +258,11 @@ const backBar = (label, href, right) => bar({ left: glassBack(label, href), righ
 /** A standard page: top bar (its tab active, or `{ back: [label, href] }` for a page a step in), notices, a centred column of the given width. */
 const page = (active, width, ...content) => view(typeof active === "string" ? topBar(active) : topBar("", active), sandboxNotice(), h("main", { class: "column", style: { "--w": `${width}px` } }, content));
 
-/** The ASCII H, only on moment screens. Returns [field, ...rest] wrapper so the rest sits above it. */
+/** The ASCII H, only on moment screens. Returns [field, ...rest] wrapper so the rest sits above it. `asciiPos` places it
+ *  (a style), or names its class (`{ class }`) where app.css places it, as it does where a phone needs it elsewhere. */
 function moment(asciiPos, ...content) {
-  const pre = h("pre", { style: asciiPos });
+  const { class: cls, ...style } = asciiPos;
+  const pre = h("pre", { class: cls, style });
   if (window.hewnAscii) {
     const stop = window.hewnAscii(pre, { cols: 64, rows: 40 });
     onLeave(stop);

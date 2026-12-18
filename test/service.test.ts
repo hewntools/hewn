@@ -181,6 +181,93 @@ describe("service and doctor", () => {
       t.cleanup();
     }
   });
+
+  test("doctor: who builds tools comes from the running Hewn; not running, it can't be read, and platform.json's isn't named (#325)", async () => {
+    const t = setup();
+    try {
+      writeConfig(t.home, { backupDir: mkdtempSync(join(tmpdir(), "hewn-doctor-backups-")) });
+      // What homes up to 0.4.2 stored, or a hand edit: hewn serve never reads it.
+      const file = join(t.home.root, "platform.json");
+      writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), builder: "codex", intake: "codex" }));
+      const common = { home: t.home, port: 1, userHome: t.home.root, harnesses: [], which: () => true, hasWorkerd: () => true, bundle: async () => undefined, sandbox: () => ({ ok: true, how: "Seatbelt" }) as const, keySource: () => "keychain" as const, browser: () => "/x/chrome-headless-shell", loggedIn: () => true, claudeKeychain: () => "open" as const, claudeHelp: async () => "  --bare  Minimal mode\n", builderSandbox: () => undefined };
+
+      const stopped = await runDoctor({ ...common, health: async () => false });
+      const line = stopped.find((c) => c.name === "Builds tools")!;
+      assert.equal(line.state, "warn");
+      assert.equal(line.detail, "who builds tools and talks requests through can't be read until Hewn is running: it keeps them in its own settings (Settings › AI)");
+      assert.equal(line.fix, "start Hewn (hewn serve), then run hewn doctor again");
+      assert.ok(!/codex/i.test(JSON.stringify(stopped)), "nothing from platform.json's builder or intake");
+      assert.ok(!stopped.some((c) => c.name === "Builder sandbox" || c.name.startsWith("Claude")), "no check that needs to know which agent");
+
+      // Not serving, but supervisor.json left behind (a Hewn that died) or the supervisor up without workerd: settings throws,
+      // or answers without a builder. The same line, not a stack trace or "undefined isn't on PATH".
+      for (const settings of [async () => Promise.reject(new Error("fetch failed")), async () => ({ error: "workerd isn't running" }) as never]) {
+        const left = await runDoctor({ ...common, health: async () => false, settings });
+        assert.equal(left.find((c) => c.name === "Builds tools")!.detail, line.detail);
+      }
+
+      // Something answers on the port, but this home has no supervisor.json (another Hewn, another home): said as that,
+      // with what helps, not "run again" (#325's follow-up).
+      const other = await runDoctor({ ...common, health: async () => true });
+      const hewnLine = other.find((c) => c.name === "Hewn")!;
+      // A warning: this home's own Hewn looks the same for a moment while it starts or stops.
+      assert.equal(hewnLine.state, "warn");
+      assert.equal(hewnLine.detail, `something answers on port 1, but not as this home's Hewn (${t.home.root} has no running supervisor): another Hewn or program holds the port, or this one is starting or stopping`);
+      assert.equal(hewnLine.fix, "run hewn doctor again in a moment; if it says this again, stop what holds the port, or start this one on another port (HEWN_PORT=<port> hewn service install, or hewn serve in a terminal)");
+      assert.equal(other.find((c) => c.name === "Builds tools")!.detail, line.detail, "this home's Hewn isn't running: the not-running line");
+
+      // supervisor.json left by a Hewn that died (its pid is gone), and another Hewn now on the port: not this one, said
+      // with the leftover file; nothing is asked of whatever answers, so this home's tokens go nowhere (#334).
+      const asked: string[] = [];
+      const takenOver = await runDoctor({
+        ...common,
+        health: async () => true,
+        deadSupervisor: () => 4242,
+        // Every hook that talks to the supervisor, with this home's admin or control token: none asked.
+        settings: async () => (asked.push("settings"), { builder: "claude", intake: "claude" }),
+        control: async () => (asked.push("control"), { restarts: 0, keySource: "keychain", sandbox: true }),
+        tunnel: async () => (asked.push("tunnel"), undefined),
+        pendingAgents: async () => (asked.push("pendingAgents"), 0),
+        unreadableSecrets: async () => (asked.push("unreadableSecrets"), []),
+        claudeOnKey: async () => (asked.push("claudeOnKey"), false),
+      });
+      const takenLine = takenOver.find((c) => c.name === "Hewn")!;
+      // A warning that asks to run again first: the service restarting this Hewn looks the same for a moment.
+      assert.equal(takenLine.state, "warn");
+      assert.equal(takenLine.detail, `something answers on port 1, but not as this home's Hewn: ${t.home.root}'s supervisor.json is left from a Hewn that stopped (pid 4242)`);
+      assert.equal(takenLine.fix, "run hewn doctor again in a moment; if it says this again, stop what holds the port, or start this one on another port (HEWN_PORT=<port> hewn service install, or hewn serve in a terminal)");
+      assert.equal(takenOver.find((c) => c.name === "Builds tools")!.detail, line.detail, "this home's Hewn isn't running");
+      assert.deepEqual(asked, [], "nothing asked of what answers");
+      // The supervisor killed (kill -9) and its own workerd still answering: that's this home's, and a start clears it.
+      const leftoverRun = await runDoctor({ ...common, health: async () => true, deadSupervisor: () => 4242, leftoverWorkerd: () => 4343 });
+      const leftoverLine = leftoverRun.find((c) => c.name === "Hewn")!;
+      assert.equal(leftoverLine.detail, "this home's Hewn stopped (pid 4242), but its workerd from that run (pid 4343) still answers on port 1");
+      assert.equal(leftoverLine.fix, "hewn service start (or hewn serve in a terminal): it stops that workerd and starts again; if the service is restarting Hewn, run hewn doctor again in a moment instead");
+
+      // Running, but its settings don't come (a stale admin token, a timeout): said as that, not "start Hewn".
+      const mute = await runDoctor({ ...common, health: async () => true, control: async () => ({ restarts: 0, keySource: "keychain", sandbox: true }), settings: async () => Promise.reject(new Error("401")) });
+      assert.equal(mute.find((c) => c.name === "Hewn")!.state, "ok");
+      const muteLine = mute.find((c) => c.name === "Builds tools")!;
+      assert.equal(muteLine.detail, "Hewn is running but didn't answer with its settings, so who builds tools and talks requests through can't be read");
+      assert.equal(muteLine.fix, "run hewn doctor again in a moment");
+
+      const running = await runDoctor({ ...common, health: async () => true, control: async () => ({ restarts: 0, keySource: "keychain", sandbox: true }), settings: async () => ({ builder: "claude", intake: "claude" }) });
+      assert.match(running.find((c) => c.name === "Builds tools")!.detail, /^Claude Code found, signed in on this Hewn/, "the one Hewn uses, not platform.json's");
+      assert.ok(!/codex/i.test(JSON.stringify(running)));
+
+      // A builder or intake Hewn doesn't know is read as no answer, and nothing named in it runs (PATH as it is).
+      const ran = join(t.home.root, "ran");
+      for (const settings of [{ builder: `x;touch ${ran};:` }, { builder: "claude", intake: `$(touch ${ran})` }]) {
+        const odd = await runDoctor({ ...common, which: undefined, health: async () => true, control: async () => ({ restarts: 0, keySource: "keychain", sandbox: true }), settings: async () => settings });
+        assert.equal(odd.find((c) => c.name === "Builds tools")!.detail, muteLine.detail, JSON.stringify(settings));
+      }
+      assert.equal(existsSync(ran), false);
+      // What it prints holds no control characters, whatever answered.
+      assert.equal(formatChecks([{ name: "Hewn", state: "ok", detail: "a\u001b]0;b\u0007c\u009bd\u202ee\u2066f" }]).split("\n")[0], `✔ ${"Hewn".padEnd(13)} a]0;bcdef`);
+    } finally {
+      t.cleanup();
+    }
+  });
 });
 
 describe("service stop and uninstall report failures", () => {

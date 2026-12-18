@@ -13,7 +13,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { USER } from "@hewntools/core/auth.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
-import { installSeed, SEED, setup } from "./helpers.ts";
+import { answerProof, installSeed, SEED, setup } from "./helpers.ts";
 
 test("the core: installing or creating on a deleted tool's id is a conflict that names it, in an agent's words", async () => {
   const t = setup();
@@ -61,6 +61,7 @@ test("hewn install names the commands: restore, purge, or --name", async () => {
   const CLI = fileURLToPath(new URL("../packages/cli/src/cli.ts", import.meta.url));
   const home = mkdtempSync(join(tmpdir(), "hewn-cli-archived-"));
   const server = createServer((req, res) => {
+    if (answerProof(req, res)) return;
     if (req.url === "/health") return void res.end("ok");
     req.resume();
     req.on("end", () => {

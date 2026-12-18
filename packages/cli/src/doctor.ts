@@ -8,6 +8,7 @@ import { CLI_AGENTS, type CliAgentName, isCliAgent } from "./builders/cli-agents
 import { claudeCaches } from "./builders/cli.ts";
 import { builderSandboxAvailable, egressPathTooLong, probeBuilderSandbox } from "./builders/sandbox.ts";
 import { readConfig } from "./config.ts";
+import { onPath } from "./on-path.ts";
 import type { Home } from "./home.ts";
 import { busFix } from "./service.ts";
 import type { Harness } from "./setup/harnesses.ts";
@@ -52,8 +53,12 @@ export interface DoctorDeps {
   /** Hewn answering on its port. */
   health?: () => Promise<boolean>;
   /** The running supervisor's status (hewn serve), if any. */
-  control?: () => Promise<{ restarts: number; toolsRestarts?: number; keySource: KeySource; sandbox: boolean; secrets?: { folder: string; startError: { message: string } | null } } | undefined>;
-  /** The owner's builder and intake settings (from the running Hewn, else platform.json). */
+  control?: () => Promise<{ restarts: number; toolsRestarts?: number; keySource: KeySource; sandbox: boolean; secrets?: { folder: string; startError: { message: string } | null }; portTaken?: string | null } | undefined>;
+  /** The pid in supervisor.json when it isn't the supervisor that wrote it (gone, or another start mark: used again since): the file is left from a Hewn that died. */
+  deadSupervisor?: () => number | undefined;
+  /** This home's workerd from an earlier run, still there (its pid file names a live process): what may answer then. */
+  leftoverWorkerd?: () => number | undefined;
+  /** The owner's builder and intake settings, from the running Hewn. Absent when it isn't running: then they can't be read. */
   settings?: () => Promise<{ builder: string; intake?: string; jobModels?: { builder?: Record<string, { model?: string; effort?: string }> } }>;
   service?: () => { installed: boolean; running: boolean; busLost?: boolean };
   hasWorkerd?: () => boolean;
@@ -82,8 +87,6 @@ export interface DoctorDeps {
 /** `claude --help`, without a synchronous wait. */
 const claudeHelp = () => new Promise<string | undefined>((done) => execFile("claude", ["--help"], { encoding: "utf8", timeout: 20_000 }, (e, out) => done(e ? undefined : out)));
 
-const onPath = (bin: string) => spawnSync("sh", ["-c", `command -v ${bin}`], { encoding: "utf8" }).status === 0;
-
 /** Exercise the OS sandbox for real (bubblewrap can be installed but blocked by user-namespace policy). */
 function sandboxWorks(): { ok: boolean; how: string; detail?: string } {
   const s = builderSandboxAvailable();
@@ -96,7 +99,11 @@ function sandboxWorks(): { ok: boolean; how: string; detail?: string } {
 }
 
 
-export async function runDoctor(d: DoctorDeps): Promise<Check[]> {
+export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
+  // A supervisor.json left by a Hewn that died: nothing in it is this Hewn now, and its tokens go to no one else (#334).
+  const dead = deps.deadSupervisor?.();
+  const leftover = dead === undefined ? undefined : deps.leftoverWorkerd?.();
+  const d: DoctorDeps = dead === undefined ? deps : { ...deps, control: undefined, tunnel: undefined, settings: undefined, pendingAgents: undefined, unreadableSecrets: undefined, claudeOnKey: undefined };
   const which = d.which ?? onPath;
   const checks: Check[] = [];
   const add = (c: Check) => checks.push(c);
@@ -106,9 +113,24 @@ export async function runDoctor(d: DoctorDeps): Promise<Check[]> {
   const status = up ? await (d.control ?? (async () => undefined))().catch(() => undefined) : undefined;
   // The supervisor may be up with workerd not (a start refused, tried again): asked anyway for why.
   const supervisor = status ?? (await (d.control ?? (async () => undefined))().catch(() => undefined));
+  // Settings come only from this home's supervisor (supervisor.json): something answering on the port without one is
+  // another Hewn (another home) or another program, not this one.
+  const elsewhere = up && !d.settings;
   add(
-    up
+    elsewhere
+      ? // This home's own Hewn is briefly like this too, starting or stopping (supervisor.json comes after workerd and goes before it).
+        dead !== undefined && leftover !== undefined
+        ? // kill -9 on the supervisor: its workerd answers on; the next start stops it (stopLeftover).
+          { name: "Hewn", state: "warn", detail: `this home's Hewn stopped (pid ${dead}), but its workerd from that run (pid ${leftover}) still answers on port ${d.port}`, fix: "hewn service start (or hewn serve in a terminal): it stops that workerd and starts again; if the service is restarting Hewn, run hewn doctor again in a moment instead" }
+        : dead !== undefined
+        ? // Another Hewn or program on the port, or this one being restarted by the service (workerd answers before supervisor.json).
+          { name: "Hewn", state: "warn", detail: `something answers on port ${d.port}, but not as this home's Hewn: ${d.home.root}'s supervisor.json is left from a Hewn that stopped (pid ${dead})`, fix: "run hewn doctor again in a moment; if it says this again, stop what holds the port, or start this one on another port (HEWN_PORT=<port> hewn service install, or hewn serve in a terminal)" }
+        : { name: "Hewn", state: "warn", detail: `something answers on port ${d.port}, but not as this home's Hewn (${d.home.root} has no running supervisor): another Hewn or program holds the port, or this one is starting or stopping`, fix: "run hewn doctor again in a moment; if it says this again, stop what holds the port, or start this one on another port (HEWN_PORT=<port> hewn service install, or hewn serve in a terminal)" }
+      : up
       ? { name: "Hewn", state: "ok", detail: `running on port ${d.port}${status?.restarts ? ` · workerd restarted ${status.restarts}× (watchdog/crash)` : ""}${status?.toolsRestarts ? ` · the tools restarted ${status.toolsRestarts}× (a tool stuck in a loop, or a crash)` : ""}` }
+      : status?.portTaken
+      ? // The supervisor runs, but its workerd can't listen: another program holds one of its ports.
+        { name: "Hewn", state: "fail", detail: `not running: ${status.portTaken}`, fix: "stop what holds the port, or start Hewn on another port (HEWN_PORT=<port> hewn service install, or hewn serve in a terminal)" }
       : { name: "Hewn", state: "fail", detail: "not running", fix: "hewn service install (or hewn serve in a terminal)" },
   );
   if (d.service) {
@@ -155,66 +177,78 @@ export async function runDoctor(d: DoctorDeps): Promise<Check[]> {
   }
 
   // Who builds tools: the builder's agent talks each request through and builds it.
-  const cfg = await (d.settings ?? (async () => readConfig(d.home)))();
-  const unclearWhy = () => {
-    const why = claudeSignInUnclear(d.home.root);
-    return why ? ` (${why})` : "";
-  };
-  const loggedIn = d.loggedIn ?? ((builder: string) => (isCliAgent(builder) ? CLI_AGENTS[builder].loggedIn(d.home.root) : undefined));
-  const agent = cfg.builder;
-  const m = cfg.jobModels?.builder?.[agent];
-  const model = m?.model || m?.effort ? ` · ${[m.model, m.effort && `${m.effort} effort`].filter(Boolean).join(", ")}` : "";
-  const name = "Builds tools";
-  // Runs on the owner's key: Claude Code's runs don't use its sign-in, so nothing about the sign-in counts.
-  const onKey = (await d.claudeOnKey?.().catch(() => false)) ?? false;
-  const builds = async (): Promise<Check> => {
-    if (agent === "remote") return { name, state: "ok", detail: `the host's builder (HEWN_BUILD_URL)${model}` };
-    // One of the CLIs: its binary and its own install and sign-in words (the descriptor's); another name is checked as is.
-    const cli = isCliAgent(agent) ? CLI_AGENTS[agent] : undefined;
-    const label = cli?.label ?? agent;
-    if (!which(cli?.bin ?? agent)) return { name, state: "fail", detail: `${label} isn't on PATH`, fix: `${cli ? cli.install : `install ${agent}`}, or pick another in Settings › AI` };
-    if (agent === "claude" && onKey) return { name, state: "ok", detail: `${label} found, runs on your Anthropic API key (Settings › AI › Runs on)${model}` };
-    const li = await loggedIn(agent);
-    // Claude Code: its own sign-in on this Hewn, made once in the terminal.
-    if (agent === "claude" && li === false) return { name, state: "fail", detail: `${label} isn't signed in on this Hewn: its builds stop until it is`, fix: claudeSignInCommand(d.home.root) };
-    if (agent === "claude" && li === undefined) return { name, state: "warn", detail: `${label} found, but asked, it didn't answer whether it's signed in on this Hewn${unclearWhy()}`, fix: unclearFix(d.home.root) };
-    if (agent === "claude") return { name, state: "ok", detail: `${label} found${li ? ", signed in on this Hewn" : ""}${model}` };
-    if (li === false) return { name, state: "fail", detail: `${label} isn't logged in`, fix: cli ? cli.login : `run ${agent} once and log in` };
-    return { name, state: "ok", detail: `${label} found${li ? ", logged in" : ""}${model}` };
-  };
-  add(await builds());
+  // Hewn keeps them in its own settings (Settings › AI): with Hewn not running they can't be read, and platform.json's
+  // (or the default) would name an agent Hewn never uses (#325). The checks that need to know which one wait for it.
+  // A supervisor.json whose pid is still its supervisor (or, in an older Hewn's file with no start mark, any live pid)
+  // still gives `settings`, as does a
+  // supervisor whose workerd is down: what it throws or answers without a builder counts as not running. A gone pid
+  // gives none (deadSupervisor, above).
+  // Only names Hewn knows (a CLI agent's, or "remote") are read: any other answer can't be, and nothing in it is run.
+  const known = (a: unknown) => a === "remote" || (typeof a === "string" && isCliAgent(a));
+  const cfg = d.settings ? await d.settings().then((s) => (known(s?.builder) && (s.intake === undefined || known(s.intake)) ? s : undefined), () => undefined) : undefined;
+  if (!cfg && up && !elsewhere) add({ name: "Builds tools", state: "warn", detail: "Hewn is running but didn't answer with its settings, so who builds tools and talks requests through can't be read", fix: "run hewn doctor again in a moment" });
+  else if (!cfg) add({ name: "Builds tools", state: "warn", detail: "who builds tools and talks requests through can't be read until Hewn is running: it keeps them in its own settings (Settings › AI)", fix: "start Hewn (hewn serve), then run hewn doctor again" });
+  else {
+    const unclearWhy = () => {
+      const why = claudeSignInUnclear(d.home.root);
+      return why ? ` (${why})` : "";
+    };
+    const loggedIn = d.loggedIn ?? ((builder: string) => (isCliAgent(builder) ? CLI_AGENTS[builder].loggedIn(d.home.root) : undefined));
+    const agent = cfg.builder;
+    const m = cfg.jobModels?.builder?.[agent];
+    const model = m?.model || m?.effort ? ` · ${[m.model, m.effort && `${m.effort} effort`].filter(Boolean).join(", ")}` : "";
+    const name = "Builds tools";
+    // Runs on the owner's key: Claude Code's runs don't use its sign-in, so nothing about the sign-in counts.
+    const onKey = (await d.claudeOnKey?.().catch(() => false)) ?? false;
+    const builds = async (): Promise<Check> => {
+      if (agent === "remote") return { name, state: "ok", detail: `the host's builder (HEWN_BUILD_URL)${model}` };
+      // One of the CLIs: its binary and its own install and sign-in words (the descriptor's); another name is checked as is.
+      const cli = isCliAgent(agent) ? CLI_AGENTS[agent] : undefined;
+      const label = cli?.label ?? agent;
+      if (!which(cli?.bin ?? agent)) return { name, state: "fail", detail: `${label} isn't on PATH`, fix: `${cli ? cli.install : `install ${agent}`}, or pick another in Settings › AI` };
+      if (agent === "claude" && onKey) return { name, state: "ok", detail: `${label} found, runs on your Anthropic API key (Settings › AI › Runs on)${model}` };
+      const li = await loggedIn(agent);
+      // Claude Code: its own sign-in on this Hewn, made once in the terminal.
+      if (agent === "claude" && li === false) return { name, state: "fail", detail: `${label} isn't signed in on this Hewn: its builds stop until it is`, fix: claudeSignInCommand(d.home.root) };
+      if (agent === "claude" && li === undefined) return { name, state: "warn", detail: `${label} found, but asked, it didn't answer whether it's signed in on this Hewn${unclearWhy()}`, fix: unclearFix(d.home.root) };
+      if (agent === "claude") return { name, state: "ok", detail: `${label} found${li ? ", signed in on this Hewn" : ""}${model}` };
+      if (li === false) return { name, state: "fail", detail: `${label} isn't logged in`, fix: cli ? cli.login : `run ${agent} once and log in` };
+      return { name, state: "ok", detail: `${label} found${li ? ", logged in" : ""}${model}` };
+    };
+    add(await builds());
 
-  // Claude Code runs on its own sign-in on this Hewn, when it builds or talks requests through (never a remote builder's).
-  if ((agent === "claude" || cfg.intake === "claude") && !onKey && which("claude")) {
-    // Its keychain on this Hewn (macOS): there but not intact (its link, its password), or its folder holding what Hewn
-    // didn't make, stops every run on the sign-in; the Keychain not answering, maybe this once.
-    const keychain = await (d.claudeKeychain ?? (() => claudeKeychain(d.home.root)))();
-    if (keychain === "broken") add({ name: "Claude Code keychain", state: "fail", detail: "Claude Code's keychain on this Hewn isn't intact (its link or its password): its builds and talks stop until it's signed in again", fix: claudeSignInCommand(d.home.root) });
-    if (keychain === "foreign") add({ name: "Claude Code keychain", state: "fail", detail: keychainForeignHelp(d.home.root), fix: `move away what Hewn didn't make, then ${claudeSignInCommand(d.home.root)}` });
-    if (keychain === "unclear") add({ name: "Claude Code keychain", state: "warn", detail: "the Keychain didn't answer when Hewn opened Claude Code's keychain on this Hewn", fix: "run hewn doctor again in a moment" });
-    // Talks it through on Claude Code, building on another: its sign-in has a line of its own.
-    const talks = agent !== "claude" ? await loggedIn("claude") : true;
-    if (talks === false) add({ name: "Claude Code sign-in", state: "fail", detail: "Claude Code isn't signed in on this Hewn: talks with your builder stop until it is", fix: claudeSignInCommand(d.home.root) });
-    if (talks === undefined) add({ name: "Claude Code sign-in", state: "warn", detail: `asked, Claude Code didn't answer whether it's signed in on this Hewn${unclearWhy()}`, fix: unclearFix(d.home.root) });
-    // The tripwire: Claude Code's announced change that would stop `claude -p` using the sign-in.
-    const help = await (d.claudeHelp ?? claudeHelp)();
-    const why = help && claudeBareDefault(help);
-    if (help) add(why ? { name: "Claude -p", state: "fail", detail: `${why}: builds and talks on the sign-in would fail`, fix: "keep the Claude Code version before this one until Hewn handles it, or set Runs on to Your API key in Settings › AI (docs/troubleshooting.md)" } : { name: "Claude -p", state: "ok", detail: "uses Claude Code's sign-in" });
-  }
-  // Its sandbox, and the intake's: each CLI still runs in it (a CLI update may need something it doesn't allow).
-  const sandboxed = [...new Set([agent, cfg.intake])].filter((a): a is CliAgentName => !!a && isCliAgent(a) && which(CLI_AGENTS[a].bin));
-  // On Linux a run reaches the internet through a socket in its folder: a Hewn folder too deep for one leaves it none.
-  const tooLong = sandboxed.length && sb.ok ? egressPathTooLong(d.home.root, d.platform) : undefined;
-  if (tooLong) add({ name: "Builder sandbox", state: "fail", detail: tooLong, fix: "move Hewn's folder to a shorter path (HEWN_HOME)" });
-  else if (sandboxed.length && sb.ok) {
-    const probe = d.builderSandbox ?? ((cli: CliAgentName) => probeBuilderSandbox(cli, d.home.root, cli === "claude" ? { shared: claudeCaches(d.home.root) } : {}));
-    let failed: Check | undefined;
-    for (const cli of sandboxed) {
-      const refused = await probe(cli);
-      if (refused) failed ??= { name: "Builder sandbox", state: "fail", detail: `${CLI_AGENTS[cli].label} doesn't run in its sandbox: ${refused}`, fix: "update Hewn (a newer one may allow what this version needs), or pick another builder in Settings › AI" };
+    // Claude Code runs on its own sign-in on this Hewn, when it builds or talks requests through (never a remote builder's).
+    if ((agent === "claude" || cfg.intake === "claude") && !onKey && which("claude")) {
+      // Its keychain on this Hewn (macOS): there but not intact (its link, its password), or its folder holding what Hewn
+      // didn't make, stops every run on the sign-in; the Keychain not answering, maybe this once.
+      const keychain = await (d.claudeKeychain ?? (() => claudeKeychain(d.home.root)))();
+      if (keychain === "broken") add({ name: "Claude Code keychain", state: "fail", detail: "Claude Code's keychain on this Hewn isn't intact (its link or its password): its builds and talks stop until it's signed in again", fix: claudeSignInCommand(d.home.root) });
+      if (keychain === "foreign") add({ name: "Claude Code keychain", state: "fail", detail: keychainForeignHelp(d.home.root), fix: `move away what Hewn didn't make, then ${claudeSignInCommand(d.home.root)}` });
+      if (keychain === "unclear") add({ name: "Claude Code keychain", state: "warn", detail: "the Keychain didn't answer when Hewn opened Claude Code's keychain on this Hewn", fix: "run hewn doctor again in a moment" });
+      // Talks it through on Claude Code, building on another: its sign-in has a line of its own.
+      const talks = agent !== "claude" ? await loggedIn("claude") : true;
+      if (talks === false) add({ name: "Claude Code sign-in", state: "fail", detail: "Claude Code isn't signed in on this Hewn: talks with your builder stop until it is", fix: claudeSignInCommand(d.home.root) });
+      if (talks === undefined) add({ name: "Claude Code sign-in", state: "warn", detail: `asked, Claude Code didn't answer whether it's signed in on this Hewn${unclearWhy()}`, fix: unclearFix(d.home.root) });
+      // The tripwire: Claude Code's announced change that would stop `claude -p` using the sign-in.
+      const help = await (d.claudeHelp ?? claudeHelp)();
+      const why = help && claudeBareDefault(help);
+      if (help) add(why ? { name: "Claude -p", state: "fail", detail: `${why}: builds and talks on the sign-in would fail`, fix: "keep the Claude Code version before this one until Hewn handles it, or set Runs on to Your API key in Settings › AI (docs/troubleshooting.md)" } : { name: "Claude -p", state: "ok", detail: "uses Claude Code's sign-in" });
     }
-    const labels = sandboxed.map((a) => CLI_AGENTS[a].label);
-    add(failed ?? { name: "Builder sandbox", state: "ok", detail: `${labels.join(" and ")} ${labels.length > 1 ? "run in their" : "runs in its"} sandbox: the internet through Hewn only, nothing on this machine` });
+    // Its sandbox, and the intake's: each CLI still runs in it (a CLI update may need something it doesn't allow).
+    const sandboxed = [...new Set([agent, cfg.intake])].filter((a): a is CliAgentName => !!a && isCliAgent(a) && which(CLI_AGENTS[a].bin));
+    // On Linux a run reaches the internet through a socket in its folder: a Hewn folder too deep for one leaves it none.
+    const tooLong = sandboxed.length && sb.ok ? egressPathTooLong(d.home.root, d.platform) : undefined;
+    if (tooLong) add({ name: "Builder sandbox", state: "fail", detail: tooLong, fix: "move Hewn's folder to a shorter path (HEWN_HOME)" });
+    else if (sandboxed.length && sb.ok) {
+      const probe = d.builderSandbox ?? ((cli: CliAgentName) => probeBuilderSandbox(cli, d.home.root, cli === "claude" ? { shared: claudeCaches(d.home.root) } : {}));
+      let failed: Check | undefined;
+      for (const cli of sandboxed) {
+        const refused = await probe(cli);
+        if (refused) failed ??= { name: "Builder sandbox", state: "fail", detail: `${CLI_AGENTS[cli].label} doesn't run in its sandbox: ${refused}`, fix: "update Hewn (a newer one may allow what this version needs), or pick another builder in Settings › AI" };
+      }
+      const labels = sandboxed.map((a) => CLI_AGENTS[a].label);
+      add(failed ?? { name: "Builder sandbox", state: "ok", detail: `${labels.join(" and ")} ${labels.length > 1 ? "run in their" : "runs in its"} sandbox: the internet through Hewn only, nothing on this machine` });
+    }
   }
 
   // Visual check
@@ -276,7 +310,9 @@ function secretFiles(root: string, running?: { folder: string; startError: { mes
 
 export function formatChecks(checks: Check[]): string {
   const icon = { ok: "✔", warn: "!", fail: "✖" };
-  const lines = checks.map((c) => `${icon[c.state]} ${c.name.padEnd(13)} ${c.detail}${c.fix ? `\n  ${" ".repeat(13)} → ${c.fix}` : ""}`);
+  // What a check says may hold what something answered: no control or format characters (bidi among them) reach the terminal.
+  const plain = (s: string) => s.replace(/[\p{Cc}\p{Cf}]/gu, "");
+  const lines = checks.map((c) => `${icon[c.state]} ${plain(c.name).padEnd(13)} ${plain(c.detail)}${c.fix ? `\n  ${" ".repeat(13)} → ${plain(c.fix)}` : ""}`);
   const bad = checks.filter((c) => c.state === "fail").length;
   const warn = checks.filter((c) => c.state === "warn").length;
   return `${lines.join("\n")}\n\n${bad ? `${bad} problem${bad > 1 ? "s" : ""}` : "No problems"}${warn ? `, ${warn} warning${warn > 1 ? "s" : ""}` : ""}.`;

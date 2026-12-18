@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A tool's Info page (W1–W3: everything on the page), and a connection's page.
-import { ago, api, appIcon, capRef, caps, chip, enc, fail, h, invalidateCaps, modal, setWallpaper, sheetActions, sheetHead, skeleton, tintOf, toast } from "../kit.js";
+import { ago, api, appIcon, capRef, caps, chip, confirmDialog, enc, fail, h, invalidateCaps, kindTag, modal, setWallpaper, sheetActions, sheetHead, skeleton, tintOf, toast } from "../kit.js";
 import { HEALTH } from "./accounts.js";
 import { byDay } from "./activity.js";
 import { agentTile, catalogOf } from "./agents.js";
 import { retryable } from "./build.js";
-import { backBar, go, hues, put, sandboxNotice, stillHere, view } from "./frame.js";
+import { backBar, go, goAfter, hues, put, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
 import { grantsSheet, grantText, kindPill, signInDialog, TIERS } from "./grants.js";
 import { buildingLabel } from "./home.js";
 import { plural } from "./intake.js";
 import { modelPicker, titleCase } from "./models.js";
-import { route } from "./router.js";
 import { addScheduleSheet, scheduleRow } from "./schedules.js";
 import { changeHref, download, fixSuspended, inlineRename, openCapability, openChange, resumeSuspended, suspendedText, toolActions } from "./tool-actions.js";
-import { modelSpend, ownCap, quickModelChange, saveOwnCap, toolModelSheet } from "./tool-model.js";
+import { modelSpend, ownCap, quickBuild, quickModelChange, saveOwnCap, toolModelSheet } from "./tool-model.js";
 import { runnableOps, sidePill } from "./tool.js";
 import { shareButton } from "./share.js";
 import { madeBy, versionRow } from "./versions.js";
@@ -135,6 +134,7 @@ function agentsSection(c, agents, order) {
 
 async function infoPage(id) {
   const here = stillHere();
+  const again = routeAgain();
   view(backBar("Home", "#/"), h("main", { class: "column", style: { "--w": "760px" } }, skeleton("50%", "30%", "90%", "70%")));
   const [cap, all, agents, calls] = await Promise.all([api(`/capabilities/${enc(id)}`), caps(true), api(`/capabilities/${enc(id)}/agents`).catch(() => []), api(`/activity?capability=${enc(id)}&kinds=call&limit=${CALLS_SHOWN}`).catch(() => ({ items: [] }))]);
   if (!here()) return;
@@ -172,14 +172,14 @@ async function infoPage(id) {
   const denied = (i) => declined.has(i.grant);
   const missingConfig = config.filter((x) => x.value === null);
 
-  const refresh = () => (invalidateCaps(), route());
+  const refresh = () => (invalidateCaps(), again());
   const authorize = async (i) => {
     try {
       await api(`/capabilities/${enc(id)}/grants/approve`, { method: "POST", body: { grant: i.grant } });
       invalidateCaps();
       const now = await api(`/capabilities/${enc(id)}`);
       toast(now.status.ready ? `${cap.name} is ready` : "Authorized");
-      route();
+      again();
     } catch (e) {
       fail(e);
     }
@@ -195,7 +195,7 @@ async function infoPage(id) {
   const notices = [];
   // Suspended by Hewn: first, as nothing runs it until the owner resumes it.
   if (cap.status.suspended) {
-    const resume = () => resumeSuspended({ id, name: cap.name }).then((done) => done && route());
+    const resume = () => resumeSuspended({ id, name: cap.name }).then((done) => done && again());
     const fix = () => fixSuspended(c);
     notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, suspendedText(cap.status.suspended.reason)), h("button", { class: "sm", onclick: fix }, "Ask builder to fix"), h("button", { class: "sm primary", onclick: resume }, "Resume")));
   }
@@ -216,16 +216,16 @@ async function infoPage(id) {
   if (c.lastBuild?.paused && !c.building)
     notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, "The last change is paused, its work kept. The live version is unchanged."), h("a", { class: "btn sm primary", href: `#/b/${enc(c.lastBuild.buildId)}` }, "Continue…")));
   else if (c.lastBuild?.status === "failed" && !c.building)
-    notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, "The last change didn't build. The live version is unchanged."), h("a", { class: "btn sm", href: `#/b/${enc(c.lastBuild.buildId)}` }, "Details"), retryable(c.lastBuild) && h("button", { class: "sm primary", onclick: () => api(`/builds/${enc(c.lastBuild.buildId)}/retry`, { method: "POST" }).then((b) => go(`#/b/${enc(b.buildId ?? c.lastBuild.buildId)}`), fail) }, "Retry"), h("button", { class: "sm", onclick: () => api(`/builds/${enc(c.lastBuild.buildId)}/discard`, { method: "POST" }).then(() => (toast("Discarded: it stays in Activity"), route()), fail) }, "Discard")));
-  if (cap.status.retiredModel) notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, `${cap.status.retiredModel.model} is no longer available.`), h("button", { class: "sm primary", onclick: () => toolModelSheet(c, { replace: true }).then((ok) => ok || route()) }, "Replace…")));
+    notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, "The last change didn't build. The live version is unchanged."), h("a", { class: "btn sm", href: `#/b/${enc(c.lastBuild.buildId)}` }, "Details"), retryable(c.lastBuild) && h("button", { class: "sm primary", onclick: () => { const goOn = goAfter(); api(`/builds/${enc(c.lastBuild.buildId)}/retry`, { method: "POST" }).then((b) => goOn(`#/b/${enc(b.buildId ?? c.lastBuild.buildId)}`), fail); } }, "Retry"), h("button", { class: "sm", onclick: () => api(`/builds/${enc(c.lastBuild.buildId)}/discard`, { method: "POST" }).then(() => (toast("Discarded: it stays in Activity"), again()), fail) }, "Discard")));
+  if (cap.status.retiredModel) notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, `${cap.status.retiredModel.model} is no longer available.`), h("button", { class: "sm primary", onclick: () => toolModelSheet(c, { replace: true }).then((ok) => ok || again()) }, "Replace…")));
   else if (cap.status.missingModel && !pending.length) notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, cap.status.missingModel), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Set a model")));
   if (cap.status.missingDependencies?.length > 0) notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, "Depends on operations that no longer exist."), h("a", { class: "btn sm", href: changeHref(c) }, "Change it")));
   if (cap.status.unsupportedAbi) notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, `This version ${cap.status.unsupportedAbi}. Upgrade Hewn, or roll it back.`)));
   for (const x of mine.filter((s) => s.status === "paused" && s.pausedReason))
-    notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, h("span", { class: "mono" }, x.operation.split("@")[0]), ` paused after ${x.failures} failures in a row`), h("button", { class: "sm primary", onclick: () => api(`/schedules/${enc(x.id)}`, { method: "PUT", body: { status: "active" } }).then(() => (toast("Resumed"), route()), fail) }, "Resume")));
+    notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, h("span", { class: "mono" }, x.operation.split("@")[0]), ` paused after ${x.failures} failures in a row`), h("button", { class: "sm primary", onclick: () => api(`/schedules/${enc(x.id)}`, { method: "PUT", body: { status: "active" } }).then(() => (toast("Resumed"), again()), fail) }, "Resume")));
 
   // "Change it" opens the tool with the drawer (P1) and sends the text.
-  const ask = h("input", { type: "text", class: "bare", placeholder: `What should ${cap.name} also do?`, "aria-label": "Change it" });
+  const ask = h("input", { type: "text", class: "bare", placeholder: "Ask for a change", "aria-label": "Change it" });
   const composer = h(
     "form",
     { class: "card composer-card", onsubmit: (e) => (e.preventDefault(), ask.value.trim() && openChange(c, { m: ask.value.trim(), send: true })) },
@@ -263,7 +263,12 @@ async function infoPage(id) {
   const revoke = async (i) => {
     try {
       await api(`/capabilities/${enc(id)}/grants/revoke`, { method: "POST", body: { grant: i.grant } });
-      toast(`Revoked ${i.kind === "host" ? "host access" : "access"}`, { dot: "", undo: () => api(`/capabilities/${enc(id)}/grants/approve`, { method: "POST", body: { grant: i.grant } }).then(() => (toast("Restored"), refresh()), fail) });
+      toast(`Revoked ${i.kind === "host" ? "host access" : "access"}`, { dot: "", undo: () => {
+          // The page shown when Undo is pressed, drawn again once it's done, if the owner is still there.
+          const again = routeAgain({ once: true });
+          return api(`/capabilities/${enc(id)}/grants/approve`, { method: "POST", body: { grant: i.grant } }).then(() => (toast("Restored"), invalidateCaps(), again()), fail);
+        },
+      });
       refresh();
     } catch (e) {
       fail(e);
@@ -358,6 +363,40 @@ async function infoPage(id) {
       h("span", { class: "row tight nowrap" }, !m.host && h("span", { class: "small faint" }, "$"), input, m.host && h("span", { class: "small faint" }, unit), save),
     );
   };
+  // A site it tried and Hewn blocked: what it tried and how often, with Allow (a new version that declares it) and Ignore.
+  const blocked = cap.blockedSites ?? [];
+  const tries = (b) => (b.today ? `${b.today === 1 ? "once" : `${b.today} times`} today` : `last tried ${ago(b.lastAt)}`);
+  const allowSite = async (b, btn) => {
+    const ok = await confirmDialog({
+      title: `Let ${cap.name} reach ${b.host}?`,
+      body: h(
+        "ul",
+        { class: "site-ask" },
+        h("li", {}, `${cap.name} wasn't built to reach this site, so Hewn blocked it.`),
+        h("li", {}, `Allow saves a new version of ${cap.name} that can reach it. It's in its versions, and going back to the one before undoes it.`),
+        h("li", {}, "Allow it only if you know why the tool needs it."),
+      ),
+      confirm: "Allow",
+    });
+    if (!ok) return;
+    btn.disabled = true;
+    btn.textContent = "Saving…";
+    // The new version is waited for as a model change's is: a dropped connection doesn't lose it.
+    await quickBuild(() => api(`/capabilities/${enc(id)}/sites/allow`, { method: "POST", body: { host: b.host } }))
+      .then((v) => v && (toast(`v${v.resultVersion} can reach ${b.host}`), refresh()))
+      .catch((e) => ((btn.disabled = false), (btn.textContent = "Allow…"), fail(e)));
+  };
+  const ignoreSite = (b) => api(`/capabilities/${enc(id)}/sites/ignore`, { method: "POST", body: { host: b.host } }).then(() => (toast("Put away"), refresh()), fail);
+  const blockedRow = (b) =>
+    h(
+      "li",
+      {},
+      kindTag("blocked", "warn"),
+      h("div", { class: "grow" }, h("span", { class: "mono blocked-host" }, b.host), h("span", { class: "sub" }, `Tried to reach it · ${tries(b)}`)),
+      h("button", { class: "sm ghost", onclick: () => ignoreSite(b) }, "Ignore"),
+      // An address or a name cut short can't be allowed (Allow takes one site by name): Ignore only.
+      b.allowable && h("button", { class: "sm", onclick: (e) => allowSite(b, e.currentTarget) }, "Allow…"),
+    );
   const allowed = section(
     "Allowed to",
     h(
@@ -365,7 +404,8 @@ async function infoPage(id) {
       { class: "list" },
       missingConfig.map((x) => h("li", {}, h("span", { class: "dot warn" }), h("span", { class: "pill" }, "setting"), h("div", { class: "grow" }, h("span", { class: "mono" }, x.name), h("span", { class: "sub" }, x.description)), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Set…"))),
       items.map(grantRow),
-      !items.length && !missingConfig.length && h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Needs nothing outside itself")),
+      blocked.map(blockedRow),
+      !items.length && !missingConfig.length && !blocked.length && h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Needs nothing outside itself")),
     ),
     { order: 2 },
   );
@@ -390,17 +430,17 @@ async function infoPage(id) {
         "li",
         {},
         h("div", { class: "grow" }, h("span", {}, "Start over"), h("span", { class: "sub" }, "Empty it, keep the tool · a backup is kept")),
-        h("button", { class: "sm danger", onclick: () => startOverDialog(c, hasSample).then((ok) => ok && route()) }, "Start over…"),
+        h("button", { class: "sm danger", onclick: () => startOverDialog(c, hasSample).then((ok) => ok && again()) }, "Start over…"),
       ),
     ),
     { order: 7 },
   );
 
   const runnable = ops.filter((o) => o.sideEffect !== "destructive");
-  const addSchedule = () => addScheduleSheet(c, ops).then((added) => added && route());
+  const addSchedule = () => addScheduleSheet(c, ops).then((added) => added && again());
   const schedules = section(
     "Schedules",
-    h("ul", { class: "list" }, mine.length ? mine.map((x) => scheduleRow(c, x, route)) : h("li", {}, h("span", { class: "grow muted" }, runnable.length ? "Nothing runs on a timetable yet." : "Nothing it does can run on a timetable."))),
+    h("ul", { class: "list" }, mine.length ? mine.map((x) => scheduleRow(c, x, again)) : h("li", {}, h("span", { class: "grow muted" }, runnable.length ? "Nothing runs on a timetable yet." : "Nothing it does can run on a timetable."))),
     { order: 3, action: runnable.length > 0 && h("button", { class: "link sm", onclick: addSchedule }, "+ Add schedule") },
   );
 
@@ -416,7 +456,7 @@ async function infoPage(id) {
       "div",
       { class: "info-widget" },
       preview.el,
-      h("div", { class: "row tight info-widget-foot" }, onHome ? h("span", { class: "small faint grow" }, `${SIZE_LETTER[onHome.size] ?? ""} on Home`) : h("button", { class: "link sm grow", onclick: () => addWidgetSheet({ capabilityId: id, widget: w.name, onAdded: route }).then(() => route()) }, "Add to Home"), sizes),
+      h("div", { class: "row tight info-widget-foot" }, onHome ? h("span", { class: "small faint grow" }, `${SIZE_LETTER[onHome.size] ?? ""} on Home`) : h("button", { class: "link sm grow", onclick: () => addWidgetSheet({ capabilityId: id, widget: w.name, onAdded: again }) }, "Add to Home"), sizes),
     );
   };
   const widgetSection = section(
@@ -486,6 +526,7 @@ async function infoPage(id) {
  * config as one form, one Save) on the right.
  */
 async function connectionPage(c, cap, all, agents, calls) {
+  const again = routeAgain();
   const id = c.id;
   const name = h("span", {}, cap.name);
   const ops = runnableOps(cap);
@@ -500,13 +541,14 @@ async function connectionPage(c, cap, all, agents, calls) {
       save.disabled = true;
       for (const { x, input } of inputs) if (input.value !== (x.value ?? "")) await api(`/capabilities/${enc(id)}/config/${enc(x.name)}`, { method: "PUT", body: { value: input.value } });
       toast("Settings saved");
-      route();
+      again();
     } catch (e) {
       save.disabled = false;
       fail(e);
     }
   });
-  const needsSetup = !cap.status.ready && (cap.status.pendingGrants.length || cap.status.missingConfig.length);
+  // A boolean: a count of 0 would be drawn as the text "0" (h() skips only false, null, undefined and "").
+  const needsSetup = !cap.status.ready && (cap.status.pendingGrants.length > 0 || cap.status.missingConfig.length > 0);
   view(
     backBar("Accounts", "#/accounts", toolActions(c, { rename: () => inlineRename(c, name), extra: shareButton(c) })),
     sandboxNotice(),
@@ -518,7 +560,7 @@ async function connectionPage(c, cap, all, agents, calls) {
         { class: "info-head" },
         appIcon(c, { size: 64 }),
         h("div", { class: "grow col" }, h("h1", { class: "title-xl" }, name), healthLine),
-        needsSetup && h("button", { class: "primary", onclick: () => grantsSheet(id).then(() => route()) }, "Set up"),
+        needsSetup && h("button", { class: "primary", onclick: () => grantsSheet(id).then(again) }, "Set up"),
       ),
       h(
         "div",
@@ -546,7 +588,7 @@ async function connectionPage(c, cap, all, agents, calls) {
             section(
               "Settings",
               [
-                signIn && h("div", { class: "setting" }, h("div", { class: "grow" }, h("span", {}, "Sign-in"), h("span", { class: "sub" }, cap.status.missingSecrets.length ? "Not signed in" : "Signed in")), h("button", { class: cap.status.missingSecrets.length ? "sm primary" : "sm", onclick: () => signInDialog(id).then((ok) => ok && route()) }, cap.status.missingSecrets.length ? "Sign in" : "Sign in again")),
+                signIn && h("div", { class: "setting" }, h("div", { class: "grow" }, h("span", {}, "Sign-in"), h("span", { class: "sub" }, cap.status.missingSecrets.length ? "Not signed in" : "Signed in")), h("button", { class: cap.status.missingSecrets.length ? "sm primary" : "sm", onclick: () => signInDialog(id).then((ok) => ok && again()) }, cap.status.missingSecrets.length ? "Sign in" : "Sign in again")),
                 inputs.map(({ x, input }) => h("div", { class: "setting stacked" }, h("div", { class: "grow" }, h("span", { class: "mono" }, x.name), h("span", { class: "sub" }, x.description)), input)),
                 inputs.length > 0 && h("div", { class: "row end settings-save" }, save),
               ],

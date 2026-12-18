@@ -12,7 +12,8 @@ import { BUILDERS, cliIntake, isCliAgent } from "./builders/cli-agents.ts";
 import { startMetrics } from "./supervisor/metrics.ts";
 import { idleLine } from "./supervisor/idle.ts";
 import { connect, type PlatformClient, supervisorInfo } from "./cli-client.ts";
-import { initConfig, readConfig, writeConfig } from "./config.ts";
+import { initConfig, readConfig, unreadJobsLine, writeConfig } from "./config.ts";
+import { leftoverWorkerd, staleSupervisor, startMark } from "./pids.ts";
 import { CLAUDE_TERMS_ASK, CLAUDE_TERMS_URL, claudeSignedIn, claudeSignIn, claudeSignInCommand, claudeSignInUnclear } from "./builders/sign-in.ts";
 import { formatChecks, runDoctor } from "./doctor.ts";
 import { openHome, writeFileAtomic } from "./home.ts";
@@ -29,8 +30,11 @@ import { dnsRecords, localSite, publicSite } from "@hewntools/host-workerd/surfa
 import { webOrigin } from "@hewntools/host-workerd/surface/web.ts";
 import { SKILL_NAME } from "@hewntools/core/skill.ts";
 import { APP_DIR, BUNDLED, NPM_PREFIX } from "./app-dir.ts";
+import { tokenFetch } from "./token-fetch.ts";
 
 const [cmd, ...args] = process.argv.slice(2);
+// Before anything opens the home folder: `hewn mcp --inspect` lists the tools for a directory and touches nothing.
+if (cmd === "mcp") process.exit(await (await import("./mcp-inspect.ts")).mcpCommand(args));
 const home = openHome();
 const port = Number(process.env.HEWN_PORT ?? 7717);
 const url = `http://127.0.0.1:${port}/mcp`;
@@ -103,7 +107,9 @@ Agents (MCP clients sign in with OAuth; you approve them)
   agents              connected agents; agents pending | approve <code> [--scopes a,b] [--name n] [--only id,id]
                       | deny <code> | scopes <agent> a,b | tool <agent> <tool> on|off | revoke <agent>
   tunnel [status]     reach Hewn from cloud agents (claude.ai, ChatGPT): only MCP and sign-in are exposed
-  tunnel start [--quick | --cloudflared <tunnel> --hostname <host> | --tailscale] | stop`;
+  tunnel start [--quick | --cloudflared <tunnel> --hostname <host> | --tailscale] | stop
+  mcp --inspect       list Hewn's agent tools over stdio, for directories that read an MCP server's tools; it
+                      runs no Hewn (no home folder, no port, no sign-in) and refuses tool calls`;
 
 const flag = (name: string) => args.includes(`--${name}`);
 const option = (name: string) => {
@@ -159,7 +165,7 @@ const waitsFor = (kind: string | undefined, id: string, fill: string[]) => {
  */
 /** Whether the running Hewn starts Claude Code on the owner's key (Runs on, a key set): yes or no, never the key. */
 const claudeOnKey = (at: { url: string; adminToken: string }) =>
-  fetch(`${at.url}/_admin/call`, { method: "POST", headers: { "x-hewn-admin": at.adminToken, "content-type": "application/json" }, body: JSON.stringify({ method: "claudeOnKey" }) })
+  tokenFetch(`${at.url}/_admin/call`, "x-hewn-admin", at.adminToken, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ method: "claudeOnKey" }) })
     .then((r) => r.json())
     .then((r: { result?: unknown }) => r.result === true)
     .catch(() => false);
@@ -209,6 +215,9 @@ async function main() {
       // A host that runs this Hewn for its owner, who has no terminal (HEWN_HOSTED).
       const hosted = hostedFromEnv();
       if (hosted) log("hosted: the web client sends the owner to the host, not to a terminal");
+      // A builder or intake in platform.json looks set but isn't: said at start, where the owner looks.
+      const unread = unreadJobsLine(home, { hosted: !!hosted });
+      if (unread) log(unread);
       // A copy of someone's Hewn (a restore drill): no schedules (HEWN_SCHEDULES=off), little or no network (HEWN_NETWORK).
       const copy = copySwitchesFromEnv();
       // A machine that makes no Unix sockets: the two processes on loopback ports (HEWN_CHANNEL=ports).
@@ -235,12 +244,13 @@ async function main() {
         sandbox: !flag("no-sandbox"),
         sandboxBuilders: () => readConfig(home).sandbox,
         latest: upgrade.latestRelease,
+        newerLine: upgrade.newerLineRelease,
         // Only once a newer release is out: then its notes are fetched (at most twice a day).
         latestNotes: () => (upgrade.latestRelease() && upgrade.latestRelease() !== upgrade.appVersion() ? upgrade.latestNotes() : []),
         log,
       });
       writeFormat(home);
-      writeFileAtomic(supervisorFile(home), JSON.stringify({ url: sv.url, adminToken: sv.adminToken, control: sv.control, publicListener: sv.publicNetwork ?? sv.publicUrl, pid: process.pid }) + "\n", 0o600);
+      writeFileAtomic(supervisorFile(home), JSON.stringify({ url: sv.url, adminToken: sv.adminToken, control: sv.control, publicListener: sv.publicNetwork ?? sv.publicUrl, pid: process.pid, start: startMark(process.pid) }) + "\n", 0o600);
       // Off unless set: a host that scrapes Hewn turns it on.
       const metricsPort = Number(process.env.HEWN_METRICS_PORT ?? 0);
       if (metricsPort) startMetrics({ port: metricsPort, url: sv.url, adminToken: sv.adminToken, version: (await import("./upgrade.ts")).appVersion(), log, status: sv.status });
@@ -248,7 +258,7 @@ async function main() {
       // Claude Code builds or talks requests through here and isn't signed in on this Hewn: said at once, not at its first build.
       if (!hosted)
         void (async () => {
-          const set = (await fetch(`${sv.url}/_admin/settings`, { headers: { "x-hewn-admin": sv.adminToken } }).then((r) => r.json()).catch(() => undefined)) as { builder?: string; intake?: string } | undefined;
+          const set = (await tokenFetch(`${sv.url}/_admin/settings`, "x-hewn-admin", sv.adminToken).then((r) => r.json()).catch(() => undefined)) as { builder?: string; intake?: string } | undefined;
           if ((set?.builder === "claude" || set?.intake === "claude") && !(await claudeOnKey(sv)) && (await claudeSignedIn(home.root)) === false) log(`Claude Code isn't signed in on this Hewn: its builds stop until it is. Sign it in once: ${claudeSignInCommand(home.root)}`);
         })().catch(() => {
           // A line at start only: Settings › AI, the Inbox and doctor say it too.
@@ -295,20 +305,25 @@ async function main() {
     case "upgrade": {
       // Move the checkout to the newest release (or --to <tag>), install it, check it builds.
       // Then: data is migrated by the new code at start (with a backup first).
-      const { isCheckout, upgradeCheckout, upgradeNpm } = await import("./upgrade.ts");
+      const { isCheckout, upgradeCheckout, upgradeNpm, newerLineNote, appVersion } = await import("./upgrade.ts");
       // The Skill as the code now on disk ships it (readSkill reads the file), for every agent set up with Hewn.
       const skill = () => {
         for (const dir of refreshSkill(defaultHome(), harnesses())) console.log(`✔ the Skill ${SKILL_NAME} written to ${dir}`);
       };
+      // A newer line (0.4 → 0.5) is a move the owner makes: a plain upgrade names it and the command, last.
+      const newer = (r: { newerLine?: string }) => r.newerLine && console.log(`\n${newerLineNote(r.newerLine, appVersion())}`);
+      let moved: { newerLine?: string } = {};
       if (BUNDLED && !flag("restart-only")) {
         const r = upgradeNpm({ to: option("to"), log: (l) => console.log(`  ${l}`) });
-        if (r.command) return console.log(`Hewn ${r.to} is out. npm needs more rights here; run:\n  ${r.command}\nthen: hewn upgrade --restart-only`);
-        if (!r.changed) return (console.log(`✔ already on ${r.to}`), skill());
+        if (r.command) return (console.log(`Hewn ${r.to} is out. npm needs more rights here; run:\n  ${r.command}\nthen: hewn upgrade --restart-only`), newer(r));
+        if (!r.changed) return (console.log(`✔ already on ${r.to}`), skill(), newer(r));
         console.log(`✔ ${r.from} → ${r.to}`);
+        moved = r;
       } else if (isCheckout() && !flag("restart-only")) {
         const r = await upgradeCheckout({ to: option("to"), log: (l) => console.log(`  ${l}`) });
-        if (!r.changed) return (console.log(`✔ already on ${r.to}`), skill());
+        if (!r.changed) return (console.log(`✔ already on ${r.to}`), skill(), newer(r));
         console.log(`✔ ${r.from} → ${r.to}`);
+        moved = r;
       }
       skill();
       const b = backupNow(home, backupLocation(home, readConfig(home).backupDir).dir);
@@ -317,6 +332,7 @@ async function main() {
         service.restart();
         console.log("✔ restarted on the installed code");
       } else console.log("Now restart hewn serve (it upgrades the data format at start).");
+      newer(moved);
       return;
     }
 
@@ -375,23 +391,26 @@ async function main() {
 
     case "doctor": {
       const info = supervisorInfo(home);
-      const ctl = info ? (path: string) => fetch(`${info.control.url}${path}`, { method: "POST", headers: { "x-hewn-control": info.control.token, "content-type": "application/json" }, body: "{}" }).then((r) => (r.ok ? r.json() : undefined)) : undefined;
+      const ctl = info ? (path: string) => tokenFetch(`${info.control.url}${path}`, "x-hewn-control", info.control.token, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }).then((r) => (r.ok ? r.json() : undefined)) : undefined;
       const checks = await runDoctor({
         home,
         port: info ? Number(new URL(info.url).port) : port,
+        // Its pid gone or used again since, the file is left from a Hewn that died; a workerd of that run may still answer.
+        deadSupervisor: info ? () => staleSupervisor(info.pid, info.start) : undefined,
+        leftoverWorkerd: () => leftoverWorkerd(home.root),
         userHome: defaultHome(),
         harnesses: harnesses(),
         service: () => service.status(),
         control: ctl ? () => ctl("/control/status") as any : undefined,
         tunnel: ctl ? () => ctl("/control/tunnel") as any : undefined,
         pendingAgents: info
-          ? async () => ((await fetch(`${info.url}/_admin/call`, { method: "POST", headers: { "x-hewn-admin": info.adminToken, "content-type": "application/json" }, body: JSON.stringify({ method: "pendingAgents" }) }).then((r) => r.json())) as { result: unknown[] }).result.length
+          ? async () => ((await tokenFetch(`${info.url}/_admin/call`, "x-hewn-admin", info.adminToken, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ method: "pendingAgents" }) }).then((r) => r.json())) as { result: unknown[] }).result.length
           : undefined,
         unreadableSecrets: info
-          ? async () => ((await fetch(`${info.url}/_admin/call`, { method: "POST", headers: { "x-hewn-admin": info.adminToken, "content-type": "application/json" }, body: JSON.stringify({ method: "unreadableSecrets" }) }).then((r) => r.json())) as { result: { capabilityId: string; name: string }[] }).result
+          ? async () => ((await tokenFetch(`${info.url}/_admin/call`, "x-hewn-admin", info.adminToken, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ method: "unreadableSecrets" }) }).then((r) => r.json())) as { result: { capabilityId: string; name: string }[] }).result
           : undefined,
         settings: info
-          ? async () => (await fetch(`${info.url}/_admin/settings`, { headers: { "x-hewn-admin": info.adminToken } }).then((r) => r.json())) as { builder: string; intake: string }
+          ? async () => (await tokenFetch(`${info.url}/_admin/settings`, "x-hewn-admin", info.adminToken).then((r) => r.json())) as { builder: string; intake: string }
           : undefined,
         claudeOnKey: info ? () => claudeOnKey(info) : undefined,
       });
@@ -506,7 +525,7 @@ async function main() {
       const manifest = zip || link ? null : JSON.parse(readFileSync(resolve(dir, "capability.json"), "utf8"));
       const shared = { ...(option("name") ? { name: option("name") } : {}), sample: !args.includes("--no-sample"), wait: true };
       const body = link ? { url: given, ...shared } : zip ? { bundle: readFileSync(dir).toString("base64"), ...shared } : { name: manifest.name, purpose: manifest.purpose, dir, wait: true };
-      const res = await fetch(`${info.url}/_admin/install`, { method: "POST", headers: { "x-hewn-admin": info.adminToken, "content-type": "application/json" }, body: JSON.stringify(body) });
+      const res = await tokenFetch(`${info.url}/_admin/install`, "x-hewn-admin", info.adminToken, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       const result = (await res.json()) as any;
       // A deleted tool has that id: how to bring it back, or to install this one beside it.
       const archived = result.details?.archived;
@@ -620,7 +639,7 @@ async function main() {
       await owner(async (c) => {
         const data = JSON.stringify(await c.call("exportData", positional()[0] ?? ""), null, 2);
         const out = option("out");
-        if (out) writeFileSync(out, data + "\n"), console.error(`✔ wrote ${out}`);
+        if (out) writeFileSync(out, data + "\n", { mode: 0o600 }), console.error(`✔ wrote ${out}`);
         else console.log(data);
       });
       return;
@@ -630,7 +649,7 @@ async function main() {
       const info = supervisorInfo(home);
       if (!info) throw new Error("Hewn isn't running: start it with hewn serve (or hewn service install)");
       const version = option("version");
-      const res = await fetch(`${info.url}/_admin/share`, { method: "POST", headers: { "x-hewn-admin": info.adminToken, "content-type": "application/json" }, body: JSON.stringify({ capabilityId: id, ...(version ? { version: Number(version.replace(/^v/, "")) } : {}) }) });
+      const res = await tokenFetch(`${info.url}/_admin/share`, "x-hewn-admin", info.adminToken, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ capabilityId: id, ...(version ? { version: Number(version.replace(/^v/, "")) } : {}) }) });
       const out = (await res.json()) as any;
       if (!res.ok) throw new Error(out.message ?? out.error);
       const { check } = out;
@@ -690,7 +709,7 @@ async function main() {
       const info = supervisorInfo(home);
       const running = info && (await fetch(`${info.url}/health`).then((r) => r.ok, () => false));
       const ctl = async (path: string, body: unknown = {}) => {
-        const res = await fetch(`${info!.control.url}${path}`, { method: "POST", headers: { "x-hewn-control": info!.control.token, "content-type": "application/json" }, body: JSON.stringify(body) });
+        const res = await tokenFetch(`${info!.control.url}${path}`, "x-hewn-control", info!.control.token, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
         const out = (await res.json()) as any;
         if (!res.ok) throw new Error(out.error ?? `HTTP ${res.status}`);
         return out;

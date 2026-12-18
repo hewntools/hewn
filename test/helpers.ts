@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { networkInterfaces, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { type Agent, USER } from "@hewntools/core/auth.ts";
 import type { BuildJob, CapabilityBuilder } from "@hewntools/cli/builders/types.ts";
@@ -12,9 +13,12 @@ import type { Intake } from "@hewntools/cli/intake.ts";
 import { startServer } from "@hewntools/test-host/server.ts";
 import { nodePlatform, type NodePlatformOptions } from "@hewntools/test-host/index.ts";
 import { MemorySecretStore } from "@hewntools/test-host/secrets.ts";
+import { tokenProof } from "@hewntools/core/token-proof.ts";
 
 /** The suite's tool: Running Log as it was before the shelf's polish (seeds/ moves with the shelf; this doesn't). */
 export const SEED = resolve(import.meta.dirname, "fixtures/running-log");
+/** Whether this machine has IPv6 (any interface, loopback's ::1 included): a test that listens on :: skips without it. */
+export const HAS_IPV6 = Object.values(networkInterfaces()).some((as) => as?.some((a) => a.family === "IPv6"));
 export const FIXTURES = resolve(import.meta.dirname, "fixtures");
 /** How much of a file OpenCode reads: the bytes of its lines and their newlines (not the line numbers it shows). */
 export const OPENCODE_READ = 51_200;
@@ -121,3 +125,14 @@ export const platformWith = (home: Home, b: () => CapabilityBuilder, opts: Omit<
 /** Start the HTTP surface (web client, UIs, MCP) for a test platform on a free port. */
 export const serve = (platform: Platform, home: Home, opts: { intake?: Intake; setup?: SetupHooks; log?: (l: string) => void } = {}) =>
   startServer(platform, 0, (port) => nodeSurfaceHost(home, { port, log: opts.log ?? (() => {}), intake: opts.intake, setup: opts.setup }));
+
+/**
+ * A stand-in Hewn's answer when the CLI asks it to show it holds `token` before sending it (token-fetch.ts): true when
+ * `req` asked that, and it's answered.
+ */
+export function answerProof(req: IncomingMessage, res: ServerResponse, token = "t"): boolean {
+  const url = new URL(req.url ?? "/", "http://x");
+  if (url.pathname !== "/_admin/proof" && url.pathname !== "/control/proof") return false;
+  void tokenProof(token, url.searchParams.get("nonce") ?? "", url.pathname === "/_admin/proof" ? "admin" : "control").then((proof) => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ proof })));
+  return true;
+}

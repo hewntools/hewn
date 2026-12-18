@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Widgets on Home: a placed widget, Add a widget, a widget's options, and a tool's widgets.
 import { ago, api, appIcon, capRef, caps, chip, confirmDialog, enc, fail, h, hueOf, iconUrl, modal, pickerSheet, sheetActions, sheetHead, toast, withContextMenu } from "../kit.js";
-import { go, put } from "./frame.js";
+import { go, goAfter, put, routeAgain } from "./frame.js";
 import { storedEntry } from "./home.js";
-import { route } from "./router.js";
 import { askFixLatest, openCapability, openChange } from "./tool-actions.js";
 import { field } from "./tool.js";
 
@@ -37,36 +36,50 @@ function widgetTile(e, c, { remove, options }) {
     staleNote.title = e.error ? `Couldn't refresh: ${e.error}` : "";
     el.classList.toggle("stale", !!e.error);
   };
-  // `auto`: Home's own timer (one at a time: a hidden tab's ticks don't pile up), not the owner's Refresh.
-  let waiting = false;
-  const refresh = async ({ auto = false } = {}) => {
+  // `auto`: Home's own (its timer, its question about changes), not the owner's Refresh or a button: it doesn't go while
+  // any refresh of this widget is on its way, so a hidden tab's ticks don't pile up and a button's redraw isn't sent
+  // twice. `upTo`: the change it's run for (home.js); a refresh that didn't get an answer counts as done for it, so
+  // Home's next tick doesn't send it again (the next change does).
+  let waiting = 0;
+  const refresh = async ({ auto = false, upTo } = {}) => {
     if (auto && waiting) return;
-    waiting = auto;
+    waiting++;
     try {
       Object.assign(e, await api(`/home/widgets/${enc(e.key)}/refresh`, { method: "POST", refresh: auto }));
     } catch (err) {
       e.error = err.message;
+      if (upTo !== undefined) e.seen = Math.max(e.seen ?? -1, upTo);
     } finally {
-      if (auto) waiting = false;
+      waiting--;
     }
     mark();
     await draw();
   };
-  // A widget's button runs one of the tool's own operations, as the owner; destructive ones are
-  // confirmed first. The button stays disabled until the widget has redrawn.
+  // A widget's button runs one of the tool's own operations, as the owner, in one request that brings the widget back
+  // redrawn (only a button its view shows now runs). A destructive one is confirmed first: Hewn answers `confirm`
+  // without running it. The button stays disabled until the widget has redrawn; meanwhile it counts as a refresh on its
+  // way, so Home's tick doesn't send one for the press's own write.
   async function press(b, btn) {
-    const [name, version] = b.operation.split("@");
+    btn.disabled = true;
+    waiting++;
+    const send = (confirmed) => api(`/home/widgets/${enc(e.key)}/press`, { method: "POST", body: { operation: b.operation, input: b.input ?? {}, ...(confirmed ? { confirmed: true } : {}) } });
     try {
-      const cap = await api(`/capabilities/${enc(c.id)}`);
-      const op = cap.operations.find((o) => o.name === name && o.version === Number(version));
-      if (!op) throw new Error(`${c.name} has no ${b.operation}`);
-      if (op.sideEffect === "destructive" && !(await confirmDialog({ title: `${b.label}?`, body: `Runs ${name} on ${c.name}. It changes or removes data, and can't be undone.`, confirm: b.label, danger: true }))) return;
-      btn.disabled = true;
-      await api(`/capabilities/${enc(c.id)}/invoke`, { method: "POST", body: { operation: name, operationVersion: Number(version), input: b.input ?? {} } });
-      await refresh();
+      let r = await send(false);
+      if (r.confirm) {
+        if (!(await confirmDialog({ title: `${b.label}?`, body: `Runs ${b.operation.split("@")[0]} on ${c.name}. It changes or removes data, and can't be undone.`, confirm: b.label, danger: true }))) return void (btn.disabled = false);
+        r = await send(true);
+      }
+      Object.assign(e, r);
+      mark();
+      await draw();
     } catch (err) {
       btn.disabled = false;
       fail(err);
+      // Refused: the view on screen isn't the one Hewn has (another tab, an agent's run). Drawn again, it shows the
+      // buttons it has now.
+      if (err.status === 409) refresh();
+    } finally {
+      waiting--;
     }
   }
   const resize = (size) => {
@@ -144,6 +157,8 @@ function widgetPreview(cap, capabilityId, w, { size, input = {} }) {
  * size you pick, add it. Making new widgets goes to the intake ("Describe a new one ›").
  */
 async function addWidgetSheet({ capabilityId, widget, onAdded } = {}) {
+  // The page again once a widget is added, while it's still shown: its own redraw (onAdded), or route().
+  const again = routeAgain({ once: true, ...(onAdded ? { draw: onAdded } : {}) });
   const [{ gallery }, all] = await Promise.all([api("/home"), caps(true)]);
   const offered = gallery.flatMap((g) => g.widgets.map((w) => ({ g, w, cap: all.get(g.capabilityId) ?? { id: g.capabilityId, name: g.name } })));
   let only = capabilityId ?? null;
@@ -220,7 +235,7 @@ async function addWidgetSheet({ capabilityId, widget, onAdded } = {}) {
     },
     { width: 520 },
   );
-  if (added) onAdded ? onAdded() : (location.hash === "" || location.hash === "#/") && route();
+  if (added) onAdded ? again() : (location.hash === "" || location.hash === "#/") && again();
 }
 
 /** A placed widget's options: the form it was added with, filled in, live preview; saves the layout with the new input. */
@@ -306,11 +321,12 @@ async function toolWidgetsSheet(c) {
                   {
                     class: "ghost sm danger",
                     onclick: async () => {
+                      const goOn = goAfter({ ignoreQuery: true });
                       if (!(await confirmDialog({ title: `Delete “${w.title}”?`, body: `It's removed from ${c.name} (a quick change, no builder) and from Home. The tool and its data stay.`, confirm: "Delete widget", danger: true }))) return;
                       try {
                         const b = await api(`/capabilities/${enc(c.id)}/widgets/${enc(w.name)}`, { method: "DELETE" });
                         close();
-                        go(`#/b/${enc(b.buildId)}`);
+                        goOn(`#/b/${enc(b.buildId)}`);
                       } catch (e) {
                         fail(e);
                       }

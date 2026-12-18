@@ -8,6 +8,7 @@ import { ISOLATE_CHARS, RAW_CHARS } from "@hewntools/core/abi.ts";
 import { WATCHDOG } from "@hewntools/cli/supervisor/index.ts";
 import { type Agent, USER } from "@hewntools/core/auth.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
+import { checkStats } from "@hewntools/core/platform/invocation.ts";
 import { FIXTURES, installFrom, setup, TOKENS } from "./helpers.ts";
 import { parse, signedIn, startTestHost, type TestHost } from "./workerd-helpers.ts";
 
@@ -116,47 +117,102 @@ describe("a tool's call log", () => {
       t.platform.approveGrants(USER, "lookup-relay");
     });
 
-    test("each tool hides its own stored secrets in what it gives back, at every step; another agent reading its log sees none", async () => {
-      // The relay hands the lookup its own stored value: hidden in what the relay says.
+    test("each tool hides every chain tool's stored secrets, both ways; another agent reading the logs sees none", async () => {
+      // The relay hands the lookup its own stored value: hidden in what the lookup says and prints (swept for, as another
+      // tool's).
+      let swept = checkStats.swept;
       assert.equal(await failure(relay({})), "relay@1 failed: find@1 failed: nothing named [secret]");
-      // A caller sends the lookup's stored token to the relay: hidden in what the lookup says and prints.
+      assert.ok(checkStats.swept > swept);
+      // A caller sends the lookup's stored token to the relay, which prints it before it asks.
       assert.equal(await failure(relay({ name: "TOKEN-0123456789" })), "relay@1 failed: find@1 failed: nothing named [secret]");
-      assert.deepEqual((await read(t.claude, "secret-lookup"))[0], ["ERROR operation_failed: find@1 failed: nothing named [secret]", "| looking for [secret]"]);
-      assert.deepEqual((await read(t.claude, "lookup-relay"))[1], ["ERROR operation_failed: relay@1 failed: find@1 failed: nothing named [secret]", "| asking for my own"]);
-      const relayed = JSON.stringify(t.platform.recentFailures(USER, "lookup-relay"));
-      const lookedUp = JSON.stringify(t.platform.recentFailures(USER, "secret-lookup")[0]);
-      assert.ok(!relayed.includes("relay-own-0123456") && !lookedUp.includes("TOKEN-0123456789"), `${relayed} ${lookedUp}`);
+      assert.deepEqual(await read(t.claude, "secret-lookup"), [
+        ["ERROR operation_failed: find@1 failed: nothing named [secret]", "| looking for [secret]"],
+        ["ERROR operation_failed: find@1 failed: nothing named [secret]", "| looking for [secret]"],
+      ]);
+      assert.deepEqual(await read(t.claude, "lookup-relay"), [
+        ["ERROR operation_failed: relay@1 failed: find@1 failed: nothing named [secret]", "| asking for [secret]"],
+        ["ERROR operation_failed: relay@1 failed: find@1 failed: nothing named [secret]", "| asking for my own"],
+      ]);
+      swept = checkStats.swept;
+      const owners = JSON.stringify([await t.platform.recentFailures(USER, "lookup-relay"), await t.platform.recentFailures(USER, "secret-lookup")]);
+      assert.ok(checkStats.swept > swept, "read again, swept as other tools'");
+      assert.ok(!owners.includes("relay-own-0123456") && !owners.includes("TOKEN-0123456789"), owners);
     });
 
-    test("read later, a tool's log hides its stored secrets set after the lines were kept", async () => {
+    test("called on its own, a tool hides its own stored secrets and those of the tools it may call, not those of a tool that may call it", async () => {
+      const find = (name: string) => failure(t.platform.invoke(t.codex, { capabilityId: "secret-lookup", operation: "find", input: { name } }));
+      // Secret Lookup calls no tool: the relay's value an agent sends it is in its own call's text (the threat model's limit).
+      assert.equal(await find("relay-own-0123456"), "find@1 failed: nothing named relay-own-0123456");
+      assert.equal(await find("TOKEN-0123456789"), "find@1 failed: nothing named [secret]");
+      // Read later beside a call through the relay, each as its call looked: the relay's value stays in the one made on its own.
+      await failure(relay({}));
+      const [through, , alone] = (await t.platform.callLog(t.claude, "secret-lookup", { n: 3 })).entries;
+      assert.deepEqual([through.outcome, ...through.lines], ["ERROR operation_failed: find@1 failed: nothing named [secret]", "| looking for [secret]"]);
+      assert.deepEqual([alone.outcome, ...alone.lines], ["ERROR operation_failed: find@1 failed: nothing named relay-own-0123456", "| looking for relay-own-0123456"]);
+    });
+
+    test("read later, a log hides the stored secrets of the tools its calls went through and of those it calls, set after the lines were kept", async () => {
       await failure(relay({ name: "later-a-0123456" }));
       await failure(relay({ name: "later-b-0123456" }));
       assert.deepEqual((await read(t.claude, "secret-lookup"))[0], ["ERROR operation_failed: find@1 failed: nothing named later-b-0123456", "| looking for later-b-0123456"]);
       t.platform.setSecret(USER, "lookup-relay", "COPY", "later-a-0123456");
       t.platform.setSecret(USER, "secret-lookup", "API_TOKEN", "later-b-0123456");
-      for (const [id, own] of [["secret-lookup", "later-b"], ["lookup-relay", "later-a"]]) assert.ok(!JSON.stringify(await read(t.claude, id)).includes(own), `${id}: ${JSON.stringify(await read(t.claude, id))}`);
+      for (const id of ["secret-lookup", "lookup-relay"]) assert.ok(!JSON.stringify(await read(t.claude, id)).includes("later-"), `${id}: ${JSON.stringify(await read(t.claude, id))}`);
       const [head] = await t.platform.callLogHeadsFor(USER, "secret-lookup", 1);
       assert.equal(head.outcome, "ERROR operation_failed: find@1 failed: nothing named [secret]", "the owner's Activity too");
     });
 
-    test("a tool handing back its own stored secret that another tool gave back to it is the one to fix", async () => {
+    test("read later, a log hides the stored secrets of every tool its chain may reach from where it started, one beside its path too", async () => {
+      await installFrom(t.platform, join(FIXTURES, "lookup-pair"));
+      t.platform.setSecret(USER, "lookup-pair", "COPY", "pair-own-0123456");
+      t.platform.approveGrants(USER, "lookup-pair");
+      // The pair asks Secret Lookup itself; it may ask the relay too, beside that path.
+      assert.deepEqual((await t.platform.invoke(t.codex, { capabilityId: "lookup-pair", operation: "pass", input: { name: "later-c-0123456" } })).result, { found: "nothing" });
+      t.platform.setSecret(USER, "lookup-relay", "COPY", "later-c-0123456");
+      assert.deepEqual((await read(t.claude, "secret-lookup"))[0], ["ERROR operation_failed: find@1 failed: nothing named [secret]", "| looking for [secret]"]);
+    });
+
+    test("read later, a call through a tool since removed hides the stored secrets of the tools it came through", async () => {
+      const at = new Date(Date.now() + 1000).toISOString();
+      // Neither the tool it started at (gone) nor Secret Lookup reaches the relay now.
+      t.platform.registry.addCapabilityLog("secret-lookup", at, `${at} codex → gone-tool → lookup-relay find@1 ok 4ms`, ["| looking for relay-own-0123456"]);
+      const [through] = (await t.platform.callLog(t.claude, "secret-lookup")).entries;
+      assert.deepEqual([through.via, through.lines], [["gone-tool", "lookup-relay"], ["| looking for [secret]"]]);
+    });
+
+    test("a failure record hides, as it's read, a value a calling tool refreshed and handed on before its own call ended", async () => {
+      await installFrom(t.platform, join(FIXTURES, "lookup-pair"));
+      t.platform.setSecret(USER, "lookup-pair", "COPY", "pair-own-0123456");
+      t.platform.approveGrants(USER, "lookup-pair");
+      // The pair sets its value to the name and asks Secret Lookup for it, which fails naming it: checked for the pair's
+      // value as it was stored then. The pair's call succeeds, so its new value is kept.
+      assert.deepEqual((await t.platform.invoke(t.codex, { capabilityId: "lookup-pair", operation: "pass", input: { name: "pair-new-98765", refresh: true } })).result, { found: "nothing" });
+      assert.equal(t.platform.secrets.get("lookup-pair", "COPY"), "pair-new-98765");
+      const [record] = await t.platform.recentFailures(USER, "secret-lookup");
+      assert.deepEqual([record.error, record.input, record.logs], ["find@1 failed: nothing named [secret]", '{"name":"[secret]"}', ["| looking for [secret]"]]);
+      assert.deepEqual((await read(t.claude, "secret-lookup"))[0], ["ERROR operation_failed: find@1 failed: nothing named [secret]", "| looking for [secret]"]);
+    });
+
+    test("a result carrying a calling tool's stored secret, handed to it, is withheld without blaming the tool that gave it back", async () => {
       t.platform.setSecret(USER, "lookup-relay", "COPY", "known copy-0123456");
-      assert.equal(await failure(relay({})), "lookup-relay/relay@1 returned one of its stored secrets; the result was withheld");
-      assert.deepEqual(t.platform.recentFailures(USER, "secret-lookup"), []);
-      assert.equal(t.platform.recentFailures(USER, "lookup-relay").length, 1);
+      assert.equal(await failure(relay({})), "relay@1 failed: secret-lookup/find@1 returned a stored secret of another tool in its call chain; the result was withheld");
+      assert.deepEqual(await t.platform.recentFailures(USER, "secret-lookup"), [], "not the lookup's to fix");
+      assert.equal((await t.platform.recentFailures(USER, "lookup-relay")).length, 1);
       // Its own: its bug, as before.
       await assert.rejects(t.platform.invoke(t.codex, { capabilityId: "secret-lookup", operation: "find", input: { name: "known one", with: "API_TOKEN" } }), (e: Error) => code("forbidden")(e) && /returned one of its stored secrets/.test(e.message));
-      assert.equal(t.platform.recentFailures(USER, "secret-lookup").length, 1);
+      assert.equal((await t.platform.recentFailures(USER, "secret-lookup")).length, 1);
     });
 
     test("many calls down the chain finish within the chain's deadline: what to look for is worked out once per call", async () => {
+      const swept = checkStats.swept;
       assert.deepEqual((await relay({ name: "known one", times: 3000 })).result, { found: "known one" });
+      assert.ok(checkStats.swept > swept, "each answer swept for the relay's value");
     });
 
     test("entries kept before this release read as they did, stored secrets hidden: a header broken over lines, a call through another tool", async () => {
       const [one, two] = [1, 2].map((s) => new Date(Date.now() + s * 1000).toISOString());
       t.platform.registry.addCapabilityLog("secret-lookup", one, `${one} codex find@1 ERROR operation_failed: find@1 failed: nothing\nnamed TOKEN-0123456789 3ms`, ["| looking for TOKEN-0123456789"]);
-      t.platform.registry.addCapabilityLog("secret-lookup", two, `${two} codex → lookup-relay find@1 ok 4ms`, ["| looking for TOKEN-0123456789"]);
+      t.platform.registry.addCapabilityLog("secret-lookup", two, `${two} codex → lookup-relay find@1 ok 4ms`, ["| looking for relay-own-0123456"]);
       const [through, broken] = (await t.platform.callLog(t.claude, "secret-lookup")).entries;
       assert.deepEqual(broken, { at: one, caller: "codex", via: [], operation: "find@1", outcome: "ERROR operation_failed: find@1 failed: nothing named [secret]", ms: 3, lines: ["| looking for [secret]"] });
       assert.deepEqual(through, { at: two, caller: "codex", via: ["lookup-relay"], operation: "find@1", outcome: "ok", ms: 4, lines: ["| looking for [secret]"] });
@@ -291,9 +347,9 @@ describe("tool logs on the real host: capabilities_logs, Activity and the tool's
 describe("checking for stored secrets on the real host, with Hewn's own watchdog: Hewn keeps answering", () => {
   let h: TestHost;
   const logs: string[] = [];
-  // As many values as a tool may hold (PASSWORD is one of Secret Lookup's), all starting with "kkkk": in text of "k",
-  // each is searched for all through.
-  const tokens = (n: number) => JSON.stringify(Array.from({ length: n }, (_, i) => `kkkk${String(i).padStart(4, "0")}-0123456789abcdef`));
+  // As many values as a tool may hold (PASSWORD is one of Secret Lookup's), all starting with "kkkk" and parting right
+  // after, so each is compared on its own: in text of "k", each is searched for all through.
+  const tokens = (n: number) => JSON.stringify(Array.from({ length: n }, (_, i) => `kkkk${String.fromCharCode(65 + i)}${String(i).padStart(3, "0")}-0123456789abcdef`));
   before(async () => {
     h = await startTestHost({ log: (l) => logs.push(l), watchdog: WATCHDOG });
     // Running Log has no secrets: a call to it never waits for a check.
@@ -355,7 +411,7 @@ describe("checking for stored secrets on the real host, with Hewn's own watchdog
 
   test("a result of 1 Mi characters, checked for 16 values in all their 9 forms (144) it repeats the start of: comes back whole, Hewn answering meanwhile", async () => {
     // Each value with a "/", a quote and a line break: as it is and with "\/", each escaped up to twice, and over lines.
-    const value = (i: number) => `kkkk/${String(i).padStart(4, "0")}\n"0123456789abcdef`;
+    const value = (i: number) => `kkkk${String.fromCharCode(65 + i)}/${String(i).padStart(4, "0")}\n"0123456789abcdef`;
     await h.sv.admin("secret", { capabilityId: "secret-lookup", name: "PASSWORD", value: value(99) });
     await h.sv.admin("secret", { capabilityId: "secret-lookup", name: "API_TOKEN", value: JSON.stringify(Array.from({ length: 15 }, (_, i) => value(i))) });
     try {

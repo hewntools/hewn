@@ -5,6 +5,8 @@ import type { CheckWarning, Sql } from "./ports.ts";
 
 /** platform_kv: when this store was made, set once by a store made from scratch (none on stores made before it was). */
 export const STORE_CREATED = "store:created";
+/** platform_kv: the version of Hewn that made this store, set with STORE_CREATED when the version is known (none on stores made before it was). */
+export const STORE_MADE_BY = "store:made-by";
 
 export interface CapabilityRow {
   id: string;
@@ -271,6 +273,16 @@ CREATE TABLE IF NOT EXISTS grant_events (
   grant_ref     TEXT NOT NULL,
   actor         TEXT NOT NULL,
   at            TEXT NOT NULL
+);
+-- Sites a live tool tried and Hewn blocked (Info shows them, with Allow): how often on the last day it tried.
+CREATE TABLE IF NOT EXISTS blocked_sites (
+  capability_id TEXT NOT NULL,
+  host          TEXT NOT NULL,
+  day           TEXT NOT NULL,
+  count         INTEGER NOT NULL,
+  last_at       TEXT NOT NULL,
+  ignored       INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (capability_id, host)
 );
 -- The owner said no to a grant a version asks for (Deny): it stays unapproved, and nothing asks again for that version.
 CREATE TABLE IF NOT EXISTS grant_declines (
@@ -569,13 +581,15 @@ export class Registry {
    */
   private versionRows = new Map<string, Map<number, VersionRow>>();
 
-  constructor(db: Sql) {
+  /** `version`: this Hewn's, kept on a store made here and now (STORE_MADE_BY). */
+  constructor(db: Sql, version?: string) {
     this.db = db;
     // A store made here and now (no schema yet): marked, so what keeps track of Hewn's versions (the Inbox's notice
     // after an upgrade) can tell a new Hewn from one updated from a version before the mark.
     const fresh = !this.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'capabilities'").get();
     this.db.exec(SCHEMA);
     if (fresh) this.setKv(STORE_CREATED, new Date().toISOString());
+    if (fresh && version) this.setKv(STORE_MADE_BY, version);
     // Columns added after their table first shipped: CREATE TABLE IF NOT EXISTS leaves an existing table as it was.
     for (const [table, column, type] of ADDED_COLUMNS) {
       if (!(this.db.prepare(`PRAGMA table_info(${table})`).all() as Row[]).some((c) => c.name === column)) this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
@@ -1172,6 +1186,36 @@ export class Registry {
     this.db.prepare("DELETE FROM grants WHERE capability_id = ? AND kind = ? AND name = ?").run(capabilityId, kind, name);
   }
 
+  /**
+   * A live tool's fetch to `host` was blocked on `day` (the owner's): counted, the count starting again on a new day. A
+   * tool keeps at most `most` sites: a new one past them takes the place of the one tried longest ago, one the owner
+   * didn't ignore first (an ignored one stays put away while it can).
+   */
+  noteBlockedSite(capabilityId: string, host: string, day: string, most: number) {
+    const row = this.db.prepare("SELECT day, count FROM blocked_sites WHERE capability_id = ? AND host = ?").get(capabilityId, host) as Row | undefined;
+    if (row) {
+      this.db.prepare("UPDATE blocked_sites SET day = ?, count = ?, last_at = ? WHERE capability_id = ? AND host = ?").run(day, row.day === day ? Number(row.count) + 1 : 1, now(), capabilityId, host);
+      return;
+    }
+    const over = Number((this.db.prepare("SELECT COUNT(*) AS n FROM blocked_sites WHERE capability_id = ?").get(capabilityId) as Row).n) - most + 1;
+    if (over > 0) this.db.prepare("DELETE FROM blocked_sites WHERE rowid IN (SELECT rowid FROM blocked_sites WHERE capability_id = ? ORDER BY ignored ASC, last_at ASC LIMIT ?)").run(capabilityId, over);
+    this.db.prepare("INSERT INTO blocked_sites (capability_id, host, day, count, last_at) VALUES (?, ?, ?, 1, ?)").run(capabilityId, host, day, now());
+  }
+
+  /** The sites a tool tried and was blocked from, the ones the owner put away (Ignore) left out, the latest first. */
+  blockedSites(capabilityId: string): { host: string; day: string; count: number; lastAt: string }[] {
+    return this.db
+      .prepare("SELECT host, day, count, last_at FROM blocked_sites WHERE capability_id = ? AND ignored = 0 ORDER BY last_at DESC")
+      .all(capabilityId)
+      .map((r) => ({ host: r.host as string, day: r.day as string, count: Number(r.count), lastAt: r.last_at as string }));
+  }
+
+  /** Ignore (`ignored`): the row stays put away, however often the tool tries again. Else the row goes (Allow). */
+  dropBlockedSite(capabilityId: string, host: string, ignored: boolean) {
+    if (ignored) this.db.prepare("UPDATE blocked_sites SET ignored = 1 WHERE capability_id = ? AND host = ?").run(capabilityId, host);
+    else this.db.prepare("DELETE FROM blocked_sites WHERE capability_id = ? AND host = ?").run(capabilityId, host);
+  }
+
   /** Grants the owner said no to for `version` ("host:x", "capability:id/op@1" …). */
   declinedGrants(capabilityId: string, version: number): Set<string> {
     return new Set(this.db.prepare("SELECT grant_ref FROM grant_declines WHERE capability_id = ? AND version = ?").all(capabilityId, version).map((r) => (r as Row).grant_ref as string));
@@ -1409,7 +1453,7 @@ export class Registry {
     this.transaction(() => {
       // Attachments go first (`releaseAttachments`): shared ones move to a sibling build, the rest with their blobs.
       for (const table of ["build_context", "build_feedback"]) this.db.prepare(`DELETE FROM ${table} WHERE build_id IN (SELECT id FROM builds WHERE capability_id = ?)`).run(id);
-      for (const table of ["grants", "grant_declines", "config_values", "grant_events", "access_requests", "ui_sessions", "builds", "capability_versions", "capability_logs", "confirmations", "share_links"]) {
+      for (const table of ["grants", "grant_declines", "blocked_sites", "config_values", "grant_events", "access_requests", "ui_sessions", "builds", "capability_versions", "capability_logs", "confirmations", "share_links"]) {
         this.db.prepare(`DELETE FROM ${table} WHERE capability_id = ?`).run(id);
       }
       this.db.prepare("DELETE FROM capabilities WHERE id = ?").run(id);

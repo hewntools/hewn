@@ -791,6 +791,12 @@ describe("web client (owner surface)", () => {
       assert.equal((await api("/settings", { method: "PUT", body: { releaseCheck: false } })).json.releaseCheck, false);
       assert.equal(JSON.parse(readFileSync(`${t.home.root}/platform.json`, "utf8")).releaseCheck, false);
       assert.equal((await api("/settings", { method: "PUT", body: { releaseCheck: 1 } })).status, 400, "only true or false");
+      // How long an untouched Home keeps asking: no limit unless set; 10, 30 or 60 minutes, or 0 again.
+      assert.equal((await api("/settings")).json.homeIdleMinutes, undefined);
+      assert.equal((await api("/settings", { method: "PUT", body: { homeIdleMinutes: 30 } })).json.homeIdleMinutes, 30);
+      assert.equal(JSON.parse(readFileSync(`${t.home.root}/platform.json`, "utf8")).homeIdleMinutes, 30);
+      assert.equal((await api("/settings", { method: "PUT", body: { homeIdleMinutes: 5 } })).status, 400, "only the times Settings offers");
+      assert.equal((await api("/settings", { method: "PUT", body: { homeIdleMinutes: 0 } })).json.homeIdleMinutes, 0);
       assert.equal((await api("/settings", { method: "PUT", body: { releaseCheck: true } })).json.releaseCheck, true);
     });
 

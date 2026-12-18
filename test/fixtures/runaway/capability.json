@@ -14,6 +14,8 @@
       "inputSchema": { "type": "object" }, "outputSchema": { "type": "object" } },
     { "name": "slow", "description": "Wait, then write a row", "version": 1, "sideEffect": "write",
       "inputSchema": { "type": "object", "properties": { "ms": { "type": "integer" } } }, "outputSchema": { "type": "object" } },
+    { "name": "grind", "description": "One SQL statement that never ends", "version": 1, "sideEffect": "read",
+      "inputSchema": { "type": "object", "required": ["forever"], "properties": { "forever": { "type": "boolean" } } }, "outputSchema": { "type": "object" } },
     { "name": "spin", "description": "Never returns, never yields (CPU loop)", "version": 1, "sideEffect": "read",
       "inputSchema": { "type": "object" }, "outputSchema": { "type": "object" } },
     { "name": "widget_rows", "description": "Rows written, as a widget", "version": 1, "sideEffect": "read",

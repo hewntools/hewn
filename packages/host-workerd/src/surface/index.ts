@@ -45,7 +45,8 @@ const PAGE_OWN_FETCHES = /^\/api\/(builds\/[^/]+\/events|(capabilities|builds)\/
  * The idle report (core platform/activity.ts) counts the owner and their agents: a request once answered, unless it
  * was refused (anyone not signed in gets a 401 or a 404) or is one anyone may make (the files the sign-in page loads,
  * the Agent Skill, the OAuth endpoints and their metadata, robots.txt: what a scanner on a public address reaches); a
- * stream each time it writes; and a change made in the web client (any request that isn't a GET) as one a backup should
+ * stream each time it writes something (not a keep-alive: an agent's quiet session stream gets one every 15 seconds,
+ * and it's Hewn's own); and a change made in the web client (any request that isn't a GET) as one a backup should
  * keep. A tool call counts itself. A share link's download counts: someone was given the link. What an open page
  * fetches on its own doesn't count: a build's events (a browser reconnects them, and each replays the log; the build
  * counts itself) and a tool's icon (redrawn as the page ticks).
@@ -62,13 +63,17 @@ function counted(activity: Platform["activity"], req: Request, url: URL, res: Re
     async pull(c) {
       const { value, done } = await reader.read();
       if (done) return void c.close();
-      activity.streamWrote();
+      if (!isSseComment(value)) activity.streamWrote();
       c.enqueue(value);
     },
     cancel: (reason) => reader.cancel(reason),
   });
   return new Response(body, res);
 }
+
+const decoder = new TextDecoder();
+/** A chunk of SSE comments only (": keepalive", written by the MCP library on a quiet stream): no event in it. */
+export const isSseComment = (chunk: Uint8Array) => chunk[0] === 0x3a && /^(?::[^\n]*\n)+\n*$/.test(decoder.decode(chunk));
 
 async function answer(platform: Platform, sessions: McpSessions, host: SurfaceHost, req: Request): Promise<Response> {
   const isPublic = req.headers.get(PUBLIC_HEADER) === "1";
@@ -129,9 +134,9 @@ async function packDownload(platform: Platform, req: Request, token: string): Pr
 }
 
 const LOOPBACK_NAMES = new Set(["127.0.0.1", "localhost", "hewn.localhost", "[::1]"]);
-const isLoopbackName = (name: string) => LOOPBACK_NAMES.has(name);
+export const isLoopbackName = (name: string) => LOOPBACK_NAMES.has(name);
 /** A Host header's name, lowercased, without the port. */
-const hostName = (host: string | null) => (host ?? "").toLowerCase().replace(/:\d+$/, "");
+export const hostName = (host: string | null) => (host ?? "").toLowerCase().replace(/:\d+$/, "");
 const urlHost = (url: string) => {
   try {
     return new URL(url).host;
@@ -183,5 +188,9 @@ async function route(platform: Platform, sessions: McpSessions, host: SurfaceHos
   const token = /^Bearer\s+(.+)$/i.exec(req.headers.get("authorization") ?? "")?.[1];
   const agent = platform.agentStore.authenticate(token);
   if (!agent) return challenge(origin);
-  return sessions.handle(req, agent, linkOrigin(origin.url, isPublic, platform.publicUrl()));
+  // Hosted, Hewn may be suspended when idle: then it offers agents no standing stream (a session's GET). A suspend
+  // would cut it, and the agent asking for it again would wake Hewn. 405 is the protocol's answer for that, and clients
+  // take it without retrying; an agent sees a changed tool list at its next tools/list or connect.
+  if (host.hosted && req.method === "GET") return json(405, { jsonrpc: "2.0", error: { code: -32000, message: "Method not allowed: this Hewn offers no standing stream" }, id: null }, { allow: "POST, DELETE" });
+  return sessions.handle(req, agent, linkOrigin(origin.url, isPublic, platform.publicUrl()), { standing: !host.hosted });
 }
