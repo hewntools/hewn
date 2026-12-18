@@ -2,7 +2,7 @@
 // The intake (a page, or in the change drawer), its proposal card, and kept conversations.
 import { actorLabel, ago, api, appIcon, builderLabel, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, kindTag, markdown, postStream, setWallpaper, toast } from "../kit.js";
 import { briefParts } from "./brief.js";
-import { brandTile, go, goWith, HEWNS_TOOLS, hues, moment, onLeave, put, settings, stillHere, takeHanded, topBar, view } from "./frame.js";
+import { brandTile, goAfter, goWith, HEWNS_TOOLS, hues, moment, onLeave, put, settings, stillHere, takeHanded, topBar, view } from "./frame.js";
 import { installFromFileOrLink } from "./install.js";
 import { jobModelOf, saveBuildModel } from "./home.js";
 import { cadenceText } from "./schedules.js";
@@ -22,11 +22,14 @@ const slug = (s) =>
 
 /** #/new: the intake as a moment screen. `?connection=<service>` asks for a connection only. */
 async function intakePage(q) {
+  // Where a build started here goes: its page, only while the owner is still on this visit of it (hewn #346). Each
+  // visit draws its own view, with its own guard; the query changes as it's used (replaceState).
+  const goHere = goAfter({ once: false, ignoreQuery: true });
   const here = stillHere();
   const service = q.get("connection");
   setWallpaper(await hues(service ? [260, 200] : [125, 250]));
   if (!here()) return;
-  const intake = intakeView({ mode: "create", q, connection: service, onBuilt: (b) => go(`#/b/${enc(b.buildId)}`) });
+  const intake = intakeView({ mode: "create", q, connection: service, onBuilt: (b) => goHere(`#/b/${enc(b.buildId)}`) });
   // The normal top bar, its back button where the brand is.
   const [field, ...rest] = moment({ class: "new-ascii" }, topBar(service ? "accounts" : "", { back: service ? ["Accounts", "#/accounts"] : ["Home", "#/"] }), h("div", { class: "moment-col" }, intake.el));
   view(field, ...rest);
@@ -1145,6 +1148,8 @@ function proposalCard(kind, list, ctx) {
 
   build.addEventListener("click", async () => {
     build.disabled = true;
+    // Where it ends, when that's another page: only while the owner is still here (hewn #346).
+    const goOn = goAfter({ ignoreQuery: true });
     rows.forEach((r) => ((r.box.disabled = true), r.real && (r.real.disabled = true)));
     const reenable = () => (rows.forEach((r) => ((r.box.disabled = false), r.real && (r.real.disabled = r.real.dataset.none === "1"))), count());
     try {
@@ -1173,7 +1178,7 @@ function proposalCard(kind, list, ctx) {
         }
         if (!n) return reenable();
         toast(n === 1 ? "Schedule set" : `${n} schedules set`);
-        return embedded ? done(n === 1 ? "Schedule set. It's under Info › Schedules." : `${n} schedules set. They're under Info › Schedules.`) : (finished?.(), go(`#/c/${enc(cap.id)}`));
+        return embedded ? done(n === 1 ? "Schedule set. It's under Info › Schedules." : `${n} schedules set. They're under Info › Schedules.`) : (finished?.(), goOn(`#/c/${enc(cap.id)}`));
       }
       if (connection) {
         // Only the connection: the intake may have drafted a tool around it.
@@ -1219,7 +1224,7 @@ function proposalCard(kind, list, ctx) {
       // Several at once: Home, where each new tool is a tile that fills in as it builds.
       finished?.();
       toast(`Building ${started.length} tools`);
-      go("#/");
+      goOn("#/");
     } catch (e) {
       fail(e);
       reenable();

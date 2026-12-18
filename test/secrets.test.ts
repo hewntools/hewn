@@ -7,7 +7,7 @@ import { Deadline } from "@hewntools/core/deadline.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
 import { maskInput } from "@hewntools/core/platform.ts";
 import { ISOLATE_CHARS, MAX_TAIL, RAW_CHARS } from "@hewntools/core/abi.ts";
-import { contains, FORMS_PER_TOOL, redacted, TOO_MUCH } from "@hewntools/core/platform/invocation.ts";
+import { CHECK_BUDGET, checkedNow, checkStats, contains, Forms, FORMS_PER_TOOL, inTurns, redacted, swept, TOO_MUCH, turnsNow } from "@hewntools/core/platform/invocation.ts";
 import { secretNeedles, secretsRefusal } from "@hewntools/core/secrets.ts";
 import { editJson, FIXTURES, installFrom, setup } from "./helpers.ts";
 
@@ -40,14 +40,14 @@ describe("secrets and grants", () => {
     t.platform.approveGrants(USER, "secret-echo");
     await assert.rejects(whoami({ leak: "error" }));
     await assert.rejects(whoami({ leak: "error" }, USER));
-    const [last, first] = t.platform.recentFailures(USER, "secret-echo");
+    const [last, first] = await t.platform.recentFailures(USER, "secret-echo");
     assert.equal(last.caller, "user");
     assert.equal(last.operation, "whoami");
     assert.match(last.error, /upstream refused \[secret\]/);
     assert.deepEqual(JSON.parse(last.input), { leak: "error" });
     assert.equal(first.caller, "codex");
-    assert.ok(!JSON.stringify(t.platform.recentFailures(USER, "secret-echo")).includes("TOPSECRETVALUE"), "never a stored secret");
-    assert.throws(() => t.platform.recentFailures(t.codex, "secret-echo"), /owner/);
+    assert.ok(!JSON.stringify(await t.platform.recentFailures(USER, "secret-echo")).includes("TOPSECRETVALUE"), "never a stored secret");
+    await assert.rejects(t.platform.recentFailures(t.codex, "secret-echo"), /owner/);
   });
 
   test("the failure record: credential-like inputs masked, kept no longer than the call log, gone with a purged tool", async () => {
@@ -57,8 +57,8 @@ describe("secrets and grants", () => {
     // An entry older than the log's retention (14 days by default) is dropped when the next one comes.
     t.platform.registry.setKv("failures:secret-echo", [{ at: "2020-01-01T00:00:00.000Z", caller: "user", operation: "whoami", error: "old", input: "{}", logs: [] }]);
     await assert.rejects(whoami({ leak: "error" }, USER));
-    assert.equal(t.platform.recentFailures(USER, "secret-echo").length, 1);
-    assert.match(t.platform.recentFailures(USER, "secret-echo")[0].error, /upstream refused/);
+    assert.equal((await t.platform.recentFailures(USER, "secret-echo")).length, 1);
+    assert.match((await t.platform.recentFailures(USER, "secret-echo"))[0].error, /upstream refused/);
     await t.platform.archive(USER, "secret-echo");
     await t.platform.purge(USER, "secret-echo", "secret-echo");
     assert.equal(t.platform.registry.getKv("failures:secret-echo"), undefined, "purged with the tool");
@@ -131,7 +131,7 @@ describe("secrets and grants", () => {
       );
     const last = async () => (await t.platform.callLog(USER, "secret-lookup", { n: 1 })).entries[0];
     const lines = async () => (await last()).lines.join("\n");
-    const failures = () => JSON.stringify(t.platform.recentFailures(USER, "secret-lookup"));
+    const failures = async () => JSON.stringify(await t.platform.recentFailures(USER, "secret-lookup"));
     beforeEach(async () => {
       await installFrom(t.platform, join(FIXTURES, "secret-lookup"));
       t.platform.setSecret(USER, "secret-lookup", "PASSWORD", "horse-battery-1");
@@ -146,14 +146,14 @@ describe("secrets and grants", () => {
       // An error at 1000: "find@1 failed: nothing named " (29) + name + " (" puts it at 995.
       const error = await refusal({ name: "x".repeat(964), with: "API_TOKEN" });
       assert.ok(!error.includes("QWE") && error.length === 1000, error.slice(-40));
-      assert.ok(!failures().includes("QWE"), "nor in the record for the builder");
+      assert.ok(!(await failures()).includes("QWE"), "nor in the record for the builder");
       // The isolate hands back 24,576 characters, of which 8,192 are kept: a long one whose start would be in the 500
       // shown, or across either.
       const long = `LONG-${"q".repeat(11_995)}`;
       t.platform.setSecret(USER, "secret-lookup", "API_TOKEN", long);
       for (const pad of [464, RAW_CHARS - 6000, ISOLATE_CHARS - 6000]) {
         const message = await refusal({ name: "x".repeat(pad), with: "API_TOKEN", after: "y".repeat(20_000) });
-        assert.ok(![message, (await lines()), failures()].some((x) => x.includes("LONG-") || x.includes("qqq")), `${pad}: ${(await lines()).slice(-40)}`);
+        assert.ok(![message, (await lines()), await failures()].some((x) => x.includes("LONG-") || x.includes("qqq")), `${pad}: ${(await lines()).slice(-40)}`);
       }
       // Short ones take nothing that's shown off what the isolate cut.
       t.platform.setSecret(USER, "secret-lookup", "API_TOKEN", TOKEN);
@@ -189,7 +189,7 @@ describe("secrets and grants", () => {
       for (const at of [RAW_CHARS, ISOLATE_CHARS - 1024, ISOLATE_CHARS].flatMap((c) => Array.from({ length: 14 }, (_, i) => c - 20 + i * 3))) {
         const head = tokenLines(at - "| looking for ".length - 300);
         await assert.rejects(find({ name: `${head}${"z".repeat(at - "| looking for ".length - head.length - 2)}`, with: "API_TOKEN", after: "y".repeat(2500) }));
-        assert.ok(!(await lines()).includes("QWE") && !failures().includes("QWE"), `${at}: ${(await lines()).slice(-30)}`);
+        assert.ok(!(await lines()).includes("QWE") && !(await failures()).includes("QWE"), `${at}: ${(await lines()).slice(-30)}`);
       }
     });
 
@@ -255,7 +255,7 @@ describe("secrets and grants", () => {
         await assert.rejects(flood(fill, most + 1), (e: PlatformError) => e.code === "forbidden" && /returned a result too large to check for stored secrets, so it was withheld: return less at once \(page it\)/.test(e.message), `${token.slice(0, 8)} ${fill}`);
       }
       // The tool's to fix: noted for "Ask builder to fix this", saying what to do.
-      assert.match(t.platform.recentFailures(USER, "secret-lookup")[0].error, /return less at once \(page it\)/);
+      assert.match((await t.platform.recentFailures(USER, "secret-lookup"))[0].error, /return less at once \(page it\)/);
     });
 
     test("each call checks on a budget of its own: lookups a tool makes at once are each checked whole", async () => {
@@ -275,8 +275,9 @@ describe("secrets and grants", () => {
       }
     });
 
-    // 15 values whose first characters are all "k": 16 million "k" take seconds to check; the call itself, a fraction of that.
-    const slow = JSON.stringify(Array.from({ length: 15 }, (_, i) => `kkkk${String(i).padStart(4, "0")}-0123456789abcdef`));
+    // 15 values that start "kkkk" and part right after, so each is compared on its own: 16 million "k" take seconds to
+    // check; the call itself, a fraction of that.
+    const slow = JSON.stringify(Array.from({ length: 15 }, (_, i) => `kkkk${String.fromCharCode(65 + i)}${String(i).padStart(3, "0")}-0123456789abcdef`));
 
     test("a call checks by its deadline: a check still running at it withholds the result, never passing it on unchecked", async () => {
       t.platform.setSecret(USER, "secret-lookup", "API_TOKEN", slow);
@@ -323,6 +324,84 @@ describe("secrets and grants", () => {
       assert.ok(outcome === "passed" ? looks.length > 10 && looks.at(-1)! > 0 : /show@1 ran out of time before its result was checked/.test(outcome), `${outcome.slice(0, 80)}, Hewn looked at the deadline ${looks.length} times, the last with ${looks.at(-1)} ms left; settled ${late} ms after it`);
       assert.ok(late < 500, `settled ${late} ms after its deadline`);
       assert.ok(gap < 500, `Hewn didn't answer for ${Math.round(gap)} ms`);
+    });
+
+    test("checks take turns, one per call chain and two across Hewn at most, and calls that look for the same secrets share what they look for", async () => {
+      await installFrom(t.platform, join(FIXTURES, "lookup-relay"));
+      t.platform.setSecret(USER, "lookup-relay", "COPY", "relay-own-0123456");
+      t.platform.approveGrants(USER, "lookup-relay");
+      // A lookup's 50,000 "k" take several steps to check for values starting "kkkk", so checks of calls at once overlap.
+      t.platform.setSecret(USER, "secret-lookup", "API_TOKEN", slow);
+      const relay = () => t.platform.invoke(t.codex, { capabilityId: "lookup-relay", operation: "relay", input: { name: "k".repeat(50_000), fan: 50 } });
+      Object.assign(checkStats, { most: 0, built: 0 });
+      assert.deepEqual((await relay()).result, { found: "50 failed" });
+      // One chain's checks one at a time; Secret Lookup's forms and Lookup Relay's, each worked out once.
+      assert.deepEqual([checkStats.most, checkStats.built], [1, 2]);
+      const entries = (await t.platform.callLog(USER, "secret-lookup", { n: 50 })).entries;
+      assert.equal(entries.length, 50);
+      for (const e of entries) {
+        assert.match(e.outcome, /^ERROR operation_failed: find@1 failed: nothing named k+…$/, e.outcome.slice(0, 80));
+        assert.ok(e.lines.length && e.lines.every((l) => /^\| looking for k+…$/.test(l)), JSON.stringify(e.lines).slice(0, 200));
+      }
+      Object.assign(checkStats, { most: 0, built: 0 });
+      const three = await Promise.all([relay(), relay(), relay()]);
+      assert.deepEqual(
+        three.map((r) => r.result),
+        Array.from({ length: 3 }, () => ({ found: "50 failed" })),
+      );
+      assert.deepEqual([checkStats.most, checkStats.built], [2, 0]);
+    });
+
+    test("a check takes one turn however many texts it looks at: a call's ten console lines, and a read of 50 calls' headers and lines", async () => {
+      const show = (input: Record<string, unknown>) => t.platform.invoke(t.codex, { capabilityId: "secret-lookup", operation: "show", input });
+      checkStats.turns = 0;
+      // Ten console lines of 200,000 "z", and a result of 10.
+      await show({ form: "flood", fill: "z", end: "return", size: 10 });
+      // The result, then the lines.
+      assert.equal(checkStats.turns, 2);
+      for (let i = 0; i < 49; i++) await show({ form: "length" });
+      checkStats.turns = 0;
+      const { entries } = await t.platform.callLog(USER, "secret-lookup", { n: 50 });
+      assert.equal(entries.length, 50);
+      assert.equal(entries.at(-1)?.lines.length, 10);
+      // The headers, then the entries.
+      assert.equal(checkStats.turns, 2);
+    });
+
+    test("a call checked while other chains check a lot keeps to its deadline too", async () => {
+      t.platform.setSecret(USER, "secret-lookup", "API_TOKEN", slow);
+      const flood = (deadline: number) =>
+        t.platform.invoke(t.codex, { capabilityId: "secret-lookup", operation: "show", input: { form: "flood", fill: "k", end: "return", size: 16_000_000 } }, ["codex"], deadline).then(
+          () => "passed",
+          (e: Error) => e.message,
+        );
+      const others = [flood(Date.now() + 4000), flood(Date.now() + 4000)];
+      const deadline = Date.now() + 1500;
+      const outcome = await flood(deadline);
+      const late = Date.now() - deadline;
+      assert.match(outcome, /show@1 ran out of time before its result was checked for stored secrets, so it was withheld/);
+      assert.ok(late < 500, `settled ${late} ms after its deadline`);
+      // Each of the others checked in time, or withheld once its time was up.
+      for (const o of await Promise.all(others)) assert.match(o, /^passed$|ran out of time before its result was checked/);
+    });
+
+    test("a call that runs out of time says so in the platform's words, whoever else is checking; with a turn free, its failure record's input is checked as any", async () => {
+      t.platform.setSecret(USER, "secret-lookup", "API_TOKEN", slow);
+      const said = "show@1 timed out (call chain deadline)";
+      const late = () => t.platform.invoke(t.codex, { capabilityId: "secret-lookup", operation: "show", input: { form: "later", pad: 1000 } }, ["codex"], Date.now() + 300).then(() => "passed", (e: Error) => e.message);
+      assert.equal(await late(), said);
+      // Two other chains hold both turns meanwhile.
+      function* hold(): Generator<number, string, void> {
+        for (const end = Date.now() + 1500; Date.now() < end; ) yield 1 << 20;
+        return "held";
+      }
+      const holding = [inTurns(hold(), new Deadline(Date.now() + 5000)), inTurns(hold(), new Deadline(Date.now() + 5000))];
+      assert.equal(await late(), said);
+      assert.deepEqual(await Promise.all(holding), ["held", "held"]);
+      const outcomes = (await t.platform.callLog(USER, "secret-lookup", { n: 2 })).entries.map((e) => e.outcome);
+      assert.deepEqual(outcomes, [`ERROR operation_failed: ${said}`, `ERROR operation_failed: ${said}`]);
+      const [busy, free] = await t.platform.recentFailures(USER, "secret-lookup");
+      assert.deepEqual([free.error, free.input, busy.error, busy.input], [said, '{"form":"later","pad":1000}', said, TOO_MUCH]);
     });
 
     test("a call further down a chain checks by the chain's deadline too: the tool that called it gets none of its result", async () => {
@@ -397,6 +476,33 @@ describe("secrets and grants", () => {
       assert.equal(t.platform.secrets.get("secret-lookup", "API_TOKEN"), TOKEN);
     });
 
+    test("a tool's own refresh is kept when its result is too large to check for every tool in its chain, if it carries none of its own secrets", async () => {
+      await installFrom(t.platform, join(FIXTURES, "lookup-relay"));
+      t.platform.setSecret(USER, "lookup-relay", "COPY", "relay-own-0123456");
+      t.platform.approveGrants(USER, "lookup-relay");
+      // Through the relay, Secret Lookup sets its token and answers 100,000 characters more: within its budget for its
+      // own values, old and new (two sets), not with the relay's too (three).
+      const result = JSON.stringify({ found: `refreshed${"y".repeat(100_000)}` });
+      t.platform.checkBudget = result.length * FORMS_PER_TOOL * 2.5;
+      const r = await t.platform.invoke(t.codex, { capabilityId: "lookup-relay", operation: "relay", input: { fan: 1, refresh: "NEW-TOKEN-0123456789" } });
+      assert.match(JSON.stringify(r.result), /secret-lookup\/show@1 returned a result too large to check for stored secrets/, "its result withheld");
+      assert.equal(t.platform.secrets.get("secret-lookup", "API_TOKEN"), "NEW-TOKEN-0123456789");
+    });
+
+    test("a tool's own refresh isn't kept when its result is too large to check for every tool in its chain and carries one of its own secrets", async () => {
+      await installFrom(t.platform, join(FIXTURES, "lookup-relay"));
+      t.platform.setSecret(USER, "lookup-relay", "COPY", "relay-own-0123456");
+      t.platform.approveGrants(USER, "lookup-relay");
+      // Through the relay, Secret Lookup sets its token and hands back its password: within its budget for its own values,
+      // old and new, which find the password; not with the relay's too. (The relay's answer is then too large for it.)
+      const result = JSON.stringify({ found: "horse-battery-1" });
+      t.platform.checkBudget = result.length * FORMS_PER_TOOL * 2.5;
+      await assert.rejects(t.platform.invoke(t.codex, { capabilityId: "lookup-relay", operation: "relay", input: { fan: 1, refresh: "NEW-TOKEN-0123456789", back: true } }), code("forbidden"));
+      t.platform.checkBudget = CHECK_BUDGET;
+      assert.match((await t.platform.recentFailures(USER, "secret-lookup"))[0].error, /show@1 returned a result too large to check for stored secrets/);
+      assert.equal(t.platform.secrets.get("secret-lookup", "API_TOKEN"), TOKEN);
+    });
+
     test("a tool's refreshed token isn't kept when the call's result is withheld", async () => {
       // It hands out the token it had, and sets a new one.
       await assert.rejects(t.platform.invoke(t.codex, { capabilityId: "secret-lookup", operation: "show", input: { form: "refresh", with: "API_TOKEN", fill: "NEW-TOKEN-0123456789", end: "return" } }), (e: PlatformError) => e.code === "forbidden" && /returned one of its stored secrets/.test(e.message));
@@ -423,7 +529,7 @@ describe("secrets and grants", () => {
       assert.throws(() => t.platform.setSecret(USER, "secret-lookup", "PASSWORD", "p".repeat(300_000)), code("invalid_request"));
       const show = (form: string, secret?: string) => t.platform.invoke(t.codex, { capabilityId: "secret-lookup", operation: "show", input: { form, ...(secret ? { with: secret } : {}) } });
       await assert.rejects(show("grow"), (e: PlatformError) => e.code === "operation_failed" && /set PASSWORD to more than 64 KB/.test(e.message));
-      assert.match(t.platform.recentFailures(USER, "secret-lookup")[0].error, /it wasn't kept/);
+      assert.match((await t.platform.recentFailures(USER, "secret-lookup"))[0].error, /it wasn't kept/);
       assert.deepEqual((await show("length")).result, { found: String("horse-battery-1".length) });
       // With a new token beside it: neither is kept, as with an operation that fails. Values past the limits aren't looked
       // for, so nothing it printed is kept either.
@@ -469,7 +575,7 @@ describe("secrets and grants", () => {
     });
   });
 
-  test("redacted() and contains() find what a plain search finds, on random text and needles from a few characters", () => {
+  test("redacted(), contains() and swept() find what a plain search finds, on random text and needles from a few characters", () => {
     const plain = (s: string, needles: string[]) => {
       const found: [number, number][] = [];
       for (const v of needles) for (let i = 0; v && i + v.length <= s.length; i++) if (s.startsWith(v, i)) found.push([i, i + v.length]);
@@ -502,6 +608,8 @@ describe("secrets and grants", () => {
       const want = plain(s, needles);
       assert.equal(redacted(s, needles), want, JSON.stringify({ s, needles }));
       assert.equal(contains(s, needles), want !== s, JSON.stringify({ s, needles }));
+      const { text, found } = swept(s, needles);
+      assert.deepEqual([text, found], [want, want !== s], JSON.stringify({ s, needles }));
     }
     // Long text, a needle only where one stretch a search looks through at once (64 Ki) meets the next, its first
     // characters on either side.
@@ -514,6 +622,190 @@ describe("secrets and grants", () => {
       assert.equal(redacted(s, needles), want, String(k));
       assert.equal(contains(s, needles), true, String(k));
       assert.equal(contains(s, ["XYZV"]), false, String(k));
+      assert.equal(redacted(s, needles, true), want, String(k));
+      assert.equal(contains(s, needles, true), true, String(k));
+      assert.equal(swept(s, needles).text, want, String(k));
+    }
+    // Long enough to step many times, with what's looked for worked out again after each step (as for a check that let go
+    // of it while it waited for its turn): found as when it's kept throughout.
+    for (let k = 0; k < 40; k++) {
+      const alphabet = alphabets[k % alphabets.length];
+      const s = str(alphabet, 20_000 + Math.floor(rnd() * 80_000));
+      const needles = Array.from({ length: 1 + (k % 4) }, () => {
+        const a = Math.floor(rnd() * s.length);
+        return rnd() < 0.7 ? s.slice(a, a + 1 + Math.floor(rnd() * 40)) : str(alphabet, 4 + Math.floor(rnd() * 12));
+      });
+      const want = plain(s, needles);
+      assert.equal(redacted(s, needles, true), want, String(k));
+      assert.equal(contains(s, needles, true), want !== s, String(k));
+    }
+    // Many needles that start alike, and a text that starts them over and over: compared as far as they're alike
+    // together, then each on its own.
+    for (let k = 0; k < 400; k++) {
+      const alphabet = alphabets[k % alphabets.length];
+      const start = str(alphabet, 1 + Math.floor(rnd() * 12));
+      const needles = Array.from({ length: 2 + Math.floor(rnd() * 8) }, () => `${start}${str(alphabet, Math.floor(rnd() * 6))}`);
+      const s = Array.from({ length: 1 + Math.floor(rnd() * 60) }, () => (rnd() < 0.5 ? needles[Math.floor(rnd() * needles.length)].slice(0, 1 + Math.floor(rnd() * 20)) : str(alphabet, Math.floor(rnd() * 5)))).join("");
+      const want = plain(s, needles);
+      assert.equal(redacted(s, needles), want, JSON.stringify({ s, needles }));
+      assert.equal(contains(s, needles), want !== s, JSON.stringify({ s, needles }));
+      assert.equal(swept(s, needles).text, want, JSON.stringify({ s, needles }));
+    }
+    // The same, long enough to step many times, with the forms worked out again after each step.
+    for (let k = 0; k < 60; k++) {
+      const alphabet = alphabets[k % alphabets.length];
+      const start = str(alphabet, 1 + Math.floor(rnd() * 12));
+      const needles = Array.from({ length: 2 + Math.floor(rnd() * 8) }, () => `${start}${str(alphabet, Math.floor(rnd() * 6))}`);
+      const s = Array.from({ length: 2_000 + Math.floor(rnd() * 4_000) }, () => (rnd() < 0.5 ? needles[Math.floor(rnd() * needles.length)].slice(0, 1 + Math.floor(rnd() * 20)) : str(alphabet, Math.floor(rnd() * 5)))).join("");
+      const want = plain(s, needles);
+      assert.equal(redacted(s, needles, true), want, String(k));
+      assert.equal(contains(s, needles, true), want !== s, String(k));
+    }
+  });
+
+  test("checks give their turn back: one that throws, and one whose deadline passes while it waits, which searches nothing; one that has its turn at once past its deadline searches until it lets other work run", async () => {
+    const until = (ms: number) => new Deadline(Date.now() + ms);
+    // Steps enough each time to let other work run, so a check holds its turn across it.
+    function* steps(n: number, fail = false): Generator<number, string, void> {
+      for (let i = 0; i < n; i++) yield 1 << 20;
+      if (fail) throw new Error("broke");
+      return "done";
+    }
+    await assert.rejects(inTurns(steps(3, true), until(5000)), /broke/);
+    assert.deepEqual(turnsNow(), { running: 0, waiting: 0 });
+    // Two chains hold both turns; a third, its deadline passed, never starts.
+    let started = false;
+    const late = (function* (): Generator<number, string, void> {
+      started = true;
+      yield 1;
+      return "late";
+    })();
+    const all = await Promise.all([inTurns(steps(20), until(5000)), inTurns(steps(20), until(5000)), inTurns(late, until(-1))]);
+    assert.deepEqual(all, ["done", "done", undefined]);
+    assert.equal(started, false);
+    // Two chains hold both turns for 30 ms each without letting other work run; a third, whose deadline passes meanwhile,
+    // gets one as the first ends, and searches nothing.
+    function* busy(): Generator<number, string, void> {
+      for (const end = Date.now() + 30; Date.now() < end; );
+      return "busy";
+    }
+    const waited = (function* (): Generator<number, string, void> {
+      started = true;
+      yield 1;
+      return "waited";
+    })();
+    assert.deepEqual(await Promise.all([inTurns(busy(), until(5000)), inTurns(busy(), until(5000)), inTurns(waited, until(10))]), ["busy", "busy", undefined]);
+    assert.equal(started, false);
+    // A turn free at once, its deadline passed (a timed-out call's lines): a short search runs to its end, a long one
+    // stops where it lets other work run.
+    assert.equal(await inTurns(steps(0), until(-1)), "done");
+    let ran = 0;
+    const long = (function* (): Generator<number, string, void> {
+      for (; ran < 5; ran++) yield 1 << 20;
+      return "long";
+    })();
+    assert.equal(await inTurns(long, until(-1)), undefined);
+    assert.equal(ran, 0);
+    assert.deepEqual(turnsNow(), { running: 0, waiting: 0 });
+  });
+
+  test("forms are kept for the calls that share them, the least recently used going first, within their bytes and sets; a set over half the bytes never is", () => {
+    const got = (forms: Forms, id: string, v: string) => forms.sought(id, [v])[0].get();
+    const built = checkStats.built;
+    const two = new Forms(1024 * 1024, 2);
+    const a = got(two, "a", "secret-value-aaaa");
+    assert.equal(got(two, "a", "secret-value-aaaa"), a);
+    got(two, "b", "secret-value-bbbb");
+    got(two, "c", "secret-value-cccc");
+    assert.notEqual(got(two, "a", "secret-value-aaaa"), a);
+    assert.equal(checkStats.built - built, 4);
+    // 10,000 characters take 40,000 bytes (the value and its one form): two fit in 100,000, a third pushes out the first.
+    const small = new Forms(100_000, 64);
+    const x = got(small, "x", "x".repeat(10_000));
+    const y = got(small, "y", "y".repeat(10_000));
+    got(small, "z", "z".repeat(10_000));
+    assert.notEqual(got(small, "x", "x".repeat(10_000)), x);
+    assert.notEqual(got(small, "y", "y".repeat(10_000)), y);
+    // 30,000 take 120,000, over half: worked out each time, and nothing else goes.
+    const z = got(small, "z", "z".repeat(10_000));
+    assert.notEqual(got(small, "big", "w".repeat(30_000)), got(small, "big", "w".repeat(30_000)));
+    assert.equal(got(small, "z", "z".repeat(10_000)), z);
+  });
+
+  test("a check whose forms went while it waited gets them again, and finds what it would have", async () => {
+    const secret = "QWERTY-0123456789-abcdef";
+    // 20,000 places its first characters are: many steps, each a place a check could let them go.
+    const text = `${"lorem ipsum QWERTY- ".repeat(20_000)}${secret} and ${JSON.stringify(secret)}`;
+    const kept = await checkedNow([text, "nothing here"], [secret]);
+    const fresh = await checkedNow([text, "nothing here"], [secret], { fresh: true });
+    assert.ok(kept.kept[0].endsWith(`[secret] and "[secret]"`), kept.kept[0].slice(-40));
+    assert.equal(kept.kept[1], "nothing here");
+    assert.deepEqual(fresh.kept, kept.kept);
+    assert.equal(kept.built, 1);
+    assert.ok(fresh.built > 10, `worked out ${fresh.built} times`);
+  });
+
+  test("swept() takes the same steps whatever the text holds: found or not, and however far it goes alike with a form", () => {
+    const token = "TOKEN-a8F3kQ9zR2xW";
+    const forms = [token, `"${token}"`, "another-secret-0123"];
+    const fill = (s: string) => s.repeat(Math.ceil(4000 / s.length)).slice(0, 4000);
+    // Nothing alike; a known start and the right next character; the same, a wrong one; all but its last; the whole.
+    const texts = [fill("lorem ipsum "), fill(`${token.slice(0, 8)}F~`), fill(`${token.slice(0, 8)}G~`), fill(`${token.slice(0, -1)}~`), fill(`${token}~`)];
+    const runs = texts.map((s) => swept(s, forms));
+    assert.deepEqual(
+      runs.map((r) => r.found),
+      [false, false, false, false, true],
+    );
+    assert.equal(new Set(runs.map((r) => r.steps)).size, 1, String(runs.map((r) => r.steps)));
+    // Asked only whether one is there: as many steps, found as well, and no place marked.
+    const asked = texts.map((s) => swept(s, forms, true));
+    assert.deepEqual(
+      asked.map((r) => [r.found, r.steps, r.marked]),
+      runs.map((r) => [r.found, r.steps, false]),
+    );
+    assert.equal(runs[4].marked, true);
+    // As many for each stretch of each length a form has, and each form of that length compared.
+    assert.equal(runs[0].steps, 4000 * (1 + 1) + 4000 * (1 + 1) + 4000 * (1 + 1));
+  });
+
+  test("in a secret written as JSON, fields that hold public things aren't looked for when they look so: a token set's scopes, a Google key file's addresses", () => {
+    const key = {
+      type: "external_account",
+      project_id: "my-project-123456",
+      private_key_id: "0123456789abcdef0123",
+      private_key: "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END PRIVATE KEY-----\n",
+      client_email: "x@my-project-123456.iam.gserviceaccount.com",
+      client_id: "123456789012345678901",
+      auth_uri: "https://accounts.google.com/o/oauth2/auth",
+      token_uri: "https://oauth2.googleapis.com/token",
+      auth_provider_x509_cert_url: "https://www.googleapis.com/oauth2/v1/certs",
+      client_x509_cert_url: "https://www.googleapis.com/robot/v1/metadata/x509/x%40my-project-123456.iam.gserviceaccount.com",
+      universe_domain: "googleapis.com",
+    };
+    // Its certificate's address ends in its email address, as long as a value looked for: looked for.
+    assert.deepEqual(secretNeedles(JSON.stringify(key)), [key.project_id, key.private_key_id, key.private_key, key.client_id, key.client_x509_cert_url]);
+    const tokens = { access_token: "ya29.a0AfH6SMBx-0123456789", refresh_token: "1//0gAbCdEf-0123456789", scope: "https://www.googleapis.com/auth/calendar.readonly", scopes: ["https://www.googleapis.com/auth/gmail.send"], token_type: "Bearer", nested: { scope: "https://www.googleapis.com/auth/drive", id_token: "eyJhbGciOiJSUzI1NiIs-0123" } };
+    assert.deepEqual(secretNeedles(JSON.stringify(tokens)), [tokens.access_token, tokens.refresh_token, tokens.nested.id_token]);
+    // Not JSON: the value itself, whatever it says.
+    assert.deepEqual(secretNeedles(key.token_uri), [key.token_uri]);
+    // Ones that hold more than public things don't look so, and are looked for: a key in an address's query or path, a
+    // token for a type, a scope with digits.
+    const more = [
+      { token_uri: "https://fn-0123.azurewebsites.net/api/token?code=abcDEF0123456789xyz" },
+      { token_uri: "https://hooks.slack.com/services/T0000/B0000/XXXXXXXXXXXXXXXXXXXXXXXX" },
+      { type: "key-0123456789abcdefABCDEF" },
+      { token_type: "Bearer abcdefghijklmnopqrstuvwxyz" },
+      { scope: "ghp_0123456789abcdefABCDEF" },
+    ];
+    for (const m of more) assert.deepEqual(secretNeedles(JSON.stringify(m)), Object.values(m), JSON.stringify(m));
+  });
+
+  test("in a secret written as JSON, an email address alone isn't looked for; a connection string or an address with a password in it is", () => {
+    for (const v of ["someone.name+tag@example.co.uk", "bench@bench-project-123456.iam.gserviceaccount.com"]) assert.deepEqual(secretNeedles(JSON.stringify({ client_email: v, login: [v] })), [], v);
+    for (const v of ["postgres://admin:s3cretPassw0rd@db.example.com:5432/app", "https://user:pass@host/x"]) {
+      const needles = secretNeedles(JSON.stringify({ url: v }));
+      assert.deepEqual(needles, [v], v);
+      assert.equal(redacted(`connecting to ${v} now`, needles), "connecting to [secret] now");
     }
   });
 

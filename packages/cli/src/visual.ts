@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -9,6 +9,7 @@ import type { VisualShot, VisualWidget } from "@hewntools/core/ports.ts";
 import { partName } from "@hewntools/core/passes.ts";
 import { sourceAsset } from "./assets.ts";
 import { readInside } from "./inside.ts";
+import { whereOnPath } from "./on-path.ts";
 import { scratchDir } from "./scratch.ts";
 import { clickThrough, defectLines, layoutDefects, type MeasuredPage, onScreen, type ScreenDefects } from "./defects.ts";
 import { uiCsp, withShim } from "@hewntools/host-workerd/surface/ui.ts";
@@ -149,8 +150,8 @@ export function findBrowser(userHome = homedir(), os = platform()): string | und
   }
   // Linux / WSL: a browser on PATH.
   for (const bin of ["chromium", "chromium-browser", "google-chrome-stable", "google-chrome", "microsoft-edge"]) {
-    const r = spawnSync("sh", ["-c", `command -v ${bin}`], { encoding: "utf8" });
-    if (r.status === 0 && r.stdout.trim()) return r.stdout.trim();
+    const at = whereOnPath(bin);
+    if (at) return at;
   }
   return undefined;
 }

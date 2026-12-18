@@ -3,6 +3,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import type { Home } from "./home.ts";
 import { supervisorFile } from "./supervisor/index.ts";
+import { holds, tokenFetch } from "./token-fetch.ts";
 
 export interface PlatformClient {
   url: string;
@@ -30,8 +31,8 @@ export function supervisorInfo(home: Home): SupervisorInfo | undefined {
   return existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as SupervisorInfo) : undefined;
 }
 
-async function post(url: string, headers: Record<string, string>, body?: unknown) {
-  const res = await fetch(url, { method: body === undefined ? "GET" : "POST", headers: { "content-type": "application/json", ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
+async function post(url: string, header: "x-hewn-admin" | "x-hewn-control", token: string, body?: unknown) {
+  const res = await tokenFetch(url, header, token, { method: body === undefined ? "GET" : "POST", headers: { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
   const out = (await res.json().catch(() => ({}))) as any;
   if (!res.ok) throw new Error(out.message ?? out.error ?? `HTTP ${res.status}`);
   return out;
@@ -39,15 +40,17 @@ async function post(url: string, headers: Record<string, string>, body?: unknown
 
 export async function connect(home: Home): Promise<PlatformClient> {
   const info = supervisorInfo(home);
-  if (info && (await fetch(`${info.url}/health`).then((r) => r.ok, () => false))) {
+  // Only this home's Hewn is sent its tokens: what answers shows it holds them first (token-fetch.ts), each time.
+  if (info && (await holds(info.url, "x-hewn-admin", info.adminToken)) === "yes") {
     return {
       url: info.url,
-      call: async (method, ...args) => (await post(`${info.url}/_admin/call`, { "x-hewn-admin": info.adminToken }, { method, args })).result,
-      control: (path, body) => post(`${info.control.url}${path}`, { "x-hewn-control": info.control.token }, body ?? {}),
-      settings: (change) => post(`${info.url}/_admin/settings`, { "x-hewn-admin": info.adminToken }, change),
+      call: async (method, ...args) => (await post(`${info.url}/_admin/call`, "x-hewn-admin", info.adminToken, { method, args })).result,
+      control: (path, body) => post(`${info.control.url}${path}`, "x-hewn-control", info.control.token, body ?? {}),
+      settings: (change) => post(`${info.url}/_admin/settings`, "x-hewn-admin", info.adminToken, change),
       close: () => {},
     };
   }
+  if (info && (await fetch(`${info.url}/health`).then((r) => r.ok, () => false))) throw new Error(`something answers at ${info.url}, but it didn't show it's this home's Hewn (pid ${info.pid}), so nothing was sent to it: if Hewn is starting or was just upgraded, run this again in a moment (or hewn service restart); else stop what holds the port`);
   if (info) throw new Error(`hewn serve isn't answering at ${info.url} (pid ${info.pid}). Start it again, or remove ${supervisorFile(home)} if it's gone.`);
   throw new Error("Hewn isn't running: start it with hewn service start (or hewn serve)");
 }

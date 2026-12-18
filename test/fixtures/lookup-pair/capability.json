@@ -1,0 +1,26 @@
+{
+  "id": "lookup-pair",
+  "name": "Lookup Pair",
+  "purpose": "Test fixture: a connection that may ask Lookup Relay and Secret Lookup, and asks Secret Lookup for a name, after setting its own value to it if asked.",
+  "abi": "2.1",
+  "kind": "connection",
+  "requires": {
+    "secrets": [{ "name": "COPY", "description": "A value of its own" }],
+    "capabilities": [
+      { "id": "lookup-relay", "operations": ["relay@1"] },
+      { "id": "secret-lookup", "operations": ["find@1"] }
+    ]
+  },
+  "operations": [
+    {
+      "name": "health", "description": "Whether its value is set", "version": 1, "sideEffect": "read",
+      "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
+      "outputSchema": { "type": "object", "required": ["status"], "properties": { "status": { "type": "string", "enum": ["connected", "expired", "broken"] } } }
+    },
+    {
+      "name": "pass", "description": "Ask Secret Lookup for a name", "version": 1, "sideEffect": "write",
+      "inputSchema": { "type": "object", "additionalProperties": false, "required": ["name"], "properties": { "name": { "type": "string" }, "refresh": { "type": "boolean" } } },
+      "outputSchema": { "type": "object", "required": ["found"], "properties": { "found": { "type": "string" } } }
+    }
+  ]
+}

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, type FSWatcher, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, watch, writeFileSync } from "node:fs";
 import { request } from "node:http";
-import { platform as osPlatform, tmpdir } from "node:os";
+import { homedir, platform as osPlatform, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { config as platformConfig, sandboxed, toolsConfig, toolsSandbox } from "@hewntools/cli/supervisor/index.ts";
@@ -43,9 +43,10 @@ describe("what each process holds", () => {
   });
 
   test("the tools' sandbox hides the data dir but for their storage and the sockets", () => {
-    const cmd = sandboxed(["workerd"], { readable: ["/bin/wd", "/h/workerd/tools.capnp"], listable: ["/h/workerd/do"], writable: ["/h/workerd/do/hewn-capability", "/h/workerd/run"], hidden: ["/h/workerd"], profile: join(process.env.TMPDIR ?? "/tmp", `hewn-tools-${process.pid}.sb`) });
+    const cmd = sandboxed(["workerd"], { readable: ["/bin/wd", "/h/workerd/tools.capnp"], listable: ["/h/workerd/do"], writable: ["/h/workerd/do/hewn-capability", "/h/workerd/run"], hidden: ["/h/workerd"] });
     if (osPlatform() === "darwin") {
-      const profile = readFileSync(cmd[2], "utf8");
+      assert.equal(cmd[1], "-p");
+      const profile = cmd[2];
       assert.match(profile, /\(deny file-read\* \(subpath "[^"]+"\) \(subpath "\/h\/workerd"\)\)/);
       assert.match(profile, /\(allow file-write\* \(subpath "\/h\/workerd\/do\/hewn-capability"\) \(subpath "\/h\/workerd\/run"\)/);
       // do/ itself, to open it; not what's in it (the owner's DO).
@@ -54,6 +55,23 @@ describe("what each process holds", () => {
     } else {
       const binds = cmd.flatMap((a, i) => (a === "--bind" ? [cmd[i + 1]] : []));
       assert.deepEqual(binds, ["/h/workerd/do/hewn-capability", "/h/workerd/run"]);
+    }
+  });
+
+  test("macOS: a sandbox's rules are in its command, so what runs inside can't change them for the next start", { skip: osPlatform() !== "darwin" && "macOS's sandbox profile" }, () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), "hewn-sb-")));
+    const outside = mkdtempSync(join(homedir(), ".hewn-sb-test-"));
+    try {
+      // Inside, it writes the most open profile into its folder (where one was kept), then tries a file outside it.
+      const cmd = sandboxed(["/bin/sh", "-c", `printf '(version 1)(allow default)' > ${dir}/workerd.sb; : > ${outside}/out`], { readable: [], writable: [dir] });
+      assert.deepEqual(cmd.slice(0, 2), ["/usr/bin/sandbox-exec", "-p"]);
+      // The same command again, as workerd's restarts reuse it.
+      for (let start = 0; start < 2; start++) spawnSync(cmd[0], cmd.slice(1));
+      assert.ok(existsSync(join(dir, "workerd.sb")), "it may write in its folder");
+      assert.ok(!existsSync(join(outside, "out")), "and nowhere else, at the next start either");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+      rmSync(outside, { recursive: true, force: true });
     }
   });
 });
@@ -287,7 +305,7 @@ describe("both processes in their sandboxes", { skip: !canSandbox && "no OS sand
 
   test("in the tools' sandbox the secrets key, the owner's data, the blobs and the platform's files can't be read; the tools' own can", () => {
     const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : [join(dir, e.name)]));
-    const rules = { ...toolsSandbox(h.root, data, realpathSync(join(workerdBinary(), "..", ".."))), profile: join(data, "workerd-tools-test.sb") };
+    const rules = toolsSandbox(h.root, data, realpathSync(join(workerdBinary(), "..", "..")));
     const readable = (file: string) => spawnSync(sandboxed(["/bin/cat", file], rules)[0], sandboxed(["/bin/cat", file], rules).slice(1)).status === 0;
     const own = files(join(data, "do", STORAGE_KEYS.capability)).find((f) => f.endsWith(".sqlite"))!;
     assert.ok(readable(own), own);
@@ -374,7 +392,7 @@ describe(`workerd's secret files in a folder of their own (HEWN_SECRETS_DIR)${ca
 
   test("in the tools' sandbox the platform's secret files there can't be read; the tools' own can", { skip: !canSandbox && "no OS sandbox here (sandbox-exec, bwrap)" }, () => {
     // Files of their own (Hewn removes its real ones once each process answers).
-    const rules = { ...toolsSandbox(h!.root, data, realpathSync(join(workerdBinary(), "..", "..")), join(folder, "tools-probe")), profile: join(data, "workerd-tools-secrets-test.sb") };
+    const rules = toolsSandbox(h!.root, data, realpathSync(join(workerdBinary(), "..", "..")), join(folder, "tools-probe"));
     const readable = (file: string) => spawnSync(sandboxed(["/bin/cat", file], rules)[0], sandboxed(["/bin/cat", file], rules).slice(1)).status === 0;
     for (const d of ["tools-probe", "platform-probe"]) (mkdirSync(join(folder, d), { mode: 0o700 }), writeFileSync(join(folder, d, "key"), d));
     try {

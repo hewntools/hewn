@@ -495,7 +495,7 @@ export const operations = {
       inv.execute = exec;
     }
     assert.deepEqual(ran, [t.platform.registry.getVersion("running-log", 2)!.contentHash], "it ran v2's code only");
-    assert.deepEqual(t.platform.recentFailures(USER, "running-log"), [], "not the tool's failure");
+    assert.deepEqual(await t.platform.recentFailures(USER, "running-log"), [], "not the tool's failure");
   });
 
   test("a key the owner stored while the Allow got going is put back as it was when it fails, not deleted", async () => {
@@ -602,7 +602,7 @@ export const operations = {
       hold.undo();
     }
     assert.equal(active(), 3);
-    assert.deepEqual(t.platform.recentFailures(USER, "running-log"), [], "not the tool's failure");
+    assert.deepEqual(await t.platform.recentFailures(USER, "running-log"), [], "not the tool's failure");
   });
 
   test("an agent's destructive call: the owner's yes stands on a reload only for the same code; new code asks again", async () => {

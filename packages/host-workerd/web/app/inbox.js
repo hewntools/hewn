@@ -5,7 +5,7 @@ import { api, appIcon, BRAND, caps, changelogAt, commandBlock, confirmDialog, en
 import { activityRow, groupItems } from "./activity.js";
 import { agentRequestSheet, agentTile, confirmationSheet, providerTile } from "./agents.js";
 import { waitingPill } from "./build.js";
-import { brandTile, go, put, routeAgain } from "./frame.js";
+import { brandTile, go, goAfter, put, routeAgain } from "./frame.js";
 import { BELL } from "./glyphs.js";
 import { grantsSheet, signInDialog } from "./grants.js";
 import { buildingLabel } from "./home.js";
@@ -78,8 +78,10 @@ function needIcon(n, all, size = 36) {
 
 /** What a Needs-you row opens: its own sheet (or page). */
 async function openNeed(n) {
-  // Home again once the need is dealt with, if that's where it started and still is.
+  // Home again once the need is dealt with, if that's where it started and still is; a page it opens after a request,
+  // only from there too (hewn #346).
   const again = routeAgain({ once: true });
+  const goOn = goAfter();
   closeInbox();
   try {
     if (n.kind === "grant") await grantsSheet(n.capabilityId);
@@ -125,7 +127,7 @@ async function openNeed(n) {
     else if (n.kind === "spend") {
       const c = n.capabilityId && (await caps()).get(n.capabilityId);
       if (c) await toolModelSheet(c);
-      else go("#/settings/ai/models");
+      else goOn("#/settings/ai/models");
     }
   } catch (e) {
     fail(e);

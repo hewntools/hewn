@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { answerProof } from "./helpers.ts";
 
 const CLI = fileURLToPath(new URL("../packages/cli/src/cli.ts", import.meta.url));
 
@@ -16,6 +17,7 @@ test("hewn grants deny: says no to a host, never to a secret", async () => {
   const home = mkdtempSync(join(tmpdir(), "hewn-cli-grants-"));
   const calls: { method: string; args: unknown[] }[] = [];
   const server = createServer((req, res) => {
+    if (answerProof(req, res)) return;
     if (req.url === "/health") return void res.end("ok");
     let body = "";
     req.on("data", (d) => (body += d));
@@ -57,6 +59,7 @@ test("hewn config: a suggested value is shown, and Enter at the prompt takes it;
     authorization: { items: [], config: [{ name: "REPO", description: "The repository", value: null, suggested: "hewntools/hewn" }, { name: "REVIEWER", description: "Who reviews", value: null }] },
   };
   const server = createServer((req, res) => {
+    if (answerProof(req, res)) return;
     if (req.url === "/health") return void res.end("ok");
     let body = "";
     req.on("data", (d) => (body += d));
