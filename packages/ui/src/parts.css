@@ -310,7 +310,7 @@ button .loader svg, .btn .loader svg { filter: none; }
 .resize-grip { position: absolute; right: -5px; bottom: -5px; z-index: 2; width: 22px; height: 22px; border: solid var(--text); border-width: 0 3px 3px 0; border-bottom-right-radius: var(--radius-lg); opacity: .9; cursor: nwse-resize; touch-action: none; }
 .resize-grip::after { content: ""; position: absolute; inset: -9px; }
 .home-edit { position: fixed; right: var(--s4); bottom: var(--s4); z-index: 5; display: inline-grid; place-items: center; width: 36px; height: 36px; min-height: 0; padding: 0; border: 0; border-radius: var(--radius-pill); background: none; color: var(--text-3); opacity: .7; transition: opacity var(--dur) var(--ease), background var(--dur) var(--ease); }
-.home-edit svg { width: 15px; height: 15px; fill: currentColor; shape-rendering: crispEdges; }
+.home-edit svg { width: 19px; height: 19px; fill: currentColor; shape-rendering: crispEdges; }
 .home-edit:hover, .home-edit:focus-visible { background: var(--surface-2); color: var(--text); opacity: 1; }
 /* Its tooltip sits over it and ends at its right edge, so it stays inside the window's corner. */
 .home-edit + .tip { position: fixed; z-index: 5; right: var(--s4); bottom: calc(var(--s4) + 36px + 6px); }
