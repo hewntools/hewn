@@ -81,10 +81,24 @@ async function accountsPage({ auto = false } = {}) {
   const signature = (cs) => cs.map((c) => `${c.id}:${c.building?.buildId ?? ""}:${c.building?.step ?? ""}:${c.building?.tests?.passed ?? ""}:${c.version}:${c.held ?? ""}`).join("|");
   const last = signature(conns());
   if (!conns().some((c) => c.building || (!c.version && c.held))) return;
+  // A build is over in minutes, and its row follows what the list says of it: the list is read on every check. A held
+  // one can wait for days: while nothing builds, a check asks Hewn's one number, as Home does (it reads no rows), and
+  // reads the list only when that says the list changed. The first check has no place to ask from yet, so it reads the list.
+  const building = conns().some((c) => c.building);
+  let since = "";
+  // A check whose answer comes after the page was left ends there, also when the owner is back on Accounts by then:
+  // that page has its own.
   const poll = async () => {
-    if (!location.hash.startsWith("#/accounts")) return;
-    const now = [...(await caps(true, { poll: true }).catch(() => new Map())).values()].filter((c) => c.kind === "connection");
-    if (signature(now) !== last) return accountsPage({ auto: true });
+    if (!here()) return;
+    let read = building;
+    if (!read) {
+      const changed = await api(`/home/changes?since=${enc(since)}`, { refresh: true }).catch(() => null);
+      if (!here()) return;
+      if (changed) (since = changed.at), (read = changed.list);
+    }
+    const now = read && [...(await caps(true, { poll: true }).catch(() => new Map())).values()].filter((c) => c.kind === "connection");
+    if (!here()) return;
+    if (now && signature(now) !== last) return accountsPage({ auto: true });
     timer = setTimeout(poll, 2500);
   };
   let timer = setTimeout(poll, 2500);

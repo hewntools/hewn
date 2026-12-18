@@ -230,6 +230,27 @@ describe("widgets: running", () => {
     assert.throws(() => t.platform.setHomeLayout(USER, [{ ...stale, key: "k2" }]), /input doesn't match/);
   });
 
+  test("Home's A–Z order is saved with the layout: off in a Hewn that never chose, left as it is when not sent, nothing saved when it's wrong (#270)", () => {
+    const stored = [{ type: "icon", id: "widget-counter" }];
+    // A layout stored before 0.4.17: it loads as it is, in the owner's own order.
+    (t.platform as any).registry.setKv("home:layout", stored);
+    assert.equal(t.platform.homeSort(USER), null);
+    assert.deepEqual(t.platform.homeLayout(USER), stored);
+    t.platform.setHomeLayout(USER, stored, "az");
+    assert.equal(t.platform.homeSort(USER), "az");
+    // A save that doesn't name the order (a drag, a widget added) leaves it.
+    t.platform.setHomeLayout(USER, stored);
+    assert.equal(t.platform.homeSort(USER), "az");
+    // Neither the order nor the layout is saved when the order is wrong.
+    assert.throws(() => t.platform.setHomeLayout(USER, [], "za"), /sort is "az" or null/);
+    assert.equal(t.platform.homeSort(USER), "az");
+    assert.deepEqual(t.platform.homeLayout(USER), stored);
+    t.platform.setHomeLayout(USER, stored, null);
+    assert.equal(t.platform.homeSort(USER), null);
+    assert.equal((t.platform as any).registry.getKv("home:sort"), undefined);
+    assert.throws(() => t.platform.homeSort(t.claude), /owner/);
+  });
+
   test("a placed size the widget no longer offers shows at its biggest", () => {
     (t.platform as any).registry.setKv("home:layout", [{ type: "widget", key: "k1", id: "widget-counter", widget: "count", size: "large" }]);
     assert.equal((t.platform.homeLayout(USER)[0] as { size: string }).size, "medium");

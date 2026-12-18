@@ -473,7 +473,8 @@ export class Platform {
   cachedWidget(owner: Agent, capabilityId: string, name: string, input?: Record<string, unknown>) { return this.d.widgets.cachedWidget(owner, capabilityId, name, input); }
   widgetGallery(agent: Agent): { capabilityId: string; name: string; widgets: (WidgetManifest & { inputSchema: Record<string, unknown> })[] }[] { return this.d.widgets.widgetGallery(agent); }
   homeLayout(owner: Agent): HomeEntryView[] { return this.d.widgets.homeLayout(owner); }
-  setHomeLayout(owner: Agent, entries: unknown): HomeEntryView[] { return this.d.widgets.setHomeLayout(owner, entries); }
+  setHomeLayout(owner: Agent, entries: unknown, sort?: unknown): HomeEntryView[] { return this.d.widgets.setHomeLayout(owner, entries, sort); }
+  homeSort(owner: Agent): "az" | null { return this.d.widgets.homeSort(owner); }
   placeWidget(owner: Agent, entry: { id: string; widget: string; size: string; input?: Record<string, unknown> }): HomeEntryView[] { return this.d.widgets.placeWidget(owner, entry); }
   removeWidget(owner: Agent, capabilityId: string, name: string): Promise<BuildView> { return this.d.widgets.removeWidget(owner, capabilityId, name); }
   refreshHomeWidget(owner: Agent, key: string): Promise<HomeRefresh> { return this.d.widgets.refreshHomeWidget(owner, key); }
