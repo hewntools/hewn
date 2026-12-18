@@ -2110,7 +2110,7 @@ export const operations = {
     }
   });
 
-  await step("Home's cells are one size on every screen: a card widget's small, medium and large are the same box on a phone and at four window widths, which get 6 (as many as fit), 8, 12 and 16 columns; nothing scrolls sideways (#263)", async () => {
+  await step("Home's cells are one size on every screen: a card widget's small, medium and large are the same box on two phones (360 and 390 px) and at four window widths, which get 6 (as many as fit), 8, 12 and 16 columns; nothing scrolls sideways; a medium preview keeps its box in a phone's sheet (#263)", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-sizes-"));
     cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
     editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "size-counter", name: "Size Counter", widgets: m.widgets.map((w: any) => ({ ...w, sizes: ["small", "medium", "large"] })) }));
@@ -2123,7 +2123,7 @@ export const operations = {
         if (status !== 200) throw new Error(`placing ${size}: ${status}`);
       }
       const BOX: Record<string, [number, number]> = { small: [158, 158], medium: [338, 158], large: [338, 354] };
-      for (const [width, cols] of [[390, 4], [600, 6], [1000, 8], [1280, 12], [1728, 16]] as const) {
+      for (const [width, cols] of [[360, 4], [390, 4], [600, 6], [1000, 8], [1280, 12], [1728, 16]] as const) {
         const ctx = await browser.newContext({ viewport: { width, height: 900 }, ...(width < 640 ? { isMobile: true, hasTouch: true } : {}) });
         await ctx.addCookies(await page.context().cookies());
         const p = await ctx.newPage();
@@ -2143,6 +2143,15 @@ export const operations = {
           if (seen.icon !== 60) throw new Error(`at ${width} px a tool's icon is ${seen.icon} px`);
           if (seen.sideways) throw new Error(`at ${width} px Home scrolls sideways`);
           await p.screenshot({ path: shot(`sizes-${width}`), fullPage: true });
+          if (width === 390) {
+            // In a phone's sheet the stage is narrower than a medium preview: the preview keeps its box, and the stage scrolls sideways.
+            await p.locator('.tile-widget.w-medium[aria-label="Count, Size Counter widget"]').click({ button: "right" });
+            await p.locator(".menu.context button", { hasText: "Options…" }).click();
+            const preview = p.locator("dialog[open] .widget-preview.w-medium");
+            await preview.waitFor();
+            const stage = await preview.evaluate((el: HTMLElement) => ({ width: Math.round(el.getBoundingClientRect().width), scrolls: el.parentElement!.scrollWidth > el.parentElement!.clientWidth }));
+            if (stage.width !== 338 || !stage.scrolls) throw new Error(`in a phone's sheet a medium preview is ${stage.width} px wide${stage.scrolls ? "" : " and its stage doesn't scroll"}`);
+          }
         } finally {
           await ctx.close();
         }

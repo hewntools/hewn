@@ -124,10 +124,13 @@ async function home({ editing = false, auto = false } = {}) {
   const inOrder = () => {
     for (const el of azOrder([...grid.children].filter((el) => el !== add), names)) grid.insertBefore(el, add);
   };
-  const shown = list.filter((c) => !hiddenIds.has(c.id)).length;
-  // Columns its tiles would fill in one row (a widget spans 2 or 4), so a short Home stays centred.
-  const cells = shown + widgets.reduce((n, w) => n + (w.entry.size === "small" ? 2 : 4), 0) + 1;
-  grid.style.setProperty("--n", String(cells));
+  // Columns its tiles would fill in one row (a widget spans 2 or 4), so a short Home stays centred. Worked out again
+  // when a tile comes, goes, is hidden or changes size (Edit Home's ×, a widget's size), so a widget never spans more
+  // columns than the grid has. The gap a moving tile leaves stands for that tile and isn't counted.
+  const columnsOf = (el) => (el.hidden || el.classList.contains("tile-gap") ? 0 : !el.classList.contains("tile-widget") ? 1 : /\bw-(small|strip)\b/.test(el.className) ? 2 : 4);
+  const fitColumns = () => grid.style.setProperty("--n", String([...grid.children].reduce((n, el) => n + columnsOf(el), 0)));
+  fitColumns();
+  new MutationObserver((changes) => changes.some((m) => (m.type === "childList" ? m.target === grid : m.target.parentElement === grid)) && fitColumns()).observe(grid, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "hidden"] });
   // In A–Z order a drag moves a widget, never a tool.
   enableReorder(grid, () => !grid.classList.contains("editing") && saveLayout(grid, widgets, hiddenIds).then(() => invalidateCaps(), fail), (el) => !(sort && names.has(el)));
   // Widgets draw their last view at once, then refresh (now if it's over a minute old, or its tool's data changed since
