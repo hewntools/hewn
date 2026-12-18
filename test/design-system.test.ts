@@ -331,13 +331,20 @@ function rowsOf(svg: string): string[] {
   return [0, 1, 2, 3, 4].map((y) => [0, 1, 2, 3, 4].map((x) => (lit.has(`${x},${y}`) ? "#" : ".")).join(""));
 }
 
+/** The one value a stylesheet declares for a property under a selector, written as the sheet writes the selector. */
+function declared(css: string, selector: string, property: string): string {
+  const found = rules(css).filter((r) => r.selector === selector).flatMap((r) => r.declarations).filter((d) => d.startsWith(`${property}:`));
+  assert.equal(found.length, 1, `${selector} sets ${property} once`);
+  return found[0].slice(property.length + 1).trim();
+}
+
 test("Hewn's edit glyph is one shape: in the web client's table, in its file, and on the cards that draw it", () => {
   const rows = /^\s*edit: \[([^\]]+)\]/m.exec(read(GLYPH_TABLE))?.[1].match(/[.#]{5}/g);
   assert.equal(rows?.length, 5, `${GLYPH_TABLE} has an edit glyph of five rows`);
   assert.deepEqual(rowsOf(read("design/hewn/glyphs/hewn/edit.svg")), rows, "design/hewn/glyphs/hewn/edit.svg");
   // Every card that draws the way in, not one named here: a card that comes later is held to the shape too.
   const wayIn = cards().flatMap((card) =>
-    [...read(join(HOME, card)).matchAll(/<button\b[^>]*\bclass="home-edit\b[^>]*>(<svg\b.*?<\/svg>)/g)].map(([, svg]) => ({ card, svg })),
+    [...read(join(HOME, card)).matchAll(/<button\b[^>]*\bclass="(?:[^"]*\s)?home-edit(?:\s[^"]*)?"[^>]*>(<svg\b.*?<\/svg>)/g)].map(([, svg]) => ({ card, svg })),
   );
   assert.ok(wayIn.some(({ card }) => join(HOME, card) === EDIT_HOME_CARD), "the Edit Home card shows the way in");
   for (const { card, svg } of wayIn) {
@@ -346,6 +353,8 @@ test("Hewn's edit glyph is one shape: in the web client's table, in its file, an
     assert.match(svg, /^<svg viewBox="0 0 4\.75 4\.75"/, `the way in's glyph on ${card} is 4.75 units wide and high`);
     assert.ok([...svg.matchAll(/<rect\b[^>]*>/g)].every(([rect]) => /width="0\.75" height="0\.75"/.test(rect)), `each of its pixels on ${card} is 0.75 of a cell`);
   }
+  // 4.75 units at 19 px is 4 px a unit: a pixel of 0.75 is 3 px, and 1 px is left between two.
+  for (const side of ["width", "height"]) assert.equal(declared(read(PARTS_CSS), ".home-edit svg", side), "19px", `.home-edit svg is 19px in ${side}`);
   const icons = [...read("design/hewn/cards/guidelines/icons-hewn.card.html").matchAll(/(<svg\b(?:(?!<svg\b).)*?<\/svg>)<\/span><span class="lbl"[^>]*>edit</g)];
   assert.ok(icons.length > 0, "the icons card shows the edit glyph");
   for (const [, svg] of icons) assert.deepEqual(rowsOf(svg), rows, "the edit glyph on the icons card");
@@ -385,11 +394,6 @@ test("the contrast sum gives what a browser measures: --text-3 at opacity .7 is 
 });
 
 test("the way into Edit Home rests under 3:1 by ruling, and the page gives the ratios its rule and the tokens make", () => {
-  const declared = (css: string, selector: string, property: string) => {
-    const found = rules(css).filter((r) => r.selector === selector).flatMap((r) => r.declarations).filter((d) => d.startsWith(`${property}:`));
-    assert.equal(found.length, 1, `${selector} sets ${property} once`);
-    return found[0].slice(property.length + 1).trim();
-  };
   const part = read(PARTS_CSS);
   assert.equal(declared(part, ".home-edit", "color"), "var(--text-3)");
   const opacity = declared(part, ".home-edit", "opacity");
