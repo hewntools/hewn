@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Widgets (ABI 2.3): a capability's data snapshot plus a layout, drawn by the platform on Home
 // and in agent chats. A widget names a read operation; the operation returns a view model for one
-// of the platform's templates. Capability code never ships widget HTML.
+// of the platform's templates (a card widget), or data that Hewn fills the tool's own layout file with (a widget the
+// tool draws itself, ABI 2.8; the second half of this file). No code of a tool's runs where a widget is shown.
 // The manifest side (WidgetManifest, sizes, rules) lives in manifest.ts.
-import { type CapabilityManifest, compileSchema, type JSONSchema, opKey, schemaErrors } from "./manifest.ts";
+import { type CapabilityManifest, compileSchema, type JSONSchema, opKey, schemaErrors, WIDGET_SIZES, type WidgetSize } from "./manifest.ts";
+import { text as fileText } from "./files.ts";
 import type { Files } from "./ports.ts";
 
 // The templates and view-model types are the spec's (Apache-2.0); the schemas and checks below are the host's.
@@ -61,17 +63,23 @@ export const TEMPLATE_SCHEMAS: Record<WidgetTemplate, JSONSchema> = {
   text: view("text", ["text"], { text: text(280), caption: text(80), reveal }),
 };
 
+/** The sizes a card widget's operation may return a view for (a card has no strip). */
 const SIZES = ["small", "medium", "large"] as const;
 
+/** Sizes to look for a view in, for `size`: that one, then each larger one, then each smaller one, nearest first. */
+const nearest = (size: string): WidgetSize[] => {
+  const at = Math.max(0, (WIDGET_SIZES as readonly string[]).indexOf(size));
+  return [...WIDGET_SIZES.slice(at), ...WIDGET_SIZES.slice(0, at).reverse()];
+};
+
 /** The view to draw at a size: the output itself, or its view for that size (else the nearest one). */
-export function viewFor(output: WidgetOutput, size: string): WidgetView {
+export function viewFor(output: WidgetOutput | OwnWidgetOutput, size: string): WidgetView | OwnWidgetView {
   if ("template" in output) return output as WidgetView;
-  const per = output as Partial<Record<(typeof SIZES)[number], WidgetView>>;
-  const order = size === "large" ? ["large", "medium", "small"] : size === "small" ? ["small", "medium", "large"] : ["medium", "large", "small"];
-  return per[order.find((s) => per[s as (typeof SIZES)[number]]) as (typeof SIZES)[number]]!;
+  const per = output as Partial<Record<WidgetSize, WidgetView | OwnWidgetView>>;
+  return per[nearest(size === "medium" ? "medium" : size).find((s) => per[s])!]!;
 }
 
-/** Why a value is not something the platform can draw (empty: it is): a view, or views per size. */
+/** Why a value is not something the platform can draw (empty: it is): a card's view, or its views per size. */
 export function viewErrors(value: unknown): string[] {
   if (value && typeof value === "object" && !Array.isArray(value) && !("template" in value)) {
     const keys = Object.keys(value);
@@ -122,17 +130,21 @@ export function widgetsBuildProblems(base: { manifest: CapabilityManifest; files
     if (!old && op.sideEffect !== "read") out.push(`${key} is new and ${op.sideEffect}: a widgets build adds read operations only`);
     if (!old && !used.has(key)) out.push(`${key} is new but no widget uses it`);
   }
-  const protectedFiles = (f: Files) => Object.keys(f).filter((p) => p.startsWith("migrations/") || p.startsWith("ui/")).sort();
+  // The widgets' own layout files (ui/widgets/) are the build's to change; the tool's screen isn't.
+  const protectedFiles = (f: Files) => Object.keys(f).filter((p) => p.startsWith("migrations/") || (p.startsWith("ui/") && !p.startsWith(LAYOUT_DIR))).sort();
   const before = protectedFiles(base.files), after = protectedFiles(next.files);
   for (const p of new Set([...before, ...after])) if (!sameBytes(base.files[p], next.files[p])) out.push(`${p} ${!base.files[p] ? "added" : !next.files[p] ? "removed" : "changed"} (a widgets build leaves data and UI alone)`);
   return out;
 }
 
-/** A plain-text rendering of a view model: what clients without MCP Apps (and logs) show. */
-export function viewText(title: string, output: WidgetOutput, size = "medium"): string {
+/** A plain-text rendering of a view: what clients without MCP Apps (and logs) show. */
+export function viewText(title: string, output: WidgetOutput | OwnWidgetOutput, size = "medium"): string {
   const v = viewFor(output, size);
   const cap = (s?: string) => (s ? `\n${s}` : "");
   switch (v.template) {
+    case "own":
+      // The tool's own words; else what its markup says, with the tags taken out.
+      return `${title}\n${v.text ?? v.html.replace(/<style[\s\S]*?<\/style>/g, " ").replace(/<[^>]*>/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim()}`;
     case "stat":
       return `${title}: ${v.value}${v.unit ? ` ${v.unit}` : ""}${cap(v.caption)}`;
     case "list":
@@ -144,4 +156,226 @@ export function viewText(title: string, output: WidgetOutput, size = "medium"): 
     case "text":
       return `${title}\n${v.text}${cap(v.caption)}`;
   }
+}
+
+// ---------- a widget the tool draws itself (ABI 2.8) ----------
+
+/** A widget the tool draws, filled for one size: its markup and CSS (shown where only Hewn's script runs) and its plain words. */
+export interface OwnWidgetView {
+  template: "own";
+  html: string;
+  css: string;
+  text?: string;
+}
+/** What Hewn keeps for a widget the tool draws: a filled view for each size it offers. */
+export type OwnWidgetOutput = Partial<Record<WidgetSize, OwnWidgetView>>;
+
+/** Where a tool keeps its widgets' layout files. */
+export const LAYOUT_DIR = "ui/widgets/";
+
+/** How big a layout file may be, what one size's markup or CSS may come to once filled, and the plain words. */
+export const LAYOUT_MAX = 64_000;
+export const OWN_MAX = 24_000;
+export const OWN_TEXT_MAX = 2000;
+
+/** A layout file, read: its CSS and a template for each size it has. */
+export interface Layout {
+  css: string;
+  templates: Partial<Record<WidgetSize, string>>;
+}
+
+const TAG = /\{\{([#^/]?)\s*([\w.]+)\s*\}\}/y;
+/** Attributes a tap is written in: the layout's own words, never the data's (hewn #266). */
+const TAP_ATTRS = new Set(["data-run", "data-open", "data-tap"]);
+/** Elements whose content is raw text (CSS, a script): no data goes in there. */
+const RAW = new Set(["style", "script", "textarea", "title"]);
+
+/**
+ * Where a template's `{{…}}` stand, checked before any data: a value (`{{name}}`) only as text or inside a quoted
+ * attribute value, and none at all in the CSS or in a tap's attribute. A section (`{{#…}}`, `{{^…}}`, `{{/…}}`) only
+ * keeps or drops the layout's own text, so it may stand inside a tag too (to keep an attribute or not).
+ */
+function placementErrors(html: string, where: string): string[] {
+  const out: string[] = [];
+  let state: "text" | "tag" | "quoted" | "raw" = "text";
+  let quote = "";
+  let attr = "";
+  let tagName = "";
+  let rawEnd = "";
+  for (let i = 0; i < html.length; ) {
+    TAG.lastIndex = i;
+    const m = TAG.exec(html);
+    if (m) {
+      const value = !m[1];
+      if (state === "raw") out.push(`${where}: {{${m[1]}${m[2]}}} is in a <${rawEnd}>: the CSS takes no data`);
+      else if (state === "tag" && value) out.push(`${where}: {{${m[2]}}} stands inside a tag: put it in a quoted attribute value or in the text`);
+      else if (state === "quoted" && TAP_ATTRS.has(attr)) out.push(`${where}: ${attr} is written in the layout, not filled from data ({{${m[1]}${m[2]}}})`);
+      i += m[0].length;
+      continue;
+    }
+    const c = html[i];
+    if (state === "text") {
+      if (html.startsWith("<!--", i)) {
+        const end = html.indexOf("-->", i + 4);
+        i = end < 0 ? html.length : end + 3;
+        continue;
+      }
+      if (c === "<" && /[A-Za-z]/.test(html[i + 1] ?? "")) {
+        const name = /^<([A-Za-z][A-Za-z0-9-]*)/.exec(html.slice(i))![1].toLowerCase();
+        (state = "tag"), (tagName = name), (attr = "");
+        i += name.length + 1;
+        continue;
+      }
+    } else if (state === "tag") {
+      if (c === '"' || c === "'") {
+        const before = /([A-Za-z_:][-A-Za-z0-9_:.]*)\s*=\s*$/.exec(html.slice(Math.max(0, i - 80), i));
+        (state = "quoted"), (quote = c), (attr = before ? before[1].toLowerCase() : "");
+      } else if (c === ">") {
+        state = RAW.has(tagName) ? "raw" : "text";
+        rawEnd = tagName;
+      }
+    } else if (state === "quoted") {
+      if (c === quote) state = "tag";
+    } else if (state === "raw" && html.slice(i, i + rawEnd.length + 2).toLowerCase() === `</${rawEnd}`) state = "text";
+    i++;
+  }
+  return [...new Set(out)];
+}
+
+/**
+ * A layout file read for the sizes a widget offers, or why it can't be used. The file holds `<style>` (any number, all
+ * of it the widget's CSS) and a `<template data-size="…">` for each size; everything the data can reach is checked here.
+ */
+export function parseLayout(file: string, offered: readonly string[], name = "the layout"): { layout?: Layout; errors: string[] } {
+  const errors: string[] = [];
+  if (file.length > LAYOUT_MAX) return { errors: [`${name} is over ${LAYOUT_MAX / 1000} KB`] };
+  const styles = [...file.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]);
+  const css = styles.join("\n");
+  if (/\{\{/.test(css)) errors.push(`${name}: the CSS takes no data (a {{…}} in a <style>)`);
+  const templates: Partial<Record<WidgetSize, string>> = {};
+  for (const m of file.matchAll(/<template\b([^>]*)>([\s\S]*?)<\/template>/gi)) {
+    const size = /\bdata-size\s*=\s*"([^"]*)"/.exec(m[1])?.[1];
+    if (!size || !(WIDGET_SIZES as readonly string[]).includes(size)) {
+      errors.push(`${name}: a <template> needs data-size="${WIDGET_SIZES.join("|")}"`);
+      continue;
+    }
+    if (templates[size as WidgetSize] !== undefined) errors.push(`${name}: two templates for ${size}`);
+    templates[size as WidgetSize] = m[2];
+    errors.push(...placementErrors(m[2], `${name} (${size})`));
+    try {
+      fillLayout(m[2], {});
+    } catch (e) {
+      errors.push(`${name} (${size}): ${(e as Error).message}`);
+    }
+  }
+  for (const s of offered) if (templates[s as WidgetSize] === undefined) errors.push(`${name} has no <template data-size="${s}">, a size the widget offers`);
+  return errors.length ? { errors } : { layout: { css, templates }, errors };
+}
+
+const ESC: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+/** A value as text, safe in text and in a quoted attribute value. */
+export const escapeHtml = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ESC[c]);
+
+/**
+ * Fill a template with data, in the cut-down Mustache the spec describes (WidgetData): `{{name}}` is the value as
+ * escaped text, `{{#name}}…{{/name}}` repeats for a list or shows for a value that's set, `{{^name}}…{{/name}}` shows
+ * for one that's empty, `{{.}}` is the current item. An object or a list where text belongs leaves nothing.
+ */
+export function fillLayout(template: string, data: unknown): string {
+  const tokens = template.split(/(\{\{[#^/]?\s*[\w.]+\s*\}\})/);
+  let i = 0;
+  const lookup = (stack: unknown[], name: string): unknown => {
+    if (name === ".") return stack[stack.length - 1];
+    const [first, ...rest] = name.split(".");
+    let v: unknown;
+    for (let d = stack.length - 1; d >= 0; d--) {
+      const c = stack[d];
+      if (c && typeof c === "object" && !Array.isArray(c) && Object.hasOwn(c, first)) {
+        v = (c as Record<string, unknown>)[first];
+        break;
+      }
+    }
+    for (const k of rest) v = v && typeof v === "object" && !Array.isArray(v) && Object.hasOwn(v, k) ? (v as Record<string, unknown>)[k] : undefined;
+    return v;
+  };
+  const empty = (v: unknown) => !v || (Array.isArray(v) && !v.length);
+  const run = (stack: unknown[], emit: boolean, until?: string): string => {
+    let out = "";
+    while (i < tokens.length) {
+      const t = tokens[i++];
+      const m = /^\{\{([#^/]?)\s*([\w.]+)\s*\}\}$/.exec(t);
+      if (!m) {
+        if (emit) out += t;
+        continue;
+      }
+      const [, kind, name] = m;
+      if (kind === "/") {
+        if (name !== until) throw new Error(`{{/${name}}} closes ${until ? `{{#${until}}}` : "nothing"}`);
+        return out;
+      }
+      const v = emit ? lookup(stack, name) : undefined;
+      if (!kind) {
+        if (emit && (typeof v === "string" || typeof v === "number" || typeof v === "boolean")) out += escapeHtml(v);
+        continue;
+      }
+      const start = i;
+      if (kind === "^") out += run(stack, emit && empty(v), name);
+      else {
+        const items = !emit || empty(v) ? [] : Array.isArray(v) ? v : [v];
+        if (!items.length) run(stack, false, name);
+        for (const item of items) {
+          i = start;
+          out += run([...stack, item], true, name);
+        }
+      }
+    }
+    if (until) throw new Error(`{{#${until}}} is never closed`);
+    return out;
+  };
+  return run([data], true);
+}
+
+/**
+ * What a widget the tool draws becomes, for the sizes it offers: its layout filled with the operation's data. Throws
+ * with words a builder can act on when the data isn't an object or a size comes out too big.
+ */
+export function ownViews(layout: Layout, data: unknown, offered: readonly string[]): OwnWidgetOutput {
+  if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("a widget with a layout returns an object: the data its layout is filled with");
+  const t = (data as { text?: unknown }).text;
+  if (t !== undefined && (typeof t !== "string" || t.length > OWN_TEXT_MAX)) throw new Error(`"text" is a string of at most ${OWN_TEXT_MAX} characters`);
+  if (layout.css.length > OWN_MAX) throw new Error(`its CSS is over ${OWN_MAX / 1000} KB`);
+  const out: OwnWidgetOutput = {};
+  for (const s of offered as WidgetSize[]) {
+    const template = layout.templates[s];
+    if (template === undefined) continue;
+    const html = fillLayout(template, data).trim();
+    if (html.length > OWN_MAX) throw new Error(`filled at ${s}, its markup is over ${OWN_MAX / 1000} KB`);
+    out[s] = { template: "own", html, css: layout.css, ...(typeof t === "string" ? { text: t } : {}) };
+  }
+  return out;
+}
+
+/** Whether a stored output is a widget the tool drew (its views are "own"), not a card's. */
+export const isOwnOutput = (v: unknown): v is OwnWidgetOutput =>
+  !!v && typeof v === "object" && !("template" in v) && Object.values(v as object).some((x) => (x as { template?: unknown } | null)?.template === "own");
+
+/**
+ * The layouts of a manifest's widgets, read from its files: each parsed one by its widget's name, and why the others
+ * can't be used (a file that's missing, or one `parseLayout` refuses), in words for whoever wrote it.
+ */
+export function readLayouts(manifest: CapabilityManifest, files: Files): { layouts: Map<string, Layout>; errors: string[] } {
+  const layouts = new Map<string, Layout>();
+  const errors: string[] = [];
+  for (const w of manifest.widgets ?? []) {
+    if (!w.layout) continue;
+    const file = files[w.layout];
+    if (!file) {
+      errors.push(`widget ${w.name}: its layout ${w.layout} is missing`);
+      continue;
+    }
+    const read = parseLayout(fileText(file), w.sizes, w.layout);
+    if (read.layout) layouts.set(w.name, read.layout);
+    errors.push(...read.errors.map((e) => `widget ${w.name}: ${e}`));
+  }
+  return { layouts, errors };
 }

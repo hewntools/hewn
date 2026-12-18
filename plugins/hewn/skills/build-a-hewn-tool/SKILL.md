@@ -44,7 +44,7 @@ Call chains have 30 seconds, with up to 120 seconds of model waiting excluded; w
 
 ### capability.json
 
-Set `"abi"` to the lowest Hewn ABI (`major.minor`) whose features you use; this Hewn implements 2.7. Features after 2.0 are marked "(ABI 2.x)"; if you use none, write `"abi": "2.0"`. Using a feature newer than you declare fails validation.
+Set `"abi"` to the lowest Hewn ABI (`major.minor`) whose features you use; this Hewn implements 2.8. Features after 2.0 are marked "(ABI 2.x)"; if you use none, write `"abi": "2.0"`. Using a feature newer than you declare fails validation.
 
 Keep `id` equal to the tool's id: for a change, the `capabilityId` you packed; for a new tool, its name in lowercase letters, digits and dashes ("Plant Care" → `plant-care`). Each operation has `name` (snake_case), `description`, `version` (contract major, integer ≥1), `inputSchema` and `outputSchema` (JSON Schema 2020-12; input must be `type: object`), and `sideEffect`:
 

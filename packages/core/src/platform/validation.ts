@@ -10,7 +10,7 @@ import { deadlineOf } from "../deadline.ts";
 import { fuzz } from "../fuzz.ts";
 import { bytes, contentHash, encodeVersion, text, versionFiles } from "../files.ts";
 import { abiAtLeast, type CapabilityManifest, connectOperation, contractBreaks, isConnection, type OperationManifest, opKey, sourceWords, stampSource, type ToolSource, validateManifest, widgetOf } from "../manifest.ts";
-import { viewErrors, widgetsBuildProblems } from "../widgets.ts";
+import { type Layout, ownViews, readLayouts, viewErrors, widgetsBuildProblems } from "../widgets.ts";
 import { inspectRequest, type ModelHandler, structured } from "../models.ts";
 import { migrationProblems, migrationsOf } from "../migrations.ts";
 import type { Advisory, Audit, CallHandler, CheckResult, CheckWarning, CodeRef, ExecutionTarget, Files, StateRef, VisualCheckResult, VisualShot } from "../ports.ts";
@@ -169,6 +169,9 @@ export class Validation extends Domain {
     }
     const manifestErrors = validateManifest(manifest, id);
     if (manifest?.ui?.available && !workspace["ui/index.html"]) manifestErrors.push("ui.available but ui/index.html is missing");
+    // A widget the tool draws itself: its layout file is there, and data can only land where it stays text.
+    const { layouts, errors: layoutErrors } = manifestErrors.length ? { layouts: new Map<string, Layout>(), errors: [] } : readLayouts(manifest, workspace);
+    manifestErrors.push(...layoutErrors);
     if (manifestErrors.length) fail("manifest invalid", manifestErrors);
     step("manifest valid");
 
@@ -337,7 +340,7 @@ export class Validation extends Domain {
       }
       if (!cases.length) softFail("tests/cases.json must contain at least one case");
       const untested = (manifest.widgets ?? []).filter((w) => !cases.some((c) => !c.expectError && `${c.operation}@${c.version ?? manifest.operations.filter((o) => o.name === c.operation).reduce((n, o) => Math.max(n, o.version), 0)}` === w.operation));
-      if (untested.length) softFail("every widget needs a test case for its operation (the case's output must match a template)", untested.map((w) => `${w.name}: no case calls ${w.operation}`));
+      if (untested.length) softFail("every widget needs a test case for its operation (a card widget's output must match a template; a widget with a layout must fill it)", untested.map((w) => `${w.name}: no case calls ${w.operation}`));
       // Run every case (not just up to the first failure) so the owner and the builder see the whole picture.
       const failed: string[] = [];
       onTests(0, cases.length);
@@ -347,7 +350,7 @@ export class Validation extends Domain {
         try {
           const op = caseOperation(manifest, c);
           const before = await this.runtime.countState(testState, code);
-          const { result, inserted } = await this.runCase(manifest, { capabilityId: id, code, state: testState, secrets: c.secrets, config: c.config, watch, onRefusedHosts: triedBy(opOf(c), c.config) }, c);
+          const { result, inserted } = await this.runCase(manifest, { capabilityId: id, code, state: testState, secrets: c.secrets, config: c.config, watch, onRefusedHosts: triedBy(opOf(c), c.config) }, c, layouts);
           // A case that passed (one that expects an error is about the error, not what the call left behind).
           if (op && !c.expectError) undeclaredDelete(op, { before, after: await this.runtime.countState(testState, code), inserted }, `test '${c.name}'`);
           if (op && !c.expectError && !views.has(opKey(op.name, op.version))) views.set(opKey(op.name, op.version), result);
@@ -483,17 +486,40 @@ export class Validation extends Domain {
       // taken): with sample data, what each shows on a tool filled with it; else its test case's output
       stopIfStalled();
       const widgetsChanged = !!manifest.widgets?.length && (build.kind === "widgets" || JSON.stringify(manifest.widgets) !== JSON.stringify(base?.row.manifest.widgets));
-      if (widgetsChanged && visualCheck && abiAtLeast(manifest, "2.3")) {
+      // The sheet draws the card widgets. A widget the tool draws itself is filled with the sample data instead: what
+      // doesn't fill fails here, as it would on Home.
+      const cards = (manifest.widgets ?? []).filter((w) => !w.layout);
+      if (widgetsChanged && sample && abiAtLeast(manifest, "2.8")) {
+        const unfilled: string[] = [];
+        for (const w of manifest.widgets!.filter((x) => layouts.has(x.name))) {
+          await breathe();
+          stopIfStalled();
+          const [operation, version] = w.operation.split("@");
+          await this.replayCall(manifest, { ...sampleTarget, onRefusedHosts: triedBy(w.operation) }, { operation, version: Number(version) }, "to fill its widget").then(
+            (r) => {
+              try {
+                ownViews(layouts.get(w.name)!, r.result, w.sizes);
+              } catch (e) {
+                unfilled.push(`${w.name}: ${(e as Error).message}`);
+              }
+            },
+            () => {},
+          );
+        }
+        if (unfilled.length) softFail("a widget's layout couldn't be filled with the sample data", unfilled);
+        else if (layouts.size) step(`its own widgets fill with the sample data: ${[...layouts.keys()].join(", ")}`);
+      }
+      if (widgetsChanged && cards.length && visualCheck && abiAtLeast(manifest, "2.3")) {
         const sampled = new Map<string, unknown>();
         if (sample)
-          for (const w of manifest.widgets!) {
+          for (const w of cards) {
             await breathe();
             stopIfStalled();
             const [operation, version] = w.operation.split("@");
             const r = await this.replayCall(manifest, { ...sampleTarget, onRefusedHosts: triedBy(w.operation) }, { operation, version: Number(version) }, "in the widget sheet").catch(() => undefined);
             if (r && !viewErrors(r.result).length) sampled.set(w.operation, r.result);
           }
-        const widgets = manifest.widgets!.map((w) => ({ name: w.name, title: w.title, sizes: w.sizes, view: sampled.get(w.operation) ?? views.get(w.operation) ?? null }));
+        const widgets = cards.map((w) => ({ name: w.name, title: w.title, sizes: w.sizes, view: sampled.get(w.operation) ?? views.get(w.operation) ?? null }));
         const v = await visualCheck(copyId, { manifest, widgets, invoke: async () => ({ result: null }) });
         if (v.skipped) step(`widget check skipped: ${v.skipped}`);
         else {
@@ -1048,7 +1074,7 @@ export class Validation extends Domain {
     );
   }
 
-  private async runCase(manifest: CapabilityManifest, target: ExecutionTarget, c: TestCase) {
+  private async runCase(manifest: CapabilityManifest, target: ExecutionTarget, c: TestCase, layouts = new Map<string, Layout>()) {
     const label = `test '${c.name}'`;
     try {
       const declared = manifest.requires?.capabilities ?? [];
@@ -1091,7 +1117,16 @@ export class Validation extends Domain {
         `on ${label}`,
       );
       if (c.expectError) throw new Error(`${label}: expected an error, got ${JSON.stringify(result)}`);
-      const problems = widget ? viewErrors(result) : [];
+      // A card's output matches a template. A widget the tool draws returns data, which must fill its layout.
+      const layout = widget?.layout ? layouts.get(widget.name) : undefined;
+      if (layout) {
+        try {
+          ownViews(layout, result, widget!.sizes);
+        } catch (e) {
+          throw new Error(`${label}: widget ${widget!.name}: ${(e as Error).message}`);
+        }
+      }
+      const problems = widget && !widget.layout ? viewErrors(result) : [];
       if (problems.length) throw new Error(`${label}: widget ${widget!.name} returned something no template can draw: ${problems.join("; ")}`);
       if (c.expect !== undefined && !matches(c.expect, result)) {
         throw new Error(`${label}: expected ${JSON.stringify(c.expect)}, got ${JSON.stringify(result)}`);

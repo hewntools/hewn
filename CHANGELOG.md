@@ -4,6 +4,13 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 ## 0.4.17 (unreleased)
 
+### New
+
+- **A tool can draw its own widget.** A widget can now be the tool's own drawing, in its own look, instead of one of Hewn's five cards: the tool writes a layout, and Hewn fills it with the tool's data and shows it on Home. No script a tool wrote runs in a widget, and nothing in it loads from an outside address. New in ABI 2.8; card widgets work as before. See [Writing a tool](spec/tools.md#a-widget-the-tool-draws-since-28).
+- **A strip, the smallest widget.** A widget its tool draws can be a strip of 2 × 1 cells: one line on Home. See [Using Hewn](docs/using-hewn.md#home).
+- **Reading List draws its own widget.** On the nightstand shows the book as its cover, in the same cloth colour as on the tool's screen, with how far you are, in four sizes. A Reading List installed earlier keeps its card widget: Hewn's tools are yours once installed and don't update themselves. See [Examples](docs/capabilities.md#examples).
+- **A widget that couldn't refresh says when it last did.** Under a widget its tool draws, a mark shows how old the view is; a click on it opens the widget's menu with the reason at the top, above Refresh and Ask builder to fix this. See [Using Hewn](docs/using-hewn.md#home).
+
 ### Changes
 
 - **Home's grid has the same cells on every screen.** Each tool and widget takes the same cells on a phone and on a desktop, as on a phone's home screen. A wider window gets more columns, not bigger ones: four on a phone, then eight, twelve or sixteen. A tool's icon is a little smaller on a desktop, and its name sits under it. A widget is small (2 × 2 cells), medium (4 × 2) or large (4 × 4), the same box everywhere, so on a phone a small widget no longer takes the whole row. A list widget shows as many rows as fit its box. See [Using Hewn](docs/using-hewn.md#home).

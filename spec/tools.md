@@ -4,7 +4,7 @@ A tool is a small program its owner keeps: typed operations over its own private
 
 This page is for writing one by hand. On Hewn, a builder agent usually writes tools from a description; it gets the same contract as a prompt, [`builder-brief.md`](builder-brief.md). The concepts and invariants behind it are in [`capability-model.md`](capability-model.md). The exact types are in [`src/`](src) and the JSON Schemas in [`schemas/`](schemas).
 
-Everything here is [ABI](README.md#versions) 2.7. Anything added after 2.0 is marked with the version that added it ("since 2.1"); a tool may use it only if its manifest declares at least that version.
+Everything here is [ABI](README.md#versions) 2.8. Anything added after 2.0 is marked with the version that added it ("since 2.1"); a tool may use it only if its manifest declares at least that version.
 
 ## Layout
 
@@ -19,9 +19,10 @@ tests/cases.json       test cases the host runs before it promotes a version
 sample/calls.json      sample data (since 2.5): calls replayed on an empty tool, on request
 ui/index.html          optional: the tool's own UI (with any other files under ui/)
 ui/icon.svg            optional: the app icon (Hewn's convention is a 5×5 pixel glyph)
+ui/widgets/NAME.html   optional (since 2.8): the layout of a widget the tool draws itself
 ```
 
-Widgets have no files of their own: they are declared in the manifest and backed by read operations (see [Widgets](#widgets-since-23)).
+A card widget has no file of its own: it is declared in the manifest and backed by a read operation. A widget the tool draws (since 2.8) adds its layout file (see [Widgets](#widgets-since-23)).
 
 ## The manifest
 
@@ -72,6 +73,7 @@ The `abi` field says which version of the contract the tool is written against. 
 | 2.5 | `source`, `requires.capabilities[]` `hub` and `minVersion` (both the host's to write), `sample/calls.json` |
 | 2.6 | `config[].suggested` |
 | 2.7 | `license` (the host's to write, when the owner shares the tool) |
+| 2.8 | A widget's `layout` (a [widget the tool draws](#a-widget-the-tool-draws-since-28)), and the widget size `strip` |
 
 Declare the lowest version whose features you use. The history is also in [`src/abi.ts`](src/abi.ts) (`ABI_HISTORY`).
 
@@ -227,8 +229,8 @@ A host validates a new version, then promotes it. Hewn does this, in order:
 3. Every operation contract is compatible with the active version (see [Changing a published operation](#changing-a-published-operation)).
 4. Every operation in `requires.capabilities` exists.
 5. Migrations are append-only and non-destructive.
-6. All test cases pass. Every widget's operation needs a case, and its output must be a view a template can draw. Since 2.5: if there's `sample/calls.json`, it replays in order on a fresh database, every call without an error. In both (since Hewn 0.4.11), an operation not declared `destructive` that leaves a table with fewer rows (or drops it) and adds none to it fails (`set_place leaves nights with fewer rows and adds none: declare it destructive`).
-7. If there's a UI, it's rendered headlessly on an empty database, in light and dark mode, on a desktop screen (1280 px wide) and a phone's (390 px), and (since 2.5, with sample data) again on a database filled with it; an uncaught error, a `console.error` or a failed request on either screen fails the version. The owner's screenshot is the filled one. Changed widgets are drawn in every size they offer, showing what they'd show with the sample data when there is some, whether or not the tool has a UI: the owner sees that sheet beside the UI's screenshot.
+6. All test cases pass. Every widget's operation needs a case, and its output must be a view a template can draw, or (since 2.8) data that fills the widget's layout. Since 2.5: if there's `sample/calls.json`, it replays in order on a fresh database, every call without an error. In both (since Hewn 0.4.11), an operation not declared `destructive` that leaves a table with fewer rows (or drops it) and adds none to it fails (`set_place leaves nights with fewer rows and adds none: declare it destructive`).
+7. If there's a UI, it's rendered headlessly on an empty database, in light and dark mode, on a desktop screen (1280 px wide) and a phone's (390 px), and (since 2.5, with sample data) again on a database filled with it; an uncaught error, a `console.error` or a failed request on either screen fails the version. The owner's screenshot is the filled one. Changed card widgets are drawn in every size they offer, showing what they'd show with the sample data when there is some, whether or not the tool has a UI: the owner sees that sheet beside the UI's screenshot. A widget the tool draws is filled with the sample data instead, and a layout that can't be filled fails the version.
 8. Migrations are dry-run on a copy of the live database.
 9. The version is frozen (immutable). If an agent asked for a new tool or a change to an existing one, or wrote and submitted it, it goes live or waits for the owner's review (build status `review`) by the agent's approval mode ([agents.md](agents.md#builds)): on Checking required it waits; on Full auto it waits only when it asks for new access or a new setting. The owner approves or rejects exactly this version, looking at its diff and its renders.
 10. The live database is backed up, migrations are applied, and the version becomes active.
@@ -331,7 +333,10 @@ Don't make a write depend on the model: store the record first, and fill generat
 
 ## Widgets (since 2.3)
 
-A widget is a small card the host draws from a tool's data: on the owner's Home, and in agent chats. The tool writes no HTML for it. It declares the widget and a **read** operation that returns a view model for one of five templates; the host draws it.
+A widget shows a tool's data at a glance: on the owner's Home, and in agent chats. The tool declares it, with a **read** operation behind it. There are two kinds:
+
+- **A card widget:** the operation returns a view model for one of five templates, and the host draws the card. The tool writes no HTML for it. See [Views](#views).
+- **A widget the tool draws** (since 2.8): the tool writes the widget's markup and CSS in a layout file, and the host fills it with what the operation returns. See [A widget the tool draws](#a-widget-the-tool-draws-since-28).
 
 ```json
 "abi": "2.3",
@@ -353,7 +358,8 @@ A widget is a small card the host draws from a tool's data: on the owner's Home,
 | `title` | At most 40 characters. |
 | `description` | Optional, at most 200. |
 | `operation` | `name@N` of a declared **read** operation. |
-| `sizes` | One or more of `small` (2 × 2 of Home's cells, 158 × 158 px), `medium` (4 × 2, 338 × 158), `large` (4 × 4, 338 × 354). Each is the same box on a phone and on a desktop; the widget shows as much as fits it. |
+| `sizes` | One or more of `small` (2 × 2 of Home's cells, 158 × 158 px), `medium` (4 × 2, 338 × 158), `large` (4 × 4, 338 × 354). Each is the same box on a phone and on a desktop; the widget shows as much as fits it. Since 2.8, a widget with a `layout` may also offer `strip` (2 × 1, 158 × 60): one line. |
+| `layout` | Optional, since 2.8: `"ui/widgets/<name>.html"`, the layout file of a [widget the tool draws](#a-widget-the-tool-draws-since-28). Without it, the widget is a card. |
 | `refresh.every` | How often Home refreshes it while open: `"15m"`, `"1h"`; between 5m and 24h, default 30m. An open Home also redraws it within a few seconds of any call that writes to this tool, so it needs no Refresh button for this tool's own data; the timer is for what changes without a write here, like the date, or data the widget reads from another tool. |
 | `open` | Optional: `"ui"` or `"ui#section"`, where a tap goes. Needs `ui.available`; the UI sees `#section` as its `location.hash`. Without it, a tap opens the tool's page in the host. |
 
@@ -376,11 +382,82 @@ The operation returns one view, or a view per size (`{ "medium": {…}, "large":
 
 Declare the widget operation's `outputSchema` loosely (`{ "type": "object" }`); the host checks each view against its template. A top-level required `template` works only for a single view, not views per size.
 
+### A widget the tool draws (since 2.8)
+
+With a `layout`, the widget is the tool's own drawing, in the tool's own look. The tool writes markup and CSS; the host fills them with what the widget's operation returns, and shows the result on Home in a frame the size of the widget. **No script a tool wrote runs in a widget**, and nothing in it loads from an outside address.
+
+```json
+"abi": "2.8",
+"widgets": [{
+  "name": "nightstand",
+  "version": 1,
+  "title": "On the nightstand",
+  "operation": "widget_nightstand@1",
+  "layout": "ui/widgets/nightstand.html",
+  "sizes": ["strip", "small", "medium"]
+}]
+```
+
+**The layout file** is in `ui/widgets/`, named in lower-case letters, digits, `-` and `_`, and at most 64 KB. It holds:
+
+- `<style>` elements: the widget's CSS, the same for every size.
+- one `<template data-size="…">` for each size the widget offers: that size's markup.
+
+```html
+<style>
+  .book { box-sizing: border-box; height: 100%; padding: 12px; color: var(--text); }
+  .book b { font-size: 28px; }
+</style>
+<template data-size="strip"><div class="book"><b>{{percent}}%</b> {{title}}</div></template>
+<template data-size="small">
+  <div class="book"><b>{{percent}}%</b><p>{{title}}</p></div>
+</template>
+<template data-size="medium">
+  <div class="book">
+    <b>{{percent}}%</b>
+    <p title="{{title}}">{{title}}</p>
+    <ul>{{#others}}<li>{{title}}: {{percent}}%</li>{{/others}}</ul>
+    {{^count}}<p>Nothing on the nightstand</p>{{/count}}
+  </div>
+</template>
+```
+
+**The data.** The operation returns an object; declare its `outputSchema` as `{ "type": "object" }`. Two things about it:
+
+- `text`, a string of at most 2000 characters, is the widget in plain words: what an agent's chat shows. Without it, the chat shows the words of the filled markup.
+- Everything else is what the layout needs, under names of the tool's choosing.
+
+**Filling.** The host fills the template of every size the widget offers:
+
+- `{{name}}` is the value, as text. `{{book.title}}` reads into an object, and `{{.}}` is the current item. Only a string, a number or a boolean prints.
+- `{{#name}}…{{/name}}` repeats its content for each item of a list, and shows it once for any other value that's set. Inside it, a name is looked up in the item first, then in what's around it: give every item every key its rows print, or a row prints the outer value.
+- `{{^name}}…{{/name}}` shows its content when the value is empty: `false`, `null`, `0`, an empty string, an empty list, or a name that isn't there.
+
+A value is always escaped, so markup in the data shows as the characters it is. It may stand in the text and inside a quoted attribute value, and nowhere else: not in the CSS, not as a tag or an attribute, not in an unquoted value. A section may stand inside a tag, to keep one of the layout's own attributes or leave it out. A version whose layout breaks these rules fails validation.
+
+**What the frame draws.** The host copies the filled markup into the frame, and copies only:
+
+- these HTML elements: `div`, `span`, `p`, `b`, `i`, `em`, `strong`, `small`, `s`, `u`, `br`, `hr`, `ul`, `ol`, `li`, `dl`, `dt`, `dd`, `h1`–`h4`, `time`, `sup`, `sub`, `img`, `table`, `thead`, `tbody`, `tr`, `th`, `td`, `figure`, `figcaption`.
+- these SVG elements: `svg`, `g`, `path`, `circle`, `ellipse`, `rect`, `line`, `polyline`, `polygon`, `text`, `tspan`, `defs`, `linearGradient`, `radialGradient`, `stop`, `clipPath`, `mask`, `title`, `desc`.
+- these attributes: `class`, `id`, `style`, `title`, `role`, `hidden`, `lang`, `dir`, `alt`, `width`, `height`, any `aria-*`, and SVG's geometry and paint attributes (`viewBox`, `d`, `fill`, `stroke`, `transform` and the like).
+- an `<img>`'s `src` when it is a `data:` image (PNG, JPEG, WebP, GIF or SVG).
+
+Everything else is left out: a `<script>`, an inline handler such as `onclick`, a link, a form, a frame, a `<meta>`. An attribute or the CSS may point at something inside the widget (`url(#gradient)`) or carry an image in itself (`url(data:image/…)`); an attribute that names any other address is left out, and CSS that does (`url(https://…)`, `@import`) is left out whole. Fonts are the device's.
+
+**Fitting the box.** The frame is exactly the widget's box, and what falls outside it is cut off:
+
+- Sizes are `strip` 158 × 60 px, `small` 158 × 158, `medium` 338 × 158 and `large` 338 × 354, the same on a phone and on a desktop.
+- The host puts the tool's icon in the top right corner. Keep 36 × 36 px free there.
+- The background is the tool's to paint. A widget that paints none sits on the host's surface.
+- The frame loads the host's style sheet and follows the owner's light or dark theme, so the CSS can use its tokens (`var(--text)`, `var(--text-2)`, `var(--surface-2)`) and `light-dark()`.
+
+**Taps and chats.** The widget takes no taps of its own: a tap anywhere on it goes where `open` says. In an agent's chat it is shown as its plain words.
+
 ### Rules
 
 - **Drawing is read-only.** The widget's operation runs with a database it can only read (a statement that would write is refused before it runs), may call only read operations of other tools, gets no `ctx.model`, and its secret updates are dropped. Compute from stored data; fetch and generate in other operations. Pressing a button is a normal call.
 - **Input:** if the operation takes input (which list to show), the owner sets it when placing the widget, and it's checked against `inputSchema`. Give every property a default so `{}` works.
-- **Tests:** every widget's operation needs a test case; it runs read-only and its output must be a view a template can draw. Seed data with earlier cases so the check sees real content. Hewn also draws every offered size during validation and fails a size whose content doesn't fit. It measures text at least as wide as SF, the widest font Home is seen in (Arial's widths with a little added between letters; Liberation Sans or Arimo on Linux), so a widget's Latin, Greek or Cyrillic text gets the same verdict on every machine, and what passes isn't cut off on a Mac or an iPhone. Other scripts and emoji are drawn in the machine's own fonts. On a machine with none of those fonts, the fit isn't measured, and the build's log says so.
+- **Tests:** every widget's operation needs a test case; it runs read-only and its output must be a view a template can draw. For a widget the tool draws, the case's result must fill the layout: an object, with each size's filled markup and the CSS at most 24 KB each; the sample data must fill it too. Seed data with earlier cases so the check sees real content. Hewn also draws every offered size during validation and fails a size whose content doesn't fit. It measures text at least as wide as SF, the widest font Home is seen in (Arial's widths with a little added between letters; Liberation Sans or Arimo on Linux), so a widget's Latin, Greek or Cyrillic text gets the same verdict on every machine, and what passes isn't cut off on a Mac or an iPhone. Other scripts and emoji are drawn in the machine's own fonts. On a machine with none of those fonts, the fit isn't measured, and the build's log says so.
 
 ## Tool UIs
 
@@ -421,7 +498,7 @@ The UI acts for the owner, with authority limited to its own tool (`caller` is `
 
 ## Example: a running log
 
-A complete tool, adapted from [`../seeds/running-log`](../seeds/running-log). It uses only ABI 2.0. Two more examples use ABI 2.3: [`reading-list`](../seeds/reading-list) (a widget, and a `destructive` operation) and [`habits`](../seeds/habits) (a widget with a button that runs a write operation).
+A complete tool, adapted from [`../seeds/running-log`](../seeds/running-log). It uses only ABI 2.0. Two more examples: [`reading-list`](../seeds/reading-list) (ABI 2.8: a widget the tool draws, and a `destructive` operation) and [`habits`](../seeds/habits) (ABI 2.3: a card widget with a button that runs a write operation).
 
 `capability.json`:
 

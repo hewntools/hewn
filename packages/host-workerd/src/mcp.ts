@@ -8,7 +8,7 @@ import { PlatformError } from "@hewntools/core/errors.ts";
 import type { JSONSchema } from "@hewntools/core/manifest.ts";
 import type { CapabilitySummary, ClientCheck, Platform } from "@hewntools/core/platform.ts";
 import { toBase64 } from "@hewntools/core/files.ts";
-import { viewText } from "@hewntools/core/widgets.ts";
+import { isOwnOutput, viewText } from "@hewntools/core/widgets.ts";
 import { SKILL_PATH } from "@hewntools/core/skill.ts";
 import { AGENT_TOOLS, type AgentTool, SERVER_INSTRUCTIONS } from "@hewntools/spec/agents.ts";
 import { WIDGET_APP_MIME, WIDGET_APP_URI } from "./surface/widget-app.ts";
@@ -142,7 +142,10 @@ function platformTools(platform: Platform, agent: Agent, caps: CapabilitySummary
       handler: async (a) => {
         const r = await platform.widget(agent, a.capabilityId, a.widget, a.input ?? {});
         const sizes = platform.activeManifest(a.capabilityId).widgets?.find((w) => w.name === a.widget)?.sizes ?? ["medium"];
-        return { ...r, icon: await widgetIcon(platform, a.capabilityId), input: a.input ?? {}, size: sizes.includes(a.size) ? a.size : sizes.includes("medium") ? "medium" : sizes[0] };
+        const size = sizes.includes(a.size) ? a.size : sizes.includes("medium") ? "medium" : sizes[0];
+        // A widget its tool draws: an agent gets its words, never its markup (a chat shows them as a text card).
+        const view = isOwnOutput(r.view) ? { template: "text" as const, text: cut(viewText("", r.view, size).trim() || r.title, 280) } : r.view;
+        return { ...r, view, icon: await widgetIcon(platform, a.capabilityId), input: a.input ?? {}, size };
       },
       format: (r) => ({ content: [{ type: "text", text: viewText(r.title, r.view, r.size) }], structuredContent: r }),
     },

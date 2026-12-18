@@ -29,7 +29,7 @@ A **tool** is one small piece of software of your own: a Running Log, a Reading 
   +---------------------------+-------------------+----------+------+-------+
   ```
 
-- It can have its own **screen** (UI), which the web client opens, and **[widgets](using-hewn.md#home)** for Home and for agents' chats.
+- It can have its own **screen** (UI), which the web client opens, and **[widgets](using-hewn.md#home)** for Home and for agents' chats. A widget is a card Hewn draws from the tool's data, or the tool's own drawing in its own look, which Hewn fills with the tool's data. No script a tool wrote runs in a widget.
 
   ![Reading List's screen: two books being read, with how far along each is and the page to update, and 2026 on the shelf, the six books finished this year as spines by month](images/tool-screen.png)
 
