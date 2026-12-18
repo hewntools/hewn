@@ -130,9 +130,10 @@ fieldset.job legend .sub { color: var(--text-2); }
 .side-list > .side-item[aria-current="page"] { background: var(--surface-3); color: var(--text); font-weight: 600; }
 
 /* ---------- Inbox: its panel's quiet text, its Recent, and a pulsing pixel while something builds ---------- */
-/* The panel is glass and opens over any page, a tool's own screen too. Its quiet lines are in --text, the one colour
-   that reads at 4.5:1 whatever lies behind; their size and weight keep them second to a row's title. */
-.inbox-panel { --text-2: var(--text); --text-3: var(--text); }
+/* The panel is glass and opens over any page, a tool's own screen too. Its quiet text is in --text, the one colour
+   that reads at 4.5:1 whatever lies behind; size and weight keep it second to a row's title. Text only: a status
+   dot keeps its own colour. */
+.inbox-panel :is(.muted, small, .faint, .eyebrow, .segmented button) { color: var(--text); }
 .inbox-eyebrow { padding: 6px 10px; }
 .inbox-recent { padding: 0 10px; }
 .inbox-recent > li { min-height: 36px; padding: 4px 0; }

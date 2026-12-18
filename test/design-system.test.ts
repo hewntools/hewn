@@ -508,11 +508,12 @@ test("a menu's text reads at 4.5:1 whatever lies behind the glass: a black page 
   assert.ok(line, "the page has the glass's text contrast");
   assert.ok(line.includes(`${lightRatio.toFixed(1)}:1 in light mode and ${darkRatio.toFixed(1)}:1 in dark`), `the page gives ${lightRatio.toFixed(1)}:1 light and ${darkRatio.toFixed(1)}:1 dark`);
   // The Inbox's panel opens over any page too (over a tool's own screen), and most of its words are quiet ones: a
-  // row's detail, a heading, what happened lately. Inside it the two quiet colours are --text, the colour measured
-  // above. The cards check reads what the browser computes for them.
+  // row's detail, a heading, a tab's label, what happened lately. The panel draws its quiet text in --text, the colour
+  // measured above: text only, so a status dot keeps its own colour. The cards check reads what the browser computes.
   const parts = read(PARTS_CSS);
-  for (const token of ["--text-2", "--text-3"]) assert.equal(declared(parts, ".inbox-panel", token), "var(--text)", `inside the Inbox's panel ${token} is --text`);
-  for (const [name, token] of [["small, .muted", "--text-2"], [".faint", "--text-3"], [".eyebrow", "--text-2"]]) assert.equal(declared(ui, name, "color"), `var(${token})`, `${name} takes ${token}, which the panel sets`);
+  assert.equal(declared(parts, ".inbox-panel :is(.muted, small, .faint, .eyebrow, .segmented button)", "color"), "var(--text)", "the Inbox's panel draws its quiet text in --text");
+  assert.equal(rules(parts).filter((r) => r.selector === ".inbox-panel").length, 0, "the panel sets no token: a status dot inside it keeps --text-3");
+  for (const [name, token] of [["small, .muted", "--text-2"], [".faint", "--text-3"], [".eyebrow", "--text-2"], [".segmented button", "--text-2"]]) assert.equal(declared(ui, name, "color"), `var(${token})`, `${name} is quiet text (${token}) outside the panel`);
   assert.ok(line.includes("`.inbox-panel`") && line.includes("Readable over any page"), "the page records the Inbox's panel and the maintainer's ruling");
 });
 

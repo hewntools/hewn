@@ -154,8 +154,15 @@ try {
             span.remove();
             return color;
           };
-          return { muted: probe("muted"), faint: probe("faint"), text: getComputedStyle(el).color };
+          const dot = el.appendChild(Object.assign(document.createElement("span"), { className: "dot" }));
+          const dotOutside = getComputedStyle(dot).backgroundColor;
+          dot.remove();
+          return { muted: probe("muted"), faint: probe("faint"), text: getComputedStyle(el).color, dot: dotOutside };
         });
+        // A status dot is not text: inside the panel it keeps the colour it has outside.
+        const dotInside = (await computed(page, `${side} .inbox-panel .inbox-row > .dot:not(.ok, .warn, .danger, .live)`, ["background-color"]))["background-color"];
+        assert.equal(dotInside, outside.dot, `${scheme}: a plain status dot in the panel keeps its colour`);
+        assert.notEqual(dotInside, title.color, `${scheme}: a plain status dot is not in the main text colour`);
         assert.equal(outside.text, title.color, `${scheme}: the title is in the theme's main text colour`);
         assert.notEqual(outside.muted, title.color, `${scheme}: a quiet line outside the panel keeps its own colour`);
         assert.notEqual(outside.faint, title.color, `${scheme}: a faint line outside the panel keeps its own colour`);
