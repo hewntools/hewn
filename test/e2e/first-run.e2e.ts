@@ -2965,6 +2965,8 @@ export const operations = {
       await page.waitForFunction(() => !document.querySelector<HTMLElement>(".home-edit + .tip")!.hidden, undefined, { timeout: 5000 }).catch(() => {});
       tip = await tipNow();
       if (tip.hidden || tip.shows) throw new Error(`the pointer gone, the way in's tooltip: ${JSON.stringify(tip)}`);
+      // Edit Home's tiles wiggle, and a click waits for a target that stands still: no motion from here on.
+      await page.emulateMedia({ reducedMotion: "reduce" });
       await page.locator(".home-edit").click();
       await page.locator(".home-grid.editing").waitFor();
       if (await page.locator(".home-edit").isVisible()) throw new Error("the way in still shows in Edit Home");
@@ -3035,7 +3037,7 @@ export const operations = {
       await page.locator(`.home-grid:not(.editing) > .tile-widget`).first().waitFor();
 
       // On a phone: the way in is there, and a tap on the tag opens the row.
-      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
       try {
         await ctx.addCookies(await page.context().cookies());
         const phone = await ctx.newPage();
@@ -3052,6 +3054,7 @@ export const operations = {
         await ctx.close();
       }
     } finally {
+      await page.emulateMedia({ reducedMotion: null });
       const gone = await ownerApi("/capabilities/edit-counter", "DELETE", { confirm: "edit-counter" });
       if (gone.status !== 200) throw new Error(`deleting Edit Counter: ${gone.status}`);
       await okJson("Home's layout as it was", ownerApi("/home/layout", "PUT", { entries: before.layout.map(storedEntry), sort: null }));
