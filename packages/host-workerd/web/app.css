@@ -78,13 +78,13 @@ code.token { overflow-wrap: anywhere; }
 .first-make input { flex: 1; }
 @media (max-width: 720px) { .first-run { padding: 0 var(--s5) var(--s7); } .first-run .first-display { font-size: var(--fs-3xl); } }
 
-/* A2 Home: a 6-column grid of 124px cells, centred */
+/* A2 Home: a grid of 68 × 60 px cells, centred */
 /* Grid starts just under the top bar (a band of empty wallpaper above it reads as a gap). */
 .home { flex: 1; display: flex; align-items: flex-start; justify-content: center; padding: var(--s6) var(--s4) var(--s7); container: home / inline-size; }
 /* One cell on every screen, as an iPhone's home screen: 68 × 60 px, 22 px between columns, 38 between rows (#250).
-   A wider window gets more columns, not bigger ones: 4 on a phone (and in a window too narrow for 8), 8, 12 from
-   1280 px, 16 from 1720, so Home keeps its wide margins (a home screen, not a wall of icons). The grid is only as
-   wide as its tiles (--n columns, set by the page), so a short row stays centred. */
+   A wider window gets more columns, not bigger ones: 4 on a phone, as many as fit in a window too narrow for 8,
+   then 8, 12 from 1280 px, 16 from 1720, so Home keeps its wide margins (a home screen, not a wall of icons). The
+   grid is only as wide as its tiles (--n columns, set by the page), so a short row stays centred. */
 .home-grid { --cols: 8; --cell-w: 68px; --cell-h: 60px; --gap-x: 22px; --gap-y: 38px; display: grid; grid-template-columns: repeat(min(var(--n, var(--cols)), var(--cols)), var(--cell-w)); grid-auto-rows: var(--cell-h); column-gap: var(--gap-x); row-gap: var(--gap-y); grid-auto-flow: row dense; }
 @media (min-width: 1280px) { .home-grid { --cols: 12; } }
 @media (min-width: 1720px) { .home-grid { --cols: 16; } }
@@ -104,6 +104,8 @@ code.token { overflow-wrap: anywhere; }
 .home-grid .tile > * { flex-shrink: 0; }
 .home-grid .tile-label { font-size: var(--fs-2xs); max-width: 84px; }
 .tile input.rename { width: 116px; min-height: 28px; padding: 2px 6px; font-size: var(--fs-sm); text-align: center; }
+/* On Home the box is as wide as a name may be (84 px), so it stays clear of the names beside it. */
+.home-grid .tile input.rename { width: 84px; }
 .tile .more { opacity: 0; cursor: pointer; transition: opacity var(--dur) var(--ease); }
 .tile:hover .more, .tile:focus-visible .more { opacity: 1; }
 @media (hover: none) { .tile .more { display: none; } }
@@ -122,9 +124,11 @@ code.token { overflow-wrap: anywhere; }
 .widget-preview > .widget-slot { flex: 1; min-width: 0; display: flex; }
 .widget-preview .widget-slot > .jw { flex: 1; }
 .widget-skeleton { display: block; width: 60%; height: 28px; margin-top: var(--s2); border-radius: var(--radius-sm); }
-/* The preview stands on a soft stage at Home's cell sizes, so small / medium / large read as they will on Home. */
-.widget-preview-stage { display: flex; justify-content: center; align-items: center; min-height: 148px; padding: var(--s4); border-radius: var(--radius); background: var(--surface-2); }
-.widget-preview { display: flex; transition: width var(--dur) var(--ease), height var(--dur) var(--ease); }
+/* The preview stands on a soft stage at Home's cell sizes, so small / medium / large read as they will on Home.
+   It keeps its box where the stage is narrower (a medium or large one in a phone's sheet): the stage scrolls
+   sideways there, and the preview is never squeezed (auto margins centre it, and leave its left edge in reach). */
+.widget-preview-stage { display: flex; min-height: 148px; padding: var(--s4); border-radius: var(--radius); background: var(--surface-2); overflow-x: auto; }
+.widget-preview { display: flex; flex: none; margin: auto; transition: width var(--dur) var(--ease), height var(--dur) var(--ease); }
 .widget-preview.w-small { width: 158px; height: 158px; }
 .widget-preview.w-medium { width: 338px; height: 158px; }
 .widget-preview.w-large { width: 338px; height: 354px; }
