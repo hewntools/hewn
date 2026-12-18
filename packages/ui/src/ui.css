@@ -21,8 +21,8 @@
   color-scheme: light;
   --bg: oklch(0.975 0.004 260);
   --bg-2: oklch(0.955 0.005 260);
-  --surface: oklch(1 0 0 / 0.5);
-  --surface-overlay: oklch(0.99 0.003 260 / 0.72);
+  --surface: oklch(1 0 0 / 0.3);
+  --surface-overlay: oklch(0.99 0.003 260 / 0.53);
   --surface-solid: oklch(1 0 0);
   --surface-2: oklch(0.2 0.02 260 / 0.05);
   --surface-3: oklch(0.2 0.02 260 / 0.09);
@@ -51,7 +51,12 @@
   /* A glow's colour, for a shape that is not a box (the loader's pixels). Dark mode only: here it is unset, so a
      declaration that uses it falls away whole, and nothing is filtered or drawn. */
   --glow-tint: initial;
-  --hl: inset 0 1px 0 oklch(1 0 0 / 0.9);
+  /* Glass: a clear tint that blurs what is behind it only a little, --hl (a light rim all round, brightest along the
+     top) and --sheen (a light from the top, which a glass surface draws over its tint). --glass-dim is how bright
+     what is behind the glass stays: all of it here, less in dark mode, so light text reads over a white page too. */
+  --hl: inset 0 1px 0 oklch(1 0 0), inset 0 0 0 1px oklch(1 0 0 / 0.5);
+  --sheen: linear-gradient(oklch(1 0 0 / 0.5), oklch(1 0 0 / 0.1) 34%, transparent 56%);
+  --glass-dim: 1;
   --wp-l: 0.88; --wp-c: 0.07; --wp-a: 0.45;
   --log-bg: oklch(0.2 0.015 260);
   --field: oklch(1 0 0 / 0.78); --field-border: oklch(0.2 0.02 260 / 0.16); --field-inset: inset 0 1px 2px oklch(0.2 0.02 260 / 0.06);
@@ -67,7 +72,7 @@
   :root:not([data-theme="light"]) {
     color-scheme: dark;
     --bg: oklch(0.17 0.012 260); --bg-2: oklch(0.2 0.013 260);
-    --surface: oklch(1 0 0 / 0.07); --surface-solid: oklch(0.22 0.014 260); --surface-overlay: oklch(0.23 0.015 260 / 0.7);
+    --surface: oklch(1 0 0 / 0.05); --surface-solid: oklch(0.22 0.014 260); --surface-overlay: oklch(0.23 0.015 260 / 0.5);
     --surface-2: oklch(1 0 0 / 0.08); --surface-3: oklch(1 0 0 / 0.13);
     --border: oklch(1 0 0 / 0.1); --border-strong: oklch(1 0 0 / 0.18);
     --text: oklch(0.95 0.005 260); --text-2: oklch(0.74 0.012 260); --text-3: oklch(0.62 0.012 260);
@@ -83,7 +88,8 @@
     --shadow: inset 0 1px 0 oklch(1 0 0 / 0.04), 0 8px 24px oklch(0 0 0 / 0.25);
     --shadow-lg: inset 0 1px 0 oklch(1 0 0 / 0.06), 0 24px 60px oklch(0 0 0 / 0.5);
     --glow: 0 0 10px var(--accent); --glow-tint: color-mix(in oklch, var(--accent) 45%, transparent);
-    --hl: inset 0 1px 0 oklch(1 0 0 / 0.1);
+    --hl: inset 0 1px 0 oklch(1 0 0 / 0.22), inset 0 0 0 1px oklch(1 0 0 / 0.06);
+    --sheen: linear-gradient(oklch(1 0 0 / 0.085), oklch(1 0 0 / 0.02) 34%, transparent 56%); --glass-dim: 0.62;
     --wp-l: 0.45; --wp-c: 0.1; --wp-a: 0.2;
     --log-bg: oklch(0.13 0.01 260); --log-text: oklch(0.8 0.03 150);
     --field: oklch(0 0 0 / 0.24); --field-border: oklch(1 0 0 / 0.14); --field-inset: inset 0 1px 2px oklch(0 0 0 / 0.25);
@@ -92,7 +98,7 @@
 [data-theme="dark"] {
   color-scheme: dark;
   --bg: oklch(0.17 0.012 260); --bg-2: oklch(0.2 0.013 260);
-  --surface: oklch(1 0 0 / 0.07); --surface-solid: oklch(0.22 0.014 260); --surface-overlay: oklch(0.23 0.015 260 / 0.7);
+  --surface: oklch(1 0 0 / 0.05); --surface-solid: oklch(0.22 0.014 260); --surface-overlay: oklch(0.23 0.015 260 / 0.5);
   --surface-2: oklch(1 0 0 / 0.08); --surface-3: oklch(1 0 0 / 0.13);
   --border: oklch(1 0 0 / 0.1); --border-strong: oklch(1 0 0 / 0.18);
   --text: oklch(0.95 0.005 260); --text-2: oklch(0.74 0.012 260); --text-3: oklch(0.62 0.012 260);
@@ -108,7 +114,8 @@
   --shadow: inset 0 1px 0 oklch(1 0 0 / 0.04), 0 8px 24px oklch(0 0 0 / 0.25);
   --shadow-lg: inset 0 1px 0 oklch(1 0 0 / 0.06), 0 24px 60px oklch(0 0 0 / 0.5);
   --glow: 0 0 10px var(--accent); --glow-tint: color-mix(in oklch, var(--accent) 45%, transparent);
-    --hl: inset 0 1px 0 oklch(1 0 0 / 0.1);
+    --hl: inset 0 1px 0 oklch(1 0 0 / 0.22), inset 0 0 0 1px oklch(1 0 0 / 0.06);
+    --sheen: linear-gradient(oklch(1 0 0 / 0.085), oklch(1 0 0 / 0.02) 34%, transparent 56%); --glass-dim: 0.62;
     --wp-l: 0.45; --wp-c: 0.1; --wp-a: 0.2;
   --log-bg: oklch(0.13 0.01 260); --log-text: oklch(0.8 0.03 150);
     --field: oklch(0 0 0 / 0.24); --field-border: oklch(1 0 0 / 0.14); --field-inset: inset 0 1px 2px oklch(0 0 0 / 0.25);
@@ -123,12 +130,13 @@
   --track-tight: -0.02em; --track-caps: 0.06em;
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px; --s8: 64px;
   --radius-xs: 2px; --radius-sm: 8px; --radius: 12px; --radius-lg: 18px; --radius-xl: 24px; --radius-pill: 999px;
-  --blur: blur(24px) saturate(1.5);
-  --blur-strong: blur(40px) saturate(1.8);
   --ease: cubic-bezier(.2, .7, .2, 1);
   --dur: 160ms; --dur-slow: 320ms;
   --pixel: 6px; --pixel-gap: 2px;
 }
+/* The glass's two blurs, the stronger one for overlays. They read --glass-dim, which a theme sets, so they are set
+   wherever a theme is: on the page and on any subtree with data-theme. */
+:root, [data-theme] { --blur: blur(6px) saturate(1.3) brightness(var(--glass-dim)); --blur-strong: blur(10px) saturate(1.3) brightness(var(--glass-dim)); }
 
 /* ======================= base ======================= */
 *, *::before, *::after { box-sizing: border-box; }
@@ -160,11 +168,11 @@ small, .muted { color: var(--text-2); }
 .spacer { flex: 1; }
 
 /* ======================= surfaces ======================= */
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--s4); box-shadow: var(--hl), var(--shadow); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
+.card { background: var(--sheen), var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--s4); box-shadow: var(--hl), var(--shadow); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
 .card + .card { margin-top: var(--s3); }
-.card.flat { box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
-.glass { background: var(--surface); border: 1px solid var(--border); box-shadow: var(--hl); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
-.glass-bar { display: inline-flex; gap: 2px; padding: 4px; border-radius: var(--radius-pill); background: var(--surface); border: 1px solid var(--border); box-shadow: var(--hl), var(--shadow); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
+.card.flat { background-image: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.glass { background: var(--sheen), var(--surface); border: 1px solid var(--border); box-shadow: var(--hl); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
+.glass-bar { display: inline-flex; gap: 2px; padding: 4px; border-radius: var(--radius-pill); background: var(--sheen), var(--surface); border: 1px solid var(--border); box-shadow: var(--hl), var(--shadow); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
 .glass-bar > button, .glass-bar > a { min-height: 30px; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--text-2); padding: 0 14px; }
 .glass-bar > [aria-current], .glass-bar > [aria-pressed="true"] { background: var(--surface-3); color: var(--text); }
 /*! Wallpaper: big soft pixels behind glass. <div class="wallpaper"><i style="--h:250;--x:10%;--y:20%;--w:380px"></i>…</div> */
@@ -198,7 +206,7 @@ button, .btn {
   background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm);
   transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), transform var(--dur) var(--ease);
 }
-button:hover, .btn:hover { background: var(--surface-3); color: var(--text); }
+button:hover, .btn:hover { background-color: var(--surface-3); color: var(--text); }
 button:active, .btn:active { transform: scale(0.98); }
 button:disabled, .btn[aria-disabled="true"] { opacity: .45; cursor: default; transform: none; }
 button.primary, .btn.primary { background: var(--accent); border-color: transparent; color: var(--accent-text); }
@@ -281,18 +289,18 @@ pre.code { background: var(--surface-2); border: 1px solid var(--border); paddin
 .skeleton { display: block; min-height: 1em; border-radius: 6px; background: linear-gradient(90deg, var(--surface-2) 0 40%, var(--surface-3) 50%, var(--surface-2) 60% 100%) 0 0 / 300% 100%; animation: ws-shimmer 1.4s linear infinite; }
 
 /* ======================= overlays ======================= */
-dialog, .dialog { border: 1px solid var(--border); border-radius: var(--radius-xl); padding: var(--s5); background: var(--surface-overlay); color: var(--text); width: min(440px, 92vw); box-shadow: var(--hl), var(--shadow-lg); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
+dialog, .dialog { border: 1px solid var(--border); border-radius: var(--radius-xl); padding: var(--s5); background: var(--sheen), var(--surface-overlay); color: var(--text); width: min(440px, 92vw); box-shadow: var(--hl), var(--shadow-lg); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
 dialog::backdrop, .dialog::backdrop { background: var(--scrim); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 dialog h2, .dialog h2 { margin-top: 0; }
 .actions { display: flex; gap: var(--s2); justify-content: flex-end; flex-wrap: wrap; margin-top: var(--s5); }
 
-.menu { min-width: 180px; padding: 5px; display: flex; flex-direction: column; gap: 1px; background: var(--surface-overlay); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--hl), var(--shadow-lg); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
+.menu { min-width: 180px; padding: 5px; display: flex; flex-direction: column; gap: 1px; background: var(--sheen), var(--surface-overlay); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--hl), var(--shadow-lg); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
 .menu-item, .menu > button { justify-content: flex-start; min-height: 32px; width: 100%; padding: 0 10px; border: 0; border-radius: 7px; background: none; font-weight: 450; font-size: var(--fs-sm); }
 .menu-item:hover, .menu > button:hover { background: var(--surface-2); }
 .menu-item.danger, .menu > button.danger { color: var(--danger); }
 .menu hr { border: 0; border-top: 1px solid var(--border); margin: 4px 6px; }
 
-.toast { display: inline-flex; align-items: center; gap: var(--s3); padding: 10px 12px 10px 14px; font-size: var(--fs-sm); background: var(--surface-overlay); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--hl), var(--shadow-lg); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
+.toast { display: inline-flex; align-items: center; gap: var(--s3); padding: 10px 12px 10px 14px; font-size: var(--fs-sm); background: var(--sheen), var(--surface-overlay); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--hl), var(--shadow-lg); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
 .toast-region { position: fixed; bottom: var(--s5); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: var(--s2); z-index: 50; }
 
 /* ======================= app icon (pixel glyph on tinted tile) ======================= */
@@ -393,13 +401,13 @@ dialog h2, .dialog h2 { margin-top: 0; }
 .chip {
   display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 3px 12px 3px 4px; border-radius: var(--radius-pill);
   font: inherit; font-size: var(--fs-sm); font-weight: 500; color: var(--text); text-decoration: none; cursor: pointer; white-space: nowrap;
-  background: var(--surface); border: 1px solid var(--border); box-shadow: var(--hl); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+  background: var(--sheen), var(--surface); border: 1px solid var(--border); box-shadow: var(--hl); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
   transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease);
 }
-.chip:hover { background: var(--surface-3); border-color: var(--border-strong); color: var(--text); }
+.chip:hover { background-color: var(--surface-3); border-color: var(--border-strong); color: var(--text); }
 .chip:active { transform: scale(0.98); }
 .chip.plain { padding: 3px 12px; }
-.chip[aria-pressed="true"], .chip.selected { background: var(--accent-soft); border-color: var(--accent-ink); }
+.chip[aria-pressed="true"], .chip.selected { background-color: var(--accent-soft); border-color: var(--accent-ink); }
 .chip .caret { width: 0; height: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 5px solid var(--text-2); margin-left: 2px; }
 .chip .x { color: var(--text-3); margin-left: 2px; }
 
@@ -516,7 +524,7 @@ input[type=range].hue-range { width: 100%; accent-color: var(--accent-ink); }
 
 /* ======================= widgets (see /_platform/widgets.js) ======================= */
 /* A widget is a card drawn from a view model: the same on Home and in agent chats. */
-.jw { display: flex; flex-direction: column; gap: var(--s2); height: 100%; min-width: 0; padding: var(--s3) var(--s4); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--hl), var(--shadow); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); overflow: hidden; text-align: left; }
+.jw { display: flex; flex-direction: column; gap: var(--s2); height: 100%; min-width: 0; padding: var(--s3) var(--s4); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--sheen), var(--surface); box-shadow: var(--hl), var(--shadow); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); overflow: hidden; text-align: left; }
 .jw { position: relative; }
 .jw-mark { position: absolute; top: 12px; right: 14px; pointer-events: none; box-shadow: none; }
 .jw-marked .jw-title { padding-right: 22px; }
@@ -568,8 +576,8 @@ input[type=range].hue-range { width: 100%; accent-color: var(--accent-ink); }
    Tokens only; same conventions as the rest of the file. Pairs with design/hewn/handoff-v2/README.md. */
 
 /* ---------- Inbox: one button for "needs you" + activity (replaces the builds chip and the Agents dot) ---------- */
-.inbox-btn { position: relative; width: 40px; min-height: 40px; padding: 0; border-radius: var(--radius-pill); background: var(--surface); border: 1px solid var(--border); box-shadow: var(--hl), var(--shadow); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
-.inbox-btn[aria-expanded="true"] { background: var(--surface-3); }
+.inbox-btn { position: relative; width: 40px; min-height: 40px; padding: 0; border-radius: var(--radius-pill); background: var(--sheen), var(--surface); border: 1px solid var(--border); box-shadow: var(--hl), var(--shadow); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
+.inbox-btn[aria-expanded="true"] { background-color: var(--surface-3); }
 .inbox-btn svg.glyph { width: 18px; height: 18px; }
 .inbox-count { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 5px; background: var(--warn); color: var(--bg); font: 700 10px/14px var(--mono); text-align: center; border: 2px solid var(--bg); }
 .inbox-count.danger { background: var(--danger); }
@@ -586,7 +594,7 @@ input[type=range].hue-range { width: 100%; accent-color: var(--accent-ink); }
 /* ---------- Change drawer: Change… keeps the tool visible ---------- */
 .with-drawer { display: flex; min-height: 0; flex: 1; }
 .with-drawer > .drawer-main { flex: 1; min-width: 0; }
-.drawer { width: 420px; flex: none; display: flex; flex-direction: column; border-left: 1px solid var(--border); background: var(--surface-overlay); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
+.drawer { width: 420px; flex: none; display: flex; flex-direction: column; border-left: 1px solid var(--border); background: var(--sheen), var(--surface-overlay); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
 .drawer { position: relative; }
 .drawer-grip { position: absolute; left: -6px; top: 0; bottom: 0; width: 12px; cursor: col-resize; z-index: 2; touch-action: none; }
 /* A handle on the edge, always there, so it's clear the edge drags. */
