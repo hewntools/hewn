@@ -272,7 +272,6 @@ const LAYOUT_DRIFT: Readonly<Record<string, readonly string[]>> = {
     ".brand-name { font-size: 17px }",
     ".look-shots img { border-radius: 10px }",
     ".look-play { border-radius: 10px }",
-    ".tile-skeleton { border-radius: 22px }",
     ".spec-name { font-size: 22px }",
     ".version-tile { border-radius: 16px }",
     ".version-tile { font: 650 18px var(--mono) }",

@@ -15,20 +15,18 @@ const node = (tag, cls, ...children) => {
   return n;
 };
 
-/** How many list rows fit each size. */
-const ROWS = { small: 2, medium: 3, large: 5 };
 /** Chart viewBox per size until the chart is laid out; then it's drawn at its box's own size. */
 const CHART = { small: { width: 200, height: 110 }, medium: { width: 300, height: 110 }, large: { width: 300, height: 280 } };
 
 const body = {
   stat: (v) => [node("div", "jw-value", String(v.value), v.unit ? node("span", "jw-unit", v.unit) : null), v.caption ? node("div", "jw-caption", v.caption) : null],
-  list: (v, size) => {
+  // Every row it has (at most 5); its box decides how many show (fitList), the rest are "+N more".
+  list: (v) => {
     if (!v.items.length) return [node("div", "jw-empty", v.empty ?? "Nothing here.")];
-    const rows = v.items.slice(0, ROWS[size] ?? 3).map((i) =>
+    const rows = v.items.map((i) =>
       node("li", "jw-item", node("span", "jw-item-text", node("span", "jw-item-title", i.title), i.detail ? node("span", "jw-item-detail", i.detail) : null), i.value !== undefined ? node("span", "jw-item-value", String(i.value)) : null),
     );
-    const more = v.items.length - rows.length;
-    return [node("ul", "jw-list", ...rows), more > 0 ? node("div", "jw-caption jw-more", `+${more} more`) : null];
+    return [node("ul", "jw-list", ...rows)];
   },
   chart: (v, size) => {
     const el = node("div", "chart jw-chart");
@@ -124,26 +122,47 @@ export function renderWidget(container, output, { size = "medium", title = "", o
     if (row.length) el.append(node("div", "jw-buttons", ...row)), el.classList.add("jw-has-buttons");
   }
   container.replaceChildren(el);
-  if (view?.template === "list") fitList(el, view.items.length);
+  if (view?.template === "list") fitList(el, view.items.length, size);
   return el;
 }
+
+/** How many rows a list shows where its card is as tall as its content (an agent's chat): nothing is cut off there, so the size says. */
+const ROWS = { small: 2, medium: 3, large: 5 };
 
 /**
  * A list shows the rows that fit (at least one), then "+N more" if that fits too: buttons or
  * long details leave less room. Measured once the widget is laid out (it may not be in the page yet).
+ * A card with no box of its own (an agent's chat) grows with its rows instead, so there its size
+ * says how many show.
  */
-function fitList(el, total) {
+function fitList(el, total, size) {
   const content = el.querySelector(".jw-body");
   const list = el.querySelector(".jw-list");
   if (!content || !list) return;
   const over = () => content.scrollHeight > content.clientHeight + 2;
+  const drop = () => {
+    list.lastElementChild.remove();
+    const more = content.querySelector(".jw-more") ?? content.appendChild(node("div", "jw-caption jw-more"));
+    more.textContent = `+${total - list.children.length} more`;
+  };
+  // Whether the card grows with what's in it: something taller than the card makes it taller.
+  let grows;
+  const growsWithContent = () => {
+    const before = el.offsetHeight;
+    const probe = content.appendChild(node("div"));
+    probe.style.height = `${before + 40}px`;
+    const grew = el.offsetHeight > before + 20;
+    probe.remove();
+    return grew;
+  };
   const fit = () => {
     if (!content.clientHeight) return;
-    while (over() && list.children.length > 1) {
-      list.lastElementChild.remove();
-      const more = content.querySelector(".jw-more") ?? content.appendChild(node("div", "jw-caption jw-more"));
-      more.textContent = `+${total - list.children.length} more`;
+    grows ??= growsWithContent();
+    if (grows) {
+      while (list.children.length > (ROWS[size] ?? 3)) drop();
+      return;
     }
+    while (over() && list.children.length > 1) drop();
     if (over()) content.querySelector(".jw-more")?.remove();
   };
   new ResizeObserver(fit).observe(content);
