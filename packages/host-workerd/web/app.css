@@ -381,6 +381,8 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 /* F4 Edit Home */
 .edit-hint { white-space: nowrap; }
 .home-grid.editing .tile, .home-grid.editing .tile-widget { cursor: grab; }
+/* Edit Home's × on a tool: on the corner of the 60 px icon, which stands 4 px in from the tile's edge (the part's own place is for the old, wider column). */
+.home-grid .tile .edit-x { left: -4px; }
 /* In A–Z order a tool doesn't drag; a widget does. */
 .home-grid.editing.az .tile { cursor: default; }
 .tile-widget .jw-stale-note { pointer-events: none; }
