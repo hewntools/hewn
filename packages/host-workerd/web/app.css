@@ -380,6 +380,9 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .home-grid.editing.az .tile { cursor: default; }
 /* The add sheet's sizes, side by side (.size-strip), on a card with no padding of its own. */
 .card.size-stage { padding: 0; }
+/* A folder, open (#271): its tools on Home's own tiles, up to four in a row (three on a phone), centred in the panel. */
+.folder-grid { --cols: 4; --gap-y: 28px; justify-content: center; padding-bottom: 20px; }
+@media (max-width: 640px) { .folder-grid { --cols: 3; } }
 /* Edit Home (#269): the row of shapes a widget's size tag opens, under the widget, and the outline its corner's drag draws, snapped to a shape. */
 .tile-widget > .size-pop { position: absolute; z-index: 3; top: calc(100% + 22px); left: 0; }
 .tile-widget > .resize-outline { position: absolute; left: 0; top: 0; z-index: 2; box-sizing: border-box; border: 2px dashed var(--accent-ink); border-radius: var(--radius-lg); pointer-events: none; }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Home: the first run, the grid of tools and widgets, and Edit Home; and who builds tools.
-import { api, appIcon, caps, commandBlock, enc, fail, glyphCells, h, holdRefreshes, invalidateCaps, menuFrom, openMenu, refreshesHeld, resumeRefreshes, setWallpaper, skeleton, svg, tintOf, toast, withContextMenu } from "../kit.js";
+import { api, appIcon, caps, commandBlock, enc, fail, glyphCells, h, holdRefreshes, invalidateCaps, menuFrom, openMenu, pickerSheet, refreshesHeld, resumeRefreshes, setWallpaper, skeleton, svg, tintOf, toast, withContextMenu } from "../kit.js";
 import { agentTile, agentTileOf, buildJobs, jobPicker } from "./agents.js";
 import { connectDialog } from "./connect.js";
 import { grantsSheet } from "./grants.js";
@@ -79,7 +79,10 @@ async function home({ editing = false, auto = false } = {}) {
   const hiddenIds = new Set(homeData.layout.filter((e) => e.type === "icon" && e.hidden).map((e) => e.id));
   const byId = new Map(list.map((c) => [c.id, c]));
   const items = [];
-  const addTile = (c) => {
+  // Folders (#271): each holds tools only. A tool in a folder has its tile too (it stays up to date), shown in the
+  // folder's panel and not on Home.
+  const folders = new Map();
+  const addTile = (c, folder) => {
     const show = () => {
       const again = homeAgain();
       hiddenIds.delete(c.id);
@@ -87,13 +90,31 @@ async function home({ editing = false, auto = false } = {}) {
     };
     // Renamed in place: in A–Z order it moves to its new place in the alphabet.
     const renamed = (name) => (names.set(t.el, name), sort && inOrder());
-    const t = tile(c, { hidden: hiddenIds.has(c.id), editHome: () => enterEdit(), show, renamed });
+    const t = tile(c, { hidden: hiddenIds.has(c.id), editHome: () => enterEdit(), show, renamed, ...(folder ? { outOfFolder: () => moveOut(c, folder) } : { intoFolder: () => moveInto(c) }) });
     tiles.set(c.id, t);
+    if (folder) return t;
     names.set(t.el, c.name);
     t.el.hidden = hiddenIds.has(c.id);
     items.push(t.el);
+    return t;
   };
   for (const e of homeData.layout) {
+    if (e.type === "folder") {
+      const members = e.ids.map((id) => byId.get(id)).filter((c) => c && !tiles.has(c.id));
+      if (!members.length) continue;
+      const f = { key: e.key, name: e.name, ids: members.map((c) => c.id) };
+      const inside = members.map((c) => addTile(c, f).el);
+      f.el = folderTile(f, members, {
+        open: () => openFolder(f, inside),
+        items: () => [["Open", () => openFolder(f, inside)], ["Rename", () => f.el.rename()], ["Remove folder", () => removeFolder(f)], "-", ["Edit Home", () => enterEdit()]],
+        // Renamed: saved at once, and in A–Z order it moves to its new place.
+        renamed: (name) => ((f.name = name), names.set(f.el, name), sort && inOrder(), saveLayout(grid, widgets, hiddenIds).catch(fail)),
+      });
+      folders.set(f.key, f);
+      names.set(f.el, f.name);
+      items.push(f.el);
+      continue;
+    }
     const c = byId.get(e.id);
     if (!c) continue;
     if (e.type === "icon" && !tiles.has(c.id)) addTile(c);
@@ -126,7 +147,49 @@ async function home({ editing = false, auto = false } = {}) {
   const inOrder = () => {
     for (const el of azOrder([...grid.children].filter((el) => el !== add), names)) grid.insertBefore(el, add);
   };
-  const shown = list.filter((c) => !hiddenIds.has(c.id)).length;
+  const inFolders = new Set([...folders.values()].flatMap((f) => f.ids));
+  const shown = list.filter((c) => !hiddenIds.has(c.id) && !inFolders.has(c.id)).length + folders.size;
+  // A folder's changes are the layout written anew, then Home drawn again.
+  const saveEntries = (entries) => {
+    const again = homeAgain();
+    return api("/home/layout", { method: "PUT", body: { entries } }).then(again, fail);
+  };
+  // Into a folder, from the tool's menu: one of the folders there are, or a new one where the tool was, holding it,
+  // its name ready to type.
+  const moveInto = async (c) => {
+    const to = await folderPicker(c, [...folders.values()]);
+    if (!to) return;
+    const entries = layoutOf(grid, widgets, hiddenIds);
+    const at = entries.findIndex((e) => e.type === "icon" && e.id === c.id);
+    if (at < 0) return;
+    if (to === NEW_FOLDER) {
+      const key = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
+      entries[at] = { type: "folder", key, name: "Folder", ids: [c.id] };
+      renameNext = key;
+    } else {
+      entries.splice(at, 1);
+      entries.find((e) => e.type === "folder" && e.key === to)?.ids.push(c.id);
+    }
+    return saveEntries(entries);
+  };
+  // Out of its folder: back on Home, right after the folder (in the folder's place when it was the last one in it).
+  const moveOut = (c, f) => {
+    document.querySelector("dialog.folder[open]")?.close();
+    const entries = layoutOf(grid, widgets, hiddenIds);
+    const at = entries.findIndex((e) => e.type === "folder" && e.key === f.key);
+    if (at < 0) return;
+    entries[at].ids = entries[at].ids.filter((id) => id !== c.id);
+    entries.splice(at + 1, 0, { type: "icon", id: c.id });
+    return saveEntries(entries);
+  };
+  // The folder goes, and its tools are back on Home where it was.
+  const removeFolder = (f) => {
+    const entries = layoutOf(grid, widgets, hiddenIds);
+    const at = entries.findIndex((e) => e.type === "folder" && e.key === f.key);
+    if (at < 0) return;
+    entries.splice(at, 1, ...f.ids.map((id) => ({ type: "icon", id })));
+    return saveEntries(entries);
+  };
   // Columns its tiles would fill in one row (a widget spans 2 or 4), so a short Home stays centred.
   const cells = shown + widgets.reduce((n, w) => n + (w.entry.size === "small" ? 2 : 4), 0) + 1;
   grid.style.setProperty("--n", String(cells));
@@ -171,7 +234,7 @@ async function home({ editing = false, auto = false } = {}) {
     header.replaceWith(editBar);
     for (const c of list) {
       const t = tiles.get(c.id);
-      if (t.el.hidden) continue;
+      if (t.el.hidden || inFolders.has(c.id)) continue;
       const x = h("button", { class: "edit-x", "aria-label": `Hide ${c.name} from Home`, onclick: (e) => (e.stopPropagation(), hiddenIds.add(c.id), (t.el.hidden = true)) }, "×");
       t.el.append(x);
       controls.push(x);
@@ -214,6 +277,9 @@ async function home({ editing = false, auto = false } = {}) {
   onKey("Escape", () => grid.classList.contains("editing") && exitEdit());
   // Beside Home's box, not in it: that box is a container, and the button is pinned to the window.
   view(header, sandboxNotice(), main, editBtn);
+  // A folder just made: its name ready to type.
+  if (renameNext && folders.has(renameNext)) folders.get(renameNext).el.rename();
+  renameNext = null;
   if (editing) enterEdit();
 
   // Home asks what changed since it last asked (Hewn's one number, core platform/changes.ts): a page's own refresh, so
@@ -302,13 +368,14 @@ const buildingLabel = (b) => (b.step === "tests" && b.tests ? `Testing ${b.tests
 
 /** Home's layout as it stands in the grid: icons (hidden ones too) and widgets in DOM order. */
 const layoutOf = (grid, widgets, hiddenIds) =>
-  [...grid.querySelectorAll(".tile[data-id], .tile-widget[data-key]")].flatMap((el) => {
+  [...grid.querySelectorAll(TILES)].flatMap((el) => {
+    if (el.dataset.folder) return [{ type: "folder", key: el.homeFolder.key, name: el.homeFolder.name, ids: [...el.homeFolder.ids] }];
     if (el.dataset.id) return [{ type: "icon", id: el.dataset.id, ...(hiddenIds.has(el.dataset.id) ? { hidden: true } : {}) }];
     const w = widgets.find((x) => x.el === el);
     return w ? [storedEntry(w.entry)] : [];
   });
 /** A Home entry as the layout stores it (without the view and other fields the server adds). */
-const storedEntry = (e) => (e.type === "icon" ? { type: "icon", id: e.id, ...(e.hidden ? { hidden: true } : {}) } : { type: "widget", key: e.key, id: e.id, widget: e.widget, size: e.size, ...(e.input ? { input: e.input } : {}) });
+const storedEntry = (e) => (e.type === "folder" ? { type: "folder", key: e.key, name: e.name, ids: [...e.ids] } : e.type === "icon" ? { type: "icon", id: e.id, ...(e.hidden ? { hidden: true } : {}) } : { type: "widget", key: e.key, id: e.id, widget: e.widget, size: e.size, ...(e.input ? { input: e.input } : {}) });
 /** `sort` ("az", or null for the owner's own order) is saved with it when given: Edit Home's choice. */
 const saveLayout = (grid, widgets, hiddenIds = new Set(), sort) => api("/home/layout", { method: "PUT", body: { entries: layoutOf(grid, widgets, hiddenIds), ...(sort !== undefined ? { sort } : {}) } });
 
@@ -327,16 +394,16 @@ function azOrder(els, names) {
 /** Drag icons and widgets to reorder Home (desktop). The layout is saved as an owner preference. `movable(el)`: whether that tile may be dragged now. */
 function enableReorder(grid, save, movable = () => true) {
   let dragged = null;
-  const order = () => [...grid.querySelectorAll(".tile[data-id], .tile-widget[data-key]")].map((t) => t.dataset.id ?? t.dataset.key).join();
+  const order = () => [...grid.querySelectorAll(TILES)].map((t) => t.dataset.id ?? t.dataset.key ?? t.dataset.folder).join();
   let before = order();
-  for (const el of grid.querySelectorAll(".tile[data-id], .tile-widget[data-key]")) {
+  for (const el of grid.querySelectorAll(TILES)) {
     el.draggable = true;
     el.addEventListener("dragstart", (e) => {
       if (!movable(el)) return e.preventDefault();
       dragged = el;
       el.classList.add("dragging");
       e.dataTransfer.effectAllowed = "move";
-      e.dataTransfer.setData("text/plain", el.dataset.id ?? el.dataset.key);
+      e.dataTransfer.setData("text/plain", el.dataset.id ?? el.dataset.key ?? el.dataset.folder);
     });
     el.addEventListener("dragend", async () => {
       el.classList.remove("dragging");
@@ -440,7 +507,87 @@ function sizeControls(grid, w) {
   return [tag, grip];
 }
 
-const TILES = ".tile[data-id], .tile-widget[data-key]";
+/** Home's tiles that have a place in the layout: a tool, a folder, a widget. */
+const TILES = ".tile[data-id], .tile[data-folder], .tile-widget[data-key]";
+
+/** The key of a folder just made, whose name is ready to type once Home is drawn again; and the picker's "New folder". */
+let renameNext = null;
+const NEW_FOLDER = Symbol("new folder");
+
+/**
+ * A folder on Home (#271): glass at an icon's size with its first four tools small, and its name under it. A tap
+ * opens it; its menu renames or removes it. `el.rename()` puts the name in a box to type.
+ */
+function folderTile(f, members, { open, items, renamed }) {
+  const label = h("span", { class: "tile-label" }, f.name);
+  const minis = members.slice(0, 4).map((c) => {
+    const mini = appIcon(c, { size: 19 });
+    mini.style.removeProperty("--size"); // the folder's tile sizes its tools
+    return mini;
+  });
+  const said = () => `${f.name}, folder, ${members.length === 1 ? "1 tool" : `${members.length} tools`}`;
+  const el = h("div", { class: "tile", role: "button", tabindex: 0, "data-folder": f.key, "aria-haspopup": "dialog", "aria-label": said() }, h("span", { class: "tile-icon" }, h("span", { class: "app-icon folder-tile", style: { "--size": "60px" }, "aria-hidden": "true" }, minis)), label);
+  el.homeFolder = f;
+  el.addEventListener("click", () => !el.querySelector("input.rename") && open());
+  el.addEventListener("keydown", (e) => (e.key === "Enter" || e.key === " ") && e.target === el && (e.preventDefault(), open()));
+  withContextMenu(el, items);
+  el.rename = () => {
+    const input = h("input", { type: "text", class: "rename", value: f.name, maxLength: 60, "aria-label": `Rename ${f.name}` });
+    let done = false;
+    const finish = (save) => {
+      if (done) return;
+      done = true;
+      const name = input.value.trim();
+      input.replaceWith(label);
+      if (!save || !name || name === f.name) return;
+      label.textContent = name;
+      renamed(name);
+      el.setAttribute("aria-label", said());
+    };
+    input.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.key === "Enter") finish(true);
+      if (e.key === "Escape") finish(false);
+    });
+    for (const ev of ["click", "pointerdown", "contextmenu"]) input.addEventListener(ev, (e) => e.stopPropagation());
+    input.addEventListener("blur", () => finish(true));
+    label.replaceWith(input);
+    input.focus();
+    input.select();
+  };
+  return el;
+}
+
+/** A folder, open: a glass panel over Home with its name and its tools on Home's own tiles. A tap outside it, or Esc, closes it. */
+function openFolder(f, tiles) {
+  const dlg = h("dialog", { class: "folder", "aria-label": f.name }, h("h2", {}, f.name), h("div", { class: "home-grid folder-grid", style: { "--n": Math.min(tiles.length, 4) } }, tiles));
+  const outside = (e) => {
+    const r = dlg.getBoundingClientRect();
+    return e.target === dlg && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom);
+  };
+  let downOutside = false;
+  dlg.addEventListener("pointerdown", (e) => (downOutside = outside(e)));
+  // A tap outside closes it; so does opening one of its tools.
+  dlg.addEventListener("click", (e) => ((downOutside && outside(e)) || e.target.closest?.(".tile")) && dlg.close());
+  dlg.addEventListener("close", () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
+  return dlg;
+}
+
+/** Where a tool goes: one of the folders, or a new one. Resolves the folder's key, NEW_FOLDER, or nothing. */
+function folderPicker(c, folders) {
+  const said = (f) => (f.ids.length === 1 ? "1 tool" : `${f.ids.length} tools`);
+  return pickerSheet({
+    icon: appIcon(c, { size: 44 }),
+    title: `Move ${c.name} to a folder`,
+    options: [...folders.map((f) => ({ value: f.key, label: f.name, sub: said(f) })), { value: NEW_FOLDER, label: "New folder", sub: "Made where the tool is now, with its name ready to type" }],
+    value: folders.length ? null : NEW_FOLDER,
+    confirm: "Move",
+    unchanged: false,
+  });
+}
+
 /** How long a finger rests on a tile before it lifts, how far it may stray meanwhile, and how near the screen's top or bottom edge a lifted tile scrolls Home. */
 const HOLD_MS = 250;
 const SLOP_PX = 8;
@@ -548,7 +695,7 @@ function enableTouchMove(grid, movable = () => true) {
   grid.addEventListener("contextmenu", (e) => editing() && (held || lifted || Date.now() - touched < 1500) && e.target.closest?.(TILES) && (e.preventDefault(), e.stopPropagation()), true);
 }
 
-function tile(c, { hidden = false, editHome, show, renamed } = {}) {
+function tile(c, { hidden = false, editHome, show, renamed, intoFolder, outOfFolder } = {}) {
   const label = h("span", { class: "tile-label" });
   const iconSlot = h("span", { class: "tile-icon" });
   // Not yet a tool (being built, or an agent's new tool waiting for you): it opens its build.
@@ -569,7 +716,7 @@ function tile(c, { hidden = false, editHome, show, renamed } = {}) {
     el.setAttribute("aria-label", c.building ? `${c.name}, building` : `${c.name}${failed ? ", last build failed" : paused ? ", build paused" : needsYou ? ", needs you" : ""}`);
     el.title = c.purpose ?? "";
   };
-  const items = () => (unbuilt() ? [["Show build", () => go(`#/b/${unbuilt().buildId}`)]] : capabilityMenu(c, { rename: () => inlineRename(c, label, { onSaved: renamed }), editHome, hidden, show }));
+  const items = () => (unbuilt() ? [["Show build", () => go(`#/b/${unbuilt().buildId}`)]] : capabilityMenu(c, { rename: () => inlineRename(c, label, { onSaved: renamed }), editHome, hidden, show, intoFolder, outOfFolder }));
   // While it builds, the tile opens the build. With its dot, what the dot is about: a failed or paused build, its page
   // (the tool is a link there); what an agent asks of it, the sheet; a change waiting for you, what it asks for or its
   // suspension, as opening it says them (openCapability). Without one, the tool.

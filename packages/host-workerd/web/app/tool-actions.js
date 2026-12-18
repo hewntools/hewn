@@ -114,7 +114,7 @@ const wideOnly = (el) => (el.classList.add("wide-only"), el);
  * The tool menu, grouped (F7): use · look closer · personalise · delete. The same on Home, Info and opened tools.
  * `change`: what Change… does where it isn't a new page (an opened tool's drawer, which keeps the tool where it is).
  */
-function capabilityMenu(c, { rename, editHome, hidden, show, change } = {}) {
+function capabilityMenu(c, { rename, editHome, hidden, show, change, intoFolder, outOfFolder } = {}) {
   const id = enc(c.id);
   const connection = c.kind === "connection";
   return [
@@ -133,6 +133,9 @@ function capabilityMenu(c, { rename, editHome, hidden, show, change } = {}) {
     ["Share…", () => shareSheet(c).catch(fail)],
     ["Export data", () => download(`/api/capabilities/${id}/export`)],
     hidden && show && ["Show on Home", show],
+    // On Home (#271): into a folder, or out of the one it is in.
+    !hidden && intoFolder && ["Move to folder…", intoFolder],
+    outOfFolder && ["Move out of folder", outOfFolder],
     editHome && ["Edit Home", editHome],
     "-",
     ["Delete…", () => deleteDialog(c), { danger: true }],
