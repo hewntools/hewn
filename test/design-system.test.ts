@@ -403,18 +403,20 @@ test("the way into Edit Home rests under 3:1 by ruling, and the page gives the r
   assert.equal(declared(part, ".home-edit:hover, .home-edit:focus-visible", "color"), "var(--text)");
   const ui = read(UI_CSS);
   // `rules()` empties strings, so the two themes' selectors read with `""`.
-  const [light, dark] = [':root, [data-theme=""]', '[data-theme=""]'].map((selector) => {
+  const ratios = [':root, [data-theme=""]', '[data-theme=""]'].map((selector) => {
     const ground = srgb(declared(ui, selector, "--bg"));
     const icon = srgb(declared(ui, selector, "--text-3")).map((c, i) => Number(opacity) * c + (1 - Number(opacity)) * ground[i]);
-    return contrast(icon, ground).toFixed(2);
+    return contrast(icon, ground);
   });
+  const [light, dark] = ratios.map((r) => r.toFixed(2));
   // The exception is written down with its figures. A new opacity or new tokens change them, and then the page, and
   // whether the exception still stands, is the maintainer's to say.
   const line = read(DOC).split("\n").find((l) => l.includes("*Its strength at rest*"));
   assert.ok(line, "the page has the way in's rest strength");
   assert.ok(line.includes(`\`opacity: ${opacity}\``), `the page names the rule's opacity, ${opacity}`);
   assert.ok(line.includes(`${light}:1 on the light ground and ${dark}:1 on the dark`), `the page gives ${light}:1 light and ${dark}:1 dark`);
-  assert.ok(Number(light) < 3 && line.includes("an exception to the 3:1"), "under 3:1, the page calls it the exception it is");
+  // Before rounding: on the light ground it is a hair under 3:1.
+  assert.ok(ratios[0] < 3 && line.includes("an exception to the 3:1"), "under 3:1, the page calls it the exception it is");
 });
 
 // ---------- The glass (#375) ----------

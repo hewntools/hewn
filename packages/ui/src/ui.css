@@ -55,7 +55,7 @@
      top) and --sheen (a light from the top, which a glass surface draws over its tint). --glass-dim is how bright
      what is behind the glass stays: all of it here, less in dark mode, so light text reads over a white page too. */
   --hl: inset 0 1px 0 oklch(1 0 0), inset 0 0 0 1px oklch(1 0 0 / 0.5);
-  --sheen: linear-gradient(oklch(1 0 0 / 0.5), oklch(1 0 0 / 0.1) 34%, transparent 56%);
+  --sheen: linear-gradient(oklch(1 0 0 / 0.35), oklch(1 0 0 / 0.07) 34%, transparent 56%);
   --glass-dim: 1;
   --wp-l: 0.88; --wp-c: 0.07; --wp-a: 0.45;
   --log-bg: oklch(0.2 0.015 260);
@@ -89,7 +89,7 @@
     --shadow-lg: inset 0 1px 0 oklch(1 0 0 / 0.06), 0 24px 60px oklch(0 0 0 / 0.5);
     --glow: 0 0 10px var(--accent); --glow-tint: color-mix(in oklch, var(--accent) 45%, transparent);
     --hl: inset 0 1px 0 oklch(1 0 0 / 0.22), inset 0 0 0 1px oklch(1 0 0 / 0.06);
-    --sheen: linear-gradient(oklch(1 0 0 / 0.085), oklch(1 0 0 / 0.02) 34%, transparent 56%); --glass-dim: 0.62;
+    --sheen: linear-gradient(oklch(1 0 0 / 0.06), oklch(1 0 0 / 0.014) 34%, transparent 56%); --glass-dim: 0.62;
     --wp-l: 0.45; --wp-c: 0.1; --wp-a: 0.2;
     --log-bg: oklch(0.13 0.01 260); --log-text: oklch(0.8 0.03 150);
     --field: oklch(0 0 0 / 0.24); --field-border: oklch(1 0 0 / 0.14); --field-inset: inset 0 1px 2px oklch(0 0 0 / 0.25);
@@ -115,7 +115,7 @@
   --shadow-lg: inset 0 1px 0 oklch(1 0 0 / 0.06), 0 24px 60px oklch(0 0 0 / 0.5);
   --glow: 0 0 10px var(--accent); --glow-tint: color-mix(in oklch, var(--accent) 45%, transparent);
     --hl: inset 0 1px 0 oklch(1 0 0 / 0.22), inset 0 0 0 1px oklch(1 0 0 / 0.06);
-    --sheen: linear-gradient(oklch(1 0 0 / 0.085), oklch(1 0 0 / 0.02) 34%, transparent 56%); --glass-dim: 0.62;
+    --sheen: linear-gradient(oklch(1 0 0 / 0.06), oklch(1 0 0 / 0.014) 34%, transparent 56%); --glass-dim: 0.62;
     --wp-l: 0.45; --wp-c: 0.1; --wp-a: 0.2;
   --log-bg: oklch(0.13 0.01 260); --log-text: oklch(0.8 0.03 150);
     --field: oklch(0 0 0 / 0.24); --field-border: oklch(1 0 0 / 0.14); --field-inset: inset 0 1px 2px oklch(0 0 0 / 0.25);
@@ -581,7 +581,7 @@ input[type=range].hue-range { width: 100%; accent-color: var(--accent-ink); }
 .inbox-btn svg.glyph { width: 18px; height: 18px; }
 .inbox-count { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 5px; background: var(--warn); color: var(--bg); font: 700 10px/14px var(--mono); text-align: center; border: 2px solid var(--bg); }
 .inbox-count.danger { background: var(--danger); }
-/* The panel is a .menu, but solid: it sits over a busy Home. */
+/* The panel is a .menu and takes its glass. */
 .inbox-panel { position: fixed; top: 76px; right: var(--s6); width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 100px); overflow: auto; padding: 10px; gap: 2px; z-index: 40; }
 .inbox-panel .inbox-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 8px; }
 .inbox-row { display: flex; align-items: center; gap: var(--s3); padding: 8px 10px; border-radius: 10px; }
