@@ -71,9 +71,12 @@ describe(`builder sandbox (${sb.how})`, { skip: !sb.ok && `${sb.how} isn't insta
   test("these tests' commands run on the system's PATH: a program first on the test process's own isn't what a shell line names (#362)", async () => {
     // As in a shell command Claude Code runs: a folder first on PATH with a stand-in for `rm`. The sandbox doesn't start
     // a program there, so `sh` would answer 126 for every `rm`, also where a test expects the sandbox to refuse it.
-    const first = mkdtempSync(join(tmpdir(), "builder-sb-path-"));
+    // The folder is in the workspace, which a command sees in both sandboxes: bubblewrap's /tmp is one of its own, and
+    // a stand-in in the temp folder wouldn't be there at all.
+    const first = join(opts.workspace, "first-on-path");
     const was = process.env.PATH;
     try {
+      mkdirSync(first);
       writeFileSync(join(first, "rm"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
       process.env.PATH = `${first}:${was}`;
       const systems = /^\/(usr\/)?bin\/rm$/;
