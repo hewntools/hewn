@@ -454,7 +454,7 @@ A version whose layout breaks these rules fails validation. A widget whose data 
 - these attributes: `class`, `id`, `style`, `title`, `role`, `hidden`, `lang`, `dir`, `alt`, `width`, `height`, any `aria-*`, and SVG's geometry and paint attributes (`viewBox`, `d`, `fill`, `stroke`, `transform` and the like).
 - an `<img>`'s `src` when it is a `data:` image (PNG, JPEG, WebP, GIF or SVG).
 
-Everything else is left out: a `<script>`, an inline handler such as `onclick`, a link, a form, a frame, a `<meta>`. An attribute or the CSS may point at something inside the widget (`url(#gradient)`) or carry an image in itself (`url(data:image/…)`); an attribute that names any other address is left out, and CSS that does (`url(https://…)`, `@import`) is left out whole. Fonts are the device's.
+The tap attributes (`data-run`, `data-input`, `data-open`, `data-show`) never reach the frame: the host reads them when it fills the layout (see Taps below). Everything else is left out: a `<script>`, an inline handler such as `onclick`, a link, a form, a field, a frame, a `<meta>`. An attribute or the CSS may point at something inside the widget (`url(#gradient)`) or carry an image in itself (`url(data:image/…)`); an attribute that names any other address is left out, and CSS that does (`url(https://…)`, `@import`) is left out whole. Fonts are the device's.
 
 **Fitting the box.** The frame is exactly the widget's box, and what falls outside it is cut off:
 
@@ -468,7 +468,12 @@ Everything else is left out: a `<script>`, an inline handler such as `onclick`, 
 - **It fills.** The layout is filled with the test case's result, and with the sample data's when there is some. A result that can't fill it fails.
 - **Data stays text.** Each size is filled a second time, with markup put into every text of the data. It must come out with the same elements and attributes as the first time: no element more, no tap target more.
 - **Nothing is left out.** The host draws every offered size in the frame, in light and in dark. If the frame left anything out of the layout (a script, a handler, a link, a form, a frame, an outside address), the version fails and the line names each thing and the layout file.
-- **It fits.** A size whose content is cut off fails: show less at that size, or don't offer it.
+- **It fits.** A size whose content is cut off fails: show less at that size, or don't offer it. So does a size with a part that would scroll (`overflow: auto` or `scroll`, holding more than it shows): a widget doesn't scroll.
+- **Its taps work.** A tap fails the version when:
+  - it runs an operation the tool doesn't have, by name and version;
+  - its input, filled with the test case's result, isn't one the operation's `inputSchema` takes;
+  - it opens the screen of a tool that has none;
+  - its target is under 36 × 36 px at a size, or has no words.
 - **The icon's corner is free.** A size fails when something of the tool's shows in the top right 36 × 36 px, and the line names it:
   - text;
   - an `<img>`;
@@ -480,7 +485,38 @@ Everything else is left out: a `<script>`, an inline handler such as `onclick`, 
 
 The fit and the corner are measured in the same fonts on every machine (the ones the card widgets are measured in, see [Rules](#rules)), whatever fonts the CSS names. On a machine with none of them, neither is measured, and the build's log says so. The sheet's picture shows the widget in the fonts the CSS names.
 
-**Taps and chats.** The widget takes no taps of its own: a tap anywhere on it goes where `open` says. In an agent's chat it is shown as its plain words.
+**Taps.** A part of the widget can take a tap of its own. Mark the element in the layout; a tap anywhere else on the widget goes where `open` says. There are three kinds:
+
+- **Run an operation:** `data-run="name@version"` names one of the tool's own operations, and `data-input` holds its input as a JSON object. The host runs it as the owner and redraws the widget, in one step.
+  - Write each `{{value}}` in the input bare, not inside quotes. The host fills it in as JSON: a text arrives as a string, a number as a number, and a name that isn't in the data as `null`.
+  - `data-input` takes values only, no section. Without it the input is `{}`.
+  - An operation declared `destructive` asks the owner first, with the target's words.
+- **Open the tool's screen:** `data-open="ui"`, or `data-open="ui#place"` for a place in it, which the screen sees as its `location.hash`. Needs `ui.available`. The place may hold a value (`ui#book-{{id}}`), and is at most 40 letters, digits, `-` and `_`.
+- **Show a hidden part:** `data-show="id"` shows the element of the widget that has that `id` and is `hidden`, and hides it again on the next tap. No operation runs.
+
+```html
+<li>
+  <span class="tick" data-run="check_in@1" data-input='{"habit_id": {{id}}}' aria-label="Check in {{name}}">○</span>
+  <span class="name" data-open="ui#habit-{{id}}">{{name}}</span>
+</li>
+```
+
+What a tap does is the layout's own words, never the data's:
+
+- `data-run` takes no `{{…}}`, and an element has one kind of tap. `data-tap` is the host's own mark, and a layout can't write it.
+- When the host fills the layout, it takes the taps out of the markup and keeps them with the view. The page that shows the widget sends only which tap was pressed.
+- The host runs a tap only if the widget's current view has it. After the data has changed, a tap from the earlier drawing is refused and the widget redraws.
+- A size holds at most 24 taps.
+
+How a tap target looks and what it needs:
+
+- The host puts a button of its own over each target. Its name is the target's `aria-label`, else its text, else its `title`: a target needs words.
+- A target is at least 36 × 36 px.
+- While a tap runs, the tapped part dims and other taps wait.
+- A widget has no field and doesn't scroll: an `<input>`, a `<select>` and a `<textarea>` aren't drawn, and nothing in the widget takes a swipe or a wheel.
+- While the owner edits Home, and in a preview, the widget takes no taps.
+
+**In a chat.** In an agent's chat the widget is shown as its plain words.
 
 ### Rules
 

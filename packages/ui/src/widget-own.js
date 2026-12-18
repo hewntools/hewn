@@ -17,7 +17,7 @@ const words = (s) => new Set(s.split(" "));
 const HTML_OK = words("div span p b i em strong small s u br hr ul ol li dl dt dd h1 h2 h3 h4 time sup sub img table thead tbody tr th td figure figcaption");
 const SVG_OK = words("svg g path circle ellipse rect line polyline polygon text tspan defs linearGradient radialGradient stop clipPath mask title desc");
 const ATTR_OK = words(
-  "class id style title role hidden lang dir alt width height " +
+  "class id style title role hidden lang dir alt width height data-tap " +
     "viewBox d cx cy r rx ry x y x1 y1 x2 y2 points fill stroke stroke-width stroke-linecap stroke-linejoin stroke-dasharray stroke-dashoffset opacity fill-opacity stroke-opacity " +
     "transform offset stop-color stop-opacity gradientUnits gradientTransform clip-path mask text-anchor dominant-baseline font-size font-weight preserveAspectRatio pathLength dx dy",
 );
@@ -78,9 +78,48 @@ export function drawOwn(root, style, view) {
   return [...new Set(dropped)];
 }
 
-/** How the drawing sits in its box: `cut` when some of it is outside the box and can't be seen. */
+/**
+ * How the drawing sits in its box: `cut` when some of it is outside the box and can't be seen, and `scrolls` (the
+ * part, as a tag) when a part of it holds more than it shows and would scroll. A widget doesn't scroll: nothing in
+ * it takes a swipe or a wheel, so what such a part holds past its box is never seen.
+ */
 export function measure(root) {
-  return { cut: root.scrollHeight > root.clientHeight + 1 || root.scrollWidth > root.clientWidth + 1 };
+  const view = root.ownerDocument.defaultView;
+  let scrolls;
+  for (const el of root.querySelectorAll("*")) {
+    if (el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1) continue;
+    const cs = view.getComputedStyle(el);
+    if (!/auto|scroll/.test(`${cs.overflowX} ${cs.overflowY}`)) continue;
+    scrolls = tagOf(el);
+    break;
+  }
+  return { cut: root.scrollHeight > root.clientHeight + 1 || root.scrollWidth > root.clientWidth + 1, ...(scrolls ? { scrolls } : {}) };
+}
+
+/**
+ * The widget's tap targets as they show (hewn #266): each one's id (`data-tap`, which Hewn wrote when it filled the
+ * layout), its box in the widget, its corners and its words. The page around the frame puts a button of its own over
+ * each box: nothing in the frame takes a tap. One that doesn't show (hidden, or with no size) is left out.
+ */
+export function tapBoxes(root) {
+  const box = root.getBoundingClientRect();
+  const view = root.ownerDocument.defaultView;
+  const out = [];
+  for (const el of root.querySelectorAll("[data-tap]")) {
+    const r = el.getBoundingClientRect();
+    const cs = view.getComputedStyle(el);
+    if (r.width < 1 || r.height < 1 || !shown(cs)) continue;
+    const words = el.getAttribute("aria-label") || el.textContent.trim().replace(/\s+/g, " ") || el.getAttribute("title") || "";
+    out.push({ id: el.getAttribute("data-tap"), x: r.left - box.left, y: r.top - box.top, w: r.width, h: r.height, radius: parseFloat(cs.borderTopLeftRadius) || 0, words: words.slice(0, 80) });
+  }
+  return out;
+}
+
+/** Show or hide a part of the widget by its id (a `data-show` tap). True when there is such a part. */
+export function reveal(root, id) {
+  const part = typeof id === "string" && id ? root.querySelector(`#${CSS.escape(id)}`) : null;
+  if (part) part.hidden = !part.hidden;
+  return !!part;
 }
 
 /** The corner a tool keeps free, top right: Hewn puts the tool's icon there. In px, each way. */

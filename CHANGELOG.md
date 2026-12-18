@@ -12,10 +12,16 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 - **A widget that couldn't refresh says when it last did.** Under a widget its tool draws, a mark shows how old the view is; a click on it opens the widget's menu with the reason at the top, above Refresh and Ask builder to fix this. See [Using Hewn](docs/using-hewn.md#home).
 - **A widget its tool draws is checked before it goes live.** Hewn draws it at every size it offers, in light and in dark, with the tool's sample data, and the build's widget sheet shows it. A layout that holds something Hewn leaves out, such as a script or an outside address, fails with what to take out, and so does a size whose content is cut off. A change to the widget alone still goes live without waiting when the agent is on Full auto. See [Writing a tool](spec/tools.md#a-widget-the-tool-draws-since-28).
 - **The corner for a tool's icon stays free.** Hewn puts the tool's icon in the top right 36 × 36 px of a widget its tool draws. A version that shows text, a picture or a box of its own there fails the check, which names what is in the way. See [Writing a tool](spec/tools.md#a-widget-the-tool-draws-since-28).
+- **A widget's own parts take a tap.** A part of a widget its tool draws can run one of the tool's operations (a tick on a habit's row), open the tool's screen at that place, or show a line that was hidden. The tapped part dims while it runs, other taps wait, and an operation that can't be undone asks first. See [Using Hewn](docs/using-hewn.md#home) and [Writing a tool](spec/tools.md#a-widget-the-tool-draws-since-28).
+- **A widget's taps are checked before it goes live.** A version fails when a tap runs an operation the tool lacks, sends an input the operation doesn't take, or has a target under 36 × 36 px or with no words. A part of a widget that would scroll fails too: a widget doesn't scroll. See [Capabilities](docs/capabilities.md#widgets).
 
 ### Changes
 
 - **Home's grid has the same cells on every screen.** Each tool and widget takes the same cells on a phone and on a desktop, as on a phone's home screen. A wider window gets more columns, not bigger ones: four on a phone, then eight, twelve or sixteen, and a window too narrow for eight gets as many as fit. A tool's icon is a little smaller on a desktop, and its name sits under it. A widget is small (2 × 2 cells), medium (4 × 2) or large (4 × 4), the same box everywhere, so on a phone a small widget no longer takes the whole row. A list widget shows as many rows as fit its box. See [Using Hewn](docs/using-hewn.md#home).
+
+### Safety and limits
+
+- **What a widget's tap does comes from its layout, never from its data.** Hewn keeps each drawing's taps on its own side and the page sends only which one was pressed. A tap runs only on the tool's own operations, and only while the widget's current drawing has it. See [the threat model](docs/threat-model.md#what-isnt-protected).
 
 ## 0.4.16 (2026-12-17)
 

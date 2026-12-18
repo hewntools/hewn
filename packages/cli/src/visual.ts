@@ -97,7 +97,14 @@ const judge = (f) => {
   if (f.drawn.dropped?.length) return console.error(\`widget \${f.label}: a widget runs no script, takes no link, form or frame, and loads nothing from outside. Take out of \${f.layout}: \${f.drawn.dropped.join(", ")}\`);
   if (!window.fitFont) return;
   if (f.drawn.cut) console.error(\`widget \${f.label}: the content doesn't fit. Show less at this size, or don't offer it.\`);
+  if (f.drawn.scrolls) console.error(\`widget \${f.label}: \${f.drawn.scrolls} holds more than it shows, and a widget doesn't scroll. Show less at this size.\`);
   if (f.drawn.corner?.length) console.error(\`widget \${f.label}: \${f.drawn.corner.join(", ")} \${f.drawn.corner.length > 1 ? "are" : "is"} under the tool's icon. Keep the top right 36 × 36 px free at this size: Hewn puts the tool's icon there.\`);
+  // A tap target is big enough for a finger, and has words: Home's button over it is named by them.
+  for (const t of f.drawn.taps ?? []) {
+    const named = t.words ? \`the tap target "\${t.words.slice(0, 24)}"\` : "a tap target";
+    if (t.w < 35.5 || t.h < 35.5) console.error(\`widget \${f.label}: \${named} is \${Math.round(t.w)} × \${Math.round(t.h)} px. Make it at least 36 × 36 px.\`);
+    if (!t.words) console.error(\`widget \${f.label}: a tap target has no words. Give it text, an aria-label or a title: Home names its button by them.\`);
+  }
 };
 let allDrawn = () => {};
 addEventListener("message", (e) => {

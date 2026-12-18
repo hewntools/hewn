@@ -166,7 +166,17 @@ export interface OwnWidgetView {
   html: string;
   css: string;
   text?: string;
+  /** The taps this view declares (its layout's `data-run`, `data-open` and `data-show`), by the id its markup carries in `data-tap`. */
+  taps?: OwnTap[];
 }
+/**
+ * A tap a view declares (hewn #266): run one of the tool's own operations with the input its layout wrote, open the
+ * tool's screen at a place, or show a part of the widget that is hidden. The host acts on a tap only by its id, and
+ * only when the widget's current view has it.
+ */
+export type OwnTap = { id: string } & ({ run: string; input: Record<string, unknown> } | { open: string } | { show: string });
+/** How many taps one size's view may declare. */
+export const TAPS_MAX = 24;
 /** What Hewn keeps for a widget the tool draws: a filled view for each size it offers. */
 export type OwnWidgetOutput = Partial<Record<WidgetSize, OwnWidgetView>>;
 
@@ -182,23 +192,37 @@ export const OWN_TEXT_MAX = 2000;
 export interface Layout {
   css: string;
   templates: Partial<Record<WidgetSize, string>>;
+  /** The operations its taps run (`name@version`), and whether a tap opens the tool's screen: checked against the manifest. */
+  runs?: string[];
+  opens?: boolean;
 }
 
 const TAG = /\{\{([#^/]?)\s*([\w.]+)\s*\}\}/y;
-/** Attributes a tap is written in: the layout's own words, never the data's (hewn #266). */
-const TAP_ATTRS = new Set(["data-run", "data-open", "data-tap"]);
+/** What a tap runs is the layout's own words, never the data's (hewn #266): no `{{…}}` stands in these. */
+const TAP_ATTRS = new Set(["data-run", "data-tap"]);
 /**
  * Elements a template can't hold: a browser reads what is inside them as plain text in one place and as markup in
  * another (inside an <svg>), so no check of the text could say where a value stands. None of them is ever drawn.
  */
 const NO_ELEMENT = new Set(["script", "style", "textarea", "xmp", "iframe", "noembed", "noframes", "noscript", "plaintext"]);
 const WS = /[\t\n\f\r ]/;
-/** In a template made ready to fill: a value that stands in a `style` attribute, filled only when it is a number. */
+/**
+ * In a template made ready to fill, a value that isn't filled in as text. No layout can write these marks (KEPT).
+ * - AS_JSON: in a tap's `data-input`, filled in as JSON, so a text is a JSON string and can't end it.
+ * - AS_NUMBER: in a `style` attribute, filled in only when it is a number.
+ */
+const AS_JSON = "\uE000";
 const AS_NUMBER = "\uE001";
 /** How deep sections may nest, how many steps one size's fill may take, and what Hewn keeps for itself in a layout. */
 export const SECTIONS_DEEP = 8;
 export const FILL_STEPS = 20_000;
 const KEPT = /[\uE000-\uE00F]/;
+
+/** Where the comment that opens at `i` ("<!--") ends: at "-->" or "--!>", and "<!-->" and "<!--->" are whole comments. */
+const commentEnd = (html: string, i: number) => {
+  const ends = [html.indexOf("-->", i + 4), html.indexOf("--!>", i + 4)].map((e, n) => (e < 0 ? html.length : e + 3 + n));
+  return html.startsWith(">", i + 4) ? i + 5 : html.startsWith("->", i + 4) ? i + 6 : Math.min(...ends);
+};
 
 /**
  * Where a template's `{{…}}` stand, checked before any data, read the way a browser reads the markup:
@@ -211,7 +235,8 @@ const KEPT = /[\uE000-\uE00F]/;
  * - Nothing in a template is read differently by a browser from place to place: no `<!…>` but a comment, no raw-text
  *   element (NO_ELEMENT), and a `<title>` (an SVG's) holds text only.
  *
- * Gives the template ready to fill too: the same text, with the values in a `style` attribute marked (AS_NUMBER).
+ * Gives the template ready to fill too: the same text, with the values in a `style` attribute (AS_NUMBER) and in a
+ * tap's `data-input` (AS_JSON) marked.
  */
 function placementErrors(html: string, where: string): { errors: string[]; prepared: string } {
   const errors = new Set<string>();
@@ -225,7 +250,7 @@ function placementErrors(html: string, where: string): { errors: string[]; prepa
     const o = open.pop();
     if (o && o.name === m[2] && o.place !== place) err(`{{/${m[2]}}} closes {{#${m[2]}}} in another place than it opened: a section holds whole tags in the text, whole attributes inside one tag, or text inside one quoted value`);
   };
-  const numbers: number[] = [];
+  const marks: { at: number; as: string }[] = [];
   let stretch = 0;
   let tags = 0;
   let values = 0;
@@ -287,8 +312,10 @@ function placementErrors(html: string, where: string): { errors: string[]; prepa
           continue;
         }
         if (TAP_ATTRS.has(attr)) err(`${attr} is written in the layout, not filled from data (${show(m)})`);
+        else if (attr === "data-input" && m[1]) err(`data-input takes values only, no ${show(m)}`);
         else if (m[1]) section(m, value);
-        else if (attr === "style") numbers.push(i);
+        else if (attr === "data-input") marks.push({ at: i, as: AS_JSON });
+        else if (attr === "style") marks.push({ at: i, as: AS_NUMBER });
         i += m[0].length;
       }
       i++;
@@ -306,10 +333,8 @@ function placementErrors(html: string, where: string): { errors: string[]; prepa
       continue;
     }
     if (html.startsWith("<!--", i)) {
-      // A comment ends at "-->" or "--!>", and "<!-->" and "<!--->" are whole comments.
       const from = i;
-      const ends = [html.indexOf("-->", i + 4), html.indexOf("--!>", i + 4)].map((e, n) => (e < 0 ? html.length : e + 3 + n));
-      i = html.startsWith(">", i + 4) ? i + 5 : html.startsWith("->", i + 4) ? i + 6 : Math.min(...ends);
+      i = commentEnd(html, i);
       if (/\{\{[#^/]?\s*[\w.]+\s*\}\}/.test(html.slice(from, i))) err("a comment takes no {{…}}");
       continue;
     }
@@ -347,8 +372,159 @@ function placementErrors(html: string, where: string): { errors: string[]; prepa
   }
   let prepared = "";
   let from = 0;
-  for (const n of numbers) (prepared += `${html.slice(from, n + 2)}${AS_NUMBER}`), (from = n + 2);
+  for (const m of marks) (prepared += `${html.slice(from, m.at + 2)}${m.as}`), (from = m.at + 2);
   return { errors: [...errors], prepared: prepared + html.slice(from) };
+}
+
+interface Attr {
+  name: string;
+  value: string;
+  /** Where the whole attribute stands in the markup (`name="value"`). */
+  start: number;
+  end: number;
+}
+const ATTR = /\s*([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/y;
+/** A markup's start tags with their attributes as written (values not decoded); comments skipped. */
+function startTags(html: string): { name: string; attrs: Attr[]; open: number }[] {
+  const out: { name: string; attrs: Attr[]; open: number }[] = [];
+  for (let i = 0; i < html.length; ) {
+    if (html.startsWith("<!--", i)) {
+      i = commentEnd(html, i);
+      continue;
+    }
+    const open = html[i] === "<" ? /^<([A-Za-z][A-Za-z0-9-]*)/.exec(html.slice(i, i + 64)) : null;
+    if (!open) {
+      i++;
+      continue;
+    }
+    const tag = { name: open[1].toLowerCase(), attrs: [] as Attr[], open: i + open[0].length };
+    i = tag.open;
+    while (i < html.length && html[i] !== ">") {
+      ATTR.lastIndex = i;
+      const m = ATTR.exec(html);
+      if (!m || !m[0].length) {
+        i++;
+        continue;
+      }
+      tag.attrs.push({ name: m[1].toLowerCase(), value: m[2] ?? m[3] ?? m[4] ?? "", start: i + m[0].length - m[0].trimStart().length, end: i + m[0].length });
+      i += m[0].length;
+    }
+    out.push(tag);
+  }
+  return out;
+}
+
+const TAP_KINDS = ["data-run", "data-open", "data-show"] as const;
+const OP_KEY = /^[a-z][a-z0-9_]*@[1-9]\d*$/;
+/** Where a tap may open the tool: its screen, or a place in it (what the host carries to the screen as its fragment). */
+const OPEN_AT = /^ui(#[A-Za-z0-9_-]{1,40})?$/;
+const PLACE_IS = "a place is up to 40 letters, digits, - and _";
+
+/**
+ * A template's taps as its layout writes them, checked before any data (hewn #266): each tap is one of `data-run`
+ * (an operation by `name@version`, its input a JSON object in `data-input`), `data-open` (`ui` or `ui#place`) and
+ * `data-show` (the id of a part of the widget). Gives the operations it runs and whether it opens the tool's screen,
+ * for the manifest's side of the check.
+ */
+function tapErrors(template: string, where: string): { errors: string[]; runs: string[]; opens: boolean } {
+  const errors: string[] = [];
+  const runs = new Set<string>();
+  let opens = false;
+  // A section keeps or drops the layout's own attributes: the taps are read with every one of them kept, so a tag
+  // may hold an attribute twice (one for each way a section goes), and each is checked.
+  for (const tag of startTags(template.replace(/\{\{[#^/]\s*[\w.]+\s*\}\}/g, " "))) {
+    const all = (name: string) => tag.attrs.filter((a) => a.name === name).map((a) => a.value);
+    if (all("data-tap").length) errors.push(`${where}: data-tap is the host's own mark: write data-run, data-open or data-show on <${tag.name}>`);
+    const kinds = TAP_KINDS.filter((k) => all(k).length);
+    if (kinds.length > 1) errors.push(`${where}: <${tag.name}> has ${kinds.join(" and ")}: a tap does one thing`);
+    if (all("data-input").length && !kinds.includes("data-run")) errors.push(`${where}: data-input on <${tag.name}> needs data-run, the operation it is the input of`);
+    const [named = "its operation"] = all("data-run");
+    for (const op of all("data-run")) {
+      if (!OP_KEY.test(op)) errors.push(`${where}: data-run="${op}" names an operation as name@version (data-run="check_in@1")`);
+      else runs.add(op);
+    }
+    for (const input of all("data-input")) {
+      // Each value is filled in as JSON: the input is a JSON object with any value there, and none inside a string.
+      const parses = (stand: string) => {
+        try {
+          const v = JSON.parse(unescapeHtml(input.replace(/\{\{\s*[\w.]+\s*\}\}/g, stand)));
+          return !!v && typeof v === "object" && !Array.isArray(v);
+        } catch {
+          return false;
+        }
+      };
+      if (!parses("0")) errors.push(`${where}: data-input of ${named} isn't a JSON object ('{"id": {{id}}}')`);
+      else if (!parses('"s"')) errors.push(`${where}: data-input of ${named} has a {{value}} inside quotes: write it bare ('{"name": {{name}}}'), the host fills it in as a JSON value`);
+    }
+    for (const at of all("data-open")) {
+      opens = true;
+      if (!OPEN_AT.test(at.replace(/\{\{\s*[\w.]+\s*\}\}/g, "x"))) errors.push(`${where}: data-open="${at}" is "ui" or "ui#place", the tool's screen or a place in it (${PLACE_IS})`);
+    }
+    for (const id of all("data-show")) if (!id.trim()) errors.push(`${where}: data-show names the id of the part it shows`);
+  }
+  return { errors: [...new Set(errors)], runs: [...runs], opens };
+}
+
+const UNESC: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+/** An attribute's value as written, read: its character references taken for what they stand for. */
+const unescapeHtml = (s: string) =>
+  s.replace(/&(amp|lt|gt|quot|apos|#\d{1,7}|#x[0-9a-fA-F]{1,6});/g, (whole, ref: string) => {
+    if (ref[0] !== "#") return UNESC[ref];
+    const code = ref[1] === "x" ? Number.parseInt(ref.slice(2), 16) : Number(ref.slice(1));
+    return code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : whole;
+  });
+/** A short, stable mark of a text (FNV-1a): a tap's id says which tap, and that it is still the same one. */
+const mark = (s: string) => {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(16).padStart(8, "0");
+};
+
+/**
+ * The taps of a filled view (hewn #266): each element the layout marked with `data-run`, `data-open` or `data-show`
+ * becomes a tap in the view's table, and the markup keeps only its id (`data-tap`). So what a tap does is fixed when
+ * the host fills the layout, and the page that shows it can send nothing but an id.
+ */
+function tapsOf(html: string): { html: string; taps: OwnTap[] } {
+  const taps: OwnTap[] = [];
+  let out = "";
+  let at = 0;
+  for (const tag of startTags(html)) {
+    const get = (name: string) => tag.attrs.find((a) => a.name === name);
+    const kinds = TAP_KINDS.filter((k) => get(k));
+    const own = tag.attrs.filter((a) => a.name === "data-input" || a.name === "data-tap" || (TAP_KINDS as readonly string[]).includes(a.name));
+    if (!own.length) continue;
+    let tap: OwnTap | undefined;
+    if (kinds.length === 1) {
+      const value = unescapeHtml(get(kinds[0])!.value);
+      if (kinds[0] === "data-run" && OP_KEY.test(value)) {
+        let input: unknown;
+        try {
+          input = JSON.parse(unescapeHtml(get("data-input")?.value ?? "{}"));
+        } catch {
+          throw new Error(`the input of a tap on ${value} isn't JSON once filled`);
+        }
+        if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error(`the input of a tap on ${value} isn't a JSON object once filled`);
+        tap = { id: "", run: value, input: input as Record<string, unknown> };
+      } else if (kinds[0] === "data-open") {
+        if (!OPEN_AT.test(value)) throw new Error(`a tap opens "${value.slice(0, 60)}" once filled: ${PLACE_IS}`);
+        tap = { id: "", open: value };
+      }
+      else if (kinds[0] === "data-show" && value.trim()) tap = { id: "", show: value.trim() };
+    }
+    if (tap) {
+      if (taps.length === TAPS_MAX) throw new Error(`more than ${TAPS_MAX} taps`);
+      const { id: _, ...what } = tap;
+      tap.id = `${taps.length}.${mark(JSON.stringify(what))}`;
+      taps.push(tap);
+    }
+    // Its own attributes go; a tap's id stands where the first of them stood.
+    own.forEach((a, n) => {
+      out += html.slice(at, a.start) + (n === 0 && tap ? `data-tap="${tap.id}"` : "");
+      at = a.end;
+    });
+  }
+  return { html: out + html.slice(at), taps };
 }
 
 /**
@@ -365,6 +541,8 @@ export function parseLayout(file: string, offered: readonly string[], name = "th
   const css = styles.join("\n");
   if (/\{\{/.test(css)) errors.push(`${name}: the CSS takes no data (a {{…}} in a <style>)`);
   const templates: Partial<Record<WidgetSize, string>> = {};
+  const runs = new Set<string>();
+  let opens = false;
   for (const m of file.matchAll(/<template\b([^>]*)>([\s\S]*?)<\/template>/gi)) {
     const size = /\bdata-size\s*=\s*"([^"]*)"/.exec(m[1])?.[1];
     if (!size || !(WIDGET_SIZES as readonly string[]).includes(size)) {
@@ -373,8 +551,11 @@ export function parseLayout(file: string, offered: readonly string[], name = "th
     }
     if (templates[size as WidgetSize] !== undefined) errors.push(`${name}: two templates for ${size}`);
     const read = placementErrors(m[2], `${name} (${size})`);
+    const taps = tapErrors(m[2], `${name} (${size})`);
     templates[size as WidgetSize] = read.prepared;
-    errors.push(...read.errors);
+    errors.push(...read.errors, ...taps.errors);
+    taps.runs.forEach((r) => runs.add(r));
+    opens ||= taps.opens;
     try {
       fillLayout(read.prepared, {});
     } catch (e) {
@@ -382,7 +563,7 @@ export function parseLayout(file: string, offered: readonly string[], name = "th
     }
   }
   for (const s of offered) if (templates[s as WidgetSize] === undefined) errors.push(`${name} has no <template data-size="${s}">, a size the widget offers`);
-  return errors.length ? { errors } : { layout: { css, templates }, errors };
+  return errors.length ? { errors } : { layout: { css, templates, ...(runs.size ? { runs: [...runs] } : {}), ...(opens ? { opens } : {}) }, errors };
 }
 
 const ESC: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -395,14 +576,15 @@ const asNumber = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? 
 /**
  * Fill a template with data, in the cut-down Mustache the spec describes (WidgetData): `{{name}}` is the value as
  * escaped text, `{{#name}}…{{/name}}` repeats for a list or shows for a value that's set, `{{^name}}…{{/name}}` shows
- * for one that's empty, `{{.}}` is the current item. An object or a list where text belongs leaves nothing, and in a
- * `style` attribute only a number is filled in (parseLayout marks those).
+ * for one that's empty, `{{.}}` is the current item. An object or a list where text belongs leaves nothing. Where
+ * parseLayout marked a value, it isn't text: in a `style` attribute only a number is filled in, and in a tap's
+ * `data-input` the value goes in as JSON.
  *
  * The work is bounded whatever the data: it stops with an error once the result passes `max` characters or the fill
  * has taken FILL_STEPS steps, and sections nest SECTIONS_DEEP deep at most. This runs in Hewn's own process.
  */
 export function fillLayout(template: string, data: unknown, max = OWN_MAX): string {
-  const tokens = template.split(/(\{\{[#^/\uE001]?\s*[\w.]+\s*\}\})/);
+  const tokens = template.split(/(\{\{[#^/\uE000\uE001]?\s*[\w.]+\s*\}\})/);
   let i = 0;
   let size = 0;
   let steps = 0;
@@ -431,7 +613,7 @@ export function fillLayout(template: string, data: unknown, max = OWN_MAX): stri
     while (i < tokens.length) {
       if (++steps > FILL_STEPS) throw new Error(`its sections repeat too much: over ${FILL_STEPS} steps to fill it`);
       const t = tokens[i++];
-      const m = /^\{\{([#^/\uE001]?)\s*([\w.]+)\s*\}\}$/.exec(t);
+      const m = /^\{\{([#^/\uE000\uE001]?)\s*([\w.]+)\s*\}\}$/.exec(t);
       if (!m) {
         if (emit) out += add(t);
         continue;
@@ -442,9 +624,11 @@ export function fillLayout(template: string, data: unknown, max = OWN_MAX): stri
         return out;
       }
       const v = emit ? lookup(stack, name) : undefined;
-      if (!kind || kind === AS_NUMBER) {
+      if (!kind || kind === AS_NUMBER || kind === AS_JSON) {
         if (!emit) continue;
-        if (kind) out += add(asNumber(v));
+        // In a tap's input: the value as JSON (a text is a quoted string, a missing one is null), then escaped as any value.
+        if (kind === AS_JSON) out += add(escapeHtml(JSON.stringify(v ?? null) ?? "null"));
+        else if (kind) out += add(asNumber(v));
         else if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") out += add(escapeHtml(v));
         continue;
       }
@@ -479,13 +663,19 @@ export function ownViews(layout: Layout, data: unknown, offered: readonly string
   for (const s of offered as WidgetSize[]) {
     const template = layout.templates[s];
     if (template === undefined) continue;
-    let html: string;
+    let filled: ReturnType<typeof tapsOf>;
     try {
-      html = fillLayout(template, data).trim();
+      filled = tapsOf(fillLayout(template, data).trim());
+      // What a tap does is the layout's own: an operation its file names, the screen only if its file opens it.
+      for (const tap of filled.taps) {
+        if ("run" in tap && !layout.runs?.includes(tap.run)) throw new Error(`a tap runs ${tap.run}, which the layout doesn't name`);
+        if ("open" in tap && !layout.opens) throw new Error("a tap opens the tool's screen, which the layout doesn't");
+      }
     } catch (e) {
       throw new Error(`filled at ${s}, ${(e as Error).message}`);
     }
-    out[s] = { template: "own", html, css: layout.css, ...(typeof t === "string" ? { text: t } : {}) };
+    if (filled.html.length > OWN_MAX) throw new Error(`filled at ${s}, its markup is over ${OWN_MAX / 1000} KB`);
+    out[s] = { template: "own", html: filled.html, css: layout.css, ...(typeof t === "string" ? { text: t } : {}), ...(filled.taps.length ? { taps: filled.taps } : {}) };
   }
   return out;
 }
@@ -533,8 +723,14 @@ export function readLayouts(manifest: CapabilityManifest, files: Files): { layou
       continue;
     }
     const read = parseLayout(fileText(file), w.sizes, w.layout);
-    if (read.layout) layouts.set(w.name, read.layout);
     errors.push(...read.errors.map((e) => `widget ${w.name}: ${e}`));
+    if (!read.layout) continue;
+    // A tap runs one of this tool's own operations, and opens the tool's screen only if it has one.
+    const missing = (read.layout.runs ?? []).filter((r) => !manifest.operations.some((o) => opKey(o.name, o.version) === r));
+    for (const r of missing) errors.push(`widget ${w.name}: ${w.layout} has a tap on ${r}, an operation ${manifest.id} doesn't have`);
+    const noScreen = !!read.layout.opens && !manifest.ui?.available;
+    if (noScreen) errors.push(`widget ${w.name}: ${w.layout} has a tap that opens the tool's screen (data-open), and ${manifest.id} has none`);
+    if (!missing.length && !noScreen) layouts.set(w.name, read.layout);
   }
   return { layouts, errors };
 }

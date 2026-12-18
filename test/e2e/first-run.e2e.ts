@@ -2313,6 +2313,149 @@ export const operations = {
     }
   });
 
+  await step("a tap on a part of a widget its tool draws runs an operation, opens the tool's screen at a place or shows a hidden part, on a desktop and a phone; the tapped part dims at once and other taps wait; a destructive one asks first; Edit Home, a preview and a view that has changed take none (#266)", async () => {
+    const installed = await sv.admin("install", { name: "Widget Taps", purpose: "Taps", dir: join(FIX, "widget-taps"), wait: true });
+    if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    const api = (path: string, method: string, body: unknown) => page.evaluate(([path, method, body]: string[]) => fetch(path, { method, headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body }).then((r) => r.status), [path, method, JSON.stringify(body)]);
+    const run = (operation: string, input: unknown = {}) =>
+      page.evaluate(
+        ([operation, input]: string[]) =>
+          fetch("/api/capabilities/widget-taps/invoke", { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ operation, input: JSON.parse(input) }) }).then(async (r) => (r.ok ? (await r.json()).result : Promise.reject(new Error(`${operation}: ${r.status}`)))),
+        [operation, JSON.stringify(input)],
+      );
+    try {
+      for (const size of ["large", "small"]) if ((await api("/api/home/widgets", "POST", { id: "widget-taps", widget: "list", size })) !== 200) throw new Error(`placing the list at ${size} failed`);
+      for (const [width, scheme] of [[1280, "light"], [390, "dark"]] as const) {
+        // The list each screen starts with: what the screen before left is ticked and cleared, then three items.
+        for (const item of (await run("widget_list")).items as { id: number; done: boolean }[]) if (!item.done) await run("toggle", { id: item.id });
+        await run("clear_done");
+        for (const name of ["Water the fern", "Call the plumber", "Post the letter"]) await run("add", { name });
+        const phone = width < 640;
+        const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: scheme, ...(phone ? { isMobile: true, hasTouch: true } : {}) });
+        await ctx.addCookies(await page.context().cookies());
+        const p = await ctx.newPage();
+        const where = `at ${width} px`;
+        // Every press the page sends, and a way to slow one down so its wait can be looked at.
+        const presses: string[] = [];
+        let slow = 0;
+        await p.route("**/api/home/widgets/*/press", async (route: any) => {
+          presses.push(route.request().postData() ?? "");
+          if (slow) await new Promise((r) => setTimeout(r, slow));
+          await route.continue();
+        });
+        try {
+          await p.goto(`${web}/#/`);
+          const big = p.locator('.tile-widget.w-large[aria-label="List, Widget Taps widget"]');
+          const little = p.locator('.tile-widget.w-small[aria-label="List, Widget Taps widget"]');
+          const button = (name: string, tile = big) => tile.getByRole("button", { name, exact: true });
+          const press = (name: string, tile = big) => (phone ? button(name, tile).tap() : button(name, tile).click());
+          const inFrame = async <T>(fn: () => T, tile = big): Promise<T> => (await (await tile.locator("iframe").elementHandle())!.contentFrame())!.evaluate(fn);
+          const rows = () => inFrame(() => [...document.querySelectorAll("#w li")].map((li) => `${li.className ? "✓" : "○"} ${li.querySelector(".name")!.textContent}`).join(", "));
+          // The list as this screen starts with it (Home may first show the drawing it had).
+          await button("Tick Call the plumber").waitFor({ timeout: 20_000 });
+          // Hewn's own buttons, one over each tap target, named by the target's words; the frame itself takes no tap.
+          const seen = await big.locator(".jw-own > .jw-tap").evaluateAll((all: HTMLElement[]) => {
+            const tile = all[0].parentElement!.getBoundingClientRect();
+            return all.map((b) => {
+              const r = b.getBoundingClientRect();
+              return { name: b.getAttribute("aria-label"), w: Math.round(r.width), h: Math.round(r.height), inside: r.left >= tile.left && r.top >= tile.top && r.right <= tile.right + 0.5 && r.bottom <= tile.bottom + 0.5 };
+            });
+          });
+          const names = ["Tick Water the fern", "Water the fern", "Tick Call the plumber", "Call the plumber", "Tick Post the letter", "Post the letter", "About", "Clear ticked"];
+          if (seen.map((b: { name: string }) => b.name).join() !== names.join()) throw new Error(`${where}: the list's buttons are ${JSON.stringify(seen)}`);
+          const off = seen.filter((b: { w: number; h: number; inside: boolean }) => b.w < 36 || b.h < 36 || !b.inside);
+          if (off.length) throw new Error(`${where}: a button is under 36 px or outside its tile: ${JSON.stringify(off)}`);
+          if ((await big.locator(".jw-own > iframe").evaluate((f: Element) => getComputedStyle(f).pointerEvents)) !== "none") throw new Error(`${where}: the frame takes taps itself`);
+          // The small size offers the tick alone.
+          await button("Tick Water the fern", little).waitFor({ timeout: 10_000 });
+          if ((await little.locator(".jw-own > .jw-tap").evaluateAll((all: Element[]) => all.map((b) => b.getAttribute("aria-label")).join())) !== "Tick Water the fern") throw new Error(`${where}: the small list's buttons are wrong`);
+
+          // Run: the tapped part dims at once, the line comes after half a second, other taps wait, and the widget
+          // comes back redrawn. The page sent the tap's id and nothing else; the tile didn't open.
+          slow = 1300;
+          await press("Tick Call the plumber");
+          await big.locator('.jw-own > .jw-tap[aria-busy="true"][aria-label="Tick Call the plumber"]').waitFor({ timeout: 400 });
+          if (await big.locator(".jw-own.busy").count()) throw new Error(`${where}: the tile's line shows before half a second`);
+          await press("Tick Post the letter");
+          await press("About");
+          await big.locator(".jw-own.busy").waitFor({ timeout: 1200 });
+          await p.screenshot({ path: shot(`widget-taps-busy-${width}-${scheme}`) });
+          await p.waitForFunction(() => !document.querySelector(".tile-widget.w-large .jw-own.busy, .tile-widget.w-large .jw-tap[aria-busy]"), null, { timeout: 10_000 });
+          slow = 0;
+          if ((await rows()) !== "○ Water the fern, ✓ Call the plumber, ○ Post the letter") throw new Error(`${where}: after a tick the list is ${await rows()}`);
+          if (presses.length !== 1 || !/^\{"tap":"\d+\.[0-9a-f]{8}"\}$/.test(presses[0])) throw new Error(`${where}: the page sent ${JSON.stringify(presses)}`);
+          if (await inFrame(() => !document.getElementById("about")!.hidden)) throw new Error(`${where}: a tap went through while another ran`);
+          if (new URL(p.url()).hash !== "#/") throw new Error(`${where}: a tick opened ${p.url()}`);
+
+          // Show: a hidden part of the widget, with no call.
+          await press("About");
+          await p.waitForFunction(() => true);
+          for (let i = 0; i < 40 && (await inFrame(() => document.getElementById("about")!.hidden)); i++) await p.waitForTimeout(50);
+          if (await inFrame(() => document.getElementById("about")!.hidden)) throw new Error(`${where}: About showed nothing`);
+          if (presses.length !== 1) throw new Error(`${where}: showing a part sent a call`);
+
+          // A destructive operation asks first, in the target's own words; Cancel runs nothing.
+          await press("Clear ticked");
+          const ask = p.locator("dialog[open]");
+          await ask.getByRole("heading", { name: "Clear ticked?" }).waitFor();
+          await ask.getByRole("button", { name: "Cancel" }).click();
+          await p.waitForTimeout(300);
+          if ((await rows()).split(", ").length !== 3) throw new Error(`${where}: Cancel cleared the list`);
+          await press("Clear ticked");
+          await p.locator("dialog[open]").getByRole("button", { name: "Clear ticked" }).click();
+          for (let i = 0; i < 100 && (await rows()).split(", ").length !== 2; i++) await p.waitForTimeout(50);
+          if ((await rows()) !== "○ Water the fern, ○ Post the letter") throw new Error(`${where}: after the clear the list is ${await rows()}`);
+
+          // The keyboard: a button takes the focus, Enter runs it, and the focus stays on that place after the redraw.
+          if (!phone) {
+            await button("Tick Water the fern").focus();
+            await p.keyboard.press("Enter");
+            for (let i = 0; i < 100 && !(await rows()).startsWith("✓ Water the fern"); i++) await p.waitForTimeout(50);
+            await p.waitForTimeout(200);
+            const held = await p.evaluate(() => `${document.activeElement?.className} ${document.activeElement?.getAttribute("aria-label")}`);
+            if (held !== "jw-tap Tick Water the fern") throw new Error(`after Enter on a tick the focus is on ${held}`);
+            if (new URL(p.url()).hash !== "#/") throw new Error(`Enter on a tick opened ${p.url()}`);
+            await p.screenshot({ path: shot(`widget-taps-focus-${width}-${scheme}`) });
+          }
+
+          // Only a tap the widget's view shows now runs: an operation by name, or an id it lacks, is refused.
+          const key = await p.evaluate(async () => ((await (await fetch("/api/home", { headers: { "x-hewn-ui": "1" } })).json()).layout as { type: string; key: string; size: string }[]).find((e) => e.type === "widget" && e.size === "large")!.key);
+          const sent = (body: unknown) => p.evaluate(([key, body]: string[]) => fetch(`/api/home/widgets/${key}/press`, { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body }).then((r) => r.status), [key, JSON.stringify(body)]);
+          if ((await sent({ operation: "clear_done@1", input: {} })) !== 409 || (await sent({ tap: "0.00000000" })) !== 409) throw new Error(`${where}: a tap the view doesn't declare wasn't refused`);
+
+          // Edit Home: the tile is being moved, so its buttons take no tap and no tab stop. Done brings them back.
+          if (!phone) {
+            await p.locator("body").click({ position: { x: 5, y: 400 } });
+            await p.keyboard.press("e");
+            await p.locator(".home-grid.editing").waitFor();
+            if (await big.locator(".jw-own > .jw-tap").evaluateAll((all: Element[]) => all.filter((b) => getComputedStyle(b).display !== "none").length)) throw new Error("in Edit Home a widget's buttons still show");
+            await p.getByRole("button", { name: "Done" }).click();
+            await button("Clear ticked").waitFor({ timeout: 10_000 });
+          }
+
+          // Open: the tool's screen, at the place the tap names.
+          await press("Post the letter");
+          await p.waitForURL(/#\/app\/widget-taps\?at=item-\d+$/, { timeout: 10_000 });
+          await p.frameLocator("iframe.app-frame").locator("#at", { hasText: /^item-\d+$/ }).waitFor({ timeout: 10_000 });
+
+          // A preview (the tool's page) draws the widget, and takes no tap.
+          await p.goto(`${web}/#/c/widget-taps`);
+          const preview = p.locator(".widget-preview .jw-own:not(.loading) > iframe:not([hidden])").first();
+          await preview.waitFor({ timeout: 15_000 });
+          const drawn = await (await (await preview.elementHandle())!.contentFrame())!.evaluate(() => document.querySelectorAll("#w [data-tap]").length);
+          if (!drawn) throw new Error(`${where}: the preview isn't the list with its tap targets`);
+          await p.waitForTimeout(300);
+          if (await p.locator(".widget-preview .jw-tap").count()) throw new Error(`${where}: a preview has buttons`);
+        } finally {
+          await ctx.close();
+        }
+      }
+    } finally {
+      const gone = await api("/api/capabilities/widget-taps", "DELETE", { confirm: "widget-taps" });
+      if (gone !== 200) throw new Error(`deleting Widget Taps: ${gone}`);
+    }
+  });
+
   await step("on a phone, Info's head stacks: the name beside the icon, then the purpose and Open at the head's width (#231)", async () => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
     await ctx.addCookies(await page.context().cookies());

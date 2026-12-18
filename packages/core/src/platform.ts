@@ -477,7 +477,7 @@ export class Platform {
   placeWidget(owner: Agent, entry: { id: string; widget: string; size: string; input?: Record<string, unknown> }): HomeEntryView[] { return this.d.widgets.placeWidget(owner, entry); }
   removeWidget(owner: Agent, capabilityId: string, name: string): Promise<BuildView> { return this.d.widgets.removeWidget(owner, capabilityId, name); }
   refreshHomeWidget(owner: Agent, key: string): Promise<HomeRefresh> { return this.d.widgets.refreshHomeWidget(owner, key); }
-  pressHomeWidget(owner: Agent, key: string, press: { operation: string; input?: unknown }, confirmed?: boolean): Promise<HomeRefresh | { confirm: true }> { return this.d.widgets.pressHomeWidget(owner, key, press, confirmed); }
+  pressHomeWidget(owner: Agent, key: string, press: { operation?: string; input?: unknown; tap?: string }, confirmed?: boolean): Promise<HomeRefresh | { confirm: true }> { return this.d.widgets.pressHomeWidget(owner, key, press, confirmed); }
   homeChanges(owner: Agent, since: string | null): ChangesView { return this.d.widgets.homeChanges(owner, since); }
 
   // ---------- housekeeping (platform/housekeeping.ts) ----------

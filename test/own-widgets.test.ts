@@ -96,7 +96,7 @@ describe("a tool's own widget: the layout file", () => {
       ["<di{{x}}v>x</div>", /\{\{x\}\} stands inside a tag/],
       ["<!-- {{text}} -->", /a comment takes no \{\{…\}\}/],
       ['<button data-run="{{op}}">x</button>', /data-run is written in the layout, not filled from data/],
-      ['<button data-open="{{place}}">x</button>', /data-open is written in the layout/],
+      ['<span data-open="{{place}}">x</span>', /data-open="\{\{place\}\}" is "ui" or "ui#place"/],
     ];
     for (const [layout, why] of refused) assert.match(errors(...(layout.split("|") as [string, string?])), why, layout);
   });
@@ -560,7 +560,7 @@ describe("a tool's own widget: the frame it is shown in", () => {
       assert.match(r.headers.get("content-type") ?? "", /javascript/);
       assert.equal(r.headers.get("access-control-allow-origin"), "*");
     }
-    assert.match(await (await fetch(`${web}/_platform/widget-frame.js`)).text(), /import \{ drawOwn, inCorner, measure \} from "\.\/widget-own\.js";/);
+    assert.match(await (await fetch(`${web}/_platform/widget-frame.js`)).text(), /import \{ drawOwn, inCorner, measure, reveal, tapBoxes \} from "\.\/widget-own\.js";/);
   });
 
   test("the web client may frame that page and nothing else new", async () => {

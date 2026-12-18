@@ -1,0 +1,324 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Taps in a widget its tool draws (hewn #266): what a layout may write (run, open, show), what a filled view keeps
+// (a table of taps, the markup only their ids), what Hewn runs for a tap, and what the check holds a tap to. Home's
+// buttons over the tap targets are in the e2e.
+import assert from "node:assert/strict";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, test } from "node:test";
+import { chromiumCheck, findBrowser } from "@hewntools/cli/visual.ts";
+import { USER, WEB_USER } from "@hewntools/core/auth.ts";
+import type { VisualWidget } from "@hewntools/core/ports.ts";
+import { markupFromData, type OwnTap, type OwnWidgetView, ownViews, parseLayout, TAPS_MAX } from "@hewntools/core/widgets.ts";
+import { editText, FIXTURES, installFrom, serve, setup } from "./helpers.ts";
+
+const FIXTURE = join(FIXTURES, "widget-taps");
+const small = (html: string) => parseLayout(`<template data-size="small">${html}</template>`, ["small"]);
+/** A copy of the fixture, changed. */
+function fixtureCopy(edit: (dir: string, m: Record<string, any>) => void) {
+  const dir = mkdtempSync(join(tmpdir(), "hewn-widget-taps-"));
+  cpSync(FIXTURE, dir, { recursive: true });
+  const m = JSON.parse(readFileSync(join(dir, "capability.json"), "utf8"));
+  edit(dir, m);
+  writeFileSync(join(dir, "capability.json"), JSON.stringify(m));
+  return { dir, remove: () => rmSync(dir, { recursive: true, force: true }) };
+}
+const layoutIn = (dir: string, fn: (s: string) => string) => editText(join(dir, "ui/widgets/list.html"), fn);
+
+describe("taps in a tool's own widget: what a layout may write", () => {
+  test("a tap is one of three: run an operation with an input, open the tool's screen at a place, show a part of the widget", () => {
+    const read = small(`<ul>{{#items}}<li><b data-run="toggle@1" data-input='{"id": {{id}}, "note": {{name}}, "on": true}'>{{name}}</b><i data-open="ui#item-{{id}}">open</i></li>{{/items}}</ul><u data-open="ui">all</u><s data-show="more-{{left}}">more</s>`);
+    assert.deepEqual(read.errors, []);
+    assert.deepEqual([read.layout!.runs, read.layout!.opens], [["toggle@1"], true]);
+    // No tap: neither is set.
+    assert.deepEqual([small("<p>{{name}}</p>").layout!.runs, small("<p>{{name}}</p>").layout!.opens], [undefined, undefined]);
+  });
+
+  test("what a tap runs is the layout's own words: no value in data-run, no second kind, an input only with an operation, and the host's own mark never", () => {
+    const refused: [string, RegExp][] = [
+      [`<p data-run="{{op}}">x</p>`, /data-run is written in the layout, not filled from data \(\{\{op\}\}\)/],
+      [`<p data-run="toggle">x</p>`, /data-run="toggle" names an operation as name@version/],
+      [`<p data-run="toggle@1" data-open="ui">x</p>`, /<p> has data-run and data-open: a tap does one thing/],
+      [`<p data-input='{"id": 1}'>x</p>`, /data-input on <p> needs data-run, the operation it is the input of/],
+      [`<p data-tap="0.00000000">x</p>`, /data-tap is the host's own mark: write data-run, data-open or data-show on <p>/],
+      [`<p data-open="https://outside.test/">x</p>`, /data-open="https:\/\/outside\.test\/" is "ui" or "ui#place"/],
+      [`<p data-open="{{where}}">x</p>`, /data-open="\{\{where\}\}" is "ui" or "ui#place"/],
+      [`<p data-show="">x</p>`, /data-show names the id of the part it shows/],
+      // Kept by a section, a tap is still read.
+      [`<p {{#on}}data-run="toggle"{{/on}}>x</p>`, /data-run="toggle" names an operation as name@version/],
+    ];
+    for (const [html, why] of refused) assert.match(small(html).errors.join("\n"), why, html);
+  });
+
+  test("a section keeps one attribute or another: every one of them is a tap of the layout's, and each is checked", () => {
+    const either = small(`<p {{#done}}data-run="untick@1"{{/done}} {{^done}}data-run="tick@1" data-input='{"id": {{id}}}'{{/done}}>x</p>`);
+    assert.deepEqual([either.errors, either.layout!.runs], [[], ["untick@1", "tick@1"]]);
+    assert.match(small(`<p {{#done}}data-run="untick@1"{{/done}} {{^done}}data-run="tick"{{/done}}>x</p>`).errors.join("\n"), /data-run="tick" names an operation as name@version/);
+    assert.match(small(`<p {{#done}}data-open="ui"{{/done}} {{^done}}data-open="https://outside.test/"{{/done}}>x</p>`).errors.join("\n"), /data-open="https:\/\/outside\.test\/" is "ui" or "ui#place"/);
+    // Filled, the tap is the one its section kept.
+    const filled = (done: boolean) => ownViews(either.layout!, { done, id: 7 }, ["small"]).small!.taps!.map(({ id, ...what }) => what);
+    assert.deepEqual([filled(true), filled(false)], [[{ run: "untick@1", input: {} }], [{ run: "tick@1", input: { id: 7 } }]]);
+  });
+
+  test("a tap is read where a browser reads a tag: not in a comment, however the comment ends", () => {
+    const runs = (html: string) => small(html).layout?.runs;
+    assert.equal(runs(`<!-- <b data-run="a@1">x</b> --><p>x</p>`), undefined);
+    assert.equal(runs(`<!-- <b data-run="a@1">x</b> --!><p>x</p>`), undefined);
+    // "<!-->" and "<!--->" are whole comments: what follows is markup.
+    assert.deepEqual(runs(`<!--><b data-run="a@1">x</b><!-- --><p>x</p>`), ["a@1"]);
+    assert.deepEqual(runs(`<!---><b data-run="a@1">x</b><!-- --><p>x</p>`), ["a@1"]);
+    assert.deepEqual(runs(`<!-- --!><b data-run="a@1">x</b><!-- --><p>x</p>`), ["a@1"]);
+    // Filled, the same reading: the view's taps are those tags, and a tap in a comment is none.
+    const taps = (html: string) => (ownViews(small(html).layout!, {}, ["small"]).small!.taps ?? []).map(({ id, ...what }) => what);
+    assert.deepEqual(taps(`<!--><b data-run="a@1">x</b><!-- <i data-run="b@1">y</i> -->`), [{ run: "a@1", input: {} }]);
+  });
+
+  test("an input is a JSON object, with each value written bare: the host fills it in as JSON", () => {
+    const refused: [string, RegExp][] = [
+      [`<p data-run="toggle@1" data-input='[1]'>x</p>`, /data-input of toggle@1 isn't a JSON object/],
+      [`<p data-run="toggle@1" data-input='{"id": }'>x</p>`, /data-input of toggle@1 isn't a JSON object/],
+      [`<p data-run="toggle@1" data-input='{"name": "{{name}}"}'>x</p>`, /data-input of toggle@1 has a \{\{value\}\} inside quotes: write it bare/],
+      [`<p data-run="toggle@1" data-input='{ {{#on}}"id": 1{{/on}} }'>x</p>`, /data-input takes values only, no \{\{#on\}\}/],
+    ];
+    for (const [html, why] of refused) assert.match(small(html).errors.join("\n"), why, html);
+    assert.deepEqual(small(`<p data-run="toggle@1" data-input="{&quot;id&quot;: {{id}}}">x</p>`).errors, [], "written with character references, it is the same input");
+  });
+});
+
+describe("taps in a tool's own widget: what a filled view keeps", () => {
+  const layout = small(
+    `<ul>{{#items}}<li {{#done}}class="done"{{/done}}><b class="tick" data-run="toggle@1" data-input='{"id": {{id}}, "name": {{name}}, "tags": {{tags}}, "gone": {{missing}}}' aria-label="Tick {{name}}">{{name}}</b><i data-open="ui#item-{{id}}">open</i></li>{{/items}}</ul><s data-show="about">About</s><p id="about" hidden>x</p>`,
+  ).layout!;
+  const hostile = `"'><b data-run="clear_done@1" data-tap="9.99999999" onclick="x()">x</b>`;
+  const data = { items: [{ id: 3, name: hostile, tags: ["a", 1], done: true }, { id: 4, name: "Read" }] };
+  const view = ownViews(layout, data, ["small"]).small as OwnWidgetView;
+  const taps = view.taps as OwnTap[];
+
+  test("a table of taps, each with what it does; the markup carries only their ids", () => {
+    assert.deepEqual(
+      taps.map(({ id, ...what }) => what),
+      [{ run: "toggle@1", input: { id: 3, name: hostile, tags: ["a", 1], gone: null } }, { open: "ui#item-3" }, { run: "toggle@1", input: { id: 4, name: "Read", tags: null, gone: null } }, { open: "ui#item-4" }, { show: "about" }],
+    );
+    assert.deepEqual([...view.html.matchAll(/data-tap="([^"]*)"/g)].map((m) => m[1]), taps.map((t) => t.id));
+    assert.doesNotMatch(view.html, /data-(run|open|show|input)="/, "what the data wrote is text, with its quotes escaped");
+    assert.match(view.html, /<b class="tick" data-tap="0\.[0-9a-f]{8}"\s+aria-label="Tick /);
+    assert.ok(taps.every((t, i) => new RegExp(`^${i}\\.[0-9a-f]{8}$`).test(t.id)), JSON.stringify(taps.map((t) => t.id)));
+  });
+
+  test("a value keeps its type in an input, and markup in the data adds no tap and changes none", () => {
+    // The hostile name is one JSON string in the input and escaped text in the markup: five taps, as the layout wrote.
+    assert.equal(taps.length, 5);
+    assert.ok(!taps.some((t) => "run" in t && t.run === "clear_done@1"));
+    assert.deepEqual(markupFromData(layout, data, ["small"]), []);
+    assert.match(view.html, /aria-label="Tick &quot;&#39;&gt;&lt;b data-run=&quot;clear_done@1&quot;/);
+  });
+
+  test("a tap's id says which tap it is and what it does: the same data gives the same ids, other data other ones", () => {
+    const again = ownViews(layout, data, ["small"]).small!.taps!;
+    assert.deepEqual(again.map((t) => t.id), taps.map((t) => t.id));
+    const moved = ownViews(layout, { items: [data.items[1], data.items[0]] }, ["small"]).small!.taps!;
+    assert.notEqual(moved[0].id, taps[0].id, "the first row is another item now");
+  });
+
+  test("a place filled from data is held to what the host carries to the screen: a view with another one isn't drawn", () => {
+    const at = small(`<i data-open="ui#{{where}}">open</i>`).layout!;
+    assert.deepEqual(ownViews(at, { where: "week-12_b" }, ["small"]).small!.taps!.map(({ id, ...what }) => what), [{ open: "ui#week-12_b" }]);
+    for (const where of ["item/3", "a b", "", "x".repeat(41), "#top", "a&section=b"]) assert.throws(() => ownViews(at, { where }, ["small"]), /filled at small, a tap opens "ui#.*" once filled: a place is up to 40 letters, digits, - and _/, where);
+    assert.match(small(`<i data-open="ui#item/{{id}}">open</i>`).errors.join("\n"), /data-open="ui#item\/\{\{id\}\}" is "ui" or "ui#place", the tool's screen or a place in it \(a place is up to 40 letters, digits, - and _\)/);
+  });
+
+  test("a filled view runs only what its layout's file names, and opens the screen only if the file does: a second guard behind the layout's check", () => {
+    // A layout as Hewn would never read one: its templates hold a tap its list of operations lacks.
+    const run = { css: "", templates: { small: `<b data-run="clear_done@1">x</b>` }, runs: ["toggle@1"] };
+    assert.throws(() => ownViews(run, {}, ["small"]), /filled at small, a tap runs clear_done@1, which the layout doesn't name/);
+    assert.throws(() => ownViews({ css: "", templates: { small: `<b data-open="ui">x</b>` } }, {}, ["small"]), /filled at small, a tap opens the tool's screen, which the layout doesn't/);
+    assert.deepEqual(ownViews({ ...run, runs: ["clear_done@1"] }, {}, ["small"]).small!.taps!.map(({ id, ...what }) => what), [{ run: "clear_done@1", input: {} }]);
+  });
+
+  test(`a size holds ${TAPS_MAX} taps at most, and says so past that`, () => {
+    const rows = small(`{{#items}}<b data-run="toggle@1" data-input='{"id": {{id}}}'>x</b>{{/items}}`).layout!;
+    const items = (n: number) => ({ items: Array.from({ length: n }, (_, i) => ({ id: i })) });
+    assert.equal(ownViews(rows, items(TAPS_MAX), ["small"]).small!.taps!.length, TAPS_MAX);
+    assert.throws(() => ownViews(rows, items(TAPS_MAX + 1), ["small"]), /filled at small, more than 24 taps/);
+  });
+});
+
+describe("taps in a tool's own widget: the check, without a browser", () => {
+  let t: ReturnType<typeof setup>;
+  beforeEach(() => void (t = setup()));
+  afterEach(() => t.cleanup());
+  const failsWith = async (edit: (dir: string, m: Record<string, any>) => void, why: RegExp) => {
+    const copy = fixtureCopy(edit);
+    await assert.rejects(installFrom(t.platform, copy.dir), why).finally(copy.remove);
+  };
+
+  test("the fixture installs: its taps name operations it has, and it has a screen to open", async () => {
+    const built = await installFrom(t.platform, FIXTURE);
+    assert.match(built.log.join("\n"), /its own widgets fill with their tests' data, and text in it stays text: list/);
+  });
+
+  test("a tap on an operation the tool lacks fails", () =>
+    failsWith((dir) => layoutIn(dir, (s) => s.replace('data-run="clear_done@1"', 'data-run="clear_all@1"')), /manifest invalid[\s\S]*widget list: ui\/widgets\/list\.html has a tap on clear_all@1, an operation widget-taps doesn't have/));
+
+  test("a tap on another version than the tool has fails", () =>
+    failsWith((dir) => layoutIn(dir, (s) => s.replaceAll('data-run="toggle@1"', 'data-run="toggle@2"')), /has a tap on toggle@2, an operation widget-taps doesn't have/));
+
+  test("a tap that opens the tool's screen needs a tool with a screen", () =>
+    failsWith(
+      (dir, m) => {
+        delete m.ui;
+        delete m.widgets[0].open;
+        rmSync(join(dir, "ui/index.html"));
+      },
+      /widget list: ui\/widgets\/list\.html has a tap that opens the tool's screen \(data-open\), and widget-taps has none/,
+    ));
+
+  test("a tap whose input its operation doesn't take fails, with the input and why", () =>
+    failsWith(
+      (dir) => layoutIn(dir, (s) => s.replaceAll(`data-input='{"id": {{id}}}'`, `data-input='{"id": {{name}}}'`)),
+      /a widget's tap sends an input its operation doesn't take:\s+- list: at (small|large), its tap on toggle@1 sends \{"id":"Water the fern"\}, which toggle@1 doesn't take: [^\n]*\(ui\/widgets\/list\.html\)/,
+    ));
+
+  test("a layout that breaks a tap's rules fails with the rule", () =>
+    failsWith((dir) => layoutIn(dir, (s) => s.replace('data-show="about"', 'data-show="about" data-open="ui"')), /widget list: ui\/widgets\/list\.html \(large\): <span> has data-open and data-show: a tap does one thing/));
+});
+
+describe("taps in a tool's own widget: a tap on Home, in one step", () => {
+  let t: ReturnType<typeof setup>;
+  beforeEach(async () => {
+    t = setup();
+    await installFrom(t.platform, FIXTURE);
+    for (const name of ["Water the fern", "Call the plumber"]) await t.platform.invoke(USER, { capabilityId: "widget-taps", operation: "add", input: { name } });
+    t.platform.setHomeLayout(USER, [{ type: "widget", key: "k1", id: "widget-taps", widget: "list", size: "large" }]);
+  });
+  afterEach(() => t.cleanup());
+  const taps = async () => ((await t.platform.refreshHomeWidget(USER, "k1")).view as Record<string, OwnWidgetView>).large.taps!;
+  const text = async () => ((await t.platform.invoke(USER, { capabilityId: "widget-taps", operation: "widget_list" })).result as { text: string }).text;
+  const run = (all: OwnTap[], operation: string, n = 0) => all.filter((x) => "run" in x && x.run === operation)[n];
+
+  test("a tap runs its operation with the input the layout wrote, as the owner, and comes back with the widget redrawn", async () => {
+    const all = await taps();
+    assert.deepEqual(run(all, "toggle@1", 1), { id: all[2].id, run: "toggle@1", input: { id: 2 } });
+    const r = await t.platform.pressHomeWidget(USER, "k1", { tap: all[2].id });
+    assert.ok(!("confirm" in r));
+    const view = (r.view as Record<string, OwnWidgetView>).large;
+    assert.equal(view.text, "1 of 2 left");
+    assert.match(view.html, /<li class="done"><span class="tick"[^>]*aria-label="Tick Call the plumber">✓/);
+    const log = t.platform.logLines("widget-taps", 5).join("\n");
+    assert.match(log, /user toggle@1 ok/);
+    assert.match(log, /widget:widget-taps\/list widget_list@1 ok/);
+  });
+
+  test("only a tap the widget's current view declares runs: not an id it lacks, not one that opens or shows, not an operation by name, not for an agent", async () => {
+    await assert.rejects(t.platform.pressHomeWidget(USER, "k1", { tap: "0.00000000" }), { code: "conflict", message: /hasn't drawn a view yet/ });
+    const all = await taps();
+    const refused = { code: "conflict", message: /List doesn't show that button now: its view has changed since/ };
+    await assert.rejects(t.platform.pressHomeWidget(USER, "k1", { tap: "0.00000000" }), refused);
+    await assert.rejects(t.platform.pressHomeWidget(USER, "k1", { tap: all.find((x) => "open" in x)!.id }), refused);
+    await assert.rejects(t.platform.pressHomeWidget(USER, "k1", { tap: all.find((x) => "show" in x)!.id }), refused);
+    await assert.rejects(t.platform.pressHomeWidget(USER, "k1", { operation: "toggle@1", input: { id: 1 } }), refused);
+    await assert.rejects(t.platform.pressHomeWidget(USER, "k1", {}), refused);
+    await assert.rejects(t.platform.pressHomeWidget(t.claude, "k1", { tap: all[0].id }), /owner/);
+    assert.equal(await text(), "2 of 2 left", "nothing ran");
+  });
+
+  test("a tap from a drawing that has changed since is refused: the list moved under it", async () => {
+    const before = await taps();
+    await t.platform.invoke(USER, { capabilityId: "widget-taps", operation: "toggle", input: { id: 1 } });
+    await t.platform.invoke(USER, { capabilityId: "widget-taps", operation: "clear_done", input: {} });
+    const after = await taps();
+    assert.notEqual(after[0].id, before[0].id, "the first row is the second item now");
+    await assert.rejects(t.platform.pressHomeWidget(USER, "k1", { tap: before[0].id }), { code: "conflict" });
+    assert.equal(await text(), "1 of 1 left", "nothing ran");
+  });
+
+  test("a destructive operation asks first: nothing runs until the owner said yes", async () => {
+    await t.platform.invoke(USER, { capabilityId: "widget-taps", operation: "toggle", input: { id: 1 } });
+    const clear = run(await taps(), "clear_done@1");
+    assert.deepEqual(await t.platform.pressHomeWidget(USER, "k1", { tap: clear.id }), { confirm: true });
+    assert.equal(await text(), "1 of 2 left", "nothing ran");
+    const r = await t.platform.pressHomeWidget(USER, "k1", { tap: clear.id }, true);
+    assert.equal(((r as { view: Record<string, OwnWidgetView> }).view).large.text, "1 of 1 left");
+  });
+
+  test("over the web: the page sends a tap's id and nothing else decides what runs", async () => {
+    const server = await serve(t.platform, t.home, {});
+    try {
+      const web = `http://hewn.localhost:${(server.address() as AddressInfo).port}`;
+      const cookie = (await fetch(`${web}/auth?ticket=${t.platform.createWebTicket(WEB_USER)}`, { redirect: "manual" })).headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+      const all = await taps();
+      const press = (body: unknown) => fetch(`${web}/api/home/widgets/k1/press`, { method: "POST", headers: { cookie, "content-type": "application/json", "x-hewn-ui": "1", origin: web }, body: JSON.stringify(body) });
+      // An id with an operation and an input of the page's choosing beside it: the id's own tap runs, with its own input.
+      const ok = await press({ tap: all[0].id, operation: "clear_done@1", input: { id: 2 } });
+      assert.equal(ok.status, 200, await ok.clone().text());
+      assert.equal(((await ok.json()) as { view: Record<string, OwnWidgetView> }).view.large.text, "1 of 2 left");
+      assert.match(t.platform.logLines("widget-taps", 5).join("\n"), /web toggle@1 ok/);
+      assert.equal((await press({ operation: "toggle@1", input: { id: 2 } })).status, 409);
+      assert.equal((await press({ tap: "7.00000000" })).status, 409);
+      assert.equal(await text(), "1 of 2 left");
+    } finally {
+      server.close();
+    }
+  });
+});
+
+// On every machine with a browser: the frame measures in the fit's own fonts, so what it finds is the same everywhere.
+describe("taps in a tool's own widget: the check's sheet, in a real browser", () => {
+  const browser = findBrowser();
+  const skip = !browser && "no Chromium-based browser on this machine";
+  let t: ReturnType<typeof setup>;
+  beforeEach(() => void (t = setup({ attempts: 1, visualCheck: chromiumCheck(browser) })));
+  afterEach(() => t.cleanup());
+  const own = (name: string, css: string, html: string): VisualWidget => {
+    const read = parseLayout(`<style>${css}</style><template data-size="small">${html}</template>`, ["small"]);
+    assert.deepEqual(read.errors, [], name);
+    return { name, title: name, sizes: ["small"], view: ownViews(read.layout!, { name: "Water the fern", id: 1 }, ["small"]), layout: `ui/widgets/${name}.html` };
+  };
+  const about = (errors: string[], name: string) => errors.filter((e) => e.includes(`widget ${name} · `)).map((e) => e.replace(/^console\.error: widget /, ""));
+
+  test("a tap target under 36 px either way fails, with its words and its size; one with no words fails; one of 36 px with words passes", { skip }, async () => {
+    const box = ".t { padding: 50px 10px 0; } .t * { display: block; box-sizing: border-box; }";
+    const cases: [name: string, css: string, html: string, found: string[]][] = [
+      ["fine", `${box} b { width: 36px; height: 36px; }`, `<div class="t"><b data-run="toggle@1" data-input='{"id": {{id}}}' aria-label="Tick {{name}}">○</b></div>`, []],
+      ["low", `${box} b { width: 120px; height: 20px; }`, `<div class="t"><b data-run="toggle@1" data-input='{"id": {{id}}}'>Tick {{name}} now</b></div>`, [`low · small: the tap target "Tick Water the fern now" is 120 × 20 px. Make it at least 36 × 36 px.`]],
+      ["narrow", `${box} i { width: 24px; height: 40px; }`, `<div class="t"><i data-open="ui#item-{{id}}" title="Open">›</i></div>`, [`narrow · small: the tap target "›" is 24 × 40 px. Make it at least 36 × 36 px.`]],
+      ["mute", `${box} s { width: 40px; height: 40px; }`, `<div class="t"><s data-show="more"></s><p id="more" hidden>x</p></div>`, ["mute · small: a tap target has no words. Give it text, an aria-label or a title: Home names its button by them."]],
+      // One that doesn't show takes no tap, so its size is nobody's trouble.
+      ["hidden", `${box} b { width: 10px; height: 10px; }`, `<div class="t"><p hidden><b data-run="toggle@1">x</b></p></div>`, []],
+    ];
+    const r = await chromiumCheck(browser)({ uiDir: t.home.root, manifest: {}, invoke: async () => null, widgets: cases.map(([name, css, html]) => own(name, css, html)) } as any);
+    assert.equal(r.notes, undefined, "the fit's fonts are here: it's measured");
+    for (const [name, , , found] of cases) assert.deepEqual(about(r.errors, name), found, name);
+  });
+
+  test("a widget has no field and doesn't scroll: a field fails by name, and so does a part that holds more than it shows", { skip }, async () => {
+    assert.match(parseLayout(`<template data-size="small"><textarea>x</textarea></template>`, ["small"]).errors.join("\n"), /a template has no <textarea>/);
+    const rows = "<p>a</p><p>b</p><p>c</p><p>d</p><p>e</p>";
+    const css = ".t { box-sizing: border-box; height: 100%; padding: 40px 10px 0; } .t p { margin: 0; height: 40px; }";
+    const widgets = [
+      own("field", "", `<div><input value="x"><select><option>a</option></select><p contenteditable="true">{{name}}</p></div>`),
+      own("scroller", `${css} .t { overflow-y: auto; }`, `<div class="t">${rows}</div>`),
+      // Cut short by the widget itself (no scrolling, like a name with an ellipsis) is the tool's design.
+      own("clipped", `${css} .t { overflow: hidden; }`, `<div class="t">${rows}</div>`),
+      // A part that could scroll and holds no more than it shows is fine.
+      own("roomy", `${css} .t { overflow-y: auto; }`, `<div class="t"><p>a</p></div>`),
+    ];
+    const r = await chromiumCheck(browser)({ uiDir: t.home.root, manifest: {}, invoke: async () => null, widgets } as any);
+    assert.deepEqual(about(r.errors, "field"), ["field · small: a widget runs no script, takes no link, form or frame, and loads nothing from outside. Take out of ui/widgets/field.html: <input>, <select>, contenteditable on <p>"]);
+    assert.deepEqual(about(r.errors, "scroller"), [`scroller · small: <div class="t"> holds more than it shows, and a widget doesn't scroll. Show less at this size.`]);
+    assert.deepEqual([about(r.errors, "clipped"), about(r.errors, "roomy")], [[], []]);
+  });
+
+  test("a real build: the fixture goes live; with a tick of 24 px it fails, naming the tick and its size", { skip }, async () => {
+    const built = await installFrom(t.platform, FIXTURE);
+    assert.match(built.log.join("\n"), /widgets render in every size/);
+    const copy = fixtureCopy((dir, m) => {
+      m.id = "widget-taps-two";
+      m.name = "Widget Taps Two";
+      layoutIn(dir, (s) => s.replace(".tl .tick { flex: none; width: 36px; height: 36px;", ".tl .tick { flex: none; width: 24px; height: 24px;"));
+    });
+    await assert.rejects(installFrom(t.platform, copy.dir), /widgets didn't render cleanly:[\s\S]*widget list · small: the tap target "Tick Water the fern" is 24 × 24 px\. Make it at least 36 × 36 px\./).finally(copy.remove);
+  });
+});

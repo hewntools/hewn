@@ -45,8 +45,12 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", redrawOwn)
  * nothing loaded from outside), with the tool's icon in its corner. `show(view)` posts a size's filled layout to it;
  * until the first one is drawn, the tile shows the tool's icon alone. The frame takes no clicks: the tile around it
  * does (open, the menu, a drag in Edit Home).
+ *
+ * Taps (hewn #266): the frame says where the view's tap targets are, and with `onTap` the tile puts a see-through
+ * button of Hewn's own over each one, named by the target's words. A press gives `onTap` the tap from the view's own
+ * table (never anything the frame sent but its id), the button and its words. Without `onTap` (a preview) there are none.
  */
-function ownFrame(c, label) {
+function ownFrame(c, label, onTap) {
   const frame = h("iframe", { sandbox: "allow-scripts", src: "/widget-frame", title: label, tabindex: "-1", hidden: true });
   const wait = appIcon(c, { size: 32 });
   const el = h("div", { class: "jw-own loading" }, wait, frame);
@@ -60,14 +64,46 @@ function ownFrame(c, label) {
     heard(message) {
       // Ready again whenever the page moved the frame (a reorder loads it anew).
       if (message?.type === "ready") (ready = true), f.post();
-      if (message?.type !== "drawn" || !el.classList.contains("loading")) return;
-      el.classList.remove("loading");
-      wait.remove();
-      frame.hidden = false;
-      el.append(appIcon(c, { size: 20, cls: "jw-mark" }));
+      if (message?.type !== "drawn") return;
+      if (el.classList.contains("loading")) {
+        el.classList.remove("loading");
+        wait.remove();
+        frame.hidden = false;
+        el.append(appIcon(c, { size: 20, cls: "jw-mark" }));
+      }
+      place(Array.isArray(message.taps) ? message.taps : []);
     },
     show: (v) => ((view = v), f.post()),
+    /** Show or hide a part of the drawing by its id (a tap that shows hidden text): no call. */
+    reveal: (id) => frame.contentWindow?.postMessage({ type: "show", id }, "*"),
   };
+  // One button over each tap target the frame reports, for a tap the view declares. A target with no words gets none:
+  // a button needs a name. The box's own corners, kept inside the box. A drawing that comes back after a tap keeps
+  // the keyboard where it was: the button in the same place takes the focus.
+  const num = (n) => (Number.isFinite(n) ? Math.round(n * 10) / 10 : 0);
+  function place(boxes) {
+    const old = [...el.querySelectorAll(":scope > .jw-tap")];
+    const held = old.indexOf(document.activeElement);
+    for (const b of old) b.remove();
+    if (!onTap) return;
+    const made = [];
+    for (const b of boxes.slice(0, 24)) {
+      const words = typeof b.words === "string" ? b.words.trim() : "";
+      if (!view?.taps?.some((t) => t.id === b.id) || !words || !(b.w > 0 && b.h > 0)) continue;
+      const btn = h("button", { type: "button", class: "jw-tap", "aria-label": words });
+      for (const [side, v] of [["left", b.x], ["top", b.y], ["width", b.w], ["height", b.h]]) btn.style.setProperty(side, `${num(v)}px`);
+      if (b.radius > 0) btn.style.setProperty("--r", `${num(Math.min(b.radius, b.w / 2, b.h / 2))}px`);
+      // What the tap does is read from the view when it's pressed: a button left over from an older drawing does nothing.
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const tap = view?.taps?.find((t) => t.id === b.id);
+        if (tap) onTap(tap, btn, words);
+      });
+      el.append(btn);
+      made.push(btn);
+    }
+    if (held >= 0) made[Math.min(held, made.length - 1)]?.focus({ preventScroll: true });
+  }
   ownFrames.add(f);
   return f;
 }
@@ -102,7 +138,7 @@ function widgetTile(e, c, { remove, options }) {
     const view = e.view ? (await ui()).viewFor(e.view, e.size) : null;
     if (isOwn(view) || (!view && e.own)) {
       if (!view && e.error) return (own = null), (cant = true), put(slot, cantDraw());
-      own ??= ownFrame(c, label);
+      own ??= ownFrame(c, label, tap);
       if (own.el.parentNode !== slot) put(slot, own.el);
       if (view) own.show(view);
       return;
@@ -172,13 +208,50 @@ function widgetTile(e, c, { remove, options }) {
       waiting--;
     }
   }
+  // A tap on a part of a tool's drawing (hewn #266), as its view declares it: open the tool at a place, show a
+  // hidden part (no call), or run one of the tool's operations. A run goes as a card's button does: one request by
+  // the tap's id that brings the widget back redrawn, a destructive one confirmed first. The tapped part dims at
+  // once and further taps wait; the tile's line comes when it has run for over half a second.
+  let tapping = false;
+  async function tap(t, btn, words) {
+    if (tapping) return;
+    if ("open" in t) return openAt(/^ui#(.+)$/s.exec(t.open)?.[1], true);
+    if ("show" in t) return own?.reveal(t.show);
+    tapping = true;
+    waiting++;
+    btn.setAttribute("aria-busy", "true");
+    const line = setTimeout(() => own?.el.classList.add("busy"), 500);
+    const send = (confirmed) => api(`/home/widgets/${enc(e.key)}/press`, { method: "POST", body: { tap: t.id, ...(confirmed ? { confirmed: true } : {}) } });
+    try {
+      let r = await send(false);
+      if (r.confirm) {
+        if (!(await confirmDialog({ title: `${words}?`, body: `Runs ${t.run.split("@")[0]} on ${c.name}. It changes or removes data, and can't be undone.`, confirm: words, danger: true }))) return;
+        r = await send(true);
+      }
+      Object.assign(e, r);
+      await draw();
+      mark();
+    } catch (err) {
+      fail(err);
+      // Refused: the drawing on screen isn't the one Hewn has. Drawn again, it shows the taps it has now.
+      if (err.status === 409) refresh();
+    } finally {
+      clearTimeout(line);
+      own?.el.classList.remove("busy");
+      btn.removeAttribute("aria-busy");
+      tapping = false;
+      waiting--;
+    }
+  }
   const resize = (size) => {
     e.size = size;
     el.className = `tile-widget w-${size}`;
     draw();
   };
   const section = /^ui#(.+)$/.exec(e.open ?? "")?.[1];
-  const open = () => (c.building && !c.version ? go(`#/b/${c.building.buildId}`) : c.ui && e.open ? go(`#/app/${enc(c.id)}${section ? `?at=${enc(section)}` : ""}`) : openCapability(c).catch(fail));
+  // The tool's screen, at a place in it when there is one. `screen`: a tap that opens it (the tool has a screen).
+  const openAt = (place, screen = !!e.open) => (c.building && !c.version ? go(`#/b/${c.building.buildId}`) : c.ui && screen ? go(`#/app/${enc(c.id)}${place ? `?at=${enc(place)}` : ""}`) : openCapability(c).catch(fail));
+  const open = () => openAt(section);
   el.addEventListener("click", open);
   el.addEventListener("keydown", (ev) => (ev.key === "Enter" || ev.key === " ") && ev.target === el && (ev.preventDefault(), open()));
   const menu = () => [

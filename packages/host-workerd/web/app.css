@@ -126,6 +126,14 @@ code.token { overflow-wrap: anywhere; }
 .tile-widget.dragging { opacity: .4; }
 /* A tool's drawing takes no clicks: the tile does (open, its menu, a drag in Edit Home). */
 .tile-widget .jw-own > iframe, .widget-preview .jw-own > iframe { pointer-events: none; }
+/* A tap target of a tool's drawing: Hewn's own see-through button over it (the frame takes no tap). No hover look;
+   the focus ring sits inside the box, since the tile cuts off what is outside it. The tapped one dims at once. */
+.jw-own > .jw-tap { position: absolute; min-height: 0; padding: 0; border: 0; border-radius: var(--r, var(--radius-sm)); background: none; }
+.jw-own > .jw-tap:hover { background: none; }
+.jw-own > .jw-tap:focus-visible { outline-offset: -2px; }
+.jw-own > .jw-tap[aria-busy="true"] { background: color-mix(in oklch, var(--bg) 45%, transparent); }
+/* In Edit Home the tile is being moved: its taps take no tap and no tab stop. */
+.home-grid.editing .jw-own > .jw-tap { display: none; }
 .widget-preview { position: relative; }
 .widget-preview > .widget-slot { flex: 1; min-width: 0; display: flex; }
 .widget-preview .widget-slot > .jw { flex: 1; }
