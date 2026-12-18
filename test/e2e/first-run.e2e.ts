@@ -51,6 +51,8 @@ const builder: CapabilityBuilder = {
   name: "claude",
   build: async (job) => {
     await hold;
+    // A widgets build adds none here: its page shows the widgets the tool has.
+    if (job.kind === "widgets") return;
     const ui = keepUi && job.kind === "modify" ? JSON.parse(readFileSync(join(job.workspace, "capability.json"), "utf8")).ui : undefined;
     cpSync(SEED, job.workspace, { recursive: true });
     editJson(join(job.workspace, "capability.json"), (m) => {
@@ -163,6 +165,17 @@ const askToConnect = async () => {
 /** What the Inbox says about a tool, if anything (as the owner's page reads it). */
 const inboxNeed = (id: string) =>
   page.evaluate(async (id: string) => ((await (await fetch("/api/inbox", { headers: { "x-hewn-ui": "1" } })).json()).needs as { capabilityId?: string; detail: string; action: string }[]).find((n) => n.capabilityId === id), id);
+/** A request of the owner's page to Hewn's API: its status and its JSON (null when it has none). */
+const ownerApi = (path: string, method = "GET", body?: unknown) =>
+  page.evaluate(([path, method, body]: [string, string, string | null]) => fetch(`/api${path}`, { method, headers: { "x-hewn-ui": "1", "content-type": "application/json" }, ...(body ? { body } : {}) }).then(async (r) => ({ status: r.status, json: await r.json().catch(() => null) })), [path, method, body === undefined ? null : JSON.stringify(body)] as [string, string, string | null]);
+/** Its JSON when it answered 200; anything else fails, saying `what` was asked. */
+const okJson = async (what: string, r: Promise<{ status: number; json: any }>) => {
+  const res = await r;
+  if (res.status !== 200) throw new Error(`${what}: ${res.status} ${JSON.stringify(res.json)}`);
+  return res.json;
+};
+/** A Home entry as the layout stores it (without what the server adds to it). */
+const storedEntry = (e: any) => (e.type === "icon" ? { type: "icon", id: e.id, ...(e.hidden ? { hidden: true } : {}) } : { type: "widget", key: e.key, id: e.id, widget: e.widget, size: e.size, ...(e.input ? { input: e.input } : {}) });
 let token: string | undefined;
 const agentToken = async () => {
   if (token) return token;
@@ -1081,6 +1094,59 @@ export const operations = {
       // itself, without a reload.
       await page.goBack();
       await row.getByText("waits for your approval").waitFor();
+      // While it only waits (that can be days), the open page asks Hewn's one number, as its own refresh, and reads the
+      // list of tools only after an answer that says the list changed (the first one does: it has no place to ask from
+      // yet). Counted until two answers have said nothing changed.
+      const asked = { changed: 0, quiet: 0, list: 0, owners: 0 };
+      const count = (r: any) => {
+        const [path, own] = [new URL(r.url()).pathname, r.headers()["x-hewn-refresh"] === "1"];
+        // A check's read of the list goes as the page's own refresh; the page's first load of it is the owner's request.
+        if (path === "/api/capabilities" && own) asked.list++;
+        if (path === "/api/home/changes" && !own) asked.owners++;
+      };
+      const answer = async (r: any) => {
+        if (new URL(r.url()).pathname !== "/api/home/changes") return;
+        const said = await r.json().catch(() => null);
+        if (said) asked[said.list ? "changed" : "quiet"]++;
+      };
+      page.on("request", count);
+      page.on("response", answer);
+      try {
+        for (let i = 0; i < 300 && asked.quiet < 2; i++) await page.waitForTimeout(100);
+      } finally {
+        page.off("request", count);
+        page.off("response", answer);
+      }
+      if (asked.quiet < 2) throw new Error(`Accounts with a held connection: in 30 s ${asked.quiet} answers said nothing changed (${JSON.stringify(asked)})`);
+      if (asked.list > asked.changed) throw new Error(`Accounts with a held connection read the whole list ${asked.list} times, told ${asked.changed} times that it changed`);
+      if (asked.owners) throw new Error(`${asked.owners} of Accounts' questions about what changed went as the owner's request`);
+      // A question still unanswered when the owner leaves Accounts ends there, also when they are back on Accounts by
+      // the time it's answered: the page drawn then asks by itself, once every 2.5 s, not twice.
+      let release = () => {};
+      const heldBack = new Promise<void>((r) => (release = r));
+      let holding = false;
+      let asks = 0;
+      const countAsks = (r: any) => new URL(r.url()).pathname === "/api/home/changes" && asks++;
+      await page.route("**/api/home/changes*", async (r: any) => {
+        if (!holding) (holding = true), await heldBack;
+        await r.continue();
+      });
+      try {
+        for (let i = 0; i < 100 && !holding; i++) await page.waitForTimeout(50);
+        if (!holding) throw new Error("Accounts asked nothing in 5 s");
+        await page.goto(`${web}/#/agents`);
+        await page.locator("main.column h1", { hasText: "Agents" }).waitFor();
+        await page.goto(`${web}/#/accounts`);
+        await row.getByText("waits for your approval").waitFor();
+        release();
+        page.on("request", countAsks);
+        await page.waitForTimeout(6000);
+      } finally {
+        release();
+        page.off("request", countAsks);
+        await page.unroute("**/api/home/changes*");
+      }
+      if (asks < 1 || asks > 3) throw new Error(`back on Accounts after a question was left unanswered, the page asked ${asks} times in 6 s (two at its pace)`);
       const tab = await browser.newContext();
       try {
         await tab.addCookies(await page.context().cookies());
@@ -2377,7 +2443,7 @@ export const operations = {
     }
   });
 
-  await step("Home's cells are one size on every screen: a card widget's small, medium and large are the same box on a phone and at four window widths, which get 6 (as many as fit), 8, 12 and 16 columns; nothing scrolls sideways (#263)", async () => {
+  await step("Home's cells are one size on every screen: a card widget's small, medium and large are the same box on two phones (360 and 390 px) and at four window widths, which get 6 (as many as fit), 8, 12 and 16 columns; nothing scrolls sideways; a medium preview keeps its box in a phone's sheet and on a widgets build's page; with every tool hidden, a widget made larger in Edit Home gets its columns (#263)", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-sizes-"));
     cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
     editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "size-counter", name: "Size Counter", widgets: m.widgets.map((w: any) => ({ ...w, sizes: ["small", "medium", "large"] })) }));
@@ -2390,7 +2456,7 @@ export const operations = {
         if (status !== 200) throw new Error(`placing ${size}: ${status}`);
       }
       const BOX: Record<string, [number, number]> = { small: [158, 158], medium: [338, 158], large: [338, 354] };
-      for (const [width, cols] of [[390, 4], [600, 6], [1000, 8], [1280, 12], [1728, 16]] as const) {
+      for (const [width, cols] of [[360, 4], [390, 4], [600, 6], [1000, 8], [1280, 12], [1728, 16]] as const) {
         const ctx = await browser.newContext({ viewport: { width, height: 900 }, ...(width < 640 ? { isMobile: true, hasTouch: true } : {}) });
         await ctx.addCookies(await page.context().cookies());
         const p = await ctx.newPage();
@@ -2410,13 +2476,298 @@ export const operations = {
           if (seen.icon !== 60) throw new Error(`at ${width} px a tool's icon is ${seen.icon} px`);
           if (seen.sideways) throw new Error(`at ${width} px Home scrolls sideways`);
           await p.screenshot({ path: shot(`sizes-${width}`), fullPage: true });
+          if (width === 390) {
+            // In a phone's sheet the stage is narrower than a medium preview: the preview keeps its box, and the stage scrolls sideways.
+            await p.locator('.tile-widget.w-medium[aria-label="Count, Size Counter widget"]').click({ button: "right" });
+            await p.locator(".menu.context button", { hasText: "Options…" }).click();
+            const preview = p.locator("dialog[open] .widget-preview.w-medium");
+            await preview.waitFor();
+            const stage = await preview.evaluate((el: HTMLElement) => ({ width: Math.round(el.getBoundingClientRect().width), scrolls: el.parentElement!.scrollWidth > el.parentElement!.clientWidth }));
+            if (stage.width !== 338 || !stage.scrolls) throw new Error(`in a phone's sheet a medium preview is ${stage.width} px wide${stage.scrolls ? "" : " and its stage doesn't scroll"}`);
+          }
         } finally {
           await ctx.close();
         }
       }
+
+      // A widgets build's page on two phones: each size's preview keeps its box, a stage narrower than its preview
+      // scrolls sideways inside the card, and the page doesn't.
+      const started = await okJson("a widgets build", ownerApi("/capabilities/size-counter/widgets", "POST", {}));
+      let built = started;
+      for (let i = 0; i < 600 && ["waiting", "open", "building", "validating"].includes(built.status); i++) {
+        await page.waitForTimeout(200);
+        built = await okJson("the widgets build", ownerApi(`/builds/${started.buildId}`));
+      }
+      if (built.status !== "promoted") throw new Error(`the widgets build is ${built.status}: ${(built.log ?? []).slice(-3).join(" | ")}`);
+      for (const width of [360, 390]) {
+        const ctx = await browser.newContext({ viewport: { width, height: 900 }, isMobile: true, hasTouch: true });
+        await ctx.addCookies(await page.context().cookies());
+        const p = await ctx.newPage();
+        try {
+          await p.goto(`${web}/#/b/${started.buildId}`);
+          await p.locator(".widget-sizes .widget-preview.w-large").waitFor();
+          const seen = await p.evaluate(() => ({
+            sideways: document.documentElement.scrollWidth > innerWidth,
+            stages: [...document.querySelectorAll<HTMLElement>(".widget-sizes .widget-preview-stage")].map((stage) => {
+              const preview = stage.querySelector<HTMLElement>(".widget-preview")!;
+              const [r, card] = [stage.getBoundingClientRect(), stage.closest(".card")!.getBoundingClientRect()];
+              return { size: preview.className.match(/w-(\w+)/)![1], width: Math.round(preview.getBoundingClientRect().width), height: Math.round(preview.getBoundingClientRect().height), inCard: r.left >= card.left && r.right <= card.right, narrower: stage.clientWidth < preview.offsetWidth, scrolls: stage.scrollWidth > stage.clientWidth && getComputedStyle(stage).overflowX === "auto" };
+            }),
+          }));
+          if (seen.sideways) throw new Error(`at ${width} px a widgets build's page scrolls sideways`);
+          const stages = seen.stages as { size: string; width: number; height: number; inCard: boolean; narrower: boolean; scrolls: boolean }[];
+          if (stages.map((x) => x.size).join() !== "small,medium,large") throw new Error(`at ${width} px a widgets build's page shows ${stages.map((x) => x.size).join()}`);
+          for (const x of stages) {
+            if (x.width !== BOX[x.size][0] || x.height !== BOX[x.size][1]) throw new Error(`at ${width} px a ${x.size} preview on a widgets build's page is ${x.width} × ${x.height}, not ${BOX[x.size].join(" × ")}`);
+            if (!x.inCard) throw new Error(`at ${width} px a ${x.size} preview's stage on a widgets build's page runs out of its card`);
+            if (x.narrower && !x.scrolls) throw new Error(`at ${width} px a ${x.size} preview's stage on a widgets build's page is narrower than the preview and doesn't scroll`);
+          }
+          if (!stages.some((x) => x.narrower)) throw new Error(`at ${width} px no stage on a widgets build's page is narrower than its preview`);
+          await p.screenshot({ path: shot(`sizes-build-${width}`), fullPage: true });
+        } finally {
+          await ctx.close();
+        }
+      }
+
+      // Every tool hidden and one small widget: Home's grid is three columns (the widget's two, and New), and stays so
+      // where it stands when Edit Home opens (New's column counts there too, though New isn't shown). In Edit Home the
+      // widget made medium, then large, gets its four columns beside New's, and small again the grid is three: the
+      // columns are worked out again when a tile is hidden or a widget changes size.
+      const laid = (await okJson("Home", ownerApi("/home"))).layout.map(storedEntry);
+      const small = laid.find((e: any) => e.type === "widget" && e.id === "size-counter" && e.size === "small");
+      await okJson("hiding every tool", ownerApi("/home/layout", "PUT", { entries: [...laid.filter((e: any) => e.type === "icon").map((e: any) => ({ ...e, hidden: true })), small] }));
+      const alone = await browser.newContext({ viewport: { width: 1000, height: 900 }, reducedMotion: "reduce" });
+      try {
+        await alone.addCookies(await page.context().cookies());
+        const p = await alone.newPage();
+        await p.goto(`${web}/#/`);
+        const widget = p.locator('.tile-widget[aria-label="Count, Size Counter widget"]');
+        await widget.waitFor();
+        if (await p.locator(".home-grid > .tile[data-id]:not([hidden])").count()) throw new Error("a tool hidden from Home still shows");
+        const grid = () =>
+          p.evaluate(() => {
+            const grid = document.querySelector<HTMLElement>(".home-grid")!;
+            const w = grid.querySelector<HTMLElement>(".tile-widget")!;
+            const [g, r] = [grid.getBoundingClientRect(), w.getBoundingClientRect()];
+            return { columns: getComputedStyle(grid).gridTemplateColumns.split(" "), width: w.offsetWidth, inside: r.left >= g.left - 0.5 && r.right <= g.right + 0.5, left: Math.round(g.left), across: Math.round(g.width) };
+          });
+        const onHome = await grid();
+        if (onHome.columns.join(" ") !== "68px 68px 68px") throw new Error(`Home with one small widget and New has columns ${onHome.columns.join(" ")}`);
+        await p.keyboard.press("e");
+        await p.locator(".home-grid.editing").waitFor();
+        const editing = await grid();
+        if (editing.columns.join(" ") !== "68px 68px 68px" || editing.left !== onHome.left || editing.across !== onHome.across)
+          throw new Error(`Edit Home moved a short Home: its grid went from ${onHome.left} px (${onHome.across} px wide) to ${editing.left} px (${editing.across} px wide), columns ${editing.columns.join(" ")}`);
+        for (const [size, cols] of [["medium", 5], ["large", 5], ["small", 3]] as const) {
+          await widget.locator(".size-tag").click();
+          await p.locator(`.tile-widget.w-${size}[aria-label="Count, Size Counter widget"]`).waitFor();
+          const seen = await grid();
+          if (seen.columns.length !== cols || seen.columns.some((c: string) => c !== "68px") || seen.width !== BOX[size][0] || !seen.inside)
+            throw new Error(`with every tool hidden, a widget made ${size} in Edit Home is ${seen.width} px wide${seen.inside ? "" : ", outside the grid,"} in columns ${seen.columns.join(" ")}`);
+        }
+      } finally {
+        await alone.close();
+        await okJson("Home's layout as it was", ownerApi("/home/layout", "PUT", { entries: laid }));
+      }
     } finally {
       const gone = await page.evaluate(() => fetch("/api/capabilities/size-counter", { method: "DELETE", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ confirm: "size-counter" }) }).then((r) => r.status));
       if (gone !== 200) throw new Error(`deleting Size Counter: ${gone}`);
+    }
+  });
+
+  await step("Edit Home's A–Z: off until chosen; on, the tools go alphabetical at once around the widgets, a tool no longer drags and a widget does; saved with Done; a new tool lands in its place and the tools after it move on past the widget; a renamed tool moves to its new place, saved at once; on a phone (360 and 390 px, and with wider letters) no part of Edit Home's bar is over another: one row where they fit, else the order under + Add widget and Done top right; My order keeps the tiles where they are (#270)", async () => {
+    const install = async (id: string, name: string) => {
+      const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-az-"));
+      cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
+      editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id, name }));
+      const installed = await sv.admin("install", { name, purpose: "A–Z", dir, wait: true });
+      rmSync(dir, { recursive: true, force: true });
+      if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    };
+    const before = await okJson("Home", ownerApi("/home"));
+    const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
+    // Home's tiles in the order shown: a tool's name, or "widget".
+    const tilesOf = (p: any) => p.evaluate(() => [...document.querySelectorAll(".home-grid > div.tile:not([hidden]), .home-grid > .tile-widget[data-key]")].map((el) => (el.matches(".tile-widget") ? "widget" : el.querySelector(".tile-label")!.textContent)));
+    const az = (names: string[]) => [...names].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base", numeric: true }));
+    /** The tools in A–Z order with the widget as the second tile. */
+    const around = (names: string[]) => [az(names)[0], "widget", ...az(names).slice(1)];
+    const same = (what: string, got: string[], want: string[]) => {
+      if (got.join(" | ") !== want.join(" | ")) throw new Error(`${what}: ${got.join(" | ")}, not ${want.join(" | ")}`);
+    };
+    // Whether a drag of that tile starts (the page's own handler cancels it when it may not move).
+    const drags = (p: any, selector: string) =>
+      p.evaluate((selector: string) => {
+        const el = document.querySelector(selector)!;
+        const start = new DragEvent("dragstart", { bubbles: true, cancelable: true, dataTransfer: new DataTransfer() });
+        el.dispatchEvent(start);
+        el.dispatchEvent(new DragEvent("dragend", { bubbles: true }));
+        return !start.defaultPrevented;
+      }, selector);
+    const pressed = (p: any) => p.evaluate(() => [...document.querySelectorAll('.topbar [aria-label="Order"] button')].map((b) => `${b.textContent}:${b.getAttribute("aria-pressed")}`).join(" "));
+    await install("zulu-counter", "Zulu Counter");
+    try {
+      await okJson("placing the widget", ownerApi("/home/widgets", "POST", { id: "zulu-counter", widget: "count", size: "small" }));
+      // The owner's own order: the tools from Z to A, the widget second.
+      const caps = (await okJson("the tools", ownerApi("/capabilities"))).filter((c: any) => c.kind !== "connection");
+      const nameOf = new Map<string, string>(caps.map((c: any) => [c.id, c.name]));
+      const laid = (await okJson("Home", ownerApi("/home"))).layout;
+      const hidden = new Set(laid.filter((e: any) => e.type === "icon" && e.hidden).map((e: any) => e.id));
+      const shownIds = az(caps.filter((c: any) => !hidden.has(c.id)).map((c: any) => c.name)).reverse().map((name) => caps.find((c: any) => c.name === name).id);
+      const widget = storedEntry(laid.find((e: any) => e.type === "widget" && e.id === "zulu-counter"));
+      const others = laid.filter((e: any) => e.type === "widget" && e.id !== "zulu-counter").map(storedEntry);
+      if (others.length) throw new Error(`Home has other widgets at this point: ${others.map((e: any) => e.key).join(", ")}`);
+      const mine = [{ type: "icon", id: shownIds[0] }, widget, ...shownIds.slice(1).map((id: string) => ({ type: "icon", id })), ...[...hidden].map((id) => ({ type: "icon", id, hidden: true }))];
+      const put = await okJson("the owner's own order", ownerApi("/home/layout", "PUT", { entries: mine }));
+      if (put.sort !== null) throw new Error(`a Home that never chose an order has sort ${put.sort}`);
+      const names = shownIds.map((id: string) => nameOf.get(id)!);
+      if (names.length < 3) throw new Error(`only ${names.length} tools on Home`);
+      const zToA = [names[0], "widget", ...names.slice(1)];
+
+      await page.goto(`${web}/#/`);
+      await page.reload();
+      await page.locator(".home-grid > .tile-widget[data-key]").waitFor();
+      same("Home in the owner's own order", await tilesOf(page), zToA);
+      await page.keyboard.press("e");
+      await page.locator(".home-grid.editing").waitFor();
+      if ((await pressed(page)) !== "My order:true A–Z:false") throw new Error(`the order's choices: ${await pressed(page)}`);
+      if ((await page.locator(".edit-hint").textContent()) !== "Drag to move · tap S/M/L to resize") throw new Error(`the hint in My order: ${await page.locator(".edit-hint").textContent()}`);
+      if (!(await drags(page, ".home-grid > .tile[data-id]:not([hidden])"))) throw new Error("in My order a tool doesn't drag");
+      // A–Z: alphabetical at once, the widget still the second tile.
+      await page.locator('.topbar [aria-label="Order"] button', { hasText: "A–Z" }).click();
+      same("Home right after A–Z", await tilesOf(page), around(names));
+      if ((await pressed(page)) !== "My order:false A–Z:true") throw new Error(`the order's choices after A–Z: ${await pressed(page)}`);
+      if ((await page.locator(".edit-hint").textContent()) !== "Tools are in A–Z order · drag a widget to move it") throw new Error(`the hint in A–Z: ${await page.locator(".edit-hint").textContent()}`);
+      if (await drags(page, ".home-grid > .tile[data-id]:not([hidden])")) throw new Error("in A–Z order a tool still drags");
+      if (!(await drags(page, ".home-grid > .tile-widget[data-key]"))) throw new Error("in A–Z order a widget doesn't drag");
+      await page.screenshot({ path: shot("home-az-edit"), fullPage: true });
+      await page.locator(".topbar button", { hasText: "Done" }).click();
+      await page.locator(".home-grid:not(.editing) > .tile-widget[data-key]").waitFor();
+      same("Home after Done", await tilesOf(page), around(names));
+      if ((await okJson("Home", ownerApi("/home"))).sort !== "az") throw new Error("Done didn't save A–Z");
+      if (await drags(page, ".home-grid > .tile[data-id]:not([hidden])")) throw new Error("on Home in A–Z order a tool still drags");
+
+      // A new tool lands in its place in the alphabet; the widget stays the second tile, and the tools after it move on.
+      await install("aaa-counter", "Aaa Counter");
+      const withNew = [...names, "Aaa Counter"];
+      if (az(withNew)[0] !== "Aaa Counter") throw new Error(`Aaa Counter isn't first in ${az(withNew).join(", ")}`);
+      await page.reload();
+      await page.locator(".home-grid > .tile-widget[data-key]").waitFor();
+      same("Home with a new tool", await tilesOf(page), around(withNew));
+      await page.screenshot({ path: shot("home-az"), fullPage: true });
+
+      // Renamed with A–Z on: its tile moves to its new place at once, and the move is saved as a drag is: the stored
+      // layout (which hadn't the new tool yet) and the tools' own order follow, with no Done and no reload.
+      await page.locator('.home-grid > .tile[data-id="aaa-counter"]').click({ button: "right" });
+      await page.locator(".menu.context button", { hasText: /^Rename$/ }).click();
+      await page.locator(".home-grid input.rename").fill("Yak Counter");
+      await page.keyboard.press("Enter");
+      const renamed = [...names, "Yak Counter"];
+      if (az(renamed)[0] === "Yak Counter") throw new Error(`Yak Counter is still first in ${az(renamed).join(", ")}`);
+      await page.locator(".home-grid > .tile[data-id]:not([hidden]) .tile-label", { hasText: /^Yak Counter$/ }).waitFor();
+      same("Home right after a rename", await tilesOf(page), around(renamed));
+      const nameNow = new Map([...nameOf, ["aaa-counter", "Yak Counter"]]);
+      const saved = async () => {
+        const [home, tools] = [await okJson("Home", ownerApi("/home")), await okJson("the tools", ownerApi("/capabilities"))];
+        return {
+          layout: home.layout.filter((e: any) => !(e.type === "icon" && e.hidden)).map((e: any) => (e.type === "widget" ? "widget" : nameNow.get(e.id) ?? e.id)),
+          tools: tools.filter((c: any) => c.kind !== "connection" && !hidden.has(c.id)).map((c: any) => c.name),
+        };
+      };
+      for (let i = 0; i < 50 && (await saved()).layout.join(" | ") !== around(renamed).join(" | "); i++) await page.waitForTimeout(100);
+      same("the stored layout after a rename", (await saved()).layout, around(renamed));
+      same("the tools' order after a rename", (await saved()).tools, az(renamed));
+      // Home, drawn anew: nothing of the rename's own redraw is on its way in what follows.
+      await page.reload();
+      await page.locator(".home-grid > .tile-widget[data-key]").waitFor();
+      same("Home after a rename and a reload", await tilesOf(page), around(renamed));
+
+      // The same on a phone, where Edit Home's bar holds + Add widget, the order's two choices and Done. No part lies over
+      // another: on one row where the three fit, and where they don't (CI's font is wider than a Mac's; so are the letters
+      // of the third case here), the order goes under + Add widget and Done stays top right. Measured against the phone's
+      // own width: a page too wide for a phone widens innerWidth with it.
+      for (const [width, letters] of [[360, ""], [390, ""], [360, "0.075em"]] as const) {
+        const ctx = await browser.newContext({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true });
+        await ctx.addCookies(await page.context().cookies());
+        const phone = await ctx.newPage();
+        const on = `on a ${width} px phone${letters ? " with wider letters" : ""}`;
+        try {
+          await phone.goto(`${web}/#/`);
+          await phone.locator(".home-grid > .tile-widget[data-key]").waitFor();
+          same(`Home ${on}`, await tilesOf(phone), around(renamed));
+          // The page's policy has no inline styles: the rule goes into one of its own sheets.
+          if (letters)
+            await phone.evaluate((letters: string) => {
+              const sheet = [...document.styleSheets].at(-1)!;
+              sheet.insertRule(`.glass-bar > button { letter-spacing: ${letters}; }`, sheet.cssRules.length);
+            }, letters);
+          await phone.keyboard.press("e");
+          await phone.locator(".home-grid.editing").waitFor();
+          if ((await pressed(phone)) !== "My order:false A–Z:true") throw new Error(`${on} the order's choices: ${await pressed(phone)}`);
+          const bar = await phone.evaluate((width: number) => {
+            // + Add widget, the order's two choices, Done.
+            const els = [...document.querySelectorAll(".topbar .glass-bar")];
+            const [add, order, done] = els.map((el) => el.getBoundingClientRect());
+            const over = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+            const az = [...els[1].querySelectorAll("button")].at(-1)!;
+            const mid = az.getBoundingClientRect();
+            const tiles = [...document.querySelectorAll(".home-grid > *")].map((el) => el.getBoundingClientRect()).filter((r) => r.width);
+            // A tool's ×: where it stands in its tile, beside the icon's corner (places in the layout: tiles never hold still here).
+            const tool = document.querySelector<HTMLElement>(".home-grid > .tile[data-id]:not([hidden])")!;
+            const [x, icon] = [tool.querySelector<HTMLElement>(".edit-x")!, tool.querySelector<HTMLElement>(".app-icon")!];
+            return {
+              cross: `${icon.offsetLeft - x.offsetLeft} ${icon.offsetTop - x.offsetTop}`,
+              sideways: document.documentElement.scrollWidth > width,
+              inside: [add, order, done].every((r) => r.left >= 0 && r.right <= width),
+              // 16 px each side of the bar, 8 px between its parts.
+              spare: width - 32 - (add.width + order.width + done.width + 16),
+              rows: new Set([add, order, done].map((r) => Math.round(r.top))).size,
+              apart: !over(add, order) && !over(add, done) && !over(order, done),
+              doneTopRight: Math.abs(done.top - add.top) < 1 && done.right >= add.right && done.right >= order.right,
+              under: Math.abs(order.left - add.left) < 1 ? Math.round(order.top - add.bottom) : -1,
+              pressable: document.elementFromPoint(mid.left + mid.width / 2, mid.top + mid.height / 2) === az,
+              below: Math.min(...tiles.map((r) => r.top)) >= document.querySelector(".topbar")!.getBoundingClientRect().bottom,
+              edges: [add, order, done].map((r) => `${Math.round(r.left)}–${Math.round(r.right)} at ${Math.round(r.top)}`).join(", "),
+              last: els.at(-1)?.textContent,
+            };
+          }, width);
+          if (bar.sideways || !bar.inside) throw new Error(`${on} Edit Home's bar doesn't fit: ${JSON.stringify(bar)}`);
+          if (!bar.apart) throw new Error(`${on} the parts of Edit Home's bar overlap: ${bar.edges}`);
+          if (!bar.pressable) throw new Error(`${on} A–Z on Edit Home's bar is under another part: ${bar.edges}`);
+          if (bar.last !== "Done" || !bar.doneTopRight) throw new Error(`${on} Done isn't the last part of Edit Home's bar, top right: ${bar.edges}`);
+          // Within a pixel of fitting, either is right.
+          const rows = bar.spare >= 1 ? 1 : bar.spare <= -1 ? 2 : bar.rows;
+          if (bar.rows !== rows) throw new Error(`${on} Edit Home's bar is on ${bar.rows} rows with ${bar.spare} px to spare: ${bar.edges}`);
+          if (bar.rows === 2 && bar.under !== 8) throw new Error(`${on} the order isn't 8 px under + Add widget from the bar's left edge: ${bar.edges}`);
+          if (letters && bar.rows !== 2) throw new Error(`${on} Edit Home's bar is still one row: the case tests nothing (${bar.edges})`);
+          if (!bar.below) throw new Error(`${on} Home's tiles start under Edit Home's bar`);
+          // A tool's × is on the corner of its 60 px icon: its 24 px box starts 8 px left of the icon and 6 px above it.
+          if (bar.cross !== "8 6") throw new Error(`${on} a tool's × starts ${bar.cross} px left of and above its icon's corner, not 8 6`);
+          await phone.screenshot({ path: shot(letters ? `home-az-phone-edit-${width}-wider` : width === 390 ? "home-az-phone-edit" : `home-az-phone-edit-${width}`), fullPage: true });
+        } finally {
+          await ctx.close();
+        }
+      }
+
+      // My order: every tile stays where it is at that moment, and tools drag again.
+      await page.keyboard.press("e");
+      await page.locator(".home-grid.editing").waitFor();
+      await page.locator('.topbar [aria-label="Order"] button', { hasText: "My order" }).click();
+      same("Home right after My order", await tilesOf(page), around(renamed));
+      if (!(await drags(page, ".home-grid > .tile[data-id]:not([hidden])"))) throw new Error("back in My order a tool doesn't drag");
+      await page.locator(".topbar button", { hasText: "Done" }).click();
+      await page.locator(".home-grid:not(.editing) > .tile-widget[data-key]").waitFor();
+      if ((await okJson("Home", ownerApi("/home"))).sort !== null) throw new Error("Done didn't save My order");
+      await page.reload();
+      await page.locator(".home-grid > .tile-widget[data-key]").waitFor();
+      same("Home in My order after a reload", await tilesOf(page), around(renamed));
+    } finally {
+      for (const id of ["zulu-counter", "aaa-counter"]) {
+        const gone = await ownerApi(`/capabilities/${id}`, "DELETE", { confirm: id });
+        if (gone.status !== 200 && gone.status !== 404) throw new Error(`deleting ${id}: ${gone.status}`);
+      }
+      // Home as it was: its layout, the order off, and the tools' order.
+      await okJson("Home's layout as it was", ownerApi("/home/layout", "PUT", { entries: before.layout.map(storedEntry), sort: null }));
+      await okJson("the tools' order as it was", ownerApi("/home/order", "PUT", { ids: orderBefore }));
     }
   });
 
