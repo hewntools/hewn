@@ -52,11 +52,16 @@ const body = {
   text: (v) => [node("p", "jw-text", v.text), v.caption ? node("div", "jw-caption", v.caption) : null],
 };
 
-/** A widget operation returns one view, or a view per size: the one for `size`, else the nearest. */
+const SIZES = ["strip", "small", "medium", "large"];
+
+/**
+ * A widget has one view, or a view per size: the one for `size`, else the nearest (each larger one, then each
+ * smaller one). A view is a card's view model, or `{ template: "own", html, css }`, a tool's own layout filled by Hewn.
+ */
 export function viewFor(output, size) {
   if (!output || output.template) return output;
-  const order = size === "large" ? ["large", "medium", "small"] : size === "small" ? ["small", "medium", "large"] : ["medium", "large", "small"];
-  return output[order.find((s) => output[s])];
+  const at = Math.max(0, SIZES.indexOf(SIZES.includes(size) ? size : "medium"));
+  return output[[...SIZES.slice(at), ...SIZES.slice(0, at).reverse()].find((s) => output[s])];
 }
 
 /**

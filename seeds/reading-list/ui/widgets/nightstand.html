@@ -1,0 +1,147 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- "On the nightstand", drawn by Reading List itself. Hewn fills a size's template with what widget_nightstand@1
+     returns: {{name}} is a value as text, {{#name}}…{{/name}} shows for a value that's set (once for each item of a
+     list), {{^name}}…{{/name}} for one that isn't. The top right corner (36 × 36) stays free for Hewn's icon. -->
+<style>
+.rl { box-sizing: border-box; height: 100%; display: flex; color: var(--text); font: 13px/1.25 system-ui, -apple-system, "Segoe UI", sans-serif;
+  --binding: light-dark(oklch(0.48 0.16 15), oklch(0.76 0.12 15)); --gilt: light-dark(oklch(0.62 0.12 80), oklch(0.84 0.12 85));
+  --edge: light-dark(oklch(0.95 0.02 85), oklch(0.3 0.015 85)); --edge-line: light-dark(oklch(0.86 0.03 85), oklch(0.36 0.02 85));
+  --num: ui-rounded, "SF Pro Rounded", system-ui, sans-serif; }
+.rl * { box-sizing: border-box; margin: 0; padding: 0; min-width: 0; }
+/* The cloth a book is bound in: the same six as on the tool's own screen. */
+.rl .c1 { --cloth: light-dark(oklch(0.48 0.16 15), oklch(0.54 0.15 15)); }
+.rl .c2 { --cloth: light-dark(oklch(0.42 0.1 258), oklch(0.5 0.11 258)); }
+.rl .c3 { --cloth: light-dark(oklch(0.46 0.08 160), oklch(0.52 0.09 160)); }
+.rl .c4 { --cloth: light-dark(oklch(0.42 0.1 320), oklch(0.5 0.11 320)); }
+.rl .c5 { --cloth: light-dark(oklch(0.46 0.07 205), oklch(0.52 0.08 205)); }
+.rl .c6 { --cloth: light-dark(oklch(0.45 0.03 250), oklch(0.52 0.03 250)); }
+.rl .book { flex: 1; display: flex; }
+.rl .col { flex: 1; display: flex; flex-direction: column; }
+.rl .cover { position: relative; flex: none; display: flex; flex-direction: column; overflow: hidden; border-radius: 2px 5px 5px 2px; color: oklch(0.98 0.01 85);
+  background: linear-gradient(90deg, oklch(0 0 0 / 0.24) 0 4px, oklch(1 0 0 / 0.12) 4px 6px, transparent 6px), var(--cloth);
+  box-shadow: 0 1px 2px oklch(0 0 0 / 0.2), 0 6px 12px -6px oklch(0 0 0 / 0.35); }
+.rl .cover::before { content: ""; position: absolute; inset: 4px 3px 4px 8px; border: 1px solid var(--gilt); border-radius: 2px; opacity: 0.75; }
+.rl .cover b { font: 700 9.5px/1.15 system-ui, sans-serif; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.rl .cover span { margin-top: auto; font: 500 8px/1.15 system-ui, sans-serif; opacity: 0.8; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.rl .title { font-weight: 680; letter-spacing: -0.01em; overflow: hidden; overflow-wrap: anywhere; }
+.rl .one { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rl .two { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.rl .by, .rl .note { color: var(--text-2); font-size: 11px; }
+.rl .pct { flex: none; font: 760 30px/0.9 var(--num); letter-spacing: -0.035em; font-variant-numeric: tabular-nums; color: var(--binding); white-space: nowrap; }
+.rl .pct small { font: 650 0.45em/1 var(--num); letter-spacing: 0; color: var(--text-2); margin: 0 2px; }
+.rl .num { flex: none; font: 650 11px/1 var(--num); font-variant-numeric: tabular-nums; color: var(--text-2); }
+/* Where you are: the book's page edge filled to your page, with a gilt ribbon there. */
+.rl .mark { position: relative; flex: none; padding-bottom: 5px; }
+.rl .edge { height: 9px; border-radius: 3px; overflow: hidden; background: repeating-linear-gradient(90deg, var(--edge) 0 4px, var(--edge-line) 4px 5px); box-shadow: inset 0 0 0 1px var(--border); }
+.rl .edge i { display: block; height: 100%; background: var(--cloth); }
+.rl .ribbon { position: absolute; top: -3px; width: 8px; height: 17px; margin-left: -4px; background: var(--gilt); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%); }
+.rl .none { margin: auto; color: var(--text-2); text-align: center; }
+
+.rl.x { align-items: center; padding: 0 12px; }
+.rl.x .book { align-items: center; gap: 8px; }
+.rl.x .cover { width: 22px; height: 34px; }
+.rl.x .cover::before { inset: 3px 2px 3px 6px; }
+.rl.x .col { gap: 6px; }
+.rl.x .title { font-size: 12px; padding-right: 24px; }
+.rl.x .row { display: flex; align-items: center; gap: 6px; }
+.rl.x .mark { flex: 1; padding: 0; }
+.rl.x .edge { height: 6px; }
+.rl.x .none { font-size: 12px; padding-right: 26px; }
+
+.rl.s { padding: 12px; }
+.rl.s .book { flex-direction: column; gap: 8px; }
+.rl.s .head { display: flex; align-items: flex-end; gap: 9px; padding-right: 28px; }
+.rl.s .cover { width: 32px; height: 46px; }
+.rl.s .mark { margin-top: auto; }
+.rl.s .by { margin-top: auto; }
+
+.rl.m, .rl.l { padding: 14px; }
+.rl.m .book, .rl.l .book { gap: 14px; }
+.rl.l { flex-direction: column; gap: 14px; }
+.rl.l .book { flex: none; height: 128px; }
+.rl .big .cover { width: 86px; padding: 11px 6px 8px 12px; gap: 4px; }
+.rl .big .title { font-size: 16px; line-height: 1.2; letter-spacing: -0.015em; padding-right: 26px; }
+.rl .big .by { margin-top: 2px; }
+.rl .big .foot { margin-top: auto; display: flex; align-items: baseline; gap: 8px; }
+.rl .big .mark { margin-top: 9px; }
+.rl .big .pct { font-size: 34px; }
+.rl.l ul { flex: 1; list-style: none; display: flex; flex-direction: column; gap: 12px; padding-top: 14px; border-top: 1px solid var(--border); overflow: hidden; }
+.rl.l li { display: flex; align-items: center; gap: 9px; }
+.rl.l li i { flex: none; width: 9px; height: 26px; border-radius: 2px; background: linear-gradient(180deg, transparent 0 3px, var(--gilt) 3px 5px, transparent 5px), var(--cloth); }
+.rl.l li .col { gap: 1px; }
+.rl.l .none { margin: auto; }
+</style>
+
+<template data-size="strip">
+<div class="rl x">
+  {{#first}}<div class="book c{{cloth}}">
+    <div class="cover"></div>
+    <div class="col">
+      <div class="title one">{{title}}</div>
+      {{#counted}}<div class="row"><div class="mark"><div class="edge"><i style="width:{{percent}}%"></i></div></div><span class="num">{{percent}}%</span></div>{{/counted}}
+      {{^counted}}<div class="by one">page {{page}}</div>{{/counted}}
+    </div>
+  </div>{{/first}}
+  {{^first}}<div class="none">Nothing on the nightstand</div>{{/first}}
+</div>
+</template>
+
+<template data-size="small">
+<div class="rl s">
+  {{#first}}<div class="book c{{cloth}}">
+    <div class="head">
+      <div class="cover"></div>
+      {{#counted}}<div class="pct">{{percent}}<small>%</small></div>{{/counted}}
+      {{^counted}}<div class="pct"><small>page</small>{{page}}</div>{{/counted}}
+    </div>
+    <div class="title two">{{title}}</div>
+    {{#counted}}<div class="mark"><div class="edge"><i style="width:{{percent}}%"></i></div><i class="ribbon" style="left:{{percent}}%"></i></div>{{/counted}}
+    {{^counted}}<div class="by one">{{author}}</div>{{/counted}}
+  </div>{{/first}}
+  {{^first}}<div class="none">Nothing on the nightstand</div>{{/first}}
+</div>
+</template>
+
+<template data-size="medium">
+<div class="rl m">
+  {{#first}}<div class="book big c{{cloth}}">
+    <div class="cover"><b>{{title}}</b><span>{{author}}</span></div>
+    <div class="col">
+      <div class="title two">{{title}}</div>
+      <div class="by one">{{author}}</div>
+      <div class="foot">
+        {{#counted}}<div class="pct">{{percent}}<small>%</small></div>{{/counted}}
+        {{^counted}}<div class="pct"><small>page</small>{{page}}</div>{{/counted}}
+        <div class="note one">{{left}}</div>
+      </div>
+      {{#counted}}<div class="mark"><div class="edge"><i style="width:{{percent}}%"></i></div><i class="ribbon" style="left:{{percent}}%"></i></div>{{/counted}}
+      {{^counted}}<div class="note one">{{also}}</div>{{/counted}}
+    </div>
+  </div>{{/first}}
+  {{^first}}<div class="none">Nothing on the nightstand</div>{{/first}}
+</div>
+</template>
+
+<template data-size="large">
+<div class="rl l">
+  {{#first}}<div class="book big c{{cloth}}">
+    <div class="cover"><b>{{title}}</b><span>{{author}}</span></div>
+    <div class="col">
+      <div class="title two">{{title}}</div>
+      <div class="by one">{{author}}</div>
+      <div class="foot">
+        {{#counted}}<div class="pct">{{percent}}<small>%</small></div>{{/counted}}
+        {{^counted}}<div class="pct"><small>page</small>{{page}}</div>{{/counted}}
+        <div class="note one">{{left}}</div>
+      </div>
+      {{#counted}}<div class="mark"><div class="edge"><i style="width:{{percent}}%"></i></div><i class="ribbon" style="left:{{percent}}%"></i></div>{{/counted}}
+    </div>
+  </div>
+  <ul>
+    {{#others}}<li class="c{{cloth}}"><i></i><div class="col"><div class="title one">{{title}}</div><div class="by one">{{author}}</div></div><span class="num">{{#counted}}{{percent}}%{{/counted}}{{^counted}}p. {{page}}{{/counted}}</span></li>{{/others}}
+    {{^others}}<li class="none">One book at a time.</li>{{/others}}
+    {{#more}}<li class="note">and {{more}} more</li>{{/more}}
+  </ul>{{/first}}
+  {{^first}}<div class="none">Nothing on the nightstand</div>{{/first}}
+</div>
+</template>

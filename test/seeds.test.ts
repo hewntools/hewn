@@ -61,7 +61,9 @@ describe("seeds", () => {
     assert.deepEqual(await call("reading-list", "set_progress", { bookId, page: 440 }), { bookId, page: 440, percent: 50 });
     assert.equal((await call("reading-list", "list_books", { status: "reading" })).books.length, 1, "progress moves it to reading");
     const w = await call("reading-list", "widget_nightstand");
-    assert.deepEqual(w.small, { template: "progress", value: 440, max: 880, label: "Middlemarch", caption: "50%" });
+    // The widget is drawn by the tool: its operation returns the data its layout is filled with, and its plain words.
+    assert.deepEqual(w.first, { title: "Middlemarch", author: "George Eliot", cloth: w.first.cloth, counted: true, percent: 50, page: 440, left: "440 pages to go" });
+    assert.equal(w.text, "On the nightstand: Middlemarch by George Eliot, 50% read.");
     await call("reading-list", "finish_book", { bookId, rating: 5, date: "2026-10-19" });
     assert.deepEqual((await call("reading-list", "list_books", { status: "finished" })).books[0], {
       bookId, title: "Middlemarch", author: "George Eliot", status: "finished", pages: 880, page: 880, rating: 5, finishedOn: "2026-10-19",
