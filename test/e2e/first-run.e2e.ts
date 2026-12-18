@@ -1175,9 +1175,10 @@ export const operations = {
     tab.off("request", renewalsSeen);
     if (renewals.length) throw new Error(`a preview renewed its session: ${renewals.join(", ")}`);
     if ((await tab.frameLocator("iframe.app-frame").locator("#n").textContent()) !== "…") throw new Error("a preview's call went through with a session that ran out");
-    // Started and then left while it loads, the preview leaves the address of the page gone to alone: taking start=1 off
-    // is for its own address (hewn #257). The tab's own fetch: the preview's first answer waits to be let go, and what
-    // it asks next is answered whole, so once those are done the preview has done all it's going to.
+    // Started and then left while it loads, the preview leaves the page gone to alone: its address (taking start=1 off
+    // is for its own, hewn #257) and what's on it (it draws nothing once left, hewn #357). The tab's own fetch: the
+    // preview's first answer waits to be let go, and what it would ask next is answered whole, so once those are done
+    // the preview has done all it's going to.
     await tab.goto(`${web}/#/activity`);
     await tab.locator("#app h1", { hasText: /^Activity$/ }).waitFor();
     await tab.evaluate((build: string) => {
@@ -1208,6 +1209,8 @@ export const operations = {
       await tab.evaluate(() => (window as any).hewnHeld.release());
       await tab.waitForFunction(() => !(window as any).hewnHeld.asking);
       if (new URL(tab.url()).hash !== "#/activity") throw new Error(`a preview left while it loaded put its own address over Activity's: ${new URL(tab.url()).hash}`);
+      const over = await tab.locator(".try-strip, .try-ended, .try-layout, iframe.app-frame").count();
+      if (over || !(await tab.locator("#app h1", { hasText: /^Activity$/ }).count())) throw new Error("a preview left while it loaded drew over Activity");
     } finally {
       // Nothing to put back if the tab was loaded again meanwhile.
       await tab.evaluate(() => {
