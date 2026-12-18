@@ -2634,16 +2634,8 @@ export const operations = {
   });
 
   await step("on a phone a tile moves by touch in Edit Home: held, a tool and a widget lift and land where the gap is, and the order holds after Done, a reload and on a desktop; a swipe that starts on a tile scrolls Home and lifts nothing; a lifted tile at the screen's bottom edge scrolls Home; in A–Z order a tool doesn't lift (#272)", async () => {
-    const call = (path: string, method = "GET", body?: unknown) =>
-      page.evaluate(([path, method, body]: [string, string, string | null]) => fetch(`/api${path}`, { method, headers: { "x-hewn-ui": "1", "content-type": "application/json" }, ...(body ? { body } : {}) }).then(async (r) => ({ status: r.status, json: await r.json().catch(() => null) })), [path, method, body === undefined ? null : JSON.stringify(body)] as [string, string, string | null]);
-    const ok = async (what: string, r: Promise<{ status: number; json: any }>) => {
-      const res = await r;
-      if (res.status !== 200) throw new Error(`${what}: ${res.status} ${JSON.stringify(res.json)}`);
-      return res.json;
-    };
-    const stored = (e: any) => (e.type === "icon" ? { type: "icon", id: e.id, ...(e.hidden ? { hidden: true } : {}) } : { type: "widget", key: e.key, id: e.id, widget: e.widget, size: e.size, ...(e.input ? { input: e.input } : {}) });
-    const before = await ok("Home", call("/home"));
-    const orderBefore = (await ok("the tools", call("/capabilities"))).map((c: any) => c.id);
+    const before = await okJson("Home", ownerApi("/home"));
+    const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-touch-"));
     cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
     editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "touch-counter", name: "Touch Counter" }));
@@ -2653,7 +2645,7 @@ export const operations = {
     // A short phone, so Home is taller than the screen with a few tiles on it.
     const ctx = await browser.newContext({ viewport: { width: 390, height: 420 }, isMobile: true, hasTouch: true });
     try {
-      await ok("placing the widget", call("/home/widgets", "POST", { id: "touch-counter", widget: "count", size: "small" }));
+      await okJson("placing the widget", ownerApi("/home/widgets", "POST", { id: "touch-counter", widget: "count", size: "small" }));
       await ctx.addCookies(await page.context().cookies());
       const phone = await ctx.newPage();
       const cdp = await ctx.newCDPSession(phone);
@@ -2790,7 +2782,7 @@ export const operations = {
         await page.keyboard.press("Escape");
         await page.locator(".menu.context").waitFor({ state: "detached" });
       };
-      const savedOrder = async () => (await ok("Home", call("/home"))).layout.filter((e: any) => !e.hidden).map((e: any) => (e.type === "icon" ? e.id : e.key));
+      const savedOrder = async () => (await okJson("Home", ownerApi("/home"))).layout.filter((e: any) => !e.hidden).map((e: any) => (e.type === "icon" ? e.id : e.key));
       const savedAs = async (what: string, want: string[]) => {
         for (let i = 0; i < 40 && (await savedOrder()).join() !== want.join(); i++) await page.waitForTimeout(100);
         same(what, await savedOrder(), want);
@@ -2816,8 +2808,8 @@ export const operations = {
       same("the order after a widget's move", await orderOf(page), swapped);
       await savedAs("the order saved after a widget's move", swapped);
       // In A–Z order a tool's menu has neither; a widget's still has them.
-      const laid = await ok("Home", call("/home"));
-      await ok("A–Z", call("/home/layout", "PUT", { entries: laid.layout.map(stored), sort: "az" }));
+      const laid = await okJson("Home", ownerApi("/home"));
+      await okJson("A–Z", ownerApi("/home/layout", "PUT", { entries: laid.layout.map(storedEntry), sort: "az" }));
       await page.reload();
       await page.locator(".home-grid > .tile-widget[data-key]").waitFor();
       const az = await orderOf(page);
@@ -2827,10 +2819,10 @@ export const operations = {
       await shut();
     } finally {
       await ctx.close();
-      const gone = await call("/capabilities/touch-counter", "DELETE", { confirm: "touch-counter" });
+      const gone = await ownerApi("/capabilities/touch-counter", "DELETE", { confirm: "touch-counter" });
       if (gone.status !== 200) throw new Error(`deleting Touch Counter: ${gone.status}`);
-      await ok("Home's layout as it was", call("/home/layout", "PUT", { entries: before.layout.map(stored), sort: null }));
-      await ok("the tools' order as it was", call("/home/order", "PUT", { ids: orderBefore }));
+      await okJson("Home's layout as it was", ownerApi("/home/layout", "PUT", { entries: before.layout.map(storedEntry), sort: null }));
+      await okJson("the tools' order as it was", ownerApi("/home/order", "PUT", { ids: orderBefore }));
     }
   });
 
