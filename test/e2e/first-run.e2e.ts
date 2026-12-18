@@ -3548,8 +3548,14 @@ export const operations = {
         const phone = await ctx.newPage();
         const cdp = await ctx.newCDPSession(phone);
         const touch = (type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel", at?: { x: number; y: number }) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [{ x: Math.round(at.x), y: Math.round(at.y) }] : [] });
+        // At a finger's pace, and at rest at the end: thrown and let go at once, the browser takes a touch for a fling
+        // and on Linux gives the next tap within a second no click (see the Edit Home step).
         const glide = async (from: { x: number; y: number }, to: { x: number; y: number }) => {
-          for (let i = 1; i <= 6; i++) await touch("touchMove", { x: from.x + ((to.x - from.x) * i) / 6, y: from.y + ((to.y - from.y) * i) / 6 });
+          for (let i = 1; i <= 6; i++) {
+            await touch("touchMove", { x: from.x + ((to.x - from.x) * i) / 6, y: from.y + ((to.y - from.y) * i) / 6 });
+            await phone.waitForTimeout(30);
+          }
+          await phone.waitForTimeout(150);
         };
         const seen = () =>
           phone.evaluate(() => ({
