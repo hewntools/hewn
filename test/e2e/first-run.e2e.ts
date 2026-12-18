@@ -175,7 +175,8 @@ const okJson = async (what: string, r: Promise<{ status: number; json: any }>) =
   return res.json;
 };
 /** A Home entry as the layout stores it (without what the server adds to it). */
-const storedEntry = (e: any) => (e.type === "icon" ? { type: "icon", id: e.id, ...(e.hidden ? { hidden: true } : {}) } : { type: "widget", key: e.key, id: e.id, widget: e.widget, size: e.size, ...(e.input ? { input: e.input } : {}) });
+const storedEntry = (e: any) =>
+  e.type === "folder" ? { type: "folder", key: e.key, name: e.name, ids: e.ids } : e.type === "icon" ? { type: "icon", id: e.id, ...(e.hidden ? { hidden: true } : {}) } : { type: "widget", key: e.key, id: e.id, widget: e.widget, size: e.size, ...(e.input ? { input: e.input } : {}) };
 let token: string | undefined;
 const agentToken = async () => {
   if (token) return token;
@@ -2540,14 +2541,15 @@ export const operations = {
       same("Home right after A–Z", await tilesOf(page), around(names));
       if ((await pressed(page)) !== "My order:false A–Z:true") throw new Error(`the order's choices after A–Z: ${await pressed(page)}`);
       if ((await page.locator(".edit-hint").textContent()) !== "Tools are in A–Z order · drag a widget to move it") throw new Error(`the hint in A–Z: ${await page.locator(".edit-hint").textContent()}`);
-      if (await drags(page, ".home-grid > .tile[data-id]:not([hidden])")) throw new Error("in A–Z order a tool still drags");
+      // A tool is picked up in A–Z order too, to go into a folder (#271); nothing makes room for it (the folders' step).
+      if (!(await drags(page, ".home-grid > .tile[data-id]:not([hidden])"))) throw new Error("in A–Z order a tool isn't picked up");
       if (!(await drags(page, ".home-grid > .tile-widget[data-key]"))) throw new Error("in A–Z order a widget doesn't drag");
       await page.screenshot({ path: shot("home-az-edit"), fullPage: true });
       await page.locator(".topbar button", { hasText: "Done" }).click();
       await page.locator(".home-grid:not(.editing) > .tile-widget[data-key]").waitFor();
       same("Home after Done", await tilesOf(page), around(names));
       if ((await okJson("Home", ownerApi("/home"))).sort !== "az") throw new Error("Done didn't save A–Z");
-      if (await drags(page, ".home-grid > .tile[data-id]:not([hidden])")) throw new Error("on Home in A–Z order a tool still drags");
+      if (!(await drags(page, ".home-grid > .tile[data-id]:not([hidden])"))) throw new Error("on Home in A–Z order a tool isn't picked up");
 
       // A new tool lands in its place in the alphabet; the widget stays the second tile, and the tools after it move on.
       await install("aaa-counter", "Aaa Counter");
@@ -2830,15 +2832,20 @@ export const operations = {
       await page.locator(".home-grid > .tile-widget[data-key]").waitFor();
       same("the order on a desktop", await orderOf(page), landed);
 
-      // In A–Z order a tool doesn't lift; a widget does.
+      // In A–Z order a tool lifts only to go into a folder (#271): nothing makes room for it, and let go on another
+      // tile's edge it is where it was. A widget lifts and moves as ever.
       await editHome();
       await phone.locator('.topbar [aria-label="Order"] button', { hasText: "A–Z" }).click();
-      const tool = (await orderOf(phone)).findIndex((id) => id !== widgetKey);
+      const inAz = await orderOf(phone);
+      const tool = inAz.findIndex((id) => id !== widgetKey);
+      const other = inAz.findIndex((id, i) => i !== tool && id !== widgetKey);
       await touch("touchStart", await pointOn(tool));
       await phone.waitForTimeout(400);
       seen = await state();
+      if (seen.lifted !== 1) throw new Error("in A–Z order a held tool doesn't lift");
+      await touch("touchMove", await pointOn(other, 0.95));
       await touch("touchEnd");
-      if (seen.lifted) throw new Error("in A–Z order a held tool lifts");
+      same("in A–Z order a tool let go on another's edge", await orderOf(phone), inAz);
       await touch("touchStart", await pointOn((await orderOf(phone)).indexOf(widgetKey)));
       await phone.waitForTimeout(400);
       seen = await state();
@@ -3057,46 +3064,50 @@ export const operations = {
     }
   });
 
-  await step("Home's folders: a tool's menu makes one where the tool is, its name ready to type, and moves another tool into it; the folder opens over Home with its tools, and Esc or a tap outside closes it; a tool moves out again; search finds a folder's tools by its name and says the folder on their rows; with A–Z it stands among the tools by its name; removing it puts its tools back where it was (#271)", async () => {
-    const call = (path: string, method = "GET", body?: unknown) =>
-      page.evaluate(([path, method, body]: [string, string, string | null]) => fetch(`/api${path}`, { method, headers: { "x-hewn-ui": "1", "content-type": "application/json" }, ...(body ? { body } : {}) }).then(async (r) => ({ status: r.status, json: await r.json().catch(() => null) })), [path, method, body === undefined ? null : JSON.stringify(body)] as [string, string, string | null]);
-    const ok = async (what: string, r: Promise<{ status: number; json: any }>) => {
-      const res = await r;
-      if (res.status !== 200) throw new Error(`${what}: ${res.status} ${JSON.stringify(res.json)}`);
-      return res.json;
-    };
-    const install = async (id: string, name: string) => {
+  // For the two folder steps (#271).
+  const folders = {
+    /** A counter tool of the fixtures under that id and name; `fixture`: another one. */
+    install: async (id: string, name: string, fixture = "widget-counter") => {
       const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-folder-"));
-      cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
+      cpSync(join(FIX, fixture), dir, { recursive: true });
       editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id, name }));
       const installed = await sv.admin("install", { name, purpose: "Folders", dir, wait: true });
       rmSync(dir, { recursive: true, force: true });
       if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
-    };
-    // As the layout stores an entry (without what the server adds to it).
-    const stored = (e: any) =>
-      e.type === "folder" ? { type: "folder", key: e.key, name: e.name, ids: e.ids } : e.type === "icon" ? { type: "icon", id: e.id, ...(e.hidden ? { hidden: true } : {}) } : { type: "widget", key: e.key, id: e.id, widget: e.widget, size: e.size, ...(e.input ? { input: e.input } : {}) };
-    const before = await ok("Home", call("/home"));
-    const orderBefore = (await ok("the tools", call("/capabilities"))).map((c: any) => c.id);
-    const same = (what: string, got: string[], want: string[]) => {
+    },
+    same: (what: string, got: string[], want: string[]) => {
       if (got.join(" | ") !== want.join(" | ")) throw new Error(`${what}: ${got.join(" | ")}, not ${want.join(" | ")}`);
-    };
-    // Home's tiles in the order shown: a tool's name, a folder's name in braces, or "widget".
-    const tilesOf = (): Promise<string[]> =>
-      page.evaluate(() =>
-        [...document.querySelectorAll<HTMLElement>(".home-grid:not(.folder-grid) > div.tile:not([hidden]), .home-grid:not(.folder-grid) > .tile-widget[data-key]")].map((el) => (el.matches(".tile-widget") ? "widget" : el.dataset.folder ? `{${el.querySelector(".tile-label")!.textContent}}` : el.querySelector(".tile-label")!.textContent!)),
-      );
+    },
+    /** Home's tiles in the order shown: a tool's name, a folder's name in braces, or "widget". */
+    tilesOf: (p: any = page): Promise<string[]> =>
+      p.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>(".home-grid:not(.folder-grid) > div.tile:not([hidden]):not(.tile-lifted), .home-grid:not(.folder-grid) > .tile-widget[data-key]")].map((el) => (el.matches(".tile-widget") ? "widget" : el.dataset.folder ? `{${el.querySelector(".tile-label")!.textContent}}` : el.querySelector(".tile-label")!.textContent!)),
+      ),
     /** Waits until Home shows these tiles (a folder's change is saved, then Home is drawn again). */
-    const shows = async (what: string, want: string[]) => {
-      for (let i = 0; i < 50 && (await tilesOf()).join(" | ") !== want.join(" | "); i++) await page.waitForTimeout(100);
-      same(what, await tilesOf(), want);
-    };
+    shows: async (what: string, want: string[], p: any = page) => {
+      for (let i = 0; i < 50 && (await folders.tilesOf(p)).join(" | ") !== want.join(" | "); i++) await page.waitForTimeout(100);
+      folders.same(what, await folders.tilesOf(p), want);
+    },
     /** The folders as saved: "name: its tools". */
-    const saved = async (what: string, want: string[]) => {
-      const read = async () => (await ok("Home", call("/home"))).layout.filter((e: any) => e.type === "folder").map((e: any) => `${e.name}: ${e.ids.join(" ")}`);
+    saved: async (what: string, want: string[]) => {
+      const read = async () => (await okJson("Home", ownerApi("/home"))).layout.filter((e: any) => e.type === "folder").map((e: any) => `${e.name}: ${e.ids.join(" ")}`);
       for (let i = 0; i < 50 && (await read()).join(" | ") !== want.join(" | "); i++) await page.waitForTimeout(100);
-      same(what, await read(), want);
-    };
+      folders.same(what, await read(), want);
+    },
+    /** Home as it was before the step, with the step's tools gone. */
+    restore: async (ids: string[], before: any, orderBefore: string[]) => {
+      for (const id of ids) {
+        const gone = await ownerApi(`/capabilities/${id}`, "DELETE", { confirm: id });
+        if (gone.status !== 200) throw new Error(`deleting ${id}: ${gone.status}`);
+      }
+      await okJson("Home's layout as it was", ownerApi("/home/layout", "PUT", { entries: before.layout.map(storedEntry), sort: null }));
+      await okJson("the tools' order as it was", ownerApi("/home/order", "PUT", { ids: orderBefore }));
+    },
+  };
+  await step("Home's folders: a tool's menu makes one where the tool is, its name ready to type, and moves another tool into it; the folder opens over Home with its tools, and Esc or a tap outside closes it; a tool moves out again; search finds a folder's tools by its name and says the folder on their rows; with A–Z it stands among the tools by its name; removing it puts its tools back where it was (#271)", async () => {
+    const { install, same, tilesOf, shows, saved } = folders;
+    const before = await okJson("Home", ownerApi("/home"));
+    const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
     const onHome = (name: string) => page.locator(".home-grid:not(.folder-grid) > .tile").filter({ has: page.getByText(name, { exact: true }) });
     const folder = page.locator(".home-grid > .tile[data-folder]");
     const panel = page.locator("dialog.folder[open]");
@@ -3168,15 +3179,15 @@ export const operations = {
       await page.locator(".palette-item").first().waitFor({ state: "detached" });
 
       // With A–Z it stands among the tools by its name.
-      const laid = (await ok("Home", call("/home"))).layout;
-      await ok("A–Z", call("/home/layout", "PUT", { entries: laid.map(stored), sort: "az" }));
+      const laid = (await okJson("Home", ownerApi("/home"))).layout;
+      await okJson("A–Z", ownerApi("/home/layout", "PUT", { entries: laid.map(storedEntry), sort: "az" }));
       await page.reload();
       await folder.waitFor();
       const plain = (n: string) => n.replace(/^\{|\}$/g, "");
       const named = (await tilesOf()).filter((n) => n !== "widget");
       same("the tools and the folder in A–Z order", named, [...named].sort((a, b) => plain(a).localeCompare(plain(b), undefined, { sensitivity: "base", numeric: true })));
       if (!named.includes("{Pair}")) throw new Error(`no folder on Home in A–Z order: ${named.join(" | ")}`);
-      await ok("My order", call("/home/layout", "PUT", { entries: laid.map(stored), sort: null }));
+      await okJson("My order", ownerApi("/home/layout", "PUT", { entries: laid.map(storedEntry), sort: null }));
       await page.reload();
       await folder.waitFor();
 
@@ -3185,12 +3196,269 @@ export const operations = {
       await shows("Home without the folder", out.map((n) => (n === "{Pair}" ? "Fold Alpha" : n)));
       await saved("no folder, saved", []);
     } finally {
-      for (const id of ["fold-alpha", "fold-beta"]) {
-        const gone = await call(`/capabilities/${id}`, "DELETE", { confirm: id });
-        if (gone.status !== 200) throw new Error(`deleting ${id}: ${gone.status}`);
+      await folders.restore(["fold-alpha", "fold-beta"], before, orderBefore);
+    }
+  });
+
+  await step("Home's folders by dragging: over a tile's edge the others make room as ever; a tool held over the middle of another makes a folder there, its name ready to type, and held over a folder it goes in; the folder's tile carries its tools' most urgent badge; a tool dragged out of the open folder past the panel's edge is on Home; in Edit Home a folder opens, its tools aren't opened, and they are dragged, by a finger too; in A–Z order a tool is dragged only into a folder (#271)", async () => {
+    const { install, same, tilesOf, shows, saved } = folders;
+    const before = await okJson("Home", ownerApi("/home"));
+    const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
+    const T = (id: string) => `.home-grid:not(.folder-grid) > .tile[data-id="${id}"]`;
+    const F = ".home-grid:not(.folder-grid) > .tile[data-folder]:not([hidden])";
+    const PANEL = "dialog.folder[open]";
+    const panel = page.locator(PANEL);
+    /** A point on a tile's icon, by shares of its box (the middle by default). */
+    const on = async (p: any, selector: string, fx = 0.5, fy = 0.5) => {
+      const b = (await p.locator(`${selector} .tile-icon > .app-icon`).first().boundingBox())!;
+      return { x: b.x + b.width * fx, y: b.y + b.height * fy };
+    };
+    /** The tiles that have taken hold: which, and how each shows. */
+    const lit = (p: any) =>
+      p.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>(".tile.drop-into")]
+          .map((el) => `${el.dataset.id ?? "folder"}: ${el.querySelectorAll(".tile-icon > .folder-tile > .app-icon").length} small, ${getComputedStyle(el.querySelector(".folder-tile")!).outlineStyle}${el.classList.contains("is-folder") ? `, ${getComputedStyle(el.querySelector(".folder-tile")!).transform}` : ""}`)
+          .join(" ; "),
+      );
+    /** A mouse picks a tile up at `from` and goes to each point, resting there; it lets go unless `keep`. */
+    const drag = async (from: { x: number; y: number }, points: { x: number; y: number; rest?: number }[], { keep = false } = {}) => {
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(from.x + 6, from.y + 6, { steps: 3 });
+      for (const to of points) {
+        await page.mouse.move(to.x, to.y, { steps: 6 });
+        // A real drag says where it is again and again; the browser's test drag says it once for a move that stays on an element.
+        await page.mouse.move(to.x + 1, to.y);
+        await page.waitForTimeout(to.rest ?? 60);
       }
-      await ok("Home's layout as it was", call("/home/layout", "PUT", { entries: before.layout.map(stored), sort: null }));
-      await ok("the tools' order as it was", call("/home/order", "PUT", { ids: orderBefore }));
+      if (!keep) await page.mouse.up();
+    };
+    /** A new folder's name is ready to type: typed, then Enter. */
+    const name = async (p: any, text: string) => {
+      const box = p.locator(`${F} input.rename`);
+      await box.waitFor();
+      if (!(await box.evaluate((i: HTMLInputElement) => document.activeElement === i && i.value === "Folder" && i.selectionStart === 0 && i.selectionEnd === i.value.length))) throw new Error("a folder made by dragging hasn't its name selected and ready to type");
+      await p.keyboard.type(text);
+      await p.keyboard.press("Enter");
+    };
+    await install("fold-alpha", "Fold Alpha");
+    await install("fold-beta", "Fold Beta");
+    // One that needs the owner once it's built: it asks for a host.
+    await install("fold-gamma", "Fold Gamma", "probe");
+    try {
+      await page.goto(`${web}/#/`);
+      await page.reload();
+      await page.locator(T("fold-gamma")).waitFor();
+      const start = await tilesOf();
+      same("the step's tools, last on Home", start.slice(-3), ["Fold Alpha", "Fold Beta", "Fold Gamma"]);
+      const rest = start.slice(0, -3);
+
+      // Over a tile's edge: the others make room as ever, and nothing takes hold.
+      await drag(await on(page, T("fold-beta")), [{ ...(await on(page, T("fold-alpha"), 0.05)), rest: 400 }], { keep: true });
+      if (await lit(page)) throw new Error(`over a tile's edge a tile has taken hold: ${await lit(page)}`);
+      await page.mouse.up();
+      await shows("a tool dragged over another's edge", [...rest, "Fold Beta", "Fold Alpha", "Fold Gamma"]);
+      await saved("no folder from a drag over an edge", []);
+
+      // Across a tool's middle without resting there: nothing takes hold either.
+      await drag(await on(page, T("fold-gamma")), [{ ...(await on(page, T("fold-alpha"))), rest: 100 }], { keep: true });
+      if (await lit(page)) throw new Error(`a tile has taken hold after a tenth of a second: ${await lit(page)}`);
+      // Held there: the tool shows as the folder it will be, holding it small, ringed. Leaving the middle takes that back.
+      await page.waitForTimeout(350);
+      if ((await lit(page)) !== "fold-alpha: 1 small, solid") throw new Error(`a tool held over another's middle: "${await lit(page)}"`);
+      await page.screenshot({ path: shot("folder-drag-on-tool") });
+      const edge = await on(page, T("fold-alpha"), 0.02);
+      await page.mouse.move(edge.x, edge.y, { steps: 3 });
+      await page.mouse.move(edge.x + 1, edge.y);
+      if ((await lit(page)) || (await page.locator(`${T("fold-alpha")} .tile-icon > .app-icon:not(.folder-tile)`).count()) !== 1) throw new Error(`after leaving the middle: "${await lit(page)}"`);
+      // Back on it, held, and let go: a folder where that tool stood, that tool first, its name ready to type.
+      const again = await on(page, T("fold-alpha"));
+      await page.mouse.move(again.x, again.y, { steps: 3 });
+      await page.mouse.move(again.x + 1, again.y);
+      await page.waitForTimeout(450);
+      if ((await lit(page)) !== "fold-alpha: 1 small, solid") throw new Error(`held over the middle again: "${await lit(page)}"`);
+      await page.mouse.up();
+      await name(page, "Pair");
+      await shows("Home with the folder made by a drag", [...rest, "Fold Beta", "{Pair}"]);
+      await saved("the folder made by a drag", ["Pair: fold-alpha fold-gamma"]);
+
+      // Its tile carries one badge, the most urgent of its tools': Fold Gamma needs the owner. Allowed, the badge goes.
+      const badge = page.locator(`${F} .folder-tile > .badge`);
+      await badge.waitFor();
+      if ((await page.locator(F).getAttribute("aria-label")) !== "Pair, folder, 2 tools, a tool needs you") throw new Error(`the folder says: ${await page.locator(F).getAttribute("aria-label")}`);
+      await page.screenshot({ path: shot("folder-badge") });
+      await okJson("allowing Fold Gamma's host", ownerApi("/capabilities/fold-gamma/grants/approve", "POST"));
+      await badge.waitFor({ state: "detached", timeout: 15_000 });
+      if ((await page.locator(F).getAttribute("aria-label")) !== "Pair, folder, 2 tools") throw new Error(`the folder says, with nothing to do: ${await page.locator(F).getAttribute("aria-label")}`);
+
+      // Held over a folder's middle: it grows a little and is ringed; let go, the tool goes in, last.
+      await drag(await on(page, T("fold-beta")), [{ ...(await on(page, F)), rest: 450 }], { keep: true });
+      if (!/^folder: 2 small, solid, matrix\(1\.1, /.test(await lit(page))) throw new Error(`a tool held over a folder's middle: "${await lit(page)}"`);
+      await page.screenshot({ path: shot("folder-drag-on-folder") });
+      await page.mouse.up();
+      await shows("Home with all three in the folder", [...rest, "{Pair}"]);
+      await saved("all three in it", ["Pair: fold-alpha fold-gamma fold-beta"]);
+
+      // Out of the open folder: inside the panel it stays open; past its edge it closes and the tool is on Home,
+      // right after the folder until it is moved on.
+      await page.locator(F).click();
+      await panel.waitFor();
+      const box = (await panel.boundingBox())!;
+      await drag(await on(page, `${PANEL} .tile[data-id="fold-beta"]`), [{ x: box.x + box.width - 8, y: box.y + box.height - 8, rest: 150 }], { keep: true });
+      if ((await panel.count()) !== 1) throw new Error("the folder closed while its tool was dragged inside it");
+      await page.mouse.move(box.x + box.width + 40, box.y + box.height + 60, { steps: 4 });
+      await panel.waitFor({ state: "detached" });
+      same("the tool over Home", await tilesOf(), [...rest, "{Pair}", "Fold Beta"]);
+      await page.mouse.up();
+      await saved("one dragged out", ["Pair: fold-alpha fold-gamma"]);
+      await shows("Home with one dragged out", [...rest, "{Pair}", "Fold Beta"]);
+
+      // Edit Home (its tiles wiggle, and a click waits for one that stands still: no motion from here on). A folder
+      // opens there too; a tool in it isn't opened; dragged out, it is on Home and Edit Home stays open.
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.keyboard.press("e");
+      await page.locator(".home-grid.editing").waitFor();
+      await page.locator(F).click();
+      await panel.waitFor();
+      await page.locator(`${PANEL} .tile[data-id="fold-gamma"]`).click();
+      await page.waitForTimeout(300);
+      if (!/#\/$/.test(page.url()) || (await panel.count()) !== 1) throw new Error(`a tap on a tool in a folder, in Edit Home, went to ${page.url()}`);
+      const inEdit = (await panel.boundingBox())!;
+      await drag(await on(page, `${PANEL} .tile[data-id="fold-gamma"]`), [{ x: inEdit.x + inEdit.width + 40, y: inEdit.y + inEdit.height + 60, rest: 200 }]);
+      await saved("one dragged out in Edit Home", ["Pair: fold-alpha"]);
+      await shows("Home with two dragged out", [...rest, "{Pair}", "Fold Gamma", "Fold Beta"]);
+      await page.locator(".home-grid.editing").waitFor();
+      // The last one out: the folder goes.
+      await page.locator(F).click();
+      await panel.waitFor();
+      const last = (await panel.boundingBox())!;
+      await drag(await on(page, `${PANEL} .tile[data-id="fold-alpha"]`), [{ x: last.x + last.width + 40, y: last.y + last.height + 60, rest: 200 }]);
+      await saved("the last one dragged out", []);
+      await shows("Home with no folder", [...rest, "Fold Alpha", "Fold Gamma", "Fold Beta"]);
+      await page.locator(".home-grid.editing").waitFor();
+      await page.locator(".topbar button", { hasText: "Done" }).click();
+      await page.locator(".home-grid:not(.editing)").first().waitFor();
+
+      // A–Z: a tool is picked up, but nothing makes room for it and letting go elsewhere leaves it where it was;
+      // held over a tool's middle it makes a folder, which stands by its name and isn't picked up itself.
+      const laid = (await okJson("Home", ownerApi("/home"))).layout;
+      await okJson("A–Z", ownerApi("/home/layout", "PUT", { entries: laid.map(storedEntry), sort: "az" }));
+      await page.reload();
+      await page.locator(T("fold-gamma")).waitFor();
+      const sorted = await tilesOf();
+      await drag(await on(page, T("fold-gamma")), [{ ...(await on(page, T("fold-alpha"), 0.02)), rest: 300 }], { keep: true });
+      same("in A–Z order, a tool dragged over another's edge", await tilesOf(), sorted);
+      await page.mouse.up();
+      await page.waitForTimeout(300);
+      same("in A–Z order, a tool let go on another's edge", await tilesOf(), sorted);
+      await drag(await on(page, T("fold-gamma")), [{ ...(await on(page, T("fold-alpha"))), rest: 450 }]);
+      await name(page, "Zeta");
+      await saved("a folder made in A–Z order", ["Zeta: fold-alpha fold-gamma"]);
+      const plain = (n: string) => n.replace(/^\{|\}$/g, "");
+      await shows("the folder by its name among the tools", [...sorted.filter((n) => n !== "Fold Alpha" && n !== "Fold Gamma"), "{Zeta}"].sort((a, b) => (a === "widget" || b === "widget" ? 0 : plain(a).localeCompare(plain(b), undefined, { sensitivity: "base", numeric: true }))));
+      const starts = await page.evaluate((sel: string) => {
+        const el = document.querySelector(sel)!;
+        const start = new DragEvent("dragstart", { bubbles: true, cancelable: true, dataTransfer: new DataTransfer() });
+        el.dispatchEvent(start);
+        el.dispatchEvent(new DragEvent("dragend", { bubbles: true }));
+        return !start.defaultPrevented;
+      }, F);
+      if (starts) throw new Error("in A–Z order a folder is picked up");
+      await okJson("My order, no folder", ownerApi("/home/layout", "PUT", { entries: laid.map(storedEntry), sort: null }));
+
+      // A finger, in Edit Home on a phone: the same three ways.
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+      try {
+        await ctx.addCookies(await page.context().cookies());
+        const phone = await ctx.newPage();
+        const cdp = await ctx.newCDPSession(phone);
+        const touch = (type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel", at?: { x: number; y: number }) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [{ x: Math.round(at.x), y: Math.round(at.y) }] : [] });
+        const glide = async (from: { x: number; y: number }, to: { x: number; y: number }) => {
+          for (let i = 1; i <= 6; i++) await touch("touchMove", { x: from.x + ((to.x - from.x) * i) / 6, y: from.y + ((to.y - from.y) * i) / 6 });
+        };
+        const seen = () =>
+          phone.evaluate(() => ({
+            lifted: document.querySelectorAll(".tile-lifted").length,
+            gaps: document.querySelectorAll(".home-grid:not(.folder-grid) > .tile-gap").length,
+            inPanel: document.querySelectorAll(".folder-grid > .tile-gap").length,
+            panel: document.querySelectorAll("dialog.folder[open]").length,
+            editing: document.querySelectorAll(".home-grid.editing").length,
+          }));
+        const said = (s: unknown) => JSON.stringify(s);
+        /** The middle of a tile's icon, with the tile brought into view first. */
+        const mid = (selector: string) =>
+          phone.evaluate((selector: string) => {
+            const el = document.querySelector<HTMLElement>(selector)!;
+            el.scrollIntoView({ block: "center" });
+            const r = el.querySelector(".tile-icon > .app-icon")!.getBoundingClientRect();
+            return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+          }, selector);
+        await phone.goto(`${web}/#/`);
+        await phone.locator(T("fold-gamma")).waitFor();
+        await phone.locator(".home-edit").tap();
+        await phone.locator(".home-grid.editing").waitFor();
+
+        // Held, lifted, and rested on another tool's middle: that tool takes hold after the rest, not before.
+        await mid(T("fold-alpha"));
+        const from = await mid(T("fold-beta"));
+        await touch("touchStart", from);
+        await phone.waitForTimeout(400);
+        const to = await on(phone, T("fold-alpha"));
+        await glide(from, to);
+        if (await lit(phone)) throw new Error(`by touch a tile has taken hold at once: ${await lit(phone)}`);
+        await phone.waitForTimeout(450);
+        if ((await lit(phone)) !== "fold-alpha: 1 small, solid" || (await seen()).lifted !== 1) throw new Error(`a tool held by touch over another's middle: "${await lit(phone)}" ${said(await seen())}`);
+        await phone.screenshot({ path: shot("folder-drag-touch") });
+        await touch("touchEnd");
+        await name(phone, "Trio");
+        await saved("a folder made by touch", ["Trio: fold-alpha fold-beta"]);
+        await phone.locator(`${F} .tile-label`, { hasText: "Trio" }).waitFor();
+        if ((await seen()).editing !== 1) throw new Error("Edit Home closed when a folder was made by touch");
+
+        // A tap opens the folder in Edit Home. A tool held in it lifts and its place stays open; it shows past the
+        // panel's edge on its way out; past the edge the panel closes and the tool is over Home, where it lands.
+        await phone.locator(F).tap();
+        await phone.locator(PANEL).waitFor();
+        const inFolder = await on(phone, `${PANEL} .tile[data-id="fold-beta"]`);
+        const bottom = await phone.evaluate(() => document.querySelector("dialog.folder[open]")!.getBoundingClientRect().bottom);
+        await touch("touchStart", inFolder);
+        await phone.waitForTimeout(400);
+        const atEdge = { x: inFolder.x, y: bottom - 6 };
+        await glide(inFolder, atEdge);
+        const inside = await seen();
+        const hangs = await phone.evaluate(() => document.querySelector(".tile-lifted")!.getBoundingClientRect().bottom > document.querySelector("dialog.folder[open]")!.getBoundingClientRect().bottom);
+        if (inside.lifted !== 1 || inside.inPanel !== 1 || inside.panel !== 1 || !hangs) throw new Error(`a tool lifted in an open folder: ${said(inside)}${hangs ? "" : ", cut off at the panel's edge"}`);
+        await phone.screenshot({ path: shot("folder-drag-touch-out") });
+        const past = { x: inFolder.x, y: bottom + 70 };
+        await glide(atEdge, past);
+        const outside = await seen();
+        if (outside.panel !== 0 || outside.lifted !== 1 || outside.gaps !== 1) throw new Error(`a tool taken past the panel's edge: ${said(outside)}`);
+        await touch("touchEnd");
+        await saved("one taken out by touch", ["Trio: fold-alpha"]);
+        await phone.locator(T("fold-beta")).waitFor();
+        if ((await seen()).editing !== 1 || (await seen()).lifted !== 0) throw new Error(`after a tool landed on Home by touch: ${said(await seen())}`);
+
+        // A touch the system takes away after the tool left its folder: the tool is back in it.
+        await phone.locator(F).tap();
+        await phone.locator(PANEL).waitFor();
+        const lastIn = await on(phone, `${PANEL} .tile[data-id="fold-alpha"]`);
+        const edgeNow = await phone.evaluate(() => document.querySelector("dialog.folder[open]")!.getBoundingClientRect().bottom);
+        await touch("touchStart", lastIn);
+        await phone.waitForTimeout(400);
+        await glide(lastIn, { x: lastIn.x, y: edgeNow + 70 });
+        if ((await seen()).panel !== 0 || (await seen()).lifted !== 1) throw new Error(`the last tool taken past the panel's edge: ${said(await seen())}`);
+        await touch("touchCancel");
+        const back = await seen();
+        if (back.lifted || back.gaps || (await phone.locator(F).count()) !== 1 || (await phone.locator(T("fold-alpha")).count())) throw new Error(`after a touch taken away outside the folder: ${said(back)}`);
+        await phone.locator(".topbar button", { hasText: "Done" }).tap();
+        await phone.locator(".home-grid:not(.editing)").first().waitFor();
+        await saved("the folder as it was before the touch that was taken away", ["Trio: fold-alpha"]);
+      } finally {
+        await ctx.close();
+      }
+    } finally {
+      await page.emulateMedia({ reducedMotion: null });
+      await folders.restore(["fold-alpha", "fold-beta", "fold-gamma"], before, orderBefore);
     }
   });
 

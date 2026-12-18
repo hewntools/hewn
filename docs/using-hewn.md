@@ -25,12 +25,21 @@ Right-click a tool for its menu:
 
 Right-click a widget for **Open**, **Refresh**, **Options…** (for a widget that takes options, such as which item to show: the same form as when you added it, with a preview), **Change…**, **Move earlier** and **Move later** (its place on Home, one place at a time) and **Remove widget**. A widget that comes in more than one size also has its sizes there, as a row of shapes: click one to switch.
 
-**Folders** keep tools together on Home. Right-click a tool and choose **Move to folder…**: pick a folder, or **New folder**, which appears where the tool was with its name ready to type. A folder holds tools only, and a tool is in one place. Click a folder to open it over Home; a click outside it, or Esc, closes it. In an open folder a tool's menu has **Move out of folder**. Right-click the folder to **Rename** it or **Remove folder**, which puts its tools back on Home where the folder was; a folder left without a tool goes away by itself. Search finds a folder's tools by the folder's name too, and their rows say the folder.
+**Folders** keep tools together on Home. A folder holds tools only, and a tool is in one place.
+
+- **Make one:** drag a tool onto the middle of another and hold it there a moment. The tool under it shows as a folder, ringed; let go, and the folder stands where that tool was, with both in it and its name ready to type. Without dragging: right-click a tool, choose **Move to folder…** and pick **New folder**.
+- **Put a tool in:** drag it onto the folder's middle, hold until the folder grows and is ringed, and let go. Or **Move to folder…** in the tool's menu.
+- **Open it:** click the folder. It opens over Home; a click outside it, or Esc, closes it.
+- **Take a tool out:** drag it out of the open folder. Past the folder's edge the folder closes and the tool is on Home: let go where you want it. Or **Move out of folder** in the tool's menu.
+- **On a phone** the dragging is done in Edit Home, where a hold lifts a tile; a folder opens there with a tap. The menus work outside Edit Home.
+- A folder's tile shows its first four tools small, and carries a badge when one of its tools needs you or its last build failed.
+- Right-click the folder to **Rename** it or **Remove folder**, which puts its tools back on Home where the folder was. A folder left without a tool goes away by itself.
+- Search finds a folder's tools by the folder's name too, and their rows say the folder.
 
 **Edit Home:** click the faint pencil in the window's bottom right corner, or press `e`. A right-click on empty space (press and hold on a phone) has Edit Home too. Then:
 
 - Drag tiles to move them. On a phone, hold a tile until it lifts, then drag it: a dashed gap shows where it will land. A swipe still scrolls Home, and a lifted tile held at the top or bottom of the screen scrolls it too. Without dragging: a tile's menu has **Move earlier** and **Move later**, one place at a time. On a phone, open that menu outside Edit Home (press and hold the tile): in Edit Home a hold lifts the tile.
-- **My order** or **A–Z** sets how your tools are ordered. With **A–Z** they stay in alphabetical order, and a new tool lands in its place. A folder stands among the tools by its name. Widgets stay where they are, and you can still drag a widget, though not a tool or a folder. **My order** keeps every tile where it is at that moment, and tools drag again.
+- **My order** or **A–Z** sets how your tools are ordered. With **A–Z** they stay in alphabetical order, and a new tool lands in its place. A folder stands among the tools by its name. Widgets stay where they are, and you can still drag a widget. A tool can't be moved to another place, but you can still drag it onto a tool or a folder to put it in a folder, and out of an open folder. **My order** keeps every tile where it is at that moment, and tools move again.
 - Drag a widget's bottom right corner to resize it: an outline snaps to the sizes the widget comes in. The tag under the widget shows its size as a shape; tap it to pick another. × removes the widget.
 - × on a tool hides it from Home: it's still in search, and **Show on Home** in its menu brings it back.
 - **+ Add widget** shows every widget your tools offer, drawn at each size it comes in, side by side. Tap the size you want, then **Add to Home**.
