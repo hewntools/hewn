@@ -935,6 +935,78 @@ export const operations = {
     if (!/, and again$/.test(now?.purpose)) throw new Error(`purpose ${now?.purpose}`);
   });
 
+  await step("an agent's new connection that waits for approval has a row on Accounts, which opens its build page: denied it's gone; allowed in another tab, it turns into the connection's own row by itself; Home never shows it, the Inbox does (#354)", async () => {
+    // The agent may make new ones for this step only.
+    const scopes = (await sv.admin("call", { method: "agents", args: [] })).result.find((x: any) => x.id === "claude-code").scopes as string[];
+    await sv.admin("call", { method: "updateAgent", args: ["claude-code", { scopes: [...scopes, "create"] }] });
+    const client = new Client({ name: "e2e", version: "0" });
+    await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
+    const parse = (r: any) => JSON.parse(r.content[0].text);
+    const files = Object.entries(readTree(join(FIX, "secret-echo"))).map(([path, data]) => ({ path, content: Buffer.from(data).toString("utf8") }));
+    const submit = async () => {
+      const b = parse(await client.callTool({ name: "capabilities_submit", arguments: { files, request: "A connection to the echo service" } }));
+      const held = parse(await client.callTool({ name: "builds_wait", arguments: { buildId: b.buildId, timeoutSeconds: 120 } }, undefined, { timeout: 150_000 }));
+      if (held.status !== "review") throw new Error(held.log?.join("\n") ?? JSON.stringify(held));
+      return b.buildId as string;
+    };
+    const row = page.locator("li.account-row", { hasText: "Secret Echo" });
+    try {
+      const first = await submit();
+      await page.goto(`${web}/#/accounts`);
+      await row.getByText("waits for your approval").waitFor();
+      if (!(await row.locator(".app-icon").count())) throw new Error("the row has no icon");
+      if (await row.getByRole("button").count()) throw new Error("the row has a button");
+      if (await row.getByText("used by").count()) throw new Error("the row says what uses it");
+      await page.screenshot({ path: shot("accounts-held") });
+      // Home shows no connection, and the Inbox lists it.
+      await page.goto(`${web}/#/`);
+      await page.locator(".home-grid .tile").first().waitFor();
+      if (await page.locator(".home-grid .tile", { hasText: "Secret Echo" }).count()) throw new Error("Home shows the connection");
+      if (!(await inboxNeed("secret-echo"))) throw new Error("the Inbox doesn't list it");
+      // Enter on the row: its build page, where it's allowed or denied.
+      await page.goto(`${web}/#/accounts`);
+      await row.focus();
+      await page.keyboard.press("Enter");
+      await page.waitForURL(new RegExp(`#/b/${first}$`));
+      const card = page.locator(".card", { hasText: "It goes live only if you allow it." });
+      await card.getByRole("button", { name: "Don't allow" }).click();
+      await card.waitFor({ state: "detached" });
+      await page.goto(`${web}/#/accounts`);
+      await page.getByRole("button", { name: "Add a connection" }).waitFor();
+      if (await row.count()) throw new Error("a denied connection still has a row");
+      // Submitted again: a click on the row opens the build page.
+      const second = await submit();
+      await page.reload();
+      await row.getByText("waits for your approval").waitFor();
+      await row.click();
+      await page.waitForURL(new RegExp(`#/b/${second}$`));
+      // Allowed with its key in another tab while Accounts stays open: the row here turns into the connection's own by
+      // itself, without a reload.
+      await page.goBack();
+      await row.getByText("waits for your approval").waitFor();
+      const tab = await browser.newContext();
+      try {
+        await tab.addCookies(await page.context().cookies());
+        const other = await tab.newPage();
+        await other.goto(`${web}/#/b/${second}`);
+        const theirs = other.locator(".card", { hasText: "It goes live only if you allow it." });
+        await theirs.getByLabel("API_TOKEN").fill("tok-e2e");
+        await theirs.getByRole("button", { name: "Allow", exact: true }).click();
+        await other.locator(".card", { hasText: "Secret Echo is ready" }).waitFor();
+      } finally {
+        await tab.close();
+      }
+      await row.getByText("used by").waitFor({ timeout: 15_000 });
+      if (await row.getByText("waits for your approval").count()) throw new Error("an allowed connection still waits");
+      await row.click();
+      await page.waitForURL(/#\/c\/secret-echo$/);
+    } finally {
+      await client.close();
+      await sv.admin("call", { method: "updateAgent", args: ["claude-code", { scopes }] });
+      await page.evaluate(() => fetch("/api/capabilities/secret-echo", { method: "DELETE", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ confirm: "secret-echo" }) }));
+    }
+  });
+
   if (!real)
   await step("one Allow: an agent's change that asks for a host and a setting shows the host's row with its switch and the setting's field; Allow waits for it, then it's live and ready, and nothing else opens", async () => {
     const client = new Client({ name: "e2e", version: "0" });
@@ -1177,24 +1249,26 @@ export const operations = {
     tab.off("request", renewalsSeen);
     if (renewals.length) throw new Error(`a preview renewed its session: ${renewals.join(", ")}`);
     if ((await tab.frameLocator("iframe.app-frame").locator("#n").textContent()) !== "…") throw new Error("a preview's call went through with a session that ran out");
-    // Started and then left while it loads, the preview leaves the address of the page gone to alone: taking start=1 off
-    // is for its own address (hewn #257). The tab's own fetch: the preview's first answer waits to be let go, and what
-    // it asks next is answered whole, so once those are done the preview has done all it's going to.
+    // Started and then left while it loads, the preview leaves the page gone to alone: its address (taking start=1 off
+    // is for its own, hewn #257) and what's on it (it draws nothing once left, hewn #357). The tab's own fetch: the
+    // preview's first answer waits to be let go, and what it would ask next is answered whole, so once those are done
+    // the preview has done all it's going to. Left, it doesn't ask for its build either: it stops at the first wait.
     await tab.goto(`${web}/#/activity`);
     await tab.locator("#app h1", { hasText: /^Activity$/ }).waitFor();
     await tab.evaluate((build: string) => {
       const w = window as any;
       const real = window.fetch;
-      const held = (w.hewnHeld = { real, arrived: false, asking: 0, release: () => {} });
+      const held = (w.hewnHeld = { real, arrived: false, asking: 0, let: false, after: 0, release: () => {} });
       window.fetch = async (input: any, init?: any) => {
         const path = new URL(typeof input === "string" ? input : input.url, location.href).pathname;
         const first = path === `${build}/try`;
         if (!first && path !== build && path !== "/api/capabilities") return real(input, init);
         if (!first) held.asking++;
+        if (path === build && held.let) held.after++;
         try {
           const res = await real(input, init);
           const data = await res.json();
-          if (first) await new Promise<void>((go) => ((held.arrived = true), (held.release = go)));
+          if (first) await new Promise<void>((go) => ((held.arrived = true), (held.release = () => ((held.let = true), go()))));
           return { ok: res.ok, status: res.status, statusText: res.statusText, headers: res.headers, json: async () => data } as any;
         } finally {
           if (!first) held.asking--;
@@ -1210,6 +1284,9 @@ export const operations = {
       await tab.evaluate(() => (window as any).hewnHeld.release());
       await tab.waitForFunction(() => !(window as any).hewnHeld.asking);
       if (new URL(tab.url()).hash !== "#/activity") throw new Error(`a preview left while it loaded put its own address over Activity's: ${new URL(tab.url()).hash}`);
+      const over = await tab.locator(".try-strip, .try-ended, .try-layout, iframe.app-frame").count();
+      if (over || !(await tab.locator("#app h1", { hasText: /^Activity$/ }).count())) throw new Error("a preview left while it loaded drew over Activity");
+      if (await tab.evaluate(() => (window as any).hewnHeld.after)) throw new Error("a preview left while it loaded went on to ask for its build");
     } finally {
       // Nothing to put back if the tab was loaded again meanwhile.
       await tab.evaluate(() => {

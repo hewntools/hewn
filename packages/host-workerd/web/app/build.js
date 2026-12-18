@@ -4,7 +4,7 @@ import { actorLabel, api, appIcon, builderLabel, caps, confirmDialog, enc, error
 import { AGENT_CATALOG, agentTile, catalogOf } from "./agents.js";
 import { isDark, shotUrl, withTheme } from "./appearance.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
-import { goAfter, goWith, hues, moment, onLeave, put, rewriter, sandboxNotice, settings, topBar, view } from "./frame.js";
+import { goAfter, goWith, hues, moment, onLeave, put, rewriter, sandboxNotice, settings, stillHere, topBar, view } from "./frame.js";
 import { grantsSheet, signInDialog, wontRun } from "./grants.js";
 import { sourceSheet } from "./install.js";
 import { modelWords } from "./home.js";
@@ -124,6 +124,7 @@ async function buildPage(id) {
  * tab goes on with the open one and never starts another. Ended, it says so and nothing else: the tab can be closed.
  */
 async function tryPage(id, q) {
+  const here = stillHere();
   const rewrite = rewriter();
   document.body.classList.add("app-mode");
   const start = q?.get("start") === "1";
@@ -131,11 +132,14 @@ async function tryPage(id, q) {
   try {
     t = await api(`/builds/${enc(id)}/try`, { method: "POST", ...(start ? {} : { body: { reopen: true } }) });
   } catch (e) {
+    if (!here()) return;
     if (!start) return view(topBar(""), h("main", { class: "try-layout" }, errorBox(e)));
     t = { open: false };
   }
+  if (!here()) return;
   if (start) rewrite(`#/b/${enc(id)}/try`);
   const [b, all] = await Promise.all([api(`/builds/${enc(id)}`).catch(() => null), caps().catch(() => new Map())]);
+  if (!here()) return;
   const capId = b?.capabilityId ?? id;
   const c = all.get(capId) ?? { id: capId, name: b?.request?.name ?? capId };
   // The version it previews, kept in this tab: once decided, a held build has none to be (allowed: the one it made).
