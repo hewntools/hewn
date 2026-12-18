@@ -424,3 +424,32 @@ test("the way into Edit Home rests under 3:1 by ruling, and the page gives the r
   assert.ok(line.includes(`${light}:1 on the light ground and ${dark}:1 on the dark`), `the page gives ${light}:1 light and ${dark}:1 dark`);
   assert.ok(Number(light) < 3 && line.includes("an exception to the 3:1"), "under 3:1, the page calls it the exception it is");
 });
+
+test("the small scroll bar and the resize outline are parts: parts.css draws them, a layout file only places them", () => {
+  const parts = read(PARTS_CSS);
+  assert.equal(declared(parts, ".scroll-bar", "height"), "14px", "tall enough for a finger");
+  assert.equal(declared(parts, ".scroll-bar::before", "background"), "var(--surface-3)", "the track");
+  assert.equal(declared(parts, ".scroll-bar > i", "background"), "var(--text-3)", "the thumb");
+  assert.equal(declared(parts, ".scroll-bar > i", "height"), "4px");
+  // One bar: the row a .scroll-bar follows puts the browser's own away, by the part's own rule.
+  assert.equal(declared(parts, ":has(+ .scroll-bar)", "scrollbar-width"), "none");
+  assert.equal(declared(parts, ":has(+ .scroll-bar)::-webkit-scrollbar", "display"), "none");
+  assert.equal(declared(parts, ".resize-outline", "border"), "2px dashed var(--accent-ink)");
+  assert.equal(declared(parts, ".resize-outline", "pointer-events"), "none", "the drag goes on under it");
+  for (const file of LAYOUT_FILES) {
+    const layout = rules(read(file));
+    const drawn = layout
+      .filter((r) => /\.scroll-bar|\.resize-outline/.test(r.selector))
+      .flatMap((r) => r.declarations.filter((d) => !/^(margin|position|inset|top|right|bottom|left|z-index)\b/.test(d)).map((d) => `${r.selector} { ${d} }`));
+    assert.deepEqual(drawn, [], `${file} places the two parts and draws nothing of them`);
+    const bars = layout.filter((r) => r.declarations.some((d) => d.startsWith("scrollbar-width:")) || r.selector.includes("::-webkit-scrollbar")).map((r) => r.selector).filter((s) => s.includes(".size-strip"));
+    assert.deepEqual(bars, [], `${file} leaves a part's own scroll bar to the part`);
+  }
+  const doc = read(DOC);
+  const line = (start: string) => doc.split("\n").find((l) => l.startsWith(start)) ?? "";
+  assert.ok(line("- **Adding:**").includes("`.scroll-bar`"), "the page's Adding line names the bar");
+  assert.ok(line("- **Resizing:**").includes("`.resize-outline`"), "the page's Resizing line names the outline");
+  const pattern = line("- **Edit Home** (F4)");
+  for (const name of [".home-edit", ".tip", ".size-tag", ".size-pop", ".size-shapes", ".resize-grip", ".resize-outline", "menuitemradio"]) assert.ok(pattern.includes(name), `the Edit Home pattern names ${name}`);
+  assert.ok(!/cycles a widget's sizes|have no size items/.test(pattern), "the pattern no longer describes the tag that cycled sizes");
+});

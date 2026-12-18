@@ -104,6 +104,66 @@ try {
     }
   });
 
+  await check("A row that doesn't fit: .scroll-bar under it is the one bar, its thumb as wide as the part in view", async () => {
+    const { page, close } = await open("home/edit-home.card.html");
+    try {
+      const bar = page.locator(".scroll-bar");
+      assert.equal(await bar.count(), 1, "the card shows one bar");
+      const row = await bar.evaluate((el: Element) => {
+        const r = el.previousElementSibling as HTMLElement;
+        return { all: r.scrollWidth, seen: r.clientWidth, own: getComputedStyle(r).scrollbarWidth, strip: r.matches(".size-strip") };
+      });
+      assert.ok(row.strip && row.all > row.seen + 1, `the row before the bar overflows: ${row.seen} of ${row.all} px`);
+      assert.equal(row.own, "none", "the row puts the browser's own bar away");
+      // A row with no bar after it keeps the browser's own.
+      const others = await page.locator(".size-strip").evaluateAll((els: Element[]) => els.filter((el) => !el.nextElementSibling?.matches(".scroll-bar")).map((el) => getComputedStyle(el).scrollbarWidth));
+      assert.deepEqual(others, ["auto"], "the strip that fits keeps the browser's own bar");
+      const [b, thumb] = [await box(bar), await box(bar.locator("> i"))];
+      near(b.height, 14, "the bar is 14 px tall");
+      near(thumb.height, 4, "its thumb is 4 px tall");
+      near(thumb.top - b.top, 5, "the thumb is in the bar's middle");
+      near(thumb.left, b.left, "the row is at its start, and so is the thumb");
+      near(thumb.width / b.width, row.seen / row.all, "the thumb's share of the bar is the row's share in view", 0.01);
+      const paint = await bar.evaluate((el: Element) => {
+        // Beside the bar, so under the same theme as the bar.
+        const probe = el.parentElement!.appendChild(document.createElement("i"));
+        probe.style.cssText = "background: var(--surface-3); color: var(--text-3)";
+        const want = getComputedStyle(probe);
+        const got = { track: getComputedStyle(el, "::before").backgroundColor, thumb: getComputedStyle(el.querySelector("i")!).backgroundColor, wantTrack: want.backgroundColor, wantThumb: want.color };
+        probe.remove();
+        return got;
+      });
+      assert.equal(paint.track, paint.wantTrack, "the track is --surface-3");
+      assert.equal(paint.thumb, paint.wantThumb, "the thumb is --text-3");
+    } finally {
+      await close();
+    }
+  });
+
+  await check("The grip dragged: .resize-outline starts at the widget's top left corner, dashed in the accent's ink, and takes no taps", async () => {
+    const { page, close } = await open("home/edit-home.card.html");
+    try {
+      const outline = page.locator(".tile-widget > .resize-outline");
+      assert.equal(await outline.count(), 1, "the card shows one outline");
+      const [o, tile] = [await box(outline), await box(outline.locator(".."))];
+      near(o.left, tile.left, "the outline starts at the tile's left edge");
+      near(o.top, tile.top, "the outline starts at the tile's top edge");
+      near(o.width, 338, "the outline is as wide as the size it snaps to, border and all");
+      near(o.height, 158, "and as tall");
+      const look = await outline.evaluate((el: Element) => {
+        const probe = el.parentElement!.appendChild(document.createElement("i"));
+        probe.style.cssText = "color: var(--accent-ink)";
+        const ink = getComputedStyle(probe).color;
+        probe.remove();
+        const cs = getComputedStyle(el);
+        return { style: cs.borderTopStyle, width: cs.borderTopWidth, ink: cs.borderTopColor === ink, taps: cs.pointerEvents, radius: cs.borderTopLeftRadius === getComputedStyle(el.parentElement!.querySelector(".jw-own, .jw")!).borderTopLeftRadius };
+      });
+      assert.deepEqual(look, { style: "dashed", width: "2px", ink: true, taps: "none", radius: true });
+    } finally {
+      await close();
+    }
+  });
+
   await check("Adding a widget: a size's button lies over its preview, which is inert, and a press shows on the preview", async () => {
     const { page, close } = await open("home/edit-home.card.html");
     try {
