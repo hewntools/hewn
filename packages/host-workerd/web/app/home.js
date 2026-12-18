@@ -390,8 +390,11 @@ function enableReorder(grid, save, movable = () => true) {
   }
 }
 
-/** Hewn's edit glyph, from the one table of Hewn's glyphs: the squares the tools' icons are made of. */
-const editGlyph = () => svg("svg", { viewBox: "0 0 5 5", "aria-hidden": "true" }, rowCells(PALETTE_GLYPHS.edit).map(({ x, y }) => svg("rect", { x, y, width: 1, height: 1 })));
+/**
+ * Hewn's edit glyph, from the one table of Hewn's glyphs. It stands on no tile, at 19 px: 4.75 units, so a square's
+ * step is 4 px, a square 3 px, and 1 px is left between two (the design system's page, on glyphs).
+ */
+const editGlyph = () => svg("svg", { viewBox: "0 0 4.75 4.75", "aria-hidden": "true" }, rowCells(PALETTE_GLYPHS.edit).map(({ x, y }) => svg("rect", { x, y, width: 0.75, height: 0.75 })));
 
 /**
  * A widget's size in Edit Home (#269): its tag shows the size as its shape, and a tap on it opens the row of shapes
