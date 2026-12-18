@@ -258,6 +258,10 @@ describe("web client (owner surface)", () => {
         assert.doesNotMatch(js, /innerHTML|outerHTML|insertAdjacentHTML|document\.write/, file);
         // Dialogs, inline edits and toasts instead of browser built-ins.
         assert.doesNotMatch(js, /(?<![\w.])(alert|confirm|prompt)\(/, file);
+        // A page rewrites its address through frame.js's rewriter() only: a rewrite past it leaves the router's record of
+        // the address on screen behind, and every page's rewrites then stop until the next hashchange (hewn #257).
+        // passkey.js has its two: before the first route, keeping the hash, and on the signed-out page.
+        if (file !== "app/frame.js" && file !== "passkey.js") assert.doesNotMatch(js, /\.(replaceState|pushState)\(/, file);
         // The Hub tab folded into + New (0.4.11): no page answers to it, and the word isn't shown.
         assert.doesNotMatch(js.replace(/^\s*\*.*$/gm, ""), /["'`][^"'`\n]*\bHub\b|#\/hub\b/, file);
       }

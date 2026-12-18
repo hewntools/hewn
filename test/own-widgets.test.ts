@@ -3,8 +3,8 @@
 // check (with its sheet in a real browser), the frame it is shown in, and what an agent gets. The frame's guards on
 // Home in a real browser are in the e2e.
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import type { Server } from "node:http";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -75,6 +75,21 @@ describe("a tool's own widget: the layout file", () => {
   });
 
   const errors = (html: string, css = "") => parseLayout(`<style>${css}</style>${layoutOf(["small", html])}`, ["small"], "the layout").errors.join("\n");
+
+  test("the file is read in one pass, whatever it holds: thousands of starts that never end cost one look each", () => {
+    const good = '<style>.a { color: red; }</style><template data-size="small"><p class="a">{{n}}</p></template>';
+    for (const junk of ["<template ", "<template>", "<style ", "<style>", '<template data-size="small"><p>']) {
+      const file = good + junk.repeat(Math.floor((LAYOUT_MAX - good.length) / junk.length));
+      const from = performance.now();
+      const read = parseLayout(file, ["small"]);
+      // Looked at from every start, a file this size took a few hundred milliseconds; in one pass it takes about one.
+      assert.ok(performance.now() - from < 100, `${junk}: ${Math.round(performance.now() - from)} ms`);
+      assert.deepEqual([read.errors, read.layout?.css, Object.keys(read.layout?.templates ?? {})], [[], ".a { color: red; }", ["small"]], junk);
+    }
+    // As before: CSS between two templates is the widget's, and a tag is one in any case.
+    const two = parseLayout('<template data-size="small"><p>a</p></template><style>.b { color: blue; }</style><TEMPLATE data-size="medium"><p>b</p></TEMPLATE>', ["small", "medium"]);
+    assert.deepEqual([two.errors, two.layout?.css, Object.keys(two.layout?.templates ?? {})], [[], ".b { color: blue; }", ["small", "medium"]]);
+  });
 
   test("data can stand only where it stays text: in the text or inside a quoted attribute value", () => {
     for (const html of [
@@ -206,8 +221,26 @@ describe("a tool's own widget: filling the layout", () => {
   test("a widgets build may change the tool's layouts, and nothing else of its screen", () => {
     const base = { manifest: manifest() as any, files: { "ui/index.html": bytes("a"), "ui/widgets/today.html": bytes("old") } };
     const next = (files: Record<string, Uint8Array>) => ({ manifest: manifest() as any, files });
-    assert.deepEqual(widgetsBuildProblems(base, next({ "ui/index.html": bytes("a"), "ui/widgets/today.html": bytes("new"), "ui/widgets/week.html": bytes("more") })), []);
+    assert.deepEqual(widgetsBuildProblems(base, next({ "ui/index.html": bytes("a"), "ui/widgets/today.html": bytes("new") })), []);
+    // Only a file a widget names: the tool's screen is served everything else in that folder, as the rest of ui/.
+    assert.deepEqual(widgetsBuildProblems(base, next({ "ui/index.html": bytes("a"), "ui/widgets/today.html": bytes("new"), "ui/widgets/week.html": bytes("more"), "ui/widgets/run.js": bytes("js") })), [
+      "ui/widgets/run.js added (a widgets build leaves data and UI alone)",
+      "ui/widgets/week.html added (a widgets build leaves data and UI alone)",
+    ]);
+    // A widget the build adds brings its layout; one it drops takes its layout with it.
+    const two = { ...manifest(), widgets: [...manifest().widgets, { name: "week", version: 1, title: "Week", operation: "widget_today@1", sizes: ["small"], layout: "ui/widgets/week.html" }] };
+    assert.deepEqual(widgetsBuildProblems(base, { manifest: two as any, files: { "ui/index.html": bytes("a"), "ui/widgets/today.html": bytes("old"), "ui/widgets/week.html": bytes("more") } }), []);
+    assert.deepEqual(widgetsBuildProblems({ manifest: two as any, files: { "ui/index.html": bytes("a"), "ui/widgets/today.html": bytes("old"), "ui/widgets/week.html": bytes("more") } }, next({ "ui/index.html": bytes("a"), "ui/widgets/today.html": bytes("old") })), []);
     assert.match(widgetsBuildProblems(base, next({ "ui/index.html": bytes("b"), "ui/widgets/today.html": bytes("old") })).join("\n"), /ui\/index\.html changed \(a widgets build leaves data and UI alone\)/);
+  });
+
+  test("a size that isn't one is read as medium, as the UI reads it: that view, else the next larger, else the next smaller", () => {
+    const view = (html: string) => ({ template: "own" as const, html, css: "" });
+    const html = (per: Record<string, unknown>, size: string) => (viewFor(per as any, size) as { html: string }).html;
+    assert.equal(html({ strip: view("s"), medium: view("m"), large: view("l") }, "huge"), "m");
+    assert.equal(html({ strip: view("s"), large: view("l") }, "huge"), "l");
+    assert.equal(html({ strip: view("s"), small: view("xs") }, ""), "xs");
+    assert.equal(html({ strip: view("s"), medium: view("m") }, "strip"), "s");
   });
 
   test("in a style attribute a value is filled only when it is a number: the CSS takes no other data", () => {
@@ -338,6 +371,36 @@ describe("a tool's own widget: the check", () => {
       /test 'no notes': widget hostile: filled at small, its markup is over 24 KB/,
     ));
 
+  test("sample data a layout can't be filled with fails the build; a widget whose call on the sample data fails is filled with its test's data, and the log says so", async () => {
+    const withSample = (text: string) => (dir: string) => (mkdirSync(join(dir, "sample")), writeFileSync(join(dir, "sample/calls.json"), JSON.stringify([{ operation: "add", input: { text } }])));
+    // On the sample data the widget's words come out longer than a widget's text may be.
+    await failsWith(withSample("x".repeat(2100)), /a widget's layout couldn't be filled with the sample data[\s\S]*notes: "text" is a string of at most 2000 characters/);
+    // On the sample data the widget's operation throws (the fixture's "!fail" note).
+    const copy = fixtureCopy(withSample("!fail"));
+    try {
+      const log = (await installFrom(t.platform, copy.dir)).log.join("\n");
+      assert.match(log, /widget notes's call on the sample data failed, so its test's data fills it: /);
+      assert.match(log, /widget hostile's call on the sample data failed, so its test's data fills it: /);
+      assert.match(log, /its own widgets fill with their tests' data, and text in it stays text: notes, hostile/);
+    } finally {
+      copy.remove();
+    }
+  });
+
+  test("a build that changes only the operation's code is held to the sample data too: what it returns there must fill the layout", async () => {
+    const copy = fixtureCopy((dir) => (mkdirSync(join(dir, "sample")), writeFileSync(join(dir, "sample/calls.json"), JSON.stringify([{ operation: "add", input: { text: "x".repeat(1200) } }]))));
+    try {
+      await installFrom(t.platform, copy.dir);
+    } finally {
+      copy.remove();
+    }
+    // The widget's words now hold the latest note twice: short in the tests, over a widget's text on the sample data.
+    t.queue((ws) => editText(join(ws, "src/index.ts"), (x) => x.replace("the latest: ${all[0]}`", "the latest: ${all[0]} ${all[0]}`")));
+    const built = await t.platform.settle((await t.platform.modify(t.claude, { capabilityId: "own-widget", request: "say the latest note twice" })).buildId);
+    assert.equal(built.status, "failed", built.log.join("\n"));
+    assert.match(built.log.join("\n"), /a widget's layout couldn't be filled with the sample data[\s\S]*notes: "text" is a string of at most 2000 characters/);
+  });
+
   test("a card widget beside it is still held to its template", () =>
     failsWith(
       (dir) => writeFileSync(join(dir, "src/index.ts"), readFileSync(join(dir, "src/index.ts"), "utf8").replace('template: "stat", value: notes(db).length', 'template: "gauge", value: notes(db).length')),
@@ -402,6 +465,7 @@ describe("a tool's own widget: the check's sheet", () => {
     const reworded = await change((ws) => editText(join(ws, "capability.json"), (x) => x.replace('"purpose": "', '"purpose": "Reworded. ')));
     assert.equal(reworded.status, "promoted", reworded.log.join("\n"));
     assert.equal(sheets, 2);
+    assert.match(reworded.log.join("\n"), /its own widgets fill with their tests' data, and text in it stays text: notes, hostile/, "filled on every build");
     t.platform.updateAgent(USER, t.claude.id, { approvalMode: "wait" });
     const held = await change(restyle("26px"));
     assert.equal(held.status, "review", held.log.join("\n"));
@@ -534,9 +598,23 @@ describe("a tool's own widget: the frame it is shown in", () => {
     await new Promise((r) => server.close(r));
     t.cleanup();
   });
+  // As a browser on the web client's address asks: to the loopback, with that address as Host. A browser knows
+  // hewn.localhost by itself; a machine's own resolver may not (macOS in CI), so the name is never looked up here.
+  const get = (path: string, init: { method?: string; headers?: Record<string, string> } = {}) =>
+    new Promise<{ status: number; headers: { get(name: string): string | null }; text(): Promise<string> }>((ok, fail) => {
+      const { port, host } = new URL(web);
+      const r = request({ host: "127.0.0.1", port, path, method: init.method ?? "GET", headers: { host, ...init.headers } }, (m) => {
+        let body = "";
+        m.setEncoding("utf8");
+        m.on("data", (c) => (body += c));
+        m.on("end", () => ok({ status: m.statusCode ?? 0, headers: { get: (name) => [m.headers[name]].flat()[0] ?? null }, text: async () => body }));
+      });
+      r.on("error", fail);
+      r.end();
+    });
 
   test("one page with no data, for anyone: only Hewn's two scripts run in it, nothing loads from outside, and only the web client frames it", async () => {
-    const r = await fetch(`${web}/widget-frame`);
+    const r = await get("/widget-frame");
     assert.equal(r.status, 200);
     assert.equal(r.headers.get("set-cookie"), null);
     assert.equal(
@@ -550,21 +628,21 @@ describe("a tool's own widget: the frame it is shown in", () => {
     assert.match(page, new RegExp(`<script type="module" src="${web}/_platform/widget-frame\\.js"></script>`));
     assert.equal(page.match(/<script/g)?.length, 1);
     assert.doesNotMatch(page, /\son[a-z]+=/, "no inline handler");
-    assert.notEqual((await fetch(`${web}/widget-frame`, { method: "POST" })).status, 200);
+    assert.notEqual((await get("/widget-frame", { method: "POST" })).status, 200);
   });
 
   test("its scripts are Hewn's files, served to the frame's own origin", async () => {
     for (const name of ["widget-frame.js", "widget-own.js"]) {
-      const r = await fetch(`${web}/_platform/${name}`, { headers: { origin: "null" } });
+      const r = await get(`/_platform/${name}`, { headers: { origin: "null" } });
       assert.equal(r.status, 200, name);
       assert.match(r.headers.get("content-type") ?? "", /javascript/);
       assert.equal(r.headers.get("access-control-allow-origin"), "*");
     }
-    assert.match(await (await fetch(`${web}/_platform/widget-frame.js`)).text(), /import \{ drawOwn, inCorner, measure, reveal, tapBoxes \} from "\.\/widget-own\.js";/);
+    assert.match(await (await get("/_platform/widget-frame.js")).text(), /import \{ drawOwn, inCorner, measure, reveal, tapBoxes \} from "\.\/widget-own\.js";/);
   });
 
   test("the web client may frame that page and nothing else new", async () => {
-    const csp = (await fetch(`${web}/`)).headers.get("content-security-policy") ?? "";
+    const csp = (await get("/")).headers.get("content-security-policy") ?? "";
     assert.match(csp, new RegExp(`frame-src ${web}/tools/ ${web}/try/ ${web}/widget-frame;`));
     assert.match(csp, /script-src 'self';/);
   });

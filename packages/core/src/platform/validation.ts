@@ -493,20 +493,24 @@ export class Validation extends Domain {
       const cards = (manifest.widgets ?? []).filter((w) => !w.layout);
       const own = abiAtLeast(manifest, "2.8") ? (manifest.widgets ?? []).filter((w) => layouts.has(w.name)) : [];
       const sampled = new Map<string, unknown>();
+      // Why a widget the tool draws has no sample data to be filled with: its call on it failed.
+      const unsampled = new Map<string, string>();
       // A card's sample view is only for the sheet's picture: without a browser, there is none to take.
       const sheetOf = visualCheck && abiAtLeast(manifest, "2.3") ? visualCheck : undefined;
-      if (widgetsChanged && sample)
-        for (const w of [...(sheetOf ? cards : []), ...own]) {
+      // A widget the tool draws is filled on every build, not only one that changed a widget: what its operation
+      // returns decides whether its layout can be filled, and filling takes no browser. The sheet is for a changed one.
+      if (sample)
+        for (const w of [...(widgetsChanged && sheetOf ? cards : []), ...own]) {
           await breathe();
           stopIfStalled();
           const [operation, version] = w.operation.split("@");
-          const r = await this.replayCall(manifest, { ...sampleTarget, onRefusedHosts: triedBy(w.operation) }, { operation, version: Number(version) }, w.layout ? "to fill its widget" : "in the widget sheet").catch(() => undefined);
+          const r = await this.replayCall(manifest, { ...sampleTarget, onRefusedHosts: triedBy(w.operation) }, { operation, version: Number(version) }, w.layout ? "to fill its widget" : "in the widget sheet").catch((e) => void (w.layout && unsampled.set(w.operation, (e as Error).message)));
           if (r && (w.layout || !viewErrors(r.result).length)) sampled.set(w.operation, r.result);
         }
       // A widget the tool draws: its layout filled, and filled again with markup in every text of the data, which
       // must add no element and no tap target. Neither needs a browser.
       const drawn = new Map<string, OwnWidgetOutput>();
-      if (widgetsChanged && own.length) {
+      if (own.length) {
         const unfilled: string[] = [];
         const leaked: string[] = [];
         const refused: string[] = [];
@@ -530,8 +534,11 @@ export class Validation extends Domain {
             unfilled.push(`${w.name}: ${(e as Error).message}`);
           }
         }
-        // With sample data, that is what fills them (a widget whose sample call failed falls back to its test's).
-        const filledWith = own.some((w) => sampled.has(w.operation)) ? "the sample data" : "their tests' data";
+        // With sample data, that is what fills them. A widget whose call on it failed is filled with its test's
+        // data, and the log says so: a line for each, and the lines after it name both where they aren't the same.
+        for (const w of own) if (unsampled.has(w.operation)) step(`widget ${w.name}'s call on the sample data failed, so its test's data fills it: ${unsampled.get(w.operation)}`);
+        const fromSample = own.filter((w) => sampled.has(w.operation)).length;
+        const filledWith = fromSample === own.length ? "the sample data" : fromSample ? "the sample data or, where its call failed, a test's data" : "their tests' data";
         if (unfilled.length) softFail(`a widget's layout couldn't be filled with ${filledWith}`, unfilled);
         if (leaked.length) softFail("data became markup in a widget the tool draws", leaked);
         if (refused.length) softFail("a widget's tap sends an input its operation doesn't take", [...new Set(refused)]);
