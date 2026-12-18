@@ -2,12 +2,13 @@
 // The metrics endpoint: Prometheus text on HEWN_METRICS_PORT (off unless set), for a host that scrapes Hewn
 // (e.g. into a managed Prometheus). Aggregates only, never what's in the tools: every label value is a fixed
 // category, a month or the version, never the name of a tool, a widget or an agent.
-import http from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { CALLER_KINDS } from "@hewntools/core/platform/housekeeping.ts";
 import type { BuildStatus } from "@hewntools/core/registry.ts";
 import type { ScheduleStatus } from "@hewntools/core/schedules.ts";
 import { afterParam, BUSY_REASONS, type IdleStatus } from "./idle.ts";
 import { tokenFetch } from "../token-fetch.ts";
+import { httpServer } from "../guarded.ts";
 
 type Snapshot = {
   tools: { active: number; archived: number; unversioned: number };
@@ -92,11 +93,11 @@ export function prometheusText(s: Snapshot, appVersion: string, idle?: IdleStatu
  * ended the supervisor with it.
  */
 export function startMetrics(o: { port: number; url: string; adminToken: string; version: string; log: (m: string) => void; status: (afterSeconds?: number) => Promise<IdleStatus> }) {
-  const answer = (res: http.ServerResponse, status: number, type: string | undefined, body?: string) => {
+  const answer = (res: ServerResponse, status: number, type: string | undefined, body?: string) => {
     if (res.headersSent || res.writableEnded || res.destroyed) return;
     res.writeHead(status, type ? { "content-type": type } : {}).end(body);
   };
-  const handle = async (req: http.IncomingMessage, res: http.ServerResponse) => {
+  const handle = async (req: IncomingMessage, res: ServerResponse) => {
     const url = new URL(req.url ?? "/", "http://x");
     if (req.method === "GET" && url.pathname === "/status") {
       let body: string;
@@ -120,7 +121,7 @@ export function startMetrics(o: { port: number; url: string; adminToken: string;
     }
     answer(res, 200, "text/plain; version=0.0.4", body);
   };
-  const server = http.createServer((req, res) => {
+  const server = httpServer((req, res) => {
     handle(req, res).catch((e) => {
       o.log(`metrics: ${(e as Error).message}`);
       try { answer(res, 500, "text/plain", "metrics error\n"); } catch { res.destroy(); }
