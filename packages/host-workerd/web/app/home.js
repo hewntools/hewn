@@ -555,6 +555,8 @@ function intoFolder(grid, drop) {
 function enableReorder(grid, save, { movable = () => true, makesRoom = () => true, into } = {}) {
   let dragged = null;
   const order = () => [...grid.querySelectorAll(TILES)].map((t) => t.dataset.id ?? t.dataset.key ?? t.dataset.folder).join();
+  // The order a drag began from: what it is compared with when it ends. Read at each drag's start, since a menu's
+  // move or a rename in A–Z order changes and saves the order between drags.
   let before = order();
   const draggable = (el) => {
     el.draggable = true;
@@ -572,7 +574,6 @@ function enableReorder(grid, save, { movable = () => true, makesRoom = () => tru
       // Let go on a tile that has taken hold: into that folder, and nothing else moved.
       if (into?.end(el)) return;
       if (order() === before) return;
-      before = order();
       save(el);
     });
   };
@@ -960,8 +961,12 @@ function enableTouchMove(grid, { movable = () => true, makesRoom = () => true, i
       { passive: true },
     );
     // Not passive: the browser asks before it scrolls for a touch that starts here, and once a tile is lifted the
-    // finger moves it, not the page.
-    host.addEventListener("touchmove", onMove, { passive: false });
+    // finger moves it, not the page. Only once Edit Home is open (it ends with Home drawn again): outside it Home,
+    // and an open folder, scroll without waiting to ask.
+    const heard = () => editing() && (watch.disconnect(), host.addEventListener("touchmove", onMove, { passive: false }));
+    const watch = new MutationObserver(heard);
+    watch.observe(grid, { attributes: true, attributeFilter: ["class"] });
+    heard();
     for (const kind of ["touchend", "touchcancel"]) host.addEventListener(kind, onEnd);
     // In Edit Home a finger's hold lifts the tile: it doesn't also open the tile's menu (the long press's, or the
     // one a phone's browser asks for after a hold). A mouse's right-click still does. And the tap a browser makes of
@@ -969,13 +974,14 @@ function enableTouchMove(grid, { movable = () => true, makesRoom = () => true, i
     host.addEventListener("pointerdown", (e) => editing() && e.pointerType !== "mouse" && e.target.closest?.(TILES) && e.stopPropagation(), true);
     host.addEventListener("contextmenu", (e) => editing() && (held || lifted || Date.now() - touched < 1500) && e.target.closest?.(TILES) && (e.preventDefault(), e.stopPropagation()), true);
     host.addEventListener("click", (e) => Date.now() - cameDown < 400 && (e.preventDefault(), e.stopPropagation()), true);
+    return watch;
   };
   listen(grid);
   return {
     panel(dlg, host, out) {
       folder = { dlg, host, out };
-      listen(host);
-      dlg.addEventListener("close", () => folder?.dlg === dlg && (folder = null));
+      const watch = listen(host);
+      dlg.addEventListener("close", () => (watch.disconnect(), folder?.dlg === dlg && (folder = null)));
     },
   };
 }
