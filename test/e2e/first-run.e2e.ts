@@ -2923,7 +2923,7 @@ export const operations = {
     }
   });
 
-  await step("Edit Home's way in and a widget's sizes: the edit glyph in the window's corner opens it; the size tag shows the shape and opens the row of shapes; the corner's drag snaps an outline to a shape and sets it; the same row is in the widget's menu; the add sheet shows every size side by side and adds the pressed one; on a phone too (#269)", async () => {
+  await step("Edit Home's way in and a widget's sizes: the edit glyph in the window's corner opens it; the size tag shows the shape and opens the row of shapes; the corner's drag snaps an outline to a shape and sets it; the same row is in the widget's menu; the add sheet shows every size side by side and adds the pressed one; on a phone too, where a finger drags the corner and a small bar says the sizes don't all fit (#269)", async () => {
     const before = await okJson("Home", ownerApi("/home"));
     const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-edit-"));
@@ -2999,6 +2999,12 @@ export const operations = {
       // Esc shuts the row, not Edit Home.
       await page.keyboard.press("Escape");
       if ((await page.locator(".size-pop").count()) || !(await page.locator(".home-grid.editing").count())) throw new Error("Esc on the row of shapes");
+      // Tab walks the row and, past its last shape, takes the focus on: the row shuts then, and Edit Home stays.
+      await tag.click();
+      for (let i = 0; i < 2; i++) await page.keyboard.press("Tab");
+      if ((await page.locator(".size-pop").count()) !== 1) throw new Error("the row shut while the focus was still in it");
+      await page.keyboard.press("Tab");
+      if ((await page.locator(".size-pop").count()) || !(await page.locator(".home-grid.editing").count())) throw new Error("Tab past the row of shapes leaves it open");
       await tag.click();
       await row.nth(2).click();
       if ((await page.locator(".size-pop").count()) !== 0) throw new Error("the row stays open after a pick");
@@ -3014,6 +3020,12 @@ export const operations = {
       if ((await boxOf(page, WIDGET)) !== BOX.large) throw new Error("the widget changed size before the corner was let go");
       await page.mouse.up();
       if ((await page.locator(".resize-outline").count()) || (await boxOf(page, WIDGET)) !== BOX.medium) throw new Error(`after the corner's drag: ${await boxOf(page, WIDGET)}`);
+      // In Edit Home a mouse's right-click still opens the widget's menu: a size picked in its row reaches the tag too.
+      for (const [label, size] of [["Large, 4 by 4", "large"], ["Medium, 4 by 2", "medium"]]) {
+        await page.locator(WIDGET).click({ button: "right", position: { x: 20, y: 20 } });
+        await page.locator(`.menu.context .size-shapes button[aria-label="${label}"]`).click();
+        if ((await boxOf(page, WIDGET)) !== BOX[size] || (await tag.getAttribute("aria-label")) !== `Size: ${label}`) throw new Error(`in Edit Home, after the menu's ${label}: ${await boxOf(page, WIDGET)}, the tag says ${await tag.getAttribute("aria-label")}`);
+      }
       await page.locator(".topbar button", { hasText: "Done" }).click();
       await page.locator(`.home-grid:not(.editing) > .tile-widget`).first().waitFor();
       if ((await sizesOnHome()) !== "medium") throw new Error(`Done saved ${await sizesOnHome()}`);
@@ -3024,6 +3036,12 @@ export const operations = {
       await menu.waitFor();
       const lines = await menu.evaluate((m: Element) => [...m.children].map((el) => (el.matches(".size-shapes") ? "[sizes]" : el.tagName === "HR" ? "-" : el.textContent)).join(" "));
       if (!lines.endsWith("- [sizes] - Remove widget")) throw new Error(`the widget's menu: ${lines}`);
+      // In a menu the shapes are its radio items, the one in use checked; the arrow keys walk them with the other lines.
+      const items = (await menu.locator(".size-shapes button").evaluateAll((bs: Element[]) => bs.map((b) => `${b.getAttribute("role")} ${b.getAttribute("aria-label")}:${b.getAttribute("aria-checked")}${b.hasAttribute("aria-pressed") ? " pressed" : ""}`))).join(" | ");
+      if (items !== "menuitemradio Small, 2 by 2:false | menuitemradio Medium, 4 by 2:true | menuitemradio Large, 4 by 4:false") throw new Error(`the menu's row of shapes: ${items}`);
+      await page.keyboard.press("End");
+      await page.keyboard.press("ArrowUp");
+      if ((await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))) !== "Large, 4 by 4") throw new Error("the arrow keys don't reach the menu's row of shapes");
       await menu.locator('.size-shapes button[aria-label="Small, 2 by 2"]').click();
       if (await menu.count()) throw new Error("the menu stays open after a size is picked");
       if ((await boxOf(page, WIDGET)) !== BOX.small) throw new Error(`after the menu's Small: ${await boxOf(page, WIDGET)}`);
@@ -3044,6 +3062,8 @@ export const operations = {
       if (offered !== "Small, 2 by 2:false | Medium, 4 by 2:true | Large, 4 by 4:false") throw new Error(`the add sheet's sizes: ${offered}`);
       if (await sheet.locator(".segmented", { hasText: "Medium" }).count()) throw new Error("the add sheet still has a size switch");
       await sheet.locator(".size-strip .jw").nth(2).waitFor();
+      // On a desktop the sizes fit side by side: no bar under them.
+      if (!(await sheet.locator(".size-stage > .scroll-bar").evaluate((b: HTMLElement) => b.hidden))) throw new Error("the add sheet shows a scroll bar though its sizes fit");
       await page.screenshot({ path: shot("add-widget-sizes") });
       await picks.nth(2).click();
       if ((await picks.nth(2).getAttribute("aria-pressed")) !== "true" || (await picks.nth(1).getAttribute("aria-pressed")) !== "false") throw new Error("a tap on a size doesn't pick it");
@@ -3067,6 +3087,37 @@ export const operations = {
         if ((await boxOf(phone, WIDGET)) !== BOX.medium) throw new Error(`on a phone, after the row's Medium: ${await boxOf(phone, WIDGET)}`);
         if (await phone.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error("on a phone Edit Home scrolls sideways");
         await phone.screenshot({ path: shot("edit-home-sizes-phone"), fullPage: true });
+        // A finger drags the corner too: the outline snaps to the small box, and letting go sets it. The tile isn't lifted.
+        const cdp = await ctx.newCDPSession(phone);
+        const touch = (type: "touchStart" | "touchMove" | "touchEnd", at?: { x: number; y: number }) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [{ x: Math.round(at.x), y: Math.round(at.y) }] : [] });
+        await phone.locator(`${WIDGET} .resize-grip`).first().scrollIntoViewIfNeeded();
+        const corner = (await phone.locator(`${WIDGET} .resize-grip`).first().boundingBox())!;
+        const tileAt = (await phone.locator(WIDGET).first().boundingBox())!;
+        const [from, to] = [{ x: corner.x + corner.width / 2, y: corner.y + corner.height / 2 }, { x: tileAt.x + 150, y: tileAt.y + 150 }];
+        await touch("touchStart", from);
+        for (let i = 1; i <= 5; i++) await touch("touchMove", { x: from.x + ((to.x - from.x) * i) / 5, y: from.y + ((to.y - from.y) * i) / 5 });
+        if ((await phone.locator(".resize-outline").count()) !== 1 || (await boxOf(phone, `${WIDGET} .resize-outline`)) !== BOX.small || (await phone.locator(".tile-lifted").count())) throw new Error(`a finger on the corner: ${await phone.locator(".resize-outline").count()} outline, ${await phone.locator(".tile-lifted").count()} lifted`);
+        await touch("touchEnd");
+        if ((await phone.locator(".resize-outline").count()) || (await boxOf(phone, WIDGET)) !== BOX.small) throw new Error(`on a phone, after the corner's drag: ${await boxOf(phone, WIDGET)}`);
+        // The add sheet on a phone: the sizes don't fit side by side, so a small bar under them shows how much is in
+        // view, and follows the row as it scrolls.
+        await phone.locator(".topbar button", { hasText: "+ Add widget" }).tap();
+        const added = phone.locator("dialog[open]");
+        await added.locator(".chip", { hasText: "Edit Counter" }).tap();
+        await added.locator(".size-strip .jw").nth(2).waitFor();
+        const barNow = () =>
+          added.locator(".size-stage").evaluate((stage: HTMLElement) => {
+            const [bar, row] = [stage.querySelector<HTMLElement>(".scroll-bar")!, stage.querySelector<HTMLElement>(".size-strip")!];
+            const [t, b] = [bar.querySelector("i")!.getBoundingClientRect(), bar.getBoundingClientRect()];
+            return { hidden: bar.hidden, left: Math.round(t.left - b.left), right: Math.round(b.right - t.right), share: t.width / b.width, fits: row.scrollWidth <= row.clientWidth, seen: row.clientWidth / row.scrollWidth };
+          });
+        const atStart = await barNow();
+        if (atStart.hidden || atStart.fits || atStart.left !== 0 || atStart.right < 8 || Math.abs(atStart.share - atStart.seen) > 0.02) throw new Error(`the add sheet's bar on a phone: ${JSON.stringify(atStart)}`);
+        await phone.screenshot({ path: shot("add-widget-sizes-phone") });
+        await added.locator(".size-strip").evaluate((row: HTMLElement) => (row.scrollLeft = row.scrollWidth));
+        await phone.waitForFunction(() => document.querySelector<HTMLElement>("dialog[open] .scroll-bar > i")!.getBoundingClientRect().left > document.querySelector("dialog[open] .scroll-bar")!.getBoundingClientRect().left + 8, undefined, { timeout: 5000 }).catch(() => {});
+        const atEnd = await barNow();
+        if (atEnd.left < 8 || atEnd.right > 1) throw new Error(`the add sheet's bar, the row scrolled to its end: ${JSON.stringify(atEnd)}`);
       } finally {
         await ctx.close();
       }

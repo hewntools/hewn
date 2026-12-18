@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Home: the first run, the grid of tools and widgets, and Edit Home; and who builds tools.
-import { api, appIcon, caps, commandBlock, enc, fail, glyphCells, h, holdRefreshes, invalidateCaps, menuFrom, openMenu, refreshesHeld, resumeRefreshes, setWallpaper, skeleton, svg, tintOf, tipFor, toast, withContextMenu } from "../kit.js";
+import { api, appIcon, caps, commandBlock, enc, fail, glyphCells, h, holdRefreshes, invalidateCaps, menuFrom, openMenu, refreshesHeld, resumeRefreshes, rowCells, setWallpaper, skeleton, svg, tintOf, tipFor, toast, withContextMenu } from "../kit.js";
 import { agentTile, agentTileOf, buildJobs, jobPicker } from "./agents.js";
 import { connectDialog } from "./connect.js";
+import { PALETTE_GLYPHS } from "./glyphs.js";
 import { grantsSheet } from "./grants.js";
 import { bar, brand, go, goAfter, goWith, hewnMachine, leaving, loadSettings, moment, onKey, onLeave, put, routeAgain, sandboxNotice, setSettings, settings, stillHere, topBar, view } from "./frame.js";
 import { hubCard } from "./hub.js";
@@ -134,7 +135,8 @@ async function home({ editing = false, auto = false } = {}) {
         saveLayout(grid, widgets, hiddenIds).then(again, fail);
       };
       // A size picked in its menu is saved at once; in Edit Home, with Done.
-      const resized = () => !grid.classList.contains("editing") && saveLayout(grid, widgets, hiddenIds).catch(fail);
+      // A size picked in the widget's menu: Edit Home's size tag follows it, and outside Edit Home it is saved at once.
+      const resized = () => (w.sized?.(), !grid.classList.contains("editing") && saveLayout(grid, widgets, hiddenIds).catch(fail));
       const w = widgetTile(e, c, { remove, options, resized, moves: () => movesOf(w.el) });
       widgets.push(w);
       items.push(w.el);
@@ -388,9 +390,8 @@ function enableReorder(grid, save, movable = () => true) {
   }
 }
 
-/** Hewn's edit glyph: a pencil in the 5 × 5 squares the tools' icons are made of. */
-const EDIT_GLYPH = [[3, 0], [4, 0], [2, 1], [3, 1], [4, 1], [1, 2], [2, 2], [3, 2], [0, 3], [1, 3], [2, 3], [0, 4]];
-const editGlyph = () => svg("svg", { viewBox: "0 0 5 5", "aria-hidden": "true" }, EDIT_GLYPH.map(([x, y]) => svg("rect", { x, y, width: 1, height: 1 })));
+/** Hewn's edit glyph, from the one table of Hewn's glyphs: the squares the tools' icons are made of. */
+const editGlyph = () => svg("svg", { viewBox: "0 0 5 5", "aria-hidden": "true" }, rowCells(PALETTE_GLYPHS.edit).map(({ x, y }) => svg("rect", { x, y, width: 1, height: 1 })));
 
 /**
  * A widget's size in Edit Home (#269): its tag shows the size as its shape, and a tap on it opens the row of shapes
@@ -408,6 +409,7 @@ function sizeControls(grid, w) {
   show();
   w.el.append(tag);
   if (!many) return [tag];
+  w.sized = show;
   let pop = null;
   const shut = () => {
     pop?.remove();
@@ -416,6 +418,9 @@ function sizeControls(grid, w) {
     document.removeEventListener("pointerdown", outside, true);
   };
   const outside = (e) => !e.target.closest?.(".size-pop") && e.target !== tag && !tag.contains(e.target) && shut();
+  // Tab takes the focus on: once it is in neither the row nor its tag, the row shuts.
+  const left = (e) => pop && e.relatedTarget && e.relatedTarget !== tag && !pop.contains(e.relatedTarget) && shut();
+  tag.addEventListener("focusout", left);
   const set = (size) => {
     w.resize(size);
     show();
@@ -426,6 +431,7 @@ function sizeControls(grid, w) {
     pop = h("div", { class: "size-pop" }, sizeShapes(sizes, w.entry.size, (s) => (s !== w.entry.size && set(s), shut(), tag.focus()), { bar: true }));
     // Esc shuts the row, not Edit Home.
     pop.addEventListener("keydown", (ev) => ev.key === "Escape" && (ev.stopPropagation(), shut(), tag.focus()));
+    pop.addEventListener("focusout", left);
     w.el.append(pop);
     tag.setAttribute("aria-expanded", "true");
     pop.querySelector('[aria-pressed="true"]')?.focus();
@@ -605,7 +611,8 @@ function enableTouchMove(grid, movable = () => true) {
   for (const kind of ["touchend", "touchcancel"]) grid.addEventListener(kind, onEnd);
   // In Edit Home a finger's hold lifts the tile: it doesn't also open the tile's menu (the long press's, or the
   // one a phone's browser asks for after a hold). A mouse's right-click still does.
-  grid.addEventListener("pointerdown", (e) => editing() && e.pointerType !== "mouse" && e.target.closest?.(TILES) && e.stopPropagation(), true);
+  // The grip at a widget's corner is dragged by a finger too: its own pointerdown is let through.
+  grid.addEventListener("pointerdown", (e) => editing() && e.pointerType !== "mouse" && e.target.closest?.(TILES) && !e.target.closest(".resize-grip") && e.stopPropagation(), true);
   grid.addEventListener("contextmenu", (e) => editing() && (held || lifted || Date.now() - touched < 1500) && e.target.closest?.(TILES) && (e.preventDefault(), e.stopPropagation()), true);
 }
 

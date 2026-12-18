@@ -25,13 +25,18 @@ const sizesOf = (sizes = []) => Object.keys(SIZE_BOX).filter((s) => sizes.includ
 /** A size as its shape (.size-shape): its box of cells in a field of 4 × 4. `lg`: the bigger one, for a row of choices. `named`: it stands alone, so it says its size to a screen reader. */
 const sizeShape = (size, { lg = false, named = false } = {}) =>
   h("span", { class: `size-shape${lg ? " lg" : ""}`, style: { "--c": SIZE_BOX[size]?.[0] ?? 2, "--r": SIZE_BOX[size]?.[1] ?? 2 }, ...(named ? { role: "img", "aria-label": sizeWords(size) } : { "aria-hidden": "true" }) });
-/** The row of shapes a widget comes in (.size-shapes), the one in use pressed; `on(size)` when one is picked (the pressed one too). `bar`: on a glass bar of its own. */
-function sizeShapes(sizes, value, on, { bar = false, label = "Size" } = {}) {
+/**
+ * The row of shapes a widget comes in (.size-shapes), the one in use pressed; `on(size)` when one is picked (the
+ * pressed one too). `bar`: on a glass bar of its own. `menu`: it is a part of a menu, so its buttons are that menu's
+ * radio items and the one in use is checked.
+ */
+function sizeShapes(sizes, value, on, { bar = false, menu = false, label = "Size" } = {}) {
   const el = h("div", { class: `${bar ? "glass-bar " : ""}size-shapes`, role: "group", "aria-label": label });
+  const inUse = (yes) => (menu ? { role: "menuitemradio", "aria-checked": String(yes) } : { "aria-pressed": String(yes) });
   const draw = (v) =>
     put(
       el,
-      sizesOf(sizes).map((s) => h("button", { type: "button", "aria-label": sizeWords(s), "aria-pressed": String(s === v), onclick: (e) => (e.stopPropagation(), draw(s), on(s)) }, sizeShape(s, { lg: true }))),
+      sizesOf(sizes).map((s) => h("button", { type: "button", "aria-label": sizeWords(s), ...inUse(s === v), onclick: (e) => (e.stopPropagation(), draw(s), on(s)) }, sizeShape(s, { lg: true }))),
     );
   draw(value);
   return el;
@@ -213,7 +218,7 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
     ...(moves?.() ?? []),
     "-",
     // Its sizes as shapes, the one in use pressed: the same row its size tag opens in Edit Home.
-    ...(!e.missing && (e.sizes ?? []).length > 1 ? [sizeShapes(e.sizes, e.size, (s) => (closeMenu(), s !== e.size && (resize(s), resized?.(s)))), "-"] : []),
+    ...(!e.missing && (e.sizes ?? []).length > 1 ? [sizeShapes(e.sizes, e.size, (s) => (closeMenu(), s !== e.size && (resize(s), resized?.(s))), { menu: true }), "-"] : []),
     ["Remove widget", remove, { danger: true }],
   ];
   withContextMenu(el, menu);
@@ -338,7 +343,42 @@ function sizeStrip(cap, capabilityId, w, { size, input = {}, on }) {
   };
   draw();
   load();
-  return { el: h("div", { class: "size-strip", role: "group", "aria-label": "Size" }, picks.map((p) => p.el)), load };
+  const el = h("div", { class: "size-strip", role: "group", "aria-label": "Size" }, picks.map((p) => p.el));
+  return { el, bar: scrollBar(el), load };
+}
+
+/**
+ * A small bar for a row that scrolls sideways (.scroll-bar), to stand under it: there only while the row doesn't fit,
+ * its thumb the part in view. A phone's own bar shows only during a swipe, so nothing says there is more; this one
+ * stays. Dragged, the thumb scrolls the row; a press beside it brings that part into view. Not for a screen reader or
+ * the keyboard: the row's own controls scroll into view when they take the focus.
+ */
+function scrollBar(row) {
+  const thumb = h("i");
+  const bar = h("div", { class: "scroll-bar", "aria-hidden": "true", hidden: true }, thumb);
+  const sync = () => {
+    const [all, seen] = [row.scrollWidth, row.clientWidth];
+    bar.hidden = all - seen <= 1;
+    thumb.style.width = `${(seen / all) * 100}%`;
+    thumb.style.marginLeft = `${(row.scrollLeft / all) * 100}%`;
+  };
+  row.addEventListener("scroll", sync, { passive: true });
+  new ResizeObserver(sync).observe(row);
+  bar.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    const perPx = row.scrollWidth / bar.clientWidth;
+    if (e.target !== thumb) row.scrollLeft = (e.clientX - bar.getBoundingClientRect().left) * perPx - row.clientWidth / 2;
+    const [x, from] = [e.clientX, row.scrollLeft];
+    const move = (ev) => (row.scrollLeft = from + (ev.clientX - x) * perPx);
+    const end = () => {
+      bar.removeEventListener("pointermove", move);
+      for (const kind of ["pointerup", "pointercancel"]) bar.removeEventListener(kind, end);
+    };
+    bar.setPointerCapture(e.pointerId);
+    bar.addEventListener("pointermove", move);
+    for (const kind of ["pointerup", "pointercancel"]) bar.addEventListener(kind, end);
+  });
+  return bar;
 }
 
 /**
@@ -401,7 +441,7 @@ async function addWidgetSheet({ capabilityId, widget, onAdded } = {}) {
           body,
           filters,
           which,
-          h("div", { class: "card size-stage" }, strip.el),
+          h("div", { class: "card size-stage" }, strip.el, strip.bar),
           h("div", { class: "col" }, h("span", { class: "strong" }, w.title), h("span", { class: "small muted row tight" }, capRef(cap, g.capabilityId), w.description ? `· ${w.description}` : "")),
           fields.length ? h("div", { class: "fields" }, fields.map(([, f]) => f.el)) : null,
           footer(addBtn),
