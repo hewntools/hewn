@@ -7,25 +7,48 @@
 # is not written here (review.md), and when the review did not finish, each with its own message.
 #
 # What a pull request can and cannot change about its own review:
+# - This file is read from the default branch, never from the pull request: the event is pull_request_target. A
+#   pull request that changes this file is reviewed by the file as it is on main, and its own version runs only
+#   after it is merged. So nothing on a branch can be tried with it. A release branch's copy of this file does
+#   not run.
 # - review.md and the standards are read from the base branch as it is now, never from the pull request. On a
 #   base branch without review.md the job fails: a required review that did not happen is not a pass.
+# - The job runs only for a pull request into main or a release branch: the trigger's branches line names them,
+#   in the form the rulesets have. The job trusts its base: review.md is its prompt, and the base's checkout is
+#   the folder it works in. For a pull request into any other branch no run starts and no check is reported,
+#   not even a skipped one, which GitHub would count as a pass. So a pull request that is moved to main or to a
+#   release branch afterwards has no review check and cannot merge until its next commit, or a reopening, starts
+#   the review. One that moves between those branches keeps the review it has.
 # - The pull request is only read. Its files are copied to a folder beside the checkout, and nothing in it is run.
+#   That is what makes pull_request_target safe here: the event gives the job its secret, and no step runs a
+#   file that a pull request brought.
 # - Claude Code gets three tools, all read-only (Read, Grep, Glob), and only the checkout and that folder. It has no
 #   shell and no GitHub token. A plain step posts what it wrote.
-# - This file is the pull request's own, as in every pull_request workflow. (pull_request_target would read it
-#   from the default branch, but nothing on a branch can be tried with it, and GitHub blocks it by default in public
-#   repositories.) So the check does not hold against a pull request that changes this file or adds another job
-#   named review. That is why .github/ is on the maintainer's list (CODEOWNERS), and the rulesets ask for the code
-#   owner's approval: such a pull request waits for the maintainer and does not merge by itself.
-# - A pull request from a fork gets no secret from GitHub, so it gets no review, and the check lets it through.
-#   A fork's author cannot merge; the maintainer reads those.
+# - The token is a secret of the environment `review`, which only the default branch may use. It is not a secret
+#   of the repository: anyone who can push a branch could read one of those with a workflow of their own. A
+#   workflow on a branch cannot use the environment, whatever it names.
+# - A pull request can still add a workflow with another job named review. That is why .github/ is on the
+#   maintainer's list (CODEOWNERS), and the rulesets ask for the code owner's approval: such a pull request waits
+#   for the maintainer and does not merge by itself.
+# - A pull request from a fork gets no review: the job does not run for it, and the check lets it through. A
+#   fork's author cannot merge; the maintainer reads those.
 #
-# It needs the CLAUDE_CODE_OAUTH_TOKEN secret (a token from `claude setup-token`). Without it the job fails: a
-# required review that did not happen is not a pass.
+# What the repository's settings must have, since no file here can set them:
+# - The environment `review`, made by hand with the default branch as its one deployment branch, and in it the
+#   CLAUDE_CODE_OAUTH_TOKEN secret (a token from `claude setup-token`). Without the token the job fails: a required
+#   review that did not happen is not a pass. GitHub makes a missing environment by itself the first time a job
+#   names it, open to every branch, so it is made before this file is on the default branch.
+# - An Actions policy that allows the pull_request_target event for this file. GitHub blocks that event in public
+#   repositories unless a policy of the repository allows it.
+# - No repository secret named CLAUDE_CODE_OAUTH_TOKEN. The token is in the environment only.
+# - A rule that keeps the creation of a release branch (release/*) to the maintainer, since the job trusts a
+#   release branch.
 name: Review
 on:
-  pull_request:
+  pull_request_target:
     types: [opened, synchronize, ready_for_review, reopened]
+    # The base branch. A job-level condition would not do: a skipped job reports a pass.
+    branches: [main, "release/*"]
 
 concurrency:
   group: review-${{ github.event.pull_request.number }}
@@ -36,6 +59,7 @@ permissions: {}
 jobs:
   review:
     runs-on: ubuntu-latest
+    environment: review
     timeout-minutes: 30
     if: ${{ !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
     permissions:
@@ -57,6 +81,16 @@ jobs:
           echo "::error::The CLAUDE_CODE_OAUTH_TOKEN secret is not set, so there was no review. This is not a finding."
           exit 1
 
+      # The trigger's branches line keeps every other base out. This step holds if that line is ever changed: it
+      # fails, and a failed check blocks.
+      - name: The base is main or a release branch
+        if: env.HAS_TOKEN == 'true'
+        run: |
+          if [ "$BASE_REF" = main ]; then exit 0; fi
+          if printf '%s\n' "$BASE_REF" | grep -Eqx 'release/[0-9]+(\.[0-9]+){1,2}'; then exit 0; fi
+          echo "::error::The base branch is not main or a release branch, so there was no review. This is not a finding."
+          exit 1
+
       # The base branch: the instructions and the standards.
       - uses: actions/checkout@v7
         if: env.HAS_TOKEN == 'true'
@@ -70,6 +104,14 @@ jobs:
         run: |
           if [ -f .github/review.md ]; then echo "ready=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           echo "::error::The base branch has no .github/review.md, so there was no review. This is not a finding."
+          exit 1
+
+      # The pull request goes into the folder .pr of the base's checkout, so the base must have nothing there.
+      - name: The base branch leaves .pr alone
+        if: steps.base.outputs.ready == 'true'
+        run: |
+          if [ ! -e .pr ] && [ ! -L .pr ]; then exit 0; fi
+          echo "::error::The base branch has something named .pr, so there was no review. This is not a finding."
           exit 1
 
       # The pull request, to read. No step runs anything from it.
@@ -119,7 +161,8 @@ jobs:
             "held":{"type":"boolean"},"blockers":{"type":"integer"},"should_fix":{"type":"integer"},
             "comment":{"type":"string"}},"required":["verdict","held","comment"]}
         run: |
-          npm install --global --silent "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
+          # From a folder outside the checkout, so that no .npmrc of the base branch is read.
+          (cd "$RUNNER_TEMP" && npm install --global --silent "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION")
           d="$RUNNER_TEMP/review"
           timeout 25m claude --print "Read .github/review.md and do the review it describes.
           Repository: $REPO. Pull request: #$PR. Commit: $HEAD.
