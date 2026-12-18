@@ -163,7 +163,6 @@ async function home({ editing = false, auto = false } = {}) {
         widgets.splice(widgets.indexOf(w), 1);
         saveLayout(grid, widgets, hiddenIds).then(again, fail);
       };
-      // A size picked in its menu is saved at once; in Edit Home, with Done.
       // A size picked in the widget's menu: Edit Home's size tag follows it, and outside Edit Home it is saved at once.
       const resized = () => (w.sized?.(), !grid.classList.contains("editing") && saveLayout(grid, widgets, hiddenIds).catch(fail));
       const w = widgetTile(e, c, { remove, options, resized, moves: () => movesOf(w.el) });

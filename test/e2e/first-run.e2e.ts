@@ -3135,6 +3135,14 @@ export const operations = {
       await page.keyboard.press("End");
       await page.keyboard.press("ArrowUp");
       if ((await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))) !== "Large, 4 by 4") throw new Error("the arrow keys don't reach the menu's row of shapes");
+      // Picked from the keyboard: the menu goes, and the focus is on the widget's tile again, not on nothing.
+      await page.keyboard.press("Enter");
+      await menu.waitFor({ state: "detached" });
+      if ((await boxOf(page, WIDGET)) !== BOX.large) throw new Error(`after the menu's Large, from the keyboard: ${await boxOf(page, WIDGET)}`);
+      const focused = await page.evaluate(() => `${document.activeElement?.tagName}.${document.activeElement?.className}`);
+      if (!/^DIV\.tile-widget w-large/.test(focused)) throw new Error(`after a size picked in the menu from the keyboard the focus is on ${focused}`);
+      await page.locator(WIDGET).click({ button: "right" });
+      await menu.waitFor();
       await menu.locator('.size-shapes button[aria-label="Small, 2 by 2"]').click();
       if (await menu.count()) throw new Error("the menu stays open after a size is picked");
       if ((await boxOf(page, WIDGET)) !== BOX.small) throw new Error(`after the menu's Small: ${await boxOf(page, WIDGET)}`);
