@@ -4,6 +4,7 @@
 // buttons over the tap targets are in the e2e.
 import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { request } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -246,14 +247,28 @@ describe("taps in a tool's own widget: a tap on Home, in one step", () => {
   test("over the web: the page sends a tap's id and nothing else decides what runs", async () => {
     const server = await serve(t.platform, t.home, {});
     try {
-      const web = `http://hewn.localhost:${(server.address() as AddressInfo).port}`;
-      const cookie = (await fetch(`${web}/auth?ticket=${t.platform.createWebTicket(WEB_USER)}`, { redirect: "manual" })).headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+      const { port } = server.address() as AddressInfo;
+      const web = `http://hewn.localhost:${port}`;
+      // As a browser on the web client's address asks: to the loopback, with that address as Host. A browser knows
+      // hewn.localhost by itself; a machine's own resolver may not (macOS in CI), so the name is never looked up here.
+      const ask = (path: string, init: { method?: string; headers?: Record<string, string>; body?: string } = {}) =>
+        new Promise<{ status: number; cookies: string[]; text: string }>((ok, fail) => {
+          const r = request({ host: "127.0.0.1", port, path, method: init.method ?? "GET", headers: { host: `hewn.localhost:${port}`, ...init.headers } }, (m) => {
+            let text = "";
+            m.setEncoding("utf8");
+            m.on("data", (c) => (text += c));
+            m.on("end", () => ok({ status: m.statusCode ?? 0, cookies: m.headers["set-cookie"] ?? [], text }));
+          });
+          r.on("error", fail);
+          r.end(init.body);
+        });
+      const cookie = (await ask(`/auth?ticket=${t.platform.createWebTicket(WEB_USER)}`)).cookies.map((c) => c.split(";")[0]).join("; ");
       const all = await taps();
-      const press = (body: unknown) => fetch(`${web}/api/home/widgets/k1/press`, { method: "POST", headers: { cookie, "content-type": "application/json", "x-hewn-ui": "1", origin: web }, body: JSON.stringify(body) });
+      const press = (body: unknown) => ask("/api/home/widgets/k1/press", { method: "POST", headers: { cookie, "content-type": "application/json", "x-hewn-ui": "1", origin: web }, body: JSON.stringify(body) });
       // An id with an operation and an input of the page's choosing beside it: the id's own tap runs, with its own input.
       const ok = await press({ tap: all[0].id, operation: "clear_done@1", input: { id: 2 } });
-      assert.equal(ok.status, 200, await ok.clone().text());
-      assert.equal(((await ok.json()) as { view: Record<string, OwnWidgetView> }).view.large.text, "1 of 2 left");
+      assert.equal(ok.status, 200, ok.text);
+      assert.equal((JSON.parse(ok.text) as { view: Record<string, OwnWidgetView> }).view.large.text, "1 of 2 left");
       assert.match(t.platform.logLines("widget-taps", 5).join("\n"), /web toggle@1 ok/);
       assert.equal((await press({ operation: "toggle@1", input: { id: 2 } })).status, 409);
       assert.equal((await press({ tap: "7.00000000" })).status, 409);
