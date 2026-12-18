@@ -144,6 +144,10 @@ function fitList(el, total, size) {
   const content = el.querySelector(".jw-body");
   const list = el.querySelector(".jw-list");
   if (!content || !list) return;
+  // Every row, as drawn: a box that changes size is fitted again from all of them, so one that grows (a preview on its
+  // way from a small size to a large one) gets back the rows that didn't fit while it was smaller.
+  const rows = [...list.children];
+  let fitted = "";
   const over = () => content.scrollHeight > content.clientHeight + 2;
   const drop = () => {
     list.lastElementChild.remove();
@@ -168,6 +172,12 @@ function fitList(el, total, size) {
       while (list.children.length > (ROWS[size] ?? 3)) drop();
       return;
     }
+    const box = `${content.clientWidth}x${content.clientHeight}`;
+    if (box !== fitted && list.children.length < rows.length) {
+      list.replaceChildren(...rows);
+      content.querySelector(".jw-more")?.remove();
+    }
+    fitted = box;
     while (over() && list.children.length > 1) drop();
     if (over()) content.querySelector(".jw-more")?.remove();
   };
