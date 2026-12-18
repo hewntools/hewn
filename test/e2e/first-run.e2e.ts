@@ -110,7 +110,8 @@ await page.addInitScript(() => {
   if (window !== window.top) return;
   for (const k of ["pushState", "replaceState"] as const) {
     const orig = history[k].bind(history);
-    history[k] = (...a: any[]) => (console.log(`[trail] ${k} ${a[2]} ${new Error().stack?.split("\n")[2]?.trim() ?? ""}`), orig(...(a as [any, string, string])));
+    // Who called it: the web client's rewrite() (frame.js), then the page that asked it to.
+    history[k] = (...a: any[]) => (console.log(`[trail] ${k} ${a[2]} ${new Error().stack?.split("\n").slice(2, 4).map((l) => l.trim()).join(" ") ?? ""}`), orig(...(a as [any, string, string])));
   }
   addEventListener("hashchange", () => console.log(`[trail] hashchange ${location.hash}`));
   // A draw: a new <main>, or the one there turning busy or ready (busy as the web client's own view() tells it: the
@@ -1175,6 +1176,51 @@ export const operations = {
     tab.off("request", renewalsSeen);
     if (renewals.length) throw new Error(`a preview renewed its session: ${renewals.join(", ")}`);
     if ((await tab.frameLocator("iframe.app-frame").locator("#n").textContent()) !== "…") throw new Error("a preview's call went through with a session that ran out");
+    // Started and then left while it loads, the preview leaves the address of the page gone to alone: taking start=1 off
+    // is for its own address (hewn #257). The tab's own fetch: the preview's first answer waits to be let go, and what
+    // it asks next is answered whole, so once those are done the preview has done all it's going to.
+    await tab.goto(`${web}/#/activity`);
+    await tab.locator("#app h1", { hasText: /^Activity$/ }).waitFor();
+    await tab.evaluate((build: string) => {
+      const w = window as any;
+      const real = window.fetch;
+      const held = (w.hewnHeld = { real, arrived: false, asking: 0, release: () => {} });
+      window.fetch = async (input: any, init?: any) => {
+        const path = new URL(typeof input === "string" ? input : input.url, location.href).pathname;
+        const first = path === `${build}/try`;
+        if (!first && path !== build && path !== "/api/capabilities") return real(input, init);
+        if (!first) held.asking++;
+        try {
+          const res = await real(input, init);
+          const data = await res.json();
+          if (first) await new Promise<void>((go) => ((held.arrived = true), (held.release = go)));
+          return { ok: res.ok, status: res.status, statusText: res.statusText, headers: res.headers, json: async () => data } as any;
+        } finally {
+          if (!first) held.asking--;
+        }
+      };
+    }, `/api/builds/${held.buildId}`);
+    try {
+      await tab.goto(`${web}/#/b/${held.buildId}/try?start=1`);
+      await tab.waitForFunction(() => (window as any).hewnHeld.arrived);
+      await tab.goto(`${web}/#/activity`);
+      await tab.locator("#app h1", { hasText: /^Activity$/ }).waitFor();
+      await tab.waitForFunction(() => !(window as any).hewnHeld.asking);
+      await tab.evaluate(() => (window as any).hewnHeld.release());
+      await tab.waitForFunction(() => !(window as any).hewnHeld.asking);
+      if (new URL(tab.url()).hash !== "#/activity") throw new Error(`a preview left while it loaded put its own address over Activity's: ${new URL(tab.url()).hash}`);
+    } finally {
+      // Nothing to put back if the tab was loaded again meanwhile.
+      await tab.evaluate(() => {
+        const w = window as any;
+        if (!w.hewnHeld) return;
+        window.fetch = w.hewnHeld.real;
+        w.hewnHeld.release();
+        delete w.hewnHeld;
+      });
+    }
+    await tab.goto(`${web}/#/b/${held.buildId}/try`);
+    await tab.locator(".try-strip").waitFor();
     // A screenshot and the play tile open the same preview, each in one tab of its own.
     for (const opener of [page.getByRole("link", { name: /^Try it: its screen/ }).first(), page.locator("a.look-play")]) {
       const tabs = page.context().pages().length;
@@ -2030,6 +2076,51 @@ export const operations = {
     await page.waitForURL(/#\/run\/reading-list$/);
   });
 
+  await step("going on while a page is still loading takes you there: a tool's run page whose answer lands after the address has changed, and before the router hears of it, doesn't put its own address back (hewn #257)", async () => {
+    await page.goto(`${web}/#/`);
+    await page.locator("#app main.home").waitFor();
+    // The page's own fetch, for the run page's two questions (the tool, and the tools): each answer is read whole
+    // here, so what the page does with it takes no further turn, and the one about the tool waits to be let go.
+    await page.evaluate((tool: string) => {
+      const w = window as any;
+      const real = window.fetch;
+      const held = (w.hewnHeld = { real, arrived: false, listing: 0, release: () => {} });
+      window.fetch = async (input: any, init?: any) => {
+        const path = new URL(typeof input === "string" ? input : input.url, location.href).pathname;
+        if (path !== tool && path !== "/api/capabilities") return real(input, init);
+        if (path !== tool) held.listing++;
+        try {
+          const res = await real(input, init);
+          const data = await res.json();
+          if (path === tool) await new Promise<void>((go) => ((held.arrived = true), (held.release = go)));
+          return { ok: res.ok, status: res.status, statusText: res.statusText, headers: res.headers, json: async () => data } as any;
+        } finally {
+          if (path !== tool) held.listing--;
+        }
+      };
+    }, "/api/capabilities/reading-list");
+    try {
+      await page.goto(`${web}/#/run/reading-list`);
+      // The run page waits for the one answer only: the tools are listed, and the tool's own answer is here, held.
+      await page.waitForFunction(() => (window as any).hewnHeld.arrived && !(window as any).hewnHeld.listing);
+      // In one turn of the page: the address goes Home (its hashchange comes a turn later), and the answer lands. The run
+      // page, not yet left as far as it knows, draws; the router then hears of Home.
+      await page.evaluate(() => ((location.hash = "#/"), (window as any).hewnHeld.release()));
+      const home = await page.locator("#app main.home").waitFor({ timeout: 10_000 }).then(() => true, () => false);
+      const at = new URL(page.url()).hash;
+      if (!home || at !== "#/") throw new Error(`went Home while the run page was loading, and ended at ${at} on "${await page.evaluate(() => document.querySelector("#app main")?.className ?? "no page")}"`);
+    } finally {
+      // Nothing to put back if the page was loaded again meanwhile.
+      await page.evaluate(() => {
+        const w = window as any;
+        if (!w.hewnHeld) return;
+        window.fetch = w.hewnHeld.real;
+        w.hewnHeld.release();
+        delete w.hewnHeld;
+      });
+    }
+  });
+
   await step("a failed build: Discard takes it off the Inbox; Activity keeps it, marked discarded", async () => {
     // A tool whose own tests fail: installed from a directory, it fails on its own (no builder to ask).
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-broken-"));
@@ -2108,6 +2199,49 @@ export const operations = {
       if (await name.evaluate((e: Element) => e.scrollWidth > e.clientWidth)) throw new Error(`the name is cut: ${await name.evaluate((e: Element) => e.clientWidth)} px for "${await name.textContent()}"`);
     } finally {
       await page.setViewportSize({ width: 1000, height: 900 });
+    }
+  });
+
+  await step("Home's cells are one size on every screen: a card widget's small, medium and large are the same box on a phone and at four window widths, which get 6 (as many as fit), 8, 12 and 16 columns; nothing scrolls sideways (#263)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-sizes-"));
+    cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
+    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "size-counter", name: "Size Counter", widgets: m.widgets.map((w: any) => ({ ...w, sizes: ["small", "medium", "large"] })) }));
+    const installed = await sv.admin("install", { name: "Size Counter", purpose: "Sizes", dir, wait: true });
+    rmSync(dir, { recursive: true, force: true });
+    if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    try {
+      for (const size of ["small", "medium", "large"]) {
+        const status = await page.evaluate((size: string) => fetch("/api/home/widgets", { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ id: "size-counter", widget: "count", size }) }).then((r) => r.status), size);
+        if (status !== 200) throw new Error(`placing ${size}: ${status}`);
+      }
+      const BOX: Record<string, [number, number]> = { small: [158, 158], medium: [338, 158], large: [338, 354] };
+      for (const [width, cols] of [[390, 4], [600, 6], [1000, 8], [1280, 12], [1728, 16]] as const) {
+        const ctx = await browser.newContext({ viewport: { width, height: 900 }, ...(width < 640 ? { isMobile: true, hasTouch: true } : {}) });
+        await ctx.addCookies(await page.context().cookies());
+        const p = await ctx.newPage();
+        try {
+          await p.goto(`${web}/#/`);
+          const widgets = p.locator('.tile-widget[aria-label="Count, Size Counter widget"]');
+          await widgets.nth(2).waitFor();
+          const seen = await p.evaluate(() => ({
+            columns: getComputedStyle(document.querySelector(".home-grid")!).gridTemplateColumns.split(" "),
+            boxes: [...document.querySelectorAll('.tile-widget[aria-label="Count, Size Counter widget"]')].map((w) => [w.className.match(/w-(\w+)/)![1], Math.round(w.getBoundingClientRect().width), Math.round(w.getBoundingClientRect().height)]),
+            icon: Math.round(document.querySelector(".home-grid .tile .app-icon")!.getBoundingClientRect().width),
+            sideways: document.documentElement.scrollWidth > innerWidth,
+          }));
+          if (seen.columns.length !== cols || seen.columns.some((c: string) => c !== "68px")) throw new Error(`at ${width} px: columns ${seen.columns.join(" ")}, not ${cols} of 68px`);
+          for (const [size, w, h] of seen.boxes as [string, number, number][]) if (w !== BOX[size][0] || h !== BOX[size][1]) throw new Error(`at ${width} px a ${size} widget is ${w} × ${h}, not ${BOX[size].join(" × ")}`);
+          if (seen.boxes.length !== 3) throw new Error(`at ${width} px: ${seen.boxes.length} widgets`);
+          if (seen.icon !== 60) throw new Error(`at ${width} px a tool's icon is ${seen.icon} px`);
+          if (seen.sideways) throw new Error(`at ${width} px Home scrolls sideways`);
+          await p.screenshot({ path: shot(`sizes-${width}`), fullPage: true });
+        } finally {
+          await ctx.close();
+        }
+      }
+    } finally {
+      const gone = await page.evaluate(() => fetch("/api/capabilities/size-counter", { method: "DELETE", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ confirm: "size-counter" }) }).then((r) => r.status));
+      if (gone !== 200) throw new Error(`deleting Size Counter: ${gone}`);
     }
   });
 
@@ -2427,6 +2561,66 @@ export const operations = {
       await waitBuildDone(b.buildId);
     } finally {
       await page.unroute("**/api/intake");
+      await sv.admin("settings", { jobModels: models({ model: "fable", effort: "high" }) });
+    }
+  });
+  await step("the row under a box (Attach, Draft now, the model, Send) stays inside it with every control whole: in the Change drawer at its usual width and on a phone; New's row is one line where it fits (#353)", async () => {
+    const models = (m: Record<string, string>) => ({ builder: { claude: m }, intake: { claude: m } });
+    // The intake asks first (it's stubbed here), so Draft now shows.
+    const questions = { kind: "questions", message: "A few things first.", questions: ["Daily or weekly?"] };
+    // A browser of its own: the drawer at the width it has before anyone drags it (420 px, its narrowest too).
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    await ctx.addCookies(await page.context().cookies());
+    const p = await ctx.newPage();
+    await p.route("**/api/intake", (r: any) => r.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: `event: reply\ndata: ${JSON.stringify(questions)}\n\n` }));
+    /** The row's controls that show: each one's edges against its box's, the line it's on, and whether its words are cut. */
+    const row = (within: string): Promise<{ words: string; out: boolean; line: number; cut: boolean }[]> =>
+      p.evaluate((within: string) => {
+        const tools = document.querySelector(`${within} .composer-tools`);
+        if (!tools) throw new Error(`no row under a box in ${within}`);
+        const box = tools.closest(".composer")!.getBoundingClientRect();
+        const cut = (e: Element) => e.scrollWidth > e.clientWidth;
+        return [...tools.children]
+          .filter((e) => !(e as HTMLElement).hidden)
+          .map((e) => {
+            const r = e.getBoundingClientRect();
+            return { words: e.textContent ?? "", out: r.left < box.left - 0.5 || r.right > box.right + 0.5, line: Math.round(r.top + r.height / 2), cut: cut(e) || [...e.children].some(cut) };
+          });
+      }, within);
+    const inside = async (where: string, within: string, want: number, cutOk = false) => {
+      const controls = await row(within);
+      if (controls.length !== want || controls.some((c) => c.out || (c.cut && !(cutOk && /Claude Code/.test(c.words))))) throw new Error(`${where}: ${JSON.stringify(controls)}`);
+      return controls;
+    };
+    try {
+      // The longest name the list has: who builds, the model, the effort.
+      await sv.admin("settings", { jobModels: models({ model: "sonnet", effort: "medium" }) });
+      await p.goto(`${web}/#/run/reading-list?change=1`);
+      await p.locator(".drawer .model-chip").getByText(/Sonnet/).waitFor();
+      const box = p.locator(".drawer").getByRole("textbox", { name: "Message" });
+      await box.fill("Add a weekly total");
+      await box.press("Enter");
+      await p.locator(".drawer").getByRole("button", { name: "Draft now" }).waitFor();
+      await inside("the drawer at 420 px", ".drawer", 4);
+      for (const width of [390, 360]) {
+        await p.setViewportSize({ width, height: 844 });
+        await p.waitForTimeout(300);
+        await inside(`the drawer on a ${width} px phone`, ".drawer", 4);
+      }
+      // A full model name, typed, at its longest (100 characters): wider than the row by itself, so its chip ends in …
+      await sv.admin("settings", { jobModels: models({ model: `claude-${"sonnet-".repeat(13)}xy`, effort: "medium" }) });
+      await p.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      await p.locator(".drawer .model-chip").getByText(/sonnet-sonnet/).waitFor({ timeout: 5000 });
+      await inside("the drawer on a 360 px phone, with a name wider than the row", ".drawer", 4, true);
+      // New's box has the same row: where it fits, it's one line, as before.
+      await sv.admin("settings", { jobModels: models({ model: "sonnet", effort: "medium" }) });
+      await p.setViewportSize({ width: 1280, height: 900 });
+      await p.goto(`${web}/#/new`);
+      await p.locator(".model-chip").getByText(/Sonnet/).waitFor();
+      const lines = new Set((await inside("New's box", ".moment-col", 3)).map((c) => c.line));
+      if (lines.size !== 1) throw new Error(`New's row is on ${lines.size} lines at 1280 px`);
+    } finally {
+      await ctx.close();
       await sv.admin("settings", { jobModels: models({ model: "fable", effort: "high" }) });
     }
   });

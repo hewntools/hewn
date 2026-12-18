@@ -2,7 +2,7 @@
 // The intake (a page, or in the change drawer), its proposal card, and kept conversations.
 import { actorLabel, ago, api, appIcon, builderLabel, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, kindTag, markdown, postStream, setWallpaper, toast } from "../kit.js";
 import { briefParts } from "./brief.js";
-import { brandTile, goAfter, goWith, HEWNS_TOOLS, hues, moment, onLeave, put, settings, stillHere, takeHanded, topBar, view } from "./frame.js";
+import { brandTile, goAfter, goWith, HEWNS_TOOLS, hues, moment, onLeave, put, rewriter, settings, stillHere, takeHanded, topBar, view } from "./frame.js";
 import { installFromFileOrLink } from "./install.js";
 import { jobModelOf, saveBuildModel } from "./home.js";
 import { cadenceText } from "./schedules.js";
@@ -98,6 +98,9 @@ const newSession = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now(
  * proposal collapses to a line when a revised one arrives (G3). `onBuilt(build)` after a build starts.
  */
 function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt }) {
+  // The page's address is this view's to rewrite on the visit it's made on: a build that ends after the owner has gone
+  // on leaves the next page's address alone.
+  const rewrite = rewriter();
   const capId = cap?.id;
   let all = new Map();
   caps().then((m) => (all = m)).catch(() => {});
@@ -287,7 +290,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     const p = new URLSearchParams(query);
     if (!p.has("held") && !p.has("fix") && !p.has("failed")) return;
     for (const k of ["held", "fix", "failed"]) p.delete(k);
-    history.replaceState(null, "", `${path}${[...p].length ? `?${p}` : ""}`);
+    rewrite(`${path}${[...p].length ? `?${p}` : ""}`);
   };
   // Q1 New: or install one: one of Hewn's tools, or a file or link someone shared (gone once you're talking).
   const option = (glyph, title, sub, props) => h(props.href ? "a" : "button", { class: "card start-option", ...props }, glyph, h("span", { class: "grow col" }, h("span", { class: "strong" }, title), h("span", { class: "small muted" }, sub)), h("span", { class: "faint" }, "›"));
@@ -581,7 +584,7 @@ const buildWidgets = (cap, request, conversation, ask = {}) => api(`/capabilitie
  * (so another tab's pick in between doesn't change it); looked at again, it shows what's set now.
  */
 function modelChip() {
-  const name = h("span", {}, "Model");
+  const name = h("span", { class: "model-name" }, "Model");
   const effortEl = h("span", { class: "faint" });
   const chip = h("button", { type: "button", class: "ghost sm model-chip", "aria-haspopup": "menu", title: "Model for building (Settings › AI)" }, name, effortEl, h("span", { class: "caret", "aria-hidden": "true" }));
   let ctx = null;

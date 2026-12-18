@@ -516,19 +516,56 @@ describe("visual validation: widgets", () => {
       assert.deepEqual(r.errors.filter((e) => !/doesn't fit/.test(e)), [], "nothing else went wrong");
       return !r.errors.some((e) => /doesn't fit/.test(e));
     };
-    // SF fits a bold "Done today" here with a pixel or two to spare: too close, it's cut. A wider system-ui (Liberation
-    // Mono on a Linux machine with only the Liberation fonts) would cut it too, but also text that fits everywhere else.
-    const progress = (label: string) => ({ template: "progress", value: 0, max: 4, label, caption: "0 of 4", buttons: [{ label: "Done: Stretch for ten mi", operation: "check_in@1" }] });
-    assert.equal(await fits(progress("Done today")), false, "at the edge of SF: cut");
-    assert.equal(await fits(progress("Done")), true);
-    // Six of these fit, here and on Linux with Liberation Sans; seven don't. Measured in Liberation Mono, three would.
+    // At Home's boxes (#263: small 158 × 158, large 338 × 354), in fonts as wide as SF on every machine (#324): twelve
+    // of these fit a small widget, thirteen don't; seventy fit a large one above its buttons, seventy-one don't.
     const text = (n: number) => ({ template: "text", text: "notion ".repeat(n).trim() });
-    assert.equal(await fits(text(6)), true, "6 fit");
-    assert.equal(await fits(text(7)), false, "7 don't");
-    // A large widget's buttons wrap to a second row when they don't fit one, and buttons don't inherit letter-spacing:
-    // measured as wide as SF, two "Mark it done" take two rows, and forty "notion" no longer fit above them.
-    const withButtons = (label: string) => ({ ...text(40), buttons: [label, label].map((l) => ({ label: l, operation: "x@1" })) });
-    assert.equal(await fits(withButtons("Done"), "large"), true, "one row of buttons");
-    assert.equal(await fits(withButtons("Mark it done"), "large"), false, "two rows of buttons");
+    assert.equal(await fits(text(12)), true, "12 fit");
+    assert.equal(await fits(text(13)), false, "13 don't");
+    const progress = { template: "progress", value: 0, max: 4, label: "Done", caption: "0 of 4", buttons: [{ label: "Done: Stretch for ten mi", operation: "check_in@1" }] };
+    assert.equal(await fits(progress), true);
+    const withButtons = (n: number) => ({ ...text(n), buttons: ["Done", "Done"].map((l) => ({ label: l, operation: "x@1" })) });
+    assert.equal(await fits(withButtons(70), "large"), true, "70 fit above the buttons");
+    assert.equal(await fits(withButtons(71), "large"), false, "71 don't");
+  });
+
+  test("a list shows the rows its box holds and counts the rest; in a chat, where the card grows with its rows, its size says how many; a large widget's buttons wrap to a second row (#263)", { skip: !anyBrowser && "no Chromium-based browser on this machine" }, async () => {
+    // The chat's page styles its card as tall as its content (#w .jw { height: auto }): its own CSS, with Home's boxes beside it.
+    const chat = /<style>([\s\S]*)<\/style>/.exec(await widgetAppHtml(sourceAsset))![1];
+    const html = `<!doctype html><meta charset="utf-8"><style>${chat}</style><style>.box { margin: 8px; } .box.small { width: 158px; height: 158px; } .box.medium { width: 338px; height: 158px; } .box.large { width: 338px; height: 354px; }</style>
+<div id="home"></div><div id="w"></div><div id="buttons"></div>
+<script type="module">
+import { renderWidget } from "/platform-ui/widgets.js";
+const view = { template: "list", items: ["One", "Two", "Three", "Four", "Five"].map((title) => ({ title, detail: "A line under it" })) };
+for (const size of ["small", "medium", "large"]) {
+  const box = document.getElementById("home").appendChild(Object.assign(document.createElement("div"), { className: "box " + size }));
+  renderWidget(box, view, { size, title: "List" });
+  renderWidget(document.getElementById("w").appendChild(document.createElement("div")), view, { size, title: "List" });
+}
+const long = { template: "text", text: "A note.", buttons: [1, 2].map((n) => ({ label: "Mark the whole thing as done today", operation: "done@" + n })) };
+for (const size of ["medium", "large"]) renderWidget(document.getElementById("buttons").appendChild(Object.assign(document.createElement("div"), { className: "box " + size })), long, { size, title: "Note", onButton: () => {} });
+</script>`;
+    const server = createServer(async (req, res) => {
+      const asset = req.url === "/" ? undefined : await sourceAsset(req.url!.slice(1));
+      if (req.url !== "/" && !asset) return void res.writeHead(404).end();
+      res.writeHead(200, { "content-type": req.url === "/" ? "text/html" : "text/javascript" }).end(asset ? text(asset) : html);
+    }).listen(0, "127.0.0.1");
+    const b = await launchBrowser(anyBrowser!);
+    try {
+      const page = await b.page({ name: "lists", width: 800, height: 1400, mobile: false, scale: 1 });
+      await page.goto(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`, 500);
+      const shown = (within: string) => page.eval<string[]>(`[...document.querySelectorAll(${JSON.stringify(`${within} .jw`)})].map((w) => w.querySelectorAll(".jw-item").length + " " + (w.querySelector(".jw-more")?.textContent ?? "all"))`);
+      assert.deepEqual(page.errors, []);
+      // Home's boxes, small, medium, large: a small and a medium one are as tall, and hold two of these two-line rows above the count.
+      assert.deepEqual(await shown("#home"), ["2 +3 more", "2 +3 more", "5 all"]);
+      // A chat: two rows, three, all five, as before the boxes.
+      assert.deepEqual(await shown("#w"), ["2 +3 more", "3 +2 more", "5 all"]);
+      // Two buttons too long for one row of a 338 px card: a medium one keeps them on a row and cuts their labels, a
+      // large one puts the second under the first, each label whole.
+      const rows = await page.eval<[rows: number, cut: boolean][]>(`[...document.querySelectorAll("#buttons .jw")].map((w) => { const all = [...w.querySelectorAll(".jw-buttons .jw-button")]; return [new Set(all.map((b) => b.offsetTop)).size, all.some((b) => b.scrollWidth > b.clientWidth)]; })`);
+      assert.deepEqual(rows, [[1, true], [2, false]]);
+    } finally {
+      await b.close();
+      server.close();
+    }
   });
 });

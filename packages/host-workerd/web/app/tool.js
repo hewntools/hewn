@@ -3,7 +3,7 @@
 import { api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, menuFrom, offerReload, setWallpaper, skeleton, tintOf, toast } from "../kit.js";
 import { themeNow, withTheme } from "./appearance.js";
 import { buildPanel } from "./build.js";
-import { bar, glassBack, hues, onLeave, put, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
+import { bar, glassBack, hues, onLeave, put, rewriter, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
 import { grantsSheet } from "./grants.js";
 import { askFeedbackOnOpen, intakeView } from "./intake.js";
 import { runFailure } from "./schedules.js";
@@ -40,7 +40,7 @@ function appBar(c, { onChange, preview, back } = {}) {
 }
 
 const DRAWER_WIDTH = "hewn.drawer.width";
-// Narrower than this and the box's tools (Attach, the model, Send) no longer fit on a line.
+// The drawer's usual width is its narrowest. The box's tools (Attach, Draft now, the model, Send) take two lines there.
 const DRAWER_MIN = 420;
 const drawerWidth = (w) => Math.round(Math.max(DRAWER_MIN, Math.min(w, window.innerWidth * 0.7, 960)));
 /**
@@ -174,7 +174,7 @@ function readyNote(c, { setVersion, reload, drawerSays }) {
 }
 
 /** Opened tool or Run view with the drawer when ?change=1. Toggling it keeps the tool where it is. */
-function withDrawer(c, q, main, { reload, noUi = false, api: drawerApi = {} }) {
+function withDrawer(c, q, main, { reload, rewrite, noUi = false, api: drawerApi = {} }) {
   const { el: barEl, change, setVersion } = appBar(c, { onChange: () => toggle() });
   const note = readyNote(c, { setVersion, reload, drawerSays: () => shown() && !!drawer?.following() });
   const layout = h("div", { class: "with-drawer" }, h("div", { class: "drawer-main" }, main));
@@ -183,7 +183,7 @@ function withDrawer(c, q, main, { reload, noUi = false, api: drawerApi = {} }) {
     const p = new URLSearchParams(q);
     if (open) (p.set("change", "1"), ["m", "send", "fix"].forEach((k) => p.delete(k)));
     else for (const k of ["change", "m", "send", "widget", "from", "fix", "polish", "held", "failed"]) p.delete(k);
-    history.replaceState(null, "", `#/${noUi ? "run" : "app"}/${enc(c.id)}${[...p].length ? `?${p}` : ""}`);
+    rewrite(`#/${noUi ? "run" : "app"}/${enc(c.id)}${[...p].length ? `?${p}` : ""}`);
   };
   // Closing the drawer hides it: the conversation (and a build in progress) is there again on Change.
   const shown = () => !!drawer && drawer.el.style.display !== "none";
@@ -247,6 +247,7 @@ const RENEW_GAP_MS = 3000;
 
 async function appPage(id, q) {
   const here = stillHere();
+  const rewrite = rewriter();
   document.body.classList.add("app-mode");
   // ?at=<section>: a widget's tap opens the UI there ("open": "ui#today").
   const at = q?.get("at");
@@ -267,7 +268,7 @@ async function appPage(id, q) {
     await refreshVersion({ reloaded: true });
   };
   const drawerApi = {};
-  const [barEl, layout, refreshVersion] = withDrawer(c, q, frame, { reload, api: drawerApi });
+  const [barEl, layout, refreshVersion] = withDrawer(c, q, frame, { reload, rewrite, api: drawerApi });
   barEl.querySelector(".app-title")?.append(subtitle);
   const feedbackSlot = h("div", { class: "feedback-slot" });
   askFeedbackOnOpen(c, drawerApi, feedbackSlot);
@@ -464,6 +465,7 @@ const sidePill = (sideEffect) => h("span", { class: `pill ${sideEffect === "read
 
 async function runPage(id, q) {
   const here = stillHere();
+  const rewrite = rewriter();
   document.body.classList.add("app-mode");
   const [cap, all] = await Promise.all([api(`/capabilities/${enc(id)}`), caps(true)]);
   if (!here()) return;
@@ -480,7 +482,7 @@ async function runPage(id, q) {
     for (const [name, b] of rows) b.setAttribute("aria-pressed", String(name === op.name));
     const p = new URLSearchParams(location.hash.split("?")[1] ?? "");
     p.set("op", op.name);
-    history.replaceState(null, "", `#/run/${enc(id)}?${p}`);
+    rewrite(`#/run/${enc(id)}?${p}`);
     put(right, ...runForm(id, cap, op).filter(Boolean));
   };
   const list = h(
@@ -501,7 +503,7 @@ async function runPage(id, q) {
   // Reload (and the drawer's Undo, after its call) draws this page again only while it's shown: its path, as picking an
   // operation rewrites the query (replaceState).
   const reload = routeAgain({ ignoreQuery: true });
-  const [barEl, layout] = withDrawer(c, q, main, { reload, noUi: true, api: drawerApi });
+  const [barEl, layout] = withDrawer(c, q, main, { reload, rewrite, noUi: true, api: drawerApi });
   const feedbackSlot = h("div", { class: "feedback-slot" });
   view(barEl, sandboxNotice(), layout, feedbackSlot);
   if (selected) select(selected);
