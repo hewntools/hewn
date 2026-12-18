@@ -10,10 +10,10 @@ import { deadlineOf } from "../deadline.ts";
 import { fuzz } from "../fuzz.ts";
 import { bytes, contentHash, encodeVersion, text, versionFiles } from "../files.ts";
 import { abiAtLeast, type CapabilityManifest, connectOperation, contractBreaks, isConnection, type OperationManifest, opKey, sourceWords, stampSource, type ToolSource, validateManifest, widgetOf } from "../manifest.ts";
-import { type Layout, ownViews, readLayouts, viewErrors, widgetsBuildProblems } from "../widgets.ts";
+import { type Layout, markupFromData, type OwnWidgetOutput, ownViews, readLayouts, viewErrors, widgetsBuildProblems } from "../widgets.ts";
 import { inspectRequest, type ModelHandler, structured } from "../models.ts";
 import { migrationProblems, migrationsOf } from "../migrations.ts";
-import type { Advisory, Audit, CallHandler, CheckResult, CheckWarning, CodeRef, ExecutionTarget, Files, StateRef, VisualCheckResult, VisualShot } from "../ports.ts";
+import type { Advisory, Audit, CallHandler, CheckResult, CheckWarning, CodeRef, ExecutionTarget, Files, StateRef, VisualCheckResult, VisualShot, VisualWidget } from "../ports.ts";
 import type { BuildReview, BuildRow, GrantKind } from "../registry.ts";
 import type { ApprovalMode } from "../agents.ts";
 import type { SampleCall, TestCase } from "@hewntools/spec/cases.ts";
@@ -485,42 +485,59 @@ export class Validation extends Domain {
       // 5c. changed widgets, drawn in every size they offer (the screenshot; a sheet of its own when the UI's was
       // taken): with sample data, what each shows on a tool filled with it; else its test case's output
       stopIfStalled();
-      const widgetsChanged = !!manifest.widgets?.length && (build.kind === "widgets" || JSON.stringify(manifest.widgets) !== JSON.stringify(base?.row.manifest.widgets));
-      // The sheet draws the card widgets. A widget the tool draws itself is filled with the sample data instead: what
-      // doesn't fill fails here, as it would on Home.
+      // A widget the tool draws changes with its layout file too, with not a word of the manifest changed.
+      const layoutChanged = (manifest.widgets ?? []).some((w) => !!w.layout && !sameBytes(base?.files[w.layout], workspace[w.layout]));
+      const widgetsChanged = !!manifest.widgets?.length && (build.kind === "widgets" || layoutChanged || JSON.stringify(manifest.widgets) !== JSON.stringify(base?.row.manifest.widgets));
+      // What each widget shows on the sheet: with sample data, what a tool filled with it returns; else its test
+      // case's result. A card's is its view; a widget the tool draws is its layout filled with that data.
       const cards = (manifest.widgets ?? []).filter((w) => !w.layout);
-      if (widgetsChanged && sample && abiAtLeast(manifest, "2.8")) {
-        const unfilled: string[] = [];
-        for (const w of manifest.widgets!.filter((x) => layouts.has(x.name))) {
+      const own = abiAtLeast(manifest, "2.8") ? (manifest.widgets ?? []).filter((w) => layouts.has(w.name)) : [];
+      const sampled = new Map<string, unknown>();
+      // Why a widget the tool draws has no sample data to be filled with: its call on it failed.
+      const unsampled = new Map<string, string>();
+      // A card's sample view is only for the sheet's picture: without a browser, there is none to take.
+      const sheetOf = visualCheck && abiAtLeast(manifest, "2.3") ? visualCheck : undefined;
+      // A widget the tool draws is filled on every build, not only one that changed a widget: what its operation
+      // returns decides whether its layout can be filled, and filling takes no browser. The sheet is for a changed one.
+      if (sample)
+        for (const w of [...(widgetsChanged && sheetOf ? cards : []), ...own]) {
           await breathe();
           stopIfStalled();
           const [operation, version] = w.operation.split("@");
-          await this.replayCall(manifest, { ...sampleTarget, onRefusedHosts: triedBy(w.operation) }, { operation, version: Number(version) }, "to fill its widget").then(
-            (r) => {
-              try {
-                ownViews(layouts.get(w.name)!, r.result, w.sizes);
-              } catch (e) {
-                unfilled.push(`${w.name}: ${(e as Error).message}`);
-              }
-            },
-            () => {},
-          );
+          const r = await this.replayCall(manifest, { ...sampleTarget, onRefusedHosts: triedBy(w.operation) }, { operation, version: Number(version) }, w.layout ? "to fill its widget" : "in the widget sheet").catch((e) => void (w.layout && unsampled.set(w.operation, (e as Error).message)));
+          if (r && (w.layout || !viewErrors(r.result).length)) sampled.set(w.operation, r.result);
         }
-        if (unfilled.length) softFail("a widget's layout couldn't be filled with the sample data", unfilled);
-        else if (layouts.size) step(`its own widgets fill with the sample data: ${[...layouts.keys()].join(", ")}`);
-      }
-      if (widgetsChanged && cards.length && visualCheck && abiAtLeast(manifest, "2.3")) {
-        const sampled = new Map<string, unknown>();
-        if (sample)
-          for (const w of cards) {
-            await breathe();
-            stopIfStalled();
-            const [operation, version] = w.operation.split("@");
-            const r = await this.replayCall(manifest, { ...sampleTarget, onRefusedHosts: triedBy(w.operation) }, { operation, version: Number(version) }, "in the widget sheet").catch(() => undefined);
-            if (r && !viewErrors(r.result).length) sampled.set(w.operation, r.result);
+      // A widget the tool draws: its layout filled, and filled again with markup in every text of the data, which
+      // must add no element and no tap target. Neither needs a browser.
+      const drawn = new Map<string, OwnWidgetOutput>();
+      if (own.length) {
+        const unfilled: string[] = [];
+        const leaked: string[] = [];
+        for (const w of own) {
+          const data = sampled.has(w.operation) ? sampled.get(w.operation) : views.get(w.operation);
+          if (data === undefined) continue;
+          try {
+            drawn.set(w.name, ownViews(layouts.get(w.name)!, data, w.sizes));
+            leaked.push(...markupFromData(layouts.get(w.name)!, data, w.sizes).map((m) => `${w.name}: ${m} (${w.layout})`));
+          } catch (e) {
+            unfilled.push(`${w.name}: ${(e as Error).message}`);
           }
-        const widgets = cards.map((w) => ({ name: w.name, title: w.title, sizes: w.sizes, view: sampled.get(w.operation) ?? views.get(w.operation) ?? null }));
-        const v = await visualCheck(copyId, { manifest, widgets, invoke: async () => ({ result: null }) });
+        }
+        // With sample data, that is what fills them. A widget whose call on it failed is filled with its test's
+        // data, and the log says so: a line for each, and the lines after it name both where they aren't the same.
+        for (const w of own) if (unsampled.has(w.operation)) step(`widget ${w.name}'s call on the sample data failed, so its test's data fills it: ${unsampled.get(w.operation)}`);
+        const fromSample = own.filter((w) => sampled.has(w.operation)).length;
+        const filledWith = fromSample === own.length ? "the sample data" : fromSample ? "the sample data or, where its call failed, a test's data" : "their tests' data";
+        if (unfilled.length) softFail(`a widget's layout couldn't be filled with ${filledWith}`, unfilled);
+        if (leaked.length) softFail("data became markup in a widget the tool draws", leaked);
+        if (!unfilled.length && !leaked.length && drawn.size) step(`its own widgets fill with ${filledWith}, and text in it stays text: ${[...drawn.keys()].join(", ")}`);
+      }
+      if (widgetsChanged && (cards.length || drawn.size) && sheetOf) {
+        const widgets = (manifest.widgets ?? []).flatMap((w): VisualWidget[] => {
+          if (!w.layout) return [{ name: w.name, title: w.title, sizes: w.sizes, view: sampled.get(w.operation) ?? views.get(w.operation) ?? null }];
+          return drawn.has(w.name) ? [{ name: w.name, title: w.title, sizes: w.sizes, view: drawn.get(w.name), layout: w.layout }] : [];
+        });
+        const v = await sheetOf(copyId, { manifest, widgets, invoke: async () => ({ result: null }) });
         if (v.skipped) step(`widget check skipped: ${v.skipped}`);
         else {
           for (const n of v.notes ?? []) step(n);
@@ -1255,13 +1272,14 @@ function reviewOps(ops: OperationManifest[], views: Map<string, unknown>): Build
   return ops.map((o) => ({ key: key(o), description: o.description, sideEffect: o.sideEffect, inputs: Object.keys((o.inputSchema as { properties?: object }).properties ?? {}), ...(views.has(key(o)) ? { example: shortJson(views.get(key(o))) } : {}) }));
 }
 
+const sameBytes = (a?: Uint8Array, b?: Uint8Array) => !!a && !!b && a.length === b.length && a.every((x, i) => x === b[i]);
+
 /** A change held for the owner, as its card shows it: what's new, and everything else that differs from the live version. */
 function reviewOf(base: { manifest: CapabilityManifest; files: Files }, candidate: { manifest: CapabilityManifest; files: Files }, contentHash: string, views: Map<string, unknown>): BuildReview {
   const key = (o: OperationManifest) => opKey(o.name, o.version);
   const had = new Map(base.manifest.operations.map((o) => [key(o), o]));
   const newOperations = reviewOps(candidate.manifest.operations.filter((o) => !had.has(key(o))), views);
   const ui = (f: Files) => Object.keys(f).filter((p) => p.startsWith("ui/")).sort();
-  const sameBytes = (a?: Uint8Array, b?: Uint8Array) => !!a && !!b && a.length === b.length && a.every((x, i) => x === b[i]);
   const uiChanged = JSON.stringify(ui(base.files)) !== JSON.stringify(ui(candidate.files)) || ui(candidate.files).some((p) => !sameBytes(base.files[p], candidate.files[p]));
   const oldMigrations = new Set(migrationsOf(base.files).map((m) => m.name));
   const oldGrants = new Set(wantedGrants(base.manifest));

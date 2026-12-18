@@ -42,6 +42,15 @@ A widget shows the tool's data on Home and in agents' chats. The manifest declar
 
 No script a tool wrote runs in a widget. Hewn shows a tool's drawing in a frame where only Hewn's own script runs: values from the data go in as text, and a script, a handler, a link, or an image, font or style sheet from an outside address is left out. [Writing a tool](../spec/tools.md#widgets-since-23) has the rules.
 
+Before a version with a widget the tool draws goes live, Hewn draws it at every size it offers, in light and in dark, with the tool's sample data. The version fails, and the build's log says what to fix, when:
+
+- the layout holds something Hewn leaves out;
+- content is cut off at a size;
+- something sits in the top right corner, where Hewn puts the tool's icon;
+- a value from the data could become markup.
+
+[What validation holds it to](../spec/tools.md#a-widget-the-tool-draws-since-28) has each of these, and what the check can't see.
+
 ## Rules Hewn enforces
 
 - **Contracts don't break.** A published `name@version` keeps its inputs, outputs and side effect. A breaking change is a new `name@2`, next to the old one.

@@ -66,9 +66,12 @@ export const TEMPLATE_SCHEMAS: Record<WidgetTemplate, JSONSchema> = {
 /** The sizes a card widget's operation may return a view for (a card has no strip). */
 const SIZES = ["small", "medium", "large"] as const;
 
-/** Sizes to look for a view in, for `size`: that one, then each larger one, then each smaller one, nearest first. */
+/**
+ * Sizes to look for a view in, for `size`: that one, then each larger one, then each smaller one, nearest first. A
+ * size that isn't one starts at medium, as the UI's own viewFor does.
+ */
 const nearest = (size: string): WidgetSize[] => {
-  const at = Math.max(0, (WIDGET_SIZES as readonly string[]).indexOf(size));
+  const at = (WIDGET_SIZES as readonly string[]).indexOf((WIDGET_SIZES as readonly string[]).includes(size) ? size : "medium");
   return [...WIDGET_SIZES.slice(at), ...WIDGET_SIZES.slice(0, at).reverse()];
 };
 
@@ -76,7 +79,7 @@ const nearest = (size: string): WidgetSize[] => {
 export function viewFor(output: WidgetOutput | OwnWidgetOutput, size: string): WidgetView | OwnWidgetView {
   if ("template" in output) return output as WidgetView;
   const per = output as Partial<Record<WidgetSize, WidgetView | OwnWidgetView>>;
-  return per[nearest(size === "medium" ? "medium" : size).find((s) => per[s])!]!;
+  return per[nearest(size).find((s) => per[s])!]!;
 }
 
 /** Why a value is not something the platform can draw (empty: it is): a card's view, or its views per size. */
@@ -130,8 +133,10 @@ export function widgetsBuildProblems(base: { manifest: CapabilityManifest; files
     if (!old && op.sideEffect !== "read") out.push(`${key} is new and ${op.sideEffect}: a widgets build adds read operations only`);
     if (!old && !used.has(key)) out.push(`${key} is new but no widget uses it`);
   }
-  // The widgets' own layout files (ui/widgets/) are the build's to change; the tool's screen isn't.
-  const protectedFiles = (f: Files) => Object.keys(f).filter((p) => p.startsWith("migrations/") || (p.startsWith("ui/") && !p.startsWith(LAYOUT_DIR))).sort();
+  // A layout file is the build's to change when a widget names it, before or after. Nothing else under ui/ is,
+  // the layouts' folder included: the tool's screen is served every file there.
+  const layouts = new Set([...(b.widgets ?? []), ...(n.widgets ?? [])].flatMap((w) => (typeof w.layout === "string" && w.layout.startsWith(LAYOUT_DIR) ? [w.layout] : [])));
+  const protectedFiles = (f: Files) => Object.keys(f).filter((p) => p.startsWith("migrations/") || (p.startsWith("ui/") && !layouts.has(p))).sort();
   const before = protectedFiles(base.files), after = protectedFiles(next.files);
   for (const p of new Set([...before, ...after])) if (!sameBytes(base.files[p], next.files[p])) out.push(`${p} ${!base.files[p] ? "added" : !next.files[p] ? "removed" : "changed"} (a widgets build leaves data and UI alone)`);
   return out;
@@ -352,6 +357,29 @@ function placementErrors(html: string, where: string): { errors: string[]; prepa
 }
 
 /**
+ * Each `<tag …>…</tag>` of a file, in one pass over it: a start is the first after the last one's end, and one with
+ * no `>` or no end after it is the last looked at (no later start has one either). The file's length bounds the work,
+ * whatever it holds: thousands of starts that never end cost one look each.
+ */
+function blocksOf(file: string, tag: "template" | "style"): { attrs: string; inside: string; start: number; end: number }[] {
+  const open = new RegExp(`<${tag}\\b`, "gi");
+  const close = new RegExp(`</${tag}>`, "gi");
+  const found = [];
+  for (let at = 0; ; at = close.lastIndex) {
+    open.lastIndex = at;
+    const from = open.exec(file);
+    if (!from) break;
+    const gt = file.indexOf(">", open.lastIndex);
+    if (gt < 0) break;
+    close.lastIndex = gt + 1;
+    const to = close.exec(file);
+    if (!to) break;
+    found.push({ attrs: file.slice(open.lastIndex, gt), inside: file.slice(gt + 1, to.index), start: from.index, end: close.lastIndex });
+  }
+  return found;
+}
+
+/**
  * A layout file read for the sizes a widget offers, or why it can't be used. The file holds `<style>` (any number, all
  * of it the widget's CSS) and a `<template data-size="…">` for each size; everything the data can reach is checked here.
  */
@@ -360,19 +388,22 @@ export function parseLayout(file: string, offered: readonly string[], name = "th
   if (file.length > LAYOUT_MAX) return { errors: [`${name} is over ${LAYOUT_MAX / 1000} KB`] };
   if (KEPT.test(file)) return { errors: [`${name} has a character Hewn keeps for itself (U+E000 to U+E00F)`] };
   // The CSS: every <style> outside the templates.
-  const outside = file.replace(/<template\b[^>]*>[\s\S]*?<\/template>/gi, "");
-  const styles = [...outside.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]);
-  const css = styles.join("\n");
+  const sized = blocksOf(file, "template");
+  let outside = "";
+  let after = 0;
+  for (const t of sized) (outside += file.slice(after, t.start)), (after = t.end);
+  outside += file.slice(after);
+  const css = blocksOf(outside, "style").map((b) => b.inside).join("\n");
   if (/\{\{/.test(css)) errors.push(`${name}: the CSS takes no data (a {{…}} in a <style>)`);
   const templates: Partial<Record<WidgetSize, string>> = {};
-  for (const m of file.matchAll(/<template\b([^>]*)>([\s\S]*?)<\/template>/gi)) {
-    const size = /\bdata-size\s*=\s*"([^"]*)"/.exec(m[1])?.[1];
+  for (const t of sized) {
+    const size = /\bdata-size\s*=\s*"([^"]*)"/.exec(t.attrs)?.[1];
     if (!size || !(WIDGET_SIZES as readonly string[]).includes(size)) {
       errors.push(`${name}: a <template> needs data-size="${WIDGET_SIZES.join("|")}"`);
       continue;
     }
     if (templates[size as WidgetSize] !== undefined) errors.push(`${name}: two templates for ${size}`);
-    const read = placementErrors(m[2], `${name} (${size})`);
+    const read = placementErrors(t.inside, `${name} (${size})`);
     templates[size as WidgetSize] = read.prepared;
     errors.push(...read.errors);
     try {
@@ -486,6 +517,33 @@ export function ownViews(layout: Layout, data: unknown, offered: readonly string
       throw new Error(`filled at ${s}, ${(e as Error).message}`);
     }
     out[s] = { template: "own", html, css: layout.css, ...(typeof t === "string" ? { text: t } : {}) };
+  }
+  return out;
+}
+
+/** Markup a value in the data could hold: a way out of a quoted value, a tag, a tap, a handler, a script, an outside address. */
+const MARKUP = `"'><b data-run="x@1" data-tap="x" onclick="x()">x</b><script>x()</script><img src="https://outside.invalid/x.png">`;
+/** The same data with markup in every text it holds: what a title an agent recorded could be. An empty text stays empty, so the same sections show. */
+const withMarkup = (v: unknown): unknown =>
+  typeof v === "string" ? (v ? MARKUP : v) : Array.isArray(v) ? v.map(withMarkup) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, withMarkup(x)])) : v;
+/** A filled view's tags with their attributes' names, in order: its text and its attributes' values taken out. */
+const shapeOf = (html: string) => (html.match(/<[^>]*>/g) ?? []).map((tag) => tag.replace(/"[^"]*"|'[^']*'/g, '""').replace(/\s+/g, " ")).join("");
+
+/**
+ * Whether a value in the data can become markup in a widget the tool draws. Each offered size is filled twice, with
+ * the data and with the same data holding markup in every text, and the two must come out with the same tags and
+ * attributes: no element more, no tap target more. Empty when they do; else a line a builder can act on per size.
+ */
+export function markupFromData(layout: Layout, data: unknown, offered: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const s of offered as WidgetSize[]) {
+    const template = layout.templates[s];
+    if (template === undefined) continue;
+    // The marked copy is far longer than the tool's data (each text becomes some 200 characters) and is never shown:
+    // only its tags are read. So a widget's size cap is not held against it; the steps to fill it are the same as
+    // the first fill's, which bounds it.
+    const [plain, marked] = [shapeOf(fillLayout(template, data)), shapeOf(fillLayout(template, withMarkup(data), Infinity))];
+    if (plain !== marked) out.push(`at ${s}, text in the data became markup: a value may stand only in the layout's text or inside a quoted attribute value`);
   }
   return out;
 }

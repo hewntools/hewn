@@ -21,6 +21,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import type { CapabilityBuilder } from "@hewntools/cli/builders/types.ts";
 import { pkceChallenge } from "@hewntools/core/agents.ts";
 import { packBundle } from "@hewntools/core/bundle.ts";
+import { ownViews, parseLayout } from "@hewntools/core/widgets.ts";
 import { openHome } from "@hewntools/cli/home.ts";
 import { startSupervisor } from "@hewntools/cli/supervisor/index.ts";
 import { notesSince } from "@hewntools/cli/upgrade.ts";
@@ -932,6 +933,78 @@ export const operations = {
     await page.waitForURL(/#\/app\/ui-counter/);
     const now = (await sv.admin("call", { method: "list", args: [] })).result.find((c: any) => c.id === "ui-counter");
     if (!/, and again$/.test(now?.purpose)) throw new Error(`purpose ${now?.purpose}`);
+  });
+
+  await step("an agent's new connection that waits for approval has a row on Accounts, which opens its build page: denied it's gone; allowed in another tab, it turns into the connection's own row by itself; Home never shows it, the Inbox does (#354)", async () => {
+    // The agent may make new ones for this step only.
+    const scopes = (await sv.admin("call", { method: "agents", args: [] })).result.find((x: any) => x.id === "claude-code").scopes as string[];
+    await sv.admin("call", { method: "updateAgent", args: ["claude-code", { scopes: [...scopes, "create"] }] });
+    const client = new Client({ name: "e2e", version: "0" });
+    await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
+    const parse = (r: any) => JSON.parse(r.content[0].text);
+    const files = Object.entries(readTree(join(FIX, "secret-echo"))).map(([path, data]) => ({ path, content: Buffer.from(data).toString("utf8") }));
+    const submit = async () => {
+      const b = parse(await client.callTool({ name: "capabilities_submit", arguments: { files, request: "A connection to the echo service" } }));
+      const held = parse(await client.callTool({ name: "builds_wait", arguments: { buildId: b.buildId, timeoutSeconds: 120 } }, undefined, { timeout: 150_000 }));
+      if (held.status !== "review") throw new Error(held.log?.join("\n") ?? JSON.stringify(held));
+      return b.buildId as string;
+    };
+    const row = page.locator("li.account-row", { hasText: "Secret Echo" });
+    try {
+      const first = await submit();
+      await page.goto(`${web}/#/accounts`);
+      await row.getByText("waits for your approval").waitFor();
+      if (!(await row.locator(".app-icon").count())) throw new Error("the row has no icon");
+      if (await row.getByRole("button").count()) throw new Error("the row has a button");
+      if (await row.getByText("used by").count()) throw new Error("the row says what uses it");
+      await page.screenshot({ path: shot("accounts-held") });
+      // Home shows no connection, and the Inbox lists it.
+      await page.goto(`${web}/#/`);
+      await page.locator(".home-grid .tile").first().waitFor();
+      if (await page.locator(".home-grid .tile", { hasText: "Secret Echo" }).count()) throw new Error("Home shows the connection");
+      if (!(await inboxNeed("secret-echo"))) throw new Error("the Inbox doesn't list it");
+      // Enter on the row: its build page, where it's allowed or denied.
+      await page.goto(`${web}/#/accounts`);
+      await row.focus();
+      await page.keyboard.press("Enter");
+      await page.waitForURL(new RegExp(`#/b/${first}$`));
+      const card = page.locator(".card", { hasText: "It goes live only if you allow it." });
+      await card.getByRole("button", { name: "Don't allow" }).click();
+      await card.waitFor({ state: "detached" });
+      await page.goto(`${web}/#/accounts`);
+      await page.getByRole("button", { name: "Add a connection" }).waitFor();
+      if (await row.count()) throw new Error("a denied connection still has a row");
+      // Submitted again: a click on the row opens the build page.
+      const second = await submit();
+      await page.reload();
+      await row.getByText("waits for your approval").waitFor();
+      await row.click();
+      await page.waitForURL(new RegExp(`#/b/${second}$`));
+      // Allowed with its key in another tab while Accounts stays open: the row here turns into the connection's own by
+      // itself, without a reload.
+      await page.goBack();
+      await row.getByText("waits for your approval").waitFor();
+      const tab = await browser.newContext();
+      try {
+        await tab.addCookies(await page.context().cookies());
+        const other = await tab.newPage();
+        await other.goto(`${web}/#/b/${second}`);
+        const theirs = other.locator(".card", { hasText: "It goes live only if you allow it." });
+        await theirs.getByLabel("API_TOKEN").fill("tok-e2e");
+        await theirs.getByRole("button", { name: "Allow", exact: true }).click();
+        await other.locator(".card", { hasText: "Secret Echo is ready" }).waitFor();
+      } finally {
+        await tab.close();
+      }
+      await row.getByText("used by").waitFor({ timeout: 15_000 });
+      if (await row.getByText("waits for your approval").count()) throw new Error("an allowed connection still waits");
+      await row.click();
+      await page.waitForURL(/#\/c\/secret-echo$/);
+    } finally {
+      await client.close();
+      await sv.admin("call", { method: "updateAgent", args: ["claude-code", { scopes }] });
+      await page.evaluate(() => fetch("/api/capabilities/secret-echo", { method: "DELETE", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ confirm: "secret-echo" }) }));
+    }
   });
 
   if (!real)
@@ -2246,14 +2319,23 @@ export const operations = {
   });
 
   await step("a widget its tool draws shows on Home at every size it offers, on a desktop and a phone, in light and dark, beside a card widget of the same tool; nothing its tool wrote runs or loads there, and markup in its data is text (#264)", async () => {
-    const installed = await sv.admin("install", { name: "Own Widget", purpose: "Own widgets", dir: join(FIX, "own-widget"), wait: true });
+    // The fixture's hostile widget can't go live: the check fails a layout that holds what Hewn leaves out (hewn
+    // #265). So the tool is installed without it, and its layout, filled as Hewn fills one, is posted straight to a
+    // frame further down: the frame's own guard, behind the check.
+    const hostileView = ownViews(parseLayout(readFileSync(join(FIX, "own-widget/ui/widgets/hostile.html"), "utf8"), ["small"]).layout!, { latest: `<img src=x onerror="window.pwned = 5"><b data-run="add@1">tap</b>` }, ["small"]).small!;
+    const ownDir = mkdtempSync(join(tmpdir(), "hewn-e2e-own-widget-"));
+    cpSync(join(FIX, "own-widget"), ownDir, { recursive: true });
+    editJson(join(ownDir, "capability.json"), (m) => (m.widgets = m.widgets.filter((w: { name: string }) => w.name !== "hostile")));
+    rmSync(join(ownDir, "ui/widgets/hostile.html"));
+    const installed = await sv.admin("install", { name: "Own Widget", purpose: "Own widgets", dir: ownDir, wait: true });
+    rmSync(ownDir, { recursive: true, force: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
     const api = (path: string, method: string, body: unknown) => page.evaluate(([path, method, body]: string[]) => fetch(path, { method, headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body }).then((r) => r.status), [path, method, JSON.stringify(body)]);
     // What the tool's data holds: markup, a handler and a tap. All of it must come out as words.
     const said = `<img src=x onerror="window.pwned = 5"><b data-run="add@1">tap</b>`;
     try {
       if ((await api("/api/capabilities/own-widget/invoke", "POST", { operation: "add", input: { text: said } })) !== 200) throw new Error("adding a note failed");
-      for (const [widget, size] of [["notes", "strip"], ["notes", "small"], ["notes", "medium"], ["notes", "large"], ["hostile", "small"], ["count", "small"]]) {
+      for (const [widget, size] of [["notes", "strip"], ["notes", "small"], ["notes", "medium"], ["notes", "large"], ["count", "small"]]) {
         const status = await api("/api/home/widgets", "POST", { id: "own-widget", widget, size });
         if (status !== 200) throw new Error(`placing ${widget} at ${size}: ${status}`);
       }
@@ -2270,7 +2352,7 @@ export const operations = {
             const where = `at ${width} px, ${scheme}`;
             const tiles = p.locator('.tile-widget[aria-label="Notes, Own Widget widget"]');
             // Drawn: Hewn's tile no longer shows the tool's icon alone, and its frame is on screen.
-            await p.locator('.tile-widget[aria-label$="Own Widget widget"] .jw-own:not(.loading) > iframe:not([hidden])').nth(4).waitFor({ timeout: 15_000 });
+            await p.locator('.tile-widget[aria-label$="Own Widget widget"] .jw-own:not(.loading) > iframe:not([hidden])').nth(3).waitFor({ timeout: 15_000 });
             const boxes = await tiles.evaluateAll((all: Element[]) => all.map((w) => [w.className.match(/w-(\w+)/)![1], Math.round(w.getBoundingClientRect().width), Math.round(w.getBoundingClientRect().height), !!w.querySelector(".jw-own > .app-icon.jw-mark")]));
             if (boxes.map((b: unknown[]) => b[0]).join() !== "strip,small,medium,large") throw new Error(`${where}: the sizes on Home are ${boxes.map((b: unknown[]) => b[0])}`);
             for (const [size, w, h, icon] of boxes as [string, number, number, boolean][]) {
@@ -2301,8 +2383,34 @@ export const operations = {
             }
             // The card widget of the same tool is drawn by Hewn, as ever.
             await p.locator('.tile-widget[aria-label="Count, Own Widget widget"] .jw .jw-value', { hasText: /^1$/ }).waitFor();
-            // The hostile one: everything in its layout that would run, load or leave is gone, and nothing went out.
-            const hostile = await (await p.locator('.tile-widget[aria-label="Hostile, Own Widget widget"] iframe').elementHandle())!.contentFrame();
+            if (await p.evaluate(() => (window as any).pwned !== undefined)) throw new Error(`${where}: a widget's script reached Home's page`);
+            if (outside.length) throw new Error(`${where}: a widget loaded ${outside.join(", ")}`);
+            // A screen as tall as the page for the picture: Chromium leaves a frame of another origin blank in a
+            // full-page shot when it sits below the first screen.
+            await p.setViewportSize({ width, height: await p.evaluate(() => document.documentElement.scrollHeight) });
+            await p.waitForTimeout(400);
+            await p.screenshot({ path: shot(`own-widget-${width}-${scheme}`) });
+            // The frame's own guard. The hostile layout, filled, posted straight to a frame (the small widget's):
+            // everything in it that would run, load or leave is gone, and nothing went out.
+            const post = (view: unknown, named: string) =>
+              p.evaluate(
+                ([view, named]: [unknown, string]) => {
+                  const frame = document.querySelectorAll<HTMLIFrameElement>('.tile-widget[aria-label="Notes, Own Widget widget"] iframe')[1];
+                  const drawn = new Promise<string[]>((done) =>
+                    addEventListener("message", function heard(e: MessageEvent) {
+                      if (e.source !== frame.contentWindow || e.data?.type !== "drawn" || !e.data.dropped?.includes(named)) return;
+                      removeEventListener("message", heard);
+                      done(e.data.dropped);
+                    }),
+                  );
+                  frame.contentWindow!.postMessage({ type: "draw", theme: document.documentElement.dataset.theme ?? "light", view }, "*");
+                  return drawn;
+                },
+                [view, named] as [unknown, string],
+              );
+            const hostile = await (await tiles.nth(1).locator("iframe").elementHandle())!.contentFrame();
+            const leftOut = await post(hostileView, "<form>");
+            for (const part of ["the CSS: it names an outside address", "onclick on <div>", "src on <img>", "onerror on <img>", "<a>", "<link>", "<meta>", "<form>", "<image>"]) if (!leftOut.includes(part)) throw new Error(`${where}: the frame didn't say it left out ${part}: ${leftOut}`);
             const left = await hostile!.evaluate(() => ({
               ran: (window as any).pwned ?? null,
               gone: document.querySelectorAll("#w script, #w a, #w link, #w meta, #w iframe, #w form, #w input, #w button, #w image").length,
@@ -2318,28 +2426,10 @@ export const operations = {
             }));
             const want = { ran: null, gone: 0, head: 1, handlers: [], far: [null, null], said, inSaid: 0, kept: ["kept", null, said], taps: 0, css: "", drawn: true };
             if (JSON.stringify(left) !== JSON.stringify(want)) throw new Error(`${where}: the hostile widget left ${JSON.stringify(left)}`);
-            if (await p.evaluate(() => (window as any).pwned !== undefined)) throw new Error(`${where}: a widget's script reached Home's page`);
-            if (outside.length) throw new Error(`${where}: a widget loaded ${outside.join(", ")}`);
-            // A screen as tall as the page for the picture: Chromium leaves a frame of another origin blank in a
-            // full-page shot when it sits below the first screen.
-            await p.setViewportSize({ width, height: await p.evaluate(() => document.documentElement.scrollHeight) });
-            await p.waitForTimeout(400);
-            await p.screenshot({ path: shot(`own-widget-${width}-${scheme}`) });
-            // The frame's own guard, with markup the layout check never lets through (a <script>, an <iframe>, a
-            // <style>, a control): posted straight to the frame, none of it runs, loads or is drawn.
-            const posted = await p.evaluate(() => {
-              const frame = document.querySelector<HTMLIFrameElement>('.tile-widget[aria-label="Hostile, Own Widget widget"] iframe')!;
-              const drawn = new Promise<string[]>((done) =>
-                addEventListener("message", function heard(e: MessageEvent) {
-                  if (e.source !== frame.contentWindow || e.data?.type !== "drawn" || !e.data.dropped?.includes("<iframe>")) return;
-                  removeEventListener("message", heard);
-                  done(e.data.dropped);
-                }),
-              );
-              const html = `<div id="direct"><script>window.pwned = 6</${"script"}><iframe src="http://outside.test/f"></iframe><style>@import url(http://outside.test/c.css);</style><textarea>t</textarea><button data-run="add@1" data-tap="0.0" data-in-x="1">b</button><svg viewBox="0 0 1 1"><script>window.pwned = 7</${"script"}><circle r="1"/></svg><p id="still">still here</p></div>`;
-              frame.contentWindow!.postMessage({ type: "draw", theme: "light", view: { template: "own", html, css: "" } }, "*");
-              return drawn;
-            });
+            if (await p.evaluate(() => (window as any).pwned !== undefined)) throw new Error(`${where}: the hostile widget's script reached Home's page`);
+            // And markup the layout check never lets through (a <script>, an <iframe>, a <style>, a control): none of
+            // it runs, loads or is drawn.
+            const posted = await post({ template: "own", html: `<div id="direct"><script>window.pwned = 6</${"script"}><iframe src="http://outside.test/f"></iframe><style>@import url(http://outside.test/c.css);</style><textarea>t</textarea><button data-run="add@1" data-tap="0.0" data-in-x="1">b</button><svg viewBox="0 0 1 1"><script>window.pwned = 7</${"script"}><circle r="1"/></svg><p id="still">still here</p></div>`, css: "" }, "<iframe>");
             const direct = await hostile!.evaluate(() => ({
               ran: (window as any).pwned ?? null,
               gone: document.querySelectorAll("#w script, #w iframe, #w style, #w textarea, #w button, #w [data-run], #w [data-tap], #w [data-in-x]").length,
