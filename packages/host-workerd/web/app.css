@@ -23,7 +23,8 @@ body > .wallpaper { position: fixed; }
 .brand-link:hover { color: var(--text); }
 .brand-name { font-size: 17px; font-weight: 650; letter-spacing: var(--track-tight); }
 .glass-bar > a { display: inline-flex; align-items: center; text-decoration: none; font-size: var(--fs-sm); font-weight: 550; }
-.glass-bar > a:hover, .glass-bar > button:hover { color: var(--text); }
+/* Not a .primary button (Edit Home's Done): it keeps its own text colour on its green. */
+.glass-bar > a:hover, .glass-bar > button:not(.primary):hover { color: var(--text); }
 .notice > span { min-width: 0; overflow-wrap: anywhere; }
 /* The tool a change needs, named in its note's sentence: inline text, so its name sits on the line with the words around
    it and a long one wraps like them; its icon on the line's middle. */
@@ -392,8 +393,6 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 /* F4 Edit Home */
 .edit-hint { white-space: nowrap; }
 .home-grid.editing .tile, .home-grid.editing .tile-widget { cursor: grab; }
-/* Edit Home's × on a tool: on the corner of the 60 px icon, which stands 4 px in from the tile's edge (the part's own place is for the old, wider column). */
-.home-grid .tile .edit-x { left: -4px; }
 /* In A–Z order a tool doesn't drag; a widget does. */
 .home-grid.editing.az .tile { cursor: default; }
 .tile-widget .jw-stale-note { pointer-events: none; }

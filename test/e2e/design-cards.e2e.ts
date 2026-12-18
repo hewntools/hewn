@@ -85,6 +85,25 @@ try {
     });
   }
 
+  // The ×'s place is the part's own (ui.css), so the card and the web client agree: the web client's first run checks the
+  // same two numbers on a real Home.
+  await check("Edit Home: a tool's × is on the corner of its icon, a widget's on the corner of its tile", async () => {
+    const { page, close } = await open("home/edit-home.card.html");
+    try {
+      const [x, icon] = [await box(page.locator(".ds-tool > .edit-x")), await box(page.locator(".ds-tool > .app-icon"))];
+      near(x.width, 24, "the × is 24 px wide");
+      near(icon.width, 60, "the icon is 60 px wide");
+      near(icon.left - x.left, 8, "a tool's × starts left of its icon");
+      near(icon.top - x.top, 6, "a tool's × starts above its icon");
+      const widget = page.locator(".tile-widget").first();
+      const [wx, tile] = [await box(widget.locator(".edit-x")), await box(widget)];
+      near(tile.left - wx.left, 8, "a widget's × stands out from its tile's left edge");
+      near(tile.top - wx.top, 8, "a widget's × stands out from its tile's top edge");
+    } finally {
+      await close();
+    }
+  });
+
   await check("Adding a widget: a size's button lies over its preview, which is inert, and a press shows on the preview", async () => {
     const { page, close } = await open("home/edit-home.card.html");
     try {

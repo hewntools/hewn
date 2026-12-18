@@ -2657,6 +2657,32 @@ export const operations = {
       await page.locator('.topbar [aria-label="Order"] button', { hasText: "My order" }).click();
       same("Home right after My order", await tilesOf(page), around(renamed));
       if (!(await drags(page, ".home-grid > .tile[data-id]:not([hidden])"))) throw new Error("back in My order a tool doesn't drag");
+      // Done under the pointer keeps the green button's own text colour, in light mode and in dark: the bar's hover colour is
+      // for its plain buttons. (In dark mode it was the bar's light text on the green, 1.36:1.)
+      for (const colorScheme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme });
+        await page.locator(".topbar .glass-bar > button.primary", { hasText: "Done" }).hover();
+        await page.waitForTimeout(400);
+        const ratio = await page.evaluate(() => {
+          const done = document.querySelector<HTMLElement>(".topbar .glass-bar > button.primary")!;
+          const style = getComputedStyle(done);
+          const dot = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true })!;
+          // A colour as the browser paints it (the sheets give oklch), then its WCAG luminance.
+          const luminance = (colour: string) => {
+            dot.clearRect(0, 0, 1, 1);
+            dot.fillStyle = colour;
+            dot.fillRect(0, 0, 1, 1);
+            const [r, g, b] = [...dot.getImageData(0, 0, 1, 1).data].map((c) => (c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4));
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+          };
+          const [text, ground] = [luminance(style.color), luminance(style.backgroundColor)];
+          return done.matches(":hover") ? (Math.max(text, ground) + 0.05) / (Math.min(text, ground) + 0.05) : -1;
+        });
+        if (ratio < 0) throw new Error("the pointer isn't over Done on Edit Home's bar");
+        if (ratio < 4.5) throw new Error(`Done on Edit Home's bar reads at ${ratio.toFixed(2)}:1 under the pointer in ${colorScheme} mode`);
+      }
+      await page.emulateMedia({ colorScheme: null });
+      await page.mouse.move(0, 0);
       await page.locator(".topbar button", { hasText: "Done" }).click();
       await page.locator(".home-grid:not(.editing) > .tile-widget[data-key]").waitFor();
       if ((await okJson("Home", ownerApi("/home"))).sort !== null) throw new Error("Done didn't save My order");
