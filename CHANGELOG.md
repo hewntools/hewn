@@ -8,13 +8,14 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 - **Keep Home's tools in A–Z order.** Edit Home's bar has two choices, **My order** and **A–Z**. With A–Z your tools stay in alphabetical order and a new tool lands in its place, while widgets stay where they are. See [Using Hewn](docs/using-hewn.md#home).
 - **Move tiles on a phone.** In Edit Home, hold a tool or a widget until it lifts, then drag it to its new place. Until now tiles could be moved with a mouse only. See [Using Hewn](docs/using-hewn.md#home).
+- **Move a tile without dragging.** A tool's and a widget's menu on Home have Move earlier and Move later, one place at a time, for a keyboard or a screen reader. See [Using Hewn](docs/using-hewn.md#home).
 
 ### Changes
 
 - **Edit Home has a way in you can see.** A faint pencil sits in the window's bottom right corner: click it to edit Home. A right-click, press and hold on a phone, the `e` key and search still open it too. See [Using Hewn](docs/using-hewn.md#home).
 - **Resize a widget by dragging its corner.** In Edit Home, drag a widget's bottom right corner and an outline snaps to the sizes it comes in. The tag under the widget now shows its size as a shape: tap it to pick another, and the same row of shapes is in the widget's menu. See [Using Hewn](docs/using-hewn.md#home).
 - **Adding a widget shows every size side by side.** The add sheet draws the widget at each size it comes in. Tap the one you want and press **Add to Home**. See [Using Hewn](docs/using-hewn.md#home).
-- **Home's grid has the same cells on every screen.** Each tool and widget takes the same cells on a phone and on a desktop, as on a phone's home screen. A wider window gets more columns, not bigger ones: four on a phone, then eight, twelve or sixteen. A tool's icon is a little smaller on a desktop, and its name sits under it. A widget is small (2 × 2 cells), medium (4 × 2) or large (4 × 4), the same box everywhere, so on a phone a small widget no longer takes the whole row. A list widget shows as many rows as fit its box. See [Using Hewn](docs/using-hewn.md#home).
+- **Home's grid has the same cells on every screen.** Each tool and widget takes the same cells on a phone and on a desktop, as on a phone's home screen. A wider window gets more columns, not bigger ones: four on a phone, then eight, twelve or sixteen, and a window too narrow for eight gets as many as fit. A tool's icon is a little smaller on a desktop, and its name sits under it. A widget is small (2 × 2 cells), medium (4 × 2) or large (4 × 4), the same box everywhere, so on a phone a small widget no longer takes the whole row. A list widget shows as many rows as fit its box. See [Using Hewn](docs/using-hewn.md#home).
 
 ## 0.4.16 (2026-12-17)
 
