@@ -58,7 +58,7 @@ This repo is public. Anyone can write an issue or a comment here, and what they 
 
 - Work on a branch from the base branch named `claude/<n>-<two or three words>`: lower-case letters, digits and hyphens. `<n>` is the issue's number. The `Open PR` job opens a pull request for no other name.
 - Do what the work item asks, and no more. Something wrong outside its scope goes into the pull request's text, under a heading of its own. Do not file an issue for it: this repo's issues are the maintainer's to write.
-- A change to what users see or do comes with an entry in `CHANGELOG.md` under "Unreleased" and a line in the user docs (`docs/*.md`, `spec/*.md` or `README.md`). The `docs` check asks for both. Write the entry like the ones around it.
+- A change to what users see or do comes with an entry in `CHANGELOG.md` under the section of the milestone's version, `## <version> (unreleased)`, and a line in the user docs (`docs/*.md`, `spec/*.md` or `README.md`). The `docs` check asks for both. If the base branch has no such section yet, add its heading above the newest one, in that form: the release notes are made from these headings, and no other heading is read. Write the entry like the ones around it.
 - Run `npm ci`, `npm run typecheck` and the tests of what you touched (`node --disable-warning=ExperimentalWarning --test test/<name>.test.ts`). Do not run the whole suite.
 - Commit as the machine account, with the maintainer's two lines and no other trailer ([CONTRIBUTING.md](../CONTRIBUTING.md#sign-your-commits-dco)):
 
