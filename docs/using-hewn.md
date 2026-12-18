@@ -12,7 +12,7 @@ An action that ends on another page, such as a build it starts, a version restor
 
 ## Home
 
-Home holds your tools as icons, and the widgets you've put there, in one grid of cells: four columns on a phone, and eight, twelve or sixteen on a wider screen, so a wider window gets more of them, not bigger ones. A widget is small (a square of 2 × 2 cells), medium (4 × 2) or large (4 × 4), the same size on every screen. Click a tool to open it: its own screen if it has one, otherwise its [operations](concepts.md#tools) as forms. A tool with a dot opens what the dot is about instead: a failed build's page (with a link to the tool), or what it waits for you on. The **New** tile asks for a new tool ([Building tools](building-tools.md)), or installs one ([below](#hewns-own-tools)).
+Home holds your tools as icons, and the widgets you've put there, in one grid of cells: four columns on a phone, and eight, twelve or sixteen on a wider screen (a window too narrow for eight gets as many as fit), so a wider window gets more of them, not bigger ones. A widget is small (a square of 2 × 2 cells), medium (4 × 2) or large (4 × 4), the same size on every screen. Click a tool to open it: its own screen if it has one, otherwise its [operations](concepts.md#tools) as forms. A tool with a dot opens what the dot is about instead: a failed build's page (with a link to the tool), or what it waits for you on. The **New** tile asks for a new tool ([Building tools](building-tools.md)), or installs one ([below](#hewns-own-tools)).
 
 ![Home with seven tools as icons (Running Log, Reading List, Habits, Plant Log, Kid Quotes, Aurora Watch, Gift Ideas), Aurora Watch marked as waiting for you, and four widgets below them: today's habits, the book on the nightstand at 79%, a kid quote, and a plant that needs water](images/home.png)
 
@@ -26,7 +26,7 @@ Right-click a widget for **Open**, **Refresh**, **Options…** (for a widget tha
 
 **Edit Home:** click the faint pencil in the window's bottom right corner, or press `e`. A right-click on empty space (press and hold on a phone) has Edit Home too. Then:
 
-- Drag tiles to move them. On a phone, hold a tile until it lifts, then drag it: a dashed gap shows where it will land. A swipe still scrolls Home, and a lifted tile held at the top or bottom of the screen scrolls it too.
+- Drag tiles to move them. On a phone, hold a tile until it lifts, then drag it: a dashed gap shows where it will land. A swipe still scrolls Home, and a lifted tile held at the top or bottom of the screen scrolls it too. Without dragging: a tile's menu has **Move earlier** and **Move later**, one place at a time.
 - **My order** or **A–Z** sets how your tools are ordered. With **A–Z** they stay in alphabetical order, and a new tool lands in its place. Widgets stay where they are, and you can still drag a widget, though not a tool. **My order** keeps every tile where it is at that moment, and tools drag again.
 - Drag a widget's bottom right corner to resize it: an outline snaps to the sizes the widget comes in. The tag under the widget shows its size as a shape; tap it to pick another. × removes the widget.
 - × on a tool hides it from Home: it's still in search, and **Show on Home** in its menu brings it back.
