@@ -3047,15 +3047,17 @@ export const operations = {
           }
         }
       }
-      // A placed strip whose widget its tool no longer has says so in one line that fits the strip. (The answer Home
-      // gets is changed on its way to the page: a tool that drops a widget takes a build.)
+      // A placed strip whose widget its tool no longer has says so in one line that fits the strip, in the font here
+      // and in a wider one: with its letters spread until the line is 128 px wide (DejaVu Sans, the font of CI's
+      // Linux, draws it 127 px wide; a Mac's 117) all of it still shows, and wider than the strip it ends in "…" on
+      // its one line. (The answer Home gets is changed on its way to the page: a tool that drops a widget takes a build.)
       for (const scheme of ["light", "dark"] as const) {
         const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: scheme });
         await ctx.addCookies(await page.context().cookies());
         const p = await ctx.newPage();
         try {
           await p.route(/\/api\/home(\?.*)?$/, async (route: any) => {
-            const answer = await route.fetch();
+            const answer = await sendOn(route);
             const home = await answer.json();
             for (const e of home.layout ?? []) if (e.type === "widget" && e.size === "strip") Object.assign(e, { missing: true, view: undefined, own: undefined, title: undefined });
             await route.fulfill({ response: answer, json: home });
@@ -3063,16 +3065,27 @@ export const operations = {
           await p.goto(`${web}/#/`);
           const strip = p.locator(".jw-strip");
           await strip.locator(".jw-empty").waitFor({ timeout: 20_000 });
-          const said = await strip.evaluate((el: Element) => {
-            const words = el.querySelector(".jw-empty")!;
-            const text = document.createRange();
-            text.selectNodeContents(words);
-            return { text: el.textContent, lines: text.getClientRects().length, cut: el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1 };
-          });
-          if (JSON.stringify(said) !== JSON.stringify({ text: "Gone from the tool.", lines: 1, cut: false })) throw new Error(`in ${scheme}, a strip whose widget is gone shows ${JSON.stringify(said)}`);
-          // The widgets beside it have drawn before the picture is taken.
+          // The widgets beside it have drawn before a picture is taken.
           await p.waitForFunction(() => document.querySelectorAll(".jw-own > iframe:not([hidden])").length >= 3, null, { timeout: 20_000 });
-          await p.screenshot({ path: shot(`gone-strip-${scheme}`) });
+          let own = 0;
+          for (const [wide, whole] of [[0, true], [128, true], [170, false]] as const) {
+            const said = await strip.evaluate((el: Element, [wide, own]: number[]) => {
+              const words = el.querySelector(".jw-empty")!;
+              const text = document.createRange();
+              text.selectNodeContents(words);
+              // The page's policy has no inline styles: the rule goes into one of its own sheets.
+              const sheet = [...document.styleSheets].at(-1)!;
+              if (wide) sheet.insertRule(`.jw-strip > .jw-empty { letter-spacing: ${(wide - own) / words.textContent!.length}px; }`, sheet.cssRules.length);
+              // A line that ends in "…" has two boxes, side by side: lines are counted by where they start.
+              const lines = new Set([...text.getClientRects()].map((box) => Math.round(box.top))).size;
+              return { text: el.textContent, lines, cut: el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1, whole: words.scrollWidth <= words.clientWidth, width: text.getBoundingClientRect().width };
+            }, [wide, own]);
+            own ||= said.width;
+            const { width, ...shows } = said;
+            if (JSON.stringify(shows) !== JSON.stringify({ text: "Gone from the tool.", lines: 1, cut: false, whole })) throw new Error(`in ${scheme}, a strip whose widget is gone shows ${JSON.stringify(said)}${wide ? ` with its line ${wide} px wide` : ""}`);
+            if (wide && Math.abs(width - wide) > 1) throw new Error(`in ${scheme}, the gone strip's line was to be ${wide} px wide for this check and is ${width}`);
+            if (whole) await p.screenshot({ path: shot(wide ? `gone-strip-${scheme}-wider` : `gone-strip-${scheme}`) });
+          }
         } finally {
           await ctx.close();
         }
