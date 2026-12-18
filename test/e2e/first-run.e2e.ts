@@ -2929,6 +2929,9 @@ export const operations = {
           await press("Tick Post the letter");
           await press("About");
           await big.locator(".jw-own.busy").waitFor({ timeout: 1200 });
+          // The line runs along the tile's top from its left edge to its right one (the tile's corners cut it).
+          const line = await big.locator(".jw-own.busy").evaluate((el: Element) => [getComputedStyle(el, "::after").left, getComputedStyle(el, "::after").right, getComputedStyle(el, "::after").top].join());
+          if (line !== "0px,0px,0px") throw new Error(`${where}: the busy line isn't edge to edge: ${line}`);
           await p.screenshot({ path: shot(`widget-taps-busy-${width}-${scheme}`) });
           await p.waitForFunction(() => !document.querySelector(".tile-widget.w-large .jw-own.busy, .tile-widget.w-large .jw-tap[aria-busy]"), null, { timeout: 10_000 });
           slow = 0;
