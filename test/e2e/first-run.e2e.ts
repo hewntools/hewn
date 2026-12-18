@@ -2890,13 +2890,43 @@ export const operations = {
       await page.reload();
       await page.locator(WIDGET).waitFor();
 
-      // The way in: the edit glyph pinned to the window's bottom right corner; gone while Edit Home is open.
+      // The way in: the edit glyph pinned to the window's bottom right corner; gone while Edit Home is open. Its
+      // tooltip is the design system's part: the element right after it, which its aria-describedby names, and no title.
       const way = await page.evaluate(() => {
         const b = document.querySelector(".home-edit")!;
+        const tip = b.nextElementSibling as HTMLElement | null;
         const r = b.getBoundingClientRect();
-        return { name: b.getAttribute("aria-label"), title: b.getAttribute("title"), right: Math.round(innerWidth - r.right), bottom: Math.round(innerHeight - r.bottom), size: Math.round(r.width), fixed: getComputedStyle(b).position };
+        return {
+          name: b.getAttribute("aria-label"),
+          title: b.getAttribute("title"),
+          tip: tip?.matches('.tip[role="tooltip"]') && tip.id === b.getAttribute("aria-describedby") ? tip.textContent : null,
+          shows: tip ? getComputedStyle(tip).visibility : "",
+          right: Math.round(innerWidth - r.right),
+          bottom: Math.round(innerHeight - r.bottom),
+          size: Math.round(r.width),
+          fixed: getComputedStyle(b).position,
+        };
       });
-      if (way.name !== "Edit Home" || way.title !== "Edit Home · E" || way.fixed !== "fixed" || way.size !== 36 || way.right > 24 || way.bottom > 24) throw new Error(`the way into Edit Home: ${JSON.stringify(way)}`);
+      if (way.name !== "Edit Home" || way.title !== null || way.tip !== "Edit Home · E" || way.shows !== "hidden" || way.fixed !== "fixed" || way.size !== 36 || way.right > 24 || way.bottom > 24) throw new Error(`the way into Edit Home: ${JSON.stringify(way)}`);
+      // Under the pointer the tooltip shows after a moment, over the button and inside the window. Escape puts it
+      // away until the pointer has left the button; then it is ready again, not showing.
+      const tipNow = () =>
+        page.evaluate(() => {
+          const t = document.querySelector<HTMLElement>(".home-edit + .tip")!;
+          const [r, b, look] = [t.getBoundingClientRect(), document.querySelector(".home-edit")!.getBoundingClientRect(), getComputedStyle(t)];
+          return { hidden: t.hidden, shows: !t.hidden && look.visibility === "visible" && look.opacity === "1", over: r.bottom <= b.top && r.left >= 0 && r.right <= innerWidth && r.top >= 0 };
+        });
+      await page.locator(".home-edit").hover();
+      await page.waitForFunction(() => getComputedStyle(document.querySelector(".home-edit + .tip")!).opacity === "1", undefined, { timeout: 5000 }).catch(() => {});
+      let tip = await tipNow();
+      if (!tip.shows || !tip.over) throw new Error(`the way in's tooltip under the pointer: ${JSON.stringify(tip)}`);
+      await page.keyboard.press("Escape");
+      tip = await tipNow();
+      if (!tip.hidden) throw new Error(`Escape leaves the way in's tooltip: ${JSON.stringify(tip)}`);
+      await page.mouse.move(20, 300);
+      await page.waitForFunction(() => !document.querySelector<HTMLElement>(".home-edit + .tip")!.hidden, undefined, { timeout: 5000 }).catch(() => {});
+      tip = await tipNow();
+      if (tip.hidden || tip.shows) throw new Error(`the pointer gone, the way in's tooltip: ${JSON.stringify(tip)}`);
       await page.locator(".home-edit").click();
       await page.locator(".home-grid.editing").waitFor();
       if (await page.locator(".home-edit").isVisible()) throw new Error("the way in still shows in Edit Home");

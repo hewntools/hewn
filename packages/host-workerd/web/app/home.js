@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Home: the first run, the grid of tools and widgets, and Edit Home; and who builds tools.
-import { api, appIcon, caps, commandBlock, enc, fail, glyphCells, h, holdRefreshes, invalidateCaps, menuFrom, openMenu, refreshesHeld, resumeRefreshes, setWallpaper, skeleton, svg, tintOf, toast, withContextMenu } from "../kit.js";
+import { api, appIcon, caps, commandBlock, enc, fail, glyphCells, h, holdRefreshes, invalidateCaps, menuFrom, openMenu, refreshesHeld, resumeRefreshes, setWallpaper, skeleton, svg, tintOf, tipFor, toast, withContextMenu } from "../kit.js";
 import { agentTile, agentTileOf, buildJobs, jobPicker } from "./agents.js";
 import { connectDialog } from "./connect.js";
 import { grantsSheet } from "./grants.js";
@@ -236,12 +236,14 @@ async function home({ editing = false, auto = false } = {}) {
     if (!grid.classList.contains("editing")) openMenu([["Edit Home", enterEdit]], e.clientX, e.clientY);
   });
   // The way in that shows (#269): Hewn's edit glyph, faint in the window's bottom right corner, at full strength
-  // under the pointer or the keyboard's focus. Gone while Edit Home is open: Done is the way out.
-  const editBtn = h("button", { type: "button", class: "home-edit", "aria-label": "Edit Home", title: "Edit Home · E", onclick: () => enterEdit() }, editGlyph());
+  // under the pointer or the keyboard's focus, where its tooltip names it and its key. Gone while Edit Home is open:
+  // Done is the way out.
+  const editBtn = h("button", { type: "button", class: "home-edit", "aria-label": "Edit Home", onclick: () => enterEdit() }, editGlyph());
+  const editTip = tipFor(editBtn, "home-edit-tip", "Edit Home · E");
   onKey("e", enterEdit);
   onKey("Escape", () => grid.classList.contains("editing") && exitEdit());
   // Beside Home's box, not in it: that box is a container, and the button is pinned to the window.
-  view(header, sandboxNotice(), main, editBtn);
+  view(header, sandboxNotice(), main, editBtn, editTip);
   if (editing) enterEdit();
 
   // Home asks what changed since it last asked (Hewn's one number, core platform/changes.ts): a page's own refresh, so
