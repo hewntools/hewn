@@ -2703,7 +2703,8 @@ export const operations = {
       // A widget moves the same way: to the first tile's left half, so it is first. While it is held its gap is the
       // widget's own box, so nothing under it moves up.
       const last = moved.length - 1;
-      const boxOf = (sel: string) => phone.evaluate((sel: string) => { const r = document.querySelector(sel)!.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(" "); }, sel);
+      // Its place in the grid's layout, not what is painted: Edit Home's tiles never hold still, and the page scrolls to the tile that is held.
+      const boxOf = (sel: string) => phone.evaluate((sel: string) => { const el = document.querySelector<HTMLElement>(sel)!; return [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight].join(" "); }, sel);
       const widgetBox = await boxOf(`.home-grid > .tile-widget[data-key="${widgetKey}"]`);
       await touch("touchStart", await pointOn(last));
       await phone.waitForTimeout(400);
