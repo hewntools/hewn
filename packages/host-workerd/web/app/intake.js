@@ -584,7 +584,7 @@ const buildWidgets = (cap, request, conversation, ask = {}) => api(`/capabilitie
  * (so another tab's pick in between doesn't change it); looked at again, it shows what's set now.
  */
 function modelChip() {
-  const name = h("span", {}, "Model");
+  const name = h("span", { class: "model-name" }, "Model");
   const effortEl = h("span", { class: "faint" });
   const chip = h("button", { type: "button", class: "ghost sm model-chip", "aria-haspopup": "menu", title: "Model for building (Settings › AI)" }, name, effortEl, h("span", { class: "caret", "aria-hidden": "true" }));
   let ctx = null;

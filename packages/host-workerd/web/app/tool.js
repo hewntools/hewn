@@ -40,7 +40,7 @@ function appBar(c, { onChange, preview, back } = {}) {
 }
 
 const DRAWER_WIDTH = "hewn.drawer.width";
-// Narrower than this and the box's tools (Attach, the model, Send) no longer fit on a line.
+// The drawer's usual width is its narrowest. The box's tools (Attach, Draft now, the model, Send) take two lines there.
 const DRAWER_MIN = 420;
 const drawerWidth = (w) => Math.round(Math.max(DRAWER_MIN, Math.min(w, window.innerWidth * 0.7, 960)));
 /**
