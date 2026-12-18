@@ -230,7 +230,7 @@ A host validates a new version, then promotes it. Hewn does this, in order:
 4. Every operation in `requires.capabilities` exists.
 5. Migrations are append-only and non-destructive.
 6. All test cases pass. Every widget's operation needs a case, and its output must be a view a template can draw, or (since 2.8) data that fills the widget's layout. Since 2.5: if there's `sample/calls.json`, it replays in order on a fresh database, every call without an error. In both (since Hewn 0.4.11), an operation not declared `destructive` that leaves a table with fewer rows (or drops it) and adds none to it fails (`set_place leaves nights with fewer rows and adds none: declare it destructive`).
-7. If there's a UI, it's rendered headlessly on an empty database, in light and dark mode, on a desktop screen (1280 px wide) and a phone's (390 px), and (since 2.5, with sample data) again on a database filled with it; an uncaught error, a `console.error` or a failed request on either screen fails the version. The owner's screenshot is the filled one. Changed card widgets are drawn in every size they offer, showing what they'd show with the sample data when there is some, whether or not the tool has a UI: the owner sees that sheet beside the UI's screenshot. A widget the tool draws is filled with the sample data instead, and a layout that can't be filled fails the version.
+7. If there's a UI, it's rendered headlessly on an empty database, in light and dark mode, on a desktop screen (1280 px wide) and a phone's (390 px), and (since 2.5, with sample data) again on a database filled with it; an uncaught error, a `console.error` or a failed request on either screen fails the version. The owner's screenshot is the filled one. Changed card widgets are drawn in every size they offer, showing what they'd show with the sample data when there is some, whether or not the tool has a UI: the owner sees that sheet beside the UI's screenshot. A widget the tool draws (since 2.8) is on that sheet too, in the frame it has on Home, when its manifest entry or its layout file changed; [what validation holds it to](#a-widget-the-tool-draws-since-28) is with its rules.
 8. Migrations are dry-run on a copy of the live database.
 9. The version is frozen (immutable). If an agent asked for a new tool or a change to an existing one, or wrote and submitted it, it goes live or waits for the owner's review (build status `review`) by the agent's approval mode ([agents.md](agents.md#builds)): on Checking required it waits; on Full auto it waits only when it asks for new access or a new setting. The owner approves or rejects exactly this version, looking at its diff and its renders.
 10. The live database is backed up, migrations are applied, and the version becomes active.
@@ -459,9 +459,26 @@ Everything else is left out: a `<script>`, an inline handler such as `onclick`, 
 **Fitting the box.** The frame is exactly the widget's box, and what falls outside it is cut off:
 
 - Sizes are `strip` 158 × 60 px, `small` 158 × 158, `medium` 338 × 158 and `large` 338 × 354, the same on a phone and on a desktop.
-- The host puts the tool's icon in the top right corner. Keep 36 × 36 px free there.
+- The host puts the tool's icon in the top right corner. Keep 36 × 36 px free there: validation fails a size that draws in it.
 - The background is the tool's to paint. A widget that paints none sits on the host's surface.
 - The frame loads the host's style sheet and follows the owner's light or dark theme, so the CSS can use its tokens (`var(--text)`, `var(--text-2)`, `var(--surface-2)`) and `light-dark()`.
+
+**What validation holds it to.** A version that fails one of these fails with a line that says what to fix. The first two are checked on every version, since the operation's code decides what fills the layout. The ones that need the frame are checked when the widget's manifest entry or its layout file changed.
+
+- **It fills.** The layout is filled with the test case's result, and with the sample data's when there is some. A result that can't fill it fails. Where the widget's call on the sample data fails, the test case's result fills it and the build's log says so.
+- **Data stays text.** Each size is filled a second time, with markup put into every text of the data. It must come out with the same elements and attributes as the first time: no element more, no tap target more.
+- **Nothing is left out.** The host draws every offered size in the frame, in light and in dark. If the frame left anything out of the layout (a script, a handler, a link, a form, a frame, an outside address), the version fails and the line names each thing and the layout file.
+- **It fits.** A size whose content is cut off fails: show less at that size, or don't offer it.
+- **The icon's corner is free.** A size fails when something of the tool's shows in the top right 36 × 36 px, and the line names it:
+  - text;
+  - an `<img>`;
+  - a shape of an `<svg>`;
+  - an element with a border or a background of its own that is smaller than the widget. One that fills the widget is its background, and the icon sits on it.
+- **What it can't see.** Keep these right yourself:
+  - what is painted without an element of its own in the corner: a `::before` or `::after`, a shadow, the bright part of a gradient;
+  - whether text can be read against its background. Nothing checks contrast.
+
+The fit and the corner are measured in the same fonts on every machine (the ones the card widgets are measured in, see [Rules](#rules)), whatever fonts the CSS names. On a machine with none of them, neither is measured, and the build's log says so. The sheet's picture shows the widget in the fonts the CSS names.
 
 **Taps and chats.** The widget takes no taps of its own: a tap anywhere on it goes where `open` says. In an agent's chat it is shown as its plain words.
 

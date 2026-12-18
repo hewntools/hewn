@@ -41,7 +41,8 @@
 .rl.x .book { align-items: center; gap: 8px; }
 .rl.x .cover { width: 22px; height: 34px; }
 .rl.x .cover::before { inset: 3px 2px 3px 6px; }
-.rl.x .col { gap: 6px; }
+/* Two px more than it needs: the percent stays below the corner Hewn keeps for its icon. */
+.rl.x .col { gap: 8px; }
 .rl.x .title { font-size: 12px; padding-right: 24px; }
 .rl.x .row { display: flex; align-items: center; gap: 6px; }
 .rl.x .mark { flex: 1; padding: 0; }
