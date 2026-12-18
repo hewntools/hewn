@@ -171,7 +171,7 @@ textarea.composer-input { flex: 1; min-height: 44px; max-height: 40vh; resize: n
 .model-chip .faint { font-weight: 400; }
 /* A name wider than the whole row (a full model name on a phone) ends in …, so the chip stays inside the box too. */
 .composer-tools > .model-chip { max-width: 100%; }
-.model-chip > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
+.model-chip > .model-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
 .model-chip > .faint, .model-chip > .caret { flex: none; }
 .model-chip .caret { width: 7px; height: 7px; margin: -3px 2px 0 2px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); opacity: .7; }
 .model-chip[aria-expanded="true"] .caret { transform: rotate(225deg); margin-top: 3px; }
