@@ -380,6 +380,8 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 /* F4 Edit Home */
 .edit-hint { white-space: nowrap; }
 .home-grid.editing .tile, .home-grid.editing .tile-widget { cursor: grab; }
+/* Edit Home's × on a tool: on the corner of the 60 px icon, which stands 4 px in from the tile's edge (the part's own place is for the old, wider column). */
+.home-grid .tile .edit-x { left: -4px; }
 /* In A–Z order a tool doesn't drag; a widget does. */
 .home-grid.editing.az .tile { cursor: default; }
 /* The add sheet's sizes, side by side (.size-strip), on a card with no padding of its own. */
@@ -390,8 +392,6 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 /* Edit Home (#269): the row of shapes a widget's size tag opens, under the widget, and the outline its corner's drag draws, snapped to a shape. */
 .tile-widget > .size-pop { position: absolute; z-index: 3; top: calc(100% + 22px); left: 0; }
 .tile-widget > .resize-outline { position: absolute; left: 0; top: 0; z-index: 2; box-sizing: border-box; border: 2px dashed var(--accent-ink); border-radius: var(--radius-lg); pointer-events: none; }
-/* A tile on its way under a finger (#272, the part is .tile-lifted): out of the grid's flow whatever the tile's own position, and the finger's place is read through it. */
-.home-grid > .tile-lifted { position: fixed; pointer-events: none; }
 .tile-widget .jw-stale-note { pointer-events: none; }
 
 /* F5 Add a widget */

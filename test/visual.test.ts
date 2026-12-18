@@ -532,7 +532,7 @@ describe("visual validation: widgets", () => {
     // The chat's page styles its card as tall as its content (#w .jw { height: auto }): its own CSS, with Home's boxes beside it.
     const chat = /<style>([\s\S]*)<\/style>/.exec(await widgetAppHtml(sourceAsset))![1];
     const html = `<!doctype html><meta charset="utf-8"><style>${chat}</style><style>.box { margin: 8px; } .box.small { width: 158px; height: 158px; } .box.medium { width: 338px; height: 158px; } .box.large { width: 338px; height: 354px; }</style>
-<div id="home"></div><div id="w"></div><div id="buttons"></div>
+<div id="home"></div><div id="w"></div><div id="buttons"></div><div id="shown" class="box small"></div>
 <script type="module">
 import { renderWidget } from "/platform-ui/widgets.js";
 const view = { template: "list", items: ["One", "Two", "Three", "Four", "Five"].map((title) => ({ title, detail: "A line under it" })) };
@@ -543,6 +543,7 @@ for (const size of ["small", "medium", "large"]) {
 }
 const long = { template: "text", text: "A note.", buttons: [1, 2].map((n) => ({ label: "Mark the whole thing as done today", operation: "done@" + n })) };
 for (const size of ["medium", "large"]) renderWidget(document.getElementById("buttons").appendChild(Object.assign(document.createElement("div"), { className: "box " + size })), long, { size, title: "Note", onButton: () => {} });
+renderWidget(document.getElementById("shown"), { ...view, reveal: "A long answer. ".repeat(30) }, { size: "small", title: "List" });
 </script>`;
     const server = createServer(async (req, res) => {
       const asset = req.url === "/" ? undefined : await sourceAsset(req.url!.slice(1));
@@ -563,6 +564,11 @@ for (const size of ["medium", "large"]) renderWidget(document.getElementById("bu
       // large one puts the second under the first, each label whole.
       const rows = await page.eval<[rows: number, cut: boolean][]>(`[...document.querySelectorAll("#buttons .jw")].map((w) => { const all = [...w.querySelectorAll(".jw-buttons .jw-button")]; return [new Set(all.map((b) => b.offsetTop)).size, all.some((b) => b.scrollWidth > b.clientWidth)]; })`);
       assert.deepEqual(rows, [[1, true], [2, false]]);
+      // "Show" swaps a list for its hidden text: the fit leaves that text alone, however long, and counts no "+N more"
+      // under it.
+      await page.eval(`document.querySelector("#shown .jw-show").click()`);
+      await new Promise((r) => setTimeout(r, 400));
+      assert.deepEqual(await page.eval(`[!!document.querySelector("#shown .jw-reveal"), document.querySelector("#shown .jw-more")?.textContent ?? null]`), [true, null]);
     } finally {
       await b.close();
       server.close();

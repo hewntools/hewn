@@ -161,7 +161,6 @@ async function home({ editing = false, auto = false } = {}) {
     for (const el of azOrder([...grid.children].filter((el) => el !== add), names)) grid.insertBefore(el, add);
   };
   const inFolders = new Set([...folders.values()].flatMap((f) => f.ids));
-  const shown = list.filter((c) => !hiddenIds.has(c.id) && !inFolders.has(c.id)).length + folders.size;
   // A folder's changes are the layout written anew, then Home drawn again.
   const saveEntries = (entries) => {
     const again = homeAgain();
@@ -203,9 +202,13 @@ async function home({ editing = false, auto = false } = {}) {
     entries.splice(at, 1, ...f.ids.map((id) => ({ type: "icon", id })));
     return saveEntries(entries);
   };
-  // Columns its tiles would fill in one row (a widget spans 2 or 4), so a short Home stays centred.
-  const cells = shown + widgets.reduce((n, w) => n + (w.entry.size === "small" ? 2 : 4), 0) + 1;
-  grid.style.setProperty("--n", String(cells));
+  // Columns its tiles would fill in one row (a widget spans 2 or 4), so a short Home stays centred. Worked out again
+  // when a tile comes, goes, is hidden or changes size (Edit Home's ×, a widget's size), so a widget never spans more
+  // columns than the grid has. The gap a moving tile leaves stands for that tile and isn't counted.
+  const columnsOf = (el) => (el.hidden || el.classList.contains("tile-gap") ? 0 : !el.classList.contains("tile-widget") ? 1 : /\bw-(small|strip)\b/.test(el.className) ? 2 : 4);
+  const fitColumns = () => grid.style.setProperty("--n", String([...grid.children].reduce((n, el) => n + columnsOf(el), 0)));
+  fitColumns();
+  new MutationObserver((changes) => changes.some((m) => (m.type === "childList" ? m.target === grid : m.target.parentElement === grid)) && fitColumns()).observe(grid, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "hidden"] });
   // In A–Z order a drag moves a widget, never a tool.
   // Nothing moves while a widget's corner is dragged.
   const movable = (el) => !grid.classList.contains("resizing") && !(sort && names.has(el));
@@ -649,8 +652,9 @@ function enableTouchMove(grid, movable = () => true) {
     if (!editing() || !el.isConnected) return;
     const r = el.getBoundingClientRect();
     const span = getComputedStyle(el);
-    // The gap takes the tile's cells: one for a tool, a widget's box for a widget.
-    const gap = h("div", { class: "tile-gap", "aria-hidden": "true", style: { "grid-column-end": span.gridColumnEnd, "grid-row-end": span.gridRowEnd, ...(el.matches(".tile-widget") ? {} : { "justify-self": "center" }) } });
+    // The gap takes the tile's cells: one for a tool, a widget's box for a widget (its "span 2" is the line it starts at).
+    const cells = { "grid-column-start": span.gridColumnStart, "grid-column-end": span.gridColumnEnd, "grid-row-start": span.gridRowStart, "grid-row-end": span.gridRowEnd };
+    const gap = h("div", { class: "tile-gap", "aria-hidden": "true", style: { ...cells, ...(el.matches(".tile-widget") ? {} : { "justify-self": "center" }) } });
     const probe = h("i", { "aria-hidden": "true", style: { position: "fixed", left: "0", top: "0", width: "0", height: "0", outline: "none", "pointer-events": "none" } });
     grid.insertBefore(gap, el);
     grid.append(probe);
