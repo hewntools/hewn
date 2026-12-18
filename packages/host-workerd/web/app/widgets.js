@@ -303,7 +303,8 @@ async function addWidgetSheet({ capabilityId, widget, onAdded } = {}) {
       render();
       return [h("h2", { class: "flush" }, "Add a widget"), body];
     },
-    { width: 640 },
+    // Wide enough on a desktop for all four sizes side by side (on a phone the row scrolls sideways).
+    { width: 880 },
   );
   if (added) onAdded ? again() : (location.hash === "" || location.hash === "#/") && again();
 }
