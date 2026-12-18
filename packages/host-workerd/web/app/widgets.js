@@ -23,17 +23,12 @@ const renderer = async () => (await ui()).renderWidget;
 
 // ---------- a widget its tool draws (ABI 2.8) ----------
 
-/** The frames of such widgets: one listener hears them all, and each is drawn again when light or dark changes. */
-const ownFrames = new Set();
-/** Those on the page now. One that has left it is forgotten. */
-function liveFrames() {
-  const live = [];
-  for (const f of ownFrames) {
-    if (f.el.isConnected) (f.shown = true), live.push(f);
-    else if (f.shown) ownFrames.delete(f);
-  }
-  return live;
-}
+/**
+ * The frames of such widgets on the page now: one listener hears them all, and each is drawn again when light or
+ * dark changes. Each tile carries its own (`el.ownFrame`), and the page is where they are looked up, so one that
+ * left the page, or never reached it, is held by nothing.
+ */
+const liveFrames = () => [...document.querySelectorAll(".jw-own")].flatMap((el) => (el.ownFrame ? [el.ownFrame] : []));
 // A frame has an origin of its own, so it is known by its window.
 addEventListener("message", (ev) => liveFrames().find((f) => f.frame.contentWindow === ev.source)?.heard(ev.data));
 const redrawOwn = () => liveFrames().forEach((f) => f.post());
@@ -104,7 +99,7 @@ function ownFrame(c, label, onTap) {
     }
     if (held >= 0) made[Math.min(held, made.length - 1)]?.focus({ preventScroll: true });
   }
-  ownFrames.add(f);
+  el.ownFrame = f;
   return f;
 }
 
