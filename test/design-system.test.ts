@@ -335,13 +335,16 @@ test("Hewn's edit glyph is one shape: in the web client's table, in its file, an
   const rows = /^\s*edit: \[([^\]]+)\]/m.exec(read(GLYPH_TABLE))?.[1].match(/[.#]{5}/g);
   assert.equal(rows?.length, 5, `${GLYPH_TABLE} has an edit glyph of five rows`);
   assert.deepEqual(rowsOf(read("design/hewn/glyphs/hewn/edit.svg")), rows, "design/hewn/glyphs/hewn/edit.svg");
-  const wayIn = [...read(EDIT_HOME_CARD).matchAll(/<button\b[^>]*\bclass="home-edit\b[^>]*>(<svg\b.*?<\/svg>)/g)];
-  assert.ok(wayIn.length > 0, "the Edit Home card shows the way in");
-  for (const [, svg] of wayIn) {
-    assert.deepEqual(rowsOf(svg), rows, "the way in on the Edit Home card");
+  // Every card that draws the way in, not one named here: a card that comes later is held to the shape too.
+  const wayIn = cards().flatMap((card) =>
+    [...read(join(HOME, card)).matchAll(/<button\b[^>]*\bclass="home-edit\b[^>]*>(<svg\b.*?<\/svg>)/g)].map(([, svg]) => ({ card, svg })),
+  );
+  assert.ok(wayIn.some(({ card }) => join(HOME, card) === EDIT_HOME_CARD), "the Edit Home card shows the way in");
+  for (const { card, svg } of wayIn) {
+    assert.deepEqual(rowsOf(svg), rows, `the way in on ${card}`);
     // Its pixels stand apart: 3 px each with 1 px between when the glyph is 19 px.
-    assert.match(svg, /^<svg viewBox="0 0 4\.75 4\.75"/, "the way in's glyph is 4.75 units wide and high");
-    assert.ok([...svg.matchAll(/<rect\b[^>]*>/g)].every(([rect]) => /width="0\.75" height="0\.75"/.test(rect)), "each of its pixels is 0.75 of a cell");
+    assert.match(svg, /^<svg viewBox="0 0 4\.75 4\.75"/, `the way in's glyph on ${card} is 4.75 units wide and high`);
+    assert.ok([...svg.matchAll(/<rect\b[^>]*>/g)].every(([rect]) => /width="0\.75" height="0\.75"/.test(rect)), `each of its pixels on ${card} is 0.75 of a cell`);
   }
   const icons = [...read("design/hewn/cards/guidelines/icons-hewn.card.html").matchAll(/(<svg\b(?:(?!<svg\b).)*?<\/svg>)<\/span><span class="lbl"[^>]*>edit</g)];
   assert.ok(icons.length > 0, "the icons card shows the edit glyph");
