@@ -417,9 +417,12 @@ describe("release notes for About", () => {
   keeps the line after it.
   - Two.
 
-  More of the bullet's own, after a blank line.
+    More of two, indented as far as its text.
 
-    Still two's, indented as far as its text.
+  More of the bullet's own, after a blank line,
+  and the line after it.
+
+    This too, though indented: the list is left.
 - A list under a list:
   - One.
     - Under one.
@@ -437,7 +440,7 @@ describe("release notes for About", () => {
           { text: "**Lists read as lists.** A bullet can carry one:", sub: ["**First.** One `thing`, see [the docs](docs/using-hewn.md).", "Second, which runs over two lines.", "A list under a sub-bullet stays with the same bullet."] },
           "Smaller fix.",
           { text: "A bullet with one sub-bullet.", sub: ["Only one."] },
-          { text: "**After its list,** a bullet can go on: More of the bullet's own, after a blank line.", sub: ["One, which without a blank line keeps the line after it.", "Two. Still two's, indented as far as its text."] },
+          { text: "**After its list,** a bullet can go on: More of the bullet's own, after a blank line, and the line after it. This too, though indented: the list is left.", sub: ["One, which without a blank line keeps the line after it.", "Two. More of two, indented as far as its text."] },
           { text: "A list under a list: More of the bullet.", sub: ["One. More of one, after its list.", "Under one.", "Also under one."] },
         ],
       },

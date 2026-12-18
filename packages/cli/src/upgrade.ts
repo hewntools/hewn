@@ -245,7 +245,8 @@ export const CHANGELOG_RAW = "https://raw.githubusercontent.com/hewntools/hewn/m
  * lines indented). An indented "- " is a sub-bullet of the bullet above it, at any depth, and a
  * continuation line joins the bullet or sub-bullet it follows. After a blank line it joins, as in
  * Markdown, the one whose text it is indented as far as: the last sub-bullet, else the sub-bullet
- * that one is under, and so on up to the bullet itself. Two things the notes don't keep, so the
+ * that one is under, and so on up to the bullet itself; a list it has left stays left for the
+ * lines after it. Two things the notes don't keep, so the
  * CHANGELOG doesn't write them: a list under a sub-bullet is read as more sub-bullets of the same
  * bullet, and a paragraph after a list joins the text before that list, so it reads ahead of it.
  * Unreleased headings are skipped.
@@ -259,9 +260,10 @@ export function notesSince(changelog: string, version: string, max = 3): Release
   };
   const out: ReleaseNotes[] = [];
   let cur: ReleaseNotes | undefined;
-  // For the bullet being read, the column each of its sub-bullets' text starts at; and whether a blank line has come
-  // since the last line of text.
+  // For the bullet being read: the column each of its sub-bullets' text starts at, which of them the last line of text
+  // went to (-1: the bullet itself), and whether a blank line has come since that line.
   let cols: number[] = [];
+  let to = -1;
   let gap = false;
   for (const raw of changelog.split("\n")) {
     const head = /^## (\d+\.\d+\.\d+)(?:\s+\(([^)]*)\))?\s*$/.exec(raw);
@@ -279,6 +281,7 @@ export function notesSince(changelog: string, version: string, max = 3): Release
     if (raw.startsWith("- ")) {
       cur.items.push(raw.slice(2).trim());
       cols = [];
+      to = -1;
     } else if (/^\s+\S/.test(raw) && cur.items.length) {
       const at = cur.items.length - 1;
       const item = cur.items[at];
@@ -286,12 +289,12 @@ export function notesSince(changelog: string, version: string, max = 3): Release
       const indent = raw.length - raw.trimStart().length;
       if (text.startsWith("- ")) {
         cur.items[at] = typeof item === "string" ? { text: item, sub: [text.slice(2).trim()] } : { text: item.text, sub: [...item.sub, text.slice(2).trim()] };
-        cols.push(indent + 2);
+        to = cols.push(indent + 2) - 1;
       } else if (typeof item === "string") cur.items[at] = `${item} ${text}`;
       else {
-        // Without a blank line: what it follows. After one: from the last sub-bullet up through the ones it is under
-        // (the nearest before it that starts further left), the first whose text starts no further right than this line.
-        let to = item.sub.length - 1;
+        // Without a blank line it joins what the last line of text went to. After one, it leaves each sub-bullet whose
+        // text starts further right than it does, for the one that sub-bullet is under (the nearest before it that
+        // starts further left), up to the bullet itself.
         while (gap && to >= 0 && cols[to] > indent) {
           const col = cols[to--];
           while (to >= 0 && cols[to] >= col) to--;
