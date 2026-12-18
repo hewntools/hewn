@@ -17,6 +17,10 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 - **Home's grid has the same cells on every screen.** Each tool and widget takes the same cells on a phone and on a desktop, as on a phone's home screen. A wider window gets more columns, not bigger ones: four on a phone, then eight, twelve or sixteen, and a window too narrow for eight gets as many as fit. A tool's icon is a little smaller on a desktop, and its name sits under it. A widget is small (2 × 2 cells), medium (4 × 2) or large (4 × 4), the same box everywhere, so on a phone a small widget no longer takes the whole row. A list widget shows as many rows as fit its box. See [Using Hewn](docs/using-hewn.md#home).
 
+### Fixes
+
+- In a tool's change panel and on a phone, the row under the message box no longer runs off the box's left edge and cuts **Attach**. Where its controls don't fit on one line, they go on to a second. See [Asking Hewn's builder](docs/building-tools.md#asking-hewns-builder).
+
 ## 0.4.16 (2026-12-17)
 
 ### New
