@@ -3090,7 +3090,8 @@ export const operations = {
       if (offered !== "Small, 2 by 2:false | Medium, 4 by 2:true | Large, 4 by 4:false") throw new Error(`the add sheet's sizes: ${offered}`);
       if (await sheet.locator(".segmented", { hasText: "Medium" }).count()) throw new Error("the add sheet still has a size switch");
       await sheet.locator(".size-strip .jw").nth(2).waitFor();
-      // On a desktop the sizes fit side by side: no bar under them.
+      // On a desktop the sizes fit side by side: no bar under them (it is measured once the row is laid out, a frame on).
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
       if (!(await sheet.locator(".size-stage > .scroll-bar").evaluate((b: HTMLElement) => b.hidden))) throw new Error("the add sheet shows a scroll bar though its sizes fit");
       await page.screenshot({ path: shot("add-widget-sizes") });
       await picks.nth(2).click();
@@ -3139,6 +3140,7 @@ export const operations = {
             const [t, b] = [bar.querySelector("i")!.getBoundingClientRect(), bar.getBoundingClientRect()];
             return { hidden: bar.hidden, left: Math.round(t.left - b.left), right: Math.round(b.right - t.right), share: t.width / b.width, fits: row.scrollWidth <= row.clientWidth, seen: row.clientWidth / row.scrollWidth };
           });
+        await added.locator(".size-stage > .scroll-bar").waitFor({ timeout: 5000 }).catch(() => {});
         const atStart = await barNow();
         if (atStart.hidden || atStart.fits || atStart.left !== 0 || atStart.right < 8 || Math.abs(atStart.share - atStart.seen) > 0.02) throw new Error(`the add sheet's bar on a phone: ${JSON.stringify(atStart)}`);
         await phone.screenshot({ path: shot("add-widget-sizes-phone") });
