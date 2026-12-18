@@ -426,6 +426,9 @@ export async function launchBrowser(binary: string, opts: { flags?: string[]; lo
     // Cleanup never fails anything: wait for the browser to be gone before removing its profile
     // (it may still be writing to it), and leave leftovers to the next start (`removeLeftoverProfiles`).
     const gone = exited ? Promise.resolve() : new Promise<void>((r) => child.once("exit", () => r()));
+    // The pipe too: a browser that a wrapper started as its own child, without `exec`, isn't the process killed here,
+    // and quits when its pipe closes. Left open, the pipe would also keep this process from ending by itself.
+    for (const end of child.stdio.slice(3)) end?.destroy();
     child.kill("SIGKILL");
     await Promise.race([gone, sleep(3000)]);
     try {

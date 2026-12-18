@@ -600,32 +600,42 @@ describe("the browser ends with the process that started it (#388)", () => {
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
   /**
    * What a process of its own runs: it starts the browser, as a check does. With "close" it closes the browser and
-   * ends by itself. Otherwise it says "started" and never closes it (and ends after a minute, so that a test run that
-   * is itself killed leaves nothing for long). With "another", it runs as if it were another user.
+   * ends by itself. Otherwise it says "started" and never closes it. Either way it ends after a minute at the latest,
+   * so that a test run that is itself killed leaves nothing for long. With "another", it runs as if it were another
+   * user.
    */
   const STARTER = `import { launchBrowser } from "@hewntools/cli/visual.ts";
 const [, browser, how, user] = process.argv;
+const limit = setTimeout(() => process.exit(1), 60_000);
+if (how === "close") limit.unref();
 const uid = process.getuid();
 if (user === "another") process.getuid = () => uid + 1;
 const b = await launchBrowser(browser);
 if (how === "close") await b.close();
-else console.log("started"), setTimeout(() => process.exit(1), 60_000);`;
+else console.log("started");`;
   /**
    * Start that process with `dir` as its temp folder: a process with no Hewn home (these tests, the bench) has the
-   * browser's profile there. It leads a process group of its own, so `stop` ends a browser that a failing run left.
-   * `timeout` is spawn's own.
+   * browser's profile there. It leads a process group of its own, which is stopped after each test: a failing run
+   * leaves no browser. `timeout` is spawn's own.
    */
-  const start = (dir: string, opts: { close?: boolean; timeout?: number; user?: "another" } = {}) => {
-    const proc = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", "--input-type=module", "-e", STARTER, browser!, opts.close ? "close" : "hold", opts.user ?? "this"], {
+  const groups: number[] = [];
+  afterEach(() => {
+    for (const group of groups.splice(0)) signalGroup(group, "SIGKILL", true);
+  });
+  const start = (dir: string, opts: { close?: boolean; timeout?: number; user?: "another"; path?: string; browser?: string } = {}) => {
+    const proc = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", "--input-type=module", "-e", STARTER, opts.browser ?? browser!, opts.close ? "close" : "hold", opts.user ?? "this"], {
       cwd: join(import.meta.dirname, ".."),
-      env: { ...process.env, TMPDIR: dir },
+      env: { ...process.env, TMPDIR: dir, ...(opts.path ? { PATH: opts.path } : {}) },
       stdio: ["ignore", "pipe", "inherit"],
       detached: true,
       ...(opts.timeout ? { timeout: opts.timeout } : {}),
     });
+    groups.push(proc.pid!);
     const exit = once(proc, "exit") as Promise<[number | null, NodeJS.Signals | null]>;
     const started = Promise.race([once(proc.stdout!, "data").then(() => true), exit.then(() => false)]);
-    return { proc, exit, started, stop: () => signalGroup(proc.pid!, "SIGKILL", true) };
+    // How it ended, or that it hasn't after half a minute: a test never waits for good on a process that hangs.
+    const ended = Promise.race([exit, new Promise<"still running">((r) => setTimeout(r, 30_000, "still running").unref())]);
+    return { proc, exit, started, ended };
   };
   const scratch = () => mkdtempSync(join(tmpdir(), "hewn-starter-"));
   /** The profile folders in `dir`. */
@@ -656,10 +666,9 @@ else console.log("started"), setTimeout(() => process.exit(1), 60_000);`;
       assert.equal(await gone(profile), true, "no browser is left");
       assert.deepEqual(profiles(dir), [profile], "its profile folder stays: nothing was there to remove it");
       settled(dir, profile);
-      assert.deepEqual(await start(dir, { close: true }).exit, [0, null], "the next start, and its close()");
+      assert.deepEqual(await start(dir, { close: true }).ended, [0, null], "the next start, and its close()");
       assert.deepEqual(profiles(dir), []);
     } finally {
-      first.stop();
       rmSync(dir, { recursive: true, force: true });
     }
   });
@@ -679,7 +688,6 @@ else console.log("started"), setTimeout(() => process.exit(1), 60_000);`;
         assert.equal(await gone(profile), true, "no browser is left");
         return;
       } finally {
-        starter.stop();
         rmSync(dir, { recursive: true, force: true });
       }
     }
@@ -694,12 +702,34 @@ else console.log("started"), setTimeout(() => process.exit(1), 60_000);`;
       settled(dir, left);
       settled(dir, inUse);
       mkdirSync(join(dir, fresh));
-      assert.deepEqual(await start(dir, { close: true, user: "another" }).exit, [0, null]);
+      assert.deepEqual(await start(dir, { close: true, user: "another" }).ended, [0, null]);
       assert.deepEqual(profiles(dir), [fresh, inUse, left], "another user's start removes none of them");
-      assert.deepEqual(await start(dir, { close: true }).exit, [0, null]);
+      // Where the processes are read from `ps` (macOS): a `ps` that prints a line and fails gives no list, and with no
+      // list nothing is removed. Linux reads /proc, which is always there.
+      if (!existsSync("/proc/self/stat")) {
+        const bin = join(dir, "bin");
+        mkdirSync(bin);
+        writeFileSync(join(bin, "ps"), "#!/bin/sh\necho '    1 /sbin/launchd'\nexit 1\n", { mode: 0o755 });
+        assert.deepEqual(await start(dir, { close: true, path: bin }).ended, [0, null]);
+        assert.deepEqual(profiles(dir), [fresh, inUse, left], "a start that can't list the processes removes none of them");
+      }
+      assert.deepEqual(await start(dir, { close: true }).ended, [0, null]);
       assert.deepEqual(profiles(dir), [fresh, inUse]);
     } finally {
       other.kill("SIGKILL");
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a wrapper that starts the browser as its own child, not with exec: close() still ends the browser, and the process ends by itself", { skip, timeout: 60_000 }, async () => {
+    const dir = scratch();
+    const wrapper = join(dir, "browser");
+    writeFileSync(wrapper, `#!/bin/sh\n"${browser}" "$@"\n`, { mode: 0o755 });
+    const starter = start(dir, { close: true, browser: wrapper });
+    try {
+      assert.deepEqual(await starter.ended, [0, null]);
+      assert.equal(await gone(dir), true, "no browser is left");
+    } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   });
@@ -708,11 +738,10 @@ else console.log("started"), setTimeout(() => process.exit(1), 60_000);`;
     const dir = scratch();
     const starter = start(dir, { close: true });
     try {
-      assert.deepEqual(await starter.exit, [0, null]);
+      assert.deepEqual(await starter.ended, [0, null]);
       assert.deepEqual(profiles(dir), []);
       assert.equal(await gone(dir), true, "no browser is left");
     } finally {
-      starter.stop();
       rmSync(dir, { recursive: true, force: true });
     }
   });

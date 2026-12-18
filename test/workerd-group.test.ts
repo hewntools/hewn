@@ -4,7 +4,7 @@
 // running under init, one more for every restart of the tools.
 import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { platform, tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -159,5 +159,18 @@ test("the processes listed are all of them, also when their command lines come t
   } finally {
     for (const c of waiting) c.kill("SIGKILL");
     await Promise.all(waiting.map(exited));
+  }
+});
+
+test("a `ps` that fails gives no list, not the part it printed (macOS; Linux reads /proc)", { skip: existsSync("/proc/self/stat") && "the processes are read from /proc here" }, () => {
+  const bin = mkdtempSync(join(tmpdir(), "hewn-fake-ps-"));
+  writeFileSync(join(bin, "ps"), "#!/bin/sh\necho '    1 /sbin/launchd'\nexit 1\n", { mode: 0o755 });
+  const path = process.env.PATH;
+  process.env.PATH = bin;
+  try {
+    assert.deepEqual(processes(), []);
+  } finally {
+    process.env.PATH = path;
+    rmSync(bin, { recursive: true, force: true });
   }
 });
