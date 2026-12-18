@@ -17,9 +17,10 @@ import type { CapabilityBuilder } from "@hewntools/cli/builders/types.ts";
 import type { Platform } from "@hewntools/core/platform.ts";
 import type { Home } from "@hewntools/cli/home.ts";
 import { processes, signalGroup } from "@hewntools/cli/supervisor/group.ts";
-import { chromiumCheck, findBrowser, launchBrowser, removeLeftoverProfiles, type VisualCheck } from "@hewntools/cli/visual.ts";
+import { CALL_MAX_BYTES, chromiumCheck, findBrowser, launchBrowser, removeLeftoverProfiles, serveCandidate, type VisualCheck } from "@hewntools/cli/visual.ts";
 import type { Validation } from "@hewntools/core/platform/validation.ts";
 import { editJson, platformWith, setup } from "./helpers.ts";
+import { ask, firstLine, sendAndDrop } from "./raw-http.ts";
 
 const FIX = resolve(import.meta.dirname, "fixtures");
 
@@ -251,6 +252,70 @@ test("a browser that doesn't get the pipe it is told to use (a wrapper that clos
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+describe("the check's own server: what a page under check sends it never ends Hewn", () => {
+  const browser = findBrowser();
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  /** A tool's page that runs `script`. */
+  const pageWith = (script = "") => {
+    const uiDir = mkdtempSync(join(tmpdir(), "hewn-ui-"));
+    writeFileSync(join(uiDir, "index.html"), `<!doctype html><html><head><script src="app.js"></script></head><body><main class="page">Hello</main></body></html>`);
+    writeFileSync(join(uiDir, "app.js"), script);
+    return uiDir;
+  };
+  /** The check's server for a page, on its port; `calls` counts the operations it was asked to run. */
+  const served = async () => {
+    const uiDir = pageWith();
+    const seen = { calls: 0 };
+    const site = await serveCandidate({ uiDir, manifest: {}, invoke: async () => (seen.calls++, {}) });
+    return { port: Number(new URL(site.url).port), seen, close: async () => (await site.close(), rmSync(uiDir, { recursive: true, force: true })) };
+  };
+  const post = (headers: string, body = "") => `POST /tools/candidate/api/invoke HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nConnection: close\r\n${headers}\r\n\r\n${body}`;
+
+  test("an address it can't read is answered 400, a file's name that can't be one 404, and it keeps serving", async () => {
+    const s = await served();
+    try {
+      assert.equal(await ask(s.port, "/tools/candidate/"), "HTTP/1.1 200 OK");
+      for (const target of ["//", "http://[", "/tools/candidate/%", "/tools/candidate/%E0%A4%A"]) assert.equal(await ask(s.port, target), "HTTP/1.1 400 Bad Request", target);
+      for (const target of ["/tools/candidate/a%00/b", "/tools/candidate/a%00", `/tools/candidate/${"x".repeat(300)}/b`, `/tools/candidate/${"x".repeat(300)}`]) assert.equal(await ask(s.port, target), "HTTP/1.1 404 Not Found", target.slice(0, 40));
+      assert.equal(await ask(s.port, "/tools/candidate/"), "HTTP/1.1 200 OK", "the page is still served");
+    } finally {
+      await s.close();
+    }
+  });
+
+  test("a call whose body stops halfway, or is more than a call may carry, runs nothing, and it keeps serving", async () => {
+    const s = await served();
+    try {
+      assert.equal(await firstLine(s.port, post("Content-Length: 19", `{"operation":"get"}`)), "HTTP/1.1 200 OK");
+      assert.equal(s.seen.calls, 1);
+      // Its sender is gone halfway through the body.
+      await sendAndDrop(s.port, post("Content-Length: 1000", `{"operation":`), 50);
+      await sleep(200);
+      // More than a call may carry: said by its length, refused before any of it is read; unsaid, when it has come.
+      assert.equal(await firstLine(s.port, post(`Content-Length: ${CALL_MAX_BYTES + 1}`)), "HTTP/1.1 413 Payload Too Large");
+      const chunk = "x".repeat(1 << 20);
+      // (That answer goes out while the rest of the body is still coming in, so its sender may see only the connection end.)
+      assert.match(await firstLine(s.port, post("Transfer-Encoding: chunked", `${chunk.length.toString(16)}\r\n${chunk}\r\n`.repeat(CALL_MAX_BYTES / chunk.length + 1))), /^(HTTP\/1\.1 413 Payload Too Large|closed)$/);
+      assert.equal(s.seen.calls, 1, "none of them ran an operation");
+      assert.equal(await firstLine(s.port, post("Content-Length: 19", `{"operation":"get"}`)), "HTTP/1.1 200 OK", "a call is still answered");
+    } finally {
+      await s.close();
+    }
+  });
+
+  test("a real headless browser: a page that asks for what the server can't read is checked to the end", { skip: !browser && "no Chromium-based browser on this machine" }, async () => {
+    // Its own folder, as its policy allows; the last is a navigation, which no policy of the page's covers.
+    const uiDir = pageWith(`fetch("%"); fetch("a%00/b"); fetch("x".repeat(300) + "/b"); setTimeout(() => (location.href = location.origin + "//"), 400);`);
+    try {
+      const r = await chromiumCheck(browser)({ uiDir, manifest: {}, invoke: async () => ({}) });
+      assert.equal(r.skipped, undefined);
+      assert.ok(r.screenshot && r.screenshotDark, "the check made its pictures");
+    } finally {
+      rmSync(uiDir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("the eyes: a candidate checked without promoting it, rendered whole on two screens, its defects measured", () => {

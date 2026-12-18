@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { spawn } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
+import type { IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import { homedir, platform } from "node:os";
 import { basename, extname, join } from "node:path";
 import type { VisualShot, VisualWidget } from "@hewntools/core/ports.ts";
 import { partName } from "@hewntools/core/passes.ts";
 import { sourceAsset } from "./assets.ts";
+import { askedUrl, httpServer, listening } from "./guarded.ts";
 import { readInside } from "./inside.ts";
 import { whereOnPath } from "./on-path.ts";
 import { scratchDir } from "./scratch.ts";
@@ -340,15 +341,32 @@ const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".j
 // The widget sheet is the platform's own page (widget views are data, rendered by widgets.js).
 const SHEET_CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'";
 const CANDIDATE = "candidate";
+/** The most a call from the page under check may carry: as much as an MCP request. */
+export const CALL_MAX_BYTES = 8 << 20;
+
+/** A call's body. Nothing when it is more than a call may carry, said by its length or found as it comes. */
+async function callBody(r: IncomingMessage): Promise<Buffer | undefined> {
+  if (Number(r.headers["content-length"] ?? 0) > CALL_MAX_BYTES) return undefined;
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const c of r as AsyncIterable<Buffer>) {
+    if ((size += c.length) > CALL_MAX_BYTES) return undefined;
+    chunks.push(c);
+  }
+  return Buffer.concat(chunks);
+}
 
 /**
  * The candidate UI on a random local port, at /tools/candidate/ with the same sandbox, CSP and
- * session shim as a real UI (ui.ts), so what breaks there breaks here first.
+ * session shim as a real UI (ui.ts), so what breaks there breaks here first. What it is asked is the page's to
+ * choose (a tool's own code, before anything is granted it): an address or a file's name that can't be read is
+ * refused, a call carries at most `CALL_MAX_BYTES`, and nothing it is sent ends more than its own request.
  */
-async function serveCandidate(req: VisualRequest) {
+export async function serveCandidate(req: VisualRequest) {
   let web = "";
-  const server = createServer(async (r, res) => {
-    const url = new URL(r.url ?? "/", web);
+  const server = httpServer(async (r, res) => {
+    const url = askedUrl(r, web);
+    if (!url) return void res.writeHead(400).end();
     const asset = /^\/_platform\/([a-z.-]+)$/.exec(url.pathname)?.[1];
     if (asset) {
       const data = req.platformAssets?.[asset] ?? (await sourceAsset(`platform-ui/${asset}`));
@@ -378,16 +396,22 @@ async function serveCandidate(req: VisualRequest) {
     }
     if (path === "/api/manifest") return json(200, req.manifest);
     if (path === "/api/invoke" && r.method === "POST") {
-      const chunks: Buffer[] = [];
-      for await (const c of r) chunks.push(c as Buffer);
+      const body = await callBody(r);
+      // The rest of it isn't read: the connection goes with the answer.
+      if (!body) return void res.writeHead(413, { "content-security-policy": csp, "access-control-allow-origin": "null", connection: "close" }).end();
       try {
-        return json(200, await req.invoke(JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}")));
+        return json(200, await req.invoke(JSON.parse(body.toString("utf8") || "{}")));
       } catch (e) {
         return json(400, { error: "operation_failed", message: (e as Error).message });
       }
     }
     if (path.startsWith("/api/")) return json(404, { error: "not found" });
-    const rel = path === "/" ? "index.html" : decodeURIComponent(path.slice(1));
+    let rel = "index.html";
+    try {
+      if (path !== "/") rel = decodeURIComponent(path.slice(1));
+    } catch {
+      return json(400, { error: "bad request" });
+    }
     // The builder's own files only: no link anywhere on the way, a regular file (Hewn reads it as itself).
     const body = readInside(req.uiDir, rel);
     if (!body) return json(404, { error: "not found" });
@@ -395,7 +419,7 @@ async function serveCandidate(req: VisualRequest) {
     res.writeHead(200, { "content-type": type, "content-security-policy": csp, "cache-control": "no-store", "access-control-allow-origin": "*" });
     res.end(type.startsWith("text/html") ? withShim(body.toString("utf8")) : body);
   });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  await listening(server, 0, "127.0.0.1");
   web = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const entry = req.widgets ? `${web}/` : `${web}/tools/${CANDIDATE}/#hewn_session=visual-check`;
   return { url: entry, close: () => new Promise<void>((r) => server.close(() => r())) };
@@ -549,12 +573,18 @@ export async function launchBrowser(binary: string, opts: { flags?: string[]; lo
   const pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
   const listeners = new Set<(m: Msg) => void>();
   ws.addEventListener("message", (e) => {
-    const m: Msg = JSON.parse(String(e.data));
-    if (m.id !== undefined && pending.has(m.id)) {
-      const p = pending.get(m.id)!;
-      pending.delete(m.id);
-      m.error ? p.reject(new Error(m.error.message)) : p.resolve(m.result);
-    } else for (const l of listeners) l(m);
+    // Part of what the browser says is the page's own words (its console, its errors). A message that can't be read,
+    // or that a listener can't take, is dropped: it never ends more than itself.
+    try {
+      const m: Msg = JSON.parse(String(e.data));
+      if (m.id !== undefined && pending.has(m.id)) {
+        const p = pending.get(m.id)!;
+        pending.delete(m.id);
+        m.error ? p.reject(new Error(m.error.message)) : p.resolve(m.result);
+      } else for (const l of listeners) l(m);
+    } catch {
+      // dropped
+    }
   });
   const send = (method: string, params: Record<string, unknown> = {}, sessionId?: string) =>
     new Promise<any>((resolve, reject) => {
@@ -687,7 +717,13 @@ export function chromiumCheck(browser: string | undefined = findBrowser()): Visu
   return async (req) => {
     if (!browser) return { skipped: "no Chromium-based browser found (Chrome, Edge, Brave or Chromium)", errors: [] };
     const desktop: Screen = { name: "desktop", width: req.width ?? 1280, height: req.height ?? 800, mobile: false, scale: 1 };
-    const site = await serveCandidate(req);
+    let site: Awaited<ReturnType<typeof serveCandidate>>;
+    try {
+      site = await serveCandidate(req);
+    } catch (e) {
+      // The machine's problem (nothing left to listen on): skipped, like a browser that won't start.
+      return { skipped: `the check's own server didn't start: ${(e as Error).message}`, errors: [] };
+    }
     let b: Browser;
     try {
       b = await launchBrowser(browser, { flags: [`--window-size=${desktop.width},${desktop.height}`, ...onlyOrigin(site.url)], loadTimeoutMs: req.timeoutMs });
