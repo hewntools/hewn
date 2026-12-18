@@ -3074,6 +3074,33 @@ export const operations = {
       await page.waitForFunction(() => !document.querySelector<HTMLElement>(".home-edit + .tip")!.hidden, undefined, { timeout: 5000 }).catch(() => {});
       tip = await tipNow();
       if (tip.hidden || tip.shows) throw new Error(`the pointer gone, the way in's tooltip: ${JSON.stringify(tip)}`);
+      // The pointer may go from the button onto the tooltip, which stays. Escape puts it away from there too, though
+      // the button was left before the key: the pointer's next move makes it ready, and the button shows it again.
+      const shown = () => page.waitForFunction(() => getComputedStyle(document.querySelector(".home-edit + .tip")!).opacity === "1", undefined, { timeout: 5000 }).catch(() => {});
+      await page.locator(".home-edit").hover();
+      await shown();
+      const onTip = await page.evaluate(() => {
+        const r = document.querySelector(".home-edit + .tip")!.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      });
+      await page.mouse.move(onTip.x, onTip.y, { steps: 6 });
+      await page.waitForTimeout(300);
+      tip = await tipNow();
+      const onIt = await page.evaluate(() => [document.querySelector(".home-edit + .tip")!.matches(":hover"), document.querySelector(".home-edit")!.matches(":hover")].join());
+      if (!tip.shows || onIt !== "true,false") throw new Error(`the pointer on the way in's tooltip: ${JSON.stringify(tip)} ${onIt}`);
+      for (let i = 0; i < 2; i++) await page.keyboard.press("Escape");
+      await page.waitForTimeout(600);
+      tip = await tipNow();
+      if (tip.shows) throw new Error(`Escape, the pointer on it, leaves the way in's tooltip: ${JSON.stringify(tip)}`);
+      await page.mouse.move(20, 300, { steps: 3 });
+      await page.waitForFunction(() => !document.querySelector<HTMLElement>(".home-edit + .tip")!.hidden, undefined, { timeout: 5000 }).catch(() => {});
+      tip = await tipNow();
+      if (tip.hidden || tip.shows) throw new Error(`the pointer gone from the way in's tooltip: ${JSON.stringify(tip)}`);
+      await page.locator(".home-edit").hover();
+      await shown();
+      tip = await tipNow();
+      if (!tip.shows) throw new Error(`the way in's tooltip after Escape on the tooltip itself: ${JSON.stringify(tip)}`);
+      await page.mouse.move(20, 300);
       // Edit Home's tiles wiggle, and a click waits for a target that stands still: no motion from here on.
       await page.emulateMedia({ reducedMotion: "reduce" });
       await page.locator(".home-edit").click();
@@ -3083,14 +3110,19 @@ export const operations = {
       // The size tag is the widget's shape; a tap opens the row of shapes it comes in, the one in use pressed.
       const tag = page.locator(`${WIDGET} .size-tag`);
       if ((await tag.getAttribute("aria-label")) !== "Size: Small, 2 by 2" || (await tag.locator(".size-shape").count()) !== 1 || (await tag.innerText()).trim()) throw new Error(`the size tag: ${await tag.getAttribute("aria-label")} "${await tag.innerText()}"`);
+      // What it opens is no menu: the tag says it is open and names the row while it is, and no longer once it is shut.
+      const said = () => tag.evaluate((t: Element) => [t.getAttribute("aria-haspopup"), t.getAttribute("aria-expanded"), t.getAttribute("aria-controls") === (t.parentElement!.querySelector(".size-pop")?.id ?? null)].join());
+      if ((await said()) !== ",false,true") throw new Error(`the size tag, shut, says: ${await said()}`);
       await tag.click();
       const row = page.locator(`${WIDGET} .size-pop .size-shapes button`);
       const shapes = (await row.evaluateAll((bs: Element[]) => bs.map((b) => `${b.getAttribute("aria-label")}:${b.getAttribute("aria-pressed")}`))).join(" | ");
       if (shapes !== "Small, 2 by 2:true | Medium, 4 by 2:false | Large, 4 by 4:false") throw new Error(`the row of shapes: ${shapes}`);
+      if ((await said()) !== ",true,true" || !(await page.locator(`${WIDGET} .size-pop`).getAttribute("id"))) throw new Error(`the size tag, open, says: ${await said()}`);
       await page.screenshot({ path: shot("edit-home-sizes") });
       // Esc shuts the row, not Edit Home.
       await page.keyboard.press("Escape");
       if ((await page.locator(".size-pop").count()) || !(await page.locator(".home-grid.editing").count())) throw new Error("Esc on the row of shapes");
+      if ((await said()) !== ",false,true") throw new Error(`the size tag, shut again, says: ${await said()}`);
       // Tab walks the row and, past its last shape, takes the focus on: the row shuts then, and Edit Home stays.
       await tag.click();
       for (let i = 0; i < 2; i++) await page.keyboard.press("Tab");

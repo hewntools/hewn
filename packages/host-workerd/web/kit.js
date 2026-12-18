@@ -645,6 +645,8 @@ export function tipFor(control, id, words) {
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   for (const tip of document.querySelectorAll(":hover + .tip, :focus-visible + .tip, .tip:hover")) {
+    // Put away already, and waiting: one pair of listeners for each tooltip, however often the key is pressed.
+    if (tip.hidden) continue;
     const control = tip.previousElementSibling;
     tip.hidden = true;
     const left = () =>
@@ -656,6 +658,9 @@ document.addEventListener("keydown", (e) => {
       });
     control.addEventListener("pointerleave", left);
     control.addEventListener("blur", left);
+    // The pointer on the tooltip itself has left the control already, so the control has nothing more to say: the
+    // pointer's next move does. By then the browser knows what is under the pointer, and the tooltip comes back at rest.
+    if (!control.matches(":hover, :focus-visible")) document.addEventListener("pointermove", left, { once: true });
   }
 });
 window.addEventListener("hashchange", closeMenu);

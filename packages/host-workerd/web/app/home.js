@@ -292,7 +292,8 @@ async function home({ editing = false, auto = false } = {}) {
   });
   onLeave(() => timers.forEach((t) => (clearTimeout(t), clearInterval(t))));
 
-  // F4 Edit Home: tiles wiggle, × hides a tool or removes a widget, S/M/L cycles a widget's size.
+  // F4 Edit Home: tiles wiggle, × hides a tool or removes a widget, a widget's tag shows its size as a shape and opens
+  // the row of shapes it comes in, and the grip at its corner is dragged to another.
   const header = topBar("home");
   const main = h("main", { class: "home" }, h("div", { class: "home-inner" }, grid));
   const addWidgetBtn = h("button", {}, "+ Add widget");
@@ -616,6 +617,7 @@ function enableReorder(grid, save, { movable = () => true, makesRoom = () => tru
  */
 const editGlyph = () => svg("svg", { viewBox: "0 0 4.75 4.75", "aria-hidden": "true" }, rowCells(PALETTE_GLYPHS.edit).map(({ x, y }) => svg("rect", { x, y, width: 0.75, height: 0.75 })));
 
+let sizePops = 0;
 /**
  * A widget's size in Edit Home (#269): its tag shows the size as its shape, and a tap on it opens the row of shapes
  * the widget comes in; the grip at its bottom right corner is dragged, an outline snapping to those shapes, and
@@ -624,7 +626,7 @@ const editGlyph = () => svg("svg", { viewBox: "0 0 4.75 4.75", "aria-hidden": "t
 function sizeControls(grid, w) {
   const sizes = w.entry.sizes ?? [];
   const many = sizes.length > 1;
-  const tag = many ? h("button", { type: "button", class: "size-tag", "aria-haspopup": "true", "aria-expanded": "false" }) : h("span", { class: "size-tag", role: "img" });
+  const tag = many ? h("button", { type: "button", class: "size-tag", "aria-expanded": "false" }) : h("span", { class: "size-tag", role: "img" });
   const show = () => {
     put(tag, sizeShape(w.entry.size));
     tag.setAttribute("aria-label", `Size: ${sizeWords(w.entry.size)}`);
@@ -633,11 +635,15 @@ function sizeControls(grid, w) {
   w.el.append(tag);
   if (!many) return [tag];
   w.sized = show;
+  // What the tag opens is a row of buttons to press, not a menu: the tag says whether it is open, and names the row
+  // while it is.
+  const popId = `size-pop-${++sizePops}`;
   let pop = null;
   const shut = () => {
     pop?.remove();
     pop = null;
     tag.setAttribute("aria-expanded", "false");
+    tag.removeAttribute("aria-controls");
     document.removeEventListener("pointerdown", outside, true);
   };
   const outside = (e) => !e.target.closest?.(".size-pop") && e.target !== tag && !tag.contains(e.target) && shut();
@@ -652,12 +658,13 @@ function sizeControls(grid, w) {
   tag.addEventListener("click", (e) => {
     e.stopPropagation();
     if (pop) return shut();
-    pop = h("div", { class: "size-pop" }, sizeShapes(sizes, w.entry.size, (s) => (s !== w.entry.size && set(s), shut(), tag.focus()), { bar: true }));
+    pop = h("div", { class: "size-pop", id: popId }, sizeShapes(sizes, w.entry.size, (s) => (s !== w.entry.size && set(s), shut(), tag.focus()), { bar: true }));
     // Esc shuts the row, not Edit Home.
     pop.addEventListener("keydown", (ev) => ev.key === "Escape" && (ev.stopPropagation(), shut(), tag.focus()));
     pop.addEventListener("keydown", tabbed);
     w.el.append(pop);
     tag.setAttribute("aria-expanded", "true");
+    tag.setAttribute("aria-controls", popId);
     pop.querySelector('[aria-pressed="true"]')?.focus();
     document.addEventListener("pointerdown", outside, true);
   });
