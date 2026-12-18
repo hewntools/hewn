@@ -2461,8 +2461,10 @@ export const operations = {
         const editing = await grid();
         if (editing.columns.join(" ") !== "68px 68px 68px" || editing.left !== onHome.left || editing.across !== onHome.across)
           throw new Error(`Edit Home moved a short Home: its grid went from ${onHome.left} px (${onHome.across} px wide) to ${editing.left} px (${editing.across} px wide), columns ${editing.columns.join(" ")}`);
-        for (const [size, cols] of [["medium", 5], ["large", 5], ["small", 3]] as const) {
+        // Its tag opens the row of shapes it comes in (#269): a pick sets the size.
+        for (const [size, cols, words] of [["medium", 5, "Medium, 4 by 2"], ["large", 5, "Large, 4 by 4"], ["small", 3, "Small, 2 by 2"]] as const) {
           await widget.locator(".size-tag").click();
+          await widget.locator(`.size-pop .size-shapes button[aria-label="${words}"]`).click();
           await p.locator(`.tile-widget.w-${size}[aria-label="Count, Size Counter widget"]`).waitFor();
           const seen = await grid();
           if (seen.columns.length !== cols || seen.columns.some((c: string) => c !== "68px") || seen.width !== BOX[size][0] || !seen.inside)
