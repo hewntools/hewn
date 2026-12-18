@@ -415,6 +415,14 @@ describe("a tool's own widget: the check", () => {
     for (const html of ["<p class={{latest}}>x</p>", "<p {{latest}}>x</p>", "<{{latest}}>x"]) {
       assert.deepEqual(markupFromData({ css: "", templates: { small: html, large: "<p>{{latest}}</p>" } }, data, ["small", "large"]), ["at small, text in the data became markup: a value may stand only in the layout's text or inside a quoted attribute value"], html);
     }
+    // A long list of short texts: its own markup is far under a widget's size, the marked copy far over it. The
+    // marked copy is only read for its tags, so the size isn't held against it, and where data would become markup
+    // the line is still about that.
+    const rows = { text: "400 rows", rows: Array.from({ length: 400 }, (_, i) => ({ a: `${i}`, b: "x", c: "y" })) };
+    const long = parseLayout(layoutOf(["small", `{{#rows}}<p title="{{b}}">{{a}} {{c}}</p>{{/rows}}`]), ["small"]);
+    assert.ok(ownViews(long.layout!, rows, ["small"]).small!.html.length < OWN_MAX / 2);
+    assert.deepEqual([long.errors, markupFromData(long.layout!, rows, ["small"])], [[], []]);
+    assert.deepEqual(markupFromData({ css: "", templates: { small: "{{#rows}}<p class={{b}}>{{a}}</p>{{/rows}}" } }, rows, ["small"]), ["at small, text in the data became markup: a value may stand only in the layout's text or inside a quoted attribute value"]);
     // A build says it has looked: both of the fixture's own widgets, on their tests' data.
     const built = await installFrom(t.platform, join(FIXTURES, "own-widget"));
     assert.match(built.log.join("\n"), /its own widgets fill with their tests' data, and text in it stays text: notes, hostile/);
@@ -542,6 +550,8 @@ describe("a tool's own widget: the check's sheet, in a real browser", () => {
       ["free", ".t { box-sizing: border-box; height: 100%; padding: 12px; background: var(--accent-soft, #234); border: 1px solid var(--border); } .t p { margin: 0 0 12px; padding-right: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .t hr { margin: 0 0 8px; border: 0; border-top: 1px solid var(--border); } svg { display: block; margin-left: auto; }", `<div class="t"><p>{{#notes}}{{text}} {{/notes}}</p><hr><svg viewBox="0 0 20 20" width="20" height="20"><circle cx="10" cy="10" r="8"/></svg></div>`, null],
       // Hidden things draw nothing.
       ["unseen", ".t { padding: 10px; text-align: right; } .t p { margin: 0; visibility: hidden; } .t i { opacity: 0; }", `<div class="t"><p>{{latest}}</p><i>{{count}}</i></div>`, null],
+      // So does what stands in a see-through box: its own opacity is 1, the box around it hides it.
+      ["see-through", ".t { padding: 10px; text-align: right; opacity: 0; } .t span { background: var(--accent); }", `<div class="t"><span>{{count}} notes</span></div>`, null],
     ];
     const r = await sheet(cases.map(([name, css, html]) => own(name, css, html)));
     for (const [name, , , found] of cases) assert.deepEqual(about(r.errors, name), found ? [`${name} · small: ${found} under the tool's icon. ${keep}`] : [], name);
