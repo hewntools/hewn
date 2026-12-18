@@ -2851,7 +2851,9 @@ export const operations = {
         await menu.waitFor();
         const said = await menu.evaluate((m: Element) => ({ described: document.getElementById(m.getAttribute("aria-describedby") ?? "")?.textContent, first: m.firstElementChild?.textContent, items: [...m.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent) }));
         if (said.described !== why || said.first !== why) throw new Error(`the mark's menu doesn't lead with why: ${JSON.stringify(said)}`);
-        if (said.items.join() !== "Open,Refresh,Change…,Ask builder to fix this…,Remove widget") throw new Error(`the mark's menu has ${said.items}`);
+        // "Move earlier" and "Move later" (#272) depend on where the widget stands: the touch step checks them.
+        const lines = said.items.filter((line: string | null) => !/^Move (earlier|later)$/.test(line ?? ""));
+        if (lines.join() !== "Open,Refresh,Change…,Ask builder to fix this…,Remove widget") throw new Error(`the mark's menu has ${said.items}`);
         if (/#\/(app|run|tool)/.test(new URL(p.url()).hash)) throw new Error("a tap on the mark opened the tool");
         await p.screenshot({ path: shot("own-widget-failed-redraw") });
       } finally {
