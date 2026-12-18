@@ -2615,6 +2615,143 @@ export const operations = {
     }
   });
 
+  await step("Home's folders: a tool's menu makes one where the tool is, its name ready to type, and moves another tool into it; the folder opens over Home with its tools, and Esc or a tap outside closes it; a tool moves out again; search finds a folder's tools by its name and says the folder on their rows; with A–Z it stands among the tools by its name; removing it puts its tools back where it was (#271)", async () => {
+    const call = (path: string, method = "GET", body?: unknown) =>
+      page.evaluate(([path, method, body]: [string, string, string | null]) => fetch(`/api${path}`, { method, headers: { "x-hewn-ui": "1", "content-type": "application/json" }, ...(body ? { body } : {}) }).then(async (r) => ({ status: r.status, json: await r.json().catch(() => null) })), [path, method, body === undefined ? null : JSON.stringify(body)] as [string, string, string | null]);
+    const ok = async (what: string, r: Promise<{ status: number; json: any }>) => {
+      const res = await r;
+      if (res.status !== 200) throw new Error(`${what}: ${res.status} ${JSON.stringify(res.json)}`);
+      return res.json;
+    };
+    const install = async (id: string, name: string) => {
+      const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-folder-"));
+      cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
+      editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id, name }));
+      const installed = await sv.admin("install", { name, purpose: "Folders", dir, wait: true });
+      rmSync(dir, { recursive: true, force: true });
+      if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    };
+    // As the layout stores an entry (without what the server adds to it).
+    const stored = (e: any) =>
+      e.type === "folder" ? { type: "folder", key: e.key, name: e.name, ids: e.ids } : e.type === "icon" ? { type: "icon", id: e.id, ...(e.hidden ? { hidden: true } : {}) } : { type: "widget", key: e.key, id: e.id, widget: e.widget, size: e.size, ...(e.input ? { input: e.input } : {}) };
+    const before = await ok("Home", call("/home"));
+    const orderBefore = (await ok("the tools", call("/capabilities"))).map((c: any) => c.id);
+    const same = (what: string, got: string[], want: string[]) => {
+      if (got.join(" | ") !== want.join(" | ")) throw new Error(`${what}: ${got.join(" | ")}, not ${want.join(" | ")}`);
+    };
+    // Home's tiles in the order shown: a tool's name, a folder's name in braces, or "widget".
+    const tilesOf = (): Promise<string[]> =>
+      page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>(".home-grid:not(.folder-grid) > div.tile:not([hidden]), .home-grid:not(.folder-grid) > .tile-widget[data-key]")].map((el) => (el.matches(".tile-widget") ? "widget" : el.dataset.folder ? `{${el.querySelector(".tile-label")!.textContent}}` : el.querySelector(".tile-label")!.textContent!)),
+      );
+    /** Waits until Home shows these tiles (a folder's change is saved, then Home is drawn again). */
+    const shows = async (what: string, want: string[]) => {
+      for (let i = 0; i < 50 && (await tilesOf()).join(" | ") !== want.join(" | "); i++) await page.waitForTimeout(100);
+      same(what, await tilesOf(), want);
+    };
+    /** The folders as saved: "name: its tools". */
+    const saved = async (what: string, want: string[]) => {
+      const read = async () => (await ok("Home", call("/home"))).layout.filter((e: any) => e.type === "folder").map((e: any) => `${e.name}: ${e.ids.join(" ")}`);
+      for (let i = 0; i < 50 && (await read()).join(" | ") !== want.join(" | "); i++) await page.waitForTimeout(100);
+      same(what, await read(), want);
+    };
+    const onHome = (name: string) => page.locator(".home-grid:not(.folder-grid) > .tile").filter({ has: page.getByText(name, { exact: true }) });
+    const folder = page.locator(".home-grid > .tile[data-folder]");
+    const panel = page.locator("dialog.folder[open]");
+    const menu = async (tile: any, item: string) => {
+      await tile.click({ button: "right" });
+      await page.locator(".menu.context button", { hasText: item }).click();
+    };
+    await install("fold-alpha", "Fold Alpha");
+    await install("fold-beta", "Fold Beta");
+    try {
+      await page.goto(`${web}/#/`);
+      await page.reload();
+      await onHome("Fold Beta").waitFor();
+      const start = await tilesOf();
+
+      // A new folder from a tool's menu: where the tool was, holding it, its name selected and ready to type.
+      await menu(onHome("Fold Alpha"), "Move to folder…");
+      const sheet = page.locator("dialog[open]:not(.folder)");
+      await sheet.getByText("New folder", { exact: true }).waitFor();
+      await sheet.getByRole("button", { name: "Move", exact: true }).click();
+      const box = folder.locator("input.rename");
+      await box.waitFor();
+      if (!(await box.evaluate((i: HTMLInputElement) => document.activeElement === i && i.value === "Folder" && i.selectionStart === 0 && i.selectionEnd === i.value.length))) throw new Error("a new folder's name isn't selected and ready to type");
+      await page.keyboard.type("Pair");
+      await page.keyboard.press("Enter");
+      const withFolder = start.map((n) => (n === "Fold Alpha" ? "{Pair}" : n));
+      await shows("Home with the new folder", withFolder);
+      await saved("the new folder, saved", ["Pair: fold-alpha"]);
+
+      // Another tool into it: the sheet lists the folders there are.
+      await menu(onHome("Fold Beta"), "Move to folder…");
+      await sheet.locator("label", { hasText: "Pair" }).click();
+      await sheet.getByRole("button", { name: "Move", exact: true }).click();
+      const both = withFolder.filter((n) => n !== "Fold Beta");
+      await shows("Home with both tools in the folder", both);
+      await saved("both tools in it, saved", ["Pair: fold-alpha fold-beta"]);
+      const minis = await folder.locator(".folder-tile > .app-icon").count();
+      if (minis !== 2) throw new Error(`the folder's tile shows ${minis} small icons, not its 2 tools`);
+
+      // Open: its name and its tools on Home's own tiles. Esc closes it, and so does a tap outside it.
+      await folder.click();
+      await panel.waitFor();
+      same("the open folder", [await panel.locator("h2").innerText(), ...(await panel.locator(".tile .tile-label").allInnerTexts())], ["Pair", "Fold Alpha", "Fold Beta"]);
+      await page.keyboard.press("Escape");
+      await panel.waitFor({ state: "detached" });
+      await folder.click();
+      await panel.waitFor();
+      await page.mouse.click(6, 6);
+      await panel.waitFor({ state: "detached" });
+
+      // Out again, from the tool's menu in the open folder: back on Home right after the folder.
+      await folder.click();
+      await panel.waitFor();
+      await menu(panel.locator(".tile").filter({ has: page.getByText("Fold Beta", { exact: true }) }), "Move out of folder");
+      const out = both.flatMap((n) => (n === "{Pair}" ? [n, "Fold Beta"] : [n]));
+      await shows("Home with one tool moved out", out);
+      await saved("one tool in it, saved", ["Pair: fold-alpha"]);
+      if (await panel.count()) throw new Error("the folder stays open after its tool moved out");
+
+      // Search: the folder's name finds its tool, the row says the folder at its end, and the folder itself is no row.
+      await page.getByRole("button", { name: "Search and commands" }).click();
+      await page.getByPlaceholder("Search tools, pages and actions").fill("pair");
+      const row = page.locator(".palette-item").filter({ has: page.getByText("Fold Alpha", { exact: true }) });
+      await row.waitFor();
+      same("the row's folder", await row.locator(".palette-folder").allInnerTexts(), ["Pair"]);
+      const rows = await page.locator(".palette-item .grow").allInnerTexts();
+      if (rows.some((r: string) => r.trim() === "Pair")) throw new Error(`search lists the folder itself: ${rows.join(" | ")}`);
+      await page.keyboard.press("Escape");
+      await page.locator(".palette-item").first().waitFor({ state: "detached" });
+
+      // With A–Z it stands among the tools by its name.
+      const laid = (await ok("Home", call("/home"))).layout;
+      await ok("A–Z", call("/home/layout", "PUT", { entries: laid.map(stored), sort: "az" }));
+      await page.reload();
+      await folder.waitFor();
+      const plain = (n: string) => n.replace(/^\{|\}$/g, "");
+      const named = (await tilesOf()).filter((n) => n !== "widget");
+      same("the tools and the folder in A–Z order", named, [...named].sort((a, b) => plain(a).localeCompare(plain(b), undefined, { sensitivity: "base", numeric: true })));
+      if (!named.includes("{Pair}")) throw new Error(`no folder on Home in A–Z order: ${named.join(" | ")}`);
+      await ok("My order", call("/home/layout", "PUT", { entries: laid.map(stored), sort: null }));
+      await page.reload();
+      await folder.waitFor();
+
+      // Removed from its own menu: its tool is back on Home where the folder was.
+      await menu(folder, "Remove folder");
+      await shows("Home without the folder", out.map((n) => (n === "{Pair}" ? "Fold Alpha" : n)));
+      await saved("no folder, saved", []);
+    } finally {
+      for (const id of ["fold-alpha", "fold-beta"]) {
+        const gone = await call(`/capabilities/${id}`, "DELETE", { confirm: id });
+        if (gone.status !== 200) throw new Error(`deleting ${id}: ${gone.status}`);
+      }
+      await ok("Home's layout as it was", call("/home/layout", "PUT", { entries: before.layout.map(stored), sort: null }));
+      await ok("the tools' order as it was", call("/home/order", "PUT", { ids: orderBefore }));
+    }
+  });
+
   await step("on a phone, Info's head stacks: the name beside the icon, then the purpose and Open at the head's width (#231)", async () => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
     await ctx.addCookies(await page.context().cookies());
