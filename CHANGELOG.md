@@ -26,6 +26,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 - Settings › About's upgrade card shows a list under a changelog entry as items of their own, one under the other. Until now they ran together in one line with a stray " - " between them. See [Upgrade](docs/quickstart.md#upgrade).
 - **A connection an agent made shows on Accounts while it waits for you.** A new connection that an agent submitted, and that waited for your approval, was listed only in the Inbox. Accounts now has a row for it that says it waits for your approval, and a click opens its build page, where you allow it or not. See [Connections](docs/connections.md#getting-one).
 - The preview that **Try it** opens on a held change could draw over another page, if you went there in the same tab while the preview was still loading. It now draws only while you're still on it.
+- **A list widget's preview gets its rows back at a larger size.** On a tool's page and in the add sheet, switching a list widget's preview from a small size to a larger one left it with the small size's rows and **+3 more**, with room for all of them. A list now fits its rows again whenever its box changes size. See [Using Hewn](docs/using-hewn.md#home).
 
 ## 0.4.16 (2026-12-17)
 
