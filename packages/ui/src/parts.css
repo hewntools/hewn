@@ -233,13 +233,17 @@ textarea.composer-input { flex: 1; min-height: 44px; max-height: 40vh; resize: n
 .size-shapes > button[aria-pressed="true"], .size-shapes > button[aria-checked="true"] { background: var(--surface-3); color: var(--text); box-shadow: inset 0 0 0 1.5px var(--accent-ink); }
 .menu > .size-shapes { padding: 2px var(--s1); }
 /* Adding a widget: every size it comes in, side by side; the picked one is outlined. Scrolls sideways when narrow.
-   The picked ring is the ::before's outline, so the button's own outline stays the focus ring. The ::before shares the
-   button's one grid cell with the preview and is not positioned, so the ring paints under the previews' shadows. */
+   One .size-pick per size. Its .size-preview draws the widget at its real box (--w by --h), scaled by --k, and takes no
+   taps; the button over it is what is pressed, so nothing sits inside the <button>.
+   The picked ring is the .size-pick's ::before outline, so the button's own outline stays the focus ring. The ::before shares the
+   one grid cell with the preview and is not positioned, so the ring paints under the previews' shadows. */
 .size-strip { display: flex; align-items: center; gap: var(--s5); max-width: 100%; padding: var(--s4); overflow-x: auto; scroll-snap-type: x proximity; }
-.size-strip > button { display: inline-grid; flex: none; min-height: 0; padding: 0; border: 0; border-radius: var(--radius-lg); background: none; scroll-snap-align: center; }
-.size-strip > button:hover { background: none; }
-.size-strip > button > * { grid-area: 1 / 1; }
-.size-strip > button[aria-pressed="true"]::before { content: ""; grid-area: 1 / 1; place-self: stretch; border-radius: inherit; outline: 2px solid var(--accent-ink); outline-offset: 6px; pointer-events: none; }
+.size-pick { --k: .5; display: grid; grid-template: 100% / 100%; flex: none; width: calc(var(--w) * var(--k)); height: calc(var(--h) * var(--k)); scroll-snap-align: center; }
+.size-pick > *, .size-pick::before { grid-area: 1 / 1; }
+.size-preview { display: flex; width: var(--w); height: var(--h); transform: scale(var(--k)); transform-origin: 0 0; pointer-events: none; }
+.size-pick > button { position: relative; z-index: 1; place-self: stretch; min-height: 0; padding: 0; border: 0; border-radius: var(--radius-lg); background: none; }
+.size-pick > button:hover { background: none; }
+.size-pick:has(> button[aria-pressed="true"])::before { content: ""; border-radius: var(--radius-lg); outline: 2px solid var(--accent-ink); outline-offset: 6px; pointer-events: none; }
 /* Edit Home: the grip at a widget's corner (drag to resize), and the faded way in at the window's corner. */
 .resize-grip { position: absolute; right: -5px; bottom: -5px; z-index: 2; width: 22px; height: 22px; border: solid var(--text); border-width: 0 3px 3px 0; border-bottom-right-radius: var(--radius-lg); opacity: .9; cursor: nwse-resize; touch-action: none; }
 .resize-grip::after { content: ""; position: absolute; inset: -9px; }
@@ -247,14 +251,17 @@ textarea.composer-input { flex: 1; min-height: 44px; max-height: 40vh; resize: n
 .home-edit svg { width: 15px; height: 15px; fill: currentColor; shape-rendering: crispEdges; }
 .home-edit:hover, .home-edit:focus-visible { background: var(--surface-2); color: var(--text); opacity: 1; }
 @media (max-width: 640px) { .home-edit { right: var(--s3); bottom: calc(var(--s3) + env(safe-area-inset-bottom, 0px)); } }
-/* Moving a tile on a phone: the tile under the finger, and the place it will land. */
-.tile-lifted { position: fixed; z-index: 30; transform: scale(1.12) rotate(-3deg); filter: drop-shadow(0 14px 18px var(--scrim)); pointer-events: none; }
+/* Moving a tile on a phone: the tile under the finger, and the place it will land. The tile stays in Edit Home's grid
+   while it moves, so the part also names itself there: that outweighs the grid's own rules for a tile. */
+.tile-lifted, .home-grid.editing > .tile-lifted { position: fixed; z-index: 30; transform: scale(1.12) rotate(-3deg); filter: drop-shadow(0 14px 18px var(--scrim)); pointer-events: none; }
 .tile-gap { box-sizing: border-box; min-width: 60px; min-height: 60px; border: 2px dashed var(--accent-ink); border-radius: var(--radius-lg); opacity: .8; }
+/* Edit Home's wiggle animates transform, which would beat the lift, and under reduced motion every tile gets a dashed outline. */
+.home-grid.editing > .tile-lifted, .home-grid.editing > .tile-gap { animation: none; outline: none; }
 /* A widget its tool draws: Hewn's tile around the tool's own drawing, cut to the tile's corners. */
 .jw-own { position: relative; display: flex; flex: 1; min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--hl), var(--shadow); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
 .jw-own > iframe { flex: 1; min-width: 0; width: 100%; height: 100%; border: 0; }
 .jw-own.loading { align-items: center; justify-content: center; }
-.jw-own.loading > .app-icon { --size: 32px; opacity: .5; filter: saturate(.5); }
+.jw-own.loading > .app-icon:not(.jw-mark) { --size: 32px; opacity: .5; filter: saturate(.5); }
 .jw-own.stale > iframe { opacity: .7; }
 .jw-own.busy::after { content: ""; position: absolute; left: var(--s4); right: var(--s4); top: 1px; height: 2px; border-radius: var(--radius-xs); background: var(--accent); animation: ws-pulse 1.6s var(--ease) infinite; }
 /* A failed redraw's mark, under the widget's tile: the warn dot and when it last drew. */
