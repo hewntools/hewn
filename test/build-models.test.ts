@@ -420,6 +420,14 @@ describe("release notes for About", () => {
   More of the bullet's own, after a blank line.
 
     Still two's, indented as far as its text.
+- A list under a list:
+  - One.
+    - Under one.
+    - Also under one.
+
+    More of one, after its list.
+
+  More of the bullet.
 `;
     assert.deepEqual(notesSince(nested, "0.4.1"), [
       {
@@ -430,6 +438,7 @@ describe("release notes for About", () => {
           "Smaller fix.",
           { text: "A bullet with one sub-bullet.", sub: ["Only one."] },
           { text: "**After its list,** a bullet can go on: More of the bullet's own, after a blank line.", sub: ["One, which without a blank line keeps the line after it.", "Two. Still two's, indented as far as its text."] },
+          { text: "A list under a list: More of the bullet.", sub: ["One. More of one, after its list.", "Under one.", "Also under one."] },
         ],
       },
     ]);
