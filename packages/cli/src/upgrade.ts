@@ -245,7 +245,10 @@ export const CHANGELOG_RAW = "https://raw.githubusercontent.com/hewntools/hewn/m
  * lines indented). An indented "- " is a sub-bullet of the bullet above it, at any depth, and a
  * continuation line joins the bullet or sub-bullet it follows. After a blank line it joins, as in
  * Markdown, the one whose text it is indented as far as: the last sub-bullet, else the sub-bullet
- * that one is under, and so on up to the bullet itself. Unreleased headings are skipped.
+ * that one is under, and so on up to the bullet itself. Two things the notes don't keep, so the
+ * CHANGELOG doesn't write them: a list under a sub-bullet is read as more sub-bullets of the same
+ * bullet, and a paragraph after a list joins the text before that list, so it reads ahead of it.
+ * Unreleased headings are skipped.
  */
 export function notesSince(changelog: string, version: string, max = 3): ReleaseNotes[] {
   const line = version.split(".").slice(0, 2).join(".");
