@@ -318,3 +318,83 @@ const PARTS_DRIFT: readonly string[] = [
   ".meta-label { font: 500 10px/1 var(--mono) }",
   ".meta-value .meter i { border-radius: 1px }",
 ];
+
+// ---------- Hewn's edit glyph and the way into Edit Home (#364) ----------
+
+/** The web client's table of Hewn's own glyphs: the palette draws from it. */
+const GLYPH_TABLE = "packages/host-workerd/web/app/glyphs.js";
+const EDIT_HOME_CARD = "design/hewn/cards/components/home/edit-home.card.html";
+
+/** A glyph's rows from the cells of an `<svg>`'s `<rect>`s, whatever size the pixels are drawn at. */
+function rowsOf(svg: string): string[] {
+  const lit = new Set([...svg.matchAll(/<rect\b[^>]*\bx="(\d)"[^>]*\by="(\d)"/g)].map(([, x, y]) => `${x},${y}`));
+  return [0, 1, 2, 3, 4].map((y) => [0, 1, 2, 3, 4].map((x) => (lit.has(`${x},${y}`) ? "#" : ".")).join(""));
+}
+
+test("Hewn's edit glyph is one shape: in the web client's table, in its file, and on the cards that draw it", () => {
+  const rows = /^\s*edit: \[([^\]]+)\]/m.exec(read(GLYPH_TABLE))?.[1].match(/[.#]{5}/g);
+  assert.equal(rows?.length, 5, `${GLYPH_TABLE} has an edit glyph of five rows`);
+  assert.deepEqual(rowsOf(read("design/hewn/glyphs/hewn/edit.svg")), rows, "design/hewn/glyphs/hewn/edit.svg");
+  const wayIn = [...read(EDIT_HOME_CARD).matchAll(/<button\b[^>]*\bclass="home-edit\b[^>]*>(<svg\b.*?<\/svg>)/g)];
+  assert.ok(wayIn.length > 0, "the Edit Home card shows the way in");
+  for (const [, svg] of wayIn) {
+    assert.deepEqual(rowsOf(svg), rows, "the way in on the Edit Home card");
+    // Its pixels stand apart: 3 px each with 1 px between when the glyph is 19 px.
+    assert.match(svg, /^<svg viewBox="0 0 4\.75 4\.75"/, "the way in's glyph is 4.75 units wide and high");
+    assert.ok([...svg.matchAll(/<rect\b[^>]*>/g)].every(([rect]) => /width="0\.75" height="0\.75"/.test(rect)), "each of its pixels is 0.75 of a cell");
+  }
+  const icons = [...read("design/hewn/cards/guidelines/icons-hewn.card.html").matchAll(/(<svg\b(?:(?!<svg\b).)*?<\/svg>)<\/span><span class="lbl"[^>]*>edit</g)];
+  assert.ok(icons.length > 0, "the icons card shows the edit glyph");
+  for (const [, svg] of icons) assert.deepEqual(rowsOf(svg), rows, "the edit glyph on the icons card");
+});
+
+/** An `oklch(L C h)` colour (no alpha) as gamma-encoded sRGB, 0 to 1 per channel. */
+function srgb(oklch: string): number[] {
+  const [L, C, h] = /^oklch\(([\d.]+) ([\d.]+) ([\d.]+)\)$/.exec(oklch)!.slice(1).map(Number);
+  const a = C * Math.cos((h * Math.PI) / 180);
+  const b = C * Math.sin((h * Math.PI) / 180);
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  const linear = [
+    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+  ];
+  return linear.map((c) => Math.min(1, Math.max(0, c))).map((c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055));
+}
+
+/** WCAG's contrast ratio of two sRGB colours. */
+function contrast(x: number[], y: number[]): number {
+  const luminance = (rgb: number[]) => {
+    const [r, g, b] = rgb.map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const [hi, lo] = [luminance(x), luminance(y)].sort((p, q) => q - p);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+test("the contrast sum gives what a browser measures: --text-3 at opacity .7 is 2.57:1 on light and 3.15:1 on dark", () => {
+  const at = (fg: string, bg: string, opacity: number) => contrast(srgb(fg).map((c, i) => opacity * c + (1 - opacity) * srgb(bg)[i]), srgb(bg));
+  assert.equal(at("oklch(0.56 0.012 260)", "oklch(0.975 0.004 260)", 0.7).toFixed(2), "2.57");
+  assert.equal(at("oklch(0.62 0.012 260)", "oklch(0.17 0.012 260)", 0.7).toFixed(2), "3.15");
+  assert.equal(contrast([1, 1, 1], [0, 0, 0]).toFixed(2), "21.00");
+});
+
+test("the way into Edit Home is 3:1 or more against the ground at rest, in light and in dark", () => {
+  const declared = (css: string, selector: string, property: string) => {
+    const found = rules(css).filter((r) => r.selector === selector).flatMap((r) => r.declarations).filter((d) => d.startsWith(`${property}:`));
+    assert.equal(found.length, 1, `${selector} sets ${property} once`);
+    return found[0].slice(property.length + 1).trim();
+  };
+  const part = read(PARTS_CSS);
+  assert.equal(declared(part, ".home-edit", "color"), "var(--text-3)");
+  const opacity = Number(declared(part, ".home-edit", "opacity"));
+  const ui = read(UI_CSS);
+  // `rules()` empties strings, so the two themes' selectors read with `""`.
+  for (const [mode, selector] of [["light", ':root, [data-theme=""]'], ["dark", '[data-theme=""]']]) {
+    const ground = srgb(declared(ui, selector, "--bg"));
+    const icon = srgb(declared(ui, selector, "--text-3")).map((c, i) => opacity * c + (1 - opacity) * ground[i]);
+    assert.ok(contrast(icon, ground) >= 3, `${mode}: ${contrast(icon, ground).toFixed(2)}:1 at opacity ${opacity}`);
+  }
+});
