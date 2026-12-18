@@ -360,12 +360,15 @@ function azOrder(els, names) {
 function enableReorder(grid, save, movable = () => true) {
   let dragged = null;
   const order = () => [...grid.querySelectorAll(".tile[data-id], .tile-widget[data-key]")].map((t) => t.dataset.id ?? t.dataset.key).join();
+  // The order a drag began from: what it is compared with when it ends. Read at each drag's start, since a menu's
+  // move or a rename in A–Z order changes and saves the order between drags.
   let before = order();
   for (const el of grid.querySelectorAll(".tile[data-id], .tile-widget[data-key]")) {
     el.draggable = true;
     el.addEventListener("dragstart", (e) => {
       if (!movable(el)) return e.preventDefault();
       dragged = el;
+      before = order();
       el.classList.add("dragging");
       e.dataTransfer.effectAllowed = "move";
       e.dataTransfer.setData("text/plain", el.dataset.id ?? el.dataset.key);
@@ -374,7 +377,6 @@ function enableReorder(grid, save, movable = () => true) {
       el.classList.remove("dragging");
       dragged = null;
       if (order() === before) return;
-      before = order();
       save();
     });
     el.addEventListener("dragover", (e) => {
@@ -594,8 +596,12 @@ function enableTouchMove(grid, movable = () => true) {
     { passive: true },
   );
   // On the grid, not passive: the browser asks before it scrolls for a touch that starts here, and once a tile is
-  // lifted the finger moves it, not the page.
-  grid.addEventListener("touchmove", onMove, { passive: false });
+  // lifted the finger moves it, not the page. Only once Edit Home is open (it ends with Home drawn again): outside
+  // it Home scrolls without waiting to ask.
+  const heard = () => editing() && (watch.disconnect(), grid.addEventListener("touchmove", onMove, { passive: false }));
+  const watch = new MutationObserver(heard);
+  watch.observe(grid, { attributes: true, attributeFilter: ["class"] });
+  heard();
   for (const kind of ["touchend", "touchcancel"]) grid.addEventListener(kind, onEnd);
   // In Edit Home a finger's hold lifts the tile: it doesn't also open the tile's menu (the long press's, or the
   // one a phone's browser asks for after a hold). A mouse's right-click still does.

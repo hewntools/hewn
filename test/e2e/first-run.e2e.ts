@@ -2877,6 +2877,23 @@ export const operations = {
       const earlier = [run[1], run[0], ...run.slice(2)];
       same("the order after Move earlier", await orderOf(page), earlier);
       await savedAs("the order saved after Move earlier", earlier);
+      // A mouse's drag back to the order the menu's move began from is saved too: a drag is compared with the order
+      // it started from, not with the one Home was drawn with. Then the menu's move again, for what follows.
+      const [first, second] = [(await page.locator(TILES).nth(0).boundingBox())!, (await page.locator(TILES).nth(1).boundingBox())!];
+      const grab = { x: first.x + first.width / 2, y: first.y + Math.min(first.height, 60) / 2 };
+      const after = { x: second.x + second.width * 0.8, y: second.y + Math.min(second.height, 60) / 2 };
+      await page.mouse.move(grab.x, grab.y);
+      await page.mouse.down();
+      await page.mouse.move(grab.x + 6, grab.y + 6, { steps: 3 });
+      await page.mouse.move(after.x, after.y, { steps: 6 });
+      // (A real drag says where it is again and again; the browser's test drag says it once for a move that stays on an element.)
+      await page.mouse.move(after.x + 1, after.y);
+      await page.mouse.up();
+      same("the order after a drag back", await orderOf(page), run);
+      await savedAs("the order saved after a drag back to where the menu's move began", run);
+      await menuOf(1);
+      await page.locator(".menu.context button", { hasText: "Move earlier" }).click();
+      await savedAs("the order saved after Move earlier, again", earlier);
       // A widget moves the same way.
       const was = earlier.indexOf(widgetKey);
       const later = was < earlier.length - 1;
