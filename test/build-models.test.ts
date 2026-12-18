@@ -412,6 +412,14 @@ describe("release notes for About", () => {
 - Smaller fix.
 - A bullet with one sub-bullet.
   - Only one.
+- **After its list,** a bullet can go on:
+  - One, which without a blank line
+  keeps the line after it.
+  - Two.
+
+  More of the bullet's own, after a blank line.
+
+    Still two's, indented as far as its text.
 `;
     assert.deepEqual(notesSince(nested, "0.4.1"), [
       {
@@ -421,6 +429,7 @@ describe("release notes for About", () => {
           { text: "**Lists read as lists.** A bullet can carry one:", sub: ["**First.** One `thing`, see [the docs](docs/using-hewn.md).", "Second, which runs over two lines.", "A list under a sub-bullet stays with the same bullet."] },
           "Smaller fix.",
           { text: "A bullet with one sub-bullet.", sub: ["Only one."] },
+          { text: "**After its list,** a bullet can go on: More of the bullet's own, after a blank line.", sub: ["One, which without a blank line keeps the line after it.", "Two. Still two's, indented as far as its text."] },
         ],
       },
     ]);
