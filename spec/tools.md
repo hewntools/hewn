@@ -468,12 +468,14 @@ The tap attributes (`data-run`, `data-input`, `data-open`, `data-show`) never re
 - **It fills.** The layout is filled with the test case's result, and with the sample data's when there is some. A result that can't fill it fails. Where the widget's call on the sample data fails, the test case's result fills it and the build's log says so.
 - **Data stays text.** Each size is filled a second time, with markup put into every text of the data. It must come out with the same elements and attributes as the first time: no element more, no tap target more.
 - **Nothing is left out.** The host draws every offered size in the frame, in light and in dark. If the frame left anything out of the layout (a script, a handler, a link, a form, a frame, an outside address), the version fails and the line names each thing and the layout file.
-- **It fits.** A size whose content is cut off fails: show less at that size, or don't offer it. So does a size with a part that would scroll (`overflow: auto` or `scroll`, holding more than it shows): a widget doesn't scroll.
+- **It fits.** A size whose content is cut off fails: show less at that size, or don't offer it. So does a size with a part that would scroll (`overflow: auto` or `scroll`, holding more than it shows): a widget doesn't scroll. Each part a tap shows (`data-show`) is held to this too, with that part shown.
 - **Its taps work.** A tap fails the version when:
   - it runs an operation the tool doesn't have, by name and version;
   - its input, filled with the data that fills the layout, isn't one the operation's `inputSchema` takes;
   - it opens the screen of a tool that has none;
-  - its target is under 36 × 36 px at a size, or has no words.
+  - its target shows under 36 × 36 px of itself at a size, or has no words, as the widget first shows or with a part a tap shows;
+  - it shows a part the widget doesn't have at that size (`data-show` with an `id` no element has);
+  - the size holds more than 24 tap targets when filled with that data.
 - **The icon's corner is free.** A size fails when something of the tool's shows in the top right 36 × 36 px, and the line names it:
   - text;
   - an `<img>`;
@@ -492,7 +494,7 @@ The fit and the corner are measured in the same fonts on every machine (the ones
   - `data-input` takes values only, no section. Without it the input is `{}`.
   - An operation declared `destructive` asks the owner first, with the target's words.
 - **Open the tool's screen:** `data-open="ui"`, or `data-open="ui#place"` for a place in it, which the screen sees as its `location.hash`. Needs `ui.available`. The place may hold a value (`ui#book-{{id}}`), and is at most 40 letters, digits, `-` and `_`.
-- **Show a hidden part:** `data-show="id"` shows the element of the widget that has that `id` and is `hidden`, and hides it again on the next tap. No operation runs.
+- **Show a hidden part:** `data-show="id"` shows the element of the widget that has that `id` and is `hidden`, and hides it again on the next tap. No operation runs. A part that is shown stays shown when the widget redraws.
 
 ```html
 <li>
@@ -506,13 +508,13 @@ What a tap does is the layout's own words, never the data's:
 - `data-run` takes no `{{…}}`, and an element has one kind of tap. `data-tap` is the host's own mark, and a layout can't write it.
 - When the host fills the layout, it takes the taps out of the markup and keeps them with the view. The page that shows the widget sends only which tap was pressed.
 - The host runs a tap only if the widget's current view has it. Once the widget has been drawn again without that tap, or with it in another place, a tap from the earlier drawing is refused and the widget redraws.
-- A size holds at most 24 taps.
+- A size holds at most 24 taps. A list can grow past what a builder tried it with: a target past the 24th is drawn and takes no tap. Show only as many rows as the size has room for.
 
 How a tap target looks and what it needs:
 
 - The host puts a button of its own over each target. Its name is the target's `aria-label`, else its text, else its `title`: a target needs words.
-- A target is at least 36 × 36 px.
-- While a tap runs, the tapped part dims and other taps wait.
+- A target is at least 36 × 36 px. What counts is what shows of it: where a part with `overflow: hidden` or the widget's edge cuts a target, the button covers only what shows, and a target cut out of sight takes no tap.
+- While a tap runs, the tapped part dims and the widget takes no other tap.
 - A widget has no field and doesn't scroll: an `<input>`, a `<select>` and a `<textarea>` aren't drawn, and nothing in the widget takes a swipe or a wheel.
 - While the owner edits Home, and in a preview, the widget takes no taps.
 

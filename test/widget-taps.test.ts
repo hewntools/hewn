@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, test } from "node:test";
 import { chromiumCheck, findBrowser } from "@hewntools/cli/visual.ts";
 import { USER, WEB_USER } from "@hewntools/core/auth.ts";
 import type { VisualWidget } from "@hewntools/core/ports.ts";
-import { markupFromData, type OwnTap, type OwnWidgetView, ownViews, parseLayout, TAPS_MAX } from "@hewntools/core/widgets.ts";
+import { markupFromData, type OwnTap, type OwnWidgetView, ownViews, parseLayout, TAPS_MAX, tapsPast } from "@hewntools/core/widgets.ts";
 import { editText, FIXTURES, installFrom, serve, setup } from "./helpers.ts";
 
 const FIXTURE = join(FIXTURES, "widget-taps");
@@ -138,11 +138,16 @@ describe("taps in a tool's own widget: what a filled view keeps", () => {
     assert.deepEqual(ownViews({ ...run, runs: ["clear_done@1"] }, {}, ["small"]).small!.taps!.map(({ id, ...what }) => what), [{ run: "clear_done@1", input: {} }]);
   });
 
-  test(`a size holds ${TAPS_MAX} taps at most, and says so past that`, () => {
+  test(`a size holds ${TAPS_MAX} taps: a part past that is drawn and takes no tap, so a list that grew long still draws; the check says so while the tool's own data shows it`, () => {
     const rows = small(`{{#items}}<b data-run="toggle@1" data-input='{"id": {{id}}}'>x</b>{{/items}}`).layout!;
     const items = (n: number) => ({ items: Array.from({ length: n }, (_, i) => ({ id: i })) });
     assert.equal(ownViews(rows, items(TAPS_MAX), ["small"]).small!.taps!.length, TAPS_MAX);
-    assert.throws(() => ownViews(rows, items(TAPS_MAX + 1), ["small"]), /filled at small, more than 24 taps/);
+    assert.deepEqual(tapsPast(rows, items(TAPS_MAX), ["small"]), []);
+    const long = ownViews(rows, items(TAPS_MAX + 2), ["small"]).small!;
+    assert.deepEqual([long.taps!.length, long.html.match(/<b/g)!.length, long.html.match(/data-tap=/g)!.length], [TAPS_MAX, TAPS_MAX + 2, TAPS_MAX]);
+    assert.deepEqual(long.taps!.at(-1), { id: long.taps!.at(-1)!.id, run: "toggle@1", input: { id: TAPS_MAX - 1 } }, "the first 24, in the layout's order");
+    assert.doesNotMatch(long.html, /data-run|data-input/, "a part past the cap carries no tap attribute either");
+    assert.deepEqual(tapsPast(rows, items(TAPS_MAX + 2), ["small"]), ["at small, it has 26 tap targets: a size takes 24, and the ones past that take no tap. Show fewer rows at this size"]);
   });
 });
 
@@ -180,6 +185,12 @@ describe("taps in a tool's own widget: the check, without a browser", () => {
     failsWith(
       (dir) => layoutIn(dir, (s) => s.replaceAll(`data-input='{"id": {{id}}}'`, `data-input='{"id": {{name}}}'`)),
       /a widget's tap sends an input its operation doesn't take:\s+- list: at (small|large), its tap on toggle@1 sends \{"id":"Water the fern"\}, which toggle@1 doesn't take: [^\n]*\(ui\/widgets\/list\.html\)/,
+    ));
+
+  test("more tap targets than a size takes, with the tool's own data, fails with the count", () =>
+    failsWith(
+      (dir) => layoutIn(dir, (s) => s.replace("{{name}}</span></li>{{/items}}", `{{name}}</span>${'<i data-show="about">i</i>'.repeat(25)}</li>{{/items}}`)),
+      /a widget has more tap targets than a size takes:\s+- list: at large, it has 56 tap targets: a size takes 24, and the ones past that take no tap\. Show fewer rows at this size \(ui\/widgets\/list\.html\)/,
     ));
 
   test("a layout that breaks a tap's rules fails with the rule", () =>
@@ -306,6 +317,34 @@ describe("taps in a tool's own widget: the check's sheet, in a real browser", ()
     const r = await chromiumCheck(browser)({ uiDir: t.home.root, manifest: {}, invoke: async () => null, widgets: cases.map(([name, css, html]) => own(name, css, html)) } as any);
     assert.equal(r.notes, undefined, "the fit's fonts are here: it's measured");
     for (const [name, , , found] of cases) assert.deepEqual(about(r.errors, name), found, name);
+  });
+
+  test("a tap target is what shows of it: one a part cuts to under 36 px fails with what shows; one cut out of sight takes no tap, so it has nothing to fail on", { skip }, async () => {
+    // Rows of 44 px in a part that clips them, from 40 px down a widget whose box is 156 px tall inside its border:
+    // the third shows 28 px, the fourth nothing.
+    const css = ".t { box-sizing: border-box; height: 100%; padding: 40px 10px 0; overflow: hidden; } .t b { display: block; width: 120px; height: 44px; }";
+    const rows = (fourth: string) => `<div class="t"><b data-run="toggle@1" aria-label="One">1</b><b data-run="toggle@1" aria-label="Two">2</b><b data-run="toggle@1" aria-label="Three">3</b>${fourth}</div>`;
+    const widgets = [own("peeks", css, rows(`<b data-run="toggle@1" aria-label="Four">4</b>`)), own("sunk", css, rows(`<b data-run="toggle@1"></b>`))];
+    const r = await chromiumCheck(browser)({ uiDir: t.home.root, manifest: {}, invoke: async () => null, widgets } as any);
+    const third = `the tap target "Three" shows only 120 × 28 px of itself: the rest is cut off. Let at least 36 × 36 px of it show.`;
+    assert.deepEqual(about(r.errors, "peeks"), [`peeks · small: ${third}`]);
+    // The fourth has no words, which would fail a target that shows.
+    assert.deepEqual(about(r.errors, "sunk"), [`sunk · small: ${third}`]);
+  });
+
+  test("a part a tap shows is looked at with it shown: a small target in it, content that no longer fits, and a tap that shows a part the widget lacks each fail, named", { skip }, async () => {
+    const css = ".t { padding: 50px 10px 0; } .t s { display: block; width: 40px; height: 40px; } .t p { margin: 0; } .t b { display: block; width: 10px; height: 10px; } #tall { height: 200px; }";
+    const more = (part: string, id = "more") => `<div class="t"><s data-show="${id}" aria-label="More">+</s>${part}</div>`;
+    const cases: [name: string, html: string, found: string[]][] = [
+      ["inside", more(`<p id="more" hidden><b data-run="toggle@1">x</b></p>`), [`inside · small, with "more" shown: the tap target "x" is 10 × 10 px. Make it at least 36 × 36 px.`]],
+      ["spills", more(`<p id="tall" hidden>More about it</p>`, "tall"), [`spills · small, with "tall" shown: the content doesn't fit. Show less at this size, or don't offer it.`]],
+      ["lost", more("", "nope"), [`lost · small: a tap shows "nope", and no part of the widget has that id at this size. Give the part id="nope".`]],
+      ["fits", more(`<p id="more" hidden>More about it</p>`), []],
+    ];
+    const r = await chromiumCheck(browser)({ uiDir: t.home.root, manifest: {}, invoke: async () => null, widgets: cases.map(([name, html]) => own(name, css, html)) } as any);
+    for (const [name, , found] of cases) assert.deepEqual(about(r.errors, name), found, name);
+    // The sheet's picture is the widget as it first shows: each part is hidden again once it was looked at.
+    assert.ok(r.screenshot && r.screenshotDark);
   });
 
   test("a widget has no field and doesn't scroll: a field fails by name, and so does a part that holds more than it shows", { skip }, async () => {

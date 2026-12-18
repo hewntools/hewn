@@ -31,6 +31,7 @@ export const ABI_HISTORY: { version: string; added: string[] }[] = [
     added: [
       "widget `layout`: a widget the tool draws itself, in a file of its own (`ui/widgets/<name>.html`) that Hewn fills with what the widget's operation returns",
       'the widget size "strip" (a one-line strip), for a widget with a `layout`',
+      "taps in a widget's layout: `data-run` with `data-input` (run one of the tool's own operations), `data-open` (open the tool's screen, at a place) and `data-show` (show a hidden part of the widget)",
     ],
   },
 ];

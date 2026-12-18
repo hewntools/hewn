@@ -10,7 +10,7 @@ import { deadlineOf } from "../deadline.ts";
 import { fuzz } from "../fuzz.ts";
 import { bytes, contentHash, encodeVersion, text, versionFiles } from "../files.ts";
 import { abiAtLeast, type CapabilityManifest, compileSchema, connectOperation, contractBreaks, isConnection, type JSONSchema, type OperationManifest, opKey, schemaErrors, sourceWords, stampSource, type ToolSource, validateManifest, widgetOf } from "../manifest.ts";
-import { type Layout, markupFromData, type OwnWidgetOutput, ownViews, readLayouts, viewErrors, widgetsBuildProblems } from "../widgets.ts";
+import { type Layout, markupFromData, type OwnWidgetOutput, ownViews, readLayouts, tapsPast, viewErrors, widgetsBuildProblems } from "../widgets.ts";
 import { inspectRequest, type ModelHandler, structured } from "../models.ts";
 import { migrationProblems, migrationsOf } from "../migrations.ts";
 import type { Advisory, Audit, CallHandler, CheckResult, CheckWarning, CodeRef, ExecutionTarget, Files, StateRef, VisualCheckResult, VisualShot, VisualWidget } from "../ports.ts";
@@ -514,6 +514,7 @@ export class Validation extends Domain {
         const unfilled: string[] = [];
         const leaked: string[] = [];
         const refused: string[] = [];
+        const crowded: string[] = [];
         for (const w of own) {
           const data = sampled.has(w.operation) ? sampled.get(w.operation) : views.get(w.operation);
           if (data === undefined) continue;
@@ -521,6 +522,7 @@ export class Validation extends Domain {
             const filled = ownViews(layouts.get(w.name)!, data, w.sizes);
             drawn.set(w.name, filled);
             leaked.push(...markupFromData(layouts.get(w.name)!, data, w.sizes).map((m) => `${w.name}: ${m} (${w.layout})`));
+            crowded.push(...tapsPast(layouts.get(w.name)!, data, w.sizes).map((m) => `${w.name}: ${m} (${w.layout})`));
             // A tap's input, as the layout wrote it and this data filled it, is one its operation takes.
             for (const [size, view] of Object.entries(filled))
               for (const tap of view.taps ?? []) {
@@ -542,6 +544,7 @@ export class Validation extends Domain {
         if (unfilled.length) softFail(`a widget's layout couldn't be filled with ${filledWith}`, unfilled);
         if (leaked.length) softFail("data became markup in a widget the tool draws", leaked);
         if (refused.length) softFail("a widget's tap sends an input its operation doesn't take", [...new Set(refused)]);
+        if (crowded.length) softFail("a widget has more tap targets than a size takes", crowded);
         if (!unfilled.length && !leaked.length && drawn.size) step(`its own widgets fill with ${filledWith}, and text in it stays text: ${[...drawn.keys()].join(", ")}`);
       }
       if (widgetsChanged && (cards.length || drawn.size) && sheetOf) {

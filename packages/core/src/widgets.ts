@@ -180,7 +180,7 @@ export interface OwnWidgetView {
  * only when the widget's current view has it.
  */
 export type OwnTap = { id: string } & ({ run: string; input: Record<string, unknown> } | { open: string } | { show: string });
-/** How many taps one size's view may declare. */
+/** How many taps one size's view may declare. A part past that is drawn and takes no tap. */
 export const TAPS_MAX = 24;
 /** What Hewn keeps for a widget the tool draws: a filled view for each size it offers. */
 export type OwnWidgetOutput = Partial<Record<WidgetSize, OwnWidgetView>>;
@@ -489,9 +489,13 @@ const mark = (s: string) => {
  * The taps of a filled view (hewn #266): each element the layout marked with `data-run`, `data-open` or `data-show`
  * becomes a tap in the view's table, and the markup keeps only its id (`data-tap`). So what a tap does is fixed when
  * the host fills the layout, and the page that shows it can send nothing but an id.
+ *
+ * A view holds TAPS_MAX taps. A part past that keeps its place in the markup and takes no tap (`past` counts them):
+ * a list that grew long on its owner's data still draws.
  */
-function tapsOf(html: string): { html: string; taps: OwnTap[] } {
+function tapsOf(html: string): { html: string; taps: OwnTap[]; past: number } {
   const taps: OwnTap[] = [];
+  let past = 0;
   let out = "";
   let at = 0;
   for (const tag of startTags(html)) {
@@ -517,8 +521,8 @@ function tapsOf(html: string): { html: string; taps: OwnTap[] } {
       }
       else if (kinds[0] === "data-show" && value.trim()) tap = { id: "", show: value.trim() };
     }
+    if (tap && taps.length === TAPS_MAX) (tap = undefined), past++;
     if (tap) {
-      if (taps.length === TAPS_MAX) throw new Error(`more than ${TAPS_MAX} taps`);
       const { id: _, ...what } = tap;
       tap.id = `${taps.length}.${mark(JSON.stringify(what))}`;
       taps.push(tap);
@@ -529,7 +533,7 @@ function tapsOf(html: string): { html: string; taps: OwnTap[] } {
       at = a.end;
     });
   }
-  return { html: out + html.slice(at), taps };
+  return { html: out + html.slice(at), taps, past };
 }
 
 /**
@@ -734,6 +738,27 @@ export function markupFromData(layout: Layout, data: unknown, offered: readonly 
     // the first fill's, which bounds it.
     const [plain, marked] = [shapeOf(fillLayout(template, data)), shapeOf(fillLayout(template, withMarkup(data), Infinity))];
     if (plain !== marked) out.push(`at ${s}, text in the data became markup: a value may stand only in the layout's text or inside a quoted attribute value`);
+  }
+  return out;
+}
+
+/**
+ * Sizes that hold more taps than a view takes (TAPS_MAX) when filled with this data: on Home the parts past it are
+ * drawn and take no tap, which the check says while the tool's own data shows it. Empty when none; else a line a
+ * builder can act on per size. A size that can't be filled is `ownViews`' to report.
+ */
+export function tapsPast(layout: Layout, data: unknown, offered: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const s of offered as WidgetSize[]) {
+    const template = layout.templates[s];
+    if (template === undefined) continue;
+    let past = 0;
+    try {
+      past = tapsOf(fillLayout(template, data).trim()).past;
+    } catch {
+      continue;
+    }
+    if (past) out.push(`at ${s}, it has ${TAPS_MAX + past} tap targets: a size takes ${TAPS_MAX}, and the ones past that take no tap. Show fewer rows at this size`);
   }
   return out;
 }

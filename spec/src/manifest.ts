@@ -132,6 +132,7 @@ export interface WidgetManifest {
    * A widget the tool draws itself (ABI 2.8): a file of the tool's, "ui/widgets/<name>.html", with a `<style>` and a
    * `<template data-size="…">` for each size it offers. Hewn fills it with what `operation` returns (see widgets.ts) and
    * shows it in a frame where no script of the tool's runs. Without it, the operation returns a card's view model.
+   * A part of the layout can take a tap (ABI 2.8): `data-run` with `data-input`, `data-open` or `data-show` on an element.
    */
   layout?: string;
 }

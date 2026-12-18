@@ -25,7 +25,16 @@ const inFit = (read) => {
 // targets are (the page puts its own buttons over them).
 let dropped = [];
 let checked = false;
-const said = () => post({ type: "drawn", dropped, ...(checked ? inFit(() => ({ ...measure(root), corner: inCorner(root), taps: tapBoxes(root) })) : { ...measure(root), taps: tapBoxes(root) }) });
+const said = (more) => post({ type: "drawn", dropped, ...(checked ? inFit(() => ({ ...measure(root), corner: inCorner(root), taps: tapBoxes(root) })) : { ...measure(root), taps: tapBoxes(root) }), ...more });
+
+// The parts a tap has shown (or hidden): they stay so when the widget is drawn again, by a refresh or a change of
+// light and dark, until the next tap on the same target. A part the new drawing lacks is forgotten.
+const toggled = new Set();
+const toggle = (id) => {
+  if (!reveal(root, id)) return false;
+  if (!toggled.delete(id)) toggled.add(id);
+  return true;
+};
 
 // The page shows the frame only once its first drawing is there, and a box has no size before that: said again when
 // the frame gets its size, or another one.
@@ -39,13 +48,20 @@ new ResizeObserver(() => {
 
 window.addEventListener("message", (e) => {
   if (e.source !== window.parent) return;
-  // A tap that shows a hidden part of the widget: no call, and the boxes may have moved.
-  if (e.data?.type === "show") return void (reveal(root, e.data.id) && said());
+  // A tap that shows a hidden part of the widget: no call, and the boxes may have moved. Hewn's check asks with a
+  // number and is always answered with it, so it never waits for a part that isn't there (`missing`).
+  if (e.data?.type === "show") {
+    const found = toggle(e.data.id);
+    if (typeof e.data.n === "number") said({ n: e.data.n, ...(found ? {} : { missing: true }) });
+    else if (found) said();
+    return;
+  }
   if (e.data?.type !== "draw") return;
   // The tile's light or dark, for the design system's tokens and the page's own colour scheme: a frame whose scheme
   // differs from the page around it is given an opaque background by the browser.
   document.documentElement.dataset.theme = e.data.theme === "light" ? "light" : "dark";
   dropped = drawOwn(root, style, e.data.view);
+  for (const id of toggled) if (!reveal(root, id)) toggled.delete(id);
   // Hewn's check asks what stands in the corner it keeps for the tool's icon, and measures in its own fonts; Home doesn't.
   checked = e.data.check === true;
   drawn = true;

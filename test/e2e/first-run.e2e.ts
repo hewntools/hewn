@@ -2800,6 +2800,36 @@ export const operations = {
           }
         }
       }
+      // A placed strip whose widget its tool no longer has says so in one line that fits the strip. (The answer Home
+      // gets is changed on its way to the page: a tool that drops a widget takes a build.)
+      for (const scheme of ["light", "dark"] as const) {
+        const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: scheme });
+        await ctx.addCookies(await page.context().cookies());
+        const p = await ctx.newPage();
+        try {
+          await p.route(/\/api\/home(\?.*)?$/, async (route: any) => {
+            const answer = await route.fetch();
+            const home = await answer.json();
+            for (const e of home.layout ?? []) if (e.type === "widget" && e.size === "strip") Object.assign(e, { missing: true, view: undefined, own: undefined, title: undefined });
+            await route.fulfill({ response: answer, json: home });
+          });
+          await p.goto(`${web}/#/`);
+          const strip = p.locator(".jw-strip");
+          await strip.locator(".jw-empty").waitFor({ timeout: 20_000 });
+          const said = await strip.evaluate((el: Element) => {
+            const words = el.querySelector(".jw-empty")!;
+            const text = document.createRange();
+            text.selectNodeContents(words);
+            return { text: el.textContent, lines: text.getClientRects().length, cut: el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1 };
+          });
+          if (JSON.stringify(said) !== JSON.stringify({ text: "Gone from the tool.", lines: 1, cut: false })) throw new Error(`in ${scheme}, a strip whose widget is gone shows ${JSON.stringify(said)}`);
+          // The widgets beside it have drawn before the picture is taken.
+          await p.waitForFunction(() => document.querySelectorAll(".jw-own > iframe:not([hidden])").length >= 3, null, { timeout: 20_000 });
+          await p.screenshot({ path: shot(`gone-strip-${scheme}`) });
+        } finally {
+          await ctx.close();
+        }
+      }
       // A redraw that fails: the drawing stays, dimmed, and a mark under its tile says when it last drew. A click on
       // the mark opens the widget's menu with why on top, as the menu's description (a phone has no pointer to hold over it).
       if ((await api("/api/capabilities/own-widget/invoke", "POST", { operation: "add", input: { text: "!fail" } })) !== 200) throw new Error("adding the note that breaks the widget failed");
@@ -2833,7 +2863,7 @@ export const operations = {
     }
   });
 
-  await step("a tap on a part of a widget its tool draws runs an operation, opens the tool's screen at a place or shows a hidden part, on a desktop and a phone; the tapped part dims at once and other taps wait; a destructive one asks first; Edit Home, a preview and a view that has changed take none (#266)", async () => {
+  await step("a tap on a part of a widget its tool draws runs an operation, opens the tool's screen at a place or shows a hidden part, on a desktop and a phone; the tapped part dims at once and the widget takes no other tap meanwhile; a part that was shown stays shown when the widget redraws; a destructive one asks first; Edit Home, a preview and a view that has changed take none (#266)", async () => {
     const installed = await sv.admin("install", { name: "Widget Taps", purpose: "Taps", dir: join(FIX, "widget-taps"), wait: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
     const api = (path: string, method: string, body: unknown) => page.evaluate(([path, method, body]: string[]) => fetch(path, { method, headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body }).then((r) => r.status), [path, method, JSON.stringify(body)]);
@@ -2890,7 +2920,7 @@ export const operations = {
           await button("Tick Water the fern", little).waitFor({ timeout: 10_000 });
           if ((await little.locator(".jw-own > .jw-tap").evaluateAll((all: Element[]) => all.map((b) => b.getAttribute("aria-label")).join())) !== "Tick Water the fern") throw new Error(`${where}: the small list's buttons are wrong`);
 
-          // Run: the tapped part dims at once, the line comes after half a second, other taps wait, and the widget
+          // Run: the tapped part dims at once, the line comes after half a second, no other tap is taken, and the widget
           // comes back redrawn. The page sent the tap's id and nothing else; the tile didn't open.
           slow = 1300;
           await press("Tick Call the plumber");
@@ -2913,6 +2943,18 @@ export const operations = {
           for (let i = 0; i < 40 && (await inFrame(() => document.getElementById("about")!.hidden)); i++) await p.waitForTimeout(50);
           if (await inFrame(() => document.getElementById("about")!.hidden)) throw new Error(`${where}: About showed nothing`);
           if (presses.length !== 1) throw new Error(`${where}: showing a part sent a call`);
+          // The part stays shown when the widget is drawn again (here: the screen goes to the other of light and dark,
+          // and back), and the next tap on About hides it.
+          for (const now of [scheme === "dark" ? "light" : "dark", scheme]) {
+            await p.emulateMedia({ colorScheme: now });
+            for (let i = 0; i < 100 && (await inFrame(() => document.documentElement.dataset.theme)) !== now; i++) await p.waitForTimeout(50);
+            if ((await inFrame(() => document.documentElement.dataset.theme)) !== now) throw new Error(`${where}: the widget didn't redraw in ${now}`);
+            if (await inFrame(() => document.getElementById("about")!.hidden)) throw new Error(`${where}: a redraw (to ${now}) hid the part About had shown`);
+          }
+          await press("About");
+          for (let i = 0; i < 40 && !(await inFrame(() => document.getElementById("about")!.hidden)); i++) await p.waitForTimeout(50);
+          if (!(await inFrame(() => document.getElementById("about")!.hidden))) throw new Error(`${where}: a second tap on About didn't hide the part`);
+          if (presses.length !== 1) throw new Error(`${where}: hiding a part sent a call`);
 
           // A destructive operation asks first, in the target's own words; Cancel runs nothing.
           await press("Clear ticked");
@@ -2925,6 +2967,7 @@ export const operations = {
           await p.locator("dialog[open]").getByRole("button", { name: "Clear ticked" }).click();
           for (let i = 0; i < 100 && (await rows()).split(", ").length !== 2; i++) await p.waitForTimeout(50);
           if ((await rows()) !== "○ Water the fern, ○ Post the letter") throw new Error(`${where}: after the clear the list is ${await rows()}`);
+          if (!(await inFrame(() => document.getElementById("about")!.hidden))) throw new Error(`${where}: a redraw showed the part About had hidden again`);
 
           // The keyboard: a button takes the focus, Enter runs it, and the focus stays on that place after the redraw.
           if (!phone) {
