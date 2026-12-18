@@ -66,6 +66,9 @@ class FakeElement extends FakeNode {
   setAttribute(k: string, v: string) {
     this.attrs.set(k, String(v));
   }
+  getAttribute(k: string) {
+    return this.attrs.get(k) ?? null;
+  }
   removeAttribute(k: string) {
     this.attrs.delete(k);
   }
@@ -358,5 +361,54 @@ describe("a button that waits", () => {
     frame();
     assert.equal(btn.textContent, "Install");
     assert.equal(sheet.querySelector(":scope > .wait-status"), null);
+  });
+
+  test("a second wait on a button that already waits changes nothing, and neither does what ends it: the first wait's end makes the button itself again", () => {
+    // Fetch, and a link dropped on the sheet while it runs: both fail, in the order they began.
+    const { btn, sheet } = sheetWith("Fetch");
+    const first = kit.buttonWaits(btn, "Fetching…");
+    mock.timers.tick(100);
+    const second = kit.buttonWaits(btn, "Fetching…");
+    mock.timers.tick(300);
+    frame();
+    assert.equal(btn.textContent, "Fetching…");
+    assert.equal(btn.children.filter((c) => c.matches(".loader")).length, 1);
+    first();
+    second();
+    mock.timers.tick(1000);
+    assert.equal(html(btn), '<button class="primary">Fetch</button>');
+    assert.equal(btn.disabled, false);
+    assert.equal(sheet.querySelector(":scope > .wait-status")?.textContent, "");
+    // The second ending first leaves the button as its first wait has it.
+    const again = kit.buttonWaits(btn, "Fetching…");
+    mock.timers.tick(300);
+    kit.buttonWaits(btn, "Fetching…")();
+    assert.equal(btn.disabled, true);
+    assert.equal(btn.getAttribute("aria-busy"), "true");
+    assert.equal(btn.textContent, "Fetching…");
+    again();
+    assert.equal(html(btn), '<button class="primary">Fetch</button>');
+  });
+});
+
+describe("opening Hewn: the page's first module shows the loader while the others are on their way", () => {
+  const WEB = join(import.meta.dirname, "../packages/host-workerd/web");
+  const imports = (file: string) => [...readFileSync(join(WEB, file), "utf8").matchAll(/^import\s[^"']*["']([^"']+)["'];/gm)].map((m) => m[1]);
+
+  test("the page names boot.js before app.js, each a module", () => {
+    const scripts = [...readFileSync(join(WEB, "index.html"), "utf8").matchAll(/<script type="module" src="([^"]+)"><\/script>/g)].map((m) => m[1]);
+    assert.deepEqual(scripts, ["/boot.js", "/app.js"]);
+  });
+
+  test("boot.js needs only the toolkit and the owner's light or dark, which needs only the toolkit: none of the pages", () => {
+    assert.deepEqual(imports("boot.js").sort(), ["./app/appearance.js", "./kit.js"]);
+    assert.deepEqual(imports("app/appearance.js"), ["../kit.js"]);
+    assert.deepEqual(imports("kit.js"), []);
+  });
+
+  test("it puts the loader in the empty page at 80 px, counted from when the browser went there; a page already drawn gets none; the router starts no loader of its own", () => {
+    const boot = readFileSync(join(WEB, "boot.js"), "utf8");
+    assert.match(boot, /loaderAfter\(\(el\) => !app\.hasChildNodes\(\) && app\.appendChild\(h\("div", \{ class: "wait-center" \}, el\)\), \{ size: 80, since: 0 \}\);/);
+    assert.doesNotMatch(readFileSync(join(WEB, "app/router.js"), "utf8").replace(/^\s*\/\/.*$/gm, ""), /loaderAfter/);
   });
 });

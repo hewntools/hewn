@@ -709,7 +709,7 @@ export function withContextMenu(el, items) {
 
 // ---------- the loader ----------
 // Hewn's glyph, moving (parts.css `.loader`; design/hewn/DESIGN-SYSTEM.md, "The loader"): for a wait that shows nothing
-// else. Three places draw it: opening Hewn, a tool's screen while its frame loads, and a button that waits.
+// else. Three places draw it: opening Hewn (boot.js), a tool's screen while its frame loads, and a button that waits.
 
 /** How long a wait lasts before the loader shows: a quick one doesn't flash it. */
 export const LOADER_AFTER_MS = 300;
@@ -752,8 +752,10 @@ export function loaderAfter(place, { size, since = performance.now() } = {}) {
  * there before they do and emptied when the wait ends. Returns what ends the wait:
  * - called plainly, the button is itself again (a wait that failed);
  * - with `false` it stays as it waits, for what takes its place (the sheet closes, the page is drawn again).
+ * A button that already waits keeps that wait: a second one on it changes nothing, and neither does what ends it.
  */
 export function buttonWaits(btn, words) {
+  if (btn.getAttribute("aria-busy") === "true") return () => {};
   const was = { disabled: btn.disabled, children: null };
   let status = null;
   let said = "";

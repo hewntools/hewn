@@ -948,7 +948,7 @@ export const operations = {
     if (!/, and again$/.test(now?.purpose)) throw new Error(`purpose ${now?.purpose}`);
   });
 
-  await step("the loader in the three waits that show nothing: opening Hewn held back shows it at 80 px in the middle of the window, still with its word under it when motion is reduced, and the first screen takes its place; a tool's screen held back shows it at 44 px in the middle of where the screen will be, then the screen without it; Install held back shows it at 16 px before the button's words, in the button's colour, and the button is itself again when the wait fails (hewn #373)", async () => {
+  await step("the loader in the three waits that show nothing: opening Hewn with its pages' code still on its way shows it at 80 px in the middle of the window, still with its word under it when motion is reduced, and the first screen takes its place, as it does with Hewn's first answer held back; a tool's screen held back shows it at 44 px in the middle of where the screen will be, then the screen without it; Install held back shows it at 16 px before the button's words, in the button's colour, and the button is itself again when the wait fails (hewn #373)", async () => {
     /** A request held until `go()`, then sent on (or failed); `off()` once what it held has been seen to go on. */
     const hold = async (url: string | RegExp, { fail = false } = {}) => {
       let go = () => {};
@@ -964,16 +964,28 @@ export const operations = {
         return { size: svg.getBoundingClientRect().width, off: Math.max(Math.abs(a.left + a.width / 2 - (b.left + b.width / 2)), Math.abs(a.top + a.height / 2 - (b.top + b.height / 2))), moves: getComputedStyle(svg.querySelector("rect")!).animationName !== "none", pixels: svg.querySelectorAll("rect").length };
       }, within);
 
-    // Opening Hewn: its first question to Hewn is held, so nothing is drawn.
+    // Opening Hewn: the router's module is held on its way, so none of the client's pages has run and nothing is drawn.
+    // The page's first module (boot.js) needs none of them, and shows the loader.
     await page.goto(`${web}/#/`);
     await page.locator("#app main.home").waitFor();
-    let held = await hold("**/api/settings");
-    await page.reload();
+    // The owner's light or dark is set for this, the other way from the browser's: the loader comes in it.
+    const theme = await page.evaluate(() => {
+      const was = localStorage.getItem("hewn.theme");
+      const other = matchMedia("(prefers-color-scheme: dark)").matches ? "light" : "dark";
+      localStorage.setItem("hewn.theme", other);
+      return { was, other };
+    });
+    let held = await hold("**/app/router.js");
+    // The page's load waits for its modules, so this doesn't wait for it.
+    await page.reload({ waitUntil: "commit" });
     const opening = page.locator("#app > .wait-center > .loader");
     await opening.waitFor();
     const first = await measure(opening, null);
     if (first.size !== 80 || first.off > 1 || !first.moves || first.pixels !== 13) throw new Error(`opening Hewn: ${JSON.stringify(first)}`);
     if ((await page.locator("#app > *").count()) !== 1) throw new Error("something beside the loader is drawn while Hewn opens");
+    const themed = await page.evaluate(() => document.documentElement.dataset.theme);
+    if (themed !== theme.other) throw new Error(`the loader shows in ${themed ?? "the browser's scheme"}, not in the owner's ${theme.other}`);
+    await page.evaluate((was: string | null) => (was === null ? localStorage.removeItem("hewn.theme") : localStorage.setItem("hewn.theme", was)), theme.was);
     // What a screen reader hears: a status, its word put in after it is in the page, out of sight while the H moves.
     if ((await opening.getAttribute("role")) !== "status") throw new Error("the loader that stands alone is no status");
     await page.waitForFunction(() => document.querySelector("#app > .wait-center .loader-word")?.textContent === "Loading…");
@@ -989,6 +1001,16 @@ export const operations = {
     await page.locator("#app main.home").waitFor();
     await held.off();
     if (await opening.count()) throw new Error("the loader stays after the first screen is drawn");
+    // The same with the code there and Hewn's first answer held.
+    held = await hold("**/api/settings");
+    await page.reload();
+    await opening.waitFor();
+    const answer = await measure(opening, null);
+    if (answer.size !== 80 || answer.off > 1 || (await page.locator("#app > *").count()) !== 1) throw new Error(`opening Hewn, its first answer held: ${JSON.stringify(answer)}`);
+    held.go();
+    await page.locator("#app main.home").waitFor();
+    await held.off();
+    if (await opening.count()) throw new Error("the loader stays after the first screen is drawn, its first answer held");
 
     // A tool's screen: the way into its frame is held. The page shows the frame after 1.5 s whatever it has loaded, so
     // what the loader was when it came is written down by the page as it comes, not asked for afterwards.
