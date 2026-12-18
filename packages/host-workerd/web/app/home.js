@@ -9,7 +9,7 @@ import { hubCard } from "./hub.js";
 import { inboxBtn } from "./inbox.js";
 import { modelChip } from "./intake.js";
 import { capabilityMenu, inlineRename, openCapability } from "./tool-actions.js";
-import { addWidgetSheet, SIZE_LETTER, widgetOptionsSheet, widgetRenderer, widgetTile } from "./widgets.js";
+import { addWidgetSheet, SIZE_LETTER, SIZE_WORDS, widgetOptionsSheet, widgetRenderer, widgetTile } from "./widgets.js";
 
 export { buildingLabel, buildsChosen, home, jobModelOf, modelWords, saveBuildModel, storedEntry };
 
@@ -151,11 +151,12 @@ async function home({ editing = false, auto = false } = {}) {
       controls.push(x);
       const sizes = w.entry.sizes ?? [];
       if (sizes.length > 1) {
-        const tag = h("button", { class: "size-tag", "aria-label": "Size" }, SIZE_LETTER[w.entry.size]);
+        const tag = h("button", { class: "size-tag", "aria-label": `Size: ${SIZE_WORDS[w.entry.size]}` }, SIZE_LETTER[w.entry.size]);
         tag.addEventListener("click", (e) => {
           e.stopPropagation();
           w.resize(sizes[(sizes.indexOf(w.entry.size) + 1) % sizes.length]);
           tag.textContent = SIZE_LETTER[w.entry.size];
+          tag.setAttribute("aria-label", `Size: ${SIZE_WORDS[w.entry.size]}`);
         });
         w.el.append(tag);
         controls.push(tag);

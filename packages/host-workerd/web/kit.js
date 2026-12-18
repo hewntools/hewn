@@ -634,15 +634,22 @@ document.addEventListener("click", (e) => openMenuEl && menuArmed && !openMenuEl
 window.addEventListener("hashchange", closeMenu);
 window.addEventListener("resize", closeMenu);
 
-/** A context menu at (x, y). items: [label, fn, { danger }] or "-" for a divider. Arrow keys move, Esc closes. */
+/**
+ * A context menu at (x, y). items: [label, fn, { danger }], "-" for a divider, or { note } for a line of words that
+ * isn't a choice. Arrow keys move, Esc closes.
+ */
 export function openMenu(items, x, y, { returnFocus } = {}) {
   closeMenu();
   const buttons = [];
+  items = items.filter(Boolean);
   const menu = h(
     "div",
-    { class: "menu context", role: "menu" },
-    items.filter(Boolean).map((it) => {
+    // The note is the menu's description: a screen reader that walks the choices would never read it otherwise.
+    { class: "menu context", role: "menu", ...(items.some((it) => it.note) ? { "aria-describedby": "menu-note" } : {}) },
+    items.map((it) => {
       if (it === "-") return h("hr");
+      // A line of words above the choices (why a widget couldn't refresh), not one of them. One menu is open at a time.
+      if (it.note) return h("div", { class: "menu-note", id: "menu-note" }, it.note);
       const [label, fn, o = {}] = it;
       const b = h("button", { role: "menuitem", class: o.danger ? "danger" : "", onclick: (e) => (e.stopPropagation(), closeMenu(), fn()) }, label);
       buttons.push(b);
