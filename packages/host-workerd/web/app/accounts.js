@@ -74,11 +74,13 @@ async function accountsPage({ auto = false } = {}) {
     h("div", { class: "row between" }, h("h1", { class: "flush" }, "Accounts"), h("button", { onclick: () => addConnectionSheet() }, "Add a connection")),
     h("div", { class: "card list-card" }, h("ul", { class: "list" }, [...connections, ...newOnes].length ? [...connections, ...newOnes].map(row) : h("li", {}, h("span", { class: "grow muted" }, "No connections yet")))),
   );
-  // While a connection builds, check every few seconds; redraw when a build starts or ends (a new one's may end held).
+  // While a connection builds, or a new one waits for approval (it's allowed or denied somewhere else too: the Inbox,
+  // another tab), check every few seconds; redraw when a build starts or ends (a new one's may end held) and when a
+  // held one is decided.
   const conns = () => [...all.values()].filter((c) => c.kind === "connection");
   const signature = (cs) => cs.map((c) => `${c.id}:${c.building?.buildId ?? ""}:${c.building?.step ?? ""}:${c.building?.tests?.passed ?? ""}:${c.version}:${c.held ?? ""}`).join("|");
   const last = signature(conns());
-  if (!conns().some((c) => c.building)) return;
+  if (!conns().some((c) => c.building || (!c.version && c.held))) return;
   const poll = async () => {
     if (!location.hash.startsWith("#/accounts")) return;
     const now = [...(await caps(true, { poll: true }).catch(() => new Map())).values()].filter((c) => c.kind === "connection");

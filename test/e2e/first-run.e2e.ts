@@ -932,7 +932,7 @@ export const operations = {
     if (!/, and again$/.test(now?.purpose)) throw new Error(`purpose ${now?.purpose}`);
   });
 
-  await step("an agent's new connection that waits for approval has a row on Accounts, which opens its build page: denied it's gone, allowed it's the connection's own row; Home never shows it, the Inbox does (#354)", async () => {
+  await step("an agent's new connection that waits for approval has a row on Accounts, which opens its build page: denied it's gone; allowed in another tab, it turns into the connection's own row by itself; Home never shows it, the Inbox does (#354)", async () => {
     // The agent may make new ones for this step only.
     const scopes = (await sv.admin("call", { method: "agents", args: [] })).result.find((x: any) => x.id === "claude-code").scopes as string[];
     await sv.admin("call", { method: "updateAgent", args: ["claude-code", { scopes: [...scopes, "create"] }] });
@@ -971,17 +971,29 @@ export const operations = {
       await page.goto(`${web}/#/accounts`);
       await page.getByRole("button", { name: "Add a connection" }).waitFor();
       if (await row.count()) throw new Error("a denied connection still has a row");
-      // Submitted again, and allowed with its key: a click on the row opens the build page, then it's a connection's row.
+      // Submitted again: a click on the row opens the build page.
       const second = await submit();
       await page.reload();
       await row.getByText("waits for your approval").waitFor();
       await row.click();
       await page.waitForURL(new RegExp(`#/b/${second}$`));
-      await card.getByLabel("API_TOKEN").fill("tok-e2e");
-      await card.getByRole("button", { name: "Allow", exact: true }).click();
-      await page.locator(".card", { hasText: "Secret Echo is ready" }).waitFor();
-      await page.goto(`${web}/#/accounts`);
-      await row.getByText("used by").waitFor();
+      // Allowed with its key in another tab while Accounts stays open: the row here turns into the connection's own by
+      // itself, without a reload.
+      await page.goBack();
+      await row.getByText("waits for your approval").waitFor();
+      const tab = await browser.newContext();
+      try {
+        await tab.addCookies(await page.context().cookies());
+        const other = await tab.newPage();
+        await other.goto(`${web}/#/b/${second}`);
+        const theirs = other.locator(".card", { hasText: "It goes live only if you allow it." });
+        await theirs.getByLabel("API_TOKEN").fill("tok-e2e");
+        await theirs.getByRole("button", { name: "Allow", exact: true }).click();
+        await other.locator(".card", { hasText: "Secret Echo is ready" }).waitFor();
+      } finally {
+        await tab.close();
+      }
+      await row.getByText("used by").waitFor({ timeout: 15_000 });
       if (await row.getByText("waits for your approval").count()) throw new Error("an allowed connection still waits");
       await row.click();
       await page.waitForURL(/#\/c\/secret-echo$/);
