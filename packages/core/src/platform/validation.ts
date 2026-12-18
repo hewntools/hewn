@@ -497,8 +497,10 @@ export class Validation extends Domain {
       const unsampled = new Map<string, string>();
       // A card's sample view is only for the sheet's picture: without a browser, there is none to take.
       const sheetOf = visualCheck && abiAtLeast(manifest, "2.3") ? visualCheck : undefined;
-      if (widgetsChanged && sample)
-        for (const w of [...(sheetOf ? cards : []), ...own]) {
+      // A widget the tool draws is filled on every build, not only one that changed a widget: what its operation
+      // returns decides whether its layout can be filled, and filling takes no browser. The sheet is for a changed one.
+      if (sample)
+        for (const w of [...(widgetsChanged && sheetOf ? cards : []), ...own]) {
           await breathe();
           stopIfStalled();
           const [operation, version] = w.operation.split("@");
@@ -508,7 +510,7 @@ export class Validation extends Domain {
       // A widget the tool draws: its layout filled, and filled again with markup in every text of the data, which
       // must add no element and no tap target. Neither needs a browser.
       const drawn = new Map<string, OwnWidgetOutput>();
-      if (widgetsChanged && own.length) {
+      if (own.length) {
         const unfilled: string[] = [];
         const leaked: string[] = [];
         for (const w of own) {

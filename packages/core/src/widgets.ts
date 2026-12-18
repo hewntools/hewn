@@ -357,6 +357,29 @@ function placementErrors(html: string, where: string): { errors: string[]; prepa
 }
 
 /**
+ * Each `<tag …>…</tag>` of a file, in one pass over it: a start is the first after the last one's end, and one with
+ * no `>` or no end after it is the last looked at (no later start has one either). The file's length bounds the work,
+ * whatever it holds: thousands of starts that never end cost one look each.
+ */
+function blocksOf(file: string, tag: "template" | "style"): { attrs: string; inside: string; start: number; end: number }[] {
+  const open = new RegExp(`<${tag}\\b`, "gi");
+  const close = new RegExp(`</${tag}>`, "gi");
+  const found = [];
+  for (let at = 0; ; at = close.lastIndex) {
+    open.lastIndex = at;
+    const from = open.exec(file);
+    if (!from) break;
+    const gt = file.indexOf(">", open.lastIndex);
+    if (gt < 0) break;
+    close.lastIndex = gt + 1;
+    const to = close.exec(file);
+    if (!to) break;
+    found.push({ attrs: file.slice(open.lastIndex, gt), inside: file.slice(gt + 1, to.index), start: from.index, end: close.lastIndex });
+  }
+  return found;
+}
+
+/**
  * A layout file read for the sizes a widget offers, or why it can't be used. The file holds `<style>` (any number, all
  * of it the widget's CSS) and a `<template data-size="…">` for each size; everything the data can reach is checked here.
  */
@@ -365,19 +388,22 @@ export function parseLayout(file: string, offered: readonly string[], name = "th
   if (file.length > LAYOUT_MAX) return { errors: [`${name} is over ${LAYOUT_MAX / 1000} KB`] };
   if (KEPT.test(file)) return { errors: [`${name} has a character Hewn keeps for itself (U+E000 to U+E00F)`] };
   // The CSS: every <style> outside the templates.
-  const outside = file.replace(/<template\b[^>]*>[\s\S]*?<\/template>/gi, "");
-  const styles = [...outside.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]);
-  const css = styles.join("\n");
+  const sized = blocksOf(file, "template");
+  let outside = "";
+  let after = 0;
+  for (const t of sized) (outside += file.slice(after, t.start)), (after = t.end);
+  outside += file.slice(after);
+  const css = blocksOf(outside, "style").map((b) => b.inside).join("\n");
   if (/\{\{/.test(css)) errors.push(`${name}: the CSS takes no data (a {{…}} in a <style>)`);
   const templates: Partial<Record<WidgetSize, string>> = {};
-  for (const m of file.matchAll(/<template\b([^>]*)>([\s\S]*?)<\/template>/gi)) {
-    const size = /\bdata-size\s*=\s*"([^"]*)"/.exec(m[1])?.[1];
+  for (const t of sized) {
+    const size = /\bdata-size\s*=\s*"([^"]*)"/.exec(t.attrs)?.[1];
     if (!size || !(WIDGET_SIZES as readonly string[]).includes(size)) {
       errors.push(`${name}: a <template> needs data-size="${WIDGET_SIZES.join("|")}"`);
       continue;
     }
     if (templates[size as WidgetSize] !== undefined) errors.push(`${name}: two templates for ${size}`);
-    const read = placementErrors(m[2], `${name} (${size})`);
+    const read = placementErrors(t.inside, `${name} (${size})`);
     templates[size as WidgetSize] = read.prepared;
     errors.push(...read.errors);
     try {

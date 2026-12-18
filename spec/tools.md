@@ -463,9 +463,9 @@ Everything else is left out: a `<script>`, an inline handler such as `onclick`, 
 - The background is the tool's to paint. A widget that paints none sits on the host's surface.
 - The frame loads the host's style sheet and follows the owner's light or dark theme, so the CSS can use its tokens (`var(--text)`, `var(--text-2)`, `var(--surface-2)`) and `light-dark()`.
 
-**What validation holds it to.** A version whose manifest entry or layout file for the widget changed is checked like this, and fails with a line that says what to fix:
+**What validation holds it to.** A version that fails one of these fails with a line that says what to fix. The first two are checked on every version, since the operation's code decides what fills the layout. The ones that need the frame are checked when the widget's manifest entry or its layout file changed.
 
-- **It fills.** The layout is filled with the test case's result, and with the sample data's when there is some. A result that can't fill it fails.
+- **It fills.** The layout is filled with the test case's result, and with the sample data's when there is some. A result that can't fill it fails. Where the widget's call on the sample data fails, the test case's result fills it and the build's log says so.
 - **Data stays text.** Each size is filled a second time, with markup put into every text of the data. It must come out with the same elements and attributes as the first time: no element more, no tap target more.
 - **Nothing is left out.** The host draws every offered size in the frame, in light and in dark. If the frame left anything out of the layout (a script, a handler, a link, a form, a frame, an outside address), the version fails and the line names each thing and the layout file.
 - **It fits.** A size whose content is cut off fails: show less at that size, or don't offer it.

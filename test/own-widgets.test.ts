@@ -76,6 +76,21 @@ describe("a tool's own widget: the layout file", () => {
 
   const errors = (html: string, css = "") => parseLayout(`<style>${css}</style>${layoutOf(["small", html])}`, ["small"], "the layout").errors.join("\n");
 
+  test("the file is read in one pass, whatever it holds: thousands of starts that never end cost one look each", () => {
+    const good = '<style>.a { color: red; }</style><template data-size="small"><p class="a">{{n}}</p></template>';
+    for (const junk of ["<template ", "<template>", "<style ", "<style>", '<template data-size="small"><p>']) {
+      const file = good + junk.repeat(Math.floor((LAYOUT_MAX - good.length) / junk.length));
+      const from = performance.now();
+      const read = parseLayout(file, ["small"]);
+      // Looked at from every start, a file this size took a few hundred milliseconds; in one pass it takes about one.
+      assert.ok(performance.now() - from < 100, `${junk}: ${Math.round(performance.now() - from)} ms`);
+      assert.deepEqual([read.errors, read.layout?.css, Object.keys(read.layout?.templates ?? {})], [[], ".a { color: red; }", ["small"]], junk);
+    }
+    // As before: CSS between two templates is the widget's, and a tag is one in any case.
+    const two = parseLayout('<template data-size="small"><p>a</p></template><style>.b { color: blue; }</style><TEMPLATE data-size="medium"><p>b</p></TEMPLATE>', ["small", "medium"]);
+    assert.deepEqual([two.errors, two.layout?.css, Object.keys(two.layout?.templates ?? {})], [[], ".b { color: blue; }", ["small", "medium"]]);
+  });
+
   test("data can stand only where it stays text: in the text or inside a quoted attribute value", () => {
     for (const html of [
       '<p class="{{cls}}" title="{{t}}">{{text}}</p>',
@@ -372,6 +387,20 @@ describe("a tool's own widget: the check", () => {
     }
   });
 
+  test("a build that changes only the operation's code is held to the sample data too: what it returns there must fill the layout", async () => {
+    const copy = fixtureCopy((dir) => (mkdirSync(join(dir, "sample")), writeFileSync(join(dir, "sample/calls.json"), JSON.stringify([{ operation: "add", input: { text: "x".repeat(1200) } }]))));
+    try {
+      await installFrom(t.platform, copy.dir);
+    } finally {
+      copy.remove();
+    }
+    // The widget's words now hold the latest note twice: short in the tests, over a widget's text on the sample data.
+    t.queue((ws) => editText(join(ws, "src/index.ts"), (x) => x.replace("the latest: ${all[0]}`", "the latest: ${all[0]} ${all[0]}`")));
+    const built = await t.platform.settle((await t.platform.modify(t.claude, { capabilityId: "own-widget", request: "say the latest note twice" })).buildId);
+    assert.equal(built.status, "failed", built.log.join("\n"));
+    assert.match(built.log.join("\n"), /a widget's layout couldn't be filled with the sample data[\s\S]*notes: "text" is a string of at most 2000 characters/);
+  });
+
   test("a card widget beside it is still held to its template", () =>
     failsWith(
       (dir) => writeFileSync(join(dir, "src/index.ts"), readFileSync(join(dir, "src/index.ts"), "utf8").replace('template: "stat", value: notes(db).length', 'template: "gauge", value: notes(db).length')),
@@ -436,6 +465,7 @@ describe("a tool's own widget: the check's sheet", () => {
     const reworded = await change((ws) => editText(join(ws, "capability.json"), (x) => x.replace('"purpose": "', '"purpose": "Reworded. ')));
     assert.equal(reworded.status, "promoted", reworded.log.join("\n"));
     assert.equal(sheets, 2);
+    assert.match(reworded.log.join("\n"), /its own widgets fill with their tests' data, and text in it stays text: notes, hostile/, "filled on every build");
     t.platform.updateAgent(USER, t.claude.id, { approvalMode: "wait" });
     const held = await change(restyle("26px"));
     assert.equal(held.status, "review", held.log.join("\n"));
