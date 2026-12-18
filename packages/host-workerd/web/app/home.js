@@ -129,7 +129,9 @@ async function home({ editing = false, auto = false } = {}) {
   const cells = shown + widgets.reduce((n, w) => n + (w.entry.size === "small" ? 2 : 4), 0) + 1;
   grid.style.setProperty("--n", String(cells));
   // In A–Z order a drag moves a widget, never a tool.
-  enableReorder(grid, () => !grid.classList.contains("editing") && saveLayout(grid, widgets, hiddenIds).then(() => invalidateCaps(), fail), (el) => !(sort && names.has(el)));
+  const movable = (el) => !(sort && names.has(el));
+  enableReorder(grid, () => !grid.classList.contains("editing") && saveLayout(grid, widgets, hiddenIds).then(() => invalidateCaps(), fail), movable);
+  enableTouchMove(grid, movable);
   // Widgets draw their last view at once, then refresh (now if it's over a minute old, or its tool's data changed since
   // it was drawn), then on their interval while Home is open.
   const timers = widgets.flatMap((w, i) => {
@@ -352,6 +354,114 @@ function enableReorder(grid, save, movable = () => true) {
       el.parentNode.insertBefore(dragged, e.clientX < r.left + r.width / 2 ? el : el.nextSibling);
     });
   }
+}
+
+const TILES = ".tile[data-id], .tile-widget[data-key]";
+/** How long a finger rests on a tile before it lifts, how far it may stray meanwhile, and how near the screen's top or bottom edge a lifted tile scrolls Home. */
+const HOLD_MS = 250;
+const SLOP_PX = 8;
+const EDGE_PX = 56;
+
+/**
+ * Move a tile by touch, in Edit Home (#272; a touch screen gives no HTML drag and drop). After a short hold the tile
+ * lifts and follows the finger, a gap marks where it will land and the others make room; lifting the finger puts it
+ * there. A swipe that starts on a tile before the hold is up scrolls Home as ever, and a lifted tile held at the
+ * screen's top or bottom edge scrolls Home. The layout is saved with Done, as a mouse's drag in Edit Home is.
+ * `movable(el)`: whether that tile may be moved now.
+ */
+function enableTouchMove(grid, movable = () => true) {
+  let held = null; // a finger resting on a tile: { el, id, x, y, timer }
+  let lifted = null; // the tile on its way: { el, id, gap, probe, dx, dy, x, y, frame }
+  let touched = 0; // when a finger was last on a tile in Edit Home
+  const editing = () => grid.classList.contains("editing");
+  const letGo = () => {
+    if (held) clearTimeout(held.timer);
+    held = null;
+  };
+  const follow = () => {
+    // The tile is fixed in Home's own box (a container), so its place is counted from that box's corner.
+    const o = lifted.probe.getBoundingClientRect();
+    lifted.el.style.left = `${lifted.x - lifted.dx - o.left}px`;
+    lifted.el.style.top = `${lifted.y - lifted.dy - o.top}px`;
+    // The tile under the finger makes room: the gap goes before it or after it, by the half the finger is on.
+    const over = document.elementFromPoint(lifted.x, lifted.y)?.closest(TILES);
+    if (!over || over === lifted.el || over.hidden || over.parentNode !== grid) return;
+    const r = over.getBoundingClientRect();
+    grid.insertBefore(lifted.gap, lifted.x < r.left + r.width / 2 ? over : over.nextSibling);
+  };
+  const scroll = () => {
+    if (!lifted) return;
+    const by = lifted.y < EDGE_PX ? -8 : lifted.y > innerHeight - EDGE_PX ? 8 : 0;
+    if (by) {
+      const at = scrollY;
+      scrollBy(0, by);
+      if (scrollY !== at) follow();
+    }
+    lifted.frame = requestAnimationFrame(scroll);
+  };
+  const lift = () => {
+    const { el, id, x, y } = held;
+    held = null;
+    if (!editing() || !el.isConnected) return;
+    const r = el.getBoundingClientRect();
+    const span = getComputedStyle(el);
+    // The gap takes the tile's cells: one for a tool, a widget's box for a widget.
+    const gap = h("div", { class: "tile-gap", "aria-hidden": "true", style: { "grid-column-end": span.gridColumnEnd, "grid-row-end": span.gridRowEnd, ...(el.matches(".tile-widget") ? {} : { "justify-self": "center" }) } });
+    const probe = h("i", { "aria-hidden": "true", style: { position: "fixed", left: "0", top: "0", width: "0", height: "0", "pointer-events": "none" } });
+    grid.insertBefore(gap, el);
+    grid.append(probe);
+    Object.assign(el.style, { width: `${r.width}px`, height: `${r.height}px` });
+    el.classList.add("tile-lifted");
+    lifted = { el, id, gap, probe, dx: x - r.left, dy: y - r.top, x, y, frame: 0 };
+    follow();
+    lifted.frame = requestAnimationFrame(scroll);
+  };
+  const drop = () => {
+    const { el, gap, probe, frame } = lifted;
+    lifted = null;
+    cancelAnimationFrame(frame);
+    el.classList.remove("tile-lifted");
+    for (const k of ["left", "top", "width", "height"]) el.style[k] = "";
+    gap.replaceWith(el);
+    probe.remove();
+  };
+  grid.addEventListener(
+    "touchstart",
+    (e) => {
+      letGo();
+      const el = e.target.closest?.(TILES);
+      if (!editing() || lifted || e.touches.length !== 1 || !el || el.parentNode !== grid) return;
+      touched = Date.now();
+      if (e.target.closest(".edit-x, .size-tag") || !movable(el)) return;
+      const t = e.touches[0];
+      held = { el, id: t.identifier, x: t.clientX, y: t.clientY, timer: setTimeout(lift, HOLD_MS) };
+    },
+    { passive: true },
+  );
+  // Not passive: once a tile is lifted the finger moves it, not the page.
+  grid.addEventListener(
+    "touchmove",
+    (e) => {
+      const t = [...e.changedTouches].find((x) => x.identifier === (lifted ?? held)?.id);
+      if (!t) return;
+      if (lifted) {
+        if (e.cancelable) e.preventDefault();
+        Object.assign(lifted, { x: t.clientX, y: t.clientY });
+        follow();
+      } else if (Math.hypot(t.clientX - held.x, t.clientY - held.y) > SLOP_PX) letGo(); // a swipe: Home scrolls
+    },
+    { passive: false },
+  );
+  for (const kind of ["touchend", "touchcancel"]) {
+    grid.addEventListener(kind, (e) => {
+      letGo();
+      if (lifted && [...e.changedTouches].some((x) => x.identifier === lifted.id)) drop();
+    });
+  }
+  // In Edit Home a finger's hold lifts the tile: it doesn't also open the tile's menu (the long press's, or the
+  // one a phone's browser asks for after a hold). A mouse's right-click still does.
+  grid.addEventListener("pointerdown", (e) => editing() && e.pointerType !== "mouse" && e.target.closest?.(TILES) && e.stopPropagation(), true);
+  grid.addEventListener("contextmenu", (e) => editing() && (held || lifted || Date.now() - touched < 1500) && e.target.closest?.(TILES) && (e.preventDefault(), e.stopPropagation()), true);
 }
 
 function tile(c, { hidden = false, editHome, show, renamed } = {}) {
