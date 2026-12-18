@@ -126,8 +126,8 @@ async function home({ editing = false, auto = false } = {}) {
   };
   // Columns its tiles would fill in one row (a widget spans 2 or 4), so a short Home stays centred. Worked out again
   // when a tile comes, goes, is hidden or changes size (Edit Home's ×, a widget's size), so a widget never spans more
-  // columns than the grid has. The gap a moving tile leaves stands for that tile and isn't counted.
-  const columnsOf = (el) => (el.hidden || el.classList.contains("tile-gap") ? 0 : !el.classList.contains("tile-widget") ? 1 : /\bw-(small|strip)\b/.test(el.className) ? 2 : 4);
+  // columns than the grid has. Only tiles count: what else stands in the grid for a moment doesn't.
+  const columnsOf = (el) => (el.hidden || !el.matches(".tile, .tile-widget") ? 0 : !el.classList.contains("tile-widget") ? 1 : /\bw-(small|strip)\b/.test(el.className) ? 2 : 4);
   const fitColumns = () => grid.style.setProperty("--n", String([...grid.children].reduce((n, el) => n + columnsOf(el), 0)));
   fitColumns();
   new MutationObserver((changes) => changes.some((m) => (m.type === "childList" ? m.target === grid : m.target.parentElement === grid)) && fitColumns()).observe(grid, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "hidden"] });
