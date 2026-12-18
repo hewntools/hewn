@@ -230,13 +230,16 @@ textarea.composer-input { flex: 1; min-height: 44px; max-height: 40vh; resize: n
 .size-shapes { display: inline-flex; gap: var(--s1); }
 .size-shapes > button { display: inline-grid; place-items: center; min-width: 40px; min-height: 40px; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-2); }
 .size-shapes > button:hover { background: var(--surface-2); color: var(--text); }
-.size-shapes > button[aria-pressed="true"] { background: var(--surface-3); color: var(--text); box-shadow: inset 0 0 0 1.5px var(--accent-ink); }
+.size-shapes > button[aria-pressed="true"], .size-shapes > button[aria-checked="true"] { background: var(--surface-3); color: var(--text); box-shadow: inset 0 0 0 1.5px var(--accent-ink); }
 .menu > .size-shapes { padding: 2px var(--s1); }
-/* Adding a widget: every size it comes in, side by side; the picked one is outlined. Scrolls sideways when narrow. */
+/* Adding a widget: every size it comes in, side by side; the picked one is outlined. Scrolls sideways when narrow.
+   The picked ring is the ::before's outline, so the button's own outline stays the focus ring. The ::before shares the
+   button's one grid cell with the preview and is not positioned, so the ring paints under the previews' shadows. */
 .size-strip { display: flex; align-items: center; gap: var(--s5); max-width: 100%; padding: var(--s4); overflow-x: auto; scroll-snap-type: x proximity; }
-.size-strip > button { flex: none; min-height: 0; padding: 0; border: 0; border-radius: var(--radius-lg); background: none; scroll-snap-align: center; }
+.size-strip > button { display: inline-grid; flex: none; min-height: 0; padding: 0; border: 0; border-radius: var(--radius-lg); background: none; scroll-snap-align: center; }
 .size-strip > button:hover { background: none; }
-.size-strip > button[aria-pressed="true"] { outline: 2px solid var(--accent-ink); outline-offset: 6px; }
+.size-strip > button > * { grid-area: 1 / 1; }
+.size-strip > button[aria-pressed="true"]::before { content: ""; grid-area: 1 / 1; place-self: stretch; border-radius: inherit; outline: 2px solid var(--accent-ink); outline-offset: 6px; pointer-events: none; }
 /* Edit Home: the grip at a widget's corner (drag to resize), and the faded way in at the window's corner. */
 .resize-grip { position: absolute; right: -5px; bottom: -5px; z-index: 2; width: 22px; height: 22px; border: solid var(--text); border-width: 0 3px 3px 0; border-bottom-right-radius: var(--radius-lg); opacity: .9; cursor: nwse-resize; touch-action: none; }
 .resize-grip::after { content: ""; position: absolute; inset: -9px; }
@@ -256,6 +259,7 @@ textarea.composer-input { flex: 1; min-height: 44px; max-height: 40vh; resize: n
 .jw-own.busy::after { content: ""; position: absolute; left: var(--s4); right: var(--s4); top: 1px; height: 2px; border-radius: var(--radius-xs); background: var(--accent); animation: ws-pulse 1.6s var(--ease) infinite; }
 /* A failed redraw's mark, under the widget's tile: the warn dot and when it last drew. */
 .tile-mark { position: absolute; top: calc(100% + 6px); left: var(--s1); display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 0; border: 0; background: none; font-size: var(--fs-xs); color: var(--warn); white-space: nowrap; }
+.tile-mark:hover { background: none; color: var(--warn); }
 /* Folders: a glass tile the size of an icon with its first four tools, and the glass panel it opens in. */
 .app-icon.folder-tile { --mini: calc(var(--size) * .32); display: inline-grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; place-items: center; gap: calc(var(--size) * .07); padding: calc(var(--size) * .13); box-sizing: border-box; background: var(--surface); }
 .folder-tile > .app-icon { --size: var(--mini); box-shadow: none; }

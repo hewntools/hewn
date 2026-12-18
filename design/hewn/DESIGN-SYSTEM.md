@@ -190,13 +190,13 @@ The maintainer's answers to the design pass on Home and widgets. They are ruling
 
 ### A widget its tool draws (#264, #266)
 - **Hewn's tile around the tool's drawing:** `.jw-own`, cut to the tile's corners, with the tile's border and shadow; the frame fills it. The tool's icon sits in its top right corner as on a card widget (`.jw-mark`, 20 px), and the tool keeps that corner free. No name.
-- **Its background is the tool's to decide.** A tool that paints none sits on Hewn's surface. Card widgets stay on Hewn's surface.
-- **States:** `.jw-own(.loading|.busy|.stale)`. `.loading` shows the tool's icon until the first drawing arrives. `.busy` is a line along the top edge, when a tap has run for over half a second. `.stale` dims the drawing after a failed redraw, and `.tile-mark` under the tile says when it last drew (the warn dot and "12 min ago"); its tooltip says why. A widget that can't be drawn at all is Hewn's own card (`.jw`) in the tile, with a way to act.
+- **Its background is the tool's to decide.** A tool that paints none sits on Hewn's surface: for that the frame's document declares `color-scheme: light dark`, and with none a dark Home paints the frame's canvas white. Card widgets stay on Hewn's surface.
+- **States:** `.jw-own(.loading|.busy|.stale)`. `.loading` shows the tool's icon until the first drawing arrives. `.busy` is a line along the top edge, when a tap has run for over half a second. `.stale` dims the drawing after a failed redraw, and `.tile-mark` under the tile says when it last drew (the warn dot and "12 min ago"); its tooltip says why, under the pointer and on keyboard focus. A widget that can't be drawn at all is Hewn's own card (`.jw`) in the tile, with a way to act.
 - **Refresh stays** in a widget's menu.
 
 ### Edit Home (#269, #270, #272)
-- **The way in:** `.home-edit`, Hewn's edit glyph in a 36 px button pinned to the window's bottom right corner, faint until the pointer or the keyboard's focus is on it. Every older way in stays: right-click on Home, press and hold on a phone, a tile's menu, the palette and `e`.
-- **Resizing:** drag `.resize-grip` at the widget's bottom right corner. `.size-tag` holds the widget's `.size-shape`; a tap on it opens `.glass-bar.size-shapes`, a row of the shapes the widget comes in, the one in use pressed. The same `.size-shapes` row is in the widget's `.menu`, above Remove widget. This replaces the tag that cycled S, M and L.
+- **The way in:** `.home-edit`, Hewn's edit glyph in a 36 px button pinned to the window's bottom right corner, faint until the pointer or the keyboard's focus is on it, where it also names itself ("Edit Home · E"). Every older way in stays: right-click on Home, press and hold on a phone, a tile's menu, the palette and `e`.
+- **Resizing:** drag `.resize-grip` at the widget's bottom right corner. `.size-tag` holds the widget's `.size-shape`; a tap on it opens `.glass-bar.size-shapes`, a row of the shapes the widget comes in, the one in use pressed. The same `.size-shapes` row is in the widget's `.menu`, above Remove widget; there its buttons are `menuitemradio`s and the one in use is `aria-checked`. The grip is hidden from a screen reader, since the row of shapes is how a keyboard resizes. This replaces the tag that cycled S, M and L.
 - **Adding:** the sheet shows every size the widget comes in side by side in a `.size-strip`, with nothing written under them. The pressed one is what **Add to Home** adds. Where the strip is too narrow it scrolls sideways.
 - **The order:** two choices in a `.glass-bar` on Edit Home's bar, **My order** and **A–Z**, the one in use pressed. With A–Z on, widgets stay where they are and the tools sort around them.
 - **Moving on a phone:** a drag. The tile under the finger is `.tile-lifted`, and `.tile-gap` marks where it will land.
@@ -207,6 +207,8 @@ The maintainer's answers to the design pass on Home and widgets. They are ruling
 
 ### The redraw offer (#273)
 - A card widget's menu has one more line, under Change…: "Redraw in {tool}'s own look…", with the tool's name. It opens the Change drawer with the request in the box. Nothing is sent until the owner presses Send.
+
+**Not drawn yet:** the cards carry a tooltip's words as `title`, which a browser shows under the pointer only. #266 (the mark) and #269 (the way in) show the same words on keyboard focus too and give them to a screen reader as the control's description. The system has no tooltip part, so that look is not ruled: it is shown to the maintainer before it is built.
 
 **Proposed with the rulings and not yet confirmed by the maintainer:** the corner a tool keeps free is 36 × 36 px; on a phone a tap on `.tile-mark` opens the widget's menu; Home behind an open folder is dimmed a little and not blurred (the folder's own glass does the blurring), which is what `dialog.folder`'s backdrop draws; the grip shows only on a widget with more than one size, and its spot to touch is at least 36 px; `.home-edit` hides while Edit Home is open; on a phone a tile lifts after a short hold, so a swipe that starts on a tile still scrolls Home; Move earlier and Move later in a tile's menu; in a chat a widget is 4 × 2 unless the agent names a size.
 
