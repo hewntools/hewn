@@ -162,11 +162,17 @@ textarea.composer-input { flex: 1; min-height: 44px; max-height: 40vh; resize: n
 .composer.boxed textarea.composer-input, .composer.boxed textarea.composer-input:focus { border: 0; background: transparent; box-shadow: none; padding: 8px 10px; min-height: 44px; }
 /* In the boxed (column) composer the box grows with its text: flex: 1 would ignore the height set for it. */
 .composer.boxed textarea.composer-input { flex: none; }
-.composer-tools { display: flex; align-items: center; justify-content: flex-end; gap: var(--s2); }
+/* The row under the message: where its controls don't fit on one line they go on to the next, each whole and inside
+   the box. It may use the box's left padding first (a ghost button's own padding keeps its words off the edge). */
+.composer-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s2); margin-left: calc(-1 * var(--s1)); }
 .composer-tools > button[type=submit], .composer-tools > .stop-btn { border-radius: var(--radius-pill); }
 /* The model chip, and its menu: fixed to the viewport next to the chip (placed by script), scrolling when space is short. */
 .model-chip { gap: 6px; color: var(--text-2); font-weight: 450; border-radius: var(--radius-pill); }
 .model-chip .faint { font-weight: 400; }
+/* A name wider than the whole row (a full model name on a phone) ends in …, so the chip stays inside the box too. */
+.composer-tools > .model-chip { max-width: 100%; }
+.model-chip > .model-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
+.model-chip > .faint, .model-chip > .caret { flex: none; }
 .model-chip .caret { width: 7px; height: 7px; margin: -3px 2px 0 2px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); opacity: .7; }
 .model-chip[aria-expanded="true"] .caret { transform: rotate(225deg); margin-top: 3px; }
 .model-menu { position: fixed; z-index: 60; padding: 6px; overflow-y: auto; }
@@ -220,6 +226,47 @@ textarea.composer-input { flex: 1; min-height: 44px; max-height: 40vh; resize: n
 .meta-value .meter i:nth-child(1) { height: 4px; } .meta-value .meter i:nth-child(2) { height: 6px; } .meta-value .meter i:nth-child(3) { height: 8px; } .meta-value .meter i:nth-child(4) { height: 10px; } .meta-value .meter i:nth-child(5) { height: 12px; }
 .meta-value .meter i.on { background: var(--accent-ink); }
 
+/* ---------- The loader: Hewn's glyph, moving ("the light, then the run") ---------- */
+/* An svg (viewBox -0.2 -0.2 5.2 5.2) holding the H's thirteen pixels as rects, in the order a pen draws the H: the
+   flag, down the left stem, the bar, down the right stem. One loop is 3.2 s. A light steps through the dimmed H, the
+   whole H lights up, its pixels run to the middle cell and are one pixel, which grows, makes a quarter turn and
+   shrinks, and they part. At rest the H stands at full strength: the dimming belongs to the animation, so reduced
+   motion (which only cuts an animation short) leaves the whole H. */
+.loader { --size: 44px; position: relative; display: inline-grid; justify-items: center; flex: none; color: var(--accent-ink); }
+.loader svg { width: var(--size); height: var(--size); overflow: visible; fill: currentColor; filter: drop-shadow(0 0 calc(var(--size) * .1) var(--glow-tint)); }
+.loader rect { transform-box: fill-box; transform-origin: center; animation: ws-loader-run 3200ms cubic-bezier(.65, 0, .25, 1) infinite; }
+/* Each pixel's place in the pen's order, and its way to the middle cell (2, 2) in the svg's own units. */
+.loader rect:nth-child(1) { --i: 0; --dx: 2px; --dy: 2px; } .loader rect:nth-child(2) { --i: 1; --dx: 1px; --dy: 2px; } .loader rect:nth-child(3) { --i: 2; --dx: 1px; --dy: 1px; } .loader rect:nth-child(4) { --i: 3; --dx: 1px; --dy: 0px; }
+.loader rect:nth-child(5) { --i: 4; --dx: 1px; --dy: -1px; } .loader rect:nth-child(6) { --i: 5; --dx: 1px; --dy: -2px; } .loader rect:nth-child(7) { --i: 6; --dx: 0px; --dy: 0px; } .loader rect:nth-child(8) { --i: 7; --dx: -1px; --dy: 0px; }
+.loader rect:nth-child(9) { --i: 8; --dx: -2px; --dy: 2px; } .loader rect:nth-child(10) { --i: 9; --dx: -2px; --dy: 1px; } .loader rect:nth-child(11) { --i: 10; --dx: -2px; --dy: 0px; } .loader rect:nth-child(12) { --i: 11; --dx: -2px; --dy: -1px; }
+.loader rect:nth-child(13) { --i: 12; --dx: -2px; --dy: -2px; }
+/* The H's strength and each pixel's own flash add up, a pixel 70 ms after the one before it. A browser without
+   animation-composition keeps the H at full strength and only runs it together. */
+@supports (animation-composition: add) {
+  .loader rect { animation: ws-loader-all 3200ms linear infinite, ws-loader-light 3200ms linear infinite, ws-loader-run 3200ms cubic-bezier(.65, 0, .25, 1) infinite; animation-composition: replace, add, replace; animation-delay: 0s, calc(var(--i) * 70ms - 3200ms), 0s; }
+}
+@keyframes ws-loader-all { 0%, 27% { opacity: .3; } 31%, 86% { opacity: 1; } 94%, 100% { opacity: .3; } }
+@keyframes ws-loader-light { 0% { opacity: .7; } 11%, 100% { opacity: 0; } }
+@keyframes ws-loader-run {
+  0%, 32% { transform: translate(0, 0) scale(1) rotate(0deg); }
+  45% { transform: translate(var(--dx), var(--dy)) scale(1) rotate(0deg); }
+  50% { transform: translate(var(--dx), var(--dy)) scale(2.5) rotate(0deg); }
+  62% { transform: translate(var(--dx), var(--dy)) scale(2.5) rotate(90deg); }
+  67% { transform: translate(var(--dx), var(--dy)) scale(1) rotate(90deg); }
+  82%, 100% { transform: translate(0, 0) scale(1) rotate(90deg); }
+}
+/* The word in it ("Loading…"): what a screen reader hears, since a status is read by its text and not by its name.
+   Out of sight while the H moves. When it can't, the word shows under the H from 44 px up: below that its width, its
+   height and its space come to nothing, so a small one keeps its own box. */
+.loader-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; font-size: var(--fs-sm); color: var(--text-2); }
+/* Inside a button: 16 px, the button's own colour, no glow. There it is aria-hidden, and the button says that it waits. */
+button .loader, .btn .loader { --size: 16px; color: inherit; }
+button .loader svg, .btn .loader svg { filter: none; }
+@media (prefers-reduced-motion: reduce) {
+  .loader rect { animation: none; }
+  .loader-word { position: static; width: auto; height: auto; clip-path: none; max-width: clamp(0px, (var(--size) - 43px) * 999, 100vw); max-height: clamp(0px, (var(--size) - 43px) * 999, 2em); margin-top: clamp(0px, (var(--size) - 43px) * 999, var(--s2)); }
+}
+
 /* ---------- Home's widgets and Edit Home (the design pass of 2026-12) ---------- */
 /* A size as its shape: a filled box of --c by --r cells in a field of 4 by 4. Never a word on screen. */
 .size-shape { --c: 2; --r: 2; --u: 3px; --g: 1px; position: relative; display: inline-block; flex: none; box-sizing: border-box; width: calc(var(--u) * 4 + var(--g) * 2 + 2px); height: calc(var(--u) * 4 + var(--g) * 2 + 2px); border: 1px solid currentColor; border-radius: var(--radius-xs); opacity: .85; vertical-align: middle; }
@@ -233,13 +280,17 @@ textarea.composer-input { flex: 1; min-height: 44px; max-height: 40vh; resize: n
 .size-shapes > button[aria-pressed="true"], .size-shapes > button[aria-checked="true"] { background: var(--surface-3); color: var(--text); box-shadow: inset 0 0 0 1.5px var(--accent-ink); }
 .menu > .size-shapes { padding: 2px var(--s1); }
 /* Adding a widget: every size it comes in, side by side; the picked one is outlined. Scrolls sideways when narrow.
-   The picked ring is the ::before's outline, so the button's own outline stays the focus ring. The ::before shares the
-   button's one grid cell with the preview and is not positioned, so the ring paints under the previews' shadows. */
+   One .size-pick per size. Its .size-preview draws the widget at its real box (--w by --h), scaled by --k, and takes no
+   taps; the button over it is what is pressed, so nothing sits inside the <button>.
+   The picked ring is the .size-pick's ::before outline, so the button's own outline stays the focus ring. The ::before shares the
+   one grid cell with the preview and is not positioned, so the ring paints under the previews' shadows. */
 .size-strip { display: flex; align-items: center; gap: var(--s5); max-width: 100%; padding: var(--s4); overflow-x: auto; scroll-snap-type: x proximity; }
-.size-strip > button { display: inline-grid; flex: none; min-height: 0; padding: 0; border: 0; border-radius: var(--radius-lg); background: none; scroll-snap-align: center; }
-.size-strip > button:hover { background: none; }
-.size-strip > button > * { grid-area: 1 / 1; }
-.size-strip > button[aria-pressed="true"]::before { content: ""; grid-area: 1 / 1; place-self: stretch; border-radius: inherit; outline: 2px solid var(--accent-ink); outline-offset: 6px; pointer-events: none; }
+.size-pick { --k: .5; display: grid; grid-template: 100% / 100%; flex: none; width: calc(var(--w) * var(--k)); height: calc(var(--h) * var(--k)); scroll-snap-align: center; }
+.size-pick > *, .size-pick::before { grid-area: 1 / 1; }
+.size-preview { display: flex; width: var(--w); height: var(--h); transform: scale(var(--k)); transform-origin: 0 0; pointer-events: none; }
+.size-pick > button { position: relative; z-index: 1; place-self: stretch; min-height: 0; padding: 0; border: 0; border-radius: var(--radius-lg); background: none; }
+.size-pick > button:hover { background: none; }
+.size-pick:has(> button[aria-pressed="true"])::before { content: ""; border-radius: var(--radius-lg); outline: 2px solid var(--accent-ink); outline-offset: 6px; pointer-events: none; }
 /* Edit Home: the grip at a widget's corner (drag to resize), and the faded way in at the window's corner. */
 .resize-grip { position: absolute; right: -5px; bottom: -5px; z-index: 2; width: 22px; height: 22px; border: solid var(--text); border-width: 0 3px 3px 0; border-bottom-right-radius: var(--radius-lg); opacity: .9; cursor: nwse-resize; touch-action: none; }
 .resize-grip::after { content: ""; position: absolute; inset: -9px; }
@@ -247,14 +298,17 @@ textarea.composer-input { flex: 1; min-height: 44px; max-height: 40vh; resize: n
 .home-edit svg { width: 15px; height: 15px; fill: currentColor; shape-rendering: crispEdges; }
 .home-edit:hover, .home-edit:focus-visible { background: var(--surface-2); color: var(--text); opacity: 1; }
 @media (max-width: 640px) { .home-edit { right: var(--s3); bottom: calc(var(--s3) + env(safe-area-inset-bottom, 0px)); } }
-/* Moving a tile on a phone: the tile under the finger, and the place it will land. */
-.tile-lifted { position: fixed; z-index: 30; transform: scale(1.12) rotate(-3deg); filter: drop-shadow(0 14px 18px var(--scrim)); pointer-events: none; }
+/* Moving a tile on a phone: the tile under the finger, and the place it will land. The tile stays in Edit Home's grid
+   while it moves, so the part also names itself there: that outweighs the grid's own rules for a tile. */
+.tile-lifted, .home-grid.editing > .tile-lifted { position: fixed; z-index: 30; transform: scale(1.12) rotate(-3deg); filter: drop-shadow(0 14px 18px var(--scrim)); pointer-events: none; }
 .tile-gap { box-sizing: border-box; min-width: 60px; min-height: 60px; border: 2px dashed var(--accent-ink); border-radius: var(--radius-lg); opacity: .8; }
+/* Edit Home's wiggle animates transform, which would beat the lift, and under reduced motion every tile gets a dashed outline. */
+.home-grid.editing > .tile-lifted, .home-grid.editing > .tile-gap { animation: none; outline: none; }
 /* A widget its tool draws: Hewn's tile around the tool's own drawing, cut to the tile's corners. */
 .jw-own { position: relative; display: flex; flex: 1; min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--hl), var(--shadow); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
 .jw-own > iframe { flex: 1; min-width: 0; width: 100%; height: 100%; border: 0; }
 .jw-own.loading { align-items: center; justify-content: center; }
-.jw-own.loading > .app-icon { --size: 32px; opacity: .5; filter: saturate(.5); }
+.jw-own.loading > .app-icon:not(.jw-mark) { --size: 32px; opacity: .5; filter: saturate(.5); }
 .jw-own.stale > iframe { opacity: .7; }
 .jw-own.busy::after { content: ""; position: absolute; left: var(--s4); right: var(--s4); top: 1px; height: 2px; border-radius: var(--radius-xs); background: var(--accent); animation: ws-pulse 1.6s var(--ease) infinite; }
 /* A failed redraw's mark, under the widget's tile: the warn dot and when it last drew. */

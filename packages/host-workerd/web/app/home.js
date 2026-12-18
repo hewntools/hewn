@@ -114,7 +114,8 @@ async function home({ editing = false, auto = false } = {}) {
   const add = newTile();
   const grid = h("div", { class: "home-grid" }, items, add);
   const shown = list.filter((c) => !hiddenIds.has(c.id)).length;
-  const cells = shown + widgets.reduce((n, w) => n + (w.entry.size === "small" ? 1 : 2), 0) + 1;
+  // Columns its tiles would fill in one row (a widget spans 2 or 4), so a short Home stays centred.
+  const cells = shown + widgets.reduce((n, w) => n + (w.entry.size === "small" ? 2 : 4), 0) + 1;
   grid.style.setProperty("--n", String(cells));
   enableReorder(grid, () => !grid.classList.contains("editing") && saveLayout(grid, widgets, hiddenIds).then(() => invalidateCaps(), fail));
   // Widgets draw their last view at once, then refresh (now if it's over a minute old, or its tool's data changed since
@@ -328,7 +329,7 @@ function tile(c, { hidden = false, editHome, show } = {}) {
     // Lit cells follow real progress: none while code is written (the glyph pulses), then tests passed / total.
     const b = c.building;
     const lit = !b ? undefined : b.step === "tests" && b.tests?.total ? b.tests.passed / b.tests.total : b.step === "auth" ? 1 : 0;
-    put(iconSlot, appIcon(c, { size: 80, badge: b ? null : failed ? "danger" : needsYou || paused ? "warn" : null, more, progress: lit, waiting: !!b && ["spec", "code", "critique", "craft"].includes(b.step) }));
+    put(iconSlot, appIcon(c, { size: 60, badge: b ? null : failed ? "danger" : needsYou || paused ? "warn" : null, more, progress: lit, waiting: !!b && ["spec", "code", "critique", "craft"].includes(b.step) }));
     label.textContent = c.building ? buildingLabel(c.building) : c.name;
     label.classList.toggle("muted", !!c.building);
     el.setAttribute("aria-label", c.building ? `${c.name}, building` : `${c.name}${failed ? ", last build failed" : paused ? ", build paused" : needsYou ? ", needs you" : ""}`);
@@ -353,7 +354,7 @@ function tile(c, { hidden = false, editHome, show } = {}) {
 
 /** "New": straight to the intake (it handles widget and schedule requests too). */
 function newTile() {
-  return h("a", { class: "tile", href: "#/new", "aria-label": "New tool" }, h("span", { class: "tile-icon" }, h("span", { class: "app-icon add", style: { "--size": "80px" } }, "+")), h("span", { class: "tile-label muted" }, "New"));
+  return h("a", { class: "tile", href: "#/new", "aria-label": "New tool" }, h("span", { class: "tile-icon" }, h("span", { class: "app-icon add", style: { "--size": "60px" } }, "+")), h("span", { class: "tile-label muted" }, "New"));
 }
 
 /** Starters for the first build: real builds by the chosen builder, so the first one is also the test. */
