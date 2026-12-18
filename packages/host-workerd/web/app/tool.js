@@ -291,7 +291,13 @@ async function appPage(id, q) {
   const reload = async () => {
     invalidateCaps();
     loading(true);
-    frame.src = withTheme(await openUrl());
+    try {
+      frame.src = withTheme(await openUrl());
+    } catch (e) {
+      // No new way in (Hewn can't be reached, the tool is gone): the screen that is there stays, without the loader.
+      loading(false);
+      throw e;
+    }
     // The bar's version follows (v1 → v2), and the screen now shows it.
     await refreshVersion({ reloaded: true });
   };

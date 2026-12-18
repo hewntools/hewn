@@ -61,7 +61,7 @@ async function installFromFileOrLink() {
         const dropped = e.dataTransfer?.getData("text/uri-list")?.split("\n").find((l) => l && !l.startsWith("#"));
         if (file) close(file);
         // One link at a time: a link dropped while another is fetched is left out, and the box keeps the one that is.
-        else if (dropped && fetchIt.getAttribute("aria-busy") !== "true") ((link.value = dropped.trim()), tryLink(link.value));
+        else if (dropped && !fetchIt.disabled) ((link.value = dropped.trim()), tryLink(link.value));
       });
       return [sheetHead(null, "Install from a file or link", "Hewn reads it before anything is installed."), zone, input, h("div", { class: "stack-sm" }, h("div", { class: "eyebrow" }, "Or a link someone shared"), form, status), sheetActions(h("button", { onclick: () => close(null) }, "Cancel"))];
     },

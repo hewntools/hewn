@@ -948,7 +948,7 @@ export const operations = {
     if (!/, and again$/.test(now?.purpose)) throw new Error(`purpose ${now?.purpose}`);
   });
 
-  await step("the loader in the three waits that show nothing: opening Hewn with its pages' code still on its way shows it at 80 px in the middle of the window, still with its word under it when motion is reduced, and the first screen takes its place, as it does with Hewn's first answer held back; a tool's screen held back shows it at 44 px in the middle of where the screen will be, still there when the frame is shown empty after 1.5 s, then the screen without it, by its page's load for a tool that doesn't say it is ready, and it goes from over a way in that failed; Install held back shows it at 16 px before the button's words, in the button's colour, and the button is itself again when the wait fails (hewn #373)", async () => {
+  await step("the loader in the three waits that show nothing: opening Hewn with its pages' code still on its way shows it at 80 px in the middle of the window, still with its word under it when motion is reduced, and the first screen takes its place, as it does with Hewn's first answer held back; a tool's screen held back shows it at 44 px in the middle of where the screen will be, still there when the frame is shown empty after 1.5 s, then the screen without it, by its page's load for a tool that doesn't say it is ready, it goes from over a way in that failed, and a reload that gets no new way in brings none; Install held back shows it at 16 px before the button's words, in the button's colour, and the button is itself again when the wait fails; a link dropped while Fetch works is left out (hewn #373)", async () => {
     /** A request held until `go()`, then sent on (or failed); `off()` once what it held has been seen to go on. */
     const hold = async (url: string | RegExp, { fail = false } = {}) => {
       let go = () => {};
@@ -1073,6 +1073,34 @@ export const operations = {
       } finally {
         await page.unroute(auth);
       }
+
+      // Reload with no new way in to be had: the screen that is there stays, and no loader comes over it. The list is
+      // made to say a newer version is live, for the note that has Reload.
+      await page.goto(`${web}/#/`);
+      await page.locator("#app main.home").waitFor();
+      await page.goto(`${web}/#/app/ui-counter`);
+      await page.frameLocator(".app-frame").getByRole("button", { name: "+1" }).waitFor();
+      const list = /\/api\/capabilities(\?|$)/;
+      await page.route(list, async (r: any) => {
+        const res = await r.fetch();
+        const caps = await res.json().catch(() => null);
+        if (!Array.isArray(caps)) return r.fulfill({ response: res });
+        await r.fulfill({ response: res, json: caps.map((c: any) => (c.id === "ui-counter" ? { ...c, version: c.version + 1 } : c)) });
+      });
+      const open = "**/api/capabilities/ui-counter/open";
+      await page.route(open, (r: any) => r.abort());
+      try {
+        await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+        await page.locator(".toast", { hasText: "is ready" }).getByRole("button", { name: "Reload" }).click();
+        // Longer than the loader waits, and than the 1.5 s after which the frame is shown again.
+        await page.waitForTimeout(2000);
+        if (await toolLoader.count()) throw new Error("a reload that got no new way in leaves the loader over the tool's screen");
+        if (await page.locator(".app-frame.loading").count()) throw new Error("a reload that got no new way in leaves the tool's screen out of sight");
+        await page.frameLocator(".app-frame").getByRole("button", { name: "+1" }).waitFor();
+      } finally {
+        await page.unroute(list);
+        await page.unroute(open);
+      }
     } finally {
       await page.evaluate(() => {
         const w = window as any;
@@ -1108,6 +1136,44 @@ export const operations = {
     if (after.words !== "Install" || after.busy !== null || after.disabled || after.status !== "") throw new Error(`Install after its wait failed: ${JSON.stringify(after)}`);
     await sheet.getByRole("button", { name: "Cancel" }).click();
     await sheet.waitFor({ state: "detached" });
+
+    // One link at a time: a link dropped on the sheet while another is fetched is left out. The box keeps the one
+    // that is fetched, one request is made, and its refusal shows under it.
+    await page.goto(`${web}/#/new`);
+    await page.locator(".start-options").getByText("A file or a link someone shared").click();
+    const links = page.locator("dialog[open]", { hasText: "Install from a file or link" });
+    const box = links.getByLabel("A link to a tool's file");
+    const fetchIt = links.locator("form button");
+    let asked = 0;
+    let refuse = () => {};
+    const refused = new Promise<void>((r) => (refuse = r));
+    await page.route("**/api/bundles", async (r: any) => {
+      asked++;
+      await refused;
+      await r.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "invalid", message: "That link has no tool's file.", details: { refusal: "link" } }) });
+    });
+    try {
+      await box.fill("https://example.com/share/first.hewn.zip");
+      await fetchIt.click();
+      await fetchIt.locator(".loader").waitFor();
+      if ((await fetchIt.textContent()) !== "Fetching…" || !(await fetchIt.isDisabled())) throw new Error(`Fetch while it works says ${await fetchIt.textContent()}`);
+      await links.locator(".drop-zone").evaluate((zone: Element) => {
+        const data = new DataTransfer();
+        data.setData("text/uri-list", "https://example.com/share/second.hewn.zip");
+        zone.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true }));
+      });
+      await page.waitForTimeout(300);
+      if ((await box.inputValue()) !== "https://example.com/share/first.hewn.zip") throw new Error(`a link dropped while another is fetched took its place in the box: ${await box.inputValue()}`);
+      if (asked !== 1) throw new Error(`${asked} requests for one link`);
+      refuse();
+      await links.getByText("That link has no tool's file.").waitFor();
+      await fetchIt.locator(".loader").waitFor({ state: "detached" });
+      if ((await fetchIt.textContent()) !== "Fetch" || (await fetchIt.isDisabled())) throw new Error("Fetch isn't itself again after its link was refused");
+    } finally {
+      await page.unroute("**/api/bundles");
+    }
+    await page.keyboard.press("Escape");
+    await links.waitFor({ state: "detached" });
   });
 
   await step("an agent's new connection that waits for approval has a row on Accounts, which opens its build page: denied it's gone; allowed in another tab, it turns into the connection's own row by itself; Home never shows it, the Inbox does (#354)", async () => {
