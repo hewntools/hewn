@@ -421,8 +421,9 @@ function enableTouchMove(grid, movable = () => true) {
     if (!editing() || !el.isConnected) return;
     const r = el.getBoundingClientRect();
     const span = getComputedStyle(el);
-    // The gap takes the tile's cells: one for a tool, a widget's box for a widget.
-    const gap = h("div", { class: "tile-gap", "aria-hidden": "true", style: { "grid-column-end": span.gridColumnEnd, "grid-row-end": span.gridRowEnd, ...(el.matches(".tile-widget") ? {} : { "justify-self": "center" }) } });
+    // The gap takes the tile's cells: one for a tool, a widget's box for a widget (its "span 2" is the line it starts at).
+    const cells = { "grid-column-start": span.gridColumnStart, "grid-column-end": span.gridColumnEnd, "grid-row-start": span.gridRowStart, "grid-row-end": span.gridRowEnd };
+    const gap = h("div", { class: "tile-gap", "aria-hidden": "true", style: { ...cells, ...(el.matches(".tile-widget") ? {} : { "justify-self": "center" }) } });
     const probe = h("i", { "aria-hidden": "true", style: { position: "fixed", left: "0", top: "0", width: "0", height: "0", outline: "none", "pointer-events": "none" } });
     grid.insertBefore(gap, el);
     grid.append(probe);

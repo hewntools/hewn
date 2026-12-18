@@ -2372,11 +2372,16 @@ export const operations = {
       const left = await phone.evaluate((id: string) => document.querySelector<HTMLElement>(`.home-grid > .tile[data-id="${id}"]`)!.getAttribute("style"), start[0]);
       if (left) throw new Error(`the tile that landed keeps a style of its own: ${left}`);
 
-      // A widget moves the same way: to the first tile's left half, so it is first.
+      // A widget moves the same way: to the first tile's left half, so it is first. While it is held its gap is the
+      // widget's own box, so nothing under it moves up.
       const last = moved.length - 1;
+      const boxOf = (sel: string) => phone.evaluate((sel: string) => { const r = document.querySelector(sel)!.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(" "); }, sel);
+      const widgetBox = await boxOf(`.home-grid > .tile-widget[data-key="${widgetKey}"]`);
       await touch("touchStart", await pointOn(last));
       await phone.waitForTimeout(400);
       if ((await state()).lifted !== 1) throw new Error("a held widget doesn't lift");
+      const gapBox = await boxOf(".home-grid > .tile-gap");
+      if (gapBox !== widgetBox) throw new Error(`a held widget's gap is ${gapBox}, not the widget's box ${widgetBox}`);
       await touch("touchMove", await pointOn(0, 0.2));
       await touch("touchEnd");
       const withWidget = [widgetKey, ...moved.slice(0, last)];

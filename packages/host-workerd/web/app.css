@@ -383,8 +383,6 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .home-grid.editing .tile, .home-grid.editing .tile-widget { cursor: grab; }
 /* In A–Z order a tool doesn't drag; a widget does. */
 .home-grid.editing.az .tile { cursor: default; }
-/* A tile on its way under a finger (#272, the part is .tile-lifted): out of the grid's flow whatever the tile's own position, and the finger's place is read through it. */
-.home-grid > .tile-lifted { position: fixed; pointer-events: none; }
 .tile-widget .jw-stale-note { pointer-events: none; }
 
 /* F5 Add a widget */
