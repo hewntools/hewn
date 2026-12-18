@@ -2863,7 +2863,8 @@ export const operations = {
       const menuOf = async (n: number) => {
         await page.locator(TILES).nth(n).click({ button: "right" });
         await page.locator(".menu.context").waitFor();
-        return (await page.locator(".menu.context button").allInnerTexts()).filter((t: string) => t.startsWith("Move "));
+        // (Its two moves on Home; a tool's menu has "Move to folder…" too, which isn't one of them.)
+        return (await page.locator(".menu.context button").allInnerTexts()).filter((t: string) => t === "Move earlier" || t === "Move later");
       };
       const shut = async () => {
         await page.keyboard.press("Escape");
