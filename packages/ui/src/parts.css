@@ -220,6 +220,42 @@ textarea.composer-input { flex: 1; min-height: 44px; max-height: 40vh; resize: n
 .meta-value .meter i:nth-child(1) { height: 4px; } .meta-value .meter i:nth-child(2) { height: 6px; } .meta-value .meter i:nth-child(3) { height: 8px; } .meta-value .meter i:nth-child(4) { height: 10px; } .meta-value .meter i:nth-child(5) { height: 12px; }
 .meta-value .meter i.on { background: var(--accent-ink); }
 
+/* ---------- The loader: Hewn's glyph, moving ("the light, then the run") ---------- */
+/* An svg (viewBox -0.2 -0.2 5.2 5.2) holding the H's thirteen pixels as rects, in the order a pen draws the H: the
+   flag, down the left stem, the bar, down the right stem. One loop is 3.2 s. A light steps through the dimmed H, the
+   whole H lights up, its pixels run to the middle cell and are one pixel, which grows, makes a quarter turn and
+   shrinks, and they part. At rest the H stands at full strength: the dimming belongs to the animation, so reduced
+   motion (which only cuts an animation short) leaves the whole H. */
+.loader { --size: 44px; display: inline-grid; justify-items: center; gap: var(--s2); flex: none; color: var(--accent-ink); }
+.loader svg { width: var(--size); height: var(--size); overflow: visible; fill: currentColor; filter: drop-shadow(0 0 calc(var(--size) * .1) var(--glow-tint)); }
+.loader rect { transform-box: fill-box; transform-origin: center; animation: ws-loader-run 3200ms cubic-bezier(.65, 0, .25, 1) infinite; }
+/* Each pixel's place in the pen's order, and its way to the middle cell (2, 2) in the svg's own units. */
+.loader rect:nth-child(1) { --i: 0; --dx: 2px; --dy: 2px; } .loader rect:nth-child(2) { --i: 1; --dx: 1px; --dy: 2px; } .loader rect:nth-child(3) { --i: 2; --dx: 1px; --dy: 1px; } .loader rect:nth-child(4) { --i: 3; --dx: 1px; --dy: 0px; }
+.loader rect:nth-child(5) { --i: 4; --dx: 1px; --dy: -1px; } .loader rect:nth-child(6) { --i: 5; --dx: 1px; --dy: -2px; } .loader rect:nth-child(7) { --i: 6; --dx: 0px; --dy: 0px; } .loader rect:nth-child(8) { --i: 7; --dx: -1px; --dy: 0px; }
+.loader rect:nth-child(9) { --i: 8; --dx: -2px; --dy: 2px; } .loader rect:nth-child(10) { --i: 9; --dx: -2px; --dy: 1px; } .loader rect:nth-child(11) { --i: 10; --dx: -2px; --dy: 0px; } .loader rect:nth-child(12) { --i: 11; --dx: -2px; --dy: -1px; }
+.loader rect:nth-child(13) { --i: 12; --dx: -2px; --dy: -2px; }
+/* The H's strength and each pixel's own flash add up, a pixel 70 ms after the one before it. A browser without
+   animation-composition keeps the H at full strength and only runs it together. */
+@supports (animation-composition: add) {
+  .loader rect { animation: ws-loader-all 3200ms linear infinite, ws-loader-light 3200ms linear infinite, ws-loader-run 3200ms cubic-bezier(.65, 0, .25, 1) infinite; animation-composition: replace, add, replace; animation-delay: 0s, calc(var(--i) * 70ms - 3200ms), 0s; }
+}
+@keyframes ws-loader-all { 0%, 27% { opacity: .3; } 31%, 86% { opacity: 1; } 94%, 100% { opacity: .3; } }
+@keyframes ws-loader-light { 0% { opacity: .7; } 11%, 100% { opacity: 0; } }
+@keyframes ws-loader-run {
+  0%, 32% { transform: translate(0, 0) scale(1) rotate(0deg); }
+  45% { transform: translate(var(--dx), var(--dy)) scale(1) rotate(0deg); }
+  50% { transform: translate(var(--dx), var(--dy)) scale(2.5) rotate(0deg); }
+  62% { transform: translate(var(--dx), var(--dy)) scale(2.5) rotate(90deg); }
+  67% { transform: translate(var(--dx), var(--dy)) scale(1) rotate(90deg); }
+  82%, 100% { transform: translate(0, 0) scale(1) rotate(90deg); }
+}
+/* The word under it, from 44 px up: there in the markup, shown only when the H can't move. */
+.loader-word { display: none; font-size: var(--fs-sm); color: var(--text-2); }
+/* Inside a button: 16 px, the button's own colour, no glow. */
+button .loader, .btn .loader { --size: 16px; color: inherit; }
+button .loader svg, .btn .loader svg { filter: none; }
+@media (prefers-reduced-motion: reduce) { .loader rect { animation: none; } .loader-word { display: block; } }
+
 /* ---------- Home's widgets and Edit Home (the design pass of 2026-12) ---------- */
 /* A size as its shape: a filled box of --c by --r cells in a field of 4 by 4. Never a word on screen. */
 .size-shape { --c: 2; --r: 2; --u: 3px; --g: 1px; position: relative; display: inline-block; flex: none; box-sizing: border-box; width: calc(var(--u) * 4 + var(--g) * 2 + 2px); height: calc(var(--u) * 4 + var(--g) * 2 + 2px); border: 1px solid currentColor; border-radius: var(--radius-xs); opacity: .85; vertical-align: middle; }
