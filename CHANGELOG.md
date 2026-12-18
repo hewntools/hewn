@@ -2,6 +2,12 @@
 
 Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x line, and a new line (0.4 → 0.5) is a deliberate move. Settings › About and `hewn upgrade` tell you when a new line is out, with the command to move. The tool contract (the ABI, [`spec/`](spec/README.md#versions)) is versioned separately as `major.minor`: minor versions only add, and a tool declares the lowest one it needs.
 
+## 0.4.17 (unreleased)
+
+### Fixes
+
+- **A connection an agent made shows on Accounts while it waits for you.** A new connection that an agent submitted, and that waited for your approval, was listed only in the Inbox. Accounts now has a row for it that says it waits for your approval, and a click opens its build page, where you allow it or not. See [Connections](docs/connections.md#getting-one).
+
 ## 0.4.16 (2026-12-17)
 
 ### New

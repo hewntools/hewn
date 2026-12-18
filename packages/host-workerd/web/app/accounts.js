@@ -26,13 +26,16 @@ async function accountsPage({ auto = false } = {}) {
   if (!here()) return;
   setWallpaper(await hues([260, 200]));
   if (!here()) return;
-  const building = [...all.values()].filter((c) => c.kind === "connection" && c.building);
+  // Not yet a connection: being built, or an agent's new one that waits for the owner's approval. Each opens its build.
+  const unbuilt = [...all.values()].filter((c) => c.kind === "connection" && !c.version && (c.building || c.held));
   const row = (x) => {
     const c = all.get(x.id) ?? { id: x.id, name: x.name };
     const b = c.building;
-    const [dot, word] = b ? ["live", `building · ${buildingLabel(b).toLowerCase()}`] : (HEALTH[x.health?.status] ?? ["warn", x.health?.status ?? "needs setup"]);
-    const needsGrants = !b && (x.status?.pendingGrants.length > 0 || x.status?.missingConfig.length > 0);
-    const action = b
+    // An agent's new connection, built and held: its build page is where it's allowed or denied.
+    const held = !b && !c.version && c.held;
+    const [dot, word] = b ? ["live", `building · ${buildingLabel(b).toLowerCase()}`] : held ? ["warn", "waits for your approval"] : (HEALTH[x.health?.status] ?? ["warn", x.health?.status ?? "needs setup"]);
+    const needsGrants = !b && !held && (x.status?.pendingGrants.length > 0 || x.status?.missingConfig.length > 0);
+    const action = b || held
       ? null
       : needsGrants
         ? h("button", { class: "primary sm", onclick: (e) => (e.stopPropagation(), grantsSheet(x.id).then(again)) }, "Set up")
@@ -42,7 +45,7 @@ async function accountsPage({ auto = false } = {}) {
             ? h("button", { class: "primary sm", onclick: (e) => (e.stopPropagation(), grantsSheet(x.id).then(again)) }, "Set up")
             : null;
     const lit = b?.step === "tests" && b.tests?.total ? b.tests.passed / b.tests.total : b ? 0 : undefined;
-    const href = b && !c.version ? `#/b/${enc(b.buildId)}` : `#/c/${enc(x.id)}`;
+    const href = b && !c.version ? `#/b/${enc(b.buildId)}` : held ? `#/b/${enc(held)}` : `#/c/${enc(x.id)}`;
     return h(
       "li",
       { class: "link account-row", tabindex: 0, onclick: () => go(href), onkeydown: (e) => e.key === "Enter" && go(href) },
@@ -57,23 +60,23 @@ async function accountsPage({ auto = false } = {}) {
           h("span", { class: `dot ${dot}` }),
           word.toLowerCase(),
           // What health@1 says about it ("The session ended on 12 October"), when it says more than the word.
-          !b && x.health?.detail && [h("span", { class: "faint" }, "·"), h("span", { class: "clip-1 health-detail" }, x.health.detail)],
-          !b && [h("span", { class: "faint" }, "·"), "used by", x.usedBy?.length ? x.usedBy.map((u) => capRef(all.get(u.id), u.id, { size: 18 })) : h("span", {}, "nothing yet")],
+          !b && !held && x.health?.detail && [h("span", { class: "faint" }, "·"), h("span", { class: "clip-1 health-detail" }, x.health.detail)],
+          !b && !held && [h("span", { class: "faint" }, "·"), "used by", x.usedBy?.length ? x.usedBy.map((u) => capRef(all.get(u.id), u.id, { size: 18 })) : h("span", {}, "nothing yet")],
         ),
       ),
       action,
     );
   };
-  const newOnes = building.filter((c) => !c.version).map((c) => ({ id: c.id, name: c.name, usedBy: [] }));
+  const newOnes = unbuilt.map((c) => ({ id: c.id, name: c.name, usedBy: [] }));
   page(
     "accounts",
     720,
     h("div", { class: "row between" }, h("h1", { class: "flush" }, "Accounts"), h("button", { onclick: () => addConnectionSheet() }, "Add a connection")),
     h("div", { class: "card list-card" }, h("ul", { class: "list" }, [...connections, ...newOnes].length ? [...connections, ...newOnes].map(row) : h("li", {}, h("span", { class: "grow muted" }, "No connections yet")))),
   );
-  // While a connection builds, check every few seconds; redraw when a build starts or ends.
+  // While a connection builds, check every few seconds; redraw when a build starts or ends (a new one's may end held).
   const conns = () => [...all.values()].filter((c) => c.kind === "connection");
-  const signature = (cs) => cs.map((c) => `${c.id}:${c.building?.buildId ?? ""}:${c.building?.step ?? ""}:${c.building?.tests?.passed ?? ""}:${c.version}`).join("|");
+  const signature = (cs) => cs.map((c) => `${c.id}:${c.building?.buildId ?? ""}:${c.building?.step ?? ""}:${c.building?.tests?.passed ?? ""}:${c.version}:${c.held ?? ""}`).join("|");
   const last = signature(conns());
   if (!conns().some((c) => c.building)) return;
   const poll = async () => {
