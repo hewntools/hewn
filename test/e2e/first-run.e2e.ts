@@ -1249,24 +1249,26 @@ export const operations = {
     tab.off("request", renewalsSeen);
     if (renewals.length) throw new Error(`a preview renewed its session: ${renewals.join(", ")}`);
     if ((await tab.frameLocator("iframe.app-frame").locator("#n").textContent()) !== "…") throw new Error("a preview's call went through with a session that ran out");
-    // Started and then left while it loads, the preview leaves the address of the page gone to alone: taking start=1 off
-    // is for its own address (hewn #257). The tab's own fetch: the preview's first answer waits to be let go, and what
-    // it asks next is answered whole, so once those are done the preview has done all it's going to.
+    // Started and then left while it loads, the preview leaves the page gone to alone: its address (taking start=1 off
+    // is for its own, hewn #257) and what's on it (it draws nothing once left, hewn #357). The tab's own fetch: the
+    // preview's first answer waits to be let go, and what it would ask next is answered whole, so once those are done
+    // the preview has done all it's going to. Left, it doesn't ask for its build either: it stops at the first wait.
     await tab.goto(`${web}/#/activity`);
     await tab.locator("#app h1", { hasText: /^Activity$/ }).waitFor();
     await tab.evaluate((build: string) => {
       const w = window as any;
       const real = window.fetch;
-      const held = (w.hewnHeld = { real, arrived: false, asking: 0, release: () => {} });
+      const held = (w.hewnHeld = { real, arrived: false, asking: 0, let: false, after: 0, release: () => {} });
       window.fetch = async (input: any, init?: any) => {
         const path = new URL(typeof input === "string" ? input : input.url, location.href).pathname;
         const first = path === `${build}/try`;
         if (!first && path !== build && path !== "/api/capabilities") return real(input, init);
         if (!first) held.asking++;
+        if (path === build && held.let) held.after++;
         try {
           const res = await real(input, init);
           const data = await res.json();
-          if (first) await new Promise<void>((go) => ((held.arrived = true), (held.release = go)));
+          if (first) await new Promise<void>((go) => ((held.arrived = true), (held.release = () => ((held.let = true), go()))));
           return { ok: res.ok, status: res.status, statusText: res.statusText, headers: res.headers, json: async () => data } as any;
         } finally {
           if (!first) held.asking--;
@@ -1282,6 +1284,9 @@ export const operations = {
       await tab.evaluate(() => (window as any).hewnHeld.release());
       await tab.waitForFunction(() => !(window as any).hewnHeld.asking);
       if (new URL(tab.url()).hash !== "#/activity") throw new Error(`a preview left while it loaded put its own address over Activity's: ${new URL(tab.url()).hash}`);
+      const over = await tab.locator(".try-strip, .try-ended, .try-layout, iframe.app-frame").count();
+      if (over || !(await tab.locator("#app h1", { hasText: /^Activity$/ }).count())) throw new Error("a preview left while it loaded drew over Activity");
+      if (await tab.evaluate(() => (window as any).hewnHeld.after)) throw new Error("a preview left while it loaded went on to ask for its build");
     } finally {
       // Nothing to put back if the tab was loaded again meanwhile.
       await tab.evaluate(() => {
