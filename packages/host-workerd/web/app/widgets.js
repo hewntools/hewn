@@ -31,15 +31,16 @@ const sizeShape = (size, { lg = false, named = false } = {}) =>
  * radio items and the one in use is checked.
  */
 function sizeShapes(sizes, value, on, { bar = false, menu = false, label = "Size" } = {}) {
-  const el = h("div", { class: `${bar ? "glass-bar " : ""}size-shapes`, role: "group", "aria-label": label });
-  const inUse = (yes) => (menu ? { role: "menuitemradio", "aria-checked": String(yes) } : { "aria-pressed": String(yes) });
-  const draw = (v) =>
-    put(
-      el,
-      sizesOf(sizes).map((s) => h("button", { type: "button", "aria-label": sizeWords(s), ...inUse(s === v), onclick: (e) => (e.stopPropagation(), draw(s), on(s)) }, sizeShape(s, { lg: true }))),
-    );
-  draw(value);
-  return el;
+  // The buttons stay and a pick marks them again: drawn anew, the one just picked would leave the page and take the
+  // keyboard's focus with it.
+  const inUse = menu ? "aria-checked" : "aria-pressed";
+  const mark = (v) => buttons.forEach(([s, button]) => button.setAttribute(inUse, String(s === v)));
+  const buttons = sizesOf(sizes).map((s) => [
+    s,
+    h("button", { type: "button", "aria-label": sizeWords(s), ...(menu ? { role: "menuitemradio" } : {}), onclick: (e) => (e.stopPropagation(), mark(s), on(s)) }, sizeShape(s, { lg: true })),
+  ]);
+  mark(value);
+  return h("div", { class: `${bar ? "glass-bar " : ""}size-shapes`, role: "group", "aria-label": label }, buttons.map(([, button]) => button));
 }
 let widgetsUi;
 /** Hewn's widget renderer (/_platform/widgets.js), loaded once: `renderWidget` draws a card, `viewFor` picks a size's view. */
@@ -218,7 +219,8 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
     ...(moves?.() ?? []),
     "-",
     // Its sizes as shapes, the one in use pressed: the same row its size tag opens in Edit Home.
-    ...(!e.missing && (e.sizes ?? []).length > 1 ? [sizeShapes(e.sizes, e.size, (s) => (closeMenu(), s !== e.size && (resize(s), resized?.(s))), { menu: true }), "-"] : []),
+    // The menu had the keyboard's focus and is gone with the pick: the widget's tile has it again.
+    ...(!e.missing && (e.sizes ?? []).length > 1 ? [sizeShapes(e.sizes, e.size, (s) => (closeMenu(), s !== e.size && (resize(s), resized?.(s)), el.focus()), { menu: true }), "-"] : []),
     ["Remove widget", remove, { danger: true }],
   ];
   withContextMenu(el, menu);
@@ -285,7 +287,7 @@ function widgetPreview(cap, capabilityId, w, { size, input = {} }) {
   return { el: h("div", { class: "widget-preview-stage" }, preview), draw, load };
 }
 
-/** Home's cell and the space between cells, in px (app.css's .home-grid has the same): a size's real box comes from them. */
+/** Home's cell and the space between cells, in px (app.css's .home-grid has the same, and a test holds the two together): a size's real box comes from them. */
 const CELL = { w: 68, h: 60, gapX: 22, gapY: 38 };
 const boxPx = (size) => {
   const [c, r] = SIZE_BOX[size];
