@@ -12,11 +12,13 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 - **A widget that couldn't refresh says when it last did.** Under a widget its tool draws, a mark shows how old the view is; a click on it opens the widget's menu with the reason at the top, above Refresh and Ask builder to fix this. See [Using Hewn](docs/using-hewn.md#home).
 - **A widget its tool draws is checked before it goes live.** Hewn draws it at every size it offers, in light and in dark, with the tool's sample data, and the build's widget sheet shows it. A layout that holds something Hewn leaves out, such as a script or an outside address, fails with what to take out, and so does a size whose content is cut off. A change to the widget alone still goes live without waiting when the agent is on Full auto. See [Writing a tool](spec/tools.md#a-widget-the-tool-draws-since-28).
 - **The corner for a tool's icon stays free.** Hewn puts the tool's icon in the top right 36 × 36 px of a widget its tool draws. A version that shows text, a picture or a box of its own there fails the check, which names what is in the way. See [Writing a tool](spec/tools.md#a-widget-the-tool-draws-since-28).
+- **Hewn's H moves where a wait showed nothing.** Three waits used to show nothing, such as opening Hewn on a slow connection. A small green H now moves there once the wait is longer than a moment. See [Hewn's mark](docs/using-hewn.md#hewns-mark) for the three places.
 
 ### Changes
 
 - **Home's grid has the same cells on every screen.** Each tool and widget takes the same cells on a phone and on a desktop, as on a phone's home screen. A wider window gets more columns, not bigger ones: four on a phone, then eight, twelve or sixteen, and a window too narrow for eight gets as many as fit. A tool's icon is a little smaller on a desktop, and its name sits under it. A widget is small (2 × 2 cells), medium (4 × 2) or large (4 × 4), the same box everywhere, so on a phone a small widget no longer takes the whole row. A list widget shows as many rows as fit its box. See [Using Hewn](docs/using-hewn.md#home).
 - The command palette's **Edit Home** row has a new icon: a pencil drawing a stroke.
+- The three dots that show a reply is on its way turn green at the top of their bounce.
 
 ### Fixes
 

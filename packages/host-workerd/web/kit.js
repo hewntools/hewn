@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Hewn web client toolkit: DOM helpers and the shared pieces every screen uses (icons, dialogs,
-// toasts, menus, wallpaper). Plain DOM, no innerHTML anywhere: capability output is untrusted
+// toasts, menus, wallpaper, the loader). Plain DOM, no innerHTML anywhere: capability output is untrusted
 // and is only ever inserted as text.
 
 /** Every user-visible product name and command goes through these (the name isn't final). */
@@ -705,6 +705,79 @@ export function withContextMenu(el, items) {
   for (const ev of ["pointerup", "pointerleave", "pointercancel", "pointermove"]) el.addEventListener(ev, () => clearTimeout(timer));
   el.addEventListener("click", (e) => longPressed && (e.preventDefault(), e.stopImmediatePropagation(), (longPressed = false)), true);
   return el;
+}
+
+// ---------- the loader ----------
+// Hewn's glyph, moving (parts.css `.loader`; design/hewn/DESIGN-SYSTEM.md, "The loader"): for a wait that shows nothing
+// else. Three places draw it: opening Hewn, a tool's screen while its frame loads, and a button that waits.
+
+/** How long a wait lasts before the loader shows: a quick one doesn't flash it. */
+export const LOADER_AFTER_MS = 300;
+/** The H's thirteen pixels in the order a pen draws it: the part reads a pixel's place from its position among the rects. */
+const LOADER_PIXELS = [[0, 0], [1, 0], [1, 1], [1, 2], [1, 3], [1, 4], [2, 2], [3, 2], [4, 0], [4, 1], [4, 2], [4, 3], [4, 4]];
+const loaderGlyph = () => svg("svg", { viewBox: "-0.2 -0.2 5.2 5.2", "aria-hidden": "true" }, LOADER_PIXELS.map(([x, y]) => svg("rect", { x, y, width: 0.8, height: 0.8, rx: 0.08 })));
+/** Words for a screen reader go into a status a frame after it's in the page: one that arrives with its text is often not read out. */
+const sayLater = (el, words, still) => requestAnimationFrame(() => still() && (el.textContent = words));
+
+/**
+ * A wait that shows nothing: once it has lasted LOADER_AFTER_MS (from `since`, a performance.now() time; from now when
+ * not given), the loader stands where `place(loader)` puts it, `size` px (the part's own 44 when not given). `place`
+ * returns what to take away when the wait ends (a wrapper it made; nothing: the loader itself), or false for a wait
+ * that is over. Reduced motion is the part's own: the still H, with its word under it. Returns what ends the wait.
+ */
+export function loaderAfter(place, { size, since = performance.now() } = {}) {
+  let shown = null;
+  let over = false;
+  const timer = setTimeout(() => {
+    const word = h("span", { class: "loader-word" });
+    const el = h("span", { class: "loader", role: "status", "aria-label": "Loading", style: { "--size": size ? `${size}px` : null } }, loaderGlyph(), word);
+    const placed = place(el);
+    if (placed === false) return;
+    shown = placed ?? el;
+    sayLater(word, "Loading…", () => !over);
+  }, Math.max(0, LOADER_AFTER_MS - (performance.now() - since)));
+  return () => {
+    over = true;
+    clearTimeout(timer);
+    shown?.remove();
+    shown = null;
+  };
+}
+
+/**
+ * A button that waits: disabled and `aria-busy` at once. Once the wait has lasted LOADER_AFTER_MS the loader stands
+ * before its words (16 px, the button's own colour: parts.css), in place of a glyph it had there, and the button says
+ * `words` ("Installing…"; its own when not given). Neither is read out when it changes, so the words also go into a
+ * status of the sheet or page the button is in (`.wait-status`, out of sight; a page's goes when the next is drawn),
+ * there before they do and emptied when the wait ends. Returns what ends the wait:
+ * - called plainly, the button is itself again (a wait that failed);
+ * - with `false` it stays as it waits, for what takes its place (the sheet closes, the page is drawn again).
+ */
+export function buttonWaits(btn, words) {
+  const was = { disabled: btn.disabled, children: null };
+  let status = null;
+  let said = "";
+  let over = false;
+  btn.disabled = true;
+  btn.setAttribute("aria-busy", "true");
+  const timer = setTimeout(() => {
+    if (!btn.isConnected) return;
+    was.children = [...btn.childNodes];
+    said = words ?? btn.textContent.trim();
+    btn.replaceChildren(h("span", { class: "loader", "aria-hidden": "true" }, loaderGlyph()), ...(words ? [words] : was.children.filter((n) => !(n instanceof Element && n.matches(".btn-glyph")))));
+    const root = btn.closest("dialog, #app") ?? document.body;
+    status = root.querySelector(":scope > .wait-status") ?? root.appendChild(h("div", { class: "wait-status", role: "status" }));
+    sayLater(status, said, () => !over);
+  }, LOADER_AFTER_MS);
+  return (itself = true) => {
+    over = true;
+    clearTimeout(timer);
+    if (status?.textContent === said) status.textContent = "";
+    if (!itself) return;
+    if (was.children) btn.replaceChildren(...was.children);
+    btn.removeAttribute("aria-busy");
+    btn.disabled = was.disabled;
+  };
 }
 
 // ---------- progress blocks and steps ----------

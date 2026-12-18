@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A tool's Info page (W1–W3: everything on the page), and a connection's page.
-import { ago, api, appIcon, capRef, caps, chip, confirmDialog, enc, fail, h, invalidateCaps, kindTag, modal, setWallpaper, sheetActions, sheetHead, skeleton, tintOf, toast } from "../kit.js";
+import { ago, api, appIcon, buttonWaits, capRef, caps, chip, confirmDialog, enc, fail, h, invalidateCaps, kindTag, modal, setWallpaper, sheetActions, sheetHead, skeleton, tintOf, toast } from "../kit.js";
 import { HEALTH } from "./accounts.js";
 import { byDay } from "./activity.js";
 import { agentTile, catalogOf } from "./agents.js";
@@ -379,12 +379,11 @@ async function infoPage(id) {
       confirm: "Allow",
     });
     if (!ok) return;
-    btn.disabled = true;
-    btn.textContent = "Saving…";
+    const waited = buttonWaits(btn, "Saving…");
     // The new version is waited for as a model change's is: a dropped connection doesn't lose it.
     await quickBuild(() => api(`/capabilities/${enc(id)}/sites/allow`, { method: "POST", body: { host: b.host } }))
-      .then((v) => v && (toast(`v${v.resultVersion} can reach ${b.host}`), refresh()))
-      .catch((e) => ((btn.disabled = false), (btn.textContent = "Allow…"), fail(e)));
+      .then((v) => (waited(false), v && (toast(`v${v.resultVersion} can reach ${b.host}`), refresh())))
+      .catch((e) => (waited(), fail(e)));
   };
   const ignoreSite = (b) => api(`/capabilities/${enc(id)}/sites/ignore`, { method: "POST", body: { host: b.host } }).then(() => (toast("Put away"), refresh()), fail);
   const blockedRow = (b) =>

@@ -4,7 +4,7 @@
 // fills in with what it found); R3 the sheet: what it does, its flags, Source code, what it will
 // ask for (a preview: grants still happen after install), Name, Start with sample data; R4 the
 // build page; R7 one reason and one way forward when it can't be installed.
-import { api, appIcon, builderLabel, commandBlock, enc, fail, h, hueOf, kindTag, modal, pixelGlyph, postStream, satOf, sheetActions, sheetHead } from "../kit.js";
+import { api, appIcon, builderLabel, buttonWaits, commandBlock, enc, fail, h, hueOf, kindTag, modal, pixelGlyph, postStream, satOf, sheetActions, sheetHead } from "../kit.js";
 import { goAfter, put, settings } from "./frame.js";
 import { codeBrowser } from "./files.js";
 import { reachText } from "./grants.js";
@@ -37,17 +37,17 @@ async function installFromFileOrLink() {
       const fetchIt = h("button", { type: "submit" }, "Fetch");
       const status = h("div", { class: "small error" });
       const tryLink = async (url) => {
-        fetchIt.disabled = true;
-        fetchIt.textContent = "Fetching…";
+        const waited = buttonWaits(fetchIt, "Fetching…");
         status.textContent = "";
         try {
-          close({ preview: await api("/bundles", { method: "POST", body: { url } }) });
+          const preview = await api("/bundles", { method: "POST", body: { url } });
+          waited(false);
+          close({ preview });
         } catch (e) {
           // A link Hewn can't fetch: fix it here. A file it fetched that can't be installed: the refusal sheet.
-          if (e.data?.details?.refusal !== "link") return close({ error: e });
+          if (e.data?.details?.refusal !== "link") return (waited(false), close({ error: e }));
           status.textContent = e.message;
-          fetchIt.disabled = false;
-          fetchIt.textContent = "Fetch";
+          waited();
         }
       };
       const form = h("form", { class: "row tight" }, link, fetchIt);
@@ -243,19 +243,20 @@ function installSheet(p, { from }) {
       const install = h("button", { class: "primary" }, "Install");
       install.addEventListener("click", async () => {
         if (!name.value.trim()) return name.focus();
-        install.disabled = true;
+        const waited = buttonWaits(install, "Installing…");
         const goOn = goAfter({ ignoreQuery: true });
         status.textContent = "";
         try {
           const b = await api(`/bundles/${enc(p.token)}/install`, { method: "POST", body: { name: name.value.trim(), sample: sample.checked } });
           installed = true;
+          waited(false);
           close();
           goOn(`#/b/${enc(b.buildId)}`);
         } catch (e) {
           // A deleted tool has this name: where to bring it back, or a new name here.
           const archived = e.data?.details?.archived;
           put(status, e.message, archived && [" ", h("a", { href: "#/settings/data", onclick: () => close() }, "Deleted tools ›")]);
-          install.disabled = false;
+          waited();
           if (archived) name.focus();
         }
       });

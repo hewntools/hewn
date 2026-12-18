@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // An opened tool (its own UI, or the Run view) and the change drawer beside it.
-import { api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, menuFrom, offerReload, setWallpaper, skeleton, tintOf, toast } from "../kit.js";
+import { api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, loaderAfter, menuFrom, offerReload, setWallpaper, skeleton, tintOf, toast } from "../kit.js";
 import { themeNow, withTheme } from "./appearance.js";
 import { buildPanel } from "./build.js";
 import { bar, glassBack, hues, onLeave, put, rewriter, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
@@ -260,9 +260,19 @@ async function appPage(id, q) {
   const frame = h("iframe", { class: "app-frame loading", src: withTheme(url), title: c.name, sandbox: "allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals", allow: "clipboard-write" });
   const scrollKey = `hewn.scroll.${id}`;
   const subtitle = h("span", { class: "app-subtitle muted" });
+  // The frame shows nothing while it loads: when that takes longer than the loader waits, the loader stands in the
+  // middle of where the screen will be, and goes when the screen shows.
+  let waited = null;
+  const loading = (on) => {
+    frame.classList.toggle("loading", on);
+    waited?.();
+    waited = on ? loaderAfter((el) => frame.parentNode?.appendChild(h("div", { class: "wait-center" }, el)) ?? false, { size: 44 }) : null;
+  };
+  loading(true);
+  onLeave(() => waited?.());
   const reload = async () => {
     invalidateCaps();
-    frame.classList.add("loading");
+    loading(true);
     frame.src = withTheme(await openUrl());
     // The bar's version follows (v1 → v2), and the screen now shows it.
     await refreshVersion({ reloaded: true });
@@ -322,7 +332,7 @@ async function appPage(id, q) {
     // Its session ran out (session.js asks, on a call): a new ticket for the page that's open.
     if (m.type === "session") renewSession();
     if (m.type === "ready") {
-      frame.classList.remove("loading");
+      loading(false);
       // A page the tool loaded itself had no fragment: tell it again.
       postTheme();
       const y = Number(sessionStorage.getItem(scrollKey) ?? 0);
@@ -336,7 +346,7 @@ async function appPage(id, q) {
   window.addEventListener("hewn:theme", postTheme);
   onLeave(() => window.removeEventListener("hewn:theme", postTheme));
   // Older apps (or a slow first paint): don't stay invisible.
-  const reveal = setInterval(() => frame.classList.remove("loading"), 1500);
+  const reveal = setInterval(() => loading(false), 1500);
   onLeave(() => clearInterval(reveal));
   view(barEl, fixSlot, layout, feedbackSlot);
 }

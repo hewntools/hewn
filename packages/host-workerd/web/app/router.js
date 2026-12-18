@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The router: the address (#/…) to a page. It imports the pages, and starts the client.
-import { empty, errorBox, h, setWallpaper } from "../kit.js";
+import { empty, errorBox, h, loaderAfter, setWallpaper } from "../kit.js";
 // No module reads another's binding as it loads, so the order below is free; the client starts at the end of this module.
 import "./appearance.js";
 import { forgetHanded, holdDraws, hues, leaving, loadSettings, moved, page, releaseHeld } from "./frame.js";
@@ -93,4 +93,8 @@ async function route() {
 window.addEventListener("hashchange", () => (hops++, moved(), route(), pollInbox()));
 // Here signed in: the signed-out page that sent this browser on is done with it.
 opened();
+// Opening Hewn: the page is empty until its first screen is drawn. When that takes longer than the loader waits,
+// counted from when the browser went here, the loader stands in the middle of the window; the first draw takes its place.
+const app = document.getElementById("app");
+loaderAfter((el) => !app.hasChildNodes() && app.appendChild(h("div", { class: "wait-center" }, el)), { size: 80, since: 0 });
 loadSettings().then(() => (route(), pollInbox()));
