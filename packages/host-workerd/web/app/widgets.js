@@ -79,7 +79,7 @@ const isOwn = (view) => view?.template === "own";
  * A placed widget (F6): the platform draws its view model (no tool code on Home). It shows the
  * cached view first; a failed refresh keeps that view and says how old it is. Tap opens the tool.
  */
-function widgetTile(e, c, { remove, options }) {
+function widgetTile(e, c, { remove, options, moves }) {
   const slot = h("div", { class: "widget-slot" });
   const staleNote = h("span", { class: "jw-stale-note", hidden: true });
   // A widget its tool draws says it under the tile (the tool's drawing has no room of Hewn's in it).
@@ -188,6 +188,8 @@ function widgetTile(e, c, { remove, options }) {
     !e.missing && ["Change…", () => openChange(c, { widget: e.widget })],
     // It couldn't refresh: the error, its operation and input go to the builder.
     !e.missing && e.error && ["Ask builder to fix this…", askFix],
+    // On Home, one place earlier or later (#272).
+    ...(moves?.() ?? []),
     "-",
     ["Remove widget", remove, { danger: true }],
   ];
