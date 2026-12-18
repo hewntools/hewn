@@ -1,24 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Widgets on Home: a placed widget, Add a widget, a widget's options, and a tool's widgets.
-import { ago, api, appIcon, capRef, caps, chip, closeMenu, confirmDialog, enc, fail, h, hueOf, iconUrl, modal, pickerSheet, sheetActions, sheetHead, toast, withContextMenu } from "../kit.js";
+import { ago, api, appIcon, capRef, caps, chip, closeMenu, confirmDialog, enc, fail, h, hueOf, iconUrl, menuFrom, modal, pickerSheet, sheetActions, sheetHead, toast, withContextMenu } from "../kit.js";
+import { isDark } from "./appearance.js";
 import { go, goAfter, put, routeAgain } from "./frame.js";
 import { storedEntry } from "./home.js";
-import { askFixLatest, openCapability, openChange } from "./tool-actions.js";
+import { askFixLatest, fixButton, openCapability, openChange } from "./tool-actions.js";
 import { field } from "./tool.js";
 
 export { addWidgetSheet, renderer as widgetRenderer, segmented, SIZE_BOX, SIZE_LABEL, SIZE_LETTER, sizeShape, sizeShapes, sizesOf, sizeWords, TEMPLATE_LABEL, toolWidgetsSheet, widgetOptionsSheet, widgetPreview, widgetTile };
 
 // ---------- widgets on Home ----------
 
-const SIZE_LABEL = { small: "Small", medium: "Medium", large: "Large" };
-const SIZE_LETTER = { small: "S", medium: "M", large: "L" };
+const SIZE_LABEL = { strip: "Strip", small: "Small", medium: "Medium", large: "Large" };
+// The letters are for a size named in a line of words (the intake's card of proposed widgets). On Home, in Info and in the add sheet a size is its shape.
+const SIZE_LETTER = { strip: "XS", small: "S", medium: "M", large: "L" };
 /**
  * A size is shown as its shape, never as a word (#250): its box in Home's cells, columns by rows. The words are for
  * a screen reader ("Small, 2 by 2").
  */
 const SIZE_BOX = { strip: [2, 1], small: [2, 2], medium: [4, 2], large: [4, 4] };
-const SIZE_NAME = { strip: "Strip", small: "Small", medium: "Medium", large: "Large" };
-const sizeWords = (size) => `${SIZE_NAME[size] ?? size}, ${(SIZE_BOX[size] ?? []).join(" by ")}`;
+const sizeWords = (size) => `${SIZE_LABEL[size] ?? size}, ${(SIZE_BOX[size] ?? []).join(" by ")}`;
 /** The sizes a widget comes in, smallest first. */
 const sizesOf = (sizes = []) => Object.keys(SIZE_BOX).filter((s) => sizes.includes(s));
 /** A size as its shape (.size-shape): its box of cells in a field of 4 × 4. `lg`: the bigger one, for a row of choices. `named`: it stands alone, so it says its size to a screen reader. */
@@ -35,8 +36,64 @@ function sizeShapes(sizes, value, on, { bar = false, label = "Size" } = {}) {
   draw(value);
   return el;
 }
-let widgetRenderer;
-const renderer = async () => (widgetRenderer ??= (await import("/_platform/widgets.js")).renderWidget);
+let widgetsUi;
+/** Hewn's widget renderer (/_platform/widgets.js), loaded once: `renderWidget` draws a card, `viewFor` picks a size's view. */
+const ui = () => (widgetsUi ??= import("/_platform/widgets.js"));
+const renderer = async () => (await ui()).renderWidget;
+
+// ---------- a widget its tool draws (ABI 2.8) ----------
+
+/** The frames of such widgets: one listener hears them all, and each is drawn again when light or dark changes. */
+const ownFrames = new Set();
+/** Those on the page now. One that has left it is forgotten. */
+function liveFrames() {
+  const live = [];
+  for (const f of ownFrames) {
+    if (f.el.isConnected) (f.shown = true), live.push(f);
+    else if (f.shown) ownFrames.delete(f);
+  }
+  return live;
+}
+// A frame has an origin of its own, so it is known by its window.
+addEventListener("message", (ev) => liveFrames().find((f) => f.frame.contentWindow === ev.source)?.heard(ev.data));
+const redrawOwn = () => liveFrames().forEach((f) => f.post());
+addEventListener("hewn:theme", redrawOwn);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", redrawOwn);
+
+/**
+ * Hewn's tile around a tool's own drawing: a frame where only Hewn's script runs (/widget-frame: its own origin,
+ * nothing loaded from outside), with the tool's icon in its corner. `show(view)` posts a size's filled layout to it;
+ * until the first one is drawn, the tile shows the tool's icon alone. The frame takes no clicks: the tile around it
+ * does (open, the menu, a drag in Edit Home).
+ */
+function ownFrame(c, label) {
+  const frame = h("iframe", { sandbox: "allow-scripts", src: "/widget-frame", title: label, tabindex: "-1", hidden: true });
+  const wait = appIcon(c, { size: 32 });
+  const el = h("div", { class: "jw-own loading" }, wait, frame);
+  let ready = false;
+  let view = null;
+  const f = {
+    el,
+    frame,
+    // "*": a sandboxed frame's origin can't be named. The web client's policy lets this frame hold nothing but Hewn's page.
+    post: () => ready && view && frame.contentWindow?.postMessage({ type: "draw", theme: isDark() ? "dark" : "light", view: { html: view.html, css: view.css } }, "*"),
+    heard(message) {
+      // Ready again whenever the page moved the frame (a reorder loads it anew).
+      if (message?.type === "ready") (ready = true), f.post();
+      if (message?.type !== "drawn" || !el.classList.contains("loading")) return;
+      el.classList.remove("loading");
+      wait.remove();
+      frame.hidden = false;
+      el.append(appIcon(c, { size: 20, cls: "jw-mark" }));
+    },
+    show: (v) => ((view = v), f.post()),
+  };
+  ownFrames.add(f);
+  return f;
+}
+
+/** A view the tool drew (a filled layout), not a card's view model. */
+const isOwn = (view) => view?.template === "own";
 
 /**
  * A placed widget (F6): the platform draws its view model (no tool code on Home). It shows the
@@ -45,18 +102,48 @@ const renderer = async () => (widgetRenderer ??= (await import("/_platform/widge
 function widgetTile(e, c, { remove, options, resized, moves }) {
   const slot = h("div", { class: "widget-slot" });
   const staleNote = h("span", { class: "jw-stale-note", hidden: true });
-  const el = h("div", { class: `tile-widget w-${e.size}`, role: "button", tabindex: 0, "data-key": e.key }, slot, staleNote);
-  el.setAttribute("aria-label", `${e.title ?? e.widget}, ${c.name} widget`);
+  // A widget its tool draws says it under the tile (the tool's drawing has no room of Hewn's in it).
+  const tileMark = h("button", { type: "button", class: "tile-mark", hidden: true });
+  const label = `${e.title ?? e.widget}, ${c.name} widget`;
+  const el = h("div", { class: `tile-widget w-${e.size}`, role: "button", tabindex: 0, "data-key": e.key }, slot, staleNote, tileMark);
+  el.setAttribute("aria-label", label);
+  const askFix = () => askFixLatest(c, (f) => f.caller === `widget:${c.id}/${e.widget}`, { caller: `widget:${c.id}/${e.widget}`, operation: e.widget, error: e.error, input: JSON.stringify(e.input ?? {}) }).catch(fail);
+  // The tool's drawing, once this widget has one: kept between draws, so a redraw posts to the frame that's there.
+  let own = null;
+  // Nothing to show and no way to get it: Hewn's own card says so, with a way to act (a strip has room for the words only).
+  let cant = false;
+  const cantDraw = () =>
+    e.size === "strip"
+      ? h("div", { class: "jw jw-strip" }, h("div", { class: "jw-empty" }, "Can't be drawn."))
+      : h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, e.title), h("div", { class: "jw-empty" }, "This widget can't be drawn."), h("div", { class: "jw-buttons" }, fixButton((ev) => (ev.stopPropagation(), askFix()), "jw-button")));
   const draw = async () => {
-    if (e.missing) return put(slot, h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, c.name), h("div", { class: "jw-empty" }, "This widget is gone from the tool. Remove it in Edit Home.")));
+    cant = false;
+    if (e.missing) return (own = null), put(slot, h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, c.name), h("div", { class: "jw-empty" }, "This widget is gone from the tool. Remove it in Edit Home.")));
+    const view = e.view ? (await ui()).viewFor(e.view, e.size) : null;
+    if (isOwn(view) || (!view && e.own)) {
+      if (!view && e.error) return (own = null), (cant = true), put(slot, cantDraw());
+      own ??= ownFrame(c, label);
+      if (own.el.parentNode !== slot) put(slot, own.el);
+      if (view) own.show(view);
+      return;
+    }
+    own = null;
     if (!e.view) return put(slot, h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, e.title), h("span", { class: "skeleton widget-skeleton" })));
     (await renderer())(slot, e.view, { size: e.size, title: e.title, onButton: press, icon: widgetIcon(c) });
   };
-  // Stale: the last view stays, with how old it is (an amber dot) instead of a "!".
+  // Stale: the last view stays, with how old it is (an amber dot) instead of a "!". A card says it inside itself; a
+  // tool's drawing is dimmed, with the words under the tile.
   const mark = () => {
-    staleNote.hidden = !e.error;
+    const drawn = !!own && !!e.view;
+    const why = e.error ? `Couldn't refresh: ${e.error}` : "";
+    staleNote.hidden = !e.error || !!own || cant;
     put(staleNote, h("span", { class: "dot warn" }), e.at ? ago(e.at) : "not refreshed");
-    staleNote.title = e.error ? `Couldn't refresh: ${e.error}` : "";
+    staleNote.title = why;
+    tileMark.hidden = !e.error || !drawn;
+    put(tileMark, h("span", { class: "dot warn" }), e.at ? ago(e.at) : "not refreshed");
+    tileMark.title = why;
+    why ? tileMark.setAttribute("aria-description", why) : tileMark.removeAttribute("aria-description");
+    own?.el.classList.toggle("stale", !!e.error);
     el.classList.toggle("stale", !!e.error);
   };
   // `auto`: Home's own (its timer, its question about changes), not the owner's Refresh or a button: it doesn't go while
@@ -75,8 +162,8 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
     } finally {
       waiting--;
     }
-    mark();
     await draw();
+    mark();
   };
   // A widget's button runs one of the tool's own operations, as the owner, in one request that brings the widget back
   // redrawn (only a button its view shows now runs). A destructive one is confirmed first: Hewn answers `confirm`
@@ -93,8 +180,8 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
         r = await send(true);
       }
       Object.assign(e, r);
-      mark();
       await draw();
+      mark();
     } catch (err) {
       btn.disabled = false;
       fail(err);
@@ -115,22 +202,25 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
   const open = () => (c.building && !c.version ? go(`#/b/${c.building.buildId}`) : c.ui && e.open ? go(`#/app/${enc(c.id)}${section ? `?at=${enc(section)}` : ""}`) : openCapability(c).catch(fail));
   el.addEventListener("click", open);
   el.addEventListener("keydown", (ev) => (ev.key === "Enter" || ev.key === " ") && ev.target === el && (ev.preventDefault(), open()));
-  withContextMenu(el, () => [
+  const menu = () => [
     ["Open", open],
     !e.missing && ["Refresh", refresh],
     !e.missing && options && !el.closest(".editing") && ["Options…", options],
     !e.missing && ["Change…", () => openChange(c, { widget: e.widget })],
     // It couldn't refresh: the error, its operation and input go to the builder.
-    !e.missing && e.error && ["Ask builder to fix this…", () => askFixLatest(c, (f) => f.caller === `widget:${c.id}/${e.widget}`, { caller: `widget:${c.id}/${e.widget}`, operation: e.widget, error: e.error, input: JSON.stringify(e.input ?? {}) }).catch(fail)],
+    !e.missing && e.error && ["Ask builder to fix this…", askFix],
     // On Home, one place earlier or later (#272).
     ...(moves?.() ?? []),
     "-",
     // Its sizes as shapes, the one in use pressed: the same row its size tag opens in Edit Home.
     ...(!e.missing && (e.sizes ?? []).length > 1 ? [sizeShapes(e.sizes, e.size, (s) => (closeMenu(), s !== e.size && (resize(s), resized?.(s)))), "-"] : []),
     ["Remove widget", remove, { danger: true }],
-  ]);
-  mark();
-  draw();
+  ];
+  withContextMenu(el, menu);
+  // The mark under a tool's drawing opens the widget's menu with why it couldn't refresh on top: a phone has no
+  // pointer to hold over it.
+  tileMark.addEventListener("click", (ev) => (ev.stopPropagation(), menuFrom(tileMark, [{ note: tileMark.title }, ...menu()])));
+  draw().then(mark);
   return { el, entry: e, refresh, resize };
 }
 
@@ -139,14 +229,14 @@ const widgetIcon = (c) => ({ id: c.id, name: c.name, hue: hueOf(c), ...(Number.i
 
 const TEMPLATE_LABEL = { stat: "Number", list: "List", chart: "Chart", progress: "Progress", text: "Text" };
 
-/** A segmented switch; `on(value)` when one is chosen. */
+/** A segmented switch of `[value, text, words?]` (`words`: what a screen reader says for it); `on(value)` when one is chosen. */
 function segmented(options, value, on, { label = "" } = {}) {
   const el = h("div", { class: "segmented", role: "group", "aria-label": label });
   const draw = (v) =>
     put(
       el,
-      options.map(([k, text]) =>
-        h("button", { type: "button", "aria-pressed": String(k === v), onclick: () => (draw(k), on(k)) }, text),
+      options.map(([k, text, words]) =>
+        h("button", { type: "button", "aria-pressed": String(k === v), ...(words ? { "aria-label": words } : {}), onclick: () => (draw(k), on(k)) }, text),
       ),
     );
   draw(value);
@@ -159,10 +249,20 @@ function widgetPreview(cap, capabilityId, w, { size, input = {} }) {
   const preview = h("div", { class: `widget-preview w-${size}` }, slot);
   let viewModel = null;
   let problem = null;
+  let own = null;
   const draw = async (s = size) => {
     size = s;
     preview.className = `widget-preview w-${size}`;
-    if (problem) return put(slot, h("div", { class: `jw jw-${size}` }, h("div", { class: "jw-title" }, w.title), h("div", { class: "jw-empty" }, problem)));
+    if (problem) return (own = null), put(slot, h("div", { class: `jw jw-${size}` }, h("div", { class: "jw-title" }, w.title), h("div", { class: "jw-empty" }, problem)));
+    const view = viewModel ? (await ui()).viewFor(viewModel, size) : null;
+    // A widget its tool draws (it has a layout): the same frame as on Home.
+    if (isOwn(view) || (!view && w.layout)) {
+      own ??= ownFrame(cap, `${w.title}, ${cap.name} widget`);
+      if (own.el.parentNode !== slot) put(slot, own.el);
+      if (view) own.show(view);
+      return;
+    }
+    own = null;
     if (!viewModel) return put(slot, h("div", { class: `jw jw-${size}` }, h("div", { class: "jw-title" }, w.title), h("span", { class: "skeleton widget-skeleton" })));
     (await renderer())(slot, viewModel, { size, title: w.title, onButton: () => {}, icon: widgetIcon(cap) });
   };
@@ -204,12 +304,26 @@ function sizeStrip(cap, capabilityId, w, { size, input = {}, on }) {
       for (const p of picks) p.btn.setAttribute("aria-pressed", String(p.s === s));
       on(s);
     });
-    return { s, preview, btn, el: h("div", { class: "size-pick", style: { "--w": `${bw}px`, "--h": `${bh}px` } }, preview, btn) };
+    return { s, preview, btn, own: null, el: h("div", { class: "size-pick", style: { "--w": `${bw}px`, "--h": `${bh}px` } }, preview, btn) };
   });
   const draw = async () => {
-    for (const { s, preview } of picks) {
-      if (problem) put(preview, h("div", { class: `jw jw-${s}` }, h("div", { class: "jw-title" }, w.title), h("div", { class: "jw-empty" }, problem)));
-      else if (!viewModel) put(preview, h("div", { class: `jw jw-${s}` }, h("div", { class: "jw-title" }, w.title), h("span", { class: "skeleton widget-skeleton" })));
+    for (const p of picks) {
+      const { s, preview } = p;
+      if (problem) {
+        p.own = null;
+        put(preview, h("div", { class: `jw jw-${s}` }, h("div", { class: "jw-title" }, w.title), h("div", { class: "jw-empty" }, problem)));
+        continue;
+      }
+      const view = viewModel ? (await ui()).viewFor(viewModel, s) : null;
+      // A widget its tool draws (it has a layout): the same frame as on Home, one for each size.
+      if (isOwn(view) || (!view && w.layout)) {
+        p.own ??= ownFrame(cap, `${w.title}, ${cap.name} widget`);
+        if (p.own.el.parentNode !== preview) put(preview, p.own.el);
+        if (view) p.own.show(view);
+        continue;
+      }
+      p.own = null;
+      if (!viewModel) put(preview, h("div", { class: `jw jw-${s}` }, h("div", { class: "jw-title" }, w.title), h("span", { class: "skeleton widget-skeleton" })));
       else (await renderer())(preview, viewModel, { size: s, title: w.title, onButton: () => {}, icon: widgetIcon(cap) });
     }
   };

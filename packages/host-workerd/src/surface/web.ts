@@ -20,7 +20,7 @@ import { body, cookieValue, errorBody, esc, json, readJson, sse, STATUS, typeOf 
 import { fetchLink } from "./fetch-link.ts";
 import { SHARE_PREFIX } from "./public.ts";
 import { dnsRecords, localSite, type Site } from "./site.ts";
-import { platformAsset, sameOrigin, signedIn } from "./ui.ts";
+import { platformAsset, sameOrigin, signedIn, widgetFrame } from "./ui.ts";
 
 /** Served without a session: branding and install metadata only (browsers fetch manifests without cookies). */
 export const PUBLIC_FILES = new Set(["app.css", "passkey.js", "hewn-mark.svg", "hewn-glyph.svg", "manifest.webmanifest", "icons/hewn-180.png", "icons/hewn-192.png", "icons/hewn-512.png"]);
@@ -40,7 +40,7 @@ const sessionCookie = (site: Site, session: string, maxAge = SESSION_MAX_AGE) =>
 
 // No inline scripts: the owner surface holds owner authority, so XSS must have nowhere to run.
 const webCsp = (site: Site) =>
-  `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src ${site.web}/tools/ ${site.web}/try/; frame-ancestors 'none'; form-action 'self'; base-uri 'none'`;
+  `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src ${site.web}/tools/ ${site.web}/try/ ${site.web}/widget-frame; frame-ancestors 'none'; form-action 'self'; base-uri 'none'`;
 export const WEB_CSP = webCsp(localSite(0));
 /**
  * The web client and the signed-out page keep no window handle for the page that opened them: an opener can't move
@@ -173,6 +173,8 @@ export async function handleWeb(platform: Platform, host: SurfaceHost, site: Sit
   const path = url.pathname;
   const asset = await platformAsset(host, path);
   if (asset) return asset;
+  // The frame a tool's own widget is drawn in: no data in it, so no session is asked for.
+  if (path === "/widget-frame" && req.method === "GET") return widgetFrame(site.web);
   if (path === SKILL_URL && req.method === "GET") return skillResponse(platform);
   const command = site.kind === "public" ? "hewn open --print" : "hewn open";
   /** Signed out: the command to run, or (hosted) the host's sign-in, after `hostedLead`. */

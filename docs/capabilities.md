@@ -15,6 +15,7 @@ tests/cases.json     test cases Hewn runs before promoting a version
 ui/icon.svg          a 5×5 pixel glyph for Home
 ui/index.html        optional: the tool's own UI
 ui/look.json         with a UI: its look (palette, type, layout), as the builder recorded it
+ui/widgets/NAME.html optional: the layout of a widget the tool draws itself
 ```
 
 ## Operations
@@ -31,6 +32,15 @@ export const operations = {
 - `ctx.db` is the tool's own SQLite database. It's synchronous; use `ctx.db.transaction(fn)` to group writes.
 - `ctx.secrets`, `ctx.call(id, "op@1", input)` (another capability) and `fetch` are available, but only for what the manifest declares under `requires` and you've granted.
 - Input and output are validated against each operation's JSON Schemas.
+
+## Widgets
+
+A widget shows the tool's data on Home and in agents' chats. The manifest declares it, with a read operation behind it. There are two kinds:
+
+- **A card widget:** the operation returns a view for one of five templates (a number, a list, a chart, progress, text), and Hewn draws the card.
+- **A widget the tool draws** (ABI 2.8): the manifest names a layout, `ui/widgets/NAME.html`, with the widget's CSS and a `<template data-size="…">` for each size it offers. Hewn fills it with what the operation returns (`{{title}}`, `{{#books}}…{{/books}}`) and shows it on Home in the tool's own look.
+
+No script a tool wrote runs in a widget. Hewn shows a tool's drawing in a frame where only Hewn's own script runs: values from the data go in as text, and a script, a handler, a link, or an image, font or style sheet from an outside address is left out. [Writing a tool](../spec/tools.md#widgets-since-23) has the rules.
 
 ## Rules Hewn enforces
 
@@ -55,8 +65,8 @@ It goes through the same validation as a built one.
 Hewn's own tools (Official, under **+ New** in the web client) are in the repo's [`seeds/`](../seeds) to be read and copied (Apache-2.0). Three to start with:
 
 - [Running Log](../seeds/running-log): operations, a migration, test cases, sample data and a screen
-- [Reading List](../seeds/reading-list): a widget, an operation marked `destructive`, and a screen
-- [Habits](../seeds/habits): a widget with a button that runs a write operation, and a screen
+- [Reading List](../seeds/reading-list): a widget the tool draws itself, an operation marked `destructive`, and a screen
+- [Habits](../seeds/habits): a card widget with a button that runs a write operation, and a screen
 
 From a checkout of the repo: `hewn install seeds/habits`.
 
@@ -64,4 +74,4 @@ From a checkout of the repo: `hewn install seeds/habits`.
 
 ## Reference
 
-The manifest and the ABI (the module, `ctx`, environment, versions) are described in full in [capability-model.md](../spec/capability-model.md#capability-manifest). Hewn implements ABI 2.7. A capability declares the lowest version it needs in `"abi"`; minor versions only add, so a capability built for 2.0 keeps running.
+The manifest and the ABI (the module, `ctx`, environment, versions) are described in full in [capability-model.md](../spec/capability-model.md#capability-manifest). Hewn implements ABI 2.8. A capability declares the lowest version it needs in `"abi"`; minor versions only add, so a capability built for 2.0 keeps running.

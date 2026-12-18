@@ -1,0 +1,11 @@
+<style>
+.n { box-sizing: border-box; height: 100%; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; color: var(--text); font: 13px/1.3 system-ui, sans-serif; background: light-dark(#fff7d6, #3a3214); }
+.n b { font-size: 22px; line-height: 1; }
+.n ul { list-style: none; margin: 0; padding: 0; overflow: hidden; }
+.n li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.n.x { flex-direction: row; align-items: center; gap: 8px; padding-right: 40px; }
+</style>
+<template data-size="strip"><div class="n x"><b>{{count}}</b><span class="latest">{{latest}}</span></div></template>
+<template data-size="small"><div class="n"><b>{{count}}</b><span class="latest">{{latest}}</span>{{^count}}<i class="none">No notes yet</i>{{/count}}</div></template>
+<template data-size="medium"><div class="n"><b>{{count}}</b><ul>{{#notes}}<li>{{text}}</li>{{/notes}}</ul></div></template>
+<template data-size="large"><div class="n"><b>{{count}}</b><ul>{{#notes}}<li title="{{text}}">{{text}}</li>{{/notes}}</ul>{{^notes}}<i class="none">No notes yet</i>{{/notes}}</div></template>
