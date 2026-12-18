@@ -4,7 +4,7 @@ This document defines Hewn's domain concepts and the invariants between them. It
 
 A **Capability** is what the rest of the spec, and Hewn's interface, call a **tool**. This document keeps the formal name. For the practical side, see [Writing a tool](tools.md) and [Connecting an agent](agents.md).
 
-[ABI](README.md#versions) 2.7 is current. Anything added after 2.0 is marked with the minor version that introduced it ("since 2.1"); see [Capability ABI](#capability-abi).
+[ABI](README.md#versions) 2.8 is current. Anything added after 2.0 is marked with the minor version that introduced it ("since 2.1"); see [Capability ABI](#capability-abi).
 
 ## Capability
 
@@ -361,17 +361,20 @@ interface WidgetManifest {
   title: string;         // max 40
   description?: string;  // max 200
   operation: string;     // "name@N" of a declared read operation
-  sizes: ("small" | "medium" | "large")[];   // at least one
+  sizes: ("strip" | "small" | "medium" | "large")[];   // at least one; "strip" since 2.8, only with a layout
   refresh?: { every?: string };   // "15m", "1h": 5m–24h, default 30m
   open?: string;         // "ui" or "ui#section"; needs ui.available
+  layout?: string;       // since 2.8: "ui/widgets/<name>.html", the layout of a widget the capability draws itself
 }
 ```
 
-The widget's operation must be a `read` operation. It returns a view model for one of the platform's templates (`stat`, `list`, `chart`, `progress`, `text`; see [`src/widgets.ts`](src/widgets.ts) and [Writing a tool](tools.md#widgets-since-23)). The platform draws it on the owner's Home and in agent chats; capability code never ships widget HTML. Widget runs are read-only: writes throw, secret updates are dropped, and there is no model. A view may carry buttons, each running one of the capability's own operations as an ordinary call by whoever pressed it.
+The widget's operation must be a `read` operation. It returns a view model for one of the platform's templates (`stat`, `list`, `chart`, `progress`, `text`; see [`src/widgets.ts`](src/widgets.ts) and [Writing a tool](tools.md#widgets-since-23)). The platform draws it on the owner's Home and in agent chats; for such a card widget, capability code ships no widget HTML. Widget runs are read-only: writes throw, secret updates are dropped, and there is no model. A view may carry buttons, each running one of the capability's own operations as an ordinary call by whoever pressed it.
+
+**A widget the capability draws** (since 2.8) declares a `layout`: a file under `ui/widgets/` with the widget's CSS and a `<template data-size="…">` for each size it offers. Its operation returns an object, and the platform fills the layout with it: `{{name}}` is a value as escaped text, `{{#name}}…{{/name}}` repeats for a list or shows for a value that's set, `{{^name}}…{{/name}}` shows for an empty one. The platform shows the filled markup in a sandboxed frame on an origin of its own, where only the platform's script runs: it copies an allow-list of elements and attributes, so no script the capability wrote runs in a widget, and nothing in it loads from an outside address. The object's `text` is the widget in plain words, which is what an agent's chat shows. A version whose layout is missing, lacks an offered size, puts data where it wouldn't stay text, or can't be filled by its test cases fails validation. [Writing a tool](tools.md#a-widget-the-tool-draws-since-28) has the rules in full.
 
 ## Capability ABI
 
-The Capability ABI is what a capability's code and the platform agree on: the module the code exports, the `ctx` each handler receives, the environment it runs in, and the manifest format above. It is the same on every runtime and every host. The types are [`src/ctx.ts`](src/ctx.ts) (module and `ctx`), [`src/model.ts`](src/model.ts) (`ctx.model`) and [`src/abi.ts`](src/abi.ts) (the version and its history); this section summarises them for ABI 2.7. [Writing a tool](tools.md) has the same contract with examples, and [`builder-brief.md`](builder-brief.md) is the version handed to builders.
+The Capability ABI is what a capability's code and the platform agree on: the module the code exports, the `ctx` each handler receives, the environment it runs in, and the manifest format above. It is the same on every runtime and every host. The types are [`src/ctx.ts`](src/ctx.ts) (module and `ctx`), [`src/model.ts`](src/model.ts) (`ctx.model`) and [`src/abi.ts`](src/abi.ts) (the version and its history); this section summarises them for ABI 2.8. [Writing a tool](tools.md) has the same contract with examples, and [`builder-brief.md`](builder-brief.md) is the version handed to builders.
 
 ### Versions
 
@@ -387,6 +390,7 @@ A manifest's `abi` declares the lowest version the capability needs. Minor versi
 | 2.5 | `source`, `requires.capabilities[]` `hub` and `minVersion`, `sample/calls.json` |
 | 2.6 | `config[].suggested` |
 | 2.7 | `license` |
+| 2.8 | a widget's `layout`, and the widget size `strip` |
 
 A manifest without `abi` is 2.0.
 

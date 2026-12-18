@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Widgets (ABI 2.3) and Home: running a widget, the gallery, and the owner's layout. The templates
-// and their checks are ../widgets.ts.
+// Widgets (ABI 2.3; a widget the tool draws itself, ABI 2.8) and Home: running a widget, the gallery, and the
+// owner's layout. The templates, a layout's filling and their checks are ../widgets.ts.
 import { type Agent, requireOwner, requireScope } from "../auth.ts";
 import { PlatformError } from "../errors.ts";
 import { abiAtLeast, compileSchema, opKey, refreshMs, schemaErrors, WIDGET_SIZES, type WidgetManifest, type WidgetSize, widgetOf } from "../manifest.ts";
-import { viewErrors, viewFor, type WidgetOutput } from "../widgets.ts";
+import { text } from "../files.ts";
+import { type OwnWidgetOutput, ownViews, parseLayout, viewErrors, viewFor, type WidgetOutput } from "../widgets.ts";
 import { randomToken, sha256 } from "../sha256.ts";
 import type { BuildView } from "./builds.ts";
 import type { ChangesView } from "./changes.ts";
@@ -21,7 +22,8 @@ export class Widgets extends Domain {
 
   /**
    * Run a widget: its read operation, read-only, without a model, and its output checked against
-   * the template it names. The owner's widgets (Home) run as the widget's own identity
+   * the template it names. A widget the tool draws itself (`layout`) returns data, and Hewn fills its
+   * layout file with it for each size it offers. The owner's widgets (Home) run as the widget's own identity
    * (`widget:<capability>/<name>`, that one operation only); an agent's run under its own grants.
    * The view is cached per widget and input, so Home can draw the last one at once.
    */
@@ -37,14 +39,28 @@ export class Widgets extends Domain {
     const seen = this.platform.changes.now();
     try {
       const r = await this.platform.invoke(principal, { capabilityId, operation: op, operationVersion: Number(v), input }, [principal.id], Date.now() + WIDGET_DEADLINE_MS, { readOnly: true });
-      const problems = viewErrors(r.result);
+      const view = w.layout ? await this.drawn(capabilityId, w, r.result) : (r.result as WidgetOutput);
+      const problems = w.layout ? [] : viewErrors(view);
       if (problems.length) throw new PlatformError("invalid_output", `widget ${name} returned something no template can draw`, problems);
-      this.registry.putWidgetView(key, capabilityId, r.result);
+      this.registry.putWidgetView(key, capabilityId, view);
       if (this.seen.has(key)) this.seen.set(key, seen);
-      return { capabilityId, widget: name, title: w.title, view: r.result as WidgetOutput, at: new Date().toISOString() };
+      return { capabilityId, widget: name, title: w.title, view, at: new Date().toISOString() };
     } catch (e) {
       this.registry.putWidgetError(key, capabilityId, (e as Error).message);
       throw e;
+    }
+  }
+
+  /** A widget the tool draws itself: its layout file (the live version's) filled with what its operation returned. */
+  private async drawn(capabilityId: string, w: WidgetManifest, data: unknown): Promise<OwnWidgetOutput> {
+    const file = (await this.loadVersion(capabilityId, this.registry.getCapability(capabilityId)!.activeVersion!)).files[w.layout!];
+    if (!file) throw new PlatformError("invalid_output", `widget ${w.name}: the tool has no ${w.layout}`);
+    const { layout, errors } = parseLayout(text(file), w.sizes, w.layout);
+    if (!layout) throw new PlatformError("invalid_output", `widget ${w.name}: its layout can't be used`, errors);
+    try {
+      return ownViews(layout, data, w.sizes);
+    } catch (e) {
+      throw new PlatformError("invalid_output", `widget ${w.name}: ${(e as Error).message}`);
     }
   }
 
@@ -89,7 +105,7 @@ export class Widgets extends Domain {
       const stale = !!cached?.view && this.platform.changes.dataAt(e.id) > (this.seen.get(key) ?? 0);
       out.push({
         ...e,
-        ...(w ? { title: w.title, sizes: w.sizes, refreshMs: refreshMs(w), ...(w.open ? { open: w.open } : {}) } : { missing: true }),
+        ...(w ? { title: w.title, sizes: w.sizes, refreshMs: refreshMs(w), ...(w.open ? { open: w.open } : {}), ...(w.layout ? { own: true as const } : {}) } : { missing: true }),
         // A widget that no longer offers the placed size (a change made it large-only) shows at its biggest.
         ...(w && !w.sizes.includes(e.size) ? { size: [...WIDGET_SIZES].reverse().find((s) => w.sizes.includes(s))! } : {}),
         view: cached?.view ?? null,
@@ -229,10 +245,11 @@ export class Widgets extends Domain {
   async pressHomeWidget(owner: Agent, key: string, press: { operation: string; input?: unknown }, confirmed = false): Promise<HomeRefresh | { confirm: true }> {
     const entry = this.homeLayout(owner).find((e) => e.type === "widget" && e.key === key) as Extract<HomeEntryView, { type: "widget" }> | undefined;
     if (!entry || entry.missing) throw new PlatformError("not_found", "no such widget on Home");
-    const view = entry.view ? viewFor(entry.view as WidgetOutput, entry.size) : undefined;
+    const view = entry.view ? viewFor(entry.view as WidgetOutput | OwnWidgetOutput, entry.size) : undefined;
     const same = (a: unknown, b: unknown) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
     if (!view) throw new PlatformError("conflict", `${entry.title ?? entry.widget} hasn't drawn a view yet, so it has no buttons to press`);
-    const button = view.buttons?.find((b) => b.operation === press.operation && same(b.input, press.input));
+    // A card's buttons: a widget the tool draws has none.
+    const button = view.template === "own" ? undefined : view.buttons?.find((b) => b.operation === press.operation && same(b.input, press.input));
     if (!button) throw new PlatformError("conflict", `${entry.title ?? entry.widget} doesn't show that button now: its view has changed since`);
     const [name, v] = button.operation.split("@");
     const op = this.activeManifest(entry.id).operations.find((o) => o.name === name && o.version === Number(v));
@@ -268,7 +285,19 @@ export type HomeEntry = { type: "icon"; id: string; hidden?: true } | { type: "w
 /** A layout entry as Home draws it: placed widgets carry their title, sizes and last view. */
 export type HomeEntryView =
   | { type: "icon"; id: string; hidden?: true }
-  | (Extract<HomeEntry, { type: "widget" }> & { title?: string; sizes?: WidgetSize[]; refreshMs?: number; open?: string; missing?: true; view: unknown; at: string | null; error: string | null; stale?: true });
+  | (Extract<HomeEntry, { type: "widget" }> & {
+      title?: string;
+      sizes?: WidgetSize[];
+      refreshMs?: number;
+      open?: string;
+      /** A widget its tool draws itself (it has a layout): Home shows it in a frame of its own. */
+      own?: true;
+      missing?: true;
+      view: unknown;
+      at: string | null;
+      error: string | null;
+      stale?: true;
+    });
 
 /** A placed widget after a refresh: its view (the last one if this run failed), when it was drawn, and the change it shows everything up to. */
 export interface HomeRefresh {
@@ -282,7 +311,8 @@ export interface WidgetResult {
   capabilityId: string;
   widget: string;
   title: string;
-  view: WidgetOutput;
+  /** A card's view model, or (a widget the tool draws itself) its filled layout for each size it offers. */
+  view: WidgetOutput | OwnWidgetOutput;
   at: string;
 }
 
