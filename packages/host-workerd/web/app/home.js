@@ -489,10 +489,17 @@ function enableTouchMove(grid, movable = () => true) {
   let held = null; // a finger resting on a tile: { el, id, x, y, timer }
   let lifted = null; // the tile on its way: { el, id, gap, probe, dx, dy, x, y, frame }
   let touched = 0; // when a finger was last on a tile in Edit Home
+  let finger = null; // the listeners on what the finger went down on, and the tile it is on: { stop, el }
   const editing = () => grid.classList.contains("editing");
   const letGo = () => {
     if (held) clearTimeout(held.timer);
     held = null;
+  };
+  // The finger is up, or another went down: its listeners go, and the tile may be dragged with a mouse again.
+  const done = () => {
+    finger?.stop.abort();
+    if (finger) finger.el.draggable = true;
+    finger = null;
   };
   const follow = () => {
     // The tile is fixed in Home's own box (a container), so its place is counted from that box's corner.
@@ -507,6 +514,8 @@ function enableTouchMove(grid, movable = () => true) {
   };
   const scroll = () => {
     if (!lifted) return;
+    // Home was left with a tile in the air: it comes down, and nothing scrolls the page that came after.
+    if (!grid.isConnected) return drop({ back: true });
     const by = lifted.y < EDGE_PX ? -8 : lifted.y > innerHeight - EDGE_PX ? 8 : 0;
     if (by) {
       const at = scrollY;
@@ -533,14 +542,32 @@ function enableTouchMove(grid, movable = () => true) {
     follow();
     lifted.frame = requestAnimationFrame(scroll);
   };
-  const drop = () => {
+  // The tile lands where the gap is, or `back` where it stood: it never left that place in the grid, only the gap moved.
+  const drop = ({ back = false } = {}) => {
     const { el, gap, probe, frame } = lifted;
     lifted = null;
     cancelAnimationFrame(frame);
     el.classList.remove("tile-lifted");
     for (const k of ["left", "top", "width", "height"]) el.style[k] = "";
-    gap.replaceWith(el);
+    if (back) gap.remove();
+    else gap.replaceWith(el);
     probe.remove();
+  };
+  const onMove = (e) => {
+    const t = [...e.changedTouches].find((x) => x.identifier === (lifted ?? held)?.id);
+    if (!t) return;
+    if (lifted) {
+      if (e.cancelable) e.preventDefault();
+      Object.assign(lifted, { x: t.clientX, y: t.clientY });
+      follow();
+    } else if (Math.hypot(t.clientX - held.x, t.clientY - held.y) > SLOP_PX) letGo(); // a swipe: Home scrolls
+  };
+  // The finger lifts: the tile lands where the gap is. A touch the system took away (a gesture of its own, a call
+  // coming in) moves nothing: the tile goes back where it stood.
+  const onEnd = (e) => {
+    letGo();
+    if (lifted && [...e.changedTouches].some((x) => x.identifier === lifted.id)) drop({ back: e.type === "touchcancel" });
+    if (!e.touches.length) done();
   };
   grid.addEventListener(
     "touchstart",
@@ -552,29 +579,24 @@ function enableTouchMove(grid, movable = () => true) {
       if (e.target.closest(".edit-x, .size-tag, .size-pop, .resize-grip") || !movable(el)) return;
       const t = e.touches[0];
       held = { el, id: t.identifier, x: t.clientX, y: t.clientY, timer: setTimeout(lift, HOLD_MS) };
+      // A touch's events go to the node the finger went down on for as long as it is down, also once a widget's
+      // redraw has taken that node out of the page, and from there they never reach the grid: the tile would stay
+      // in the air. So that node hears the rest of this touch too, and acts once it is out of the grid. And while
+      // the finger is on it the tile is no drag source: a phone's browser that starts a drag of its own after a
+      // long press would move it a second time.
+      done();
+      finger = { stop: new AbortController(), el };
+      el.draggable = false;
+      const lost = (fn) => (ev) => !grid.contains(ev.currentTarget) && fn(ev);
+      e.target.addEventListener("touchmove", lost(onMove), { passive: false, signal: finger.stop.signal });
+      for (const kind of ["touchend", "touchcancel"]) e.target.addEventListener(kind, lost(onEnd), { signal: finger.stop.signal });
     },
     { passive: true },
   );
-  // Not passive: once a tile is lifted the finger moves it, not the page.
-  grid.addEventListener(
-    "touchmove",
-    (e) => {
-      const t = [...e.changedTouches].find((x) => x.identifier === (lifted ?? held)?.id);
-      if (!t) return;
-      if (lifted) {
-        if (e.cancelable) e.preventDefault();
-        Object.assign(lifted, { x: t.clientX, y: t.clientY });
-        follow();
-      } else if (Math.hypot(t.clientX - held.x, t.clientY - held.y) > SLOP_PX) letGo(); // a swipe: Home scrolls
-    },
-    { passive: false },
-  );
-  for (const kind of ["touchend", "touchcancel"]) {
-    grid.addEventListener(kind, (e) => {
-      letGo();
-      if (lifted && [...e.changedTouches].some((x) => x.identifier === lifted.id)) drop();
-    });
-  }
+  // On the grid, not passive: the browser asks before it scrolls for a touch that starts here, and once a tile is
+  // lifted the finger moves it, not the page.
+  grid.addEventListener("touchmove", onMove, { passive: false });
+  for (const kind of ["touchend", "touchcancel"]) grid.addEventListener(kind, onEnd);
   // In Edit Home a finger's hold lifts the tile: it doesn't also open the tile's menu (the long press's, or the
   // one a phone's browser asks for after a hold). A mouse's right-click still does.
   grid.addEventListener("pointerdown", (e) => editing() && e.pointerType !== "mouse" && e.target.closest?.(TILES) && e.stopPropagation(), true);
