@@ -15,6 +15,7 @@ import { blobFile, buildIdOf, noLinks, platformSandbox, sandboxed, toolsSandbox 
 import { readZip } from "@hewntools/cli/zip.ts";
 import { STORAGE_KEYS } from "@hewntools/cli/supervisor/format.ts";
 import { FIXTURES } from "./helpers.ts";
+import { withSystemPath } from "./system-path.ts";
 import { startTestHost, type TestHost } from "./workerd-helpers.ts";
 
 // Linux, in Docker (from a clean copy of the branch, so the Linux packages are its own):
@@ -43,7 +44,7 @@ test("the platform's sandbox writes its storage, the blobs and the sockets' fold
     const rules = platformSandbox(data, []);
     const run = (script: string) => {
       const cmd = sandboxed(["/bin/sh", "-c", script], rules);
-      return spawnSync(cmd[0], cmd.slice(1), { cwd: data }).status === 0;
+      return spawnSync(cmd[0], cmd.slice(1), { cwd: data, env: withSystemPath() }).status === 0;
     };
     assert.ok(run(`echo x > ${join(data, "do", STORAGE_KEYS.owner, "own.sqlite")}`), "its storage");
     assert.ok(run(`echo x > ${join(data, "blobs", "b")}`), "the blobs");

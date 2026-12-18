@@ -127,10 +127,14 @@ code.token { overflow-wrap: anywhere; }
 .widget-preview .widget-slot > .jw { flex: 1; }
 .widget-skeleton { display: block; width: 60%; height: 28px; margin-top: var(--s2); border-radius: var(--radius-sm); }
 /* The preview stands on a soft stage at Home's cell sizes, so small / medium / large read as they will on Home.
-   It keeps its box where the stage is narrower (a medium or large one in a phone's sheet): the stage scrolls
-   sideways there, and the preview is never squeezed (auto margins centre it, and leave its left edge in reach). */
-.widget-preview-stage { display: flex; min-height: 148px; padding: var(--s4); border-radius: var(--radius); background: var(--surface-2); overflow-x: auto; }
-.widget-preview { display: flex; flex: none; margin: auto; transition: width var(--dur) var(--ease), height var(--dur) var(--ease); }
+   In a sheet, and on a build's page (.widget-sizes), it keeps its box where the stage is narrower (a medium or large
+   one on a phone): the stage scrolls sideways there, and the preview is never squeezed (auto margins centre it, and
+   leave its left edge in reach). Only there: what scrolls cuts its children's shadow at its edge, which is the
+   stage's own edge in those places; on Info the stage has no surface or padding, and the card's shadow would be gone. */
+.widget-preview-stage { display: flex; min-height: 148px; padding: var(--s4); border-radius: var(--radius); background: var(--surface-2); }
+.widget-preview { display: flex; margin: auto; transition: width var(--dur) var(--ease), height var(--dur) var(--ease); }
+dialog .widget-preview-stage, .widget-sizes .widget-preview-stage { overflow-x: auto; }
+dialog .widget-preview, .widget-sizes .widget-preview { flex: none; }
 .widget-preview.w-small { width: 158px; height: 158px; }
 .widget-preview.w-medium { width: 338px; height: 158px; }
 .widget-preview.w-large { width: 338px; height: 354px; }
@@ -390,7 +394,7 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 /* F5 Add a widget */
 .widget-which { max-width: 100%; overflow-x: auto; align-self: flex-start; }
 .widget-sizes { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: flex-start; }
-.widget-sizes .widget-preview-stage { min-height: 0; padding: var(--s3); }
+.widget-sizes .widget-preview-stage { min-height: 0; max-width: 100%; padding: var(--s3); }
 
 /* P: the change drawer beside an opened tool */
 .with-drawer { min-height: 0; }
