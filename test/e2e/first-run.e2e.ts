@@ -2869,23 +2869,15 @@ export const operations = {
   });
 
   await step("Edit Home's way in and a widget's sizes: the edit glyph in the window's corner opens it; the size tag shows the shape and opens the row of shapes; the corner's drag snaps an outline to a shape and sets it; the same row is in the widget's menu; the add sheet shows every size side by side and adds the pressed one; on a phone too (#269)", async () => {
-    const call = (path: string, method = "GET", body?: unknown) =>
-      page.evaluate(([path, method, body]: [string, string, string | null]) => fetch(`/api${path}`, { method, headers: { "x-hewn-ui": "1", "content-type": "application/json" }, ...(body ? { body } : {}) }).then(async (r) => ({ status: r.status, json: await r.json().catch(() => null) })), [path, method, body === undefined ? null : JSON.stringify(body)] as [string, string, string | null]);
-    const ok = async (what: string, r: Promise<{ status: number; json: any }>) => {
-      const res = await r;
-      if (res.status !== 200) throw new Error(`${what}: ${res.status} ${JSON.stringify(res.json)}`);
-      return res.json;
-    };
-    const stored = (e: any) => (e.type === "icon" ? { type: "icon", id: e.id, ...(e.hidden ? { hidden: true } : {}) } : { type: "widget", key: e.key, id: e.id, widget: e.widget, size: e.size, ...(e.input ? { input: e.input } : {}) });
-    const before = await ok("Home", call("/home"));
-    const orderBefore = (await ok("the tools", call("/capabilities"))).map((c: any) => c.id);
+    const before = await okJson("Home", ownerApi("/home"));
+    const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-edit-"));
     cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
     editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "edit-counter", name: "Edit Counter", widgets: m.widgets.map((w: any) => ({ ...w, sizes: ["small", "medium", "large"] })) }));
     const installed = await sv.admin("install", { name: "Edit Counter", purpose: "Edit Home", dir, wait: true });
     rmSync(dir, { recursive: true, force: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
-    const sizesOnHome = async () => (await ok("Home", call("/home"))).layout.filter((e: any) => e.type === "widget" && e.id === "edit-counter").map((e: any) => e.size).join(" ");
+    const sizesOnHome = async () => (await okJson("Home", ownerApi("/home"))).layout.filter((e: any) => e.type === "widget" && e.id === "edit-counter").map((e: any) => e.size).join(" ");
     const WIDGET = '.home-grid > .tile-widget[aria-label="Count, Edit Counter widget"]';
     const BOX: Record<string, string> = { small: "158×158", medium: "338×158", large: "338×354" };
     const boxOf = async (p: any, selector: string) => {
@@ -2893,7 +2885,7 @@ export const operations = {
       return `${Math.round(b.width)}×${Math.round(b.height)}`;
     };
     try {
-      await ok("placing the widget", call("/home/widgets", "POST", { id: "edit-counter", widget: "count", size: "small" }));
+      await okJson("placing the widget", ownerApi("/home/widgets", "POST", { id: "edit-counter", widget: "count", size: "small" }));
       await page.goto(`${web}/#/`);
       await page.reload();
       await page.locator(WIDGET).waitFor();
@@ -2992,10 +2984,10 @@ export const operations = {
         await ctx.close();
       }
     } finally {
-      const gone = await call("/capabilities/edit-counter", "DELETE", { confirm: "edit-counter" });
+      const gone = await ownerApi("/capabilities/edit-counter", "DELETE", { confirm: "edit-counter" });
       if (gone.status !== 200) throw new Error(`deleting Edit Counter: ${gone.status}`);
-      await ok("Home's layout as it was", call("/home/layout", "PUT", { entries: before.layout.map(stored), sort: null }));
-      await ok("the tools' order as it was", call("/home/order", "PUT", { ids: orderBefore }));
+      await okJson("Home's layout as it was", ownerApi("/home/layout", "PUT", { entries: before.layout.map(storedEntry), sort: null }));
+      await okJson("the tools' order as it was", ownerApi("/home/order", "PUT", { ids: orderBefore }));
     }
   });
 
