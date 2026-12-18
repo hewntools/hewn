@@ -3,7 +3,7 @@
 // check (with its sheet in a real browser), the frame it is shown in, and what an agent gets. The frame's guards on
 // Home in a real browser are in the e2e.
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -206,8 +206,26 @@ describe("a tool's own widget: filling the layout", () => {
   test("a widgets build may change the tool's layouts, and nothing else of its screen", () => {
     const base = { manifest: manifest() as any, files: { "ui/index.html": bytes("a"), "ui/widgets/today.html": bytes("old") } };
     const next = (files: Record<string, Uint8Array>) => ({ manifest: manifest() as any, files });
-    assert.deepEqual(widgetsBuildProblems(base, next({ "ui/index.html": bytes("a"), "ui/widgets/today.html": bytes("new"), "ui/widgets/week.html": bytes("more") })), []);
+    assert.deepEqual(widgetsBuildProblems(base, next({ "ui/index.html": bytes("a"), "ui/widgets/today.html": bytes("new") })), []);
+    // Only a file a widget names: the tool's screen is served everything else in that folder, as the rest of ui/.
+    assert.deepEqual(widgetsBuildProblems(base, next({ "ui/index.html": bytes("a"), "ui/widgets/today.html": bytes("new"), "ui/widgets/week.html": bytes("more"), "ui/widgets/run.js": bytes("js") })), [
+      "ui/widgets/run.js added (a widgets build leaves data and UI alone)",
+      "ui/widgets/week.html added (a widgets build leaves data and UI alone)",
+    ]);
+    // A widget the build adds brings its layout; one it drops takes its layout with it.
+    const two = { ...manifest(), widgets: [...manifest().widgets, { name: "week", version: 1, title: "Week", operation: "widget_today@1", sizes: ["small"], layout: "ui/widgets/week.html" }] };
+    assert.deepEqual(widgetsBuildProblems(base, { manifest: two as any, files: { "ui/index.html": bytes("a"), "ui/widgets/today.html": bytes("old"), "ui/widgets/week.html": bytes("more") } }), []);
+    assert.deepEqual(widgetsBuildProblems({ manifest: two as any, files: { "ui/index.html": bytes("a"), "ui/widgets/today.html": bytes("old"), "ui/widgets/week.html": bytes("more") } }, next({ "ui/index.html": bytes("a"), "ui/widgets/today.html": bytes("old") })), []);
     assert.match(widgetsBuildProblems(base, next({ "ui/index.html": bytes("b"), "ui/widgets/today.html": bytes("old") })).join("\n"), /ui\/index\.html changed \(a widgets build leaves data and UI alone\)/);
+  });
+
+  test("a size that isn't one is read as medium, as the UI reads it: that view, else the next larger, else the next smaller", () => {
+    const view = (html: string) => ({ template: "own" as const, html, css: "" });
+    const html = (per: Record<string, unknown>, size: string) => (viewFor(per as any, size) as { html: string }).html;
+    assert.equal(html({ strip: view("s"), medium: view("m"), large: view("l") }, "huge"), "m");
+    assert.equal(html({ strip: view("s"), large: view("l") }, "huge"), "l");
+    assert.equal(html({ strip: view("s"), small: view("xs") }, ""), "xs");
+    assert.equal(html({ strip: view("s"), medium: view("m") }, "strip"), "s");
   });
 
   test("in a style attribute a value is filled only when it is a number: the CSS takes no other data", () => {
@@ -337,6 +355,22 @@ describe("a tool's own widget: the check", () => {
       (dir) => writeFileSync(join(dir, "ui/widgets/hostile.html"), `<template data-size="small">{{#text}}<p>${"x".repeat(OWN_MAX)}</p>{{/text}}</template>`),
       /test 'no notes': widget hostile: filled at small, its markup is over 24 KB/,
     ));
+
+  test("sample data a layout can't be filled with fails the build; a widget whose call on the sample data fails is filled with its test's data, and the log says so", async () => {
+    const withSample = (text: string) => (dir: string) => (mkdirSync(join(dir, "sample")), writeFileSync(join(dir, "sample/calls.json"), JSON.stringify([{ operation: "add", input: { text } }])));
+    // On the sample data the widget's words come out longer than a widget's text may be.
+    await failsWith(withSample("x".repeat(2100)), /a widget's layout couldn't be filled with the sample data[\s\S]*notes: "text" is a string of at most 2000 characters/);
+    // On the sample data the widget's operation throws (the fixture's "!fail" note).
+    const copy = fixtureCopy(withSample("!fail"));
+    try {
+      const log = (await installFrom(t.platform, copy.dir)).log.join("\n");
+      assert.match(log, /widget notes's call on the sample data failed, so its test's data fills it: /);
+      assert.match(log, /widget hostile's call on the sample data failed, so its test's data fills it: /);
+      assert.match(log, /its own widgets fill with their tests' data, and text in it stays text: notes, hostile/);
+    } finally {
+      copy.remove();
+    }
+  });
 
   test("a card widget beside it is still held to its template", () =>
     failsWith(

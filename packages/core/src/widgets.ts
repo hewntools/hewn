@@ -66,9 +66,12 @@ export const TEMPLATE_SCHEMAS: Record<WidgetTemplate, JSONSchema> = {
 /** The sizes a card widget's operation may return a view for (a card has no strip). */
 const SIZES = ["small", "medium", "large"] as const;
 
-/** Sizes to look for a view in, for `size`: that one, then each larger one, then each smaller one, nearest first. */
+/**
+ * Sizes to look for a view in, for `size`: that one, then each larger one, then each smaller one, nearest first. A
+ * size that isn't one starts at medium, as the UI's own viewFor does.
+ */
 const nearest = (size: string): WidgetSize[] => {
-  const at = Math.max(0, (WIDGET_SIZES as readonly string[]).indexOf(size));
+  const at = (WIDGET_SIZES as readonly string[]).indexOf((WIDGET_SIZES as readonly string[]).includes(size) ? size : "medium");
   return [...WIDGET_SIZES.slice(at), ...WIDGET_SIZES.slice(0, at).reverse()];
 };
 
@@ -76,7 +79,7 @@ const nearest = (size: string): WidgetSize[] => {
 export function viewFor(output: WidgetOutput | OwnWidgetOutput, size: string): WidgetView | OwnWidgetView {
   if ("template" in output) return output as WidgetView;
   const per = output as Partial<Record<WidgetSize, WidgetView | OwnWidgetView>>;
-  return per[nearest(size === "medium" ? "medium" : size).find((s) => per[s])!]!;
+  return per[nearest(size).find((s) => per[s])!]!;
 }
 
 /** Why a value is not something the platform can draw (empty: it is): a card's view, or its views per size. */
@@ -130,8 +133,10 @@ export function widgetsBuildProblems(base: { manifest: CapabilityManifest; files
     if (!old && op.sideEffect !== "read") out.push(`${key} is new and ${op.sideEffect}: a widgets build adds read operations only`);
     if (!old && !used.has(key)) out.push(`${key} is new but no widget uses it`);
   }
-  // The widgets' own layout files (ui/widgets/) are the build's to change; the tool's screen isn't.
-  const protectedFiles = (f: Files) => Object.keys(f).filter((p) => p.startsWith("migrations/") || (p.startsWith("ui/") && !p.startsWith(LAYOUT_DIR))).sort();
+  // A layout file is the build's to change when a widget names it, before or after. Nothing else under ui/ is,
+  // the layouts' folder included: the tool's screen is served every file there.
+  const layouts = new Set([...(b.widgets ?? []), ...(n.widgets ?? [])].flatMap((w) => (typeof w.layout === "string" && w.layout.startsWith(LAYOUT_DIR) ? [w.layout] : [])));
+  const protectedFiles = (f: Files) => Object.keys(f).filter((p) => p.startsWith("migrations/") || (p.startsWith("ui/") && !layouts.has(p))).sort();
   const before = protectedFiles(base.files), after = protectedFiles(next.files);
   for (const p of new Set([...before, ...after])) if (!sameBytes(base.files[p], next.files[p])) out.push(`${p} ${!base.files[p] ? "added" : !next.files[p] ? "removed" : "changed"} (a widgets build leaves data and UI alone)`);
   return out;
