@@ -131,6 +131,33 @@ try {
     }
   });
 
+  // ---- The Inbox's panel is glass over any page: every quiet line in it takes the main text's colour.
+  await check("The Inbox's panel: a row's detail, a heading and what happened lately are in the main text's colour, smaller than a title", async () => {
+    for (const scheme of ["light", "dark"] as const) {
+      const { page, close } = await open("inbox/inbox.card.html");
+      try {
+        await page.emulateMedia({ colorScheme: scheme });
+        const title = await computed(page, ".inbox-panel .inbox-row .title", ["color", "font-size", "font-weight"]);
+        const quiet: { cls: string; color: string; size: number }[] = await page.locator(".inbox-panel").first().evaluate((panel: Element) =>
+          [...panel.querySelectorAll(".muted, .faint, .eyebrow")].map((el) => ({ cls: el.className, color: getComputedStyle(el).color, size: parseFloat(getComputedStyle(el).fontSize) })));
+        assert.ok(quiet.some((q) => /\bmuted\b/.test(q.cls)) && quiet.some((q) => /\beyebrow\b/.test(q.cls)), "the card's panel has a row's detail line and a heading");
+        for (const q of quiet) assert.equal(q.color, title.color, `${scheme}: .${q.cls.split(" ").join(".")} is in the title's colour`);
+        const detail = quiet.find((q) => /\bmuted\b/.test(q.cls))!;
+        assert.ok(detail.size < parseFloat(title["font-size"]) && Number(title["font-weight"]) >= 600, `${scheme}: the detail is smaller than its title, which is bold`);
+        // Outside the panel a quiet line keeps its own colour.
+        const outside = await page.evaluate(() => {
+          const el = document.body.appendChild(Object.assign(document.createElement("span"), { className: "muted", textContent: "x" }));
+          const color = getComputedStyle(el).color;
+          el.remove();
+          return color;
+        });
+        assert.notEqual(outside, title.color, `${scheme}: a quiet line outside the panel keeps its own colour`);
+      } finally {
+        await close();
+      }
+    }
+  });
+
   // ---- The tooltip. The card's last row holds the two controls as they are, with nothing held open.
   await check("A tooltip is its control's description, and nothing shows until it is asked for", async () => {
     const { page, close } = await open("tooltip/tooltip.card.html");

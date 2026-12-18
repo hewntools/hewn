@@ -507,6 +507,13 @@ test("a menu's text reads at 4.5:1 whatever lies behind the glass: a black page 
   const line = read(DOC).split("\n").find((l) => l.includes("*Text on glass.*"));
   assert.ok(line, "the page has the glass's text contrast");
   assert.ok(line.includes(`${lightRatio.toFixed(1)}:1 in light mode and ${darkRatio.toFixed(1)}:1 in dark`), `the page gives ${lightRatio.toFixed(1)}:1 light and ${darkRatio.toFixed(1)}:1 dark`);
+  // The Inbox's panel opens over any page too (over a tool's own screen), and most of its words are quiet ones: a
+  // row's detail, a heading, what happened lately. Inside it the two quiet colours are --text, the colour measured
+  // above. The cards check reads what the browser computes for them.
+  const parts = read(PARTS_CSS);
+  for (const token of ["--text-2", "--text-3"]) assert.equal(declared(parts, ".inbox-panel", token), "var(--text)", `inside the Inbox's panel ${token} is --text`);
+  for (const [name, token] of [["small, .muted", "--text-2"], [".faint", "--text-3"], [".eyebrow", "--text-2"]]) assert.equal(declared(ui, name, "color"), `var(${token})`, `${name} takes ${token}, which the panel sets`);
+  assert.ok(line.includes("`.inbox-panel`") && line.includes("Readable over any page"), "the page records the Inbox's panel and the maintainer's ruling");
 });
 
 /** Rules for a glass control's state that set its whole background, and so take its sheen off. None today. */
