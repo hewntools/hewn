@@ -23,18 +23,18 @@ Right-click a tool for its menu:
 - **Move earlier** and **Move later**: the tile's place on Home, one place at a time (not while Home is in A–Z order, where a tool's place is its name's)
 - **Delete…**
 
-Right-click a widget for **Open**, **Refresh**, **Options…** (for a widget that takes options, such as which item to show: the same form as when you added it, with a preview), **Change…**, **Move earlier** and **Move later** (its place on Home, one place at a time) and **Remove widget**.
+Right-click a widget for **Open**, **Refresh**, **Options…** (for a widget that takes options, such as which item to show: the same form as when you added it, with a preview), **Change…**, **Move earlier** and **Move later** (its place on Home, one place at a time) and **Remove widget**. A widget that comes in more than one size also has its sizes there, as a row of shapes: click one to switch.
 
-**Edit Home:** right-click empty space and choose Edit Home, or press `e`. Then:
+**Edit Home:** click the faint pencil in the window's bottom right corner, or press `e`. A right-click on empty space (press and hold on a phone) has Edit Home too. Then:
 
 - Drag tiles to move them. On a phone, hold a tile until it lifts, then drag it: a dashed gap shows where it will land. A swipe still scrolls Home, and a lifted tile held at the top or bottom of the screen scrolls it too. Without dragging: a tile's menu has **Move earlier** and **Move later**, one place at a time. On a phone, open that menu outside Edit Home (press and hold the tile): in Edit Home a hold lifts the tile.
 - **My order** or **A–Z** sets how your tools are ordered. With **A–Z** they stay in alphabetical order, and a new tool lands in its place. Widgets stay where they are, and you can still drag a widget, though not a tool. **My order** keeps every tile where it is at that moment, and tools drag again.
-- Tap a widget's size tag (S, M or L, or XS for a strip) to switch to its next size, or × to remove it.
+- Drag a widget's bottom right corner to resize it: an outline snaps to the sizes the widget comes in. The tag under the widget shows its size as a shape; tap it to pick another. × removes the widget.
 - × on a tool hides it from Home: it's still in search, and **Show on Home** in its menu brings it back.
-- **+ Add widget** shows every widget your tools offer, with a preview.
+- **+ Add widget** shows every widget your tools offer, drawn at each size it comes in, side by side. Tap the size you want, then **Add to Home**. Where the sizes don't fit side by side, as on a phone, swipe them sideways: a small bar under them shows how much more there is.
 - **Done** (or Esc) saves.
 
-![Edit Home: an × on every tile and widget, each widget's size below it, and + Add widget and Done at the top](images/edit-home.png)
+![Edit Home: an × on every tile and widget, each widget's size as a shape below it and a grip at its corner, and + Add widget, My order and A–Z, and Done at the top](images/edit-home.png)
 
 A widget shows a tool's data at a glance: today's habits, tonight's aurora forecast, a quote. Some are cards Hewn draws from the tool's data; a card that lists things shows as many rows as fit its size and counts the rest (**+3 more**), so a larger size shows more of them. Others the tool draws itself, in its own look, like Reading List's book on the nightstand: Hewn fills the tool's drawing with its data, and no script a tool wrote runs in a widget. A click on one opens its tool. A widget's button (**Add one**, **Done**) runs in one step and the widget redraws with its answer; one that deletes or can't be undone asks first. A widget its tool draws can have parts of its own to click or tap: a tick that checks a habit off, a row that opens the tool at that book, a line that shows more. The part you tapped dims while it runs, and the widget takes no other tap until it has redrawn. In Edit Home a widget takes no taps. It redraws when its tool's data changes: at once after one of its own buttons, and within a few seconds of a change made anywhere else (an agent's call, the tool's own screen, a schedule). Only that tool's widgets redraw (a widget that also shows another tool's data catches up with that one on its timer), and reading data redraws nothing. It also refreshes on its own timer, for what changes without a write, like the date. When it couldn't refresh, it keeps the last view and says how old it is. Under a widget its tool draws, that's a mark with the time: click it for the widget's menu, with why it couldn't refresh at the top. A widget that can't be drawn at all says so, with **Ask builder to fix this**.
 

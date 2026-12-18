@@ -228,8 +228,7 @@ body.app-mode #app { height: 100vh; }
 .info-section .list > li > .pill { flex: none; }
 .info-widgets { display: flex; flex-wrap: wrap; gap: 16px 12px; padding: 10px 0 8px; }
 .info-widget-foot { width: 100%; padding: 0 2px; }
-.info-widget-foot .segmented { flex: none; padding: 2px; }
-.info-widget-foot .segmented button { min-height: 22px; padding: 0 8px; font-size: var(--fs-xs); }
+.info-widget-foot .size-shapes { flex: none; }
 .list > li.list-more { min-height: 40px; }
 .model-cap-row .model-cap { width: 84px; }
 .schedule-fixes { gap: var(--s3); flex-wrap: wrap; }
@@ -409,6 +408,19 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .home-grid .tile .edit-x { left: -4px; }
 /* In A–Z order a tool doesn't drag; a widget does. */
 .home-grid.editing.az .tile { cursor: default; }
+/* The add sheet's sizes, side by side (.size-strip), on a card with no padding of its own. */
+.card.size-stage { padding: 0; }
+/* While the sizes don't fit side by side, a small bar under them says so and scrolls them (.scroll-bar, drawn by the
+   page: a phone's own bar shows only during a swipe). It is the one bar: the browser's is put away. Here until the
+   design system has it. */
+.size-stage > .size-strip { scrollbar-width: none; }
+.size-stage > .size-strip::-webkit-scrollbar { display: none; }
+.scroll-bar { position: relative; height: 14px; margin: 0 var(--s4) var(--s2); touch-action: none; }
+.scroll-bar::before { content: ""; position: absolute; inset: 5px 0; border-radius: var(--radius-sm); background: var(--surface-3); }
+.scroll-bar > i { position: relative; top: 5px; display: block; height: 4px; border-radius: var(--radius-sm); background: var(--text-3); }
+/* Edit Home (#269): the row of shapes a widget's size tag opens, under the widget, and the outline its corner's drag draws, snapped to a shape. */
+.tile-widget > .size-pop { position: absolute; z-index: 3; top: calc(100% + 22px); left: 0; }
+.tile-widget > .resize-outline { position: absolute; left: 0; top: 0; z-index: 2; box-sizing: border-box; border: 2px dashed var(--accent-ink); border-radius: var(--radius-lg); pointer-events: none; }
 .tile-widget .jw-stale-note { pointer-events: none; }
 
 /* F5 Add a widget */

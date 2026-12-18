@@ -1,21 +1,47 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Widgets on Home: a placed widget, Add a widget, a widget's options, and a tool's widgets.
-import { ago, api, appIcon, capRef, caps, chip, confirmDialog, enc, fail, h, hueOf, iconUrl, menuFrom, modal, pickerSheet, sheetActions, sheetHead, toast, withContextMenu } from "../kit.js";
+import { ago, api, appIcon, capRef, caps, chip, closeMenu, confirmDialog, enc, fail, h, hueOf, iconUrl, menuFrom, modal, pickerSheet, sheetActions, sheetHead, toast, withContextMenu } from "../kit.js";
 import { isDark } from "./appearance.js";
 import { go, goAfter, put, routeAgain } from "./frame.js";
 import { storedEntry } from "./home.js";
 import { askFixLatest, fixButton, openCapability, openChange } from "./tool-actions.js";
 import { field } from "./tool.js";
 
-export { addWidgetSheet, renderer as widgetRenderer, segmented, SIZE_LABEL, SIZE_LETTER, SIZE_WORDS, TEMPLATE_LABEL, toolWidgetsSheet, widgetOptionsSheet, widgetPreview, widgetTile };
+export { addWidgetSheet, renderer as widgetRenderer, segmented, SIZE_BOX, SIZE_LABEL, SIZE_LETTER, sizeShape, sizeShapes, sizesOf, sizeWords, TEMPLATE_LABEL, toolWidgetsSheet, widgetOptionsSheet, widgetPreview, widgetTile };
 
 // ---------- widgets on Home ----------
 
 const SIZE_LABEL = { strip: "Strip", small: "Small", medium: "Medium", large: "Large" };
-// The letters are on screen only until sizes are shown as their shapes (hewn #269); "XS" is a stopgap for the strip.
+// The letters are for a size named in a line of words (the intake's card of proposed widgets). On Home, in Info and in the add sheet a size is its shape.
 const SIZE_LETTER = { strip: "XS", small: "S", medium: "M", large: "L" };
-/** A size in words, for a screen reader: its name and its cells on Home. */
-const SIZE_WORDS = { strip: "Strip, 2 by 1", small: "Small, 2 by 2", medium: "Medium, 4 by 2", large: "Large, 4 by 4" };
+/**
+ * A size is shown as its shape, never as a word (#250): its box in Home's cells, columns by rows. The words are for
+ * a screen reader ("Small, 2 by 2").
+ */
+const SIZE_BOX = { strip: [2, 1], small: [2, 2], medium: [4, 2], large: [4, 4] };
+const sizeWords = (size) => `${SIZE_LABEL[size] ?? size}, ${(SIZE_BOX[size] ?? []).join(" by ")}`;
+/** The sizes a widget comes in, smallest first. */
+const sizesOf = (sizes = []) => Object.keys(SIZE_BOX).filter((s) => sizes.includes(s));
+/** A size as its shape (.size-shape): its box of cells in a field of 4 × 4. `lg`: the bigger one, for a row of choices. `named`: it stands alone, so it says its size to a screen reader. */
+const sizeShape = (size, { lg = false, named = false } = {}) =>
+  h("span", { class: `size-shape${lg ? " lg" : ""}`, style: { "--c": SIZE_BOX[size]?.[0] ?? 2, "--r": SIZE_BOX[size]?.[1] ?? 2 }, ...(named ? { role: "img", "aria-label": sizeWords(size) } : { "aria-hidden": "true" }) });
+/**
+ * The row of shapes a widget comes in (.size-shapes), the one in use pressed; `on(size)` when one is picked (the
+ * pressed one too). `bar`: on a glass bar of its own. `menu`: it is a part of a menu, so its buttons are that menu's
+ * radio items and the one in use is checked.
+ */
+function sizeShapes(sizes, value, on, { bar = false, menu = false, label = "Size" } = {}) {
+  // The buttons stay and a pick marks them again: drawn anew, the one just picked would leave the page and take the
+  // keyboard's focus with it.
+  const inUse = menu ? "aria-checked" : "aria-pressed";
+  const mark = (v) => buttons.forEach(([s, button]) => button.setAttribute(inUse, String(s === v)));
+  const buttons = sizesOf(sizes).map((s) => [
+    s,
+    h("button", { type: "button", "aria-label": sizeWords(s), ...(menu ? { role: "menuitemradio" } : {}), onclick: (e) => (e.stopPropagation(), mark(s), on(s)) }, sizeShape(s, { lg: true })),
+  ]);
+  mark(value);
+  return h("div", { class: `${bar ? "glass-bar " : ""}size-shapes`, role: "group", "aria-label": label }, buttons.map(([, button]) => button));
+}
 let widgetsUi;
 /** Hewn's widget renderer (/_platform/widgets.js), loaded once: `renderWidget` draws a card, `viewFor` picks a size's view. */
 const ui = () => (widgetsUi ??= import("/_platform/widgets.js"));
@@ -110,7 +136,7 @@ const isOwn = (view) => view?.template === "own";
  * A placed widget (F6): the platform draws its view model (no tool code on Home). It shows the
  * cached view first; a failed refresh keeps that view and says how old it is. Tap opens the tool.
  */
-function widgetTile(e, c, { remove, options, moves }) {
+function widgetTile(e, c, { remove, options, resized, moves }) {
   const slot = h("div", { class: "widget-slot" });
   const staleNote = h("span", { class: "jw-stale-note", hidden: true });
   // A widget its tool draws says it under the tile (the tool's drawing has no room of Hewn's in it).
@@ -256,7 +282,8 @@ function widgetTile(e, c, { remove, options, moves }) {
   }
   const resize = (size) => {
     e.size = size;
-    el.className = `tile-widget w-${size}`;
+    el.classList.remove(...Object.keys(SIZE_BOX).map((s) => `w-${s}`));
+    el.classList.add(`w-${size}`);
     draw();
   };
   const section = /^ui#(.+)$/.exec(e.open ?? "")?.[1];
@@ -275,6 +302,9 @@ function widgetTile(e, c, { remove, options, moves }) {
     // On Home, one place earlier or later (#272).
     ...(moves?.() ?? []),
     "-",
+    // Its sizes as shapes, the one in use pressed: the same row its size tag opens in Edit Home.
+    // The menu had the keyboard's focus and is gone with the pick: the widget's tile has it again.
+    ...(!e.missing && (e.sizes ?? []).length > 1 ? [sizeShapes(e.sizes, e.size, (s) => (closeMenu(), s !== e.size && (resize(s), resized?.(s)), el.focus()), { menu: true }), "-"] : []),
     ["Remove widget", remove, { danger: true }],
   ];
   withContextMenu(el, menu);
@@ -341,9 +371,105 @@ function widgetPreview(cap, capabilityId, w, { size, input = {} }) {
   return { el: h("div", { class: "widget-preview-stage" }, preview), draw, load };
 }
 
+/** Home's cell and the space between cells, in px (app.css's .home-grid has the same, and a test holds the two together): a size's real box comes from them. */
+const CELL = { w: 68, h: 60, gapX: 22, gapY: 38 };
+const boxPx = (size) => {
+  const [c, r] = SIZE_BOX[size];
+  return [c * CELL.w + (c - 1) * CELL.gapX, r * CELL.h + (r - 1) * CELL.gapY];
+};
+
 /**
- * F5 Add a widget: a Form sheet that only adds to Home. Filter by tool, see the widget live at the
- * size you pick, add it. Making new widgets goes to the intake ("Describe a new one ›").
+ * Every size a widget comes in, side by side and scaled down (.size-strip, #269): each is the widget live at its real
+ * box, under an empty button that picks it. The pressed one is what gets added; nothing is written under them.
+ * `on(size)` when one is picked; `load(input)` draws them again with other options.
+ */
+function sizeStrip(cap, capabilityId, w, { size, input = {}, on }) {
+  let viewModel = null;
+  let problem = null;
+  const picks = sizesOf(w.sizes).map((s) => {
+    const [bw, bh] = boxPx(s);
+    const preview = h("div", { class: "size-preview", inert: true });
+    const btn = h("button", { type: "button", "aria-pressed": String(s === size), "aria-label": sizeWords(s) });
+    btn.addEventListener("click", () => {
+      size = s;
+      for (const p of picks) p.btn.setAttribute("aria-pressed", String(p.s === s));
+      on(s);
+    });
+    return { s, preview, btn, own: null, el: h("div", { class: "size-pick", style: { "--w": `${bw}px`, "--h": `${bh}px` } }, preview, btn) };
+  });
+  const draw = async () => {
+    for (const p of picks) {
+      const { s, preview } = p;
+      if (problem) {
+        p.own = null;
+        put(preview, h("div", { class: `jw jw-${s}` }, h("div", { class: "jw-title" }, w.title), h("div", { class: "jw-empty" }, problem)));
+        continue;
+      }
+      const view = viewModel ? (await ui()).viewFor(viewModel, s) : null;
+      // A widget its tool draws (it has a layout): the same frame as on Home, one for each size.
+      if (isOwn(view) || (!view && w.layout)) {
+        p.own ??= ownFrame(cap, `${w.title}, ${cap.name} widget`);
+        if (p.own.el.parentNode !== preview) put(preview, p.own.el);
+        if (view) p.own.show(view);
+        continue;
+      }
+      p.own = null;
+      if (!viewModel) put(preview, h("div", { class: `jw jw-${s}` }, h("div", { class: "jw-title" }, w.title), h("span", { class: "skeleton widget-skeleton" })));
+      else (await renderer())(preview, viewModel, { size: s, title: w.title, onButton: () => {}, icon: widgetIcon(cap) });
+    }
+  };
+  const load = async (inp = input) => {
+    try {
+      viewModel = (await api("/home/preview", { method: "POST", body: { id: capabilityId, widget: w.name, input: inp } })).view;
+      problem = null;
+    } catch (err) {
+      problem = `Can't show it right now: ${err.message}`;
+    }
+    draw();
+  };
+  draw();
+  load();
+  const el = h("div", { class: "size-strip", role: "group", "aria-label": "Size" }, picks.map((p) => p.el));
+  return { el, bar: scrollBar(el), load };
+}
+
+/**
+ * A small bar for a row that scrolls sideways (.scroll-bar), to stand under it: there only while the row doesn't fit,
+ * its thumb the part in view. A phone's own bar shows only during a swipe, so nothing says there is more; this one
+ * stays. Dragged, the thumb scrolls the row; a press beside it brings that part into view. Not for a screen reader or
+ * the keyboard: the row's own controls scroll into view when they take the focus.
+ */
+function scrollBar(row) {
+  const thumb = h("i");
+  const bar = h("div", { class: "scroll-bar", "aria-hidden": "true", hidden: true }, thumb);
+  const sync = () => {
+    const [all, seen] = [row.scrollWidth, row.clientWidth];
+    bar.hidden = all - seen <= 1;
+    thumb.style.width = `${(seen / all) * 100}%`;
+    thumb.style.marginLeft = `${(row.scrollLeft / all) * 100}%`;
+  };
+  row.addEventListener("scroll", sync, { passive: true });
+  new ResizeObserver(sync).observe(row);
+  bar.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    const perPx = row.scrollWidth / bar.clientWidth;
+    if (e.target !== thumb) row.scrollLeft = (e.clientX - bar.getBoundingClientRect().left) * perPx - row.clientWidth / 2;
+    const [x, from] = [e.clientX, row.scrollLeft];
+    const move = (ev) => (row.scrollLeft = from + (ev.clientX - x) * perPx);
+    const end = () => {
+      bar.removeEventListener("pointermove", move);
+      for (const kind of ["pointerup", "pointercancel"]) bar.removeEventListener(kind, end);
+    };
+    bar.setPointerCapture(e.pointerId);
+    bar.addEventListener("pointermove", move);
+    for (const kind of ["pointerup", "pointercancel"]) bar.addEventListener(kind, end);
+  });
+  return bar;
+}
+
+/**
+ * F5 Add a widget: a Form sheet that only adds to Home. Filter by tool, see the widget live at every
+ * size it comes in, pick one, add it. Making new widgets goes to the intake ("Describe a new one ›").
  */
 async function addWidgetSheet({ capabilityId, widget, onAdded } = {}) {
   // The page again once a widget is added, while it's still shown: its own redraw (onAdded), or route().
@@ -374,8 +500,8 @@ async function addWidgetSheet({ capabilityId, widget, onAdded } = {}) {
         const required = new Set(w.inputSchema?.required ?? []);
         const fields = Object.entries(w.inputSchema?.properties ?? {}).map(([n, s]) => [n, field(n, s, required.has(n))]);
         const readInput = () => Object.fromEntries(fields.map(([n, f]) => [n, f.read()]).filter(([, v]) => v !== undefined));
-        const preview = widgetPreview(cap, g.capabilityId, w, { size });
-        for (const [, f] of fields) f.el.addEventListener("change", () => preview.load(readInput()));
+        const strip = sizeStrip(cap, g.capabilityId, w, { size, on: (s) => (size = s) });
+        for (const [, f] of fields) f.el.addEventListener("change", () => strip.load(readInput()));
         const which =
           shown.length > 1 &&
           h(
@@ -401,13 +527,8 @@ async function addWidgetSheet({ capabilityId, widget, onAdded } = {}) {
           body,
           filters,
           which,
-          preview.el,
-          h(
-            "div",
-            { class: "row between" },
-            h("div", { class: "col" }, h("span", { class: "strong" }, w.title), h("span", { class: "small muted row tight" }, capRef(cap, g.capabilityId), w.description ? `· ${w.description}` : "")),
-            w.sizes.length > 1 ? segmented(w.sizes.map((s) => [s, SIZE_LABEL[s], SIZE_WORDS[s]]), size, (s) => ((size = s), preview.draw(s)), { label: "Size" }) : h("span", { class: "small faint" }, SIZE_LABEL[size]),
-          ),
+          h("div", { class: "card size-stage" }, strip.el, strip.bar),
+          h("div", { class: "col" }, h("span", { class: "strong" }, w.title), h("span", { class: "small muted row tight" }, capRef(cap, g.capabilityId), w.description ? `· ${w.description}` : "")),
           fields.length ? h("div", { class: "fields" }, fields.map(([, f]) => f.el)) : null,
           footer(addBtn),
         );
@@ -422,7 +543,8 @@ async function addWidgetSheet({ capabilityId, widget, onAdded } = {}) {
       render();
       return [h("h2", { class: "flush" }, "Add a widget"), body];
     },
-    { width: 520 },
+    // Wide enough on a desktop for all four sizes side by side (on a phone the row scrolls sideways).
+    { width: 880 },
   );
   if (added) onAdded ? again() : (location.hash === "" || location.hash === "#/") && again();
 }

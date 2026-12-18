@@ -619,8 +619,9 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       return new Response(body(png), { status: 200, headers: { "content-type": "image/png", "x-content-type-options": "nosniff", "cache-control": "no-store" } });
     }
     if (sub === "icon") {
-      platform.getBuild(owner, id);
-      const g = await platform.buildGlyph(id);
+      const b = platform.getBuild(owner, id);
+      // One that waits for approval has its glyph in its frozen candidate.
+      const g = await platform.buildGlyph(id, b.status === "review" ? b.review?.contentHash : undefined);
       if (!g) throw new PlatformError("not_found", "no icon yet");
       return new Response(g.svg, { status: 200, headers: { "content-type": "image/svg+xml", "content-security-policy": "default-src 'none'; sandbox", "x-content-type-options": "nosniff", "cache-control": "no-store" } });
     }
@@ -1081,7 +1082,8 @@ async function capabilityList(platform: Platform, owner: Agent) {
   for (const b of platform.registry.buildsInReview().filter((b) => b.kind === "create" && !caps.some((c) => c.id === b.capabilityId))) {
     const req = b.request as { name?: string; purpose?: string; kind?: string };
     const name = platform.registry.getCapability(b.capabilityId)?.name ?? req.name ?? b.capabilityId;
-    pending.push(unbuilt({ id: b.capabilityId, name, purpose: req.purpose ?? "", buildId: b.id, status: "review", connection: !!b.review?.connection || req.kind === "connection" }));
+    // The glyph its build drew stays on its tile while it waits (from the frozen candidate: its workspace is gone).
+    pending.push(unbuilt({ id: b.capabilityId, name, purpose: req.purpose ?? "", buildId: b.id, status: "review", glyph: await platform.buildGlyph(b.id, b.review?.contentHash), connection: !!b.review?.connection || req.kind === "connection" }));
   }
   return [...caps, ...pending];
 }
