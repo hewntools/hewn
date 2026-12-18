@@ -22,6 +22,7 @@ import { fakeKeychain } from "./fake-keychain.ts";
 import { startServer } from "@hewntools/test-host/server.ts";
 import { nodeSurfaceHost } from "@hewntools/test-host/surface.ts";
 import { setup } from "./helpers.ts";
+import { withSystemPath } from "./system-path.ts";
 
 const getFrom = (server: Server, path: string, cookie = "") =>
   new Promise<{ status: number; headers: Record<string, any>; body: string }>((res, rej) => {
@@ -331,7 +332,7 @@ describe("hewn builder sign-in claude", () => {
       mkdirSync(its, { recursive: true });
       writeFileSync(join(yours, "login.keychain-db"), "YOURS");
       symlinkSync(join(yours, "login.keychain-db"), join(its, "login.keychain-db"));
-      const sh = (cmd: string) => spawnSync("/usr/bin/sandbox-exec", ["-p", signInProfile([yours]), "/bin/sh", "-c", cmd], { encoding: "utf8" }).status;
+      const sh = (cmd: string) => spawnSync("/usr/bin/sandbox-exec", ["-p", signInProfile([yours]), "/bin/sh", "-c", cmd], { encoding: "utf8", env: withSystemPath() }).status;
       assert.notEqual(sh(`echo SAVED > ${its}/login.keychain-db`), 0, "written through the link: refused");
       assert.notEqual(sh(`cat ${its}/login.keychain-db`), 0, "read through it: refused");
       assert.equal(readFileSync(join(yours, "login.keychain-db"), "utf8"), "YOURS");
