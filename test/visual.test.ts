@@ -681,8 +681,10 @@ else console.log("started");`;
   };
   const scratch = () => mkdtempSync(join(tmpdir(), "hewn-starter-"));
   /**
-   * The profile folders in `dir`. A start's own can be among them after its close(): close() gives up on a folder its
-   * browser is still writing to, and the next start removes that one. So a test names the folders it means.
+   * The profile folders in `dir`. A start's own can be among them after its close(): a known fault (#402), not what
+   * close() is meant to do. close() waits for the browser's main process only, and its tries to remove a folder that
+   * a helper process is still writing to don't wait between them; the next start removes that one. Until #402 is
+   * fixed, a test names the folders it means.
    */
   const profiles = (dir: string) => readdirSync(dir).filter((name) => name.startsWith("hewn-browser-")).sort();
   /** A profile folder from before, in `dir`: nothing was added to it for five minutes. */
@@ -781,9 +783,11 @@ else console.log("started");`;
     }
   });
 
-  test("a normal close() works as before: the browser is gone, its profile folder too, and the process ends by itself", { skip, timeout: 120_000 }, async () => {
-    // The folder goes unless the browser is still writing to it when close() removes it: on a busy machine that
-    // happens. So a start that leaves its folder is tried again, and one in three that leaves none is enough.
+  test("a normal close() works as before: the browser is gone, its profile folder too, and the process ends by itself", { skip, timeout: 180_000 }, async () => {
+    // TODO(#402): back to one start and an empty listing once close() waits between its tries. Until then close()
+    // can leave the folder when a helper process of the browser is still writing to it (seen on a busy machine), so a
+    // start that leaves its folder is tried again, and one in three that leaves none is enough. (Three slow starts
+    // take up to 150 s: the timeout is past that, so the message below is what a failure says.)
     const left: string[][] = [];
     for (let attempt = 0; attempt < 3; attempt++) {
       const dir = scratch();
