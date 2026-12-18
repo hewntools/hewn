@@ -421,9 +421,10 @@ function sizeControls(grid, w) {
     document.removeEventListener("pointerdown", outside, true);
   };
   const outside = (e) => !e.target.closest?.(".size-pop") && e.target !== tag && !tag.contains(e.target) && shut();
-  // Tab takes the focus on: once it is in neither the row nor its tag, the row shuts.
-  const left = (e) => pop && e.relatedTarget && e.relatedTarget !== tag && !pop.contains(e.relatedTarget) && shut();
-  tag.addEventListener("focusout", left);
+  // Tab takes the focus on: once it is in neither the row nor its tag, the row shuts. Read after the key has moved
+  // the focus, since past the page's last control no next one is named.
+  const tabbed = (e) => e.key === "Tab" && setTimeout(() => pop && document.activeElement !== tag && !pop.contains(document.activeElement) && shut());
+  tag.addEventListener("keydown", tabbed);
   const set = (size) => {
     w.resize(size);
     show();
@@ -434,7 +435,7 @@ function sizeControls(grid, w) {
     pop = h("div", { class: "size-pop" }, sizeShapes(sizes, w.entry.size, (s) => (s !== w.entry.size && set(s), shut(), tag.focus()), { bar: true }));
     // Esc shuts the row, not Edit Home.
     pop.addEventListener("keydown", (ev) => ev.key === "Escape" && (ev.stopPropagation(), shut(), tag.focus()));
-    pop.addEventListener("focusout", left);
+    pop.addEventListener("keydown", tabbed);
     w.el.append(pop);
     tag.setAttribute("aria-expanded", "true");
     pop.querySelector('[aria-pressed="true"]')?.focus();

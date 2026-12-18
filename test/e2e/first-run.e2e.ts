@@ -3004,6 +3004,7 @@ export const operations = {
       for (let i = 0; i < 2; i++) await page.keyboard.press("Tab");
       if ((await page.locator(".size-pop").count()) !== 1) throw new Error("the row shut while the focus was still in it");
       await page.keyboard.press("Tab");
+      await page.locator(".size-pop").waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
       if ((await page.locator(".size-pop").count()) || !(await page.locator(".home-grid.editing").count())) throw new Error("Tab past the row of shapes leaves it open");
       await tag.click();
       await row.nth(2).click();
