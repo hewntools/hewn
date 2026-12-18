@@ -459,6 +459,17 @@ describe("a tool's own widget: the check's sheet, in a real browser", () => {
     assert.deepEqual(about(r.errors, "raw"), ["raw · small: a widget runs no script, takes no link, form or frame, and loads nothing from outside. Take out of ui/widgets/raw.html: <script>, <iframe>, <button>"]);
   });
 
+  test("CSS for the page around the layout (html, body, :root) fails, named; a rule that only starts there, or names nothing, passes", { skip }, async () => {
+    const box = `.c { box-sizing: border-box; height: 100%; padding: 40px 12px 12px; } .c p { margin: 0; }`;
+    const html = `<div class="c"><p>{{count}} notes</p></div>`;
+    const r = await sheet([
+      own("root", `:root { --ink: #333; } html, body { margin: 4px; } @media (min-width: 1px) { body .c { color: var(--ink); } body { padding: 0; } } ${box}`, html),
+      own("fine", `* { box-sizing: border-box; } html[data-theme="dark"] .c { color: #eee; } :root .c p { font-weight: 600; } .body, #html { margin: 0; } ${box}`, html),
+    ]);
+    assert.deepEqual(about(r.errors, "root"), [`root · small: a widget's CSS styles the layout's own elements, not html, body or :root. Take out of ui/widgets/root.html: the CSS's rule for ":root", the CSS's rule for "html, body", the CSS's rule for "body"`], r.errors.join("\n"));
+    assert.deepEqual(about(r.errors, "fine"), [], r.errors.join("\n"));
+  });
+
   test("content cut off at an offered size fails that size; where it fits, it passes", { skip }, async () => {
     const r = await sheet([own("tall", ".t { padding: 10px 40px 10px 12px; font-size: 15px; } .t p { margin: 0 0 8px; }", `<div class="t">{{#notes}}<p>{{text}}</p>{{/notes}}</div>`, ["small", "large"])]);
     assert.deepEqual(about(r.errors, "tall"), ["tall · small: the content doesn't fit. Show less at this size, or don't offer it."], r.errors.join("\n"));
@@ -583,7 +594,7 @@ describe("a tool's own widget: what an agent gets", () => {
     t.cleanup();
   });
 
-  test("widgets_show gives its plain words as a text card, and none of its markup", async () => {
+  test("widgets_show gives the model its plain words, and a text card for a page that gets no drawing: no markup in either", async () => {
     await t.platform.invoke(USER, { capabilityId: "own-widget", operation: "add", input: { text: "Water the fern" } });
     const client = new Client({ name: "test", version: "0" });
     await client.connect(new StreamableHTTPClientTransport(new URL(serverUrl(server)), { requestInit: { headers: { Authorization: `Bearer ${TOKENS.codex}` } } }));
@@ -591,7 +602,7 @@ describe("a tool's own widget: what an agent gets", () => {
     assert.equal(r.isError, undefined);
     assert.equal(r.content[0].text, "Notes\n1 notes, the latest: Water the fern");
     assert.deepEqual(r.structuredContent.view, { template: "text", text: "1 notes, the latest: Water the fern" });
-    assert.doesNotMatch(JSON.stringify(r), /<div|class=|box-sizing/);
+    assert.doesNotMatch(JSON.stringify({ content: r.content, structuredContent: r.structuredContent }), /<div|class=|box-sizing/);
     // Long words: the model reads all of them, the card holds what a text card may.
     const long = `A note that goes on. ${"More of it. ".repeat(60)}The end.`;
     await t.platform.invoke(USER, { capabilityId: "own-widget", operation: "add", input: { text: long } });

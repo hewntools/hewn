@@ -94,7 +94,12 @@ const theme = () => (matchMedia("(prefers-color-scheme: dark)").matches ? "dark"
 const draw = (f) => f.frame.contentWindow.postMessage({ type: "draw", theme: (f.asked = theme()), check: true, view: { html: f.view.html, css: f.view.css } }, "*");
 // Only in the fit's own fonts: in any other, where a text ends would be the machine's verdict, so it isn't given.
 const judge = (f) => {
-  if (f.drawn.dropped?.length) return console.error(\`widget \${f.label}: a widget runs no script, takes no link, form or frame, and loads nothing from outside. Take out of \${f.layout}: \${f.drawn.dropped.join(", ")}\`);
+  // A CSS rule for the page around the layout is its own line: the frame applies it, an agent's chat doesn't.
+  const pageRules = (f.drawn.dropped ?? []).filter((d) => d.startsWith("the CSS's rule for "));
+  const leftOut = (f.drawn.dropped ?? []).filter((d) => !pageRules.includes(d));
+  if (pageRules.length) console.error(\`widget \${f.label}: a widget's CSS styles the layout's own elements, not html, body or :root. Take out of \${f.layout}: \${pageRules.join(", ")}\`);
+  if (leftOut.length) console.error(\`widget \${f.label}: a widget runs no script, takes no link, form or frame, and loads nothing from outside. Take out of \${f.layout}: \${leftOut.join(", ")}\`);
+  if (pageRules.length || leftOut.length) return;
   if (!window.fitFont) return;
   if (f.drawn.cut) console.error(\`widget \${f.label}: the content doesn't fit. Show less at this size, or don't offer it.\`);
   if (f.drawn.scrolls) console.error(\`widget \${f.label}: \${f.drawn.scrolls} holds more than it shows, and a widget doesn't scroll. Show less at this size.\`);
