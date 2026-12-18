@@ -156,7 +156,8 @@ function fitList(el, total, size) {
     return grew;
   };
   const fit = () => {
-    if (!content.clientHeight) return;
+    // "Show" replaced the list with the hidden text: there is nothing left to fit.
+    if (!list.isConnected || !content.clientHeight) return;
     grows ??= growsWithContent();
     if (grows) {
       while (list.children.length > (ROWS[size] ?? 3)) drop();

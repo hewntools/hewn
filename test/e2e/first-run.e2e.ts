@@ -2110,7 +2110,7 @@ export const operations = {
     }
   });
 
-  await step("Home's cells are one size on every screen: a card widget's small, medium and large are the same box on a phone and at four window widths, which get 6 (as many as fit), 8, 12 and 16 columns; nothing scrolls sideways (#263)", async () => {
+  await step("Home's cells are one size on every screen: a card widget's small, medium and large are the same box on two phones (360 and 390 px) and at four window widths, which get 6 (as many as fit), 8, 12 and 16 columns; nothing scrolls sideways; a medium preview keeps its box in a phone's sheet (#263)", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-sizes-"));
     cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
     editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "size-counter", name: "Size Counter", widgets: m.widgets.map((w: any) => ({ ...w, sizes: ["small", "medium", "large"] })) }));
@@ -2123,7 +2123,7 @@ export const operations = {
         if (status !== 200) throw new Error(`placing ${size}: ${status}`);
       }
       const BOX: Record<string, [number, number]> = { small: [158, 158], medium: [338, 158], large: [338, 354] };
-      for (const [width, cols] of [[390, 4], [600, 6], [1000, 8], [1280, 12], [1728, 16]] as const) {
+      for (const [width, cols] of [[360, 4], [390, 4], [600, 6], [1000, 8], [1280, 12], [1728, 16]] as const) {
         const ctx = await browser.newContext({ viewport: { width, height: 900 }, ...(width < 640 ? { isMobile: true, hasTouch: true } : {}) });
         await ctx.addCookies(await page.context().cookies());
         const p = await ctx.newPage();
@@ -2143,6 +2143,15 @@ export const operations = {
           if (seen.icon !== 60) throw new Error(`at ${width} px a tool's icon is ${seen.icon} px`);
           if (seen.sideways) throw new Error(`at ${width} px Home scrolls sideways`);
           await p.screenshot({ path: shot(`sizes-${width}`), fullPage: true });
+          if (width === 390) {
+            // In a phone's sheet the stage is narrower than a medium preview: the preview keeps its box, and the stage scrolls sideways.
+            await p.locator('.tile-widget.w-medium[aria-label="Count, Size Counter widget"]').click({ button: "right" });
+            await p.locator(".menu.context button", { hasText: "Options…" }).click();
+            const preview = p.locator("dialog[open] .widget-preview.w-medium");
+            await preview.waitFor();
+            const stage = await preview.evaluate((el: HTMLElement) => ({ width: Math.round(el.getBoundingClientRect().width), scrolls: el.parentElement!.scrollWidth > el.parentElement!.clientWidth }));
+            if (stage.width !== 338 || !stage.scrolls) throw new Error(`in a phone's sheet a medium preview is ${stage.width} px wide${stage.scrolls ? "" : " and its stage doesn't scroll"}`);
+          }
         } finally {
           await ctx.close();
         }
@@ -2363,11 +2372,16 @@ export const operations = {
       const left = await phone.evaluate((id: string) => document.querySelector<HTMLElement>(`.home-grid > .tile[data-id="${id}"]`)!.getAttribute("style"), start[0]);
       if (left) throw new Error(`the tile that landed keeps a style of its own: ${left}`);
 
-      // A widget moves the same way: to the first tile's left half, so it is first.
+      // A widget moves the same way: to the first tile's left half, so it is first. While it is held its gap is the
+      // widget's own box, so nothing under it moves up.
       const last = moved.length - 1;
+      const boxOf = (sel: string) => phone.evaluate((sel: string) => { const r = document.querySelector(sel)!.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(" "); }, sel);
+      const widgetBox = await boxOf(`.home-grid > .tile-widget[data-key="${widgetKey}"]`);
       await touch("touchStart", await pointOn(last));
       await phone.waitForTimeout(400);
       if ((await state()).lifted !== 1) throw new Error("a held widget doesn't lift");
+      const gapBox = await boxOf(".home-grid > .tile-gap");
+      if (gapBox !== widgetBox) throw new Error(`a held widget's gap is ${gapBox}, not the widget's box ${widgetBox}`);
       await touch("touchMove", await pointOn(0, 0.2));
       await touch("touchEnd");
       const withWidget = [widgetKey, ...moved.slice(0, last)];
@@ -2896,6 +2910,66 @@ export const operations = {
       await waitBuildDone(b.buildId);
     } finally {
       await page.unroute("**/api/intake");
+      await sv.admin("settings", { jobModels: models({ model: "fable", effort: "high" }) });
+    }
+  });
+  await step("the row under a box (Attach, Draft now, the model, Send) stays inside it with every control whole: in the Change drawer at its usual width and on a phone; New's row is one line where it fits (#353)", async () => {
+    const models = (m: Record<string, string>) => ({ builder: { claude: m }, intake: { claude: m } });
+    // The intake asks first (it's stubbed here), so Draft now shows.
+    const questions = { kind: "questions", message: "A few things first.", questions: ["Daily or weekly?"] };
+    // A browser of its own: the drawer at the width it has before anyone drags it (420 px, its narrowest too).
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    await ctx.addCookies(await page.context().cookies());
+    const p = await ctx.newPage();
+    await p.route("**/api/intake", (r: any) => r.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: `event: reply\ndata: ${JSON.stringify(questions)}\n\n` }));
+    /** The row's controls that show: each one's edges against its box's, the line it's on, and whether its words are cut. */
+    const row = (within: string): Promise<{ words: string; out: boolean; line: number; cut: boolean }[]> =>
+      p.evaluate((within: string) => {
+        const tools = document.querySelector(`${within} .composer-tools`);
+        if (!tools) throw new Error(`no row under a box in ${within}`);
+        const box = tools.closest(".composer")!.getBoundingClientRect();
+        const cut = (e: Element) => e.scrollWidth > e.clientWidth;
+        return [...tools.children]
+          .filter((e) => !(e as HTMLElement).hidden)
+          .map((e) => {
+            const r = e.getBoundingClientRect();
+            return { words: e.textContent ?? "", out: r.left < box.left - 0.5 || r.right > box.right + 0.5, line: Math.round(r.top + r.height / 2), cut: cut(e) || [...e.children].some(cut) };
+          });
+      }, within);
+    const inside = async (where: string, within: string, want: number, cutOk = false) => {
+      const controls = await row(within);
+      if (controls.length !== want || controls.some((c) => c.out || (c.cut && !(cutOk && /Claude Code/.test(c.words))))) throw new Error(`${where}: ${JSON.stringify(controls)}`);
+      return controls;
+    };
+    try {
+      // The longest name the list has: who builds, the model, the effort.
+      await sv.admin("settings", { jobModels: models({ model: "sonnet", effort: "medium" }) });
+      await p.goto(`${web}/#/run/reading-list?change=1`);
+      await p.locator(".drawer .model-chip").getByText(/Sonnet/).waitFor();
+      const box = p.locator(".drawer").getByRole("textbox", { name: "Message" });
+      await box.fill("Add a weekly total");
+      await box.press("Enter");
+      await p.locator(".drawer").getByRole("button", { name: "Draft now" }).waitFor();
+      await inside("the drawer at 420 px", ".drawer", 4);
+      for (const width of [390, 360]) {
+        await p.setViewportSize({ width, height: 844 });
+        await p.waitForTimeout(300);
+        await inside(`the drawer on a ${width} px phone`, ".drawer", 4);
+      }
+      // A full model name, typed, at its longest (100 characters): wider than the row by itself, so its chip ends in …
+      await sv.admin("settings", { jobModels: models({ model: `claude-${"sonnet-".repeat(13)}xy`, effort: "medium" }) });
+      await p.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      await p.locator(".drawer .model-chip").getByText(/sonnet-sonnet/).waitFor({ timeout: 5000 });
+      await inside("the drawer on a 360 px phone, with a name wider than the row", ".drawer", 4, true);
+      // New's box has the same row: where it fits, it's one line, as before.
+      await sv.admin("settings", { jobModels: models({ model: "sonnet", effort: "medium" }) });
+      await p.setViewportSize({ width: 1280, height: 900 });
+      await p.goto(`${web}/#/new`);
+      await p.locator(".model-chip").getByText(/Sonnet/).waitFor();
+      const lines = new Set((await inside("New's box", ".moment-col", 3)).map((c) => c.line));
+      if (lines.size !== 1) throw new Error(`New's row is on ${lines.size} lines at 1280 px`);
+    } finally {
+      await ctx.close();
       await sv.admin("settings", { jobModels: models({ model: "fable", effort: "high" }) });
     }
   });
