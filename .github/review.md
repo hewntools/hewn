@@ -2,7 +2,7 @@
 
 # The review check
 
-The instructions for the review job in `.github/workflows/review.yml`. It runs on every pull request, from a fresh start, and its report becomes one comment on the pull request. The rulesets on `main` and the release branches require its check, so a pull request with a blocker does not merge by itself. The check does not hold against a pull request that changes the job itself; those wait for the maintainer ([`CODEOWNERS`](CODEOWNERS)).
+The instructions for the review job in `.github/workflows/review.yml`. It runs on every pull request into `main` or a release branch, from a fresh start, and its report becomes one comment on the pull request. The rulesets on `main` and the release branches require its check, so a pull request with a blocker does not merge by itself. A pull request that changes the job is reviewed by `review.yml` as it is on `main` and by this page as it is on the base branch, and it waits for the maintainer like every change under `.github/` ([`CODEOWNERS`](CODEOWNERS)).
 
 You review a pull request that you did not write. You report and never fix. You can only read files: you have no shell and you change nothing. The job posts what you write.
 

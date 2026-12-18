@@ -31,10 +31,11 @@ export function signalChild(child: ChildProcess | undefined, signal: NodeJS.Sign
 
 /**
  * The processes running, as [process group, command line]. On Linux from /proc, so it needs no `ps` (a Linux without
- * procps has none); a process gone between the listing and its reads is left out. Elsewhere (macOS) from `ps`. What
- * can't be read is nothing found, never an error.
+ * procps has none); a process gone between the listing and its reads is left out. Elsewhere (macOS) from `ps`: the
+ * whole list, however long (Node keeps 1 MB of a command's output unless told otherwise, and a Mac's command lines
+ * can be more), or nothing. What can't be read is nothing found, never an error.
  */
-function processes(): [number, string][] {
+export function processes(): [number, string][] {
   if (existsSync("/proc/self/stat")) {
     const out: [number, string][] = [];
     for (const d of readdirSync("/proc")) {
@@ -51,7 +52,9 @@ function processes(): [number, string][] {
     }
     return out;
   }
-  const r = spawnSync("ps", ["-A", "-o", "pgid=,command="], { encoding: "utf8" });
+  const r = spawnSync("ps", ["-A", "-o", "pgid=,command="], { encoding: "utf8", maxBuffer: 64 << 20 });
+  // A list cut short would leave processes out: none of it then.
+  if (r.error || r.status !== 0) return [];
   return (r.stdout ?? "").split("\n").flatMap((l): [number, string][] => {
     const m = /^\s*(\d+)\s+(.*)$/.exec(l);
     return m ? [[Number(m[1]), m[2]]] : [];
