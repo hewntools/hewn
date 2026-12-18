@@ -169,6 +169,8 @@ async function home({ editing = false, auto = false } = {}) {
     if (sort) inOrder();
   };
   const editBar = bar({ left: [h("div", { class: "glass-bar" }, addWidgetBtn), h("div", { class: "glass-bar", role: "group", "aria-label": "Order" }, order.mine, order.az)], center: hint, right: h("div", { class: "glass-bar" }, doneBtn) });
+  // On a phone its parts may not fit on one row (a narrow screen, a wider font, larger text): app.css says where they go then.
+  editBar.classList.add("edit-bar");
   const controls = [];
   function enterEdit() {
     if (grid.classList.contains("editing")) return;

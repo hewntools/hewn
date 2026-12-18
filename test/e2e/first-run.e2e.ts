@@ -2469,7 +2469,7 @@ export const operations = {
     }
   });
 
-  await step("Edit Home's A–Z: off until chosen; on, the tools go alphabetical at once around the widgets, a tool no longer drags and a widget does; saved with Done; a new tool lands in its place and the tools after it move on past the widget; a renamed tool moves to its new place, saved at once; on two phones (360 and 390 px) Edit Home's bar is one row with nothing over Done; My order keeps the tiles where they are (#270)", async () => {
+  await step("Edit Home's A–Z: off until chosen; on, the tools go alphabetical at once around the widgets, a tool no longer drags and a widget does; saved with Done; a new tool lands in its place and the tools after it move on past the widget; a renamed tool moves to its new place, saved at once; on a phone (360 and 390 px, and with wider letters) no part of Edit Home's bar is over another: one row where they fit, else the order under + Add widget and Done top right; My order keeps the tiles where they are (#270)", async () => {
     const install = async (id: string, name: string) => {
       const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-az-"));
       cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
@@ -2575,36 +2575,62 @@ export const operations = {
       await page.locator(".home-grid > .tile-widget[data-key]").waitFor();
       same("Home after a rename and a reload", await tilesOf(page), around(renamed));
 
-      // The same on two phones, where Edit Home's bar holds + Add widget, the two choices and Done on one row, none over
-      // another, without scrolling sideways.
-      for (const width of [360, 390]) {
+      // The same on a phone, where Edit Home's bar holds + Add widget, the order's two choices and Done. No part lies over
+      // another: on one row where the three fit, and where they don't (CI's font is wider than a Mac's; so are the letters
+      // of the third case here), the order goes under + Add widget and Done stays top right. Measured against the phone's
+      // own width: a page too wide for a phone widens innerWidth with it.
+      for (const [width, letters] of [[360, ""], [390, ""], [360, "0.075em"]] as const) {
         const ctx = await browser.newContext({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true });
         await ctx.addCookies(await page.context().cookies());
         const phone = await ctx.newPage();
+        const on = `on a ${width} px phone${letters ? " with wider letters" : ""}`;
         try {
           await phone.goto(`${web}/#/`);
           await phone.locator(".home-grid > .tile-widget[data-key]").waitFor();
-          same(`Home on a ${width} px phone`, await tilesOf(phone), around(renamed));
+          same(`Home ${on}`, await tilesOf(phone), around(renamed));
+          // The page's policy has no inline styles: the rule goes into one of its own sheets.
+          if (letters)
+            await phone.evaluate((letters: string) => {
+              const sheet = [...document.styleSheets].at(-1)!;
+              sheet.insertRule(`.glass-bar > button { letter-spacing: ${letters}; }`, sheet.cssRules.length);
+            }, letters);
           await phone.keyboard.press("e");
           await phone.locator(".home-grid.editing").waitFor();
-          if ((await pressed(phone)) !== "My order:false A–Z:true") throw new Error(`on a ${width} px phone the order's choices: ${await pressed(phone)}`);
-          const bar = await phone.evaluate(() => {
-            // Left to right: + Add widget, the order's two choices, Done.
-            const bars = [...document.querySelectorAll(".topbar .glass-bar")].map((el) => el.getBoundingClientRect());
+          if ((await pressed(phone)) !== "My order:false A–Z:true") throw new Error(`${on} the order's choices: ${await pressed(phone)}`);
+          const bar = await phone.evaluate((width: number) => {
+            // + Add widget, the order's two choices, Done.
+            const els = [...document.querySelectorAll(".topbar .glass-bar")];
+            const [add, order, done] = els.map((el) => el.getBoundingClientRect());
+            const over = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+            const az = [...els[1].querySelectorAll("button")].at(-1)!;
+            const mid = az.getBoundingClientRect();
+            const tiles = [...document.querySelectorAll(".home-grid > *")].map((el) => el.getBoundingClientRect()).filter((r) => r.width);
             return {
-              sideways: document.documentElement.scrollWidth > innerWidth,
-              inside: bars.every((r) => r.left >= 0 && r.right <= innerWidth),
-              rows: new Set(bars.map((r) => Math.round(r.top))).size,
-              apart: bars.every((r, i) => i === 0 || bars[i - 1].right <= r.left),
-              edges: bars.map((r) => `${Math.round(r.left)}–${Math.round(r.right)}`).join(" "),
-              last: [...document.querySelectorAll(".topbar .glass-bar")].at(-1)?.textContent,
+              sideways: document.documentElement.scrollWidth > width,
+              inside: [add, order, done].every((r) => r.left >= 0 && r.right <= width),
+              // 16 px each side of the bar, 8 px between its parts.
+              spare: width - 32 - (add.width + order.width + done.width + 16),
+              rows: new Set([add, order, done].map((r) => Math.round(r.top))).size,
+              apart: !over(add, order) && !over(add, done) && !over(order, done),
+              doneTopRight: Math.abs(done.top - add.top) < 1 && done.right >= add.right && done.right >= order.right,
+              under: Math.abs(order.left - add.left) < 1 ? Math.round(order.top - add.bottom) : -1,
+              pressable: document.elementFromPoint(mid.left + mid.width / 2, mid.top + mid.height / 2) === az,
+              below: Math.min(...tiles.map((r) => r.top)) >= document.querySelector(".topbar")!.getBoundingClientRect().bottom,
+              edges: [add, order, done].map((r) => `${Math.round(r.left)}–${Math.round(r.right)} at ${Math.round(r.top)}`).join(", "),
+              last: els.at(-1)?.textContent,
             };
-          });
-          if (bar.sideways || !bar.inside) throw new Error(`on a ${width} px phone Edit Home's bar doesn't fit: ${JSON.stringify(bar)}`);
-          if (bar.rows !== 1) throw new Error(`on a ${width} px phone Edit Home's bar is on ${bar.rows} rows`);
-          if (!bar.apart) throw new Error(`on a ${width} px phone the parts of Edit Home's bar overlap: ${bar.edges}`);
-          if (bar.last !== "Done") throw new Error(`on a ${width} px phone the last part of Edit Home's bar is ${bar.last}, not Done`);
-          await phone.screenshot({ path: shot(width === 390 ? "home-az-phone-edit" : `home-az-phone-edit-${width}`), fullPage: true });
+          }, width);
+          if (bar.sideways || !bar.inside) throw new Error(`${on} Edit Home's bar doesn't fit: ${JSON.stringify(bar)}`);
+          if (!bar.apart) throw new Error(`${on} the parts of Edit Home's bar overlap: ${bar.edges}`);
+          if (!bar.pressable) throw new Error(`${on} A–Z on Edit Home's bar is under another part: ${bar.edges}`);
+          if (bar.last !== "Done" || !bar.doneTopRight) throw new Error(`${on} Done isn't the last part of Edit Home's bar, top right: ${bar.edges}`);
+          // Within a pixel of fitting, either is right.
+          const rows = bar.spare >= 1 ? 1 : bar.spare <= -1 ? 2 : bar.rows;
+          if (bar.rows !== rows) throw new Error(`${on} Edit Home's bar is on ${bar.rows} rows with ${bar.spare} px to spare: ${bar.edges}`);
+          if (bar.rows === 2 && bar.under !== 8) throw new Error(`${on} the order isn't 8 px under + Add widget from the bar's left edge: ${bar.edges}`);
+          if (letters && bar.rows !== 2) throw new Error(`${on} Edit Home's bar is still one row: the case tests nothing (${bar.edges})`);
+          if (!bar.below) throw new Error(`${on} Home's tiles start under Edit Home's bar`);
+          await phone.screenshot({ path: shot(letters ? `home-az-phone-edit-${width}-wider` : width === 390 ? "home-az-phone-edit" : `home-az-phone-edit-${width}`), fullPage: true });
         } finally {
           await ctx.close();
         }
