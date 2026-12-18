@@ -31,7 +31,7 @@ Right-click a widget for **Open**, **Refresh**, **Options…** (for a widget tha
 - **My order** or **A–Z** sets how your tools are ordered. With **A–Z** they stay in alphabetical order, and a new tool lands in its place. Widgets stay where they are, and you can still drag a widget, though not a tool. **My order** keeps every tile where it is at that moment, and tools drag again.
 - Drag a widget's bottom right corner to resize it: an outline snaps to the sizes the widget comes in. The tag under the widget shows its size as a shape; tap it to pick another. × removes the widget.
 - × on a tool hides it from Home: it's still in search, and **Show on Home** in its menu brings it back.
-- **+ Add widget** shows every widget your tools offer, drawn at each size it comes in, side by side. Tap the size you want, then **Add to Home**.
+- **+ Add widget** shows every widget your tools offer, drawn at each size it comes in, side by side. Tap the size you want, then **Add to Home**. Where the sizes don't fit side by side, as on a phone, swipe them sideways: a small bar under them shows how much more there is.
 - **Done** (or Esc) saves.
 
 ![Edit Home: an × on every tile and widget, each widget's size as a shape below it and a grip at its corner, and + Add widget, My order and A–Z, and Done at the top](images/edit-home.png)
