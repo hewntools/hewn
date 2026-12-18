@@ -127,9 +127,14 @@ function widgetTile(e, c, { remove, options }) {
     e.size === "strip"
       ? h("div", { class: "jw jw-strip" }, h("div", { class: "jw-empty" }, "Can't be drawn."))
       : h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, e.title), h("div", { class: "jw-empty" }, "This widget can't be drawn."), h("div", { class: "jw-buttons" }, fixButton((ev) => (ev.stopPropagation(), askFix()), "jw-button")));
+  // A placed widget its tool no longer has. A strip holds one line, as when it can't be drawn.
+  const gone = () =>
+    e.size === "strip"
+      ? h("div", { class: "jw jw-strip" }, h("div", { class: "jw-empty" }, "Gone from the tool."))
+      : h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, c.name), h("div", { class: "jw-empty" }, "This widget is gone from the tool. Remove it in Edit Home."));
   const draw = async () => {
     cant = false;
-    if (e.missing) return (own = null), put(slot, h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, c.name), h("div", { class: "jw-empty" }, "This widget is gone from the tool. Remove it in Edit Home.")));
+    if (e.missing) return (own = null), put(slot, gone());
     const view = e.view ? (await ui()).viewFor(e.view, e.size) : null;
     if (isOwn(view) || (!view && e.own)) {
       if (!view && e.error) return (own = null), (cant = true), put(slot, cantDraw());
