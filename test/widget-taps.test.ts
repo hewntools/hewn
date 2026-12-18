@@ -379,6 +379,11 @@ describe("taps in a tool's own widget: the check's sheet, in a real browser", ()
       ["low", `${box} b { width: 120px; height: 20px; }`, `<div class="t"><b data-run="toggle@1" data-input='{"id": {{id}}}'>Tick {{name}} now</b></div>`, [`low · small: the tap target "Tick Water the fern now" is 120 × 20 px. Make it at least 36 × 36 px.`]],
       ["narrow", `${box} i { width: 24px; height: 40px; }`, `<div class="t"><i data-open="ui#item-{{id}}" title="Open">›</i></div>`, [`narrow · small: the tap target "›" is 24 × 40 px. Make it at least 36 × 36 px.`]],
       ["mute", `${box} s { width: 40px; height: 40px; }`, `<div class="t"><s data-show="more"></s><p id="more" hidden>x</p></div>`, ["mute · small: a tap target has no words. Give it text, an aria-label or a title: Home names its button by them."]],
+      // A label of spaces is no words, as Home reads it (it puts no button there): written so, or left so by the data.
+      ["blank", `${box} s { width: 40px; height: 40px; }`, `<div class="t"><s data-show="more" aria-label=" "></s><p id="more" hidden>x</p></div>`, ["blank · small: a tap target has no words. Give it text, an aria-label or a title: Home names its button by them."]],
+      ["unfilled", `${box} s { width: 40px; height: 40px; }`, `<div class="t"><s data-show="more" aria-label=" {{nothing}} " title="  "></s><p id="more" hidden>x</p></div>`, ["unfilled · small: a tap target has no words. Give it text, an aria-label or a title: Home names its button by them."]],
+      // Past a blank label the target's text names it.
+      ["texted", `${box} b { width: 120px; height: 20px; }`, `<div class="t"><b data-show="more" aria-label=" ">More  of it</b><p id="more" hidden>x</p></div>`, [`texted · small: the tap target "More of it" is 120 × 20 px. Make it at least 36 × 36 px.`]],
       // One that doesn't show takes no tap, so its size is nobody's trouble.
       ["hidden", `${box} b { width: 10px; height: 10px; }`, `<div class="t"><p hidden><b data-run="toggle@1">x</b></p></div>`, []],
     ];
@@ -408,8 +413,15 @@ describe("taps in a tool's own widget: the check's sheet, in a real browser", ()
       ["spills", more(`<p id="tall" hidden>More about it</p>`, "tall"), [`spills · small, with "tall" shown: the content doesn't fit. Show less at this size, or don't offer it.`]],
       ["lost", more("", "nope"), [`lost · small: a tap shows "nope", and no part of the widget has that id at this size. Give the part id="nope".`]],
       ["fits", more(`<p id="more" hidden>More about it</p>`), []],
+      // The same line from two places is said for each: a part that spills doesn't hide that the dark drawing does too.
+      // Said of the drawing as it first shows, it isn't said again of that drawing with a part shown.
+      [
+        "twice",
+        more(`<p id="tall" hidden>More about it</p><p class="night">after dark</p>`, "tall"),
+        [`twice · small, with "tall" shown: the content doesn't fit. Show less at this size, or don't offer it.`, "twice · small, in dark: the content doesn't fit. Show less at this size, or don't offer it."],
+      ],
     ];
-    const r = await chromiumCheck(browser)({ uiDir: t.home.root, manifest: {}, invoke: async () => null, widgets: cases.map(([name, html]) => own(name, css, html)) } as any);
+    const r = await chromiumCheck(browser)({ uiDir: t.home.root, manifest: {}, invoke: async () => null, widgets: cases.map(([name, html]) => own(name, `${css} .night { display: none; height: 200px; } [data-theme=dark] .night { display: block; }`, html)) } as any);
     for (const [name, , found] of cases) assert.deepEqual(about(r.errors, name), found, name);
     // The sheet's picture is the widget as it first shows: each part is hidden again once it was looked at.
     assert.ok(r.screenshot && r.screenshotDark);

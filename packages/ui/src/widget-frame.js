@@ -10,13 +10,19 @@ const style = document.getElementById("tool");
 const post = (message) => window.parent.postMessage(message, "*");
 // Hewn's check brings a style of its own (#fit, off until asked): fonts that are the same on every machine, to
 // measure in. The drawing stays in the tool's fonts. On Home there is none, and nothing asks.
+//
+// A `style` attribute's own "!important" wins over every rule of a stylesheet, so an element that has the attribute
+// gets the fit's font set on itself while this measures, and its attribute back as it was after.
 const fit = document.getElementById("fit");
 const inFit = (read) => {
   if (!fit) return read();
   fit.media = "all";
+  const styled = [...root.querySelectorAll("[style]")].map((el) => [el, el.getAttribute("style")]);
+  for (const [el] of styled) el.style.setProperty("font-family", fit.dataset.font, "important");
   try {
     return read();
   } finally {
+    for (const [el, was] of styled) el.setAttribute("style", was);
     fit.media = "not all";
   }
 };

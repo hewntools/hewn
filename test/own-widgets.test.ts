@@ -14,7 +14,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { chromiumCheck, findBrowser } from "@hewntools/cli/visual.ts";
 import { USER } from "@hewntools/core/auth.ts";
 import { validateManifest } from "@hewntools/core/manifest.ts";
-import { layoutsRead } from "@hewntools/core/platform/widgets.ts";
+import { layoutsReadOf } from "@hewntools/core/platform/widgets.ts";
 import type { VisualWidget } from "@hewntools/core/ports.ts";
 import { FILL_STEPS, fillLayout, isOwnOutput, LAYOUT_MAX, markupFromData, OWN_MAX, ownViews, parseLayout, SECTIONS_DEEP, viewFor, viewText, widgetsBuildProblems } from "@hewntools/core/widgets.ts";
 import { serverUrl } from "@hewntools/test-host/server.ts";
@@ -295,14 +295,14 @@ describe("a tool's own widget: running", () => {
 
   test("the live version's layout is read once: a redraw fills what the first drawing read", async () => {
     const { files } = await t.platform.loadVersion("own-widget", 1);
-    assert.equal(layoutsRead.get(files), undefined);
+    assert.equal(layoutsReadOf(files), undefined);
     await t.platform.widget(USER, "own-widget", "notes");
-    const read = layoutsRead.get(files)!;
+    const read = layoutsReadOf(files)!;
     const [first] = [...read.values()];
     assert.deepEqual([read.size, Object.keys(first.layout!.templates)], [1, ["strip", "small", "medium", "large"]]);
     await add("Water the fern");
     assert.match(((await t.platform.widget(USER, "own-widget", "notes")).view as Record<string, { html: string }>).small.html, /<b>1<\/b>/);
-    assert.deepEqual([layoutsRead.get(files) === read, read.size, [...read.values()][0] === first], [true, 1, true]);
+    assert.deepEqual([layoutsReadOf(files) === read, read.size, [...read.values()][0] === first], [true, 1, true]);
   });
 
   test("a redraw that fails keeps the last drawing, with why", async () => {
@@ -551,8 +551,20 @@ describe("a tool's own widget: the check's sheet, in a real browser", () => {
 
   test("the fit is measured in the fit's own fonts, whatever the CSS says of fonts and however it says it", { skip }, async () => {
     // In a font as wide as this machine's monospace the line would be cut off; in the fit's it isn't.
-    const r = await sheet([own("wide", "#w .t { padding: 10px; } #w .t p { margin: 0; white-space: nowrap; font: 12px monospace !important; }", `<div class="t"><p>${"i".repeat(30)}</p></div>`)]);
-    assert.deepEqual(about(r.errors, "wide"), [], r.errors.join("\n"));
+    const line = "i".repeat(30);
+    const box = "#w .t { padding: 10px; } #w .t p { margin: 0; white-space: nowrap; font-size: 12px; }";
+    const cases: [name: string, css: string, html: string][] = [
+      ["wide", "#w .t { padding: 10px; } #w .t p { margin: 0; white-space: nowrap; font: 12px monospace !important; }", `<div class="t"><p>${line}</p></div>`],
+      // In the layout's own style attribute, which no rule in a stylesheet wins over.
+      ["attribute", box, `<div class="t"><p style="font: 12px monospace !important">${line}</p></div>`],
+      // In a cascade layer the tool's CSS opens or joins: one of the fit's name, and the design system's.
+      ["layer", `@layer fit { #w .t p.x { font-family: monospace !important; } } ${box}`, `<div class="t"><p class="x">${line}</p></div>`],
+      ["hewn", `@layer hewn { #w .t p.x { font-family: monospace !important; } } ${box}`, `<div class="t"><p class="x">${line}</p></div>`],
+      // On text the CSS writes itself.
+      ["before", `${box} #w .t p::before { content: "${line}"; font-family: monospace !important; }`, `<div class="t"><p></p></div>`],
+    ];
+    const r = await sheet(cases.map(([name, css, html]) => own(name, css, html)));
+    for (const [name] of cases) assert.deepEqual(about(r.errors, name), [], `${name}: ${r.errors.join("\n")}`);
   });
 
   test("the corner Hewn keeps for the tool's icon: text, a picture, a drawing or a box there fails, each named; what fills the widget, is cut off before it or stands below it passes; dark is held to it too", { skip }, async () => {

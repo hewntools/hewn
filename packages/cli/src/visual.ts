@@ -46,10 +46,24 @@ figure { margin: 0; display: flex; flex-direction: column; gap: 6px; } figcaptio
 /**
  * In the check, the frame measures in the fit's fonts, whatever fonts the tool's CSS names (it can name only the
  * machine's own, which differ from one machine to the next). Off until the frame's script measures, so the sheet's
- * picture shows the widget in the tool's fonts. The rule stands in a cascade layer: an \`!important\` in a layer wins
- * over one outside every layer, where the tool's CSS is, however that one is written.
+ * picture shows the widget in the tool's fonts.
+ *
+ * The rule has to win over an \`!important\` of the tool's, wherever that stands:
+ * - In the tool's CSS: the rule is in a cascade layer, the page's first (FRAME_FIT goes in before ui.css), and of
+ *   two \`!important\`s the one in the earlier layer wins. The layer has no name, so the tool's CSS can't add to it,
+ *   and none it opens or joins (\`@layer fit\`, \`@layer hewn\`) comes before it.
+ * - On text the CSS writes itself (\`::before\`): the rule names those too.
+ * - In a \`style\` attribute of the layout, which wins over every rule of a stylesheet: the frame's script sets the
+ *   font on such an element itself while it measures (\`inFit\` in widget-frame.js, from \`data-font\` here).
  */
-const FRAME_FIT = `<style id="fit" media="not all">@layer fit { #w, #w * { font-family: ${FIT_FONT} !important; } } body { letter-spacing: ${FIT_TRACK}; }</style>`;
+const FIT_PARTS = ["", "::before", "::after", "::first-line", "::first-letter", "::marker"].flatMap((part) => [`#w${part}`, `#w *${part}`]).join(", ");
+const FRAME_FIT = `<style id="fit" media="not all" data-font='${FIT_FONT}'>@layer { ${FIT_PARTS} { font-family: ${FIT_FONT} !important; } } body { letter-spacing: ${FIT_TRACK}; }</style>`;
+/** The frame's page with the fit's style as its first: before ui.css, whose layer the tool's CSS could join. */
+const withFit = (html: string) => {
+  const first = '<link rel="stylesheet"';
+  if (!html.includes(first)) throw new Error("the widget frame's page has no stylesheet link to put the fit's style before");
+  return html.replace(first, `${FRAME_FIT}${first}`);
+};
 const SHEET_JS = `import { renderWidget, viewFor } from "/_platform/widgets.js";
 // First, so a widget that fails to render can't leave it unanswered: whether the fit's fonts are here.
 const probe = document.createElement("canvas").getContext("2d");
@@ -95,11 +109,13 @@ const theme = () => (matchMedia("(prefers-color-scheme: dark)").matches ? "dark"
 const draw = (f) => f.frame.contentWindow.postMessage({ type: "draw", theme: (f.asked = theme()), check: true, view: { html: f.view.html, css: f.view.css } }, "*");
 // A frame is judged in light first, then in dark. What light said of it isn't said again, and a line that only the
 // dark drawing gives says so, or its builder would look for it in light. The same for a line that shows only with a
-// hidden part shown (below).
+// hidden part shown (below). A line is kept with where it was found: said of the drawing as it first shows, it covers
+// every later look at that drawing; said with a part shown, it covers that part only, so it doesn't hide the same
+// line from the drawing itself in dark, or from another part.
 const sayOf = (f, part) => (line) => {
   const said = (f.said ??= new Set());
-  if (said.has(line)) return;
-  said.add(line);
+  if (said.has(line + " @ ") || said.has(line + " @ " + (part ?? ""))) return;
+  said.add(line + " @ " + (part ?? ""));
   console.error(\`widget \${f.label}\${f.shows === "dark" ? ", in dark" : ""}\${part ? \`, with "\${part}" shown\` : ""}: \${line}\`);
 };
 // What the frame said of a drawing (d), held to the rules. Where a text ends is measured only in the fit's own
@@ -333,7 +349,7 @@ async function serveCandidate(req: VisualRequest) {
       // The frame a tool's own widget has on Home: the same page under the same policy, so what is refused there is refused here.
       if (url.pathname === "/widget-frame") {
         const frame = widgetFrame(web);
-        return void res.writeHead(200, { ...Object.fromEntries(frame.headers), "cache-control": "no-store" }).end((await frame.text()).replace('<style id="tool">', `${FRAME_FIT}<style id="tool">`));
+        return void res.writeHead(200, { ...Object.fromEntries(frame.headers), "cache-control": "no-store" }).end(withFit(await frame.text()));
       }
       return void res.writeHead(404).end();
     }

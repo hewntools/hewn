@@ -139,7 +139,9 @@ export function tapBoxes(root) {
     const [w, h] = [r.right - r.left, r.bottom - r.top];
     if (w < 1 || h < 1) continue;
     const cut = whole.width - w > 0.5 || whole.height - h > 0.5;
-    const words = el.getAttribute("aria-label") || el.textContent.trim().replace(/\s+/g, " ") || el.getAttribute("title") || "";
+    // A label or a title of spaces is none (the data may have left it so): the next one down names the target.
+    const said = (text) => (text ?? "").trim().replace(/\s+/g, " ");
+    const words = said(el.getAttribute("aria-label")) || said(el.textContent) || said(el.getAttribute("title"));
     out.push({ id: el.getAttribute("data-tap"), x: r.left - box.left, y: r.top - box.top, w, h, radius: parseFloat(view.getComputedStyle(el).borderTopLeftRadius) || 0, words: words.slice(0, 80), ...(cut ? { cut: true } : {}) });
   }
   return out;

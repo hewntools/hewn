@@ -3100,10 +3100,17 @@ export const operations = {
         await p.goto(`${web}/#/`);
         const tile = p.locator('.tile-widget[aria-label="Notes, Own Widget widget"]').nth(1);
         const mark = tile.locator(".tile-mark:not([hidden])");
-        await mark.waitFor({ timeout: 20_000 });
-        if (!(await tile.locator(".jw-own.stale > iframe:not([hidden])").count())) throw new Error("the drawing isn't kept, dimmed, after a failed redraw");
-        const kept = await (await tile.locator("iframe").elementHandle())!.contentFrame();
-        if ((await kept!.evaluate(() => document.querySelector("#w b")?.textContent)) !== "1") throw new Error("the kept drawing isn't the last one that worked");
+        // Twice: as the page first loads, and loaded again once Hewn knows of the failure. A page that loads then has
+        // the mark at once and the last drawing a moment later, when its frame has drawn it (another open Home may
+        // have asked first, as CI's Linux run showed): the drawing is waited for, not asked for the moment the mark is there.
+        for (const when of ["on the page's first load", "on a load with the failure known"]) {
+          await mark.waitFor({ timeout: 20_000 });
+          const shown = await tile.locator(".jw-own.stale > iframe:not([hidden])").waitFor({ timeout: 20_000 }).then(() => true, () => false);
+          if (!shown) throw new Error(`the drawing isn't kept, dimmed, after a failed redraw (${when})`);
+          const kept = await (await tile.locator("iframe").elementHandle())!.contentFrame();
+          if ((await kept!.evaluate(() => document.querySelector("#w b")?.textContent)) !== "1") throw new Error(`the kept drawing isn't the last one that worked (${when})`);
+          if (when === "on the page's first load") await p.reload();
+        }
         const why = await mark.getAttribute("aria-description");
         if (!/^Couldn't refresh: .*the notes can't be read/.test(why ?? "")) throw new Error(`the mark says ${why}`);
         await mark.tap();
