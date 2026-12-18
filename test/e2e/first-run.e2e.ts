@@ -109,7 +109,8 @@ await page.addInitScript(() => {
   if (window !== window.top) return;
   for (const k of ["pushState", "replaceState"] as const) {
     const orig = history[k].bind(history);
-    history[k] = (...a: any[]) => (console.log(`[trail] ${k} ${a[2]} ${new Error().stack?.split("\n")[2]?.trim() ?? ""}`), orig(...(a as [any, string, string])));
+    // Who called it: the web client's rewrite() (frame.js), then the page that asked it to.
+    history[k] = (...a: any[]) => (console.log(`[trail] ${k} ${a[2]} ${new Error().stack?.split("\n").slice(2, 4).map((l) => l.trim()).join(" ") ?? ""}`), orig(...(a as [any, string, string])));
   }
   addEventListener("hashchange", () => console.log(`[trail] hashchange ${location.hash}`));
   // A draw: a new <main>, or the one there turning busy or ready (busy as the web client's own view() tells it: the
@@ -2027,6 +2028,49 @@ export const operations = {
     await tile.and(page.locator('[aria-label="Reading List"]')).waitFor();
     await tile.click();
     await page.waitForURL(/#\/run\/reading-list$/);
+  });
+
+  await step("going on while a page is still loading takes you there: a tool's run page whose answer lands after the address has changed, and before the router hears of it, doesn't put its own address back (hewn #257)", async () => {
+    await page.goto(`${web}/#/`);
+    await page.locator("#app main.home").waitFor();
+    // The page's own fetch, for the run page's two questions (the tool, and the tools): each answer is read whole
+    // here, so what the page does with it takes no further turn, and the one about the tool waits to be let go.
+    await page.evaluate((tool: string) => {
+      const w = window as any;
+      const real = window.fetch;
+      const held = (w.hewnHeld = { real, arrived: false, listing: 0, release: () => {} });
+      window.fetch = async (input: any, init?: any) => {
+        const path = new URL(typeof input === "string" ? input : input.url, location.href).pathname;
+        if (path !== tool && path !== "/api/capabilities") return real(input, init);
+        if (path !== tool) held.listing++;
+        try {
+          const res = await real(input, init);
+          const data = await res.json();
+          if (path === tool) await new Promise<void>((go) => ((held.arrived = true), (held.release = go)));
+          return { ok: res.ok, status: res.status, statusText: res.statusText, headers: res.headers, json: async () => data } as any;
+        } finally {
+          if (path !== tool) held.listing--;
+        }
+      };
+    }, "/api/capabilities/reading-list");
+    try {
+      await page.goto(`${web}/#/run/reading-list`);
+      // The run page waits for the one answer only: the tools are listed, and the tool's own answer is here, held.
+      await page.waitForFunction(() => (window as any).hewnHeld.arrived && !(window as any).hewnHeld.listing);
+      // In one turn of the page: the address goes Home (its hashchange comes a turn later), and the answer lands. The run
+      // page, not yet left as far as it knows, draws; the router then hears of Home.
+      await page.evaluate(() => ((location.hash = "#/"), (window as any).hewnHeld.release()));
+      const home = await page.locator("#app main.home").waitFor({ timeout: 10_000 }).then(() => true, () => false);
+      const at = new URL(page.url()).hash;
+      if (!home || at !== "#/") throw new Error(`went Home while the run page was loading, and ended at ${at} on "${await page.evaluate(() => document.querySelector("#app main")?.className ?? "no page")}"`);
+    } finally {
+      await page.evaluate(() => {
+        const w = window as any;
+        window.fetch = w.hewnHeld.real;
+        w.hewnHeld.release();
+        delete w.hewnHeld;
+      });
+    }
   });
 
   await step("a failed build: Discard takes it off the Inbox; Activity keeps it, marked discarded", async () => {

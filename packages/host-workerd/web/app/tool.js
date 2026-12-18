@@ -3,7 +3,7 @@
 import { api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, menuFrom, offerReload, setWallpaper, skeleton, tintOf, toast } from "../kit.js";
 import { themeNow, withTheme } from "./appearance.js";
 import { buildPanel } from "./build.js";
-import { bar, glassBack, hues, onLeave, put, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
+import { bar, glassBack, hues, onLeave, put, rewrite, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
 import { grantsSheet } from "./grants.js";
 import { askFeedbackOnOpen, intakeView } from "./intake.js";
 import { runFailure } from "./schedules.js";
@@ -183,7 +183,7 @@ function withDrawer(c, q, main, { reload, noUi = false, api: drawerApi = {} }) {
     const p = new URLSearchParams(q);
     if (open) (p.set("change", "1"), ["m", "send", "fix"].forEach((k) => p.delete(k)));
     else for (const k of ["change", "m", "send", "widget", "from", "fix", "polish", "held", "failed"]) p.delete(k);
-    history.replaceState(null, "", `#/${noUi ? "run" : "app"}/${enc(c.id)}${[...p].length ? `?${p}` : ""}`);
+    rewrite(`#/${noUi ? "run" : "app"}/${enc(c.id)}${[...p].length ? `?${p}` : ""}`);
   };
   // Closing the drawer hides it: the conversation (and a build in progress) is there again on Change.
   const shown = () => !!drawer && drawer.el.style.display !== "none";
@@ -480,7 +480,7 @@ async function runPage(id, q) {
     for (const [name, b] of rows) b.setAttribute("aria-pressed", String(name === op.name));
     const p = new URLSearchParams(location.hash.split("?")[1] ?? "");
     p.set("op", op.name);
-    history.replaceState(null, "", `#/run/${enc(id)}?${p}`);
+    rewrite(`#/run/${enc(id)}?${p}`);
     put(right, ...runForm(id, cap, op).filter(Boolean));
   };
   const list = h(

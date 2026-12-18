@@ -31,6 +31,7 @@ export {
   page,
   put,
   releaseHeld,
+  rewrite,
   routeAgain,
   sandboxNotice,
   setSettings,
@@ -132,7 +133,21 @@ const stillHere = () => {
  * draws, so a guard the new page takes as it's drawn counts from the new visit.
  */
 let visits = 0;
-const moved = () => visits++;
+/** The address of the page on screen: where the router last went, as that page has rewritten it since (rewrite()). */
+let shown = location.hash;
+const moved = () => (visits++, (shown = location.hash));
+/**
+ * For a page that rewrites its own address as it's used (a query, a tab), with replaceState and so no hashchange. It
+ * does so only while the address is still that page's. When the owner goes somewhere, the address changes a moment
+ * before its hashchange. A page still loading then, whose answer lands in between, hasn't been left as far as it knows
+ * (stillHere()): by putting its own address back, it had the router draw it again when the hashchange came, in place of
+ * the page they went to (hewn #257).
+ */
+const rewrite = (hash) => {
+  if (location.hash !== shown) return;
+  history.replaceState(null, "", hash);
+  shown = location.hash;
+};
 /**
  * For an action that ends by drawing its page again (a sheet saved, a call made): call it as the action starts, and call
  * what it returns where it ends. That draws the page again only if the owner is still where the action started: no

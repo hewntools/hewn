@@ -2,6 +2,12 @@
 
 Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x line, and a new line (0.4 → 0.5) is a deliberate move. Settings › About and `hewn upgrade` tell you when a new line is out, with the command to move. The tool contract (the ABI, [`spec/`](spec/README.md#versions)) is versioned separately as `major.minor`: minor versions only add, and a tool declares the lowest one it needs.
 
+## 0.4.17 (unreleased)
+
+### Fixes
+
+- Leaving a page that was still loading could put you back on it a moment later: going Home from a tool that was just opening sometimes showed the tool again. Now you stay where you went.
+
 ## 0.4.16 (2026-12-17)
 
 ### New

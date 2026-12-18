@@ -6,7 +6,7 @@ import { actorLabel, ago, api, builderLabel, capRef, caps, confirmDialog, enc, f
 import { changeLine } from "./brief.js";
 import { buildModelWords, installedFrom } from "./build.js";
 import { codeBrowser, versionSource } from "./files.js";
-import { backBar, go, goAfter, hues, put, sandboxNotice, stillHere, view } from "./frame.js";
+import { backBar, go, goAfter, hues, put, rewrite, sandboxNotice, stillHere, view } from "./frame.js";
 import { conversationThread } from "./intake.js";
 import { shareButton } from "./share.js";
 import { changeHref, rollbackTo, toolActions } from "./tool-actions.js";
@@ -115,7 +115,7 @@ async function versionPage(id, n, q) {
   const show = async (k) => {
     part = k;
     drawMenu();
-    history.replaceState(null, "", `#/c/${enc(id)}/v/${n}${k === "conversation" ? "" : `?tab=${k}`}`);
+    rewrite(`#/c/${enc(id)}/v/${n}${k === "conversation" ? "" : `?tab=${k}`}`);
     // Files (the code browser) widens the page: code reads best with room beside its list of files.
     panel.closest("main")?.classList.toggle("wide", k === "files");
     panel.setAttribute("aria-busy", "true");
