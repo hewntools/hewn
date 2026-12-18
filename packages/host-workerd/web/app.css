@@ -406,6 +406,14 @@ dialog.folder.lifting { overflow: visible; }
 /* Into a folder by dragging (#271): the tile that has taken hold is ringed; a tool shows as the folder it will be, a folder grows a little. Here until the design system has it. */
 .home-grid .tile.drop-into .app-icon.folder-tile { outline: 2px solid var(--accent-ink); outline-offset: 3px; }
 .home-grid .tile.drop-into.is-folder .app-icon.folder-tile { transform: scale(1.1); transition: transform var(--dur) var(--ease); }
+/* While the sizes don't fit side by side, a small bar under them says so and scrolls them (.scroll-bar, drawn by the
+   page: a phone's own bar shows only during a swipe). It is the one bar: the browser's is put away. Here until the
+   design system has it. */
+.size-stage > .size-strip { scrollbar-width: none; }
+.size-stage > .size-strip::-webkit-scrollbar { display: none; }
+.scroll-bar { position: relative; height: 14px; margin: 0 var(--s4) var(--s2); touch-action: none; }
+.scroll-bar::before { content: ""; position: absolute; inset: 5px 0; border-radius: var(--radius-sm); background: var(--surface-3); }
+.scroll-bar > i { position: relative; top: 5px; display: block; height: 4px; border-radius: var(--radius-sm); background: var(--text-3); }
 /* Edit Home (#269): the row of shapes a widget's size tag opens, under the widget, and the outline its corner's drag draws, snapped to a shape. */
 .tile-widget > .size-pop { position: absolute; z-index: 3; top: calc(100% + 22px); left: 0; }
 .tile-widget > .resize-outline { position: absolute; left: 0; top: 0; z-index: 2; box-sizing: border-box; border: 2px dashed var(--accent-ink); border-radius: var(--radius-lg); pointer-events: none; }
