@@ -16,7 +16,7 @@ import { modelSpend, ownCap, quickBuild, quickModelChange, saveOwnCap, toolModel
 import { runnableOps, sidePill } from "./tool.js";
 import { shareButton } from "./share.js";
 import { madeBy, versionRow } from "./versions.js";
-import { addWidgetSheet, segmented, SIZE_LETTER, widgetPreview } from "./widgets.js";
+import { addWidgetSheet, segmented, SIZE_LETTER, SIZE_WORDS, widgetPreview } from "./widgets.js";
 
 export { infoPage };
 
@@ -446,12 +446,12 @@ async function infoPage(id) {
 
   // The widgets themselves, drawn by the platform at the size they're meant for: the one on Home,
   // else the largest it offers; S/M/L shows the others. Each on Home, or Add to Home.
-  const SIZES = ["small", "medium", "large"];
+  const SIZES = ["strip", "small", "medium", "large"];
   const widgetCard = (w) => {
     const onHome = home.layout.find((e) => e.type === "widget" && e.id === id && e.widget === w.name);
     let size = onHome?.size && w.sizes.includes(onHome.size) ? onHome.size : SIZES.filter((x) => w.sizes.includes(x)).at(-1);
     const preview = widgetPreview(c, id, w, { size });
-    const sizes = w.sizes.length > 1 && segmented(SIZES.filter((x) => w.sizes.includes(x)).map((x) => [x, SIZE_LETTER[x]]), size, (x) => ((size = x), preview.draw(x)), { label: `${w.title} size` });
+    const sizes = w.sizes.length > 1 && segmented(SIZES.filter((x) => w.sizes.includes(x)).map((x) => [x, SIZE_LETTER[x], SIZE_WORDS[x]]), size, (x) => ((size = x), preview.draw(x)), { label: `${w.title} size` });
     return h(
       "div",
       { class: "info-widget" },

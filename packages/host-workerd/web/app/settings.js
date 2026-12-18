@@ -530,13 +530,17 @@ async function aboutSection() {
   );
 }
 
-/** One release's notes, as the changelog has them: "**Title.** The rest" bullets, the title in bold. */
+/**
+ * One release's notes, as the changelog has them: "**Title.** The rest" bullets, the title in bold. A bullet with a list
+ * under it ({ text, sub }) shows that list's bullets as items of their own under it.
+ */
 function releaseNotes(r, labelled) {
-  const item = (text) => {
+  const line = (text) => {
     const m = /^\*\*(.+?)\*\*\s*(.*)$/.exec(text);
     const plain = (t) => t.replace(/\*\*(.+?)\*\*/g, "$1").replace(/`([^`]+)`/g, "$1").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1");
-    return h("li", {}, m ? [h("span", { class: "strong" }, plain(m[1])), " ", plain(m[2])] : plain(text));
+    return m ? [h("span", { class: "strong" }, plain(m[1])), " ", plain(m[2])] : plain(text);
   };
+  const item = (it) => (typeof it === "string" ? h("li", {}, line(it)) : h("li", {}, line(it.text), h("ul", {}, it.sub.map((s) => h("li", {}, line(s))))));
   return h("div", { class: "stack-xs release-notes" }, labelled && h("span", { class: "eyebrow" }, r.version), h("ul", { class: "small" }, r.items.map(item)));
 }
 

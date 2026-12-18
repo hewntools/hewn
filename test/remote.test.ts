@@ -198,7 +198,7 @@ describe("remote web access: the public listener on the public URL", () => {
     assert.equal((await web("/api/remote", { cookie, origin: "http://hewn.example.com" })).status, 403, "not over plain http");
     const page = await web("/", { cookie });
     assert.equal(page.status, 200);
-    assert.match(String(page.headers["content-security-policy"]), /frame-src https:\/\/hewn\.example\.com\/tools\/ https:\/\/hewn\.example\.com\/try\/;/);
+    assert.match(String(page.headers["content-security-policy"]), /frame-src https:\/\/hewn\.example\.com\/tools\/ https:\/\/hewn\.example\.com\/try\/ https:\/\/hewn\.example\.com\/widget-frame;/);
   });
 
   test("the signed-out page asks whether this browser is signed in after all: only Hewn's own page is answered, only with a session", async () => {
@@ -291,7 +291,11 @@ describe("remote web access: the public listener on the public URL", () => {
     assert.match(auth.body, /#hewn_session=/);
     assert.equal((await http(pub, `/tools/ui-counter/~${t.platform.uiKey("ui-counter")}/`, { host: "ui-counter.hewn.example.com" })).status, 404, "no subdomains");
     assert.equal((await http(pub, "/tools/ui-counter/", { host: "hewn.example.com" })).status, 404, "not without the UI key");
-    assert.match(String((await web("/", { cookie })).headers["content-security-policy"]), /frame-src https:\/\/hewn\.example\.com\/tools\/ https:\/\/hewn\.example\.com\/try\/;/);
+    // The frame a tool's own widget is drawn in: one page with no data, framed only by the public web client too.
+    const frame = await http(pub, "/widget-frame", { host: "hewn.example.com" });
+    assert.equal(frame.status, 200);
+    assert.match(String(frame.headers["content-security-policy"]), /^sandbox allow-scripts; default-src 'none'; script-src https:\/\/hewn\.example\.com\/_platform\/widget-frame\.js https:\/\/hewn\.example\.com\/_platform\/widget-own\.js; .*frame-ancestors https:\/\/hewn\.example\.com;/);
+    assert.match(String((await web("/", { cookie })).headers["content-security-policy"]), /frame-src https:\/\/hewn\.example\.com\/tools\/ https:\/\/hewn\.example\.com\/try\/ https:\/\/hewn\.example\.com\/widget-frame;/);
   });
 
   test("other hosts on the public listener: MCP and OAuth only; admin never", async () => {

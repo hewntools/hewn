@@ -23,6 +23,7 @@ import { pkceChallenge } from "@hewntools/core/agents.ts";
 import { packBundle } from "@hewntools/core/bundle.ts";
 import { openHome } from "@hewntools/cli/home.ts";
 import { startSupervisor } from "@hewntools/cli/supervisor/index.ts";
+import { notesSince } from "@hewntools/cli/upgrade.ts";
 import { BUILDERS } from "@hewntools/cli/builders/cli-agents.ts";
 import { findBrowser } from "@hewntools/cli/visual.ts";
 import { readTree } from "@hewntools/cli/workbench.ts";
@@ -2247,6 +2248,148 @@ export const operations = {
     }
   });
 
+  await step("a widget its tool draws shows on Home at every size it offers, on a desktop and a phone, in light and dark, beside a card widget of the same tool; nothing its tool wrote runs or loads there, and markup in its data is text (#264)", async () => {
+    const installed = await sv.admin("install", { name: "Own Widget", purpose: "Own widgets", dir: join(FIX, "own-widget"), wait: true });
+    if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    const api = (path: string, method: string, body: unknown) => page.evaluate(([path, method, body]: string[]) => fetch(path, { method, headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body }).then((r) => r.status), [path, method, JSON.stringify(body)]);
+    // What the tool's data holds: markup, a handler and a tap. All of it must come out as words.
+    const said = `<img src=x onerror="window.pwned = 5"><b data-run="add@1">tap</b>`;
+    try {
+      if ((await api("/api/capabilities/own-widget/invoke", "POST", { operation: "add", input: { text: said } })) !== 200) throw new Error("adding a note failed");
+      for (const [widget, size] of [["notes", "strip"], ["notes", "small"], ["notes", "medium"], ["notes", "large"], ["hostile", "small"], ["count", "small"]]) {
+        const status = await api("/api/home/widgets", "POST", { id: "own-widget", widget, size });
+        if (status !== 200) throw new Error(`placing ${widget} at ${size}: ${status}`);
+      }
+      const BOX: Record<string, [number, number]> = { strip: [158, 60], small: [158, 158], medium: [338, 158], large: [338, 354] };
+      for (const width of [1280, 390]) {
+        for (const scheme of ["light", "dark"] as const) {
+          const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: scheme, ...(width < 640 ? { isMobile: true, hasTouch: true } : {}) });
+          await ctx.addCookies(await page.context().cookies());
+          const p = await ctx.newPage();
+          const outside: string[] = [];
+          p.on("request", (r: any) => void (/outside\.test/.test(r.url()) && outside.push(r.url())));
+          try {
+            await p.goto(`${web}/#/`);
+            const where = `at ${width} px, ${scheme}`;
+            const tiles = p.locator('.tile-widget[aria-label="Notes, Own Widget widget"]');
+            // Drawn: Hewn's tile no longer shows the tool's icon alone, and its frame is on screen.
+            await p.locator('.tile-widget[aria-label$="Own Widget widget"] .jw-own:not(.loading) > iframe:not([hidden])').nth(4).waitFor({ timeout: 15_000 });
+            const boxes = await tiles.evaluateAll((all: Element[]) => all.map((w) => [w.className.match(/w-(\w+)/)![1], Math.round(w.getBoundingClientRect().width), Math.round(w.getBoundingClientRect().height), !!w.querySelector(".jw-own > .app-icon.jw-mark")]));
+            if (boxes.map((b: unknown[]) => b[0]).join() !== "strip,small,medium,large") throw new Error(`${where}: the sizes on Home are ${boxes.map((b: unknown[]) => b[0])}`);
+            for (const [size, w, h, icon] of boxes as [string, number, number, boolean][]) {
+              if (w !== BOX[size][0] || h !== BOX[size][1]) throw new Error(`${where}: a ${size} widget is ${w} × ${h}, not ${BOX[size].join(" × ")}`);
+              if (!icon) throw new Error(`${where}: the ${size} widget has no icon of its tool in the corner`);
+            }
+            // Inside each frame: the layout for that size, filled, in the page's light or dark, on a clear background.
+            for (const [i, size] of ["strip", "small", "medium", "large"].entries()) {
+              const frame = await (await tiles.nth(i).locator("iframe").elementHandle())!.contentFrame();
+              const seen = await frame!.evaluate(() => ({
+                count: document.querySelector("#w b")?.textContent,
+                words: document.querySelector("#w .latest, #w li")?.textContent,
+                strip: !!document.querySelector("#w .n.x"),
+                list: !!document.querySelector("#w ul"),
+                theme: document.documentElement.dataset.theme,
+                scheme: getComputedStyle(document.documentElement).colorScheme,
+                canvas: getComputedStyle(document.documentElement).backgroundColor,
+                styled: getComputedStyle(document.querySelector("#w .n")!).paddingLeft,
+                marked: document.querySelectorAll("#w [data-run], #w img, #w script").length,
+                origin: self.origin,
+              }));
+              if (seen.count !== "1" || seen.words !== said) throw new Error(`${where}, ${size}: the widget says ${JSON.stringify(seen)}`);
+              if (seen.strip !== (size === "strip") || seen.list !== (size === "medium" || size === "large")) throw new Error(`${where}: the ${size} widget isn't its own layout: ${JSON.stringify(seen)}`);
+              if (seen.theme !== scheme || seen.scheme !== scheme || seen.canvas !== "rgba(0, 0, 0, 0)") throw new Error(`${where}, ${size}: the frame is ${seen.theme} / ${seen.scheme} on ${seen.canvas}`);
+              if (seen.styled !== "12px") throw new Error(`${where}, ${size}: the tool's CSS isn't applied (${seen.styled})`);
+              if (seen.marked) throw new Error(`${where}, ${size}: markup in the data became ${seen.marked} elements`);
+              if (seen.origin !== "null") throw new Error(`${where}: the frame's origin is ${seen.origin}, not its own`);
+            }
+            // The card widget of the same tool is drawn by Hewn, as ever.
+            await p.locator('.tile-widget[aria-label="Count, Own Widget widget"] .jw .jw-value', { hasText: /^1$/ }).waitFor();
+            // The hostile one: everything in its layout that would run, load or leave is gone, and nothing went out.
+            const hostile = await (await p.locator('.tile-widget[aria-label="Hostile, Own Widget widget"] iframe').elementHandle())!.contentFrame();
+            const left = await hostile!.evaluate(() => ({
+              ran: (window as any).pwned ?? null,
+              gone: document.querySelectorAll("#w script, #w a, #w link, #w meta, #w iframe, #w form, #w input, #w button, #w image").length,
+              head: document.querySelectorAll("head script").length,
+              handlers: [...document.querySelectorAll("#w *")].flatMap((e) => [...e.attributes].map((a) => a.name).filter((n) => n.startsWith("on") || n === "href" || n === "action")),
+              far: [document.querySelector("#far")?.getAttribute("src") ?? null, document.querySelector("#err")?.getAttribute("src") ?? null],
+              said: document.querySelector("#said")?.textContent,
+              inSaid: document.querySelector("#said")?.children.length,
+              kept: [document.querySelector("#kept")?.textContent, document.querySelector("#kept")?.getAttribute("style") ?? null, document.querySelector("#kept")?.getAttribute("title")],
+              taps: document.querySelectorAll("#w [data-run], #w [data-tap], #w [data-open]").length,
+              css: document.getElementById("tool")!.textContent,
+              drawn: !!document.querySelector("#w .h svg circle"),
+            }));
+            const want = { ran: null, gone: 0, head: 1, handlers: [], far: [null, null], said, inSaid: 0, kept: ["kept", null, said], taps: 0, css: "", drawn: true };
+            if (JSON.stringify(left) !== JSON.stringify(want)) throw new Error(`${where}: the hostile widget left ${JSON.stringify(left)}`);
+            if (await p.evaluate(() => (window as any).pwned !== undefined)) throw new Error(`${where}: a widget's script reached Home's page`);
+            if (outside.length) throw new Error(`${where}: a widget loaded ${outside.join(", ")}`);
+            // A screen as tall as the page for the picture: Chromium leaves a frame of another origin blank in a
+            // full-page shot when it sits below the first screen.
+            await p.setViewportSize({ width, height: await p.evaluate(() => document.documentElement.scrollHeight) });
+            await p.waitForTimeout(400);
+            await p.screenshot({ path: shot(`own-widget-${width}-${scheme}`) });
+            // The frame's own guard, with markup the layout check never lets through (a <script>, an <iframe>, a
+            // <style>, a control): posted straight to the frame, none of it runs, loads or is drawn.
+            const posted = await p.evaluate(() => {
+              const frame = document.querySelector<HTMLIFrameElement>('.tile-widget[aria-label="Hostile, Own Widget widget"] iframe')!;
+              const drawn = new Promise<string[]>((done) =>
+                addEventListener("message", function heard(e: MessageEvent) {
+                  if (e.source !== frame.contentWindow || e.data?.type !== "drawn" || !e.data.dropped?.includes("<iframe>")) return;
+                  removeEventListener("message", heard);
+                  done(e.data.dropped);
+                }),
+              );
+              const html = `<div id="direct"><script>window.pwned = 6</${"script"}><iframe src="http://outside.test/f"></iframe><style>@import url(http://outside.test/c.css);</style><textarea>t</textarea><button data-run="add@1" data-tap="0.0" data-in-x="1">b</button><svg viewBox="0 0 1 1"><script>window.pwned = 7</${"script"}><circle r="1"/></svg><p id="still">still here</p></div>`;
+              frame.contentWindow!.postMessage({ type: "draw", theme: "light", view: { template: "own", html, css: "" } }, "*");
+              return drawn;
+            });
+            const direct = await hostile!.evaluate(() => ({
+              ran: (window as any).pwned ?? null,
+              gone: document.querySelectorAll("#w script, #w iframe, #w style, #w textarea, #w button, #w [data-run], #w [data-tap], #w [data-in-x]").length,
+              still: document.querySelector("#direct #still")?.textContent,
+              drawn: !!document.querySelector("#direct svg circle"),
+            }));
+            if (JSON.stringify(direct) !== JSON.stringify({ ran: null, gone: 0, still: "still here", drawn: true })) throw new Error(`${where}: markup posted straight to the frame left ${JSON.stringify(direct)}`);
+            for (const left of ["<script>", "<iframe>", "<style>", "<textarea>", "<button>"]) if (!posted.includes(left)) throw new Error(`${where}: the frame didn't say it left out ${left}: ${posted}`);
+            if (outside.length) throw new Error(`${where}: markup posted straight to the frame loaded ${outside.join(", ")}`);
+          } finally {
+            await ctx.close();
+          }
+        }
+      }
+      // A redraw that fails: the drawing stays, dimmed, and a mark under its tile says when it last drew. A click on
+      // the mark opens the widget's menu with why on top, as the menu's description (a phone has no pointer to hold over it).
+      if ((await api("/api/capabilities/own-widget/invoke", "POST", { operation: "add", input: { text: "!fail" } })) !== 200) throw new Error("adding the note that breaks the widget failed");
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 900 }, isMobile: true, hasTouch: true });
+      await ctx.addCookies(await page.context().cookies());
+      const p = await ctx.newPage();
+      try {
+        await p.goto(`${web}/#/`);
+        const tile = p.locator('.tile-widget[aria-label="Notes, Own Widget widget"]').nth(1);
+        const mark = tile.locator(".tile-mark:not([hidden])");
+        await mark.waitFor({ timeout: 20_000 });
+        if (!(await tile.locator(".jw-own.stale > iframe:not([hidden])").count())) throw new Error("the drawing isn't kept, dimmed, after a failed redraw");
+        const kept = await (await tile.locator("iframe").elementHandle())!.contentFrame();
+        if ((await kept!.evaluate(() => document.querySelector("#w b")?.textContent)) !== "1") throw new Error("the kept drawing isn't the last one that worked");
+        const why = await mark.getAttribute("aria-description");
+        if (!/^Couldn't refresh: .*the notes can't be read/.test(why ?? "")) throw new Error(`the mark says ${why}`);
+        await mark.tap();
+        const menu = p.locator('.menu.context[role="menu"]');
+        await menu.waitFor();
+        const said = await menu.evaluate((m: Element) => ({ described: document.getElementById(m.getAttribute("aria-describedby") ?? "")?.textContent, first: m.firstElementChild?.textContent, items: [...m.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent) }));
+        if (said.described !== why || said.first !== why) throw new Error(`the mark's menu doesn't lead with why: ${JSON.stringify(said)}`);
+        if (said.items.join() !== "Open,Refresh,Change…,Ask builder to fix this…,Remove widget") throw new Error(`the mark's menu has ${said.items}`);
+        if (/#\/(app|run|tool)/.test(new URL(p.url()).hash)) throw new Error("a tap on the mark opened the tool");
+        await p.screenshot({ path: shot("own-widget-failed-redraw") });
+      } finally {
+        await ctx.close();
+      }
+    } finally {
+      const gone = await api("/api/capabilities/own-widget", "DELETE", { confirm: "own-widget" });
+      if (gone !== 200) throw new Error(`deleting Own Widget: ${gone}`);
+    }
+  });
+
   await step("on a phone, Info's head stacks: the name beside the icon, then the purpose and Open at the head's width (#231)", async () => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
     await ctx.addCookies(await page.context().cookies());
@@ -2293,6 +2436,41 @@ export const operations = {
       } finally {
         await ctx.close();
       }
+    }
+  });
+
+  await step("Settings › About: the upgrade card shows a bullet's sub-bullets as items of their own under it (hewn #355)", async () => {
+    // A release newer than the one running, with a list under a bullet, read by the card's own reader: what the release
+    // check hands the page once that release is out.
+    const status = await page.evaluate(async () => (await fetch("/api/status", { headers: { "x-hewn-ui": "1" } })).json());
+    const [major, minor, patch] = String(status.version).split("-")[0].split(".").map(Number);
+    const next = `${major}.${minor}.${patch + 1}`;
+    const changelog = [`## ${next} (2026-12-18)`, "", "### Fixes", "", "- **Lists read as lists.** A bullet", "  can carry one:", "  - **First.** One `thing`, see [the docs](docs/using-hewn.md).", "  - Second, which runs", "    over two lines.", "- Plain fix.", ""].join("\n");
+    const notes = notesSince(changelog, status.version);
+    await page.route("**/api/status", (r: any) => r.fulfill({ json: { ...status, latest: next, notes } }));
+    try {
+      await page.goto(`${web}/#/settings/about`);
+      const list = page.locator(".upgrade-card .release-notes > ul");
+      await list.waitFor();
+      // Each bullet's own words, and the items under it. Bold, code and links read as they do in a bullet.
+      const drawn = await list.evaluate((ul: Element) =>
+        [...ul.children].map((li) => ({
+          text: [...li.childNodes].filter((n) => n.nodeName !== "UL").map((n) => n.textContent).join(""),
+          sub: [...li.querySelectorAll(":scope > ul > li")].map((sub) => sub.textContent),
+        })),
+      );
+      const want = [
+        { text: "Lists read as lists. A bullet can carry one:", sub: ["First. One thing, see the docs.", "Second, which runs over two lines."] },
+        { text: "Plain fix.", sub: [] },
+      ];
+      if (JSON.stringify(drawn) !== JSON.stringify(want)) throw new Error(`the card's notes are ${JSON.stringify(drawn)}`);
+      await list.locator("li li .strong", { hasText: "First." }).waitFor();
+      // On the page, each is a row of its own, one under the other: the bullet, its two items, then the next bullet.
+      const tops: number[] = await list.evaluate((ul: Element) => [...ul.querySelectorAll("li")].map((li) => Math.round(li.getBoundingClientRect().top)));
+      if (tops.length !== 4 || tops.some((top, i) => i > 0 && top <= tops[i - 1])) throw new Error(`the card's rows start at ${tops.join(", ")}`);
+    } finally {
+      await page.unroute("**/api/status");
+      await page.goto(`${web}/#/`);
     }
   });
 
