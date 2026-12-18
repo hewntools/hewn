@@ -252,6 +252,15 @@ test("the layout files use the system's tokens only: no colours, radii or fonts 
   }
 });
 
+test("Home's cell and gap are the same numbers in app.css and in the web client's widgets.js", () => {
+  // A size's box is worked out from them in both: Home's grid from the stylesheet, the add sheet's boxes (which stand
+  // in no grid) from the script. One changed without the other, the sheet's boxes stop matching Home's.
+  const css = read("packages/host-workerd/web/app.css").match(/\.home-grid \{[^}]*--cell-w: (\d+)px; --cell-h: (\d+)px; --gap-x: (\d+)px; --gap-y: (\d+)px;/);
+  const js = read("packages/host-workerd/web/app/widgets.js").match(/const CELL = \{ w: (\d+), h: (\d+), gapX: (\d+), gapY: (\d+) \};/);
+  assert.ok(css && js, "the two places are written as they were");
+  assert.deepEqual(js.slice(1), css.slice(1));
+});
+
 test("parts.css uses the system's tokens only, as the layout files do", () => {
   const own = rules(read(PARTS_CSS)).flatMap(({ selector, declarations }) => declarations.filter((d) => ownValue(d)).map((d) => `${selector} { ${d} }`));
   ratchet(`${PARTS_CSS}: declarations with their own colour, radius or font`, own, PARTS_DRIFT);
