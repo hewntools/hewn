@@ -3478,6 +3478,13 @@ export const operations = {
       // Edit Home (its tiles wiggle, and a click waits for one that stands still: no motion from here on). A folder
       // opens there too; a tool in it isn't opened; dragged out, it is on Home and Edit Home stays open.
       await page.emulateMedia({ reducedMotion: "reduce" });
+      // A drop saves, and Home draws itself again, more than once: the E key belongs to a drawing, and one pressed
+      // while the next drawing is on its way is lost. So Home is let come to rest first.
+      for (let n = await homeDraws(), still = 0; still < 5; ) {
+        await page.waitForTimeout(100);
+        const now = await homeDraws();
+        [still, n] = [now === n ? still + 1 : 0, now];
+      }
       await page.keyboard.press("e");
       await page.locator(".home-grid.editing").waitFor();
       await page.locator(F).click();
