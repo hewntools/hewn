@@ -7,24 +7,36 @@
 # is not written here (review.md), and when the review did not finish, each with its own message.
 #
 # What a pull request can and cannot change about its own review:
+# - This file is read from the default branch, never from the pull request: the event is pull_request_target. A
+#   pull request that changes this file is reviewed by the file as it is on main, and its own version runs only
+#   after it is merged. So nothing on a branch can be tried with it. A release branch's copy of this file does
+#   not run.
 # - review.md and the standards are read from the base branch as it is now, never from the pull request. On a
 #   base branch without review.md the job fails: a required review that did not happen is not a pass.
 # - The pull request is only read. Its files are copied to a folder beside the checkout, and nothing in it is run.
+#   That is what makes pull_request_target safe here: the event gives the job its secret, and no step runs a
+#   file that a pull request brought.
 # - Claude Code gets three tools, all read-only (Read, Grep, Glob), and only the checkout and that folder. It has no
 #   shell and no GitHub token. A plain step posts what it wrote.
-# - This file is the pull request's own, as in every pull_request workflow. (pull_request_target would read it
-#   from the default branch, but nothing on a branch can be tried with it, and GitHub blocks it by default in public
-#   repositories.) So the check does not hold against a pull request that changes this file or adds another job
-#   named review. That is why .github/ is on the maintainer's list (CODEOWNERS), and the rulesets ask for the code
-#   owner's approval: such a pull request waits for the maintainer and does not merge by itself.
-# - A pull request from a fork gets no secret from GitHub, so it gets no review, and the check lets it through.
-#   A fork's author cannot merge; the maintainer reads those.
+# - The token is a secret of the environment `review`, which only the default branch may use. It is not a secret
+#   of the repository: anyone who can push a branch could read one of those with a workflow of their own. A
+#   workflow on a branch cannot use the environment, whatever it names.
+# - A pull request can still add a workflow with another job named review. That is why .github/ is on the
+#   maintainer's list (CODEOWNERS), and the rulesets ask for the code owner's approval: such a pull request waits
+#   for the maintainer and does not merge by itself.
+# - A pull request from a fork gets no review: the job does not run for it, and the check lets it through. A
+#   fork's author cannot merge; the maintainer reads those.
 #
-# It needs the CLAUDE_CODE_OAUTH_TOKEN secret (a token from `claude setup-token`). Without it the job fails: a
-# required review that did not happen is not a pass.
+# What the repository's settings must have, since no file here can set them:
+# - The environment `review`, made by hand with the default branch as its one deployment branch, and in it the
+#   CLAUDE_CODE_OAUTH_TOKEN secret (a token from `claude setup-token`). Without the token the job fails: a required
+#   review that did not happen is not a pass. GitHub makes a missing environment by itself the first time a job
+#   names it, open to every branch, so it is made before this file is on the default branch.
+# - An Actions policy that allows the pull_request_target event for this file. GitHub blocks that event in public
+#   repositories unless a policy of the repository allows it.
 name: Review
 on:
-  pull_request:
+  pull_request_target:
     types: [opened, synchronize, ready_for_review, reopened]
 
 concurrency:
@@ -36,6 +48,7 @@ permissions: {}
 jobs:
   review:
     runs-on: ubuntu-latest
+    environment: review
     timeout-minutes: 30
     if: ${{ !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
     permissions:
