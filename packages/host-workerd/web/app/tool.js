@@ -261,13 +261,19 @@ async function appPage(id, q) {
   const scrollKey = `hewn.scroll.${id}`;
   const subtitle = h("span", { class: "app-subtitle muted" });
   // The frame shows nothing while it loads: when that takes longer than the loader waits, the loader stands in the
-  // middle of where the screen will be, and goes when the screen shows.
+  // middle of where the screen will be. It goes when the tool's screen is there: the tool says so ("ready"), or its
+  // page has loaded, for a tool that doesn't say. The way in answers a page of its own that sends the frame on to the
+  // tool's, so the tool's page is the frame's second load. (A way in that failed has no second: its error stays
+  // under the loader.)
   let waited = null;
+  let loads = 0;
   const loading = (on) => {
     frame.classList.toggle("loading", on);
     waited?.();
     waited = on ? loaderAfter((el) => frame.parentNode?.appendChild(h("div", { class: "wait-center" }, el)) ?? false, { size: 44 }) : null;
+    if (on) loads = 0;
   };
+  frame.addEventListener("load", () => waited && ++loads === 2 && loading(false));
   loading(true);
   onLeave(() => waited?.());
   const reload = async () => {
@@ -345,8 +351,8 @@ async function appPage(id, q) {
   const postTheme = () => frame.contentWindow?.postMessage({ hewn: 1, type: "theme", theme: themeNow() }, "*");
   window.addEventListener("hewn:theme", postTheme);
   onLeave(() => window.removeEventListener("hewn:theme", postTheme));
-  // Older apps (or a slow first paint): don't stay invisible.
-  const reveal = setInterval(() => loading(false), 1500);
+  // Older apps (or a slow first paint): don't stay invisible. The loader stays over it until the screen is there.
+  const reveal = setInterval(() => frame.classList.remove("loading"), 1500);
   onLeave(() => clearInterval(reveal));
   view(barEl, fixSlot, layout, feedbackSlot);
 }

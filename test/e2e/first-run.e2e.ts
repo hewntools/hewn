@@ -948,7 +948,7 @@ export const operations = {
     if (!/, and again$/.test(now?.purpose)) throw new Error(`purpose ${now?.purpose}`);
   });
 
-  await step("the loader in the three waits that show nothing: opening Hewn with its pages' code still on its way shows it at 80 px in the middle of the window, still with its word under it when motion is reduced, and the first screen takes its place, as it does with Hewn's first answer held back; a tool's screen held back shows it at 44 px in the middle of where the screen will be, then the screen without it; Install held back shows it at 16 px before the button's words, in the button's colour, and the button is itself again when the wait fails (hewn #373)", async () => {
+  await step("the loader in the three waits that show nothing: opening Hewn with its pages' code still on its way shows it at 80 px in the middle of the window, still with its word under it when motion is reduced, and the first screen takes its place, as it does with Hewn's first answer held back; a tool's screen held back shows it at 44 px in the middle of where the screen will be, still there when the frame is shown empty after 1.5 s, then the screen without it, by its page's load for a tool that doesn't say it is ready; Install held back shows it at 16 px before the button's words, in the button's colour, and the button is itself again when the wait fails (hewn #373)", async () => {
     /** A request held until `go()`, then sent on (or failed); `off()` once what it held has been seen to go on. */
     const hold = async (url: string | RegExp, { fail = false } = {}) => {
       let go = () => {};
@@ -1026,19 +1026,47 @@ export const operations = {
       });
       w.hewnLoaderWatch.observe(document.getElementById("app")!, { childList: true, subtree: true });
     });
+    const toolLoader = page.locator(".drawer-main > .wait-center > .loader");
     try {
       held = await hold(/\/tools\/ui-counter\/auth/);
       await page.goto(`${web}/#/app/ui-counter`);
       await page.waitForFunction(() => (window as any).hewnLoaderSeen.length > 0);
-      held.go();
+      // Held past the 1.5 s after which the page shows the frame: the frame shows, empty, and the loader stays over it.
       await page.locator(".app-frame:not(.loading)").waitFor();
+      if ((await toolLoader.count()) !== 1) throw new Error("the loader goes when the frame is shown after 1.5 s, before the tool's screen is there");
+      held.go();
       await page.frameLocator(".app-frame").getByRole("button", { name: "+1" }).waitFor();
+      await toolLoader.waitFor({ state: "detached" });
       await held.off();
       const seen = (await page.evaluate(() => (window as any).hewnLoaderSeen))[0];
       if (seen.size !== 44 || seen.off > 1 || !seen.hidden) throw new Error(`a tool's screen while it loads: ${JSON.stringify(seen)}`);
       if (await page.locator(".drawer-main .loader").count()) throw new Error("the loader stays over the tool's screen once it shows");
+
+      // A tool that doesn't say it is ready: its page's load ends the wait. Its "ready" is kept from the page here.
+      await page.goto(`${web}/#/`);
+      await page.locator("#app main.home").waitFor();
+      await page.evaluate(() => {
+        const w = window as any;
+        w.hewnNoReady = (e: MessageEvent) => e.data?.hewn === 1 && e.data.type === "ready" && e.stopImmediatePropagation();
+        addEventListener("message", w.hewnNoReady, true);
+      });
+      held = await hold(/\/tools\/ui-counter\/auth/);
+      await page.goto(`${web}/#/app/ui-counter`);
+      await toolLoader.waitFor();
+      held.go();
+      await page.frameLocator(".app-frame").getByRole("button", { name: "+1" }).waitFor();
+      await toolLoader.waitFor({ state: "detached" });
+      await page.locator(".app-frame:not(.loading)").waitFor();
+      await held.off();
     } finally {
-      await page.evaluate(() => ((window as any).hewnLoaderWatch.disconnect(), delete (window as any).hewnLoaderWatch, delete (window as any).hewnLoaderSeen));
+      await page.evaluate(() => {
+        const w = window as any;
+        w.hewnLoaderWatch.disconnect();
+        if (w.hewnNoReady) removeEventListener("message", w.hewnNoReady, true);
+        delete w.hewnLoaderWatch;
+        delete w.hewnLoaderSeen;
+        delete w.hewnNoReady;
+      });
     }
 
     // A button that waits: Install, its request held and then failed.
