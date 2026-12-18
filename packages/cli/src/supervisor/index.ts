@@ -115,7 +115,7 @@ export interface SupervisorOptions {
   /** The newest release of a newer line ("0.5.0" on 0.4.x), which a plain `hewn upgrade` doesn't move to (default: none). */
   newerLine?: () => string | null;
   /** The notes of releases newer than this one, for About's upgrade card (default: none). */
-  latestNotes?: () => { version: string; date?: string; items: string[] }[];
+  latestNotes?: () => { version: string; date?: string; items: (string | { text: string; sub: string[] })[] }[];
   /**
    * The host runs Hewn's builder and intake (HEWN_BUILD_URL): "remote" is a choice, and the
    * default. Its builder must also be in `builders` and its intake behind `intake("remote")`.

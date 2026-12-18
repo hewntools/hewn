@@ -6,6 +6,10 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 ### New
 
+- **A tool can draw its own widget.** A widget can now be the tool's own drawing, in its own look, instead of one of Hewn's five cards: the tool writes a layout, and Hewn fills it with the tool's data and shows it on Home. No script a tool wrote runs in a widget, and nothing in it loads from an outside address. New in ABI 2.8; card widgets work as before. See [Writing a tool](spec/tools.md#a-widget-the-tool-draws-since-28).
+- **A strip, the smallest widget.** A widget its tool draws can be a strip of 2 × 1 cells: one line on Home. See [Using Hewn](docs/using-hewn.md#home).
+- **Reading List draws its own widget.** On the nightstand shows the book as its cover, in the same cloth colour as on the tool's screen, with how far you are, in four sizes. A Reading List installed earlier keeps its card widget: Hewn's tools are yours once installed and don't update themselves. See [Examples](docs/capabilities.md#examples).
+- **A widget that couldn't refresh says when it last did.** Under a widget its tool draws, a mark shows how old the view is; a click on it opens the widget's menu with the reason at the top, above Refresh and Ask builder to fix this. See [Using Hewn](docs/using-hewn.md#home).
 - **Keep Home's tools in A–Z order.** Edit Home's bar has two choices, **My order** and **A–Z**. With A–Z your tools stay in alphabetical order and a new tool lands in its place, while widgets stay where they are. See [Using Hewn](docs/using-hewn.md#home).
 - **Move tiles on a phone.** In Edit Home, hold a tool or a widget until it lifts, then drag it to its new place. Until now tiles could be moved with a mouse only. See [Using Hewn](docs/using-hewn.md#home).
 - **Move a tile without dragging.** A tool's and a widget's menu on Home have Move earlier and Move later, one place at a time, for a keyboard or a screen reader. See [Using Hewn](docs/using-hewn.md#home).
@@ -17,6 +21,8 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 ### Fixes
 
 - In a tool's change panel and on a phone, the row under the message box no longer runs off the box's left edge and cuts **Attach**. Where its controls don't fit on one line, they go on to a second. See [Asking Hewn's builder](docs/building-tools.md#asking-hewns-builder).
+- Leaving a page that was still loading could put you back on it a moment later: going Home from a tool that was just opening sometimes showed the tool again. Now you stay where you went.
+- Settings › About's upgrade card shows a list under a changelog entry as items of their own, one under the other. Until now they ran together in one line with a stray " - " between them. See [Upgrade](docs/quickstart.md#upgrade).
 
 ## 0.4.16 (2026-12-17)
 

@@ -3,7 +3,7 @@
   "name": "Reading List",
   "purpose": "Keep the books the owner wants to read, is reading and has finished, so any authorized agent can add a book, log progress or say what's next.",
   "description": "Books with a status (want, reading, finished), page progress and a 1–5 rating when finished. The nightstand widget shows what's being read.",
-  "abi": "2.7",
+  "abi": "2.8",
   "license": "Apache-2.0",
   "hue": 15,
   "tags": ["books", "reading"],
@@ -142,7 +142,8 @@
       "version": 1,
       "title": "On the nightstand",
       "operation": "widget_nightstand@1",
-      "sizes": ["small", "medium"],
+      "layout": "ui/widgets/nightstand.html",
+      "sizes": ["strip", "small", "medium", "large"],
       "refresh": { "every": "1h" },
       "open": "ui#reading"
     }
