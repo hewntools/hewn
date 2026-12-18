@@ -3188,8 +3188,14 @@ export const operations = {
         const corner = (await phone.locator(`${WIDGET} .resize-grip`).first().boundingBox())!;
         const tileAt = (await phone.locator(WIDGET).first().boundingBox())!;
         const [from, to] = [{ x: corner.x + corner.width / 2, y: corner.y + corner.height / 2 }, { x: tileAt.x + 150, y: tileAt.y + 150 }];
+        // At a finger's pace, and at rest before it lifts. Thrown across in a few milliseconds and let go at once, the
+        // browser takes it for a fling, and on Linux it gives the next tap within a second no click (as after any fling).
         await touch("touchStart", from);
-        for (let i = 1; i <= 5; i++) await touch("touchMove", { x: from.x + ((to.x - from.x) * i) / 5, y: from.y + ((to.y - from.y) * i) / 5 });
+        for (let i = 1; i <= 5; i++) {
+          await touch("touchMove", { x: from.x + ((to.x - from.x) * i) / 5, y: from.y + ((to.y - from.y) * i) / 5 });
+          await phone.waitForTimeout(40);
+        }
+        await phone.waitForTimeout(200);
         if ((await phone.locator(".resize-outline").count()) !== 1 || (await boxOf(phone, `${WIDGET} .resize-outline`)) !== BOX.small || (await phone.locator(".tile-lifted").count())) throw new Error(`a finger on the corner: ${await phone.locator(".resize-outline").count()} outline, ${await phone.locator(".tile-lifted").count()} lifted`);
         await touch("touchEnd");
         if ((await phone.locator(".resize-outline").count()) || (await boxOf(phone, WIDGET)) !== BOX.small) throw new Error(`on a phone, after the corner's drag: ${await boxOf(phone, WIDGET)}`);
