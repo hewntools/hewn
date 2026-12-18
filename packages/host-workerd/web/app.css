@@ -494,6 +494,14 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
   .nav-menu { display: inline-flex; }
   .settings-layout { width: calc(100% - var(--s5)); }
   .edit-hint { display: none; }
+  /* Edit Home's bar, where + Add widget, the order's two choices and Done don't fit on one row (a narrow phone, a wider
+     font, larger text): the order goes under + Add widget, at its own width from the bar's left edge, and Done stays top
+     right. Whether they fit decides it, not a width: the font does. The hint isn't shown on a phone, so its cell and the
+     space around it go to the parts, and a bar that fitted on one row still does. */
+  .edit-bar { grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--s2); align-items: start; }
+  .edit-bar > .topbar-center { display: none; }
+  .edit-bar > .topbar-left { flex-wrap: wrap; gap: var(--s2); }
+  .edit-bar > .topbar-left > .glass-bar + .glass-bar { margin-left: 0; }
 }
 .glass-bar > button[aria-pressed="true"] { background: var(--surface-3); color: var(--text); }
 
