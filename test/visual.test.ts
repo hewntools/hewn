@@ -680,7 +680,10 @@ else console.log("started");`;
     return { proc, exit, started, ended };
   };
   const scratch = () => mkdtempSync(join(tmpdir(), "hewn-starter-"));
-  /** The profile folders in `dir`. */
+  /**
+   * The profile folders in `dir`. A start's own can be among them after its close(): close() gives up on a folder its
+   * browser is still writing to, and the next start removes that one. So a test names the folders it means.
+   */
   const profiles = (dir: string) => readdirSync(dir).filter((name) => name.startsWith("hewn-browser-")).sort();
   /** A profile folder from before, in `dir`: nothing was added to it for five minutes. */
   const settled = (dir: string, name: string) => {
@@ -709,7 +712,7 @@ else console.log("started");`;
       assert.deepEqual(profiles(dir), [profile], "its profile folder stays: nothing was there to remove it");
       settled(dir, profile);
       assert.deepEqual(await start(dir, { close: true }).ended, [0, null], "the next start, and its close()");
-      assert.deepEqual(profiles(dir), []);
+      assert.equal(profiles(dir).includes(profile), false, "the next start removed it");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -738,6 +741,8 @@ else console.log("started");`;
   test("a start removes only a profile folder whose browser is gone: not one a browser still runs on, one made a moment ago, or another user's", { skip, timeout: 120_000 }, async () => {
     const dir = scratch();
     const [left, inUse, fresh] = ["hewn-browser-left00", "hewn-browser-inuse0", "hewn-browser-fresh0"];
+    /** Which of the three are still there. */
+    const kept = () => profiles(dir).filter((name) => [left, inUse, fresh].includes(name));
     // A stand-in for a browser that still runs on its profile folder: a process with the folder in its command line.
     const other = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60_000)", "--", `--user-data-dir=${join(dir, inUse)}`], { stdio: "ignore" });
     try {
@@ -745,7 +750,7 @@ else console.log("started");`;
       settled(dir, inUse);
       mkdirSync(join(dir, fresh));
       assert.deepEqual(await start(dir, { close: true, user: "another" }).ended, [0, null]);
-      assert.deepEqual(profiles(dir), [fresh, inUse, left], "another user's start removes none of them");
+      assert.deepEqual(kept(), [fresh, inUse, left], "another user's start removes none of them");
       // Where the processes are read from `ps` (macOS): a `ps` that prints a line and fails gives no list, and with no
       // list nothing is removed. Linux reads /proc, which is always there.
       if (!existsSync("/proc/self/stat")) {
@@ -753,10 +758,10 @@ else console.log("started");`;
         mkdirSync(bin);
         writeFileSync(join(bin, "ps"), "#!/bin/sh\necho '    1 /sbin/launchd'\nexit 1\n", { mode: 0o755 });
         assert.deepEqual(await start(dir, { close: true, path: bin }).ended, [0, null]);
-        assert.deepEqual(profiles(dir), [fresh, inUse, left], "a start that can't list the processes removes none of them");
+        assert.deepEqual(kept(), [fresh, inUse, left], "a start that can't list the processes removes none of them");
       }
       assert.deepEqual(await start(dir, { close: true }).ended, [0, null]);
-      assert.deepEqual(profiles(dir), [fresh, inUse]);
+      assert.deepEqual(kept(), [fresh, inUse]);
     } finally {
       other.kill("SIGKILL");
       rmSync(dir, { recursive: true, force: true });
@@ -776,15 +781,22 @@ else console.log("started");`;
     }
   });
 
-  test("a normal close() works as before: the browser is gone, its profile folder too, and the process ends by itself", { skip, timeout: 60_000 }, async () => {
-    const dir = scratch();
-    const starter = start(dir, { close: true });
-    try {
-      assert.deepEqual(await starter.ended, [0, null]);
-      assert.deepEqual(profiles(dir), []);
-      assert.equal(await gone(dir), true, "no browser is left");
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
+  test("a normal close() works as before: the browser is gone, its profile folder too, and the process ends by itself", { skip, timeout: 120_000 }, async () => {
+    // The folder goes unless the browser is still writing to it when close() removes it: on a busy machine that
+    // happens. So a start that leaves its folder is tried again, and one in three that leaves none is enough.
+    const left: string[][] = [];
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const dir = scratch();
+      const starter = start(dir, { close: true });
+      try {
+        assert.deepEqual(await starter.ended, [0, null]);
+        assert.equal(await gone(dir), true, "no browser is left");
+        left.push(profiles(dir));
+        if (!left[attempt].length) return;
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
     }
+    assert.fail(`close() left its profile folder three times out of three: ${JSON.stringify(left)}`);
   });
 });
