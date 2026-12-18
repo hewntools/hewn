@@ -110,7 +110,8 @@ await page.addInitScript(() => {
   if (window !== window.top) return;
   for (const k of ["pushState", "replaceState"] as const) {
     const orig = history[k].bind(history);
-    history[k] = (...a: any[]) => (console.log(`[trail] ${k} ${a[2]} ${new Error().stack?.split("\n")[2]?.trim() ?? ""}`), orig(...(a as [any, string, string])));
+    // Who called it: the web client's rewrite() (frame.js), then the page that asked it to.
+    history[k] = (...a: any[]) => (console.log(`[trail] ${k} ${a[2]} ${new Error().stack?.split("\n").slice(2, 4).map((l) => l.trim()).join(" ") ?? ""}`), orig(...(a as [any, string, string])));
   }
   addEventListener("hashchange", () => console.log(`[trail] hashchange ${location.hash}`));
   // A draw: a new <main>, or the one there turning busy or ready (busy as the web client's own view() tells it: the
@@ -1175,6 +1176,51 @@ export const operations = {
     tab.off("request", renewalsSeen);
     if (renewals.length) throw new Error(`a preview renewed its session: ${renewals.join(", ")}`);
     if ((await tab.frameLocator("iframe.app-frame").locator("#n").textContent()) !== "…") throw new Error("a preview's call went through with a session that ran out");
+    // Started and then left while it loads, the preview leaves the address of the page gone to alone: taking start=1 off
+    // is for its own address (hewn #257). The tab's own fetch: the preview's first answer waits to be let go, and what
+    // it asks next is answered whole, so once those are done the preview has done all it's going to.
+    await tab.goto(`${web}/#/activity`);
+    await tab.locator("#app h1", { hasText: /^Activity$/ }).waitFor();
+    await tab.evaluate((build: string) => {
+      const w = window as any;
+      const real = window.fetch;
+      const held = (w.hewnHeld = { real, arrived: false, asking: 0, release: () => {} });
+      window.fetch = async (input: any, init?: any) => {
+        const path = new URL(typeof input === "string" ? input : input.url, location.href).pathname;
+        const first = path === `${build}/try`;
+        if (!first && path !== build && path !== "/api/capabilities") return real(input, init);
+        if (!first) held.asking++;
+        try {
+          const res = await real(input, init);
+          const data = await res.json();
+          if (first) await new Promise<void>((go) => ((held.arrived = true), (held.release = go)));
+          return { ok: res.ok, status: res.status, statusText: res.statusText, headers: res.headers, json: async () => data } as any;
+        } finally {
+          if (!first) held.asking--;
+        }
+      };
+    }, `/api/builds/${held.buildId}`);
+    try {
+      await tab.goto(`${web}/#/b/${held.buildId}/try?start=1`);
+      await tab.waitForFunction(() => (window as any).hewnHeld.arrived);
+      await tab.goto(`${web}/#/activity`);
+      await tab.locator("#app h1", { hasText: /^Activity$/ }).waitFor();
+      await tab.waitForFunction(() => !(window as any).hewnHeld.asking);
+      await tab.evaluate(() => (window as any).hewnHeld.release());
+      await tab.waitForFunction(() => !(window as any).hewnHeld.asking);
+      if (new URL(tab.url()).hash !== "#/activity") throw new Error(`a preview left while it loaded put its own address over Activity's: ${new URL(tab.url()).hash}`);
+    } finally {
+      // Nothing to put back if the tab was loaded again meanwhile.
+      await tab.evaluate(() => {
+        const w = window as any;
+        if (!w.hewnHeld) return;
+        window.fetch = w.hewnHeld.real;
+        w.hewnHeld.release();
+        delete w.hewnHeld;
+      });
+    }
+    await tab.goto(`${web}/#/b/${held.buildId}/try`);
+    await tab.locator(".try-strip").waitFor();
     // A screenshot and the play tile open the same preview, each in one tab of its own.
     for (const opener of [page.getByRole("link", { name: /^Try it: its screen/ }).first(), page.locator("a.look-play")]) {
       const tabs = page.context().pages().length;
@@ -2028,6 +2074,51 @@ export const operations = {
     await tile.and(page.locator('[aria-label="Reading List"]')).waitFor();
     await tile.click();
     await page.waitForURL(/#\/run\/reading-list$/);
+  });
+
+  await step("going on while a page is still loading takes you there: a tool's run page whose answer lands after the address has changed, and before the router hears of it, doesn't put its own address back (hewn #257)", async () => {
+    await page.goto(`${web}/#/`);
+    await page.locator("#app main.home").waitFor();
+    // The page's own fetch, for the run page's two questions (the tool, and the tools): each answer is read whole
+    // here, so what the page does with it takes no further turn, and the one about the tool waits to be let go.
+    await page.evaluate((tool: string) => {
+      const w = window as any;
+      const real = window.fetch;
+      const held = (w.hewnHeld = { real, arrived: false, listing: 0, release: () => {} });
+      window.fetch = async (input: any, init?: any) => {
+        const path = new URL(typeof input === "string" ? input : input.url, location.href).pathname;
+        if (path !== tool && path !== "/api/capabilities") return real(input, init);
+        if (path !== tool) held.listing++;
+        try {
+          const res = await real(input, init);
+          const data = await res.json();
+          if (path === tool) await new Promise<void>((go) => ((held.arrived = true), (held.release = go)));
+          return { ok: res.ok, status: res.status, statusText: res.statusText, headers: res.headers, json: async () => data } as any;
+        } finally {
+          if (path !== tool) held.listing--;
+        }
+      };
+    }, "/api/capabilities/reading-list");
+    try {
+      await page.goto(`${web}/#/run/reading-list`);
+      // The run page waits for the one answer only: the tools are listed, and the tool's own answer is here, held.
+      await page.waitForFunction(() => (window as any).hewnHeld.arrived && !(window as any).hewnHeld.listing);
+      // In one turn of the page: the address goes Home (its hashchange comes a turn later), and the answer lands. The run
+      // page, not yet left as far as it knows, draws; the router then hears of Home.
+      await page.evaluate(() => ((location.hash = "#/"), (window as any).hewnHeld.release()));
+      const home = await page.locator("#app main.home").waitFor({ timeout: 10_000 }).then(() => true, () => false);
+      const at = new URL(page.url()).hash;
+      if (!home || at !== "#/") throw new Error(`went Home while the run page was loading, and ended at ${at} on "${await page.evaluate(() => document.querySelector("#app main")?.className ?? "no page")}"`);
+    } finally {
+      // Nothing to put back if the page was loaded again meanwhile.
+      await page.evaluate(() => {
+        const w = window as any;
+        if (!w.hewnHeld) return;
+        window.fetch = w.hewnHeld.real;
+        w.hewnHeld.release();
+        delete w.hewnHeld;
+      });
+    }
   });
 
   await step("a failed build: Discard takes it off the Inbox; Activity keeps it, marked discarded", async () => {
