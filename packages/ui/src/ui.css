@@ -30,10 +30,10 @@
   --border-strong: oklch(0.2 0.02 260 / 0.18);
   --text: oklch(0.2 0.015 260);
   --text-2: oklch(0.45 0.015 260);
-  --text-3: oklch(0.56 0.012 260);
+  --text-3: oklch(0.5 0.012 260);
   --accent: oklch(0.8 0.17 130);
   --accent-text: oklch(0.2 0.04 130);
-  --accent-ink: oklch(0.5 0.13 136);
+  --accent-ink: oklch(0.465 0.13 136);
   --accent-soft: oklch(0.8 0.17 130 / 0.22);
   /* The brand tile (the mark, .app-icon.brand): light at the top left, deeper at the bottom right. */
   --accent-grad: linear-gradient(135deg, oklch(0.86 0.16 122), oklch(0.79 0.17 131), oklch(0.71 0.16 142));
@@ -75,7 +75,7 @@
     --surface: oklch(1 0 0 / 0.05); --surface-solid: oklch(0.22 0.014 260); --surface-overlay: oklch(0.23 0.015 260 / 0.5);
     --surface-2: oklch(1 0 0 / 0.08); --surface-3: oklch(1 0 0 / 0.13);
     --border: oklch(1 0 0 / 0.1); --border-strong: oklch(1 0 0 / 0.18);
-    --text: oklch(0.95 0.005 260); --text-2: oklch(0.74 0.012 260); --text-3: oklch(0.62 0.012 260);
+    --text: oklch(0.95 0.005 260); --text-2: oklch(0.76 0.012 260); --text-3: oklch(0.715 0.012 260);
     --accent: oklch(0.8 0.17 130); --accent-text: oklch(0.2 0.04 130); --accent-ink: oklch(0.8 0.17 130); --accent-soft: oklch(0.8 0.17 130 / 0.14);
     --ok: oklch(0.8 0.15 155); --ok-soft: oklch(0.8 0.15 155 / 0.13);
     --warn: oklch(0.84 0.13 75); --warn-soft: oklch(0.84 0.13 75 / 0.13);
@@ -101,7 +101,7 @@
   --surface: oklch(1 0 0 / 0.05); --surface-solid: oklch(0.22 0.014 260); --surface-overlay: oklch(0.23 0.015 260 / 0.5);
   --surface-2: oklch(1 0 0 / 0.08); --surface-3: oklch(1 0 0 / 0.13);
   --border: oklch(1 0 0 / 0.1); --border-strong: oklch(1 0 0 / 0.18);
-  --text: oklch(0.95 0.005 260); --text-2: oklch(0.74 0.012 260); --text-3: oklch(0.62 0.012 260);
+  --text: oklch(0.95 0.005 260); --text-2: oklch(0.76 0.012 260); --text-3: oklch(0.715 0.012 260);
   --accent: oklch(0.8 0.17 130); --accent-text: oklch(0.2 0.04 130); --accent-ink: oklch(0.8 0.17 130); --accent-soft: oklch(0.8 0.17 130 / 0.14);
   --ok: oklch(0.8 0.15 155); --ok-soft: oklch(0.8 0.15 155 / 0.13);
   --warn: oklch(0.84 0.13 75); --warn-soft: oklch(0.84 0.13 75 / 0.13);
@@ -582,7 +582,7 @@ input[type=range].hue-range { width: 100%; accent-color: var(--accent-ink); }
 .inbox-count { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 5px; background: var(--warn); color: var(--bg); font: 700 10px/14px var(--mono); text-align: center; border: 2px solid var(--bg); }
 .inbox-count.danger { background: var(--danger); }
 /* The panel is a .menu, but solid: it sits over a busy Home. */
-.inbox-panel { position: fixed; top: 76px; right: var(--s6); width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 100px); overflow: auto; padding: 10px; gap: 2px; background: var(--surface-solid); z-index: 40; }
+.inbox-panel { position: fixed; top: 76px; right: var(--s6); width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 100px); overflow: auto; padding: 10px; gap: 2px; z-index: 40; }
 .inbox-panel .inbox-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 8px; }
 .inbox-row { display: flex; align-items: center; gap: var(--s3); padding: 8px 10px; border-radius: 10px; }
 .inbox-row:hover { background: var(--surface-2); }

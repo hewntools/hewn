@@ -386,7 +386,8 @@ function contrast(x: number[], y: number[]): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-test("the contrast sum gives what a browser measures: --text-3 at opacity .7 is 2.57:1 on light and 3.15:1 on dark", () => {
+// The colours are --text-3 as it was when the way in was ruled and measured in a browser (#383), not today's token.
+test("the contrast sum gives what a browser measures: the faint text of #383 at opacity .7 is 2.57:1 on light and 3.15:1 on dark", () => {
   const at = (fg: string, bg: string, opacity: number) => contrast(srgb(fg).map((c, i) => opacity * c + (1 - opacity) * srgb(bg)[i]), srgb(bg));
   assert.equal(at("oklch(0.56 0.012 260)", "oklch(0.975 0.004 260)", 0.7).toFixed(2), "2.57");
   assert.equal(at("oklch(0.62 0.012 260)", "oklch(0.17 0.012 260)", 0.7).toFixed(2), "3.15");
@@ -504,4 +505,29 @@ test("a menu's text reads at 4.5:1 whatever lies behind the glass: a black page 
   const line = read(DOC).split("\n").find((l) => l.includes("*Text on glass.*"));
   assert.ok(line, "the page has the glass's text contrast");
   assert.ok(line.includes(`${lightRatio.toFixed(1)}:1 in light mode and ${darkRatio.toFixed(1)}:1 in dark`), `the page gives ${lightRatio.toFixed(1)}:1 light and ${darkRatio.toFixed(1)}:1 dark`);
+});
+
+/** Rules for a glass control's state that set its whole background, and so take its sheen off. None today. */
+const SHEEN_LOST: readonly string[] = [];
+
+test("a glass control keeps its sheen in its states: under the pointer, pressed or open, a rule sets background-color and never the whole background", () => {
+  const sheets = [...SYSTEM_FILES, ...LAYOUT_FILES].flatMap((f) => rules(read(f)));
+  const parts = (selector: string) => selector.split(",").map((s) => s.trim());
+  const subject = (part: string) => part.split(/\s+/).at(-1)!;
+  // What draws the sheen, by the last part of its selector.
+  const sheen = new Set(sheets.filter(({ declarations }) => declarations.some((d) => d.startsWith("background: var(--sheen),"))).flatMap(({ selector }) => parts(selector).map(subject)));
+  assert.ok(sheen.has(".chip") && sheen.has(".inbox-btn") && sheen.has(".palette-btn"), `the rules that draw the sheen were read: ${[...sheen].join(" ")}`);
+  const state = /:(?:hover|active|focus(?:-visible|-within)?)|\[aria-(?:pressed|expanded|selected|current)[^\]]*\]|\.(?:selected|active|open)(?![\w-])/g;
+  // A plain button's states reach the top bar's two glass buttons, which are buttons: `button:hover` outranks both.
+  const plain = new Set(["button", ".btn"]);
+  const lost = sheets.flatMap(({ selector, declarations }) =>
+    parts(selector)
+      .filter((part) => subject(part).replace(state, "") !== subject(part) && (sheen.has(subject(part).replace(state, "")) || plain.has(part.replace(state, ""))))
+      .flatMap((part) => declarations.filter((d) => d.startsWith("background:")).map((d) => `${part} { ${d} }`)),
+  );
+  ratchet("a glass control's state that sets its whole background", lost, SHEEN_LOST);
+  // The check sees a rule that would: the state's selector with the shorthand.
+  assert.equal(subject(".glass-bar .chip:hover").replace(state, ""), ".chip");
+  assert.equal("button:hover".replace(state, ""), "button");
+  assert.equal(subject('.inbox-btn[aria-expanded=""]').replace(state, ""), ".inbox-btn");
 });
