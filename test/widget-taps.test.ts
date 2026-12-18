@@ -83,6 +83,31 @@ describe("taps in a tool's own widget: what a layout may write", () => {
     for (const n of [3, 4]) assert.deepEqual(ownViews(small(shapes[n][1]).layout!, data, ["small"]).small!.taps!.map(({ id, ...tap }) => tap), [{ run: "toggle@1", input: {} }], shapes[n][0]);
   });
 
+  test("random tags, 30,000 of them: the two readers of a template read each the same, and in none that is taken does data add a key to a tap's input", () => {
+    const data = { id: '1, "other": true', s: true, t: false, n: '{"other": true}' };
+    const parts = [
+      ..." | | |\u00a0|\u000b|\n|\t|/|=|'|\"|<|>|`|a|x|b|data-input|data-run|data-open|data-show|data-tap|style|class".split("|"),
+      ...`="toggle@1"|='{"id": {{id}}}'|="{&quot;id&quot;: {{id}}}"|='{"id": {{id}}, "k": 1}'|="{{n}}"|='{{n}}'|="ui#{{id}}"|="more"`.split("|"),
+      ..."{{id}}|{{#s}}|{{/s}}|{{^t}}|{{/t}}|&quot;|</p|<b|<!--|-->|--!>|<!|<svg>|<title>|x=|a'|a\"".split("|"),
+    ];
+    // The same tags every run: a generator with a fixed start.
+    let seed = 391;
+    const next = (n: number) => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0), (seed >>> 8) % n);
+    const whole = [JSON.stringify({}), JSON.stringify({ id: data.id }), JSON.stringify({ id: data.id, k: 1 })];
+    let taken = 0;
+    for (let k = 0; k < 30_000; k++) {
+      let mid = "";
+      for (let j = next(9) + 1; j > 0; j--) mid += parts[next(parts.length)];
+      const html = next(2) ? `<p data-run="toggle@1" ${mid}>x</p>` : `<p data-run="toggle@1"${mid}>x</p><i ${mid}>y</i>`;
+      const read = small(html);
+      assert.ok(!read.errors.some((e) => e.includes("can be read two ways")), `the readers differ on ${JSON.stringify(html)}: ${read.errors.join("; ")}`);
+      if (!read.layout) continue;
+      taken++;
+      for (const tap of ownViews(read.layout, data, ["small"]).small!.taps ?? []) if ("run" in tap) assert.ok(whole.includes(JSON.stringify(tap.input)), `${JSON.stringify(html)} gives a tap the input ${JSON.stringify(tap.input)}`);
+    }
+    assert.ok(taken > 2_000, `only ${taken} of the tags were taken: the test tries too little`);
+  });
+
   test("a section keeps one attribute or another: every one of them is a tap of the layout's, and each is checked", () => {
     const either = small(`<p {{#done}}data-run="untick@1"{{/done}} {{^done}}data-run="tick@1" data-input='{"id": {{id}}}'{{/done}}>x</p>`);
     assert.deepEqual([either.errors, either.layout!.runs], [[], ["untick@1", "tick@1"]]);
