@@ -37,8 +37,6 @@ async function installFromFileOrLink() {
       const fetchIt = h("button", { type: "submit" }, "Fetch");
       const status = h("div", { class: "small error" });
       const tryLink = async (url) => {
-        // One link at a time: a link dropped while another is fetched stays in the box, for Fetch once that one is done.
-        if (fetchIt.getAttribute("aria-busy") === "true") return;
         const waited = buttonWaits(fetchIt, "Fetching…");
         status.textContent = "";
         try {
@@ -62,7 +60,8 @@ async function installFromFileOrLink() {
         const file = e.dataTransfer?.files?.[0];
         const dropped = e.dataTransfer?.getData("text/uri-list")?.split("\n").find((l) => l && !l.startsWith("#"));
         if (file) close(file);
-        else if (dropped) ((link.value = dropped.trim()), tryLink(link.value));
+        // One link at a time: a link dropped while another is fetched is left out, and the box keeps the one that is.
+        else if (dropped && fetchIt.getAttribute("aria-busy") !== "true") ((link.value = dropped.trim()), tryLink(link.value));
       });
       return [sheetHead(null, "Install from a file or link", "Hewn reads it before anything is installed."), zone, input, h("div", { class: "stack-sm" }, h("div", { class: "eyebrow" }, "Or a link someone shared"), form, status), sheetActions(h("button", { onclick: () => close(null) }, "Cancel"))];
     },

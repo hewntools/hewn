@@ -244,6 +244,11 @@ function openFromTool(m, frame) {
 
 /** The least time between two renewals of a tool screen's session (one page, one frame). */
 const RENEW_GAP_MS = 3000;
+/**
+ * How long a tool's page has to come once its way in has answered, before the loader over its screen goes. The way
+ * in's own page sends the frame on at once, so nothing more for this long is a way in that failed.
+ */
+const TOOL_PAGE_MS = 10000;
 
 async function appPage(id, q) {
   const here = stillHere();
@@ -263,19 +268,26 @@ async function appPage(id, q) {
   // The frame shows nothing while it loads: when that takes longer than the loader waits, the loader stands in the
   // middle of where the screen will be. It goes when the tool's screen is there: the tool says so ("ready"), or its
   // page has loaded, for a tool that doesn't say. The way in answers a page of its own that sends the frame on to the
-  // tool's, so the tool's page is the frame's second load. (A way in that failed has no second: its error stays
-  // under the loader.)
+  // tool's, so the tool's page is the frame's second load. A way in that failed has no second (its error, or the
+  // browser's own, is all that comes): the loader doesn't keep moving over it. Once the way in's page is there, the
+  // tool's has TOOL_PAGE_MS to come.
   let waited = null;
   let loads = 0;
+  let givenUp = 0;
   const loading = (on) => {
     frame.classList.toggle("loading", on);
     waited?.();
+    clearTimeout(givenUp);
     waited = on ? loaderAfter((el) => frame.parentNode?.appendChild(h("div", { class: "wait-center" }, el)) ?? false, { size: 44 }) : null;
     if (on) loads = 0;
   };
-  frame.addEventListener("load", () => waited && ++loads === 2 && loading(false));
+  frame.addEventListener("load", () => {
+    if (!waited) return;
+    if (++loads === 2) return loading(false);
+    givenUp = setTimeout(() => loading(false), TOOL_PAGE_MS);
+  });
   loading(true);
-  onLeave(() => waited?.());
+  onLeave(() => (waited?.(), clearTimeout(givenUp)));
   const reload = async () => {
     invalidateCaps();
     loading(true);

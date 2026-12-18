@@ -948,7 +948,7 @@ export const operations = {
     if (!/, and again$/.test(now?.purpose)) throw new Error(`purpose ${now?.purpose}`);
   });
 
-  await step("the loader in the three waits that show nothing: opening Hewn with its pages' code still on its way shows it at 80 px in the middle of the window, still with its word under it when motion is reduced, and the first screen takes its place, as it does with Hewn's first answer held back; a tool's screen held back shows it at 44 px in the middle of where the screen will be, still there when the frame is shown empty after 1.5 s, then the screen without it, by its page's load for a tool that doesn't say it is ready; Install held back shows it at 16 px before the button's words, in the button's colour, and the button is itself again when the wait fails (hewn #373)", async () => {
+  await step("the loader in the three waits that show nothing: opening Hewn with its pages' code still on its way shows it at 80 px in the middle of the window, still with its word under it when motion is reduced, and the first screen takes its place, as it does with Hewn's first answer held back; a tool's screen held back shows it at 44 px in the middle of where the screen will be, still there when the frame is shown empty after 1.5 s, then the screen without it, by its page's load for a tool that doesn't say it is ready, and it goes from over a way in that failed; Install held back shows it at 16 px before the button's words, in the button's colour, and the button is itself again when the wait fails (hewn #373)", async () => {
     /** A request held until `go()`, then sent on (or failed); `off()` once what it held has been seen to go on. */
     const hold = async (url: string | RegExp, { fail = false } = {}) => {
       let go = () => {};
@@ -1058,6 +1058,21 @@ export const operations = {
       await toolLoader.waitFor({ state: "detached" });
       await page.locator(".app-frame:not(.loading)").waitFor();
       await held.off();
+
+      // A way in that fails answers its error and nothing more: the loader comes, then goes, and the error shows.
+      await page.goto(`${web}/#/`);
+      await page.locator("#app main.home").waitFor();
+      const auth = /\/tools\/ui-counter\/auth/;
+      await page.route(auth, (r: any) => r.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ error: "invalid or expired ticket; open it again from Hewn" }) }));
+      try {
+        await page.goto(`${web}/#/app/ui-counter`);
+        await toolLoader.waitFor();
+        await page.frameLocator(".app-frame").getByText("invalid or expired ticket").waitFor();
+        await toolLoader.waitFor({ state: "detached", timeout: 15_000 });
+        if (await page.locator(".app-frame.loading").count()) throw new Error("the failed way in's error is out of sight");
+      } finally {
+        await page.unroute(auth);
+      }
     } finally {
       await page.evaluate(() => {
         const w = window as any;
