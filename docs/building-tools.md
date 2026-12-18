@@ -101,7 +101,7 @@ In the web client: the **New** tile on Home, or press `n`. Describe it:
 
 Paste or drop a screenshot, a sketch, a script to port or data to import, or use **Attach**: up to 5 images and text files up to 256 KB each, per message. They go to the intake and the builder, and stay with the build.
 
-The agent that [builds your tools](concepts.md#hewns-two-jobs) (Settings › AI) first talks it through. Each question comes with the default it would assume, so "ok" answers them all; **Draft now** skips ahead with those assumptions.
+The agent that [builds your tools](concepts.md#hewns-two-jobs) (Settings › AI) first talks it through. Each question comes with the default it would assume, so "ok" answers them all; **Draft now** skips ahead with those assumptions. Where the row under the box (**Attach**, **Draft now**, the model, **Send**) doesn't fit on one line, as in a tool's change panel or on a phone, it goes on to a second.
 
 Then it proposes a **spec**: a short brief of what the tool is for, what it keeps, what you decided, what it needs (its [grants](concepts.md#grants)) and how it should feel, plus any [widgets](using-hewn.md#home) or [schedules](concepts.md#schedules). The builder designs the operations and the screen from it and from your words; **Show brief** has the whole brief.
 
