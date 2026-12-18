@@ -162,25 +162,26 @@ try {
     try {
       const button = page.locator(".home-edit:not(.ds-show)");
       const tip = page.locator(".home-edit:not(.ds-show) + .tip");
-      const visibility = () => tip.evaluate((t: Element) => getComputedStyle(t).visibility);
+      // No clock is read here: the wait is the rule's own delay, and the test waits for what the rule then shows.
+      const handle = await tip.elementHandle();
+      const shown = (want: boolean) => page.waitForFunction(([t, w]: [Element, boolean]) => (getComputedStyle(t).visibility === "visible" && getComputedStyle(t).opacity === "1") === w, [handle, want] as const, { timeout: 5000 });
       await button.scrollIntoViewIfNeeded();
+      assert.equal(await tip.evaluate((t: Element) => getComputedStyle(t).visibility), "hidden");
       await button.hover();
-      await page.waitForTimeout(150);
-      assert.equal(await visibility(), "hidden", "not at once");
-      await page.waitForTimeout(700);
-      assert.equal(await visibility(), "visible");
-      assert.equal(await tip.evaluate((t: Element) => getComputedStyle(t).opacity), "1");
+      assert.equal(await tip.evaluate((t: Element) => getComputedStyle(t).transitionDelay), "0.4s", "a wait under the pointer");
+      await shown(true);
       const [b, t, screen] = [await box(button), await box(tip), await box(page.locator(".ds-screen").filter({ has: button }))];
       near(t.right, b.right, "it ends at the button's right edge");
       near(b.top - t.bottom, 6, "6 px over the button");
       assert.ok(t.left >= screen.left && t.right <= screen.right && t.top >= screen.top, "inside the window");
-      // Across the 6 px between them and onto the tooltip: it stays.
-      await page.mouse.move(t.left + t.width / 2, t.top + t.height / 2, { steps: 12 });
-      await page.waitForTimeout(400);
-      assert.equal(await visibility(), "visible", "it stays while the pointer is on it");
-      await page.mouse.move(t.left - 120, t.top - 80, { steps: 4 });
-      await page.waitForTimeout(500);
-      assert.equal(await visibility(), "hidden", "and goes when the pointer has left both");
+      // In the 6 px between them the pointer is still on the tooltip, so it stays; and on the tooltip itself.
+      await page.mouse.move(b.left + b.width / 2, (t.bottom + b.top) / 2);
+      assert.equal(await tip.evaluate((el: Element) => el.matches(":hover")), true, "the gap belongs to the tooltip");
+      await page.mouse.move(t.left + t.width / 2, t.top + t.height / 2);
+      assert.equal(await tip.evaluate((el: Element) => el.matches(":hover")), true);
+      await shown(true);
+      await page.mouse.move(t.left - 120, t.top - 80);
+      await shown(false);
     } finally {
       await close();
     }
@@ -199,15 +200,16 @@ try {
         reached = await mark.evaluate((m: Element) => document.activeElement === m);
       }
       assert.ok(reached, "the mark takes the keyboard's focus");
-      await page.waitForTimeout(60);
-      assert.equal(await tip.evaluate((t: Element) => getComputedStyle(t).visibility), "visible", "at once");
-      await page.waitForTimeout(400);
+      assert.equal(await mark.evaluate((m: Element) => m.matches(":focus-visible")), true);
+      assert.equal(await tip.evaluate((t: Element) => getComputedStyle(t).transitionDelay), "0s", "no wait on keyboard focus");
+      const handle = await tip.elementHandle();
+      const shown = (want: boolean) => page.waitForFunction(([t, w]: [Element, boolean]) => (getComputedStyle(t).visibility === "visible" && getComputedStyle(t).opacity === "1") === w, [handle, want] as const, { timeout: 5000 });
+      await shown(true);
       const [m, t] = [await box(mark), await box(tip)];
       near(t.left, m.left, "it starts at the mark's left edge");
       near(t.top - m.bottom, 6, "6 px under the mark");
       await page.keyboard.press("Tab");
-      await page.waitForTimeout(400);
-      assert.equal(await tip.evaluate((t: Element) => getComputedStyle(t).visibility), "hidden", "and goes with the focus");
+      await shown(false);
     } finally {
       await close();
     }
