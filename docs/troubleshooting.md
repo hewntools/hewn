@@ -187,6 +187,11 @@ exec /path/to/chrome-headless-shell --no-sandbox "$@"
 
 Better still, run Hewn as a user other than root.
 
+A wrapper has to pass its open files on to the browser, as `exec` does. Since 0.4.17 Hewn holds a pipe to the browser, and a browser that doesn't get the pipe doesn't start: it says "Remote debugging pipe file descriptors are not open".
+
+**Headless browsers left running, or `hewn-browser-…` folders in a temp folder**
+Before 0.4.17, a Hewn that was killed, or ended by a timeout, during a visual check left the check's browser running. The browser's profile folder stayed too: `hewn-browser-…`, in `tmp` in Hewn's data folder or in the system's temp folder. Since 0.4.17 the browser quits when the Hewn that started it is gone. The next check removes a profile folder whose browser is gone, once nothing was added to the folder for a minute. A browser that an older Hewn left runs until you stop it: `pgrep -fl hewn-browser-` lists them.
+
 ## Tools
 
 **A tool's call gets "egress denied: … is not in this capability's approved hosts"**

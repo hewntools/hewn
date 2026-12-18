@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { createSocket } from "node:dgram";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { once } from "node:events";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -14,6 +16,7 @@ import { widgetAppHtml } from "@hewntools/host-workerd/surface/widget-app.ts";
 import type { CapabilityBuilder } from "@hewntools/cli/builders/types.ts";
 import type { Platform } from "@hewntools/core/platform.ts";
 import type { Home } from "@hewntools/cli/home.ts";
+import { processes, signalGroup } from "@hewntools/cli/supervisor/group.ts";
 import { chromiumCheck, findBrowser, launchBrowser, type VisualCheck } from "@hewntools/cli/visual.ts";
 import type { Validation } from "@hewntools/core/platform/validation.ts";
 import { editJson, platformWith, setup } from "./helpers.ts";
@@ -572,6 +575,130 @@ renderWidget(document.getElementById("shown"), { ...view, reveal: "A long answer
     } finally {
       await b.close();
       server.close();
+    }
+  });
+});
+
+describe("the browser ends with the process that started it (#388)", () => {
+  // On every machine with a browser: the system closes the browser's pipe on macOS and on Linux alike.
+  const browser = findBrowser();
+  const skip = !browser && "no Chromium-based browser on this machine";
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  /**
+   * What a process of its own runs: it starts the browser, as a check does. With "close" it closes the browser and
+   * ends by itself. Otherwise it says "started" and never closes it (and ends after a minute, so that a test run that
+   * is itself killed leaves nothing for long). With "another", it runs as if it were another user.
+   */
+  const STARTER = `import { launchBrowser } from "@hewntools/cli/visual.ts";
+const [, browser, how, user] = process.argv;
+const uid = process.getuid();
+if (user === "another") process.getuid = () => uid + 1;
+const b = await launchBrowser(browser);
+if (how === "close") await b.close();
+else console.log("started"), setTimeout(() => process.exit(1), 60_000);`;
+  /**
+   * Start that process with `dir` as its temp folder, where a CLI command's browser has its profile. It leads a
+   * process group of its own, so `stop` ends a browser that a failing run left. `timeout` is spawn's own.
+   */
+  const start = (dir: string, opts: { close?: boolean; timeout?: number; user?: "another" } = {}) => {
+    const proc = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", "--input-type=module", "-e", STARTER, browser!, opts.close ? "close" : "hold", opts.user ?? "this"], {
+      cwd: join(import.meta.dirname, ".."),
+      env: { ...process.env, TMPDIR: dir },
+      stdio: ["ignore", "pipe", "inherit"],
+      detached: true,
+      ...(opts.timeout ? { timeout: opts.timeout } : {}),
+    });
+    const exit = once(proc, "exit") as Promise<[number | null, NodeJS.Signals | null]>;
+    const started = Promise.race([once(proc.stdout!, "data").then(() => true), exit.then(() => false)]);
+    return { proc, exit, started, stop: () => signalGroup(proc.pid!, "SIGKILL", true) };
+  };
+  const scratch = () => mkdtempSync(join(tmpdir(), "hewn-starter-"));
+  /** The profile folders in `dir`. */
+  const profiles = (dir: string) => readdirSync(dir).filter((name) => name.startsWith("hewn-browser-")).sort();
+  /** A profile folder from before, in `dir`: nothing was added to it for five minutes. */
+  const settled = (dir: string, name: string) => {
+    const before = new Date(Date.now() - 5 * 60_000);
+    mkdirSync(join(dir, name), { recursive: true });
+    utimesSync(join(dir, name), before, before);
+  };
+  /** How many running processes have `name` in their command line: a browser and its helpers have their profile folder's. */
+  const running = (name: string) => processes().filter(([, command]) => command.includes(name)).length;
+  /** Whether no process has `name` in its command line any more, a few seconds on (a full browser takes five to quit). */
+  const gone = async (name: string) => {
+    for (const until = Date.now() + 20_000; running(name) && Date.now() < until; ) await sleep(200);
+    return running(name) === 0;
+  };
+
+  test("a SIGKILL to the process: no browser is left a few seconds later, and the next start removes the profile folder it left", { skip, timeout: 120_000 }, async () => {
+    const dir = scratch();
+    const first = start(dir);
+    try {
+      assert.equal(await first.started, true, "the browser started");
+      const [profile] = profiles(dir);
+      assert.ok(running(profile) > 0, "the browser runs");
+      first.proc.kill("SIGKILL");
+      await first.exit;
+      assert.equal(await gone(profile), true, "no browser is left");
+      assert.deepEqual(profiles(dir), [profile], "its profile folder stays: nothing was there to remove it");
+      settled(dir, profile);
+      assert.deepEqual(await start(dir, { close: true }).exit, [0, null], "the next start, and its close()");
+      assert.deepEqual(profiles(dir), []);
+    } finally {
+      first.stop();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("the same when a timeout ends the process (spawn's `timeout`, a SIGTERM: no close() runs)", { skip, timeout: 180_000 }, async () => {
+    // The timeout must end a browser that is up: on a machine too busy to start one in 5 s, a longer one is tried.
+    for (let timeout = 5_000; ; timeout *= 2) {
+      const dir = scratch();
+      const starter = start(dir, { timeout });
+      try {
+        const started = await starter.started;
+        const [, signal] = await starter.exit;
+        if (!started && timeout < 40_000) continue;
+        assert.equal(started, true, "the browser started before the timeout");
+        assert.equal(signal, "SIGTERM");
+        const [profile] = profiles(dir);
+        assert.equal(await gone(profile), true, "no browser is left");
+        return;
+      } finally {
+        starter.stop();
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+  });
+
+  test("a start removes only a profile folder whose browser is gone: not one a browser still runs on, one made a moment ago, or another user's", { skip, timeout: 120_000 }, async () => {
+    const dir = scratch();
+    const [left, inUse, fresh] = ["hewn-browser-left00", "hewn-browser-inuse0", "hewn-browser-fresh0"];
+    // A stand-in for a browser that still runs on its profile folder: a process with the folder in its command line.
+    const other = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60_000)", "--", `--user-data-dir=${join(dir, inUse)}`], { stdio: "ignore" });
+    try {
+      settled(dir, left);
+      settled(dir, inUse);
+      mkdirSync(join(dir, fresh));
+      assert.deepEqual(await start(dir, { close: true, user: "another" }).exit, [0, null]);
+      assert.deepEqual(profiles(dir), [fresh, inUse, left], "another user's start removes none of them");
+      assert.deepEqual(await start(dir, { close: true }).exit, [0, null]);
+      assert.deepEqual(profiles(dir), [fresh, inUse]);
+    } finally {
+      other.kill("SIGKILL");
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a normal close() works as before: the browser is gone, its profile folder too, and the process ends by itself", { skip, timeout: 60_000 }, async () => {
+    const dir = scratch();
+    const starter = start(dir, { close: true });
+    try {
+      assert.deepEqual(await starter.exit, [0, null]);
+      assert.deepEqual(profiles(dir), []);
+      assert.equal(await gone(dir), true, "no browser is left");
+    } finally {
+      starter.stop();
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });

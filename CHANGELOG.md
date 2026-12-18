@@ -26,6 +26,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 - Settings › About's upgrade card shows a list under a changelog entry as items of their own, one under the other. Until now they ran together in one line with a stray " - " between them. See [Upgrade](docs/quickstart.md#upgrade).
 - **A connection an agent made shows on Accounts while it waits for you.** A new connection that an agent submitted, and that waited for your approval, was listed only in the Inbox. Accounts now has a row for it that says it waits for your approval, and a click opens its build page, where you allow it or not. See [Connections](docs/connections.md#getting-one).
 - The preview that **Try it** opens on a held change could draw over another page, if you went there in the same tab while the preview was still loading. It now draws only while you're still on it.
+- **The browser that checks a tool's screens quits when Hewn does.** Hewn draws a new or changed tool's screens and widgets in a headless browser before they go live. When the Hewn that ran that check was killed, or ended by a timeout, the browser stayed running and its profile folder (`hewn-browser-…`) stayed in the temp folder. Now the browser quits when the Hewn that started it is gone, however that Hewn ended, and the next check removes a profile folder whose browser is gone. See [Troubleshooting](docs/troubleshooting.md#building).
 
 ## 0.4.16 (2026-12-17)
 

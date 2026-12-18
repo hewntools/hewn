@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { homedir, platform } from "node:os";
@@ -11,6 +11,7 @@ import { sourceAsset } from "./assets.ts";
 import { readInside } from "./inside.ts";
 import { whereOnPath } from "./on-path.ts";
 import { scratchDir } from "./scratch.ts";
+import { processes } from "./supervisor/group.ts";
 import { clickThrough, defectLines, layoutDefects, type MeasuredPage, onScreen, type ScreenDefects } from "./defects.ts";
 import { uiCsp, widgetFrame, withShim } from "@hewntools/host-workerd/surface/ui.ts";
 
@@ -334,6 +335,37 @@ async function devtoolsUrl(profile: string, timeoutMs: number, exited: () => boo
   throw new Error("the browser didn't start");
 }
 
+/** A browser's profile folder, in the scratch folder: `hewn-browser-` and six characters of its own. */
+const PROFILE = "hewn-browser-";
+/** A profile folder nothing was added to for this long isn't one made a moment ago, for a browser about to start. */
+const PROFILE_SETTLED_MS = 60_000;
+
+/**
+ * The profile folders that browsers before this one left in the scratch folder: the process that started one was
+ * killed or ended by a timeout, so its `close` never ran. A folder is removed when its browser is gone (no running
+ * process has the folder's name in its command line, as a browser and its helpers do in `--user-data-dir`) and
+ * nothing was added to it in the last minute. Only this user's own folders: the system's temp folder can be one that
+ * others write to, and a folder of someone else's is left alone, with whatever it links to. When the processes can't
+ * be listed, nothing is removed. It never fails the start it runs before.
+ */
+function removeLeftoverProfiles(): void {
+  try {
+    const dir = scratchDir();
+    const settled = readdirSync(dir).filter((name) => {
+      if (!name.startsWith(PROFILE)) return false;
+      const at = lstatSync(join(dir, name), { throwIfNoEntry: false });
+      return !!at?.isDirectory() && at.uid === process.getuid?.() && Date.now() - at.mtimeMs > PROFILE_SETTLED_MS;
+    });
+    if (!settled.length) return;
+    // This process is always among them: an empty list is one that couldn't be read (no `ps`).
+    const running = processes();
+    if (!running.length) return;
+    for (const name of settled) if (!running.some(([, command]) => command.includes(name))) rmSync(join(dir, name), { recursive: true, force: true });
+  } catch {
+    // a temp dir
+  }
+}
+
 /** The tallest part of a whole-page render, in image px, and the most pixels in one (see `wholePageParts`). */
 const MAX_PART_PX = 2000;
 const MAX_PART_PIXELS = 1_600_000;
@@ -368,17 +400,23 @@ export interface Browser {
  * dependencies): the visual check's, and the build-quality bench's. A browser that won't start
  * throws, saying why ("the browser (chrome) didn't start: …"). Nothing waits forever: a page that
  * blocks (an endless loop) fails the call after `callTimeoutMs`, and alert/confirm/prompt are
- * dismissed.
+ * dismissed. The browser ends with the process that started it, however that ends: Chromium quits when its DevTools
+ * pipe closes (`--remote-debugging-pipe`, file descriptors 3 and 4), and the system closes the pipe when this process
+ * is gone. Nothing is sent on the pipe: Hewn talks to the browser over the port. The profile folder such a browser
+ * leaves is removed at the next start (`removeLeftoverProfiles`).
  */
 export async function launchBrowser(binary: string, opts: { flags?: string[]; loadTimeoutMs?: number; callTimeoutMs?: number } = {}): Promise<Browser> {
   const loadTimeoutMs = opts.loadTimeoutMs ?? 30_000;
   const callTimeoutMs = opts.callTimeoutMs ?? 60_000;
-  const profile = mkdtempSync(join(scratchDir(), "hewn-browser-"));
+  removeLeftoverProfiles();
+  const profile = mkdtempSync(join(scratchDir(), PROFILE));
   // WebRTC sends no UDP of its own: Chrome, Edge, Brave and Chromium ignore
   // --force-webrtc-ip-handling-policy and read the preference only, which a fresh profile doesn't have.
   mkdirSync(join(profile, "Default"), { recursive: true });
   writeFileSync(join(profile, "Default", "Preferences"), JSON.stringify({ webrtc: { ip_handling_policy: "disable_non_proxied_udp" } }));
-  const child = spawn(binary, ["--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--disable-extensions", ...QUIET, ...(opts.flags ?? []), "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+  const child = spawn(binary, ["--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--disable-extensions", ...QUIET, ...(opts.flags ?? []), "--remote-debugging-port=0", "--remote-debugging-pipe", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"] });
+  // The pipe is only held open. A browser that goes first resets it: that isn't an error of its own.
+  for (const end of child.stdio.slice(3)) end?.on("error", () => {});
   let stderr = "";
   let exited = false;
   child.stderr!.on("data", (d) => (stderr = (stderr + d).slice(-4000)));
@@ -386,7 +424,7 @@ export async function launchBrowser(binary: string, opts: { flags?: string[]; lo
   child.on("error", (e) => ((exited = true), (stderr += `\nerror: ${e.message}`)));
   const close = async () => {
     // Cleanup never fails anything: wait for the browser to be gone before removing its profile
-    // (it may still be writing to it), and leave leftovers to the OS temp cleaner.
+    // (it may still be writing to it), and leave leftovers to the next start (`removeLeftoverProfiles`).
     const gone = exited ? Promise.resolve() : new Promise<void>((r) => child.once("exit", () => r()));
     child.kill("SIGKILL");
     await Promise.race([gone, sleep(3000)]);
@@ -405,7 +443,7 @@ export async function launchBrowser(binary: string, opts: { flags?: string[]; lo
     });
   } catch {
     await close();
-    const why = stderr.split("\n").map((l) => l.replace(/^\[[^\]]*\]\s*/, "").trim()).find((l) => /error|fail|denied|cannot|missing/i.test(l));
+    const why = stderr.split("\n").map((l) => l.replace(/^\[[^\]]*\]\s*/, "").trim()).find((l) => /error|fail|denied|cannot|missing|not open/i.test(l));
     throw new Error(`the browser (${binary.split("/").pop()}) didn't start${why ? `: ${why.slice(0, 200)}` : ""}`);
   }
   let next = 0;
