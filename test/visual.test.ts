@@ -545,11 +545,11 @@ describe("visual validation: widgets", () => {
     assert.equal(await fits(withButtons(71), "large"), false, "71 don't");
   });
 
-  test("a list shows the rows its box holds and counts the rest; in a chat, where the card grows with its rows, its size says how many; a large widget's buttons wrap to a second row (#263)", { skip: !anyBrowser && "no Chromium-based browser on this machine" }, async () => {
+  test("a list shows the rows its box holds and counts the rest; in a chat, where the card grows with its rows, its size says how many; a large widget's buttons wrap to a second row (#263); a box that grows gets its rows back (#378)", { skip: !anyBrowser && "no Chromium-based browser on this machine" }, async () => {
     // The chat's page styles its card as tall as its content (#w .jw { height: auto }): its own CSS, with Home's boxes beside it.
     const chat = /<style>([\s\S]*)<\/style>/.exec(await widgetAppHtml(sourceAsset))![1];
-    const html = `<!doctype html><meta charset="utf-8"><style>${chat}</style><style>.box { margin: 8px; } .box.small { width: 158px; height: 158px; } .box.medium { width: 338px; height: 158px; } .box.large { width: 338px; height: 354px; }</style>
-<div id="home"></div><div id="w"></div><div id="buttons"></div><div id="shown" class="box small"></div>
+    const html = `<!doctype html><meta charset="utf-8"><style>${chat}</style><style>.box { margin: 8px; } .box.small { width: 158px; height: 158px; } .box.medium { width: 338px; height: 158px; } .box.large { width: 338px; height: 354px; } .grows { transition: width .2s ease, height .2s ease; }</style>
+<div id="home"></div><div id="w"></div><div id="buttons"></div><div id="shown" class="box small"></div><div id="kept" class="box small grows"></div>
 <script type="module">
 import { renderWidget } from "/platform-ui/widgets.js";
 const view = { template: "list", items: ["One", "Two", "Three", "Four", "Five"].map((title) => ({ title, detail: "A line under it" })) };
@@ -561,11 +561,29 @@ for (const size of ["small", "medium", "large"]) {
 const long = { template: "text", text: "A note.", buttons: [1, 2].map((n) => ({ label: "Mark the whole thing as done today", operation: "done@" + n })) };
 for (const size of ["medium", "large"]) renderWidget(document.getElementById("buttons").appendChild(Object.assign(document.createElement("div"), { className: "box " + size })), long, { size, title: "Note", onButton: () => {} });
 renderWidget(document.getElementById("shown"), { ...view, reveal: "A long answer. ".repeat(30) }, { size: "small", title: "List" });
+// A box that changes size over a moment and keeps the widget it has.
+renderWidget(document.getElementById("kept"), view, { size: "small", title: "List" });
+</script>`;
+    // A widget's preview as Info and the add sheet draw it (widgetPreview, web/app/widgets.js), with the web client's
+    // own styles: a size switch sets the box's class, which animates its width and height, and draws the widget anew.
+    const [ui, app] = [text((await sourceAsset("platform-ui/ui.css"))!), text((await sourceAsset("web/app.css"))!)];
+    const previewHtml = `<!doctype html><meta charset="utf-8"><style>${ui}</style><style>${app}</style>
+<div class="widget-preview-stage"><div id="preview" class="widget-preview w-small"><div class="widget-slot"></div></div></div>
+<script type="module">
+import { renderWidget } from "/platform-ui/widgets.js";
+const view = { template: "list", items: ["One", "Two", "Three", "Four", "Five"].map((title) => ({ title, detail: "A line under it" })) };
+window.draw = (size) => {
+  const preview = document.getElementById("preview");
+  preview.className = "widget-preview w-" + size;
+  renderWidget(preview.firstElementChild, view, { size, title: "List" });
+};
+draw("small");
 </script>`;
     const server = createServer(async (req, res) => {
-      const asset = req.url === "/" ? undefined : await sourceAsset(req.url!.slice(1));
-      if (req.url !== "/" && !asset) return void res.writeHead(404).end();
-      res.writeHead(200, { "content-type": req.url === "/" ? "text/html" : "text/javascript" }).end(asset ? text(asset) : html);
+      const own = req.url === "/" ? html : req.url === "/preview" ? previewHtml : undefined;
+      const asset = own ? undefined : await sourceAsset(req.url!.slice(1));
+      if (!own && !asset) return void res.writeHead(404).end();
+      res.writeHead(200, { "content-type": own ? "text/html" : "text/javascript" }).end(asset ? text(asset) : own);
     }).listen(0, "127.0.0.1");
     const b = await launchBrowser(anyBrowser!);
     try {
@@ -586,6 +604,30 @@ renderWidget(document.getElementById("shown"), { ...view, reveal: "A long answer
       await page.eval(`document.querySelector("#shown .jw-show").click()`);
       await new Promise((r) => setTimeout(r, 400));
       assert.deepEqual(await page.eval(`[!!document.querySelector("#shown .jw-reveal"), document.querySelector("#shown .jw-more")?.textContent ?? null]`), [true, null]);
+      // A box that grows over a moment (hewn #378): the list is first fitted while the box is still small; grown, it
+      // has every row. Small again, two rows and the count, as before.
+      const grow = async (size: string) => {
+        await page.eval(`document.getElementById("kept").className = "box grows ${size}"`);
+        await new Promise((r) => setTimeout(r, 700));
+        return shown("#kept");
+      };
+      assert.deepEqual(await shown("#kept"), ["2 +3 more"]);
+      assert.deepEqual(await grow("large"), ["5 all"]);
+      assert.deepEqual(await grow("small"), ["2 +3 more"]);
+      // The same in a widget's preview, where the switch draws the widget anew: small to large shows all five rows,
+      // back to small two and the count, medium (as tall as small) the same, large all five again.
+      const preview = await b.page({ name: "preview", width: 800, height: 600, mobile: false, scale: 1 });
+      await preview.goto(`http://127.0.0.1:${(server.address() as AddressInfo).port}/preview`, 700);
+      assert.deepEqual(preview.errors, []);
+      const at = async (size?: string) => {
+        if (size) await preview.eval(`draw(${JSON.stringify(size)})`), await new Promise((r) => setTimeout(r, 700));
+        return preview.eval<string>(`(() => { const w = document.querySelector("#preview .jw"); return w.querySelectorAll(".jw-item").length + " " + (w.querySelector(".jw-more")?.textContent ?? "all") + " in " + w.offsetWidth + "×" + w.offsetHeight; })()`);
+      };
+      assert.equal(await at(), "2 +3 more in 158×158");
+      assert.equal(await at("large"), "5 all in 338×354");
+      assert.equal(await at("small"), "2 +3 more in 158×158");
+      assert.equal(await at("medium"), "2 +3 more in 338×158");
+      assert.equal(await at("large"), "5 all in 338×354");
     } finally {
       await b.close();
       server.close();

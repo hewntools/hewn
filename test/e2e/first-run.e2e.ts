@@ -2674,6 +2674,253 @@ export const operations = {
     }
   });
 
+  await step("on a phone a tile moves by touch in Edit Home: held, a tool and a widget lift and land where the gap is, and the order holds after Done, a reload and on a desktop; a swipe that starts on a tile scrolls Home and lifts nothing; a lifted tile at the screen's bottom edge scrolls Home; in A–Z order a tool doesn't lift (#272)", async () => {
+    const before = await okJson("Home", ownerApi("/home"));
+    const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
+    const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-touch-"));
+    cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
+    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "touch-counter", name: "Touch Counter" }));
+    const installed = await sv.admin("install", { name: "Touch Counter", purpose: "Touch", dir, wait: true });
+    rmSync(dir, { recursive: true, force: true });
+    if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    // A short phone, so Home is taller than the screen with a few tiles on it.
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 420 }, isMobile: true, hasTouch: true });
+    try {
+      await okJson("placing the widget", ownerApi("/home/widgets", "POST", { id: "touch-counter", widget: "count", size: "small" }));
+      await ctx.addCookies(await page.context().cookies());
+      const phone = await ctx.newPage();
+      const cdp = await ctx.newCDPSession(phone);
+      const touch = (type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel", at?: { x: number; y: number }) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [{ x: Math.round(at.x), y: Math.round(at.y) }] : [] });
+      const TILES = ".home-grid > .tile[data-id]:not([hidden]), .home-grid > .tile-widget[data-key]";
+      const orderOf = (p: any): Promise<string[]> => p.evaluate((sel: string) => [...document.querySelectorAll<HTMLElement>(sel)].map((el) => el.dataset.id ?? el.dataset.key!), TILES);
+      /** A point on the nth tile, `across` of its width from its left edge, in the phone's window. */
+      const pointOn = async (n: number, across = 0.5) => {
+        // (Edit Home's tiles never hold still, so the page scrolls to it itself.)
+        return phone.evaluate(([sel, n, across]: [string, number, number]) => {
+          const el = document.querySelectorAll(sel)[n];
+          const box = el.getBoundingClientRect();
+          if (box.top < 70 || box.bottom > innerHeight - 70) el.scrollIntoView({ block: "center" });
+          const r = el.getBoundingClientRect();
+          return { x: r.left + r.width * across, y: r.top + r.height / 2 };
+        }, [TILES, n, across] as [string, number, number]);
+      };
+      const state = () => phone.evaluate(() => ({ lifted: document.querySelectorAll(".tile-lifted").length, gaps: document.querySelectorAll(".tile-gap").length, y: Math.round(scrollY) }));
+      const same = (what: string, got: string[], want: string[]) => {
+        if (got.join(" ") !== want.join(" ")) throw new Error(`${what}: ${got.join(" ")}, not ${want.join(" ")}`);
+      };
+      const editHome = async () => {
+        await phone.keyboard.press("e");
+        await phone.locator(".home-grid.editing").waitFor();
+      };
+      const done = async () => {
+        await phone.locator(".topbar button", { hasText: "Done" }).click();
+        await phone.locator(".home-grid:not(.editing)").waitFor();
+      };
+      await phone.goto(`${web}/#/`);
+      await phone.locator(".home-grid > .tile-widget[data-key]").waitFor();
+      const start = await orderOf(phone);
+      if (start.length < 4) throw new Error(`only ${start.length} tiles on Home`);
+      const widgetKey = start.at(-1)!;
+      await editHome();
+
+      // A tool: held, it lifts; over the third tile's right half the gap is after that tile; let go, it lands there.
+      const from = await pointOn(0);
+      const to = await pointOn(2, 0.8);
+      await touch("touchStart", from);
+      await phone.waitForTimeout(400);
+      let seen = await state();
+      if (seen.lifted !== 1 || seen.gaps !== 1) throw new Error(`a held tool: ${JSON.stringify(seen)}`);
+      same("a lifted tool keeps the order until it moves", await orderOf(phone), start);
+      await touch("touchMove", to);
+      await phone.screenshot({ path: shot("touch-move") });
+      await touch("touchEnd");
+      seen = await state();
+      if (seen.lifted || seen.gaps) throw new Error(`after letting go: ${JSON.stringify(seen)}`);
+      const moved = [start[1], start[2], start[0], ...start.slice(3)];
+      same("the tool moved by touch", await orderOf(phone), moved);
+      const left = await phone.evaluate((id: string) => document.querySelector<HTMLElement>(`.home-grid > .tile[data-id="${id}"]`)!.getAttribute("style"), start[0]);
+      if (left) throw new Error(`the tile that landed keeps a style of its own: ${left}`);
+
+      // A widget moves the same way: to the first tile's left half, so it is first. While it is held its gap is the
+      // widget's own box, so nothing under it moves up.
+      const last = moved.length - 1;
+      // Its place in the grid's layout, not what is painted: Edit Home's tiles never hold still, and the page scrolls to the tile that is held.
+      const boxOf = (sel: string) => phone.evaluate((sel: string) => { const el = document.querySelector<HTMLElement>(sel)!; return [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight].join(" "); }, sel);
+      const widgetBox = await boxOf(`.home-grid > .tile-widget[data-key="${widgetKey}"]`);
+      await touch("touchStart", await pointOn(last));
+      await phone.waitForTimeout(400);
+      if ((await state()).lifted !== 1) throw new Error("a held widget doesn't lift");
+      const gapBox = await boxOf(".home-grid > .tile-gap");
+      if (gapBox !== widgetBox) throw new Error(`a held widget's gap is ${gapBox}, not the widget's box ${widgetBox}`);
+      await touch("touchMove", await pointOn(0, 0.2));
+      await touch("touchEnd");
+      const withWidget = [widgetKey, ...moved.slice(0, last)];
+      same("the widget moved by touch", await orderOf(phone), withWidget);
+
+      // A widget redrawn while it is held (its tool's data changed, and Home redraws it in Edit Home too): what the
+      // finger went down on is gone from the page, and the tile still follows the finger and comes down when it
+      // lifts. While the finger is on it the tile is no drag source for the browser's own drag.
+      const WIDGET = `.home-grid > .tile-widget[data-key="${widgetKey}"]`;
+      const widgetNow = () => phone.evaluate((sel: string) => { const el = document.querySelector<HTMLElement>(sel)!; return { words: el.textContent, draggable: el.draggable, left: parseFloat(el.style.left) }; }, WIDGET);
+      const drawn = await widgetNow();
+      if (!drawn.draggable) throw new Error("a widget at rest is no drag source");
+      const on = await pointOn(0);
+      await touch("touchStart", on);
+      await phone.waitForTimeout(400);
+      const heldNow = await widgetNow();
+      if ((await state()).lifted !== 1 || heldNow.draggable) throw new Error(`a held widget: ${JSON.stringify({ ...(await state()), draggable: heldNow.draggable })}`);
+      await okJson("counting", ownerApi("/capabilities/touch-counter/invoke", "POST", { operation: "increment", input: {} }));
+      await phone.waitForFunction(([sel, was]: string[]) => document.querySelector(sel)!.textContent !== was, [WIDGET, drawn.words!], { timeout: 20_000 }).catch(() => {
+        throw new Error("a held widget isn't redrawn when its tool's data changes");
+      });
+      await touch("touchMove", { x: on.x + 30, y: on.y + 10 });
+      const follows = await widgetNow();
+      if (Math.round(follows.left - heldNow.left) !== 30) throw new Error(`a widget redrawn while held doesn't follow the finger: its left went from ${heldNow.left} to ${follows.left}`);
+      await touch("touchEnd");
+      seen = await state();
+      if (seen.lifted || seen.gaps) throw new Error(`a widget redrawn while held stays in the air: ${JSON.stringify(seen)}`);
+      if (!(await widgetNow()).draggable) throw new Error("a widget that came down is no drag source any more");
+      same("a widget held and let go where it stood", await orderOf(phone), withWidget);
+
+      // A touch the system takes away moves nothing: the tile goes back where it stood.
+      await touch("touchStart", await pointOn(1));
+      await phone.waitForTimeout(400);
+      await touch("touchMove", await pointOn(3, 0.8));
+      seen = await state();
+      if (seen.lifted !== 1 || seen.gaps !== 1) throw new Error(`a held tool before the touch is cancelled: ${JSON.stringify(seen)}`);
+      await touch("touchCancel");
+      seen = await state();
+      if (seen.lifted || seen.gaps) throw new Error(`after a cancelled touch: ${JSON.stringify(seen)}`);
+      same("a cancelled touch moves nothing", await orderOf(phone), withWidget);
+
+      // A swipe that starts on a tile: Home scrolls, nothing lifts, nothing moves.
+      await phone.evaluate(() => scrollTo(0, 0));
+      const swipe = await pointOn(2);
+      await touch("touchStart", swipe);
+      for (let i = 1; i <= 6; i++) await touch("touchMove", { x: swipe.x, y: swipe.y - i * 25 });
+      seen = await state();
+      await touch("touchEnd");
+      if (seen.lifted || seen.gaps) throw new Error(`a swipe on a tile lifted it: ${JSON.stringify(seen)}`);
+      await phone.waitForFunction(() => scrollY > 20, undefined, { timeout: 3000 }).catch(() => {
+        throw new Error("a swipe that starts on a tile doesn't scroll Home");
+      });
+      same("a swipe moves nothing", await orderOf(phone), withWidget);
+
+      // A lifted tile held at the screen's bottom edge scrolls Home.
+      await phone.evaluate(() => scrollTo(0, 0));
+      const hold = await pointOn(1);
+      await touch("touchStart", hold);
+      await phone.waitForTimeout(400);
+      await touch("touchMove", { x: hold.x, y: 410 });
+      await phone.waitForFunction(() => scrollY > 20, undefined, { timeout: 3000 }).catch(() => {
+        throw new Error("a lifted tile at the bottom edge doesn't scroll Home");
+      });
+      await touch("touchMove", hold);
+      await touch("touchEnd");
+      if ((await state()).lifted) throw new Error("the tile stays lifted after the edge");
+
+      // Done saves it: the same order after a reload on the phone, and on a desktop.
+      const landed = await orderOf(phone);
+      await done();
+      await phone.reload();
+      await phone.locator(".home-grid > .tile-widget[data-key]").waitFor();
+      same("the order after a reload", await orderOf(phone), landed);
+      await page.goto(`${web}/#/`);
+      await page.reload();
+      await page.locator(".home-grid > .tile-widget[data-key]").waitFor();
+      same("the order on a desktop", await orderOf(page), landed);
+
+      // In A–Z order a tool doesn't lift; a widget does.
+      await editHome();
+      await phone.locator('.topbar [aria-label="Order"] button', { hasText: "A–Z" }).click();
+      const tool = (await orderOf(phone)).findIndex((id) => id !== widgetKey);
+      await touch("touchStart", await pointOn(tool));
+      await phone.waitForTimeout(400);
+      seen = await state();
+      await touch("touchEnd");
+      if (seen.lifted) throw new Error("in A–Z order a held tool lifts");
+      await touch("touchStart", await pointOn((await orderOf(phone)).indexOf(widgetKey)));
+      await phone.waitForTimeout(400);
+      seen = await state();
+      await touch("touchEnd");
+      if (seen.lifted !== 1) throw new Error("in A–Z order a held widget doesn't lift");
+      await phone.locator('.topbar [aria-label="Order"] button', { hasText: "My order" }).click();
+      await done();
+
+      // "Move earlier" and "Move later" in a tile's menu, for a keyboard, a screen reader and anyone who can't drag: one
+      // place in the run, saved at once. The first tile has no "Move earlier", the last no "Move later".
+      await page.reload();
+      await page.locator(".home-grid > .tile-widget[data-key]").waitFor();
+      const menuOf = async (n: number) => {
+        await page.locator(TILES).nth(n).click({ button: "right" });
+        await page.locator(".menu.context").waitFor();
+        return (await page.locator(".menu.context button").allInnerTexts()).filter((t: string) => t.startsWith("Move "));
+      };
+      const shut = async () => {
+        await page.keyboard.press("Escape");
+        await page.locator(".menu.context").waitFor({ state: "detached" });
+      };
+      const savedOrder = async () => (await okJson("Home", ownerApi("/home"))).layout.filter((e: any) => !e.hidden).map((e: any) => (e.type === "icon" ? e.id : e.key));
+      const savedAs = async (what: string, want: string[]) => {
+        for (let i = 0; i < 40 && (await savedOrder()).join() !== want.join(); i++) await page.waitForTimeout(100);
+        same(what, await savedOrder(), want);
+      };
+      const run = await orderOf(page);
+      same("the first tile's moves", await menuOf(0), ["Move later"]);
+      await shut();
+      same("the last tile's moves", await menuOf(run.length - 1), ["Move earlier"]);
+      await shut();
+      same("a middle tile's moves", await menuOf(1), ["Move earlier", "Move later"]);
+      await page.locator(".menu.context button", { hasText: "Move earlier" }).click();
+      const earlier = [run[1], run[0], ...run.slice(2)];
+      same("the order after Move earlier", await orderOf(page), earlier);
+      await savedAs("the order saved after Move earlier", earlier);
+      // A mouse's drag back to the order the menu's move began from is saved too: a drag is compared with the order
+      // it started from, not with the one Home was drawn with. Then the menu's move again, for what follows.
+      const [first, second] = [(await page.locator(TILES).nth(0).boundingBox())!, (await page.locator(TILES).nth(1).boundingBox())!];
+      const grab = { x: first.x + first.width / 2, y: first.y + Math.min(first.height, 60) / 2 };
+      const after = { x: second.x + second.width * 0.8, y: second.y + Math.min(second.height, 60) / 2 };
+      await page.mouse.move(grab.x, grab.y);
+      await page.mouse.down();
+      await page.mouse.move(grab.x + 6, grab.y + 6, { steps: 3 });
+      await page.mouse.move(after.x, after.y, { steps: 6 });
+      // (A real drag says where it is again and again; the browser's test drag says it once for a move that stays on an element.)
+      await page.mouse.move(after.x + 1, after.y);
+      await page.mouse.up();
+      same("the order after a drag back", await orderOf(page), run);
+      await savedAs("the order saved after a drag back to where the menu's move began", run);
+      await menuOf(1);
+      await page.locator(".menu.context button", { hasText: "Move earlier" }).click();
+      await savedAs("the order saved after Move earlier, again", earlier);
+      // A widget moves the same way.
+      const was = earlier.indexOf(widgetKey);
+      const later = was < earlier.length - 1;
+      await menuOf(was);
+      await page.locator(".menu.context button", { hasText: later ? "Move later" : "Move earlier" }).click();
+      const dest = was + (later ? 1 : -1);
+      const swapped = [...earlier];
+      [swapped[was], swapped[dest]] = [swapped[dest], swapped[was]];
+      same("the order after a widget's move", await orderOf(page), swapped);
+      await savedAs("the order saved after a widget's move", swapped);
+      // In A–Z order a tool's menu has neither; a widget's still has them.
+      const laid = await okJson("Home", ownerApi("/home"));
+      await okJson("A–Z", ownerApi("/home/layout", "PUT", { entries: laid.layout.map(storedEntry), sort: "az" }));
+      await page.reload();
+      await page.locator(".home-grid > .tile-widget[data-key]").waitFor();
+      const az = await orderOf(page);
+      same("a tool's moves in A–Z order", await menuOf(az.findIndex((id) => id !== widgetKey)), []);
+      await shut();
+      if (!(await menuOf(az.indexOf(widgetKey))).length) throw new Error("in A–Z order a widget's menu has no Move earlier or Move later");
+      await shut();
+    } finally {
+      await ctx.close();
+      const gone = await ownerApi("/capabilities/touch-counter", "DELETE", { confirm: "touch-counter" });
+      if (gone.status !== 200) throw new Error(`deleting Touch Counter: ${gone.status}`);
+      await okJson("Home's layout as it was", ownerApi("/home/layout", "PUT", { entries: before.layout.map(storedEntry), sort: null }));
+      await okJson("the tools' order as it was", ownerApi("/home/order", "PUT", { ids: orderBefore }));
+    }
+  });
+
   await step("a widget its tool draws shows on Home at every size it offers, on a desktop and a phone, in light and dark, beside a card widget of the same tool; nothing its tool wrote runs or loads there, and markup in its data is text (#264)", async () => {
     // The fixture's hostile widget can't go live: the check fails a layout that holds what Hewn leaves out (hewn
     // #265). So the tool is installed without it, and its layout, filled as Hewn fills one, is posted straight to a
@@ -2821,7 +3068,9 @@ export const operations = {
         await menu.waitFor();
         const said = await menu.evaluate((m: Element) => ({ described: document.getElementById(m.getAttribute("aria-describedby") ?? "")?.textContent, first: m.firstElementChild?.textContent, items: [...m.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent) }));
         if (said.described !== why || said.first !== why) throw new Error(`the mark's menu doesn't lead with why: ${JSON.stringify(said)}`);
-        if (said.items.join() !== "Open,Refresh,Change…,Ask builder to fix this…,Remove widget") throw new Error(`the mark's menu has ${said.items}`);
+        // "Move earlier" and "Move later" (#272) depend on where the widget stands: the touch step checks them.
+        const lines = said.items.filter((line: string | null) => !/^Move (earlier|later)$/.test(line ?? ""));
+        if (lines.join() !== "Open,Refresh,Change…,Ask builder to fix this…,Remove widget") throw new Error(`the mark's menu has ${said.items}`);
         if (/#\/(app|run|tool)/.test(new URL(p.url()).hash)) throw new Error("a tap on the mark opened the tool");
         await p.screenshot({ path: shot("own-widget-failed-redraw") });
       } finally {
