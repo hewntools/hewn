@@ -471,7 +471,7 @@ The tap attributes (`data-run`, `data-input`, `data-open`, `data-show`) never re
 - **It fits.** A size whose content is cut off fails: show less at that size, or don't offer it. So does a size with a part that would scroll (`overflow: auto` or `scroll`, holding more than it shows): a widget doesn't scroll.
 - **Its taps work.** A tap fails the version when:
   - it runs an operation the tool doesn't have, by name and version;
-  - its input, filled with the test case's result, isn't one the operation's `inputSchema` takes;
+  - its input, filled with the data that fills the layout, isn't one the operation's `inputSchema` takes;
   - it opens the screen of a tool that has none;
   - its target is under 36 × 36 px at a size, or has no words.
 - **The icon's corner is free.** A size fails when something of the tool's shows in the top right 36 × 36 px, and the line names it:
@@ -505,7 +505,7 @@ What a tap does is the layout's own words, never the data's:
 
 - `data-run` takes no `{{…}}`, and an element has one kind of tap. `data-tap` is the host's own mark, and a layout can't write it.
 - When the host fills the layout, it takes the taps out of the markup and keeps them with the view. The page that shows the widget sends only which tap was pressed.
-- The host runs a tap only if the widget's current view has it. After the data has changed, a tap from the earlier drawing is refused and the widget redraws.
+- The host runs a tap only if the widget's current view has it. Once the widget has been drawn again without that tap, or with it in another place, a tap from the earlier drawing is refused and the widget redraws.
 - A size holds at most 24 taps.
 
 How a tap target looks and what it needs:
