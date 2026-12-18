@@ -8,7 +8,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { platform, tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { isLeftover, signalChild, stopLeftover } from "@hewntools/cli/supervisor/group.ts";
+import { isLeftover, processes, signalChild, stopLeftover } from "@hewntools/cli/supervisor/group.ts";
 import { sandboxed } from "@hewntools/cli/supervisor/index.ts";
 import { withSystemPath } from "./system-path.ts";
 
@@ -145,4 +145,19 @@ test("a stale pid file whose pid is gone: nothing found, never a throw", async (
   await exited(dead);
   assert.equal(stopLeftover(dead.pid!, join(tmpdir(), "hewn-x", "data", "tools.capnp")), false);
   assert.equal(stopLeftover(0, "x"), false);
+});
+
+test("the processes listed are all of them, also when their command lines come to more than 1 MB (macOS reads them from `ps`, whose output Node cut there)", async () => {
+  // Twenty shells that wait, each with 60 KB on its command line: 1.2 MB of command lines, whatever else runs.
+  const tag = `hewn-listed-${marker()}-`;
+  const waiting = Array.from({ length: 20 }, () => spawn("/bin/sh", ["-c", "read line", "sh", tag + "x".repeat(60_000)], { stdio: ["pipe", "ignore", "ignore"] }));
+  try {
+    const listed = () => processes().filter(([, command]) => command.includes(tag)).length;
+    // Until a child has exec'd, its command line is still the forked runner's.
+    for (const until = Date.now() + 5000; listed() < waiting.length && Date.now() < until; ) await new Promise((r) => setTimeout(r, 50));
+    assert.equal(listed(), waiting.length);
+  } finally {
+    for (const c of waiting) c.kill("SIGKILL");
+    await Promise.all(waiting.map(exited));
+  }
 });
