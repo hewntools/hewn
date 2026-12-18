@@ -42,3 +42,6 @@ function v6Groups(v6: string): number[] | null {
 }
 
 const privateV4 = ([a, b]: number[]) => a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || (a === 198 && (b === 18 || b === 19)) || a >= 224;
+
+/** Whether `host` is among `hosts` (a name, or `*.example.com` for any site ending in it): the egress gate's rule. */
+export const hostReachable = (host: string, hosts: string[]) => hosts.some((h) => (h.startsWith("*.") ? host.endsWith(h.slice(1)) && host.length > h.length - 1 : host === h));

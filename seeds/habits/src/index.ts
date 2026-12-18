@@ -121,7 +121,7 @@ export const operations = {
       buttons,
     };
     return {
-      small: { template: "progress", value: count, max: Math.max(1, habits.length), label: "Done today", caption: `${count} of ${habits.length}`, buttons },
+      small: { template: "progress", value: count, max: Math.max(1, habits.length), label: "Done", caption: `${count} of ${habits.length}`, buttons },
       medium: list,
       large: list,
     };

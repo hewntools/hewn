@@ -8,7 +8,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { platform, tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { signalChild, stopLeftover } from "@hewntools/cli/supervisor/group.ts";
+import { isLeftover, signalChild, stopLeftover } from "@hewntools/cli/supervisor/group.ts";
 import { sandboxed } from "@hewntools/cli/supervisor/index.ts";
 
 const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
@@ -53,7 +53,7 @@ test("a signal to the process alone leaves what it started; to its group, nothin
 const bwrap = platform() === "linux" && ["/usr/bin/bwrap", "/bin/bwrap", "/usr/local/bin/bwrap"].some(existsSync);
 test("Linux: a SIGKILL to the tools' bwrap sandbox as a group leaves no process inside it", { skip: !bwrap && "bubblewrap on Linux" }, async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "hewn-group-"));
-  const command = (m: string) => sandboxed(["sh", "-c", `sleep ${m} & wait`], { readable: [], writable: [dir], profile: join(dir, "p.sb") });
+  const command = (m: string) => sandboxed(["sh", "-c", `sleep ${m} & wait`], { readable: [], writable: [dir] });
   // The bug: the outer bwrap killed alone, the inner one keeps the command running (under init).
   const m1 = marker();
   const [c1, ...a1] = command(m1);
@@ -88,6 +88,8 @@ test("a previous run's leftover: its group goes even when its leader is already 
   leader.kill("SIGKILL");
   await exited(leader);
   assert.ok(alive(inner));
+  // hewn doctor asks the same of it, without the stop: still this home's, though the recorded pid itself is gone (#334).
+  assert.equal(isLeftover(leader.pid!, `sleep ${m}`), true);
   assert.equal(stopLeftover(leader.pid!, `sleep ${m}`), true);
   assert.deepEqual(await gone(() => sleepers(m)), []);
   // Nothing of it left: nothing to stop. A pid that isn't one (nothing matches): left alone.

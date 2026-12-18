@@ -4,7 +4,7 @@ import { actorLabel, api, appIcon, builderLabel, caps, confirmDialog, enc, error
 import { AGENT_CATALOG, agentTile, catalogOf } from "./agents.js";
 import { isDark, shotUrl, withTheme } from "./appearance.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
-import { go, goWith, hues, moment, onLeave, put, sandboxNotice, settings, topBar, view } from "./frame.js";
+import { goAfter, goWith, hues, moment, onLeave, put, sandboxNotice, settings, topBar, view } from "./frame.js";
 import { grantsSheet, signInDialog, wontRun } from "./grants.js";
 import { sourceSheet } from "./install.js";
 import { modelWords } from "./home.js";
@@ -432,7 +432,7 @@ function buildPanel(id, { compact = false, onPromoted, carry } = {}) {
           card,
           head(appIcon(c, { size: 56 }), `${c.name} is ready`, tests),
           h("div", { class: "notice warn-soft" }, h("span", { class: "grow" }, signIn ? "Sign in to finish setting it up." : "Set it up to finish.")),
-          h("div", { class: "row tight" }, h("a", { class: "btn", href: "#/accounts" }, "Later"), h("button", { class: "primary", onclick: () => (signIn && detail.status.pendingGrants.length === 0 ? signInDialog(c.id) : grantsSheet(c.id)).then(() => go(`#/c/${enc(c.id)}`)) }, signIn ? "Sign in" : "Set up")),
+          h("div", { class: "row tight" }, h("a", { class: "btn", href: "#/accounts" }, "Later"), h("button", { class: "primary", onclick: () => { const goOn = goAfter(); (signIn && detail.status.pendingGrants.length === 0 ? signInDialog(c.id) : grantsSheet(c.id)).then(() => goOn(`#/c/${enc(c.id)}`)); } }, signIn ? "Sign in" : "Set up")),
           logBlock(false),
         );
       // An agent's own tool that went live: what your builder read in it, or why it wasn't read and Check it yourself.
@@ -457,9 +457,10 @@ function buildPanel(id, { compact = false, onPromoted, carry } = {}) {
       const busy = (on) => (cont.disabled = stopBtn.disabled = on);
       cont.addEventListener("click", async () => {
         busy(true);
+        const goOn = goAfter();
         try {
           const next = await api(`/builds/${enc(id)}/retry`, { method: "POST" });
-          compact ? redraw(next.buildId) : go(`#/b/${next.buildId}`);
+          compact ? redraw(next.buildId) : goOn(`#/b/${next.buildId}`);
         } catch (e) {
           busy(false);
           fail(e);
@@ -499,9 +500,10 @@ function buildPanel(id, { compact = false, onPromoted, carry } = {}) {
       const retry = retryable(b) && h("button", { class: refused || !fix ? "primary" : "" }, "Retry");
       const again = (path, btn) => async () => {
         btn.disabled = true;
+        const goOn = goAfter();
         try {
           const next = await api(`/builds/${enc(id)}/${path}`, { method: "POST" });
-          compact ? redraw(next.buildId) : go(`#/b/${next.buildId}`);
+          compact ? redraw(next.buildId) : goOn(`#/b/${next.buildId}`);
         } catch (e) {
           btn.disabled = false;
           fail(e);
@@ -563,8 +565,9 @@ function buildPanel(id, { compact = false, onPromoted, carry } = {}) {
       const retry = retryable(b) && h("button", { class: "primary" }, "Start again");
       if (retry) retry.addEventListener("click", async () => {
         retry.disabled = true;
+        const goOn = goAfter();
         try {
-          go(`#/b/${(await api(`/builds/${enc(id)}/retry`, { method: "POST" })).buildId}`);
+          goOn(`#/b/${(await api(`/builds/${enc(id)}/retry`, { method: "POST" })).buildId}`);
         } catch (e) {
           retry.disabled = false;
           fail(e);

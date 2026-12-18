@@ -3,10 +3,9 @@
 import { api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, menuFrom, offerReload, setWallpaper, skeleton, tintOf, toast } from "../kit.js";
 import { themeNow, withTheme } from "./appearance.js";
 import { buildPanel } from "./build.js";
-import { bar, glassBack, hues, onLeave, put, sandboxNotice, stillHere, view } from "./frame.js";
+import { bar, glassBack, hues, onLeave, put, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
 import { grantsSheet } from "./grants.js";
 import { askFeedbackOnOpen, intakeView } from "./intake.js";
-import { route } from "./router.js";
 import { runFailure } from "./schedules.js";
 import { shareButton } from "./share.js";
 import { askFix, capabilityMenu, fixButton, inlineRename, rollbackTo, wideOnly } from "./tool-actions.js";
@@ -499,7 +498,10 @@ async function runPage(id, q) {
   );
   const main = h("main", { class: "run" }, list, right);
   const drawerApi = {};
-  const [barEl, layout] = withDrawer(c, q, main, { reload: () => route(), noUi: true, api: drawerApi });
+  // Reload (and the drawer's Undo, after its call) draws this page again only while it's shown: its path, as picking an
+  // operation rewrites the query (replaceState).
+  const reload = routeAgain({ ignoreQuery: true });
+  const [barEl, layout] = withDrawer(c, q, main, { reload, noUi: true, api: drawerApi });
   const feedbackSlot = h("div", { class: "feedback-slot" });
   view(barEl, sandboxNotice(), layout, feedbackSlot);
   if (selected) select(selected);
@@ -547,10 +549,15 @@ function runForm(id, cap, op) {
       runBtn.disabled = false;
     }
   };
+  // Review's sheet, then this page again, while it's shown: taken as it's clicked, as the address changes with the operation.
+  const review = () => {
+    const again = routeAgain({ once: true });
+    grantsSheet(id).then((ok) => ok && again());
+  };
   return [
     cap.status.suspended
       ? h("div", { class: "notice danger" }, h("span", { class: "grow" }, `Suspended: ${cap.status.suspended.reason}.`), h("a", { class: "btn sm", href: `#/c/${enc(id)}` }, "Show"))
-      : !cap.status.ready && h("div", { class: "notice" }, h("span", { class: "grow" }, cap.status.onlySaidNo ? "You said no to what it asks for, so it can't run." : cap.status.missingModel && !cap.status.pendingGrants.length ? "Needs a model." : "Needs your authorization."), h("button", { class: "sm", onclick: () => grantsSheet(id).then((ok) => ok && route()) }, "Review")),
+      : !cap.status.ready && h("div", { class: "notice" }, h("span", { class: "grow" }, cap.status.onlySaidNo ? "You said no to what it asks for, so it can't run." : cap.status.missingModel && !cap.status.pendingGrants.length ? "Needs a model." : "Needs your authorization."), h("button", { class: "sm", onclick: review }, "Review")),
     h("form", { class: "card run-form", onsubmit: run }, h("div", { class: "muted small" }, op.description), fields.length ? h("div", { class: "fields" }, fields.map(([, f]) => f.el)) : null, h("div", { class: "actions flush" }, runBtn)),
     result,
   ];

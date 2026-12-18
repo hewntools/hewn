@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Is a builder / intake CLI installed and signed in? Claude Code: its own sign-in on this Hewn; Codex and OpenCode: your
 // own login. Used by `hewn doctor`, the first run and Settings › AI.
-import { spawnSync } from "node:child_process";
 import { CLI_AGENT_NAMES, CLI_AGENTS, type CliAgentName } from "../builders/cli-agents.ts";
 import { claudeSignInCommand } from "../builders/sign-in.ts";
+import { onPath } from "../on-path.ts";
 
 export interface ToolStatus {
   name: CliAgentName;
@@ -19,7 +19,7 @@ export interface ToolStatus {
   command?: string;
 }
 
-export const onPath = (bin: string) => spawnSync("sh", ["-c", `command -v ${bin}`], { encoding: "utf8" }).status === 0;
+export { onPath };
 
 /** What the web says when Claude Code isn't signed in on this Hewn: where to go; the command (`command`) shows beside it. */
 export const SIGN_IN_FIX = "Not signed in on this Hewn · sign it in from the terminal on the machine that runs Hewn";

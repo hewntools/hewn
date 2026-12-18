@@ -9,6 +9,9 @@ import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { CALL_DEADLINE_MS } from "@hewntools/core/platform.ts";
+import { proofNonce } from "@hewntools/core/token-proof.ts";
+import { connect } from "@hewntools/cli/cli-client.ts";
+import { openHome } from "@hewntools/cli/home.ts";
 import { editJson, editText, FIXTURES } from "./helpers.ts";
 import { signedIn, startTestHost, type TestHost } from "./workerd-helpers.ts";
 
@@ -21,6 +24,11 @@ describe("code that doesn't stop on its own (workerd host)", () => {
     h = await startTestHost();
     const r = await h.sv.admin("install", { name: "Runaway", purpose: "runs on", dir: join(FIXTURES, "runaway"), wait: true });
     assert.equal(r.status, "promoted", r.log.join("\n"));
+    const lookup = await h.sv.admin("install", { name: "Secret Lookup", purpose: "looks up", dir: join(FIXTURES, "secret-lookup"), wait: true });
+    assert.equal(lookup.status, "promoted", lookup.log.join("\n"));
+    await h.sv.admin("secret", { capabilityId: "secret-lookup", name: "PASSWORD", value: "horse-battery-1" });
+    await h.sv.admin("secret", { capabilityId: "secret-lookup", name: "API_TOKEN", value: "QWERTY-0123456789" });
+    await h.sv.admin("approve", { capabilityId: "secret-lookup" });
   });
   after(() => h?.stop());
 
@@ -74,10 +82,13 @@ describe("code that doesn't stop on its own (workerd host)", () => {
 
   test("a call past its deadline is stopped, and calls running on the same tool stop with it", { timeout: CALL_DEADLINE_MS + 30_000 }, async () => {
     const overrun = h.invoke("runaway", "overrun").then(() => assert.fail("overrun returned"), (e: Error) => e);
+    // A tool with stored secrets says so in the platform's words, never "[hidden: too much to check]".
+    const waited = h.invoke("secret-lookup", "show", { form: "wait" }).then(() => assert.fail("wait returned"), (e: Error) => e);
     await sleep(CALL_DEADLINE_MS - 3000);
     // Started late enough that the first call's deadline comes while it waits.
     const slow = h.invoke("runaway", "slow", { ms: 10_000 }).then(() => assert.fail("slow returned"), (e: Error) => e);
     assert.match((await overrun).message, /overrun@1 timed out/);
+    assert.match((await waited).message, /show@1 timed out \(call chain deadline\)/);
     assert.match((await slow).message, /slow@1 failed: stopped: runaway\/overrun@1 ran past its deadline/);
     const at = await rows("overrun");
     assert.ok(at > 100, `it wrote until its deadline (${at} rows)`);
@@ -131,6 +142,10 @@ describe("code that doesn't stop on its own (workerd host)", () => {
     // Resumed (hewn resume), it runs again.
     writeFileSync(join(h.root, "supervisor.json"), JSON.stringify({ url: h.sv.url, adminToken: h.sv.adminToken, control: h.sv.control, pid: process.pid }));
     assert.match(await hewn(h.root, "resume", "runaway"), /runaway resumed/);
+    // The supervisor shows it holds the control token, and workerd the admin token, only on a loopback name.
+    assert.equal(typeof (await (await connect(openHome(h.root))).control("/control/status")).restarts, "number");
+    const proofOn = (host: string) => new Promise<number>((done, fail) => request(`${h.sv.url}/_admin/proof?nonce=${proofNonce()}`, { headers: { host } }, (res) => (res.resume(), done(res.statusCode ?? 0))).on("error", fail).end());
+    assert.deepEqual([await proofOn("hewn.localhost"), await proofOn("evil.example")], [200, 421]);
     await h.invoke("runaway", "tick", { tag: "resumed" });
     assert.equal(await rows("resumed"), 1);
     assert.equal((await web("/api/inbox")).needs.filter((n: any) => n.kind === "suspended").length, 0);
@@ -215,6 +230,33 @@ const hewn = (home: string, ...args: string[]) =>
   new Promise<string>((resolve, reject) =>
     execFile(process.execPath, ["--disable-warning=ExperimentalWarning", CLI, ...args], { env: { ...process.env, HEWN_HOME: home } }, (e, out, err) => (e ? reject(new Error(`hewn ${args.join(" ")}: ${err || out}`)) : resolve(out))),
   );
+
+describe("one SQL statement that never ends (workerd host)", () => {
+  let h: TestHost;
+  before(async () => {
+    h = await startTestHost();
+    const r = await h.sv.admin("install", { name: "Runaway", purpose: "runs on", dir: join(FIXTURES, "runaway"), wait: true });
+    assert.equal(r.status, "promoted", r.log.join("\n"));
+  });
+  after(() => h?.stop());
+
+  // SQLite runs it outside the tool's code, where nothing in the isolate can stop it, and workerd caps a statement's
+  // size, not its running time (SQLITE_LIMIT_VDBE_OP is the compiled program's length). What holds is Hewn's: the
+  // tools stop answering, the watchdog restarts them, the call fails, the platform keeps running.
+  test("the tools are restarted as for code that never yields, and the call fails, well within a call's deadline", { timeout: CALL_DEADLINE_MS }, async () => {
+    const before = { platform: h.sv.restarts(), tools: h.sv.toolsRestarts() };
+    const started = Date.now();
+    await assert.rejects(h.invoke("runaway", "grind", { forever: true }), "the stuck call fails");
+    await until(() => h.sv.toolsRestarts() > before.tools);
+    assert.ok(Date.now() - started < CALL_DEADLINE_MS, `it took ${Date.now() - started} ms`);
+    assert.equal(h.sv.restarts(), before.platform, "the platform kept running");
+    await until(() => fetch(`${h.sv.url}/health`).then((r) => r.ok, () => false));
+    const log: string[] = (await h.sv.admin("logs", { capabilityId: "runaway", n: 20 })).lines;
+    assert.ok(log.some((l) => /^\S+ user grind@1 ERROR stalled: Hewn's tools stopped responding while this ran and were restarted \d+ms$/.test(l)), log.join("\n"));
+    await h.invoke("runaway", "tick", { tag: "after-grind" });
+    assert.equal((await h.invoke("runaway", "count")).result.rows["after-grind"], 1, "the next call goes through");
+  });
+});
 
 /** Wait until `fn` holds (at most 20 s). */
 async function until(fn: () => boolean | Promise<boolean>) {

@@ -6,7 +6,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { before, describe, test } from "node:test";
-import { newestInLine, publishedTags } from "@hewntools/cli/upgrade.ts";
+import { appVersion, newestInLine, newestNewerLine, publishedTags, upgradeNpm } from "@hewntools/cli/upgrade.ts";
 import { DOC_PAGES } from "@hewntools/core/docs.ts";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -125,6 +125,16 @@ describe("upgrading the npm package", () => {
     assert.deepEqual(tags.slice(0, 2), ["v0.5.0", "v0.4.1"]);
     assert.equal(newestInLine("0.4.0", tags), "v0.4.1");
     assert.equal(newestInLine("0.3.2", tags), "v0.3.2", "a move to 0.4 is deliberate (--to)");
+    assert.equal(newestNewerLine("0.3.2", tags), "v0.5.0", "and named");
+    assert.equal(newestInLine("0.4.1", publishedTags(() => JSON.stringify(["0.4.1", "0.4.2-rc.1", "0.0.0-stage"]))), "v0.4.1", "a staged candidate isn't offered");
     assert.deepEqual(publishedTags(() => JSON.stringify("0.4.0")), ["v0.4.0"], "one version: npm answers a string");
+  });
+
+  test("a plain upgrade on the newest of its line with a newer line out: nothing is installed, the newer line is named", () => {
+    const v = appVersion();
+    const [maj, min] = v.split(".").map(Number);
+    const r = upgradeNpm({ tags: () => [`v${maj}.${min + 1}.0`, `v${maj}.${min + 1}.0-rc.1`, `v${v}`] });
+    assert.deepEqual(r, { from: v, to: v, changed: false, newerLine: `v${maj}.${min + 1}.0` });
+    assert.equal(upgradeNpm({ tags: () => [`v${maj}.${min + 1}.0-rc.1`, `v${v}`] }).newerLine, undefined, "a candidate of the newer line isn't named");
   });
 });

@@ -32,7 +32,7 @@ describe("the release check, on and off", () => {
   let h: TestHost;
   let asked = 0;
   before(async () => {
-    h = await startTestHost({ latest: () => (asked++, "9.9.9"), latestNotes: () => (asked++, NOTES) });
+    h = await startTestHost({ latest: () => (asked++, "9.9.9"), newerLine: () => (asked++, "10.0.0"), latestNotes: () => (asked++, NOTES) });
   });
   after(() => h?.stop());
 
@@ -41,6 +41,7 @@ describe("the release check, on and off", () => {
     assert.equal((await api("/settings")).json.releaseCheck, undefined, "unset: on");
     let st = (await api("/status")).json;
     assert.equal(st.latest, "9.9.9");
+    assert.equal(st.newerLine, "10.0.0", "a newer line's release is named beside the line's own");
     assert.deepEqual(st.notes, NOTES);
     assert.ok(asked > 0);
 
@@ -49,10 +50,16 @@ describe("the release check, on and off", () => {
     asked = 0;
     st = (await api("/status")).json;
     assert.equal(st.latest, null);
+    assert.equal(st.newerLine, null);
     assert.deepEqual(st.notes, []);
-    assert.equal(asked, 0, "neither the versions nor the notes were asked for");
+    assert.equal(asked, 0, "neither the versions, the newer line nor the notes were asked for");
 
     assert.equal((await api("/settings", { releaseCheck: "no" })).status, 400, "only true or false");
+    // Settings › General › Home keeps updating, on this host's store too.
+    assert.equal((await api("/settings", { homeIdleMinutes: 60 })).json.homeIdleMinutes, 60);
+    assert.equal((await api("/settings")).json.homeIdleMinutes, 60, "kept");
+    assert.equal((await api("/settings", { homeIdleMinutes: 45 })).status, 400);
+    await api("/settings", { homeIdleMinutes: 0 });
     await api("/settings", { releaseCheck: true });
     assert.equal((await api("/status")).json.latest, "9.9.9");
   });
@@ -62,7 +69,7 @@ describe("a copy whose network is off", () => {
   let h: TestHost;
   let asked = 0;
   before(async () => {
-    h = await startTestHost({ network: "off", latest: () => (asked++, "9.9.9"), latestNotes: () => (asked++, NOTES) });
+    h = await startTestHost({ network: "off", latest: () => (asked++, "9.9.9"), newerLine: () => (asked++, "10.0.0"), latestNotes: () => (asked++, NOTES) });
   });
   after(() => h?.stop());
 
@@ -70,6 +77,7 @@ describe("a copy whose network is off", () => {
     const api = await owner(h);
     const st = (await api("/status")).json;
     assert.equal(st.latest, null);
+    assert.equal(st.newerLine, null);
     assert.equal(asked, 0);
   });
 });

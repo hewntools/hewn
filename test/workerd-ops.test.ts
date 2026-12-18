@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { writeConfig } from "@hewntools/cli/config.ts";
+import { startMark } from "@hewntools/cli/pids.ts";
 import { openHome } from "@hewntools/cli/home.ts";
 import { checkFormat, DATA_FORMAT, writeFormat } from "@hewntools/cli/supervisor/format.ts";
 import { SEED } from "./helpers.ts";
@@ -101,10 +102,15 @@ describe("hewn serve killed hard", () => {
       });
     // The test home uses a file key, not the Keychain.
     mkdirSync(root, { recursive: true });
+    // A builder in platform.json (as homes up to 0.4.2 stored, or a hand edit): hewn serve doesn't read it, and says so (#312).
+    writeFileSync(join(root, "platform.json"), JSON.stringify({ builder: "claude" }));
     const first = serve();
     let second: ChildProcess | undefined;
     try {
       await started(first);
+      assert.match(output.join(""), /platform\.json has "builder", which hewn serve doesn't read: who builds tools is chosen in Settings › AI/);
+      // supervisor.json carries the supervisor's start mark, so hewn doctor can tell it from a later process with its pid (#334).
+      assert.equal(JSON.parse(readFileSync(join(root, "supervisor.json"), "utf8")).start, startMark(first.pid!));
       first.kill("SIGKILL");
       await exited(first);
       second = serve();

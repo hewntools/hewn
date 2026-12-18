@@ -6,7 +6,7 @@ import { actorLabel, ago, api, builderLabel, capRef, caps, confirmDialog, enc, f
 import { changeLine } from "./brief.js";
 import { buildModelWords, installedFrom } from "./build.js";
 import { codeBrowser, versionSource } from "./files.js";
-import { backBar, go, hues, put, sandboxNotice, stillHere, view } from "./frame.js";
+import { backBar, go, goAfter, hues, put, sandboxNotice, stillHere, view } from "./frame.js";
 import { conversationThread } from "./intake.js";
 import { shareButton } from "./share.js";
 import { changeHref, rollbackTo, toolActions } from "./tool-actions.js";
@@ -45,8 +45,9 @@ async function load(id) {
 
 /** Info's top bar, the same on a tool's version pages (where Share… opens on the version on screen). */
 const toolBar = (c, version) => backBar("Home", "#/", toolActions(c, { extra: shareButton(c, { version }) }));
-/** Back to the tool's Info: the tool itself, at the top left of the page. */
-const backRef = (c, id, cls = "") => h("a", { class: `back-ref ${cls}`.trim(), href: `#/c/${enc(id)}` }, "‹", capRef(c, id, { size: 28 }));
+/** Back to the tool's Info: the tool itself, at the top left of the page. In the side list, where a long name ends in
+ *  …, its title is the whole name. */
+const backRef = (c, id, cls = "") => h("a", { class: `back-ref ${cls}`.trim(), href: `#/c/${enc(id)}`, title: cls === "side-back" ? (c?.name ?? id) : undefined }, "‹", capRef(c, id, { size: 28 }));
 
 /** U3 Every version of a tool, newest first. */
 async function versionsPage(id) {
@@ -134,8 +135,9 @@ async function versionPage(id, n, q) {
       "button",
       {
         onclick: async () => {
+          const goOn = goAfter({ ignoreQuery: true });
           const ok = await confirmDialog({ title: `Restore v${v.version}?`, body: `${cap.name} goes back to v${v.version}'s code. Its data stays as it is; restoring is refused if a newer version changed the data in a way older code can't read.`, confirm: "Restore" });
-          if (ok) rollbackTo(c, v.version).then(() => go(`#/c/${enc(id)}`), fail);
+          if (ok) rollbackTo(c, v.version).then(() => goOn(`#/c/${enc(id)}`), fail);
         },
       },
       "Restore…",

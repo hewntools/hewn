@@ -301,7 +301,10 @@ describe("a client writes a tool over MCP: pack, check, submit", () => {
     const content = checked.content as { type: string; data?: string; mimeType?: string }[];
     assert.equal(content.filter((c) => c.type === "image" && c.mimeType === "image/png").length, 4, JSON.stringify(content[0]));
     assert.deepEqual((checked.structuredContent as { screenshots: string[] }).screenshots, SHOTS);
-    assert.ok(JSON.stringify(checked.structuredContent).length < 2000, "no base64 in structuredContent");
+    // The report too, for an app that shows its model only structuredContent: the headline and what to do with the screenshots.
+    assert.equal((checked.structuredContent as { report: string }).report, (content[0] as { text?: string }).text);
+    assert.match((checked.structuredContent as { report: string }).report, /^PASS[\s\S]*Open every one/);
+    assert.ok(JSON.stringify(checked.structuredContent).length < 4000, "no base64 in structuredContent");
     const all = await claude.callTool({ name: "capabilities_check", arguments: { files, screenshots: "all" } });
     assert.deepEqual((all.structuredContent as { screenshots: string[] }).screenshots, SHOTS, "a page no longer than the screen has no further parts");
     const bare = await claude.callTool({ name: "capabilities_check", arguments: { files, screenshots: false } });

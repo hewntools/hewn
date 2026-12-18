@@ -12,8 +12,8 @@
 // storage object, and keeps it to itself; with it go the other members the flag adds to storage,
 // and `facets` (each facet would be a database of its own). The flag adds a few things outside
 // storage too (workerd's test hooks, and a class for UDP ingress): those go as well, so capability
-// code sees what it would see without the flag, except one method on its own entrypoint's context
-// (test/workerd-experimental.test.ts holds the list). Capability code can import this module
+// code sees what it would see without the flag, except a socket's `protocol` and `proxyTo`, which only a socket
+// reaches (test/workerd-experimental.test.ts holds the list, and why they stay). Capability code can import this module
 // and patch any global: everything used here once that code has run was captured when this module
 // was evaluated, a state that workerd didn't make is refused (DurableObject's constructor checks),
 // and calling `lockStorage` again only applies the same limit.
@@ -103,7 +103,7 @@ strip(protoOf(globalThis), ["Datagram"]);
 // inherited), a tool that can still see a `gc` doesn't start.
 if (own(globalThis, "gc")) defineProperty(globalThis, "gc", { value: undefined, writable: false });
 if (typeof (globalThis as { gc?: unknown }).gc !== "undefined") throw new Failure("can't take gc away from this tool");
-strip(AbortSignal.prototype as unknown as Record<string, unknown>, ["skipReleaseForTest", "getNativeRegistrationCountForTest"]);
+strip(AbortSignal.prototype as unknown as Record<string, unknown>, ["skipReleaseForTest", "getNativeRegistrationCountForTest", "dropRpcTriggersForTest"]);
 
 /** Limit the database of the facet being constructed (call before `super`). */
 export function lockStorage(ctx: DurableObjectState): void {

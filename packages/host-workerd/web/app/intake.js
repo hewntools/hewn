@@ -2,7 +2,7 @@
 // The intake (a page, or in the change drawer), its proposal card, and kept conversations.
 import { actorLabel, ago, api, appIcon, builderLabel, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, kindTag, markdown, postStream, setWallpaper, toast } from "../kit.js";
 import { briefParts } from "./brief.js";
-import { brandTile, go, HEWNS_TOOLS, hues, moment, onLeave, put, settings, stillHere, takeHanded, topBar, view } from "./frame.js";
+import { brandTile, goAfter, goWith, HEWNS_TOOLS, hues, moment, onLeave, put, settings, stillHere, takeHanded, topBar, view } from "./frame.js";
 import { installFromFileOrLink } from "./install.js";
 import { jobModelOf, saveBuildModel } from "./home.js";
 import { cadenceText } from "./schedules.js";
@@ -22,14 +22,39 @@ const slug = (s) =>
 
 /** #/new: the intake as a moment screen. `?connection=<service>` asks for a connection only. */
 async function intakePage(q) {
+  // Where a build started here goes: its page, only while the owner is still on this visit of it (hewn #346). Each
+  // visit draws its own view, with its own guard; the query changes as it's used (replaceState).
+  const goHere = goAfter({ once: false, ignoreQuery: true });
   const here = stillHere();
   const service = q.get("connection");
   setWallpaper(await hues(service ? [260, 200] : [125, 250]));
   if (!here()) return;
-  const intake = intakeView({ mode: "create", q, connection: service, onBuilt: (b) => go(`#/b/${enc(b.buildId)}`) });
+  const intake = intakeView({ mode: "create", q, connection: service, onBuilt: (b) => goHere(`#/b/${enc(b.buildId)}`) });
   // The normal top bar, its back button where the brand is.
-  view(...moment({ right: "-20px", top: "60px" }, topBar(service ? "accounts" : "", { back: service ? ["Accounts", "#/accounts"] : ["Home", "#/"] }), h("div", { class: "moment-col" }, intake.el)));
+  const [field, ...rest] = moment({ class: "new-ascii" }, topBar(service ? "accounts" : "", { back: service ? ["Accounts", "#/accounts"] : ["Home", "#/"] }), h("div", { class: "moment-col" }, intake.el));
+  view(field, ...rest);
+  markBelowSmallLines(field.querySelector("pre"), intake.el);
   intake.focus();
+}
+
+/** New on a phone: the H's dots start just below the page's small lines ("New tool", "Or install"), wherever the screen's
+ *  height and the box's growth put them, and the rest of it runs off the foot. Wider, app.css places it. */
+function markBelowSmallLines(pre, col) {
+  const phone = matchMedia("(max-width: 640px)");
+  const place = () => {
+    if (!phone.matches) return pre.style.removeProperty("top");
+    const field = pre.parentElement.getBoundingClientRect();
+    const lines = [...col.querySelectorAll(".eyebrow")].filter((e) => !e.closest(".thread") && e.getClientRects().length);
+    const lowest = Math.max(0, ...lines.map((e) => e.getBoundingClientRect().bottom - field.top));
+    // At rest the H's dots start about a seventh of the way down its box.
+    pre.style.top = `${Math.round(lowest + 16 - pre.offsetHeight / 7)}px`;
+  };
+  const watch = new ResizeObserver(place);
+  watch.observe(col);
+  phone.addEventListener("change", place);
+  addEventListener("resize", place);
+  onLeave(() => (watch.disconnect(), phone.removeEventListener("change", place), removeEventListener("resize", place)));
+  place();
 }
 
 /** A reply as a turn of the conversation: its text, as the intake reads it back next turn, and the reply (for its card). */
@@ -48,6 +73,8 @@ const turnOf = (reply) => ({
       ? [reply.message, `SCHEDULES\n${scheduleText(reply.schedules)}`].filter(Boolean).join("\n\n")
     : reply.kind === "polish"
       ? [reply.message, `POLISH${reply.polish.note ? `\nNote: ${reply.polish.note}` : ""}`].filter(Boolean).join("\n\n")
+    : reply.kind === "new_tool"
+      ? [reply.message, `NEW TOOL (not built from here: the owner starts it from New tool)\n${draftText(reply.draft)}`].filter(Boolean).join("\n\n")
     : [reply.message, `DRAFT\n${draftText(reply.draft)}`].filter(Boolean).join("\n\n"),
   reply,
 });
@@ -339,6 +366,12 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
       // The note as text too, so "and darker" revises it.
       messages.push(turnOf(reply));
       showProposal(...proposalCard("polish", [reply.polish], ctx));
+    } else if (reply.kind === "new_tool") {
+      // Only a connection is built first from a change: a new tool starts from New tool, its draft in the box (not sent).
+      // It takes a proposal's place: an earlier card (a change that needs this tool) can't be built from here any more,
+      // and a later one replaces it.
+      messages.push(turnOf(reply));
+      showProposal(newToolNote(reply.draft, false, keeps), `new tool ${reply.draft.name}`);
     } else {
       // The whole draft, so "Keep talking" changes it instead of starting over.
       messages.push(turnOf(reply));
@@ -854,6 +887,7 @@ const conversationNodes = (turns, ctx = {}) =>
     // A turn kept as text only (from before replies were kept) is read back into the reply it was.
     const r = t.role === "intake" ? (t.reply ?? legacyReply(t.content, ctx.mode)) : null;
     if (r?.kind === "questions") return themBubble(chatText(r.message, r.questions));
+    if (r?.kind === "new_tool") return [r.message && themBubble(r.message), newToolNote(r.draft, true)];
     const list = r?.kind === "draft" ? [r.draft] : r?.kind === "ideas" ? r.ideas : r?.kind === "widgets" ? r.proposals : r?.kind === "schedules" ? r.schedules : r?.kind === "polish" ? [r.polish] : null;
     if (list?.length && "cap" in ctx) {
       const mode = ctx.mode ?? (r.kind === "draft" && r.draft?.name ? "create" : "modify");
@@ -862,6 +896,44 @@ const conversationNodes = (turns, ctx = {}) =>
     }
     return t.role === "user" ? h("div", { class: "bubble me" }, t.content, attachmentsView(t.attachments)) : themBubble(t.content, t.attachments);
   });
+
+/**
+ * A separate new tool a change needs: only New tool builds one, so the chat stops here, with the way on. Once a tool
+ * by that name is in Hewn (looked up as the note shows, and when its tab is shown again), the note says where it is
+ * instead (building, live, or neither yet: held or failed), and offers no second one. `readOnly` (a kept conversation shown elsewhere, a build's or a version's): only
+ * the record of what it needed. `kept`: this conversation waits in the tab for the owner to come back to (one that isn't
+ * kept, on held work, a failed build or picked up from an earlier one, says to ask for the change again).
+ */
+function newToolNote(d, readOnly = false, kept = true) {
+  if (readOnly) return h("div", { class: "notice info new-tool-note" }, h("span", { class: "grow" }, "It needed ", capRef({ id: slug(d.name), name: d.name }), " built from New tool first."));
+  const open = () => goWith("#/new", { target: "new", text: [`${d.name}: ${d.purpose}`, d.requirements].filter(Boolean).join("\n\n") });
+  const el = h(
+    "div",
+    { class: "notice info new-tool-note" },
+    h("span", { class: "grow" }, "Build ", capRef({ id: slug(d.name), name: d.name }), kept ? " from New tool first, then come back for this change." : " from New tool first, then ask for this change again."),
+    h("button", { type: "button", class: "sm", onclick: open }, "Start it in New tool"),
+  );
+  const look = () =>
+    caps(true)
+      .then((all) => {
+        const c = [...all.values()].find((x) => x.id === slug(d.name) || x.name.toLowerCase() === d.name.toLowerCase());
+        if (c?.version) (el.classList.replace("info", "ok"), put(el, h("span", { class: "grow" }, capRef(c), " is built. Send a message to go on with this change.")));
+        else if (c?.building) put(el, h("span", { class: "grow" }, capRef(c), " is being built. Come back once it's ready."));
+        else if (c) put(el, h("span", { class: "grow" }, capRef(c), " isn't live yet. Come back once it is."));
+      })
+      .catch(() => {});
+  // Looked up again as its tab shows, while it's the chat's latest: replaced by a later proposal (folded away) or gone
+  // with the panel, it stops.
+  const stop = () => document.removeEventListener("visibilitychange", shown);
+  function shown() {
+    if (!el.isConnected || el.classList.contains("superseded")) return stop();
+    if (!document.hidden) look();
+  }
+  look();
+  document.addEventListener("visibilitychange", shown);
+  onLeave(stop);
+  return el;
+}
 
 /** A draft (or one idea) in full, as the intake's own turn in the conversation. */
 const draftText = (d) =>
@@ -1076,6 +1148,8 @@ function proposalCard(kind, list, ctx) {
 
   build.addEventListener("click", async () => {
     build.disabled = true;
+    // Where it ends, when that's another page: only while the owner is still here (hewn #346).
+    const goOn = goAfter({ ignoreQuery: true });
     rows.forEach((r) => ((r.box.disabled = true), r.real && (r.real.disabled = true)));
     const reenable = () => (rows.forEach((r) => ((r.box.disabled = false), r.real && (r.real.disabled = r.real.dataset.none === "1"))), count());
     try {
@@ -1104,7 +1178,7 @@ function proposalCard(kind, list, ctx) {
         }
         if (!n) return reenable();
         toast(n === 1 ? "Schedule set" : `${n} schedules set`);
-        return embedded ? done(n === 1 ? "Schedule set. It's under Info › Schedules." : `${n} schedules set. They're under Info › Schedules.`) : (finished?.(), go(`#/c/${enc(cap.id)}`));
+        return embedded ? done(n === 1 ? "Schedule set. It's under Info › Schedules." : `${n} schedules set. They're under Info › Schedules.`) : (finished?.(), goOn(`#/c/${enc(cap.id)}`));
       }
       if (connection) {
         // Only the connection: the intake may have drafted a tool around it.
@@ -1150,7 +1224,7 @@ function proposalCard(kind, list, ctx) {
       // Several at once: Home, where each new tool is a tile that fills in as it builds.
       finished?.();
       toast(`Building ${started.length} tools`);
-      go("#/");
+      goOn("#/");
     } catch (e) {
       fail(e);
       reenable();

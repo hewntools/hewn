@@ -18,6 +18,8 @@ export function openHome(root = process.env.HEWN_HOME ?? DEFAULT_HOME): Home {
     capabilities: join(root, "capabilities"),
     builds: join(root, "builds"),
   };
+  // The owner's alone: other users on the machine can't open it, whatever's in it.
+  mkdirSync(root, { recursive: true, mode: 0o700 });
   mkdirSync(home.capabilities, { recursive: true });
   mkdirSync(home.builds, { recursive: true });
   return home;
