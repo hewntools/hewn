@@ -90,6 +90,9 @@ async function home({ editing = false, auto = false } = {}) {
     const to = (other, before) => () => {
       before ? other.before(el) : other.after(el);
       if (sort) inOrder();
+      // The menu took the keyboard's focus and is gone: the tile has it again, at its new place, so the next move
+      // starts from it.
+      el.focus();
       if (!grid.classList.contains("editing")) saveLayout(grid, widgets, hiddenIds).then(() => invalidateCaps(), fail);
     };
     return [at > 0 && ["Move earlier", to(run[at - 1], true)], at >= 0 && at < run.length - 1 && ["Move later", to(run[at + 1], false)]].filter(Boolean);
