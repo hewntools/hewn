@@ -209,13 +209,14 @@ textarea.composer-input { flex: 1; min-height: 44px; max-height: 40vh; resize: n
 /* ---------- A tooltip: a control's words, under the pointer and on keyboard focus ---------- */
 /* The element right after its control: role="tooltip", and the control's aria-describedby names it, so a screen
    reader hears the words as the control's description. Glass, as a menu. It shows while the pointer is on the control,
-   after a short wait, or while the keyboard's focus is, at once. It stays while the pointer is on the tooltip itself:
+   after a short wait (only where a pointer hovers: a touch screen keeps :hover on the last thing tapped, and has no
+   tooltip), or while the keyboard's focus is, at once. It stays while the pointer is on the tooltip itself:
    its ::before spans the 6 px between the two. Escape puts it away: the client gives it `hidden` until the pointer
    and the focus have left. Where it sits is its place's rule (the way into Edit Home and the mark under a widget,
    further down); .end ends it at its control's end, for a control near the window's right edge. */
 .tip { position: absolute; z-index: 40; width: max-content; max-width: min(280px, calc(100vw - 2 * var(--s4))); padding: 5px 9px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-overlay); box-shadow: var(--hl), var(--shadow); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); font-size: var(--fs-xs); line-height: 1.35; color: var(--text); opacity: 0; visibility: hidden; transition: opacity var(--dur) var(--ease), visibility 0s linear var(--dur); }
 .tip::before { content: ""; position: absolute; inset: -7px 0; z-index: -1; }
-:hover + .tip, .tip:hover { opacity: 1; visibility: visible; transition-delay: 400ms; }
+@media (hover: hover) { :hover + .tip, .tip:hover { opacity: 1; visibility: visible; transition-delay: 400ms; } }
 :focus-visible + .tip { opacity: 1; visibility: visible; transition-delay: 0s; }
 
 /* ---------- Disclosure: a caret that opens what's under it ---------- */
@@ -313,7 +314,10 @@ button .loader svg, .btn .loader svg { filter: none; }
 .home-edit:hover, .home-edit:focus-visible { background: var(--surface-2); color: var(--text); opacity: 1; }
 /* Its tooltip sits over it and ends at its right edge, so it stays inside the window's corner. */
 .home-edit + .tip { position: fixed; z-index: 5; right: var(--s4); bottom: calc(var(--s4) + 36px + 6px); }
-@media (max-width: 640px) { .home-edit { right: var(--s3); bottom: calc(var(--s3) + env(safe-area-inset-bottom, 0px)); } }
+@media (max-width: 640px) {
+  .home-edit { right: var(--s3); bottom: calc(var(--s3) + env(safe-area-inset-bottom, 0px)); }
+  .home-edit + .tip { right: var(--s3); bottom: calc(var(--s3) + env(safe-area-inset-bottom, 0px) + 36px + 6px); }
+}
 /* Moving a tile on a phone: the tile under the finger, and the place it will land. The tile stays in Edit Home's grid
    while it moves, so the part also names itself there: that outweighs the grid's own rules for a tile. */
 .tile-lifted, .home-grid.editing > .tile-lifted { position: fixed; z-index: 30; transform: scale(1.12) rotate(-3deg); filter: drop-shadow(0 14px 18px var(--scrim)); pointer-events: none; }

@@ -30,9 +30,13 @@ async function check(name: string, run: () => Promise<void>): Promise<void> {
 }
 
 type Motion = "no-preference" | "reduce";
-/** A card in a page of its own, 700 px wide. `css` goes after the card's own stylesheets, as the web client's does. */
-async function open(card: string, { motion = "no-preference" as Motion, css = "" } = {}) {
-  const ctx = await browser.newContext({ viewport: { width: 700, height: 900 }, reducedMotion: motion });
+/**
+ * A card in a page of its own, 700 px wide unless `width` says otherwise. `css` goes after the card's own
+ * stylesheets, as the web client's does. `hover: false` is a touch screen: the browser then answers `(hover: none)`,
+ * whatever the pointer does.
+ */
+async function open(card: string, { motion = "no-preference" as Motion, css = "", width = 700, hover = true } = {}) {
+  const ctx = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: motion, hasTouch: !hover });
   const page = await ctx.newPage();
   await page.goto(pathToFileURL(resolve(CARDS, card)).href);
   if (css) await page.addStyleTag({ content: css });
@@ -182,6 +186,56 @@ try {
       await shown(true);
       await page.mouse.move(t.left - 120, t.top - 80);
       await shown(false);
+    } finally {
+      await close();
+    }
+  });
+
+  await check("The way in, in a window 640 px wide or narrower: its tooltip moves with the button, and the gap between them is still the tooltip's", async () => {
+    const { page, close } = await open("tooltip/tooltip.card.html", { width: 600 });
+    try {
+      const button = page.locator(".home-edit:not(.ds-show)");
+      const tip = page.locator(".home-edit:not(.ds-show) + .tip");
+      const handle = await tip.elementHandle();
+      await button.scrollIntoViewIfNeeded();
+      const screen = await box(page.locator(".ds-screen").filter({ has: button }));
+      const atRest = await box(button);
+      // The narrow window's corner: --s3 (12 px) from the right and the bottom, where a wide one has --s4 (16 px).
+      near(screen.right - atRest.right, 12, "the button is 12 px from the window's right edge", 1.6);
+      await button.hover();
+      await page.waitForFunction((t: Element) => getComputedStyle(t).visibility === "visible" && getComputedStyle(t).opacity === "1", handle, { timeout: 5000 });
+      const [b, t] = [await box(button), await box(tip)];
+      near(t.right, b.right, "it ends at the button's right edge");
+      near(b.top - t.bottom, 6, "6 px over the button");
+      await page.mouse.move(b.left + b.width / 2, (t.bottom + b.top) / 2);
+      assert.equal(await tip.evaluate((el: Element) => el.matches(":hover")), true, "the gap belongs to the tooltip");
+    } finally {
+      await close();
+    }
+  });
+
+  await check("Where nothing hovers (a touch screen): the pointer shows no tooltip, the keyboard's focus still does", async () => {
+    const { page, close } = await open("tooltip/tooltip.card.html", { hover: false });
+    try {
+      assert.equal(await page.evaluate(() => matchMedia("(hover: none)").matches), true, "the page is one where nothing hovers");
+      const mark = page.locator(".tile-mark:not(.ds-show)");
+      const tip = page.locator(".tile-mark:not(.ds-show) + .tip");
+      await mark.scrollIntoViewIfNeeded();
+      // A touch screen keeps :hover on the last thing tapped. The pointer is put there to say the same.
+      await mark.hover();
+      assert.equal(await mark.evaluate((m: Element) => m.matches(":hover")), true, "the mark is :hover");
+      // No rule shows the tooltip now, so nothing is on its way: what is computed at once is what stays.
+      const still = await tip.evaluate((t: Element) => { const cs = getComputedStyle(t); return [cs.visibility, cs.opacity, cs.transitionDelay].join(" "); });
+      assert.ok(still.startsWith("hidden 0 ") && !still.includes("0.4s"), `hidden, and no wait started: ${still}`);
+      await page.mouse.move(2, 2);
+      let reached = false;
+      for (let i = 0; i < 80 && !reached; i++) {
+        await page.keyboard.press("Tab");
+        reached = await mark.evaluate((m: Element) => document.activeElement === m);
+      }
+      assert.ok(reached, "Tab reaches the mark");
+      const handle = await tip.elementHandle();
+      await page.waitForFunction((t: Element) => getComputedStyle(t).visibility === "visible" && getComputedStyle(t).opacity === "1", handle, { timeout: 5000 });
     } finally {
       await close();
     }
