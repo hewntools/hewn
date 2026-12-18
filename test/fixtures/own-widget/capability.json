@@ -1,0 +1,22 @@
+{
+  "id": "own-widget",
+  "name": "Own Widget",
+  "purpose": "Test fixture: notes with a widget the tool draws itself, a hostile one, and a card widget.",
+  "abi": "2.8",
+  "operations": [
+    { "name": "add", "description": "Add a note", "version": 1, "sideEffect": "write",
+      "inputSchema": { "type": "object", "additionalProperties": false, "required": ["text"], "properties": { "text": { "type": "string" } } },
+      "outputSchema": { "type": "object", "required": ["count"], "properties": { "count": { "type": "integer" } } } },
+    { "name": "widget_notes", "description": "The notes, for the widget's layout", "version": 1, "sideEffect": "read",
+      "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
+      "outputSchema": { "type": "object" } },
+    { "name": "widget_count", "description": "How many notes, as a card", "version": 1, "sideEffect": "read",
+      "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
+      "outputSchema": { "type": "object", "required": ["template"], "properties": { "template": { "type": "string" } } } }
+  ],
+  "widgets": [
+    { "name": "notes", "version": 1, "title": "Notes", "operation": "widget_notes@1", "layout": "ui/widgets/notes.html", "sizes": ["strip", "small", "medium", "large"] },
+    { "name": "hostile", "version": 1, "title": "Hostile", "operation": "widget_notes@1", "layout": "ui/widgets/hostile.html", "sizes": ["small"] },
+    { "name": "count", "version": 1, "title": "Count", "operation": "widget_count@1", "sizes": ["small"] }
+  ]
+}

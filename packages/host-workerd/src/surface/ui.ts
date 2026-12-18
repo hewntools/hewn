@@ -54,11 +54,32 @@ export const signedIn = (setCookie: string | string[], to = "/") => {
   return new Response(`<!doctype html><meta http-equiv="refresh" content="0;url=${to}"><title>Signing in…</title>`, { status: 200, headers });
 };
 
-const PLATFORM_ASSETS = new Set(["ui.css", "parts.css", "chart.js", "widgets.js", "ascii.js", "session.js"]);
+const PLATFORM_ASSETS = new Set(["ui.css", "parts.css", "chart.js", "widgets.js", "widget-own.js", "widget-frame.js", "ascii.js", "session.js"]);
+
+/**
+ * The policy of the frame a tool's own widget is drawn in. It lets Hewn's two script files run and nothing else: no
+ * inline script or handler, and nothing from another address (an image only from a data: URI, no font, no form). The
+ * sandbox gives the page an origin of its own, so it can't reach the web client's page, its session or its storage.
+ * Only the web client may frame it.
+ */
+export const widgetFrameCsp = (web: string) =>
+  `sandbox allow-scripts; default-src 'none'; script-src ${web}/_platform/widget-frame.js ${web}/_platform/widget-own.js; style-src ${web}/_platform/ui.css 'unsafe-inline'; img-src data:; frame-ancestors ${web}; form-action 'none'; base-uri 'none'`;
+
+/**
+ * The frame a tool's own widget is drawn in (ABI 2.8): one page for every widget, with no data in it and no session
+ * behind it. The web client posts the tool's filled layout to it, and Hewn's script there (widget-frame.js) draws it.
+ * Its colour scheme is the tile's (light and dark declared here; the script sets the one in use): a frame whose
+ * scheme isn't the page's around it gets an opaque background from the browser, where Hewn's surface should show.
+ */
+export const widgetFrame = (web: string) =>
+  new Response(
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><title>Widget</title><link rel="stylesheet" href="${web}/_platform/ui.css"><style>html, html[data-theme], body { margin: 0; height: 100%; overflow: hidden; background: transparent; } #w { height: 100%; overflow: hidden; }</style><style id="tool"></style><script type="module" src="${web}/_platform/widget-frame.js"></script></head><body><div id="w"></div></body></html>`,
+    { status: 200, headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": widgetFrameCsp(web), "x-content-type-options": "nosniff", "cache-control": "no-cache", "referrer-policy": "no-referrer" } },
+  );
 
 /** The shared design system, served at /_platform/* (public, no session). */
 export async function platformAsset(host: SurfaceHost, path: string): Promise<Response | undefined> {
-  const name = /^\/_platform\/([a-z.]+)$/.exec(path)?.[1];
+  const name = /^\/_platform\/([a-z.-]+)$/.exec(path)?.[1];
   if (!name || !PLATFORM_ASSETS.has(name)) return undefined;
   const data = await host.asset(`platform-ui/${name}`);
   if (!data) return undefined;

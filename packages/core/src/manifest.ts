@@ -31,6 +31,8 @@ export const ABI_FEATURES: AbiFeature[] = [
   { name: '"hub" and "minVersion" in requires.capabilities', since: "2.5", used: (m) => (m.requires?.capabilities ?? []).some((c) => c.hub !== undefined || c.minVersion !== undefined) },
   { name: '"suggested" in config', since: "2.6", used: (m) => (m.config ?? []).some((c) => c.suggested !== undefined) },
   { name: '"license"', since: "2.7", used: (m) => m.license !== undefined },
+  { name: 'a widget\'s "layout"', since: "2.8", used: (m) => (m.widgets ?? []).some((w) => w.layout !== undefined) },
+  { name: 'the widget size "strip"', since: "2.8", used: (m) => (m.widgets ?? []).some((w) => w.sizes.includes("strip")) },
 ];
 
 /** ctx members added after 2.0, each exposed only to code whose manifest declares at least `since`. */
@@ -250,6 +252,8 @@ function widgetErrors(m: CapabilityManifest): string[] {
     const ms = refreshMs(w);
     if (w.refresh?.every && (ms < REFRESH_MIN_MS || ms > REFRESH_MAX_MS)) errors.push(`widget ${w.name}: refresh.every must be between 5m and 24h`);
     if (w.open && !m.ui?.available) errors.push(`widget ${w.name}: "open": "${w.open}" needs a UI ("ui": { "available": true })`);
+    // A card has no one-line box: the strip is for a widget the tool draws.
+    if (!w.layout && w.sizes.includes("strip")) errors.push(`widget ${w.name}: the size "strip" is for a widget with a "layout"; a card widget comes in small, medium and large`);
   }
   return errors;
 }
