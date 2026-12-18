@@ -3224,6 +3224,9 @@ export const operations = {
           await press("Clear ticked");
           const ask = p.locator("dialog[open]");
           await ask.getByRole("heading", { name: "Clear ticked?" }).waitFor();
+          // While the owner is asked nothing runs: the target isn't dimmed, and no line comes after half a second.
+          await p.waitForTimeout(700);
+          if (await big.locator(".jw-own.busy, .jw-own > .jw-tap[aria-busy]").count()) throw new Error(`${where}: the widget shows a call running while its confirm dialog waits`);
           await ask.getByRole("button", { name: "Cancel" }).click();
           await p.waitForTimeout(300);
           if ((await rows()).split(", ").length !== 3) throw new Error(`${where}: Cancel cleared the list`);

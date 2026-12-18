@@ -475,7 +475,8 @@ The tap attributes (`data-run`, `data-input`, `data-open`, `data-show`) never re
   - it opens the screen of a tool that has none;
   - its target shows under 36 × 36 px of itself at a size, or has no words, as the widget first shows or with a part a tap shows;
   - it shows a part the widget doesn't have at that size (`data-show` with an `id` no element has);
-  - the size holds more than 24 tap targets when filled with that data.
+  - the size holds more than 24 tap targets when filled with that data;
+  - it opens a place that isn't one when filled with that data.
 - **The icon's corner is free.** A size fails when something of the tool's shows in the top right 36 × 36 px, and the line names it:
   - text;
   - an `<img>`;
@@ -493,7 +494,7 @@ The fit and the corner are measured in the same fonts on every machine (the ones
   - Write each `{{value}}` in the input bare, not inside quotes. The host fills it in as JSON: a text arrives as a string, a number as a number, and a name that isn't in the data as `null`.
   - `data-input` takes values only, no section. Without it the input is `{}`.
   - An operation declared `destructive` asks the owner first, with the target's words.
-- **Open the tool's screen:** `data-open="ui"`, or `data-open="ui#place"` for a place in it, which the screen sees as its `location.hash`. Needs `ui.available`. The place may hold a value (`ui#book-{{id}}`), and is at most 40 letters, digits, `-` and `_`.
+- **Open the tool's screen:** `data-open="ui"`, or `data-open="ui#place"` for a place in it, which the screen sees as its `location.hash`. Needs `ui.available`. The place may hold a value (`ui#book-{{id}}`), and is at most 40 letters, digits, `-` and `_`. A row whose value makes it anything else (a space, a `/`) is drawn and takes no tap.
 - **Show a hidden part:** `data-show="id"` shows the element of the widget that has that `id` and is `hidden`, and hides it again on the next tap. No operation runs. A part that is shown stays shown when the widget redraws.
 
 ```html
@@ -506,6 +507,7 @@ The fit and the corner are measured in the same fonts on every machine (the ones
 What a tap does is the layout's own words, never the data's:
 
 - `data-run` takes no `{{…}}`, and an element has one kind of tap. `data-tap` is the host's own mark, and a layout can't write it.
+- A tag's attributes are read one way, a browser's. Write each as `name="value"` with a space before it: an attribute's name with a quote or a `<` in it fails, and so do a quote that is never closed and a tag with no `>`.
 - When the host fills the layout, it takes the taps out of the markup and keeps them with the view. The page that shows the widget sends only which tap was pressed.
 - The host runs a tap only if the widget's current view has it. Once the widget has been drawn again without that tap, or with it in another place, a tap from the earlier drawing is refused and the widget redraws.
 - A size holds at most 24 taps. A list can grow past what a builder tried it with: a target past the 24th is drawn and takes no tap. Show only as many rows as the size has room for.

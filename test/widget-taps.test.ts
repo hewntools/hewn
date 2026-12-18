@@ -53,6 +53,36 @@ describe("taps in a tool's own widget: what a layout may write", () => {
     for (const [html, why] of refused) assert.match(small(html).errors.join("\n"), why, html);
   });
 
+  test("a tag's attributes are read one way: no way of writing a tag lets data add a key to a tap's input, and a name with a quote or a \"<\" in it is refused", () => {
+    // What would add a key of its own, were it filled into an input as text and not as one JSON value.
+    const data = { id: '1, "other": true' };
+    const shapes: [what: string, html: string][] = [
+      ["a quote in an attribute's name", `<p data-run="toggle@1" a'data-input='{"id": {{id}}}'>x</p>`],
+      ["a double quote in an attribute's name", `<p data-run="toggle@1" a"data-input='{"id": {{id}}}'>x</p>`],
+      ['a "<" in an attribute\'s name', `<p data-run="toggle@1" a<data-input='{"id": {{id}}}'>x</p>`],
+      ["a no-break space in an attribute's name (no space to a browser)", `<p data-run="toggle@1" a\u00a0data-input='{"id": {{id}}}'>x</p>`],
+      ["a vertical tab in an attribute's name (no space to a browser)", `<p data-run="toggle@1" a\u000bdata-input='{"id": {{id}}}'>x</p>`],
+      ["a quote in a tag's name", `<p"data-run="toggle@1" x'data-input='{"id": {{id}}}'>x</p>`],
+      ["a tag written inside an end tag's attribute", `<p>x</p x="<b data-run='toggle@1' data-input='{&quot;id&quot;: {{id}}}'>">`],
+      ["a quote that never closes", `<p data-run="toggle@1" x='a data-input="{&quot;id&quot;: {{id}}}">x</p>`],
+      ["a value without quotes that holds a quote", `<p data-run="toggle@1" x=a"b data-input='{"id": {{id}}}'>x</p>`],
+    ];
+    for (const [what, html] of shapes) {
+      const read = small(html);
+      if (!read.layout) continue;
+      // It may be read: then its input holds the data as one value, or the tag has no input at all.
+      for (const tap of ownViews(read.layout, data, ["small"]).small!.taps ?? []) if ("run" in tap) assert.ok(JSON.stringify(tap.input) === "{}" || JSON.stringify(tap.input) === JSON.stringify(data), `${what}: the tap's input is ${JSON.stringify(tap.input)}`);
+    }
+    const why = (n: number) => small(shapes[n][1]).errors.join("\n");
+    assert.match(why(0), /an attribute's name holds no quote and no "<" \(a'data-input\): close the quote before it, or put a space there/);
+    assert.match(why(1), /an attribute's name holds no quote and no "<" \(a"data-input\)/);
+    assert.match(why(2), /an attribute's name holds no quote and no "<" \(a<data-input\)/);
+    assert.match(why(5), /a tag's name holds no quote and no "<" \(p"data-run="toggle@1"\)/);
+    assert.match(why(7), /x='… is never closed/);
+    // A name a browser reads whole is no tap's attribute: the tag runs its operation with no input.
+    for (const n of [3, 4]) assert.deepEqual(ownViews(small(shapes[n][1]).layout!, data, ["small"]).small!.taps!.map(({ id, ...tap }) => tap), [{ run: "toggle@1", input: {} }], shapes[n][0]);
+  });
+
   test("a section keeps one attribute or another: every one of them is a tap of the layout's, and each is checked", () => {
     const either = small(`<p {{#done}}data-run="untick@1"{{/done}} {{^done}}data-run="tick@1" data-input='{"id": {{id}}}'{{/done}}>x</p>`);
     assert.deepEqual([either.errors, either.layout!.runs], [[], ["untick@1", "tick@1"]]);
@@ -123,10 +153,17 @@ describe("taps in a tool's own widget: what a filled view keeps", () => {
     assert.notEqual(moved[0].id, taps[0].id, "the first row is another item now");
   });
 
-  test("a place filled from data is held to what the host carries to the screen: a view with another one isn't drawn", () => {
-    const at = small(`<i data-open="ui#{{where}}">open</i>`).layout!;
-    assert.deepEqual(ownViews(at, { where: "week-12_b" }, ["small"]).small!.taps!.map(({ id, ...what }) => what), [{ open: "ui#week-12_b" }]);
-    for (const where of ["item/3", "a b", "", "x".repeat(41), "#top", "a&section=b"]) assert.throws(() => ownViews(at, { where }, ["small"]), /filled at small, a tap opens "ui#.*" once filled: a place is up to 40 letters, digits, - and _/, where);
+  test("a place filled from data is held to what the host carries to the screen: a row with another one is drawn and takes no tap, the rows beside it keep theirs, and the check says so", () => {
+    const at = small(`{{#rows}}<i data-open="ui#{{where}}">open</i>{{/rows}}`).layout!;
+    const rows = (...where: string[]) => ({ rows: where.map((w) => ({ where: w })) });
+    assert.deepEqual(ownViews(at, rows("week-12_b"), ["small"]).small!.taps!.map(({ id, ...what }) => what), [{ open: "ui#week-12_b" }]);
+    for (const where of ["item/3", "a b", "", "x".repeat(41), "#top", "a&section=b"]) {
+      const view = ownViews(at, rows("one", where, "three"), ["small"]).small!;
+      assert.deepEqual(view.taps!.map(({ id, ...what }) => what), [{ open: "ui#one" }, { open: "ui#three" }], where);
+      assert.deepEqual([view.html.match(/<i/g)!.length, view.html.match(/data-tap=/g)!.length, /data-open/.test(view.html)], [3, 2, false], where);
+      assert.deepEqual(tapsPast(at, rows("one", where, "three"), ["small"]).map((line) => line.replace(/"ui#.*" once/, '"…" once')), ['at small, a tap opens "…" once filled, which is no place, so it takes no tap: a place is up to 40 letters, digits, - and _'], where);
+    }
+    assert.deepEqual(tapsPast(at, rows("one", "three"), ["small"]), []);
     assert.match(small(`<i data-open="ui#item/{{id}}">open</i>`).errors.join("\n"), /data-open="ui#item\/\{\{id\}\}" is "ui" or "ui#place", the tool's screen or a place in it \(a place is up to 40 letters, digits, - and _\)/);
   });
 
@@ -190,7 +227,13 @@ describe("taps in a tool's own widget: the check, without a browser", () => {
   test("more tap targets than a size takes, with the tool's own data, fails with the count", () =>
     failsWith(
       (dir) => layoutIn(dir, (s) => s.replace("{{name}}</span></li>{{/items}}", `{{name}}</span>${'<i data-show="about">i</i>'.repeat(25)}</li>{{/items}}`)),
-      /a widget has more tap targets than a size takes:\s+- list: at large, it has 56 tap targets: a size takes 24, and the ones past that take no tap\. Show fewer rows at this size \(ui\/widgets\/list\.html\)/,
+      /a widget has tap targets that take no tap:\s+- list: at large, it has 56 tap targets: a size takes 24, and the ones past that take no tap\. Show fewer rows at this size \(ui\/widgets\/list\.html\)/,
+    ));
+
+  test("a place that the tool's own data makes no place fails, with the place", () =>
+    failsWith(
+      (dir) => layoutIn(dir, (s) => s.replace('data-open="ui#item-{{id}}"', 'data-open="ui#{{name}}"')),
+      /a widget has tap targets that take no tap:\s+- list: at large, a tap opens "ui#[^"]* [^"]*" once filled, which is no place, so it takes no tap: a place is up to 40 letters, digits, - and _ \(ui\/widgets\/list\.html\)/,
     ));
 
   test("a layout that breaks a tap's rules fails with the rule", () =>

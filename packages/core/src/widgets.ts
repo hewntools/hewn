@@ -241,9 +241,10 @@ const commentEnd = (html: string, i: number) => {
  *   element (NO_ELEMENT), and a `<title>` (an SVG's) holds text only.
  *
  * Gives the template ready to fill too: the same text, with the values in a `style` attribute (AS_NUMBER) and in a
- * tap's `data-input` (AS_JSON) marked.
+ * tap's `data-input` (AS_JSON) marked. And what it read (`read`): each start tag's name and its attributes' names, in
+ * order, for `parseLayout` to hold against what `startTags` reads (the one reader of a tap's attributes).
  */
-function placementErrors(html: string, where: string): { errors: string[]; prepared: string } {
+function placementErrors(html: string, where: string): { errors: string[]; prepared: string; read: string[] } {
   const errors = new Set<string>();
   const err = (m: string) => void errors.add(`${where}: ${m}`);
   const at = (i: number) => ((TAG.lastIndex = i), TAG.exec(html));
@@ -256,6 +257,7 @@ function placementErrors(html: string, where: string): { errors: string[]; prepa
     if (o && o.name === m[2] && o.place !== place) err(`{{/${m[2]}}} closes {{#${m[2]}}} in another place than it opened: a section holds whole tags in the text, whole attributes inside one tag, or text inside one quoted value`);
   };
   const marks: { at: number; as: string }[] = [];
+  const read: string[] = [];
   let stretch = 0;
   let tags = 0;
   let values = 0;
@@ -266,8 +268,8 @@ function placementErrors(html: string, where: string): { errors: string[]; prepa
     while (i < html.length && !stop.test(html[i]) && !at(i)) i++;
     return html.slice(from, i);
   };
-  /** Inside a tag, from after its name to after its ">". */
-  const inTag = (place: string) => {
+  /** Inside a tag, from after its name to after its ">". A start tag's attribute names go to `read`. */
+  const inTag = (place: string, tag: string, start: boolean) => {
     while (i < html.length) {
       const m = at(i);
       if (m) {
@@ -296,6 +298,10 @@ function placementErrors(html: string, where: string): { errors: string[]; prepa
         continue;
       }
       const attr = word(/[\t\n\f\r />=]/).toLowerCase();
+      if (start) read.push(attr);
+      // A browser takes a quote or a "<" into the name. One there is a quote that isn't closed or a missing space,
+      // and what follows it would read as an attribute of its own to anyone who doesn't read as a browser does.
+      if (/["'<]/.test(attr)) err(`an attribute's name holds no quote and no "<" (${attr.slice(0, 40)}): close the quote before it, or put a space there`);
       if (html[i] !== "=") continue;
       const quote = html[++i];
       if (quote !== '"' && quote !== "'") {
@@ -304,6 +310,7 @@ function placementErrors(html: string, where: string): { errors: string[]; prepa
         while (i < html.length && !WS.test(html[i]) && html[i] !== ">") {
           const m = at(i);
           if (m) err(m[1] ? `${show(m)} can't stand in a value without quotes: write ${attr}="…"` : `${show(m)} stands inside a tag: put it in a quoted attribute value or in the text`);
+          else if (html[i] === '"' || html[i] === "'") err(`${attr}= has a quote inside its value: write ${attr}="…"`);
           i += m ? m[0].length : 1;
         }
         continue;
@@ -323,8 +330,10 @@ function placementErrors(html: string, where: string): { errors: string[]; prepa
         else if (attr === "style") marks.push({ at: i, as: AS_NUMBER });
         i += m[0].length;
       }
+      if (i >= html.length) err(`${attr}=${quote}… is never closed: a browser would read the rest of the template as its value`);
       i++;
     }
+    err(`<${tag.slice(0, 40)}> has no ">" to end it`);
   };
   while (i < html.length) {
     const m = at(i);
@@ -363,7 +372,9 @@ function placementErrors(html: string, where: string): { errors: string[]; prepa
     i = name;
     const tag = word(/[\t\n\f\r />]/).toLowerCase();
     if (NO_ELEMENT.has(tag)) err(tag === "style" ? "a template has no <style>: the CSS is the file's <style>, outside the templates, and takes no data" : `a template has no <${tag}>`);
-    inTag(`tag ${++tags}`);
+    if (/["'<]/.test(tag)) err(`a tag's name holds no quote and no "<" (${tag.slice(0, 40)}): put a space after the name`);
+    if (!closing) read.push(`<${tag}`);
+    inTag(`tag ${++tags}`, tag, !closing);
     if (closing || tag !== "title") continue;
     // A <title> (an SVG's) holds text only: outside an <svg> a browser reads up to "</title" as plain text.
     stretch++;
@@ -378,7 +389,7 @@ function placementErrors(html: string, where: string): { errors: string[]; prepa
   let prepared = "";
   let from = 0;
   for (const m of marks) (prepared += `${html.slice(from, m.at + 2)}${m.as}`), (from = m.at + 2);
-  return { errors: [...errors], prepared: prepared + html.slice(from) };
+  return { errors: [...errors], prepared: prepared + html.slice(from), read };
 }
 
 interface Attr {
@@ -388,8 +399,20 @@ interface Attr {
   start: number;
   end: number;
 }
-const ATTR = /\s*([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/y;
-/** A markup's start tags with their attributes as written (values not decoded); comments skipped. */
+/**
+ * A tag's name and one attribute, as a browser reads them, which is how `placementErrors` walks a tag too: a space is
+ * one of HTML's five (a no-break space is a letter of a name), a tag's name runs to a space, "/" or ">", an attribute's
+ * to one of those or "=", and a value is quoted or runs to a space or ">". A quote or a "<" doesn't end a name.
+ */
+const TAG_NAME = /[A-Za-z][^\t\n\f\r />]*/y;
+const ATTR = /([\t\n\f\r /]*)(=[^\t\n\f\r />=]*|[^\t\n\f\r />=]+)(?:[\t\n\f\r ]*=[\t\n\f\r ]*(?:"([^"]*)(?:"|$)|'([^']*)(?:'|$)|([^\t\n\f\r >]*)))?/y;
+/**
+ * A markup's start tags with their attributes as written (values not decoded); comments skipped. An end tag is read
+ * through too, as a browser reads it, so what stands in one (`</p x="<b data-run=…>">`) is no tag.
+ *
+ * This is the one reader of a tap's attributes: of a template's, when it is checked (`tapErrors`), and of a filled
+ * view's (`tapsOf`). `parseLayout` holds it against what `placementErrors` read of the same template.
+ */
 function startTags(html: string): { name: string; attrs: Attr[]; open: number }[] {
   const out: { name: string; attrs: Attr[]; open: number }[] = [];
   for (let i = 0; i < html.length; ) {
@@ -397,24 +420,26 @@ function startTags(html: string): { name: string; attrs: Attr[]; open: number }[
       i = commentEnd(html, i);
       continue;
     }
-    const open = html[i] === "<" ? /^<([A-Za-z][A-Za-z0-9-]*)/.exec(html.slice(i, i + 64)) : null;
+    const closing = html[i] === "<" && html[i + 1] === "/";
+    TAG_NAME.lastIndex = i + (closing ? 2 : 1);
+    const open = html[i] === "<" ? TAG_NAME.exec(html) : null;
     if (!open) {
       i++;
       continue;
     }
-    const tag = { name: open[1].toLowerCase(), attrs: [] as Attr[], open: i + open[0].length };
+    const tag = { name: open[0].toLowerCase(), attrs: [] as Attr[], open: TAG_NAME.lastIndex };
     i = tag.open;
     while (i < html.length && html[i] !== ">") {
       ATTR.lastIndex = i;
       const m = ATTR.exec(html);
-      if (!m || !m[0].length) {
+      if (!m) {
         i++;
         continue;
       }
-      tag.attrs.push({ name: m[1].toLowerCase(), value: m[2] ?? m[3] ?? m[4] ?? "", start: i + m[0].length - m[0].trimStart().length, end: i + m[0].length });
+      tag.attrs.push({ name: m[2].toLowerCase(), value: m[3] ?? m[4] ?? m[5] ?? "", start: i + m[1].length, end: i + m[0].length });
       i += m[0].length;
     }
-    out.push(tag);
+    if (!closing) out.push(tag);
   }
   return out;
 }
@@ -437,7 +462,7 @@ function tapErrors(template: string, where: string): { errors: string[]; runs: s
   let opens = false;
   // A section keeps or drops the layout's own attributes: the taps are read with every one of them kept, so a tag
   // may hold an attribute twice (one for each way a section goes), and each is checked.
-  for (const tag of startTags(template.replace(/\{\{[#^/]\s*[\w.]+\s*\}\}/g, " "))) {
+  for (const tag of startTags(sectionsKept(template))) {
     const all = (name: string) => tag.attrs.filter((a) => a.name === name).map((a) => a.value);
     if (all("data-tap").length) errors.push(`${where}: data-tap is the host's own mark: write data-run, data-open or data-show on <${tag.name}>`);
     const kinds = TAP_KINDS.filter((k) => all(k).length);
@@ -491,10 +516,12 @@ const mark = (s: string) => {
  * the host fills the layout, and the page that shows it can send nothing but an id.
  *
  * A view holds TAPS_MAX taps. A part past that keeps its place in the markup and takes no tap (`past` counts them):
- * a list that grew long on its owner's data still draws.
+ * a list that grew long on its owner's data still draws. So does a row whose data gives a place that isn't one
+ * (`data-open="ui#{{id}}"` with a space in the id): that target is drawn and takes no tap (`lost` says which).
  */
-function tapsOf(html: string): { html: string; taps: OwnTap[]; past: number } {
+function tapsOf(html: string): { html: string; taps: OwnTap[]; past: number; lost: string[] } {
   const taps: OwnTap[] = [];
+  const lost: string[] = [];
   let past = 0;
   let out = "";
   let at = 0;
@@ -516,8 +543,8 @@ function tapsOf(html: string): { html: string; taps: OwnTap[]; past: number } {
         if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error(`the input of a tap on ${value} isn't a JSON object once filled`);
         tap = { id: "", run: value, input: input as Record<string, unknown> };
       } else if (kinds[0] === "data-open") {
-        if (!OPEN_AT.test(value)) throw new Error(`a tap opens "${value.slice(0, 60)}" once filled: ${PLACE_IS}`);
-        tap = { id: "", open: value };
+        if (OPEN_AT.test(value)) tap = { id: "", open: value };
+        else lost.push(value.slice(0, 60));
       }
       else if (kinds[0] === "data-show" && value.trim()) tap = { id: "", show: value.trim() };
     }
@@ -533,7 +560,29 @@ function tapsOf(html: string): { html: string; taps: OwnTap[]; past: number } {
       at = a.end;
     });
   }
-  return { html: out + html.slice(at), taps, past };
+  return { html: out + html.slice(at), taps, past, lost };
+}
+
+/** A template's sections (`{{#…}}`, `{{^…}}`, `{{/…}}`), each taken for a space: every attribute one could keep is there. */
+const sectionsKept = (template: string) => template.replace(/\{\{[#^/]\s*[\w.]+\s*\}\}/g, " ");
+
+/**
+ * A template is read once for where its `{{…}}` stand (`placementErrors`) and once for its taps (`startTags`), by the
+ * same rules. This holds them to it, for a template the first reader passed: were they to differ on a tag, a value
+ * could stand in a tap's input for one reader and in some other attribute for the other, and be filled in as text
+ * where it had to be JSON, so data could add keys of its own to an operation's input. Empty when they agree.
+ *
+ * - The tags and their attributes' names are the same, in order.
+ * - Every value in a `data-input` that the taps' reader sees carries the mark that fills it in as JSON.
+ */
+function readTwoWays(read: { prepared: string; read: string[] }, where: string): string[] {
+  const tags = startTags(sectionsKept(read.prepared));
+  const again = tags.flatMap((tag) => [`<${tag.name}`, ...tag.attrs.map((a) => a.name)]);
+  const at = again.length === read.read.length ? again.findIndex((n, k) => n !== read.read[k]) : Math.min(again.length, read.read.length);
+  const unmarked = tags.some((tag) => tag.attrs.some((a) => a.name === "data-input" && new RegExp(`\\{\\{(?!${AS_JSON})`).test(a.value)));
+  if (at < 0 && !unmarked) return [];
+  const near = at < 0 ? "a data-input" : [...again.slice(Math.max(0, at - 1), at + 1), ...read.read.slice(at, at + 1)].join(" ").slice(0, 80);
+  return [`${where}: a tag can be read two ways (near ${near}): write each attribute as name="value", with a space before it`];
 }
 
 /**
@@ -589,6 +638,7 @@ export function parseLayout(file: string, offered: readonly string[], name = "th
     const taps = tapErrors(t.inside, `${name} (${size})`);
     templates[size as WidgetSize] = read.prepared;
     errors.push(...read.errors, ...taps.errors);
+    if (!read.errors.length) errors.push(...readTwoWays(read, `${name} (${size})`));
     taps.runs.forEach((r) => runs.add(r));
     opens ||= taps.opens;
     try {
@@ -743,22 +793,26 @@ export function markupFromData(layout: Layout, data: unknown, offered: readonly 
 }
 
 /**
- * Sizes that hold more taps than a view takes (TAPS_MAX) when filled with this data: on Home the parts past it are
- * drawn and take no tap, which the check says while the tool's own data shows it. Empty when none; else a line a
- * builder can act on per size. A size that can't be filled is `ownViews`' to report.
+ * Tap targets that take no tap when a layout is filled with this data, which the check says while the tool's own
+ * data shows it: on Home they are drawn and nothing happens on a tap. Empty when none; else lines a builder can act
+ * on per size. A size that can't be filled is `ownViews`' to report.
+ *
+ * - More taps than a view takes (TAPS_MAX): the ones past it.
+ * - A place from the data that isn't one (`data-open="ui#{{id}}"`): that row's tap.
  */
 export function tapsPast(layout: Layout, data: unknown, offered: readonly string[]): string[] {
   const out: string[] = [];
   for (const s of offered as WidgetSize[]) {
     const template = layout.templates[s];
     if (template === undefined) continue;
-    let past = 0;
+    let read: ReturnType<typeof tapsOf>;
     try {
-      past = tapsOf(fillLayout(template, data).trim()).past;
+      read = tapsOf(fillLayout(template, data).trim());
     } catch {
       continue;
     }
-    if (past) out.push(`at ${s}, it has ${TAPS_MAX + past} tap targets: a size takes ${TAPS_MAX}, and the ones past that take no tap. Show fewer rows at this size`);
+    if (read.past) out.push(`at ${s}, it has ${TAPS_MAX + read.past} tap targets: a size takes ${TAPS_MAX}, and the ones past that take no tap. Show fewer rows at this size`);
+    for (const place of new Set(read.lost)) out.push(`at ${s}, a tap opens "${place}" once filled, which is no place, so it takes no tap: ${PLACE_IS}`);
   }
   return out;
 }

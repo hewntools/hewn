@@ -211,7 +211,8 @@ function widgetTile(e, c, { remove, options, moves }) {
   // A tap on a part of a tool's drawing (hewn #266), as its view declares it: open the tool at a place, show a
   // hidden part (no call), or run one of the tool's operations. A run goes as a card's button does: one request by
   // the tap's id that brings the widget back redrawn, a destructive one confirmed first. The tapped part dims at
-  // once and further taps wait; the tile's line comes when it has run for over half a second.
+  // once and no other tap is taken until this one is done; the tile's line comes when it has run for over half a
+  // second. Neither shows while the owner is asked first: nothing runs then.
   let tapping = false;
   async function tap(t, btn, words) {
     if (tapping) return;
@@ -219,13 +220,25 @@ function widgetTile(e, c, { remove, options, moves }) {
     if ("show" in t) return own?.reveal(t.show);
     tapping = true;
     waiting++;
-    btn.setAttribute("aria-busy", "true");
-    const line = setTimeout(() => own?.el.classList.add("busy"), 500);
+    let line;
+    const running = (on) => {
+      clearTimeout(line);
+      if (on) {
+        btn.setAttribute("aria-busy", "true");
+        line = setTimeout(() => own?.el.classList.add("busy"), 500);
+      } else {
+        own?.el.classList.remove("busy");
+        btn.removeAttribute("aria-busy");
+      }
+    };
+    running(true);
     const send = (confirmed) => api(`/home/widgets/${enc(e.key)}/press`, { method: "POST", body: { tap: t.id, ...(confirmed ? { confirmed: true } : {}) } });
     try {
       let r = await send(false);
       if (r.confirm) {
+        running(false);
         if (!(await confirmDialog({ title: `${words}?`, body: `Runs ${t.run.split("@")[0]} on ${c.name}. It changes or removes data, and can't be undone.`, confirm: words, danger: true }))) return;
+        running(true);
         r = await send(true);
       }
       Object.assign(e, r);
@@ -236,9 +249,7 @@ function widgetTile(e, c, { remove, options, moves }) {
       // Refused: the drawing on screen isn't the one Hewn has. Drawn again, it shows the taps it has now.
       if (err.status === 409) refresh();
     } finally {
-      clearTimeout(line);
-      own?.el.classList.remove("busy");
-      btn.removeAttribute("aria-busy");
+      running(false);
       tapping = false;
       waiting--;
     }

@@ -544,7 +544,7 @@ export class Validation extends Domain {
         if (unfilled.length) softFail(`a widget's layout couldn't be filled with ${filledWith}`, unfilled);
         if (leaked.length) softFail("data became markup in a widget the tool draws", leaked);
         if (refused.length) softFail("a widget's tap sends an input its operation doesn't take", [...new Set(refused)]);
-        if (crowded.length) softFail("a widget has more tap targets than a size takes", crowded);
+        if (crowded.length) softFail("a widget has tap targets that take no tap", crowded);
         if (!unfilled.length && !leaked.length && drawn.size) step(`its own widgets fill with ${filledWith}, and text in it stays text: ${[...drawn.keys()].join(", ")}`);
       }
       if (widgetsChanged && (cards.length || drawn.size) && sheetOf) {
