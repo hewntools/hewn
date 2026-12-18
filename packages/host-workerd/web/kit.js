@@ -631,6 +631,33 @@ export function closeMenu() {
 // Outside clicks close the menu, but not the click that opened it (it bubbles here right after).
 let menuArmed = false;
 document.addEventListener("click", (e) => openMenuEl && menuArmed && !openMenuEl.contains(e.target) && closeMenu());
+
+/**
+ * A control's tooltip, the design system's `.tip`: the element that goes right after the control. The control's
+ * aria-describedby names it, so a screen reader hears the words as the control's description, and the control gets
+ * no `title`. The part's styles show it under the pointer and on the keyboard's focus.
+ */
+export function tipFor(control, id, words) {
+  control.setAttribute("aria-describedby", id);
+  return h("span", { class: "tip", role: "tooltip", id }, words);
+}
+// Escape puts away a tooltip that shows: hidden until the pointer and the keyboard's focus have left its control.
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  for (const tip of document.querySelectorAll(":hover + .tip, :focus-visible + .tip, .tip:hover")) {
+    const control = tip.previousElementSibling;
+    tip.hidden = true;
+    const left = () =>
+      setTimeout(() => {
+        if (control.matches(":hover, :focus-visible")) return;
+        tip.hidden = false;
+        control.removeEventListener("pointerleave", left);
+        control.removeEventListener("blur", left);
+      });
+    control.addEventListener("pointerleave", left);
+    control.addEventListener("blur", left);
+  }
+});
 window.addEventListener("hashchange", closeMenu);
 window.addEventListener("resize", closeMenu);
 
