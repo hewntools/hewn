@@ -101,9 +101,20 @@ export class Widgets extends Domain {
     return out;
   }
 
-  setHomeLayout(owner: Agent, entries: unknown): HomeEntryView[] {
+  /**
+   * How Home orders its tools: "az" (alphabetical, around the widgets, which keep their places), or null for the
+   * owner's own order, which is also what a Hewn that never chose has (every layout stored before 0.4.17).
+   */
+  homeSort(owner: Agent): HomeSort | null {
+    requireOwner(owner);
+    return this.registry.getKv<string>(HOME_SORT) === "az" ? "az" : null;
+  }
+
+  /** `sort`: "az" or null (the owner's own order); left as it is when not given. Nothing is saved when either is wrong. */
+  setHomeLayout(owner: Agent, entries: unknown, sort?: unknown): HomeEntryView[] {
     requireOwner(owner);
     if (!Array.isArray(entries) || entries.length > 200) throw new PlatformError("invalid_request", "send { entries: [...] } (at most 200)");
+    if (sort !== undefined && sort !== null && sort !== "az") throw new PlatformError("invalid_request", 'sort is "az" or null');
     const visible = new Set(this.platform.list(owner).map((c) => c.id));
     const keys = new Set<string>();
     const clean: HomeEntry[] = [];
@@ -142,6 +153,8 @@ export class Widgets extends Domain {
       clean.push({ type: "widget", key, id, widget, size: size as WidgetSize, ...(input ? { input: input as Record<string, unknown> } : {}) });
     }
     this.registry.setKv(HOME_LAYOUT, clean);
+    if (sort === "az") this.registry.setKv(HOME_SORT, "az");
+    else if (sort === null) this.registry.deleteKv(HOME_SORT);
     const placedKeys = new Set(clean.flatMap((e) => (e.type === "widget" ? [widgetKey(e.id, e.widget, e.input ?? {})] : [])));
     for (const key of this.seen.keys()) if (!placedKeys.has(key)) this.seen.delete(key);
     // Icons keep their place in the capability order too (search, agents' lists).
@@ -241,6 +254,9 @@ export const WIDGET_DEADLINE_MS = 15_000;
 
 /** Home's stored layout (platform_kv). */
 const HOME_LAYOUT = "home:layout";
+/** Home's order when it isn't the owner's own (platform_kv): "az". Absent: the owner's own order. */
+const HOME_SORT = "home:sort";
+export type HomeSort = "az";
 
 /** A deleted widget's places on Home go, as the version without it goes live (validation's promotion). */
 export function dropFromHome(registry: Registry, capabilityId: string, widget: string): void {

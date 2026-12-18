@@ -4,6 +4,10 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 ## 0.4.17 (unreleased)
 
+### New
+
+- **Keep Home's tools in A–Z order.** Edit Home's bar has two choices, **My order** and **A–Z**. With A–Z your tools stay in alphabetical order and a new tool lands in its place, while widgets stay where they are. See [Using Hewn](docs/using-hewn.md#home).
+
 ### Changes
 
 - **Home's grid has the same cells on every screen.** Each tool and widget takes the same cells on a phone and on a desktop, as on a phone's home screen. A wider window gets more columns, not bigger ones: four on a phone, then eight, twelve or sixteen. A tool's icon is a little smaller on a desktop, and its name sits under it. A widget is small (2 × 2 cells), medium (4 × 2) or large (4 × 4), the same box everywhere, so on a phone a small widget no longer takes the whole row. A list widget shows as many rows as fit its box. See [Using Hewn](docs/using-hewn.md#home).

@@ -2153,6 +2153,141 @@ export const operations = {
     }
   });
 
+  await step("Edit Home's A–Z: off until chosen; on, the tools go alphabetical at once around the widgets, a tool no longer drags and a widget does; saved with Done, on a phone too; a new tool lands in its place and the tools after it move on past the widget; My order keeps the tiles where they are (#270)", async () => {
+    const call = (path: string, method = "GET", body?: unknown) =>
+      page.evaluate(([path, method, body]: [string, string, string | null]) => fetch(`/api${path}`, { method, headers: { "x-hewn-ui": "1", "content-type": "application/json" }, ...(body ? { body } : {}) }).then(async (r) => ({ status: r.status, json: await r.json().catch(() => null) })), [path, method, body === undefined ? null : JSON.stringify(body)] as [string, string, string | null]);
+    const ok = async (what: string, r: Promise<{ status: number; json: any }>) => {
+      const res = await r;
+      if (res.status !== 200) throw new Error(`${what}: ${res.status} ${JSON.stringify(res.json)}`);
+      return res.json;
+    };
+    const install = async (id: string, name: string) => {
+      const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-az-"));
+      cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
+      editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id, name }));
+      const installed = await sv.admin("install", { name, purpose: "A–Z", dir, wait: true });
+      rmSync(dir, { recursive: true, force: true });
+      if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    };
+    // As the layout stores an entry (without what the server adds to it).
+    const stored = (e: any) => (e.type === "icon" ? { type: "icon", id: e.id, ...(e.hidden ? { hidden: true } : {}) } : { type: "widget", key: e.key, id: e.id, widget: e.widget, size: e.size, ...(e.input ? { input: e.input } : {}) });
+    const before = await ok("Home", call("/home"));
+    const orderBefore = (await ok("the tools", call("/capabilities"))).map((c: any) => c.id);
+    // Home's tiles in the order shown: a tool's name, or "widget".
+    const tilesOf = (p: any) => p.evaluate(() => [...document.querySelectorAll(".home-grid > div.tile:not([hidden]), .home-grid > .tile-widget[data-key]")].map((el) => (el.matches(".tile-widget") ? "widget" : el.querySelector(".tile-label")!.textContent)));
+    const az = (names: string[]) => [...names].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base", numeric: true }));
+    /** The tools in A–Z order with the widget as the second tile. */
+    const around = (names: string[]) => [az(names)[0], "widget", ...az(names).slice(1)];
+    const same = (what: string, got: string[], want: string[]) => {
+      if (got.join(" | ") !== want.join(" | ")) throw new Error(`${what}: ${got.join(" | ")}, not ${want.join(" | ")}`);
+    };
+    // Whether a drag of that tile starts (the page's own handler cancels it when it may not move).
+    const drags = (p: any, selector: string) =>
+      p.evaluate((selector: string) => {
+        const el = document.querySelector(selector)!;
+        const start = new DragEvent("dragstart", { bubbles: true, cancelable: true, dataTransfer: new DataTransfer() });
+        el.dispatchEvent(start);
+        el.dispatchEvent(new DragEvent("dragend", { bubbles: true }));
+        return !start.defaultPrevented;
+      }, selector);
+    const pressed = (p: any) => p.evaluate(() => [...document.querySelectorAll('.topbar [aria-label="Order"] button')].map((b) => `${b.textContent}:${b.getAttribute("aria-pressed")}`).join(" "));
+    await install("az-zulu", "Zulu Counter");
+    try {
+      await ok("placing the widget", call("/home/widgets", "POST", { id: "az-zulu", widget: "count", size: "small" }));
+      // The owner's own order: the tools from Z to A, the widget second.
+      const caps = (await ok("the tools", call("/capabilities"))).filter((c: any) => c.kind !== "connection");
+      const nameOf = new Map<string, string>(caps.map((c: any) => [c.id, c.name]));
+      const laid = (await ok("Home", call("/home"))).layout;
+      const hidden = new Set(laid.filter((e: any) => e.type === "icon" && e.hidden).map((e: any) => e.id));
+      const shownIds = az(caps.filter((c: any) => !hidden.has(c.id)).map((c: any) => c.name)).reverse().map((name) => caps.find((c: any) => c.name === name).id);
+      const widget = stored(laid.find((e: any) => e.type === "widget" && e.id === "az-zulu"));
+      const others = laid.filter((e: any) => e.type === "widget" && e.id !== "az-zulu").map(stored);
+      if (others.length) throw new Error(`Home has other widgets at this point: ${others.map((e: any) => e.key).join(", ")}`);
+      const mine = [{ type: "icon", id: shownIds[0] }, widget, ...shownIds.slice(1).map((id: string) => ({ type: "icon", id })), ...[...hidden].map((id) => ({ type: "icon", id, hidden: true }))];
+      const put = await ok("the owner's own order", call("/home/layout", "PUT", { entries: mine }));
+      if (put.sort !== null) throw new Error(`a Home that never chose an order has sort ${put.sort}`);
+      const names = shownIds.map((id: string) => nameOf.get(id)!);
+      if (names.length < 3) throw new Error(`only ${names.length} tools on Home`);
+      const zToA = [names[0], "widget", ...names.slice(1)];
+
+      await page.goto(`${web}/#/`);
+      await page.reload();
+      await page.locator(".home-grid > .tile-widget[data-key]").waitFor();
+      same("Home in the owner's own order", await tilesOf(page), zToA);
+      await page.keyboard.press("e");
+      await page.locator(".home-grid.editing").waitFor();
+      if ((await pressed(page)) !== "My order:true A–Z:false") throw new Error(`the order's choices: ${await pressed(page)}`);
+      if ((await page.locator(".edit-hint").textContent()) !== "Drag to move · tap S/M/L to resize") throw new Error(`the hint in My order: ${await page.locator(".edit-hint").textContent()}`);
+      if (!(await drags(page, ".home-grid > .tile[data-id]:not([hidden])"))) throw new Error("in My order a tool doesn't drag");
+      // A–Z: alphabetical at once, the widget still the second tile.
+      await page.locator('.topbar [aria-label="Order"] button', { hasText: "A–Z" }).click();
+      same("Home right after A–Z", await tilesOf(page), around(names));
+      if ((await pressed(page)) !== "My order:false A–Z:true") throw new Error(`the order's choices after A–Z: ${await pressed(page)}`);
+      if ((await page.locator(".edit-hint").textContent()) !== "Tools are in A–Z order · drag a widget to move it") throw new Error(`the hint in A–Z: ${await page.locator(".edit-hint").textContent()}`);
+      if (await drags(page, ".home-grid > .tile[data-id]:not([hidden])")) throw new Error("in A–Z order a tool still drags");
+      if (!(await drags(page, ".home-grid > .tile-widget[data-key]"))) throw new Error("in A–Z order a widget doesn't drag");
+      await page.screenshot({ path: shot("home-az-edit"), fullPage: true });
+      await page.locator(".topbar button", { hasText: "Done" }).click();
+      await page.locator(".home-grid:not(.editing) > .tile-widget[data-key]").waitFor();
+      same("Home after Done", await tilesOf(page), around(names));
+      if ((await ok("Home", call("/home"))).sort !== "az") throw new Error("Done didn't save A–Z");
+      if (await drags(page, ".home-grid > .tile[data-id]:not([hidden])")) throw new Error("on Home in A–Z order a tool still drags");
+
+      // A new tool lands in its place in the alphabet; the widget stays the second tile, and the tools after it move on.
+      await install("az-alpha", "Aaa Counter");
+      const withNew = [...names, "Aaa Counter"];
+      if (az(withNew)[0] !== "Aaa Counter") throw new Error(`Aaa Counter isn't first in ${az(withNew).join(", ")}`);
+      await page.reload();
+      await page.locator(".home-grid > .tile-widget[data-key]").waitFor();
+      same("Home with a new tool", await tilesOf(page), around(withNew));
+      await page.screenshot({ path: shot("home-az"), fullPage: true });
+
+      // The same on a phone, where Edit Home's bar holds + Add widget, the two choices and Done without scrolling sideways.
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      await ctx.addCookies(await page.context().cookies());
+      const phone = await ctx.newPage();
+      try {
+        await phone.goto(`${web}/#/`);
+        await phone.locator(".home-grid > .tile-widget[data-key]").waitFor();
+        same("Home on a phone", await tilesOf(phone), around(withNew));
+        await phone.keyboard.press("e");
+        await phone.locator(".home-grid.editing").waitFor();
+        if ((await pressed(phone)) !== "My order:false A–Z:true") throw new Error(`on a phone the order's choices: ${await pressed(phone)}`);
+        const bar = await phone.evaluate(() => ({
+          sideways: document.documentElement.scrollWidth > innerWidth,
+          inside: [...document.querySelectorAll(".topbar .glass-bar")].every((el) => el.getBoundingClientRect().left >= 0 && el.getBoundingClientRect().right <= innerWidth),
+          rows: new Set([...document.querySelectorAll(".topbar .glass-bar")].map((el) => Math.round(el.getBoundingClientRect().top))).size,
+        }));
+        if (bar.sideways || !bar.inside) throw new Error(`on a phone Edit Home's bar doesn't fit: ${JSON.stringify(bar)}`);
+        if (bar.rows !== 1) throw new Error(`on a phone Edit Home's bar is on ${bar.rows} rows`);
+        await phone.screenshot({ path: shot("home-az-phone-edit"), fullPage: true });
+      } finally {
+        await ctx.close();
+      }
+
+      // My order: every tile stays where it is at that moment, and tools drag again.
+      await page.keyboard.press("e");
+      await page.locator(".home-grid.editing").waitFor();
+      await page.locator('.topbar [aria-label="Order"] button', { hasText: "My order" }).click();
+      same("Home right after My order", await tilesOf(page), around(withNew));
+      if (!(await drags(page, ".home-grid > .tile[data-id]:not([hidden])"))) throw new Error("back in My order a tool doesn't drag");
+      await page.locator(".topbar button", { hasText: "Done" }).click();
+      await page.locator(".home-grid:not(.editing) > .tile-widget[data-key]").waitFor();
+      if ((await ok("Home", call("/home"))).sort !== null) throw new Error("Done didn't save My order");
+      await page.reload();
+      await page.locator(".home-grid > .tile-widget[data-key]").waitFor();
+      same("Home in My order after a reload", await tilesOf(page), around(withNew));
+    } finally {
+      for (const id of ["az-zulu", "az-alpha"]) {
+        const gone = await call(`/capabilities/${id}`, "DELETE", { confirm: id });
+        if (gone.status !== 200 && gone.status !== 404) throw new Error(`deleting ${id}: ${gone.status}`);
+      }
+      // Home as it was: its layout, the order off, and the tools' order.
+      await ok("Home's layout as it was", call("/home/layout", "PUT", { entries: before.layout.map(stored), sort: null }));
+      await ok("the tools' order as it was", call("/home/order", "PUT", { ids: orderBefore }));
+    }
+  });
+
   await step("on a phone, Info's head stacks: the name beside the icon, then the purpose and Open at the head's width (#231)", async () => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
     await ctx.addCookies(await page.context().cookies());

@@ -72,6 +72,10 @@ async function home({ editing = false, auto = false } = {}) {
   // tools land last, next to "New"). Tools hidden from Home keep their place, hidden, for search.
   const tiles = new Map();
   const widgets = [];
+  // A–Z (#270): the tools in alphabetical order around the widgets. Null: the owner's own order.
+  let sort = homeData.sort === "az" ? "az" : null;
+  // Each tool's tile and its name, for the A–Z order.
+  const names = new Map();
   const hiddenIds = new Set(homeData.layout.filter((e) => e.type === "icon" && e.hidden).map((e) => e.id));
   const byId = new Map(list.map((c) => [c.id, c]));
   const items = [];
@@ -81,8 +85,11 @@ async function home({ editing = false, auto = false } = {}) {
       hiddenIds.delete(c.id);
       saveLayout(grid, widgets, hiddenIds).then(again, fail);
     };
-    const t = tile(c, { hidden: hiddenIds.has(c.id), editHome: () => enterEdit(), show });
+    // Renamed in place: in A–Z order it moves to its new place in the alphabet.
+    const renamed = (name) => (names.set(t.el, name), sort && inOrder());
+    const t = tile(c, { hidden: hiddenIds.has(c.id), editHome: () => enterEdit(), show, renamed });
     tiles.set(c.id, t);
+    names.set(t.el, c.name);
     t.el.hidden = hiddenIds.has(c.id);
     items.push(t.el);
   };
@@ -112,12 +119,17 @@ async function home({ editing = false, auto = false } = {}) {
   }
   for (const c of list) if (!tiles.has(c.id)) addTile(c);
   const add = newTile();
-  const grid = h("div", { class: "home-grid" }, items, add);
+  const grid = h("div", { class: `home-grid${sort ? " az" : ""}` }, sort ? azOrder(items, names) : items, add);
+  /** The tiles on Home put in A–Z order, as they stand now. */
+  const inOrder = () => {
+    for (const el of azOrder([...grid.children].filter((el) => el !== add), names)) grid.insertBefore(el, add);
+  };
   const shown = list.filter((c) => !hiddenIds.has(c.id)).length;
   // Columns its tiles would fill in one row (a widget spans 2 or 4), so a short Home stays centred.
   const cells = shown + widgets.reduce((n, w) => n + (w.entry.size === "small" ? 2 : 4), 0) + 1;
   grid.style.setProperty("--n", String(cells));
-  enableReorder(grid, () => !grid.classList.contains("editing") && saveLayout(grid, widgets, hiddenIds).then(() => invalidateCaps(), fail));
+  // In A–Z order a drag moves a widget, never a tool.
+  enableReorder(grid, () => !grid.classList.contains("editing") && saveLayout(grid, widgets, hiddenIds).then(() => invalidateCaps(), fail), (el) => !(sort && names.has(el)));
   // Widgets draw their last view at once, then refresh (now if it's over a minute old, or its tool's data changed since
   // it was drawn), then on their interval while Home is open.
   const timers = widgets.flatMap((w, i) => {
@@ -132,7 +144,21 @@ async function home({ editing = false, auto = false } = {}) {
   const main = h("main", { class: "home" }, h("div", { class: "home-inner" }, grid));
   const addWidgetBtn = h("button", {}, "+ Add widget");
   const doneBtn = h("button", { class: "primary" }, "Done");
-  const editBar = bar({ left: h("div", { class: "glass-bar" }, addWidgetBtn), center: h("span", { class: "small muted edit-hint" }, "Drag to move · tap S/M/L to resize"), right: h("div", { class: "glass-bar" }, doneBtn) });
+  // The order, as two choices beside + Add widget; the one in use is pressed. A–Z sorts the tools at once; My order
+  // leaves every tile where it is at that moment.
+  const HINT = { mine: "Drag to move · tap S/M/L to resize", az: "Tools are in A–Z order · drag a widget to move it" };
+  const hint = h("span", { class: "small muted edit-hint" }, sort ? HINT.az : HINT.mine);
+  const orderBtn = (to, text) => h("button", { type: "button", "aria-pressed": String(sort === to), onclick: () => setSort(to) }, text);
+  const order = { mine: orderBtn(null, "My order"), az: orderBtn("az", "A–Z") };
+  const setSort = (to) => {
+    sort = to;
+    order.mine.setAttribute("aria-pressed", String(!sort));
+    order.az.setAttribute("aria-pressed", String(!!sort));
+    hint.textContent = sort ? HINT.az : HINT.mine;
+    grid.classList.toggle("az", !!sort);
+    if (sort) inOrder();
+  };
+  const editBar = bar({ left: [h("div", { class: "glass-bar" }, addWidgetBtn), h("div", { class: "glass-bar", role: "group", "aria-label": "Order" }, order.mine, order.az)], center: hint, right: h("div", { class: "glass-bar" }, doneBtn) });
   const controls = [];
   function enterEdit() {
     if (grid.classList.contains("editing")) return;
@@ -165,13 +191,13 @@ async function home({ editing = false, auto = false } = {}) {
   }
   const exitEdit = () => {
     const again = homeAgain();
-    saveLayout(grid, widgets, hiddenIds).then(again, fail);
+    saveLayout(grid, widgets, hiddenIds, sort).then(again, fail);
   };
   doneBtn.addEventListener("click", exitEdit);
   addWidgetBtn.addEventListener("click", () => {
     // The sheet opens once the layout is saved, only while Home is still shown.
     const open = routeAgain({ once: true, draw: () => addWidgetSheet({ onAdded: () => home({ editing: true }) }) });
-    saveLayout(grid, widgets, hiddenIds).then(open, fail);
+    saveLayout(grid, widgets, hiddenIds, sort).then(open, fail);
   });
   // Taps don't open anything while editing.
   grid.addEventListener("click", (e) => grid.classList.contains("editing") && !e.target.closest(".edit-x, .size-tag") && (e.stopPropagation(), e.preventDefault()), true);
@@ -283,16 +309,30 @@ const layoutOf = (grid, widgets, hiddenIds) =>
   });
 /** A Home entry as the layout stores it (without the view and other fields the server adds). */
 const storedEntry = (e) => (e.type === "icon" ? { type: "icon", id: e.id, ...(e.hidden ? { hidden: true } : {}) } : { type: "widget", key: e.key, id: e.id, widget: e.widget, size: e.size, ...(e.input ? { input: e.input } : {}) });
-const saveLayout = (grid, widgets, hiddenIds = new Set()) => api("/home/layout", { method: "PUT", body: { entries: layoutOf(grid, widgets, hiddenIds) } });
+/** `sort` ("az", or null for the owner's own order) is saved with it when given: Edit Home's choice. */
+const saveLayout = (grid, widgets, hiddenIds = new Set(), sort) => api("/home/layout", { method: "PUT", body: { entries: layoutOf(grid, widgets, hiddenIds), ...(sort !== undefined ? { sort } : {}) } });
 
-/** Drag icons and widgets to reorder Home (desktop). The layout is saved as an owner preference. */
-function enableReorder(grid, save) {
+/**
+ * A–Z (#270): Home's tiles with the tools in alphabetical order and every widget where it was, by its number in the
+ * run of tiles shown (the third tile stays the third), so a new tool lands in its place in the alphabet and the tools
+ * after it move one place on, past the widgets. Tools hidden from Home follow, unseen. `names`: each tool's tile → its name.
+ */
+function azOrder(els, names) {
+  const shown = els.filter((el) => !el.hidden);
+  const tools = shown.filter((el) => names.has(el)).sort((a, b) => names.get(a).localeCompare(names.get(b), undefined, { sensitivity: "base", numeric: true }));
+  let next = 0;
+  return [...shown.map((el) => (names.has(el) ? tools[next++] : el)), ...els.filter((el) => el.hidden)];
+}
+
+/** Drag icons and widgets to reorder Home (desktop). The layout is saved as an owner preference. `movable(el)`: whether that tile may be dragged now. */
+function enableReorder(grid, save, movable = () => true) {
   let dragged = null;
   const order = () => [...grid.querySelectorAll(".tile[data-id], .tile-widget[data-key]")].map((t) => t.dataset.id ?? t.dataset.key).join();
   let before = order();
   for (const el of grid.querySelectorAll(".tile[data-id], .tile-widget[data-key]")) {
     el.draggable = true;
     el.addEventListener("dragstart", (e) => {
+      if (!movable(el)) return e.preventDefault();
       dragged = el;
       el.classList.add("dragging");
       e.dataTransfer.effectAllowed = "move";
@@ -314,7 +354,7 @@ function enableReorder(grid, save) {
   }
 }
 
-function tile(c, { hidden = false, editHome, show } = {}) {
+function tile(c, { hidden = false, editHome, show, renamed } = {}) {
   const label = h("span", { class: "tile-label" });
   const iconSlot = h("span", { class: "tile-icon" });
   // Not yet a tool (being built, or an agent's new tool waiting for you): it opens its build.
@@ -335,7 +375,7 @@ function tile(c, { hidden = false, editHome, show } = {}) {
     el.setAttribute("aria-label", c.building ? `${c.name}, building` : `${c.name}${failed ? ", last build failed" : paused ? ", build paused" : needsYou ? ", needs you" : ""}`);
     el.title = c.purpose ?? "";
   };
-  const items = () => (unbuilt() ? [["Show build", () => go(`#/b/${unbuilt().buildId}`)]] : capabilityMenu(c, { rename: () => inlineRename(c, label), editHome, hidden, show }));
+  const items = () => (unbuilt() ? [["Show build", () => go(`#/b/${unbuilt().buildId}`)]] : capabilityMenu(c, { rename: () => inlineRename(c, label, { onSaved: renamed }), editHome, hidden, show }));
   // While it builds, the tile opens the build. With its dot, what the dot is about: a failed or paused build, its page
   // (the tool is a link there); what an agent asks of it, the sheet; a change waiting for you, what it asks for or its
   // suspension, as opening it says them (openCapability). Without one, the tool.

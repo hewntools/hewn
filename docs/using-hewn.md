@@ -27,6 +27,7 @@ Right-click a widget for **Open**, **Refresh**, **Options…** (for a widget tha
 **Edit Home:** right-click empty space and choose Edit Home, or press `e`. Then:
 
 - Drag tiles to move them.
+- **My order** or **A–Z** sets how your tools are ordered. With **A–Z** they stay in alphabetical order, and a new tool lands in its place. Widgets stay where they are, and you can still drag a widget, though not a tool. **My order** keeps every tile where it is at that moment, and tools drag again.
 - Tap a widget's size tag (S, M or L) to switch to its next size, or × to remove it.
 - × on a tool hides it from Home: it's still in search, and **Show on Home** in its menu brings it back.
 - **+ Add widget** shows every widget your tools offer, with a preview.
