@@ -2191,17 +2191,17 @@ export const operations = {
         return !start.defaultPrevented;
       }, selector);
     const pressed = (p: any) => p.evaluate(() => [...document.querySelectorAll('.topbar [aria-label="Order"] button')].map((b) => `${b.textContent}:${b.getAttribute("aria-pressed")}`).join(" "));
-    await install("az-zulu", "Zulu Counter");
+    await install("zulu-counter", "Zulu Counter");
     try {
-      await ok("placing the widget", call("/home/widgets", "POST", { id: "az-zulu", widget: "count", size: "small" }));
+      await ok("placing the widget", call("/home/widgets", "POST", { id: "zulu-counter", widget: "count", size: "small" }));
       // The owner's own order: the tools from Z to A, the widget second.
       const caps = (await ok("the tools", call("/capabilities"))).filter((c: any) => c.kind !== "connection");
       const nameOf = new Map<string, string>(caps.map((c: any) => [c.id, c.name]));
       const laid = (await ok("Home", call("/home"))).layout;
       const hidden = new Set(laid.filter((e: any) => e.type === "icon" && e.hidden).map((e: any) => e.id));
       const shownIds = az(caps.filter((c: any) => !hidden.has(c.id)).map((c: any) => c.name)).reverse().map((name) => caps.find((c: any) => c.name === name).id);
-      const widget = stored(laid.find((e: any) => e.type === "widget" && e.id === "az-zulu"));
-      const others = laid.filter((e: any) => e.type === "widget" && e.id !== "az-zulu").map(stored);
+      const widget = stored(laid.find((e: any) => e.type === "widget" && e.id === "zulu-counter"));
+      const others = laid.filter((e: any) => e.type === "widget" && e.id !== "zulu-counter").map(stored);
       if (others.length) throw new Error(`Home has other widgets at this point: ${others.map((e: any) => e.key).join(", ")}`);
       const mine = [{ type: "icon", id: shownIds[0] }, widget, ...shownIds.slice(1).map((id: string) => ({ type: "icon", id })), ...[...hidden].map((id) => ({ type: "icon", id, hidden: true }))];
       const put = await ok("the owner's own order", call("/home/layout", "PUT", { entries: mine }));
@@ -2234,7 +2234,7 @@ export const operations = {
       if (await drags(page, ".home-grid > .tile[data-id]:not([hidden])")) throw new Error("on Home in A–Z order a tool still drags");
 
       // A new tool lands in its place in the alphabet; the widget stays the second tile, and the tools after it move on.
-      await install("az-alpha", "Aaa Counter");
+      await install("aaa-counter", "Aaa Counter");
       const withNew = [...names, "Aaa Counter"];
       if (az(withNew)[0] !== "Aaa Counter") throw new Error(`Aaa Counter isn't first in ${az(withNew).join(", ")}`);
       await page.reload();
@@ -2278,7 +2278,7 @@ export const operations = {
       await page.locator(".home-grid > .tile-widget[data-key]").waitFor();
       same("Home in My order after a reload", await tilesOf(page), around(withNew));
     } finally {
-      for (const id of ["az-zulu", "az-alpha"]) {
+      for (const id of ["zulu-counter", "aaa-counter"]) {
         const gone = await call(`/capabilities/${id}`, "DELETE", { confirm: id });
         if (gone.status !== 200 && gone.status !== 404) throw new Error(`deleting ${id}: ${gone.status}`);
       }
