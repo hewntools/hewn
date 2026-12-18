@@ -24,6 +24,7 @@ import { packBundle } from "@hewntools/core/bundle.ts";
 import { ownViews, parseLayout } from "@hewntools/core/widgets.ts";
 import { openHome } from "@hewntools/cli/home.ts";
 import { startSupervisor } from "@hewntools/cli/supervisor/index.ts";
+import { notesSince } from "@hewntools/cli/upgrade.ts";
 import { BUILDERS } from "@hewntools/cli/builders/cli-agents.ts";
 import { findBrowser } from "@hewntools/cli/visual.ts";
 import { readTree } from "@hewntools/cli/workbench.ts";
@@ -2450,6 +2451,41 @@ export const operations = {
       } finally {
         await ctx.close();
       }
+    }
+  });
+
+  await step("Settings › About: the upgrade card shows a bullet's sub-bullets as items of their own under it (hewn #355)", async () => {
+    // A release newer than the one running, with a list under a bullet, read by the card's own reader: what the release
+    // check hands the page once that release is out.
+    const status = await page.evaluate(async () => (await fetch("/api/status", { headers: { "x-hewn-ui": "1" } })).json());
+    const [major, minor, patch] = String(status.version).split("-")[0].split(".").map(Number);
+    const next = `${major}.${minor}.${patch + 1}`;
+    const changelog = [`## ${next} (2026-12-18)`, "", "### Fixes", "", "- **Lists read as lists.** A bullet", "  can carry one:", "  - **First.** One `thing`, see [the docs](docs/using-hewn.md).", "  - Second, which runs", "    over two lines.", "- Plain fix.", ""].join("\n");
+    const notes = notesSince(changelog, status.version);
+    await page.route("**/api/status", (r: any) => r.fulfill({ json: { ...status, latest: next, notes } }));
+    try {
+      await page.goto(`${web}/#/settings/about`);
+      const list = page.locator(".upgrade-card .release-notes > ul");
+      await list.waitFor();
+      // Each bullet's own words, and the items under it. Bold, code and links read as they do in a bullet.
+      const drawn = await list.evaluate((ul: Element) =>
+        [...ul.children].map((li) => ({
+          text: [...li.childNodes].filter((n) => n.nodeName !== "UL").map((n) => n.textContent).join(""),
+          sub: [...li.querySelectorAll(":scope > ul > li")].map((sub) => sub.textContent),
+        })),
+      );
+      const want = [
+        { text: "Lists read as lists. A bullet can carry one:", sub: ["First. One thing, see the docs.", "Second, which runs over two lines."] },
+        { text: "Plain fix.", sub: [] },
+      ];
+      if (JSON.stringify(drawn) !== JSON.stringify(want)) throw new Error(`the card's notes are ${JSON.stringify(drawn)}`);
+      await list.locator("li li .strong", { hasText: "First." }).waitFor();
+      // On the page, each is a row of its own, one under the other: the bullet, its two items, then the next bullet.
+      const tops: number[] = await list.evaluate((ul: Element) => [...ul.querySelectorAll("li")].map((li) => Math.round(li.getBoundingClientRect().top)));
+      if (tops.length !== 4 || tops.some((top, i) => i > 0 && top <= tops[i - 1])) throw new Error(`the card's rows start at ${tops.join(", ")}`);
+    } finally {
+      await page.unroute("**/api/status");
+      await page.goto(`${web}/#/`);
     }
   });
 
