@@ -13,6 +13,8 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 - **A widget its tool draws is checked before it goes live.** Hewn draws it at every size it offers, in light and in dark, with the tool's sample data, and the build's widget sheet shows it. A layout that holds something Hewn leaves out, such as a script or an outside address, fails with what to take out, and so does a size whose content is cut off. A change to the widget alone still goes live without waiting when the agent is on Full auto. See [Writing a tool](spec/tools.md#a-widget-the-tool-draws-since-28).
 - **The corner for a tool's icon stays free.** Hewn puts the tool's icon in the top right 36 × 36 px of a widget its tool draws. A version that shows text, a picture or a box of its own there fails the check, which names what is in the way. See [Writing a tool](spec/tools.md#a-widget-the-tool-draws-since-28).
 - **Keep Home's tools in A–Z order.** Edit Home's bar has two choices, **My order** and **A–Z**. With A–Z your tools stay in alphabetical order and a new tool lands in its place, while widgets stay where they are. See [Using Hewn](docs/using-hewn.md#home).
+- **Move tiles on a phone.** In Edit Home, hold a tool or a widget until it lifts, then drag it to its new place. Until now tiles could be moved with a mouse only. See [Using Hewn](docs/using-hewn.md#home).
+- **Move a tile without dragging.** A tool's and a widget's menu on Home have Move earlier and Move later, one place at a time, for a keyboard or a screen reader. See [Using Hewn](docs/using-hewn.md#home).
 - **Hewn's H moves where a wait showed nothing.** Three waits used to show nothing, such as opening Hewn on a slow connection. A small green H now moves there once the wait is longer than a moment. See [Hewn's mark](docs/using-hewn.md#hewns-mark) for the three places.
 
 ### Changes
@@ -28,6 +30,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 - Settings › About's upgrade card shows a list under a changelog entry as items of their own, one under the other. Until now they ran together in one line with a stray " - " between them. See [Upgrade](docs/quickstart.md#upgrade).
 - **A connection an agent made shows on Accounts while it waits for you.** A new connection that an agent submitted, and that waited for your approval, was listed only in the Inbox. Accounts now has a row for it that says it waits for your approval, and a click opens its build page, where you allow it or not. See [Connections](docs/connections.md#getting-one).
 - The preview that **Try it** opens on a held change could draw over another page, if you went there in the same tab while the preview was still loading. It now draws only while you're still on it.
+- **A list widget's preview gets its rows back at a larger size.** On a tool's page and in the add sheet, switching a list widget's preview from a small size to a larger one left it with the small size's rows and **+3 more**, with room for all of them. A list now fits its rows again whenever its box changes size. See [Using Hewn](docs/using-hewn.md#home).
 
 ## 0.4.16 (2026-12-17)
 
