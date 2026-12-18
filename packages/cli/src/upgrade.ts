@@ -226,11 +226,14 @@ export function newerLineRelease(now = Date.now()): string | null {
   return latestCache.newer;
 }
 
+/** One bullet of a release's notes, as written. One with a list under it carries that list's bullets too. */
+export type ReleaseNote = string | { text: string; sub: string[] };
+
 /** One release's notes, from CHANGELOG.md: its version, date, and its bullets as written. */
 export interface ReleaseNotes {
   version: string;
   date?: string;
-  items: string[];
+  items: ReleaseNote[];
 }
 
 /** Where the notes are read: the changelog on the hewn repo's main branch. */
@@ -239,7 +242,8 @@ export const CHANGELOG_RAW = "https://raw.githubusercontent.com/hewntools/hewn/m
 /**
  * The notes of releases newer than `version` in its 0.x line (newest first, at most `max`), from a
  * CHANGELOG.md in this repo's format: "## 0.4.2 (2026-10-21)" headings, "- " bullets (continuation
- * lines indented). Unreleased headings are skipped.
+ * lines indented). An indented "- " is a sub-bullet of the bullet above it, at any depth, and a
+ * continuation line joins the bullet or sub-bullet it follows. Unreleased headings are skipped.
  */
 export function notesSince(changelog: string, version: string, max = 3): ReleaseNotes[] {
   const line = version.split(".").slice(0, 2).join(".");
@@ -260,7 +264,14 @@ export function notesSince(changelog: string, version: string, max = 3): Release
     if (/^## /.test(raw)) cur = undefined;
     if (!cur) continue;
     if (raw.startsWith("- ")) cur.items.push(raw.slice(2).trim());
-    else if (/^\s+\S/.test(raw) && cur.items.length) cur.items[cur.items.length - 1] += ` ${raw.trim()}`;
+    else if (/^\s+\S/.test(raw) && cur.items.length) {
+      const at = cur.items.length - 1;
+      const item = cur.items[at];
+      const text = raw.trim();
+      if (text.startsWith("- ")) cur.items[at] = typeof item === "string" ? { text: item, sub: [text.slice(2).trim()] } : { text: item.text, sub: [...item.sub, text.slice(2).trim()] };
+      else if (typeof item === "string") cur.items[at] = `${item} ${text}`;
+      else item.sub[item.sub.length - 1] += ` ${text}`;
+    }
   }
   return out.slice(0, max);
 }

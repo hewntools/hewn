@@ -395,6 +395,36 @@ describe("release notes for About", () => {
     assert.deepEqual(notes, [{ version: "0.4.2", date: "2026-10-21", items: ["**One choice for building.** Talking it through and building are one job now.", "Smaller fix."] }]);
     assert.deepEqual(notesSince(changelog, "0.4.2"), []);
   });
+
+  test("a bullet's sub-bullets are items of their own under it; a continuation line joins what it follows", () => {
+    const nested = `# Changelog
+
+## 0.4.2 (2026-10-21)
+
+### Fixes
+
+- **Lists read as lists.** A bullet
+  can carry one:
+  - **First.** One \`thing\`, see [the docs](docs/using-hewn.md).
+  - Second, which runs
+    over two lines.
+    - A list under a sub-bullet stays with the same bullet.
+- Smaller fix.
+- A bullet with one sub-bullet.
+  - Only one.
+`;
+    assert.deepEqual(notesSince(nested, "0.4.1"), [
+      {
+        version: "0.4.2",
+        date: "2026-10-21",
+        items: [
+          { text: "**Lists read as lists.** A bullet can carry one:", sub: ["**First.** One `thing`, see [the docs](docs/using-hewn.md).", "Second, which runs over two lines.", "A list under a sub-bullet stays with the same bullet."] },
+          "Smaller fix.",
+          { text: "A bullet with one sub-bullet.", sub: ["Only one."] },
+        ],
+      },
+    ]);
+  });
 });
 
 describe("web: models for building", () => {
