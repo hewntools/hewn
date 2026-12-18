@@ -13,9 +13,12 @@
 #   not run.
 # - review.md and the standards are read from the base branch as it is now, never from the pull request. On a
 #   base branch without review.md the job fails: a required review that did not happen is not a pass.
-# - The job runs only for a pull request into main or a release branch. The job trusts its base: review.md is
-#   its prompt, and the base's checkout is the folder it works in. Those are the branches that the rulesets
-#   guard. A pull request into any other branch gets no review, and no rule asks for one there.
+# - The job runs only for a pull request into main or a release branch: the trigger's branches line names them,
+#   in the form the rulesets have. The job trusts its base: review.md is its prompt, and the base's checkout is
+#   the folder it works in. For a pull request into any other branch no run starts and no check is reported,
+#   not even a skipped one, which GitHub would count as a pass. So a pull request that is moved to main or to a
+#   release branch afterwards has no review check and cannot merge until its next commit, or a reopening, starts
+#   the review. One that moves between those branches keeps the review it has.
 # - The pull request is only read. Its files are copied to a folder beside the checkout, and nothing in it is run.
 #   That is what makes pull_request_target safe here: the event gives the job its secret, and no step runs a
 #   file that a pull request brought.
@@ -38,11 +41,14 @@
 # - An Actions policy that allows the pull_request_target event for this file. GitHub blocks that event in public
 #   repositories unless a policy of the repository allows it.
 # - No repository secret named CLAUDE_CODE_OAUTH_TOKEN. The token is in the environment only.
-# - A rule that keeps the creation of a release branch to the maintainer, since the job trusts a release branch.
+# - A rule that keeps the creation of a release branch (release/*) to the maintainer, since the job trusts a
+#   release branch.
 name: Review
 on:
   pull_request_target:
     types: [opened, synchronize, ready_for_review, reopened]
+    # The base branch. A job-level condition would not do: a skipped job reports a pass.
+    branches: [main, "release/*"]
 
 concurrency:
   group: review-${{ github.event.pull_request.number }}
@@ -55,10 +61,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: review
     timeout-minutes: 30
-    if: >-
-      ${{ !github.event.pull_request.draft
-      && github.event.pull_request.head.repo.full_name == github.repository
-      && (github.event.pull_request.base.ref == 'main' || startsWith(github.event.pull_request.base.ref, 'release/')) }}
+    if: ${{ !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
     permissions:
       contents: read
       pull-requests: write
@@ -76,6 +79,16 @@ jobs:
         if: env.HAS_TOKEN != 'true'
         run: |
           echo "::error::The CLAUDE_CODE_OAUTH_TOKEN secret is not set, so there was no review. This is not a finding."
+          exit 1
+
+      # The trigger's branches line keeps every other base out. This step holds if that line is ever changed: it
+      # fails, and a failed check blocks.
+      - name: The base is main or a release branch
+        if: env.HAS_TOKEN == 'true'
+        run: |
+          if [ "$BASE_REF" = main ]; then exit 0; fi
+          if printf '%s\n' "$BASE_REF" | grep -Eqx 'release/[0-9]+(\.[0-9]+){1,2}'; then exit 0; fi
+          echo "::error::The base branch is not main or a release branch, so there was no review. This is not a finding."
           exit 1
 
       # The base branch: the instructions and the standards.
