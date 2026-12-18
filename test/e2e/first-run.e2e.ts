@@ -1809,6 +1809,71 @@ export const operations = {
     }
   });
 
+  await step("Home's question answered once the owner has gone on: a tool list that changed meanwhile doesn't draw Home over the page they went to", async () => {
+    // A tool to take away again, shown on Home.
+    const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-late-"));
+    cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
+    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "late-counter", name: "Late Counter" }));
+    const added = await sv.admin("install", { name: "Late Counter", purpose: "Leaves late", dir, wait: true });
+    rmSync(dir, { recursive: true, force: true });
+    if (added.status !== "promoted") throw new Error(added.log?.join("\n"));
+    await page.goto(`${web}/#/`);
+    await page.locator('main.home .home-grid .tile[data-id="late-counter"]').waitFor();
+    // The page's requests through a gate, so the order is the one that went wrong: Home's question is on its way, the
+    // owner goes on, the page they go to is still loading (it keeps Home on screen meanwhile), and only then the answer
+    // lands, saying the tool list changed. Home used to rebuild itself there, over the next page.
+    await page.evaluate(() => {
+      const w = window as any;
+      const real = (w.__fetch = window.fetch.bind(window));
+      w.__question = [];
+      w.__rest = [];
+      w.__holdRest = false;
+      window.fetch = (input: any, init?: any) => {
+        const url = String(typeof input === "string" ? input : input.url);
+        if (url.includes("/api/home/changes")) return new Promise((done) => w.__question.push(() => done(real(input, init))));
+        if (w.__holdRest && !url.includes("/api/home") && !url.includes("/api/capabilities")) return new Promise((done) => w.__rest.push(() => done(real(input, init))));
+        return real(input, init);
+      };
+    });
+    try {
+      await page.waitForFunction(() => (window as any).__question.length > 0, null, { timeout: 10_000 });
+      const gone = await page.evaluate(() => (window as any).__fetch("/api/capabilities/late-counter", { method: "DELETE", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ confirm: "late-counter" }) }).then((r: Response) => r.status));
+      if (gone !== 200) throw new Error(`the tool wasn't deleted: ${gone}`);
+      const before = await homeDraws();
+      await page.evaluate(async () => {
+        const w = window as any;
+        w.__holdRest = true;
+        const hopped = new Promise((done) => addEventListener("hashchange", done, { once: true }));
+        location.hash = "#/settings/about";
+        await hopped;
+        await new Promise((done) => setTimeout(done, 0));
+        for (const ask of w.__question.splice(0)) ask();
+      });
+      // Time for the answer and what Home read after it (the tool list, Home's layout); the next page still waits.
+      await page.waitForTimeout(400);
+      if (!(await page.evaluate(() => (window as any).__rest.length))) throw new Error("the page gone to asked for nothing: it wasn't loading while Home's answer landed");
+      await page.evaluate(() => {
+        const w = window as any;
+        w.__holdRest = false;
+        for (const go of w.__rest.splice(0)) go();
+      });
+      await page.locator("main.settings-layout:not([aria-busy])").waitFor({ timeout: 10_000 });
+      const drawn = (await homeDraws()) - before;
+      if (drawn || (await page.locator("main.home").count())) throw new Error(`Home was drawn ${drawn} times over Settings by its own question's answer`);
+    } finally {
+      await page.evaluate(() => {
+        const w = window as any;
+        if (!w.__fetch) return;
+        window.fetch = w.__fetch;
+        for (const go of [...w.__question.splice(0), ...w.__rest.splice(0)]) go();
+        delete w.__fetch;
+      });
+      await page.evaluate(() => fetch("/api/capabilities/late-counter", { method: "DELETE", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ confirm: "late-counter" }) })).catch(() => {});
+      await page.goto(`${web}/#/`);
+      await page.locator("main.home .home-grid").waitFor();
+    }
+  });
+
   await step("Home: Done in edit mode and straight on to Settings before the layout is saved: Home isn't drawn over Settings (hewn #335)", async () => {
     await page.goto(`${web}/#/`);
     await page.locator("main.home .home-grid").waitFor();

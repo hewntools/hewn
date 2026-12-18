@@ -386,10 +386,13 @@ async function home({ editing = false, auto = false } = {}) {
   // drew, say) can change between two of the build's steps, which are all the list's number follows.
   let building = list.some((c) => c.building);
   const busy = () => grid.querySelector("input.rename") || document.querySelector(".menu.context") || grid.classList.contains("editing");
+  // An answer that lands once the owner has gone on stops there (`here`): the page they went to keeps Home on screen
+  // while it loads, so the grid being in the page says nothing, and a rebuild then drew Home over that page.
+  const asking = () => here() && document.body.contains(grid);
   const ask = async () => {
-    if (!document.body.contains(grid)) return;
+    if (!asking()) return;
     const changed = await api(`/home/changes?since=${enc(since)}`, { refresh: true }).catch(() => null);
-    if (!document.body.contains(grid)) return;
+    if (!asking()) return;
     if (changed) {
       since = changed.at;
       listChanged ||= changed.list;
@@ -404,7 +407,7 @@ async function home({ editing = false, auto = false } = {}) {
     if (rebuild && !busy() && !refreshesHeld()) return home({ auto: true });
     if (listChanged || (building && !rebuild)) {
       const next = await caps(true, { poll: true }).then(onHome, () => null);
-      if (!document.body.contains(grid)) return;
+      if (!asking()) return;
       if (next) {
         listChanged = false;
         building = next.some((c) => c.building);
