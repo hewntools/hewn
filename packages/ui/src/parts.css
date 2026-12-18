@@ -162,11 +162,17 @@ textarea.composer-input { flex: 1; min-height: 44px; max-height: 40vh; resize: n
 .composer.boxed textarea.composer-input, .composer.boxed textarea.composer-input:focus { border: 0; background: transparent; box-shadow: none; padding: 8px 10px; min-height: 44px; }
 /* In the boxed (column) composer the box grows with its text: flex: 1 would ignore the height set for it. */
 .composer.boxed textarea.composer-input { flex: none; }
-.composer-tools { display: flex; align-items: center; justify-content: flex-end; gap: var(--s2); }
+/* The row under the message: where its controls don't fit on one line they go on to the next, each whole and inside
+   the box. It may use the box's left padding first (a ghost button's own padding keeps its words off the edge). */
+.composer-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s2); margin-left: calc(-1 * var(--s1)); }
 .composer-tools > button[type=submit], .composer-tools > .stop-btn { border-radius: var(--radius-pill); }
 /* The model chip, and its menu: fixed to the viewport next to the chip (placed by script), scrolling when space is short. */
 .model-chip { gap: 6px; color: var(--text-2); font-weight: 450; border-radius: var(--radius-pill); }
 .model-chip .faint { font-weight: 400; }
+/* A name wider than the whole row (a full model name on a phone) ends in …, so the chip stays inside the box too. */
+.composer-tools > .model-chip { max-width: 100%; }
+.model-chip > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
+.model-chip > .faint, .model-chip > .caret { flex: none; }
 .model-chip .caret { width: 7px; height: 7px; margin: -3px 2px 0 2px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); opacity: .7; }
 .model-chip[aria-expanded="true"] .caret { transform: rotate(225deg); margin-top: 3px; }
 .model-menu { position: fixed; z-index: 60; padding: 6px; overflow-y: auto; }
