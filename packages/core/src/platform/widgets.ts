@@ -5,12 +5,19 @@ import { type Agent, requireOwner, requireScope } from "../auth.ts";
 import { PlatformError } from "../errors.ts";
 import { abiAtLeast, compileSchema, opKey, refreshMs, schemaErrors, WIDGET_SIZES, type WidgetManifest, type WidgetSize, widgetOf } from "../manifest.ts";
 import { text } from "../files.ts";
+import type { Files } from "../ports.ts";
 import { type OwnWidgetOutput, ownViews, parseLayout, viewErrors, viewFor, type WidgetOutput } from "../widgets.ts";
 import { randomToken, sha256 } from "../sha256.ts";
 import type { BuildView } from "./builds.ts";
 import type { ChangesView } from "./changes.ts";
 import { Domain } from "./context.ts";
 import type { Registry } from "../registry.ts";
+
+/**
+ * A version's layout files as read (`parseLayout`), kept with the version's files: they never change, and they go when
+ * Hewn lets the version's files go. By layout file and offered sizes, which is all the reading depends on.
+ */
+const layoutsRead = new WeakMap<Files, Map<string, ReturnType<typeof parseLayout>>>();
 
 export class Widgets extends Domain {
   /**
@@ -51,11 +58,19 @@ export class Widgets extends Domain {
     }
   }
 
-  /** A widget the tool draws itself: its layout file (the live version's) filled with what its operation returned. */
+  /**
+   * A widget the tool draws itself: its layout file (the live version's) filled with what its operation returned.
+   * The file is read once for a version (`layoutsRead`): every redraw and every widgets_show comes through here.
+   */
   private async drawn(capabilityId: string, w: WidgetManifest, data: unknown): Promise<OwnWidgetOutput> {
-    const file = (await this.loadVersion(capabilityId, this.registry.getCapability(capabilityId)!.activeVersion!)).files[w.layout!];
+    const { files } = await this.loadVersion(capabilityId, this.registry.getCapability(capabilityId)!.activeVersion!);
+    const file = files[w.layout!];
     if (!file) throw new PlatformError("invalid_output", `widget ${w.name}: the tool has no ${w.layout}`);
-    const { layout, errors } = parseLayout(text(file), w.sizes, w.layout);
+    let read = layoutsRead.get(files);
+    if (!read) layoutsRead.set(files, (read = new Map()));
+    const key = `${w.layout}\n${w.sizes.join(",")}`;
+    if (!read.has(key)) read.set(key, parseLayout(text(file), w.sizes, w.layout));
+    const { layout, errors } = read.get(key)!;
     if (!layout) throw new PlatformError("invalid_output", `widget ${w.name}: its layout can't be used`, errors);
     try {
       return ownViews(layout, data, w.sizes);
