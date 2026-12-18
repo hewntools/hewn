@@ -490,6 +490,30 @@ export function ownViews(layout: Layout, data: unknown, offered: readonly string
   return out;
 }
 
+/** Markup a value in the data could hold: a way out of a quoted value, a tag, a tap, a handler, a script, an outside address. */
+const MARKUP = `"'><b data-run="x@1" data-tap="x" onclick="x()">x</b><script>x()</script><img src="https://outside.invalid/x.png">`;
+/** The same data with markup in every text it holds: what a title an agent recorded could be. An empty text stays empty, so the same sections show. */
+const withMarkup = (v: unknown): unknown =>
+  typeof v === "string" ? (v ? MARKUP : v) : Array.isArray(v) ? v.map(withMarkup) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, withMarkup(x)])) : v;
+/** A filled view's tags with their attributes' names, in order: its text and its attributes' values taken out. */
+const shapeOf = (html: string) => (html.match(/<[^>]*>/g) ?? []).map((tag) => tag.replace(/"[^"]*"|'[^']*'/g, '""').replace(/\s+/g, " ")).join("");
+
+/**
+ * Whether a value in the data can become markup in a widget the tool draws. Each offered size is filled twice, with
+ * the data and with the same data holding markup in every text, and the two must come out with the same tags and
+ * attributes: no element more, no tap target more. Empty when they do; else a line a builder can act on per size.
+ */
+export function markupFromData(layout: Layout, data: unknown, offered: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const s of offered as WidgetSize[]) {
+    const template = layout.templates[s];
+    if (template === undefined) continue;
+    const [plain, marked] = [shapeOf(fillLayout(template, data)), shapeOf(fillLayout(template, withMarkup(data)))];
+    if (plain !== marked) out.push(`at ${s}, text in the data became markup: a value may stand only in the layout's text or inside a quoted attribute value`);
+  }
+  return out;
+}
+
 /** Whether a stored output is a widget the tool drew (its views are "own"), not a card's. */
 export const isOwnOutput = (v: unknown): v is OwnWidgetOutput =>
   !!v && typeof v === "object" && !("template" in v) && Object.values(v as object).some((x) => (x as { template?: unknown } | null)?.template === "own");

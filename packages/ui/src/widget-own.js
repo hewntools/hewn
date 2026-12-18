@@ -82,3 +82,73 @@ export function drawOwn(root, style, view) {
 export function measure(root) {
   return { cut: root.scrollHeight > root.clientHeight + 1 || root.scrollWidth > root.clientWidth + 1 };
 }
+
+/** The corner a tool keeps free, top right: Hewn puts the tool's icon there. In px, each way. */
+export const CORNER = 36;
+
+const SHAPES = "path, circle, ellipse, rect, line, polyline, polygon, text";
+const shown = (cs) => cs.visibility !== "hidden" && Number(cs.opacity) > 0;
+/** Whether a CSS colour paints anything: not `transparent`, and not with an alpha of 0. */
+const paints = (color) => !!color && color !== "transparent" && !/^rgba\([^)]*,\s*0\)$/.test(color) && !/\/\s*0\)$/.test(color);
+const tagOf = (el) => `<${el.localName}${el.getAttribute("class") ? ` class="${el.getAttribute("class").slice(0, 40)}"` : ""}>`;
+
+/**
+ * What the tool drew in the free corner, in words for its builder; empty when it is free. It sees what has an
+ * element or a text of its own: text, a picture, a drawing's shapes, and a box with its own border or background
+ * that is smaller than the widget (one that fills it is the widget's background, and the icon sits on it). It can't
+ * see what is painted without one: a ::before or ::after, a shadow, a gradient's bright part.
+ */
+export function inCorner(root) {
+  const box = root.getBoundingClientRect();
+  const corner = { left: box.right - CORNER, top: box.top, right: box.right, bottom: box.top + CORNER };
+  // More than a pixel of it, both ways: an edge that only touches the corner is not in it.
+  const inside = (r) => Math.min(r.right, corner.right) - Math.max(r.left, corner.left) > 1 && Math.min(r.bottom, corner.bottom) - Math.max(r.top, corner.top) > 1;
+  const fills = (r) => r.left <= box.left + 1 && r.top <= box.top + 1 && r.right >= box.right - 1 && r.bottom >= box.bottom - 1;
+  const view = root.ownerDocument.defaultView;
+  const px = (cs, name) => parseFloat(cs.getPropertyValue(name)) || 0;
+  // What of a rectangle shows: cut by every element around it that clips what overflows it, up to the widget's own
+  // box. A text cut short with an ellipsis ends at its block's content edge, so the padding beside it stays free.
+  const showing = (rect, from, text = false) => {
+    let { left, top, right, bottom } = rect;
+    for (let el = from; el && el !== root.parentElement; el = el.parentElement) {
+      const cs = view.getComputedStyle(el);
+      const [x, y] = [cs.overflowX !== "visible", cs.overflowY !== "visible"];
+      if (!x && !y) continue;
+      const b = el.getBoundingClientRect();
+      const pad = text && x && cs.textOverflow !== "clip";
+      if (x) {
+        left = Math.max(left, b.left + px(cs, "border-left-width") + (pad ? px(cs, "padding-left") : 0));
+        right = Math.min(right, b.right - px(cs, "border-right-width") - (pad ? px(cs, "padding-right") : 0));
+        text = false;
+      }
+      if (y) (top = Math.max(top, b.top + px(cs, "border-top-width"))), (bottom = Math.min(bottom, b.bottom - px(cs, "border-bottom-width")));
+    }
+    return { left, top, right, bottom };
+  };
+  const found = new Set();
+  const texts = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+    const said = node.data.trim();
+    if (!said || !node.parentElement || node.parentElement.closest("svg") || !shown(view.getComputedStyle(node.parentElement))) continue;
+    const range = root.ownerDocument.createRange();
+    range.selectNodeContents(node);
+    // A line of text is a box as tall as its font, and the letters start a little below its top (about 0.15 em in
+    // the fonts the check measures in): the corner is held to the letters, as a builder sees them.
+    const above = 0.15 * px(view.getComputedStyle(node.parentElement), "font-size");
+    const letters = (r) => ({ left: r.left, right: r.right, top: r.top + above, bottom: r.bottom });
+    if ([...range.getClientRects()].map(letters).some((r) => inside(r) && inside(showing(r, node.parentElement, true)))) found.add(`the text "${said.length > 24 ? `${said.slice(0, 24)}…` : said}"`);
+  }
+  for (const el of root.querySelectorAll("*")) {
+    const cs = view.getComputedStyle(el);
+    if (!shown(cs)) continue;
+    const r = el.getBoundingClientRect();
+    if (!inside(r) || !inside(showing(r, el.parentElement))) continue;
+    if (el.localName === "img") found.add(`a picture (${tagOf(el)})`);
+    else if (el.ownerSVGElement) el.matches(SHAPES) && found.add(`a drawing (${tagOf(el.ownerSVGElement)})`);
+    else if (el.localName !== "svg" && !fills(r)) {
+      const bordered = ["top", "right", "bottom", "left"].some((side) => px(cs, `border-${side}-width`) > 0 && !/^(none|hidden)$/.test(cs.getPropertyValue(`border-${side}-style`)) && paints(cs.getPropertyValue(`border-${side}-color`)));
+      if (bordered || paints(cs.backgroundColor) || cs.backgroundImage !== "none") found.add(`a box (${tagOf(el)})`);
+    }
+  }
+  return [...found].slice(0, 4);
+}
