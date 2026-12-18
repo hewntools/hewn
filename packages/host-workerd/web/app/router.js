@@ -32,8 +32,12 @@ function parseHash() {
 }
 
 let routing = 0;
-/** The address on screen: drawing it again is a refresh. */
-let shown = null;
+/**
+ * Hashchanges so far, and how many there had been when the page on screen was drawn. The same count is a refresh: this
+ * page drawn again, whatever it has since done to its own address with replaceState (a query, a tab).
+ */
+let hops = 0;
+let shownAt = -1;
 /**
  * How long a page that's loading keeps the one before it on screen: most pages are ready sooner,
  * so they replace it in one step; a slower one shows its loading state after this. While it waits,
@@ -44,10 +48,12 @@ const BAR_MS = 120;
 async function route() {
   for (const fn of leaving.splice(0)) fn();
   forgetHanded();
-  for (const d of document.querySelectorAll("dialog[open]")) d.close();
+  const refresh = hops === shownAt;
+  // Going somewhere closes what's open. A refresh (this page drawn again, after one of its actions) keeps a sheet the
+  // owner has opened since: it's theirs, and it's still over the page it belongs to (hewn #345).
+  if (!refresh) for (const d of document.querySelectorAll("dialog[open]")) d.close();
   const n = ++routing;
   const { page: p, id, sub, arg, q } = parseHash();
-  const refresh = location.hash === shown;
   document.body.classList.remove("app-mode");
   if (p !== "" && !refresh) setWallpaper(await hues(), { dim: true });
   if (n !== routing) return;
@@ -80,11 +86,11 @@ async function route() {
     if (n === routing) page("", 680, errorBox(e), h("a", { class: "btn self-start", href: "#/" }, "‹ Home"));
   } finally {
     clearTimeout(bar);
-    if (n === routing) (releaseHeld(n), document.body.classList.remove("routing"), (shown = location.hash), forgetHanded(true));
+    if (n === routing) (releaseHeld(n), document.body.classList.remove("routing"), (shownAt = hops), forgetHanded(true));
   }
 }
 
-window.addEventListener("hashchange", () => (moved(), route(), pollInbox()));
+window.addEventListener("hashchange", () => (hops++, moved(), route(), pollInbox()));
 // Here signed in: the signed-out page that sent this browser on is done with it.
 opened();
 loadSettings().then(() => (route(), pollInbox()));

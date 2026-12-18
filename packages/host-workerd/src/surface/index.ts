@@ -134,9 +134,9 @@ async function packDownload(platform: Platform, req: Request, token: string): Pr
 }
 
 const LOOPBACK_NAMES = new Set(["127.0.0.1", "localhost", "hewn.localhost", "[::1]"]);
-const isLoopbackName = (name: string) => LOOPBACK_NAMES.has(name);
+export const isLoopbackName = (name: string) => LOOPBACK_NAMES.has(name);
 /** A Host header's name, lowercased, without the port. */
-const hostName = (host: string | null) => (host ?? "").toLowerCase().replace(/:\d+$/, "");
+export const hostName = (host: string | null) => (host ?? "").toLowerCase().replace(/:\d+$/, "");
 const urlHost = (url: string) => {
   try {
     return new URL(url).host;

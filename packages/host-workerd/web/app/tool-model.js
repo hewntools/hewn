@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A tool's model: a tier or a pinned model, and its own cap.
 import { api, appIcon, enc, fail, h, modal, sheetActions, sheetHead, toast } from "../kit.js";
-import { go } from "./frame.js";
+import { goAfter } from "./frame.js";
 import { perCall, tierModel, TIERS } from "./grants.js";
 import { pollInbox } from "./inbox.js";
 import { modelPicker, TIER_TEXT, titleCase, usd } from "./models.js";
@@ -121,13 +121,14 @@ async function toolModelSheet(c, { replace = false } = {}) {
       const capInput = h("input", { type: "number", min: 0, step: 1, value: own ?? "", placeholder: "No cap", class: "model-cap", "aria-label": m.host ? `Cap in ${unit} a month` : "Cap in USD a month" });
       capInput.addEventListener("input", () => sync());
       ok.addEventListener("click", async () => {
+        const goOn = goAfter({ ignoreQuery: true });
         try {
           ok.disabled = true;
           if (capChanged()) await saveOwnCap(c, m, capInput.value);
           if (!modelChanged()) return close(true);
           const b = await api(`/capabilities/${enc(c.id)}/model`, { method: "POST", body: pinned ? { model: pinned } : { tier } });
           close(true);
-          go(`#/b/${enc(b.buildId)}`);
+          goOn(`#/b/${enc(b.buildId)}`);
         } catch (e) {
           ok.disabled = false;
           fail(e);

@@ -18,6 +18,8 @@ hewn backup dir ~/Library/Mobile\ Documents/com~apple~CloudDocs/hewn-backups
 
 Or Settings › Data › Folder. Settings › Data warns you when backups are on the same disk as the data: if that disk fails, both are lost.
 
+A backup can be read only by the account Hewn runs as. When that's a separate `hewn` account ([Running Hewn as a separate user](threat-model.md#running-hewn-as-a-separate-user)), pick a folder that account syncs, or a disk; a folder your own account syncs can't read them. Copy or restore one with `sudo -iu hewn`.
+
 ```
 hewn backup now                 a backup right away (also Settings › Data › Back up now)
 hewn backup list

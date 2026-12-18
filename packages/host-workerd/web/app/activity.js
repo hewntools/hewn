@@ -3,7 +3,7 @@
 import { actorLabel, ago, api, appIcon, builderLabel, capRef, caps, clock, empty, enc, fail, h, kindTag, menuFrom, setWallpaper, skeleton, tintOf } from "../kit.js";
 import { changeLine } from "./brief.js";
 import { askedBy, buildModelWords, chargeWords, kindWord, LIVE_BUILD, milestones, mmss, retryable, unresolvedFailures, waitingPill } from "./build.js";
-import { go, hues, onLeave, page, put, stillHere } from "./frame.js";
+import { go, goAfter, hues, onLeave, page, put, stillHere } from "./frame.js";
 import { PROVIDERS, usd } from "./models.js";
 
 export { activityPage, activityRow, byDay, groupItems };
@@ -291,7 +291,7 @@ async function buildsView(head, only, all0) {
             : failed.has(b.buildId) && retryable(b)
             ? b.failure?.paused
               ? h("a", { class: "btn sm", href: `#/b/${enc(b.buildId)}`, onclick: (e) => e.stopPropagation() }, "Continue…")
-              : h("button", { class: "sm", onclick: (e) => (e.stopPropagation(), api(`/builds/${enc(b.buildId)}/retry`, { method: "POST" }).then((n) => go(`#/b/${n.buildId}`), fail)) }, "Retry")
+              : h("button", { class: "sm", onclick: (e) => { e.stopPropagation(); const goOn = goAfter(); api(`/builds/${enc(b.buildId)}/retry`, { method: "POST" }).then((n) => goOn(`#/b/${n.buildId}`), fail); } }, "Retry")
             : b.failure?.paused
               ? kindTag("paused", "warn")
               : kindTag("failed", "danger")

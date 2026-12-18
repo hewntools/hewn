@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { answerProof } from "./helpers.ts";
 
 const CLI = fileURLToPath(new URL("../packages/cli/src/cli.ts", import.meta.url));
 
@@ -20,6 +21,7 @@ test("hewn agents tool: switches an agent on or off for one tool; hewn agents na
     { id: "claude", name: "claude.ai", scopes: ["discover"], capabilities: ["running-log"], except: [], via: "tunnel", lastUsedAt: null },
   ];
   const server = createServer((req, res) => {
+    if (answerProof(req, res)) return;
     if (req.url === "/health") return void res.end("ok");
     let body = "";
     req.on("data", (d) => (body += d));

@@ -115,7 +115,8 @@
               "refresh",
               "flood",
               "probe",
-              "later"
+              "later",
+              "wait"
             ]
           },
           "with": {

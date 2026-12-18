@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { answerProof } from "./helpers.ts";
 
 const CLI = fileURLToPath(new URL("../packages/cli/src/cli.ts", import.meta.url));
 
@@ -17,6 +18,7 @@ test("hewn models: the subcommand right after models is the one that runs", asyn
   const calls: { method: string; args: unknown[] }[] = [];
   const models = { provider: "anthropic", providers: [{ id: "anthropic", keySet: true, check: { ok: true }, models: [], tiers: {} }] };
   const server = createServer((req, res) => {
+    if (answerProof(req, res)) return;
     if (req.url === "/health") return void res.end("ok");
     let body = "";
     req.on("data", (d) => (body += d));

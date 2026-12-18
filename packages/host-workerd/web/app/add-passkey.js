@@ -2,7 +2,7 @@
 // Add a passkey on this device (after a sign-in link on the public address).
 import { api, h, toast } from "../kit.js";
 import { addPasskey, passkeyError, passkeysSupported } from "../passkey.js";
-import { go, onLeave, stillHere, view } from "./frame.js";
+import { go, goAfter, onLeave, stillHere, view } from "./frame.js";
 
 export { deviceName, passkeyPage };
 
@@ -20,11 +20,12 @@ async function passkeyPage(q) {
   const add = h("button", { class: "primary lg wide" }, "Add passkey");
   add.addEventListener("click", async () => {
     add.disabled = true;
+    const goOn = goAfter();
     status.textContent = "";
     try {
       await addPasskey(name.value.trim() || deviceName(navigator.userAgent));
       toast("Passkey added");
-      go(then);
+      goOn(then);
     } catch (e) {
       status.textContent = passkeyError(e);
       add.disabled = false;

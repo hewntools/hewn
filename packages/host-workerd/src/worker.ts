@@ -9,8 +9,9 @@
 // the supervisor over an authenticated HTTP channel.
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import { type Agent, USER } from "@hewntools/core/auth.ts";
-import { deadlineOf, deadlineTimer } from "@hewntools/core/deadline.ts";
+import { deadlineOf, deadlineTimer, timedOut } from "@hewntools/core/deadline.ts";
 import { DOC_NAME } from "@hewntools/core/docs.ts";
+import { isProofNonce, tokenProof } from "@hewntools/core/token-proof.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
 import type { GenerateRequest, GenerateResult, HostAllowance, HostGenerateResult } from "@hewntools/core/models.ts";
 import { readSummary, type ShelfTool } from "@hewntools/core/bundle.ts";
@@ -22,7 +23,7 @@ import { NO_READER_SET_UP } from "@hewntools/core/platform/builds.ts";
 import { BLOCKED_SITES_KEPT, resolveHosts } from "@hewntools/core/platform/grants.ts";
 import type { Blobs, BuildJob, CapabilityRuntime, CodeRef, Files, SecretStore, Sql, StateRef, Workbench } from "@hewntools/core/ports.ts";
 import { randomToken, sameDigest } from "@hewntools/core/sha256.ts";
-import { handle, McpSessions } from "./surface/index.ts";
+import { handle, hostName, isLoopbackName, McpSessions } from "./surface/index.ts";
 import { defaultPasses } from "@hewntools/core/passes.ts";
 import { agentModels, HOSTED_HOME_IDLE_MINUTES, intakeJob, jobModel, type ModelCatalog, type Settings, settingsProblems, type SurfaceHost, TOOL_DATA_LIMIT_MB, toolDataLimitMB } from "./surface/host.ts";
 import { CLIENT_IP_HEADER, gatePublic, PROXY_CLIENT_IP_HEADER, PROXY_SECRET_HEADER, PUBLIC_HEADER, RateLimiter } from "./surface/public.ts";
@@ -483,7 +484,7 @@ function workerdRuntime(env: Env, data: DataLimits, liveHosts: LiveHosts, tools:
         model: onModel ?? null,
       };
       tools.calls.set(token, running);
-      const timer = deadlineTimer(deadlineOf(target.deadline, CALL_TIMEOUT_MS), () => new PlatformError("operation_failed", `${key} timed out (call chain deadline)`));
+      const timer = deadlineTimer(deadlineOf(target.deadline, CALL_TIMEOUT_MS), () => timedOut(key));
       // Past the deadline the call is stopped, not only no longer waited for: its code, and anything
       // else running on that state with it, ends there. Code that never yields doesn't answer the stop:
       // the tools process is restarted (what was running there is told so, this call with it).
@@ -973,6 +974,12 @@ export class HewnDO extends DurableObject<Env> {
 
   /** The supervisor's channel: CLI actions as the owner (open, init, install, status). */
   private async admin(request: Request, url: URL): Promise<Response> {
+    // Asked before the token is sent (token-fetch.ts): that this is the Hewn that holds it, over the asker's nonce.
+    if (url.pathname === "/_admin/proof") {
+      const nonce = url.searchParams.get("nonce") ?? "";
+      if (!isLoopbackName(hostName(request.headers.get("host")))) return Response.json({ error: "misdirected_request" }, { status: 421 });
+      return isProofNonce(nonce) ? Response.json({ proof: await tokenProof(this.env.ADMIN_TOKEN, nonce, "admin") }) : Response.json({ error: "bad_request" }, { status: 400 });
+    }
     if (!sameDigest(request.headers.get("x-hewn-admin") ?? "", this.env.ADMIN_TOKEN)) return Response.json({ error: "unauthorized" }, { status: 401 });
     const body: any = request.method === "POST" ? await request.json() : {};
     if (!tickCall(url.pathname, body)) this.idleGc.work();
