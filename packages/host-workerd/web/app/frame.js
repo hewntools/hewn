@@ -31,7 +31,7 @@ export {
   page,
   put,
   releaseHeld,
-  rewrite,
+  rewriter,
   routeAgain,
   sandboxNotice,
   setSettings,
@@ -133,20 +133,26 @@ const stillHere = () => {
  * draws, so a guard the new page takes as it's drawn counts from the new visit.
  */
 let visits = 0;
-/** The address of the page on screen: where the router last went, as that page has rewritten it since (rewrite()). */
+/** The address of the page on screen: where the router last went, as that page has rewritten it since (rewriter()). */
 let shown = location.hash;
 const moved = () => (visits++, (shown = location.hash));
 /**
- * For a page that rewrites its own address as it's used (a query, a tab), with replaceState and so no hashchange. It
- * does so only while the address is still that page's. When the owner goes somewhere, the address changes a moment
- * before its hashchange. A page still loading then, whose answer lands in between, hasn't been left as far as it knows
- * (stillHere()): by putting its own address back, it had the router draw it again when the hashchange came, in place of
- * the page they went to (hewn #257).
+ * For a page that rewrites its own address as it's used (a query, a tab), with replaceState and so no hashchange: call
+ * it as the page starts (or as a part of it is made, on that visit), and rewrite the address through what it returns.
+ * That rewrites it only while the address is still this page's:
+ * - not once the owner has gone on (a hashchange since): a page still waiting for an answer then would put its own
+ *   address over the next page's;
+ * - nor in the moment before that, when the address has changed and its hashchange is on its way. A page whose answer
+ *   lands then hasn't been left as far as it knows (stillHere()): by putting its own address back, it had the router
+ *   draw it again when the hashchange came, in place of the page they went to (hewn #257).
  */
-const rewrite = (hash) => {
-  if (location.hash !== shown) return;
-  history.replaceState(null, "", hash);
-  shown = location.hash;
+const rewriter = () => {
+  const visit = visits;
+  return (hash) => {
+    if (visits !== visit || location.hash !== shown) return;
+    history.replaceState(null, "", hash);
+    shown = location.hash;
+  };
 };
 /**
  * For an action that ends by drawing its page again (a sheet saved, a call made): call it as the action starts, and call

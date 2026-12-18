@@ -6,7 +6,7 @@ import { actorLabel, ago, api, builderLabel, capRef, caps, confirmDialog, enc, f
 import { changeLine } from "./brief.js";
 import { buildModelWords, installedFrom } from "./build.js";
 import { codeBrowser, versionSource } from "./files.js";
-import { backBar, go, goAfter, hues, put, rewrite, sandboxNotice, stillHere, view } from "./frame.js";
+import { backBar, go, goAfter, hues, put, rewriter, sandboxNotice, stillHere, view } from "./frame.js";
 import { conversationThread } from "./intake.js";
 import { shareButton } from "./share.js";
 import { changeHref, rollbackTo, toolActions } from "./tool-actions.js";
@@ -83,6 +83,7 @@ const PARTS = [
  */
 async function versionPage(id, n, q) {
   const here = stillHere();
+  const rewrite = rewriter();
   const frame = (top, side, ...content) => view(top, sandboxNotice(), h("main", { class: "settings-layout version-layout" }, side, h("div", { class: "settings-main" }, content)));
   frame(backBar("Home", "#/"), h("nav", { class: "side-list" }), skeleton("40%", "30%", "90%", "70%"));
   const { cap, all, c, active } = await load(id);

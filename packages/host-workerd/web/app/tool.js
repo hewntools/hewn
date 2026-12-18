@@ -3,7 +3,7 @@
 import { api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, menuFrom, offerReload, setWallpaper, skeleton, tintOf, toast } from "../kit.js";
 import { themeNow, withTheme } from "./appearance.js";
 import { buildPanel } from "./build.js";
-import { bar, glassBack, hues, onLeave, put, rewrite, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
+import { bar, glassBack, hues, onLeave, put, rewriter, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
 import { grantsSheet } from "./grants.js";
 import { askFeedbackOnOpen, intakeView } from "./intake.js";
 import { runFailure } from "./schedules.js";
@@ -174,7 +174,7 @@ function readyNote(c, { setVersion, reload, drawerSays }) {
 }
 
 /** Opened tool or Run view with the drawer when ?change=1. Toggling it keeps the tool where it is. */
-function withDrawer(c, q, main, { reload, noUi = false, api: drawerApi = {} }) {
+function withDrawer(c, q, main, { reload, rewrite, noUi = false, api: drawerApi = {} }) {
   const { el: barEl, change, setVersion } = appBar(c, { onChange: () => toggle() });
   const note = readyNote(c, { setVersion, reload, drawerSays: () => shown() && !!drawer?.following() });
   const layout = h("div", { class: "with-drawer" }, h("div", { class: "drawer-main" }, main));
@@ -247,6 +247,7 @@ const RENEW_GAP_MS = 3000;
 
 async function appPage(id, q) {
   const here = stillHere();
+  const rewrite = rewriter();
   document.body.classList.add("app-mode");
   // ?at=<section>: a widget's tap opens the UI there ("open": "ui#today").
   const at = q?.get("at");
@@ -267,7 +268,7 @@ async function appPage(id, q) {
     await refreshVersion({ reloaded: true });
   };
   const drawerApi = {};
-  const [barEl, layout, refreshVersion] = withDrawer(c, q, frame, { reload, api: drawerApi });
+  const [barEl, layout, refreshVersion] = withDrawer(c, q, frame, { reload, rewrite, api: drawerApi });
   barEl.querySelector(".app-title")?.append(subtitle);
   const feedbackSlot = h("div", { class: "feedback-slot" });
   askFeedbackOnOpen(c, drawerApi, feedbackSlot);
@@ -464,6 +465,7 @@ const sidePill = (sideEffect) => h("span", { class: `pill ${sideEffect === "read
 
 async function runPage(id, q) {
   const here = stillHere();
+  const rewrite = rewriter();
   document.body.classList.add("app-mode");
   const [cap, all] = await Promise.all([api(`/capabilities/${enc(id)}`), caps(true)]);
   if (!here()) return;
@@ -501,7 +503,7 @@ async function runPage(id, q) {
   // Reload (and the drawer's Undo, after its call) draws this page again only while it's shown: its path, as picking an
   // operation rewrites the query (replaceState).
   const reload = routeAgain({ ignoreQuery: true });
-  const [barEl, layout] = withDrawer(c, q, main, { reload, noUi: true, api: drawerApi });
+  const [barEl, layout] = withDrawer(c, q, main, { reload, rewrite, noUi: true, api: drawerApi });
   const feedbackSlot = h("div", { class: "feedback-slot" });
   view(barEl, sandboxNotice(), layout, feedbackSlot);
   if (selected) select(selected);

@@ -2,7 +2,7 @@
 // The intake (a page, or in the change drawer), its proposal card, and kept conversations.
 import { actorLabel, ago, api, appIcon, builderLabel, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, kindTag, markdown, postStream, setWallpaper, toast } from "../kit.js";
 import { briefParts } from "./brief.js";
-import { brandTile, goAfter, goWith, HEWNS_TOOLS, hues, moment, onLeave, put, rewrite, settings, stillHere, takeHanded, topBar, view } from "./frame.js";
+import { brandTile, goAfter, goWith, HEWNS_TOOLS, hues, moment, onLeave, put, rewriter, settings, stillHere, takeHanded, topBar, view } from "./frame.js";
 import { installFromFileOrLink } from "./install.js";
 import { jobModelOf, saveBuildModel } from "./home.js";
 import { cadenceText } from "./schedules.js";
@@ -98,6 +98,9 @@ const newSession = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now(
  * proposal collapses to a line when a revised one arrives (G3). `onBuilt(build)` after a build starts.
  */
 function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt }) {
+  // The page's address is this view's to rewrite on the visit it's made on: a build that ends after the owner has gone
+  // on leaves the next page's address alone.
+  const rewrite = rewriter();
   const capId = cap?.id;
   let all = new Map();
   caps().then((m) => (all = m)).catch(() => {});
