@@ -486,20 +486,20 @@ export class Builds extends Domain {
    * The icon a build has written (builders write it first), re-rendered from its cells so nothing else
    * from the workspace is ever served; plus its hue and saturation if capability.json has them. An
    * in-flight build's is read from its workspace, as far as it is written. A build that waits for the
-   * owner has no workspace left (`promote` removes it): its frozen candidate has the files.
+   * owner has no workspace left (`promote` removes it): its frozen candidate has the files, and the caller,
+   * who has the build, says so with the candidate's hash (`held`). The build isn't read here: an open Home
+   * asks for every running build's glyph every few seconds, and a build's row comes with its whole log.
    */
-  async buildGlyph(buildId: string): Promise<BuildGlyph | undefined> {
-    const build = this.registry.getBuild(buildId);
-    const hash = build?.status === "review" ? build.review?.contentHash : undefined;
-    if (!hash) return this.glyphOf((path) => this.workbench.file(buildId, path));
-    if (!this.heldGlyphs.has(hash)) {
+  async buildGlyph(buildId: string, held?: string): Promise<BuildGlyph | undefined> {
+    if (!held) return this.glyphOf((path) => this.workbench.file(buildId, path));
+    if (!this.heldGlyphs.has(held)) {
       // Not remembered when storage didn't answer: the next ask reads it again.
-      const held = await this.loadCandidate(hash).catch(() => undefined);
-      if (!held) return undefined;
+      const candidate = await this.loadCandidate(held).catch(() => undefined);
+      if (!candidate) return undefined;
       if (this.heldGlyphs.size >= HELD_GLYPHS) this.heldGlyphs.delete(this.heldGlyphs.keys().next().value!);
-      this.heldGlyphs.set(hash, await this.glyphOf(async (path) => held.files[path]));
+      this.heldGlyphs.set(held, await this.glyphOf(async (path) => candidate.files[path]));
     }
-    return this.heldGlyphs.get(hash);
+    return this.heldGlyphs.get(held);
   }
 
   /** `buildGlyph`, from wherever the build's files are. */

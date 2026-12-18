@@ -53,6 +53,21 @@ describe("Home's tool list, as an open Home polls it", () => {
     const rl = JSON.parse(first.body).find((c: { id: string }) => c.id === "running-log");
     assert.equal(rl.iconKind, "image");
     assert.equal(rl.lastBuild.status, "failed");
+    // A new tool is being built meanwhile, its glyph drawn: the list has the glyph from the build's workspace, and
+    // doesn't read the build for it (its row comes with its log, which grows as it builds). The list of what is
+    // building reads each running build once per answer (`activeBuilds`), as it did before: that is the one read here.
+    const drawn = Promise.withResolvers<void>();
+    const goOn = Promise.withResolvers<void>();
+    t.queue(async (ws) => {
+      cpSync(SEED, ws, { recursive: true });
+      editJson(join(ws, "capability.json"), (m) => Object.assign(m, { id: "in-flight", name: "In Flight" }));
+      mkdirSync(join(ws, "ui"), { recursive: true });
+      writeFileSync(join(ws, "ui/icon.svg"), '<svg viewBox="0 0 5 5"><rect x="0" y="0" width="5" height="1"/></svg>');
+      drawn.resolve();
+      await goOn.promise;
+    });
+    const inFlight = await t.platform.create(USER, { name: "In Flight", purpose: "p", requirements: "r" });
+    await drawn.promise;
     const blobs: string[] = [];
     const logs: string[] = [];
     const { blobs: store, registry } = t.platform;
@@ -61,13 +76,21 @@ describe("Home's tool list, as an open Home polls it", () => {
     store.get = (key) => (blobs.push(key), get(key));
     registry.getBuild = (id) => (logs.push(id), getBuild(id));
     try {
-      for (let i = 0; i < 20; i++) assert.equal((await poll()).status, 200);
+      for (let i = 0; i < 20; i++) {
+        const r = await poll();
+        assert.equal(r.status, 200);
+        const building = JSON.parse(r.body).find((c: { id: string }) => c.id === "in-flight");
+        assert.deepEqual([building.building.buildId, building.iconKind, building.iconUrl], [inFlight.buildId, "glyph", `/api/builds/${inFlight.buildId}/icon`]);
+      }
     } finally {
       store.get = get;
       registry.getBuild = getBuild;
+      goOn.resolve();
     }
     assert.deepEqual(blobs.filter((k) => k.startsWith("icons/")), [], "no icon read");
-    assert.deepEqual(logs, [], "no build read for its log");
+    assert.deepEqual(logs, Array(20).fill(inFlight.buildId), "no build read for its log, and the running one read once per answer: not again for its glyph");
+    const built = await t.platform.settle(inFlight.buildId);
+    assert.equal(built.status, "promoted", built.log.join("\n"));
     // The page's own icon request still has it.
     assert.equal((await http("/api/capabilities/running-log/icon")).headers["content-type"], "image/png");
   });
@@ -144,10 +167,21 @@ describe("Home's tool list, as an open Home polls it", () => {
       t.platform.blobs.get = get;
     }
     assert.deepEqual(reads.filter((k) => k.startsWith("versions/")), [], "no candidate read again for the list");
+    // Storage that doesn't answer for a candidate: no glyph this time, and nothing is remembered, so the next ask has it.
+    const late = await made("Held Late", "held-late", SEED, true);
+    const key = `versions/${t.platform.registry.getBuild(late.buildId)!.review!.contentHash}.json`;
+    t.platform.blobs.get = (k: string) => (k === key ? Promise.reject(new Error("storage is away")) : get(k));
+    try {
+      assert.deepEqual(icon(await entry("held-late")), { held: late.buildId, kind: undefined, hasIcon: false, iconKind: null, iconUrl: null, hue: null, saturation: null });
+      assert.equal((await http(`/api/builds/${late.buildId}/icon`)).status, 404);
+    } finally {
+      t.platform.blobs.get = get;
+    }
+    assert.deepEqual(icon(await entry("held-late")), { held: late.buildId, kind: undefined, hasIcon: true, iconKind: "glyph", iconUrl: `/api/builds/${late.buildId}/icon`, hue: 200, saturation: null });
     // Allowed, it is a tool with the glyph as its own icon.
     await t.platform.approveBuild(USER, tool.buildId);
     const live = await entry("held-tool");
     assert.deepEqual([live.version, live.held, live.iconKind], [1, null, "glyph"]);
-    for (const b of [connection, plain]) await t.platform.rejectBuild(USER, b.buildId);
+    for (const b of [connection, plain, late]) await t.platform.rejectBuild(USER, b.buildId);
   });
 });
