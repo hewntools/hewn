@@ -17,7 +17,7 @@ import type { Registry } from "../registry.ts";
  * A version's layout files as read (`parseLayout`), kept with the version's files: they never change, and they go when
  * Hewn lets the version's files go. By layout file and offered sizes, which is all the reading depends on.
  */
-const layoutsRead = new WeakMap<Files, Map<string, ReturnType<typeof parseLayout>>>();
+export const layoutsRead = new WeakMap<Files, Map<string, ReturnType<typeof parseLayout>>>();
 
 export class Widgets extends Domain {
   /**

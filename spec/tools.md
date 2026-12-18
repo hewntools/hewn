@@ -463,7 +463,7 @@ The tap attributes (`data-run`, `data-input`, `data-open`, `data-show`) never re
 - The background is the tool's to paint. A widget that paints none sits on the host's surface.
 - The frame loads the host's style sheet and follows the owner's light or dark theme, so the CSS can use its tokens (`var(--text)`, `var(--text-2)`, `var(--surface-2)`) and `light-dark()`.
 
-**What validation holds it to.** A version that fails one of these fails with a line that says what to fix. The first two are checked on every version, since the operation's code decides what fills the layout. The ones that need the frame are checked when the widget's manifest entry or its layout file changed.
+**What validation holds it to.** A version that fails one of these fails with a line that says what to fix. The first two are checked on every version, since the operation's code decides what fills the layout. The ones that need the frame are checked when the widget's manifest entry or its layout file changed, and where the host has a Chromium-based browser to draw it in. Without one, the build's log says the widget check was skipped.
 
 - **It fills.** The layout is filled with the test case's result, and with the sample data's when there is some. A result that can't fill it fails. Where the widget's call on the sample data fails, the test case's result fills it and the build's log says so.
 - **Data stays text.** Each size is filled a second time, with markup put into every text of the data. It must come out with the same elements and attributes as the first time: no element more, no tap target more.

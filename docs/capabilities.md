@@ -52,6 +52,8 @@ Before a version with a widget the tool draws goes live, Hewn draws it at every 
 - a tap target is under 36 × 36 px, or has no words;
 - a part of the widget would scroll.
 
+Drawing a widget takes a Chromium-based browser on the machine Hewn runs on. Where Hewn finds none, the build's log says the widget check was skipped, and only the last of these is checked. The frame on Home still leaves out what Hewn leaves out.
+
 [What validation holds it to](../spec/tools.md#a-widget-the-tool-draws-since-28) has each of these, and what the check can't see.
 
 ## Rules Hewn enforces

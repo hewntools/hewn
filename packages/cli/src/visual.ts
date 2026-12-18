@@ -46,9 +46,10 @@ figure { margin: 0; display: flex; flex-direction: column; gap: 6px; } figcaptio
 /**
  * In the check, the frame measures in the fit's fonts, whatever fonts the tool's CSS names (it can name only the
  * machine's own, which differ from one machine to the next). Off until the frame's script measures, so the sheet's
- * picture shows the widget in the tool's fonts.
+ * picture shows the widget in the tool's fonts. The rule stands in a cascade layer: an \`!important\` in a layer wins
+ * over one outside every layer, where the tool's CSS is, however that one is written.
  */
-const FRAME_FIT = `<style id="fit" media="not all">#w, #w * { font-family: ${FIT_FONT} !important; } body { letter-spacing: ${FIT_TRACK}; }</style>`;
+const FRAME_FIT = `<style id="fit" media="not all">@layer fit { #w, #w * { font-family: ${FIT_FONT} !important; } } body { letter-spacing: ${FIT_TRACK}; }</style>`;
 const SHEET_JS = `import { renderWidget, viewFor } from "/_platform/widgets.js";
 // First, so a widget that fails to render can't leave it unanswered: whether the fit's fonts are here.
 const probe = document.createElement("canvas").getContext("2d");
