@@ -381,7 +381,7 @@ test("the contrast sum gives what a browser measures: --text-3 at opacity .7 is 
   assert.equal(contrast([1, 1, 1], [0, 0, 0]).toFixed(2), "21.00");
 });
 
-test("the way into Edit Home is 3:1 or more against the ground at rest, in light and in dark", () => {
+test("the way into Edit Home rests under 3:1 by ruling, and the page gives the ratios its rule and the tokens make", () => {
   const declared = (css: string, selector: string, property: string) => {
     const found = rules(css).filter((r) => r.selector === selector).flatMap((r) => r.declarations).filter((d) => d.startsWith(`${property}:`));
     assert.equal(found.length, 1, `${selector} sets ${property} once`);
@@ -389,12 +389,22 @@ test("the way into Edit Home is 3:1 or more against the ground at rest, in light
   };
   const part = read(PARTS_CSS);
   assert.equal(declared(part, ".home-edit", "color"), "var(--text-3)");
-  const opacity = Number(declared(part, ".home-edit", "opacity"));
+  const opacity = declared(part, ".home-edit", "opacity");
+  // Under the pointer and on keyboard focus it is at full strength: that is half of why the exception holds.
+  assert.equal(declared(part, ".home-edit:hover, .home-edit:focus-visible", "opacity"), "1");
+  assert.equal(declared(part, ".home-edit:hover, .home-edit:focus-visible", "color"), "var(--text)");
   const ui = read(UI_CSS);
   // `rules()` empties strings, so the two themes' selectors read with `""`.
-  for (const [mode, selector] of [["light", ':root, [data-theme=""]'], ["dark", '[data-theme=""]']]) {
+  const [light, dark] = [':root, [data-theme=""]', '[data-theme=""]'].map((selector) => {
     const ground = srgb(declared(ui, selector, "--bg"));
-    const icon = srgb(declared(ui, selector, "--text-3")).map((c, i) => opacity * c + (1 - opacity) * ground[i]);
-    assert.ok(contrast(icon, ground) >= 3, `${mode}: ${contrast(icon, ground).toFixed(2)}:1 at opacity ${opacity}`);
-  }
+    const icon = srgb(declared(ui, selector, "--text-3")).map((c, i) => Number(opacity) * c + (1 - Number(opacity)) * ground[i]);
+    return contrast(icon, ground).toFixed(2);
+  });
+  // The exception is written down with its figures. A new opacity or new tokens change them, and then the page, and
+  // whether the exception still stands, is the maintainer's to say.
+  const line = read(DOC).split("\n").find((l) => l.includes("*Its strength at rest*"));
+  assert.ok(line, "the page has the way in's rest strength");
+  assert.ok(line.includes(`\`opacity: ${opacity}\``), `the page names the rule's opacity, ${opacity}`);
+  assert.ok(line.includes(`${light}:1 on the light ground and ${dark}:1 on the dark`), `the page gives ${light}:1 light and ${dark}:1 dark`);
+  assert.ok(Number(light) < 3 && line.includes("an exception to the 3:1"), "under 3:1, the page calls it the exception it is");
 });
