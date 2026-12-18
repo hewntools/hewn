@@ -2426,6 +2426,55 @@ export const operations = {
       if (seen.lifted !== 1) throw new Error("in A–Z order a held widget doesn't lift");
       await phone.locator('.topbar [aria-label="Order"] button', { hasText: "My order" }).click();
       await done();
+
+      // "Move earlier" and "Move later" in a tile's menu, for a keyboard, a screen reader and anyone who can't drag: one
+      // place in the run, saved at once. The first tile has no "Move earlier", the last no "Move later".
+      await page.reload();
+      await page.locator(".home-grid > .tile-widget[data-key]").waitFor();
+      const menuOf = async (n: number) => {
+        await page.locator(TILES).nth(n).click({ button: "right" });
+        await page.locator(".menu.context").waitFor();
+        return (await page.locator(".menu.context button").allInnerTexts()).filter((t: string) => t.startsWith("Move "));
+      };
+      const shut = async () => {
+        await page.keyboard.press("Escape");
+        await page.locator(".menu.context").waitFor({ state: "detached" });
+      };
+      const savedOrder = async () => (await ok("Home", call("/home"))).layout.filter((e: any) => !e.hidden).map((e: any) => (e.type === "icon" ? e.id : e.key));
+      const savedAs = async (what: string, want: string[]) => {
+        for (let i = 0; i < 40 && (await savedOrder()).join() !== want.join(); i++) await page.waitForTimeout(100);
+        same(what, await savedOrder(), want);
+      };
+      const run = await orderOf(page);
+      same("the first tile's moves", await menuOf(0), ["Move later"]);
+      await shut();
+      same("the last tile's moves", await menuOf(run.length - 1), ["Move earlier"]);
+      await shut();
+      same("a middle tile's moves", await menuOf(1), ["Move earlier", "Move later"]);
+      await page.locator(".menu.context button", { hasText: "Move earlier" }).click();
+      const earlier = [run[1], run[0], ...run.slice(2)];
+      same("the order after Move earlier", await orderOf(page), earlier);
+      await savedAs("the order saved after Move earlier", earlier);
+      // A widget moves the same way.
+      const was = earlier.indexOf(widgetKey);
+      const later = was < earlier.length - 1;
+      await menuOf(was);
+      await page.locator(".menu.context button", { hasText: later ? "Move later" : "Move earlier" }).click();
+      const dest = was + (later ? 1 : -1);
+      const swapped = [...earlier];
+      [swapped[was], swapped[dest]] = [swapped[dest], swapped[was]];
+      same("the order after a widget's move", await orderOf(page), swapped);
+      await savedAs("the order saved after a widget's move", swapped);
+      // In A–Z order a tool's menu has neither; a widget's still has them.
+      const laid = await ok("Home", call("/home"));
+      await ok("A–Z", call("/home/layout", "PUT", { entries: laid.layout.map(stored), sort: "az" }));
+      await page.reload();
+      await page.locator(".home-grid > .tile-widget[data-key]").waitFor();
+      const az = await orderOf(page);
+      same("a tool's moves in A–Z order", await menuOf(az.findIndex((id) => id !== widgetKey)), []);
+      await shut();
+      if (!(await menuOf(az.indexOf(widgetKey))).length) throw new Error("in A–Z order a widget's menu has no Move earlier or Move later");
+      await shut();
     } finally {
       await ctx.close();
       const gone = await call("/capabilities/touch-counter", "DELETE", { confirm: "touch-counter" });

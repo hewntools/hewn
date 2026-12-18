@@ -19,7 +19,7 @@ const renderer = async () => (widgetRenderer ??= (await import("/_platform/widge
  * A placed widget (F6): the platform draws its view model (no tool code on Home). It shows the
  * cached view first; a failed refresh keeps that view and says how old it is. Tap opens the tool.
  */
-function widgetTile(e, c, { remove, options }) {
+function widgetTile(e, c, { remove, options, moves }) {
   const slot = h("div", { class: "widget-slot" });
   const staleNote = h("span", { class: "jw-stale-note", hidden: true });
   const el = h("div", { class: `tile-widget w-${e.size}`, role: "button", tabindex: 0, "data-key": e.key }, slot, staleNote);
@@ -98,6 +98,8 @@ function widgetTile(e, c, { remove, options }) {
     !e.missing && ["Change…", () => openChange(c, { widget: e.widget })],
     // It couldn't refresh: the error, its operation and input go to the builder.
     !e.missing && e.error && ["Ask builder to fix this…", () => askFixLatest(c, (f) => f.caller === `widget:${c.id}/${e.widget}`, { caller: `widget:${c.id}/${e.widget}`, operation: e.widget, error: e.error, input: JSON.stringify(e.input ?? {}) }).catch(fail)],
+    // On Home, one place earlier or later (#272).
+    ...(moves?.() ?? []),
     "-",
     ["Remove widget", remove, { danger: true }],
   ]);
