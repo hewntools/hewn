@@ -298,7 +298,10 @@ export interface VisualWidget {
   name: string;
   title: string;
   sizes: string[];
+  /** A card's view (or its views per size), or, for a widget the tool draws, its layout filled for each size. */
   view: unknown;
+  /** A widget the tool draws: its layout file, named in what the check says about it. */
+  layout?: string;
 }
 
 export interface VisualCheckResult {

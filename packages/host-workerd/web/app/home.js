@@ -98,8 +98,15 @@ async function home({ editing = false, auto = false } = {}) {
       hiddenIds.delete(c.id);
       saveLayout(grid, widgets, hiddenIds).then(again, fail);
     };
-    // Renamed in place: in A–Z order it moves to its new place in the alphabet.
-    const renamed = (name) => (names.set(t.el, name), sort && inOrder());
+    // Renamed in place: in A–Z order it moves to its new place in the alphabet, and a move is saved as a drag is (the
+    // stored layout, and with it the tools' order in search and in agents' lists). In Edit Home, Done saves.
+    const renamed = (name) => {
+      names.set(t.el, name);
+      if (!sort) return;
+      const was = [...grid.children];
+      inOrder();
+      if (!grid.classList.contains("editing") && was.some((el, i) => el !== grid.children[i])) saveLayout(grid, widgets, hiddenIds).then(() => invalidateCaps(), fail);
+    };
     const t = tile(c, { hidden: hiddenIds.has(c.id), editHome: () => enterEdit(), show, renamed, moves: () => movesOf(t.el) });
     tiles.set(c.id, t);
     names.set(t.el, c.name);

@@ -26,13 +26,16 @@ async function accountsPage({ auto = false } = {}) {
   if (!here()) return;
   setWallpaper(await hues([260, 200]));
   if (!here()) return;
-  const building = [...all.values()].filter((c) => c.kind === "connection" && c.building);
+  // Not yet a connection: being built, or an agent's new one that waits for the owner's approval. Each opens its build.
+  const unbuilt = [...all.values()].filter((c) => c.kind === "connection" && !c.version && (c.building || c.held));
   const row = (x) => {
     const c = all.get(x.id) ?? { id: x.id, name: x.name };
     const b = c.building;
-    const [dot, word] = b ? ["live", `building · ${buildingLabel(b).toLowerCase()}`] : (HEALTH[x.health?.status] ?? ["warn", x.health?.status ?? "needs setup"]);
-    const needsGrants = !b && (x.status?.pendingGrants.length > 0 || x.status?.missingConfig.length > 0);
-    const action = b
+    // An agent's new connection, built and held: its build page is where it's allowed or denied.
+    const held = !b && !c.version && c.held;
+    const [dot, word] = b ? ["live", `building · ${buildingLabel(b).toLowerCase()}`] : held ? ["warn", "waits for your approval"] : (HEALTH[x.health?.status] ?? ["warn", x.health?.status ?? "needs setup"]);
+    const needsGrants = !b && !held && (x.status?.pendingGrants.length > 0 || x.status?.missingConfig.length > 0);
+    const action = b || held
       ? null
       : needsGrants
         ? h("button", { class: "primary sm", onclick: (e) => (e.stopPropagation(), grantsSheet(x.id).then(again)) }, "Set up")
@@ -42,7 +45,7 @@ async function accountsPage({ auto = false } = {}) {
             ? h("button", { class: "primary sm", onclick: (e) => (e.stopPropagation(), grantsSheet(x.id).then(again)) }, "Set up")
             : null;
     const lit = b?.step === "tests" && b.tests?.total ? b.tests.passed / b.tests.total : b ? 0 : undefined;
-    const href = b && !c.version ? `#/b/${enc(b.buildId)}` : `#/c/${enc(x.id)}`;
+    const href = b && !c.version ? `#/b/${enc(b.buildId)}` : held ? `#/b/${enc(held)}` : `#/c/${enc(x.id)}`;
     return h(
       "li",
       { class: "link account-row", tabindex: 0, onclick: () => go(href), onkeydown: (e) => e.key === "Enter" && go(href) },
@@ -57,29 +60,45 @@ async function accountsPage({ auto = false } = {}) {
           h("span", { class: `dot ${dot}` }),
           word.toLowerCase(),
           // What health@1 says about it ("The session ended on 12 October"), when it says more than the word.
-          !b && x.health?.detail && [h("span", { class: "faint" }, "·"), h("span", { class: "clip-1 health-detail" }, x.health.detail)],
-          !b && [h("span", { class: "faint" }, "·"), "used by", x.usedBy?.length ? x.usedBy.map((u) => capRef(all.get(u.id), u.id, { size: 18 })) : h("span", {}, "nothing yet")],
+          !b && !held && x.health?.detail && [h("span", { class: "faint" }, "·"), h("span", { class: "clip-1 health-detail" }, x.health.detail)],
+          !b && !held && [h("span", { class: "faint" }, "·"), "used by", x.usedBy?.length ? x.usedBy.map((u) => capRef(all.get(u.id), u.id, { size: 18 })) : h("span", {}, "nothing yet")],
         ),
       ),
       action,
     );
   };
-  const newOnes = building.filter((c) => !c.version).map((c) => ({ id: c.id, name: c.name, usedBy: [] }));
+  const newOnes = unbuilt.map((c) => ({ id: c.id, name: c.name, usedBy: [] }));
   page(
     "accounts",
     720,
     h("div", { class: "row between" }, h("h1", { class: "flush" }, "Accounts"), h("button", { onclick: () => addConnectionSheet() }, "Add a connection")),
     h("div", { class: "card list-card" }, h("ul", { class: "list" }, [...connections, ...newOnes].length ? [...connections, ...newOnes].map(row) : h("li", {}, h("span", { class: "grow muted" }, "No connections yet")))),
   );
-  // While a connection builds, check every few seconds; redraw when a build starts or ends.
+  // While a connection builds, or a new one waits for approval (it's allowed or denied somewhere else too: the Inbox,
+  // another tab), check every few seconds; redraw when a build starts or ends (a new one's may end held) and when a
+  // held one is decided.
   const conns = () => [...all.values()].filter((c) => c.kind === "connection");
-  const signature = (cs) => cs.map((c) => `${c.id}:${c.building?.buildId ?? ""}:${c.building?.step ?? ""}:${c.building?.tests?.passed ?? ""}:${c.version}`).join("|");
+  const signature = (cs) => cs.map((c) => `${c.id}:${c.building?.buildId ?? ""}:${c.building?.step ?? ""}:${c.building?.tests?.passed ?? ""}:${c.version}:${c.held ?? ""}`).join("|");
   const last = signature(conns());
-  if (!conns().some((c) => c.building)) return;
+  if (!conns().some((c) => c.building || (!c.version && c.held))) return;
+  // A build is over in minutes, and its row follows what the list says of it: the list is read on every check. A held
+  // one can wait for days: while nothing builds, a check asks Hewn's one number, as Home does (it reads no rows), and
+  // reads the list only when that says the list changed. The first check has no place to ask from yet, so it reads the list.
+  const building = conns().some((c) => c.building);
+  let since = "";
+  // A check whose answer comes after the page was left ends there, also when the owner is back on Accounts by then:
+  // that page has its own.
   const poll = async () => {
-    if (!location.hash.startsWith("#/accounts")) return;
-    const now = [...(await caps(true, { poll: true }).catch(() => new Map())).values()].filter((c) => c.kind === "connection");
-    if (signature(now) !== last) return accountsPage({ auto: true });
+    if (!here()) return;
+    let read = building;
+    if (!read) {
+      const changed = await api(`/home/changes?since=${enc(since)}`, { refresh: true }).catch(() => null);
+      if (!here()) return;
+      if (changed) (since = changed.at), (read = changed.list);
+    }
+    const now = read && [...(await caps(true, { poll: true }).catch(() => new Map())).values()].filter((c) => c.kind === "connection");
+    if (!here()) return;
+    if (now && signature(now) !== last) return accountsPage({ auto: true });
     timer = setTimeout(poll, 2500);
   };
   let timer = setTimeout(poll, 2500);
