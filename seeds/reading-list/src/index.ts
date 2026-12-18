@@ -50,6 +50,13 @@ function newBookId(db: DatabaseSync, title: string): string {
 
 const percent = (b: Pick<BookRow, "page" | "pages">) => (b.pages ? Math.min(100, Math.round((b.page / b.pages) * 100)) : null);
 
+// The cloth a book is bound in, 1 to 6: the same one the tool's own screen gives it (ui/app.js).
+function cloth(bookId: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < bookId.length; i++) h = Math.imul(h ^ bookId.charCodeAt(i), 16777619);
+  return ((h >>> 0) % 6) + 1;
+}
+
 export const operations = {
   "add_book@1"(input: { title: string; author?: string; pages?: number; status?: "want" | "reading" }, { db }: Ctx) {
     const bookId = newBookId(db, input.title);
@@ -108,23 +115,38 @@ export const operations = {
     return { removed: Number(r.changes) > 0 };
   },
 
-  // Widgets get a read-only database: compute from what's stored, write nothing.
+  // Widgets get a read-only database: compute from what's stored, write nothing. This one is drawn by the tool
+  // itself: what's returned here fills ui/widgets/nightstand.html, and `text` says it in plain words.
   "widget_nightstand@1"(_input: Record<string, never>, { db }: Ctx) {
     const reading = db.prepare("SELECT * FROM books WHERE status = 'reading' ORDER BY added_at DESC, rowid DESC").all() as BookRow[];
-    const first = reading[0];
-    const small =
-      first && first.pages
-        ? { template: "progress", value: first.page, max: first.pages, label: first.title.slice(0, 40), caption: `${percent(first)}%` }
-        : { template: "stat", value: reading.length, caption: reading.length === 1 ? "book on the nightstand" : "books on the nightstand" };
-    const medium = {
-      template: "list",
-      items: reading.slice(0, 5).map((b) => ({
-        title: b.title.slice(0, 80),
-        ...(b.author ? { detail: b.author.slice(0, 80) } : {}),
-        ...(percent(b) !== null ? { value: `${percent(b)}%` } : {}),
-      })),
-      empty: "Nothing on the nightstand",
+    // Every row has every key, so a book with no author never shows the one above it.
+    const row = (b: BookRow) => {
+      const p = percent(b);
+      const left = b.pages ? b.pages - b.page : null;
+      return {
+        title: b.title,
+        author: b.author ?? "",
+        cloth: cloth(b.id),
+        counted: p !== null,
+        percent: p ?? 0,
+        page: b.page,
+        left: left === null ? "" : left > 0 ? `${left.toLocaleString("en-US")} ${left === 1 ? "page" : "pages"} to go` : "On the last page",
+      };
     };
-    return { small, medium };
+    const words = (b: BookRow) => `${b.title}${b.author ? ` by ${b.author}` : ""}, ${percent(b) !== null ? `${percent(b)}% read` : `page ${b.page}`}`;
+    const [first, ...rest] = reading.map(row);
+    const others = rest.slice(0, 4);
+    // The widget's plain words: at most 2000 characters, what Hewn takes (ten long titles would pass it).
+    const said = reading.length
+      ? `On the nightstand: ${reading.slice(0, 10).map(words).join("; ")}${reading.length > 10 ? `; and ${reading.length - 10} more` : ""}.`
+      : "Nothing on the nightstand.";
+    return {
+      text: said.length > 2000 ? `${said.slice(0, 1999)}…` : said,
+      count: reading.length,
+      ...(first ? { first } : {}),
+      others,
+      also: rest.length ? `and ${rest.length} more on the nightstand` : "",
+      more: rest.length - others.length,
+    };
   },
 };
