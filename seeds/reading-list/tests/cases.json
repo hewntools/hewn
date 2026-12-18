@@ -1,6 +1,6 @@
 [
   { "name": "empty nightstand", "operation": "widget_nightstand", "input": {},
-    "expect": { "small": { "template": "stat", "value": 0 }, "medium": { "template": "list", "items": [] } } },
+    "expect": { "text": "Nothing on the nightstand.", "count": 0, "others": [], "more": 0 } },
   { "name": "add a book to read later", "operation": "add_book",
     "input": { "title": "The Left Hand of Darkness", "author": "Ursula K. Le Guin", "pages": 304 },
     "expect": { "bookId": "$any" } },
@@ -10,8 +10,8 @@
   { "name": "list what's being read", "operation": "list_books", "input": { "status": "reading" },
     "expect": { "books": [{ "title": "Middlemarch", "status": "reading", "page": 0 }] } },
   { "name": "nightstand shows it", "operation": "widget_nightstand", "input": {},
-    "expect": { "small": { "template": "progress", "value": 0, "max": 880, "label": "Middlemarch" },
-                "medium": { "template": "list", "items": [{ "title": "Middlemarch", "detail": "George Eliot", "value": "0%" }] } } },
+    "expect": { "text": "On the nightstand: Middlemarch by George Eliot, 0% read.", "count": 1, "others": [],
+                "first": { "title": "Middlemarch", "author": "George Eliot", "counted": true, "percent": 0, "page": 0, "left": "880 pages to go" } } },
   { "name": "unknown book", "operation": "set_progress", "input": { "bookId": "nope", "page": 10 }, "expectError": true },
   { "name": "rejects a rating out of range", "operation": "finish_book", "input": { "bookId": "nope", "rating": 6 }, "expectError": true },
   { "name": "rejects unknown field", "operation": "add_book", "input": { "title": "X", "genre": "sf" }, "expectError": true },
@@ -41,7 +41,7 @@
     "expect": { "books": [{ "title": "Piranesi", "page": 272 }, { "title": "Middlemarch", "rating": 5, "finishedOn": "2026-10-30", "page": 880 }] } },
   { "name": "a finished book takes no more pages", "operation": "set_progress", "input": { "bookId": "middlemarch", "page": 10 }, "expectError": true },
   { "name": "nightstand empties when books are finished", "operation": "widget_nightstand", "input": {},
-    "expect": { "small": { "template": "stat", "value": 0 }, "medium": { "items": [] } } },
+    "expect": { "count": 0, "others": [] } },
   { "name": "remove a book", "operation": "remove_book", "input": { "bookId": "piranesi-2" }, "expect": { "removed": true } },
   { "name": "removing it again finds nothing", "operation": "remove_book", "input": { "bookId": "piranesi-2" }, "expect": { "removed": false } }
 ]

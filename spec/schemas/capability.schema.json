@@ -268,6 +268,7 @@
             "uniqueItems": true,
             "items": {
               "enum": [
+                "strip",
                 "small",
                 "medium",
                 "large"
@@ -287,6 +288,10 @@
           "open": {
             "type": "string",
             "pattern": "^ui(#[A-Za-z0-9_-]+)?$"
+          },
+          "layout": {
+            "type": "string",
+            "pattern": "^ui/widgets/[a-z0-9][a-z0-9_-]*\\.html$"
           }
         }
       }
