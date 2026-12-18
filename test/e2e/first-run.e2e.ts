@@ -1808,6 +1808,71 @@ export const operations = {
     }
   });
 
+  await step("Home's question answered once the owner has gone on: a tool list that changed meanwhile doesn't draw Home over the page they went to", async () => {
+    // A tool to take away again, shown on Home.
+    const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-late-"));
+    cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
+    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "late-counter", name: "Late Counter" }));
+    const added = await sv.admin("install", { name: "Late Counter", purpose: "Leaves late", dir, wait: true });
+    rmSync(dir, { recursive: true, force: true });
+    if (added.status !== "promoted") throw new Error(added.log?.join("\n"));
+    await page.goto(`${web}/#/`);
+    await page.locator('main.home .home-grid .tile[data-id="late-counter"]').waitFor();
+    // The page's requests through a gate, so the order is the one that went wrong: Home's question is on its way, the
+    // owner goes on, the page they go to is still loading (it keeps Home on screen meanwhile), and only then the answer
+    // lands, saying the tool list changed. Home used to rebuild itself there, over the next page.
+    await page.evaluate(() => {
+      const w = window as any;
+      const real = (w.__fetch = window.fetch.bind(window));
+      w.__question = [];
+      w.__rest = [];
+      w.__holdRest = false;
+      window.fetch = (input: any, init?: any) => {
+        const url = String(typeof input === "string" ? input : input.url);
+        if (url.includes("/api/home/changes")) return new Promise((done) => w.__question.push(() => done(real(input, init))));
+        if (w.__holdRest && !url.includes("/api/home") && !url.includes("/api/capabilities")) return new Promise((done) => w.__rest.push(() => done(real(input, init))));
+        return real(input, init);
+      };
+    });
+    try {
+      await page.waitForFunction(() => (window as any).__question.length > 0, null, { timeout: 10_000 });
+      const gone = await page.evaluate(() => (window as any).__fetch("/api/capabilities/late-counter", { method: "DELETE", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ confirm: "late-counter" }) }).then((r: Response) => r.status));
+      if (gone !== 200) throw new Error(`the tool wasn't deleted: ${gone}`);
+      const before = await homeDraws();
+      await page.evaluate(async () => {
+        const w = window as any;
+        w.__holdRest = true;
+        const hopped = new Promise((done) => addEventListener("hashchange", done, { once: true }));
+        location.hash = "#/settings/about";
+        await hopped;
+        await new Promise((done) => setTimeout(done, 0));
+        for (const ask of w.__question.splice(0)) ask();
+      });
+      // Time for the answer and what Home read after it (the tool list, Home's layout); the next page still waits.
+      await page.waitForTimeout(400);
+      if (!(await page.evaluate(() => (window as any).__rest.length))) throw new Error("the page gone to asked for nothing: it wasn't loading while Home's answer landed");
+      await page.evaluate(() => {
+        const w = window as any;
+        w.__holdRest = false;
+        for (const go of w.__rest.splice(0)) go();
+      });
+      await page.locator("main.settings-layout:not([aria-busy])").waitFor({ timeout: 10_000 });
+      const drawn = (await homeDraws()) - before;
+      if (drawn || (await page.locator("main.home").count())) throw new Error(`Home was drawn ${drawn} times over Settings by its own question's answer`);
+    } finally {
+      await page.evaluate(() => {
+        const w = window as any;
+        if (!w.__fetch) return;
+        window.fetch = w.__fetch;
+        for (const go of [...w.__question.splice(0), ...w.__rest.splice(0)]) go();
+        delete w.__fetch;
+      });
+      await page.evaluate(() => fetch("/api/capabilities/late-counter", { method: "DELETE", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ confirm: "late-counter" }) })).catch(() => {});
+      await page.goto(`${web}/#/`);
+      await page.locator("main.home .home-grid").waitFor();
+    }
+  });
+
   await step("Home: Done in edit mode and straight on to Settings before the layout is saved: Home isn't drawn over Settings (hewn #335)", async () => {
     await page.goto(`${web}/#/`);
     await page.locator("main.home .home-grid").waitFor();
@@ -2461,8 +2526,10 @@ export const operations = {
         const editing = await grid();
         if (editing.columns.join(" ") !== "68px 68px 68px" || editing.left !== onHome.left || editing.across !== onHome.across)
           throw new Error(`Edit Home moved a short Home: its grid went from ${onHome.left} px (${onHome.across} px wide) to ${editing.left} px (${editing.across} px wide), columns ${editing.columns.join(" ")}`);
-        for (const [size, cols] of [["medium", 5], ["large", 5], ["small", 3]] as const) {
+        // Its tag opens the row of shapes it comes in (#269): a pick sets the size.
+        for (const [size, cols, words] of [["medium", 5, "Medium, 4 by 2"], ["large", 5, "Large, 4 by 4"], ["small", 3, "Small, 2 by 2"]] as const) {
           await widget.locator(".size-tag").click();
+          await widget.locator(`.size-pop .size-shapes button[aria-label="${words}"]`).click();
           await p.locator(`.tile-widget.w-${size}[aria-label="Count, Size Counter widget"]`).waitFor();
           const seen = await grid();
           if (seen.columns.length !== cols || seen.columns.some((c: string) => c !== "68px") || seen.width !== BOX[size][0] || !seen.inside)
@@ -2533,7 +2600,7 @@ export const operations = {
       await page.keyboard.press("e");
       await page.locator(".home-grid.editing").waitFor();
       if ((await pressed(page)) !== "My order:true A–Z:false") throw new Error(`the order's choices: ${await pressed(page)}`);
-      if ((await page.locator(".edit-hint").textContent()) !== "Drag to move · tap S/M/L to resize") throw new Error(`the hint in My order: ${await page.locator(".edit-hint").textContent()}`);
+      if ((await page.locator(".edit-hint").textContent()) !== "Drag to move · drag a widget's corner to resize") throw new Error(`the hint in My order: ${await page.locator(".edit-hint").textContent()}`);
       if (!(await drags(page, ".home-grid > .tile[data-id]:not([hidden])"))) throw new Error("in My order a tool doesn't drag");
       // A–Z: alphabetical at once, the widget still the second tile.
       await page.locator('.topbar [aria-label="Order"] button', { hasText: "A–Z" }).click();
@@ -2918,6 +2985,25 @@ export const operations = {
       await menuOf(1);
       await page.locator(".menu.context button", { hasText: "Move earlier" }).click();
       await savedAs("the order saved after Move earlier, again", earlier);
+      // From the keyboard: Shift+F10 opens the focused tile's menu, and after a move the focus is on that tile again,
+      // at its new place, so the next move starts from it.
+      const viaKeys = async (line: string) => {
+        await page.keyboard.press("Shift+F10");
+        await page.locator(".menu.context").waitFor();
+        for (let i = 0; i < 14 && (await page.evaluate(() => document.activeElement?.textContent)) !== line; i++) await page.keyboard.press("ArrowDown");
+        await page.keyboard.press("Enter");
+        await page.locator(".menu.context").waitFor({ state: "detached" });
+        return page.evaluate(() => {
+          const el = document.activeElement as HTMLElement | null;
+          return el?.dataset.id ?? el?.dataset.key ?? el?.tagName;
+        });
+      };
+      await page.locator(TILES).nth(0).focus();
+      if ((await viaKeys("Move later")) !== earlier[0]) throw new Error("after Move later from the keyboard the focus isn't on the moved tile");
+      same("the order after Move later from the keyboard", await orderOf(page), run);
+      if ((await viaKeys("Move earlier")) !== earlier[0]) throw new Error("after Move earlier from the keyboard the focus isn't on the moved tile");
+      same("the order after Move earlier from the keyboard", await orderOf(page), earlier);
+      await savedAs("the order saved after the keyboard's two moves", earlier);
       // A widget moves the same way.
       const was = earlier.indexOf(widgetKey);
       const later = was < earlier.length - 1;
@@ -2942,6 +3028,230 @@ export const operations = {
       await ctx.close();
       const gone = await ownerApi("/capabilities/touch-counter", "DELETE", { confirm: "touch-counter" });
       if (gone.status !== 200) throw new Error(`deleting Touch Counter: ${gone.status}`);
+      await okJson("Home's layout as it was", ownerApi("/home/layout", "PUT", { entries: before.layout.map(storedEntry), sort: null }));
+      await okJson("the tools' order as it was", ownerApi("/home/order", "PUT", { ids: orderBefore }));
+    }
+  });
+
+  await step("Edit Home's way in and a widget's sizes: the edit glyph in the window's corner opens it; the size tag shows the shape and opens the row of shapes; the corner's drag snaps an outline to a shape and sets it; the same row is in the widget's menu; the add sheet shows every size side by side and adds the pressed one; on a phone too, where a finger drags the corner and a small bar says the sizes don't all fit (#269)", async () => {
+    const before = await okJson("Home", ownerApi("/home"));
+    const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
+    const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-edit-"));
+    cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
+    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "edit-counter", name: "Edit Counter", widgets: m.widgets.map((w: any) => ({ ...w, sizes: ["small", "medium", "large"] })) }));
+    const installed = await sv.admin("install", { name: "Edit Counter", purpose: "Edit Home", dir, wait: true });
+    rmSync(dir, { recursive: true, force: true });
+    if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    const sizesOnHome = async () => (await okJson("Home", ownerApi("/home"))).layout.filter((e: any) => e.type === "widget" && e.id === "edit-counter").map((e: any) => e.size).join(" ");
+    const WIDGET = '.home-grid > .tile-widget[aria-label="Count, Edit Counter widget"]';
+    const BOX: Record<string, string> = { small: "158×158", medium: "338×158", large: "338×354" };
+    const boxOf = async (p: any, selector: string) => {
+      const b = (await p.locator(selector).first().boundingBox())!;
+      return `${Math.round(b.width)}×${Math.round(b.height)}`;
+    };
+    try {
+      await okJson("placing the widget", ownerApi("/home/widgets", "POST", { id: "edit-counter", widget: "count", size: "small" }));
+      await page.goto(`${web}/#/`);
+      await page.reload();
+      await page.locator(WIDGET).waitFor();
+
+      // The way in: the edit glyph pinned to the window's bottom right corner; gone while Edit Home is open. Its
+      // tooltip is the design system's part: the element right after it, which its aria-describedby names, and no title.
+      const way = await page.evaluate(() => {
+        const b = document.querySelector(".home-edit")!;
+        const tip = b.nextElementSibling as HTMLElement | null;
+        const r = b.getBoundingClientRect();
+        return {
+          name: b.getAttribute("aria-label"),
+          title: b.getAttribute("title"),
+          tip: tip?.matches('.tip[role="tooltip"]') && tip.id === b.getAttribute("aria-describedby") ? tip.textContent : null,
+          shows: tip ? getComputedStyle(tip).visibility : "",
+          right: Math.round(innerWidth - r.right),
+          bottom: Math.round(innerHeight - r.bottom),
+          size: Math.round(r.width),
+          fixed: getComputedStyle(b).position,
+        };
+      });
+      if (way.name !== "Edit Home" || way.title !== null || way.tip !== "Edit Home · E" || way.shows !== "hidden" || way.fixed !== "fixed" || way.size !== 36 || way.right > 24 || way.bottom > 24) throw new Error(`the way into Edit Home: ${JSON.stringify(way)}`);
+      // Under the pointer the tooltip shows after a moment, over the button and inside the window. Escape puts it
+      // away until the pointer has left the button; then it is ready again, not showing.
+      const tipNow = () =>
+        page.evaluate(() => {
+          const t = document.querySelector<HTMLElement>(".home-edit + .tip")!;
+          const [r, b, look] = [t.getBoundingClientRect(), document.querySelector(".home-edit")!.getBoundingClientRect(), getComputedStyle(t)];
+          return { hidden: t.hidden, shows: !t.hidden && look.visibility === "visible" && look.opacity === "1", over: r.bottom <= b.top && r.left >= 0 && r.right <= innerWidth && r.top >= 0 };
+        });
+      await page.locator(".home-edit").hover();
+      await page.waitForFunction(() => getComputedStyle(document.querySelector(".home-edit + .tip")!).opacity === "1", undefined, { timeout: 5000 }).catch(() => {});
+      let tip = await tipNow();
+      if (!tip.shows || !tip.over) throw new Error(`the way in's tooltip under the pointer: ${JSON.stringify(tip)}`);
+      await page.keyboard.press("Escape");
+      tip = await tipNow();
+      if (!tip.hidden) throw new Error(`Escape leaves the way in's tooltip: ${JSON.stringify(tip)}`);
+      await page.mouse.move(20, 300);
+      await page.waitForFunction(() => !document.querySelector<HTMLElement>(".home-edit + .tip")!.hidden, undefined, { timeout: 5000 }).catch(() => {});
+      tip = await tipNow();
+      if (tip.hidden || tip.shows) throw new Error(`the pointer gone, the way in's tooltip: ${JSON.stringify(tip)}`);
+      // Edit Home's tiles wiggle, and a click waits for a target that stands still: no motion from here on.
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.locator(".home-edit").click();
+      await page.locator(".home-grid.editing").waitFor();
+      if (await page.locator(".home-edit").isVisible()) throw new Error("the way in still shows in Edit Home");
+
+      // The size tag is the widget's shape; a tap opens the row of shapes it comes in, the one in use pressed.
+      const tag = page.locator(`${WIDGET} .size-tag`);
+      if ((await tag.getAttribute("aria-label")) !== "Size: Small, 2 by 2" || (await tag.locator(".size-shape").count()) !== 1 || (await tag.innerText()).trim()) throw new Error(`the size tag: ${await tag.getAttribute("aria-label")} "${await tag.innerText()}"`);
+      await tag.click();
+      const row = page.locator(`${WIDGET} .size-pop .size-shapes button`);
+      const shapes = (await row.evaluateAll((bs: Element[]) => bs.map((b) => `${b.getAttribute("aria-label")}:${b.getAttribute("aria-pressed")}`))).join(" | ");
+      if (shapes !== "Small, 2 by 2:true | Medium, 4 by 2:false | Large, 4 by 4:false") throw new Error(`the row of shapes: ${shapes}`);
+      await page.screenshot({ path: shot("edit-home-sizes") });
+      // Esc shuts the row, not Edit Home.
+      await page.keyboard.press("Escape");
+      if ((await page.locator(".size-pop").count()) || !(await page.locator(".home-grid.editing").count())) throw new Error("Esc on the row of shapes");
+      // Tab walks the row and, past its last shape, takes the focus on: the row shuts then, and Edit Home stays.
+      await tag.click();
+      for (let i = 0; i < 2; i++) await page.keyboard.press("Tab");
+      if ((await page.locator(".size-pop").count()) !== 1) throw new Error("the row shut while the focus was still in it");
+      await page.keyboard.press("Tab");
+      await page.locator(".size-pop").waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+      if ((await page.locator(".size-pop").count()) || !(await page.locator(".home-grid.editing").count())) throw new Error("Tab past the row of shapes leaves it open");
+      await tag.click();
+      await row.nth(2).click();
+      if ((await page.locator(".size-pop").count()) !== 0) throw new Error("the row stays open after a pick");
+      if ((await boxOf(page, WIDGET)) !== BOX.large || (await tag.getAttribute("aria-label")) !== "Size: Large, 4 by 4") throw new Error(`after picking Large: ${await boxOf(page, WIDGET)}, ${await tag.getAttribute("aria-label")}`);
+
+      // The corner: dragged towards the medium box, an outline snaps to it; letting go sets the size.
+      const grip = (await page.locator(`${WIDGET} .resize-grip`).boundingBox())!;
+      const at = (await page.locator(WIDGET).boundingBox())!;
+      await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(at.x + 320, at.y + 170, { steps: 4 });
+      if ((await boxOf(page, `${WIDGET} .resize-outline`)) !== BOX.medium) throw new Error(`the outline at the medium box: ${await boxOf(page, `${WIDGET} .resize-outline`)}`);
+      if ((await boxOf(page, WIDGET)) !== BOX.large) throw new Error("the widget changed size before the corner was let go");
+      await page.mouse.up();
+      if ((await page.locator(".resize-outline").count()) || (await boxOf(page, WIDGET)) !== BOX.medium) throw new Error(`after the corner's drag: ${await boxOf(page, WIDGET)}`);
+      // In Edit Home a mouse's right-click still opens the widget's menu: a size picked in its row reaches the tag too.
+      for (const [label, size] of [["Large, 4 by 4", "large"], ["Medium, 4 by 2", "medium"]]) {
+        await page.locator(WIDGET).click({ button: "right", position: { x: 20, y: 20 } });
+        await page.locator(`.menu.context .size-shapes button[aria-label="${label}"]`).click();
+        if ((await boxOf(page, WIDGET)) !== BOX[size] || (await tag.getAttribute("aria-label")) !== `Size: ${label}`) throw new Error(`in Edit Home, after the menu's ${label}: ${await boxOf(page, WIDGET)}, the tag says ${await tag.getAttribute("aria-label")}`);
+      }
+      await page.locator(".topbar button", { hasText: "Done" }).click();
+      await page.locator(`.home-grid:not(.editing) > .tile-widget`).first().waitFor();
+      if ((await sizesOnHome()) !== "medium") throw new Error(`Done saved ${await sizesOnHome()}`);
+
+      // Outside Edit Home the same row is in the widget's menu, above Remove widget; a pick is saved at once.
+      await page.locator(WIDGET).click({ button: "right" });
+      const menu = page.locator(".menu.context");
+      await menu.waitFor();
+      const lines = await menu.evaluate((m: Element) => [...m.children].map((el) => (el.matches(".size-shapes") ? "[sizes]" : el.tagName === "HR" ? "-" : el.textContent)).join(" "));
+      if (!lines.endsWith("- [sizes] - Remove widget")) throw new Error(`the widget's menu: ${lines}`);
+      // In a menu the shapes are its radio items, the one in use checked; the arrow keys walk them with the other lines.
+      const items = (await menu.locator(".size-shapes button").evaluateAll((bs: Element[]) => bs.map((b) => `${b.getAttribute("role")} ${b.getAttribute("aria-label")}:${b.getAttribute("aria-checked")}${b.hasAttribute("aria-pressed") ? " pressed" : ""}`))).join(" | ");
+      if (items !== "menuitemradio Small, 2 by 2:false | menuitemradio Medium, 4 by 2:true | menuitemradio Large, 4 by 4:false") throw new Error(`the menu's row of shapes: ${items}`);
+      await page.keyboard.press("End");
+      await page.keyboard.press("ArrowUp");
+      if ((await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))) !== "Large, 4 by 4") throw new Error("the arrow keys don't reach the menu's row of shapes");
+      // Picked from the keyboard: the menu goes, and the focus is on the widget's tile again, not on nothing.
+      await page.keyboard.press("Enter");
+      await menu.waitFor({ state: "detached" });
+      if ((await boxOf(page, WIDGET)) !== BOX.large) throw new Error(`after the menu's Large, from the keyboard: ${await boxOf(page, WIDGET)}`);
+      const focused = await page.evaluate(() => `${document.activeElement?.tagName}.${document.activeElement?.className}`);
+      if (!/^DIV\.tile-widget w-large/.test(focused)) throw new Error(`after a size picked in the menu from the keyboard the focus is on ${focused}`);
+      await page.locator(WIDGET).click({ button: "right" });
+      await menu.waitFor();
+      await menu.locator('.size-shapes button[aria-label="Small, 2 by 2"]').click();
+      if (await menu.count()) throw new Error("the menu stays open after a size is picked");
+      if ((await boxOf(page, WIDGET)) !== BOX.small) throw new Error(`after the menu's Small: ${await boxOf(page, WIDGET)}`);
+      for (let i = 0; (await sizesOnHome()) !== "small"; i++) {
+        if (i > 20) throw new Error(`the menu's size isn't saved: ${await sizesOnHome()}`);
+        await page.waitForTimeout(100);
+      }
+
+      // The add sheet: every size side by side, the pressed one added.
+      await page.keyboard.press("e");
+      await page.locator(".home-grid.editing").waitFor();
+      await page.locator(".topbar button", { hasText: "+ Add widget" }).click();
+      const sheet = page.locator("dialog[open]");
+      await sheet.locator(".size-strip .size-pick").first().waitFor();
+      await sheet.locator(".chip", { hasText: "Edit Counter" }).click();
+      const picks = sheet.locator(".size-strip .size-pick > button");
+      const offered = (await picks.evaluateAll((bs: Element[]) => bs.map((b) => `${b.getAttribute("aria-label")}:${b.getAttribute("aria-pressed")}`))).join(" | ");
+      if (offered !== "Small, 2 by 2:false | Medium, 4 by 2:true | Large, 4 by 4:false") throw new Error(`the add sheet's sizes: ${offered}`);
+      if (await sheet.locator(".segmented", { hasText: "Medium" }).count()) throw new Error("the add sheet still has a size switch");
+      await sheet.locator(".size-strip .jw").nth(2).waitFor();
+      // On a desktop the sizes fit side by side: no bar under them (it is measured once the row is laid out, a frame on).
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+      if (!(await sheet.locator(".size-stage > .scroll-bar").evaluate((b: HTMLElement) => b.hidden))) throw new Error("the add sheet shows a scroll bar though its sizes fit");
+      await page.screenshot({ path: shot("add-widget-sizes") });
+      await picks.nth(2).click();
+      if ((await picks.nth(2).getAttribute("aria-pressed")) !== "true" || (await picks.nth(1).getAttribute("aria-pressed")) !== "false") throw new Error("a tap on a size doesn't pick it");
+      await sheet.locator("button", { hasText: "Add to Home" }).click();
+      await page.locator(WIDGET).nth(1).waitFor();
+      if ((await sizesOnHome()) !== "small large") throw new Error(`after Add to Home: ${await sizesOnHome()}`);
+      await page.locator(".topbar button", { hasText: "Done" }).click();
+      await page.locator(`.home-grid:not(.editing) > .tile-widget`).first().waitFor();
+
+      // On a phone: the way in is there, and a tap on the tag opens the row.
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+      try {
+        await ctx.addCookies(await page.context().cookies());
+        const phone = await ctx.newPage();
+        await phone.goto(`${web}/#/`);
+        await phone.locator(WIDGET).first().waitFor();
+        await phone.locator(".home-edit").tap();
+        await phone.locator(".home-grid.editing").waitFor();
+        await phone.locator(`${WIDGET} .size-tag`).first().tap();
+        await phone.locator(`${WIDGET} .size-pop .size-shapes button[aria-label="Medium, 4 by 2"]`).tap();
+        if ((await boxOf(phone, WIDGET)) !== BOX.medium) throw new Error(`on a phone, after the row's Medium: ${await boxOf(phone, WIDGET)}`);
+        if (await phone.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error("on a phone Edit Home scrolls sideways");
+        await phone.screenshot({ path: shot("edit-home-sizes-phone"), fullPage: true });
+        // A finger drags the corner too: the outline snaps to the small box, and letting go sets it. The tile isn't lifted.
+        const cdp = await ctx.newCDPSession(phone);
+        const touch = (type: "touchStart" | "touchMove" | "touchEnd", at?: { x: number; y: number }) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [{ x: Math.round(at.x), y: Math.round(at.y) }] : [] });
+        await phone.locator(`${WIDGET} .resize-grip`).first().scrollIntoViewIfNeeded();
+        const corner = (await phone.locator(`${WIDGET} .resize-grip`).first().boundingBox())!;
+        const tileAt = (await phone.locator(WIDGET).first().boundingBox())!;
+        const [from, to] = [{ x: corner.x + corner.width / 2, y: corner.y + corner.height / 2 }, { x: tileAt.x + 150, y: tileAt.y + 150 }];
+        // At a finger's pace, and at rest before it lifts. Thrown across in a few milliseconds and let go at once, the
+        // browser takes it for a fling, and on Linux it gives the next tap within a second no click (as after any fling).
+        await touch("touchStart", from);
+        for (let i = 1; i <= 5; i++) {
+          await touch("touchMove", { x: from.x + ((to.x - from.x) * i) / 5, y: from.y + ((to.y - from.y) * i) / 5 });
+          await phone.waitForTimeout(40);
+        }
+        await phone.waitForTimeout(200);
+        if ((await phone.locator(".resize-outline").count()) !== 1 || (await boxOf(phone, `${WIDGET} .resize-outline`)) !== BOX.small || (await phone.locator(".tile-lifted").count())) throw new Error(`a finger on the corner: ${await phone.locator(".resize-outline").count()} outline, ${await phone.locator(".tile-lifted").count()} lifted`);
+        await touch("touchEnd");
+        if ((await phone.locator(".resize-outline").count()) || (await boxOf(phone, WIDGET)) !== BOX.small) throw new Error(`on a phone, after the corner's drag: ${await boxOf(phone, WIDGET)}`);
+        // The add sheet on a phone: the sizes don't fit side by side, so a small bar under them shows how much is in
+        // view, and follows the row as it scrolls.
+        await phone.locator(".topbar button", { hasText: "+ Add widget" }).tap();
+        const added = phone.locator("dialog[open]");
+        await added.locator(".chip", { hasText: "Edit Counter" }).tap();
+        await added.locator(".size-strip .jw").nth(2).waitFor();
+        const barNow = () =>
+          added.locator(".size-stage").evaluate((stage: HTMLElement) => {
+            const [bar, row] = [stage.querySelector<HTMLElement>(".scroll-bar")!, stage.querySelector<HTMLElement>(".size-strip")!];
+            const [t, b] = [bar.querySelector("i")!.getBoundingClientRect(), bar.getBoundingClientRect()];
+            return { hidden: bar.hidden, left: Math.round(t.left - b.left), right: Math.round(b.right - t.right), share: t.width / b.width, fits: row.scrollWidth <= row.clientWidth, seen: row.clientWidth / row.scrollWidth };
+          });
+        await added.locator(".size-stage > .scroll-bar").waitFor({ timeout: 5000 }).catch(() => {});
+        const atStart = await barNow();
+        if (atStart.hidden || atStart.fits || atStart.left !== 0 || atStart.right < 8 || Math.abs(atStart.share - atStart.seen) > 0.02) throw new Error(`the add sheet's bar on a phone: ${JSON.stringify(atStart)}`);
+        await phone.screenshot({ path: shot("add-widget-sizes-phone") });
+        await added.locator(".size-strip").evaluate((row: HTMLElement) => (row.scrollLeft = row.scrollWidth));
+        await phone.waitForFunction(() => document.querySelector<HTMLElement>("dialog[open] .scroll-bar > i")!.getBoundingClientRect().left > document.querySelector("dialog[open] .scroll-bar")!.getBoundingClientRect().left + 8, undefined, { timeout: 5000 }).catch(() => {});
+        const atEnd = await barNow();
+        if (atEnd.left < 8 || atEnd.right > 1) throw new Error(`the add sheet's bar, the row scrolled to its end: ${JSON.stringify(atEnd)}`);
+      } finally {
+        await ctx.close();
+      }
+    } finally {
+      await page.emulateMedia({ reducedMotion: null });
+      const gone = await ownerApi("/capabilities/edit-counter", "DELETE", { confirm: "edit-counter" });
+      if (gone.status !== 200) throw new Error(`deleting Edit Counter: ${gone.status}`);
       await okJson("Home's layout as it was", ownerApi("/home/layout", "PUT", { entries: before.layout.map(storedEntry), sort: null }));
       await okJson("the tools' order as it was", ownerApi("/home/order", "PUT", { ids: orderBefore }));
     }
