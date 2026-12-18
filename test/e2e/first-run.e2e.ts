@@ -2690,7 +2690,7 @@ export const operations = {
       await ctx.addCookies(await page.context().cookies());
       const phone = await ctx.newPage();
       const cdp = await ctx.newCDPSession(phone);
-      const touch = (type: "touchStart" | "touchMove" | "touchEnd", at?: { x: number; y: number }) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [{ x: Math.round(at.x), y: Math.round(at.y) }] : [] });
+      const touch = (type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel", at?: { x: number; y: number }) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [{ x: Math.round(at.x), y: Math.round(at.y) }] : [] });
       const TILES = ".home-grid > .tile[data-id]:not([hidden]), .home-grid > .tile-widget[data-key]";
       const orderOf = (p: any): Promise<string[]> => p.evaluate((sel: string) => [...document.querySelectorAll<HTMLElement>(sel)].map((el) => el.dataset.id ?? el.dataset.key!), TILES);
       /** A point on the nth tile, `across` of its width from its left edge, in the phone's window. */
@@ -2756,6 +2756,42 @@ export const operations = {
       await touch("touchEnd");
       const withWidget = [widgetKey, ...moved.slice(0, last)];
       same("the widget moved by touch", await orderOf(phone), withWidget);
+
+      // A widget redrawn while it is held (its tool's data changed, and Home redraws it in Edit Home too): what the
+      // finger went down on is gone from the page, and the tile still follows the finger and comes down when it
+      // lifts. While the finger is on it the tile is no drag source for the browser's own drag.
+      const WIDGET = `.home-grid > .tile-widget[data-key="${widgetKey}"]`;
+      const widgetNow = () => phone.evaluate((sel: string) => { const el = document.querySelector<HTMLElement>(sel)!; return { words: el.textContent, draggable: el.draggable, left: parseFloat(el.style.left) }; }, WIDGET);
+      const drawn = await widgetNow();
+      if (!drawn.draggable) throw new Error("a widget at rest is no drag source");
+      const on = await pointOn(0);
+      await touch("touchStart", on);
+      await phone.waitForTimeout(400);
+      const heldNow = await widgetNow();
+      if ((await state()).lifted !== 1 || heldNow.draggable) throw new Error(`a held widget: ${JSON.stringify({ ...(await state()), draggable: heldNow.draggable })}`);
+      await okJson("counting", ownerApi("/capabilities/touch-counter/invoke", "POST", { operation: "increment", input: {} }));
+      await phone.waitForFunction(([sel, was]: string[]) => document.querySelector(sel)!.textContent !== was, [WIDGET, drawn.words!], { timeout: 20_000 }).catch(() => {
+        throw new Error("a held widget isn't redrawn when its tool's data changes");
+      });
+      await touch("touchMove", { x: on.x + 30, y: on.y + 10 });
+      const follows = await widgetNow();
+      if (Math.round(follows.left - heldNow.left) !== 30) throw new Error(`a widget redrawn while held doesn't follow the finger: its left went from ${heldNow.left} to ${follows.left}`);
+      await touch("touchEnd");
+      seen = await state();
+      if (seen.lifted || seen.gaps) throw new Error(`a widget redrawn while held stays in the air: ${JSON.stringify(seen)}`);
+      if (!(await widgetNow()).draggable) throw new Error("a widget that came down is no drag source any more");
+      same("a widget held and let go where it stood", await orderOf(phone), withWidget);
+
+      // A touch the system takes away moves nothing: the tile goes back where it stood.
+      await touch("touchStart", await pointOn(1));
+      await phone.waitForTimeout(400);
+      await touch("touchMove", await pointOn(3, 0.8));
+      seen = await state();
+      if (seen.lifted !== 1 || seen.gaps !== 1) throw new Error(`a held tool before the touch is cancelled: ${JSON.stringify(seen)}`);
+      await touch("touchCancel");
+      seen = await state();
+      if (seen.lifted || seen.gaps) throw new Error(`after a cancelled touch: ${JSON.stringify(seen)}`);
+      same("a cancelled touch moves nothing", await orderOf(phone), withWidget);
 
       // A swipe that starts on a tile: Home scrolls, nothing lifts, nothing moves.
       await phone.evaluate(() => scrollTo(0, 0));
