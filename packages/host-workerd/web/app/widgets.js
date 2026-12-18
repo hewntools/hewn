@@ -1,17 +1,40 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Widgets on Home: a placed widget, Add a widget, a widget's options, and a tool's widgets.
-import { ago, api, appIcon, capRef, caps, chip, confirmDialog, enc, fail, h, hueOf, iconUrl, modal, pickerSheet, sheetActions, sheetHead, toast, withContextMenu } from "../kit.js";
+import { ago, api, appIcon, capRef, caps, chip, closeMenu, confirmDialog, enc, fail, h, hueOf, iconUrl, modal, pickerSheet, sheetActions, sheetHead, toast, withContextMenu } from "../kit.js";
 import { go, goAfter, put, routeAgain } from "./frame.js";
 import { storedEntry } from "./home.js";
 import { askFixLatest, openCapability, openChange } from "./tool-actions.js";
 import { field } from "./tool.js";
 
-export { addWidgetSheet, renderer as widgetRenderer, segmented, SIZE_LABEL, SIZE_LETTER, TEMPLATE_LABEL, toolWidgetsSheet, widgetOptionsSheet, widgetPreview, widgetTile };
+export { addWidgetSheet, renderer as widgetRenderer, segmented, SIZE_BOX, SIZE_LABEL, SIZE_LETTER, sizeShape, sizeShapes, sizesOf, sizeWords, TEMPLATE_LABEL, toolWidgetsSheet, widgetOptionsSheet, widgetPreview, widgetTile };
 
 // ---------- widgets on Home ----------
 
 const SIZE_LABEL = { small: "Small", medium: "Medium", large: "Large" };
 const SIZE_LETTER = { small: "S", medium: "M", large: "L" };
+/**
+ * A size is shown as its shape, never as a word (#250): its box in Home's cells, columns by rows. The words are for
+ * a screen reader ("Small, 2 by 2").
+ */
+const SIZE_BOX = { strip: [2, 1], small: [2, 2], medium: [4, 2], large: [4, 4] };
+const SIZE_NAME = { strip: "Strip", small: "Small", medium: "Medium", large: "Large" };
+const sizeWords = (size) => `${SIZE_NAME[size] ?? size}, ${(SIZE_BOX[size] ?? []).join(" by ")}`;
+/** The sizes a widget comes in, smallest first. */
+const sizesOf = (sizes = []) => Object.keys(SIZE_BOX).filter((s) => sizes.includes(s));
+/** A size as its shape (.size-shape): its box of cells in a field of 4 × 4. `lg`: the bigger one, for a row of choices. `named`: it stands alone, so it says its size to a screen reader. */
+const sizeShape = (size, { lg = false, named = false } = {}) =>
+  h("span", { class: `size-shape${lg ? " lg" : ""}`, style: { "--c": SIZE_BOX[size]?.[0] ?? 2, "--r": SIZE_BOX[size]?.[1] ?? 2 }, ...(named ? { role: "img", "aria-label": sizeWords(size) } : { "aria-hidden": "true" }) });
+/** The row of shapes a widget comes in (.size-shapes), the one in use pressed; `on(size)` when one is picked (the pressed one too). `bar`: on a glass bar of its own. */
+function sizeShapes(sizes, value, on, { bar = false, label = "Size" } = {}) {
+  const el = h("div", { class: `${bar ? "glass-bar " : ""}size-shapes`, role: "group", "aria-label": label });
+  const draw = (v) =>
+    put(
+      el,
+      sizesOf(sizes).map((s) => h("button", { type: "button", "aria-label": sizeWords(s), "aria-pressed": String(s === v), onclick: (e) => (e.stopPropagation(), draw(s), on(s)) }, sizeShape(s, { lg: true }))),
+    );
+  draw(value);
+  return el;
+}
 let widgetRenderer;
 const renderer = async () => (widgetRenderer ??= (await import("/_platform/widgets.js")).renderWidget);
 
@@ -19,7 +42,7 @@ const renderer = async () => (widgetRenderer ??= (await import("/_platform/widge
  * A placed widget (F6): the platform draws its view model (no tool code on Home). It shows the
  * cached view first; a failed refresh keeps that view and says how old it is. Tap opens the tool.
  */
-function widgetTile(e, c, { remove, options }) {
+function widgetTile(e, c, { remove, options, resized }) {
   const slot = h("div", { class: "widget-slot" });
   const staleNote = h("span", { class: "jw-stale-note", hidden: true });
   const el = h("div", { class: `tile-widget w-${e.size}`, role: "button", tabindex: 0, "data-key": e.key }, slot, staleNote);
@@ -84,7 +107,8 @@ function widgetTile(e, c, { remove, options }) {
   }
   const resize = (size) => {
     e.size = size;
-    el.className = `tile-widget w-${size}`;
+    el.classList.remove(...Object.keys(SIZE_BOX).map((s) => `w-${s}`));
+    el.classList.add(`w-${size}`);
     draw();
   };
   const section = /^ui#(.+)$/.exec(e.open ?? "")?.[1];
@@ -99,6 +123,8 @@ function widgetTile(e, c, { remove, options }) {
     // It couldn't refresh: the error, its operation and input go to the builder.
     !e.missing && e.error && ["Ask builder to fix this…", () => askFixLatest(c, (f) => f.caller === `widget:${c.id}/${e.widget}`, { caller: `widget:${c.id}/${e.widget}`, operation: e.widget, error: e.error, input: JSON.stringify(e.input ?? {}) }).catch(fail)],
     "-",
+    // Its sizes as shapes, the one in use pressed: the same row its size tag opens in Edit Home.
+    ...(!e.missing && (e.sizes ?? []).length > 1 ? [sizeShapes(e.sizes, e.size, (s) => (closeMenu(), s !== e.size && (resize(s), resized?.(s)))), "-"] : []),
     ["Remove widget", remove, { danger: true }],
   ]);
   mark();
@@ -152,9 +178,56 @@ function widgetPreview(cap, capabilityId, w, { size, input = {} }) {
   return { el: h("div", { class: "widget-preview-stage" }, preview), draw, load };
 }
 
+/** Home's cell and the space between cells, in px (app.css's .home-grid has the same): a size's real box comes from them. */
+const CELL = { w: 68, h: 60, gapX: 22, gapY: 38 };
+const boxPx = (size) => {
+  const [c, r] = SIZE_BOX[size];
+  return [c * CELL.w + (c - 1) * CELL.gapX, r * CELL.h + (r - 1) * CELL.gapY];
+};
+
 /**
- * F5 Add a widget: a Form sheet that only adds to Home. Filter by tool, see the widget live at the
- * size you pick, add it. Making new widgets goes to the intake ("Describe a new one ›").
+ * Every size a widget comes in, side by side and scaled down (.size-strip, #269): each is the widget live at its real
+ * box, under an empty button that picks it. The pressed one is what gets added; nothing is written under them.
+ * `on(size)` when one is picked; `load(input)` draws them again with other options.
+ */
+function sizeStrip(cap, capabilityId, w, { size, input = {}, on }) {
+  let viewModel = null;
+  let problem = null;
+  const picks = sizesOf(w.sizes).map((s) => {
+    const [bw, bh] = boxPx(s);
+    const preview = h("div", { class: "size-preview", inert: true });
+    const btn = h("button", { type: "button", "aria-pressed": String(s === size), "aria-label": sizeWords(s) });
+    btn.addEventListener("click", () => {
+      size = s;
+      for (const p of picks) p.btn.setAttribute("aria-pressed", String(p.s === s));
+      on(s);
+    });
+    return { s, preview, btn, el: h("div", { class: "size-pick", style: { "--w": `${bw}px`, "--h": `${bh}px` } }, preview, btn) };
+  });
+  const draw = async () => {
+    for (const { s, preview } of picks) {
+      if (problem) put(preview, h("div", { class: `jw jw-${s}` }, h("div", { class: "jw-title" }, w.title), h("div", { class: "jw-empty" }, problem)));
+      else if (!viewModel) put(preview, h("div", { class: `jw jw-${s}` }, h("div", { class: "jw-title" }, w.title), h("span", { class: "skeleton widget-skeleton" })));
+      else (await renderer())(preview, viewModel, { size: s, title: w.title, onButton: () => {}, icon: widgetIcon(cap) });
+    }
+  };
+  const load = async (inp = input) => {
+    try {
+      viewModel = (await api("/home/preview", { method: "POST", body: { id: capabilityId, widget: w.name, input: inp } })).view;
+      problem = null;
+    } catch (err) {
+      problem = `Can't show it right now: ${err.message}`;
+    }
+    draw();
+  };
+  draw();
+  load();
+  return { el: h("div", { class: "size-strip", role: "group", "aria-label": "Size" }, picks.map((p) => p.el)), load };
+}
+
+/**
+ * F5 Add a widget: a Form sheet that only adds to Home. Filter by tool, see the widget live at every
+ * size it comes in, pick one, add it. Making new widgets goes to the intake ("Describe a new one ›").
  */
 async function addWidgetSheet({ capabilityId, widget, onAdded } = {}) {
   // The page again once a widget is added, while it's still shown: its own redraw (onAdded), or route().
@@ -185,8 +258,8 @@ async function addWidgetSheet({ capabilityId, widget, onAdded } = {}) {
         const required = new Set(w.inputSchema?.required ?? []);
         const fields = Object.entries(w.inputSchema?.properties ?? {}).map(([n, s]) => [n, field(n, s, required.has(n))]);
         const readInput = () => Object.fromEntries(fields.map(([n, f]) => [n, f.read()]).filter(([, v]) => v !== undefined));
-        const preview = widgetPreview(cap, g.capabilityId, w, { size });
-        for (const [, f] of fields) f.el.addEventListener("change", () => preview.load(readInput()));
+        const strip = sizeStrip(cap, g.capabilityId, w, { size, on: (s) => (size = s) });
+        for (const [, f] of fields) f.el.addEventListener("change", () => strip.load(readInput()));
         const which =
           shown.length > 1 &&
           h(
@@ -212,13 +285,8 @@ async function addWidgetSheet({ capabilityId, widget, onAdded } = {}) {
           body,
           filters,
           which,
-          preview.el,
-          h(
-            "div",
-            { class: "row between" },
-            h("div", { class: "col" }, h("span", { class: "strong" }, w.title), h("span", { class: "small muted row tight" }, capRef(cap, g.capabilityId), w.description ? `· ${w.description}` : "")),
-            w.sizes.length > 1 ? segmented(w.sizes.map((s) => [s, SIZE_LABEL[s]]), size, (s) => ((size = s), preview.draw(s)), { label: "Size" }) : h("span", { class: "small faint" }, SIZE_LABEL[size]),
-          ),
+          h("div", { class: "card size-stage" }, strip.el),
+          h("div", { class: "col" }, h("span", { class: "strong" }, w.title), h("span", { class: "small muted row tight" }, capRef(cap, g.capabilityId), w.description ? `· ${w.description}` : "")),
           fields.length ? h("div", { class: "fields" }, fields.map(([, f]) => f.el)) : null,
           footer(addBtn),
         );
@@ -233,7 +301,7 @@ async function addWidgetSheet({ capabilityId, widget, onAdded } = {}) {
       render();
       return [h("h2", { class: "flush" }, "Add a widget"), body];
     },
-    { width: 520 },
+    { width: 640 },
   );
   if (added) onAdded ? again() : (location.hash === "" || location.hash === "#/") && again();
 }

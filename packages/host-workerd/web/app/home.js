@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Home: the first run, the grid of tools and widgets, and Edit Home; and who builds tools.
-import { api, appIcon, caps, commandBlock, enc, fail, glyphCells, h, holdRefreshes, invalidateCaps, menuFrom, openMenu, refreshesHeld, resumeRefreshes, setWallpaper, skeleton, tintOf, toast, withContextMenu } from "../kit.js";
+import { api, appIcon, caps, commandBlock, enc, fail, glyphCells, h, holdRefreshes, invalidateCaps, menuFrom, openMenu, refreshesHeld, resumeRefreshes, setWallpaper, skeleton, svg, tintOf, toast, withContextMenu } from "../kit.js";
 import { agentTile, agentTileOf, buildJobs, jobPicker } from "./agents.js";
 import { connectDialog } from "./connect.js";
 import { grantsSheet } from "./grants.js";
@@ -9,7 +9,7 @@ import { hubCard } from "./hub.js";
 import { inboxBtn } from "./inbox.js";
 import { modelChip } from "./intake.js";
 import { capabilityMenu, inlineRename, openCapability } from "./tool-actions.js";
-import { addWidgetSheet, SIZE_LETTER, widgetOptionsSheet, widgetRenderer, widgetTile } from "./widgets.js";
+import { addWidgetSheet, SIZE_BOX, sizeShape, sizeShapes, sizeWords, widgetOptionsSheet, widgetRenderer, widgetTile } from "./widgets.js";
 
 export { buildingLabel, buildsChosen, home, jobModelOf, modelWords, saveBuildModel, storedEntry };
 
@@ -112,7 +112,9 @@ async function home({ editing = false, auto = false } = {}) {
         widgets.splice(widgets.indexOf(w), 1);
         saveLayout(grid, widgets, hiddenIds).then(again, fail);
       };
-      const w = widgetTile(e, c, { remove, options });
+      // A size picked in its menu is saved at once; in Edit Home, with Done.
+      const resized = () => !grid.classList.contains("editing") && saveLayout(grid, widgets, hiddenIds).catch(fail);
+      const w = widgetTile(e, c, { remove, options, resized });
       widgets.push(w);
       items.push(w.el);
     }
@@ -129,7 +131,8 @@ async function home({ editing = false, auto = false } = {}) {
   const cells = shown + widgets.reduce((n, w) => n + (w.entry.size === "small" ? 2 : 4), 0) + 1;
   grid.style.setProperty("--n", String(cells));
   // In A–Z order a drag moves a widget, never a tool.
-  const movable = (el) => !(sort && names.has(el));
+  // Nothing moves while a widget's corner is dragged.
+  const movable = (el) => !grid.classList.contains("resizing") && !(sort && names.has(el));
   enableReorder(grid, () => !grid.classList.contains("editing") && saveLayout(grid, widgets, hiddenIds).then(() => invalidateCaps(), fail), movable);
   enableTouchMove(grid, movable);
   // Widgets draw their last view at once, then refresh (now if it's over a minute old, or its tool's data changed since
@@ -148,7 +151,7 @@ async function home({ editing = false, auto = false } = {}) {
   const doneBtn = h("button", { class: "primary" }, "Done");
   // The order, as two choices beside + Add widget; the one in use is pressed. A–Z sorts the tools at once; My order
   // leaves every tile where it is at that moment.
-  const HINT = { mine: "Drag to move · tap S/M/L to resize", az: "Tools are in A–Z order · drag a widget to move it" };
+  const HINT = { mine: "Drag to move · drag a widget's corner to resize", az: "Tools are in A–Z order · drag a widget to move it" };
   const hint = h("span", { class: "small muted edit-hint" }, sort ? HINT.az : HINT.mine);
   const orderBtn = (to, text) => h("button", { type: "button", "aria-pressed": String(sort === to), onclick: () => setSort(to) }, text);
   const order = { mine: orderBtn(null, "My order"), az: orderBtn("az", "A–Z") };
@@ -177,19 +180,10 @@ async function home({ editing = false, auto = false } = {}) {
       const x = h("button", { class: "edit-x", "aria-label": `Remove ${w.entry.title ?? w.entry.widget}`, onclick: (e) => (e.stopPropagation(), w.el.remove(), widgets.splice(widgets.indexOf(w), 1)) }, "×");
       w.el.append(x);
       controls.push(x);
-      const sizes = w.entry.sizes ?? [];
-      if (sizes.length > 1) {
-        const tag = h("button", { class: "size-tag", "aria-label": "Size" }, SIZE_LETTER[w.entry.size]);
-        tag.addEventListener("click", (e) => {
-          e.stopPropagation();
-          w.resize(sizes[(sizes.indexOf(w.entry.size) + 1) % sizes.length]);
-          tag.textContent = SIZE_LETTER[w.entry.size];
-        });
-        w.el.append(tag);
-        controls.push(tag);
-      }
+      controls.push(...sizeControls(grid, w));
     }
     add.hidden = true;
+    editBtn.hidden = true;
   }
   const exitEdit = () => {
     const again = homeAgain();
@@ -202,7 +196,7 @@ async function home({ editing = false, auto = false } = {}) {
     saveLayout(grid, widgets, hiddenIds, sort).then(open, fail);
   });
   // Taps don't open anything while editing.
-  grid.addEventListener("click", (e) => grid.classList.contains("editing") && !e.target.closest(".edit-x, .size-tag") && (e.stopPropagation(), e.preventDefault()), true);
+  grid.addEventListener("click", (e) => grid.classList.contains("editing") && !e.target.closest(".edit-x, .size-tag, .size-pop") && (e.stopPropagation(), e.preventDefault()), true);
   grid.addEventListener("contextmenu", (e) => {
     if (e.target.closest(".tile, .tile-widget") || grid.classList.contains("editing")) return;
     e.preventDefault();
@@ -213,9 +207,13 @@ async function home({ editing = false, auto = false } = {}) {
     e.preventDefault();
     if (!grid.classList.contains("editing")) openMenu([["Edit Home", enterEdit]], e.clientX, e.clientY);
   });
+  // The way in that shows (#269): Hewn's edit glyph, faint in the window's bottom right corner, at full strength
+  // under the pointer or the keyboard's focus. Gone while Edit Home is open: Done is the way out.
+  const editBtn = h("button", { type: "button", class: "home-edit", "aria-label": "Edit Home", title: "Edit Home · E", onclick: () => enterEdit() }, editGlyph());
   onKey("e", enterEdit);
   onKey("Escape", () => grid.classList.contains("editing") && exitEdit());
-  view(header, sandboxNotice(), main);
+  // Beside Home's box, not in it: that box is a container, and the button is pinned to the window.
+  view(header, sandboxNotice(), main, editBtn);
   if (editing) enterEdit();
 
   // Home asks what changed since it last asked (Hewn's one number, core platform/changes.ts): a page's own refresh, so
@@ -356,6 +354,92 @@ function enableReorder(grid, save, movable = () => true) {
   }
 }
 
+/** Hewn's edit glyph: a pencil in the 5 × 5 squares the tools' icons are made of. */
+const EDIT_GLYPH = [[3, 0], [4, 0], [2, 1], [3, 1], [4, 1], [1, 2], [2, 2], [3, 2], [0, 3], [1, 3], [2, 3], [0, 4]];
+const editGlyph = () => svg("svg", { viewBox: "0 0 5 5", "aria-hidden": "true" }, EDIT_GLYPH.map(([x, y]) => svg("rect", { x, y, width: 1, height: 1 })));
+
+/**
+ * A widget's size in Edit Home (#269): its tag shows the size as its shape, and a tap on it opens the row of shapes
+ * the widget comes in; the grip at its bottom right corner is dragged, an outline snapping to those shapes, and
+ * letting go sets the size. A widget with one size has neither row nor grip. Returns what Edit Home added.
+ */
+function sizeControls(grid, w) {
+  const sizes = w.entry.sizes ?? [];
+  const many = sizes.length > 1;
+  const tag = many ? h("button", { type: "button", class: "size-tag", "aria-haspopup": "true", "aria-expanded": "false" }) : h("span", { class: "size-tag", role: "img" });
+  const show = () => {
+    put(tag, sizeShape(w.entry.size));
+    tag.setAttribute("aria-label", `Size: ${sizeWords(w.entry.size)}`);
+  };
+  show();
+  w.el.append(tag);
+  if (!many) return [tag];
+  let pop = null;
+  const shut = () => {
+    pop?.remove();
+    pop = null;
+    tag.setAttribute("aria-expanded", "false");
+    document.removeEventListener("pointerdown", outside, true);
+  };
+  const outside = (e) => !e.target.closest?.(".size-pop") && e.target !== tag && !tag.contains(e.target) && shut();
+  const set = (size) => {
+    w.resize(size);
+    show();
+  };
+  tag.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (pop) return shut();
+    pop = h("div", { class: "size-pop" }, sizeShapes(sizes, w.entry.size, (s) => (s !== w.entry.size && set(s), shut(), tag.focus()), { bar: true }));
+    // Esc shuts the row, not Edit Home.
+    pop.addEventListener("keydown", (ev) => ev.key === "Escape" && (ev.stopPropagation(), shut(), tag.focus()));
+    w.el.append(pop);
+    tag.setAttribute("aria-expanded", "true");
+    pop.querySelector('[aria-pressed="true"]')?.focus();
+    document.addEventListener("pointerdown", outside, true);
+  });
+  const grip = h("span", { class: "resize-grip", "aria-hidden": "true" });
+  // The box of each size, in px, from Home's own cells.
+  const boxOf = (size) => {
+    const css = getComputedStyle(grid);
+    const px = (name) => parseFloat(css.getPropertyValue(name));
+    const [c, r] = SIZE_BOX[size];
+    return [c * px("--cell-w") + (c - 1) * px("--gap-x"), r * px("--cell-h") + (r - 1) * px("--gap-y")];
+  };
+  grip.addEventListener("mousedown", (e) => e.preventDefault()); // no drag of the tile itself
+  grip.addEventListener("click", (e) => e.stopPropagation());
+  grip.addEventListener("pointerdown", (e) => {
+    if (e.button > 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    shut();
+    grip.setPointerCapture(e.pointerId);
+    grid.classList.add("resizing");
+    const from = w.el.getBoundingClientRect();
+    const outline = h("span", { class: "resize-outline", "aria-hidden": "true" });
+    w.el.append(outline);
+    let pick = w.entry.size;
+    const move = (ev) => {
+      // The shape whose bottom right corner is nearest the pointer.
+      const far = (size) => Math.hypot(boxOf(size)[0] - (ev.clientX - from.left), boxOf(size)[1] - (ev.clientY - from.top));
+      pick = sizes.reduce((best, s) => (far(s) < far(best) ? s : best));
+      const [bw, bh] = boxOf(pick);
+      Object.assign(outline.style, { width: `${bw}px`, height: `${bh}px` });
+    };
+    const end = (ev) => {
+      for (const kind of ["pointermove", "pointerup", "pointercancel"]) grip.removeEventListener(kind, kind === "pointermove" ? move : end);
+      outline.remove();
+      grid.classList.remove("resizing");
+      if (ev.type === "pointerup" && pick !== w.entry.size) set(pick);
+    };
+    move(e);
+    grip.addEventListener("pointermove", move);
+    grip.addEventListener("pointerup", end);
+    grip.addEventListener("pointercancel", end);
+  });
+  w.el.append(grip);
+  return [tag, grip];
+}
+
 const TILES = ".tile[data-id], .tile-widget[data-key]";
 /** How long a finger rests on a tile before it lifts, how far it may stray meanwhile, and how near the screen's top or bottom edge a lifted tile scrolls Home. */
 const HOLD_MS = 250;
@@ -432,7 +516,7 @@ function enableTouchMove(grid, movable = () => true) {
       const el = e.target.closest?.(TILES);
       if (!editing() || lifted || e.touches.length !== 1 || !el || el.parentNode !== grid) return;
       touched = Date.now();
-      if (e.target.closest(".edit-x, .size-tag") || !movable(el)) return;
+      if (e.target.closest(".edit-x, .size-tag, .size-pop, .resize-grip") || !movable(el)) return;
       const t = e.touches[0];
       held = { el, id: t.identifier, x: t.clientX, y: t.clientY, timer: setTimeout(lift, HOLD_MS) };
     },

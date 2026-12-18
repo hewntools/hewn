@@ -200,8 +200,7 @@ body.app-mode #app { height: 100vh; }
 .info-section .list > li > .pill { flex: none; }
 .info-widgets { display: flex; flex-wrap: wrap; gap: 16px 12px; padding: 10px 0 8px; }
 .info-widget-foot { width: 100%; padding: 0 2px; }
-.info-widget-foot .segmented { flex: none; padding: 2px; }
-.info-widget-foot .segmented button { min-height: 22px; padding: 0 8px; font-size: var(--fs-xs); }
+.info-widget-foot .size-shapes { flex: none; }
 .list > li.list-more { min-height: 40px; }
 .model-cap-row .model-cap { width: 84px; }
 .schedule-fixes { gap: var(--s3); flex-wrap: wrap; }
@@ -379,6 +378,11 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .home-grid.editing .tile, .home-grid.editing .tile-widget { cursor: grab; }
 /* In A–Z order a tool doesn't drag; a widget does. */
 .home-grid.editing.az .tile { cursor: default; }
+/* The add sheet's sizes, side by side (.size-strip), on a card with no padding of its own. */
+.card.size-stage { padding: 0; }
+/* Edit Home (#269): the row of shapes a widget's size tag opens, under the widget, and the outline its corner's drag draws, snapped to a shape. */
+.tile-widget > .size-pop { position: absolute; z-index: 3; top: calc(100% + 22px); left: 0; }
+.tile-widget > .resize-outline { position: absolute; left: 0; top: 0; z-index: 2; box-sizing: border-box; border: 2px dashed var(--accent-ink); border-radius: var(--radius-lg); pointer-events: none; }
 /* A tile on its way under a finger (#272, the part is .tile-lifted): out of the grid's flow whatever the tile's own position, and the finger's place is read through it. */
 .home-grid > .tile-lifted { position: fixed; pointer-events: none; }
 .tile-widget .jw-stale-note { pointer-events: none; }

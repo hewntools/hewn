@@ -16,7 +16,7 @@ import { modelSpend, ownCap, quickBuild, quickModelChange, saveOwnCap, toolModel
 import { runnableOps, sidePill } from "./tool.js";
 import { shareButton } from "./share.js";
 import { madeBy, versionRow } from "./versions.js";
-import { addWidgetSheet, segmented, SIZE_LETTER, widgetPreview } from "./widgets.js";
+import { addWidgetSheet, sizeShape, sizeShapes, sizesOf, widgetPreview } from "./widgets.js";
 
 export { infoPage };
 
@@ -445,18 +445,17 @@ async function infoPage(id) {
   );
 
   // The widgets themselves, drawn by the platform at the size they're meant for: the one on Home,
-  // else the largest it offers; S/M/L shows the others. Each on Home, or Add to Home.
-  const SIZES = ["small", "medium", "large"];
+  // else the largest it offers; the row of shapes shows the others. Each on Home, or Add to Home.
   const widgetCard = (w) => {
     const onHome = home.layout.find((e) => e.type === "widget" && e.id === id && e.widget === w.name);
-    let size = onHome?.size && w.sizes.includes(onHome.size) ? onHome.size : SIZES.filter((x) => w.sizes.includes(x)).at(-1);
+    let size = onHome?.size && w.sizes.includes(onHome.size) ? onHome.size : sizesOf(w.sizes).at(-1);
     const preview = widgetPreview(c, id, w, { size });
-    const sizes = w.sizes.length > 1 && segmented(SIZES.filter((x) => w.sizes.includes(x)).map((x) => [x, SIZE_LETTER[x]]), size, (x) => ((size = x), preview.draw(x)), { label: `${w.title} size` });
+    const sizes = w.sizes.length > 1 && sizeShapes(w.sizes, size, (x) => ((size = x), preview.draw(x)), { label: `${w.title} size` });
     return h(
       "div",
       { class: "info-widget" },
       preview.el,
-      h("div", { class: "row tight info-widget-foot" }, onHome ? h("span", { class: "small faint grow" }, `${SIZE_LETTER[onHome.size] ?? ""} on Home`) : h("button", { class: "link sm grow", onclick: () => addWidgetSheet({ capabilityId: id, widget: w.name, onAdded: again }) }, "Add to Home"), sizes),
+      h("div", { class: "row tight info-widget-foot" }, onHome ? h("span", { class: "small faint grow row tight" }, sizeShape(onHome.size, { named: true }), "on Home") : h("button", { class: "link sm grow", onclick: () => addWidgetSheet({ capabilityId: id, widget: w.name, onAdded: again }) }, "Add to Home"), sizes),
     );
   };
   const widgetSection = section(

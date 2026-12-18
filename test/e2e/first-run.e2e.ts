@@ -2217,7 +2217,7 @@ export const operations = {
       await page.keyboard.press("e");
       await page.locator(".home-grid.editing").waitFor();
       if ((await pressed(page)) !== "My order:true A–Z:false") throw new Error(`the order's choices: ${await pressed(page)}`);
-      if ((await page.locator(".edit-hint").textContent()) !== "Drag to move · tap S/M/L to resize") throw new Error(`the hint in My order: ${await page.locator(".edit-hint").textContent()}`);
+      if ((await page.locator(".edit-hint").textContent()) !== "Drag to move · drag a widget's corner to resize") throw new Error(`the hint in My order: ${await page.locator(".edit-hint").textContent()}`);
       if (!(await drags(page, ".home-grid > .tile[data-id]:not([hidden])"))) throw new Error("in My order a tool doesn't drag");
       // A–Z: alphabetical at once, the widget still the second tile.
       await page.locator('.topbar [aria-label="Order"] button', { hasText: "A–Z" }).click();
@@ -2430,6 +2430,137 @@ export const operations = {
       await ctx.close();
       const gone = await call("/capabilities/touch-counter", "DELETE", { confirm: "touch-counter" });
       if (gone.status !== 200) throw new Error(`deleting Touch Counter: ${gone.status}`);
+      await ok("Home's layout as it was", call("/home/layout", "PUT", { entries: before.layout.map(stored), sort: null }));
+      await ok("the tools' order as it was", call("/home/order", "PUT", { ids: orderBefore }));
+    }
+  });
+
+  await step("Edit Home's way in and a widget's sizes: the edit glyph in the window's corner opens it; the size tag shows the shape and opens the row of shapes; the corner's drag snaps an outline to a shape and sets it; the same row is in the widget's menu; the add sheet shows every size side by side and adds the pressed one; on a phone too (#269)", async () => {
+    const call = (path: string, method = "GET", body?: unknown) =>
+      page.evaluate(([path, method, body]: [string, string, string | null]) => fetch(`/api${path}`, { method, headers: { "x-hewn-ui": "1", "content-type": "application/json" }, ...(body ? { body } : {}) }).then(async (r) => ({ status: r.status, json: await r.json().catch(() => null) })), [path, method, body === undefined ? null : JSON.stringify(body)] as [string, string, string | null]);
+    const ok = async (what: string, r: Promise<{ status: number; json: any }>) => {
+      const res = await r;
+      if (res.status !== 200) throw new Error(`${what}: ${res.status} ${JSON.stringify(res.json)}`);
+      return res.json;
+    };
+    const stored = (e: any) => (e.type === "icon" ? { type: "icon", id: e.id, ...(e.hidden ? { hidden: true } : {}) } : { type: "widget", key: e.key, id: e.id, widget: e.widget, size: e.size, ...(e.input ? { input: e.input } : {}) });
+    const before = await ok("Home", call("/home"));
+    const orderBefore = (await ok("the tools", call("/capabilities"))).map((c: any) => c.id);
+    const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-edit-"));
+    cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
+    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "edit-counter", name: "Edit Counter", widgets: m.widgets.map((w: any) => ({ ...w, sizes: ["small", "medium", "large"] })) }));
+    const installed = await sv.admin("install", { name: "Edit Counter", purpose: "Edit Home", dir, wait: true });
+    rmSync(dir, { recursive: true, force: true });
+    if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    const sizesOnHome = async () => (await ok("Home", call("/home"))).layout.filter((e: any) => e.type === "widget" && e.id === "edit-counter").map((e: any) => e.size).join(" ");
+    const WIDGET = '.home-grid > .tile-widget[aria-label="Count, Edit Counter widget"]';
+    const BOX: Record<string, string> = { small: "158×158", medium: "338×158", large: "338×354" };
+    const boxOf = async (p: any, selector: string) => {
+      const b = (await p.locator(selector).first().boundingBox())!;
+      return `${Math.round(b.width)}×${Math.round(b.height)}`;
+    };
+    try {
+      await ok("placing the widget", call("/home/widgets", "POST", { id: "edit-counter", widget: "count", size: "small" }));
+      await page.goto(`${web}/#/`);
+      await page.reload();
+      await page.locator(WIDGET).waitFor();
+
+      // The way in: the edit glyph pinned to the window's bottom right corner; gone while Edit Home is open.
+      const way = await page.evaluate(() => {
+        const b = document.querySelector(".home-edit")!;
+        const r = b.getBoundingClientRect();
+        return { name: b.getAttribute("aria-label"), title: b.getAttribute("title"), right: Math.round(innerWidth - r.right), bottom: Math.round(innerHeight - r.bottom), size: Math.round(r.width), fixed: getComputedStyle(b).position };
+      });
+      if (way.name !== "Edit Home" || way.title !== "Edit Home · E" || way.fixed !== "fixed" || way.size !== 36 || way.right > 24 || way.bottom > 24) throw new Error(`the way into Edit Home: ${JSON.stringify(way)}`);
+      await page.locator(".home-edit").click();
+      await page.locator(".home-grid.editing").waitFor();
+      if (await page.locator(".home-edit").isVisible()) throw new Error("the way in still shows in Edit Home");
+
+      // The size tag is the widget's shape; a tap opens the row of shapes it comes in, the one in use pressed.
+      const tag = page.locator(`${WIDGET} .size-tag`);
+      if ((await tag.getAttribute("aria-label")) !== "Size: Small, 2 by 2" || (await tag.locator(".size-shape").count()) !== 1 || (await tag.innerText()).trim()) throw new Error(`the size tag: ${await tag.getAttribute("aria-label")} "${await tag.innerText()}"`);
+      await tag.click();
+      const row = page.locator(`${WIDGET} .size-pop .size-shapes button`);
+      const shapes = (await row.evaluateAll((bs: Element[]) => bs.map((b) => `${b.getAttribute("aria-label")}:${b.getAttribute("aria-pressed")}`))).join(" | ");
+      if (shapes !== "Small, 2 by 2:true | Medium, 4 by 2:false | Large, 4 by 4:false") throw new Error(`the row of shapes: ${shapes}`);
+      await page.screenshot({ path: shot("edit-home-sizes") });
+      // Esc shuts the row, not Edit Home.
+      await page.keyboard.press("Escape");
+      if ((await page.locator(".size-pop").count()) || !(await page.locator(".home-grid.editing").count())) throw new Error("Esc on the row of shapes");
+      await tag.click();
+      await row.nth(2).click();
+      if ((await page.locator(".size-pop").count()) !== 0) throw new Error("the row stays open after a pick");
+      if ((await boxOf(page, WIDGET)) !== BOX.large || (await tag.getAttribute("aria-label")) !== "Size: Large, 4 by 4") throw new Error(`after picking Large: ${await boxOf(page, WIDGET)}, ${await tag.getAttribute("aria-label")}`);
+
+      // The corner: dragged towards the medium box, an outline snaps to it; letting go sets the size.
+      const grip = (await page.locator(`${WIDGET} .resize-grip`).boundingBox())!;
+      const at = (await page.locator(WIDGET).boundingBox())!;
+      await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(at.x + 320, at.y + 170, { steps: 4 });
+      if ((await boxOf(page, `${WIDGET} .resize-outline`)) !== BOX.medium) throw new Error(`the outline at the medium box: ${await boxOf(page, `${WIDGET} .resize-outline`)}`);
+      if ((await boxOf(page, WIDGET)) !== BOX.large) throw new Error("the widget changed size before the corner was let go");
+      await page.mouse.up();
+      if ((await page.locator(".resize-outline").count()) || (await boxOf(page, WIDGET)) !== BOX.medium) throw new Error(`after the corner's drag: ${await boxOf(page, WIDGET)}`);
+      await page.locator(".topbar button", { hasText: "Done" }).click();
+      await page.locator(`.home-grid:not(.editing) > .tile-widget`).first().waitFor();
+      if ((await sizesOnHome()) !== "medium") throw new Error(`Done saved ${await sizesOnHome()}`);
+
+      // Outside Edit Home the same row is in the widget's menu, above Remove widget; a pick is saved at once.
+      await page.locator(WIDGET).click({ button: "right" });
+      const menu = page.locator(".menu.context");
+      await menu.waitFor();
+      const lines = await menu.evaluate((m: Element) => [...m.children].map((el) => (el.matches(".size-shapes") ? "[sizes]" : el.tagName === "HR" ? "-" : el.textContent)).join(" "));
+      if (!lines.endsWith("- [sizes] - Remove widget")) throw new Error(`the widget's menu: ${lines}`);
+      await menu.locator('.size-shapes button[aria-label="Small, 2 by 2"]').click();
+      if (await menu.count()) throw new Error("the menu stays open after a size is picked");
+      if ((await boxOf(page, WIDGET)) !== BOX.small) throw new Error(`after the menu's Small: ${await boxOf(page, WIDGET)}`);
+      for (let i = 0; (await sizesOnHome()) !== "small"; i++) {
+        if (i > 20) throw new Error(`the menu's size isn't saved: ${await sizesOnHome()}`);
+        await page.waitForTimeout(100);
+      }
+
+      // The add sheet: every size side by side, the pressed one added.
+      await page.keyboard.press("e");
+      await page.locator(".home-grid.editing").waitFor();
+      await page.locator(".topbar button", { hasText: "+ Add widget" }).click();
+      const sheet = page.locator("dialog[open]");
+      await sheet.locator(".size-strip .size-pick").first().waitFor();
+      await sheet.locator(".chip", { hasText: "Edit Counter" }).click();
+      const picks = sheet.locator(".size-strip .size-pick > button");
+      const offered = (await picks.evaluateAll((bs: Element[]) => bs.map((b) => `${b.getAttribute("aria-label")}:${b.getAttribute("aria-pressed")}`))).join(" | ");
+      if (offered !== "Small, 2 by 2:false | Medium, 4 by 2:true | Large, 4 by 4:false") throw new Error(`the add sheet's sizes: ${offered}`);
+      if (await sheet.locator(".segmented", { hasText: "Medium" }).count()) throw new Error("the add sheet still has a size switch");
+      await sheet.locator(".size-strip .jw").nth(2).waitFor();
+      await page.screenshot({ path: shot("add-widget-sizes") });
+      await picks.nth(2).click();
+      if ((await picks.nth(2).getAttribute("aria-pressed")) !== "true" || (await picks.nth(1).getAttribute("aria-pressed")) !== "false") throw new Error("a tap on a size doesn't pick it");
+      await sheet.locator("button", { hasText: "Add to Home" }).click();
+      await page.locator(WIDGET).nth(1).waitFor();
+      if ((await sizesOnHome()) !== "small large") throw new Error(`after Add to Home: ${await sizesOnHome()}`);
+      await page.locator(".topbar button", { hasText: "Done" }).click();
+      await page.locator(`.home-grid:not(.editing) > .tile-widget`).first().waitFor();
+
+      // On a phone: the way in is there, and a tap on the tag opens the row.
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      try {
+        await ctx.addCookies(await page.context().cookies());
+        const phone = await ctx.newPage();
+        await phone.goto(`${web}/#/`);
+        await phone.locator(WIDGET).first().waitFor();
+        await phone.locator(".home-edit").tap();
+        await phone.locator(".home-grid.editing").waitFor();
+        await phone.locator(`${WIDGET} .size-tag`).first().tap();
+        await phone.locator(`${WIDGET} .size-pop .size-shapes button[aria-label="Medium, 4 by 2"]`).tap();
+        if ((await boxOf(phone, WIDGET)) !== BOX.medium) throw new Error(`on a phone, after the row's Medium: ${await boxOf(phone, WIDGET)}`);
+        if (await phone.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error("on a phone Edit Home scrolls sideways");
+        await phone.screenshot({ path: shot("edit-home-sizes-phone"), fullPage: true });
+      } finally {
+        await ctx.close();
+      }
+    } finally {
+      const gone = await call("/capabilities/edit-counter", "DELETE", { confirm: "edit-counter" });
+      if (gone.status !== 200) throw new Error(`deleting Edit Counter: ${gone.status}`);
       await ok("Home's layout as it was", call("/home/layout", "PUT", { entries: before.layout.map(stored), sort: null }));
       await ok("the tools' order as it was", call("/home/order", "PUT", { ids: orderBefore }));
     }

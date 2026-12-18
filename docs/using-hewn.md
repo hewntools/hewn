@@ -22,15 +22,15 @@ Right-click a tool for its menu:
 - **Rename**, **Set icon…** (draw a 5×5 glyph and pick its colour, or upload an image), **Share…** (the tool as a file or a link: [Sharing tools](sharing.md)) and **Export data**
 - **Delete…**
 
-Right-click a widget for **Open**, **Refresh**, **Options…** (for a widget that takes options, such as which item to show: the same form as when you added it, with a preview), **Change…** and **Remove widget**.
+Right-click a widget for **Open**, **Refresh**, **Options…** (for a widget that takes options, such as which item to show: the same form as when you added it, with a preview), **Change…** and **Remove widget**. A widget that comes in more than one size also has its sizes there, as a row of shapes: click one to switch.
 
-**Edit Home:** right-click empty space and choose Edit Home, or press `e`. Then:
+**Edit Home:** click the faint pencil in the window's bottom right corner, or press `e`. A right-click on empty space (press and hold on a phone) has Edit Home too. Then:
 
 - Drag tiles to move them. On a phone, hold a tile until it lifts, then drag it: a dashed gap shows where it will land. A swipe still scrolls Home, and a lifted tile held at the top or bottom of the screen scrolls it too.
 - **My order** or **A–Z** sets how your tools are ordered. With **A–Z** they stay in alphabetical order, and a new tool lands in its place. Widgets stay where they are, and you can still drag a widget, though not a tool. **My order** keeps every tile where it is at that moment, and tools drag again.
-- Tap a widget's size tag (S, M or L) to switch to its next size, or × to remove it.
+- Drag a widget's bottom right corner to resize it: an outline snaps to the sizes the widget comes in. The tag under the widget shows its size as a shape; tap it to pick another. × removes the widget.
 - × on a tool hides it from Home: it's still in search, and **Show on Home** in its menu brings it back.
-- **+ Add widget** shows every widget your tools offer, with a preview.
+- **+ Add widget** shows every widget your tools offer, drawn at each size it comes in, side by side. Tap the size you want, then **Add to Home**.
 - **Done** (or Esc) saves.
 
 ![Edit Home: an × on every tile and widget, each widget's size below it, and + Add widget and Done at the top](images/edit-home.png)

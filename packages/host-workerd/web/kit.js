@@ -643,6 +643,11 @@ export function openMenu(items, x, y, { returnFocus } = {}) {
     { class: "menu context", role: "menu" },
     items.filter(Boolean).map((it) => {
       if (it === "-") return h("hr");
+      // A part of its own among the lines (a row of choices): its buttons take the arrow keys with the rest.
+      if (it instanceof Node) {
+        buttons.push(...it.querySelectorAll("button"));
+        return it;
+      }
       const [label, fn, o = {}] = it;
       const b = h("button", { role: "menuitem", class: o.danger ? "danger" : "", onclick: (e) => (e.stopPropagation(), closeMenu(), fn()) }, label);
       buttons.push(b);
