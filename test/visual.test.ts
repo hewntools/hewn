@@ -681,10 +681,9 @@ else console.log("started");`;
   };
   const scratch = () => mkdtempSync(join(tmpdir(), "hewn-starter-"));
   /**
-   * The profile folders in `dir`. A start's own can be among them after its close(): a known fault (#402), not what
-   * close() is meant to do. close() waits for the browser's main process only, and its tries to remove a folder that
-   * a helper process is still writing to don't wait between them; the next start removes that one. Until #402 is
-   * fixed, a test names the folders it means.
+   * The profile folders in `dir`. A start's close() removes its own, trying for three seconds while something still
+   * writes to it (#402); one it couldn't remove by then stays for the next start. So a test of something else names
+   * the folders it means.
    */
   const profiles = (dir: string) => readdirSync(dir).filter((name) => name.startsWith("hewn-browser-")).sort();
   /** A profile folder from before, in `dir`: nothing was added to it for five minutes. */
@@ -783,24 +782,69 @@ else console.log("started");`;
     }
   });
 
-  test("a normal close() works as before: the browser is gone, its profile folder too, and the process ends by itself", { skip, timeout: 180_000 }, async () => {
-    // TODO(#402): back to one start and an empty listing once close() waits between its tries. Until then close()
-    // can leave the folder when a helper process of the browser is still writing to it (seen on a busy machine), so a
-    // start that leaves its folder is tried again, and one in three that leaves none is enough. (Three slow starts
-    // take up to 150 s: the timeout is past that, so the message below is what a failure says.)
-    const left: string[][] = [];
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const dir = scratch();
-      const starter = start(dir, { close: true });
-      try {
-        assert.deepEqual(await starter.ended, [0, null]);
-        assert.equal(await gone(dir), true, "no browser is left");
-        left.push(profiles(dir));
-        if (!left[attempt].length) return;
-      } finally {
-        rmSync(dir, { recursive: true, force: true });
-      }
+  test("close() removes the profile folder also when something still writes to it for a moment after the browser is gone (#402)", { skip, timeout: 60_000 }, async () => {
+    const dir = scratch();
+    // Like a helper process of the browser, which ends a moment after it: this one writes to the profile folder for as
+    // long as the browser runs and for a second more, and says in `wrote` how many of its writes went in.
+    const writer = join(dir, "writer.mjs");
+    const wrote = join(dir, "wrote");
+    writeFileSync(
+      writer,
+      `import { writeFileSync } from "node:fs";
+const [, , browser, profile, wrote] = process.argv;
+const runs = () => {
+  try {
+    return process.kill(Number(browser), 0);
+  } catch {
+    return false;
+  }
+};
+let n = 0;
+const write = () => {
+  try {
+    writeFileSync(profile + "/still-writing-" + (n % 20), "");
+    n++;
+  } catch {
+    // The folder is gone: nothing to write to, and it isn't made again.
+  }
+};
+for (const limit = Date.now() + 60_000; runs() && Date.now() < limit; ) write();
+for (const until = Date.now() + 1000; Date.now() < until; ) write();
+writeFileSync(wrote, String(n));
+`,
+    );
+    // The browser, started with `exec` (the process close() ends is the browser itself), and the writer beside it,
+    // with none of the browser's pipes.
+    const wrapper = join(dir, "browser");
+    writeFileSync(
+      wrapper,
+      `#!/bin/sh
+for a in "$@"; do case "$a" in --user-data-dir=*) profile="\${a#--user-data-dir=}" ;; esac; done
+"${process.execPath}" "${writer}" $$ "$profile" "${wrote}" </dev/null >/dev/null 2>&1 3>&- 4>&- &
+exec "${browser}" "$@"
+`,
+      { mode: 0o755 },
+    );
+    const starter = start(dir, { close: true, browser: wrapper });
+    try {
+      assert.deepEqual(await starter.ended, [0, null]);
+      assert.equal(await gone(dir), true, "no browser is left, and the writer is done");
+      assert.ok(Number(readFileSync(wrote, "utf8")) > 0, "the writer wrote to the profile folder");
+      assert.deepEqual(profiles(dir), [], "close() removed the folder");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
-    assert.fail(`close() left its profile folder three times out of three: ${JSON.stringify(left)}`);
+  });
+
+  test("a normal close() works as before: the browser is gone, its profile folder too, and the process ends by itself", { skip, timeout: 60_000 }, async () => {
+    const dir = scratch();
+    const starter = start(dir, { close: true });
+    try {
+      assert.deepEqual(await starter.ended, [0, null]);
+      assert.deepEqual(profiles(dir), []);
+      assert.equal(await gone(dir), true, "no browser is left");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
