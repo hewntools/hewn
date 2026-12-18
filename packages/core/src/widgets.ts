@@ -539,7 +539,10 @@ export function markupFromData(layout: Layout, data: unknown, offered: readonly 
   for (const s of offered as WidgetSize[]) {
     const template = layout.templates[s];
     if (template === undefined) continue;
-    const [plain, marked] = [shapeOf(fillLayout(template, data)), shapeOf(fillLayout(template, withMarkup(data)))];
+    // The marked copy is far longer than the tool's data (each text becomes some 200 characters) and is never shown:
+    // only its tags are read. So a widget's size cap is not held against it; the steps to fill it are the same as
+    // the first fill's, which bounds it.
+    const [plain, marked] = [shapeOf(fillLayout(template, data)), shapeOf(fillLayout(template, withMarkup(data), Infinity))];
     if (plain !== marked) out.push(`at ${s}, text in the data became markup: a value may stand only in the layout's text or inside a quoted attribute value`);
   }
   return out;

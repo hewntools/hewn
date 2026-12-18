@@ -87,7 +87,15 @@ export function measure(root) {
 export const CORNER = 36;
 
 const SHAPES = "path, circle, ellipse, rect, line, polyline, polygon, text";
-const shown = (cs) => cs.visibility !== "hidden" && Number(cs.opacity) > 0;
+/**
+ * Whether an element draws anything, up to `root`: not hidden itself (`visibility` comes down from the elements
+ * around it by itself), and inside nothing that is see-through (`opacity` doesn't: a box with `opacity: 0` hides all it holds).
+ */
+const shown = (el, root, view) => {
+  if (view.getComputedStyle(el).visibility === "hidden") return false;
+  for (let at = el; at && at !== root.parentElement; at = at.parentElement) if (!(Number(view.getComputedStyle(at).opacity) > 0)) return false;
+  return true;
+};
 /** Whether a CSS colour paints anything: not `transparent`, and not with an alpha of 0. */
 const paints = (color) => !!color && color !== "transparent" && !/^rgba\([^)]*,\s*0\)$/.test(color) && !/\/\s*0\)$/.test(color);
 const tagOf = (el) => `<${el.localName}${el.getAttribute("class") ? ` class="${el.getAttribute("class").slice(0, 40)}"` : ""}>`;
@@ -129,7 +137,7 @@ export function inCorner(root) {
   const texts = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let node = texts.nextNode(); node; node = texts.nextNode()) {
     const said = node.data.trim();
-    if (!said || !node.parentElement || node.parentElement.closest("svg") || !shown(view.getComputedStyle(node.parentElement))) continue;
+    if (!said || !node.parentElement || node.parentElement.closest("svg") || !shown(node.parentElement, root, view)) continue;
     const range = root.ownerDocument.createRange();
     range.selectNodeContents(node);
     // A line of text is a box as tall as its font, and the letters start a little below its top (about 0.15 em in
@@ -139,8 +147,8 @@ export function inCorner(root) {
     if ([...range.getClientRects()].map(letters).some((r) => inside(r) && inside(showing(r, node.parentElement, true)))) found.add(`the text "${said.length > 24 ? `${said.slice(0, 24)}…` : said}"`);
   }
   for (const el of root.querySelectorAll("*")) {
+    if (!shown(el, root, view)) continue;
     const cs = view.getComputedStyle(el);
-    if (!shown(cs)) continue;
     const r = el.getBoundingClientRect();
     if (!inside(r) || !inside(showing(r, el.parentElement))) continue;
     if (el.localName === "img") found.add(`a picture (${tagOf(el)})`);
