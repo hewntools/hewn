@@ -239,6 +239,20 @@ test("the browser's fresh profile keeps WebRTC from sending UDP, as a preference
   }
 });
 
+test("a browser that doesn't get the pipe it is told to use (a wrapper that closes it) skips the check with the browser's own reason", async () => {
+  // A stand-in browser that says what Chromium says when file descriptors 3 and 4 are closed, and won't start.
+  const dir = mkdtempSync(join(tmpdir(), "hewn-fake-browser-"));
+  const bin = join(dir, "chrome");
+  writeFileSync(bin, `#!/bin/sh\necho "[1218/204125.722449:ERROR:headless/lib/headless_content_main_delegate.cc:250] Remote debugging pipe file descriptors are not open." >&2\nexit 1\n`, { mode: 0o755 });
+  try {
+    const r = await chromiumCheck(bin)({ uiDir: dir, manifest: {}, invoke: async () => ({}) });
+    assert.equal(r.skipped, "the browser (chrome) didn't start: Remote debugging pipe file descriptors are not open.");
+    assert.deepEqual(r.errors, []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 describe("the eyes: a candidate checked without promoting it, rendered whole on two screens, its defects measured", () => {
   let t: ReturnType<typeof setup>;
   beforeEach(() => (t = setup()));
@@ -597,8 +611,9 @@ const b = await launchBrowser(browser);
 if (how === "close") await b.close();
 else console.log("started"), setTimeout(() => process.exit(1), 60_000);`;
   /**
-   * Start that process with `dir` as its temp folder, where a CLI command's browser has its profile. It leads a
-   * process group of its own, so `stop` ends a browser that a failing run left. `timeout` is spawn's own.
+   * Start that process with `dir` as its temp folder: a process with no Hewn home (these tests, the bench) has the
+   * browser's profile there. It leads a process group of its own, so `stop` ends a browser that a failing run left.
+   * `timeout` is spawn's own.
    */
   const start = (dir: string, opts: { close?: boolean; timeout?: number; user?: "another" } = {}) => {
     const proc = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", "--input-type=module", "-e", STARTER, browser!, opts.close ? "close" : "hold", opts.user ?? "this"], {

@@ -187,10 +187,14 @@ exec /path/to/chrome-headless-shell --no-sandbox "$@"
 
 Better still, run Hewn as a user other than root.
 
-A wrapper has to pass its open files on to the browser, as `exec` does. Since 0.4.17 Hewn holds a pipe to the browser, and a browser that doesn't get the pipe doesn't start: it says "Remote debugging pipe file descriptors are not open".
+**"Visual check: the browser didn't start: Remote debugging pipe file descriptors are not open"**
+The browser was told to use a pipe to Hewn and didn't get it. Since 0.4.17 Hewn holds a pipe to the check's browser, so that the browser quits when Hewn is gone. A `HEWN_BROWSER` wrapper has to pass its open files on to the browser, as a shell script that ends in `exec … "$@"` does. A wrapper that closes them gets this message, and the check is skipped.
 
-**Headless browsers left running, or `hewn-browser-…` folders in a temp folder**
-Before 0.4.17, a Hewn that was killed, or ended by a timeout, during a visual check left the check's browser running. The browser's profile folder stayed too: `hewn-browser-…`, in `tmp` in Hewn's data folder or in the system's temp folder. Since 0.4.17 the browser quits when the Hewn that started it is gone. The next check removes a profile folder whose browser is gone, once nothing was added to the folder for a minute. A browser that an older Hewn left runs until you stop it: `pgrep -fl hewn-browser-` lists them.
+**Headless browsers left running, or `hewn-browser-…` folders left behind**
+Before 0.4.17, a Hewn that was killed, or ended by a timeout, during a visual check left the check's browser running, and the browser's profile folder (`hewn-browser-…`) stayed. Since 0.4.17 the browser quits when the Hewn that started it is gone.
+
+- **In `tmp` in Hewn's data folder:** a running Hewn keeps the folders here, and cleans only here. It empties `tmp` when it starts, and each check removes a folder whose browser is gone, once nothing was added to that folder for a minute.
+- **In the system's temp folder:** a running Hewn never looks here. The folders are from a Hewn before 0.4.13, which kept them here, or from Hewn's own tests in a checkout. Remove them by hand. `pgrep -fl hewn-browser-` lists the browsers that still run: stop those with `kill` and the number it shows. Once it lists none, delete the folders: `rm -rf "${TMPDIR:-/tmp}"/hewn-browser-*`.
 
 ## Tools
 
