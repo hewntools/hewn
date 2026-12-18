@@ -136,10 +136,12 @@ export const operations = {
     const words = (b: BookRow) => `${b.title}${b.author ? ` by ${b.author}` : ""}, ${percent(b) !== null ? `${percent(b)}% read` : `page ${b.page}`}`;
     const [first, ...rest] = reading.map(row);
     const others = rest.slice(0, 4);
+    // The widget's plain words: at most 2000 characters, what Hewn takes (ten long titles would pass it).
+    const said = reading.length
+      ? `On the nightstand: ${reading.slice(0, 10).map(words).join("; ")}${reading.length > 10 ? `; and ${reading.length - 10} more` : ""}.`
+      : "Nothing on the nightstand.";
     return {
-      text: reading.length
-        ? `On the nightstand: ${reading.slice(0, 10).map(words).join("; ")}${reading.length > 10 ? `; and ${reading.length - 10} more` : ""}.`
-        : "Nothing on the nightstand.",
+      text: said.length > 2000 ? `${said.slice(0, 1999)}…` : said,
       count: reading.length,
       ...(first ? { first } : {}),
       others,

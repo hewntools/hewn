@@ -14,10 +14,10 @@
 const HTML_NS = "http://www.w3.org/1999/xhtml";
 const SVG_NS = "http://www.w3.org/2000/svg";
 const words = (s) => new Set(s.split(" "));
-const HTML_OK = words("div span p b i em strong small s u br hr ul ol li dl dt dd h1 h2 h3 h4 time sup sub img button table thead tbody tr th td figure figcaption");
+const HTML_OK = words("div span p b i em strong small s u br hr ul ol li dl dt dd h1 h2 h3 h4 time sup sub img table thead tbody tr th td figure figcaption");
 const SVG_OK = words("svg g path circle ellipse rect line polyline polygon text tspan defs linearGradient radialGradient stop clipPath mask title desc");
 const ATTR_OK = words(
-  "class id style title role hidden lang dir alt width height data-tap data-run data-open data-show " +
+  "class id style title role hidden lang dir alt width height " +
     "viewBox d cx cy r rx ry x y x1 y1 x2 y2 points fill stroke stroke-width stroke-linecap stroke-linejoin stroke-dasharray stroke-dashoffset opacity fill-opacity stroke-opacity " +
     "transform offset stop-color stop-opacity gradientUnits gradientTransform clip-path mask text-anchor dominant-baseline font-size font-weight preserveAspectRatio pathLength dx dy",
 );
@@ -28,11 +28,15 @@ const IMAGE = /^data:image\/(png|jpeg|webp|gif|svg\+xml)[;,]/i;
  * (`url(#id)`) or carry an image in itself (`data:`), and nothing else. The page's policy would refuse the load
  * anyway, without a word; left out here, it is on the list of what was dropped.
  */
-const pointsOut = (css) => /url\s*\(\s*(?!["']?(#|data:image\/))/i.test(css) || /@import|expression\s*\(/i.test(css);
+export const pointsOut = (css) => {
+  // CSS reads "\75 rl(" as "url(": an escape is taken for what it stands for before the look.
+  const read = css.replace(/\\([0-9a-f]{1,6})[ \t\n\f\r]?|\\([^\n\r\f0-9a-f])/gi, (_, hex, char) => (hex ? String.fromCodePoint(Math.min(parseInt(hex, 16), 0x10ffff) || 0xfffd) : char));
+  return /url\s*\(\s*(?!["']?(#|data:image\/))/i.test(read) || /@import|expression\s*\(/i.test(read) || /image-set\s*\(|src\s*\(/i.test(read);
+};
 
 function attrOk(element, name, value) {
   if (element === "img" && name === "src") return IMAGE.test(value);
-  if (name.startsWith("aria-") || name.startsWith("data-in-")) return true;
+  if (name.startsWith("aria-")) return true;
   return ATTR_OK.has(name) && !pointsOut(value);
 }
 
@@ -52,7 +56,6 @@ function copy(from, to, dropped) {
       if (attrOk(name, a.name, a.value)) el.setAttribute(a.name, a.value);
       else dropped.push(`${a.name} on <${name}>`);
     }
-    if (name === "button") el.type = "button";
     copy(child, el, dropped);
     to.append(el);
   }

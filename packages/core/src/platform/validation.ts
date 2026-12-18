@@ -1080,7 +1080,9 @@ export class Validation extends Domain {
       const declared = manifest.requires?.capabilities ?? [];
       // A widget's operation is tested as it runs: read-only, read calls only, no model, and its output drawable.
       const op = manifest.operations.find((o) => o.name === c.operation && (c.version === undefined || o.version === c.version));
-      const widget = op && abiAtLeast(manifest, "2.3") ? (manifest.widgets ?? []).find((w) => w.operation === opKey(op.name, op.version)) : undefined;
+      // Every widget that shows this operation's result: two may share one (two layouts over the same data).
+      const widgets = op && abiAtLeast(manifest, "2.3") ? (manifest.widgets ?? []).filter((w) => w.operation === opKey(op.name, op.version)) : [];
+      const [widget] = widgets;
       const mock: CallHandler = async (call) => {
         const key = `${call.capabilityId}/${call.operation}`;
         if (!declared.some((d) => d.id === call.capabilityId && d.operations.includes(call.operation))) {
@@ -1118,16 +1120,18 @@ export class Validation extends Domain {
       );
       if (c.expectError) throw new Error(`${label}: expected an error, got ${JSON.stringify(result)}`);
       // A card's output matches a template. A widget the tool draws returns data, which must fill its layout.
-      const layout = widget?.layout ? layouts.get(widget.name) : undefined;
-      if (layout) {
-        try {
-          ownViews(layout, result, widget!.sizes);
-        } catch (e) {
-          throw new Error(`${label}: widget ${widget!.name}: ${(e as Error).message}`);
+      for (const w of widgets) {
+        const layout = w.layout ? layouts.get(w.name) : undefined;
+        if (layout) {
+          try {
+            ownViews(layout, result, w.sizes);
+          } catch (e) {
+            throw new Error(`${label}: widget ${w.name}: ${(e as Error).message}`);
+          }
         }
+        const problems = w.layout ? [] : viewErrors(result);
+        if (problems.length) throw new Error(`${label}: widget ${w.name} returned something no template can draw: ${problems.join("; ")}`);
       }
-      const problems = widget && !widget.layout ? viewErrors(result) : [];
-      if (problems.length) throw new Error(`${label}: widget ${widget!.name} returned something no template can draw: ${problems.join("; ")}`);
       if (c.expect !== undefined && !matches(c.expect, result)) {
         throw new Error(`${label}: expected ${JSON.stringify(c.expect)}, got ${JSON.stringify(result)}`);
       }

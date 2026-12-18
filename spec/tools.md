@@ -424,7 +424,7 @@ With a `layout`, the widget is the tool's own drawing, in the tool's own look. T
 
 **The data.** The operation returns an object; declare its `outputSchema` as `{ "type": "object" }`. Two things about it:
 
-- `text`, a string of at most 2000 characters, is the widget in plain words: what an agent's chat shows. Without it, the chat shows the words of the filled markup.
+- `text`, a string of at most 2000 characters, is the widget in plain words: what an agent reads. Its chat shows the first 280 characters as a text card. Without `text`, both get the words of the filled markup.
 - Everything else is what the layout needs, under names of the tool's choosing.
 
 **Filling.** The host fills the template of every size the widget offers:
@@ -433,7 +433,19 @@ With a `layout`, the widget is the tool's own drawing, in the tool's own look. T
 - `{{#name}}…{{/name}}` repeats its content for each item of a list, and shows it once for any other value that's set. Inside it, a name is looked up in the item first, then in what's around it: give every item every key its rows print, or a row prints the outer value.
 - `{{^name}}…{{/name}}` shows its content when the value is empty: `false`, `null`, `0`, an empty string, an empty list, or a name that isn't there.
 
-A value is always escaped, so markup in the data shows as the characters it is. It may stand in the text and inside a quoted attribute value, and nowhere else: not in the CSS, not as a tag or an attribute, not in an unquoted value. A section may stand inside a tag, to keep one of the layout's own attributes or leave it out. A version whose layout breaks these rules fails validation.
+A value is always escaped, so markup in the data shows as the characters it is. Where each thing may stand:
+
+- **A value** stands in the text or inside a quoted attribute value, and nowhere else: not in the CSS, not as a tag's or an attribute's name, not in a value without quotes, not in a comment.
+- **In a `style` attribute** a value is filled in only when it is a number (`style="width:{{percent}}%"`). Anything else leaves nothing there: the CSS takes no other data.
+- **A section** keeps the layout's own text or leaves it out, and closes where it opened:
+  - in the text, around whole tags: `{{#others}}<li>…</li>{{/others}}`.
+  - inside one tag, around whole attributes, with a space before `{{#…}}` and a space or the tag's end after `{{/…}}`: `<li {{#done}}class="done"{{/done}}>`.
+  - inside one quoted value: `class="row {{#done}}done{{/done}}"`.
+- **An attribute** is written `name="value"`, with nothing between the name, the `=` and the quote.
+- **A template has no** `<script>`, `<style>`, `<textarea>`, `<iframe>`, `<xmp>`, `<noembed>`, `<noframes>`, `<noscript>` or `<plaintext>`, and no `<!…>` or `<?…>` but a comment. A `<title>` (an SVG shape's) holds text only. A comment takes no `{{…}}`.
+- **Limits:** sections nest at most 8 deep. One size's fill takes at most 20,000 steps, where a step is one piece of text or one `{{…}}`, counted each time a row repeats it. One size's filled markup is at most 24 KB, and so is the CSS.
+
+A version whose layout breaks these rules fails validation. A widget whose data takes a size past a limit isn't drawn until the data fits again.
 
 **What the frame draws.** The host copies the filled markup into the frame, and copies only:
 

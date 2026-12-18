@@ -187,59 +187,168 @@ export interface Layout {
 const TAG = /\{\{([#^/]?)\s*([\w.]+)\s*\}\}/y;
 /** Attributes a tap is written in: the layout's own words, never the data's (hewn #266). */
 const TAP_ATTRS = new Set(["data-run", "data-open", "data-tap"]);
-/** Elements whose content is raw text (CSS, a script): no data goes in there. */
-const RAW = new Set(["style", "script", "textarea", "title"]);
+/**
+ * Elements a template can't hold: a browser reads what is inside them as plain text in one place and as markup in
+ * another (inside an <svg>), so no check of the text could say where a value stands. None of them is ever drawn.
+ */
+const NO_ELEMENT = new Set(["script", "style", "textarea", "xmp", "iframe", "noembed", "noframes", "noscript", "plaintext"]);
+const WS = /[\t\n\f\r ]/;
+/** In a template made ready to fill: a value that stands in a `style` attribute, filled only when it is a number. */
+const AS_NUMBER = "\uE001";
+/** How deep sections may nest, how many steps one size's fill may take, and what Hewn keeps for itself in a layout. */
+export const SECTIONS_DEEP = 8;
+export const FILL_STEPS = 20_000;
+const KEPT = /[\uE000-\uE00F]/;
 
 /**
- * Where a template's `{{…}}` stand, checked before any data: a value (`{{name}}`) only as text or inside a quoted
- * attribute value, and none at all in the CSS or in a tap's attribute. A section (`{{#…}}`, `{{^…}}`, `{{/…}}`) only
- * keeps or drops the layout's own text, so it may stand inside a tag too (to keep an attribute or not).
+ * Where a template's `{{…}}` stand, checked before any data, read the way a browser reads the markup:
+ *
+ * - A value (`{{name}}`) stands in the text or inside a quoted attribute value, nowhere else: not as a tag's name,
+ *   not as an attribute or its name, not in a value without quotes, not in a tap's attribute, not in a comment.
+ * - A section (`{{#…}}`, `{{^…}}`, `{{/…}}`) keeps or drops the layout's own text, and closes where it opened: in the
+ *   text (around whole tags), inside one tag (around whole attributes, set off by spaces) or inside one quoted value.
+ *   So whatever the data, each `{{…}}` stands where it is read to stand here.
+ * - Nothing in a template is read differently by a browser from place to place: no `<!…>` but a comment, no raw-text
+ *   element (NO_ELEMENT), and a `<title>` (an SVG's) holds text only.
+ *
+ * Gives the template ready to fill too: the same text, with the values in a `style` attribute marked (AS_NUMBER).
  */
-function placementErrors(html: string, where: string): string[] {
-  const out: string[] = [];
-  let state: "text" | "tag" | "quoted" | "raw" = "text";
-  let quote = "";
-  let attr = "";
-  let tagName = "";
-  let rawEnd = "";
-  for (let i = 0; i < html.length; ) {
-    TAG.lastIndex = i;
-    const m = TAG.exec(html);
+function placementErrors(html: string, where: string): { errors: string[]; prepared: string } {
+  const errors = new Set<string>();
+  const err = (m: string) => void errors.add(`${where}: ${m}`);
+  const at = (i: number) => ((TAG.lastIndex = i), TAG.exec(html));
+  const show = (m: RegExpExecArray) => `{{${m[1]}${m[2]}}}`;
+  // The sections that are open, each with where it opened: a stretch of text, a tag, or a quoted value.
+  const open: { name: string; place: string }[] = [];
+  const section = (m: RegExpExecArray, place: string) => {
+    if (m[1] !== "/") return void open.push({ name: m[2], place });
+    const o = open.pop();
+    if (o && o.name === m[2] && o.place !== place) err(`{{/${m[2]}}} closes {{#${m[2]}}} in another place than it opened: a section holds whole tags in the text, whole attributes inside one tag, or text inside one quoted value`);
+  };
+  const numbers: number[] = [];
+  let stretch = 0;
+  let tags = 0;
+  let values = 0;
+  let i = 0;
+  /** Read on to one of `stop`'s characters or to a `{{…}}`. */
+  const word = (stop: RegExp) => {
+    const from = i;
+    while (i < html.length && !stop.test(html[i]) && !at(i)) i++;
+    return html.slice(from, i);
+  };
+  /** Inside a tag, from after its name to after its ">". */
+  const inTag = (place: string) => {
+    while (i < html.length) {
+      const m = at(i);
+      if (m) {
+        const end = i + m[0].length;
+        if (!m[1]) err(`${show(m)} stands inside a tag: put it in a quoted attribute value or in the text`);
+        else {
+          // Whole attributes, kept or dropped: nothing may join what stands before a section to what stands after it.
+          const opensBefore = /\{\{[#^]\s*[\w.]+\s*\}\}$/.test(html.slice(Math.max(0, i - 120), i));
+          const after = html[end] ?? "";
+          if (m[1] === "/" ? !(WS.test(after) || after === ">" || after === "/" || at(end)?.[1] === "/") : !(WS.test(html[i - 1] ?? "") || opensBefore))
+            err(`inside a tag, ${show(m)} needs a space ${m[1] === "/" ? "after it (or the tag's end)" : "before it"}: a section there keeps or drops whole attributes`);
+          section(m, place);
+        }
+        i = end;
+        continue;
+      }
+      const c = html[i];
+      if (c === ">") return void i++;
+      if (WS.test(c) || c === "/") {
+        i++;
+        continue;
+      }
+      if (c === "=") {
+        err('"=" follows its attribute\'s name directly: name="value"');
+        i++;
+        continue;
+      }
+      const attr = word(/[\t\n\f\r />=]/).toLowerCase();
+      if (html[i] !== "=") continue;
+      const quote = html[++i];
+      if (quote !== '"' && quote !== "'") {
+        // No quotes: the value runs to the next space, and a value from the data could end it early.
+        if (quote === undefined || WS.test(quote) || quote === ">" || at(i)) err(`${attr}= takes its value right after it, in quotes: ${attr}="…"`);
+        while (i < html.length && !WS.test(html[i]) && html[i] !== ">") {
+          const m = at(i);
+          if (m) err(m[1] ? `${show(m)} can't stand in a value without quotes: write ${attr}="…"` : `${show(m)} stands inside a tag: put it in a quoted attribute value or in the text`);
+          i += m ? m[0].length : 1;
+        }
+        continue;
+      }
+      i++;
+      const value = `value ${++values}`;
+      while (i < html.length && html[i] !== quote) {
+        const m = at(i);
+        if (!m) {
+          i++;
+          continue;
+        }
+        if (TAP_ATTRS.has(attr)) err(`${attr} is written in the layout, not filled from data (${show(m)})`);
+        else if (m[1]) section(m, value);
+        else if (attr === "style") numbers.push(i);
+        i += m[0].length;
+      }
+      i++;
+    }
+  };
+  while (i < html.length) {
+    const m = at(i);
     if (m) {
-      const value = !m[1];
-      if (state === "raw") out.push(`${where}: {{${m[1]}${m[2]}}} is in a <${rawEnd}>: the CSS takes no data`);
-      else if (state === "tag" && value) out.push(`${where}: {{${m[2]}}} stands inside a tag: put it in a quoted attribute value or in the text`);
-      else if (state === "quoted" && TAP_ATTRS.has(attr)) out.push(`${where}: ${attr} is written in the layout, not filled from data ({{${m[1]}${m[2]}}})`);
+      if (m[1]) section(m, `text ${stretch}`);
       i += m[0].length;
       continue;
     }
-    const c = html[i];
-    if (state === "text") {
-      if (html.startsWith("<!--", i)) {
-        const end = html.indexOf("-->", i + 4);
-        i = end < 0 ? html.length : end + 3;
-        continue;
-      }
-      if (c === "<" && /[A-Za-z]/.test(html[i + 1] ?? "")) {
-        const name = /^<([A-Za-z][A-Za-z0-9-]*)/.exec(html.slice(i))![1].toLowerCase();
-        (state = "tag"), (tagName = name), (attr = "");
-        i += name.length + 1;
-        continue;
-      }
-    } else if (state === "tag") {
-      if (c === '"' || c === "'") {
-        const before = /([A-Za-z_:][-A-Za-z0-9_:.]*)\s*=\s*$/.exec(html.slice(Math.max(0, i - 80), i));
-        (state = "quoted"), (quote = c), (attr = before ? before[1].toLowerCase() : "");
-      } else if (c === ">") {
-        state = RAW.has(tagName) ? "raw" : "text";
-        rawEnd = tagName;
-      }
-    } else if (state === "quoted") {
-      if (c === quote) state = "tag";
-    } else if (state === "raw" && html.slice(i, i + rawEnd.length + 2).toLowerCase() === `</${rawEnd}`) state = "text";
-    i++;
+    if (html[i] !== "<") {
+      i++;
+      continue;
+    }
+    if (html.startsWith("<!--", i)) {
+      // A comment ends at "-->" or "--!>", and "<!-->" and "<!--->" are whole comments.
+      const from = i;
+      const ends = [html.indexOf("-->", i + 4), html.indexOf("--!>", i + 4)].map((e, n) => (e < 0 ? html.length : e + 3 + n));
+      i = html.startsWith(">", i + 4) ? i + 5 : html.startsWith("->", i + 4) ? i + 6 : Math.min(...ends);
+      if (/\{\{[#^/]?\s*[\w.]+\s*\}\}/.test(html.slice(from, i))) err("a comment takes no {{…}}");
+      continue;
+    }
+    const closing = html[i + 1] === "/";
+    const name = i + (closing ? 2 : 1);
+    if (at(name)) {
+      err(`${show(at(name)!)} can't follow "${closing ? "</" : "<"}": a tag's name is the layout's own`);
+      i = name;
+      continue;
+    }
+    if (html[i + 1] === "!" || html[i + 1] === "?" || (closing && !/[A-Za-z]/.test(html[name] ?? ""))) {
+      err(`a template has no "${html.slice(i, i + 2)}" but in a comment (<!-- … -->) or before a tag's name`);
+      i = name;
+      continue;
+    }
+    // "<" before anything but a letter is text.
+    if (!/[A-Za-z]/.test(html[name] ?? "")) {
+      i++;
+      continue;
+    }
+    i = name;
+    const tag = word(/[\t\n\f\r />]/).toLowerCase();
+    if (NO_ELEMENT.has(tag)) err(tag === "style" ? "a template has no <style>: the CSS is the file's <style>, outside the templates, and takes no data" : `a template has no <${tag}>`);
+    inTag(`tag ${++tags}`);
+    if (closing || tag !== "title") continue;
+    // A <title> (an SVG's) holds text only: outside an <svg> a browser reads up to "</title" as plain text.
+    stretch++;
+    while (i < html.length && html[i] !== "<") {
+      const m = at(i);
+      if (m?.[1]) section(m, `text ${stretch}`);
+      i += m ? m[0].length : 1;
+    }
+    if (!/^<\/title[\t\n\f\r />]/i.test(html.slice(i, i + 8))) err("a <title> holds text only");
+    stretch++;
   }
-  return [...new Set(out)];
+  let prepared = "";
+  let from = 0;
+  for (const n of numbers) (prepared += `${html.slice(from, n + 2)}${AS_NUMBER}`), (from = n + 2);
+  return { errors: [...errors], prepared: prepared + html.slice(from) };
 }
 
 /**
@@ -249,7 +358,10 @@ function placementErrors(html: string, where: string): string[] {
 export function parseLayout(file: string, offered: readonly string[], name = "the layout"): { layout?: Layout; errors: string[] } {
   const errors: string[] = [];
   if (file.length > LAYOUT_MAX) return { errors: [`${name} is over ${LAYOUT_MAX / 1000} KB`] };
-  const styles = [...file.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]);
+  if (KEPT.test(file)) return { errors: [`${name} has a character Hewn keeps for itself (U+E000 to U+E00F)`] };
+  // The CSS: every <style> outside the templates.
+  const outside = file.replace(/<template\b[^>]*>[\s\S]*?<\/template>/gi, "");
+  const styles = [...outside.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]);
   const css = styles.join("\n");
   if (/\{\{/.test(css)) errors.push(`${name}: the CSS takes no data (a {{…}} in a <style>)`);
   const templates: Partial<Record<WidgetSize, string>> = {};
@@ -260,10 +372,11 @@ export function parseLayout(file: string, offered: readonly string[], name = "th
       continue;
     }
     if (templates[size as WidgetSize] !== undefined) errors.push(`${name}: two templates for ${size}`);
-    templates[size as WidgetSize] = m[2];
-    errors.push(...placementErrors(m[2], `${name} (${size})`));
+    const read = placementErrors(m[2], `${name} (${size})`);
+    templates[size as WidgetSize] = read.prepared;
+    errors.push(...read.errors);
     try {
-      fillLayout(m[2], {});
+      fillLayout(read.prepared, {});
     } catch (e) {
       errors.push(`${name} (${size}): ${(e as Error).message}`);
     }
@@ -276,14 +389,23 @@ const ESC: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"
 /** A value as text, safe in text and in a quoted attribute value. */
 export const escapeHtml = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ESC[c]);
 
+/** A number as a `style` attribute may take it from the data: digits, nothing a rule could be made of. */
+const asNumber = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? String(v) : typeof v === "string" && /^-?\d{1,12}(\.\d{1,6})?$/.test(v) ? v : "");
+
 /**
  * Fill a template with data, in the cut-down Mustache the spec describes (WidgetData): `{{name}}` is the value as
  * escaped text, `{{#name}}…{{/name}}` repeats for a list or shows for a value that's set, `{{^name}}…{{/name}}` shows
- * for one that's empty, `{{.}}` is the current item. An object or a list where text belongs leaves nothing.
+ * for one that's empty, `{{.}}` is the current item. An object or a list where text belongs leaves nothing, and in a
+ * `style` attribute only a number is filled in (parseLayout marks those).
+ *
+ * The work is bounded whatever the data: it stops with an error once the result passes `max` characters or the fill
+ * has taken FILL_STEPS steps, and sections nest SECTIONS_DEEP deep at most. This runs in Hewn's own process.
  */
-export function fillLayout(template: string, data: unknown): string {
-  const tokens = template.split(/(\{\{[#^/]?\s*[\w.]+\s*\}\})/);
+export function fillLayout(template: string, data: unknown, max = OWN_MAX): string {
+  const tokens = template.split(/(\{\{[#^/\uE001]?\s*[\w.]+\s*\}\})/);
   let i = 0;
+  let size = 0;
+  let steps = 0;
   const lookup = (stack: unknown[], name: string): unknown => {
     if (name === ".") return stack[stack.length - 1];
     const [first, ...rest] = name.split(".");
@@ -299,13 +421,19 @@ export function fillLayout(template: string, data: unknown): string {
     return v;
   };
   const empty = (v: unknown) => !v || (Array.isArray(v) && !v.length);
-  const run = (stack: unknown[], emit: boolean, until?: string): string => {
+  const add = (text: string) => {
+    if ((size += text.length) > max) throw new Error(`its markup is over ${max / 1000} KB`);
+    return text;
+  };
+  const run = (stack: unknown[], emit: boolean, until?: string, depth = 0): string => {
+    if (depth > SECTIONS_DEEP) throw new Error(`sections nest at most ${SECTIONS_DEEP} deep ({{#${until}}})`);
     let out = "";
     while (i < tokens.length) {
+      if (++steps > FILL_STEPS) throw new Error(`its sections repeat too much: over ${FILL_STEPS} steps to fill it`);
       const t = tokens[i++];
-      const m = /^\{\{([#^/]?)\s*([\w.]+)\s*\}\}$/.exec(t);
+      const m = /^\{\{([#^/\uE001]?)\s*([\w.]+)\s*\}\}$/.exec(t);
       if (!m) {
-        if (emit) out += t;
+        if (emit) out += add(t);
         continue;
       }
       const [, kind, name] = m;
@@ -314,18 +442,21 @@ export function fillLayout(template: string, data: unknown): string {
         return out;
       }
       const v = emit ? lookup(stack, name) : undefined;
-      if (!kind) {
-        if (emit && (typeof v === "string" || typeof v === "number" || typeof v === "boolean")) out += escapeHtml(v);
+      if (!kind || kind === AS_NUMBER) {
+        if (!emit) continue;
+        if (kind) out += add(asNumber(v));
+        else if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") out += add(escapeHtml(v));
         continue;
       }
       const start = i;
-      if (kind === "^") out += run(stack, emit && empty(v), name);
+      // A section that isn't shown is still read to its end, so its depth is counted whatever the data.
+      if (kind === "^") out += run(stack, emit && empty(v), name, depth + 1);
       else {
         const items = !emit || empty(v) ? [] : Array.isArray(v) ? v : [v];
-        if (!items.length) run(stack, false, name);
+        if (!items.length) run(stack, false, name, depth + 1);
         for (const item of items) {
           i = start;
-          out += run([...stack, item], true, name);
+          out += run([...stack, item], true, name, depth + 1);
         }
       }
     }
@@ -348,8 +479,12 @@ export function ownViews(layout: Layout, data: unknown, offered: readonly string
   for (const s of offered as WidgetSize[]) {
     const template = layout.templates[s];
     if (template === undefined) continue;
-    const html = fillLayout(template, data).trim();
-    if (html.length > OWN_MAX) throw new Error(`filled at ${s}, its markup is over ${OWN_MAX / 1000} KB`);
+    let html: string;
+    try {
+      html = fillLayout(template, data).trim();
+    } catch (e) {
+      throw new Error(`filled at ${s}, ${(e as Error).message}`);
+    }
     out[s] = { template: "own", html, css: layout.css, ...(typeof t === "string" ? { text: t } : {}) };
   }
   return out;

@@ -1,19 +1,18 @@
-<!-- Everything here that would run, load or leave is what Hewn's frame must stop. -->
+<!-- Everything here that would run, load or leave is what Hewn's frame must stop. (A <script> or an <iframe> never
+     gets this far: the layout check refuses a template that has one.) -->
 <style>
 @import url("http://outside.test/a.css");
 .h { background: url(http://outside.test/bg.png); }
 </style>
 <template data-size="small">
 <div class="h" onclick="window.pwned = 1">
-  <script>window.pwned = 2</script>
   <img id="far" src="http://outside.test/pixel.png" alt="">
   <img id="err" src="x" onerror="window.pwned = 3" alt="">
   <a id="link" href="http://outside.test/go">go</a>
   <link rel="stylesheet" href="http://outside.test/b.css">
   <meta http-equiv="refresh" content="0;url=http://outside.test/">
-  <iframe src="http://outside.test/frame"></iframe>
   <form action="http://outside.test/post"><input name="q"><button id="send">send</button></form>
-  <svg viewBox="0 0 10 10"><script>window.pwned = 4</script><a href="http://outside.test/svg"><rect width="2" height="2"/></a><circle cx="5" cy="5" r="4"/><image href="http://outside.test/i.png"/></svg>
+  <svg viewBox="0 0 10 10"><a href="http://outside.test/svg"><rect width="2" height="2"/></a><circle cx="5" cy="5" r="4"/><image href="http://outside.test/i.png"/></svg>
   <p id="said">{{latest}}</p>
   <p id="kept" title="{{latest}}" style="color: red; background: url(http://outside.test/x.png)">kept</p>
 </div>

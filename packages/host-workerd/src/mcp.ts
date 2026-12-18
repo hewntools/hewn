@@ -44,6 +44,8 @@ const logArgs = (args: Record<string, unknown>) =>
 export const AGENT_TEXT = { name: 80, purpose: 600, description: 600 };
 
 const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+/** The whole plain words of a widget its tool draws, by the result that shows them cut to a card: for the model. */
+const ownWords = new WeakMap<object, string>();
 /** A name on one line, cut to size. */
 const nameText = (s: string) => cut(s.replace(/\s+/g, " ").trim(), AGENT_TEXT.name);
 
@@ -143,11 +145,15 @@ function platformTools(platform: Platform, agent: Agent, caps: CapabilitySummary
         const r = await platform.widget(agent, a.capabilityId, a.widget, a.input ?? {});
         const sizes = platform.activeManifest(a.capabilityId).widgets?.find((w) => w.name === a.widget)?.sizes ?? ["medium"];
         const size = sizes.includes(a.size) ? a.size : sizes.includes("medium") ? "medium" : sizes[0];
-        // A widget its tool draws: an agent gets its words, never its markup (a chat shows them as a text card).
-        const view = isOwnOutput(r.view) ? { template: "text" as const, text: cut(viewText("", r.view, size).trim() || r.title, 280) } : r.view;
-        return { ...r, view, icon: await widgetIcon(platform, a.capabilityId), input: a.input ?? {}, size };
+        // A widget its tool draws: an agent gets its words, never its markup. The model reads all of them; the
+        // chat's text card holds what a text card may (280 characters).
+        const words = isOwnOutput(r.view) ? viewText("", r.view, size).trim() || r.title : undefined;
+        const view = words !== undefined ? { template: "text" as const, text: cut(words, 280) } : r.view;
+        const shown = { ...r, view, icon: await widgetIcon(platform, a.capabilityId), input: a.input ?? {}, size };
+        if (words !== undefined) ownWords.set(shown, words);
+        return shown;
       },
-      format: (r) => ({ content: [{ type: "text", text: viewText(r.title, r.view, r.size) }], structuredContent: r }),
+      format: (r) => ({ content: [{ type: "text", text: ownWords.has(r) ? `${r.title}\n${ownWords.get(r)}` : viewText(r.title, r.view, r.size) }], structuredContent: r }),
     },
     capabilities_logs: { handler: (a) => platform.callLog(agent, a.capabilityId, { n: a.n, operation: a.operation }) },
     capabilities_create: { handler: (a) => platform.create(agent, a as any) },

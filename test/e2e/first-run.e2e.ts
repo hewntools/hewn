@@ -2233,6 +2233,30 @@ export const operations = {
             await p.setViewportSize({ width, height: await p.evaluate(() => document.documentElement.scrollHeight) });
             await p.waitForTimeout(400);
             await p.screenshot({ path: shot(`own-widget-${width}-${scheme}`) });
+            // The frame's own guard, with markup the layout check never lets through (a <script>, an <iframe>, a
+            // <style>, a control): posted straight to the frame, none of it runs, loads or is drawn.
+            const posted = await p.evaluate(() => {
+              const frame = document.querySelector<HTMLIFrameElement>('.tile-widget[aria-label="Hostile, Own Widget widget"] iframe')!;
+              const drawn = new Promise<string[]>((done) =>
+                addEventListener("message", function heard(e: MessageEvent) {
+                  if (e.source !== frame.contentWindow || e.data?.type !== "drawn" || !e.data.dropped?.includes("<iframe>")) return;
+                  removeEventListener("message", heard);
+                  done(e.data.dropped);
+                }),
+              );
+              const html = `<div id="direct"><script>window.pwned = 6</${"script"}><iframe src="http://outside.test/f"></iframe><style>@import url(http://outside.test/c.css);</style><textarea>t</textarea><button data-run="add@1" data-tap="0.0" data-in-x="1">b</button><svg viewBox="0 0 1 1"><script>window.pwned = 7</${"script"}><circle r="1"/></svg><p id="still">still here</p></div>`;
+              frame.contentWindow!.postMessage({ type: "draw", theme: "light", view: { template: "own", html, css: "" } }, "*");
+              return drawn;
+            });
+            const direct = await hostile!.evaluate(() => ({
+              ran: (window as any).pwned ?? null,
+              gone: document.querySelectorAll("#w script, #w iframe, #w style, #w textarea, #w button, #w [data-run], #w [data-tap], #w [data-in-x]").length,
+              still: document.querySelector("#direct #still")?.textContent,
+              drawn: !!document.querySelector("#direct svg circle"),
+            }));
+            if (JSON.stringify(direct) !== JSON.stringify({ ran: null, gone: 0, still: "still here", drawn: true })) throw new Error(`${where}: markup posted straight to the frame left ${JSON.stringify(direct)}`);
+            for (const left of ["<script>", "<iframe>", "<style>", "<textarea>", "<button>"]) if (!posted.includes(left)) throw new Error(`${where}: the frame didn't say it left out ${left}: ${posted}`);
+            if (outside.length) throw new Error(`${where}: markup posted straight to the frame loaded ${outside.join(", ")}`);
           } finally {
             await ctx.close();
           }

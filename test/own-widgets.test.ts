@@ -12,7 +12,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { USER } from "@hewntools/core/auth.ts";
 import { validateManifest } from "@hewntools/core/manifest.ts";
-import { fillLayout, isOwnOutput, LAYOUT_MAX, OWN_MAX, ownViews, parseLayout, viewFor, viewText, widgetsBuildProblems } from "@hewntools/core/widgets.ts";
+import { FILL_STEPS, fillLayout, isOwnOutput, LAYOUT_MAX, OWN_MAX, ownViews, parseLayout, SECTIONS_DEEP, viewFor, viewText, widgetsBuildProblems } from "@hewntools/core/widgets.ts";
 import { serverUrl } from "@hewntools/test-host/server.ts";
 import { FIXTURES, installFrom, serve, setup, TOKENS } from "./helpers.ts";
 
@@ -71,19 +71,85 @@ describe("a tool's own widget: the layout file", () => {
     assert.match(parseLayout("x".repeat(LAYOUT_MAX + 1), []).errors.join("\n"), /is over 64 KB/);
   });
 
-  test("data can stand only where it stays text: never in the CSS, as a tag or an attribute's name, or in a tap", () => {
-    const errors = (html: string, css = "") => parseLayout(`<style>${css}</style>${layoutOf(["small", html])}`, ["small"], "the layout").errors.join("\n");
-    assert.equal(errors('<p class="{{cls}}" title="{{t}}">{{text}}</p>'), "");
-    assert.equal(errors('<li {{#open}}class="open"{{/open}}>{{name}}</li>'), "", "a section may keep or drop the layout's own attribute");
-    assert.match(errors("<p>x</p>", ".a { color: {{color}}; }"), /the CSS takes no data/);
-    assert.match(errors("<p {{attr}}>x</p>"), /\{\{attr\}\} stands inside a tag: put it in a quoted attribute value or in the text/);
-    assert.match(errors("<{{tag}}>x</{{tag}}>"), /^$|stands inside a tag/, "a tag's name from data is text, or refused");
-    assert.match(errors("<p class={{cls}}>x</p>"), /\{\{cls\}\} stands inside a tag/, "an unquoted value could end early");
-    assert.match(errors('<button data-run="{{op}}">x</button>'), /data-run is written in the layout, not filled from data/);
-    assert.match(errors('<button data-open="{{place}}">x</button>'), /data-open is written in the layout/);
-    assert.match(errors("<style>.a { width: {{w}}px; }</style>"), /is in a <style>: the CSS takes no data/);
-    assert.match(errors("<ul>{{#items}}<li>{{.}}</li></ul>"), /\{\{#items\}\} is never closed/);
-    assert.match(errors("<ul>{{#items}}<li>{{.}}</li>{{/rows}}</ul>"), /\{\{\/rows\}\} closes \{\{#items\}\}/);
+  const errors = (html: string, css = "") => parseLayout(`<style>${css}</style>${layoutOf(["small", html])}`, ["small"], "the layout").errors.join("\n");
+
+  test("data can stand only where it stays text: in the text or inside a quoted attribute value", () => {
+    for (const html of [
+      '<p class="{{cls}}" title="{{t}}">{{text}}</p>',
+      "<p title='{{t}}'>a < b, {{text}}</p>",
+      "<td colspan=2>{{n}}</td>",
+      "<!-- a note --><p>{{text}}</p>",
+      '<svg viewBox="0 0 1 1"><title>{{name}}</title><circle r="1"/></svg>',
+    ])
+      assert.equal(errors(html), "", html);
+    const refused: [string, RegExp][] = [
+      ["<p>x</p>|.a { color: {{color}}; }", /the CSS takes no data/],
+      ["<p {{attr}}>x</p>", /\{\{attr\}\} stands inside a tag: put it in a quoted attribute value or in the text/],
+      ["<p class={{cls}}>x</p>", /class= takes its value right after it, in quotes: class="…"[\s\S]*\{\{cls\}\} stands inside a tag/],
+      ['<p class= "{{cls}}">x</p>', /class= takes its value right after it, in quotes/],
+      ['<p class ="{{cls}}">x</p>', /"=" follows its attribute's name directly: name="value"/],
+      // A tag's name is the layout's own: a value there would be read as markup.
+      ["<{{tag}}>x</{{tag}}>", /\{\{tag\}\} can't follow "<": a tag's name is the layout's own[\s\S]*\{\{tag\}\} can't follow "<\/"/],
+      ["<di{{x}}v>x</div>", /\{\{x\}\} stands inside a tag/],
+      ["<!-- {{text}} -->", /a comment takes no \{\{…\}\}/],
+      ['<button data-run="{{op}}">x</button>', /data-run is written in the layout, not filled from data/],
+      ['<button data-open="{{place}}">x</button>', /data-open is written in the layout/],
+    ];
+    for (const [layout, why] of refused) assert.match(errors(...(layout.split("|") as [string, string?])), why, layout);
+  });
+
+  test("a section keeps or drops the layout's own text, and closes where it opened: whatever the data, a value stands where it is read to stand", () => {
+    for (const html of [
+      '<li {{#open}}class="open"{{/open}}>{{name}}</li>',
+      "<p {{^more}}hidden{{/more}}>x</p>",
+      '<li class="row {{#done}}done{{/done}}">x</li>',
+      '<li {{#a}}{{#b}}class="x"{{/b}}{{/a}} {{^a}}title="{{t}}"{{/a}}>x</li>',
+      "{{#items}}<li>{{.}}</li>{{/items}}{{^items}}<p>None</p>{{/items}}",
+    ])
+      assert.equal(errors(html), "", html);
+    const elsewhere = /closes \{\{#\w+\}\} in another place than it opened: a section holds whole tags in the text, whole attributes inside one tag, or text inside one quoted value/;
+    const refused: [string, RegExp][] = [
+      // With `a` empty this would read class=VALUE, a value without quotes.
+      ['<p {{#a}}title="{{/a}} class={{x}} {{#a}}"{{/a}}>', elsewhere],
+      ['{{#a}}<p title="{{/a}}x">', elsewhere],
+      ['<p title="a {{#x}}" lang="{{/x}} c">', elsewhere],
+      ['<p {{#a}}title="x"></p><p {{/a}}>', elsewhere],
+      // What stands before a section must not join what stands after it into one name.
+      ['<p da{{#a}}ta-run="{{v}}"{{/a}}>', /inside a tag, \{\{#a\}\} needs a space before it: a section there keeps or drops whole attributes/],
+      ['<p da{{#a}} {{/a}}ta-run="x@1">', /\{\{#a\}\} needs a space before it[\s\S]*\{\{\/a\}\} needs a space after it \(or the tag's end\)/],
+      ['<li{{#done}} class="done"{{/done}}>', /\{\{#done\}\} needs a space before it/],
+      ["<p {{#a}}x{{/a}}{{#b}}y{{/b}}>", /\{\{\/a\}\} needs a space after it/],
+      ['<p {{#a}}x{{/a}} ="{{v}}">', /"=" follows its attribute's name directly/],
+      ['<p {{#a}}x={{/a}} title="{{v}}">', /x= takes its value right after it, in quotes/],
+      ["<p title={{#a}}x{{/a}}>", /\{\{#a\}\} can't stand in a value without quotes: write title="…"/],
+      ["<ul>{{#items}}<li>{{.}}</li></ul>", /\{\{#items\}\} is never closed/],
+      ["<ul>{{#items}}<li>{{.}}</li>{{/rows}}</ul>", /\{\{\/rows\}\} closes \{\{#items\}\}/],
+      [`${"{{#a}}".repeat(9)}x${"{{/a}}".repeat(9)}`, /sections nest at most 8 deep/],
+    ];
+    for (const [layout, why] of refused) assert.match(errors(layout), why, layout);
+    assert.equal(errors(`${"{{#a}}".repeat(8)}x${"{{/a}}".repeat(8)}`), "");
+  });
+
+  test("nothing in a template is read differently from place to place: no raw-text element, no <!…> but a comment, a <title> with text only", () => {
+    const refused: [string, RegExp][] = [
+      ["<style>.a { width: {{w}}px; }</style>", /a template has no <style>: the CSS is the file's <style>, outside the templates, and takes no data/],
+      ["<script>let a = 1;</script>", /a template has no <script>/],
+      ["<textarea>{{text}}</textarea>", /a template has no <textarea>/],
+      ['<iframe src="x"></iframe>', /a template has no <iframe>/],
+      ["<xmp>x</xmp><noscript>y</noscript><plaintext>", /no <xmp>[\s\S]*no <noscript>[\s\S]*no <plaintext>/],
+      // Inside an <svg> a browser reads this as markup, outside one as text: either way the value isn't where it seems.
+      ['<svg><title><p title="</title>" {{v}}></svg>', /a <title> holds text only/],
+      ['<title><p x="</title><b {{v}}>">', /a <title> holds text only/],
+      ['<svg><![CDATA[ > <i title="]]><p {{v}}>"></svg>', /a template has no "<!" but in a comment/],
+      ["<?xml version='1.0'?><p>{{v}}</p>", /a template has no "<\?"/],
+      ["</ {{v}}>", /a template has no "<\/" but in a comment \(<!-- … -->\) or before a tag's name/],
+      // A browser ends these comments at once, so what follows is markup.
+      ["<!--><p {{v}}>-->", /\{\{v\}\} stands inside a tag/],
+      ["<!---><p {{v}}>-->", /\{\{v\}\} stands inside a tag/],
+      ["<!-- a --!><p {{v}}>-->", /\{\{v\}\} stands inside a tag/],
+    ];
+    for (const [layout, why] of refused) assert.match(errors(layout), why, layout);
+    assert.match(parseLayout(layoutOf(["small", "<p>\uE001</p>"]), ["small"]).errors.join("\n"), /has a character Hewn keeps for itself/);
   });
 });
 
@@ -139,6 +205,29 @@ describe("a tool's own widget: filling the layout", () => {
     const next = (files: Record<string, Uint8Array>) => ({ manifest: manifest() as any, files });
     assert.deepEqual(widgetsBuildProblems(base, next({ "ui/index.html": bytes("a"), "ui/widgets/today.html": bytes("new"), "ui/widgets/week.html": bytes("more") })), []);
     assert.match(widgetsBuildProblems(base, next({ "ui/index.html": bytes("b"), "ui/widgets/today.html": bytes("old") })).join("\n"), /ui\/index\.html changed \(a widgets build leaves data and UI alone\)/);
+  });
+
+  test("in a style attribute a value is filled only when it is a number: the CSS takes no other data", () => {
+    const { layout, errors } = parseLayout(layoutOf(["small", `<i style="width:{{p}}%; color:{{c}}" title="{{c}}">{{c}}</i>`]), ["small"]);
+    assert.deepEqual(errors, []);
+    const html = (data: unknown) => ownViews(layout!, data, ["small"]).small!.html;
+    assert.equal(html({ p: 79, c: "red; position: fixed" }), `<i style="width:79%; color:" title="red; position: fixed">red; position: fixed</i>`);
+    assert.equal(html({ p: "12.5", c: -3 }), `<i style="width:12.5%; color:-3" title="-3">-3</i>`);
+    for (const p of ["1e9", "0x10", "12px", " 1", "1;top:0", Number.NaN, Number.POSITIVE_INFINITY, true, null, ["1"]]) assert.equal(html({ p, c: 1 }).startsWith('<i style="width:%;'), true, String(p));
+  });
+
+  test("the fill is bounded whatever the data: its size, its steps and how deep sections nest", () => {
+    assert.throws(() => fillLayout("{{#rows}}<li>{{.}}</li>{{/rows}}", { rows: Array(5000).fill("0123456789") }), /its markup is over 24 KB/);
+    // A list of a million rows that draws nothing, and sections that double the work at each level: stopped, quickly.
+    const started = Date.now();
+    assert.throws(() => fillLayout("{{#rows}}{{/rows}}", { rows: Array(1_000_000).fill(1) }), new RegExp(`its sections repeat too much: over ${FILL_STEPS} steps to fill it`));
+    assert.throws(() => fillLayout(`${"{{#a}}".repeat(SECTIONS_DEEP)}x${"{{/a}}".repeat(SECTIONS_DEEP)}`, { a: Array(50).fill(1) }), /its sections repeat too much/);
+    assert.throws(() => fillLayout(`${"{{#a}}".repeat(30)}x${"{{/a}}".repeat(30)}`, { a: [1, 1] }), /sections nest at most 8 deep/);
+    assert.ok(Date.now() - started < 2000, "none of them ran on");
+    const { layout } = parseLayout(layoutOf(["small", "{{#rows}}<li>{{.}}</li>{{/rows}}"]), ["small"]);
+    assert.throws(() => ownViews(layout!, { rows: Array(5000).fill("0123456789") }, ["small"]), /filled at small, its markup is over 24 KB/);
+    // An everyday list is far inside them.
+    assert.equal(fillLayout("{{#rows}}<li>{{name}}</li>{{/rows}}", { rows: Array(100).fill({ name: "a" }) }).length, 1000);
   });
 });
 
@@ -239,11 +328,38 @@ describe("a tool's own widget: the check", () => {
       /test 'no notes': widget (notes|hostile): "text" is a string of at most 2000 characters/,
     ));
 
+  test("two widgets on one operation: a test case's data must fill the layout of each", () =>
+    failsWith(
+      // Hostile shares widget_notes@1 with Notes. With the case's data, its layout alone grows past what a size may hold.
+      (dir) => writeFileSync(join(dir, "ui/widgets/hostile.html"), `<template data-size="small">{{#text}}<p>${"x".repeat(OWN_MAX)}</p>{{/text}}</template>`),
+      /test 'no notes': widget hostile: filled at small, its markup is over 24 KB/,
+    ));
+
   test("a card widget beside it is still held to its template", () =>
     failsWith(
       (dir) => writeFileSync(join(dir, "src/index.ts"), readFileSync(join(dir, "src/index.ts"), "utf8").replace('template: "stat", value: notes(db).length', 'template: "gauge", value: notes(db).length')),
       /widget count returned something no template can draw/,
     ));
+});
+
+describe("a tool's own widget: what its CSS may name", () => {
+  test("an outside address is seen however it is written; one inside the widget, or an image it carries, is fine", async () => {
+    const { pointsOut } = (await import(new URL("../packages/ui/src/widget-own.js", import.meta.url).href)) as { pointsOut: (css: string) => boolean };
+    for (const css of [
+      ".a { background: url(http://outside.test/a.png); }",
+      '.a { background: URL( "//outside.test/a.png" ); }',
+      "@import 'http://outside.test/a.css';",
+      // CSS reads an escape as the character it stands for.
+      ".a { background: \\75 rl(http://outside.test/a.png); }",
+      ".a { background: u\\72l(http://outside.test/a.png); }",
+      ".a { background: \\000075\\000072\\00006c(http://outside.test/a.png); }",
+      "@\\69mport 'http://outside.test/a.css';",
+      "@im\\port 'http://outside.test/a.css';",
+      '.a { background: image-set("http://outside.test/a.png" 1x); }',
+    ])
+      assert.equal(pointsOut(css), true, css);
+    for (const css of [".a { fill: url(#shade); color: red; }", ".a { background: url(data:image/png;base64,AAAA); }", ".a::before { content: \"\\2014\"; }", ".curl { width: 10px; }"]) assert.equal(pointsOut(css), false, css);
+  });
 });
 
 describe("a tool's own widget: the frame it is shown in", () => {
@@ -317,5 +433,12 @@ describe("a tool's own widget: what an agent gets", () => {
     assert.equal(r.content[0].text, "Notes\n1 notes, the latest: Water the fern");
     assert.deepEqual(r.structuredContent.view, { template: "text", text: "1 notes, the latest: Water the fern" });
     assert.doesNotMatch(JSON.stringify(r), /<div|class=|box-sizing/);
+    // Long words: the model reads all of them, the card holds what a text card may.
+    const long = `A note that goes on. ${"More of it. ".repeat(60)}The end.`;
+    await t.platform.invoke(USER, { capabilityId: "own-widget", operation: "add", input: { text: long } });
+    const more: any = await client.callTool({ name: "widgets_show", arguments: { capabilityId: "own-widget", widget: "notes" } });
+    assert.equal(more.content[0].text, `Notes\n2 notes, the latest: ${long}`);
+    assert.equal(more.structuredContent.view.text.length, 280);
+    assert.match(more.structuredContent.view.text, /^2 notes, the latest: A note that goes on\. .*…$/);
   });
 });
