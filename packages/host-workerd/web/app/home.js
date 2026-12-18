@@ -69,7 +69,8 @@ async function home({ editing = false, auto = false } = {}) {
   if (!here()) return;
 
   // One grid: the owner's layout of icons and widgets, then whatever it doesn't place yet (new
-  // tools land last, next to "New"). Tools hidden from Home keep their place, hidden, for search.
+  // tools land last, next to "New"). Tools hidden from Home keep their place, hidden, for search (in A–Z order they
+  // follow the tools shown: see azOrder).
   const tiles = new Map();
   const widgets = [];
   // A–Z (#270): the tools in alphabetical order around the widgets. Null: the owner's own order.
@@ -146,8 +147,10 @@ async function home({ editing = false, auto = false } = {}) {
   };
   // Columns its tiles would fill in one row (a widget spans 2 or 4), so a short Home stays centred. Worked out again
   // when a tile comes, goes, is hidden or changes size (Edit Home's ×, a widget's size), so a widget never spans more
-  // columns than the grid has. Only tiles count: what else stands in the grid for a moment doesn't.
-  const columnsOf = (el) => (el.hidden || !el.matches(".tile, .tile-widget") ? 0 : !el.classList.contains("tile-widget") ? 1 : /\bw-(small|strip)\b/.test(el.className) ? 2 : 4);
+  // columns than the grid has. Only tiles count: what else stands in the grid for a moment doesn't. New's column
+  // counts in Edit Home too, where New isn't shown, so a short Home keeps its width, and its tiles their places, when
+  // Edit Home opens and closes.
+  const columnsOf = (el) => (el === add ? 1 : el.hidden || !el.matches(".tile, .tile-widget") ? 0 : !el.classList.contains("tile-widget") ? 1 : /\bw-(small|strip)\b/.test(el.className) ? 2 : 4);
   const fitColumns = () => grid.style.setProperty("--n", String([...grid.children].reduce((n, el) => n + columnsOf(el), 0)));
   fitColumns();
   new MutationObserver((changes) => changes.some((m) => (m.type === "childList" ? m.target === grid : m.target.parentElement === grid)) && fitColumns()).observe(grid, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "hidden"] });
@@ -343,7 +346,9 @@ const saveLayout = (grid, widgets, hiddenIds = new Set(), sort) => api("/home/la
 /**
  * A–Z (#270): Home's tiles with the tools in alphabetical order and every widget where it was, by its number in the
  * run of tiles shown (the third tile stays the third), so a new tool lands in its place in the alphabet and the tools
- * after it move one place on, past the widgets. Tools hidden from Home follow, unseen. `names`: each tool's tile → its name.
+ * after it move one place on, past the widgets. Tools hidden from Home follow, unseen, in the order they had: the next
+ * save stores them there, so with A–Z on they come after the tools shown in search and in agents' lists too. `names`:
+ * each tool's tile → its name.
  */
 function azOrder(els, names) {
   const shown = els.filter((el) => !el.hidden);
