@@ -2,13 +2,14 @@
 // Home asks for the tool list again and again while it's open: an answer reads no icon and no build log, and an
 // unchanged list is a 304 the browser answers from its own cache.
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import type { AddressInfo, Server } from "node:net";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { USER } from "@hewntools/core/auth.ts";
-import { installSeed, serve, setup } from "./helpers.ts";
+import { cellsFromSvg, glyphSvg } from "@hewntools/core/glyph.ts";
+import { editJson, FIXTURES, installSeed, type Script, SEED, serve, setup } from "./helpers.ts";
 
 describe("Home's tool list, as an open Home polls it", () => {
   let t: ReturnType<typeof setup>;
@@ -103,5 +104,50 @@ describe("Home's tool list, as an open Home polls it", () => {
     const b = await t.platform.settle((await t.platform.modify(USER, { capabilityId: "running-log", request: "An icon" })).buildId);
     assert.equal(b.status, "promoted", b.log.join("\n"));
     assert.deepEqual(await kinds(), ["glyph", "glyph"], "the builder's glyph");
+  });
+
+  test("a new tool or connection that waits for approval keeps the glyph its build drew; one that drew none has none (hewn #387)", async () => {
+    const glyph = '<svg viewBox="0 0 5 5"><rect x="0" y="0" width="5" height="1"/><rect x="2" y="1" width="1" height="4"/></svg>';
+    // An agent's new tool: `from` under its own id, with or without an icon of its own.
+    const made = async (name: string, id: string, from: string, icon: boolean) => {
+      const draws: Script = (ws) => {
+        cpSync(from, ws, { recursive: true });
+        editJson(join(ws, "capability.json"), (m) => Object.assign(m, { id, name }, icon ? { hue: 200 } : {}));
+        if (!icon) return;
+        mkdirSync(join(ws, "ui"), { recursive: true });
+        writeFileSync(join(ws, "ui/icon.svg"), glyph);
+      };
+      t.queue(draws);
+      const b = await t.platform.settle((await t.platform.create(t.claude, { name, purpose: "p", requirements: "r" })).buildId);
+      assert.equal(b.status, "review", b.log.join("\n"));
+      return b;
+    };
+    const tool = await made("Held Tool", "held-tool", SEED, true);
+    const connection = await made("Held Connection", "held-connection", join(FIXTURES, "login-connection"), true);
+    const plain = await made("Held Plain", "held-plain", SEED, false);
+    const entry = async (id: string) => JSON.parse((await poll()).body).find((c: { id: string }) => c.id === id);
+    const icon = ({ held, kind, hasIcon, iconKind, iconUrl, hue, saturation }: Record<string, unknown>) => ({ held, kind, hasIcon, iconKind, iconUrl, hue, saturation });
+    assert.deepEqual(icon(await entry("held-tool")), { held: tool.buildId, kind: undefined, hasIcon: true, iconKind: "glyph", iconUrl: `/api/builds/${tool.buildId}/icon`, hue: 200, saturation: null });
+    assert.deepEqual(icon(await entry("held-connection")), { held: connection.buildId, kind: "connection", hasIcon: true, iconKind: "glyph", iconUrl: `/api/builds/${connection.buildId}/icon`, hue: 200, saturation: null });
+    assert.deepEqual(icon(await entry("held-plain")), { held: plain.buildId, kind: undefined, hasIcon: false, iconKind: null, iconUrl: null, hue: null, saturation: null }, "no glyph drawn: the monogram, as before");
+    // What the tile asks for is the glyph, drawn again from its cells.
+    const served = await http(`/api/builds/${tool.buildId}/icon`);
+    assert.deepEqual([served.status, served.headers["content-type"], served.body], [200, "image/svg+xml", glyphSvg(cellsFromSvg(glyph)!)]);
+    assert.equal((await http(`/api/builds/${plain.buildId}/icon`)).status, 404);
+    // The list is asked for again and again: a held build's glyph is read from storage once.
+    const reads: string[] = [];
+    const get = t.platform.blobs.get.bind(t.platform.blobs);
+    t.platform.blobs.get = (key: string) => (reads.push(key), get(key));
+    try {
+      for (let i = 0; i < 3; i++) await poll();
+    } finally {
+      t.platform.blobs.get = get;
+    }
+    assert.deepEqual(reads.filter((k) => k.startsWith("versions/")), [], "no candidate read again for the list");
+    // Allowed, it is a tool with the glyph as its own icon.
+    await t.platform.approveBuild(USER, tool.buildId);
+    const live = await entry("held-tool");
+    assert.deepEqual([live.version, live.held, live.iconKind], [1, null, "glyph"]);
+    for (const b of [connection, plain]) await t.platform.rejectBuild(USER, b.buildId);
   });
 });

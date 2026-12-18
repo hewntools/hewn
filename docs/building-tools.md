@@ -125,7 +125,7 @@ The screen gets the most care. The builder works out when you'll open the tool a
 
 A new screen gets a look of its own: a palette from its subject (green for plants, purple for sleep) on a neutral page, its own type and layout, and your data drawn as a picture (a timeline, a ring) rather than a form. It records the look in `ui/look.json`; a change keeps it unless you ask.
 
-It also gets your other tools' colours and looks, so the new one looks clearly different, and a tool whose subject has no colour gets a hue well away from the others on Home. It draws the tool's icon first, so Home shows it while it builds. And it gets each tool's operations, so it can build on them (a Weekly Review reading Running Log's runs) instead of keeping copies.
+It also gets your other tools' colours and looks, so the new one looks clearly different, and a tool whose subject has no colour gets a hue well away from the others on Home. It draws the tool's icon first, so Home shows it while it builds, and while a tool an agent made waits for your approval. And it gets each tool's operations, so it can build on them (a Weekly Review reading Running Log's runs) instead of keeping copies.
 
 As it works, its `check` tool runs Hewn's checks without making anything live, and shows it its screen on a desktop and a phone, light and dark, with problems measured on it (overflow, cut-off text, overlaps). It fixes them and checks again, up to 10 times an attempt; the build's log shows each check.
 

@@ -1081,7 +1081,8 @@ async function capabilityList(platform: Platform, owner: Agent) {
   for (const b of platform.registry.buildsInReview().filter((b) => b.kind === "create" && !caps.some((c) => c.id === b.capabilityId))) {
     const req = b.request as { name?: string; purpose?: string; kind?: string };
     const name = platform.registry.getCapability(b.capabilityId)?.name ?? req.name ?? b.capabilityId;
-    pending.push(unbuilt({ id: b.capabilityId, name, purpose: req.purpose ?? "", buildId: b.id, status: "review", connection: !!b.review?.connection || req.kind === "connection" }));
+    // The glyph its build drew stays on its tile while it waits (from the frozen candidate: its workspace is gone).
+    pending.push(unbuilt({ id: b.capabilityId, name, purpose: req.purpose ?? "", buildId: b.id, status: "review", glyph: await platform.buildGlyph(b.id), connection: !!b.review?.connection || req.kind === "connection" }));
   }
   return [...caps, ...pending];
 }

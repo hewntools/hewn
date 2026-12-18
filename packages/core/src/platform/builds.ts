@@ -235,6 +235,10 @@ export interface BuildReport {
 
 /** The longest structured reply kept with an intake turn (as JSON). */
 const MAX_REPLY_CHARS = 100_000;
+/** How many held builds' glyphs are remembered: far more than wait for an owner at once. */
+const HELD_GLYPHS = 64;
+/** A build's icon as its tile draws it: a clean 5×5 SVG, and the tint capability.json asks for. */
+export type BuildGlyph = { svg: string; hue: number | null; saturation: number | null };
 
 /**
  * A new tool on the id of one the owner deleted (kept with its data, Settings › Data › Deleted tools). The message is
@@ -473,19 +477,41 @@ export class Builds extends Domain {
   }
 
   /**
-   * The icon an in-flight build has written so far (builders write it first), re-rendered from its
-   * cells so nothing else from the workspace is ever served; plus its hue and saturation if
-   * capability.json has them.
+   * Glyphs of builds that wait for the owner, by their candidate's hash: a frozen candidate never changes, and an
+   * open Home asks for the list every few seconds, so each is read from storage once.
    */
-  async buildGlyph(buildId: string): Promise<{ svg: string; hue: number | null; saturation: number | null } | undefined> {
-    const svg = await this.workbench.file(buildId, "ui/icon.svg").catch(() => undefined);
+  private heldGlyphs = new Map<string, BuildGlyph | undefined>();
+
+  /**
+   * The icon a build has written (builders write it first), re-rendered from its cells so nothing else
+   * from the workspace is ever served; plus its hue and saturation if capability.json has them. An
+   * in-flight build's is read from its workspace, as far as it is written. A build that waits for the
+   * owner has no workspace left (`promote` removes it): its frozen candidate has the files.
+   */
+  async buildGlyph(buildId: string): Promise<BuildGlyph | undefined> {
+    const build = this.registry.getBuild(buildId);
+    const hash = build?.status === "review" ? build.review?.contentHash : undefined;
+    if (!hash) return this.glyphOf((path) => this.workbench.file(buildId, path));
+    if (!this.heldGlyphs.has(hash)) {
+      // Not remembered when storage didn't answer: the next ask reads it again.
+      const held = await this.loadCandidate(hash).catch(() => undefined);
+      if (!held) return undefined;
+      if (this.heldGlyphs.size >= HELD_GLYPHS) this.heldGlyphs.delete(this.heldGlyphs.keys().next().value!);
+      this.heldGlyphs.set(hash, await this.glyphOf(async (path) => held.files[path]));
+    }
+    return this.heldGlyphs.get(hash);
+  }
+
+  /** `buildGlyph`, from wherever the build's files are. */
+  private async glyphOf(file: (path: string) => Promise<Uint8Array | undefined>): Promise<BuildGlyph | undefined> {
+    const svg = await file("ui/icon.svg").catch(() => undefined);
     if (!svg) return undefined;
     const cells = cellsFromSvg(text(svg));
     if (!cells) return undefined;
     let hue: number | null = null;
     let saturation: number | null = null;
     try {
-      const m = JSON.parse(text(await this.workbench.file(buildId, "capability.json")));
+      const m = JSON.parse(text(await file("capability.json")));
       if (Number.isInteger(m.hue) && m.hue >= 0 && m.hue <= 359) hue = m.hue;
       if (Number.isInteger(m.saturation) && m.saturation >= 0 && m.saturation <= MAX_SATURATION) saturation = m.saturation;
     } catch {
