@@ -527,4 +527,45 @@ describe("visual validation: widgets", () => {
     assert.equal(await fits(withButtons(70), "large"), true, "70 fit above the buttons");
     assert.equal(await fits(withButtons(71), "large"), false, "71 don't");
   });
+
+  test("a list shows the rows its box holds and counts the rest; in a chat, where the card grows with its rows, its size says how many; a large widget's buttons wrap to a second row (#263)", { skip: !anyBrowser && "no Chromium-based browser on this machine" }, async () => {
+    // The chat's page styles its card as tall as its content (#w .jw { height: auto }): its own CSS, with Home's boxes beside it.
+    const chat = /<style>([\s\S]*)<\/style>/.exec(await widgetAppHtml(sourceAsset))![1];
+    const html = `<!doctype html><meta charset="utf-8"><style>${chat}</style><style>.box { margin: 8px; } .box.small { width: 158px; height: 158px; } .box.medium { width: 338px; height: 158px; } .box.large { width: 338px; height: 354px; }</style>
+<div id="home"></div><div id="w"></div><div id="buttons"></div>
+<script type="module">
+import { renderWidget } from "/platform-ui/widgets.js";
+const view = { template: "list", items: ["One", "Two", "Three", "Four", "Five"].map((title) => ({ title, detail: "A line under it" })) };
+for (const size of ["small", "medium", "large"]) {
+  const box = document.getElementById("home").appendChild(Object.assign(document.createElement("div"), { className: "box " + size }));
+  renderWidget(box, view, { size, title: "List" });
+  renderWidget(document.getElementById("w").appendChild(document.createElement("div")), view, { size, title: "List" });
+}
+const long = { template: "text", text: "A note.", buttons: [1, 2].map((n) => ({ label: "Mark the whole thing as done today", operation: "done@" + n })) };
+for (const size of ["medium", "large"]) renderWidget(document.getElementById("buttons").appendChild(Object.assign(document.createElement("div"), { className: "box " + size })), long, { size, title: "Note", onButton: () => {} });
+</script>`;
+    const server = createServer(async (req, res) => {
+      const asset = req.url === "/" ? undefined : await sourceAsset(req.url!.slice(1));
+      if (req.url !== "/" && !asset) return void res.writeHead(404).end();
+      res.writeHead(200, { "content-type": req.url === "/" ? "text/html" : "text/javascript" }).end(asset ? text(asset) : html);
+    }).listen(0, "127.0.0.1");
+    const b = await launchBrowser(anyBrowser!);
+    try {
+      const page = await b.page({ name: "lists", width: 800, height: 1400, mobile: false, scale: 1 });
+      await page.goto(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`, 500);
+      const shown = (within: string) => page.eval<string[]>(`[...document.querySelectorAll(${JSON.stringify(`${within} .jw`)})].map((w) => w.querySelectorAll(".jw-item").length + " " + (w.querySelector(".jw-more")?.textContent ?? "all"))`);
+      assert.deepEqual(page.errors, []);
+      // Home's boxes, small, medium, large: a small and a medium one are as tall, and hold two of these two-line rows above the count.
+      assert.deepEqual(await shown("#home"), ["2 +3 more", "2 +3 more", "5 all"]);
+      // A chat: two rows, three, all five, as before the boxes.
+      assert.deepEqual(await shown("#w"), ["2 +3 more", "3 +2 more", "5 all"]);
+      // Two buttons too long for one row of a 338 px card: a medium one keeps them on a row and cuts their labels, a
+      // large one puts the second under the first, each label whole.
+      const rows = await page.eval<[rows: number, cut: boolean][]>(`[...document.querySelectorAll("#buttons .jw")].map((w) => { const all = [...w.querySelectorAll(".jw-buttons .jw-button")]; return [new Set(all.map((b) => b.offsetTop)).size, all.some((b) => b.scrollWidth > b.clientWidth)]; })`);
+      assert.deepEqual(rows, [[1, true], [2, false]]);
+    } finally {
+      await b.close();
+      server.close();
+    }
+  });
 });
