@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { isLeftover, signalChild, stopLeftover } from "@hewntools/cli/supervisor/group.ts";
 import { sandboxed } from "@hewntools/cli/supervisor/index.ts";
+import { withSystemPath } from "./system-path.ts";
 
 const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const exited = (c: ChildProcess) => new Promise<void>((r) => (c.exitCode !== null || c.signalCode !== null ? r() : c.once("exit", () => r())));
@@ -57,7 +58,7 @@ test("Linux: a SIGKILL to the tools' bwrap sandbox as a group leaves no process 
   // The bug: the outer bwrap killed alone, the inner one keeps the command running (under init).
   const m1 = marker();
   const [c1, ...a1] = command(m1);
-  const lone = spawn(c1, a1, { detached: true, stdio: "ignore" });
+  const lone = spawn(c1, a1, { detached: true, stdio: "ignore", env: withSystemPath() });
   await gone(() => (sleepers(m1).length ? [] : [0]), 5000);
   assert.equal(sleepers(m1).length, 1, "the command runs in the sandbox");
   lone.kill("SIGKILL");
@@ -68,7 +69,7 @@ test("Linux: a SIGKILL to the tools' bwrap sandbox as a group leaves no process 
   // The fix: the group.
   const m2 = marker();
   const [c2, ...a2] = command(m2);
-  const group = spawn(c2, a2, { detached: true, stdio: "ignore" });
+  const group = spawn(c2, a2, { detached: true, stdio: "ignore", env: withSystemPath() });
   await gone(() => (sleepers(m2).length ? [] : [0]), 5000);
   assert.equal(sleepers(m2).length, 1, "the command runs in the sandbox");
   signalChild(group, "SIGKILL");

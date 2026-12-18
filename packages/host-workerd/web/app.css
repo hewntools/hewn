@@ -131,10 +131,14 @@ code.token { overflow-wrap: anywhere; }
 .widget-preview .widget-slot > .jw { flex: 1; }
 .widget-skeleton { display: block; width: 60%; height: 28px; margin-top: var(--s2); border-radius: var(--radius-sm); }
 /* The preview stands on a soft stage at Home's cell sizes, so small / medium / large read as they will on Home.
-   It keeps its box where the stage is narrower (a medium or large one in a phone's sheet): the stage scrolls
-   sideways there, and the preview is never squeezed (auto margins centre it, and leave its left edge in reach). */
-.widget-preview-stage { display: flex; min-height: 148px; padding: var(--s4); border-radius: var(--radius); background: var(--surface-2); overflow-x: auto; }
-.widget-preview { display: flex; flex: none; margin: auto; transition: width var(--dur) var(--ease), height var(--dur) var(--ease); }
+   In a sheet it keeps its box where the stage is narrower (a medium or large one on a phone): the stage scrolls
+   sideways there, and the preview is never squeezed (auto margins centre it, and leave its left edge in reach).
+   Only in a sheet: what scrolls cuts its children's shadow at its edge, which is the stage's own edge there; on Info
+   the stage has no surface or padding, and the card's shadow would be gone. */
+.widget-preview-stage { display: flex; min-height: 148px; padding: var(--s4); border-radius: var(--radius); background: var(--surface-2); }
+.widget-preview { display: flex; margin: auto; transition: width var(--dur) var(--ease), height var(--dur) var(--ease); }
+dialog .widget-preview-stage { overflow-x: auto; }
+dialog .widget-preview { flex: none; }
 .widget-preview.w-strip { width: 158px; height: 60px; }
 .widget-preview.w-small { width: 158px; height: 158px; }
 .widget-preview.w-medium { width: 338px; height: 158px; }

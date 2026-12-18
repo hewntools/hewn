@@ -17,6 +17,7 @@ import { readTree } from "@hewntools/cli/workbench.ts";
 import { builderEnv, codexHome, NO_GIT_DIR } from "@hewntools/cli/builders/cli.ts";
 import { claudeKeychainSandbox, claudeRunIn, claudeSessionsDir, claudeSignInHome, claudeUserHome, makeClaudeKeychain, useSecurity } from "@hewntools/cli/builders/sign-in.ts";
 import { fakeKeychain } from "./fake-keychain.ts";
+import { withSystemPath } from "./system-path.ts";
 import { makeSecretsFolder, secretsFolder } from "@hewntools/cli/secrets-dir.ts";
 
 const sb = builderSandboxAvailable();
@@ -25,15 +26,17 @@ const mac = process.platform === "darwin";
 describe(`builder sandbox (${sb.how})`, { skip: !sb.ok && `${sb.how} isn't installed` }, () => {
   let root: string;
   let opts: BuilderSandboxOptions;
+  // On the system's PATH, not this process's (`withSystemPath`): what a bare `rm` in a shell line names doesn't depend
+  // on who runs the tests.
   const run = (cmd: string, args: string[], o = opts) => {
     const w = wrapBuilder(cmd, args, o);
-    return spawnSync(w.command, w.args, { encoding: "utf8" });
+    return spawnSync(w.command, w.args, { encoding: "utf8", env: withSystemPath() });
   };
   /** The same, without blocking: for a probe of a server in this process, which must go on answering. */
   const runAsync = (cmd: string, args: string[], o = opts) =>
     new Promise<{ status: number | null; stdout: string; stderr: string }>((resolve) => {
       const w = wrapBuilder(cmd, args, o);
-      const c = spawn(w.command, w.args);
+      const c = spawn(w.command, w.args, { env: withSystemPath() });
       let stdout = "";
       let stderr = "";
       c.stdout.on("data", (d) => (stdout += d));
@@ -63,6 +66,26 @@ describe(`builder sandbox (${sb.how})`, { skip: !sb.ok && `${sb.how} isn't insta
   test("reads and writes its workspace", async () => {
     assert.equal(run("/bin/cat", [join(opts.workspace, "BUILDER.md")]).stdout, "brief");
     assert.equal(run("/usr/bin/touch", [join(opts.workspace, "src.ts")]).status, 0);
+  });
+
+  test("these tests' commands run on the system's PATH: a program first on the test process's own isn't what a shell line names (#362)", async () => {
+    // As in a shell command Claude Code runs: a folder first on PATH with a stand-in for `rm`. The sandbox doesn't start
+    // a program there, so `sh` would answer 126 for every `rm`, also where a test expects the sandbox to refuse it.
+    // The folder is in the workspace, which a command sees in both sandboxes: bubblewrap's /tmp is one of its own, and
+    // a stand-in in the temp folder wouldn't be there at all.
+    const first = join(opts.workspace, "first-on-path");
+    const was = process.env.PATH;
+    try {
+      mkdirSync(first);
+      writeFileSync(join(first, "rm"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+      process.env.PATH = `${first}:${was}`;
+      const systems = /^\/(usr\/)?bin\/rm$/;
+      assert.match(run("/bin/sh", ["-c", "command -v rm"]).stdout.trim(), systems);
+      assert.match((await runAsync("/bin/sh", ["-c", "command -v rm"])).stdout.trim(), systems);
+    } finally {
+      process.env.PATH = was;
+      rmSync(first, { recursive: true, force: true });
+    }
   });
 
   test("cannot read the rest of the platform home", async () => {
