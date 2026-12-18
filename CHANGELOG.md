@@ -10,6 +10,8 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 - **A strip, the smallest widget.** A widget its tool draws can be a strip of 2 × 1 cells: one line on Home. See [Using Hewn](docs/using-hewn.md#home).
 - **Reading List draws its own widget.** On the nightstand shows the book as its cover, in the same cloth colour as on the tool's screen, with how far you are, in four sizes. A Reading List installed earlier keeps its card widget: Hewn's tools are yours once installed and don't update themselves. See [Examples](docs/capabilities.md#examples).
 - **A widget that couldn't refresh says when it last did.** Under a widget its tool draws, a mark shows how old the view is; a click on it opens the widget's menu with the reason at the top, above Refresh and Ask builder to fix this. See [Using Hewn](docs/using-hewn.md#home).
+- **A widget its tool draws is checked before it goes live.** Hewn draws it at every size it offers, in light and in dark, with the tool's sample data, and the build's widget sheet shows it. A layout that holds something Hewn leaves out, such as a script or an outside address, fails with what to take out, and so does a size whose content is cut off. A change to the widget alone still goes live without waiting when the agent is on Full auto. See [Writing a tool](spec/tools.md#a-widget-the-tool-draws-since-28).
+- **The corner for a tool's icon stays free.** Hewn puts the tool's icon in the top right 36 × 36 px of a widget its tool draws. A version that shows text, a picture or a box of its own there fails the check, which names what is in the way. See [Writing a tool](spec/tools.md#a-widget-the-tool-draws-since-28).
 
 ### Changes
 
@@ -20,6 +22,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 - In a tool's change panel and on a phone, the row under the message box no longer runs off the box's left edge and cuts **Attach**. Where its controls don't fit on one line, they go on to a second. See [Asking Hewn's builder](docs/building-tools.md#asking-hewns-builder).
 - Leaving a page that was still loading could put you back on it a moment later: going Home from a tool that was just opening sometimes showed the tool again. Now you stay where you went.
 - Settings › About's upgrade card shows a list under a changelog entry as items of their own, one under the other. Until now they ran together in one line with a stray " - " between them. See [Upgrade](docs/quickstart.md#upgrade).
+- **A connection an agent made shows on Accounts while it waits for you.** A new connection that an agent submitted, and that waited for your approval, was listed only in the Inbox. Accounts now has a row for it that says it waits for your approval, and a click opens its build page, where you allow it or not. See [Connections](docs/connections.md#getting-one).
 - The preview that **Try it** opens on a held change could draw over another page, if you went there in the same tab while the preview was still loading. It now draws only while you're still on it.
 
 ## 0.4.16 (2026-12-17)

@@ -261,7 +261,7 @@ The authorization representation may later use a relationship-based engine, but 
 
 ## Capability Manifest
 
-The Capability Manifest (`capability.json`) is the public machine-readable description of a Capability. A host validates it before any version is installed or promoted. The types are [`src/manifest.ts`](src/manifest.ts) and the JSON Schema is [`schemas/capability.schema.json`](schemas/capability.schema.json); this section summarises them for ABI 2.7, and [Writing a tool](tools.md#the-manifest) explains each field.
+The Capability Manifest (`capability.json`) is the public machine-readable description of a Capability. A host validates it before any version is installed or promoted. The types are [`src/manifest.ts`](src/manifest.ts) and the JSON Schema is [`schemas/capability.schema.json`](schemas/capability.schema.json); this section summarises them for ABI 2.8, and [Writing a tool](tools.md#the-manifest) explains each field.
 
 ```ts
 interface CapabilityManifest {

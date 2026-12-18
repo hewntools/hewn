@@ -12,7 +12,7 @@ import { readInside } from "./inside.ts";
 import { whereOnPath } from "./on-path.ts";
 import { scratchDir } from "./scratch.ts";
 import { clickThrough, defectLines, layoutDefects, type MeasuredPage, onScreen, type ScreenDefects } from "./defects.ts";
-import { uiCsp, withShim } from "@hewntools/host-workerd/surface/ui.ts";
+import { uiCsp, widgetFrame, withShim } from "@hewntools/host-workerd/surface/ui.ts";
 
 /**
  * The fit is measured in fonts whose glyphs are the same width wherever the check runs: Arial (macOS, Windows), or
@@ -32,37 +32,97 @@ const FIT_PROBE = { text: "Hamburgefonstiv 0123456789", width: 1339.84 };
 /** In the build's log when the fit can't be measured. */
 export const NO_FIT_FONT = "the widgets' fit isn't measured: this machine has none of Arial, Liberation Sans or Arimo (on Linux, install fonts-liberation)";
 
-/** The widget sheet: every widget in every size it offers, at Home's sizes, drawn by the platform renderer. */
-const SHEET_HTML = `<!doctype html><html><head><meta charset="utf-8"><title>Widgets</title><link rel="stylesheet" href="/_platform/ui.css"><link rel="stylesheet" href="/sheet.css"></head><body><main id="sheet"></main><script type="module" src="/sheet.js"></script></body></html>`;
+/**
+ * The widget sheet: every widget in every size it offers, at Home's sizes. A card is drawn by the platform renderer;
+ * a widget its tool draws, in the frame it has on Home (/widget-frame, the same page and policy), which reports what
+ * Hewn's copying left out of it and whether its content is cut off.
+ */
+const SHEET_HTML = `<!doctype html><html><head><meta charset="utf-8"><title>Widgets</title><link rel="stylesheet" href="/_platform/ui.css"><link rel="stylesheet" href="/_platform/parts.css"><link rel="stylesheet" href="/sheet.css"></head><body><main id="sheet"></main><script type="module" src="/sheet.js"></script></body></html>`;
 const SHEET_CSS = `body { padding: 24px; } #sheet { display: flex; flex-wrap: wrap; gap: 28px 20px; align-items: flex-start; }
 figure { margin: 0; display: flex; flex-direction: column; gap: 6px; } figcaption { font: 11px var(--mono); color: var(--text-3); }
 .cell { display: flex; --font: ${FIT_FONT}; font-family: var(--font); letter-spacing: ${FIT_TRACK}; }
 .cell .jw-value { letter-spacing: calc(-0.03em + ${FIT_TRACK}); } .cell .jw .jw-value.jw-value-sm { letter-spacing: calc(-0.01em + ${FIT_TRACK}); } .cell .jw-unit { letter-spacing: ${FIT_TRACK}; }
-.cell button { letter-spacing: ${FIT_TRACK}; } .cell .chart { letter-spacing: normal; } .cell > .jw { flex: 1; } .small { width: 158px; height: 158px; } .medium { width: 338px; height: 158px; } .large { width: 338px; height: 354px; }`;
-const SHEET_JS = `import { renderWidget } from "/_platform/widgets.js";
+.cell button { letter-spacing: ${FIT_TRACK}; } .cell .chart { letter-spacing: normal; } .cell > .jw { flex: 1; } .strip { width: 158px; height: 60px; } .small { width: 158px; height: 158px; } .medium { width: 338px; height: 158px; } .large { width: 338px; height: 354px; }`;
+/**
+ * In the check, the frame measures in the fit's fonts, whatever fonts the tool's CSS names (it can name only the
+ * machine's own, which differ from one machine to the next). Off until the frame's script measures, so the sheet's
+ * picture shows the widget in the tool's fonts.
+ */
+const FRAME_FIT = `<style id="fit" media="not all">#w, #w * { font-family: ${FIT_FONT} !important; } body { letter-spacing: ${FIT_TRACK}; }</style>`;
+const SHEET_JS = `import { renderWidget, viewFor } from "/_platform/widgets.js";
 // First, so a widget that fails to render can't leave it unanswered: whether the fit's fonts are here.
 const probe = document.createElement("canvas").getContext("2d");
 probe.font = "100px " + ${JSON.stringify(FIT_FONT)};
 window.fitFont = Math.abs(probe.measureText(${JSON.stringify(FIT_PROBE.text)}).width - ${FIT_PROBE.width}) < 1;
+// The frames of the widgets their tools draw. For the check's pictures: every one has drawn itself in this scheme,
+// and been judged in it (set before anything is awaited, so the check never asks too early).
+const frames = [];
+let measured = false;
+window.sheetIn = (scheme) => new Promise((done) => {
+  const look = () => (measured && frames.every((f) => !f.drawn || f.shows === scheme) ? done(true) : setTimeout(look, 30));
+  look();
+});
 const widgets = await (await fetch("/api/sheet")).json();
 const sheet = document.getElementById("sheet");
+// A widget its tool draws: its filled layout per size, shown in Hewn's frame.
+const isOwn = (v) => !!v && typeof v === "object" && !("template" in v) && Object.values(v).some((x) => x && x.template === "own");
 for (const w of widgets) for (const size of w.sizes) {
   const cell = document.createElement("div");
   cell.className = "cell " + size;
-  renderWidget(cell, w.view, { size, title: w.title, onButton: () => {} });
+  if (isOwn(w.view)) {
+    const box = document.createElement("div");
+    box.className = "jw-own";
+    const frame = document.createElement("iframe");
+    frame.setAttribute("sandbox", "allow-scripts");
+    frame.title = w.name + " · " + size;
+    frame.src = "/widget-frame";
+    box.append(frame);
+    cell.append(box);
+    frames.push({ frame, view: viewFor(w.view, size), label: w.name + " · " + size, layout: w.layout || "its layout" });
+  } else renderWidget(cell, w.view, { size, title: w.title, onButton: () => {} });
   const fig = document.createElement("figure");
   const cap = document.createElement("figcaption");
   cap.textContent = w.name + " · " + size;
   fig.append(cell, cap);
   sheet.append(fig);
 }
+// The frames draw when they're ready, and again when the page turns light or dark. Each says what Hewn's copying left
+// out of the tool's markup (a script, a handler, a link, an outside address: none of it runs or loads, and a version
+// that has any fails here, in words for its builder), whether its content is cut off, and what it drew in the corner
+// Hewn keeps for the tool's icon. Each drawing is judged, so a widget is held to all of it in light and in dark.
+const theme = () => (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+const draw = (f) => f.frame.contentWindow.postMessage({ type: "draw", theme: (f.asked = theme()), check: true, view: { html: f.view.html, css: f.view.css } }, "*");
+// Only in the fit's own fonts: in any other, where a text ends would be the machine's verdict, so it isn't given.
+const judge = (f) => {
+  if (f.drawn.dropped?.length) return console.error(\`widget \${f.label}: a widget runs no script, takes no link, form or frame, and loads nothing from outside. Take out of \${f.layout}: \${f.drawn.dropped.join(", ")}\`);
+  if (!window.fitFont) return;
+  if (f.drawn.cut) console.error(\`widget \${f.label}: the content doesn't fit. Show less at this size, or don't offer it.\`);
+  if (f.drawn.corner?.length) console.error(\`widget \${f.label}: \${f.drawn.corner.join(", ")} \${f.drawn.corner.length > 1 ? "are" : "is"} under the tool's icon. Keep the top right 36 × 36 px free at this size: Hewn puts the tool's icon there.\`);
+};
+let allDrawn = () => {};
+addEventListener("message", (e) => {
+  const f = frames.find((x) => x.frame.contentWindow === e.source);
+  if (!f) return;
+  if (e.data?.type === "ready") draw(f);
+  if (e.data?.type !== "drawn") return;
+  f.drawn = e.data;
+  f.shows = f.asked;
+  if (measured) judge(f);
+  else if (frames.every((x) => x.drawn)) allDrawn();
+});
+
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => frames.forEach(draw));
 // Content cut off at a size fails the check: the widget should drop that size or show less there.
 // Revealed text counts too (it replaces the body when "Show" is tapped). Only in the fit's own fonts: in any other
 // the verdict would be the machine's, so it isn't given (the check says so).
 await document.fonts.ready;
 await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+if (frames.some((f) => !f.drawn)) await Promise.race([new Promise((r) => (allDrawn = r)), new Promise((r) => setTimeout(r, 8000))]);
+measured = true;
+for (const f of frames) f.drawn ? judge(f) : console.error(\`widget \${f.label}: it wasn't drawn.\`);
 const clipped = (el) => el && el.scrollHeight > el.clientHeight + 2;
 if (window.fitFont) for (const fig of sheet.children) {
+  if (fig.querySelector("iframe")) continue;
   const label = fig.querySelector("figcaption").textContent;
   const body = () => fig.querySelector(".jw-body");
   if (clipped(body()) || clipped(fig.querySelector(".jw-text"))) console.error(\`widget \${label}: the content doesn't fit. Show less at this size, or don't offer it.\`);
@@ -208,7 +268,7 @@ async function serveCandidate(req: VisualRequest) {
   let web = "";
   const server = createServer(async (r, res) => {
     const url = new URL(r.url ?? "/", web);
-    const asset = /^\/_platform\/([a-z.]+)$/.exec(url.pathname)?.[1];
+    const asset = /^\/_platform\/([a-z.-]+)$/.exec(url.pathname)?.[1];
     if (asset) {
       const data = await sourceAsset(`platform-ui/${asset}`);
       if (data) return void res.writeHead(200, { "content-type": asset.endsWith(".css") ? "text/css; charset=utf-8" : "text/javascript; charset=utf-8", "access-control-allow-origin": "*" }).end(data);
@@ -220,6 +280,11 @@ async function serveCandidate(req: VisualRequest) {
       if (url.pathname === "/sheet.css") return page("text/css; charset=utf-8", `@layer hewn {${SHEET_CSS}}`);
       if (url.pathname === "/sheet.js") return page(TYPES[".js"], SHEET_JS);
       if (url.pathname === "/api/sheet") return page("application/json", JSON.stringify(req.widgets));
+      // The frame a tool's own widget has on Home: the same page under the same policy, so what is refused there is refused here.
+      if (url.pathname === "/widget-frame") {
+        const frame = widgetFrame(web);
+        return void res.writeHead(200, { ...Object.fromEntries(frame.headers), "cache-control": "no-store" }).end((await frame.text()).replace('<style id="tool">', `${FRAME_FIT}<style id="tool">`));
+      }
       return void res.writeHead(404).end();
     }
     const csp = uiCsp(web, CANDIDATE);
@@ -281,6 +346,8 @@ export interface Page extends MeasuredPage {
   scheme(value: "light" | "dark"): Promise<void>;
   /** What's on screen, as PNG. */
   shot(): Promise<Buffer>;
+  /** Make the screen as tall as the page, up to `maxHeight` CSS px, so `shot` takes all of it with every frame in it painted. */
+  grow(maxHeight?: number): Promise<void>;
   /** The whole page, down to `maxHeight` CSS px, as PNG. */
   wholePage(maxHeight?: number): Promise<Buffer>;
   /**
@@ -421,6 +488,13 @@ export async function launchBrowser(binary: string, opts: { flags?: string[]; lo
         async shot() {
           return Buffer.from((await s("Page.captureScreenshot", { format: "png" })).data, "base64");
         },
+        async grow(maxHeight = 5000) {
+          const { cssContentSize } = await s("Page.getLayoutMetrics");
+          const height = Math.min(Math.ceil(cssContentSize.height), maxHeight);
+          if (height <= screen.height) return;
+          await s("Emulation.setDeviceMetricsOverride", { width: screen.width, height, deviceScaleFactor: screen.scale, mobile: screen.mobile });
+          await sleep(300);
+        },
         async wholePage(maxHeight = 5000) {
           const { cssContentSize } = await s("Page.getLayoutMetrics");
           const height = Math.min(Math.max(Math.ceil(cssContentSize.height), screen.height), maxHeight);
@@ -499,12 +573,21 @@ export function chromiumCheck(browser: string | undefined = findBrowser()): Visu
       if (req.widgets) {
         const sheet = await b.page(desktop);
         await sheet.goto(site.url);
+        // A frame of another origin below the first screen isn't painted: the sheet's picture is the whole sheet.
+        const frames = req.widgets.some((w) => w.layout);
+        if (frames) await sheet.grow();
+        // A widget its tool draws is in a frame, which draws itself again when the scheme turns: each picture waits for that.
+        const drawnIn = (scheme: "light" | "dark") => (frames ? Promise.race([sheet.eval(`window.sheetIn?.("${scheme}")`).catch(() => undefined), sleep(10_000)]) : undefined);
         await sheet.scheme("light");
+        await drawnIn("light");
         const light = await sheet.shot();
         await sheet.scheme("dark");
+        await drawnIn("dark");
         const dark = await sheet.shot();
         const fit = await sheet.eval<boolean>("window.fitFont !== false").catch(() => true);
-        return { errors: [...new Set(sheet.errors)], screenshot: light, screenshotDark: dark, ...(fit ? {} : { notes: [NO_FIT_FONT] }) };
+        // The frame's policy also logs each handler it refused, from Hewn's own script: the sheet's line names them for the builder.
+        const errors = [...new Set(sheet.errors)].filter((e) => !/^security: .*Content Security Policy.*\(\/_platform\/widget-own\.js\)$/.test(e));
+        return { errors, screenshot: light, screenshotDark: dark, ...(fit ? {} : { notes: [NO_FIT_FONT] }) };
       }
 
       // The UI: on the desktop screen (what's on screen is the build page's screenshot, light and
