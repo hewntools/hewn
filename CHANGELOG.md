@@ -21,13 +21,12 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 ### Safety and limits
 
-- **Six security advisories are fixed.** Upgrade to 0.4.16.
-  - [GHSA-r52h-x8xf-43f3](https://github.com/hewntools/hewn/security/advisories/GHSA-r52h-x8xf-43f3): stored secrets could reach other tools in a call chain.
-  - [GHSA-cx87-g573-x4c3](https://github.com/hewntools/hewn/security/advisories/GHSA-cx87-g573-x4c3): checks for stored secrets could hold Hewn up.
-  - [GHSA-45w5-c79f-m2q7](https://github.com/hewntools/hewn/security/advisories/GHSA-45w5-c79f-m2q7): another local account could run a command as Hewn's user.
-  - [GHSA-2mrc-hwx9-4qqh](https://github.com/hewntools/hewn/security/advisories/GHSA-2mrc-hwx9-4qqh): code in Hewn's platform process could leave its sandbox.
-  - [GHSA-rw3f-72gq-57qf](https://github.com/hewntools/hewn/security/advisories/GHSA-rw3f-72gq-57qf): other local accounts could read Hewn's data.
-  - [GHSA-rcmw-pv49-4xv3](https://github.com/hewntools/hewn/security/advisories/GHSA-rcmw-pv49-4xv3): another local account could take your web sign-in.
+- **[GHSA-r52h-x8xf-43f3](https://github.com/hewntools/hewn/security/advisories/GHSA-r52h-x8xf-43f3): stored secrets could reach other tools in a call chain.** Upgrade to 0.4.16.
+- **[GHSA-cx87-g573-x4c3](https://github.com/hewntools/hewn/security/advisories/GHSA-cx87-g573-x4c3): checks for stored secrets could hold Hewn up.** Upgrade to 0.4.16.
+- **[GHSA-45w5-c79f-m2q7](https://github.com/hewntools/hewn/security/advisories/GHSA-45w5-c79f-m2q7): another local account could run a command as Hewn's user.** Upgrade to 0.4.16.
+- **[GHSA-2mrc-hwx9-4qqh](https://github.com/hewntools/hewn/security/advisories/GHSA-2mrc-hwx9-4qqh): code in Hewn's platform process could leave its sandbox.** Upgrade to 0.4.16.
+- **[GHSA-rw3f-72gq-57qf](https://github.com/hewntools/hewn/security/advisories/GHSA-rw3f-72gq-57qf): other local accounts could read Hewn's data.** Upgrade to 0.4.16.
+- **[GHSA-rcmw-pv49-4xv3](https://github.com/hewntools/hewn/security/advisories/GHSA-rcmw-pv49-4xv3): another local account could take your web sign-in.** Upgrade to 0.4.16.
 - **Hewn keeps answering while many calls are checked for stored secrets.** Calls take turns being checked and share what they look for, so a tool that makes many calls at once no longer holds Hewn up or runs it out of memory. A call that runs out of time now says so, instead of "[hidden: too much to check]".
 - **A connection's keys are hidden wherever a chain of tools takes them.** Hewn now hides a tool's stored keys in what every tool whose calls may reach it gives back, in its log and in its failed calls, not only in that tool's own. In a key written as JSON, a password in a connection string or an address is hidden too, and fields that hold public things (a sign-in's scopes, a key file's Google addresses) no longer withhold a result that names them. See [What's protected](docs/threat-model.md#whats-protected).
 - **`hewn` commands talk only to your Hewn.** They send Hewn's keys only to a Hewn that shows it holds them, so another program on its port gets nothing, and `hewn doctor` runs nothing such a program answers with.
