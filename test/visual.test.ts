@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { createSocket } from "node:dgram";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { once } from "node:events";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -14,6 +16,7 @@ import { widgetAppHtml } from "@hewntools/host-workerd/surface/widget-app.ts";
 import type { CapabilityBuilder } from "@hewntools/cli/builders/types.ts";
 import type { Platform } from "@hewntools/core/platform.ts";
 import type { Home } from "@hewntools/cli/home.ts";
+import { processes, signalGroup } from "@hewntools/cli/supervisor/group.ts";
 import { chromiumCheck, findBrowser, launchBrowser, type VisualCheck } from "@hewntools/cli/visual.ts";
 import type { Validation } from "@hewntools/core/platform/validation.ts";
 import { editJson, platformWith, setup } from "./helpers.ts";
@@ -231,6 +234,20 @@ test("the browser's fresh profile keeps WebRTC from sending UDP, as a preference
   try {
     await assert.rejects(launchBrowser(bin), /didn't start/);
     assert.deepEqual(JSON.parse(readFileSync(join(dir, "seen.json"), "utf8")), { webrtc: { ip_handling_policy: "disable_non_proxied_udp" } });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a browser that doesn't get the pipe it is told to use (a wrapper that closes it) skips the check with the browser's own reason", async () => {
+  // A stand-in browser that says what Chromium says when file descriptors 3 and 4 are closed, and won't start.
+  const dir = mkdtempSync(join(tmpdir(), "hewn-fake-browser-"));
+  const bin = join(dir, "chrome");
+  writeFileSync(bin, `#!/bin/sh\necho "[1218/204125.722449:ERROR:headless/lib/headless_content_main_delegate.cc:250] Remote debugging pipe file descriptors are not open." >&2\nexit 1\n`, { mode: 0o755 });
+  try {
+    const r = await chromiumCheck(bin)({ uiDir: dir, manifest: {}, invoke: async () => ({}) });
+    assert.equal(r.skipped, "the browser (chrome) didn't start: Remote debugging pipe file descriptors are not open.");
+    assert.deepEqual(r.errors, []);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -528,11 +545,11 @@ describe("visual validation: widgets", () => {
     assert.equal(await fits(withButtons(71), "large"), false, "71 don't");
   });
 
-  test("a list shows the rows its box holds and counts the rest; in a chat, where the card grows with its rows, its size says how many; a large widget's buttons wrap to a second row (#263)", { skip: !anyBrowser && "no Chromium-based browser on this machine" }, async () => {
+  test("a list shows the rows its box holds and counts the rest; in a chat, where the card grows with its rows, its size says how many; a large widget's buttons wrap to a second row (#263); a box that grows gets its rows back (#378)", { skip: !anyBrowser && "no Chromium-based browser on this machine" }, async () => {
     // The chat's page styles its card as tall as its content (#w .jw { height: auto }): its own CSS, with Home's boxes beside it.
     const chat = /<style>([\s\S]*)<\/style>/.exec(await widgetAppHtml(sourceAsset))![1];
-    const html = `<!doctype html><meta charset="utf-8"><style>${chat}</style><style>.box { margin: 8px; } .box.small { width: 158px; height: 158px; } .box.medium { width: 338px; height: 158px; } .box.large { width: 338px; height: 354px; }</style>
-<div id="home"></div><div id="w"></div><div id="buttons"></div><div id="shown" class="box small"></div>
+    const html = `<!doctype html><meta charset="utf-8"><style>${chat}</style><style>.box { margin: 8px; } .box.small { width: 158px; height: 158px; } .box.medium { width: 338px; height: 158px; } .box.large { width: 338px; height: 354px; } .grows { transition: width .2s ease, height .2s ease; }</style>
+<div id="home"></div><div id="w"></div><div id="buttons"></div><div id="shown" class="box small"></div><div id="kept" class="box small grows"></div>
 <script type="module">
 import { renderWidget } from "/platform-ui/widgets.js";
 const view = { template: "list", items: ["One", "Two", "Three", "Four", "Five"].map((title) => ({ title, detail: "A line under it" })) };
@@ -544,11 +561,29 @@ for (const size of ["small", "medium", "large"]) {
 const long = { template: "text", text: "A note.", buttons: [1, 2].map((n) => ({ label: "Mark the whole thing as done today", operation: "done@" + n })) };
 for (const size of ["medium", "large"]) renderWidget(document.getElementById("buttons").appendChild(Object.assign(document.createElement("div"), { className: "box " + size })), long, { size, title: "Note", onButton: () => {} });
 renderWidget(document.getElementById("shown"), { ...view, reveal: "A long answer. ".repeat(30) }, { size: "small", title: "List" });
+// A box that changes size over a moment and keeps the widget it has.
+renderWidget(document.getElementById("kept"), view, { size: "small", title: "List" });
+</script>`;
+    // A widget's preview as Info and the add sheet draw it (widgetPreview, web/app/widgets.js), with the web client's
+    // own styles: a size switch sets the box's class, which animates its width and height, and draws the widget anew.
+    const [ui, app] = [text((await sourceAsset("platform-ui/ui.css"))!), text((await sourceAsset("web/app.css"))!)];
+    const previewHtml = `<!doctype html><meta charset="utf-8"><style>${ui}</style><style>${app}</style>
+<div class="widget-preview-stage"><div id="preview" class="widget-preview w-small"><div class="widget-slot"></div></div></div>
+<script type="module">
+import { renderWidget } from "/platform-ui/widgets.js";
+const view = { template: "list", items: ["One", "Two", "Three", "Four", "Five"].map((title) => ({ title, detail: "A line under it" })) };
+window.draw = (size) => {
+  const preview = document.getElementById("preview");
+  preview.className = "widget-preview w-" + size;
+  renderWidget(preview.firstElementChild, view, { size, title: "List" });
+};
+draw("small");
 </script>`;
     const server = createServer(async (req, res) => {
-      const asset = req.url === "/" ? undefined : await sourceAsset(req.url!.slice(1));
-      if (req.url !== "/" && !asset) return void res.writeHead(404).end();
-      res.writeHead(200, { "content-type": req.url === "/" ? "text/html" : "text/javascript" }).end(asset ? text(asset) : html);
+      const own = req.url === "/" ? html : req.url === "/preview" ? previewHtml : undefined;
+      const asset = own ? undefined : await sourceAsset(req.url!.slice(1));
+      if (!own && !asset) return void res.writeHead(404).end();
+      res.writeHead(200, { "content-type": own ? "text/html" : "text/javascript" }).end(asset ? text(asset) : own);
     }).listen(0, "127.0.0.1");
     const b = await launchBrowser(anyBrowser!);
     try {
@@ -569,9 +604,187 @@ renderWidget(document.getElementById("shown"), { ...view, reveal: "A long answer
       await page.eval(`document.querySelector("#shown .jw-show").click()`);
       await new Promise((r) => setTimeout(r, 400));
       assert.deepEqual(await page.eval(`[!!document.querySelector("#shown .jw-reveal"), document.querySelector("#shown .jw-more")?.textContent ?? null]`), [true, null]);
+      // A box that grows over a moment (hewn #378): the list is first fitted while the box is still small; grown, it
+      // has every row. Small again, two rows and the count, as before.
+      const grow = async (size: string) => {
+        await page.eval(`document.getElementById("kept").className = "box grows ${size}"`);
+        await new Promise((r) => setTimeout(r, 700));
+        return shown("#kept");
+      };
+      assert.deepEqual(await shown("#kept"), ["2 +3 more"]);
+      assert.deepEqual(await grow("large"), ["5 all"]);
+      assert.deepEqual(await grow("small"), ["2 +3 more"]);
+      // The same in a widget's preview, where the switch draws the widget anew: small to large shows all five rows,
+      // back to small two and the count, medium (as tall as small) the same, large all five again.
+      const preview = await b.page({ name: "preview", width: 800, height: 600, mobile: false, scale: 1 });
+      await preview.goto(`http://127.0.0.1:${(server.address() as AddressInfo).port}/preview`, 700);
+      assert.deepEqual(preview.errors, []);
+      const at = async (size?: string) => {
+        if (size) await preview.eval(`draw(${JSON.stringify(size)})`), await new Promise((r) => setTimeout(r, 700));
+        return preview.eval<string>(`(() => { const w = document.querySelector("#preview .jw"); return w.querySelectorAll(".jw-item").length + " " + (w.querySelector(".jw-more")?.textContent ?? "all") + " in " + w.offsetWidth + "×" + w.offsetHeight; })()`);
+      };
+      assert.equal(await at(), "2 +3 more in 158×158");
+      assert.equal(await at("large"), "5 all in 338×354");
+      assert.equal(await at("small"), "2 +3 more in 158×158");
+      assert.equal(await at("medium"), "2 +3 more in 338×158");
+      assert.equal(await at("large"), "5 all in 338×354");
     } finally {
       await b.close();
       server.close();
+    }
+  });
+});
+
+describe("the browser ends with the process that started it (#388)", () => {
+  // On every machine with a browser: the system closes the browser's pipe on macOS and on Linux alike.
+  const browser = findBrowser();
+  const skip = !browser && "no Chromium-based browser on this machine";
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  /**
+   * What a process of its own runs: it starts the browser, as a check does. With "close" it closes the browser and
+   * ends by itself. Otherwise it says "started" and never closes it. Either way it ends after a minute at the latest,
+   * so that a test run that is itself killed leaves nothing for long. With "another", it runs as if it were another
+   * user.
+   */
+  const STARTER = `import { launchBrowser } from "@hewntools/cli/visual.ts";
+const [, browser, how, user] = process.argv;
+const limit = setTimeout(() => process.exit(1), 60_000);
+if (how === "close") limit.unref();
+const uid = process.getuid();
+if (user === "another") process.getuid = () => uid + 1;
+const b = await launchBrowser(browser);
+if (how === "close") await b.close();
+else console.log("started");`;
+  /**
+   * Start that process with `dir` as its temp folder: a process with no Hewn home (these tests, the bench) has the
+   * browser's profile there. It leads a process group of its own, which is stopped after each test: a failing run
+   * leaves no browser. `timeout` is spawn's own.
+   */
+  const groups: number[] = [];
+  afterEach(() => {
+    for (const group of groups.splice(0)) signalGroup(group, "SIGKILL", true);
+  });
+  const start = (dir: string, opts: { close?: boolean; timeout?: number; user?: "another"; path?: string; browser?: string } = {}) => {
+    const proc = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", "--input-type=module", "-e", STARTER, opts.browser ?? browser!, opts.close ? "close" : "hold", opts.user ?? "this"], {
+      cwd: join(import.meta.dirname, ".."),
+      env: { ...process.env, TMPDIR: dir, ...(opts.path ? { PATH: opts.path } : {}) },
+      stdio: ["ignore", "pipe", "inherit"],
+      detached: true,
+      ...(opts.timeout ? { timeout: opts.timeout } : {}),
+    });
+    groups.push(proc.pid!);
+    const exit = once(proc, "exit") as Promise<[number | null, NodeJS.Signals | null]>;
+    const started = Promise.race([once(proc.stdout!, "data").then(() => true), exit.then(() => false)]);
+    // How it ended, or that it hasn't after half a minute: a test never waits for good on a process that hangs.
+    const ended = Promise.race([exit, new Promise<"still running">((r) => setTimeout(r, 30_000, "still running").unref())]);
+    return { proc, exit, started, ended };
+  };
+  const scratch = () => mkdtempSync(join(tmpdir(), "hewn-starter-"));
+  /** The profile folders in `dir`. */
+  const profiles = (dir: string) => readdirSync(dir).filter((name) => name.startsWith("hewn-browser-")).sort();
+  /** A profile folder from before, in `dir`: nothing was added to it for five minutes. */
+  const settled = (dir: string, name: string) => {
+    const before = new Date(Date.now() - 5 * 60_000);
+    mkdirSync(join(dir, name), { recursive: true });
+    utimesSync(join(dir, name), before, before);
+  };
+  /** How many running processes have `name` in their command line: a browser and its helpers have their profile folder's. */
+  const running = (name: string) => processes().filter(([, command]) => command.includes(name)).length;
+  /** Whether no process has `name` in its command line any more, a few seconds on (a full browser takes five to quit). */
+  const gone = async (name: string) => {
+    for (const until = Date.now() + 20_000; running(name) && Date.now() < until; ) await sleep(200);
+    return running(name) === 0;
+  };
+
+  test("a SIGKILL to the process: no browser is left a few seconds later, and the next start removes the profile folder it left", { skip, timeout: 120_000 }, async () => {
+    const dir = scratch();
+    const first = start(dir);
+    try {
+      assert.equal(await first.started, true, "the browser started");
+      const [profile] = profiles(dir);
+      assert.ok(running(profile) > 0, "the browser runs");
+      first.proc.kill("SIGKILL");
+      await first.exit;
+      assert.equal(await gone(profile), true, "no browser is left");
+      assert.deepEqual(profiles(dir), [profile], "its profile folder stays: nothing was there to remove it");
+      settled(dir, profile);
+      assert.deepEqual(await start(dir, { close: true }).ended, [0, null], "the next start, and its close()");
+      assert.deepEqual(profiles(dir), []);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("the same when a timeout ends the process (spawn's `timeout`, a SIGTERM: no close() runs)", { skip, timeout: 180_000 }, async () => {
+    // The timeout must end a browser that is up: on a machine too busy to start one in 5 s, a longer one is tried.
+    for (let timeout = 5_000; ; timeout *= 2) {
+      const dir = scratch();
+      const starter = start(dir, { timeout });
+      try {
+        const started = await starter.started;
+        const [, signal] = await starter.exit;
+        if (!started && timeout < 40_000) continue;
+        assert.equal(started, true, "the browser started before the timeout");
+        assert.equal(signal, "SIGTERM");
+        const [profile] = profiles(dir);
+        assert.equal(await gone(profile), true, "no browser is left");
+        return;
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+  });
+
+  test("a start removes only a profile folder whose browser is gone: not one a browser still runs on, one made a moment ago, or another user's", { skip, timeout: 120_000 }, async () => {
+    const dir = scratch();
+    const [left, inUse, fresh] = ["hewn-browser-left00", "hewn-browser-inuse0", "hewn-browser-fresh0"];
+    // A stand-in for a browser that still runs on its profile folder: a process with the folder in its command line.
+    const other = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60_000)", "--", `--user-data-dir=${join(dir, inUse)}`], { stdio: "ignore" });
+    try {
+      settled(dir, left);
+      settled(dir, inUse);
+      mkdirSync(join(dir, fresh));
+      assert.deepEqual(await start(dir, { close: true, user: "another" }).ended, [0, null]);
+      assert.deepEqual(profiles(dir), [fresh, inUse, left], "another user's start removes none of them");
+      // Where the processes are read from `ps` (macOS): a `ps` that prints a line and fails gives no list, and with no
+      // list nothing is removed. Linux reads /proc, which is always there.
+      if (!existsSync("/proc/self/stat")) {
+        const bin = join(dir, "bin");
+        mkdirSync(bin);
+        writeFileSync(join(bin, "ps"), "#!/bin/sh\necho '    1 /sbin/launchd'\nexit 1\n", { mode: 0o755 });
+        assert.deepEqual(await start(dir, { close: true, path: bin }).ended, [0, null]);
+        assert.deepEqual(profiles(dir), [fresh, inUse, left], "a start that can't list the processes removes none of them");
+      }
+      assert.deepEqual(await start(dir, { close: true }).ended, [0, null]);
+      assert.deepEqual(profiles(dir), [fresh, inUse]);
+    } finally {
+      other.kill("SIGKILL");
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a wrapper that starts the browser as its own child, not with exec: close() still ends the browser, and the process ends by itself", { skip, timeout: 60_000 }, async () => {
+    const dir = scratch();
+    const wrapper = join(dir, "browser");
+    writeFileSync(wrapper, `#!/bin/sh\n"${browser}" "$@"\n`, { mode: 0o755 });
+    const starter = start(dir, { close: true, browser: wrapper });
+    try {
+      assert.deepEqual(await starter.ended, [0, null]);
+      assert.equal(await gone(dir), true, "no browser is left");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a normal close() works as before: the browser is gone, its profile folder too, and the process ends by itself", { skip, timeout: 60_000 }, async () => {
+    const dir = scratch();
+    const starter = start(dir, { close: true });
+    try {
+      assert.deepEqual(await starter.ended, [0, null]);
+      assert.deepEqual(profiles(dir), []);
+      assert.equal(await gone(dir), true, "no browser is left");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });
