@@ -718,10 +718,14 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
 
   // Home: a layout of icons and widgets. Widgets draw their cached view first, then refresh one by one. `changes`: where
   // Home's question for what changed since starts.
-  if (resource === "home" && !id && method === "GET") return { layout: platform.homeLayout(owner), gallery: platform.widgetGallery(owner), changes: platform.homeChanges(owner, null).at };
+  if (resource === "home" && !id && method === "GET") return { layout: platform.homeLayout(owner), sort: platform.homeSort(owner), gallery: platform.widgetGallery(owner), changes: platform.homeChanges(owner, null).at };
   // An open Home's question, every few seconds: what changed since it last asked.
   if (resource === "home" && id === "changes" && method === "GET") return platform.homeChanges(owner, url.searchParams.get("since"));
-  if (resource === "home" && id === "layout" && method === "PUT") return { layout: platform.setHomeLayout(owner, (await readJson(req)).entries) };
+  // `sort` ("az", or null for the owner's own order) is saved with the layout when it's sent.
+  if (resource === "home" && id === "layout" && method === "PUT") {
+    const b = await readJson(req);
+    return { layout: platform.setHomeLayout(owner, b.entries, b.sort), sort: platform.homeSort(owner) };
+  }
   if (resource === "home" && id === "widgets" && sub && arg === "refresh" && method === "POST") return platform.refreshHomeWidget(owner, sub);
   // A press on a widget's button: the call and the redraw in one step.
   if (resource === "home" && id === "widgets" && sub && arg === "press" && method === "POST") {

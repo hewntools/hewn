@@ -1011,6 +1011,12 @@ describe("web client (owner surface)", () => {
       assert.equal(put.status, 200);
       assert.deepEqual(put.json.layout.map((e: any) => e.key ?? e.id), ["w1", "ui-counter"]);
       assert.equal((await api("/home/layout", { method: "PUT", body: { entries: [{ ...entries[0], size: "large" }] } })).status, 400);
+      // The A–Z order comes with Home and is saved with the layout (#270).
+      assert.equal(home.sort, null);
+      assert.equal((await api("/home/layout", { method: "PUT", body: { entries, sort: "az" } })).json.sort, "az");
+      assert.equal((await api("/home")).json.sort, "az");
+      assert.equal((await api("/home/layout", { method: "PUT", body: { entries, sort: "za" } })).status, 400);
+      assert.equal((await api("/home/layout", { method: "PUT", body: { entries, sort: null } })).json.sort, null);
       const r = (await api("/home/widgets/w1/refresh", { method: "POST" })).json;
       assert.equal(r.view.template, "stat");
       assert.equal(r.error, null);
