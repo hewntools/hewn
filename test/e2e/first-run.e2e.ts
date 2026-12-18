@@ -2902,6 +2902,25 @@ export const operations = {
       await menuOf(1);
       await page.locator(".menu.context button", { hasText: "Move earlier" }).click();
       await savedAs("the order saved after Move earlier, again", earlier);
+      // From the keyboard: Shift+F10 opens the focused tile's menu, and after a move the focus is on that tile again,
+      // at its new place, so the next move starts from it.
+      const viaKeys = async (line: string) => {
+        await page.keyboard.press("Shift+F10");
+        await page.locator(".menu.context").waitFor();
+        for (let i = 0; i < 14 && (await page.evaluate(() => document.activeElement?.textContent)) !== line; i++) await page.keyboard.press("ArrowDown");
+        await page.keyboard.press("Enter");
+        await page.locator(".menu.context").waitFor({ state: "detached" });
+        return page.evaluate(() => {
+          const el = document.activeElement as HTMLElement | null;
+          return el?.dataset.id ?? el?.dataset.key ?? el?.tagName;
+        });
+      };
+      await page.locator(TILES).nth(0).focus();
+      if ((await viaKeys("Move later")) !== earlier[0]) throw new Error("after Move later from the keyboard the focus isn't on the moved tile");
+      same("the order after Move later from the keyboard", await orderOf(page), run);
+      if ((await viaKeys("Move earlier")) !== earlier[0]) throw new Error("after Move earlier from the keyboard the focus isn't on the moved tile");
+      same("the order after Move earlier from the keyboard", await orderOf(page), earlier);
+      await savedAs("the order saved after the keyboard's two moves", earlier);
       // A widget moves the same way.
       const was = earlier.indexOf(widgetKey);
       const later = was < earlier.length - 1;
