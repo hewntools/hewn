@@ -2432,9 +2432,10 @@ export const operations = {
         }
       }
 
-      // Every tool hidden and one small widget: Home's grid is three columns (the widget's two, and New). In Edit Home
-      // the widget made medium, then large, gets its four columns, and small again the grid is its two: the columns
-      // are worked out again when a tile is hidden or a widget changes size.
+      // Every tool hidden and one small widget: Home's grid is three columns (the widget's two, and New), and stays so
+      // where it stands when Edit Home opens (New's column counts there too, though New isn't shown). In Edit Home the
+      // widget made medium, then large, gets its four columns beside New's, and small again the grid is three: the
+      // columns are worked out again when a tile is hidden or a widget changes size.
       const laid = (await okJson("Home", ownerApi("/home"))).layout.map(storedEntry);
       const small = laid.find((e: any) => e.type === "widget" && e.id === "size-counter" && e.size === "small");
       await okJson("hiding every tool", ownerApi("/home/layout", "PUT", { entries: [...laid.filter((e: any) => e.type === "icon").map((e: any) => ({ ...e, hidden: true })), small] }));
@@ -2451,13 +2452,16 @@ export const operations = {
             const grid = document.querySelector<HTMLElement>(".home-grid")!;
             const w = grid.querySelector<HTMLElement>(".tile-widget")!;
             const [g, r] = [grid.getBoundingClientRect(), w.getBoundingClientRect()];
-            return { columns: getComputedStyle(grid).gridTemplateColumns.split(" "), width: w.offsetWidth, inside: r.left >= g.left - 0.5 && r.right <= g.right + 0.5 };
+            return { columns: getComputedStyle(grid).gridTemplateColumns.split(" "), width: w.offsetWidth, inside: r.left >= g.left - 0.5 && r.right <= g.right + 0.5, left: Math.round(g.left), across: Math.round(g.width) };
           });
-        const columns = (await grid()).columns;
-        if (columns.join(" ") !== "68px 68px 68px") throw new Error(`Home with one small widget and New has columns ${columns.join(" ")}`);
+        const onHome = await grid();
+        if (onHome.columns.join(" ") !== "68px 68px 68px") throw new Error(`Home with one small widget and New has columns ${onHome.columns.join(" ")}`);
         await p.keyboard.press("e");
         await p.locator(".home-grid.editing").waitFor();
-        for (const [size, cols] of [["medium", 4], ["large", 4], ["small", 2]] as const) {
+        const editing = await grid();
+        if (editing.columns.join(" ") !== "68px 68px 68px" || editing.left !== onHome.left || editing.across !== onHome.across)
+          throw new Error(`Edit Home moved a short Home: its grid went from ${onHome.left} px (${onHome.across} px wide) to ${editing.left} px (${editing.across} px wide), columns ${editing.columns.join(" ")}`);
+        for (const [size, cols] of [["medium", 5], ["large", 5], ["small", 3]] as const) {
           await widget.locator(".size-tag").click();
           await p.locator(`.tile-widget.w-${size}[aria-label="Count, Size Counter widget"]`).waitFor();
           const seen = await grid();
@@ -2610,7 +2614,11 @@ export const operations = {
             const az = [...els[1].querySelectorAll("button")].at(-1)!;
             const mid = az.getBoundingClientRect();
             const tiles = [...document.querySelectorAll(".home-grid > *")].map((el) => el.getBoundingClientRect()).filter((r) => r.width);
+            // A tool's ×: where it stands in its tile, beside the icon's corner (places in the layout: tiles never hold still here).
+            const tool = document.querySelector<HTMLElement>(".home-grid > .tile[data-id]:not([hidden])")!;
+            const [x, icon] = [tool.querySelector<HTMLElement>(".edit-x")!, tool.querySelector<HTMLElement>(".app-icon")!];
             return {
+              cross: `${icon.offsetLeft - x.offsetLeft} ${icon.offsetTop - x.offsetTop}`,
               sideways: document.documentElement.scrollWidth > width,
               inside: [add, order, done].every((r) => r.left >= 0 && r.right <= width),
               // 16 px each side of the bar, 8 px between its parts.
@@ -2635,6 +2643,8 @@ export const operations = {
           if (bar.rows === 2 && bar.under !== 8) throw new Error(`${on} the order isn't 8 px under + Add widget from the bar's left edge: ${bar.edges}`);
           if (letters && bar.rows !== 2) throw new Error(`${on} Edit Home's bar is still one row: the case tests nothing (${bar.edges})`);
           if (!bar.below) throw new Error(`${on} Home's tiles start under Edit Home's bar`);
+          // A tool's × is on the corner of its 60 px icon: its 24 px box starts 8 px left of the icon and 6 px above it.
+          if (bar.cross !== "8 6") throw new Error(`${on} a tool's × starts ${bar.cross} px left of and above its icon's corner, not 8 6`);
           await phone.screenshot({ path: shot(letters ? `home-az-phone-edit-${width}-wider` : width === 390 ? "home-az-phone-edit" : `home-az-phone-edit-${width}`), fullPage: true });
         } finally {
           await ctx.close();
