@@ -20,13 +20,14 @@ Right-click a tool for its menu:
 - **Open**, **Change…**, **Polish…** (a tool with a screen of its own: a second look at its design, [below](#a-tools-page)) and **Info**
 - **Widgets…**, **Activity** and **Versions**
 - **Rename**, **Set icon…** (draw a 5×5 glyph and pick its colour, or upload an image), **Share…** (the tool as a file or a link: [Sharing tools](sharing.md)) and **Export data**
+- **Move earlier** and **Move later**: the tile's place on Home, one place at a time (not while Home is in A–Z order, where a tool's place is its name's)
 - **Delete…**
 
-Right-click a widget for **Open**, **Refresh**, **Options…** (for a widget that takes options, such as which item to show: the same form as when you added it, with a preview), **Change…** and **Remove widget**.
+Right-click a widget for **Open**, **Refresh**, **Options…** (for a widget that takes options, such as which item to show: the same form as when you added it, with a preview), **Change…**, **Move earlier** and **Move later** (its place on Home, one place at a time) and **Remove widget**.
 
 **Edit Home:** right-click empty space and choose Edit Home, or press `e`. Then:
 
-- Drag tiles to move them.
+- Drag tiles to move them. On a phone, hold a tile until it lifts, then drag it: a dashed gap shows where it will land. A swipe still scrolls Home, and a lifted tile held at the top or bottom of the screen scrolls it too. Without dragging: a tile's menu has **Move earlier** and **Move later**, one place at a time. On a phone, open that menu outside Edit Home (press and hold the tile): in Edit Home a hold lifts the tile.
 - **My order** or **A–Z** sets how your tools are ordered. With **A–Z** they stay in alphabetical order, and a new tool lands in its place. Widgets stay where they are, and you can still drag a widget, though not a tool. **My order** keeps every tile where it is at that moment, and tools drag again.
 - Tap a widget's size tag (S, M or L, or XS for a strip) to switch to its next size, or × to remove it.
 - × on a tool hides it from Home: it's still in search, and **Show on Home** in its menu brings it back.
