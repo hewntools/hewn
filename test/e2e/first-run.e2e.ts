@@ -2929,9 +2929,21 @@ export const operations = {
           await press("Tick Post the letter");
           await press("About");
           await big.locator(".jw-own.busy").waitFor({ timeout: 1200 });
-          // The line runs along the tile's top from its left edge to its right one (the tile's corners cut it).
-          const line = await big.locator(".jw-own.busy").evaluate((el: Element) => [getComputedStyle(el, "::after").left, getComputedStyle(el, "::after").right, getComputedStyle(el, "::after").top].join());
-          if (line !== "0px,0px,0px") throw new Error(`${where}: the busy line isn't edge to edge: ${line}`);
+          // The line is the tile's top edge, from its left side to its right one: it follows the tile's corners
+          // (a top border only, at the tile's own radius). It lies over the whole tile and takes no pointer, so
+          // one of Hewn's buttons under it is still what a tap there reaches.
+          const line = await big.locator(".jw-own.busy").evaluate((el: Element) => {
+            const s = getComputedStyle(el, "::after");
+            const under = el.querySelector('.jw-tap[aria-label="Clear ticked"]')!.getBoundingClientRect();
+            return {
+              sides: [s.left, s.right, s.top, s.bottom].join(),
+              borders: [s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth].join(),
+              radius: s.borderTopLeftRadius === getComputedStyle(el).borderTopLeftRadius && parseFloat(s.borderTopLeftRadius) > 0,
+              pointer: s.pointerEvents,
+              reached: document.elementFromPoint(under.left + under.width / 2, under.top + under.height / 2)?.getAttribute("aria-label"),
+            };
+          });
+          if (JSON.stringify(line) !== JSON.stringify({ sides: "0px,0px,0px,0px", borders: "2px,0px,0px,0px", radius: true, pointer: "none", reached: "Clear ticked" })) throw new Error(`${where}: the busy line is ${JSON.stringify(line)}`);
           await p.screenshot({ path: shot(`widget-taps-busy-${width}-${scheme}`) });
           await p.waitForFunction(() => !document.querySelector(".tile-widget.w-large .jw-own.busy, .tile-widget.w-large .jw-tap[aria-busy]"), null, { timeout: 10_000 });
           slow = 0;
