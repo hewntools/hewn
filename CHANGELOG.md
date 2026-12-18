@@ -23,6 +23,10 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 - **What a widget's tap does comes from its layout, never from its data.** Hewn keeps each drawing's taps on its own side and the page sends only which one was pressed. A tap runs only on the tool's own operations, and only while the widget's current drawing has it. See [the threat model](docs/threat-model.md#what-isnt-protected).
 
+### Fixes
+
+- In a tool's change panel and on a phone, the row under the message box no longer runs off the box's left edge and cuts **Attach**. Where its controls don't fit on one line, they go on to a second. See [Asking Hewn's builder](docs/building-tools.md#asking-hewns-builder).
+
 ## 0.4.16 (2026-12-17)
 
 ### New

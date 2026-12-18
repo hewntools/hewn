@@ -2740,6 +2740,66 @@ export const operations = {
       await sv.admin("settings", { jobModels: models({ model: "fable", effort: "high" }) });
     }
   });
+  await step("the row under a box (Attach, Draft now, the model, Send) stays inside it with every control whole: in the Change drawer at its usual width and on a phone; New's row is one line where it fits (#353)", async () => {
+    const models = (m: Record<string, string>) => ({ builder: { claude: m }, intake: { claude: m } });
+    // The intake asks first (it's stubbed here), so Draft now shows.
+    const questions = { kind: "questions", message: "A few things first.", questions: ["Daily or weekly?"] };
+    // A browser of its own: the drawer at the width it has before anyone drags it (420 px, its narrowest too).
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    await ctx.addCookies(await page.context().cookies());
+    const p = await ctx.newPage();
+    await p.route("**/api/intake", (r: any) => r.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: `event: reply\ndata: ${JSON.stringify(questions)}\n\n` }));
+    /** The row's controls that show: each one's edges against its box's, the line it's on, and whether its words are cut. */
+    const row = (within: string): Promise<{ words: string; out: boolean; line: number; cut: boolean }[]> =>
+      p.evaluate((within: string) => {
+        const tools = document.querySelector(`${within} .composer-tools`);
+        if (!tools) throw new Error(`no row under a box in ${within}`);
+        const box = tools.closest(".composer")!.getBoundingClientRect();
+        const cut = (e: Element) => e.scrollWidth > e.clientWidth;
+        return [...tools.children]
+          .filter((e) => !(e as HTMLElement).hidden)
+          .map((e) => {
+            const r = e.getBoundingClientRect();
+            return { words: e.textContent ?? "", out: r.left < box.left - 0.5 || r.right > box.right + 0.5, line: Math.round(r.top + r.height / 2), cut: cut(e) || [...e.children].some(cut) };
+          });
+      }, within);
+    const inside = async (where: string, within: string, want: number, cutOk = false) => {
+      const controls = await row(within);
+      if (controls.length !== want || controls.some((c) => c.out || (c.cut && !(cutOk && /Claude Code/.test(c.words))))) throw new Error(`${where}: ${JSON.stringify(controls)}`);
+      return controls;
+    };
+    try {
+      // The longest name the list has: who builds, the model, the effort.
+      await sv.admin("settings", { jobModels: models({ model: "sonnet", effort: "medium" }) });
+      await p.goto(`${web}/#/run/reading-list?change=1`);
+      await p.locator(".drawer .model-chip").getByText(/Sonnet/).waitFor();
+      const box = p.locator(".drawer").getByRole("textbox", { name: "Message" });
+      await box.fill("Add a weekly total");
+      await box.press("Enter");
+      await p.locator(".drawer").getByRole("button", { name: "Draft now" }).waitFor();
+      await inside("the drawer at 420 px", ".drawer", 4);
+      for (const width of [390, 360]) {
+        await p.setViewportSize({ width, height: 844 });
+        await p.waitForTimeout(300);
+        await inside(`the drawer on a ${width} px phone`, ".drawer", 4);
+      }
+      // A full model name, typed, at its longest (100 characters): wider than the row by itself, so its chip ends in …
+      await sv.admin("settings", { jobModels: models({ model: `claude-${"sonnet-".repeat(13)}xy`, effort: "medium" }) });
+      await p.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      await p.locator(".drawer .model-chip").getByText(/sonnet-sonnet/).waitFor({ timeout: 5000 });
+      await inside("the drawer on a 360 px phone, with a name wider than the row", ".drawer", 4, true);
+      // New's box has the same row: where it fits, it's one line, as before.
+      await sv.admin("settings", { jobModels: models({ model: "sonnet", effort: "medium" }) });
+      await p.setViewportSize({ width: 1280, height: 900 });
+      await p.goto(`${web}/#/new`);
+      await p.locator(".model-chip").getByText(/Sonnet/).waitFor();
+      const lines = new Set((await inside("New's box", ".moment-col", 3)).map((c) => c.line));
+      if (lines.size !== 1) throw new Error(`New's row is on ${lines.size} lines at 1280 px`);
+    } finally {
+      await ctx.close();
+      await sv.admin("settings", { jobModels: models({ model: "fable", effort: "high" }) });
+    }
+  });
   await step("a link in a tool's own screen to one of Hewn's pages opens it signed in, here or in a new tab as it asks, and never sends for the owner (#114)", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-links-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
