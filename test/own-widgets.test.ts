@@ -4,7 +4,7 @@
 // Home in a real browser are in the e2e.
 import assert from "node:assert/strict";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import type { Server } from "node:http";
+import { request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -568,9 +568,23 @@ describe("a tool's own widget: the frame it is shown in", () => {
     await new Promise((r) => server.close(r));
     t.cleanup();
   });
+  // As a browser on the web client's address asks: to the loopback, with that address as Host. A browser knows
+  // hewn.localhost by itself; a machine's own resolver may not (macOS in CI), so the name is never looked up here.
+  const get = (path: string, init: { method?: string; headers?: Record<string, string> } = {}) =>
+    new Promise<{ status: number; headers: { get(name: string): string | null }; text(): Promise<string> }>((ok, fail) => {
+      const { port, host } = new URL(web);
+      const r = request({ host: "127.0.0.1", port, path, method: init.method ?? "GET", headers: { host, ...init.headers } }, (m) => {
+        let body = "";
+        m.setEncoding("utf8");
+        m.on("data", (c) => (body += c));
+        m.on("end", () => ok({ status: m.statusCode ?? 0, headers: { get: (name) => [m.headers[name]].flat()[0] ?? null }, text: async () => body }));
+      });
+      r.on("error", fail);
+      r.end();
+    });
 
   test("one page with no data, for anyone: only Hewn's two scripts run in it, nothing loads from outside, and only the web client frames it", async () => {
-    const r = await fetch(`${web}/widget-frame`);
+    const r = await get("/widget-frame");
     assert.equal(r.status, 200);
     assert.equal(r.headers.get("set-cookie"), null);
     assert.equal(
@@ -584,21 +598,21 @@ describe("a tool's own widget: the frame it is shown in", () => {
     assert.match(page, new RegExp(`<script type="module" src="${web}/_platform/widget-frame\\.js"></script>`));
     assert.equal(page.match(/<script/g)?.length, 1);
     assert.doesNotMatch(page, /\son[a-z]+=/, "no inline handler");
-    assert.notEqual((await fetch(`${web}/widget-frame`, { method: "POST" })).status, 200);
+    assert.notEqual((await get("/widget-frame", { method: "POST" })).status, 200);
   });
 
   test("its scripts are Hewn's files, served to the frame's own origin", async () => {
     for (const name of ["widget-frame.js", "widget-own.js"]) {
-      const r = await fetch(`${web}/_platform/${name}`, { headers: { origin: "null" } });
+      const r = await get(`/_platform/${name}`, { headers: { origin: "null" } });
       assert.equal(r.status, 200, name);
       assert.match(r.headers.get("content-type") ?? "", /javascript/);
       assert.equal(r.headers.get("access-control-allow-origin"), "*");
     }
-    assert.match(await (await fetch(`${web}/_platform/widget-frame.js`)).text(), /import \{ drawOwn, inCorner, measure \} from "\.\/widget-own\.js";/);
+    assert.match(await (await get("/_platform/widget-frame.js")).text(), /import \{ drawOwn, inCorner, measure \} from "\.\/widget-own\.js";/);
   });
 
   test("the web client may frame that page and nothing else new", async () => {
-    const csp = (await fetch(`${web}/`)).headers.get("content-security-policy") ?? "";
+    const csp = (await get("/")).headers.get("content-security-policy") ?? "";
     assert.match(csp, new RegExp(`frame-src ${web}/tools/ ${web}/try/ ${web}/widget-frame;`));
     assert.match(csp, /script-src 'self';/);
   });
