@@ -557,14 +557,14 @@ describe("a tool's own widget: the check's sheet, in a real browser", () => {
 
   test("the corner Hewn keeps for the tool's icon: text, a picture, a drawing or a box there fails, each named; what fills the widget, is cut off before it or stands below it passes; dark is held to it too", { skip }, async () => {
     const keep = "Keep the top right 36 × 36 px free at this size: Hewn puts the tool's icon there.";
-    const cases: [name: string, css: string, html: string, found: string | null][] = [
+    const cases: [name: string, css: string, html: string, found: string | null, where?: string][] = [
       ["text", ".t { padding: 10px; text-align: right; } .t p { margin: 0; }", `<div class="t"><p>{{count}} notes</p></div>`, `the text "2 notes" is`],
       ["picture", ".t { padding: 10px; text-align: right; }", `<div class="t"><img alt="" width="24" height="24" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></div>`, "a picture (<img>) is"],
       ["drawing", ".t { height: 100%; } svg { display: block; }", `<div class="t"><svg viewBox="0 0 150 150" width="150" height="150"><circle cx="135" cy="18" r="10" fill="currentColor"/></svg></div>`, "a drawing (<svg>) is"],
       ["band", ".band { height: 30px; background: var(--accent); }", `<div class="band"></div>`, `a box (<div class="band">) is`],
       ["rule", ".row { height: 20px; border-bottom: 1px solid var(--border); }", `<div class="row"></div>`, `a box (<div class="row">) is`],
       ["both", ".t { padding: 10px; text-align: right; background: var(--accent); height: 20px; } .t p { margin: 0; }", `<div class="t"><p>{{count}}</p></div>`, `the text "2", a box (<div class="t">) are`],
-      ["dark-only", ".t { padding: 10px; } .d { display: none; margin: 0; text-align: right; } [data-theme=dark] .d { display: block; }", `<div class="t"><p class="d">after dark</p></div>`, `the text "after dark" is`],
+      ["dark-only", ".t { padding: 10px; } .d { display: none; margin: 0; text-align: right; } [data-theme=dark] .d { display: block; }", `<div class="t"><p class="d">after dark</p></div>`, `the text "after dark" is`, ", in dark"],
       // A background and a border that fill the widget, a long title cut short before the corner, a drawing and a rule below it.
       ["free", ".t { box-sizing: border-box; height: 100%; padding: 12px; background: var(--accent-soft, #234); border: 1px solid var(--border); } .t p { margin: 0 0 12px; padding-right: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .t hr { margin: 0 0 8px; border: 0; border-top: 1px solid var(--border); } svg { display: block; margin-left: auto; }", `<div class="t"><p>{{#notes}}{{text}} {{/notes}}</p><hr><svg viewBox="0 0 20 20" width="20" height="20"><circle cx="10" cy="10" r="8"/></svg></div>`, null],
       // Hidden things draw nothing.
@@ -573,7 +573,8 @@ describe("a tool's own widget: the check's sheet, in a real browser", () => {
       ["see-through", ".t { padding: 10px; text-align: right; opacity: 0; } .t span { background: var(--accent); }", `<div class="t"><span>{{count}} notes</span></div>`, null],
     ];
     const r = await sheet(cases.map(([name, css, html]) => own(name, css, html)));
-    for (const [name, , , found] of cases) assert.deepEqual(about(r.errors, name), found ? [`${name} · small: ${found} under the tool's icon. ${keep}`] : [], name);
+    // What light and dark both show is said once, as light said it; what only dark shows says where.
+    for (const [name, , , found, where = ""] of cases) assert.deepEqual(about(r.errors, name), found ? [`${name} · small${where}: ${found} under the tool's icon. ${keep}`] : [], name);
   });
 
   test("a real build: the fixture's hostile widget fails it; without it the tool goes live with its sheet kept; Reading List's own widget passes", { skip }, async () => {
