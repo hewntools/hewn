@@ -54,16 +54,23 @@ export function readEntry(name: string, text: string): Entry {
       if (line.startsWith("- ")) entries++;
       else if (/^\s+\S/.test(line)) {
         if (!entries) errors.push(`${at}: an indented line with no entry above it`);
+        // About in Hewns up to 0.4.16 reads only top-level bullets, and glues a nested one to the bullet above it.
+        if (/^\s+([-*+]|\d+[.)])\s/.test(line)) errors.push(`${at}: a nested bullet; each item is an entry of its own, "- " at the first column`);
         // About would glue it into the entry's text, markup and all.
         if (/^\s+(<\/?details|!\[|_.*_\s*$)/.test(line)) errors.push(`${at}: a screenshots block starts at the first column, never indented`);
       } else if (line === "<details><summary>Screenshots</summary>") {
         if (!entries) errors.push(`${at}: a screenshots block comes under an entry`);
+        else if (lines[i - 1].trim()) errors.push(`${at}: a blank line goes between an entry and its screenshots block`);
         block = "open";
       } else errors.push(`${at}: an entry starts with "- " at the first column; anything else at the first column is a screenshots block`);
       return;
     }
+    // Markdown reads the block's parts only between blank lines: without one a picture stays raw HTML, a caption joins it.
+    if (lines[i - 1].trim()) errors.push(`${at}: in a screenshots block, a blank line goes before each picture, caption and </details>`);
     if (line === "</details>") {
       if (block === "open") errors.push(`${at}: a screenshots block with no picture`);
+      // Else what follows stays in the HTML block, never read as markdown.
+      if (lines[i + 1]?.trim()) errors.push(`${name}:${i + 2}: a blank line goes between </details> and what follows`);
       block = "out";
     } else if (/^!\[[^\]]+\]\(docs\/images\/changelog\/[^)\s]+\.(png|jpe?g|gif|webp)\)$/.test(line)) block = "picture";
     else if (/^_[^_*`[\]]+_$/.test(line) && block === "picture") block = "caption";
