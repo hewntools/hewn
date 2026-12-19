@@ -722,8 +722,10 @@ describe("a tool's own widget: the frame it is shown in", () => {
       assert.deepEqual([again.status, await again.text()], [304, ""], path);
       for (const name of ["content-security-policy", "x-content-type-options", "cache-control"]) assert.equal(again.headers.get(name), first.headers.get(name), `${path}: ${name}`);
     }
-    const page = await get("/", { headers: { cookie } });
-    assert.deepEqual([page.status, page.headers.get("cache-control"), page.headers.get("etag")], [200, "no-store", null]);
+    for (const path of ["/", "/index.html"]) {
+      const page = await get(path, { headers: { cookie } });
+      assert.deepEqual([page.status, page.headers.get("cache-control"), page.headers.get("etag")], [200, "no-store", null], path);
+    }
   });
 
   test("an upgrade shows at once: a file whose bytes changed has another ETag, and the ETag a browser holds from before gets the new file", async () => {
