@@ -144,7 +144,8 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
   // focus, and the mark's description for a screen reader, so the mark has no `title`. It is in the tile only while
   // the mark shows. Its words are not the tile: a click on them doesn't open the tool.
   const markTip = tipFor(tileMark, `tile-mark-tip-${++markTips}`, "");
-  markTip.addEventListener("click", (ev) => ev.stopPropagation());
+  // Put away with Escape, it was left out of each measuring (it has no box then): measured again as it comes back.
+  new MutationObserver(() => !markTip.hidden && placeMarkTip(markTip)).observe(markTip, { attributes: true, attributeFilter: ["hidden"] });
   tileMark.addEventListener("pointerenter", () => placeMarkTip(markTip));
   // The keyboard's focus brings the mark into view, and the tooltip under it with it.
   tileMark.addEventListener("focus", () => (placeMarkTip(markTip), tileMark.matches(":focus-visible") && markTip.scrollIntoView({ block: "nearest", inline: "nearest" })));
@@ -251,7 +252,9 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
   };
   const section = /^ui#(.+)$/.exec(e.open ?? "")?.[1];
   const open = () => (c.building && !c.version ? go(`#/b/${c.building.buildId}`) : c.ui && e.open ? go(`#/app/${enc(c.id)}${section ? `?at=${enc(section)}` : ""}`) : openCapability(c).catch(fail));
-  el.addEventListener("click", open);
+  // Not from the mark's tooltip, which is in the tile: its words aren't a way into the tool. The click goes on, so an
+  // open menu still closes on it.
+  el.addEventListener("click", (ev) => !ev.target.closest?.(".tip") && open());
   el.addEventListener("keydown", (ev) => (ev.key === "Enter" || ev.key === " ") && ev.target === el && (ev.preventDefault(), open()));
   const menu = () => [
     ["Open", open],

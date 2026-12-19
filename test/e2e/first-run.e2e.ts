@@ -3289,7 +3289,7 @@ export const operations = {
         page.evaluate(() => {
           const t = document.querySelector<HTMLElement>(".home-edit + .tip")!;
           const [r, b, look] = [t.getBoundingClientRect(), document.querySelector(".home-edit")!.getBoundingClientRect(), getComputedStyle(t)];
-          return { hidden: t.hidden, shows: !t.hidden && look.visibility === "visible" && look.opacity === "1", over: r.bottom <= b.top && r.left >= 0 && r.right <= innerWidth && r.top >= 0 };
+          return { words: t.textContent, hidden: t.hidden, shows: !t.hidden && look.visibility === "visible" && look.opacity === "1", over: r.bottom <= b.top && r.left >= 0 && r.right <= innerWidth && r.top >= 0 };
         });
       await page.locator(".home-edit").hover();
       await page.waitForFunction(() => getComputedStyle(document.querySelector(".home-edit + .tip")!).opacity === "1", undefined, { timeout: 5000 }).catch(() => {});
@@ -3343,7 +3343,7 @@ export const operations = {
       if (!reached) throw new Error("Tab doesn't reach the way into Edit Home");
       await page.waitForFunction(() => getComputedStyle(document.querySelector(".home-edit + .tip")!).opacity === "1", undefined, { timeout: 5000 }).catch(() => {});
       tip = await tipNow();
-      if (!tip.shows || !tip.over) throw new Error(`the way in's tooltip on the keyboard's focus: ${JSON.stringify(tip)}`);
+      if (!tip.shows || !tip.over || tip.words !== "Edit Home · E") throw new Error(`the way in's tooltip on the keyboard's focus: ${JSON.stringify(tip)}`);
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
       // Edit Home's tiles wiggle, and a click waits for a target that stands still: no motion from here on.
       await page.emulateMedia({ reducedMotion: "reduce" });
@@ -4228,9 +4228,13 @@ export const operations = {
         if (/#\/(app|run|tool)/.test(new URL(p.url()).hash)) throw new Error("a tap on the mark opened the tool");
         // A finger shows no tooltip: the last thing tapped keeps :hover on a touch screen.
         if (await mark.evaluate((m: Element) => getComputedStyle(m.nextElementSibling!).visibility !== "hidden")) throw new Error("a tap on the mark shows its tooltip");
-        // The keyboard's focus shows it, on a phone too, inside the window.
+        // The keyboard's focus shows it, on a phone too, inside the window. Escape closes the menu and gives the focus
+        // back to the mark, whose tooltip then shows: the Escape was the menu's, not one that puts the tooltip away.
         await p.keyboard.press("Escape");
         await menu.waitFor({ state: "detached" });
+        await p.waitForFunction((m: Element) => { const cs = getComputedStyle(m.nextElementSibling!); return cs.visibility === "visible" && cs.opacity === "1"; }, await mark.elementHandle(), { timeout: 2000 }).catch(() => {});
+        const back = await mark.evaluate((m: Element) => ({ focused: document.activeElement === m, hidden: (m.nextElementSibling as HTMLElement).hidden, visibility: getComputedStyle(m.nextElementSibling!).visibility }));
+        if (!back.focused || back.hidden || back.visibility !== "visible") throw new Error(`after Escape closed the mark's menu: ${JSON.stringify(back)}`);
         let reached = false;
         for (let i = 0; i < 200 && !reached; i++) {
           await p.keyboard.press("Tab");
