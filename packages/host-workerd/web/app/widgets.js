@@ -367,11 +367,15 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
   // Its menu (#389, way D): its own row (Refresh, Open, Options, Change), its sizes as shapes (the same row its size tag
   // opens in Edit Home), its moves on Home (#272) as one row, More for its rare lines, Remove apart at the end.
   // The menu had the keyboard's focus and is gone with a size picked: the widget's tile has it again.
-  const menu = () =>
-    e.missing
-      ? [["Open", open, { icon: "open" }], moves?.() && "-", moves?.(), "--", ["Remove widget", remove, { danger: true, icon: "remove" }]]
+  // A rule only between lines: none when no sizes and no moves follow it, so Remove's own rule stands alone.
+  const menu = () => {
+    const sizes = (e.sizes ?? []).length > 1 && sizeShapes(e.sizes, e.size, (s) => (closeMenu(), s !== e.size && (resize(s), resized?.(s)), el.focus()), { menu: true });
+    const moved = moves?.();
+    return e.missing
+      ? [["Open", open, { icon: "open" }], moved && "-", moved, "--", ["Remove widget", remove, { danger: true, icon: "remove" }]]
       : [
           {
+            label: e.title ?? c.name,
             icons: [
               ["refresh", "Refresh", refresh],
               ["open", "Open", open],
@@ -379,14 +383,15 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
               ["change", "Change", () => openChange(c, { widget: e.widget })],
             ].filter(Boolean),
           },
-          "-",
-          (e.sizes ?? []).length > 1 && sizeShapes(e.sizes, e.size, (s) => (closeMenu(), s !== e.size && (resize(s), resized?.(s)), el.focus()), { menu: true }),
-          moves?.(),
+          (sizes || moved) && "-",
+          sizes,
+          moved,
           // It couldn't refresh: the error, its operation and input go to the builder.
           ...(e.error ? ["-", { sub: "More", icon: "more", items: [["Ask builder to fix this…", askFix, { icon: "fix" }]] }] : []),
           "--",
           ["Remove widget", remove, { danger: true, icon: "remove" }],
         ];
+  };
   const title = () => [appIcon(c, { size: 36 }), h("span", {}, e.title ?? c.name)];
   withContextMenu(el, menu, { title });
   // The mark under a tool's drawing opens the widget's menu with why it couldn't refresh on top: a phone has no

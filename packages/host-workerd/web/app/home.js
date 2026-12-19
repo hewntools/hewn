@@ -364,9 +364,12 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
           )
         : [h("p", { class: "hidden-empty" }, "Nothing hidden")]),
     );
-    // Home's end leaves room for the drawer, so every tile above it can still be reached.
-    main.style.setProperty("--drawer", `${drawer.offsetHeight}px`);
+    roomForDrawer();
   }
+  // Home's end leaves room for the drawer, so every tile above it can still be reached: measured again whenever the
+  // open drawer's height changes (its tools, a resize, a phone turned on its side).
+  const roomForDrawer = () => main.style.setProperty("--drawer", `${drawer.offsetHeight}px`);
+  new ResizeObserver(() => !drawer.hidden && roomForDrawer()).observe(drawer);
   // A hidden tool in the drawer: + puts it back; on a desktop it is dragged to its place too. Picked up, its tile is on
   // Home at once, at the end, and the others make room for it as for any tile; let go outside Home, it is hidden still.
   const drawerTool = (c) => {
@@ -441,8 +444,17 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
     const open = routeAgain({ once: true, draw: () => addWidgetSheet({ onAdded: () => home({ editing: true }) }) });
     saveLayout(grid, widgets, hiddenIds, sort).then(open, fail);
   });
-  // Taps don't open anything while editing, but a folder: its tools are dragged out of its open panel.
-  grid.addEventListener("click", (e) => grid.classList.contains("editing") && !e.target.closest(".edit-x, .size-tag, .size-pop, .tile[data-folder]") && (e.stopPropagation(), e.preventDefault()), true);
+  // Taps don't open anything while editing, but a folder: its tools are dragged out of its open panel. A tap on the
+  // grid's own empty space, between tiles, closes the drawer, as one on Home's empty space around it does.
+  grid.addEventListener(
+    "click",
+    (e) => {
+      if (!grid.classList.contains("editing")) return;
+      if (e.target === grid) return closeDrawer();
+      if (!e.target.closest(".edit-x, .size-tag, .size-pop, .tile[data-folder]")) (e.stopPropagation(), e.preventDefault());
+    },
+    true,
+  );
   grid.addEventListener("contextmenu", (e) => {
     if (e.target.closest(".tile, .tile-widget") || grid.classList.contains("editing")) return;
     e.preventDefault();
