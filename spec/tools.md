@@ -476,12 +476,14 @@ The tap attributes (`data-run`, `data-input`, `data-open`, `data-show`) never re
   - its target shows under 36 × 36 px of itself at a size, or has no words, as the widget first shows or with a part a tap shows;
   - it shows a part the widget doesn't have at that size (`data-show` with an `id` no element has);
   - the size holds more than 24 tap targets when filled with that data;
-  - it opens a place that isn't one when filled with that data.
+  - it opens a place that isn't one when filled with that data;
+  - it shows a part whose id is empty when filled with that data.
 - **The icon's corner is free.** A size fails when something of the tool's shows in the top right 36 × 36 px, and the line names it:
   - text;
   - an `<img>`;
   - a shape of an `<svg>`;
-  - an element with a border or a background of its own that is smaller than the widget. One that fills the widget is its background, and the icon sits on it.
+  - an element with a border or a background of its own that is smaller than the widget. One that fills the widget is its background, and the icon sits on it;
+  - a tap target, whatever it paints: the host lays a button over it, which would cover the icon.
 - **What it can't see.** Keep these right yourself:
   - what is painted without an element of its own in the corner: a `::before` or `::after`, a shadow, the bright part of a gradient;
   - whether text can be read against its background. Nothing checks contrast.
