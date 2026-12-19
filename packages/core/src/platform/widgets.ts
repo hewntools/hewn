@@ -97,9 +97,10 @@ export class Widgets extends Domain {
   }
 
   /**
-   * Home: an ordered layout of capability icons and placed widgets. Icons the layout doesn't name
+   * Home: an ordered layout of capability icons, placed widgets and folders of tools. Icons the layout doesn't name
    * (new capabilities, or no layout yet) are left for the client to append; widgets whose
-   * capability is gone are dropped, and those whose widget is gone are kept as `missing`.
+   * capability is gone are dropped, and those whose widget is gone are kept as `missing`. A folder
+   * keeps the tools still there, and is dropped once it has none.
    */
   homeLayout(owner: Agent): HomeEntryView[] {
     requireOwner(owner);

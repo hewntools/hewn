@@ -286,6 +286,23 @@ describe("widgets: running", () => {
     assert.deepEqual(t.platform.homeLayout(USER), [{ type: "folder", key: "f1", name: "Counters", ids: ["ui-counter"] }]);
   });
 
+  test("a folder never holds a connection, and its key is its own among the widgets' keys too (#271)", async () => {
+    await installFrom(t.platform, join(FIXTURES, "ui-counter"));
+    await installFrom(t.platform, join(FIXTURES, "login-connection"));
+    // A connection named in a folder is left out of it; with no tool left, the folder isn't kept either.
+    const saved = t.platform.setHomeLayout(USER, [
+      { type: "folder", key: "f1", name: "Counters", ids: ["login-connection", "ui-counter"] },
+      { type: "folder", key: "f2", name: "Only a connection", ids: ["login-connection"] },
+    ]);
+    assert.deepEqual(saved, [{ type: "folder", key: "f1", name: "Counters", ids: ["ui-counter"] }]);
+    // Folders and widgets share one set of keys: a folder can't take a placed widget's, nor a widget a folder's.
+    const widget = { type: "widget", key: "k1", id: "widget-counter", widget: "count", size: "small" };
+    const before = t.platform.homeLayout(USER);
+    assert.throws(() => t.platform.setHomeLayout(USER, [widget, { type: "folder", key: "k1", name: "Counters", ids: ["ui-counter"] }]), /own key/);
+    assert.throws(() => t.platform.setHomeLayout(USER, [{ type: "folder", key: "k1", name: "Counters", ids: ["ui-counter"] }, widget]), /its own key/);
+    assert.deepEqual(t.platform.homeLayout(USER), before, "nothing is saved");
+  });
+
   test("a placed size the widget no longer offers shows at its biggest", () => {
     (t.platform as any).registry.setKv("home:layout", [{ type: "widget", key: "k1", id: "widget-counter", widget: "count", size: "large" }]);
     assert.equal((t.platform.homeLayout(USER)[0] as { size: string }).size, "medium");

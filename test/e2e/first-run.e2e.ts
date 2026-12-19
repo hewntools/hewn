@@ -3320,6 +3320,11 @@ export const operations = {
       await page.waitForTimeout(600);
       tip = await tipNow();
       if (tip.shows) throw new Error(`Escape, the pointer on it, leaves the way in's tooltip: ${JSON.stringify(tip)}`);
+      // A pointer that hardly moves, still where the tooltip stood, doesn't bring it back.
+      for (const [dx, dy] of [[1, 0], [2, 1], [0, -6]]) await page.mouse.move(onTip.x + dx, onTip.y + dy);
+      await page.waitForTimeout(700);
+      tip = await tipNow();
+      if (!tip.hidden || tip.shows) throw new Error(`the pointer moved a little on where the way in's tooltip stood, after Escape: ${JSON.stringify(tip)}`);
       await page.mouse.move(20, 300, { steps: 3 });
       await page.waitForFunction(() => !document.querySelector<HTMLElement>(".home-edit + .tip")!.hidden, undefined, { timeout: 5000 }).catch(() => {});
       tip = await tipNow();

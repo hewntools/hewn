@@ -410,9 +410,6 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 /* A tool lifted in an open folder follows the finger as one on Home does (there Edit Home's own rule says so), and shows past the panel's edge on its way out. */
 .home-grid.folder-grid > .tile.tile-lifted { position: fixed; }
 dialog.folder.lifting { overflow: visible; }
-/* Into a folder by dragging (#271): the tile that has taken hold is ringed; a tool shows as the folder it will be, a folder grows a little. Here until the design system has it. */
-.home-grid .tile.drop-into .app-icon.folder-tile { outline: 2px solid var(--accent-ink); outline-offset: 3px; }
-.home-grid .tile.drop-into.is-folder .app-icon.folder-tile { transform: scale(1.1); transition: transform var(--dur) var(--ease); }
 /* While the sizes don't fit side by side, a small bar under them says so and scrolls them (.scroll-bar, drawn by the
    page: a phone's own bar shows only during a swipe). It is the one bar: the browser's is put away. Here until the
    design system has it. */
