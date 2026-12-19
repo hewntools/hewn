@@ -37,8 +37,8 @@ export const operations = {
 
 A widget shows the tool's data on Home and in agents' chats. The manifest declares it, with a read operation behind it. There are two kinds:
 
-- **A card widget:** the operation returns a view for one of five templates (a number, a list, a chart, progress, text), and Hewn draws the card.
-- **A widget the tool draws** (ABI 2.8): the manifest names a layout, `ui/widgets/NAME.html`, with the widget's CSS and a `<template data-size="…">` for each size it offers. Hewn fills it with what the operation returns (`{{title}}`, `{{#books}}…{{/books}}`) and shows it on Home in the tool's own look. A part of it can take a tap: run one of the tool's operations (`data-run`), open the tool's screen at a place (`data-open`), or show a hidden part (`data-show`). [Taps](../spec/tools.md#a-widget-the-tool-draws-since-28) has the three kinds.
+- **A widget the tool draws** (ABI 2.8), what a builder makes unless you ask for a plain card: the manifest names a layout, `ui/widgets/NAME.html`, with the widget's CSS and a `<template data-size="…">` for each size it offers. Hewn fills it with what the operation returns (`{{title}}`, `{{#books}}…{{/books}}`) and shows it on Home in the tool's own look. A part of it can take a tap: run one of the tool's operations (`data-run`), open the tool's screen at a place (`data-open`), or show a hidden part (`data-show`). [Taps](../spec/tools.md#a-widget-the-tool-draws-since-28) has the three kinds.
+- **A card widget**, for a plain card: the operation returns a view for one of five templates (a number, a list, a chart, progress, text), and Hewn draws the card.
 
 No script a tool wrote runs in a widget. Hewn shows a tool's drawing in a frame where only Hewn's own script runs: values from the data go in as text, and a script, a handler, a link, or an image, font or style sheet from an outside address is left out. [Writing a tool](../spec/tools.md#widgets-since-23) has the rules.
 
