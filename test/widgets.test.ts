@@ -251,6 +251,58 @@ describe("widgets: running", () => {
     assert.throws(() => t.platform.homeSort(t.claude), /owner/);
   });
 
+  test("a folder on Home holds tools only, each tool in one place; a folder left without a tool is gone; a layout without folders loads as it was (#271)", async () => {
+    await installFrom(t.platform, join(FIXTURES, "ui-counter"));
+    // A layout stored before 0.4.17 has no folder: it loads unchanged.
+    const stored = [{ type: "icon", id: "widget-counter" }, { type: "icon", id: "ui-counter" }];
+    (t.platform as any).registry.setKv("home:layout", stored);
+    assert.deepEqual(t.platform.homeLayout(USER), stored);
+    const layout = t.platform.setHomeLayout(USER, [
+      { type: "folder", key: "f1", name: "  Counters ", ids: ["ui-counter", "ui-counter", "not-installed"] },
+      { type: "icon", id: "ui-counter" }, // in the folder already: not a second place
+      { type: "icon", id: "widget-counter" },
+      { type: "folder", key: "f2", name: "Left empty", ids: ["widget-counter"] }, // its one tool has its place: no folder
+    ]);
+    assert.deepEqual(layout, [{ type: "folder", key: "f1", name: "Counters", ids: ["ui-counter"] }, { type: "icon", id: "widget-counter" }]);
+    assert.deepEqual(t.platform.homeLayout(USER), layout);
+    // The tools' own order follows: a folder's tools where the folder is.
+    assert.deepEqual(t.platform.list(USER).map((c) => c.id), ["ui-counter", "widget-counter"]);
+    const folder = { type: "folder", key: "f1", name: "Counters", ids: ["ui-counter"] };
+    for (const [bad, why] of [
+      [{ ...folder, key: "" }, /own key/],
+      [{ ...folder, name: " " }, /1 to 60 characters/],
+      [{ ...folder, name: "x".repeat(61) }, /1 to 60 characters/],
+      [{ ...folder, ids: "ui-counter" }, /type: "folder", key, name, ids/],
+      [{ ...folder, ids: [1] }, /type: "folder", key, name, ids/],
+    ] as const) assert.throws(() => t.platform.setHomeLayout(USER, [bad]), why);
+    assert.throws(() => t.platform.setHomeLayout(USER, [folder, { ...folder, ids: ["widget-counter"] }]), /own key/);
+    // Nothing of a refused save is kept.
+    assert.deepEqual(t.platform.homeLayout(USER), layout);
+    // A widget's tool may sit in a folder; the widget stays on Home.
+    const withWidget = t.platform.setHomeLayout(USER, [{ type: "folder", key: "f1", name: "Counters", ids: ["ui-counter", "widget-counter"] }, { type: "widget", key: "k1", id: "widget-counter", widget: "count", size: "small" }]);
+    assert.deepEqual(withWidget.map((e) => e.type), ["folder", "widget"]);
+    // Its tools gone, the folder shows the ones it still has, then isn't there.
+    (t.platform as any).registry.setKv("home:layout", [{ type: "folder", key: "f1", name: "Counters", ids: ["ui-counter", "gone"] }, { type: "folder", key: "f2", name: "Gone", ids: ["gone"] }]);
+    assert.deepEqual(t.platform.homeLayout(USER), [{ type: "folder", key: "f1", name: "Counters", ids: ["ui-counter"] }]);
+  });
+
+  test("a folder never holds a connection, and its key is its own among the widgets' keys too (#271)", async () => {
+    await installFrom(t.platform, join(FIXTURES, "ui-counter"));
+    await installFrom(t.platform, join(FIXTURES, "login-connection"));
+    // A connection named in a folder is left out of it; with no tool left, the folder isn't kept either.
+    const saved = t.platform.setHomeLayout(USER, [
+      { type: "folder", key: "f1", name: "Counters", ids: ["login-connection", "ui-counter"] },
+      { type: "folder", key: "f2", name: "Only a connection", ids: ["login-connection"] },
+    ]);
+    assert.deepEqual(saved, [{ type: "folder", key: "f1", name: "Counters", ids: ["ui-counter"] }]);
+    // Folders and widgets share one set of keys: a folder can't take a placed widget's, nor a widget a folder's.
+    const widget = { type: "widget", key: "k1", id: "widget-counter", widget: "count", size: "small" };
+    const before = t.platform.homeLayout(USER);
+    assert.throws(() => t.platform.setHomeLayout(USER, [widget, { type: "folder", key: "k1", name: "Counters", ids: ["ui-counter"] }]), /own key/);
+    assert.throws(() => t.platform.setHomeLayout(USER, [{ type: "folder", key: "k1", name: "Counters", ids: ["ui-counter"] }, widget]), /its own key/);
+    assert.deepEqual(t.platform.homeLayout(USER), before, "nothing is saved");
+  });
+
   test("a placed size the widget no longer offers shows at its biggest", () => {
     (t.platform as any).registry.setKv("home:layout", [{ type: "widget", key: "k1", id: "widget-counter", widget: "count", size: "large" }]);
     assert.equal((t.platform.homeLayout(USER)[0] as { size: string }).size, "medium");
@@ -259,7 +311,7 @@ describe("widgets: running", () => {
   test("placing a widget puts it at the end of Home, after the icons already there", async () => {
     await installFrom(t.platform, join(FIXTURES, "ui-counter"));
     const first = t.platform.placeWidget(USER, { id: "widget-counter", widget: "count", size: "small" });
-    assert.deepEqual(first.map((e) => (e.type === "icon" ? e.id : `widget:${e.widget}`)), ["widget-counter", "ui-counter", "widget:count"]);
+    assert.deepEqual(first.map((e) => (e.type === "icon" ? e.id : e.type === "widget" ? `widget:${e.widget}` : e.key)), ["widget-counter", "ui-counter", "widget:count"]);
     const second = t.platform.placeWidget(USER, { id: "widget-counter", widget: "count", size: "medium", input: { caption: "x" } });
     assert.equal(second.length, 4);
     assert.notEqual((second[2] as any).key, (second[3] as any).key);
