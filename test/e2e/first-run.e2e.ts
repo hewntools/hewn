@@ -949,6 +949,234 @@ export const operations = {
     if (!/, and again$/.test(now?.purpose)) throw new Error(`purpose ${now?.purpose}`);
   });
 
+  await step("the loader in the three waits that show nothing: opening Hewn with its pages' code still on its way shows it at 80 px in the middle of the window, still with its word under it when motion is reduced, and the first screen takes its place, as it does with Hewn's first answer held back; a tool's screen held back shows it at 44 px in the middle of where the screen will be, still there when the frame is shown empty after 1.5 s, then the screen without it, by its page's load for a tool that doesn't say it is ready, it goes from over a way in that failed, and a reload that gets no new way in brings none; Install held back shows it at 16 px before the button's words, in the button's colour, and the button is itself again when the wait fails; a link dropped while Fetch works is left out (hewn #373)", async () => {
+    /** A request held until `go()`, then sent on (or failed); `off()` once what it held has been seen to go on. */
+    const hold = async (url: string | RegExp, { fail = false } = {}) => {
+      let go = () => {};
+      const held = new Promise<void>((r) => (go = r));
+      await page.route(url, async (r: any) => (await held, (fail ? r.abort() : r.continue()).catch(() => {})));
+      return { go, off: () => page.unroute(url) };
+    };
+    /** A loader's size (its drawing's), how far its middle is from the middle of `within` (the window when null), and whether it moves. */
+    const measure = (loader: any, within: string | null) =>
+      loader.evaluate((l: Element, within: string | null) => {
+        const [a, b] = [l.getBoundingClientRect(), within ? l.closest(within)!.getBoundingClientRect() : { left: 0, top: 0, width: innerWidth, height: innerHeight }];
+        const svg = l.querySelector("svg")!;
+        return { size: svg.getBoundingClientRect().width, off: Math.max(Math.abs(a.left + a.width / 2 - (b.left + b.width / 2)), Math.abs(a.top + a.height / 2 - (b.top + b.height / 2))), moves: getComputedStyle(svg.querySelector("rect")!).animationName !== "none", pixels: svg.querySelectorAll("rect").length };
+      }, within);
+
+    // Opening Hewn: the router's module is held on its way, so none of the client's pages has run and nothing is drawn.
+    // The page's first module (boot.js) needs none of them, and shows the loader.
+    await page.goto(`${web}/#/`);
+    await page.locator("#app main.home").waitFor();
+    // The owner's light or dark is set for this, the other way from the browser's: the loader comes in it.
+    const theme = await page.evaluate(() => {
+      const was = localStorage.getItem("hewn.theme");
+      const other = matchMedia("(prefers-color-scheme: dark)").matches ? "light" : "dark";
+      localStorage.setItem("hewn.theme", other);
+      return { was, other };
+    });
+    let held = await hold("**/app/router.js");
+    // The page's load waits for its modules, so this doesn't wait for it.
+    await page.reload({ waitUntil: "commit" });
+    const opening = page.locator("#app > .wait-center > .loader");
+    await opening.waitFor();
+    const first = await measure(opening, null);
+    if (first.size !== 80 || first.off > 1 || !first.moves || first.pixels !== 13) throw new Error(`opening Hewn: ${JSON.stringify(first)}`);
+    if ((await page.locator("#app > *").count()) !== 1) throw new Error("something beside the loader is drawn while Hewn opens");
+    const themed = await page.evaluate(() => document.documentElement.dataset.theme);
+    if (themed !== theme.other) throw new Error(`the loader shows in ${themed ?? "the browser's scheme"}, not in the owner's ${theme.other}`);
+    await page.evaluate((was: string | null) => (was === null ? localStorage.removeItem("hewn.theme") : localStorage.setItem("hewn.theme", was)), theme.was);
+    // What a screen reader hears: a status, its word put in after it is in the page, out of sight while the H moves.
+    if ((await opening.getAttribute("role")) !== "status") throw new Error("the loader that stands alone is no status");
+    await page.waitForFunction(() => document.querySelector("#app > .wait-center .loader-word")?.textContent === "Loading…");
+    const wordBox = async () => (await opening.locator(".loader-word").boundingBox())!;
+    if ((await wordBox()).width > 1) throw new Error(`the loader's word shows while the H moves: ${JSON.stringify(await wordBox())}`);
+    // Motion reduced: the still H, and the word under it.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const still = await measure(opening, null);
+    if (still.moves || still.size !== 80 || still.off > 1) throw new Error(`opening Hewn with motion reduced: ${JSON.stringify(still)}`);
+    if ((await wordBox()).width < 20) throw new Error(`no word under the still H: ${JSON.stringify(await wordBox())}`);
+    await page.emulateMedia({ reducedMotion: null });
+    held.go();
+    await page.locator("#app main.home").waitFor();
+    await held.off();
+    if (await opening.count()) throw new Error("the loader stays after the first screen is drawn");
+    // The same with the code there and Hewn's first answer held.
+    held = await hold("**/api/settings");
+    await page.reload();
+    await opening.waitFor();
+    const answer = await measure(opening, null);
+    if (answer.size !== 80 || answer.off > 1 || (await page.locator("#app > *").count()) !== 1) throw new Error(`opening Hewn, its first answer held: ${JSON.stringify(answer)}`);
+    held.go();
+    await page.locator("#app main.home").waitFor();
+    await held.off();
+    if (await opening.count()) throw new Error("the loader stays after the first screen is drawn, its first answer held");
+
+    // A tool's screen: the way into its frame is held. The page shows the frame after 1.5 s whatever it has loaded, so
+    // what the loader was when it came is written down by the page as it comes, not asked for afterwards.
+    await page.evaluate(() => {
+      const w = window as any;
+      w.hewnLoaderSeen = [];
+      w.hewnLoaderWatch = new MutationObserver(() => {
+        const l = document.querySelector(".drawer-main > .wait-center > .loader");
+        const frame = document.querySelector(".app-frame");
+        if (!l || !frame) return;
+        const [a, b] = [l.getBoundingClientRect(), frame.getBoundingClientRect()];
+        w.hewnLoaderSeen.push({ size: l.querySelector("svg")!.getBoundingClientRect().width, off: Math.max(Math.abs(a.left + a.width / 2 - (b.left + b.width / 2)), Math.abs(a.top + a.height / 2 - (b.top + b.height / 2))), hidden: frame.classList.contains("loading") });
+      });
+      w.hewnLoaderWatch.observe(document.getElementById("app")!, { childList: true, subtree: true });
+    });
+    const toolLoader = page.locator(".drawer-main > .wait-center > .loader");
+    try {
+      held = await hold(/\/tools\/ui-counter\/auth/);
+      await page.goto(`${web}/#/app/ui-counter`);
+      await page.waitForFunction(() => (window as any).hewnLoaderSeen.length > 0);
+      // Held past the 1.5 s after which the page shows the frame: the frame shows, empty, and the loader stays over it.
+      await page.locator(".app-frame:not(.loading)").waitFor();
+      if ((await toolLoader.count()) !== 1) throw new Error("the loader goes when the frame is shown after 1.5 s, before the tool's screen is there");
+      held.go();
+      await page.frameLocator(".app-frame").getByRole("button", { name: "+1" }).waitFor();
+      await toolLoader.waitFor({ state: "detached" });
+      await held.off();
+      const seen = (await page.evaluate(() => (window as any).hewnLoaderSeen))[0];
+      if (seen.size !== 44 || seen.off > 1 || !seen.hidden) throw new Error(`a tool's screen while it loads: ${JSON.stringify(seen)}`);
+      if (await page.locator(".drawer-main .loader").count()) throw new Error("the loader stays over the tool's screen once it shows");
+
+      // A tool that doesn't say it is ready: its page's load ends the wait. Its "ready" is kept from the page here.
+      await page.goto(`${web}/#/`);
+      await page.locator("#app main.home").waitFor();
+      await page.evaluate(() => {
+        const w = window as any;
+        w.hewnNoReady = (e: MessageEvent) => e.data?.hewn === 1 && e.data.type === "ready" && e.stopImmediatePropagation();
+        addEventListener("message", w.hewnNoReady, true);
+      });
+      held = await hold(/\/tools\/ui-counter\/auth/);
+      await page.goto(`${web}/#/app/ui-counter`);
+      await toolLoader.waitFor();
+      held.go();
+      await page.frameLocator(".app-frame").getByRole("button", { name: "+1" }).waitFor();
+      await toolLoader.waitFor({ state: "detached" });
+      await page.locator(".app-frame:not(.loading)").waitFor();
+      await held.off();
+
+      // A way in that fails answers its error and nothing more: the loader comes, then goes, and the error shows.
+      await page.goto(`${web}/#/`);
+      await page.locator("#app main.home").waitFor();
+      const auth = /\/tools\/ui-counter\/auth/;
+      await page.route(auth, (r: any) => r.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ error: "invalid or expired ticket; open it again from Hewn" }) }));
+      try {
+        await page.goto(`${web}/#/app/ui-counter`);
+        await toolLoader.waitFor();
+        await page.frameLocator(".app-frame").getByText("invalid or expired ticket").waitFor();
+        await toolLoader.waitFor({ state: "detached", timeout: 15_000 });
+        if (await page.locator(".app-frame.loading").count()) throw new Error("the failed way in's error is out of sight");
+      } finally {
+        await page.unroute(auth);
+      }
+
+      // Reload with no new way in to be had: the screen that is there stays, and no loader comes over it. The list is
+      // made to say a newer version is live, for the note that has Reload.
+      await page.goto(`${web}/#/`);
+      await page.locator("#app main.home").waitFor();
+      await page.goto(`${web}/#/app/ui-counter`);
+      await page.frameLocator(".app-frame").getByRole("button", { name: "+1" }).waitFor();
+      const list = /\/api\/capabilities(\?|$)/;
+      await page.route(list, async (r: any) => {
+        const res = await r.fetch();
+        const caps = await res.json().catch(() => null);
+        if (!Array.isArray(caps)) return r.fulfill({ response: res });
+        await r.fulfill({ response: res, json: caps.map((c: any) => (c.id === "ui-counter" ? { ...c, version: c.version + 1 } : c)) });
+      });
+      const open = "**/api/capabilities/ui-counter/open";
+      await page.route(open, (r: any) => r.abort());
+      try {
+        await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+        await page.locator(".toast", { hasText: "is ready" }).getByRole("button", { name: "Reload" }).click();
+        // Longer than the loader waits, and than the 1.5 s after which the frame is shown again.
+        await page.waitForTimeout(2000);
+        if (await toolLoader.count()) throw new Error("a reload that got no new way in leaves the loader over the tool's screen");
+        if (await page.locator(".app-frame.loading").count()) throw new Error("a reload that got no new way in leaves the tool's screen out of sight");
+        await page.frameLocator(".app-frame").getByRole("button", { name: "+1" }).waitFor();
+      } finally {
+        await page.unroute(list);
+        await page.unroute(open);
+      }
+    } finally {
+      await page.evaluate(() => {
+        const w = window as any;
+        w.hewnLoaderWatch.disconnect();
+        if (w.hewnNoReady) removeEventListener("message", w.hewnNoReady, true);
+        delete w.hewnLoaderWatch;
+        delete w.hewnLoaderSeen;
+        delete w.hewnNoReady;
+      });
+    }
+
+    // A button that waits: Install, its request held and then failed.
+    await page.goto(`${web}/#/new/tools/plant-log`);
+    await page.locator(".info-head").getByRole("button", { name: /^Install( a copy)?$/ }).click();
+    const sheet = page.locator("dialog[open]", { hasText: "Install Plant Log" });
+    const install = sheet.locator(".actions button.primary");
+    held = await hold("**/api/bundles/*/install", { fail: true });
+    await install.click();
+    if (!(await install.isDisabled())) throw new Error("Install isn't disabled while it works");
+    await install.locator(".loader").waitFor();
+    const waits = await install.evaluate((b: Element) => {
+      const svg = b.querySelector(".loader svg")!;
+      return { busy: b.getAttribute("aria-busy"), words: b.textContent, first: b.firstElementChild!.className, hidden: b.firstElementChild!.getAttribute("aria-hidden"), size: svg.getBoundingClientRect().width, fill: getComputedStyle(svg).fill, colour: getComputedStyle(b).color };
+    });
+    if (waits.busy !== "true" || waits.words !== "Installing…" || waits.first !== "loader" || waits.hidden !== "true" || waits.size !== 16 || waits.fill !== waits.colour) throw new Error(`Install while it works: ${JSON.stringify(waits)}`);
+    // Its waiting words, for a screen reader: in a status of the sheet, out of sight.
+    await page.waitForFunction(() => document.querySelector("dialog[open] > .wait-status[role=status]")?.textContent === "Installing…");
+    if ((await sheet.locator(".wait-status").boundingBox())!.width > 1) throw new Error("the waiting button's status is in sight");
+    held.go();
+    await install.locator(".loader").waitFor({ state: "detached" });
+    await held.off();
+    const after = await install.evaluate((b: HTMLButtonElement) => ({ words: b.textContent, busy: b.getAttribute("aria-busy"), disabled: b.disabled, status: b.closest("dialog")!.querySelector(".wait-status")!.textContent }));
+    if (after.words !== "Install" || after.busy !== null || after.disabled || after.status !== "") throw new Error(`Install after its wait failed: ${JSON.stringify(after)}`);
+    await sheet.getByRole("button", { name: "Cancel" }).click();
+    await sheet.waitFor({ state: "detached" });
+
+    // One link at a time: a link dropped on the sheet while another is fetched is left out. The box keeps the one
+    // that is fetched, one request is made, and its refusal shows under it.
+    await page.goto(`${web}/#/new`);
+    await page.locator(".start-options").getByText("A file or a link someone shared").click();
+    const links = page.locator("dialog[open]", { hasText: "Install from a file or link" });
+    const box = links.getByLabel("A link to a tool's file");
+    const fetchIt = links.locator("form button");
+    let asked = 0;
+    let refuse = () => {};
+    const refused = new Promise<void>((r) => (refuse = r));
+    await page.route("**/api/bundles", async (r: any) => {
+      asked++;
+      await refused;
+      await r.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "invalid", message: "That link has no tool's file.", details: { refusal: "link" } }) });
+    });
+    try {
+      await box.fill("https://example.com/share/first.hewn.zip");
+      await fetchIt.click();
+      await fetchIt.locator(".loader").waitFor();
+      if ((await fetchIt.textContent()) !== "Fetching…" || !(await fetchIt.isDisabled())) throw new Error(`Fetch while it works says ${await fetchIt.textContent()}`);
+      await links.locator(".drop-zone").evaluate((zone: Element) => {
+        const data = new DataTransfer();
+        data.setData("text/uri-list", "https://example.com/share/second.hewn.zip");
+        zone.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true }));
+      });
+      await page.waitForTimeout(300);
+      if ((await box.inputValue()) !== "https://example.com/share/first.hewn.zip") throw new Error(`a link dropped while another is fetched took its place in the box: ${await box.inputValue()}`);
+      if (asked !== 1) throw new Error(`${asked} requests for one link`);
+      refuse();
+      await links.getByText("That link has no tool's file.").waitFor();
+      await fetchIt.locator(".loader").waitFor({ state: "detached" });
+      if ((await fetchIt.textContent()) !== "Fetch" || (await fetchIt.isDisabled())) throw new Error("Fetch isn't itself again after its link was refused");
+    } finally {
+      await page.unroute("**/api/bundles");
+    }
+    await page.keyboard.press("Escape");
+    await links.waitFor({ state: "detached" });
+  });
+
   await step("an agent's new connection that waits for approval has a row on Accounts, which opens its build page: denied it's gone; allowed in another tab, it turns into the connection's own row by itself; Home never shows it, the Inbox does (#354)", async () => {
     // The agent may make new ones for this step only.
     const scopes = (await sv.admin("call", { method: "agents", args: [] })).result.find((x: any) => x.id === "claude-code").scopes as string[];
