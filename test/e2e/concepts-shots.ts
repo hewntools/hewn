@@ -107,7 +107,7 @@ try {
   const sheet = info.locator("dialog[open]").last();
   await sheet.waitFor();
   await info.waitForTimeout(1000);
-  // The page behind the sheet is hidden (it shows through its frosted glass), and the sheet's corners (--radius-xl,
+  // The page behind the sheet is hidden (it shows through the sheet, which is glass), and the sheet's corners (--radius-xl,
   // 24px at 2×) are cut clear.
   const hidden = (on: boolean) =>
     info.evaluate((on: boolean) => {
