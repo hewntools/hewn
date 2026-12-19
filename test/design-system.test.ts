@@ -507,6 +507,12 @@ test("a menu's text reads at 4.5:1 whatever lies behind the glass: a black page 
   const line = read(DOC).split("\n").find((l) => l.includes("*Text on glass.*"));
   assert.ok(line, "the page has the glass's text contrast");
   assert.ok(line.includes(`${lightRatio.toFixed(1)}:1 in light mode and ${darkRatio.toFixed(1)}:1 in dark`), `the page gives ${lightRatio.toFixed(1)}:1 light and ${darkRatio.toFixed(1)}:1 dark`);
+  // Quiet text has less to spare: over such a page it falls under 4.5:1. That is an exception by the maintainer's
+  // ruling, written on the page with its worst figures, the fainter of the two quiet colours.
+  const quietLight = Math.min(...["--text-2", "--text-3"].map((t) => contrast(srgb(declared(ui, light, t)), lightGlass)));
+  const quietDark = Math.min(...["--text-2", "--text-3"].map((t) => contrast(srgb(declared(ui, dark, t)), darkGlass)));
+  const quiet = `to ${quietLight.toFixed(1)}:1 in light mode and ${quietDark.toFixed(1)}:1 in dark`;
+  assert.ok(quietLight < 4.5 && line.includes("an exception to WCAG AA's 4.5:1") && line.includes(quiet), `the page records the exception, quiet text falling ${quiet}`);
   // The Inbox's panel opens over any page too (over a tool's own screen), and most of its words are quiet ones: a
   // row's detail, a heading, a tab's label, what happened lately. The panel draws its quiet text in --text, the colour
   // measured above: text only, so a status dot keeps its own colour. The cards check reads what the browser computes.
