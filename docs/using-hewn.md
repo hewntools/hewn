@@ -22,13 +22,13 @@ Right-click a tool for its menu. On a phone, press and hold it: the menu opens a
   - **← Earlier** and **Later →**: the tile's place on Home, one place at a time (not while Home is in A–Z order, where a tool's place is its name's).
   - **Move to folder**, which lists your folders and **New folder**, or **Move out of folder** for a tool in one.
   - **Edit Home**.
-  - **Show on Home**, a switch: turn it off to take the tool off Home. Search still finds it, marked *Hidden*, and Edit Home's **Hidden** or the same switch on the tool's own page puts it back.
+  - **Show on Home**, a switch: turn it off to take the tool off Home. Search still finds it, marked *Hidden*, and Edit Home's **Hidden** or the same switch on the tool's own page puts it back. If Hewn can't save the change, the tile stays on Home and Hewn says why.
 - **Manage** holds the rest, in two parts:
   - **Build:** **Widgets…** (the tool's widgets, each with the sizes it comes in as shapes), **Polish…** (a tool with a screen of its own: a second look at its design, [below](#a-tools-page)) and **Versions**.
   - **Name and share:** **Rename**, **Set icon…** (draw a 5×5 glyph and pick its colour, or upload an image), **Share…** (the tool as a file or a link: [Sharing tools](sharing.md)) and **Export data**.
 - **Delete…**, at the end.
 
-The tool's own page, its Info page and its versions' pages have the same menu under **•••**. Of what arranges Home it keeps **Show on Home**, which brings back a tool you took off Home (a tool in a folder has none).
+The tool's own page, its Info page and its versions' pages have the same menu under **•••**. Of what arranges Home it keeps **Show on Home**, which brings back a tool you took off Home. A tool in a folder has no switch there: the line says *In a folder*, and *Home couldn't be read* when Hewn couldn't say. The menu opens at once; **Show on Home** shows its switch a moment later, once Hewn has said whether the tool is on Home, and does nothing until then.
 
 With the keyboard, Shift+F10 opens the menu of the tile you're on. Up and down go from line to line, and a row (the four on top, **← Earlier** and **Later →**) counts as one line; left and right go along a row. The right arrow opens **Manage** or **Move to folder**, and the left arrow goes back.
 
