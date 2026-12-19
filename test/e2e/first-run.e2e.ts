@@ -4185,6 +4185,11 @@ export const operations = {
           await p.waitForLoadState("networkidle");
           const first = await Promise.all(asked);
           for (const path of shared) if (!first.some((r) => r.path === path && r.status === 200 && r.body > 0)) throw new Error(`a browser's first load of Home didn't fetch ${path}: ${JSON.stringify(first)}`);
+          // The frames' files are fetched once in all on the first load: the frames after the first get "not changed".
+          for (const path of shared.slice(1)) {
+            const full = first.filter((r) => r.path === path && r.body > 0);
+            if (full.length !== 1) throw new Error(`on a browser's first load, four frames fetched ${path} in full ${full.length} times: ${JSON.stringify(first.filter((r) => r.path === path))}`);
+          }
           asked = [];
           await p.reload();
           await frames.nth(3).waitFor({ timeout: 15_000 });

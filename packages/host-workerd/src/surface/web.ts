@@ -144,15 +144,16 @@ function webBuildOf(host: SurfaceHost): Promise<string> {
 /**
  * The web client's files. The page itself (`/`) is never kept: it carries the session's cookie. Every other file (its
  * modules, style sheets, icons) has an ETag and `no-cache` (hewn #381): the browser keeps it, asks before each use
- * whether it changed, and gets a 304 with no body until an upgrade changes its bytes.
+ * whether it changed, and gets a 304 with no body until an upgrade changes its bytes. A file served only past the
+ * session check is `private` too, as the API's kept answers are: no cache between the browser and Hewn holds it.
  */
-async function serveStatic(req: Request, host: SurfaceHost, site: Site, path: string, setCookie?: string): Promise<Response> {
+async function serveStatic(req: Request, host: SurfaceHost, site: Site, path: string, signedIn: boolean, setCookie?: string): Promise<Response> {
   const name = path === "/" ? "index.html" : path.slice(1);
   const data = name.includes("..") ? undefined : await host.asset(`web/${name}`);
   if (!data) return new Response("not found", { status: 404, headers: { "content-security-policy": webCsp(site), ...COOP } });
   const headers = { "content-type": typeOf(name), "content-security-policy": webCsp(site), "x-content-type-options": "nosniff", ...COOP };
   if (path === "/") return new Response(body(data), { status: 200, headers: { ...headers, "cache-control": "no-store", ...(setCookie ? { "set-cookie": setCookie } : {}) } });
-  return validated(req, data, { ...headers, "cache-control": "no-cache" });
+  return validated(req, data, { ...headers, "cache-control": signedIn ? "private, no-cache" : "no-cache" });
 }
 
 /** The newest calls in the call logs (one tool's, with `only`), from their header lines; `logId` opens one to its lines. */
@@ -193,7 +194,7 @@ export async function handleWeb(platform: Platform, host: SurfaceHost, site: Sit
     // On the public URL a link is how a device gets in the first time: offer it a passkey (then the tool's page).
     return signedIn(sessionCookie(site, session), site.kind === "public" ? `/#/passkey${tool ? `?then=${tool}` : ""}` : `/${tool ? `#/${tool}` : ""}`);
   }
-  if (PUBLIC_FILES.has(path.slice(1))) return serveStatic(req, host, site, path);
+  if (PUBLIC_FILES.has(path.slice(1))) return serveStatic(req, host, site, path, false);
 
   // Passkey sign-in (public URL only): options, then the device's signed answer.
   if (path.startsWith("/passkey/")) {
@@ -239,7 +240,7 @@ export async function handleWeb(platform: Platform, host: SurfaceHost, site: Sit
   }
 
   // Loading the app renews the cookie, matching the session's sliding 30 days.
-  if (!path.startsWith("/api/")) return serveStatic(req, host, site, path, path === "/" ? sessionCookie(site, current!) : undefined);
+  if (!path.startsWith("/api/")) return serveStatic(req, host, site, path, true, path === "/" ? sessionCookie(site, current!) : undefined);
 
   // Defence in depth: capability UIs run on opaque origins (no cookies), and anything not
   // same-origin is refused: Origin (sent cross-origin), Sec-Fetch-Site, and a custom header on

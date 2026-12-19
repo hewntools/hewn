@@ -674,7 +674,7 @@ describe("a tool's own widget: the frame it is shown in", () => {
     }
   });
 
-  test("the web client's own files are cheap to ask for again too; the page itself, which carries the session's cookie, is never kept (#381)", async () => {
+  test("the web client's own files are cheap to ask for again too, and the ones past the session check are the browser's alone; the page itself, which carries the session's cookie, is never kept (#381)", async () => {
     const signed = await get(`/auth?ticket=${t.platform.createWebTicket(USER)}`);
     // The session's cookie (the first the sign-in sets): the files past the public few are for a signed-in browser.
     const cookie = String(signed.headers.get("set-cookie") ?? "").split(";")[0];
@@ -684,7 +684,8 @@ describe("a tool's own widget: the frame it is shown in", () => {
       const etag = first.headers.get("etag")!;
       assert.equal(first.status, 200, path);
       assert.match(etag ?? "", /^"[0-9a-f]{32}"$/, path);
-      assert.equal(first.headers.get("cache-control"), "no-cache", path);
+      // app.css is one of the few files served before the sign-in; the rest only to a signed-in browser.
+      assert.equal(first.headers.get("cache-control"), path === "/app.css" ? "no-cache" : "private, no-cache", path);
       const again = await get(path, { headers: { cookie, "if-none-match": etag } });
       assert.deepEqual([again.status, await again.text()], [304, ""], path);
       for (const name of ["content-security-policy", "x-content-type-options", "cache-control"]) assert.equal(again.headers.get(name), first.headers.get(name), `${path}: ${name}`);
