@@ -4786,8 +4786,9 @@ export const operations = {
       // of the widget's buttons by its own.
       const tree = await list.ariaSnapshot();
       for (const line of ['group "List, Widget Taps widget"', 'button "List, Widget Taps widget"', 'button "Tick Water the fern"', 'button "Clear ticked"']) if (!tree.includes(line)) throw new Error(`a screen reader isn't offered ${line}:\n${tree}`);
-      // The keyboard: the open action first, then the widget's buttons; Space on a tap presses only that tap.
-      await list.focus();
+      // The keyboard: the open action first, then the widget's buttons; Space on a tap presses only that tap. (The open
+      // action is focused itself: the tile hands Home's own focus() to it, which a test's focus doesn't go through.)
+      await list.locator(":scope > .tile-open").focus();
       const at = () => p.evaluate(() => ({ cls: document.activeElement?.className, name: document.activeElement?.getAttribute("aria-label"), tile: document.activeElement?.closest(".tile-widget")?.getAttribute("aria-label") }));
       const open = await at();
       if (open.cls !== "tile-open" || open.name !== "List, Widget Taps widget") throw new Error(`the tile's focus is on ${JSON.stringify(open)}`);
@@ -4816,7 +4817,7 @@ export const operations = {
       await p.waitForFunction(() => location.hash !== "#/", null, { timeout: 10_000 });
       await p.goto(`${web}/#/`);
       await list.locator(".jw-tap").first().waitFor({ timeout: 20_000 });
-      await list.focus();
+      await list.locator(":scope > .tile-open").focus();
       await p.keyboard.press("Enter");
       await p.waitForFunction(() => location.hash !== "#/", null, { timeout: 10_000 });
       // Edit Home: the × and the size tag sit beside the open action too.
