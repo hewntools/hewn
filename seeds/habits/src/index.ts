@@ -21,14 +21,25 @@ const isRealDate = (date: string) => {
 
 /**
  * A widget button's label: at most 24 characters (what Hewn takes). A longer one ends at a word, with an ellipsis,
- * not in the middle of one. Characters as Hewn counts them: an emoji is one, and a cut never splits it.
+ * not in the middle of one. Characters as Hewn counts them (code points), and a cut never splits what shows as one,
+ * an emoji made of several (a flag, a skin tone, a family) included.
  */
 function buttonLabel(text: string, max = 24): string {
   const chars = Array.from(text);
   if (chars.length <= max) return text;
   // The last space with room for the ellipsis after it, looked for in the whole text: a word that ends at the cut stays.
   const space = chars.lastIndexOf(" ", max - 1);
-  return `${chars.slice(0, space > max / 2 ? space : max - 1).join("").trimEnd()}…`;
+  if (space > max / 2) return `${chars.slice(0, space).join("").trimEnd()}…`;
+  // No word to end at: as many whole characters as fit before the ellipsis.
+  let fit = "";
+  let used = 0;
+  for (const { segment } of new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text)) {
+    const n = Array.from(segment).length;
+    if (used + n > max - 1) break;
+    fit += segment;
+    used += n;
+  }
+  return `${fit.trimEnd()}…`;
 }
 
 /** Longest run of consecutive days in an ascending list of dates. */

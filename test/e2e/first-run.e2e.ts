@@ -4430,8 +4430,9 @@ export const operations = {
       if ((await hiddenNow()) !== hidden) throw new Error(hidden ? "still on Home" : "still off Home");
     };
     const TILE = '.home-grid > .tile[data-id="back-counter"]';
-    // The switch in an open menu: its role, whether it's on, and whether the check shows.
-    const switchIn = () => page.locator('.menu.context [role="menuitemcheckbox"]', { hasText: "Show on Home" }).evaluate((b: Element) => ({ checked: b.getAttribute("aria-checked"), on: b.querySelector<HTMLInputElement>("input.switch[inert]")?.checked, inert: !!b.querySelector("input.switch[inert]") }));
+    // The switch in an open menu, once Home's answer has filled it in: its role, whether it's on, and whether the check
+    // shows.
+    const switchIn = () => page.locator('.menu.context [role="menuitemcheckbox"][aria-checked]', { hasText: "Show on Home" }).evaluate((b: Element) => ({ checked: b.getAttribute("aria-checked"), on: b.querySelector<HTMLInputElement>("input.switch[inert]")?.checked, inert: !!b.querySelector("input.switch[inert]") }));
     const more = () => page.locator(".glass-bar").getByRole("button", { name: "More" }).first();
     // What Home's API is asked for: the switch and search read Home's folders and hidden tools alone, never Home's whole
     // layout (it carries every widget's last view).
@@ -4466,7 +4467,8 @@ export const operations = {
       // for as that page goes, isn't opened on the next one.
       await page.goto(`${web}/#/app/back-counter`);
       await page.locator(".app-frame").waitFor();
-      // ••• opens its menu at once; the switch joins it when Home's answer comes, unless the owner has moved in the menu.
+      // ••• opens its menu at once, Show on Home's line in it from the start but doing nothing, its switch not shown, until
+      // Home's answer fills it in, in place: a submenu a pointer opened stays, and the focus stays where it is.
       const heldFolders: (() => void)[] = [];
       await page.route("**/api/home/folders", (r: any) => heldFolders.push(() => void r.fallback().catch(() => {})));
       const answerFolders = async () => {
@@ -4475,25 +4477,43 @@ export const operations = {
         heldFolders.shift()?.();
         await answered;
       };
-      const SWITCH = '.menu.context [role="menuitemcheckbox"]';
-      const focused = () => page.evaluate(() => (document.activeElement?.closest(".menu.context") ? document.activeElement.textContent : null));
+      const line = page.locator('.menu.context [role="menuitemcheckbox"]', { hasText: "Show on Home" });
+      const lineIs = () => line.evaluate((b: Element) => `${b.getAttribute("aria-disabled") ?? "-"} ${b.getAttribute("aria-checked") ?? "-"} ${b.querySelector<HTMLInputElement>("input.switch")?.hidden}`);
+      const switched: string[] = [];
+      const icons = (r: any) => new URL(r.url()).pathname.startsWith("/api/home/icons/") && switched.push(r.method());
+      page.on("request", icons);
       try {
         await more().click();
         await page.locator(".menu.context").getByRole("menuitem", { name: "Open" }).waitFor();
-        if (await page.locator(SWITCH).count()) throw new Error("the switch was in the menu before Home answered");
+        if ((await lineIs()) !== "true - true") throw new Error(`Show on Home before Home answered: ${await lineIs()}`);
+        // Pressed before Home answered: nothing is sent.
+        await line.click({ force: true });
+        await page.locator(".menu.context").waitFor({ state: "detached" });
         await answerFolders();
-        await page.locator(SWITCH, { hasText: "Show on Home" }).waitFor();
-        await page.keyboard.press("Escape");
+        await page.waitForTimeout(200);
+        if (switched.length) throw new Error(`Show on Home pressed before Home answered sent ${switched}`);
+        // A pointer that opened Manage: it stays open as the line fills in.
+        await more().click();
+        const manage = page.locator(".menu.context").getByRole("menuitem", { name: "Manage" });
+        await manage.hover();
+        await page.locator('.menu.context [aria-haspopup="menu"][aria-expanded="true"]').waitFor();
+        const opened = await page.locator(".menu.context").count();
+        await answerFolders();
+        await page.waitForFunction(() => document.querySelector('.menu.context [role="menuitemcheckbox"]')?.getAttribute("aria-checked") === "false");
+        if ((await lineIs()) !== "- false false") throw new Error(`Show on Home once Home answered: ${await lineIs()}`);
+        if ((await page.locator(".menu.context").count()) !== opened || (await manage.getAttribute("aria-expanded")) !== "true") throw new Error("Home's answer put away the submenu the pointer opened");
+        for (let i = 0; i < 3 && (await page.locator(".menu.context").count()); i++) await page.keyboard.press("Escape");
+        // The keyboard on a line: it stays there as the line fills in.
         await more().click();
         await page.locator(".menu.context").getByRole("menuitem", { name: "Open" }).waitFor();
         await page.keyboard.press("ArrowDown");
-        const on = await focused();
+        const on = await page.evaluateHandle(() => document.activeElement);
         await answerFolders();
-        await page.waitForTimeout(200);
-        if (await page.locator(SWITCH).count()) throw new Error("the switch joined a menu the owner had moved in");
-        if (!on || (await focused()) !== on) throw new Error(`the menu lost the line the owner was on (${on}, now ${await focused()})`);
+        await page.waitForFunction(() => document.querySelector('.menu.context [role="menuitemcheckbox"]')?.getAttribute("aria-checked") === "false");
+        if (!(await on.evaluate((el: Element | null) => !!el && el === document.activeElement && el.isConnected && el.closest(".menu.context") !== null))) throw new Error("the menu lost the line the owner was on");
         await page.keyboard.press("Escape");
       } finally {
+        page.off("request", icons);
         for (const go of heldFolders.splice(0)) go();
         await page.unroute("**/api/home/folders");
       }

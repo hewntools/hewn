@@ -105,16 +105,18 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
   const addTile = (c, folder) => {
     // Show on Home, a switch in the tool's menu (#389): off, the tool leaves Home as Edit Home's × takes it off; in Edit
     // Home, Done saves.
-    // A save that fails puts the tile back, out of the hidden tools too: the next save keeps what Hewn has.
+    // A save that fails puts the tile back at once, out of the hidden tools too, then draws Home again as Hewn has it
+    // (another save may have gone meanwhile): the next save keeps what Hewn has.
     const hide = () => {
       hiddenIds.add(c.id);
       t.el.hidden = true;
       hiddenChanged();
-      if (!grid.classList.contains("editing"))
-        saveLayout(grid, widgets, hiddenIds).then(
-          () => (invalidateCaps(), toast(`${c.name} is off Home. Search still finds it.`)),
-          (e) => (hiddenIds.delete(c.id), (t.el.hidden = false), hiddenChanged(), fail(e)),
-        );
+      if (grid.classList.contains("editing")) return;
+      const again = homeAgain();
+      saveLayout(grid, widgets, hiddenIds).then(
+        () => (invalidateCaps(), toast(`${c.name} is off Home. Search still finds it.`)),
+        (e) => (hiddenIds.delete(c.id), (t.el.hidden = false), hiddenChanged(), fail(e), again()),
+      );
     };
     // Renamed in place: in A–Z order it moves to its new place in the alphabet, and a move is saved as a drag is (the
     // stored layout, and with it the tools' order in search and in agents' lists). In Edit Home, Done saves.

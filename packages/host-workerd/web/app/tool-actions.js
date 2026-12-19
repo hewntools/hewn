@@ -108,15 +108,32 @@ function toolActions(c, { rename, extra } = {}) {
 }
 
 /**
- * A tool's ••• menu away from Home: it opens at once, and Show on Home joins it when Home's answer comes, only if the
- * menu is still open with the focus where it opened (the owner may already be on a line of it, or gone to another page).
+ * A tool's ••• menu away from Home, opened at once. Show on Home has its line from the start, its switch not shown and
+ * the line doing nothing until Home's answer fills it in, in place: nothing in the menu moves or is drawn again under a
+ * pointer, a thumb or a screen reader. A tool Home has no switch for (one in a folder) loses the line, only if nobody
+ * has been in the menu yet; else the line stays, doing nothing.
  */
 function moreMenu(btn, c, opts) {
-  const menu = menuFrom(btn, capabilityMenu(c, opts), { title: menuTitle(c) });
-  const first = document.activeElement;
+  const title = menuTitle(c);
+  if (c.kind === "connection") return void menuFrom(btn, capabilityMenu(c, opts), { title });
+  let known = null;
+  const menu = menuFrom(btn, capabilityMenu(c, { ...opts, onHome: false, setOnHome: () => known?.setOnHome(!known.onHome) }), { title });
+  const line = [...menu.querySelectorAll('[role="menuitemcheckbox"]')].find((b) => b.textContent.includes("Show on Home"));
+  if (!line) return;
+  const toggle = line.querySelector("input.switch");
+  line.setAttribute("aria-disabled", "true");
+  line.removeAttribute("aria-checked");
+  toggle.hidden = true;
+  let touched = false;
+  for (const ev of ["pointermove", "pointerdown", "keydown"]) menu.addEventListener(ev, () => (touched = true), { capture: true, once: true });
   void homeSwitch(c).then((onHome) => {
-    if (!onHome.setOnHome || !menu.isConnected || document.activeElement !== first) return;
-    menuFrom(btn, capabilityMenu(c, { ...opts, ...onHome }), { title: menuTitle(c) });
+    if (!line.isConnected) return;
+    if (!onHome.setOnHome) return void (touched || line.remove());
+    known = onHome;
+    line.removeAttribute("aria-disabled");
+    line.setAttribute("aria-checked", String(onHome.onHome));
+    toggle.checked = onHome.onHome;
+    toggle.hidden = false;
   });
 }
 

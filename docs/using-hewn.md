@@ -28,7 +28,7 @@ Right-click a tool for its menu. On a phone, press and hold it: the menu opens a
   - **Name and share:** **Rename**, **Set icon…** (draw a 5×5 glyph and pick its colour, or upload an image), **Share…** (the tool as a file or a link: [Sharing tools](sharing.md)) and **Export data**.
 - **Delete…**, at the end.
 
-The tool's own page, its Info page and its versions' pages have the same menu under **•••**. Of what arranges Home it keeps **Show on Home**, which brings back a tool you took off Home (a tool in a folder has none). The menu opens at once, and **Show on Home** joins it a moment later, once Hewn has said whether the tool is on Home.
+The tool's own page, its Info page and its versions' pages have the same menu under **•••**. Of what arranges Home it keeps **Show on Home**, which brings back a tool you took off Home (a tool in a folder has none). The menu opens at once; **Show on Home** shows its switch a moment later, once Hewn has said whether the tool is on Home, and does nothing until then.
 
 Right-click a widget for its menu:
 - On top: **Refresh**, **Open**, **Options** (for a widget that takes options, such as which item to show: the same form as when you added it, with a preview) and **Change**.
