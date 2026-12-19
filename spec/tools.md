@@ -511,7 +511,7 @@ How a tap target looks and what it needs:
 
 - It shows at `medium` unless the agent names another size the widget offers; a widget that offers no `medium` shows its first size.
 - The model gets the plain words (`text`), never the markup.
-- The CSS reaches the layout's own elements and nothing else of the chat's page. `@keyframes` work; `@font-face` and `@property` are left out.
+- The CSS reaches the layout's own elements and nothing else of the chat's page. `@keyframes` work, except one named like one of the host's own; `@font-face` and `@property` are left out.
 - A tap that runs an operation runs as the chat's agent, under its grants, so a destructive one waits for the owner. A tap that shows a hidden part works as on Home. A tap that opens the tool's screen gets no button: a chat has no screen of the tool's.
 
 ### Views
