@@ -147,7 +147,7 @@ An agent with `invoke` can propose running an operation on a timetable: `schedul
 - **MCP Apps:** the tool's `_meta.ui.resourceUri` is `ui://hewn/widget` (`WIDGET_APP_URI`). The server lists that one resource (`text/html;profile=mcp-app`), a self-contained page that loads nothing from the network. Clients that support MCP Apps render it and pass it the tool result; it draws the view.
 - **The result** has `structuredContent` (`capabilityId`, `widget`, `title`, `view`, `size`, `input`, `icon`, `at`) and, as `content`, the same view as plain text. Clients without MCP Apps show the text.
 - **Buttons:** the widget page calls `capabilities_invoke` through the client for a button press (as the agent, under its grants, so a destructive one waits for the owner), then `widgets_show` again to redraw.
-- **Size:** `small`, `medium` or `large`, and `strip` for a widget its tool draws; by default `medium` if the widget offers it, else its first size.
+- **Size:** `small`, `medium` or `large`, and `strip` for a widget its tool draws; by default the largest size the widget offers.
 - **A widget the tool draws** (ABI 2.8, see [tools.md](tools.md#a-widget-the-tool-draws-since-28)) is shown in the tool's own look, and its markup stays out of what the model reads:
   - `content` is the widget's plain words. `structuredContent.view` is a text card of them (the first 280 characters), and `structuredContent.own` is `true`. Neither holds markup.
   - The drawing is in the result's `_meta`, under `tools.hewn/widget` (`WIDGET_META`): `{ html, css, taps }`, the size's filled layout, its CSS and its taps. A client hands `_meta` to the widget page and not to the model.

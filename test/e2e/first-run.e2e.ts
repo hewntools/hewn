@@ -5591,14 +5591,30 @@ export const operations = {
       for (const key of ["Enter", " "]) {
         await p.goto(`${web}/#/`);
         await list.locator(".jw-tap").first().waitFor({ timeout: 20_000 });
-        await list.locator(":scope > .tile-open").focus();
         if (key === " ") {
-          // Held down, the open action is pressed: it takes no button's press shrink, which would shrink the whole tile's ring.
-          await p.keyboard.down(key);
-          const pressed = await p.evaluate(() => [document.activeElement?.matches(".tile-open:active"), getComputedStyle(document.activeElement!).transform]);
-          if (JSON.stringify(pressed) !== JSON.stringify([true, "none"])) throw new Error(`the tile's open action, pressed: ${JSON.stringify(pressed)}`);
-          await p.keyboard.up(key);
-        } else await p.keyboard.press(key);
+          // Pressed, the open action takes no button's press shrink, which would shrink the whole tile's ring. The
+          // browser is told it is pressed (a held key's :active isn't sure to have come by the time it's read), and a
+          // widget's own button, told the same, shows that the press shrink is there to take.
+          await counter.locator(".jw-buttons button").first().waitFor({ timeout: 20_000 });
+          const cdp = await ctx.newCDPSession(p);
+          try {
+            await cdp.send("DOM.enable");
+            await cdp.send("CSS.enable");
+            const { root: doc } = await cdp.send("DOM.getDocument");
+            const pressed: string[] = [];
+            for (const selector of ['.tile-widget[aria-label="List, Widget Taps widget"] > .tile-open', '.tile-widget[aria-label="Count, Tile Counter widget"] .jw-buttons button']) {
+              const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: doc.nodeId, selector });
+              await cdp.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: ["active"] });
+              pressed.push(await p.evaluate((sel: string) => getComputedStyle(document.querySelector(sel)!).transform, selector));
+              await cdp.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: [] });
+            }
+            if (pressed[0] !== "none" || pressed[1] === "none") throw new Error(`pressed, the tile's open action is ${pressed[0]} and a widget's button ${pressed[1]}`);
+          } finally {
+            await cdp.detach();
+          }
+        }
+        await list.locator(":scope > .tile-open").focus();
+        await p.keyboard.press(key);
         await p.waitForFunction(() => location.hash !== "#/", null, { timeout: 10_000 }).catch(() => {
           throw new Error(`${key === " " ? "Space" : key} on the tile's open action didn't open the tool`);
         });
@@ -5675,7 +5691,7 @@ export const operations = {
     }
   });
 
-  await step("a widget its tool draws shows in an agent's chat (a stand-in chat client): 4 × 2 unless the agent names a size, in light and dark, wide and narrow; the model's side has no markup; a tap runs as the chat's agent and a destructive one waits for the owner; nothing its tool wrote runs or loads (#267)", async () => {
+  await step("a widget its tool draws shows in an agent's chat (a stand-in chat client): its largest size unless the agent names one, in light and dark, wide and narrow; the model's side has no markup; a tap runs as the chat's agent and a destructive one waits for the owner; nothing its tool wrote runs or loads (#267)", async () => {
     // The tools this step installs, deleted at its end whatever happens.
     const made: string[] = [];
     let passed = false;
@@ -5788,7 +5804,18 @@ export const operations = {
               return send({ method: "ui/notifications/tool-result", params: pushed });
             }
             if (m.method === "ui/notifications/size-changed") return void (log.sizes.push(m.params), (f.style.height = m.params.height + "px"));
-            if (m.method === "tools/call") return void (log.calls.push(m.params.name), send({ id: m.id, result: await call(m.params.name, m.params.arguments) }));
+            if (m.method === "tools/call") {
+              log.calls.push(m.params.name);
+              // refuse=<tool>: the client answers that call with an error, as one that refused it or gave up waiting.
+              if (q.get("refuse") === m.params.name) return send({ id: m.id, error: { code: -32000, message: "The chat app refused the call." } });
+              // race: before it answers the page's first widgets_show, a newer result (a card widget) comes in.
+              if (q.has("race") && m.params.name === "widgets_show" && !log.raced) {
+                log.raced = true;
+                send({ method: "ui/notifications/tool-result", params: await call("widgets_show", { capabilityId: "chat-count", widget: "count" }) });
+                await new Promise((r) => setTimeout(r, 300));
+              }
+              return void send({ id: m.id, result: await call(m.params.name, m.params.arguments) });
+            }
           });
           document.getElementById("slot").append(f);
         </${"script"}>`);
@@ -5815,15 +5842,15 @@ export const operations = {
               return { w: Math.round(box.width), h: Math.round(box.height), theme: document.documentElement.dataset.theme, scheme: getComputedStyle(document.querySelector("#w .jw-own")!).colorScheme, mark: !!document.querySelector("#w .jw-own > .app-icon.jw-mark"), origin: self.origin };
             });
           try {
-            // No size named: 4 × 2. The chat client says light or dark, whatever the device prefers.
+            // No size named: its largest (Reading List offers all four). The chat client says light or dark, whatever the device prefers.
             let view = await open(shown({ capabilityId: "chat-books", widget: "nightstand" }));
             await view.locator("#w .jw-own .jw-own-drawing > hewn-theme > *").first().waitFor({ timeout: 15_000 });
             let r = await first();
-            if (r.structuredContent.size !== "medium" || r.structuredContent.own !== true) throw new Error(`${where}: with no size named, the chat got ${JSON.stringify([r.structuredContent.size, r.structuredContent.own])}`);
+            if (r.structuredContent.size !== "large" || r.structuredContent.own !== true) throw new Error(`${where}: with no size named, the chat got ${JSON.stringify([r.structuredContent.size, r.structuredContent.own])}`);
             if (MARKUP.test(JSON.stringify({ content: r.content, structuredContent: r.structuredContent }))) throw new Error(`${where}: the model's side of the result holds markup`);
             if (typeof r._meta?.["tools.hewn/widget"]?.html !== "string") throw new Error(`${where}: the drawing isn't in the result's _meta`);
             let box = await boxOf(view);
-            if (JSON.stringify(box) !== JSON.stringify({ w: 338, h: 158, theme, scheme: theme, mark: true, origin: "null" })) throw new Error(`${where}: Reading List's widget is ${JSON.stringify(box)}`);
+            if (JSON.stringify(box) !== JSON.stringify({ w: 338, h: 354, theme, scheme: theme, mark: true, origin: "null" })) throw new Error(`${where}: Reading List's widget is ${JSON.stringify(box)}`);
             await p.waitForTimeout(300);
             await p.screenshot({ path: shot(`widget-chat-${width}-${theme}`) });
             if (width === 390) {
@@ -5832,7 +5859,7 @@ export const operations = {
               await view.waitForFunction(() => innerWidth === 300);
               box = await boxOf(view);
               const scroll = await view.evaluate(() => { const s = document.scrollingElement!; return { w: s.scrollWidth, c: s.clientWidth }; });
-              if (box.w !== 338 || box.h !== 158 || scroll.w <= scroll.c) throw new Error(`${where}, in a 300 px column: the box is ${box.w} × ${box.h} and the page ${JSON.stringify(scroll)}`);
+              if (box.w !== 338 || box.h !== 354 || scroll.w <= scroll.c) throw new Error(`${where}, in a 300 px column: the box is ${box.w} × ${box.h} and the page ${JSON.stringify(scroll)}`);
               await p.screenshot({ path: shot(`widget-chat-300-${theme}`) });
               await view.evaluate(() => void (document.scrollingElement!.scrollLeft = 1e4));
               await p.waitForTimeout(200);
@@ -5892,6 +5919,16 @@ export const operations = {
               await view.waitForFunction((n: number) => document.querySelectorAll("#w .jw-own-drawing li.done").length === n && !document.querySelector('#w .jw-tap[aria-busy="true"]'), done, { timeout: 10_000 });
               if (await view.locator("#w #about[hidden]").count()) throw new Error(`${where}: a run tap's redraw hid the part About showed`);
             }
+            // From the keyboard, the redraw keeps the keyboard on the tapped button.
+            if (width === 900) {
+              await button("Tick Water the fern").focus();
+              for (const done of [2, 1]) {
+                await p.keyboard.press("Enter");
+                await view.waitForFunction((n: number) => document.querySelectorAll("#w .jw-own-drawing li.done").length === n && !document.querySelector('#w .jw-tap[aria-busy="true"]'), done, { timeout: 10_000 });
+                const on = await view.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.tagName);
+                if (on !== "Tick Water the fern") throw new Error(`${where}: after a run tap from the keyboard, the keyboard is on ${on}`);
+              }
+            }
 
             // A destructive one waits for the owner, in Hewn. Stopped there, the widget says so under its box and
             // nothing ran; allowed, it runs and the widget redraws.
@@ -5937,6 +5974,48 @@ export const operations = {
             view = await open(`strip&${shown({ capabilityId: "chat-taps", widget: "list", size: "large" })}`);
             await view.locator("#w .jw-own .jw-own-drawing li").first().waitFor({ timeout: 15_000 });
             if (sent.map((c) => c.name).join() !== "widgets_show,widgets_show") throw new Error(`${where}: without _meta the page made ${sent.map((c) => c.name)}`);
+            // And when a newer result comes in before the page's own call is answered, the answer is dropped: the newer stays.
+            view = await open(`race&strip&${shown({ capabilityId: "chat-taps", widget: "list", size: "large" })}`);
+            await view.locator("#w .jw .jw-value").waitFor({ timeout: 15_000 });
+            await p.waitForTimeout(1500);
+            const raced = await view.evaluate(() => [document.querySelectorAll("#w .jw-own").length, !!document.querySelector("#w .jw .jw-value")]);
+            if (JSON.stringify(raced) !== "[0,true]") throw new Error(`${where}: a page-made answer that came after a newer result left ${JSON.stringify(raced)}`);
+
+            // A chat client that answers a call with an error (it refused it, or gave up waiting). A run that didn't
+            // happen is said under the box; one that ran and couldn't be drawn again keeps the drawing and says so.
+            // Either way the widget takes taps again. A card's button says why on its title.
+            if (width === 900) {
+              const failed = async (query: string, said: string) => {
+                view = await open(`${query}&${shown({ capabilityId: "chat-taps", widget: "list", size: "large" })}`);
+                await button("Tick Water the fern").waitFor({ timeout: 15_000 });
+                const before = await rows();
+                await press("Tick Water the fern");
+                const line = view.locator("#w .jw-own-note:not([hidden])");
+                await line.waitFor({ timeout: 10_000 });
+                if ((await line.textContent()) !== said) throw new Error(`${where}, ${query}: the line under the box says "${await line.textContent()}"`);
+                if ((await rows()) !== before || (await view.locator('#w .jw-own.busy, #w .jw-tap[aria-busy="true"]').count())) throw new Error(`${where}, ${query}: the widget is ${await rows()}, busy or redrawn`);
+              };
+              await failed("refuse=capabilities_invoke", "“Tick Water the fern” didn’t work: The chat app refused the call.");
+              await failed("refuse=widgets_show", "“Tick Water the fern” ran, and the widget couldn’t refresh: The chat app refused the call.");
+              await run("toggle", { id: ((await run("widget_list")).items as { id: number; name: string }[]).find((i) => i.name === "Water the fern")!.id });
+              view = await open(`refuse=capabilities_invoke&${shown({ capabilityId: "chat-count", widget: "count" })}`);
+              const add = view.locator("#w .jw .jw-buttons button").first();
+              await add.click();
+              await view.waitForFunction(() => /^! /.test(document.querySelector("#w .jw .jw-buttons button")?.textContent ?? ""), null, { timeout: 10_000 });
+              if ((await add.getAttribute("title")) !== "The chat app refused the call." || (await add.isDisabled())) throw new Error(`${where}: a card's refused button is "${await add.textContent()}", "${await add.getAttribute("title")}"`);
+              const under = view.locator("#w .jw-own-note:not([hidden])");
+              if ((await under.textContent()) !== "“Add one” didn’t work: The chat app refused the call.") throw new Error(`${where}: under a card's refused tap: "${await under.textContent()}"`);
+              // It ran, and the card couldn't be drawn again: the card stays as it was, and the line under it says so.
+              view = await open(`refuse=widgets_show&${shown({ capabilityId: "chat-count", widget: "count" })}`);
+              const value = view.locator("#w .jw .jw-value");
+              await value.waitFor({ timeout: 15_000 });
+              const was = await value.textContent();
+              await view.locator("#w .jw .jw-buttons button").first().click();
+              const ran = view.locator("#w .jw-own-note:not([hidden])");
+              await ran.waitFor({ timeout: 10_000 });
+              const after = [await ran.textContent(), await value.textContent(), await view.locator("#w .jw .jw-buttons button").first().isDisabled()];
+              if (JSON.stringify(after) !== JSON.stringify(["“Add one” ran, and the widget couldn’t refresh: The chat app refused the call.", was, false])) throw new Error(`${where}: a card that ran and couldn't refresh: ${JSON.stringify(after)}`);
+            }
 
             // A card widget draws under the page's policy as it did.
             view = await open(shown({ capabilityId: "chat-count", widget: "count" }));
