@@ -673,13 +673,16 @@ describe("a start's look for leftover profile folders (#420)", () => {
 
   test("a real start: its own folder is left out while its browser is open, and is let go by its close()", { skip: !findBrowser() && "no Chromium-based browser on this machine", timeout: 60_000 }, async () => {
     // The browser's folder is in the system's temp folder (no Hewn home here); a folder of the same name, old, in a
-    // folder of the test's own stands for it, so other old folders in the temp folder play no part.
-    const before = new Set(readdirSync(tmpdir()));
+    // folder of the test's own stands for it, so other old folders in the temp folder play no part. Other test files
+    // start browsers there at the same time: this one's folder is read from the command line of the browser that
+    // has this start's own flag, a switch Chromium doesn't know and leaves alone.
+    const marker = `--hewn-test-start=${process.pid}-${Date.now()}`;
     const dir = mkdtempSync(join(tmpdir(), "hewn-leftover-"));
-    const b = await launchBrowser(findBrowser()!);
+    const b = await launchBrowser(findBrowser()!, { flags: [marker] });
     let closed = false;
     try {
-      const [mine] = readdirSync(tmpdir()).filter((name) => name.startsWith("hewn-browser-") && !before.has(name));
+      const command = processes().find(([, line]) => line.includes(marker))?.[1] ?? "";
+      const mine = /--user-data-dir=\S*?(hewn-browser-[^\s/]+)/.exec(command)?.[1] ?? "";
       assert.ok(mine, "the start made its profile folder");
       old(dir, mine);
       let listed = 0;
