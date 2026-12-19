@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Schedules: a tool's, and the one an agent proposes.
-import { actorLabel, ago, api, appIcon, capRef, caps, enc, fail, h, kindTag, modal, requestSheet, sheetActions, sheetHead, toast } from "../kit.js";
+import { actorLabel, ago, api, appIcon, buttonWaits, capRef, caps, enc, fail, h, kindTag, modal, requestSheet, sheetActions, sheetHead, toast } from "../kit.js";
 import { browserZone, put, settings } from "./frame.js";
 import { pollInbox } from "./inbox.js";
 import { titleCase } from "./models.js";
@@ -76,16 +76,14 @@ function scheduleRow(c, x, after, leave = () => {}) {
       class: "link sm",
       type: "button",
       onclick: async (e) => {
-        const b = e.currentTarget;
-        b.disabled = true;
-        b.textContent = "Running…";
+        const waited = buttonWaits(e.currentTarget, "Running…");
         try {
           const r = await api(`/schedules/${enc(x.id)}/run`, { method: "POST" });
+          waited(false);
           toast(r.ok ? `${x.operation.split("@")[0]} ran without an error` : `Failed again: ${runFailure(r.outcome, x.operation)}`, r.ok ? {} : { dot: "danger" });
           after();
         } catch (err) {
-          b.disabled = false;
-          b.textContent = "Try again";
+          waited();
           fail(err);
         }
       },

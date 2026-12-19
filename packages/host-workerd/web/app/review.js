@@ -278,11 +278,12 @@ const unreadWords = (why) =>
  * says what it found (warnings, all clear, or read in part: files left out, never all clear) and who read it when,
  * and its edge takes that colour. Then what it does, what it keeps and where data goes, the hosts its checks saw it try (`tried`: what was measured, beside what
  * was read), and each warning with why, opening its file at its line (`openAt`), with `fix` (Ask builder to fix)
- * under them; ok findings stay out. Not read: why, and `read` (reads it now; `busy` while it does). `who`: the
+ * under them; ok findings stay out. Not read: why, and `read` (reads it now; `busy` while it does, and `onBusy` is
+ * told the button that waits, "Reading the code…", for its page to show the wait on). `who`: the
  * builder that reads code now, for a panel not read yet. `onToggle`: a reading folds to its head (what it found,
  * who read it), opened and shut by it; `open` says which.
  */
-const reviewReading = (reading, { openAt, read, busy = false, who = null, tried = [], fix, open = true, onToggle } = {}) => {
+const reviewReading = (reading, { openAt, read, busy = false, onBusy, who = null, tried = [], fix, open = true, onToggle } = {}) => {
   const s = !busy && reading?.summary;
   const by = reading?.by && reading.by !== "remote" ? builderLabel(reading.by) : null;
   const warns = (s?.findings ?? []).filter((f) => f.kind === "warn");
@@ -293,6 +294,8 @@ const reviewReading = (reading, { openAt, read, busy = false, who = null, tried 
   const status = s && (warns.length ? h("span", { class: "pill warn with-dot" }, warns.length === 1 ? "1 warning" : `${warns.length} warnings`) : cut ? h("span", { class: "pill info with-dot" }, "Read in part") : h("span", { class: "pill ok with-dot" }, "All clear"));
   const byline = s ? `Read by your builder${by ? `, ${by}` : ""} · ${ago(reading.at)}${cut ? ` · ${cut === 1 ? "1 file" : `${cut} files`} not read` : ""}` : busy ? `${who ?? "Your builder"} is reading it…` : asked ? "Not read yet: code is read when you ask" : "Not read";
   const button = (words) => read && h("button", { type: "button", disabled: busy, onclick: () => read() }, readGlyph(), h("span", {}, words));
+  const reads = busy && button("Reading the code…");
+  if (reads) onBusy?.(reads);
   const body = s
     ? [
         h("div", { class: "pretty" }, s.message),
@@ -311,7 +314,7 @@ const reviewReading = (reading, { openAt, read, busy = false, who = null, tried 
         !warns.length && h("div", { class: "notice ok" }, h("span", {}, cut ? `In what it read, ${by ?? "your builder"} found nothing to look at.` : `All clear: ${by ?? "your builder"} found nothing to look at.`)),
       ]
     : busy
-      ? [h("div", { class: "row tight wrap" }, button("Reading the code…")), h("span", { class: "skeleton", style: { width: "92%" } }), h("span", { class: "skeleton", style: { width: "70%" } })]
+      ? [h("div", { class: "row tight wrap" }, reads), h("span", { class: "skeleton", style: { width: "92%" } }), h("span", { class: "skeleton", style: { width: "70%" } })]
       : asked
         ? h("div", { class: "row tight wrap" }, button("Read the code"), h("span", { class: "small muted" }, `Your builder${who ? `, ${who},` : ""} reads it and tells you what it does with your data.`))
         : (() => {
