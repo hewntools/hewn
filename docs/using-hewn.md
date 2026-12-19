@@ -18,7 +18,7 @@ Home holds your tools as icons, and the widgets you've put there, in one grid of
 
 Right-click a tool for its menu:
 - **Open**, **Change…**, **Polish…** (a tool with a screen of its own: a second look at its design, [below](#a-tools-page)) and **Info**
-- **Widgets…**, **Activity** and **Versions**
+- **Widgets…** (the tool's widgets, each with the sizes it comes in as shapes), **Activity** and **Versions**
 - **Rename**, **Set icon…** (draw a 5×5 glyph and pick its colour, or upload an image), **Share…** (the tool as a file or a link: [Sharing tools](sharing.md)) and **Export data**
 - **Move earlier** and **Move later**: the tile's place on Home, one place at a time (not while Home is in A–Z order, where a tool's place is its name's)
 - **Delete…**
