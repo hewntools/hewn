@@ -216,7 +216,7 @@ The maintainer's answers to the design pass on Home and widgets. They are ruling
 - **Moving without a drag:** a tool's and a widget's menu on Home have **Move earlier** and **Move later**, one place at a time, for a keyboard, a screen reader and anyone who can't drag. With A–Z on a tool has neither. The maintainer confirmed the hold, the scroll at the edge and the two lines on 2026-12-18 ("All three"), and the lifted tile and its gap as drawn.
 
 ### Folders (#271)
-The drag, the ways out, the menu's line, A–Z and the badge below are the maintainer's answers of 2026-12-18 to five questions, each put with drawn options; the questions and the answers are recorded with #380. The two answers on A–Z that came after, and the picks of 2026-12-18 on Edit Home above, are recorded with #PRNUM.
+The drag, the ways out, the menu's line, A–Z and the badge below are the maintainer's answers of 2026-12-18 to five questions, each put with drawn options; the questions and the answers are recorded with #380. The two answers on A–Z that came after, and the picks of 2026-12-18 on Edit Home above, are recorded with #414.
 
 - A folder holds tools only, and no folder. It is glass: `.app-icon.folder-tile` on Home (an icon's size, its first four tools small, its name under it) and `dialog.folder` when open, a glass panel over Home with the folder's name and its tools on Home's own tiles. It is the same on a phone, where the panel is nearly as wide as the screen. A tap outside the panel, or Esc, closes it, and Home doesn't move.
 - In search a folder's name lists its tools, and a tool's row says its folder at the end. The folder itself is not a row.
