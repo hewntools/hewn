@@ -129,7 +129,15 @@ fieldset.job legend .sub { color: var(--text-2); }
 .side-list > .side-item:hover { background: var(--surface-2); color: var(--text); }
 .side-list > .side-item[aria-current="page"] { background: var(--surface-3); color: var(--text); font-weight: 600; }
 
-/* ---------- Inbox: its Recent, and a pulsing pixel while something builds ---------- */
+/* ---------- Inbox: its panel's quiet text, its Recent, and a pulsing pixel while something builds ---------- */
+/* The panel is glass and opens over any page, a tool's own screen too. Its quiet text is in --text, the one colour
+   that reads at 4.5:1 whatever lies behind; size and weight keep it second to a row's title. Text only: a status
+   dot keeps its own colour. */
+.inbox-panel :is(.muted, small, .faint, .eyebrow, .segmented button) { color: var(--text); }
+/* Over a tool's own screen (the web client shows it in an .app-frame, in a box before the panel) the page behind can be
+   anything, and on glass it turns the panel a muddy grey. There the panel's ground is opaque: the theme's solid surface
+   under the sheen, no blur. */
+:has(.app-frame) ~ .inbox-panel { background: var(--sheen), var(--surface-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
 .inbox-eyebrow { padding: 6px 10px; }
 .inbox-recent { padding: 0 10px; }
 .inbox-recent > li { min-height: 36px; padding: 4px 0; }
@@ -138,7 +146,7 @@ fieldset.job legend .sub { color: var(--text-2); }
 .inbox-building { position: absolute; bottom: 6px; right: 6px; width: 5px; height: 5px; border-radius: 1px; background: var(--accent); box-shadow: var(--glow); animation: ws-pulse 1.4s var(--ease) infinite; }
 
 /* ---------- Command palette: a button in the top bar, a sheet near the top ---------- */
-.palette-btn { display: inline-flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 8px 0 14px; border-radius: var(--radius-pill); background: var(--surface); border: 1px solid var(--border); box-shadow: var(--hl), var(--shadow); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); color: var(--text-2); font-size: var(--fs-sm); font-weight: 450; }
+.palette-btn { display: inline-flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 8px 0 14px; border-radius: var(--radius-pill); background: var(--sheen), var(--surface); border: 1px solid var(--border); box-shadow: var(--hl), var(--shadow); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); color: var(--text-2); font-size: var(--fs-sm); font-weight: 450; }
 .palette-btn kbd { font: 500 var(--fs-2xs)/1 var(--mono); padding: 4px 6px; border-radius: 6px; background: var(--surface-2); color: var(--text-3); }
 dialog.palette { margin-top: 12vh; padding: 10px; gap: 6px; }
 dialog.palette[open] { display: flex; flex-direction: column; }
@@ -214,7 +222,7 @@ textarea.composer-input { flex: 1; min-height: 44px; max-height: 40vh; resize: n
    its ::before spans the 6 px between the two. Escape puts it away: the client gives it `hidden` until the pointer
    and the focus have left. Where it sits is its place's rule (the way into Edit Home and the mark under a widget,
    further down); .end ends it at its control's end, for a control near the window's right edge. */
-.tip { position: absolute; z-index: 40; width: max-content; max-width: min(280px, calc(100vw - 2 * var(--s4))); padding: 5px 9px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-overlay); box-shadow: var(--hl), var(--shadow); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); font-size: var(--fs-xs); line-height: 1.35; color: var(--text); opacity: 0; visibility: hidden; transition: opacity var(--dur) var(--ease), visibility 0s linear var(--dur); }
+.tip { position: absolute; z-index: 40; width: max-content; max-width: min(280px, calc(100vw - 2 * var(--s4))); padding: 5px 9px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--sheen), var(--surface-overlay); box-shadow: var(--hl), var(--shadow); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); font-size: var(--fs-xs); line-height: 1.35; color: var(--text); opacity: 0; visibility: hidden; transition: opacity var(--dur) var(--ease), visibility 0s linear var(--dur); }
 .tip::before { content: ""; position: absolute; inset: -7px 0; z-index: -1; }
 @media (hover: hover) { :hover + .tip, .tip:hover { opacity: 1; visibility: visible; transition-delay: 400ms; } }
 :focus-visible + .tip { opacity: 1; visibility: visible; transition-delay: 0s; }
@@ -325,7 +333,7 @@ button .loader svg, .btn .loader svg { filter: none; }
 /* Edit Home's wiggle animates transform, which would beat the lift, and under reduced motion every tile gets a dashed outline. */
 .home-grid.editing > .tile-lifted, .home-grid.editing > .tile-gap { animation: none; outline: none; }
 /* A widget its tool draws: Hewn's tile around the tool's own drawing, cut to the tile's corners. */
-.jw-own { position: relative; display: flex; flex: 1; min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--hl), var(--shadow); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
+.jw-own { position: relative; display: flex; flex: 1; min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--sheen), var(--surface); box-shadow: var(--hl), var(--shadow); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
 .jw-own > iframe { flex: 1; min-width: 0; width: 100%; height: 100%; border: 0; }
 .jw-own.loading { align-items: center; justify-content: center; }
 .jw-own.loading > .app-icon:not(.jw-mark) { --size: 32px; opacity: .5; filter: saturate(.5); }
@@ -343,7 +351,7 @@ button .loader svg, .btn .loader svg { filter: none; }
 /* Folders: a glass tile the size of an icon with its first four tools, and the glass panel it opens in. */
 .app-icon.folder-tile { --mini: calc(var(--size) * .32); display: inline-grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; place-items: center; gap: calc(var(--size) * .07); padding: calc(var(--size) * .13); box-sizing: border-box; background: var(--surface); }
 .folder-tile > .app-icon { --size: var(--mini); box-shadow: none; }
-dialog.folder { width: fit-content; max-width: 92vw; padding: var(--s5) var(--s5) var(--s4); background: var(--surface); }
+dialog.folder { width: fit-content; max-width: 92vw; padding: var(--s5) var(--s5) var(--s4); background: var(--sheen), var(--surface); }
 dialog.folder::backdrop { background: color-mix(in oklch, var(--scrim) 60%, transparent); -webkit-backdrop-filter: none; backdrop-filter: none; }
 dialog.folder > h2 { margin: 0 0 var(--s4); font-size: var(--fs-lg); text-align: center; }
 @media (max-width: 640px) { dialog.folder { width: 92vw; } }
