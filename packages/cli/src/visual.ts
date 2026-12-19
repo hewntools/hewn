@@ -4,7 +4,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { homedir, platform } from "node:os";
-import { extname, join } from "node:path";
+import { basename, extname, join } from "node:path";
 import type { VisualShot, VisualWidget } from "@hewntools/core/ports.ts";
 import { partName } from "@hewntools/core/passes.ts";
 import { sourceAsset } from "./assets.ts";
@@ -445,25 +445,29 @@ const PROFILE = "hewn-browser-";
 /** A profile folder nothing was added to for this long isn't one made a moment ago, for a browser about to start. */
 const PROFILE_SETTLED_MS = 60_000;
 
+/** The names of the profile folders this process's browsers have open: added when one starts, taken out by its close(). */
+const openProfiles = new Set<string>();
+
 /**
  * The profile folders that browsers before this one left in the scratch folder: the process that started one was
  * killed or ended by a timeout, so its `close` never ran. A folder is removed when its browser is gone (no running
  * process has the folder's name in its command line, as a browser and its helpers do in `--user-data-dir`) and
- * nothing was added to it in the last minute. Only this user's own folders: the system's temp folder can be one that
- * others write to, and a folder of someone else's is left alone, with whatever it links to. When the processes can't
- * be listed, nothing is removed. It never fails the start it runs before.
+ * nothing was added to it in the last minute. A folder a browser of this process has open (`open`) is left out before
+ * that: the processes are listed only when another folder is left (#420). Only this user's own folders: the system's
+ * temp folder can be one that others write to, and a folder of someone else's is left alone, with whatever it links
+ * to. When the processes can't be listed, nothing is removed. It never fails the start it runs before. The folder,
+ * the open set and the listing are parameters for the tests.
  */
-function removeLeftoverProfiles(): void {
+export function removeLeftoverProfiles(dir = scratchDir(), open: ReadonlySet<string> = openProfiles, list: () => [number, string][] = processes): void {
   try {
-    const dir = scratchDir();
     const settled = readdirSync(dir).filter((name) => {
-      if (!name.startsWith(PROFILE)) return false;
+      if (!name.startsWith(PROFILE) || open.has(name)) return false;
       const at = lstatSync(join(dir, name), { throwIfNoEntry: false });
       return !!at?.isDirectory() && at.uid === process.getuid?.() && Date.now() - at.mtimeMs > PROFILE_SETTLED_MS;
     });
     if (!settled.length) return;
     // This process is always among them: an empty list is one that couldn't be read (no `ps`).
-    const running = processes();
+    const running = list();
     if (!running.length) return;
     for (const name of settled) if (!running.some(([, command]) => command.includes(name))) rmSync(join(dir, name), { recursive: true, force: true });
   } catch {
@@ -527,6 +531,9 @@ export async function launchBrowser(binary: string, opts: { flags?: string[]; lo
   child.stderr!.on("data", (d) => (stderr = (stderr + d).slice(-4000)));
   child.on("exit", () => (exited = true));
   child.on("error", (e) => ((exited = true), (stderr += `\nerror: ${e.message}`)));
+  // Taken out by close(): a start that throws before this line leaves its folder to the next start, as before.
+  const profileName = basename(profile);
+  openProfiles.add(profileName);
   const close = async () => {
     // Cleanup never fails anything: wait for the browser to be gone before removing its profile
     // (it may still be writing to it), and leave what can't be removed to the next start (`removeLeftoverProfiles`).
@@ -549,6 +556,7 @@ export async function launchBrowser(binary: string, opts: { flags?: string[]; lo
         await sleep(wait);
       }
     }
+    openProfiles.delete(profileName);
   };
   let ws: WebSocket;
   try {

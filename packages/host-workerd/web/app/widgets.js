@@ -176,6 +176,7 @@ function placeMarkTip(tip) {
   tip.style.marginRight = "";
   if (tip.getBoundingClientRect().right <= document.documentElement.clientWidth) return;
   tip.classList.add("end");
+  // parseFloat reads `--s4` as pixels: the token must stay a px length (a rem or calc() value would read as 0 or wrong).
   const over = tip.getBoundingClientRect().left - (parseFloat(getComputedStyle(tip).getPropertyValue("--s4")) || 0);
   if (over < 0) tip.style.marginRight = `${over}px`;
 }
@@ -369,25 +370,34 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
   const openAt = (place, screen = !!e.open) => (c.building && !c.version ? go(`#/b/${c.building.buildId}`) : c.ui && screen ? go(`#/app/${enc(c.id)}${place ? `?at=${enc(place)}` : ""}`) : openCapability(c).catch(fail));
   const open = () => openAt(section);
   tileOpener(el, open)(label);
-  const menu = () => [
-    ["Open", open],
-    !e.missing && ["Refresh", refresh],
-    !e.missing && options && !el.closest(".editing") && ["Options…", options],
-    !e.missing && ["Change…", () => openChange(c, { widget: e.widget })],
-    // It couldn't refresh: the error, its operation and input go to the builder.
-    !e.missing && e.error && ["Ask builder to fix this…", askFix],
-    // On Home, one place earlier or later (#272).
-    ...(moves?.() ?? []),
-    "-",
-    // Its sizes as shapes, the one in use pressed: the same row its size tag opens in Edit Home.
-    // The menu had the keyboard's focus and is gone with the pick: the widget's tile has it again.
-    ...(!e.missing && (e.sizes ?? []).length > 1 ? [sizeShapes(e.sizes, e.size, (s) => (closeMenu(), s !== e.size && (resize(s), resized?.(s)), el.focus()), { menu: true }), "-"] : []),
-    ["Remove widget", remove, { danger: true }],
-  ];
-  withContextMenu(el, menu);
+  // Its menu (#389, way D): its own row (Refresh, Open, Options, Change), its sizes as shapes (the same row its size tag
+  // opens in Edit Home), its moves on Home (#272) as one row, More for its rare lines, Remove apart at the end.
+  // The menu had the keyboard's focus and is gone with a size picked: the widget's tile has it again.
+  const menu = () =>
+    e.missing
+      ? [["Open", open, { icon: "open" }], moves?.() && "-", moves?.(), "--", ["Remove widget", remove, { danger: true, icon: "remove" }]]
+      : [
+          {
+            icons: [
+              ["refresh", "Refresh", refresh],
+              ["open", "Open", open],
+              options && !el.closest(".editing") && ["options", "Options", options],
+              ["change", "Change", () => openChange(c, { widget: e.widget })],
+            ].filter(Boolean),
+          },
+          "-",
+          (e.sizes ?? []).length > 1 && sizeShapes(e.sizes, e.size, (s) => (closeMenu(), s !== e.size && (resize(s), resized?.(s)), el.focus()), { menu: true }),
+          moves?.(),
+          // It couldn't refresh: the error, its operation and input go to the builder.
+          ...(e.error ? ["-", { sub: "More", icon: "more", items: [["Ask builder to fix this…", askFix, { icon: "fix" }]] }] : []),
+          "--",
+          ["Remove widget", remove, { danger: true, icon: "remove" }],
+        ];
+  const title = () => [appIcon(c, { size: 36 }), h("span", {}, e.title ?? c.name)];
+  withContextMenu(el, menu, { title });
   // The mark under a tool's drawing opens the widget's menu with why it couldn't refresh on top: a phone has no
   // pointer to hold over it.
-  tileMark.addEventListener("click", (ev) => (ev.stopPropagation(), menuFrom(tileMark, [{ note: markTip.textContent }, ...menu()])));
+  tileMark.addEventListener("click", (ev) => (ev.stopPropagation(), menuFrom(tileMark, [{ note: markTip.textContent }, ...menu()], { title: title() })));
   draw().then(mark);
   return { el, entry: e, refresh, resize };
 }

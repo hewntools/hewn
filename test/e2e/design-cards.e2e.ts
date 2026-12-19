@@ -105,7 +105,7 @@ try {
     }
   });
 
-  await check("A row that doesn't fit: .scroll-bar under it is the one bar, its thumb as wide as the part in view", async () => {
+  await check("A row that doesn't fit: .scroll-bar under it is the one bar, 14 px tall with a 4 px thumb in its middle", async () => {
     const { page, close } = await open("home/edit-home.card.html");
     try {
       const bar = page.locator(".scroll-bar");
@@ -124,7 +124,8 @@ try {
       near(thumb.height, 4, "its thumb is 4 px tall");
       near(thumb.top - b.top, 5, "the thumb is in the bar's middle");
       near(thumb.left, b.left, "the row is at its start, and so is the thumb");
-      near(thumb.width / b.width, row.seen / row.all, "the thumb's share of the bar is the row's share in view", 0.01);
+      // The thumb's width on the card is the sample's own figure, written in its markup: the web client sets it
+      // (widgets.js, scrollBar()), and first-run.e2e.ts checks there that the thumb's share is the row's share in view.
       const paint = await bar.evaluate((el: Element) => {
         // Beside the bar, so under the same theme as the bar.
         const probe = el.parentElement!.appendChild(document.createElement("i"));
@@ -192,6 +193,39 @@ try {
       await page.mouse.up();
       assert.ok(pressed.width < rest.width, `the preview shrinks under a press: ${pressed.width} against ${rest.width}`);
       near(pressed.left + pressed.width / 2, rest.left + rest.width / 2, "it shrinks about its middle");
+    } finally {
+      await close();
+    }
+  });
+
+  await check("A widget's button: a label too long for it ends in an ellipsis inside it, at small and medium; a short one is centred", async () => {
+    const { page, close } = await open("widgets/widgets.card.html");
+    try {
+      // The card's medium widget with two buttons, its first label long; and a small one with that button alone.
+      const cut = await page.evaluate(() => {
+        const medium = document.querySelector(".ds-w.m > .jw-has-buttons:not(.jw-t-text)")!.parentElement!;
+        medium.querySelector(".jw-button")!.textContent = "Done: Stretch for ten mi";
+        const small = medium.cloneNode(true) as HTMLElement;
+        small.className = "ds-w s";
+        small.firstElementChild!.classList.replace("jw-medium", "jw-small");
+        small.querySelectorAll(".jw-button")[1].remove();
+        medium.after(small);
+        return [medium, small].map((w) => [...w.querySelectorAll<HTMLElement>(".jw-button")].map((b) => {
+          const r = b.getBoundingClientRect();
+          const words = document.createRange();
+          words.selectNodeContents(b);
+          const t = words.getBoundingClientRect();
+          const cs = getComputedStyle(b);
+          return { label: b.textContent, starts: Math.round(t.left - r.left), widerBy: Math.round(t.width - b.clientWidth), centredBy: Math.round(t.left + t.width / 2 - (r.left + r.width / 2)), ellipsis: cs.textOverflow === "ellipsis" && cs.display === "block", height: Math.round(r.height) };
+        }));
+      });
+      const [[longM, shortM], [longS]] = cut;
+      for (const b of [longM, longS]) {
+        // The label starts at the button's padding (it isn't centred out past both sides), runs past the button, and
+        // the browser draws an ellipsis where it's cut (text-overflow applies to a block, not to a flex item).
+        if (b.starts < 1 || b.widerBy <= 0 || !b.ellipsis || b.height !== 26) throw new Error(`a long label: ${JSON.stringify(cut)}`);
+      }
+      if (Math.abs(shortM.centredBy) > 1 || shortM.widerBy > 0 || shortM.height !== 26) throw new Error(`a short label: ${JSON.stringify(cut)}`);
     } finally {
       await close();
     }

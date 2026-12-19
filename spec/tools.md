@@ -378,7 +378,7 @@ The operation returns one view, or a view per size (`{ "medium": {…}, "large":
 | `text` | `text` (≤ 280), `caption`? (≤ 80), `reveal`? |
 
 - **`reveal`** (≤ 280): text hidden behind a "Show" button until tapped, such as the answer on a practice card. The host shows it; nothing is written.
-- **`buttons`** (any template, up to 3): `[{ "label": "Done" (≤ 24), "operation": "op@N", "input"?: { … } }]`. A button runs one of the tool's own operations, writes included, as whoever pressed it: the owner on Home (the host asks first for a destructive one, and runs only a button the widget's current view declares, with its input), or the agent in a chat (where a destructive one waits for the owner's confirmation). The widget then refreshes: on Home, in the same request. Put the item's id in `input`.
+- **`buttons`** (any template, up to 3): `[{ "label": "Done" (≤ 24), "operation": "op@N", "input"?: { … } }]`. A button runs one of the tool's own operations, writes included, as whoever pressed it: the owner on Home (the host asks first for a destructive one, and runs only a button the widget's current view declares, with its input), or the agent in a chat (where a destructive one waits for the owner's confirmation). The widget then refreshes: on Home, in the same request. Put the item's id in `input`. A label longer than its button has room for (a small widget, or three buttons on a row) ends in an ellipsis inside the button, so put the words that matter first.
 
 Declare the widget operation's `outputSchema` loosely (`{ "type": "object" }`); the host checks each view against its template. A top-level required `template` works only for a single view, not views per size.
 

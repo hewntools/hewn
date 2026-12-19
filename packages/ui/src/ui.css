@@ -555,7 +555,7 @@ input[type=range].hue-range { width: 100%; accent-color: var(--accent-ink); }
 .jw:not(.jw-large) .jw-chart .legend { display: none; }
 .jw-button { align-self: flex-start; min-height: 30px; padding: 0 var(--s3); font-size: var(--fs-sm); border-radius: var(--radius-pill); }
 .jw-buttons { display: flex; gap: 4px; flex-shrink: 0; overflow: hidden; }
-.jw-buttons .jw-button { flex: 1 1 0; min-width: 0; min-height: 26px; padding: 0 6px; font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jw-buttons .jw-button { display: block; flex: 1 1 0; min-width: 0; min-height: 26px; padding: 0 6px; font-size: var(--fs-xs); line-height: 24px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .jw-large .jw-buttons .jw-button { flex: none; padding: 0 10px; }
 .jw-large .jw-buttons { flex-wrap: wrap; }
 .jw-reveal { font-size: var(--fs-sm); line-height: 1.4; color: var(--text); padding: 6px var(--s2); border-radius: var(--radius-sm); background: var(--surface-2); overflow-wrap: anywhere; }

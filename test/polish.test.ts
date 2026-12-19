@@ -435,9 +435,17 @@ describe("Polish", () => {
       await page.goto(`${web}/auth?ticket=${t.platform.createWebTicket(USER)}`);
       await page.goto(`${web}/#/c/ui-counter`);
       await page.eval(`document.querySelector('.glass-bar button[aria-label="More"]').click()`);
-      const items = await page.eval<string[]>(`[...document.querySelectorAll('.menu [role="menuitem"]')].map((b) => b.textContent)`);
-      assert.deepEqual(items.slice(0, 4), ["Open", "Change…", "Polish…", "Info"]);
-      await page.eval(`[...document.querySelectorAll('.menu [role="menuitem"]')].find((b) => b.textContent === "Polish…").click()`);
+      // The menu opens once Home has said whether the tool is on it (Show on Home).
+      const items = await until("the menu", async () => {
+        const got = await page.eval<string[]>(`[...document.querySelectorAll('.menu [role="menuitem"]')].map((b) => b.textContent)`);
+        return got.length ? got : null;
+      });
+      assert.deepEqual(items.slice(0, 4), ["Open", "Change", "Info", "Activity"]);
+      // Polish… is under Manage, in its Build section.
+      await page.eval(`[...document.querySelectorAll('.menu [role="menuitem"]')].find((b) => b.textContent === "Manage").click()`);
+      const build = await until("Manage's Build section", () => page.eval<string[] | null>(`(() => { const g = document.querySelector('.menu.sub [role="group"]'); return g && [...g.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent); })()`));
+      assert.deepEqual(build, ["Widgets…", "Polish…", "Versions"]);
+      await page.eval(`[...document.querySelectorAll('.menu.sub [role="menuitem"]')].find((b) => b.textContent === "Polish…").click()`);
       // The tool with its Change drawer, in Polish mode: "Polish it." in the box, waiting for the owner's Send.
       const hash = await until("the drawer", async () => ((await page.eval<string>("location.hash")).includes("change=1") ? page.eval<string>("location.hash") : null));
       assert.match(hash, /^#\/app\/ui-counter\?change=1&polish=1$/);
