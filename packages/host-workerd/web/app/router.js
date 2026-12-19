@@ -93,4 +93,5 @@ async function route() {
 window.addEventListener("hashchange", () => (hops++, moved(), route(), pollInbox()));
 // Here signed in: the signed-out page that sent this browser on is done with it.
 opened();
+// Until the first screen is drawn the page is empty: boot.js, the page's first module, shows the loader there.
 loadSettings().then(() => (route(), pollInbox()));
