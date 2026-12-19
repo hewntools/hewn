@@ -3790,6 +3790,69 @@ export const operations = {
     }
   });
 
+  await step("a proposed widget the tool draws has its sizes only, no template's pill, and its build asks for it drawn in the tool's own look; a plain card still names its template (#268)", async () => {
+    const before = await okJson("Home", ownerApi("/home"));
+    const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
+    const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-own-widget-"));
+    cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
+    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "own-counter", name: "Own Counter" }));
+    const installed = await sv.admin("install", { name: "Own Counter", purpose: "A widget of its own", dir, wait: true });
+    rmSync(dir, { recursive: true, force: true });
+    if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    // The first has no template: the tool draws it. The second is a plain card.
+    const reply = {
+      kind: "widgets",
+      message: "Two widgets for your count.",
+      proposals: [
+        { title: "Glass", shows: "Today's count, in the tool's look.", sizes: ["small", "medium"] },
+        { title: "Big number", shows: "The count, big.", template: "stat", sizes: ["small"] },
+      ],
+    };
+    const asked: { request: string; conversation: { role: string; content: string }[] }[] = [];
+    await page.context().route("**/api/intake", (r: any) => r.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: `event: reply\ndata: ${JSON.stringify(reply)}\n\n` }));
+    // The build isn't started: its request is read, then refused.
+    await page.context().route("**/api/capabilities/own-counter/widgets", (r: any) => {
+      const body = r.request().postDataJSON() ?? {};
+      asked.push({ request: body.request ?? "", conversation: body.conversation ?? [] });
+      return r.fulfill({ status: 400, headers: { "content-type": "application/json" }, body: JSON.stringify({ error: "Not built in this test." }) });
+    });
+    try {
+      await page.goto(`${web}/#/c/own-counter`);
+      await page.getByLabel("Change it").fill("A widget for the count");
+      await page.getByRole("button", { name: "Ask", exact: true }).click();
+      const rows = page.locator(".proposal-row");
+      await rows.nth(1).waitFor();
+      const seen: { pills: string[]; line: string; text: string }[] = await rows.evaluateAll((els: Element[]) =>
+        els.map((el) => ({
+          pills: [...el.querySelectorAll('.proposal-pills > .pill:not([role="group"])')].map((p) => (p as HTMLElement).innerText.trim()),
+          line: (el.querySelector(".inset-block > .small.muted") as HTMLElement).innerText.trim(),
+          text: (el as HTMLElement).innerText,
+        })),
+      );
+      const [own, plain] = seen;
+      if (seen.length !== 2 || own.pills.length || own.line || /undefined|null/.test(own.text)) throw new Error(`the widget the tool draws: ${JSON.stringify(own)}`);
+      if (plain.pills.join() !== "Number" || plain.line !== "Number") throw new Error(`the plain card: ${JSON.stringify(plain)}`);
+      await page.screenshot({ path: shot("proposals-own-widget") });
+      await page.locator(".proposal").getByRole("button", { name: "Build 2 widgets" }).click();
+      for (let i = 0; i < 50 && !asked.length; i++) await page.waitForTimeout(100);
+      const [{ request, conversation } = { request: "", conversation: [] }] = asked;
+      if (!request.includes(`"Glass" (drawn in the tool's own look; small, medium)`) || !request.includes(`"Big number" (a plain stat card; small)`) || /undefined|null/.test(request)) throw new Error(`the widgets build's request: ${JSON.stringify(asked)}`);
+      // The proposal as the intake reads it back on a next turn: the drawn one as "own".
+      const readBack = conversation.filter((m) => m.role === "intake").map((m) => m.content).join("\n");
+      if (!readBack.includes("1. Glass (own; small, medium)") || !readBack.includes("2. Big number (stat; small)") || /undefined|null/.test(readBack)) throw new Error(`the proposal read back to the intake: ${JSON.stringify(conversation)}`);
+      // The refusal's toast is gone before the next step.
+      await page.locator(".toast").first().waitFor({ state: "detached", timeout: 15000 }).catch(() => {});
+    } finally {
+      await page.context().unroute("**/api/intake");
+      await page.context().unroute("**/api/capabilities/own-counter/widgets");
+      await page.evaluate(() => sessionStorage.clear());
+      const gone = await ownerApi("/capabilities/own-counter", "DELETE", { confirm: "own-counter" });
+      if (gone.status !== 200) throw new Error(`deleting Own Counter: ${gone.status}`);
+      await okJson("Home's layout as it was", ownerApi("/home/layout", "PUT", { entries: before.layout.map(storedEntry), sort: null }));
+      await okJson("the tools' order as it was", ownerApi("/home/order", "PUT", { ids: orderBefore }));
+    }
+  });
+
   // For the two folder steps (#271).
   const folders = {
     /** A counter tool of the fixtures under that id and name; `fixture`: another one. */
