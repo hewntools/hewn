@@ -3815,13 +3815,19 @@ export const operations = {
             await p.keyboard.press("Enter");
             await button("A tick runs toggle. Open the list").waitFor({ state: "detached", timeout: 10_000 });
             // A tap holds the widget until the frame has drawn what came back. With the frame's answer to that draw
-            // held back, a second tap isn't taken; let go, the widget takes taps again.
-            await p.evaluate(() => {
+            // held back, a second tap isn't taken; let go, the widget takes taps again. The hold is a listener on the
+            // page's window that comes before Home's (on the window itself, listeners run in the order they were
+            // added), so it goes in before the page's scripts, and Home loads again.
+            await p.addInitScript(() => {
+              if (window !== window.top) return;
               const w = window as any;
               w.heldDrawn = [];
-              w.holdDrawn = true;
-              addEventListener("message", (e: MessageEvent) => w.holdDrawn && e.data?.type === "drawn" && typeof e.data.n === "number" && (e.stopImmediatePropagation(), w.heldDrawn.push(e)), true);
+              w.holdDrawn = false;
+              addEventListener("message", (e: MessageEvent) => w.holdDrawn && e.data?.type === "drawn" && typeof e.data.n === "number" && (e.stopImmediatePropagation(), w.heldDrawn.push(e)));
             });
+            await p.reload();
+            await button("Tick Post the letter").waitFor({ timeout: 20_000 });
+            await p.evaluate(() => ((window as any).holdDrawn = true));
             const sentBefore = presses.length;
             await press("Tick Post the letter");
             await p.waitForFunction(() => (window as any).heldDrawn.length > 0, null, { timeout: 10_000 });
