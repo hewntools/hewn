@@ -4960,28 +4960,34 @@ export const operations = {
   });
 
   await step("a card widget's menu offers a redraw in its tool's own look, under More, on a desktop and on a phone's sheet, in light and dark; a widget its tool draws has no such line; taking it opens the Change drawer with the request in the box and sends nothing; the widget stays where it was on Home (#273)", async () => {
+    // The own-widget fixture under an id of its own: the step before deleted own-widget, and a deleted tool's id stays
+    // taken. Its card widget can't refresh once a note named "!fail" is on it (the end of the step).
     const ownDir = mkdtempSync(join(tmpdir(), "hewn-e2e-redraw-offer-"));
     cpSync(join(FIX, "own-widget"), ownDir, { recursive: true });
-    editJson(join(ownDir, "capability.json"), (m) => (m.widgets = m.widgets.filter((w: { name: string }) => w.name !== "hostile")));
+    editJson(join(ownDir, "capability.json"), (m) => Object.assign(m, { id: "offer-widget", name: "Offer Widget", widgets: m.widgets.filter((w: { name: string }) => w.name !== "hostile") }));
     rmSync(join(ownDir, "ui/widgets/hostile.html"));
-    const installed = await sv.admin("install", { name: "Own Widget", purpose: "Own widgets", dir: ownDir, wait: true });
+    const src = join(ownDir, "src", "index.ts");
+    const failing = readFileSync(src, "utf8").replace('"widget_count@1": (_: unknown, { db }: Ctx) => ({', '"widget_count@1": (_: unknown, { db }: Ctx) => (notes(db)[0] === "!fail" ? (() => { throw new Error("the count can\'t be read"); })() : {');
+    if (!failing.includes("the count can")) throw new Error("the own-widget fixture's card widget moved: change this step with it");
+    writeFileSync(src, failing);
+    const installed = await sv.admin("install", { name: "Offer Widget", purpose: "Own widgets", dir: ownDir, wait: true });
     rmSync(ownDir, { recursive: true, force: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
     const api = (path: string, method: string, body: unknown) => page.evaluate(([path, method, body]: string[]) => fetch(path, { method, headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body }).then((r) => r.status), [path, method, JSON.stringify(body)]);
     const same = (what: string, got: string[], want: string[]) => {
       if (got.join(" | ") !== want.join(" | ")) throw new Error(`${what}: ${got.join(" | ")}, not ${want.join(" | ")}`);
     };
-    const OFFER = "Redraw in Own Widget's own look…";
-    const ASKED = `Redraw the "Count" widget in Own Widget's own look: the tool draws it itself, in place of Hewn's card. Keep what it shows, what its buttons do and the sizes it comes in.`;
+    const OFFER = "Redraw in Offer Widget's own look…";
+    const ASKED = `Redraw the "Count" widget in Offer Widget's own look: the tool draws it itself, in place of Hewn's card. Keep what it shows, what its buttons do and the sizes it comes in.`;
     // The card widget (count) beside a widget the tool draws (notes).
     for (const widget of ["notes", "count"]) {
-      const status = await api("/api/home/widgets", "POST", { id: "own-widget", widget, size: "small" });
+      const status = await api("/api/home/widgets", "POST", { id: "offer-widget", widget, size: "small" });
       if (status !== 200) throw new Error(`placing ${widget}: ${status}`);
     }
-    const placed = async () => (await okJson("Home", ownerApi("/home"))).layout.filter((e: any) => e.type === "widget" && e.id === "own-widget").map((e: any) => `${e.widget}:${e.size}`);
+    const placed = async () => (await okJson("Home", ownerApi("/home"))).layout.filter((e: any) => e.type === "widget" && e.id === "offer-widget").map((e: any) => `${e.widget}:${e.size}`);
     const before = (await okJson("Home", ownerApi("/home"))).layout.map((e: any) => e.key ?? e.id ?? e.name).join();
-    const card = '.tile-widget[aria-label="Count, Own Widget widget"]';
-    const drawn = '.tile-widget[aria-label="Notes, Own Widget widget"]';
+    const card = '.tile-widget[aria-label="Count, Offer Widget widget"]';
+    const drawn = '.tile-widget[aria-label="Notes, Offer Widget widget"]';
     try {
       for (const width of [1280, 390]) {
         for (const scheme of ["light", "dark"] as const) {
@@ -5025,7 +5031,7 @@ export const operations = {
             // The Change drawer, about that widget, with the request in the box; nothing is sent until Send.
             await p.waitForFunction((asked: string) => (document.querySelector(".drawer textarea") as HTMLTextAreaElement | null)?.value === asked, ASKED, { timeout: 10_000 });
             const at = new URL(p.url()).hash;
-            if (!/^#\/(app|run)\/own-widget\?/.test(at) || !/[?&]change=1(&|$)/.test(at) || !/[?&]widget=count(&|$)/.test(at)) throw new Error(`${where}: the offer opened ${at}`);
+            if (!/^#\/(app|run)\/offer-widget\?/.test(at) || !/[?&]change=1(&|$)/.test(at) || !/[?&]widget=count(&|$)/.test(at)) throw new Error(`${where}: the offer opened ${at}`);
             if (/own look|Redraw/.test(at)) throw new Error(`${where}: the request is in the address: ${at}`);
             await p.waitForTimeout(1500);
             if (await p.locator(".drawer .bubble.me").count()) throw new Error(`${where}: the drawer shows a conversation before Send`);
@@ -5040,9 +5046,27 @@ export const operations = {
       // Home is as it was: the widgets where they were, at their sizes.
       same("Own Widget's widgets on Home after the offers", await placed(), ["notes:small", "count:small"]);
       same("Home's order after the offers", [(await okJson("Home", ownerApi("/home"))).layout.map((e: any) => e.key ?? e.id ?? e.name).join()], [before]);
+      // A card widget that couldn't refresh: More holds the offer, then Ask builder to fix this….
+      if ((await api("/api/capabilities/offer-widget/invoke", "POST", { operation: "add", input: { text: "!fail" } })) !== 200) throw new Error("adding the note that breaks the card widget failed");
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+      await ctx.addCookies(await page.context().cookies());
+      const p = await ctx.newPage();
+      try {
+        await p.goto(`${web}/#/`);
+        await p.locator(`${card} .jw-stale-note:not([hidden])`).waitFor({ timeout: 20_000 });
+        await p.locator(card).click({ button: "right" });
+        const menu = p.locator(".menu.context").first();
+        await menu.waitFor();
+        await menu.getByRole("menuitem", { name: "More", exact: true }).click();
+        const sub = p.locator(".menu.context.sub");
+        await sub.locator('[role="menuitem"]').first().waitFor();
+        same("a card widget's More after a failed refresh", (await sub.locator('[role="menuitem"]').allInnerTexts()).map((t: string) => t.trim()), [OFFER, "Ask builder to fix this…"]);
+      } finally {
+        await ctx.close();
+      }
     } finally {
-      const gone = await api("/api/capabilities/own-widget", "DELETE", { confirm: "own-widget" });
-      if (gone !== 200) throw new Error(`deleting Own Widget: ${gone}`);
+      const gone = await api("/api/capabilities/offer-widget", "DELETE", { confirm: "offer-widget" });
+      if (gone !== 200) throw new Error(`deleting Offer Widget: ${gone}`);
     }
   });
 
