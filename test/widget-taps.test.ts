@@ -143,6 +143,32 @@ describe("taps in a tool's own widget: what a layout may write", () => {
   });
 });
 
+describe("taps in a tool's own widget: reading a tag takes time in step with its length", () => {
+  // A run of spaces or "/" inside a tag, or spaces between a bare name and the next attribute: written by the layout,
+  // or made by data through a section inside a tag. Read from every place in the run, it took time in the square of
+  // its length, in Hewn's own process, at the build and on every redraw.
+  const OWN = 24_000;
+  const runs: [name: string, template: string, data: Record<string, unknown>][] = [
+    ["spaces", `<p${" ".repeat(OWN - 20)}>x</p>`, {}],
+    ["slashes", `<p${"/".repeat(OWN - 20)}>x</p>`, {}],
+    ["a bare name, then spaces", `<p a${" ".repeat(OWN - 30)}b>x</p>`, {}],
+    ["spaces from data", `<p {{#items}}    {{/items}}>x</p>`, { items: Array.from({ length: 5000 }, () => ({})) }],
+  ];
+  for (const [name, template, data] of runs)
+    test(`${name}: read at the build and filled at a redraw, each well under 50 ms`, () => {
+      let from = performance.now();
+      const read = small(template);
+      const built = performance.now() - from;
+      assert.deepEqual(read.errors, []);
+      from = performance.now();
+      const view = ownViews(read.layout!, data, ["small"]).small as OwnWidgetView;
+      const drawn = performance.now() - from;
+      assert.ok(built < 50 && drawn < 50, `read in ${Math.round(built)} ms, filled in ${Math.round(drawn)} ms`);
+      assert.deepEqual(view.taps ?? [], []);
+      assert.ok(view.html.length > 19_000 || name !== "spaces from data", `the data made no run: ${view.html.length}`);
+    });
+});
+
 describe("taps in a tool's own widget: what a filled view keeps", () => {
   const layout = small(
     `<ul>{{#items}}<li {{#done}}class="done"{{/done}}><b class="tick" data-run="toggle@1" data-input='{"id": {{id}}, "name": {{name}}, "tags": {{tags}}, "gone": {{missing}}}' aria-label="Tick {{name}}">{{name}}</b><i data-open="ui#item-{{id}}">open</i></li>{{/items}}</ul><s data-show="about">About</s><p id="about" hidden>x</p>`,

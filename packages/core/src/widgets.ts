@@ -405,7 +405,11 @@ interface Attr {
  * to one of those or "=", and a value is quoted or runs to a space or ">". A quote or a "<" doesn't end a name.
  */
 const TAG_NAME = /[A-Za-z][^\t\n\f\r />]*/y;
-const ATTR = /([\t\n\f\r /]*)(=[^\t\n\f\r />=]*|[^\t\n\f\r />=]+)(?:[\t\n\f\r ]*=[\t\n\f\r ]*(?:"([^"]*)(?:"|$)|'([^']*)(?:'|$)|([^\t\n\f\r >]*)))?/y;
+// An attribute from where its name starts: the spaces and "/" before it are stepped over by `startTags` itself. Were
+// they the pattern's, a long run of them that ends in no name would be tried from each of its places, and a tag would
+// take time in the square of its length (hewn #391's review). As it is, a failed try costs one look.
+const ATTR = /(=[^\t\n\f\r />=]*|[^\t\n\f\r />=]+)(?:[\t\n\f\r ]*=[\t\n\f\r ]*(?:"([^"]*)(?:"|$)|'([^']*)(?:'|$)|([^\t\n\f\r >]*)))?/y;
+const BETWEEN = new Set(["\t", "\n", "\f", "\r", " ", "/"]);
 /**
  * A markup's start tags with their attributes as written (values not decoded); comments skipped. An end tag is read
  * through too, as a browser reads it, so what stands in one (`</p x="<b data-run=…>">`) is no tag.
@@ -430,13 +434,17 @@ function startTags(html: string): { name: string; attrs: Attr[]; open: number }[
     const tag = { name: open[0].toLowerCase(), attrs: [] as Attr[], open: TAG_NAME.lastIndex };
     i = tag.open;
     while (i < html.length && html[i] !== ">") {
+      if (BETWEEN.has(html[i])) {
+        i++;
+        continue;
+      }
       ATTR.lastIndex = i;
       const m = ATTR.exec(html);
       if (!m) {
         i++;
         continue;
       }
-      tag.attrs.push({ name: m[2].toLowerCase(), value: m[3] ?? m[4] ?? m[5] ?? "", start: i + m[1].length, end: i + m[0].length });
+      tag.attrs.push({ name: m[1].toLowerCase(), value: m[2] ?? m[3] ?? m[4] ?? "", start: i, end: i + m[0].length });
       i += m[0].length;
     }
     if (!closing) out.push(tag);
