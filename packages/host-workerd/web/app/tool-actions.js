@@ -163,12 +163,12 @@ async function homeSwitch(c) {
 }
 /**
  * The tool's icon on Home shown or hidden; Hewn keeps the rest of Home, every tool in its place (`showOnHome`). Its
- * toast has Undo (the owner's smoke pass, 2026-12-19), which turns it back and says so, with no Undo of its own.
+ * toast, when it is taken off, has Undo (the owner's smoke pass, 2026-12-19), which puts it back and says so.
  */
 async function setOnHome(c, on, undo = true) {
   await api(`/home/icons/${enc(c.id)}`, { method: "PUT", body: { shown: on } });
   invalidateCaps();
-  toast(on ? `${c.name} is on Home again` : `${c.name} is off Home. Search still finds it.`, undo ? { undo: () => setOnHome(c, !on, false) } : {});
+  toast(on ? `${c.name} is on Home again` : `${c.name} is off Home. Search still finds it.`, undo && !on ? { undo: () => setOnHome(c, true, false) } : {});
 }
 
 /**

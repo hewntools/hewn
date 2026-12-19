@@ -4221,7 +4221,7 @@ export const operations = {
     }
   });
 
-  await step("Home's menus after the owner's first smoke pass of 0.4.17: a desktop menu has room; a tool's menu in an open folder shows whole over the panel, its Manage too; in Edit Home a right-click or the menu key on a tool or a widget opens no menu, on Home and in an open folder, while a folder's menu opens without its Edit Home line; a tool dragged onto Hidden, or into the open drawer, is hidden there, ringed on the way, by a mouse and by a finger, and a widget let go there isn't; Show on Home turned off says so with Undo, which puts the tool back in its place, from its tile and from its own page", async () => {
+  await step("Home's menus after the owner's first smoke pass of 0.4.17: a desktop menu has room; a tool's menu in an open folder shows whole over the panel, its Manage too; in Edit Home a right-click on a tool or a widget opens no menu, on Home and in an open folder, Shift+F10 opens only its moves, and a folder's menu opens without its Edit Home line; a tool dragged onto Hidden, or into the open drawer, is hidden there, ringed on the way, by a mouse and by a finger, and a widget let go there isn't; Show on Home turned off says so with Undo, which puts the tool back in its place, from its tile and from its own page", async () => {
     const { install, same, tilesOf } = folders;
     const before = await okJson("Home", ownerApi("/home"));
     const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
@@ -4308,16 +4308,15 @@ export const operations = {
       const subShown = await wholeAt(".menu.context.sub");
       if (!subShown.whole) throw new Error(`Manage, from a tool's menu in an open folder: ${JSON.stringify(subShown)}`);
       await page.screenshot({ path: shot("smoke1-folder-menu") });
-      // A line of it still works: Rename from the menu over the panel.
+      // A line of the menu over the panel works: Edit Home, from the tool's menu in the open folder.
       await page.keyboard.press("ArrowLeft");
-      await page.keyboard.press("Escape");
+      await menu.getByRole("menuitem", { name: "Edit Home" }).click();
       await menu.waitFor({ state: "detached" });
-      if (await page.locator("dialog.folder[open]").count()) await page.mouse.click(5, 5);
+      await page.locator(".home-grid.editing").waitFor();
+      await page.mouse.click(5, 5);
       await page.locator("dialog.folder[open]").waitFor({ state: "detached" });
 
-      // In Edit Home: no tool's or widget's menu, by a right-click or the menu key; the browser's own doesn't come either.
-      await page.keyboard.press("e");
-      await page.locator(".home-grid.editing").waitFor();
+      // In Edit Home: no tool's or widget's menu by a right-click; the browser's own doesn't come either.
       const noMenu = async (what: string) => {
         await page.waitForTimeout(250);
         if (await page.locator(".menu.context").count()) throw new Error(`in Edit Home, ${what} opened a menu`);
@@ -4327,9 +4326,18 @@ export const operations = {
       await noMenu("a right-click on a tool");
       await page.locator(W).click({ button: "right", force: true, position: { x: 30, y: 30 } });
       await noMenu("a right-click on a widget");
-      await page.locator(T("smoke-gamma")).focus();
+      // Shift+F10: the tile's moves alone, a keyboard's way to move it in Edit Home; one keeps Edit Home open. The tile's
+      // own focus() puts it on its open action (locator.focus() doesn't reach it on a wiggling tile).
+      await page.locator(T("smoke-gamma")).evaluate((el: HTMLElement) => el.focus());
       await page.keyboard.press("Shift+F10");
-      await noMenu("Shift+F10 on a tool");
+      await menu.waitFor();
+      const moves = await menu.evaluate((m: Element) => [...m.children].map((el) => (el.matches(".menu-pair") ? [...el.querySelectorAll("button")].map((b) => b.getAttribute("aria-label")).join("+") : el.textContent)).join(" "));
+      same("Shift+F10 on a tool in Edit Home", [moves], ["Move earlier+Move later"]);
+      const at = (await tilesOf()).indexOf("Smoke Gamma");
+      await menu.getByRole("menuitem", { name: "Move later" }).click();
+      await menu.waitFor({ state: "detached" });
+      if ((await tilesOf()).indexOf("Smoke Gamma") !== at + 1) throw new Error(`Later → in Edit Home: ${(await tilesOf()).join(" | ")}`);
+      await noMenu("Later → from Shift+F10");
       const prevented = await page.locator(T("smoke-gamma")).evaluate((el: Element) => {
         const e = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 });
         el.querySelector(".tile-open")!.dispatchEvent(e);
