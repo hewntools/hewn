@@ -24,7 +24,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 ### Changes
 
 - **A tile's menu is shorter.** The four you use most are a row at the top: **Open**, **Change**, **Info** and **Activity**. What arranges Home comes next, with **Show on Home** as a switch, and the rest are under **Manage**. On a phone the menu is a sheet from the bottom of the screen. See [Using Hewn](docs/using-hewn.md#home).
-- **Edit Home has a way in you can see.** A faint pencil sits in the window's bottom right corner: click it to edit Home. A right-click, press and hold on a phone, the `e` key and search still open it too. See [Using Hewn](docs/using-hewn.md#home).
+- **Edit Home has a way in you can see.** A faint pencil sits in the window's bottom right corner: click it to edit Home. Home leaves room under its last row, so the pencil covers no tool's name. A right-click, press and hold on a phone, the `e` key and search still open it too. See [Using Hewn](docs/using-hewn.md#home).
 - **Resize a widget by dragging its corner.** In Edit Home, drag a widget's bottom right corner and an outline snaps to the sizes it comes in. The tag under the widget now shows its size as a shape: tap it to pick another, and the same row of shapes is in the widget's menu. See [Using Hewn](docs/using-hewn.md#home).
 - **Adding a widget shows every size side by side.** The add sheet draws the widget at each size it comes in. Tap the one you want and press **Add to Home**. See [Using Hewn](docs/using-hewn.md#home).
 - **A widget's sizes are shapes everywhere.** A tool's **Widgets…** and a widget the builder proposes show its sizes as shapes, as Home does, not as letters (S, M, L) or words.

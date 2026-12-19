@@ -45,10 +45,10 @@ Right-click a widget for its menu:
 - **Take a tool out:** drag it out of the open folder. Past the folder's edge the folder closes and the tool is on Home: let go where you want it. Or **Move out of folder** in the tool's menu.
 - **On a phone** the dragging is done in Edit Home, where a hold lifts a tile; a folder opens there with a tap. The menus work outside Edit Home.
 - A folder's tile shows its first four tools small, and carries a badge when one of its tools needs you or its last build failed.
-- Right-click the folder to **Rename** it or **Remove folder**, which puts its tools back on Home where the folder was. A folder left without a tool goes away by itself.
+- Right-click the folder to **Open** it, **Rename** it, move it one place with **← Earlier** or **Later →** (in My order), use **Edit Home**, or **Remove folder**, which puts its tools back on Home where the folder was. A folder left without a tool goes away by itself.
 - Search finds a folder's tools by the folder's name too, and their rows say the folder.
 
-**Edit Home:** click the faint pencil in the window's bottom right corner, or press `e`. A right-click on empty space (press and hold on a phone) has Edit Home too. Then:
+**Edit Home:** click the faint pencil in the window's bottom right corner, or press `e`. Home leaves room under its last row for the pencil, so scrolled to the end no name is under it. A right-click on empty space (press and hold on a phone) has Edit Home too. Then:
 
 - Drag tiles to move them. On a phone, hold a tile until it lifts, then drag it: a dashed gap shows where it will land. A swipe still scrolls Home, and a lifted tile held at the top or bottom of the screen scrolls it too. Without dragging: a tile's menu has **← Earlier** and **Later →**, one place at a time. On a phone, open that menu outside Edit Home (press and hold the tile): in Edit Home a hold lifts the tile.
 - **My order** or **A–Z** sets how your tools are ordered. With **A–Z** they stay in alphabetical order, and a new tool lands in its place. A folder stands among the tools by its name. Widgets stay where they are, and you can still drag a widget. A tool can't be moved to another place, but you can still drag it onto a tool or a folder to put it in a folder, and out of an open folder. **My order** keeps every tile where it is at that moment, and tools move again.
