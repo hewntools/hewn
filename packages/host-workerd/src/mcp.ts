@@ -8,9 +8,9 @@ import { PlatformError } from "@hewntools/core/errors.ts";
 import type { JSONSchema } from "@hewntools/core/manifest.ts";
 import type { CapabilitySummary, ClientCheck, Platform } from "@hewntools/core/platform.ts";
 import { toBase64 } from "@hewntools/core/files.ts";
-import { isOwnOutput, viewText } from "@hewntools/core/widgets.ts";
+import { isOwnOutput, type OwnTap, type OwnWidgetView, viewFor, viewText } from "@hewntools/core/widgets.ts";
 import { SKILL_PATH } from "@hewntools/core/skill.ts";
-import { AGENT_TOOLS, type AgentTool, SERVER_INSTRUCTIONS } from "@hewntools/spec/agents.ts";
+import { AGENT_TOOLS, type AgentTool, SERVER_INSTRUCTIONS, WIDGET_META } from "@hewntools/spec/agents.ts";
 import { WIDGET_APP_MIME, WIDGET_APP_URI } from "./surface/widget-app.ts";
 
 /** Per-call context: lets long-running tools stream progress back over the open response. */
@@ -32,7 +32,7 @@ interface Tool {
   /** Tool `_meta` (MCP Apps: the UI resource that renders the result). */
   meta?: Record<string, unknown>;
   /** Shape the result (default: its JSON as text, and with an outputSchema the result itself as structured content). */
-  format?: (result: any) => { content: ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: string })[]; structuredContent?: Record<string, unknown> };
+  format?: (result: any) => { content: ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: string })[]; structuredContent?: Record<string, unknown>; _meta?: Record<string, unknown> };
 }
 
 /** A call's arguments for the log: a file list as its count and size, never the files. */
@@ -44,8 +44,11 @@ const logArgs = (args: Record<string, unknown>) =>
 export const AGENT_TEXT = { name: 80, purpose: 600, description: 600 };
 
 const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
-/** The whole plain words of a widget its tool draws, by the result that shows them cut to a card: for the model. */
-const ownWords = new WeakMap<object, string>();
+/**
+ * What goes with a result that shows a widget its tool draws, kept out of the result itself: its whole plain words
+ * (for the model; the result's card holds them cut) and its drawing (for the widget page alone, in `_meta`).
+ */
+const ownShown = new WeakMap<object, { words: string; drawn: { html: string; css: string; taps: OwnTap[] } }>();
 /** A name on one line, cut to size. */
 const nameText = (s: string) => cut(s.replace(/\s+/g, " ").trim(), AGENT_TEXT.name);
 
@@ -145,15 +148,21 @@ function platformTools(platform: Platform, agent: Agent, caps: CapabilitySummary
         const r = await platform.widget(agent, a.capabilityId, a.widget, a.input ?? {});
         const sizes = platform.activeManifest(a.capabilityId).widgets?.find((w) => w.name === a.widget)?.sizes ?? ["medium"];
         const size = sizes.includes(a.size) ? a.size : sizes.includes("medium") ? "medium" : sizes[0];
-        // A widget its tool draws: an agent gets its words, never its markup. The model reads all of them; the
-        // chat's text card holds what a text card may (280 characters).
-        const words = isOwnOutput(r.view) ? viewText("", r.view, size).trim() || r.title : undefined;
+        // A widget its tool draws: the model gets its words, never its markup. It reads all of them; the result's
+        // card holds what a text card may (280 characters), for a client whose page gets no drawing. The drawing
+        // itself (the filled layout, its CSS, its taps) travels in the result's `_meta`, which a client hands to the
+        // widget page and not to the model (hewn #267).
+        const own = isOwnOutput(r.view) ? (viewFor(r.view, size) as OwnWidgetView) : undefined;
+        const words = own ? viewText("", r.view, size).trim() || r.title : undefined;
         const view = words !== undefined ? { template: "text" as const, text: cut(words, 280) } : r.view;
-        const shown = { ...r, view, icon: await widgetIcon(platform, a.capabilityId), input: a.input ?? {}, size };
-        if (words !== undefined) ownWords.set(shown, words);
+        const shown = { ...r, view, ...(own ? { own: true } : {}), icon: await widgetIcon(platform, a.capabilityId), input: a.input ?? {}, size };
+        if (own && words !== undefined) ownShown.set(shown, { words, drawn: { html: own.html, css: own.css, taps: own.taps ?? [] } });
         return shown;
       },
-      format: (r) => ({ content: [{ type: "text", text: ownWords.has(r) ? `${r.title}\n${ownWords.get(r)}` : viewText(r.title, r.view, r.size) }], structuredContent: r }),
+      format: (r) => {
+        const own = ownShown.get(r);
+        return { content: [{ type: "text", text: own ? `${r.title}\n${own.words}` : viewText(r.title, r.view, r.size) }], structuredContent: r, ...(own ? { _meta: { [WIDGET_META]: own.drawn } } : {}) };
+      },
     },
     capabilities_logs: { handler: (a) => platform.callLog(agent, a.capabilityId, { n: a.n, operation: a.operation }) },
     capabilities_create: { handler: (a) => platform.create(agent, a as any) },

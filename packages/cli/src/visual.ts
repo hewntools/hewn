@@ -36,17 +36,18 @@ const FIT_PROBE = { text: "Hamburgefonstiv 0123456789", width: 1339.84 };
 /** In the build's log when the fit can't be measured. */
 export const NO_FIT_FONT = "the widgets' fit, tap sizes and icon corner aren't measured: this machine has none of Arial, Liberation Sans or Arimo (on Linux, install fonts-liberation)";
 
-/**
- * The widget sheet: every widget in every size it offers, at Home's sizes. A card is drawn by the platform renderer;
- * a widget its tool draws, in the frame it has on Home (/widget-frame, the same page and policy), which reports what
- * Hewn's copying left out of it and whether its content is cut off.
- */
 // The sheet's times: its frames have DRAW_MS to draw; a walk over a drawing's shown parts looks at them within WALK_MS,
 // and the last one's hide and a drawing made again after a cut walk take at most WALK_END_MS more. The sheet waits
 // for each picture past all three.
 const DRAW_MS = 8000;
 const WALK_MS = 6000;
 const WALK_END_MS = 3000;
+
+/**
+ * The widget sheet: every widget in every size it offers, at Home's sizes. A card is drawn by the platform renderer;
+ * a widget its tool draws, in the frame it has on Home (/widget-frame, the same page and policy), which reports what
+ * Hewn's copying left out of it and whether its content is cut off.
+ */
 const SHEET_HTML = `<!doctype html><html><head><meta charset="utf-8"><title>Widgets</title><link rel="stylesheet" href="/_platform/ui.css"><link rel="stylesheet" href="/_platform/parts.css"><link rel="stylesheet" href="/sheet.css"></head><body><main id="sheet"></main><script type="module" src="/sheet.js"></script></body></html>`;
 const SHEET_CSS = `body { padding: 24px; } #sheet { display: flex; flex-wrap: wrap; gap: 28px 20px; align-items: flex-start; }
 figure { margin: 0; display: flex; flex-direction: column; gap: 6px; } figcaption { font: 11px var(--mono); color: var(--text-3); }
@@ -134,7 +135,12 @@ const sayOf = (f, part) => (line) => {
 // how big a tap target is and what sits in the corner all follow where text ends, so none is judged without them.
 const judge = (f, d = f.drawn, part) => {
   const say = sayOf(f, part);
-  if (d.dropped?.length) return say(\`a widget runs no script, takes no link, form or frame, and loads nothing from outside. Take out of \${f.layout}: \${d.dropped.join(", ")}\`);
+  // A CSS rule for the page around the layout is its own line: the frame applies it, an agent's chat doesn't.
+  const pageRules = (d.dropped ?? []).filter((x) => x.startsWith("the CSS's rule for "));
+  const leftOut = (d.dropped ?? []).filter((x) => !pageRules.includes(x));
+  if (pageRules.length) say(\`a widget's CSS styles the layout's own elements, not html, body or :root. Take out of \${f.layout}: \${pageRules.join(", ")}\`);
+  if (leftOut.length) say(\`a widget runs no script, takes no link, form or frame, and loads nothing from outside. Take out of \${f.layout}: \${leftOut.join(", ")}\`);
+  if (pageRules.length || leftOut.length) return;
   // A tap target has words: Home names its button by them, and one without them gets no button. No font decides it.
   if ((d.taps ?? []).some((t) => !t.words)) say("a tap target has no words. Give it text, an aria-label or a title: Home names its button by them.");
   if (!window.fitFont) return;
