@@ -616,9 +616,7 @@ body.resizing iframe { pointer-events: none; }
 .home-grid.editing > .tile, .home-grid.editing > .tile-widget { animation: ws-wiggle .34s ease-in-out infinite alternate; }
 .home-grid.editing > :nth-child(3n+1) { animation-delay: -.11s; } .home-grid.editing > :nth-child(3n+2) { animation-delay: -.23s; }
 .home-grid.editing .more, .home-grid.editing .badge { display: none; }
-/* On a tool the × is on the corner of the 60 px icon, which stands 4 px in from its 68 px tile: its 24 px box starts
-   8 px left of the icon and 6 px above it. */
-.edit-x { position: absolute; top: -6px; left: -4px; width: 24px; height: 24px; min-height: 0; padding: 0; border-radius: 8px; font-size: 13px; background: var(--surface-overlay); border: 1px solid var(--border-strong); box-shadow: var(--shadow); z-index: 2; }
+.edit-x { position: absolute; top: -6px; left: 14px; width: 24px; height: 24px; min-height: 0; padding: 0; border-radius: 8px; font-size: 13px; background: var(--surface-overlay); border: 1px solid var(--border-strong); box-shadow: var(--shadow); z-index: 2; }
 .tile-widget .edit-x { top: -8px; left: -8px; }
 .size-tag { position: absolute; bottom: -10px; left: 50%; transform: translateX(-50%); min-height: 0; padding: 3px 8px; font: 600 var(--fs-2xs)/1 var(--mono); border-radius: 6px; background: var(--surface-overlay); border: 1px solid var(--border-strong); z-index: 2; }
 @media (prefers-reduced-motion: reduce) { .home-grid.editing > * { animation: none; outline: 1px dashed var(--border-strong); outline-offset: 4px; border-radius: var(--radius-lg); } }
