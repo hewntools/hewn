@@ -5116,35 +5116,41 @@ export const operations = {
   });
 
   await step("a widget's buttons on Home sit beside its tile's open action, not inside it, in Edit Home too; a screen reader is offered the open action by the tile's name and each button by its own; Tab reaches the open action, then the widget's buttons; Enter and Space open the tool, Space on a tap presses only that tap, and a tap that draws nothing holds no other; a widget that couldn't refresh keeps its mark and fix button beside the open action, and its tooltip opens nothing (#403)", async () => {
-    // A copy of the taps fixture under an id of its own: the one the step before deleted is kept, with its data.
-    const dir = join(root, "tile-taps");
-    cpSync(join(FIX, "widget-taps"), dir, { recursive: true });
-    writeFileSync(join(dir, "capability.json"), readFileSync(join(dir, "capability.json"), "utf8").replace('"id": "widget-taps"', '"id": "tile-taps"'));
-    // The copy's list can't refresh once an item named "!fail" is on it (the end of the step).
-    const src = join(dir, "src", "index.ts");
-    const failing = readFileSync(src, "utf8").replace("    const all = items(db);\n    const left", `    const all = items(db);\n    if (all.some((i) => i.name === "!fail")) throw new Error("the list can't be read");\n    const left`);
-    if (!failing.includes('"!fail"')) throw new Error("the taps fixture's widget operation moved: change this step with it");
-    writeFileSync(src, failing);
-    const installed = await sv.admin("install", { name: "Widget Taps", purpose: "Taps", id: "tile-taps", dir, wait: true });
-    if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
-    // And a card widget with a button of its own, from a copy of the counter fixture (earlier steps delete theirs).
-    const counterDir = join(root, "tile-counter");
-    cpSync(join(FIX, "widget-counter"), counterDir, { recursive: true });
-    writeFileSync(join(counterDir, "capability.json"), readFileSync(join(counterDir, "capability.json"), "utf8").replace('"id": "widget-counter"', '"id": "tile-counter"').replace('"name": "Widget Counter"', '"name": "Tile Counter"'));
-    const counted = await sv.admin("install", { name: "Tile Counter", purpose: "Counts", id: "tile-counter", dir: counterDir, wait: true });
-    if (counted.status !== "promoted") throw new Error(counted.log?.join("\n"));
-    // And a copy of the list's copy that fails from its first drawing: with no drawing to keep, Hewn's own card says it
-    // can't be drawn (Hewn keeps a widget's last drawing for every place it's on, so the list above keeps one).
-    const brokenDir = join(root, "tile-broken");
-    cpSync(dir, brokenDir, { recursive: true });
-    writeFileSync(join(brokenDir, "capability.json"), readFileSync(join(brokenDir, "capability.json"), "utf8").replace('"id": "tile-taps"', '"id": "tile-broken"').replace('"name": "Widget Taps"', '"name": "Broken Taps"'));
-    const brokenIn = await sv.admin("install", { name: "Broken Taps", purpose: "Fails", id: "tile-broken", dir: brokenDir, wait: true });
-    if (brokenIn.status !== "promoted") throw new Error(brokenIn.log?.join("\n"));
     const api = (path: string, method: string, body?: unknown) => page.evaluate(([path, method, body]: (string | undefined)[]) => fetch(path!, { method, headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body }).then((r) => r.status), [path, method, body === undefined ? undefined : JSON.stringify(body)]);
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     await ctx.addCookies(await page.context().cookies());
     const p = await ctx.newPage();
+    // The fixtures' copies this step installed, deleted at its end whatever happens.
+    const made: string[] = [];
+    let passed = false;
     try {
+      // A copy of the taps fixture under an id of its own: the one the step before deleted is kept, with its data.
+      const dir = join(root, "tile-taps");
+      cpSync(join(FIX, "widget-taps"), dir, { recursive: true });
+      writeFileSync(join(dir, "capability.json"), readFileSync(join(dir, "capability.json"), "utf8").replace('"id": "widget-taps"', '"id": "tile-taps"'));
+      // The copy's list can't refresh once an item named "!fail" is on it (the end of the step).
+      const src = join(dir, "src", "index.ts");
+      const failing = readFileSync(src, "utf8").replace("    const all = items(db);\n    const left", `    const all = items(db);\n    if (all.some((i) => i.name === "!fail")) throw new Error("the list can't be read");\n    const left`);
+      if (!failing.includes('"!fail"')) throw new Error("the taps fixture's widget operation moved: change this step with it");
+      writeFileSync(src, failing);
+      made.push("tile-taps");
+      const installed = await sv.admin("install", { name: "Widget Taps", purpose: "Taps", id: "tile-taps", dir, wait: true });
+      if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+      // And a card widget with a button of its own, from a copy of the counter fixture (earlier steps delete theirs).
+      const counterDir = join(root, "tile-counter");
+      cpSync(join(FIX, "widget-counter"), counterDir, { recursive: true });
+      writeFileSync(join(counterDir, "capability.json"), readFileSync(join(counterDir, "capability.json"), "utf8").replace('"id": "widget-counter"', '"id": "tile-counter"').replace('"name": "Widget Counter"', '"name": "Tile Counter"'));
+      made.push("tile-counter");
+      const counted = await sv.admin("install", { name: "Tile Counter", purpose: "Counts", id: "tile-counter", dir: counterDir, wait: true });
+      if (counted.status !== "promoted") throw new Error(counted.log?.join("\n"));
+      // And a copy of the list's copy that fails from its first drawing: with no drawing to keep, Hewn's own card says it
+      // can't be drawn (Hewn keeps a widget's last drawing for every place it's on, so the list above keeps one).
+      const brokenDir = join(root, "tile-broken");
+      cpSync(dir, brokenDir, { recursive: true });
+      writeFileSync(join(brokenDir, "capability.json"), readFileSync(join(brokenDir, "capability.json"), "utf8").replace('"id": "tile-taps"', '"id": "tile-broken"').replace('"name": "Widget Taps"', '"name": "Broken Taps"'));
+      made.push("tile-broken");
+      const brokenIn = await sv.admin("install", { name: "Broken Taps", purpose: "Fails", id: "tile-broken", dir: brokenDir, wait: true });
+      if (brokenIn.status !== "promoted") throw new Error(brokenIn.log?.join("\n"));
       if ((await api("/api/capabilities/tile-taps/invoke", "POST", { operation: "add", input: { name: "Water the fern" } })) !== 200) throw new Error("adding an item to the list failed");
       // A card widget with a button of its own and a drawing with parts that take a tap.
       if ((await api("/api/home/widgets", "POST", { id: "tile-taps", widget: "list", size: "large" })) !== 200) throw new Error("placing the list failed");
@@ -5280,11 +5286,20 @@ export const operations = {
       // The card's button asks the builder: the Change drawer opens with the failure in its box.
       await fix.click();
       await p.waitForFunction(() => /Fix it so this works/.test((document.querySelector(".drawer textarea") as HTMLTextAreaElement | null)?.value ?? ""), null, { timeout: 10_000 });
+      passed = true;
     } finally {
       await ctx.close();
-      for (const id of ["tile-taps", "tile-counter", "tile-broken"]) {
-        const gone = await api(`/api/capabilities/${id}`, "DELETE", { confirm: id });
-        if (gone !== 200) throw new Error(`deleting ${id}, a fixture's copy: ${gone}`);
+      // Every copy is deleted, and what couldn't be is said once at the end: a throw here would hide the step's own error.
+      const left: string[] = [];
+      for (const id of made) {
+        const gone = await api(`/api/capabilities/${id}`, "DELETE", { confirm: id }).catch((e: Error) => e.message);
+        // 404: an install that didn't get as far as a tool left nothing to delete.
+        if (gone !== 200 && gone !== 404) left.push(`${id}: ${gone}`);
+      }
+      if (left.length) {
+        const said = `deleting the fixtures' copies: ${left.join("; ")}`;
+        if (passed) throw new Error(said);
+        console.error(said);
       }
     }
   });

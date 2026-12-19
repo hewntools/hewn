@@ -36,17 +36,18 @@ const FIT_PROBE = { text: "Hamburgefonstiv 0123456789", width: 1339.84 };
 /** In the build's log when the fit can't be measured. */
 export const NO_FIT_FONT = "the widgets' fit, tap sizes and icon corner aren't measured: this machine has none of Arial, Liberation Sans or Arimo (on Linux, install fonts-liberation)";
 
-/**
- * The widget sheet: every widget in every size it offers, at Home's sizes. A card is drawn by the platform renderer;
- * a widget its tool draws, in the frame it has on Home (/widget-frame, the same page and policy), which reports what
- * Hewn's copying left out of it and whether its content is cut off.
- */
 // The sheet's times: its frames have DRAW_MS to draw; a walk over a drawing's shown parts looks at them within WALK_MS,
 // and the last one's hide and a drawing made again after a cut walk take at most WALK_END_MS more. The sheet waits
 // for each picture past all three.
 const DRAW_MS = 8000;
 const WALK_MS = 6000;
 const WALK_END_MS = 3000;
+
+/**
+ * The widget sheet: every widget in every size it offers, at Home's sizes. A card is drawn by the platform renderer;
+ * a widget its tool draws, in the frame it has on Home (/widget-frame, the same page and policy), which reports what
+ * Hewn's copying left out of it and whether its content is cut off.
+ */
 const SHEET_HTML = `<!doctype html><html><head><meta charset="utf-8"><title>Widgets</title><link rel="stylesheet" href="/_platform/ui.css"><link rel="stylesheet" href="/_platform/parts.css"><link rel="stylesheet" href="/sheet.css"></head><body><main id="sheet"></main><script type="module" src="/sheet.js"></script></body></html>`;
 const SHEET_CSS = `body { padding: 24px; } #sheet { display: flex; flex-wrap: wrap; gap: 28px 20px; align-items: flex-start; }
 figure { margin: 0; display: flex; flex-direction: column; gap: 6px; } figcaption { font: 11px var(--mono); color: var(--text-3); }

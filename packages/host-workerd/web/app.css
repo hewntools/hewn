@@ -121,6 +121,7 @@ code.token { overflow-wrap: anywhere; }
 /* A tile's open action (kit.js, tileOpener): over the whole tile, for the keyboard and a screen reader, with the
    tile's focus ring. A pointer's press goes through it; the tile opens from what is under it. */
 .home-grid .tile-open { position: absolute; inset: 0; min-height: 0; padding: 0; border: 0; border-radius: inherit; background: none; pointer-events: none; }
+.home-grid .tile-open:active { transform: none; }
 @media (hover: none) { .tile .more { display: none; } }
 .tile-skeleton { width: 60px; height: 60px; margin: 0 auto; border-radius: var(--radius-lg); }
 /* Widgets share the icon grid, the same box on every screen: a card's small is 2 × 2 cells (158 × 158), medium 4 × 2
