@@ -193,7 +193,7 @@ The browser was told to use a pipe to Hewn and didn't get it. Since 0.4.17 Hewn 
 **Headless browsers left running, or `hewn-browser-…` folders left behind**
 Before 0.4.17, a Hewn that was killed, or ended by a timeout, during a visual check left the check's browser running, and the browser's profile folder (`hewn-browser-…`) stayed. Since 0.4.17 the browser quits when the Hewn that started it is gone. A check that ended normally could leave its folder too, when the browser was still writing to it; since 0.4.17 the check tries for up to three seconds to remove it, and a folder that stays after that goes as described below.
 
-- **In `tmp` in Hewn's data folder:** a running Hewn keeps the folders here, and cleans only here. It empties `tmp` when it starts, and each check removes a folder whose browser is gone, once nothing was added to that folder for a minute.
+- **In `tmp` in Hewn's data folder:** a running Hewn keeps the folders here, and cleans only here. It empties `tmp` when it starts, and each check removes a folder whose browser is gone, once nothing was added to that folder for a minute. It leaves out the folders of the browsers it has open itself.
 - **In the system's temp folder:** a running Hewn never looks here. The folders are from a Hewn before 0.4.13, which kept them here, or from Hewn's own tests in a checkout. Remove them by hand. `pgrep -fl hewn-browser-` lists the browsers that still run: stop those with `kill` and the number it shows. Once it lists none, delete the folders: `rm -rf "${TMPDIR:-/tmp}"/hewn-browser-*`.
 
 ## Tools
