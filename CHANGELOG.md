@@ -16,6 +16,8 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 - **Move tiles on a phone.** In Edit Home, hold a tool or a widget until it lifts, then drag it to its new place. Until now tiles could be moved with a mouse only. See [Using Hewn](docs/using-hewn.md#home).
 - **Move a tile without dragging.** A tool's and a widget's menu on Home have Move earlier and Move later, one place at a time, for a keyboard or a screen reader. See [Using Hewn](docs/using-hewn.md#home).
 - **Hewn's H moves where a wait showed nothing.** Three waits used to show nothing, such as opening Hewn on a slow connection. Hewn's H now moves there once the wait is longer than a moment. See [Hewn's mark](docs/using-hewn.md#hewns-mark) for the three places.
+- **A widget's own parts take a tap.** A part of a widget its tool draws can run one of the tool's operations (a tick on a habit's row), open the tool's screen at that place, or show a line that was hidden. The tapped part dims while it runs, the widget takes no other tap meanwhile, and an operation that can't be undone asks first. See [Using Hewn](docs/using-hewn.md#home) and [Writing a tool](spec/tools.md#a-widget-the-tool-draws-since-28).
+- **A widget's taps are checked before it goes live.** A version fails when a tap runs an operation the tool lacks, sends an input the operation doesn't take, or has a target that shows under 36 × 36 px of itself or has no words. A part of a widget that would scroll fails too: a widget doesn't scroll. A part a tap shows is checked with it shown. See [Capabilities](docs/capabilities.md#widgets).
 
 ### Changes
 
@@ -25,6 +27,10 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 - **Home's grid has the same cells on every screen.** Each tool and widget takes the same cells on a phone and on a desktop, as on a phone's home screen. A wider window gets more columns, not bigger ones: four on a phone, then eight, twelve or sixteen, and a window too narrow for eight gets as many as fit. A tool's icon is a little smaller on a desktop, and its name sits under it. A widget is small (2 × 2 cells), medium (4 × 2) or large (4 × 4), the same box everywhere, so on a phone a small widget no longer takes the whole row. A list widget shows as many rows as fit its box. See [Using Hewn](docs/using-hewn.md#home).
 - The command palette's **Edit Home** row has a new icon: a pencil drawing a stroke.
 - The three dots that show a reply is on its way turn green at the top of their bounce.
+
+### Safety and limits
+
+- **What a widget's tap does comes from its layout, never from its data.** Hewn keeps each drawing's taps on its own side and the page sends only which one was pressed. A tap runs only on the tool's own operations, and only while the widget's current drawing has it. See [the threat model](docs/threat-model.md#what-isnt-protected).
 
 ### Fixes
 

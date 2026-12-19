@@ -330,7 +330,10 @@ button .loader svg, .btn .loader svg { filter: none; }
 .jw-own.loading { align-items: center; justify-content: center; }
 .jw-own.loading > .app-icon:not(.jw-mark) { --size: 32px; opacity: .5; filter: saturate(.5); }
 .jw-own.stale > iframe { opacity: .7; }
-.jw-own.busy::after { content: ""; position: absolute; left: var(--s4); right: var(--s4); top: 1px; height: 2px; border-radius: var(--radius-xs); background: var(--accent); animation: ws-pulse 1.6s var(--ease) infinite; }
+/* A tap that has run for over half a second: the tile's top edge lit, from its left side to its right one. The line
+   follows the tile's corners down and thins out at the sides. It lies over the whole tile and takes no pointer, so
+   Hewn's buttons under it stay in reach. */
+.jw-own.busy::after { content: ""; position: absolute; inset: 0; border-top: 2px solid var(--accent); border-radius: inherit; pointer-events: none; animation: ws-pulse 1.6s var(--ease) infinite; }
 /* A failed redraw's mark, under the widget's tile: the warn dot and when it last drew. */
 .tile-mark { position: absolute; top: calc(100% + 6px); left: var(--s1); display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 0; border: 0; background: none; font-size: var(--fs-xs); color: var(--warn); white-space: nowrap; }
 .tile-mark:hover { background: none; color: var(--warn); }

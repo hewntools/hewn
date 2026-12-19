@@ -48,19 +48,34 @@ figure { margin: 0; display: flex; flex-direction: column; gap: 6px; } figcaptio
  * In the check, the frame measures in the fit's fonts, whatever fonts the tool's CSS names (it can name only the
  * machine's own, which differ from one machine to the next). Off until the frame's script measures, so the sheet's
  * picture shows the widget in the tool's fonts.
+ *
+ * The rule has to win over an \`!important\` of the tool's, wherever that stands:
+ * - In the tool's CSS: the rule is in a cascade layer, the page's first (FRAME_FIT goes in before ui.css), and of
+ *   two \`!important\`s the one in the earlier layer wins. The layer has no name, so the tool's CSS can't add to it,
+ *   and none it opens or joins (\`@layer fit\`, \`@layer hewn\`) comes before it.
+ * - On text the CSS writes itself (\`::before\`): the rule names those too.
+ * - In a \`style\` attribute of the layout, which wins over every rule of a stylesheet: the frame's script sets the
+ *   font on such an element itself while it measures (\`inFit\` in widget-frame.js, from \`data-font\` here).
  */
-const FRAME_FIT = `<style id="fit" media="not all">#w, #w * { font-family: ${FIT_FONT} !important; } body { letter-spacing: ${FIT_TRACK}; }</style>`;
+const FIT_PARTS = ["", "::before", "::after", "::first-line", "::first-letter", "::marker"].flatMap((part) => [`#w${part}`, `#w *${part}`]).join(", ");
+const FRAME_FIT = `<style id="fit" media="not all" data-font='${FIT_FONT}'>@layer { ${FIT_PARTS} { font-family: ${FIT_FONT} !important; } } body { letter-spacing: ${FIT_TRACK}; }</style>`;
+/** The frame's page with the fit's style as its first: before ui.css, whose layer the tool's CSS could join. */
+const withFit = (html: string) => {
+  const first = '<link rel="stylesheet"';
+  if (!html.includes(first)) throw new Error("the widget frame's page has no stylesheet link to put the fit's style before");
+  return html.replace(first, `${FRAME_FIT}${first}`);
+};
 const SHEET_JS = `import { renderWidget, viewFor } from "/_platform/widgets.js";
 // First, so a widget that fails to render can't leave it unanswered: whether the fit's fonts are here.
 const probe = document.createElement("canvas").getContext("2d");
 probe.font = "100px " + ${JSON.stringify(FIT_FONT)};
 window.fitFont = Math.abs(probe.measureText(${JSON.stringify(FIT_PROBE.text)}).width - ${FIT_PROBE.width}) < 1;
 // The frames of the widgets their tools draw. For the check's pictures: every one has drawn itself in this scheme,
-// and been judged in it (set before anything is awaited, so the check never asks too early).
+// and been judged in it, its hidden parts too (set before anything is awaited, so the check never asks too early).
 const frames = [];
 let measured = false;
 window.sheetIn = (scheme) => new Promise((done) => {
-  const look = () => (measured && frames.every((f) => !f.drawn || f.shows === scheme) ? done(true) : setTimeout(look, 30));
+  const look = () => (measured && frames.every((f) => !f.drawn || (f.shows === scheme && f.walked === scheme)) ? done(true) : setTimeout(look, 30));
   look();
 });
 const widgets = await (await fetch("/api/sheet")).json();
@@ -93,22 +108,73 @@ for (const w of widgets) for (const size of w.sizes) {
 // Hewn keeps for the tool's icon. Each drawing is judged, so a widget is held to all of it in light and in dark.
 const theme = () => (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
 const draw = (f) => f.frame.contentWindow.postMessage({ type: "draw", theme: (f.asked = theme()), check: true, view: { html: f.view.html, css: f.view.css } }, "*");
-// Only in the fit's own fonts: in any other, where a text ends would be the machine's verdict, so it isn't given.
-const judge = (f) => {
-  if (f.drawn.dropped?.length) return console.error(\`widget \${f.label}: a widget runs no script, takes no link, form or frame, and loads nothing from outside. Take out of \${f.layout}: \${f.drawn.dropped.join(", ")}\`);
-  if (!window.fitFont) return;
-  if (f.drawn.cut) console.error(\`widget \${f.label}: the content doesn't fit. Show less at this size, or don't offer it.\`);
-  if (f.drawn.corner?.length) console.error(\`widget \${f.label}: \${f.drawn.corner.join(", ")} \${f.drawn.corner.length > 1 ? "are" : "is"} under the tool's icon. Keep the top right 36 × 36 px free at this size: Hewn puts the tool's icon there.\`);
+// A frame is judged in light first, then in dark. What light said of it isn't said again, and a line that only the
+// dark drawing gives says so, or its builder would look for it in light. The same for a line that shows only with a
+// hidden part shown (below). A line is kept with where it was found: said of the drawing as it first shows, it covers
+// every later look at that drawing; said with a part shown, it covers that part only, so it doesn't hide the same
+// line from the drawing itself in dark, or from another part.
+const sayOf = (f, part) => (line) => {
+  const said = (f.said ??= new Set());
+  if (said.has(line + " @ ") || said.has(line + " @ " + (part ?? ""))) return;
+  said.add(line + " @ " + (part ?? ""));
+  console.error(\`widget \${f.label}\${f.shows === "dark" ? ", in dark" : ""}\${part ? \`, with "\${part}" shown\` : ""}: \${line}\`);
 };
+// What the frame said of a drawing (d), held to the rules. Where a text ends is measured only in the fit's own
+// fonts: in any other it would be the machine's verdict, so it isn't given.
+const judge = (f, d = f.drawn, part) => {
+  const say = sayOf(f, part);
+  if (d.dropped?.length) return say(\`a widget runs no script, takes no link, form or frame, and loads nothing from outside. Take out of \${f.layout}: \${d.dropped.join(", ")}\`);
+  // A tap target has words: Home names its button by them, and one without them gets no button. No font decides it.
+  if ((d.taps ?? []).some((t) => !t.words)) say("a tap target has no words. Give it text, an aria-label or a title: Home names its button by them.");
+  if (!window.fitFont) return;
+  if (d.cut) say("the content doesn't fit. Show less at this size, or don't offer it.");
+  if (d.scrolls) say(\`\${d.scrolls} holds more than it shows, and a widget doesn't scroll. Show less at this size.\`);
+  if (d.corner?.length) say(\`\${d.corner.join(", ")} \${d.corner.length > 1 ? "are" : "is"} under the tool's icon. Keep the top right 36 × 36 px free at this size: Hewn puts the tool's icon there.\`);
+  // A tap target is big enough for a finger: what shows of it, where a part around it or the widget's edge cuts it.
+  for (const t of d.taps ?? []) {
+    if (t.w >= 35.5 && t.h >= 35.5) continue;
+    const named = t.words ? \`the tap target "\${t.words.slice(0, 24)}"\` : "a tap target";
+    const size = \`\${Math.round(t.w)} × \${Math.round(t.h)} px\`;
+    say(t.cut ? \`\${named} shows only \${size} of itself: the rest is cut off. Let at least 36 × 36 px of it show.\` : \`\${named} is \${size}. Make it at least 36 × 36 px.\`);
+  }
+};
+// A part a tap shows (data-show) is looked at too: each one shown by itself and judged as the drawing is, then hidden
+// again, so the sheet's picture is the widget as it first shows. The frame is asked with a number, which its answer
+// carries; a frame that doesn't answer is passed by.
+let asked = 0;
+const answers = new Map();
+const toggle = (f, id) => new Promise((done) => {
+  const n = ++asked;
+  answers.set(n, done);
+  setTimeout(() => answers.delete(n) && done(null), 3000);
+  f.frame.contentWindow.postMessage({ type: "show", id, n }, "*");
+});
+const shownParts = async (f) => {
+  const scheme = f.shows;
+  for (const id of new Set((f.view.taps ?? []).filter((t) => typeof t.show === "string").map((t) => t.show))) {
+    const d = await toggle(f, id);
+    if (!d) continue;
+    if (d.missing) sayOf(f)(\`a tap shows "\${id}", and no part of the widget has that id at this size. Give the part id="\${id}".\`);
+    else judge(f, d, id), await toggle(f, id);
+  }
+  f.walked = scheme;
+};
+// One drawing's parts at a time: a drawing that comes while the last one's are looked at waits its turn.
+const look = (f) => (judge(f), (f.looking = (f.looking ?? Promise.resolve()).then(() => shownParts(f))));
 let allDrawn = () => {};
 addEventListener("message", (e) => {
   const f = frames.find((x) => x.frame.contentWindow === e.source);
   if (!f) return;
   if (e.data?.type === "ready") draw(f);
   if (e.data?.type !== "drawn") return;
+  if (typeof e.data.n === "number") {
+    const done = answers.get(e.data.n);
+    answers.delete(e.data.n);
+    return void done?.(e.data);
+  }
   f.drawn = e.data;
   f.shows = f.asked;
-  if (measured) judge(f);
+  if (measured) look(f);
   else if (frames.every((x) => x.drawn)) allDrawn();
 });
 
@@ -120,7 +186,7 @@ await document.fonts.ready;
 await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 if (frames.some((f) => !f.drawn)) await Promise.race([new Promise((r) => (allDrawn = r)), new Promise((r) => setTimeout(r, 8000))]);
 measured = true;
-for (const f of frames) f.drawn ? judge(f) : console.error(\`widget \${f.label}: it wasn't drawn.\`);
+for (const f of frames) f.drawn ? look(f) : console.error(\`widget \${f.label}: it wasn't drawn.\`);
 const clipped = (el) => el && el.scrollHeight > el.clientHeight + 2;
 if (window.fitFont) for (const fig of sheet.children) {
   if (fig.querySelector("iframe")) continue;
@@ -284,7 +350,7 @@ async function serveCandidate(req: VisualRequest) {
       // The frame a tool's own widget has on Home: the same page under the same policy, so what is refused there is refused here.
       if (url.pathname === "/widget-frame") {
         const frame = widgetFrame(web);
-        return void res.writeHead(200, { ...Object.fromEntries(frame.headers), "cache-control": "no-store" }).end((await frame.text()).replace('<style id="tool">', `${FRAME_FIT}<style id="tool">`));
+        return void res.writeHead(200, { ...Object.fromEntries(frame.headers), "cache-control": "no-store" }).end(withFit(await frame.text()));
       }
       return void res.writeHead(404).end();
     }
@@ -613,13 +679,14 @@ export function chromiumCheck(browser: string | undefined = findBrowser()): Visu
       // The widget sheet: on the desktop screen, light and dark.
       if (req.widgets) {
         const sheet = await b.page(desktop);
+        // Light first, whatever the machine's own scheme is: a line the sheet gives "in dark" is one light didn't give.
+        await sheet.scheme("light");
         await sheet.goto(site.url);
         // A frame of another origin below the first screen isn't painted: the sheet's picture is the whole sheet.
         const frames = req.widgets.some((w) => w.layout);
         if (frames) await sheet.grow();
         // A widget its tool draws is in a frame, which draws itself again when the scheme turns: each picture waits for that.
         const drawnIn = (scheme: "light" | "dark") => (frames ? Promise.race([sheet.eval(`window.sheetIn?.("${scheme}")`).catch(() => undefined), sleep(10_000)]) : undefined);
-        await sheet.scheme("light");
         await drawnIn("light");
         const light = await sheet.shot();
         await sheet.scheme("dark");

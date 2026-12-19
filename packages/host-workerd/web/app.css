@@ -119,6 +119,11 @@ code.token { overflow-wrap: anywhere; }
 .tile-widget { position: relative; display: flex; min-width: 0; grid-column: span 2; grid-row: span 2; cursor: pointer; border-radius: var(--radius-lg); user-select: none; -webkit-touch-callout: none; }
 /* A strip (2 × 1, 158 × 60) is for a widget its tool draws: one row of the grid. */
 .tile-widget.w-strip { grid-row: span 1; }
+/* Hewn's own words in a strip (its widget can't be drawn, or is gone from the tool) stay on one line in any font. The
+   sides leave the room a wide font needs (DejaVu Sans draws "Gone from the tool." 127 px wide, a Mac's font 117), and
+   in a wider one still the line ends in "…". */
+.jw-strip { padding-inline: var(--s3); }
+.jw-strip > .jw-empty { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tile-widget.w-medium { grid-column: span 4; }
 .tile-widget.w-large { grid-column: span 4; grid-row: span 4; }
 .tile-widget .widget-slot { flex: 1; min-width: 0; display: flex; }
@@ -128,6 +133,14 @@ code.token { overflow-wrap: anywhere; }
 .tile-widget.dragging { opacity: .4; }
 /* A tool's drawing takes no clicks: the tile does (open, its menu, a drag in Edit Home). */
 .tile-widget .jw-own > iframe, .widget-preview .jw-own > iframe { pointer-events: none; }
+/* A tap target of a tool's drawing: Hewn's own see-through button over it (the frame takes no tap). No hover look;
+   the focus ring sits inside the box, since the tile cuts off what is outside it. The tapped one dims at once. */
+.jw-own > .jw-tap { position: absolute; min-height: 0; padding: 0; border: 0; border-radius: var(--r, var(--radius-sm)); background: none; }
+.jw-own > .jw-tap:hover { background: none; }
+.jw-own > .jw-tap:focus-visible { outline-offset: -2px; }
+.jw-own > .jw-tap[aria-busy="true"] { background: color-mix(in oklch, var(--bg) 45%, transparent); }
+/* In Edit Home the tile is being moved: its taps take no tap and no tab stop. */
+.home-grid.editing .jw-own > .jw-tap { display: none; }
 .widget-preview { position: relative; }
 .widget-preview > .widget-slot { flex: 1; min-width: 0; display: flex; }
 .widget-preview .widget-slot > .jw { flex: 1; }
