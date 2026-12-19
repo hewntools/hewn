@@ -1616,6 +1616,41 @@ export const operations = {
         delete w.hewnHeld;
       });
     }
+    // Back to a running preview (no start=1) and left while it loads, a first answer that fails draws nothing over the
+    // page gone to either: its error box is for its own page (hewn #357). The answer is held, then let go as a failure,
+    // without reaching Hewn; on that path the preview asks nothing more.
+    await tab.goto(`${web}/#/activity`);
+    await tab.locator("#app h1", { hasText: /^Activity$/ }).waitFor();
+    await tab.evaluate((path: string) => {
+      const w = window as any;
+      const real = window.fetch;
+      const held = (w.hewnHeld = { real, arrived: false, settled: false, release: () => {} });
+      window.fetch = async (input: any, init?: any) => {
+        if (new URL(typeof input === "string" ? input : input.url, location.href).pathname !== path) return real(input, init);
+        await new Promise<void>((go) => ((held.arrived = true), (held.release = go)));
+        // Settled once the preview has had its turn with the answer.
+        setTimeout(() => (held.settled = true), 100);
+        return new Response(JSON.stringify({ error: "unavailable" }), { status: 503, headers: { "content-type": "application/json" } });
+      };
+    }, `/api/builds/${held.buildId}/try`);
+    try {
+      await tab.goto(`${web}/#/b/${held.buildId}/try`);
+      await tab.waitForFunction(() => (window as any).hewnHeld.arrived);
+      await tab.goto(`${web}/#/activity`);
+      await tab.locator("#app h1", { hasText: /^Activity$/ }).waitFor();
+      await tab.evaluate(() => (window as any).hewnHeld.release());
+      await tab.waitForFunction(() => (window as any).hewnHeld.settled);
+      const over = await tab.locator(".try-strip, .try-ended, .try-layout, iframe.app-frame").count();
+      if (over || !(await tab.locator("#app h1", { hasText: /^Activity$/ }).count())) throw new Error("a preview left while its answer failed drew over Activity");
+    } finally {
+      await tab.evaluate(() => {
+        const w = window as any;
+        if (!w.hewnHeld) return;
+        window.fetch = w.hewnHeld.real;
+        w.hewnHeld.release();
+        delete w.hewnHeld;
+      });
+    }
     await tab.goto(`${web}/#/b/${held.buildId}/try`);
     await tab.locator(".try-strip").waitFor();
     // A screenshot and the play tile open the same preview, each in one tab of its own.
