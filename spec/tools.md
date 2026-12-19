@@ -497,7 +497,7 @@ The fit (content cut off, a part that scrolls), the size of a tap target and the
   - `data-input` takes values only, no section. Without it the input is `{}`.
   - An operation declared `destructive` asks the owner first, with the target's words.
 - **Open the tool's screen:** `data-open="ui"`, or `data-open="ui#place"` for a place in it, which the screen sees as its `location.hash`. Needs `ui.available`. The place may hold a value (`ui#book-{{id}}`), and is at most 40 letters, digits, `-` and `_`. A row whose value makes it anything else (a space, a `/`) is drawn and takes no tap.
-- **Show a hidden part:** `data-show="id"` shows the element of the widget that has that `id` and is `hidden`, and hides it again on the next tap. No operation runs. A part that is shown stays shown when the widget redraws.
+- **Show or hide a part:** `data-show="id"` toggles the element of the widget that has that `id`: a tap shows it if it is `hidden`, and hides it if it shows. Give the part `hidden` in the layout to show it on the first tap. No operation runs. A part a tap showed or hid stays so when the widget redraws.
 
 ```html
 <li>

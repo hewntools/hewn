@@ -153,22 +153,38 @@ const toggle = (f, id, until) => new Promise((done) => {
   setTimeout(() => answers.delete(n) && done(null), Math.max(0, Math.min(3000, until - Date.now())));
   f.frame.contentWindow.postMessage({ type: "show", id, n }, "*");
 });
+// A walk cut short may leave a part shown: the drawing is made again with none shown (a drawing for the check starts
+// so), and the sheet's picture is taken of that one. Asked with a number, so its answer is no new drawing to judge.
+const fresh = (f) => new Promise((done) => {
+  const n = ++asked;
+  answers.set(n, done);
+  setTimeout(() => answers.delete(n) && done(null), 1500);
+  f.frame.contentWindow.postMessage({ type: "draw", theme: f.shows, check: true, n, view: { html: f.view.html, css: f.view.css } }, "*");
+});
 const shownParts = async (f) => {
   const scheme = f.shows;
   const until = Date.now() + WALK_MS;
+  let cut = false;
   for (const id of new Set((f.view.taps ?? []).filter((t) => typeof t.show === "string").map((t) => t.show))) {
     if (Date.now() >= until) break;
     const d = await toggle(f, id, until);
     // No answer (in time): the part may be shown, so the walk ends there, and no other part is judged beside it.
-    if (!d) break;
+    if (!d) {
+      cut = true;
+      break;
+    }
     if (d.missing) sayOf(f)(\`a tap shows "\${id}", and no part of the widget has that id at this size. Give the part id="\${id}".\`);
     else {
       judge(f, d, id);
       // Hidden again with a moment of its own past the walk's end, so the picture isn't taken with it shown. A frame
       // that doesn't answer may have it shown still: the walk ends there, so no other part is judged beside it.
-      if (!(await toggle(f, id, Math.max(until, Date.now() + 1500)))) break;
+      if (!(await toggle(f, id, Math.max(until, Date.now() + 1500)))) {
+        cut = true;
+        break;
+      }
     }
   }
+  if (cut) await fresh(f);
   f.walked = scheme;
 };
 // One drawing's parts at a time: a drawing that comes while the last one's are looked at waits its turn.
