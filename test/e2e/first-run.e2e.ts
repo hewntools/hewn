@@ -3802,11 +3802,12 @@ export const operations = {
         { title: "Big number", shows: "The count, big.", template: "stat", sizes: ["small"] },
       ],
     };
-    const asked: string[] = [];
+    const asked: { request: string; conversation: { role: string; content: string }[] }[] = [];
     await page.context().route("**/api/intake", (r: any) => r.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: `event: reply\ndata: ${JSON.stringify(reply)}\n\n` }));
     // The build isn't started: its request is read, then refused.
     await page.context().route("**/api/capabilities/own-counter/widgets", (r: any) => {
-      asked.push(r.request().postDataJSON()?.request ?? "");
+      const body = r.request().postDataJSON() ?? {};
+      asked.push({ request: body.request ?? "", conversation: body.conversation ?? [] });
       return r.fulfill({ status: 400, headers: { "content-type": "application/json" }, body: JSON.stringify({ error: "Not built in this test." }) });
     });
     try {
@@ -3825,10 +3826,14 @@ export const operations = {
       const [own, plain] = seen;
       if (seen.length !== 2 || own.pills.length || own.line || /undefined|null/.test(own.text)) throw new Error(`the widget the tool draws: ${JSON.stringify(own)}`);
       if (plain.pills.join() !== "Number" || plain.line !== "Number") throw new Error(`the plain card: ${JSON.stringify(plain)}`);
+      await page.screenshot({ path: shot("proposals-own-widget") });
       await page.locator(".proposal").getByRole("button", { name: "Build 2 widgets" }).click();
       for (let i = 0; i < 50 && !asked.length; i++) await page.waitForTimeout(100);
-      const [request] = asked;
-      if (!request?.includes(`"Glass" (drawn in the tool's own look; small, medium)`) || !request.includes(`"Big number" (a plain stat card; small)`) || /undefined|null/.test(request)) throw new Error(`the widgets build's request: ${JSON.stringify(asked)}`);
+      const [{ request, conversation } = { request: "", conversation: [] }] = asked;
+      if (!request.includes(`"Glass" (drawn in the tool's own look; small, medium)`) || !request.includes(`"Big number" (a plain stat card; small)`) || /undefined|null/.test(request)) throw new Error(`the widgets build's request: ${JSON.stringify(asked)}`);
+      // The proposal as the intake reads it back on a next turn: the drawn one as "own".
+      const readBack = conversation.filter((m) => m.role === "intake").map((m) => m.content).join("\n");
+      if (!readBack.includes("1. Glass (own; small, medium)") || !readBack.includes("2. Big number (stat; small)") || /undefined|null/.test(readBack)) throw new Error(`the proposal read back to the intake: ${JSON.stringify(conversation)}`);
       // The refusal's toast is gone before the next step.
       await page.locator(".toast").first().waitFor({ state: "detached", timeout: 15000 }).catch(() => {});
     } finally {
