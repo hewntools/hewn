@@ -3918,22 +3918,34 @@ export const operations = {
       // middle, a folder forms around the two, its name ready to type.
       await btn.click();
       await drawer.waitFor();
-      const fromDrawer = async (to: { x: number; y: number }, hold = 0) => {
+      // `to()`: where to go, read again on the way, as the tiles it passes make room. Through `via` first, off the tiles.
+      const fromDrawer = async (to: () => Promise<{ x: number; y: number }>, { via, hold = 0 }: { via?: { x: number; y: number }; hold?: number } = {}) => {
         const from = (await drawer.locator(".hidden-tool", { hasText: "Menu Beta" }).boundingBox())!;
         await page.mouse.move(from.x + 40, from.y + 30);
         await page.mouse.down();
         await page.mouse.move(from.x + 46, from.y + 36, { steps: 3 });
-        await page.mouse.move(to.x, to.y, { steps: 10 });
-        await page.mouse.move(to.x + 1, to.y);
+        if (via) await page.mouse.move(via.x, via.y, { steps: 6 });
+        for (let i = 0; i < 3; i++) {
+          const at = await to();
+          await page.mouse.move(at.x, at.y, { steps: 4 });
+          // A real drag says where it is again and again; the browser's test drag says it once for a move that stays on an element.
+          await page.mouse.move(at.x + 1, at.y);
+          await page.waitForTimeout(120);
+        }
         if (hold) await page.waitForTimeout(hold);
         await page.mouse.up();
       };
       const head = (await drawer.locator(".hidden-head").boundingBox())!;
-      await fromDrawer({ x: head.x + head.width / 2, y: head.y + head.height / 2 });
+      await fromDrawer(async () => ({ x: head.x + head.width / 2, y: head.y + head.height / 2 }));
       await page.waitForTimeout(300);
       if (!(await inDrawer()).includes("Menu Beta") || !(await page.locator(T("menu-beta")).evaluate((el: HTMLElement) => el.hidden))) throw new Error(`let go off the grid, the tool landed anyway: the drawer has ${await inDrawer()}`);
-      const icon = (await page.locator(`${T("menu-alpha")} .tile-icon > .app-icon`).boundingBox())!;
-      await fromDrawer({ x: icon.x + icon.width / 2, y: icon.y + icon.height / 2 }, 700);
+      const alpha = async () => {
+        // Its icon's place: while it holds the tool, the icon there is the folder it would be.
+        const icon = (await page.locator(`${T("menu-alpha")} .tile-icon`).boundingBox())!;
+        return { x: icon.x + icon.width / 2, y: icon.y + icon.height / 2 };
+      };
+      const below = await alpha();
+      await fromDrawer(alpha, { via: { x: below.x, y: below.y + 200 }, hold: 700 });
       const naming = page.locator(".home-grid input.rename");
       await naming.waitFor();
       await naming.fill("Menus");
