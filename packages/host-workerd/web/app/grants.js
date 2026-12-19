@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The grants sheet (what a tool may do, to authorize or revoke), and signing in to a connection.
-import { actorLabel, andList, api, appIcon, capRef, caps, enc, fail, h, invalidateCaps, kindTag, modal, requestRows, sheetActions, sheetHead, sheetSteps, toast } from "../kit.js";
+import { actorLabel, andList, api, appIcon, buttonWaits, capRef, caps, enc, fail, h, invalidateCaps, kindTag, modal, requestRows, sheetActions, sheetHead, sheetSteps, toast } from "../kit.js";
 import { HEALTH } from "./accounts.js";
 import { put } from "./frame.js";
 import { hostOf, privateHost } from "./hosts.js";
@@ -372,12 +372,13 @@ async function signInDialog(capId) {
             class: "stack-md",
             onsubmit: async (e) => {
               e.preventDefault();
-              submit.disabled = true;
+              const waited = buttonWaits(submit, "Signing in…");
               const input = state ? { state } : {};
               for (const f of fields) if (f.input.value !== "") input[f.name] = f.sch.type === "integer" || f.sch.type === "number" ? Number(f.input.value) : f.input.value;
               try {
                 const r = await api(`/capabilities/${enc(capId)}/connect`, { method: "POST", body: { input } });
                 if (r.status === "needs_input") {
+                  waited(false);
                   if (labels.length < at + 2) labels.push(/code/i.test(JSON.stringify(r.inputSchema ?? {})) ? "Code" : "Next");
                   return step(r.inputSchema ?? { properties: {} }, r.state, r.message, at + 1);
                 }
@@ -385,6 +386,7 @@ async function signInDialog(capId) {
                 const health = await api(`/capabilities/${enc(capId)}/health`).catch(() => null);
                 const [dot, word] = HEALTH[health?.status] ?? ["ok", "Connected"];
                 sub.textContent = "";
+                waited(false);
                 put(
                   body,
                   sheetSteps(labels, labels.length),
@@ -392,7 +394,7 @@ async function signInDialog(capId) {
                   sheetActions(h("button", { class: "primary", onclick: () => close(true) }, "Done")),
                 );
               } catch (err) {
-                submit.disabled = false;
+                waited();
                 fail(err);
               }
             },
