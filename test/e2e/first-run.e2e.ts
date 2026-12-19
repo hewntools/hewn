@@ -4957,11 +4957,20 @@ export const operations = {
       if ((await api("/api/home/widgets", "POST", { id: "tile-taps", widget: "list", size: "small" })) !== 200) throw new Error("placing a second list failed");
       // Loaded again (out of Edit Home too): the address is the same, so a goto wouldn't load it.
       await p.reload();
+      // What Home shows, for a wait that runs out.
+      const tiles = () =>
+        p.evaluate(() =>
+          JSON.stringify([...document.querySelectorAll(".home-grid .tile-widget")].map((t) => ({ cls: t.className, label: t.getAttribute("aria-label"), mark: !t.querySelector(".tile-mark")?.hasAttribute("hidden"), text: (t as HTMLElement).innerText.replace(/\s+/g, " ").slice(0, 80) }))),
+        );
       const mark = list.locator(".tile-mark:not([hidden])");
-      await mark.waitFor({ timeout: 20_000 });
+      await mark.waitFor({ timeout: 20_000 }).catch(async () => {
+        throw new Error(`the list that couldn't refresh shows no mark: ${await tiles()}`);
+      });
       const broken = p.locator('.tile-widget.w-small[aria-label="List, Widget Taps widget"]');
       const fix = broken.getByRole("button", { name: "Ask builder to fix this" });
-      await fix.waitFor({ timeout: 20_000 });
+      await fix.waitFor({ timeout: 20_000 }).catch(async () => {
+        throw new Error(`the list placed after the failure shows no "Ask builder to fix this": ${await tiles()}`);
+      });
       const failed = await nested();
       if (failed.length) throw new Error(`with a widget that couldn't refresh, controls inside a button: ${failed.join("; ")}`);
       const brokenTree = await broken.ariaSnapshot();
