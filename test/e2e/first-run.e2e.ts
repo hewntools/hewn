@@ -3243,7 +3243,7 @@ export const operations = {
     }
   });
 
-  await step("Edit Home's way in and a widget's sizes: the edit glyph in the window's corner opens it; the size tag shows the shape and opens the row of shapes; the corner's drag snaps an outline to a shape and sets it; the same row is in the widget's menu; the add sheet shows every size side by side and adds the pressed one; on a phone too, where a finger drags the corner and a small bar says the sizes don't all fit (#269)", async () => {
+  await step("Edit Home's way in and a widget's sizes: the edit glyph in the window's corner opens it, and Home's last row ends above it, in a narrow window and on a phone; the size tag shows the shape and opens the row of shapes; the corner's drag snaps an outline to a shape and sets it; the same row is in the widget's menu; the add sheet shows every size side by side and adds the pressed one; on a phone too, where a finger drags the corner and a small bar says the sizes don't all fit (#269)", async () => {
     const before = await okJson("Home", ownerApi("/home"));
     const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-edit-"));
@@ -3451,6 +3451,28 @@ export const operations = {
       await page.locator(".topbar button", { hasText: "Done" }).click();
       await page.locator(`.home-grid:not(.editing) > .tile-widget`).first().waitFor();
 
+      // Scrolled to Home's end, a name in the last row ends above the way in, which is pinned in the corner: where a
+      // name in the last row would end is New's name moved to that row. In a window narrow enough that Home's last
+      // column reaches the corner (700 px, 7 columns), short enough that Home scrolls; then on a phone, below.
+      const homeEnd = async (p: any) => {
+        await p.waitForTimeout(300);
+        await p.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+        await p.waitForTimeout(300);
+        return p.evaluate(() => {
+          const [way, grid, add] = [document.querySelector(".home-edit")!, document.querySelector(".home-grid")!, document.querySelector('.home-grid > a[href="#/new"]')!];
+          const [w, g, a, name] = [way.getBoundingClientRect(), grid.getBoundingClientRect(), add.getBoundingClientRect(), add.querySelector(".tile-label")!.getBoundingClientRect()];
+          return { scrolls: document.documentElement.scrollHeight > innerHeight, atEnd: Math.abs(scrollY + innerHeight - document.documentElement.scrollHeight) < 2, way: Math.round(w.top), name: Math.round(g.bottom - a.height + (name.bottom - a.top)) };
+        });
+      };
+      const viewport = page.viewportSize();
+      await page.setViewportSize({ width: 700, height: 420 });
+      try {
+        const end = await homeEnd(page);
+        if (!end.scrolls || !end.atEnd || end.name > end.way) throw new Error(`in a 700 px window, Home's last row against the way into Edit Home: ${JSON.stringify(end)}`);
+      } finally {
+        await page.setViewportSize(viewport);
+      }
+
       // On a phone: the way in is there, and a tap on the tag opens the row.
       const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
       try {
@@ -3458,6 +3480,11 @@ export const operations = {
         const phone = await ctx.newPage();
         await phone.goto(`${web}/#/`);
         await phone.locator(WIDGET).first().waitFor();
+        // Home's end on a phone, short enough that Home scrolls (as in the 700 px window above).
+        await phone.setViewportSize({ width: 390, height: 420 });
+        const end = await homeEnd(phone);
+        if (!end.scrolls || !end.atEnd || end.name > end.way) throw new Error(`on a phone, Home's last row against the way into Edit Home: ${JSON.stringify(end)}`);
+        await phone.setViewportSize({ width: 390, height: 844 });
         await phone.locator(".home-edit").tap();
         await phone.locator(".home-grid.editing").waitFor();
         await phone.locator(`${WIDGET} .size-tag`).first().tap();
@@ -3531,7 +3558,7 @@ export const operations = {
       message: "Two widgets for your count.",
       proposals: [
         { title: "Big number", shows: "The count, big.", template: "stat", sizes: ["small", "medium"] },
-        { title: "Recent", shows: "The last few counts.", template: "list", sizes: ["strip", "small", "large"] },
+        { title: "Recent", shows: "The last few counts.", template: "list", sizes: ["medium", "small", "large"] },
       ],
     };
     await page.context().route("**/api/intake", (r: any) => r.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: `event: reply\ndata: ${JSON.stringify(reply)}\n\n` }));
@@ -3564,7 +3591,7 @@ export const operations = {
           return { pill: said(pills), line: said(line), text: `${(pills as HTMLElement).innerText} ${(line as HTMLElement).innerText}` };
         }),
       );
-      const want = ["Small, 2 by 2 | Medium, 4 by 2", "Strip, 2 by 1 | Small, 2 by 2 | Large, 4 by 4"];
+      const want = ["Small, 2 by 2 | Medium, 4 by 2", "Small, 2 by 2 | Medium, 4 by 2 | Large, 4 by 4"];
       if (seen.length !== 2 || seen.some((r, i) => r.pill !== want[i] || r.line !== want[i] || WRITTEN.test(r.text))) throw new Error(`the proposed widgets' sizes: ${JSON.stringify(seen)}`);
       await page.screenshot({ path: shot("proposals-shapes") });
     } finally {
@@ -3681,10 +3708,16 @@ export const operations = {
       if (await panel.count()) throw new Error("the folder stays open after its tool moved out");
 
       // Search: the folder's name finds its tool, the row says the folder at its end, and the folder itself is no row.
+      // It asks for the folders alone, never for Home's whole layout (every placed widget's last view, and the gallery).
+      const asked: string[] = [];
+      const ask = (r: any) => new URL(r.url()).pathname.startsWith("/api/home") && asked.push(new URL(r.url()).pathname);
+      page.on("request", ask);
       await page.getByRole("button", { name: "Search and commands" }).click();
       await page.getByPlaceholder("Search tools, pages and actions").fill("pair");
       const row = page.locator(".palette-item").filter({ has: page.getByText("Fold Alpha", { exact: true }) });
       await row.waitFor();
+      page.off("request", ask);
+      if (asked.includes("/api/home") || !asked.includes("/api/home/folders")) throw new Error(`search asked: ${asked.join(", ") || "nothing of Home's"}`);
       same("the row's folder", await row.locator(".palette-folder").allInnerTexts(), ["Pair"]);
       const rows = await page.locator(".palette-item .grow").allInnerTexts();
       if (rows.some((r: string) => r.trim() === "Pair")) throw new Error(`search lists the folder itself: ${rows.join(" | ")}`);
