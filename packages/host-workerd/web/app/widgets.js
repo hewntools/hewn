@@ -165,6 +165,7 @@ function placeMarkTip(tip) {
   tip.style.marginRight = "";
   if (tip.getBoundingClientRect().right <= document.documentElement.clientWidth) return;
   tip.classList.add("end");
+  // parseFloat reads `--s4` as pixels: the token must stay a px length (a rem or calc() value would read as 0 or wrong).
   const over = tip.getBoundingClientRect().left - (parseFloat(getComputedStyle(tip).getPropertyValue("--s4")) || 0);
   if (over < 0) tip.style.marginRight = `${over}px`;
 }
