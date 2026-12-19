@@ -117,6 +117,8 @@ function ownFrame(c, label, onTap) {
     const old = [...el.querySelectorAll(":scope > .jw-tap")];
     const held = old.indexOf(document.activeElement);
     const heldTap = old[held]?.tapId;
+    // A tap still running keeps its dim on the same tap's button in the new drawing.
+    const busy = new Set(old.filter((b) => b.hasAttribute("aria-busy")).map((b) => b.tapId));
     for (const b of old) b.remove();
     if (!onTap) return;
     const made = [];
@@ -125,6 +127,7 @@ function ownFrame(c, label, onTap) {
       if (!view?.taps?.some((t) => t.id === b.id) || !words || !(b.w > 0 && b.h > 0)) continue;
       const btn = h("button", { type: "button", class: "jw-tap", "aria-label": words });
       btn.tapId = b.id;
+      if (busy.has(b.id)) btn.setAttribute("aria-busy", "true");
       for (const [side, v] of [["left", b.x], ["top", b.y], ["width", b.w], ["height", b.h]]) btn.style.setProperty(side, `${num(v)}px`);
       if (b.radius > 0) btn.style.setProperty("--r", `${num(Math.min(b.radius, b.w / 2, b.h / 2))}px`);
       // What the tap does is read from the view when it's pressed: a button left over from an older drawing does nothing.
@@ -261,6 +264,8 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
     tapping = true;
     waiting++;
     let line;
+    // The tap's button, as drawn now: a redraw while it runs puts a new one in its place (place() keeps it dim).
+    const buttons = () => [btn, ...(own?.el.querySelectorAll(":scope > .jw-tap") ?? [])].filter((b) => b === btn || b.tapId === t.id);
     const running = (on) => {
       clearTimeout(line);
       if (on) {
@@ -268,7 +273,7 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
         line = setTimeout(() => own?.el.classList.add("busy"), 500);
       } else {
         own?.el.classList.remove("busy");
-        btn.removeAttribute("aria-busy");
+        for (const b of buttons()) b.removeAttribute("aria-busy");
       }
     };
     running(true);

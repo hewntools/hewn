@@ -3729,7 +3729,7 @@ export const operations = {
 
           // Run: the tapped part dims at once, the line comes after half a second, no other tap is taken, and the widget
           // comes back redrawn. The page sent the tap's id and nothing else; the tile didn't open.
-          slow = 1300;
+          slow = 2000;
           await press("Tick Call the plumber");
           await big.locator('.jw-own > .jw-tap[aria-busy="true"][aria-label="Tick Call the plumber"]').waitFor({ timeout: 400 });
           if (await big.locator(".jw-own.busy").count()) throw new Error(`${where}: the tile's line shows before half a second`);
@@ -3752,6 +3752,12 @@ export const operations = {
           });
           if (JSON.stringify(line) !== JSON.stringify({ sides: "0px,0px,0px,0px", borders: "2px,0px,0px,0px", radius: true, pointer: "none", reached: "Clear ticked" })) throw new Error(`${where}: the busy line is ${JSON.stringify(line)}`);
           await p.screenshot({ path: shot(`widget-taps-busy-${width}-${scheme}`) });
+          // The frame drawing again while the tap runs (here as when the theme changes) puts new buttons over it: the
+          // tapped part's new one is still dim, and none is once the tap is done.
+          const dimmed = await big.locator('.jw-own > .jw-tap[aria-label="Tick Call the plumber"]').elementHandle();
+          await p.evaluate(() => dispatchEvent(new Event("hewn:theme")));
+          await p.waitForFunction((b: Element) => !b.isConnected, dimmed, { timeout: 1000 });
+          if (!(await big.locator('.jw-own > .jw-tap[aria-busy="true"][aria-label="Tick Call the plumber"]').count())) throw new Error(`${where}: a redraw while the tap ran took the dim off the tapped part`);
           await p.waitForFunction(() => !document.querySelector(".tile-widget.w-large .jw-own.busy, .tile-widget.w-large .jw-tap[aria-busy]"), null, { timeout: 10_000 });
           slow = 0;
           if ((await rows()) !== "○ Water the fern, ✓ Call the plumber, ○ Post the letter") throw new Error(`${where}: after a tick the list is ${await rows()}`);
