@@ -395,7 +395,8 @@ function contrast(x: number[], y: number[]): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-test("the contrast sum gives what a browser measures: --text-3 at opacity .7 is 2.57:1 on light and 3.15:1 on dark", () => {
+// The colours are --text-3 as it was when the way in was ruled and measured in a browser (#383), not today's token.
+test("the contrast sum gives what a browser measures: the faint text of #383 at opacity .7 is 2.57:1 on light and 3.15:1 on dark", () => {
   const at = (fg: string, bg: string, opacity: number) => contrast(srgb(fg).map((c, i) => opacity * c + (1 - opacity) * srgb(bg)[i]), srgb(bg));
   assert.equal(at("oklch(0.56 0.012 260)", "oklch(0.975 0.004 260)", 0.7).toFixed(2), "2.57");
   assert.equal(at("oklch(0.62 0.012 260)", "oklch(0.17 0.012 260)", 0.7).toFixed(2), "3.15");
@@ -411,18 +412,168 @@ test("the way into Edit Home rests under 3:1 by ruling, and the page gives the r
   assert.equal(declared(part, ".home-edit:hover, .home-edit:focus-visible", "color"), "var(--text)");
   const ui = read(UI_CSS);
   // `rules()` empties strings, so the two themes' selectors read with `""`.
-  const [light, dark] = [':root, [data-theme=""]', '[data-theme=""]'].map((selector) => {
+  const ratios = [':root, [data-theme=""]', '[data-theme=""]'].map((selector) => {
     const ground = srgb(declared(ui, selector, "--bg"));
     const icon = srgb(declared(ui, selector, "--text-3")).map((c, i) => Number(opacity) * c + (1 - Number(opacity)) * ground[i]);
-    return contrast(icon, ground).toFixed(2);
+    return contrast(icon, ground);
   });
+  const [light, dark] = ratios.map((r) => r.toFixed(2));
   // The exception is written down with its figures. A new opacity or new tokens change them, and then the page, and
   // whether the exception still stands, is the maintainer's to say.
   const line = read(DOC).split("\n").find((l) => l.includes("*Its strength at rest*"));
   assert.ok(line, "the page has the way in's rest strength");
   assert.ok(line.includes(`\`opacity: ${opacity}\``), `the page names the rule's opacity, ${opacity}`);
   assert.ok(line.includes(`${light}:1 on the light ground and ${dark}:1 on the dark`), `the page gives ${light}:1 light and ${dark}:1 dark`);
-  assert.ok(Number(light) < 3 && line.includes("an exception to the 3:1"), "under 3:1, the page calls it the exception it is");
+  // Before rounding: on the light ground it is a hair under 3:1.
+  assert.ok(ratios[0] < 3 && line.includes("an exception to the 3:1"), "under 3:1, the page calls it the exception it is");
+});
+
+// ---------- The glass (#375) ----------
+
+/** The glass's two blurs: what a rule that blurs what is behind it may use. */
+const GLASS_BLURS = ["var(--blur)", "var(--blur-strong)"];
+/** Rules that blur with a value of their own. The scrim behind a sheet is the one: it dims the page and is not glass. */
+const OWN_BLUR: readonly string[] = ["dialog::backdrop, .dialog::backdrop { backdrop-filter: blur(6px) }"];
+/** Glass that draws no sheen: an app icon, whose tile is its tool's colour, and the badge on it. */
+const NO_SHEEN: readonly string[] = [".app-icon", ".app-icon .more"];
+/** The rules that are glass: they blur what is behind them with one of the two blurs. */
+const glassRules = () => SYSTEM_FILES.flatMap((f) => rules(read(f))).filter(({ declarations }) => GLASS_BLURS.some((b) => declarations.includes(`backdrop-filter: ${b}`)));
+
+/** A colour token's value, `oklch(L C h)` or `oklch(L C h / a)`, as gamma-encoded sRGB and its alpha. */
+function tint(oklch: string): { rgb: number[]; alpha: number } {
+  const m = /^oklch\(([\d.]+ [\d.]+ [\d.]+)(?: \/ ([\d.]+))?\)$/.exec(oklch);
+  assert.ok(m, `an oklch colour: ${oklch}`);
+  return { rgb: srgb(`oklch(${m[1]})`), alpha: m[2] === undefined ? 1 : Number(m[2]) };
+}
+/** One colour over another, as a browser composites them: in gamma-encoded sRGB. */
+const over = (top: { rgb: number[]; alpha: number }, under: number[]) => top.rgb.map((c, i) => top.alpha * c + (1 - top.alpha) * under[i]);
+
+test("the glass takes its look from the tokens: a blur is one of the two, and what blurs draws the sheen over the glass's tint", () => {
+  const sheets = [...SYSTEM_FILES, ...LAYOUT_FILES].flatMap((f) => rules(read(f)));
+  const own = sheets.flatMap(({ selector, declarations }) =>
+    declarations.filter((d) => d.startsWith("backdrop-filter:") && d !== "backdrop-filter: none" && !GLASS_BLURS.some((b) => d === `backdrop-filter: ${b}`)).map((d) => `${selector} { ${d} }`),
+  );
+  ratchet("rules that blur with a value of their own", own, OWN_BLUR);
+  const glass = glassRules();
+  assert.ok(glass.length >= 12, `${glass.length} glass rules read`);
+  // Safari before 18 reads only the prefixed property: each rule carries both, with the same blur.
+  for (const { selector, declarations } of glass) {
+    const blur = declarations.find((d) => d.startsWith("backdrop-filter:"))!;
+    assert.ok(declarations.includes(`-webkit-${blur}`), `${selector} has -webkit-${blur}`);
+  }
+  const plain = glass.filter(({ declarations }) => !declarations.some((d) => /^background: var\(--sheen\), var\(--surface(?:-overlay)?\)$/.test(d))).map((r) => r.selector);
+  ratchet("glass that draws no sheen", plain, NO_SHEEN);
+  // The sheen and how much of what is behind stays are a theme's: the page's dark tokens and a forced dark subtree's agree.
+  const ui = read(UI_CSS);
+  for (const token of ["--surface", "--surface-overlay", "--hl", "--sheen", "--glass-dim"]) {
+    assert.equal(declared(ui, ':root:not([data-theme=""])', token), declared(ui, '[data-theme=""]', token), `${token} is the same in both dark blocks`);
+    assert.ok(declared(ui, ':root, [data-theme=""]', token), `${token} is set in light`);
+  }
+  // The blurs read --glass-dim, so they are set wherever a theme is: on the page and on a subtree with data-theme.
+  for (const blur of ["--blur", "--blur-strong"]) assert.match(declared(ui, ":root, [data-theme]", blur), /^blur\(\d+px\) saturate\([\d.]+\) brightness\(var\(--glass-dim\)\)$/, blur);
+});
+
+test("the page says what the glass is: every glass rule's surface by name, and the tokens' figures", () => {
+  const lines = read(DOC).split("\n");
+  const start = lines.findIndex((l) => l.startsWith("- **Glass.**"));
+  assert.ok(start >= 0, "the page has a Glass entry");
+  const end = lines.findIndex((l, i) => i > start && l.startsWith("- **"));
+  const entry = lines.slice(start, end).join("\n");
+  const named = docNames(entry);
+  for (const { selector } of glassRules()) {
+    for (const part of selector.split(",")) {
+      const subject = part.trim().split(/\s+/).at(-1)!;
+      const name = /^\.([\w-]+)$/.exec(subject)?.[1];
+      assert.ok(name ? named.has(name) : entry.includes(`\`${subject}\``), `the Glass entry names ${part.trim()}`);
+    }
+  }
+  const ui = read(UI_CSS);
+  const px = (token: string) => /^blur\((\d+)px\)/.exec(declared(ui, ":root, [data-theme]", token))![1];
+  assert.ok(entry.includes(`\`--blur\`, ${px("--blur")} px`) && entry.includes(`\`--blur-strong\`, ${px("--blur-strong")} px`), "the page gives the two blurs' sizes");
+  const dim = Number(declared(ui, '[data-theme=""]', "--glass-dim"));
+  assert.ok(entry.includes(`to ${Math.round(dim * 100)} %`), `the page says dark mode keeps ${Math.round(dim * 100)} % of what is behind`);
+  assert.equal(declared(ui, ':root, [data-theme=""]', "--glass-dim"), "1", "light mode keeps all of it");
+  for (const token of ["--surface", "--surface-overlay", "--hl", "--sheen", "--glass-dim"]) assert.ok(entry.includes(`\`${token}\``), `the Glass entry names ${token}`);
+});
+
+test("a menu's text reads at 4.5:1 whatever lies behind the glass: a black page in light mode, a white one in dark", () => {
+  const ui = read(UI_CSS);
+  // What lies over a page (a menu, a sheet, a toast, a tooltip, the drawer) is on --surface-overlay, and the page behind
+  // it can be anything: a tool's own screen. The worst page for dark text is black, where the sheen (white) only helps;
+  // for light text it is white, dimmed by --glass-dim, under the sheen's brightest stop.
+  const light = ':root, [data-theme=""]';
+  const lightGlass = over(tint(declared(ui, light, "--surface-overlay")), [0, 0, 0]);
+  const lightRatio = contrast(srgb(declared(ui, light, "--text")), lightGlass);
+  const dark = '[data-theme=""]';
+  const behind = Number(declared(ui, dark, "--glass-dim"));
+  const sheenTop = /^linear-gradient\((oklch\([^)]+\)),/.exec(declared(ui, dark, "--sheen"))?.[1];
+  assert.ok(sheenTop, "the dark sheen starts with its brightest stop");
+  const darkGlass = over(tint(sheenTop), over(tint(declared(ui, dark, "--surface-overlay")), [behind, behind, behind]));
+  const darkRatio = contrast(srgb(declared(ui, dark, "--text")), darkGlass);
+  assert.ok(lightRatio >= 4.5, `light: ${lightRatio.toFixed(2)}:1`);
+  assert.ok(darkRatio >= 4.5, `dark: ${darkRatio.toFixed(2)}:1`);
+  // The page gives both figures; new tokens change them, and then the page.
+  const line = read(DOC).split("\n").find((l) => l.includes("*Text on glass.*"));
+  assert.ok(line, "the page has the glass's text contrast");
+  assert.ok(line.includes(`${lightRatio.toFixed(1)}:1 in light mode and ${darkRatio.toFixed(1)}:1 in dark`), `the page gives ${lightRatio.toFixed(1)}:1 light and ${darkRatio.toFixed(1)}:1 dark`);
+  // Quiet text has less to spare: over such a page it falls under 4.5:1. That is an exception by the maintainer's
+  // ruling, written on the page with its worst figures, the fainter of the two quiet colours.
+  const quietLight = Math.min(...["--text-2", "--text-3"].map((t) => contrast(srgb(declared(ui, light, t)), lightGlass)));
+  const quietDark = Math.min(...["--text-2", "--text-3"].map((t) => contrast(srgb(declared(ui, dark, t)), darkGlass)));
+  const quiet = `to ${quietLight.toFixed(1)}:1 in light mode and ${quietDark.toFixed(1)}:1 in dark`;
+  assert.ok(quietLight < 4.5 && line.includes("an exception to WCAG AA's 4.5:1") && line.includes(quiet), `the page records the exception, quiet text falling ${quiet}`);
+  // The Inbox's panel opens over any page too (over a tool's own screen), and most of its words are quiet ones: a
+  // row's detail, a heading, a tab's label, what happened lately. The panel draws its quiet text in --text, the colour
+  // measured above: text only, so a status dot keeps its own colour. The cards check reads what the browser computes.
+  const parts = read(PARTS_CSS);
+  assert.equal(declared(parts, ".inbox-panel :is(.muted, small, .faint, .eyebrow, .segmented button)", "color"), "var(--text)", "the Inbox's panel draws its quiet text in --text");
+  assert.equal(rules(parts).filter((r) => r.selector === ".inbox-panel").length, 0, "the panel sets no token: a status dot inside it keeps --text-3");
+  for (const [name, token] of [["small, .muted", "--text-2"], [".faint", "--text-3"], [".eyebrow", "--text-2"], [".segmented button", "--text-2"]]) assert.equal(declared(ui, name, "color"), `var(${token})`, `${name} is quiet text (${token}) outside the panel`);
+  assert.ok(line.includes("`.inbox-panel`") && line.includes("Readable over any page"), "the page records the Inbox's panel and the maintainer's ruling");
+  // Over a tool's own screen the panel's ground is opaque: the theme's solid surface under the sheen, no blur. Its
+  // coloured text (the link, a waiting build's pill) then reads as on Hewn's own ground, whatever the tool paints.
+  const opaque = ":has(.app-frame) ~ .inbox-panel";
+  assert.equal(declared(parts, opaque, "background"), "var(--sheen), var(--surface-solid)", "over a tool's screen the panel is opaque");
+  assert.equal(declared(parts, opaque, "backdrop-filter"), "none", "and blurs nothing behind it");
+  const solidGround = (theme: string) => {
+    const top = /^linear-gradient\((oklch\([^)]+\)),/.exec(declared(ui, theme, "--sheen"))?.[1];
+    assert.ok(top, "the sheen starts with its brightest stop");
+    return over(tint(top), srgb(declared(ui, theme, "--surface-solid")));
+  };
+  const onOpaque = (theme: string, token: string, soft?: string) => {
+    const ground = solidGround(theme);
+    return contrast(srgb(declared(ui, theme, token)), soft ? over(tint(declared(ui, theme, soft)), ground) : ground);
+  };
+  const [lightTheme, darkTheme] = [light, ':root:not([data-theme=""]), [data-theme=""]'].map((t) => (rules(ui).some((r) => r.selector === t) ? t : dark));
+  const linkFig = `the link at ${onOpaque(lightTheme, "--accent-ink").toFixed(1)}:1 in light mode and ${onOpaque(darkTheme, "--accent-ink").toFixed(1)}:1 in dark`;
+  const pillFig = `a waiting build's pill at ${onOpaque(lightTheme, "--warn", "--warn-soft").toFixed(1)}:1 and ${onOpaque(darkTheme, "--warn", "--warn-soft").toFixed(1)}:1`;
+  assert.ok(line.includes(linkFig) && line.includes(pillFig), `the page gives ${linkFig}, ${pillFig}`);
+  assert.ok(!line.includes("put to the maintainer"), "nothing in the panel is left open on the page");
+});
+
+/** Rules for a glass control's state that set its whole background, and so take its sheen off. None today. */
+const SHEEN_LOST: readonly string[] = [];
+
+test("a glass control keeps its sheen in its states: under the pointer, pressed or open, a rule sets background-color and never the whole background", () => {
+  const sheets = [...SYSTEM_FILES, ...LAYOUT_FILES].flatMap((f) => rules(read(f)));
+  const parts = (selector: string) => selector.split(",").map((s) => s.trim());
+  const subject = (part: string) => part.split(/\s+/).at(-1)!;
+  // What draws the sheen, by the last part of its selector.
+  const sheen = new Set(sheets.filter(({ declarations }) => declarations.some((d) => d.startsWith("background: var(--sheen),"))).flatMap(({ selector }) => parts(selector).map(subject)));
+  assert.ok(sheen.has(".chip") && sheen.has(".inbox-btn") && sheen.has(".palette-btn"), `the rules that draw the sheen were read: ${[...sheen].join(" ")}`);
+  const state = /:(?:hover|active|focus(?:-visible|-within)?)|\[aria-(?:pressed|expanded|selected|current)[^\]]*\]|\.(?:selected|active|open)(?![\w-])/g;
+  // A plain button's states reach the top bar's two glass buttons, which are buttons: `button:hover` outranks both.
+  const plain = new Set(["button", ".btn"]);
+  const lost = sheets.flatMap(({ selector, declarations }) =>
+    parts(selector)
+      .filter((part) => subject(part).replace(state, "") !== subject(part) && (sheen.has(subject(part).replace(state, "")) || plain.has(part.replace(state, ""))))
+      .flatMap((part) => declarations.filter((d) => d.startsWith("background:")).map((d) => `${part} { ${d} }`)),
+  );
+  ratchet("a glass control's state that sets its whole background", lost, SHEEN_LOST);
+  // The check sees a rule that would: the state's selector with the shorthand.
+  assert.equal(subject(".glass-bar .chip:hover").replace(state, ""), ".chip");
+  assert.equal("button:hover".replace(state, ""), "button");
+  assert.equal(subject('.inbox-btn[aria-expanded=""]').replace(state, ""), ".inbox-btn");
 });
 
 test("the small scroll bar and the resize outline are parts: parts.css draws them, a layout file only places them", () => {

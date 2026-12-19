@@ -15,6 +15,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 - **Keep Home's tools in A–Z order.** Edit Home's bar has two choices, **My order** and **A–Z**. With A–Z your tools stay in alphabetical order and a new tool lands in its place, while widgets stay where they are. See [Using Hewn](docs/using-hewn.md#home).
 - **Move tiles on a phone.** In Edit Home, hold a tool or a widget until it lifts, then drag it to its new place. Until now tiles could be moved with a mouse only. See [Using Hewn](docs/using-hewn.md#home).
 - **Move a tile without dragging.** A tool's and a widget's menu on Home have Move earlier and Move later, one place at a time, for a keyboard or a screen reader. See [Using Hewn](docs/using-hewn.md#home).
+- **Hewn's H moves where a wait showed nothing.** Three waits used to show nothing, such as opening Hewn on a slow connection. Hewn's H now moves there once the wait is longer than a moment. See [Hewn's mark](docs/using-hewn.md#hewns-mark) for the three places.
 
 ### Changes
 
@@ -23,6 +24,8 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 - **Adding a widget shows every size side by side.** The add sheet draws the widget at each size it comes in. Tap the one you want and press **Add to Home**. See [Using Hewn](docs/using-hewn.md#home).
 - **Home's grid has the same cells on every screen.** Each tool and widget takes the same cells on a phone and on a desktop, as on a phone's home screen. A wider window gets more columns, not bigger ones: four on a phone, then eight, twelve or sixteen, and a window too narrow for eight gets as many as fit. A tool's icon is a little smaller on a desktop, and its name sits under it. A widget is small (2 × 2 cells), medium (4 × 2) or large (4 × 4), the same box everywhere, so on a phone a small widget no longer takes the whole row. A list widget shows as many rows as fit its box. See [Using Hewn](docs/using-hewn.md#home).
 - The command palette's **Edit Home** row has a new icon: a pencil drawing a stroke.
+- The three dots that show a reply is on its way turn green at the top of their bounce.
+- **Hewn's glass is clearer.** Cards, widgets, the bars, menus, sheets, toasts and the change panel are more see-through and blur what is behind them much less, so it keeps its shape. Each has a light rim and a soft light from the top. In dark mode the glass also darkens what is behind it, so its text stays readable over a bright page. The Inbox's panel is glass too, and its smaller lines are in the main text colour, so they read over Home and Hewn's other pages. Over a tool's own screen the panel is solid, so whatever the tool shows never shows through. So that quiet text reads on the clearer glass, faint text and links are a little darker in light mode, and faint and secondary text a little lighter in dark mode, everywhere. A tool that uses Hewn's styles gets the same glass and the same text colours. See [Tool UIs](spec/tools.md#tool-uis).
 
 ### Fixes
 
