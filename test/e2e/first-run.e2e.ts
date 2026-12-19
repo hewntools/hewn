@@ -3341,7 +3341,7 @@ export const operations = {
         page.evaluate(() => {
           const t = document.querySelector<HTMLElement>(".home-edit + .tip")!;
           const [r, b, look] = [t.getBoundingClientRect(), document.querySelector(".home-edit")!.getBoundingClientRect(), getComputedStyle(t)];
-          return { hidden: t.hidden, shows: !t.hidden && look.visibility === "visible" && look.opacity === "1", over: r.bottom <= b.top && r.left >= 0 && r.right <= innerWidth && r.top >= 0 };
+          return { words: t.textContent, hidden: t.hidden, shows: !t.hidden && look.visibility === "visible" && look.opacity === "1", over: r.bottom <= b.top && r.left >= 0 && r.right <= innerWidth && r.top >= 0 };
         });
       await page.locator(".home-edit").hover();
       await page.waitForFunction(() => getComputedStyle(document.querySelector(".home-edit + .tip")!).opacity === "1", undefined, { timeout: 5000 }).catch(() => {});
@@ -3386,6 +3386,17 @@ export const operations = {
       tip = await tipNow();
       if (!tip.shows) throw new Error(`the way in's tooltip after Escape on the tooltip itself: ${JSON.stringify(tip)}`);
       await page.mouse.move(20, 300);
+      // The keyboard's focus shows it too, at once (#376).
+      let reached = false;
+      for (let i = 0; i < 200 && !reached; i++) {
+        await page.keyboard.press("Tab");
+        reached = await page.evaluate(() => document.activeElement?.matches(".home-edit") ?? false);
+      }
+      if (!reached) throw new Error("Tab doesn't reach the way into Edit Home");
+      await page.waitForFunction(() => getComputedStyle(document.querySelector(".home-edit + .tip")!).opacity === "1", undefined, { timeout: 5000 }).catch(() => {});
+      tip = await tipNow();
+      if (!tip.shows || !tip.over || tip.words !== "Edit Home · E") throw new Error(`the way in's tooltip on the keyboard's focus: ${JSON.stringify(tip)}`);
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
       // Edit Home's tiles wiggle, and a click waits for a target that stands still: no motion from here on.
       await page.emulateMedia({ reducedMotion: "reduce" });
       await page.locator(".home-edit").click();
@@ -4294,7 +4305,76 @@ export const operations = {
       }
       // A redraw that fails: the drawing stays, dimmed, and a mark under its tile says when it last drew. A click on
       // the mark opens the widget's menu with why on top, as the menu's description (a phone has no pointer to hold over it).
+      // Two more strips, so that on a phone one mark's tooltip ends at its tile's edge (.end) and one is pulled back in
+      // (#376). Each draws once first, to have a view to keep.
+      for (let i = 0; i < 2; i++) if ((await api("/api/home/widgets", "POST", { id: "own-widget", widget: "notes", size: "strip" })) !== 200) throw new Error("placing two more strips failed");
+      {
+        const drawn = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+        await drawn.addCookies(await page.context().cookies());
+        const d = await drawn.newPage();
+        await d.goto(`${web}/#/`);
+        await d.waitForFunction(() => document.querySelectorAll('.tile-widget[aria-label="Notes, Own Widget widget"] .jw-own:not(.loading)').length >= 6, undefined, { timeout: 20_000 });
+        await drawn.close();
+      }
       if ((await api("/api/capabilities/own-widget/invoke", "POST", { operation: "add", input: { text: "!fail" } })) !== 200) throw new Error("adding the note that breaks the widget failed");
+      // A mark's tooltip is in its tile, but its words aren't a way into the tool: a click on them opens nothing, and
+      // goes on, so a menu open elsewhere closes on it (#376).
+      {
+        const wide = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+        await wide.addCookies(await page.context().cookies());
+        const w = await wide.newPage();
+        try {
+          await w.goto(`${web}/#/`);
+          await w.waitForFunction(() => document.querySelectorAll(".tile-mark:not([hidden])").length >= 6, undefined, { timeout: 20_000 });
+          const mark = w.locator(".tile-mark:not([hidden])").nth(1);
+          await w.locator(".tile-widget").nth(3).click({ button: "right", position: { x: 20, y: 20 } });
+          const menu = w.locator('.menu.context[role="menu"]');
+          await menu.waitFor();
+          const m = (await mark.boundingBox())!;
+          await w.mouse.move(m.x + m.width / 2, m.y + m.height / 2, { steps: 4 });
+          await w.waitForFunction((el: Element) => getComputedStyle(el.nextElementSibling!).opacity === "1", await mark.elementHandle(), { timeout: 3000 });
+          const t = await mark.evaluate((el: Element) => { const r = el.nextElementSibling!.getBoundingClientRect(); return { x: r.x + Math.min(20, r.width / 2), y: r.y + r.height / 2 }; });
+          await w.mouse.move(t.x, t.y, { steps: 6 });
+          if (!(await menu.count())) throw new Error("the tile's menu closed before the click on the tooltip");
+          const hash = new URL(w.url()).hash;
+          await w.mouse.click(t.x, t.y);
+          await w.waitForTimeout(400);
+          const after = { hash: new URL(w.url()).hash, menu: await menu.count() };
+          if (after.hash !== hash || after.menu) throw new Error(`a click on a mark's tooltip, from ${hash}: ${JSON.stringify(after)}`);
+        } finally {
+          await wide.close();
+        }
+      }
+      // A tooltip that Escape put away has no box to measure, so it misses the measuring as the window changes; it is
+      // measured as it comes back (#376). On a phone, a mark whose tooltip is pulled in (no room either way) focused,
+      // Escape, the window widened to 1280 px, then the focus gone: the tooltip is placed as a fresh measure places it.
+      {
+        const turned = await browser.newContext({ viewport: { width: 390, height: 900 }, isMobile: true, hasTouch: true });
+        await turned.addCookies(await page.context().cookies());
+        const t = await turned.newPage();
+        try {
+          await t.goto(`${web}/#/`);
+          await t.waitForFunction(() => [...document.querySelectorAll<HTMLElement>(".tile-mark:not([hidden]) + .tip")].some((tip) => tip.style.marginRight), undefined, { timeout: 20_000 });
+          const i = await t.evaluate(() => [...document.querySelectorAll(".tile-mark:not([hidden])")].findIndex((m) => (m.nextElementSibling as HTMLElement).style.marginRight));
+          const pulled = t.locator(".tile-mark:not([hidden])").nth(i);
+          await t.keyboard.press("Shift");
+          await pulled.focus();
+          await t.keyboard.press("Escape");
+          if (!(await pulled.evaluate((m: Element) => (m.nextElementSibling as HTMLElement).hidden))) throw new Error("Escape didn't put the focused mark's tooltip away");
+          await t.setViewportSize({ width: 1280, height: 900 });
+          await t.waitForTimeout(300);
+          await pulled.evaluate((m: HTMLElement) => m.blur());
+          await t.waitForTimeout(200);
+          const way = () => pulled.evaluate((m: Element) => { const tip = m.nextElementSibling as HTMLElement; return { end: tip.classList.contains("end"), marginRight: tip.style.marginRight }; });
+          const back = await way();
+          // A measure from scratch: what the window's resize does for every tooltip that is shown.
+          await t.evaluate(() => new Promise((done) => (window.dispatchEvent(new Event("resize")), requestAnimationFrame(() => requestAnimationFrame(done)))));
+          const fresh = await way();
+          if (JSON.stringify(back) !== JSON.stringify(fresh)) throw new Error(`a tooltip back after Escape and a wider window, as it came back and measured again: ${JSON.stringify({ back, fresh })}`);
+        } finally {
+          await turned.close();
+        }
+      }
       const ctx = await browser.newContext({ viewport: { width: 390, height: 900 }, isMobile: true, hasTouch: true });
       await ctx.addCookies(await page.context().cookies());
       const p = await ctx.newPage();
@@ -4313,8 +4393,23 @@ export const operations = {
           if ((await kept!.evaluate(() => document.querySelector("#w b")?.textContent)) !== "1") throw new Error(`the kept drawing isn't the last one that worked (${when})`);
           if (when === "on the page's first load") await p.reload();
         }
-        const why = await mark.getAttribute("aria-description");
-        if (!/^Couldn't refresh: .*the notes can't be read/.test(why ?? "")) throw new Error(`the mark says ${why}`);
+        // Why is the mark's tooltip, the design system's part (#376): the element right after it, which its
+        // aria-describedby names, and no title.
+        const told = () => mark.evaluate((m: Element) => {
+          const t = m.nextElementSibling as HTMLElement | null;
+          const r = t?.getBoundingClientRect();
+          const cs = t && getComputedStyle(t);
+          return {
+            tip: t?.matches('.tip[role="tooltip"]') && t.id === m.getAttribute("aria-describedby") ? t.textContent : null,
+            title: m.getAttribute("title"),
+            description: m.getAttribute("aria-description"),
+            shows: cs?.visibility === "visible" && cs.opacity === "1",
+            inside: !!r && r.left >= 0 && r.right <= document.documentElement.clientWidth && r.top >= 0 && r.bottom <= innerHeight,
+          };
+        });
+        const before = await told();
+        const why = before.tip;
+        if (!/^Couldn't refresh: .*the notes can't be read/.test(why ?? "") || before.title !== null || before.description !== null || before.shows) throw new Error(`the mark's words: ${JSON.stringify(before)}`);
         await mark.tap();
         const menu = p.locator('.menu.context[role="menu"]');
         await menu.waitFor();
@@ -4324,7 +4419,49 @@ export const operations = {
         const lines = said.items.filter((line: string | null) => !/^Move (earlier|later)$/.test(line ?? ""));
         if (lines.join() !== "Open,Refresh,Change…,Ask builder to fix this…,Remove widget") throw new Error(`the mark's menu has ${said.items}`);
         if (/#\/(app|run|tool)/.test(new URL(p.url()).hash)) throw new Error("a tap on the mark opened the tool");
+        // A finger shows no tooltip: the last thing tapped keeps :hover on a touch screen.
+        if (await mark.evaluate((m: Element) => getComputedStyle(m.nextElementSibling!).visibility !== "hidden")) throw new Error("a tap on the mark shows its tooltip");
+        // The keyboard's focus shows it, on a phone too, inside the window. Escape closes the menu and gives the focus
+        // back to the mark, whose tooltip then shows: the Escape was the menu's, not one that puts the tooltip away.
+        await p.keyboard.press("Escape");
+        await menu.waitFor({ state: "detached" });
+        await p.waitForFunction((m: Element) => { const cs = getComputedStyle(m.nextElementSibling!); return cs.visibility === "visible" && cs.opacity === "1"; }, await mark.elementHandle(), { timeout: 2000 }).catch(() => {});
+        const back = await mark.evaluate((m: Element) => ({ focused: document.activeElement === m, hidden: (m.nextElementSibling as HTMLElement).hidden, visibility: getComputedStyle(m.nextElementSibling!).visibility }));
+        if (!back.focused || back.hidden || back.visibility !== "visible") throw new Error(`after Escape closed the mark's menu: ${JSON.stringify(back)}`);
+        let reached = false;
+        for (let i = 0; i < 200 && !reached; i++) {
+          await p.keyboard.press("Tab");
+          reached = await mark.evaluate((m: Element) => document.activeElement === m);
+        }
+        if (!reached) throw new Error("Tab doesn't reach the mark under a failed redraw");
+        await p.waitForFunction((m: Element) => { const cs = getComputedStyle(m.nextElementSibling!); return cs.visibility === "visible" && cs.opacity === "1"; }, await mark.elementHandle(), { timeout: 5000 }).catch(() => {});
+        const focused = await told();
+        if (focused.tip !== why || !focused.shows || !focused.inside) throw new Error(`the mark's tooltip on the keyboard's focus: ${JSON.stringify(focused)}`);
         await p.screenshot({ path: shot("own-widget-failed-redraw") });
+        // Every mark's tooltip is measured where its tile stands, shown or not (a hidden one keeps its box): none
+        // passes the window's edges, so Home doesn't scroll sideways. A phone has room neither way for a tile in the
+        // middle: that one is pulled back in. Measured again when a tile moves (Move later), not only as it's drawn.
+        type Placed = { sideways: number; tips: { way: string; inside: boolean }[] };
+        const placed = (): Promise<Placed> => p.evaluate(() => ({
+          sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          tips: [...document.querySelectorAll(".tile-mark:not([hidden]) + .tip")].map((t) => {
+            const r = t.getBoundingClientRect();
+            const way = (t as HTMLElement).style.marginRight ? "pulled" : t.classList.contains("end") ? "end" : "start";
+            return { way, inside: r.left >= 0 && r.right <= document.documentElement.clientWidth };
+          }),
+        }));
+        await p.mouse.move(1, 1);
+        await p.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+        // The widgets refresh one by one: each notes widget's mark is up.
+        await p.waitForFunction(() => document.querySelectorAll(".tile-mark:not([hidden])").length >= 6, undefined, { timeout: 20_000 }).catch(() => {});
+        const atFirst = await placed();
+        const ways = new Set(atFirst.tips.map((t) => t.way));
+        if (atFirst.tips.length < 6 || atFirst.sideways || atFirst.tips.some((t) => !t.inside) || !ways.has("end") || !ways.has("pulled")) throw new Error(`the marks' tooltips on a phone: ${JSON.stringify(atFirst)}`);
+        await p.locator(".tile-widget").first().locator(".tile-mark").tap();
+        await p.locator('.menu.context [role="menuitem"]', { hasText: "Move later" }).click();
+        await p.waitForTimeout(300);
+        const moved = await placed();
+        if (moved.sideways || moved.tips.some((t) => !t.inside)) throw new Error(`after Move later, the marks' tooltips: ${JSON.stringify(moved)}`);
       } finally {
         await ctx.close();
       }
