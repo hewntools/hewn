@@ -582,18 +582,23 @@ export async function launchBrowser(binary: string, opts: { flags?: string[]; lo
     for (const end of child.stdio.slice(3)) end?.destroy();
     child.kill("SIGKILL");
     await Promise.race([gone, sleep(3000)]);
-    // The browser's helper processes end a moment after it, and may write to the profile until then: a removal that
-    // fails is tried again, a little later each time, for three seconds in all (#402). The waits are made here:
+    // The browser's helper processes end a moment after it, and may write to the profile until then, after a removal
+    // that worked too, which would leave the folder behind. So it is removed once none of them is left (each has the
+    // folder in its command line, from --user-data-dir), and a removal that fails is tried again; a little later each
+    // time, for three seconds in all (#402), and the last try is made whatever still runs. The waits are made here:
     // rmSync's own tries hold this process up, and on Node 24 they don't wait between them.
     for (let wait = 50; ; wait *= 2) {
-      try {
-        rmSync(profile, { recursive: true, force: true });
-        break;
-      } catch {
-        // a temp dir: after the last try it stays for the next start
-        if (wait > 1600) break;
-        await sleep(wait);
+      const last = wait > 1600;
+      if (last || !processes().some(([, command]) => command.includes(profileName))) {
+        try {
+          rmSync(profile, { recursive: true, force: true });
+          break;
+        } catch {
+          // a temp dir: after the last try it stays for the next start
+        }
       }
+      if (last) break;
+      await sleep(wait);
     }
     openProfiles.delete(profileName);
   };
