@@ -782,16 +782,19 @@ else console.log("started");`;
     }
   });
 
-  test("close() removes the profile folder also when something still writes to it for a moment after the browser is gone (#402)", { skip, timeout: 60_000 }, async () => {
-    const dir = scratch();
-    // Like a helper process of the browser, which ends a moment after it: this one writes to the profile folder for as
-    // long as the browser runs and for a second more, and says in `wrote` how many of its writes went in.
+  /**
+   * Start a check's browser beside a writer, like a helper process of the browser that ends a moment after it: the
+   * writer writes to the profile folder while the browser runs (once a millisecond, so as not to slow its start), and
+   * for `afterMs` more as fast as it can, then says in `wrote` how many of its writes went in. The browser is started
+   * with `exec` (the process close() ends is the browser itself); the writer has none of its pipes.
+   */
+  const withWriter = (dir: string, afterMs: number) => {
     const writer = join(dir, "writer.mjs");
     const wrote = join(dir, "wrote");
     writeFileSync(
       writer,
       `import { writeFileSync } from "node:fs";
-const [, , browser, profile, wrote] = process.argv;
+const [, , browser, profile, wrote, after] = process.argv;
 const runs = () => {
   try {
     return process.kill(Number(browser), 0);
@@ -799,6 +802,7 @@ const runs = () => {
     return false;
   }
 };
+const pause = new Int32Array(new SharedArrayBuffer(4));
 let n = 0;
 const write = () => {
   try {
@@ -808,29 +812,51 @@ const write = () => {
     // The folder is gone: nothing to write to, and it isn't made again.
   }
 };
-for (const limit = Date.now() + 60_000; runs() && Date.now() < limit; ) write();
-for (const until = Date.now() + 1000; Date.now() < until; ) write();
+for (const limit = Date.now() + 60_000; runs() && Date.now() < limit; ) (write(), Atomics.wait(pause, 0, 0, 1));
+for (const until = Date.now() + Number(after); Date.now() < until; ) write();
 writeFileSync(wrote, String(n));
 `,
     );
-    // The browser, started with `exec` (the process close() ends is the browser itself), and the writer beside it,
-    // with none of the browser's pipes.
     const wrapper = join(dir, "browser");
     writeFileSync(
       wrapper,
       `#!/bin/sh
 for a in "$@"; do case "$a" in --user-data-dir=*) profile="\${a#--user-data-dir=}" ;; esac; done
-"${process.execPath}" "${writer}" $$ "$profile" "${wrote}" </dev/null >/dev/null 2>&1 3>&- 4>&- &
+"${process.execPath}" "${writer}" $$ "$profile" "${wrote}" ${afterMs} </dev/null >/dev/null 2>&1 3>&- 4>&- &
 exec "${browser}" "$@"
 `,
       { mode: 0o755 },
     );
-    const starter = start(dir, { close: true, browser: wrapper });
+    return { starter: start(dir, { close: true, browser: wrapper }), wrote: () => Number(readFileSync(wrote, "utf8")) };
+  };
+
+  test("close() removes the profile folder also when something still writes to it for a moment after the browser is gone (#402)", { skip, timeout: 60_000 }, async () => {
+    const dir = scratch();
+    const { starter, wrote } = withWriter(dir, 1000);
     try {
       assert.deepEqual(await starter.ended, [0, null]);
       assert.equal(await gone(dir), true, "no browser is left, and the writer is done");
-      assert.ok(Number(readFileSync(wrote, "utf8")) > 0, "the writer wrote to the profile folder");
+      assert.ok(wrote() > 0, "the writer wrote to the profile folder");
       assert.deepEqual(profiles(dir), [], "close() removed the folder");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("close() gives up on a folder that is still written to after its last try: it returns in a bounded time and leaves the folder to the next start (#402)", { skip, timeout: 60_000 }, async () => {
+    const dir = scratch();
+    // Writing for 8 s after the browser is gone: past close()'s last try (3.15 s of waits).
+    const began = Date.now();
+    const { starter, wrote } = withWriter(dir, 8000);
+    try {
+      assert.deepEqual(await starter.ended, [0, null]);
+      // The browser's start, at most 3 s for it to go, 3.15 s of tries, and room for a slow machine; well before the
+      // writer stops.
+      const took = Date.now() - began;
+      assert.ok(took < 7000 + 3150 + 4000, `close() returned after ${took} ms`);
+      assert.equal(profiles(dir).length, 1, "the folder is left for the next start");
+      assert.equal(await gone(dir), true, "no browser is left, and the writer is done");
+      assert.ok(wrote() > 0, "the writer wrote to the profile folder");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
