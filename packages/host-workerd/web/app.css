@@ -329,7 +329,9 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
   .glass-bar > a, .glass-bar > button { padding: 0 10px; }
   /* An opened tool's bar keeps ••• alone, which holds Change… and Share… too: the tool's name gets the room. */
   .tool-actions > .wide-only { display: none; }
-  .home { padding-top: var(--s5); }
+  /* Home's end leaves room for the way into Edit Home, pinned in the corner (parts.css): scrolled to the end, the last
+     row's names end 24 px above it. */
+  .home { padding-top: var(--s5); padding-bottom: calc(var(--s3) + env(safe-area-inset-bottom, 0px) + 36px + var(--s5)); }
   .home-inner { width: 100%; }
   .column { width: calc(100% - var(--s5)); }
   .sandbox-off { margin: 0 var(--s4) var(--s3); }
