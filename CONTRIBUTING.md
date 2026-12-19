@@ -66,14 +66,28 @@ The one exception is the project's machine account, [hewn-bot](https://github.co
 
 ## The changelog
 
-A pull request that changes what users see or do adds an entry to [`CHANGELOG.md`](CHANGELOG.md), under the coming version's heading. The changelog is read on GitHub, on hewn.tools and in Settings › About, where a Hewn lists what a newer release brings.
+A pull request that changes what users see or do adds its changelog entry as a file of its own in [`changelog.d/`](changelog.d/README.md), so pull requests don't meet in one file. The changelog is read on GitHub, on hewn.tools and in Settings › About, where a Hewn lists what a newer release brings.
 
+- The file is `changelog.d/<issue>-<short-name>.md` when the pull request has an issue (`410-changelog-screenshots.md`), else `changelog.d/<short-name>.md`, in lower case. No two files share a short name.
+- It holds one or more of the headings below, each with its entries as they will stand in [`CHANGELOG.md`](CHANGELOG.md):
+
+  ```markdown
+  ### New
+
+  - **Folders on Home.** Drag a tool onto another to make a folder…
+
+  ### Fixes
+
+  - A folder's name keeps its spaces.
+  ```
+
+- At a release, `scripts/changelog-join.ts` puts every file's entries under the version in `CHANGELOG.md`, after what is there, and removes the files ([`docs/internal/releasing.md`](docs/internal/releasing.md)). `npm test` checks each file against these rules.
 - A release's entries go under these headings, in this order, each only when it has entries:
   - `### New`
   - `### Changes`
   - `### Safety and limits`
   - `### Fixes`
-- An entry that needs explaining starts with a bold lead-in, then two or three lines in plain words: what happens, when, and what you see. Say how it was before where that helps. A small change or fix is one short line, without bold.
+- An entry that needs explaining starts with a bold lead-in, then two or three lines in plain words: what happens, when, and what you see. Say how it was before where that helps. An entry with no lead-in has no bold: a small change in one short line, or a fix told in a few plain sentences.
 - It ends with a link to the docs page that covers it, if one does: "See [Using Hewn](docs/using-hewn.md#home)." Links stay relative.
 - A list is never one long sentence: each item is a bullet of its own at the top level. About in Hewns up to 0.4.16 reads only top-level bullets, and glues a nested one to the bullet above it.
 

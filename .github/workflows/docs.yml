@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# A pull request that changes what users see or do must say so: in CHANGELOG.md, and in the user
-# docs (docs/*.md) or the spec docs (spec/*.md). A maintainer can waive it with the "no-docs"
-# label (refactors, tests, internal fixes with no visible change).
+# A pull request that changes what users see or do must say so: in a changelog entry (a file in
+# changelog.d/, or CHANGELOG.md), and in the user docs (docs/*.md) or the spec docs (spec/*.md).
+# A maintainer can waive it with the "no-docs" label (refactors, tests, internal fixes with no
+# visible change).
 name: Docs
 on:
   pull_request:
@@ -30,8 +31,8 @@ jobs:
           if [ -z "$facing" ]; then echo "No user-facing changes."; exit 0; fi
           echo "User-facing changes:"; printf '  %s\n' $facing
           fail=0
-          if ! printf '%s\n' "$changed" | grep -qx 'CHANGELOG.md'; then
-            echo "::error::Add a CHANGELOG.md entry under the next version (what changed, for users)."
+          if ! printf '%s\n' "$changed" | grep -E '^(CHANGELOG\.md|changelog\.d/[^/]+\.md)$' | grep -vqx 'changelog.d/README.md'; then
+            echo "::error::Add a changelog entry: a file in changelog.d/ (what changed, for users; see CONTRIBUTING.md, The changelog)."
             fail=1
           fi
           if ! printf '%s\n' "$changed" | grep -qE '^(docs/[^/]+\.md|spec/[^/]+\.md|README\.md)$'; then
