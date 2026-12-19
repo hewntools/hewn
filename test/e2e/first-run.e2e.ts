@@ -4260,6 +4260,48 @@ export const operations = {
           }
         }
       }
+      // The frame's page and its three files are the same for every widget, and a browser keeps them (hewn #381): on a
+      // load after the first, every frame asks whether each changed and gets "not changed", with no body. The browser
+      // reports such an answer with the status of the one it kept (200), so what tells is the body: no bytes came. The
+      // page here has no route of the test's: a routed page is given no cache.
+      {
+        const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+        await ctx.addCookies(await page.context().cookies());
+        const p = await ctx.newPage();
+        try {
+          const shared = ["/widget-frame", "/_platform/ui.css", "/_platform/widget-frame.js", "/_platform/widget-own.js"];
+          let asked: Promise<{ path: string; status: number; body: number }>[] = [];
+          p.on("requestfinished", (req: any) => {
+            const path = new URL(req.url()).pathname;
+            if (shared.includes(path)) asked.push(Promise.all([req.response(), req.sizes()]).then(([res, sizes]) => ({ path, status: res?.status() ?? 0, body: sizes.responseBodySize })));
+          });
+          const frames = p.locator('.tile-widget[aria-label$="Own Widget widget"] .jw-own:not(.loading) > iframe:not([hidden])');
+          await p.goto(`${web}/#/`);
+          await frames.nth(3).waitFor({ timeout: 15_000 });
+          await p.waitForLoadState("networkidle");
+          const first = await Promise.all(asked);
+          for (const path of shared) if (!first.some((r) => r.path === path && r.status === 200 && r.body > 0)) throw new Error(`a browser's first load of Home didn't fetch ${path}: ${JSON.stringify(first)}`);
+          // The frames' files are fetched once in all on the first load: the frames after the first get "not changed".
+          for (const path of shared.slice(1)) {
+            const full = first.filter((r) => r.path === path && r.body > 0);
+            if (full.length !== 1) throw new Error(`on a browser's first load, four frames fetched ${path} in full ${full.length} times: ${JSON.stringify(first.filter((r) => r.path === path))}`);
+          }
+          asked = [];
+          await p.reload();
+          await frames.nth(3).waitFor({ timeout: 15_000 });
+          await p.waitForLoadState("networkidle");
+          const again = await Promise.all(asked);
+          for (const path of shared) {
+            const of = again.filter((r) => r.path === path);
+            // Four widgets of the tool's own are on Home: four frames, each asking for the page and its files.
+            if (of.length < 4) throw new Error(`on a second load, ${path} was asked for ${of.length} times by four frames`);
+            const full = of.filter((r) => r.body !== 0);
+            if (full.length) throw new Error(`on a second load, ${path} was fetched again: ${JSON.stringify(full)}`);
+          }
+        } finally {
+          await ctx.close();
+        }
+      }
       // A placed strip whose widget its tool no longer has says so in one line that fits the strip, in the font here
       // and in a wider one: with its letters spread until the line is 128 px wide (DejaVu Sans, the font of CI's
       // Linux, draws it 127 px wide; a Mac's 117) all of it still shows, and wider than the strip it ends in "…" on

@@ -17,6 +17,7 @@ import { validateManifest } from "@hewntools/core/manifest.ts";
 import { layoutsReadOf } from "@hewntools/core/platform/widgets.ts";
 import type { VisualWidget } from "@hewntools/core/ports.ts";
 import { FILL_STEPS, fillLayout, isOwnOutput, LAYOUT_MAX, markupFromData, OWN_MAX, ownViews, parseLayout, SECTIONS_DEEP, viewFor, viewText, widgetsBuildProblems } from "@hewntools/core/widgets.ts";
+import { platformAsset } from "@hewntools/host-workerd/surface/ui.ts";
 import { serverUrl } from "@hewntools/test-host/server.ts";
 import { editText, FIXTURES, installFrom, serve, setup, TOKENS } from "./helpers.ts";
 
@@ -681,6 +682,60 @@ describe("a tool's own widget: the frame it is shown in", () => {
       assert.equal(r.headers.get("access-control-allow-origin"), "*");
     }
     assert.match(await (await get("/_platform/widget-frame.js")).text(), /import \{ drawOwn, inCorner, measure, reveal, tapBoxes \} from "\.\/widget-own\.js";/);
+  });
+
+  test("the page and its three files are cheap to ask for again: each has an ETag, a second request that names it is a 304 with no body and the same headers, and the browser still asks every time (#381)", async () => {
+    for (const path of ["/widget-frame", "/_platform/ui.css", "/_platform/widget-frame.js", "/_platform/widget-own.js"]) {
+      const first = await get(path);
+      const etag = first.headers.get("etag")!;
+      assert.equal(first.status, 200, path);
+      assert.match(etag, /^"[0-9a-f]{32}"$/, path);
+      // The browser may keep it, and asks whether it changed before each use: a new Hewn's file shows on the next load.
+      assert.equal(first.headers.get("cache-control"), "no-cache", path);
+      assert.ok((await first.text()).length > 100, path);
+      for (const named of [etag, `W/${etag}`, `"other", ${etag}`]) {
+        const again = await get(path, { headers: { "if-none-match": named } });
+        assert.equal(again.status, 304, `${path} asked with ${named}`);
+        assert.equal(await again.text(), "", path);
+        // What the frame is held to goes with a 304 as with the page: the browser keeps the headers of the answer it has.
+        for (const name of ["etag", "cache-control", "content-security-policy", "access-control-allow-origin", "x-content-type-options", "referrer-policy"]) assert.equal(again.headers.get(name), first.headers.get(name), `${path}: ${name}`);
+      }
+      // Another file's ETag, or one from before an upgrade, gets the file.
+      const other = await get(path, { headers: { "if-none-match": '"0123456789abcdef0123456789abcdef"' } });
+      assert.deepEqual([other.status, other.headers.get("etag"), (await other.text()).length > 100], [200, etag, true], path);
+    }
+  });
+
+  test("the web client's own files are cheap to ask for again too, and the ones past the session check are the browser's alone; the page itself, which carries the session's cookie, is never kept (#381)", async () => {
+    const signed = await get(`/auth?ticket=${t.platform.createWebTicket(USER)}`);
+    // The session's cookie (the first the sign-in sets): the files past the public few are for a signed-in browser.
+    const cookie = String(signed.headers.get("set-cookie") ?? "").split(";")[0];
+    assert.ok(cookie.includes("="), `the sign-in set no cookie: ${cookie}`);
+    for (const path of ["/app.css", "/kit.js", "/app.js", "/boot.js", "/app/home.js"]) {
+      const first = await get(path, { headers: { cookie } });
+      const etag = first.headers.get("etag")!;
+      assert.equal(first.status, 200, path);
+      assert.match(etag ?? "", /^"[0-9a-f]{32}"$/, path);
+      // app.css is one of the few files served before the sign-in; the rest only to a signed-in browser.
+      assert.equal(first.headers.get("cache-control"), path === "/app.css" ? "no-cache" : "private, no-cache", path);
+      const again = await get(path, { headers: { cookie, "if-none-match": etag } });
+      assert.deepEqual([again.status, await again.text()], [304, ""], path);
+      for (const name of ["content-security-policy", "x-content-type-options", "cache-control"]) assert.equal(again.headers.get(name), first.headers.get(name), `${path}: ${name}`);
+    }
+    const page = await get("/", { headers: { cookie } });
+    assert.deepEqual([page.status, page.headers.get("cache-control"), page.headers.get("etag")], [200, "no-store", null]);
+  });
+
+  test("an upgrade shows at once: a file whose bytes changed has another ETag, and the ETag a browser holds from before gets the new file", async () => {
+    let bytes = new TextEncoder().encode(".a { color: red }");
+    const host = { asset: async () => bytes } as unknown as Parameters<typeof platformAsset>[0];
+    const ask = (etag?: string) => platformAsset(host, "/_platform/ui.css", new Request("http://hewn.localhost/_platform/ui.css", { headers: etag ? { "if-none-match": etag } : {} }));
+    const before = (await ask())!.headers.get("etag")!;
+    assert.equal((await ask(before))!.status, 304);
+    bytes = new TextEncoder().encode(".a { color: blue }");
+    const after = (await ask(before))!;
+    assert.deepEqual([after.status, await after.text()], [200, ".a { color: blue }"]);
+    assert.notEqual(after.headers.get("etag"), before);
   });
 
   test("the web client may frame that page and nothing else new", async () => {
