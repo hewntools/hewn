@@ -674,8 +674,9 @@ window.addEventListener("hashchange", closeMenu);
 window.addEventListener("resize", closeMenu);
 
 /**
- * A context menu at (x, y). items: [label, fn, { danger }], "-" for a divider, or { note } for a line of words that
- * isn't a choice. Arrow keys move, Esc closes.
+ * A context menu at (x, y). items: [label, fn, { danger, checked }], "-" for a divider, or { note } for a line of words
+ * that isn't a choice. `checked` (true or false) makes the item an on/off line, ending in the design system's switch. Arrow
+ * keys move, Esc closes.
  */
 export function openMenu(items, x, y, { returnFocus } = {}) {
   closeMenu();
@@ -695,7 +696,15 @@ export function openMenu(items, x, y, { returnFocus } = {}) {
       // A line of words above the choices (why a widget couldn't refresh), not one of them. One menu is open at a time.
       if (it.note) return h("div", { class: "menu-note", id: "menu-note" }, it.note);
       const [label, fn, o = {}] = it;
-      const b = h("button", { role: "menuitem", class: o.danger ? "danger" : "", onclick: (e) => (e.stopPropagation(), closeMenu(), fn()) }, label);
+      const on = o.checked;
+      const b = h(
+        "button",
+        { role: on === undefined ? "menuitem" : "menuitemcheckbox", ...(on === undefined ? {} : { "aria-checked": String(on) }), class: o.danger ? "danger" : "", onclick: (e) => (e.stopPropagation(), closeMenu(), fn()) },
+        label,
+        // A line that turns something on or off ends in the system's switch, showing which way it is. Inert: the line is
+        // what's pressed and what a screen reader reads (menuitemcheckbox, aria-checked).
+        on !== undefined && h("input", { type: "checkbox", class: "switch", checked: on, inert: true, tabIndex: -1, "aria-hidden": "true" }),
+      );
       buttons.push(b);
       return b;
     }),
