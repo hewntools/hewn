@@ -435,7 +435,11 @@ describe("Polish", () => {
       await page.goto(`${web}/auth?ticket=${t.platform.createWebTicket(USER)}`);
       await page.goto(`${web}/#/c/ui-counter`);
       await page.eval(`document.querySelector('.glass-bar button[aria-label="More"]').click()`);
-      const items = await page.eval<string[]>(`[...document.querySelectorAll('.menu [role="menuitem"]')].map((b) => b.textContent)`);
+      // The menu opens once Home has said whether the tool is on it (Show on Home).
+      const items = await until("the menu", async () => {
+        const got = await page.eval<string[]>(`[...document.querySelectorAll('.menu [role="menuitem"]')].map((b) => b.textContent)`);
+        return got.length ? got : null;
+      });
       assert.deepEqual(items.slice(0, 4), ["Open", "Change", "Info", "Activity"]);
       // Polish… is under Manage, in its Build section.
       await page.eval(`[...document.querySelectorAll('.menu [role="menuitem"]')].find((b) => b.textContent === "Manage").click()`);
