@@ -329,14 +329,17 @@ button .loader svg, .btn .loader svg { filter: none; }
 /* The outline the grip's drag draws from the widget's top left corner, snapped to the box of a size it comes in; the
    page sets its width and height. */
 .resize-outline { position: absolute; left: 0; top: 0; z-index: 2; box-sizing: border-box; border: 2px dashed var(--accent-ink); border-radius: var(--radius-lg); pointer-events: none; }
-.home-edit { position: fixed; right: var(--s4); bottom: var(--s4); z-index: 5; display: inline-grid; place-items: center; width: 36px; height: 36px; min-height: 0; padding: 0; border: 0; border-radius: var(--radius-pill); background: none; color: var(--text-3); opacity: .7; transition: opacity var(--dur) var(--ease), background var(--dur) var(--ease); }
+/* Its place above the window's bottom edge and its size: Home's end (.home in the web client's app.css) leaves room for
+   both, so they are said once, here. */
+:root { --home-edit-bottom: var(--s4); --home-edit-size: 36px; }
+.home-edit { position: fixed; right: var(--s4); bottom: var(--home-edit-bottom); z-index: 5; display: inline-grid; place-items: center; width: var(--home-edit-size); height: var(--home-edit-size); min-height: 0; padding: 0; border: 0; border-radius: var(--radius-pill); background: none; color: var(--text-3); opacity: .7; transition: opacity var(--dur) var(--ease), background var(--dur) var(--ease); }
 .home-edit svg { width: 19px; height: 19px; fill: currentColor; shape-rendering: crispEdges; }
 .home-edit:hover, .home-edit:focus-visible { background: var(--surface-2); color: var(--text); opacity: 1; }
 /* Its tooltip sits over it and ends at its right edge, so it stays inside the window's corner. */
-.home-edit + .tip { position: fixed; z-index: 5; right: var(--s4); bottom: calc(var(--s4) + 36px + 6px); }
+.home-edit + .tip { position: fixed; z-index: 5; right: var(--s4); bottom: calc(var(--home-edit-bottom) + var(--home-edit-size) + 6px); }
 @media (max-width: 640px) {
-  .home-edit { right: var(--s3); bottom: calc(var(--s3) + env(safe-area-inset-bottom, 0px)); }
-  .home-edit + .tip { right: var(--s3); bottom: calc(var(--s3) + env(safe-area-inset-bottom, 0px) + 36px + 6px); }
+  :root { --home-edit-bottom: calc(var(--s3) + env(safe-area-inset-bottom, 0px)); }
+  .home-edit, .home-edit + .tip { right: var(--s3); }
 }
 /* Moving a tile on a phone: the tile under the finger, and the place it will land. The tile stays in Edit Home's grid
    while it moves, so the part also names itself there: that outweighs the grid's own rules for a tile. */
