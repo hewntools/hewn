@@ -1043,6 +1043,30 @@ export const operations = {
       if (seen.size !== 44 || seen.off > 1 || !seen.hidden) throw new Error(`a tool's screen while it loads: ${JSON.stringify(seen)}`);
       if (await page.locator(".drawer-main .loader").count()) throw new Error("the loader stays over the tool's screen once it shows");
 
+      // The Inbox over a tool's screen is opaque, over Home it is glass (#375). The rule finds the panel by where the
+      // web client puts it, after the box that holds the tool's frame: if the panel moves, this fails.
+      const inboxGround = async () => {
+        await page.keyboard.press("i");
+        await page.locator(".inbox-panel").waitFor();
+        const got = await page.evaluate(() => {
+          const probe = document.body.appendChild(document.createElement("i"));
+          probe.style.background = "var(--surface-solid)";
+          const solid = getComputedStyle(probe).backgroundColor;
+          probe.parentNode!.removeChild(probe);
+          const cs = getComputedStyle(document.querySelector(".inbox-panel")!);
+          return { blur: cs.backdropFilter, solid: cs.backgroundColor === solid };
+        });
+        await page.keyboard.press("Escape");
+        await page.locator(".inbox-panel").waitFor({ state: "detached" });
+        return got;
+      };
+      const overTool = await inboxGround();
+      if (overTool.blur !== "none" || !overTool.solid) throw new Error(`the Inbox over a tool's screen isn't opaque: ${JSON.stringify(overTool)}`);
+      await page.goto(`${web}/#/`);
+      await page.locator("#app main.home").waitFor();
+      const overHome = await inboxGround();
+      if (overHome.blur === "none" || overHome.solid) throw new Error(`the Inbox over Home isn't glass: ${JSON.stringify(overHome)}`);
+
       // A tool that doesn't say it is ready: its page's load ends the wait. Its "ready" is kept from the page here.
       await page.goto(`${web}/#/`);
       await page.locator("#app main.home").waitFor();
@@ -2954,6 +2978,34 @@ export const operations = {
       await page.locator('.topbar [aria-label="Order"] button', { hasText: "My order" }).click();
       same("Home right after My order", await tilesOf(page), around(renamed));
       if (!(await drags(page, ".home-grid > .tile[data-id]:not([hidden])"))) throw new Error("back in My order a tool doesn't drag");
+      // Done under the pointer keeps the green button's own text colour, in light mode and in dark: the bar's hover colour is
+      // for its plain buttons. (In dark mode it was the bar's light text on the green, 1.36:1.)
+      for (const colorScheme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme });
+        await page.locator(".topbar .glass-bar > button.primary", { hasText: "Done" }).hover();
+        await page.waitForTimeout(400);
+        const ratio = await page.evaluate(() => {
+          const done = document.querySelector<HTMLElement>(".topbar .glass-bar > button.primary")!;
+          const style = getComputedStyle(done);
+          const dot = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true })!;
+          // A colour as the browser paints it (the sheets give oklch), through the button's own filter (a primary button
+          // brightens under the pointer), then its WCAG luminance.
+          dot.filter = style.filter;
+          const luminance = (colour: string) => {
+            dot.clearRect(0, 0, 1, 1);
+            dot.fillStyle = colour;
+            dot.fillRect(0, 0, 1, 1);
+            const [r, g, b] = [...dot.getImageData(0, 0, 1, 1).data].map((c) => (c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4));
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+          };
+          const [text, ground] = [luminance(style.color), luminance(style.backgroundColor)];
+          return done.matches(":hover") ? (Math.max(text, ground) + 0.05) / (Math.min(text, ground) + 0.05) : -1;
+        });
+        if (ratio < 0) throw new Error("the pointer isn't over Done on Edit Home's bar");
+        if (ratio < 4.5) throw new Error(`Done on Edit Home's bar reads at ${ratio.toFixed(2)}:1 under the pointer in ${colorScheme} mode`);
+      }
+      await page.emulateMedia({ colorScheme: null });
+      await page.mouse.move(0, 0);
       await page.locator(".topbar button", { hasText: "Done" }).click();
       await page.locator(".home-grid:not(.editing) > .tile-widget[data-key]").waitFor();
       if ((await okJson("Home", ownerApi("/home"))).sort !== null) throw new Error("Done didn't save My order");
