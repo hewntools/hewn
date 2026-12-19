@@ -2905,10 +2905,10 @@ export const operations = {
       await page.locator(".home-grid > .tile-widget[data-key]").waitFor();
       same("Home after a rename and a reload", await tilesOf(page), around(renamed));
 
-      // The same on a phone, where Edit Home's bar holds + Add widget, the order's two choices and Done. No part lies over
-      // another: on one row where the three fit, and where they don't (CI's font is wider than a Mac's; so are the letters
-      // of the third case here), the order goes under + Add widget and Done stays top right. Measured against the phone's
-      // own width: a page too wide for a phone widens innerWidth with it.
+      // The same on a phone, where Edit Home's bar holds + Add widget, the order's two choices, Hidden and Done. No part lies
+      // over another: + Add widget and Done on the first row, Done top right; the order and Hidden on the second, the order
+      // 8 px under + Add widget from the bar's left edge (#389, as the drawer's drawing has it), with wider letters too.
+      // Measured against the phone's own width: a page too wide for a phone widens innerWidth with it.
       for (const [width, letters] of [[360, ""], [390, ""], [360, "0.075em"]] as const) {
         const ctx = await browser.newContext({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true });
         await ctx.addCookies(await page.context().cookies());
@@ -2928,9 +2928,10 @@ export const operations = {
           await phone.locator(".home-grid.editing").waitFor();
           if ((await pressed(phone)) !== "My order:false A–Z:true") throw new Error(`${on} the order's choices: ${await pressed(phone)}`);
           const bar = await phone.evaluate((width: number) => {
-            // + Add widget, the order's two choices, Done.
+            // + Add widget, the order's two choices, Hidden, Done.
             const els = [...document.querySelectorAll(".topbar .glass-bar")];
-            const [add, order, done] = els.map((el) => el.getBoundingClientRect());
+            const [add, order, hidden, done] = els.map((el) => el.getBoundingClientRect());
+            const all = [add, order, hidden, done];
             const over = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
             const az = [...els[1].querySelectorAll("button")].at(-1)!;
             const mid = az.getBoundingClientRect();
@@ -2941,16 +2942,15 @@ export const operations = {
             return {
               cross: `${icon.offsetLeft - x.offsetLeft} ${icon.offsetTop - x.offsetTop}`,
               sideways: document.documentElement.scrollWidth > width,
-              inside: [add, order, done].every((r) => r.left >= 0 && r.right <= width),
-              // 16 px each side of the bar, 8 px between its parts.
-              spare: width - 32 - (add.width + order.width + done.width + 16),
-              rows: new Set([add, order, done].map((r) => Math.round(r.top))).size,
-              apart: !over(add, order) && !over(add, done) && !over(order, done),
-              doneTopRight: Math.abs(done.top - add.top) < 1 && done.right >= add.right && done.right >= order.right,
+              inside: all.every((r) => r.left >= 0 && r.right <= width),
+              rows: new Set(all.map((r) => Math.round(r.top))).size,
+              apart: all.every((a, i) => all.every((b, j) => i === j || !over(a, b))),
+              doneTopRight: Math.abs(done.top - add.top) < 1 && all.every((r) => done.right >= r.right),
               under: Math.abs(order.left - add.left) < 1 ? Math.round(order.top - add.bottom) : -1,
+              besideOrder: Math.abs(hidden.top - order.top) < 1 && hidden.left > order.right,
               pressable: document.elementFromPoint(mid.left + mid.width / 2, mid.top + mid.height / 2) === az,
               below: Math.min(...tiles.map((r) => r.top)) >= document.querySelector(".topbar")!.getBoundingClientRect().bottom,
-              edges: [add, order, done].map((r) => `${Math.round(r.left)}–${Math.round(r.right)} at ${Math.round(r.top)}`).join(", "),
+              edges: all.map((r) => `${Math.round(r.left)}–${Math.round(r.right)} at ${Math.round(r.top)}`).join(", "),
               last: els.at(-1)?.textContent,
             };
           }, width);
@@ -2958,11 +2958,9 @@ export const operations = {
           if (!bar.apart) throw new Error(`${on} the parts of Edit Home's bar overlap: ${bar.edges}`);
           if (!bar.pressable) throw new Error(`${on} A–Z on Edit Home's bar is under another part: ${bar.edges}`);
           if (bar.last !== "Done" || !bar.doneTopRight) throw new Error(`${on} Done isn't the last part of Edit Home's bar, top right: ${bar.edges}`);
-          // Within a pixel of fitting, either is right.
-          const rows = bar.spare >= 1 ? 1 : bar.spare <= -1 ? 2 : bar.rows;
-          if (bar.rows !== rows) throw new Error(`${on} Edit Home's bar is on ${bar.rows} rows with ${bar.spare} px to spare: ${bar.edges}`);
-          if (bar.rows === 2 && bar.under !== 8) throw new Error(`${on} the order isn't 8 px under + Add widget from the bar's left edge: ${bar.edges}`);
-          if (letters && bar.rows !== 2) throw new Error(`${on} Edit Home's bar is still one row: the case tests nothing (${bar.edges})`);
+          if (bar.rows !== 2) throw new Error(`${on} Edit Home's bar is on ${bar.rows} rows, not two: ${bar.edges}`);
+          if (bar.under !== 8) throw new Error(`${on} the order isn't 8 px under + Add widget from the bar's left edge: ${bar.edges}`);
+          if (!bar.besideOrder) throw new Error(`${on} Hidden isn't beside the order on the bar's second row: ${bar.edges}`);
           if (!bar.below) throw new Error(`${on} Home's tiles start under Edit Home's bar`);
           // A tool's × is on the corner of its 60 px icon: its 24 px box starts 8 px left of the icon and 6 px above it.
           if (bar.cross !== "8 6") throw new Error(`${on} a tool's × starts ${bar.cross} px left of and above its icon's corner, not 8 6`);
