@@ -2829,13 +2829,12 @@ export const operations = {
       await page.keyboard.press("e");
       await page.locator(".home-grid.editing").waitFor();
       if ((await pressed(page)) !== "My order:true A–Z:false") throw new Error(`the order's choices: ${await pressed(page)}`);
-      if ((await page.locator(".edit-hint").textContent()) !== "Drag to move · drag a widget's corner to resize") throw new Error(`the hint in My order: ${await page.locator(".edit-hint").textContent()}`);
+      if (await page.locator(".topbar-center").innerText()) throw new Error(`Edit Home's bar has text in its middle: ${await page.locator(".topbar-center").innerText()}`);
       if (!(await drags(page, ".home-grid > .tile[data-id]:not([hidden])"))) throw new Error("in My order a tool doesn't drag");
       // A–Z: alphabetical at once, the widget still the second tile.
       await page.locator('.topbar [aria-label="Order"] button', { hasText: "A–Z" }).click();
       same("Home right after A–Z", await tilesOf(page), around(names));
       if ((await pressed(page)) !== "My order:false A–Z:true") throw new Error(`the order's choices after A–Z: ${await pressed(page)}`);
-      if ((await page.locator(".edit-hint").textContent()) !== "Tools are in A–Z order · drag a widget to move it") throw new Error(`the hint in A–Z: ${await page.locator(".edit-hint").textContent()}`);
       // A tool is picked up in A–Z order too, to go into a folder (#271); nothing makes room for it (the folders' step).
       if (!(await drags(page, ".home-grid > .tile[data-id]:not([hidden])"))) throw new Error("in A–Z order a tool isn't picked up");
       if (!(await drags(page, ".home-grid > .tile-widget[data-key]"))) throw new Error("in A–Z order a widget doesn't drag");

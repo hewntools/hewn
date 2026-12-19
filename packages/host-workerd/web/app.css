@@ -396,7 +396,6 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .blocking-banner .dot { flex: none; }
 
 /* F4 Edit Home */
-.edit-hint { white-space: nowrap; }
 .home-grid.editing .tile, .home-grid.editing .tile-widget { cursor: grab; }
 /* Edit Home's × on a tool: on the corner of the 60 px icon, which stands 4 px in from the tile's edge (the part's own place is for the old, wider column). */
 .home-grid .tile .edit-x { left: -4px; }
@@ -538,7 +537,6 @@ dialog.folder.lifting { overflow: visible; }
   .main-nav { display: none; }
   .nav-menu { display: inline-flex; }
   .settings-layout { width: calc(100% - var(--s5)); }
-  .edit-hint { display: none; }
   /* Edit Home's bar on a phone: + Add widget and Done on the first row, Done top right; the order's two choices and the
      drawer's button under + Add widget, at their own width from the bar's left edge (.bar-break, below). The hint isn't
      shown on a phone, so its cell and the space around it go to the parts. */

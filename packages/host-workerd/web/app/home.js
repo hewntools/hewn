@@ -308,15 +308,12 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
   const doneBtn = h("button", { class: "primary" }, "Done");
   // The order, as two choices beside + Add widget; the one in use is pressed. A–Z sorts the tools at once; My order
   // leaves every tile where it is at that moment.
-  const HINT = { mine: "Drag to move · drag a widget's corner to resize", az: "Tools are in A–Z order · drag a widget to move it" };
-  const hint = h("span", { class: "small muted edit-hint" }, sort ? HINT.az : HINT.mine);
   const orderBtn = (to, text) => h("button", { type: "button", "aria-pressed": String(sort === to), onclick: () => setSort(to) }, text);
   const order = { mine: orderBtn(null, "My order"), az: orderBtn("az", "A–Z") };
   const setSort = (to) => {
     sort = to;
     order.mine.setAttribute("aria-pressed", String(!sort));
     order.az.setAttribute("aria-pressed", String(!!sort));
-    hint.textContent = sort ? HINT.az : HINT.mine;
     grid.classList.toggle("az", !!sort);
     if (sort) inOrder();
   };
@@ -400,7 +397,7 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
   };
   // A tap on Home's empty space closes it; one on a tile, its ×, a widget's size or Edit Home's bar doesn't.
   main.addEventListener("click", (e) => !drawer.hidden && !e.target.closest(".tile, .tile-widget, .hidden-drawer, .size-pop") && closeDrawer());
-  const editBar = bar({ left: [h("div", { class: "glass-bar" }, addWidgetBtn), h("span", { class: "bar-break", "aria-hidden": "true" }), h("div", { class: "glass-bar", role: "group", "aria-label": "Order" }, order.mine, order.az), h("div", { class: "glass-bar" }, hiddenBtn)], center: hint, right: h("div", { class: "glass-bar" }, doneBtn) });
+  const editBar = bar({ left: [h("div", { class: "glass-bar" }, addWidgetBtn), h("span", { class: "bar-break", "aria-hidden": "true" }), h("div", { class: "glass-bar", role: "group", "aria-label": "Order" }, order.mine, order.az), h("div", { class: "glass-bar" }, hiddenBtn)], right: h("div", { class: "glass-bar" }, doneBtn) });
   // On a phone its parts may not fit on one row (a narrow screen, a wider font, larger text): app.css says where they go then.
   editBar.classList.add("edit-bar");
   const controls = [];
