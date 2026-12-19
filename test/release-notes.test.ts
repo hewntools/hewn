@@ -24,6 +24,16 @@ A paragraph first. See [Models](docs/models.md#runs-on).
 
 - **A thing.** See [the spec](spec/tools.md), [the seeds](seeds/), [an advisory](https://github.com/hewntools/hewn/security/advisories/GHSA-x) and [here](#fixes).
 
+<details><summary>Screenshots</summary>
+
+![A thing on Home](docs/images/changelog/0.4.2/thing.png)
+
+_The thing, on Home._
+
+![A badge from the web](https://example.com/badge.svg)
+
+</details>
+
 ### Fixes
 
 - A fix, with \`code\`.
@@ -49,6 +59,18 @@ test("links into the repo go to GitHub at the release's tag; web links and ancho
   assert.match(notes, /\[the seeds\]\(https:\/\/github\.com\/hewntools\/hewn\/tree\/v0\.4\.2\/seeds\)/);
   assert.match(notes, /\[an advisory\]\(https:\/\/github\.com\/hewntools\/hewn\/security\/advisories\/GHSA-x\)/);
   assert.match(notes, /\[here\]\(#fixes\)/);
+});
+
+test("an image in the repo is the file itself at the release's tag, not its page; the block around it stays", () => {
+  const notes = releaseNotes(MD, "0.4.2");
+  assert.match(
+    notes,
+    /!\[A thing on Home\]\(https:\/\/raw\.githubusercontent\.com\/hewntools\/hewn\/v0\.4\.2\/docs\/images\/changelog\/0\.4\.2\/thing\.png\)/,
+  );
+  assert.doesNotMatch(notes, /blob\/v0\.4\.2\/docs\/images/);
+  assert.match(notes, /!\[A badge from the web\]\(https:\/\/example\.com\/badge\.svg\)/, "a web image stays");
+  assert.match(notes, /<details><summary>Screenshots<\/summary>\n\n!\[/, "the block is word for word");
+  assert.match(notes, /\.png\)\n\n_The thing, on Home\._\n\n!\[/, "and so is the caption under its picture");
 });
 
 test("no notes for a version the changelog doesn't have, or has as unreleased", () => {

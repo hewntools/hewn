@@ -64,6 +64,40 @@ The name and email must match the commit's author. A check on every pull request
 
 The one exception is the project's machine account, [hewn-bot](https://github.com/hewn-bot), which authors the commits the maintainer's coding agents make. The maintainer certifies those, so each carries the maintainer's `Signed-off-by` and names the maintainer in a `Co-authored-by` line.
 
+## The changelog
+
+A pull request that changes what users see or do adds an entry to [`CHANGELOG.md`](CHANGELOG.md), under the coming version's heading. The changelog is read on GitHub, on hewn.tools and in Settings › About, where a Hewn lists what a newer release brings.
+
+- A release's entries go under these headings, in this order, each only when it has entries:
+  - `### New`
+  - `### Changes`
+  - `### Safety and limits`
+  - `### Fixes`: one short line each, without bold.
+- An entry starts with a bold lead-in, then two or three lines in plain words: what happens, when, and what you see. Say how it was before where that helps.
+- It ends with a link to the docs page that covers it, if one does: "See [Using Hewn](docs/using-hewn.md#home)." Links stay relative.
+- A list is never one long sentence: each item is a bullet of its own at the top level. About in Hewns up to 0.4.16 reads only top-level bullets, and glues a nested one to the bullet above it.
+
+### Screenshots
+
+An entry for something new or changed on screen can carry screenshots, folded under it until the reader opens them:
+
+```markdown
+- **Folders on Home.** Drag a tool onto another to make a folder…
+
+<details><summary>Screenshots</summary>
+
+![Two tools dragged into a folder on Home](docs/images/changelog/0.4.17/folders.png)
+
+_Drop one tool on another to make a folder._
+
+</details>
+```
+
+- The block comes right after its entry and starts at the first column, never indented. About leaves out a line at the first column that isn't a bullet, so the block stays out of it; an indented block would be glued into the entry's text, markup and all.
+- Each picture has alt text that says what it shows.
+- A picture may have one caption under it: a blank line, then one short plain sentence in `_…_`, with no other marks.
+- The files go in `docs/images/changelog/<version>/`. They are taken at the release, from a test host, in light mode at desktop width unless the entry is about a phone ([`docs/internal/releasing.md`](docs/internal/releasing.md)).
+
 ## Style
 
 Write code like the code around it: its naming, comment density and idioms. Keep changes small and say why in the commit message. Docs are plain and direct: short sentences, what something is before why, no marketing.

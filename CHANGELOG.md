@@ -7,14 +7,41 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 ### New
 
 - **A tool can draw its own widget.** A widget can now be the tool's own drawing, in its own look, instead of one of Hewn's five cards: the tool writes a layout, and Hewn fills it with the tool's data and shows it on Home. No script a tool wrote runs in a widget, and nothing in it loads from an outside address. New in ABI 2.8; card widgets work as before. See [Writing a tool](spec/tools.md#a-widget-the-tool-draws-since-28).
+
+<details><summary>Screenshots</summary>
+
+![Home with Reading List's own widget, showing the book's cover and how far you are, beside a card widget, four tools and a strip](docs/images/changelog/0.4.17/own-widget.png)
+
+_Reading List draws its own widget, here at medium size and as a strip._
+
+</details>
+
 - **A strip, the smallest widget.** A widget its tool draws can be a strip of 2 × 1 cells: one line on Home. See [Using Hewn](docs/using-hewn.md#home).
 - **Reading List draws its own widget.** On the nightstand shows the book as its cover, in the same cloth colour as on the tool's screen, with how far you are, in four sizes. A Reading List installed earlier keeps its card widget: Hewn's tools are yours once installed and don't update themselves. See [Examples](docs/capabilities.md#examples).
 - **A widget that couldn't refresh says when it last did.** Under a widget its tool draws, a mark shows how old the view is; a click on it opens the widget's menu with the reason at the top, above Refresh and Ask builder to fix this. See [Using Hewn](docs/using-hewn.md#home).
 - **A widget its tool draws is checked before it goes live.** Hewn draws it at every size it offers, in light and in dark, with the tool's sample data, and the build's widget sheet shows it. A layout that holds something Hewn leaves out, such as a script or an outside address, fails with what to take out, and so does a size whose content is cut off. A change to the widget alone still goes live without waiting when the agent is on Full auto. See [Writing a tool](spec/tools.md#a-widget-the-tool-draws-since-28).
 - **The corner for a tool's icon stays free.** Hewn puts the tool's icon in the top right 36 × 36 px of a widget its tool draws. A version that shows text, a picture or a box of its own there fails the check, which names what is in the way. See [Writing a tool](spec/tools.md#a-widget-the-tool-draws-since-28).
 - **Keep Home's tools in A–Z order.** Edit Home's bar has two choices, **My order** and **A–Z**. With A–Z your tools stay in alphabetical order and a new tool lands in its place, while widgets stay where they are. See [Using Hewn](docs/using-hewn.md#home).
+
+<details><summary>Screenshots</summary>
+
+![Edit Home, with + Add widget, the choice of My order or A–Z, and Done in its bar](docs/images/changelog/0.4.17/a-z.png)
+
+_My order and A–Z sit in Edit Home's bar._
+
+</details>
+
 - **Move tiles on a phone.** In Edit Home, hold a tool or a widget until it lifts, then drag it to its new place. Until now tiles could be moved with a mouse only. See [Using Hewn](docs/using-hewn.md#home).
 - **Folders on Home.** Drag a tool onto another and hold it there a moment: a folder forms around the two, with its name ready to type. Drag a tool onto a folder to put it in, and out of the open folder to take it out. On a phone you drag in Edit Home. See [Using Hewn](docs/using-hewn.md#home).
+
+<details><summary>Screenshots</summary>
+
+![A folder called Notes open over Home, with four tools in it; on Home its tile shows the four small, with a badge](docs/images/changelog/0.4.17/folder.png)
+
+_An open folder. Its tile on Home shows the tools in it, and a badge when one needs you._
+
+</details>
+
 - **Folders without dragging.** A tool's menu has **Move to folder…** and, in an open folder, **Move out of folder**. A folder's own menu renames or removes it.
 - **A folder shows what is in it.** Its tile shows its first four tools small, and carries a badge when one of them needs you. Search finds a folder's tools by its name.
 - **Move a tile without dragging.** A tool's and a widget's menu on Home have Move earlier and Move later, one place at a time, for a keyboard or a screen reader. See [Using Hewn](docs/using-hewn.md#home).
@@ -25,8 +52,26 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 - **Edit Home has a way in you can see.** A faint pencil sits in the window's bottom right corner: click it to edit Home. Home leaves room under its last row, so the pencil covers no tool's name. A right-click, press and hold on a phone, the `e` key and search still open it too. See [Using Hewn](docs/using-hewn.md#home).
 - **Resize a widget by dragging its corner.** In Edit Home, drag a widget's bottom right corner and an outline snaps to the sizes it comes in. The tag under the widget now shows its size as a shape: tap it to pick another, and the same row of shapes is in the widget's menu. See [Using Hewn](docs/using-hewn.md#home).
 - **Adding a widget shows every size side by side.** The add sheet draws the widget at each size it comes in. Tap the one you want and press **Add to Home**. See [Using Hewn](docs/using-hewn.md#home).
+
+<details><summary>Screenshots</summary>
+
+![The add sheet with Reading List's widget drawn at its four sizes in a row, medium picked](docs/images/changelog/0.4.17/add-widget.png)
+
+_Every size of a widget, side by side, in the add sheet._
+
+</details>
+
 - **A widget's sizes are shapes everywhere.** A tool's **Widgets…** and a widget the builder proposes show its sizes as shapes, as Home does, not as letters (S, M, L) or words.
 - **Home's grid has the same cells on every screen.** Each tool and widget takes the same cells on a phone and on a desktop, as on a phone's home screen. A wider window gets more columns, not bigger ones: four on a phone, then eight, twelve or sixteen, and a window too narrow for eight gets as many as fit. A tool's icon is a little smaller on a desktop, and its name sits under it. A widget is small (2 × 2 cells), medium (4 × 2) or large (4 × 4), the same box everywhere, so on a phone a small widget no longer takes the whole row. A list widget shows as many rows as fit its box. See [Using Hewn](docs/using-hewn.md#home).
+
+<details><summary>Screenshots</summary>
+
+![Home on a phone: two medium widgets across the screen, a row of four tools with a folder, then a strip and New](docs/images/changelog/0.4.17/phone-home.png)
+
+_Home on a phone, four cells across._
+
+</details>
+
 - The command palette's **Edit Home** row has a new icon: a pencil drawing a stroke.
 - The three dots that show a reply is on its way turn green at the top of their bounce.
 - **Hewn's glass is clearer.** Cards, widgets, the bars, menus, sheets, toasts and the change panel are more see-through and blur what is behind them much less, so it keeps its shape. Each has a light rim and a soft light from the top. In dark mode the glass also darkens what is behind it, so its text stays readable over a bright page. The Inbox's panel is glass too, and its smaller lines are in the main text colour, so they read over Home and Hewn's other pages. Over a tool's own screen the panel is solid, so whatever the tool shows never shows through. So that quiet text reads on the clearer glass, faint text and links are a little darker in light mode, and faint and secondary text a little lighter in dark mode, everywhere. A tool that uses Hewn's styles gets the same glass and the same text colours. See [Tool UIs](spec/tools.md#tool-uis).
