@@ -10,7 +10,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 <details><summary>Screenshots</summary>
 
-![Home with Reading List's own widget, showing the book's cover and how far you are, beside a card widget, four tools and a strip](docs/images/changelog/0.4.17/own-widget.png)
+![Home with Reading List's own widget, showing the book's cover and how far you are, beside a card widget, three tools, a folder and a strip](docs/images/changelog/0.4.17/own-widget.png)
 
 _Reading List draws its own widget, here at medium size and as a strip._
 
@@ -66,7 +66,7 @@ _Every size of a widget, side by side, in the add sheet._
 
 <details><summary>Screenshots</summary>
 
-![Home on a phone: two medium widgets across the screen, a row of four tools with a folder, then a strip and New](docs/images/changelog/0.4.17/phone-home.png)
+![Home on a phone: two medium widgets across the screen, a row of three tools and a folder, then a strip and New](docs/images/changelog/0.4.17/phone-home.png)
 
 _Home on a phone, four cells across._
 

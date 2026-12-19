@@ -23,8 +23,8 @@ export function releaseNotes(changelog: string, version: string): string {
   const body = lines.slice(start + 1, next < 0 ? undefined : next).join("\n").trim();
   if (!body) throw new Error(`CHANGELOG.md's section for ${v} is empty`);
   // Web links, mail and in-page anchors stay; anything else is a path in the repo. An image (`![alt](path)`) is matched
-  // with its `![alt`, so it gets the file and a link gets the page.
-  return body.replace(/(!\[[^\]]*)?\]\(([^)\s]+)\)/g, (link, image: string | undefined, href: string) => {
+  // with its `![alt` (alt text may hold one level of brackets), so it gets the file and a link gets the page.
+  return body.replace(/(!\[(?:[^[\]]|\[[^\]]*\])*)?\]\(([^)\s]+)\)/g, (link, image: string | undefined, href: string) => {
     if (/^(https?:|mailto:|#)/i.test(href)) return link;
     const [path, hash] = href.replace(/^\.?\//, "").split("#");
     if (image) return `${image}](${RAW}/v${v}/${path})`;

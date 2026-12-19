@@ -105,7 +105,7 @@ try {
   await page.goto(`${web}/#/`);
   await api("/home/layout", "PUT", { entries: layout });
 
-  // A tool can draw its own widget (New), and the way into Edit Home (Changes): Home as it opens.
+  // A tool can draw its own widget (New): Home as it opens.
   await home();
   await shot("own-widget", TOP);
 
