@@ -3891,7 +3891,7 @@ export const operations = {
     const dir = join(root, "tile-taps");
     cpSync(join(FIX, "widget-taps"), dir, { recursive: true });
     writeFileSync(join(dir, "capability.json"), readFileSync(join(dir, "capability.json"), "utf8").replace('"id": "widget-taps"', '"id": "tile-taps"'));
-    const installed = await sv.admin("install", { name: "Widget Taps", purpose: "Taps", dir, wait: true });
+    const installed = await sv.admin("install", { name: "Widget Taps", purpose: "Taps", id: "tile-taps", dir, wait: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
     const api = (path: string, method: string, body?: unknown) => page.evaluate(([path, method, body]: (string | undefined)[]) => fetch(path!, { method, headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body }).then((r) => r.status), [path, method, body === undefined ? undefined : JSON.stringify(body)]);
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
