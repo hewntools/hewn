@@ -50,14 +50,14 @@ Before a version with a widget the tool draws goes live, Hewn draws it at every 
 - a value from the data could become markup;
 - a tap runs an operation the tool lacks, or sends an input the operation doesn't take;
 - a tap opens the screen of a tool that has none;
-- a size holds more than 24 tap targets, or a tap opens a place that isn't one;
+- a size holds more than 24 tap targets, a tap opens a place that isn't one, or a tap shows a part whose id the data left empty;
 - a tap target shows under 36 × 36 px of itself, or has no words;
 - a tap shows a part the widget doesn't have;
 - a part of the widget would scroll.
 
 A part that a tap shows is drawn too, and held to the same list with it shown.
 
-Drawing a widget takes a Chromium-based browser on the machine Hewn runs on. Where Hewn finds none, the build's log says the widget check was skipped, and only four of these are checked: a value from the data that could become markup, a tap's operation and input, a tap that opens the screen of a tool that has none, and the tap targets that would take no tap (more than 24 at a size, or a place that isn't one). The frame on Home still leaves out what Hewn leaves out.
+Drawing a widget takes a Chromium-based browser on the machine Hewn runs on. Where Hewn finds none, the build's log says the widget check was skipped, and only four of these are checked: a value from the data that could become markup, a tap's operation and input, a tap that opens the screen of a tool that has none, and the tap targets that would take no tap (more than 24 at a size, a place that isn't one, or a part whose id the data left empty). The frame on Home still leaves out what Hewn leaves out.
 
 [What validation holds it to](../spec/tools.md#a-widget-the-tool-draws-since-28) has each of these, and what the check can't see.
 

@@ -77,18 +77,21 @@ function ownFrame(c, label, onTap) {
   const el = h("div", { class: "jw-own loading" }, wait, frame);
   let ready = false;
   let view = null;
-  // Who waits for the frame's next drawing (`redrawn()`): a tap holds the widget until the drawing it brought is up.
-  let drawnWaiters = [];
+  // Who waits for a drawing (`redrawn()`), by the number its draw was sent with: a tap holds the widget until the
+  // drawing it brought is up. The frame answers a draw with its number; a "drawn" for a new size has none.
+  let drawnWaiters = new Map();
+  let sent = 0;
   const f = {
     el,
     frame,
     // "*": a sandboxed frame's origin can't be named. The web client's policy lets this frame hold nothing but Hewn's page.
-    post: () => ready && view && frame.contentWindow?.postMessage({ type: "draw", theme: isDark() ? "dark" : "light", view: { html: view.html, css: view.css } }, "*"),
+    post: () => ready && view && frame.contentWindow?.postMessage({ type: "draw", n: ++sent, theme: isDark() ? "dark" : "light", view: { html: view.html, css: view.css } }, "*"),
     heard(message) {
       // Ready again whenever the page moved the frame (a reorder loads it anew).
       if (message?.type === "ready") (ready = true), f.post();
       if (message?.type !== "drawn") return;
-      for (const done of drawnWaiters.splice(0)) done();
+      // Every wait for this drawing or an earlier one is over.
+      if (typeof message.n === "number") for (const [n, done] of drawnWaiters) if (n <= message.n) drawnWaiters.delete(n), done();
       if (el.classList.contains("loading")) {
         el.classList.remove("loading");
         wait.remove();
@@ -98,8 +101,11 @@ function ownFrame(c, label, onTap) {
       place(Array.isArray(message.taps) ? message.taps : []);
     },
     show: (v) => ((view = v), f.post()),
-    /** The frame's next drawing, or `ms` gone without one (a frame that never answers holds nothing for long). */
-    redrawn: (ms = 3000) => new Promise((ok) => (drawnWaiters.push(ok), setTimeout(ok, ms))),
+    /**
+     * The drawing of the next view posted (call it before `show`), or `ms` gone without it: a frame that never
+     * answers holds nothing for long. A frame not ready yet draws it when it is: its first drawing answers.
+     */
+    redrawn: (ms = 3000) => new Promise((ok) => (drawnWaiters.set(sent + 1, ok), setTimeout(ok, ms))),
     /** Show or hide a part of the drawing by its id (a tap that shows hidden text): no call. */
     reveal: (id) => frame.contentWindow?.postMessage({ type: "show", id }, "*"),
   };

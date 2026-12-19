@@ -72,6 +72,7 @@ window.addEventListener("message", (e) => {
   checked = e.data.check === true;
   drawn = true;
   size = `${root.clientWidth}x${root.clientHeight}`;
-  said();
+  // Asked with a number (Home, after a tap), the answer carries it: a "drawn" said for a new size is no answer to it.
+  said(typeof e.data.n === "number" ? { n: e.data.n } : {});
 });
 post({ type: "ready" });

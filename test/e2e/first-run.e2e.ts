@@ -3804,6 +3804,40 @@ export const operations = {
             if (held !== "jw-tap Tick Water the fern") throw new Error(`after Enter on a tick the focus is on ${held}`);
             if (new URL(p.url()).hash !== "#/") throw new Error(`Enter on a tick opened ${p.url()}`);
             await p.screenshot({ path: shot(`widget-taps-focus-${width}-${scheme}`) });
+            // A part shown above the focused button moves the buttons after it along: the focus stays on the same
+            // tap's button (About), not on the one that now stands in its place (the shown part's own).
+            await button("About").focus();
+            await p.keyboard.press("Enter");
+            await button("A tick runs toggle. Open the list").waitFor({ timeout: 10_000 });
+            await p.waitForTimeout(200);
+            const kept = await p.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+            if (kept !== "About") throw new Error(`after Enter on About, which showed a part above it, the focus is on ${kept}`);
+            await p.keyboard.press("Enter");
+            await button("A tick runs toggle. Open the list").waitFor({ state: "detached", timeout: 10_000 });
+            // A tap holds the widget until the frame has drawn what came back. With the frame's answer to that draw
+            // held back, a second tap isn't taken; let go, the widget takes taps again.
+            await p.evaluate(() => {
+              const w = window as any;
+              w.heldDrawn = [];
+              w.holdDrawn = true;
+              addEventListener("message", (e: MessageEvent) => w.holdDrawn && e.data?.type === "drawn" && typeof e.data.n === "number" && (e.stopImmediatePropagation(), w.heldDrawn.push(e)), true);
+            });
+            const sentBefore = presses.length;
+            await press("Tick Post the letter");
+            await p.waitForFunction(() => (window as any).heldDrawn.length > 0, null, { timeout: 10_000 });
+            await press("Tick Water the fern");
+            await p.waitForTimeout(400);
+            if (presses.length !== sentBefore + 1) throw new Error(`${where}: a second tap was taken before the frame had drawn the first one's answer (${presses.length - sentBefore} presses)`);
+            await p.evaluate(() => {
+              const w = window as any;
+              w.holdDrawn = false;
+              for (const e of w.heldDrawn.splice(0)) dispatchEvent(new MessageEvent("message", { data: e.data, source: e.source }));
+            });
+            for (let i = 0; i < 100 && (await rows()) !== "✓ Water the fern, ✓ Post the letter"; i++) await p.waitForTimeout(50);
+            if ((await rows()) !== "✓ Water the fern, ✓ Post the letter") throw new Error(`${where}: after the held drawing the list is ${await rows()}`);
+            // Back as the next checks find it: the letter not ticked.
+            await press("Tick Post the letter");
+            for (let i = 0; i < 100 && (await rows()) !== "✓ Water the fern, ○ Post the letter"; i++) await p.waitForTimeout(50);
           }
 
           // Only a tap the widget's view shows now runs: an operation by name, or an id it lacks, is refused.
