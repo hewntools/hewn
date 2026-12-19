@@ -215,6 +215,20 @@ describe("widgets: running", () => {
     assert.throws(() => t.platform.showOnHome(t.claude, "ui-counter", true), /owner/);
   });
 
+  test("Show on Home and Add widget on a Home with a widget at a size its tool no longer offers: saved at its biggest", async () => {
+    await installFrom(t.platform, join(FIXTURES, "ui-counter"));
+    // Placed at large before a change made it small and medium only (the count widget offers those two).
+    t.platform.registry.setKv("home:layout", [{ type: "icon", id: "ui-counter" }, { type: "widget", key: "w1", id: "widget-counter", widget: "count", size: "large" }]);
+    assert.throws(() => t.platform.setHomeLayout(USER, t.platform.registry.getKv("home:layout")), /comes in small, medium, not large/, "saved as stored, it's refused");
+    t.platform.showOnHome(USER, "ui-counter", false);
+    const sizes = () => t.platform.homeLayout(USER).flatMap((e) => (e.type === "widget" ? [e.size] : []));
+    assert.deepEqual(sizes(), ["medium"]);
+    assert.deepEqual(t.platform.homeHidden(USER), ["ui-counter"]);
+    t.platform.registry.setKv("home:layout", [{ type: "widget", key: "w1", id: "widget-counter", widget: "count", size: "large" }]);
+    t.platform.placeWidget(USER, { id: "widget-counter", widget: "count", size: "small" });
+    assert.deepEqual(sizes(), ["medium", "small"]);
+  });
+
   test("Home layout: icons and widgets in order, validated, with the cached view", async () => {
     assert.deepEqual(t.platform.homeLayout(USER), []);
     await assert.rejects(async () => t.platform.setHomeLayout(USER, [{ type: "widget", key: "k1", id: "widget-counter", widget: "count", size: "large" }]), /comes in small, medium/);

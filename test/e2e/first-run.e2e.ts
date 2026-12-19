@@ -4169,8 +4169,10 @@ export const operations = {
       if (!asked.includes("GET /api/home/folders") || asked.includes("GET /api/home")) throw new Error(`search asked Home's API for ${asked}`);
       await page.keyboard.press("Escape");
       // Its own page: the switch is off, and puts it back.
+      // Each page drawn before its ••• is pressed: the last page's ••• may still be there a moment, and its menu, asked
+      // for as that page goes, isn't opened on the next one.
       await page.goto(`${web}/#/app/back-counter`);
-      await page.waitForTimeout(500);
+      await page.locator(".app-frame").waitFor();
       asked.length = 0;
       await more().click();
       const offThere = await switchIn();
@@ -4181,6 +4183,7 @@ export const operations = {
       await until(false);
       // Info: its switch on now; off from there, and back on.
       await page.goto(`${web}/#/c/back-counter`);
+      await page.locator("main.info-page").waitFor();
       await more().click();
       const onInfo = await switchIn();
       if (onInfo.checked !== "true" || !onInfo.on) throw new Error(`on Info, Show on Home: ${JSON.stringify(onInfo)}`);

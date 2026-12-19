@@ -38,7 +38,7 @@ async function paletteItems() {
   const place = (label, href, words = "", glyph = "settings") => [label, "Go to", () => go(href), tile(glyph), words];
   const act = (label, fn, words = "", glyph = "plus") => [label, "Do", fn, tile(glyph), words];
   return [
-    ...tools.map((c) => [c.name, "Tools", () => openCapability(c).catch(fail), appIcon(c, { size: 24 }), `${c.purpose ?? ""} ${c.id} open ${folderOf.get(c.id) ?? ""}${offHome.has(c.id) ? " hidden not on home" : ""}`, false, notOnHome(c) || inFolder(c)]),
+    ...tools.map((c) => [c.name, "Tools", () => openCapability(c).catch(fail), appIcon(c, { size: 24 }), `${c.purpose ?? ""} ${c.id} open ${folderOf.get(c.id) ?? ""}${offHome.has(c.id) ? " hidden" : ""}`, false, notOnHome(c) || inFolder(c)]),
     ...tools.map((c) => [`Change ${c.name}…`, "Tools", () => openChange(c), appIcon(c, { size: 24 }), `${c.id} modify edit`, true]),
     ...tools.map((c) => [`${c.name} · Info`, "Tools", () => go(`#/c/${enc(c.id)}`), appIcon(c, { size: 24 }), `${c.id} details grants schedules widgets versions`, true]),
     ...all.filter((c) => c.kind === "connection").map((c) => [c.name, "Connections", () => go(`#/c/${enc(c.id)}`), appIcon(c, { size: 24 }), `${c.id} account sign in`]),

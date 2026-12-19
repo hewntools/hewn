@@ -19,6 +19,9 @@ import type { Registry } from "../registry.ts";
  */
 const layoutsRead = new WeakMap<Files, Map<string, ReturnType<typeof parseLayout>>>();
 
+/** The biggest of the sizes a widget offers: where one placed at a size it no longer offers goes. */
+const biggest = (sizes: readonly string[]) => [...WIDGET_SIZES].reverse().find((s) => sizes.includes(s))!;
+
 export class Widgets extends Domain {
   /**
    * Per placed widget's cached view: the change it shows everything up to (platform/changes.ts), since Hewn started.
@@ -137,7 +140,7 @@ export class Widgets extends Domain {
         ...e,
         ...(w ? { title: w.title, sizes: w.sizes, refreshMs: refreshMs(w), ...(w.open ? { open: w.open } : {}), ...(w.layout ? { own: true as const } : {}) } : { missing: true }),
         // A widget that no longer offers the placed size (a change made it large-only) shows at its biggest.
-        ...(w && !w.sizes.includes(e.size) ? { size: [...WIDGET_SIZES].reverse().find((s) => w.sizes.includes(s))! } : {}),
+        ...(w && !w.sizes.includes(e.size) ? { size: biggest(w.sizes) } : {}),
         view: cached?.view ?? null,
         at: cached?.at ?? null,
         error: cached?.error ?? null,
@@ -237,6 +240,23 @@ export class Widgets extends Domain {
     return this.homeLayout(owner);
   }
 
+  /**
+   * The stored layout, to save again with one change (`showOnHome`, `placeWidget`): a placed widget whose tool no longer
+   * offers its size takes its biggest, the size Home shows it at (`homeLayout`). Saved as stored, setHomeLayout would
+   * refuse the size, and every such change with it.
+   */
+  private storedToSave(owner: Agent): HomeEntry[] | null {
+    const stored = this.registry.getKv<HomeEntry[]>(HOME_LAYOUT);
+    if (!stored) return null;
+    const visible = new Set(this.platform.list(owner).map((c) => c.id));
+    return stored.map((e) => {
+      if (e.type !== "widget" || !visible.has(e.id)) return e;
+      const m = this.activeManifest(e.id);
+      const w = abiAtLeast(m, "2.3") ? widgetOf(m, e.widget) : undefined;
+      return w && !w.sizes.includes(e.size) ? { ...e, size: biggest(w.sizes) } : e;
+    });
+  }
+
   /** Every tool's icon in Home's current order (the capability order, then oldest first), as Home draws them unnamed. */
   private iconsInOrder(owner: Agent): { type: "icon"; id: string }[] {
     const order = (id: string) => this.registry.getCapability(id)?.homeOrder ?? Number.MAX_SAFE_INTEGER;
@@ -257,7 +277,7 @@ export class Widgets extends Domain {
     requireOwner(owner);
     const icons = this.iconsInOrder(owner);
     if (!icons.some((i) => i.id === id)) throw new PlatformError("not_found", `no tool ${id} on Home`);
-    const stored = this.registry.getKv<HomeEntry[]>(HOME_LAYOUT) ?? [];
+    const stored = this.storedToSave(owner) ?? [];
     const named = new Set(stored.flatMap((e) => (e.type === "icon" ? [e.id] : e.type === "folder" ? e.ids : [])));
     if (stored.some((e) => e.type === "folder" && e.ids.includes(id))) throw new PlatformError("invalid_request", "a tool in a folder stays on Home");
     const entries = [...stored, ...icons.filter((i) => !named.has(i.id))].map((e) => {
@@ -274,7 +294,7 @@ export class Widgets extends Domain {
    */
   placeWidget(owner: Agent, entry: { id: string; widget: string; size: string; input?: Record<string, unknown> }): HomeEntryView[] {
     requireOwner(owner);
-    const stored = this.registry.getKv<HomeEntry[]>(HOME_LAYOUT);
+    const stored = this.storedToSave(owner);
     const icons = this.iconsInOrder(owner);
     const base: HomeEntry[] = stored ?? icons;
     // Icons the layout doesn't name yet keep their place before the new widget.
