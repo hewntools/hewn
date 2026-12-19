@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Widget Taps</title>
+  <link rel="stylesheet" href="/_platform/ui.css">
+</head>
+<body>
+  <main class="page stack">
+    <h1>List</h1>
+    <p class="muted">Opened at: <span id="at">the top</span></p>
+    <ul id="items"></ul>
+  </main>
+  <script type="module">
+    const call = (operation) =>
+      fetch("/api/invoke", { method: "POST", headers: { "content-type": "application/json", "x-hewn-ui": "1" }, body: JSON.stringify({ operation, input: {} }) }).then((r) => r.json());
+    // The place a widget's tap opened the screen at (data-open="ui#item-3"), as the host hands it over.
+    const place = () => (document.getElementById("at").textContent = decodeURIComponent(location.hash.slice(1)) || "the top");
+    addEventListener("hashchange", place);
+    place();
+    const r = await call("widget_list");
+    for (const i of r.result?.items ?? []) {
+      const li = document.createElement("li");
+      li.textContent = `${i.done ? "✓" : "○"} ${i.name}`;
+      document.getElementById("items").append(li);
+    }
+  </script>
+</body>
+</html>

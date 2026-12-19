@@ -9,8 +9,8 @@ import { agentHand, byOwner } from "./hands.ts";
 import { deadlineOf } from "../deadline.ts";
 import { fuzz } from "../fuzz.ts";
 import { bytes, contentHash, encodeVersion, text, versionFiles } from "../files.ts";
-import { abiAtLeast, type CapabilityManifest, connectOperation, contractBreaks, isConnection, type OperationManifest, opKey, sourceWords, stampSource, type ToolSource, validateManifest, widgetOf } from "../manifest.ts";
-import { type Layout, markupFromData, type OwnWidgetOutput, ownViews, readLayouts, viewErrors, widgetsBuildProblems } from "../widgets.ts";
+import { abiAtLeast, type CapabilityManifest, compileSchema, connectOperation, contractBreaks, isConnection, type JSONSchema, type OperationManifest, opKey, schemaErrors, sourceWords, stampSource, type ToolSource, validateManifest, widgetOf } from "../manifest.ts";
+import { type Layout, markupFromData, type OwnWidgetOutput, ownViews, readLayouts, tapsPast, viewErrors, widgetsBuildProblems } from "../widgets.ts";
 import { inspectRequest, type ModelHandler, structured } from "../models.ts";
 import { migrationProblems, migrationsOf } from "../migrations.ts";
 import type { Advisory, Audit, CallHandler, CheckResult, CheckWarning, CodeRef, ExecutionTarget, Files, StateRef, VisualCheckResult, VisualShot, VisualWidget } from "../ports.ts";
@@ -513,12 +513,25 @@ export class Validation extends Domain {
       if (own.length) {
         const unfilled: string[] = [];
         const leaked: string[] = [];
+        const refused: string[] = [];
+        const crowded: string[] = [];
         for (const w of own) {
           const data = sampled.has(w.operation) ? sampled.get(w.operation) : views.get(w.operation);
           if (data === undefined) continue;
           try {
-            drawn.set(w.name, ownViews(layouts.get(w.name)!, data, w.sizes));
+            const filled = ownViews(layouts.get(w.name)!, data, w.sizes);
+            drawn.set(w.name, filled);
             leaked.push(...markupFromData(layouts.get(w.name)!, data, w.sizes).map((m) => `${w.name}: ${m} (${w.layout})`));
+            crowded.push(...tapsPast(layouts.get(w.name)!, data, w.sizes).map((m) => `${w.name}: ${m} (${w.layout})`));
+            // A tap's input, as the layout wrote it and this data filled it, is one its operation takes.
+            for (const [size, view] of Object.entries(filled))
+              for (const tap of view.taps ?? []) {
+                if (!("run" in tap)) continue;
+                const op = manifest.operations.find((o) => opKey(o.name, o.version) === tap.run);
+                const takes = op && compileSchema(op.inputSchema as JSONSchema);
+                const errs = takes && !takes(tap.input) ? schemaErrors(takes) : [];
+                if (errs.length) refused.push(`${w.name}: at ${size}, its tap on ${tap.run} sends ${JSON.stringify(tap.input).slice(0, 200)}, which ${tap.run} doesn't take: ${errs[0]} (${w.layout})`);
+              }
           } catch (e) {
             unfilled.push(`${w.name}: ${(e as Error).message}`);
           }
@@ -530,7 +543,9 @@ export class Validation extends Domain {
         const filledWith = fromSample === own.length ? "the sample data" : fromSample ? "the sample data or, where its call failed, a test's data" : "their tests' data";
         if (unfilled.length) softFail(`a widget's layout couldn't be filled with ${filledWith}`, unfilled);
         if (leaked.length) softFail("data became markup in a widget the tool draws", leaked);
-        if (!unfilled.length && !leaked.length && drawn.size) step(`its own widgets fill with ${filledWith}, and text in it stays text: ${[...drawn.keys()].join(", ")}`);
+        if (refused.length) softFail("a widget's tap sends an input its operation doesn't take", [...new Set(refused)]);
+        if (crowded.length) softFail("a widget has tap targets that take no tap", crowded);
+        if (!unfilled.length && !leaked.length && !refused.length && !crowded.length && drawn.size) step(`its own widgets fill with ${filledWith}, and text in it stays text: ${[...drawn.keys()].join(", ")}`);
       }
       if (widgetsChanged && (cards.length || drawn.size) && sheetOf) {
         const widgets = (manifest.widgets ?? []).flatMap((w): VisualWidget[] => {
