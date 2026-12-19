@@ -3204,15 +3204,18 @@ export function briefText(brief: string): string {
 
 /** BUILDER.md's request for a widgets build. */
 const widgetsRequest = (request: string) =>
-  `This is a **widgets build**: the capability works; add widgets to it (see "Widgets (ABI 2.3)" in \`BRIEF.md\`).
+  `This is a **widgets build**: the capability works; add widgets to it (see "Widgets (ABI 2.8)" in \`BRIEF.md\`).
 
 ${request ? `What the owner wants to see: ${request}` : "Propose 1–3 widgets from the capability's data: what the owner would want to see at a glance on Home (a count due, today's numbers, the top few items, a week's trend). Fewer, better widgets beat many."}
 
+Draw each widget yourself, in the tool's own look (\`ui/look.json\`, or its icon's hue): its palette, type and signature visual made small. A card template only if the request asks for a plain card. No Refresh button: Home redraws a widget after every write to the tool.
+
 Change only what widgets need, and nothing else (validation enforces this):
-- add \`"widgets"\` to capability.json and raise \`"abi"\` to at least "2.3";
+- add \`"widgets"\` to capability.json and raise \`"abi"\` to at least "2.8" (a card alone needs "2.3");
 - add a new **read** operation per widget (\`widget_<name>@1\`) and its code in src/index.ts;
+- add each widget's layout, \`ui/widgets/<name>.html\`;
 - add a test case per widget operation to tests/cases.json (seed data with existing operations first).
-Don't change existing operations, \`requires\`, migrations or the UI. Existing widgets may be changed or removed.`;
+Don't change existing operations, \`requires\`, migrations or the rest of the UI. Existing widgets may be changed or removed.`;
 
 /**
  * BUILDER.md's note on the schedules the owner approved with a build: Hewn sets them up once it's

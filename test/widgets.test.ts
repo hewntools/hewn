@@ -132,6 +132,16 @@ describe("widget proposals (intake)", () => {
         { title: "Week", shows: "This week.", template: "chart", sizes: ["medium"] },
       ],
     });
+    // The tool draws a widget in its own look unless the owner asked for a plain card (#268): "own" leaves the template
+    // out, and a strip is a drawn widget's size only. The intake proposes it that way, and says what a tap does.
+    assert.match(prompt, /"template" \("own": the tool draws it in its own look, always, unless the owner asked for a plain card/);
+    assert.match(prompt, /what a tap on it does/);
+    assert.doesNotMatch(prompt, /what its buttons do/);
+    const own = parseIntake(raw({ proposals: [{ title: "Glass", shows: "Today's water.", template: "own", sizes: ["strip", "small"] }, { title: "Count", shows: "x", template: "stat", sizes: ["strip", "small"] }] }), "modify") as any;
+    assert.deepEqual(own.proposals, [
+      { title: "Glass", shows: "Today's water.", sizes: ["strip", "small"] },
+      { title: "Count", shows: "x", template: "stat", sizes: ["small"] },
+    ]);
     // Opened from a widget's Change…: about that widget; a proposal may replace it (only an existing one).
     // Changes on their way: the new one lands after them, so the intake builds on them.
     assert.doesNotMatch(prompt, /Changes to it not live yet/);
@@ -778,8 +788,13 @@ describe("widgets builds (kind widgets)", () => {
     assert.equal(b.kind, "widgets");
     assert.match(brief, /# Build: widgets `ui-counter`/);
     assert.match(brief, /Propose 1–3 widgets/);
-    assert.match(brief, /see "Widgets \(ABI 2\.3\)" in `BRIEF\.md`/);
-    assert.match(contract, /### Widgets \(ABI 2\.3\)/, "and BRIEF.md has it");
+    assert.match(brief, /see "Widgets \(ABI 2\.8\)" in `BRIEF\.md`/);
+    assert.match(contract, /### Widgets \(ABI 2\.8\)/, "and BRIEF.md has it");
+    // The tool's own widget first (#268): drawn in its look, its layout under ui/widgets/, and no Refresh button.
+    assert.match(brief, /Draw each widget yourself, in the tool's own look/);
+    assert.match(brief, /`ui\/widgets\/<name>\.html`/);
+    assert.match(brief, /No Refresh button/);
+    assert.match(contract, /\*\*Draw the tool's own:\*\*[^]*#### Card widgets \(ABI 2\.3\)/, "BRIEF.md leads with the tool's own widget, cards after");
     assert.match(b.log.join("\n"), /widgets only: count/);
     assert.equal(((await t.platform.widget(USER, "ui-counter", "count")).view as any).template, "stat");
   });

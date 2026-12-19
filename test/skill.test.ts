@@ -33,7 +33,10 @@ describe("the Skill: build a Hewn tool", () => {
     for (const how of ["`download.url`", "unzip it into your workspace", "page the pack", "fetch it once, yourself", "`paths`", "on Checking required it waits; on Full auto it goes live"]) assert.ok(s.includes(how), how);
     assert.ok(!/into your folder|in your folder/.test(s), "the pack goes into your workspace");
     // What the pack gives the client, the Skill may name; what only a builder's workspace has, it may not.
-    for (const word of ["BUILDER.md", "BRIEF.md", "OWNERS_WORDS.md", "attachments/", "`check` tool", "{{"]) assert.ok(!s.includes(word), `the Skill says ${word}`);
+    for (const word of ["BUILDER.md", "BRIEF.md", "OWNERS_WORDS.md", "attachments/", "`check` tool"]) assert.ok(!s.includes(word), `the Skill says ${word}`);
+    // Every placeholder of the brief's filled in; a widget layout's own {{name}} stays, as the brief teaches it.
+    assert.deepEqual(s.match(/\{\{[A-Z_]+\}\}/g), null, "a placeholder left in the Skill");
+    assert.ok(s.includes("{{#name}}…{{/name}}"), "a layout's sections");
     for (const file of ["CONTRACTS.md", "OTHER_TOOLS.md", "PLATFORM_UI.css", ".hewn-contracts/"]) assert.ok(s.includes(file), file);
     assert.ok(s.includes(`this Hewn implements ${ABI}`), "the ABI filled in");
     // Everything else is the brief's own: the contract, the tests, the UI brief, the looks to avoid.
