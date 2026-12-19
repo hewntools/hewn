@@ -4274,6 +4274,59 @@ export const operations = {
         await drawn.close();
       }
       if ((await api("/api/capabilities/own-widget/invoke", "POST", { operation: "add", input: { text: "!fail" } })) !== 200) throw new Error("adding the note that breaks the widget failed");
+      // A mark's tooltip is in its tile, but its words aren't a way into the tool: a click on them opens nothing, and
+      // goes on, so a menu open elsewhere closes on it (#376).
+      {
+        const wide = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+        await wide.addCookies(await page.context().cookies());
+        const w = await wide.newPage();
+        try {
+          await w.goto(`${web}/#/`);
+          await w.waitForFunction(() => document.querySelectorAll(".tile-mark:not([hidden])").length >= 6, undefined, { timeout: 20_000 });
+          const mark = w.locator(".tile-mark:not([hidden])").nth(1);
+          await w.locator(".tile-widget").nth(3).click({ button: "right", position: { x: 20, y: 20 } });
+          const menu = w.locator('.menu.context[role="menu"]');
+          await menu.waitFor();
+          const m = (await mark.boundingBox())!;
+          await w.mouse.move(m.x + m.width / 2, m.y + m.height / 2, { steps: 4 });
+          await w.waitForFunction((el: Element) => getComputedStyle(el.nextElementSibling!).opacity === "1", await mark.elementHandle(), { timeout: 3000 });
+          const t = await mark.evaluate((el: Element) => { const r = el.nextElementSibling!.getBoundingClientRect(); return { x: r.x + Math.min(20, r.width / 2), y: r.y + r.height / 2 }; });
+          await w.mouse.move(t.x, t.y, { steps: 6 });
+          if (!(await menu.count())) throw new Error("the tile's menu closed before the click on the tooltip");
+          const hash = new URL(w.url()).hash;
+          await w.mouse.click(t.x, t.y);
+          await w.waitForTimeout(400);
+          const after = { hash: new URL(w.url()).hash, menu: await menu.count() };
+          if (after.hash !== hash || after.menu) throw new Error(`a click on a mark's tooltip, from ${hash}: ${JSON.stringify(after)}`);
+        } finally {
+          await wide.close();
+        }
+      }
+      // A tooltip that Escape put away has no box to measure, so it misses the measuring as the window changes; it is
+      // measured as it comes back. On a phone, the last strip's mark focused, Escape, the window widened to 900 px,
+      // then the focus gone: its tooltip inside the window (it passed the right edge before, #376).
+      {
+        const turned = await browser.newContext({ viewport: { width: 390, height: 900 }, isMobile: true, hasTouch: true });
+        await turned.addCookies(await page.context().cookies());
+        const t = await turned.newPage();
+        try {
+          await t.goto(`${web}/#/`);
+          await t.waitForFunction(() => document.querySelectorAll(".tile-mark:not([hidden])").length >= 6, undefined, { timeout: 20_000 });
+          const mark = t.locator(".tile-mark:not([hidden])").nth(5);
+          await t.keyboard.press("Shift");
+          await mark.focus();
+          await t.keyboard.press("Escape");
+          if (!(await mark.evaluate((m: Element) => (m.nextElementSibling as HTMLElement).hidden))) throw new Error("Escape didn't put the focused mark's tooltip away");
+          await t.setViewportSize({ width: 900, height: 900 });
+          await t.waitForTimeout(300);
+          await mark.evaluate((m: HTMLElement) => m.blur());
+          await t.waitForTimeout(200);
+          const back = await mark.evaluate((m: Element) => { const r = m.nextElementSibling!.getBoundingClientRect(); const w = document.documentElement.clientWidth; return { left: r.left, right: r.right, width: w, sideways: document.documentElement.scrollWidth - w }; });
+          if (back.left < 0 || back.right > back.width || back.sideways) throw new Error(`a tooltip back after Escape and a wider window: ${JSON.stringify(back)}`);
+        } finally {
+          await turned.close();
+        }
+      }
       const ctx = await browser.newContext({ viewport: { width: 390, height: 900 }, isMobile: true, hasTouch: true });
       await ctx.addCookies(await page.context().cookies());
       const p = await ctx.newPage();

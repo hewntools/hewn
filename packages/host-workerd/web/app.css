@@ -423,8 +423,6 @@ dialog.folder.lifting { overflow: visible; }
 /* Edit Home (#269): the row of shapes a widget's size tag opens, under the widget. */
 .tile-widget > .size-pop { position: absolute; z-index: 3; top: calc(100% + 22px); left: 0; }
 .tile-widget .jw-stale-note { pointer-events: none; }
-/* The tooltip of a failed redraw's mark is in the tile, and is words, not a way to open the tool. */
-.tile-widget > .tip { cursor: default; }
 
 /* F5 Add a widget */
 .widget-which { max-width: 100%; overflow-x: auto; align-self: flex-start; }
