@@ -5370,8 +5370,7 @@ export const operations = {
       const reachCss = `
         .r { color: rgb(1, 2, 3); animation: spin 1s infinite; }
         .in { margin: 0; width: 60px; height: 40px; }
-        :root[data-theme="dark"] .in { color: rgb(7, 8, 9); }
-        html[data-theme="light"] > body .r .in { color: rgb(4, 5, 6); }
+        .in { color: light-dark(rgb(4, 5, 6), rgb(7, 8, 9)); }
         html, body, :root { background: rgb(255, 0, 0) !important; min-height: 3000px !important; }
         #w, .jw-own, .jw-own-hold { width: 900px !important; height: 900px !important; }
         .jw-mark, .jw-own-note, .jw-tap { display: none !important; }
@@ -5616,7 +5615,7 @@ export const operations = {
             });
             const wantHeld = {
               drawn: ["rgb(1, 2, 3)", "spin", "fixed"],
-              // A rule that starts from the page (its light or dark) styles the drawing, as in Home's frame.
+              // light-dark() follows the chat's light or dark, as it follows the owner's in Home's frame.
               theme: theme === "dark" ? "rgb(7, 8, 9)" : "rgb(4, 5, 6)",
               rules: "CSSScopeRule,CSSKeyframesRule",
               page: ["rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)", "none", "none", false],

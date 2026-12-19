@@ -41,24 +41,20 @@ function attrOk(element, name, value) {
 }
 
 /**
- * The selectors of the CSS's rules that style the page around the layout (`html`, `body`, `:root`) and not the
- * layout's own elements. Home's frame would take such a rule; the widget page of an agent's chat holds the CSS to
- * the drawing (scopeCss) and wouldn't, so the two would differ. A rule that only starts from there
- * (`html[data-theme="dark"] .row`) styles the layout, and `*` names nothing: neither is one.
+ * The selectors of the CSS's rules that name the page around the layout (`html`, `body`, `:root`), whether they style
+ * it or start from it (`html[data-theme="dark"] .row`). Home's frame would apply such a rule; the widget page of an
+ * agent's chat holds the CSS to the drawing (scopeCss), where the page's elements are out of reach, and wouldn't, so
+ * the two would differ. `*` names nothing, and `.body` or `#html` name the layout's own elements: none is one.
  */
 const PAGE = /(^|[\s,>+~(])(html|body)(?![\w-])|:root(?![\w-])/i;
 /** How drawOwn's list names such a rule: these words, then the rule's selector in quotes. */
 export const PAGE_RULE = "the CSS's rule for ";
-function stylesPage(sheet, doc) {
+function stylesPage(sheet) {
   const found = [];
   const walk = (rules) => {
     for (const rule of rules) {
       const selector = rule.selectorText;
-      try {
-        if (typeof selector === "string" && PAGE.test(selector) && (doc.documentElement.matches(selector) || doc.body.matches(selector))) found.push(selector);
-      } catch {
-        // A selector this browser can't match styles nothing here.
-      }
+      if (typeof selector === "string" && PAGE.test(selector)) found.push(selector);
       if (rule.cssRules) walk(rule.cssRules);
     }
   };
@@ -104,77 +100,7 @@ export function scopeCss(style, root) {
       // A rule the browser read and won't take back is left out.
     }
   }
-  fromPage(scope.cssRules, view);
   return true;
-}
-
-/**
- * Inside `@scope`, a selector with no `:scope` of its own is read as starting at the scope's root, so one that starts
- * from the page (`html[data-theme="dark"] .row`) would match nothing there, though Home's frame applies it. The page's
- * part of such a selector is kept and the scope's root put after it (`html[data-theme="dark"] :scope .row`): the root
- * stands where the frame's body would. Rules inside a group (`@media`, `@supports`…) get the same; a nested rule's
- * selector is its parent's business.
- */
-function fromPage(rules, view) {
-  for (const rule of rules) {
-    if (rule instanceof view.CSSStyleRule) {
-      const list = splitList(rule.selectorText);
-      const scoped = list.map((s) => scopedFromPage(s) ?? s);
-      if (scoped.some((s, i) => s !== list[i])) rule.selectorText = scoped.join(", ");
-    } else if (rule.cssRules) fromPage(rule.cssRules, view);
-  }
-}
-
-/** A selector list's selectors, split at its own commas (not those in brackets, parentheses or quotes). */
-function splitList(list) {
-  const out = [];
-  let depth = 0, quote = "", from = 0;
-  for (let i = 0; i < list.length; i++) {
-    const c = list[i];
-    if (c === "\\") i++;
-    else if (quote) quote = c === quote ? "" : quote;
-    else if (c === '"' || c === "'") quote = c;
-    else if (c === "(" || c === "[") depth++;
-    else if (c === ")" || c === "]") depth--;
-    else if (c === "," && !depth) out.push(list.slice(from, i).trim()), (from = i + 1);
-  }
-  out.push(list.slice(from).trim());
-  return out;
-}
-
-const PAGE_LEAD = /^(?:html|body|:root)(?![\w-])/i;
-/**
- * `selector` with the scope's root after its leading compounds for the page's own elements (html, body, :root), or
- * null when it starts with none of them, names one already (`:scope`, `&`), or is nothing but them (a rule for the
- * page itself, which the check fails).
- */
-function scopedFromPage(selector) {
-  if (/:scope(?![\w-])|&/.test(selector)) return null;
-  let i = 0, end = -1, combinator = "";
-  for (;;) {
-    const start = i;
-    let depth = 0, quote = "";
-    for (; i < selector.length; i++) {
-      const c = selector[i];
-      if (c === "\\") i++;
-      else if (quote) quote = c === quote ? "" : quote;
-      else if (c === '"' || c === "'") quote = c;
-      else if (c === "(" || c === "[") depth++;
-      else if (c === ")" || c === "]") depth--;
-      else if (!depth && /[\s>+~]/.test(c)) break;
-    }
-    if (!PAGE_LEAD.test(selector.slice(start, i))) {
-      i = start;
-      break;
-    }
-    end = i;
-    const between = /^\s*([>+~]?)\s*/.exec(selector.slice(i));
-    combinator = between[1];
-    i += between[0].length;
-    if (i >= selector.length) return null;
-  }
-  if (end < 0) return null;
-  return `${selector.slice(0, end)} :scope ${combinator ? `${combinator} ` : ""}${selector.slice(i)}`;
 }
 
 /** Copy what is allowed from `from` (a parsed tree that is never shown) into `to`. `dropped` gets a line for each thing left out. */
@@ -208,7 +134,7 @@ export function drawOwn(root, style, view) {
   const css = typeof view?.css === "string" ? view.css : "";
   style.textContent = pointsOut(css) ? (dropped.push("the CSS: it names an outside address"), "") : css;
   // Not left out here (Home's frame has only the drawing), and named all the same: Hewn's check fails it.
-  for (const selector of stylesPage(style.sheet, root.ownerDocument)) dropped.push(`${PAGE_RULE}"${selector.length > 40 ? `${selector.slice(0, 40)}…` : selector}"`);
+  for (const selector of stylesPage(style.sheet)) dropped.push(`${PAGE_RULE}"${selector.length > 40 ? `${selector.slice(0, 40)}…` : selector}"`);
   const parsed = new DOMParser().parseFromString(typeof view?.html === "string" ? view.html : "", "text/html");
   for (const el of parsed.head.children) dropped.push(`<${el.localName}>`);
   const out = document.createDocumentFragment();

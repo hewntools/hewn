@@ -545,14 +545,16 @@ describe("a tool's own widget: the check's sheet, in a real browser", () => {
     assert.deepEqual(about(r.errors, "raw"), ["raw · small: a widget runs no script, takes no link, form or frame, and loads nothing from outside. Take out of ui/widgets/raw.html: <script>, <iframe>, <button>"]);
   });
 
-  test("CSS for the page around the layout (html, body, :root) fails, named; a rule that only starts there, or names nothing, passes", { skip }, async () => {
+  test("CSS that names the page around the layout (html, body, :root) fails, named, whether it styles it or starts from it; a rule that names nothing of it passes", { skip }, async () => {
     const box = `.c { box-sizing: border-box; height: 100%; padding: 40px 12px 12px; } .c p { margin: 0; }`;
     const html = `<div class="c"><p>{{count}} notes</p></div>`;
     const r = await sheet([
       own("root", `:root { --ink: #333; } html, body { margin: 4px; } @media (min-width: 1px) { body .c { color: var(--ink); } body { padding: 0; } } ${box}`, html),
-      own("fine", `* { box-sizing: border-box; } html[data-theme="dark"] .c { color: #eee; } :root .c p { font-weight: 600; } .body, #html { margin: 0; } ${box}`, html),
+      own("from", `html[data-theme="dark"] .c { color: #eee; } :root .c p { font-weight: 600; } ${box}`, html),
+      own("fine", `* { box-sizing: border-box; } .c { color: light-dark(#333, #eee); } .body, #html { margin: 0; } ${box}`, html),
     ]);
-    assert.deepEqual(about(r.errors, "root"), [`root · small: a widget's CSS styles the layout's own elements, not html, body or :root. Take out of ui/widgets/root.html: the CSS's rule for ":root", the CSS's rule for "html, body", the CSS's rule for "body"`], r.errors.join("\n"));
+    assert.deepEqual(about(r.errors, "root"), [`root · small: a widget's CSS styles the layout's own elements, not html, body or :root. Take out of ui/widgets/root.html: the CSS's rule for ":root", the CSS's rule for "html, body", the CSS's rule for "body .c", the CSS's rule for "body"`], r.errors.join("\n"));
+    assert.deepEqual(about(r.errors, "from"), [`from · small: a widget's CSS styles the layout's own elements, not html, body or :root. Take out of ui/widgets/from.html: the CSS's rule for "html[data-theme=\"dark\"] .c", the CSS's rule for ":root .c p"`], r.errors.join("\n"));
     assert.deepEqual(about(r.errors, "fine"), [], r.errors.join("\n"));
   });
 
