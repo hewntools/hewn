@@ -3294,6 +3294,17 @@ export const operations = {
       await page.waitForFunction(() => !document.querySelector<HTMLElement>(".home-edit + .tip")!.hidden, undefined, { timeout: 5000 }).catch(() => {});
       tip = await tipNow();
       if (tip.hidden || tip.shows) throw new Error(`the pointer gone, the way in's tooltip: ${JSON.stringify(tip)}`);
+      // The keyboard's focus shows it too, at once (#376).
+      let reached = false;
+      for (let i = 0; i < 200 && !reached; i++) {
+        await page.keyboard.press("Tab");
+        reached = await page.evaluate(() => document.activeElement?.matches(".home-edit") ?? false);
+      }
+      if (!reached) throw new Error("Tab doesn't reach the way into Edit Home");
+      await page.waitForFunction(() => getComputedStyle(document.querySelector(".home-edit + .tip")!).opacity === "1", undefined, { timeout: 5000 }).catch(() => {});
+      tip = await tipNow();
+      if (!tip.shows || !tip.over) throw new Error(`the way in's tooltip on the keyboard's focus: ${JSON.stringify(tip)}`);
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
       // Edit Home's tiles wiggle, and a click waits for a target that stands still: no motion from here on.
       await page.emulateMedia({ reducedMotion: "reduce" });
       await page.locator(".home-edit").click();
@@ -3599,8 +3610,23 @@ export const operations = {
         if (!(await tile.locator(".jw-own.stale > iframe:not([hidden])").count())) throw new Error("the drawing isn't kept, dimmed, after a failed redraw");
         const kept = await (await tile.locator("iframe").elementHandle())!.contentFrame();
         if ((await kept!.evaluate(() => document.querySelector("#w b")?.textContent)) !== "1") throw new Error("the kept drawing isn't the last one that worked");
-        const why = await mark.getAttribute("aria-description");
-        if (!/^Couldn't refresh: .*the notes can't be read/.test(why ?? "")) throw new Error(`the mark says ${why}`);
+        // Why is the mark's tooltip, the design system's part (#376): the element right after it, which its
+        // aria-describedby names, and no title.
+        const told = () => mark.evaluate((m: Element) => {
+          const t = m.nextElementSibling as HTMLElement | null;
+          const r = t?.getBoundingClientRect();
+          const cs = t && getComputedStyle(t);
+          return {
+            tip: t?.matches('.tip[role="tooltip"]') && t.id === m.getAttribute("aria-describedby") ? t.textContent : null,
+            title: m.getAttribute("title"),
+            description: m.getAttribute("aria-description"),
+            shows: cs?.visibility === "visible" && cs.opacity === "1",
+            inside: !!r && r.left >= 0 && r.right <= document.documentElement.clientWidth && r.top >= 0 && r.bottom <= innerHeight,
+          };
+        });
+        const before = await told();
+        const why = before.tip;
+        if (!/^Couldn't refresh: .*the notes can't be read/.test(why ?? "") || before.title !== null || before.description !== null || before.shows) throw new Error(`the mark's words: ${JSON.stringify(before)}`);
         await mark.tap();
         const menu = p.locator('.menu.context[role="menu"]');
         await menu.waitFor();
@@ -3610,6 +3636,20 @@ export const operations = {
         const lines = said.items.filter((line: string | null) => !/^Move (earlier|later)$/.test(line ?? ""));
         if (lines.join() !== "Open,Refresh,Change…,Ask builder to fix this…,Remove widget") throw new Error(`the mark's menu has ${said.items}`);
         if (/#\/(app|run|tool)/.test(new URL(p.url()).hash)) throw new Error("a tap on the mark opened the tool");
+        // A finger shows no tooltip: the last thing tapped keeps :hover on a touch screen.
+        if (await mark.evaluate((m: Element) => getComputedStyle(m.nextElementSibling!).visibility !== "hidden")) throw new Error("a tap on the mark shows its tooltip");
+        // The keyboard's focus shows it, on a phone too, inside the window.
+        await p.keyboard.press("Escape");
+        await menu.waitFor({ state: "detached" });
+        let reached = false;
+        for (let i = 0; i < 200 && !reached; i++) {
+          await p.keyboard.press("Tab");
+          reached = await mark.evaluate((m: Element) => document.activeElement === m);
+        }
+        if (!reached) throw new Error("Tab doesn't reach the mark under a failed redraw");
+        await p.waitForFunction((m: Element) => { const cs = getComputedStyle(m.nextElementSibling!); return cs.visibility === "visible" && cs.opacity === "1"; }, await mark.elementHandle(), { timeout: 5000 }).catch(() => {});
+        const focused = await told();
+        if (focused.tip !== why || !focused.shows || !focused.inside) throw new Error(`the mark's tooltip on the keyboard's focus: ${JSON.stringify(focused)}`);
         await p.screenshot({ path: shot("own-widget-failed-redraw") });
       } finally {
         await ctx.close();
