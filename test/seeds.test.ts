@@ -140,5 +140,9 @@ describe("seeds", () => {
     const all = (await call("habits", "get_day", { date: "2026-01-12" })).habits;
     for (const h of all.filter((h: any) => h.name.startsWith("Stretch "))) await call("habits", "check_in", { habitId: h.habitId });
     assert.equal((await call("habits", "widget_today")).small.buttons[0].label, "Done: Meditationwithout…", "no word to end at: cut, with the ellipsis");
+    // Emoji count as one character each, as Hewn counts them, and the cut never splits one.
+    for (const h of (await call("habits", "get_day", { date: "2026-01-12" })).habits.filter((h: any) => h.name.startsWith("Meditation"))) await call("habits", "check_in", { habitId: h.habitId });
+    await call("habits", "add_habit", { name: "🧘".repeat(20) });
+    assert.equal((await call("habits", "widget_today")).small.buttons[0].label, `Done: ${"🧘".repeat(17)}…`);
   });
 });

@@ -26,7 +26,7 @@ import { grantsSheet } from "./grants.js";
 import { shareSheet } from "./share.js";
 import { toolWidgetsSheet } from "./widgets.js";
 
-export { askFix, askFixLatest, capabilityMenu, changeHref, download, fixButton, homeSwitch, inlineRename, instructionsSheet, memoryNotice, menuTitle, openCapability, openChange, fixSuspended, resumeSuspended, rollbackTo, suspendedText, toolActions, wideOnly };
+export { askFix, askFixLatest, capabilityMenu, changeHref, download, fixButton, inlineRename, instructionsSheet, memoryNotice, menuTitle, moreMenu, openCapability, openChange, fixSuspended, resumeSuspended, rollbackTo, suspendedText, toolActions, wideOnly };
 
 // ---------- tool actions (menu, change, rename, delete, icon, versions) ----------
 
@@ -103,12 +103,21 @@ const fixButton = (onclick, cls = "sm") => h("button", { class: cls, type: "butt
 
 /** A tool's actions in a top bar (Info, a version's page): Change…, then `extra` (Share…), and •••. */
 function toolActions(c, { rename, extra } = {}) {
-  const more = h("button", { "aria-label": "More", onclick: async () => {
-    const onHome = await homeSwitch(c);
-    // Left while Home was asked: the menu would open on the next page, for this tool.
-    if (more.isConnected) menuFrom(more, capabilityMenu(c, { rename, ...onHome }), { title: menuTitle(c) });
-  } }, "•••");
+  const more = h("button", { "aria-label": "More", onclick: () => moreMenu(more, c, { rename }) }, "•••");
   return h("div", { class: "glass-bar" }, h("a", { href: changeHref(c) }, "Change…"), extra, more);
+}
+
+/**
+ * A tool's ••• menu away from Home: it opens at once, and Show on Home joins it when Home's answer comes, only if the
+ * menu is still open with the focus where it opened (the owner may already be on a line of it, or gone to another page).
+ */
+function moreMenu(btn, c, opts) {
+  const menu = menuFrom(btn, capabilityMenu(c, opts), { title: menuTitle(c) });
+  const first = document.activeElement;
+  void homeSwitch(c).then((onHome) => {
+    if (!onHome.setOnHome || !menu.isConnected || document.activeElement !== first) return;
+    menuFrom(btn, capabilityMenu(c, { ...opts, ...onHome }), { title: menuTitle(c) });
+  });
 }
 
 /** `el`, shown only where a tool's bar has room for it (not on a phone, where ••• holds it). */

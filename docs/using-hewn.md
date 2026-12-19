@@ -22,13 +22,13 @@ Right-click a tool for its menu. On a phone, press and hold it: the menu opens a
   - **← Earlier** and **Later →**: the tile's place on Home, one place at a time (not while Home is in A–Z order, where a tool's place is its name's).
   - **Move to folder**, which lists your folders and **New folder**, or **Move out of folder** for a tool in one.
   - **Edit Home**.
-  - **Show on Home**, a switch: turn it off to take the tool off Home. Search still finds it, marked *Hidden*, and Edit Home's **Hidden** or the same switch on the tool's own page puts it back.
+  - **Show on Home**, a switch: turn it off to take the tool off Home. Search still finds it, marked *Hidden*, and Edit Home's **Hidden** or the same switch on the tool's own page puts it back. If Hewn can't save the change, the tile stays on Home and Hewn says why.
 - **Manage** holds the rest, in two parts:
   - **Build:** **Widgets…** (the tool's widgets, each with the sizes it comes in as shapes), **Polish…** (a tool with a screen of its own: a second look at its design, [below](#a-tools-page)) and **Versions**.
   - **Name and share:** **Rename**, **Set icon…** (draw a 5×5 glyph and pick its colour, or upload an image), **Share…** (the tool as a file or a link: [Sharing tools](sharing.md)) and **Export data**.
 - **Delete…**, at the end.
 
-The tool's own page, its Info page and its versions' pages have the same menu under **•••**. Of what arranges Home it keeps **Show on Home**, which brings back a tool you took off Home (a tool in a folder has none).
+The tool's own page, its Info page and its versions' pages have the same menu under **•••**. Of what arranges Home it keeps **Show on Home**, which brings back a tool you took off Home (a tool in a folder has none). The menu opens at once, and **Show on Home** joins it a moment later, once Hewn has said whether the tool is on Home.
 
 Right-click a widget for its menu:
 - On top: **Refresh**, **Open**, **Options** (for a widget that takes options, such as which item to show: the same form as when you added it, with a preview) and **Change**.

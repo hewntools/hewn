@@ -4466,6 +4466,37 @@ export const operations = {
       // for as that page goes, isn't opened on the next one.
       await page.goto(`${web}/#/app/back-counter`);
       await page.locator(".app-frame").waitFor();
+      // ••• opens its menu at once; the switch joins it when Home's answer comes, unless the owner has moved in the menu.
+      const heldFolders: (() => void)[] = [];
+      await page.route("**/api/home/folders", (r: any) => heldFolders.push(() => void r.fallback().catch(() => {})));
+      const answerFolders = async () => {
+        for (let i = 0; i < 100 && !heldFolders.length; i++) await page.waitForTimeout(20);
+        const answered = page.waitForResponse((res: any) => new URL(res.url()).pathname === "/api/home/folders");
+        heldFolders.shift()?.();
+        await answered;
+      };
+      const SWITCH = '.menu.context [role="menuitemcheckbox"]';
+      const focused = () => page.evaluate(() => (document.activeElement?.closest(".menu.context") ? document.activeElement.textContent : null));
+      try {
+        await more().click();
+        await page.locator(".menu.context").getByRole("menuitem", { name: "Open" }).waitFor();
+        if (await page.locator(SWITCH).count()) throw new Error("the switch was in the menu before Home answered");
+        await answerFolders();
+        await page.locator(SWITCH, { hasText: "Show on Home" }).waitFor();
+        await page.keyboard.press("Escape");
+        await more().click();
+        await page.locator(".menu.context").getByRole("menuitem", { name: "Open" }).waitFor();
+        await page.keyboard.press("ArrowDown");
+        const on = await focused();
+        await answerFolders();
+        await page.waitForTimeout(200);
+        if (await page.locator(SWITCH).count()) throw new Error("the switch joined a menu the owner had moved in");
+        if (!on || (await focused()) !== on) throw new Error(`the menu lost the line the owner was on (${on}, now ${await focused()})`);
+        await page.keyboard.press("Escape");
+      } finally {
+        for (const go of heldFolders.splice(0)) go();
+        await page.unroute("**/api/home/folders");
+      }
       asked.length = 0;
       await more().click();
       const offThere = await switchIn();
@@ -4493,7 +4524,21 @@ export const operations = {
       await page.locator(TILE).click({ button: "right" });
       const onHome = await switchIn();
       if (onHome.checked !== "true" || !onHome.on) throw new Error(`on Home, the tile's Show on Home: ${JSON.stringify(onHome)}`);
+      // Off from the tile's menu, and Home can't save it: the tile is back, and Home's next save keeps it there.
+      const LAYOUT = "**/api/home/layout";
+      await page.route(LAYOUT, (r: any) => (r.request().method() === "PUT" ? r.fulfill({ status: 500, json: { error: "Home couldn't be saved" } }) : r.fallback()));
+      const isPut = (res: any) => new URL(res.url()).pathname === "/api/home/layout" && res.request().method() === "PUT";
+      try {
+        await Promise.all([page.waitForResponse(isPut), page.locator('.menu.context [role="menuitemcheckbox"]', { hasText: "Show on Home" }).click()]);
+      } finally {
+        await page.unroute(LAYOUT);
+      }
+      await page.locator(`${TILE}:not([hidden])`).waitFor();
+      await page.locator(TILE).click({ button: "right" });
+      await Promise.all([page.waitForResponse(isPut), page.locator(".menu.context .menu-pair button:not([disabled])").first().click()]);
+      if (await hiddenNow()) throw new Error("the save after a failed one took the tool off Home");
       // Off from the tile's own menu: the tile goes, and Home saves it at once (no Edit Home, no Done).
+      await page.locator(TILE).click({ button: "right" });
       await page.locator('.menu.context [role="menuitemcheckbox"]', { hasText: "Show on Home" }).click();
       await page.locator(TILE).waitFor({ state: "hidden" });
       await until(true);
