@@ -23,7 +23,8 @@ body > .wallpaper { position: fixed; }
 .brand-link:hover { color: var(--text); }
 .brand-name { font-size: 17px; font-weight: 650; letter-spacing: var(--track-tight); }
 .glass-bar > a { display: inline-flex; align-items: center; text-decoration: none; font-size: var(--fs-sm); font-weight: 550; }
-.glass-bar > a:hover, .glass-bar > button:hover { color: var(--text); }
+/* Not a .primary button (Edit Home's Done): it keeps its own text colour on its green. */
+.glass-bar > a:hover, .glass-bar > button:not(.primary):hover { color: var(--text); }
 .notice > span { min-width: 0; overflow-wrap: anywhere; }
 /* The tool a change needs, named in its note's sentence: inline text, so its name sits on the line with the words around
    it and a long one wraps like them; its icon on the line's middle. */
@@ -403,29 +404,24 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 /* F4 Edit Home */
 .edit-hint { white-space: nowrap; }
 .home-grid.editing .tile, .home-grid.editing .tile-widget { cursor: grab; }
-/* Edit Home's × on a tool: on the corner of the 60 px icon, which stands 4 px in from the tile's edge (the part's own place is for the old, wider column). */
+/* Edit Home's × on a tool: on the corner of the 60 px icon, which stands 4 px in from the 68 px tile, so its 24 px box
+   starts 8 px left of the icon and 6 px above it. Placed here: the part's own place (ui.css) is what a tool's own
+   .edit-x keeps. */
 .home-grid .tile .edit-x { left: -4px; }
 /* In A–Z order a folder doesn't drag; a widget does, and a tool does to go into a folder. */
 .home-grid.editing.az .tile[data-folder] { cursor: default; }
-/* The add sheet's sizes, side by side (.size-strip), on a card with no padding of its own. */
+/* The add sheet's sizes, side by side (.size-strip), on a card with no padding of its own; the small bar under them
+   (.scroll-bar, a part) stands in from the card's sides. */
 .card.size-stage { padding: 0; }
+.size-stage > .scroll-bar { margin: 0 var(--s4) var(--s2); }
 /* A folder, open (#271): its tools on Home's own tiles, up to four in a row (three on a phone), centred in the panel. */
 .folder-grid { --cols: 4; --gap-y: 28px; justify-content: center; padding-bottom: 20px; }
 @media (max-width: 640px) { .folder-grid { --cols: 3; } }
 /* A tool lifted in an open folder follows the finger as one on Home does (there Edit Home's own rule says so), and shows past the panel's edge on its way out. */
 .home-grid.folder-grid > .tile.tile-lifted { position: fixed; }
 dialog.folder.lifting { overflow: visible; }
-/* While the sizes don't fit side by side, a small bar under them says so and scrolls them (.scroll-bar, drawn by the
-   page: a phone's own bar shows only during a swipe). It is the one bar: the browser's is put away. Here until the
-   design system has it. */
-.size-stage > .size-strip { scrollbar-width: none; }
-.size-stage > .size-strip::-webkit-scrollbar { display: none; }
-.scroll-bar { position: relative; height: 14px; margin: 0 var(--s4) var(--s2); touch-action: none; }
-.scroll-bar::before { content: ""; position: absolute; inset: 5px 0; border-radius: var(--radius-sm); background: var(--surface-3); }
-.scroll-bar > i { position: relative; top: 5px; display: block; height: 4px; border-radius: var(--radius-sm); background: var(--text-3); }
-/* Edit Home (#269): the row of shapes a widget's size tag opens, under the widget, and the outline its corner's drag draws, snapped to a shape. */
+/* Edit Home (#269): the row of shapes a widget's size tag opens, under the widget. */
 .tile-widget > .size-pop { position: absolute; z-index: 3; top: calc(100% + 22px); left: 0; }
-.tile-widget > .resize-outline { position: absolute; left: 0; top: 0; z-index: 2; box-sizing: border-box; border: 2px dashed var(--accent-ink); border-radius: var(--radius-lg); pointer-events: none; }
 .tile-widget .jw-stale-note { pointer-events: none; }
 
 /* F5 Add a widget */
