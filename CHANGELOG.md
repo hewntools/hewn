@@ -52,6 +52,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 - A new tool or connection that an agent made lost its icon while it waited for your approval: Home and Accounts showed its initials until you allowed it. It now keeps the icon its build drew.
 - **Done on Edit Home's bar stays readable under the pointer in dark mode.** With the pointer over it, the green button's label turned near-white, which could hardly be read on the green. It keeps its dark label now.
 - While a tool was being built, or waited for your approval, an open Home read that build's whole log from the database every three seconds. It now reads only what the tile shows.
+- **A tool you hid from Home can be brought back.** **Show on Home** was only in the menu of the tool's tile on Home, and a hidden tool has no tile there. It is now an on/off switch in the tool's ••• menu on its own page, on its Info page and on its versions' pages too, and search marks a hidden tool *Hidden*. See [Using Hewn](docs/using-hewn.md#home).
 
 ## 0.4.16 (2026-12-17)
 

@@ -26,7 +26,7 @@ import { grantsSheet } from "./grants.js";
 import { shareSheet } from "./share.js";
 import { toolWidgetsSheet } from "./widgets.js";
 
-export { askFix, askFixLatest, capabilityMenu, changeHref, download, fixButton, inlineRename, instructionsSheet, memoryNotice, openCapability, openChange, fixSuspended, resumeSuspended, rollbackTo, suspendedText, toolActions, wideOnly };
+export { askFix, askFixLatest, capabilityMenu, changeHref, download, fixButton, homeSwitch, inlineRename, instructionsSheet, memoryNotice, openCapability, openChange, fixSuspended, resumeSuspended, rollbackTo, suspendedText, toolActions, wideOnly };
 
 // ---------- tool actions (menu, change, rename, delete, icon, versions) ----------
 
@@ -103,7 +103,11 @@ const fixButton = (onclick, cls = "sm") => h("button", { class: cls, type: "butt
 
 /** A tool's actions in a top bar (Info, a version's page): Change…, then `extra` (Share…), and •••. */
 function toolActions(c, { rename, extra } = {}) {
-  const more = h("button", { "aria-label": "More", onclick: () => menuFrom(more, capabilityMenu(c, { rename })) }, "•••");
+  const more = h("button", { "aria-label": "More", onclick: async () => {
+    const onHome = await homeSwitch(c);
+    // Left while Home was asked: the menu would open on the next page, for this tool.
+    if (more.isConnected) menuFrom(more, capabilityMenu(c, { rename, ...onHome }));
+  } }, "•••");
   return h("div", { class: "glass-bar" }, h("a", { href: changeHref(c) }, "Change…"), extra, more);
 }
 
@@ -111,10 +115,31 @@ function toolActions(c, { rename, extra } = {}) {
 const wideOnly = (el) => (el.classList.add("wide-only"), el);
 
 /**
+ * Whether a tool is on Home (Edit Home's × takes it off), and a way to put it back or take it off, for its menu away
+ * from Home, where its tile isn't to be seen. Read from Home's folders and hidden tools alone (GET /home carries
+ * every widget's last view). Nothing for a connection (never on Home), a tool in a folder (Edit Home has no × for it), or when it
+ * can't be read.
+ */
+async function homeSwitch(c) {
+  if (c.kind === "connection") return {};
+  const { folders, hidden } = await api("/home/folders").catch(() => ({}));
+  if (!hidden || folders.some((f) => f.ids.includes(c.id))) return {};
+  return { onHome: !hidden.includes(c.id), setOnHome: (on) => setOnHome(c, on).catch(fail) };
+}
+/** The tool's icon on Home shown or hidden; Hewn keeps the rest of Home, every tool in its place (`showOnHome`). */
+async function setOnHome(c, on) {
+  await api(`/home/icons/${enc(c.id)}`, { method: "PUT", body: { shown: on } });
+  invalidateCaps();
+  toast(on ? `${c.name} is on Home again` : `${c.name} is off Home. Search still finds it.`);
+}
+
+/**
  * The tool menu, grouped (F7): use · look closer · personalise · delete. The same on Home, Info and opened tools.
  * `change`: what Change… does where it isn't a new page (an opened tool's drawer, which keeps the tool where it is).
+ * `onHome`, `setOnHome`: "Show on Home", a switch: on while the tool is on Home; off, it has no tile there to open
+ * this menu from, so its page and Info are where it comes back.
  */
-function capabilityMenu(c, { rename, editHome, hidden, show, change, moves, intoFolder, outOfFolder } = {}) {
+function capabilityMenu(c, { rename, editHome, onHome, setOnHome, change, moves, intoFolder, outOfFolder } = {}) {
   const id = enc(c.id);
   const connection = c.kind === "connection";
   return [
@@ -132,11 +157,11 @@ function capabilityMenu(c, { rename, editHome, hidden, show, change, moves, into
     ["Set icon…", () => iconDialog(c).catch(fail)],
     ["Share…", () => shareSheet(c).catch(fail)],
     ["Export data", () => download(`/api/capabilities/${id}/export`)],
-    hidden && show && ["Show on Home", show],
+    onHome !== undefined && setOnHome && ["Show on Home", () => setOnHome(!onHome), { checked: onHome }],
     // Its tile on Home, one place earlier or later (#272).
     ...(moves ?? []),
     // On Home (#271): into a folder, or out of the one it is in.
-    !hidden && intoFolder && ["Move to folder…", intoFolder],
+    onHome !== false && intoFolder && ["Move to folder…", intoFolder],
     outOfFolder && ["Move out of folder", outOfFolder],
     editHome && ["Edit Home", editHome],
     "-",

@@ -474,6 +474,8 @@ export class Platform {
   widgetGallery(agent: Agent): { capabilityId: string; name: string; widgets: (WidgetManifest & { inputSchema: Record<string, unknown> })[] }[] { return this.d.widgets.widgetGallery(agent); }
   homeLayout(owner: Agent): HomeEntryView[] { return this.d.widgets.homeLayout(owner); }
   homeFolders(owner: Agent): HomeFolder[] { return this.d.widgets.homeFolders(owner); }
+  homeHidden(owner: Agent): string[] { return this.d.widgets.homeHidden(owner); }
+  showOnHome(owner: Agent, id: string, shown: boolean): void { this.d.widgets.showOnHome(owner, id, shown); }
   setHomeLayout(owner: Agent, entries: unknown, sort?: unknown): HomeEntryView[] { return this.d.widgets.setHomeLayout(owner, entries, sort); }
   homeSort(owner: Agent): "az" | null { return this.d.widgets.homeSort(owner); }
   placeWidget(owner: Agent, entry: { id: string; widget: string; size: string; input?: Record<string, unknown> }): HomeEntryView[] { return this.d.widgets.placeWidget(owner, entry); }

@@ -65,6 +65,9 @@ body > .wallpaper { position: fixed; }
 .menu.context { position: fixed; z-index: 60; }
 /* A line of words on top of a menu's choices, wrapped where it's long. */
 .menu > .menu-note { max-width: 260px; padding: var(--s1) 10px; font-size: var(--fs-sm); color: var(--text-2); overflow-wrap: anywhere; }
+/* An on/off line in a menu (Show on Home): its switch at the line's end. */
+.menu > [role="menuitemcheckbox"] { gap: var(--s3); }
+.menu > [role="menuitemcheckbox"] > .switch { margin-left: auto; }
 .dialog { display: flex; flex-direction: column; gap: var(--s4); padding: 28px; }
 .dialog:not([open]) { display: none; }
 .dialog > .actions { margin-top: 0; }
