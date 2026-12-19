@@ -187,49 +187,76 @@ For work only a language model can do (explain a word, summarise a note, read a 
    ```
    An image passed to the model must be a real, tiny PNG: its size is read.
 
-### Widgets (ABI 2.3)
+### Widgets (ABI 2.8)
 
-A widget is a glanceable card on Hewn's Home and in agents' chats, drawn by the platform. You write no HTML: write a **read** operation returning a view for one of five templates, and declare it (up to eight per tool):
+A widget is the tool at a glance on the owner's Home. **Draw the tool's own:** a layout file with your markup and CSS, which Hewn fills with what a **read** operation returns and shows in a frame the size of the widget. Declare it (up to eight per tool):
 
 ```json
-"abi": "2.3",
+"abi": "2.8",
 "widgets": [{
-  "name": "due", "version": 1, "title": "Words due",
-  "operation": "widget_due@1",
-  "sizes": ["small", "large"],
-  "refresh": { "every": "30m" },
-  "open": "ui#test"
+  "name": "today", "version": 1, "title": "Water today",
+  "operation": "widget_today@1",
+  "layout": "ui/widgets/today.html",
+  "sizes": ["small", "medium"],
+  "open": "ui#today"
 }]
 ```
 
-Name the operation `widget_<name>`, with `"outputSchema": { "type": "object" }` (each view is checked against its template; requiring `template` breaks per-size views). It returns one view, **or one per size** when bigger sizes show more (a missing size uses the nearest):
+Name the operation `widget_<name>`, with `"outputSchema": { "type": "object" }`. It returns one object: `text` (≤ 2000 chars) is the widget in plain words, what an agent's chat shows; the rest is what the layout prints, under names you choose:
 
 ```ts
-"widget_due@1": (_: {}, ctx: Ctx) => {
-  const rows = ctx.db.prepare("SELECT word, source, misses FROM words WHERE due <= date('now')").all();
-  return {
-    small: { template: "stat", value: rows.length, caption: "due" },
-    large: { template: "list", items: rows.slice(0, 5).map((w) => ({ title: w.word, detail: w.source, value: w.misses })), empty: "Nothing due" },
-  };
+"widget_today@1": (_: {}, ctx: Ctx) => {
+  const { ml } = ctx.db.prepare("SELECT COALESCE(SUM(ml), 0) AS ml FROM drinks WHERE day = date('now')").get();
+  return { text: `${ml} of 2000 ml today`, ml, pct: Math.min(100, Math.round(ml / 20)), left: Math.max(0, 2000 - ml) };
 },
 ```
 
-- `sizes`, each the same box on a phone and a desktop: `small` (158 × 158 px) holds one number, or two short rows; `medium` (338 × 158): a number with context, a few rows, a short chart; `large` (338 × 354): all 5 rows or a taller chart. Offer only sizes the content fits (one is fine) and size each view yourself: Hewn draws them, and **fails one whose content (or revealed text) is cut off**, whenever you add or change `widgets` in capability.json. Use the room: a large widget repeating the medium's two lines wastes it. An interactive card (reveal, grading, buttons) suits `["large"]`, plus medium only if its text is short.
-- `refresh.every`: 5m–24h, while Home is open (default 30m).
-- `open` (needs a UI): where a tap lands; `"ui#section"` opens the UI with `location.hash` set to `#section`. Default: the capability.
+The layout, `ui/widgets/today.html`: `<style>` for every size, then one `<template data-size="…">` per size offered.
+
+```html
+<style>
+  .w { box-sizing: border-box; height: 100%; padding: 12px; display: flex; flex-direction: column; gap: 8px;
+    color: var(--text); font: 13px/1.3 system-ui; --water: light-dark(#1d6fa5, #7cc3f2); }
+  .w .n { padding-right: 36px; font: 700 30px/1 ui-rounded, system-ui; color: var(--water); }
+  .w .glass { margin-top: auto; height: 12px; border-radius: 6px; background: var(--surface-2); }
+  .w .glass i { display: block; height: 100%; border-radius: 6px; background: var(--water); }
+  .w .add { display: flex; gap: 8px; }
+  .w .add span { min-width: 64px; height: 36px; display: grid; place-items: center; border-radius: 18px; background: var(--surface-2); }
+</style>
+<template data-size="small"><div class="w"><b class="n">{{ml}}<small> ml</small></b><div class="glass"><i style="width:{{pct}}%"></i></div></div></template>
+<template data-size="medium">
+  <div class="w"><b class="n">{{ml}}<small> ml, {{left}} to go</small></b>
+    <div class="add"><span data-run="add_drink@1" data-input='{"ml": 250}'>+250</span><span data-run="add_drink@1" data-input='{"ml": 500}'>+500</span></div>
+    <div class="glass"><i style="width:{{pct}}%"></i></div></div>
+</template>
+```
+
+- **Its own look:** the tool's palette, type and signature visual (from `ui/look.json`, or the icon's hue for a tool without a screen), made small: the glass filling, the shelf, the ring, drawn in SVG or CSS, not a number alone in a box. Give each colour a light and a dark value (`light-dark()`); the host's tokens work (`var(--text)`, `var(--text-2)`, `var(--surface-2)`). The background is yours to paint, or leave it for the host's surface. "Looks to avoid" (under UI) holds here too.
+- **One glance per size,** each the same box on a phone and a desktop: `strip` (158 × 60 px) one line; `small` (158 × 158) one number and its visual; `medium` (338 × 158) the number with context, a few rows or a short chart; `large` (338 × 354) the fuller picture (the week, all of today's rows). Offer only sizes the content fits (one is fine); a bigger size shows more, not the same thing bigger.
+- **The frame:** no script you write runs, and Hewn copies in only plain HTML (`div`, `span`, `p`, `b`, `small`, lists, tables, headings, `time`, `img` with a `data:` src) and SVG (shapes, `text`, gradients, `clipPath`, `mask`), with `class`, `id`, `style`, `title`, `hidden`, `aria-*` and SVG's geometry and paint. Links, forms, fields, inline handlers and any outside address (`url(https://…)`, `@import`, a web font) are left out, and the check fails a layout that has them. System fonts only. Style the layout's own elements, never `html`, `body` or `:root`. Keep the top right 36 × 36 px empty for Hewn's icon: no text, shape, image or tap target there. Nothing may be cut off or scroll.
+- **Filling:** `{{name}}` prints a value as text (`{{book.title}}`, `{{.}}` the current item); `{{#name}}…{{/name}}` repeats for each item of a list, or shows once for a value that's set; `{{^name}}…{{/name}}` shows when it's empty. A value goes only in text or inside a quoted attribute; in `style` only a number (`style="width:{{pct}}%"`). Give every list item every key its row prints. No `<script>` or `<style>` inside a template. The file is ≤ 64 KB; one size's filled markup and the CSS ≤ 24 KB each.
+- **Taps:** mark a part of the layout; a tap anywhere else goes where `open` says (`"ui#section"` sets the UI's `location.hash`; default: the tool's page).
+  - `data-run="name@1"` with `data-input='{"id": {{id}}}'` (values bare, filled as JSON) runs one of the tool's own operations as the owner, writes included, then redraws; a `destructive` one asks first.
+  - `data-open="ui#place-{{id}}"` opens the tool's screen there (needs a UI; a place is ≤ 40 letters, digits, `-`, `_`).
+  - `data-show="answer"` shows the `hidden` element with that `id` (an answer, the details), and hides it on the next tap. Nothing is written.
+  - A target shows at least 36 × 36 px and has words (its text or an `aria-label`); at most 24 per size, so show only the rows that fit.
+- **No Refresh button.** Home redraws a widget within seconds of any write to its tool, and `refresh.every` (5m–24h, default 30m) covers the clock and other tools' data. Data from outside (a forecast, a feed) is fetched by an operation the tool's schedule runs and stored; the widget shows what's stored.
+- **Drawing is read-only; taps are not.** The widget operation is `"sideEffect": "read"` and runs with read-only state (any INSERT/UPDATE/DELETE/CREATE throws), other capabilities' read operations only, no `ctx.model`, secret updates dropped. Compute from stored data; never fetch or generate on render. If it takes input (e.g. which list), the owner sets it when placing the widget; default every property so `{}` works.
+- Every widget needs a test case, its result must fill the layout, and so must the sample data; seed data with earlier cases so it shows something real. Hewn draws every size in light and dark with the sample data whenever you change `widgets` or a layout (your check runs the same): it fails one that's cut off, scrolls, draws in the icon's corner, has a tap target too small or without words, or lets data become markup.
+
+#### Card widgets (ABI 2.3)
+
+Still supported, for when the owner asks for a plain card: without `layout`, the operation returns a view for one of five templates and Hewn draws it (sizes `small`, `medium`, `large`). It returns one view, **or one per size** (a missing size uses the nearest); requiring `template` in `outputSchema` breaks per-size views.
+
 - Views (every template takes optional `buttons`; stat, list and text also take `reveal`):
   - `{ "template": "stat", "value": 7, "unit"?: "km", "caption"?: "words to test" }`
   - `{ "template": "list", "items": [{ "title": "…", "detail"?: "…", "value"?: "…" }], "empty"?: "Nothing due" }` (at most 5 items, each with these three fields only)
   - `{ "template": "chart", "kind"?: "bar" | "line", "labels": ["Mon", …], "series": [{ "name": "Sleep", "values": [7.2, …] }], "unit"?: "h", "caption"?: "…" }` (≤ 31 labels, ≤ 3 series, one value per label)
   - `{ "template": "progress", "value": 2, "max": 3, "label"?: "2 of 3 runs", "caption"?: "…" }`
   - `{ "template": "text", "text": "…" (≤ 280 chars), "caption"?: "…" }`
-  - `"buttons": [{ "label": "Got it", "operation": "mark@1", "input"?: { "word": "…", "result": "ok" } }]`
-    (up to 3): each runs one of this capability's own operations, **writes included**, as whoever pressed it (owner on Home, agent in chat; destructive ones confirmed first). The widget then refreshes, so a button can advance it: grade a word, the next shows. Put the item's id in `input`.
-  - `"reveal": "…"` (≤ 280 chars): hidden behind "Show" until tapped, e.g. a practice card's answer. Nothing is written.
-  - Buttons and "Show" share one row (medium fits ~4 labels of 1–2 words).
-- Limits: widget title ≤ 40; list item title and detail, captions and empty text ≤ 80; unit ≤ 12; chart label ≤ 16, series name ≤ 24; progress label ≤ 40, `max` > 0; button label ≤ 24. Unknown view fields fail validation. Write for a glance: the number first.
-- **Drawing is read-only; buttons are not.** The widget operation is `"sideEffect": "read"` and runs with read-only state (any INSERT/UPDATE/DELETE/CREATE throws), other capabilities' read operations only, no `ctx.model`, secret updates dropped. Compute from stored data; never fetch or generate on render. If it takes input (e.g. which list), the owner sets it when placing the widget; default every property so `{}` works.
-- Every widget needs a test case; seed data with earlier cases so it shows something real.
+  - `"buttons": [{ "label": "Got it", "operation": "mark@1", "input"?: { "word": "…", "result": "ok" } }]` (up to 3): each runs one of this capability's own operations, writes included, as whoever pressed it (owner on Home, agent in chat; destructive ones confirmed first), then the widget refreshes. Put the item's id in `input`.
+  - `"reveal": "…"` (≤ 280 chars): hidden behind "Show" until tapped. Nothing is written.
+- Limits: widget title ≤ 40; list item title and detail, captions and empty text ≤ 80; unit ≤ 12; chart label ≤ 16, series name ≤ 24; progress label ≤ 40, `max` > 0; button label ≤ 24. Unknown view fields fail validation.
 
 ### Connections (ABI 2.1)
 

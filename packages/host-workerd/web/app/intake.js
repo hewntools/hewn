@@ -66,7 +66,7 @@ const turnOf = (reply) => ({
     : reply.kind === "answer"
       ? reply.message
     : reply.kind === "widgets"
-      ? [reply.message, ...reply.proposals.map((p, i) => `${i + 1}. ${p.title} (${p.template}; ${p.sizes.join(", ")}${p.replaces ? `; replaces ${p.replaces}` : ""}): ${p.shows}`)].filter(Boolean).join("\n")
+      ? [reply.message, ...reply.proposals.map((p, i) => `${i + 1}. ${p.title} (${p.template ?? "own"}; ${p.sizes.join(", ")}${p.replaces ? `; replaces ${p.replaces}` : ""}): ${p.shows}`)].filter(Boolean).join("\n")
     : reply.kind === "ideas"
       ? [reply.message, `IDEAS\n${reply.ideas.map((d, i) => `${i + 1}. ${draftText(d)}`).join("\n\n")}`].filter(Boolean).join("\n\n")
     : reply.kind === "schedules"
@@ -1107,7 +1107,7 @@ function proposalCard(kind, list, ctx) {
   };
   const details = (r) => {
     const d = r.d;
-    if (kind === "widgets") return [h("div", { class: "small muted row tight" }, TEMPLATE_LABEL[d.template] ?? d.template, sizeList(d.sizes)), d.replaces && h("div", { class: "small muted" }, `Replaces the current “${d.replaces}” widget`), h("div", { class: "small faint" }, "The tool itself stays as it is.")];
+    if (kind === "widgets") return [h("div", { class: "small muted row tight" }, d.template && (TEMPLATE_LABEL[d.template] ?? d.template), sizeList(d.sizes)), d.replaces && h("div", { class: "small muted" }, `Replaces the current “${d.replaces}” widget`), h("div", { class: "small faint" }, "The tool itself stays as it is.")];
     if (kind === "schedules") return [h("div", { class: "small muted" }, d.why), h("div", { class: "small faint" }, "Nothing gets built. Pause or change it under Info › Schedules.")];
     if (kind === "polish") return polishDetails(r);
     const spec = d.spec ?? { operations: [], uses: [], hosts: [], secrets: [] };
@@ -1139,7 +1139,8 @@ function proposalCard(kind, list, ctx) {
     const name = kind === "widgets" ? d.title : kind === "schedules" ? d.operation : mode === "modify" ? `${cap.name} · v${ctx.nextVersion ?? (cap.version ?? 0) + 1}` : d.name;
     // A change's brief says what it changes in the block below, not raw here.
     const purpose = kind === "widgets" ? d.shows : kind === "schedules" ? cadenceText(d.cadence) : kind === "polish" ? "A second look at its design" : mode === "modify" ? !briefOf(d).CHANGES && d.request : d.purpose;
-    const pills = kind === "widgets" ? [kindTag(TEMPLATE_LABEL[d.template] ?? d.template), sizeList(d.sizes, "pill")] : kind === "schedules" ? [kindTag("schedule", "accent")] : kind === "polish" ? [kindTag("polish", "accent")] : toolPills(d);
+    // A plain card names its template; a widget the tool draws has its sizes only.
+    const pills = kind === "widgets" ? [...(d.template ? [kindTag(TEMPLATE_LABEL[d.template] ?? d.template)] : []), sizeList(d.sizes, "pill")] : kind === "schedules" ? [kindTag("schedule", "accent")] : kind === "polish" ? [kindTag("polish", "accent")] : toolPills(d);
     return h(
       "li",
       { class: "proposal-row" },
@@ -1161,7 +1162,7 @@ function proposalCard(kind, list, ctx) {
       if (kind === "widgets") {
         const picked = chosen().map((r) => r.d);
         // A replacement keeps its widget's name, so it stays where it is on Home.
-        const b = await buildWidgets(cap, `Build exactly ${picked.length === 1 ? "this widget" : "these widgets"}:\n${picked.map((p, i) => `${i + 1}. ${p.replaces ? `Change the existing widget "${p.replaces}" (keep its name, give it a new operation version) into ` : ""}"${p.title}" (${p.template}; ${p.sizes.join(", ")}): ${p.shows}`).join("\n")}`, messages, ask);
+        const b = await buildWidgets(cap, `Build exactly ${picked.length === 1 ? "this widget" : "these widgets"}:\n${picked.map((p, i) => `${i + 1}. ${p.replaces ? `Change the existing widget "${p.replaces}" (keep its name, give it a new operation version) into ` : ""}"${p.title}" (${p.template ? `a plain ${p.template} card` : "drawn in the tool's own look"}; ${p.sizes.join(", ")}): ${p.shows}`).join("\n")}`, messages, ask);
         return onBuilt(b);
       }
       if (kind === "polish") {

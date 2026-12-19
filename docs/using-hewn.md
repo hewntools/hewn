@@ -30,6 +30,8 @@ Right-click a tool for its menu. On a phone, press and hold it: the menu opens a
 
 The tool's own page, its Info page and its versions' pages have the same menu under **•••**. Of what arranges Home it keeps **Show on Home**, which brings back a tool you took off Home (a tool in a folder has none).
 
+With the keyboard, Shift+F10 opens the menu of the tile you're on. Up and down go from line to line, and a row (the four on top, **← Earlier** and **Later →**) counts as one line; left and right go along a row. The right arrow opens **Manage** or **Move to folder**, and the left arrow goes back.
+
 Right-click a widget for its menu:
 - On top: **Refresh**, **Open**, **Options** (for a widget that takes options, such as which item to show: the same form as when you added it, with a preview) and **Change**.
 - Its sizes as a row of shapes, for a widget that comes in more than one: click one to switch.
@@ -53,7 +55,7 @@ Right-click a widget for its menu:
 - Drag tiles to move them. On a phone, hold a tile until it lifts, then drag it: a dashed gap shows where it will land. A swipe still scrolls Home, and a lifted tile held at the top or bottom of the screen scrolls it too. Without dragging: a tile's menu has **← Earlier** and **Later →**, one place at a time. On a phone, open that menu outside Edit Home (press and hold the tile): in Edit Home a hold lifts the tile.
 - **My order** or **A–Z** sets how your tools are ordered. With **A–Z** they stay in alphabetical order, and a new tool lands in its place. A folder stands among the tools by its name. Widgets stay where they are, and you can still drag a widget. A tool can't be moved to another place, but you can still drag it onto a tool or a folder to put it in a folder, and out of an open folder. **My order** keeps every tile where it is at that moment, and tools move again.
 - Drag a widget's bottom right corner to resize it: an outline snaps to the sizes the widget comes in. The tag under the widget shows its size as a shape; tap it to pick another. × removes the widget.
-- × on a tool hides it from Home. Search still finds it, marked *Hidden*. **Hidden**, with how many are hidden, opens the drawer of hidden tools at the bottom of Home: + on a tool puts it back at the end of Home (in its place with A–Z). With a mouse you can also drag it from the drawer to where you want it.
+- × on a tool hides it from Home. Search still finds it, marked *Hidden*. **Hidden**, with how many are hidden, opens the drawer of hidden tools at the bottom of Home: + on a tool puts it back at the end of Home (in its place with A–Z). With a mouse you can also drag it from the drawer to where you want it. **Close**, Esc or a tap on Home's empty space closes the drawer.
 - **+ Add widget** shows every widget your tools offer, drawn at each size it comes in, side by side. Tap the size you want, then **Add to Home**. Where the sizes don't fit side by side, as on a phone, swipe them sideways: a small bar under them shows how much more there is.
 - **Done** (or Esc) saves.
 
