@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Widgets on Home: a placed widget, Add a widget, a widget's options, and a tool's widgets.
-import { ago, api, appIcon, capRef, caps, chip, closeMenu, confirmDialog, enc, fail, h, hueOf, iconUrl, menuFrom, modal, pickerSheet, sheetActions, sheetHead, toast, withContextMenu } from "../kit.js";
+import { ago, api, appIcon, capRef, caps, chip, closeMenu, confirmDialog, enc, fail, h, hueOf, iconUrl, menuFrom, modal, pickerSheet, sheetActions, sheetHead, tileOpener, toast, withContextMenu } from "../kit.js";
 import { isDark } from "./appearance.js";
 import { go, goAfter, put, routeAgain } from "./frame.js";
 import { storedEntry } from "./home.js";
@@ -142,8 +142,7 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
   // A widget its tool draws says it under the tile (the tool's drawing has no room of Hewn's in it).
   const tileMark = h("button", { type: "button", class: "tile-mark", hidden: true });
   const label = `${e.title ?? e.widget}, ${c.name} widget`;
-  const el = h("div", { class: `tile-widget w-${e.size}`, role: "button", tabindex: 0, "data-key": e.key }, slot, staleNote, tileMark);
-  el.setAttribute("aria-label", label);
+  const el = h("div", { class: `tile-widget w-${e.size}`, "data-key": e.key }, slot, staleNote, tileMark);
   const askFix = () => askFixLatest(c, (f) => f.caller === `widget:${c.id}/${e.widget}`, { caller: `widget:${c.id}/${e.widget}`, operation: e.widget, error: e.error, input: JSON.stringify(e.input ?? {}) }).catch(fail);
   // The tool's drawing, once this widget has one: kept between draws, so a redraw posts to the frame that's there.
   let own = null;
@@ -290,8 +289,7 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
   // The tool's screen, at a place in it when there is one. `screen`: a tap that opens it (the tool has a screen).
   const openAt = (place, screen = !!e.open) => (c.building && !c.version ? go(`#/b/${c.building.buildId}`) : c.ui && screen ? go(`#/app/${enc(c.id)}${place ? `?at=${enc(place)}` : ""}`) : openCapability(c).catch(fail));
   const open = () => openAt(section);
-  el.addEventListener("click", open);
-  el.addEventListener("keydown", (ev) => (ev.key === "Enter" || ev.key === " ") && ev.target === el && (ev.preventDefault(), open()));
+  tileOpener(el, open)(label);
   const menu = () => [
     ["Open", open],
     !e.missing && ["Refresh", refresh],

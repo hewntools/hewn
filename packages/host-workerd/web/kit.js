@@ -724,6 +724,29 @@ export const menuFrom = (btn, items) => {
 };
 
 /** Long-press for touch; right-click for mouse. Suppresses the click that follows a long-press. */
+/**
+ * A tile's open action as an element of its own (hewn #403). A tile holds buttons of its own (a widget's, the mark of
+ * a failed refresh, Edit Home's × and size tag), and an element with the button role around them would make them
+ * presentational: a screen reader could read the tile as one button and never offer them. So the tile is a group
+ * that carries its name, and a button that opens it covers the tile as its first child: Tab reaches it before the
+ * tile's other buttons, which sit beside it, and its focus ring is the tile's. A pointer's press goes through it to
+ * what is under it, and the tile opens from there, unless the press was on another control of the tile.
+ * `focus()` on the tile focuses its open action. Returns `named(label)`, which names the tile and its open action.
+ */
+export function tileOpener(el, open) {
+  const btn = h("button", { type: "button", class: "tile-open" });
+  el.prepend(btn);
+  el.setAttribute("role", "group");
+  el.removeAttribute("tabindex");
+  el.focus = (options) => btn.focus(options);
+  el.addEventListener("click", (ev) => {
+    const at = ev.target.closest?.("button, a[href], input, select, textarea, [role=button]");
+    if (at && at !== btn && el.contains(at)) return;
+    open();
+  });
+  return (label) => (el.setAttribute("aria-label", label), btn.setAttribute("aria-label", label));
+}
+
 export function withContextMenu(el, items) {
   let timer;
   let longPressed = false;
