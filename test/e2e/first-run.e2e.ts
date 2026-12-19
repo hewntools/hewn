@@ -4576,7 +4576,7 @@ export const operations = {
     // And a card widget with a button of its own, from a copy of the counter fixture (earlier steps delete theirs).
     const counterDir = join(root, "tile-counter");
     cpSync(join(FIX, "widget-counter"), counterDir, { recursive: true });
-    writeFileSync(join(counterDir, "capability.json"), readFileSync(join(counterDir, "capability.json"), "utf8").replace('"id": "widget-counter"', '"id": "tile-counter"'));
+    writeFileSync(join(counterDir, "capability.json"), readFileSync(join(counterDir, "capability.json"), "utf8").replace('"id": "widget-counter"', '"id": "tile-counter"').replace('"name": "Widget Counter"', '"name": "Tile Counter"'));
     const counted = await sv.admin("install", { name: "Tile Counter", purpose: "Counts", id: "tile-counter", dir: counterDir, wait: true });
     if (counted.status !== "promoted") throw new Error(counted.log?.join("\n"));
     const api = (path: string, method: string, body?: unknown) => page.evaluate(([path, method, body]: (string | undefined)[]) => fetch(path!, { method, headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body }).then((r) => r.status), [path, method, body === undefined ? undefined : JSON.stringify(body)]);
