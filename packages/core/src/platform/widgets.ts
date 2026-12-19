@@ -97,15 +97,22 @@ export class Widgets extends Domain {
   }
 
   /**
-   * Home: an ordered layout of capability icons and placed widgets. Icons the layout doesn't name
+   * Home: an ordered layout of capability icons, placed widgets and folders of tools. Icons the layout doesn't name
    * (new capabilities, or no layout yet) are left for the client to append; widgets whose
-   * capability is gone are dropped, and those whose widget is gone are kept as `missing`.
+   * capability is gone are dropped, and those whose widget is gone are kept as `missing`. A folder
+   * keeps the tools still there, and is dropped once it has none.
    */
   homeLayout(owner: Agent): HomeEntryView[] {
     requireOwner(owner);
     const visible = new Set(this.platform.list(owner).filter((c) => c.kind !== "connection").map((c) => c.id));
     const out: HomeEntryView[] = [];
     for (const e of this.registry.getKv<HomeEntry[]>(HOME_LAYOUT) ?? []) {
+      if (e.type === "folder") {
+        // A folder shows the tools it still has; when its last one is gone, so is the folder.
+        const ids = e.ids.filter((id) => visible.has(id));
+        if (ids.length) out.push({ type: "folder", key: e.key, name: e.name, ids });
+        continue;
+      }
       if (!visible.has(e.id)) continue;
       if (e.type === "icon") {
         out.push(e);
@@ -146,21 +153,40 @@ export class Widgets extends Domain {
     requireOwner(owner);
     if (!Array.isArray(entries) || entries.length > 200) throw new PlatformError("invalid_request", "send { entries: [...] } (at most 200)");
     if (sort !== undefined && sort !== null && sort !== "az") throw new PlatformError("invalid_request", 'sort is "az" or null');
-    const visible = new Set(this.platform.list(owner).map((c) => c.id));
+    const listed = this.platform.list(owner);
+    const visible = new Set(listed.map((c) => c.id));
+    // What a folder may hold: tools, never a connection.
+    const tools = new Set(listed.filter((c) => c.kind !== "connection").map((c) => c.id));
     const keys = new Set<string>();
+    // The tools that have their place (an icon, or in a folder): each is in one place, the first that names it.
+    const inPlace = new Set<string>();
     const clean: HomeEntry[] = [];
     // Widgets already placed, by key: one whose options a later version no longer takes still saves
     // (it shows its error until the owner sets new options), so it can't block moving everything else.
     const placed = new Map((this.registry.getKv<HomeEntry[]>(HOME_LAYOUT) ?? []).flatMap((e) => (e.type === "widget" ? [[e.key, e] as const] : [])));
     for (const raw of entries as Record<string, unknown>[]) {
+      if (raw?.type === "folder") {
+        const key = String(raw.key ?? "");
+        if (!/^[A-Za-z0-9_-]{1,40}$/.test(key) || keys.has(key)) throw new PlatformError("invalid_request", "each folder needs its own key");
+        keys.add(key);
+        const name = typeof raw.name === "string" ? raw.name.trim() : "";
+        if (!name || name.length > 60) throw new PlatformError("invalid_request", "a folder's name is 1 to 60 characters");
+        if (!Array.isArray(raw.ids) || !raw.ids.every((x) => typeof x === "string")) throw new PlatformError("invalid_request", 'a folder is { type: "folder", key, name, ids: [...] }');
+        // Gone since the page loaded, a connection, or already in its place: left out. A folder left with no tool isn't kept.
+        const ids = [...new Set(raw.ids as string[])].filter((id) => tools.has(id) && !inPlace.has(id));
+        for (const id of ids) inPlace.add(id);
+        if (ids.length) clean.push({ type: "folder", key, name, ids });
+        continue;
+      }
       const id = String(raw?.id ?? "");
       if (!visible.has(id)) continue; // gone since the page loaded
       if (raw.type === "icon") {
         // hidden: off Home (Edit Home's ×); it still shows in search, and keeps its place.
-        if (!clean.some((e) => e.type === "icon" && e.id === id)) clean.push({ type: "icon", id, ...(raw.hidden === true ? { hidden: true as const } : {}) });
+        if (!inPlace.has(id)) clean.push({ type: "icon", id, ...(raw.hidden === true ? { hidden: true as const } : {}) });
+        inPlace.add(id);
         continue;
       }
-      if (raw.type !== "widget") throw new PlatformError("invalid_request", 'each entry is { type: "icon", id, hidden? } or { type: "widget", key, id, widget, size, input? }');
+      if (raw.type !== "widget") throw new PlatformError("invalid_request", 'each entry is { type: "icon", id, hidden? }, { type: "folder", key, name, ids } or { type: "widget", key, id, widget, size, input? }');
       const key = String(raw.key ?? "");
       if (!/^[A-Za-z0-9_-]{1,40}$/.test(key) || keys.has(key)) throw new PlatformError("invalid_request", "each placed widget needs its own key");
       keys.add(key);
@@ -188,8 +214,8 @@ export class Widgets extends Domain {
     else if (sort === null) this.registry.deleteKv(HOME_SORT);
     const placedKeys = new Set(clean.flatMap((e) => (e.type === "widget" ? [widgetKey(e.id, e.widget, e.input ?? {})] : [])));
     for (const key of this.seen.keys()) if (!placedKeys.has(key)) this.seen.delete(key);
-    // Icons keep their place in the capability order too (search, agents' lists).
-    this.registry.setHomeOrder(clean.filter((e) => e.type === "icon").map((e) => e.id));
+    // Icons keep their place in the capability order too (search, agents' lists); a folder's tools where the folder is.
+    this.registry.setHomeOrder(clean.flatMap((e) => (e.type === "icon" ? [e.id] : e.type === "folder" ? e.ids : [])));
     return this.homeLayout(owner);
   }
 
@@ -296,9 +322,12 @@ export function dropFromHome(registry: Registry, capabilityId: string, widget: s
   if (layout) registry.setKv(HOME_LAYOUT, layout.filter((e) => !(e.type === "widget" && e.id === capabilityId && e.widget === widget)));
 }
 
-export type HomeEntry = { type: "icon"; id: string; hidden?: true } | { type: "widget"; key: string; id: string; widget: string; size: WidgetSize; input?: Record<string, unknown> };
+export type HomeEntry = HomeFolder | { type: "icon"; id: string; hidden?: true } | { type: "widget"; key: string; id: string; widget: string; size: WidgetSize; input?: Record<string, unknown> };
+/** A folder on Home (0.4.17): a name and the tools in it, in order. It holds tools only, never a widget or a folder, and each tool is in one place. */
+export type HomeFolder = { type: "folder"; key: string; name: string; ids: string[] };
 /** A layout entry as Home draws it: placed widgets carry their title, sizes and last view. */
 export type HomeEntryView =
+  | HomeFolder
   | { type: "icon"; id: string; hidden?: true }
   | (Extract<HomeEntry, { type: "widget" }> & {
       title?: string;

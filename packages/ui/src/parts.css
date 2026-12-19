@@ -351,6 +351,9 @@ button .loader svg, .btn .loader svg { filter: none; }
 /* Folders: a glass tile the size of an icon with its first four tools, and the glass panel it opens in. */
 .app-icon.folder-tile { --mini: calc(var(--size) * .32); display: inline-grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; place-items: center; gap: calc(var(--size) * .07); padding: calc(var(--size) * .13); box-sizing: border-box; background: var(--surface); }
 .folder-tile > .app-icon { --size: var(--mini); box-shadow: none; }
+/* Into a folder by dragging: the tile that has taken hold (.drop-into) is ringed, 2 px of --accent-ink 3 px off its icon. A tool shows as the folder it will be; a folder (.is-folder) grows a little. */
+.tile.drop-into .app-icon.folder-tile { outline: 2px solid var(--accent-ink); outline-offset: 3px; }
+.tile.drop-into.is-folder .app-icon.folder-tile { transform: scale(1.1); transition: transform var(--dur) var(--ease); }
 dialog.folder { width: fit-content; max-width: 92vw; padding: var(--s5) var(--s5) var(--s4); background: var(--sheen), var(--surface); }
 dialog.folder::backdrop { background: color-mix(in oklch, var(--scrim) 60%, transparent); -webkit-backdrop-filter: none; backdrop-filter: none; }
 dialog.folder > h2 { margin: 0 0 var(--s4); font-size: var(--fs-lg); text-align: center; }
