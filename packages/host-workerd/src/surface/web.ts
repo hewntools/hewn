@@ -1020,7 +1020,9 @@ async function capabilityList(platform: Platform, owner: Agent) {
     return b ? { buildId: b.buildId, progress: b.state.progress, step: b.state.step, tests: b.state.tests ?? null } : null;
   };
   // A build held for the owner, per tool (the newest): opening the tool shows it, whatever was built since.
-  const held = new Map(platform.registry.buildsInReview().map((b) => [b.capabilityId, b.id]));
+  // Read once per answer, and without their logs (hewn #404).
+  const inReview = platform.registry.heldBuildHeads();
+  const held = new Map(inReview.map((b) => [b.capabilityId, b.id]));
   // Each tool's row, read once (the sort below would read it at every comparison).
   const listed = platform.list(owner).map((c) => ({ c, row: platform.registry.getCapability(c.id) }));
   const order = (row: CapabilityRow | undefined) => row?.homeOrder ?? Number.MAX_SAFE_INTEGER;
@@ -1079,11 +1081,11 @@ async function capabilityList(platform: Platform, owner: Agent) {
     // The builder writes the icon first, so a new capability has its own tile while it builds.
     pending.push(unbuilt({ id: b.capabilityId, name: b.name, purpose: b.purpose, buildId: b.buildId, status: "building", glyph: await platform.buildGlyph(b.buildId), connection: b.connection }));
   }
-  for (const b of platform.registry.buildsInReview().filter((b) => b.kind === "create" && !caps.some((c) => c.id === b.capabilityId))) {
+  for (const b of inReview.filter((b) => b.kind === "create" && !caps.some((c) => c.id === b.capabilityId))) {
     const req = b.request as { name?: string; purpose?: string; kind?: string };
     const name = platform.registry.getCapability(b.capabilityId)?.name ?? req.name ?? b.capabilityId;
     // The glyph its build drew stays on its tile while it waits (from the frozen candidate: its workspace is gone).
-    pending.push(unbuilt({ id: b.capabilityId, name, purpose: req.purpose ?? "", buildId: b.id, status: "review", glyph: await platform.buildGlyph(b.id, b.review?.contentHash), connection: !!b.review?.connection || req.kind === "connection" }));
+    pending.push(unbuilt({ id: b.capabilityId, name, purpose: req.purpose ?? "", buildId: b.id, status: "review", glyph: await platform.buildGlyph(b.id, b.contentHash ?? undefined), connection: b.connection || req.kind === "connection" }));
   }
   return [...caps, ...pending];
 }

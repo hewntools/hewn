@@ -160,16 +160,25 @@ describe("Home's tool list, as an open Home polls it", () => {
     const served = await http(`/api/builds/${tool.buildId}/icon`);
     assert.deepEqual([served.status, served.headers["content-type"], served.body], [200, "image/svg+xml", glyphSvg(cellsFromSvg(glyph)!)]);
     assert.equal((await http(`/api/builds/${plain.buildId}/icon`)).status, 404);
-    // The list is asked for again and again: a held build's glyph is read from storage once.
+    // The list is asked for again and again: a held build's glyph is read from storage once, and no held build is read
+    // whole (its row comes with its log and its review: hewn #404).
     const reads: string[] = [];
+    const whole: string[] = [];
     const get = t.platform.blobs.get.bind(t.platform.blobs);
+    const { registry } = t.platform;
+    const [getBuild, inReview] = [registry.getBuild.bind(registry), registry.buildsInReview.bind(registry)];
     t.platform.blobs.get = (key: string) => (reads.push(key), get(key));
+    registry.getBuild = (id) => (whole.push(id), getBuild(id));
+    registry.buildsInReview = () => (whole.push("in review"), inReview());
     try {
       for (let i = 0; i < 3; i++) await poll();
     } finally {
       t.platform.blobs.get = get;
+      registry.getBuild = getBuild;
+      registry.buildsInReview = inReview;
     }
     assert.deepEqual(reads.filter((k) => k.startsWith("versions/")), [], "no candidate read again for the list");
+    assert.deepEqual(whole, [], "no build read whole for the list, a held one's included");
     // Storage that doesn't answer for a candidate: no glyph this time, and nothing is remembered, so the next ask has it.
     const late = await made("Held Late", "held-late", SEED, true);
     const key = `versions/${t.platform.registry.getBuild(late.buildId)!.review!.contentHash}.json`;
