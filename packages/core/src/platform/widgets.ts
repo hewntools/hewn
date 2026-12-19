@@ -18,6 +18,8 @@ import type { Registry } from "../registry.ts";
  * Hewn lets the version's files go. By layout file and offered sizes, which is all the reading depends on.
  */
 const layoutsRead = new WeakMap<Files, Map<string, ReturnType<typeof parseLayout>>>();
+/** What has been read of a version's layouts so far, to look at and not to change (a test's way to see it is read once). */
+export const layoutsReadOf = (files: Files): ReadonlyMap<string, ReturnType<typeof parseLayout>> | undefined => layoutsRead.get(files);
 
 export class Widgets extends Domain {
   /**
@@ -97,6 +99,16 @@ export class Widgets extends Domain {
   }
 
   /**
+   * Home's folders alone, as homeLayout gives them: what search needs to find a tool by its folder's name, without
+   * the widgets' views and the gallery that GET /home carries.
+   */
+  homeFolders(owner: Agent): HomeFolder[] {
+    requireOwner(owner);
+    const visible = new Set(this.platform.list(owner).filter((c) => c.kind !== "connection").map((c) => c.id));
+    return (this.registry.getKv<HomeEntry[]>(HOME_LAYOUT) ?? []).flatMap((e) => (e.type === "folder" ? folderShown(e, visible) : []));
+  }
+
+  /**
    * Home: an ordered layout of capability icons, placed widgets and folders of tools. Icons the layout doesn't name
    * (new capabilities, or no layout yet) are left for the client to append; widgets whose
    * capability is gone are dropped, and those whose widget is gone are kept as `missing`. A folder
@@ -108,9 +120,7 @@ export class Widgets extends Domain {
     const out: HomeEntryView[] = [];
     for (const e of this.registry.getKv<HomeEntry[]>(HOME_LAYOUT) ?? []) {
       if (e.type === "folder") {
-        // A folder shows the tools it still has; when its last one is gone, so is the folder.
-        const ids = e.ids.filter((id) => visible.has(id));
-        if (ids.length) out.push({ type: "folder", key: e.key, name: e.name, ids });
+        out.push(...folderShown(e, visible));
         continue;
       }
       if (!visible.has(e.id)) continue;
@@ -281,16 +291,19 @@ export class Widgets extends Domain {
    * A press on a placed widget's button (Home), in one step: Hewn runs it only if the widget's current view (its last
    * one, at its size) declares that button with that input, as the owner, then runs the widget again and gives back
    * its redrawn view. A destructive one runs only once the owner said yes (`confirmed`): without it, the answer is
-   * `confirm` and nothing ran.
+   * `confirm` and nothing ran. On a widget its tool draws, a press is a tap by its id (`tap`): the view's own table
+   * says what it runs and with what input, so the page that shows the widget chooses neither.
    */
-  async pressHomeWidget(owner: Agent, key: string, press: { operation: string; input?: unknown }, confirmed = false): Promise<HomeRefresh | { confirm: true }> {
+  async pressHomeWidget(owner: Agent, key: string, press: { operation?: string; input?: unknown; tap?: string }, confirmed = false): Promise<HomeRefresh | { confirm: true }> {
     const entry = this.homeLayout(owner).find((e) => e.type === "widget" && e.key === key) as Extract<HomeEntryView, { type: "widget" }> | undefined;
     if (!entry || entry.missing) throw new PlatformError("not_found", "no such widget on Home");
     const view = entry.view ? viewFor(entry.view as WidgetOutput | OwnWidgetOutput, entry.size) : undefined;
     const same = (a: unknown, b: unknown) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
     if (!view) throw new PlatformError("conflict", `${entry.title ?? entry.widget} hasn't drawn a view yet, so it has no buttons to press`);
-    // A card's buttons: a widget the tool draws has none.
-    const button = view.template === "own" ? undefined : view.buttons?.find((b) => b.operation === press.operation && same(b.input, press.input));
+    // A card has buttons; a widget the tool draws has taps, of which only one that runs an operation comes here
+    // (Home opens the tool or shows a hidden part itself).
+    const tap = view.template === "own" ? view.taps?.find((t) => t.id === press.tap) : undefined;
+    const button = view.template === "own" ? (tap && "run" in tap ? { operation: tap.run, input: tap.input } : undefined) : view.buttons?.find((b) => b.operation === press.operation && same(b.input, press.input));
     if (!button) throw new PlatformError("conflict", `${entry.title ?? entry.widget} doesn't show that button now: its view has changed since`);
     const [name, v] = button.operation.split("@");
     const op = this.activeManifest(entry.id).operations.find((o) => o.name === name && o.version === Number(v));
@@ -322,6 +335,11 @@ export function dropFromHome(registry: Registry, capabilityId: string, widget: s
   if (layout) registry.setKv(HOME_LAYOUT, layout.filter((e) => !(e.type === "widget" && e.id === capabilityId && e.widget === widget)));
 }
 
+/** A stored folder as Home shows it: the tools it still has; when its last one is gone, so is the folder. */
+const folderShown = (e: HomeFolder, visible: Set<string>): HomeFolder[] => {
+  const ids = e.ids.filter((id) => visible.has(id));
+  return ids.length ? [{ type: "folder", key: e.key, name: e.name, ids }] : [];
+};
 export type HomeEntry = HomeFolder | { type: "icon"; id: string; hidden?: true } | { type: "widget"; key: string; id: string; widget: string; size: WidgetSize; input?: Record<string, unknown> };
 /** A folder on Home (0.4.17): a name and the tools in it, in order. It holds tools only, never a widget or a folder, and each tool is in one place. */
 export type HomeFolder = { type: "folder"; key: string; name: string; ids: string[] };

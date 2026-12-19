@@ -38,7 +38,7 @@ export const operations = {
 A widget shows the tool's data on Home and in agents' chats. The manifest declares it, with a read operation behind it. There are two kinds:
 
 - **A card widget:** the operation returns a view for one of five templates (a number, a list, a chart, progress, text), and Hewn draws the card.
-- **A widget the tool draws** (ABI 2.8): the manifest names a layout, `ui/widgets/NAME.html`, with the widget's CSS and a `<template data-size="…">` for each size it offers. Hewn fills it with what the operation returns (`{{title}}`, `{{#books}}…{{/books}}`) and shows it on Home in the tool's own look.
+- **A widget the tool draws** (ABI 2.8): the manifest names a layout, `ui/widgets/NAME.html`, with the widget's CSS and a `<template data-size="…">` for each size it offers. Hewn fills it with what the operation returns (`{{title}}`, `{{#books}}…{{/books}}`) and shows it on Home in the tool's own look. A part of it can take a tap: run one of the tool's operations (`data-run`), open the tool's screen at a place (`data-open`), or show a hidden part (`data-show`). [Taps](../spec/tools.md#a-widget-the-tool-draws-since-28) has the three kinds.
 
 No script a tool wrote runs in a widget. Hewn shows a tool's drawing in a frame where only Hewn's own script runs: values from the data go in as text, and a script, a handler, a link, or an image, font or style sheet from an outside address is left out. [Writing a tool](../spec/tools.md#widgets-since-23) has the rules.
 
@@ -47,7 +47,19 @@ Before a version with a widget the tool draws goes live, Hewn draws it at every 
 - the layout holds something Hewn leaves out;
 - content is cut off at a size;
 - something sits in the top right corner, where Hewn puts the tool's icon;
-- a value from the data could become markup.
+- a value from the data could become markup;
+- a tap runs an operation the tool lacks, or sends an input the operation doesn't take;
+- a tap opens the screen of a tool that has none;
+- a size holds more than 24 tap targets, a tap opens a place that isn't one, or a tap shows a part whose id the data left empty;
+- a tap target shows under 36 × 36 px of itself, or has no words;
+- a tap shows a part the widget doesn't have;
+- a part of the widget would scroll.
+
+A part that a tap shows is drawn too, and held to the same list with it shown.
+
+Whether content is cut off or scrolls, whether a tap target is big enough, and whether the corner is free depend on where text ends. Hewn measures them in Arial's widths; on a machine with none of the fonts cut to them, these aren't checked, and the build's log says so ([Troubleshooting](troubleshooting.md#building)).
+
+Drawing a widget takes a Chromium-based browser on the machine Hewn runs on. Where Hewn finds none, the build's log says the widget check was skipped, and only four of these are checked: a value from the data that could become markup, a tap's operation and input, a tap that opens the screen of a tool that has none, and the tap targets that would take no tap (more than 24 at a size, a place that isn't one, or a part whose id the data left empty). The frame on Home still leaves out what Hewn leaves out.
 
 [What validation holds it to](../spec/tools.md#a-widget-the-tool-draws-since-28) has each of these, and what the check can't see.
 

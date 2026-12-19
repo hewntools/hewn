@@ -222,7 +222,7 @@ textarea.composer-input { flex: 1; min-height: 44px; max-height: 40vh; resize: n
    its ::before spans the 6 px between the two. Escape puts it away: the client gives it `hidden` until the pointer
    and the focus have left. Where it sits is its place's rule (the way into Edit Home and the mark under a widget,
    further down); .end ends it at its control's end, for a control near the window's right edge. */
-.tip { position: absolute; z-index: 40; width: max-content; max-width: min(280px, calc(100vw - 2 * var(--s4))); padding: 5px 9px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--sheen), var(--surface-overlay); box-shadow: var(--hl), var(--shadow); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); font-size: var(--fs-xs); line-height: 1.35; color: var(--text); opacity: 0; visibility: hidden; transition: opacity var(--dur) var(--ease), visibility 0s linear var(--dur); }
+.tip { position: absolute; z-index: 40; cursor: default; width: max-content; max-width: min(280px, calc(100vw - 2 * var(--s4))); padding: 5px 9px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--sheen), var(--surface-overlay); box-shadow: var(--hl), var(--shadow); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); font-size: var(--fs-xs); line-height: 1.35; color: var(--text); opacity: 0; visibility: hidden; transition: opacity var(--dur) var(--ease), visibility 0s linear var(--dur); }
 .tip::before { content: ""; position: absolute; inset: -7px 0; z-index: -1; }
 @media (hover: hover) { :hover + .tip, .tip:hover { opacity: 1; visibility: visible; transition-delay: 400ms; } }
 :focus-visible + .tip { opacity: 1; visibility: visible; transition-delay: 0s; }
@@ -314,17 +314,32 @@ button .loader svg, .btn .loader svg { filter: none; }
 /* A press shows on the preview, about its middle: the button over it is empty. */
 .size-pick:has(> button:active) > .size-preview { transform: translate(calc(var(--w) * var(--k) * .01), calc(var(--h) * var(--k) * .01)) scale(calc(var(--k) * .98)); }
 .size-pick:has(> button[aria-pressed="true"])::before { content: ""; border-radius: var(--radius-lg); outline: 2px solid var(--accent-ink); outline-offset: 6px; pointer-events: none; }
+/* A small bar for a row that scrolls sideways, to stand under it while the row doesn't fit: a phone's own bar shows
+   only during a swipe, so nothing would say there is more. Its <i> is the part in view; the page sets its width and
+   its margin-left in %. The bar is 14 px tall so that a finger can take it; its track and thumb are 4 px.
+   It is the one bar: the row it follows puts the browser's own away. */
+.scroll-bar { position: relative; height: 14px; touch-action: none; }
+.scroll-bar::before { content: ""; position: absolute; inset: 5px 0; border-radius: var(--radius-sm); background: var(--surface-3); }
+.scroll-bar > i { position: relative; top: 5px; display: block; height: 4px; border-radius: var(--radius-sm); background: var(--text-3); }
+:has(+ .scroll-bar) { scrollbar-width: none; }
+:has(+ .scroll-bar)::-webkit-scrollbar { display: none; }
 /* Edit Home: the grip at a widget's corner (drag to resize), and the faded way in at the window's corner. */
 .resize-grip { position: absolute; right: -5px; bottom: -5px; z-index: 2; width: 22px; height: 22px; border: solid var(--text); border-width: 0 3px 3px 0; border-bottom-right-radius: var(--radius-lg); opacity: .9; cursor: nwse-resize; touch-action: none; }
 .resize-grip::after { content: ""; position: absolute; inset: -9px; }
-.home-edit { position: fixed; right: var(--s4); bottom: var(--s4); z-index: 5; display: inline-grid; place-items: center; width: 36px; height: 36px; min-height: 0; padding: 0; border: 0; border-radius: var(--radius-pill); background: none; color: var(--text-3); opacity: .7; transition: opacity var(--dur) var(--ease), background var(--dur) var(--ease); }
+/* The outline the grip's drag draws from the widget's top left corner, snapped to the box of a size it comes in; the
+   page sets its width and height. */
+.resize-outline { position: absolute; left: 0; top: 0; z-index: 2; box-sizing: border-box; border: 2px dashed var(--accent-ink); border-radius: var(--radius-lg); pointer-events: none; }
+/* Its place above the window's bottom edge and its size: Home's end (.home in the web client's app.css) leaves room for
+   both, so they are said once, here. */
+:root { --home-edit-bottom: var(--s4); --home-edit-size: 36px; }
+.home-edit { position: fixed; right: var(--s4); bottom: var(--home-edit-bottom); z-index: 5; display: inline-grid; place-items: center; width: var(--home-edit-size); height: var(--home-edit-size); min-height: 0; padding: 0; border: 0; border-radius: var(--radius-pill); background: none; color: var(--text-3); opacity: .7; transition: opacity var(--dur) var(--ease), background var(--dur) var(--ease); }
 .home-edit svg { width: 19px; height: 19px; fill: currentColor; shape-rendering: crispEdges; }
 .home-edit:hover, .home-edit:focus-visible { background: var(--surface-2); color: var(--text); opacity: 1; }
 /* Its tooltip sits over it and ends at its right edge, so it stays inside the window's corner. */
-.home-edit + .tip { position: fixed; z-index: 5; right: var(--s4); bottom: calc(var(--s4) + 36px + 6px); }
+.home-edit + .tip { position: fixed; z-index: 5; right: var(--s4); bottom: calc(var(--home-edit-bottom) + var(--home-edit-size) + 6px); }
 @media (max-width: 640px) {
-  .home-edit { right: var(--s3); bottom: calc(var(--s3) + env(safe-area-inset-bottom, 0px)); }
-  .home-edit + .tip { right: var(--s3); bottom: calc(var(--s3) + env(safe-area-inset-bottom, 0px) + 36px + 6px); }
+  :root { --home-edit-bottom: calc(var(--s3) + env(safe-area-inset-bottom, 0px)); }
+  .home-edit, .home-edit + .tip { right: var(--s3); }
 }
 /* Moving a tile on a phone: the tile under the finger, and the place it will land. The tile stays in Edit Home's grid
    while it moves, so the part also names itself there: that outweighs the grid's own rules for a tile. */
@@ -338,7 +353,10 @@ button .loader svg, .btn .loader svg { filter: none; }
 .jw-own.loading { align-items: center; justify-content: center; }
 .jw-own.loading > .app-icon:not(.jw-mark) { --size: 32px; opacity: .5; filter: saturate(.5); }
 .jw-own.stale > iframe { opacity: .7; }
-.jw-own.busy::after { content: ""; position: absolute; left: var(--s4); right: var(--s4); top: 1px; height: 2px; border-radius: var(--radius-xs); background: var(--accent); animation: ws-pulse 1.6s var(--ease) infinite; }
+/* A tap that has run for over half a second: the tile's top edge lit, from its left side to its right one. The line
+   follows the tile's corners down and thins out at the sides. It lies over the whole tile and takes no pointer, so
+   Hewn's buttons under it stay in reach. */
+.jw-own.busy::after { content: ""; position: absolute; inset: 0; border-top: 2px solid var(--accent); border-radius: inherit; pointer-events: none; animation: ws-pulse 1.6s var(--ease) infinite; }
 /* A failed redraw's mark, under the widget's tile: the warn dot and when it last drew. */
 .tile-mark { position: absolute; top: calc(100% + 6px); left: var(--s1); display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 0; border: 0; background: none; font-size: var(--fs-xs); color: var(--warn); white-space: nowrap; }
 .tile-mark:hover { background: none; color: var(--warn); }

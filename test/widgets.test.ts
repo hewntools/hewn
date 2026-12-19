@@ -284,6 +284,9 @@ describe("widgets: running", () => {
     // Its tools gone, the folder shows the ones it still has, then isn't there.
     (t.platform as any).registry.setKv("home:layout", [{ type: "folder", key: "f1", name: "Counters", ids: ["ui-counter", "gone"] }, { type: "folder", key: "f2", name: "Gone", ids: ["gone"] }]);
     assert.deepEqual(t.platform.homeLayout(USER), [{ type: "folder", key: "f1", name: "Counters", ids: ["ui-counter"] }]);
+    // The folders alone, for search: the same, and the owner's only.
+    assert.deepEqual(t.platform.homeFolders(USER), [{ type: "folder", key: "f1", name: "Counters", ids: ["ui-counter"] }]);
+    assert.throws(() => t.platform.homeFolders(t.claude), /owner/);
   });
 
   test("a folder never holds a connection, and its key is its own among the widgets' keys too (#271)", async () => {

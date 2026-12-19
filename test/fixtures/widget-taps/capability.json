@@ -1,0 +1,119 @@
+{
+  "id": "widget-taps",
+  "name": "Widget Taps",
+  "purpose": "Test fixture: a list whose widget, drawn by the tool, takes taps: tick an item, open it, show a hidden line, clear the ticked ones.",
+  "abi": "2.8",
+  "operations": [
+    {
+      "name": "add",
+      "description": "Add an item",
+      "version": 1,
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "toggle",
+      "description": "Tick an item, or untick it",
+      "version": 1,
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "done"
+        ],
+        "properties": {
+          "done": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "clear_done",
+      "description": "Remove every ticked item",
+      "version": 1,
+      "sideEffect": "destructive",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "removed"
+        ],
+        "properties": {
+          "removed": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "widget_list",
+      "description": "The list, for the widget's layout",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object"
+      }
+    }
+  ],
+  "widgets": [
+    {
+      "name": "list",
+      "version": 1,
+      "title": "List",
+      "operation": "widget_list@1",
+      "layout": "ui/widgets/list.html",
+      "sizes": [
+        "small",
+        "large"
+      ],
+      "open": "ui"
+    }
+  ],
+  "ui": {
+    "available": true
+  }
+}

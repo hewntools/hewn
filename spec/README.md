@@ -45,7 +45,7 @@ The spec is versioned by the **ABI**, never by Hewn's releases. One version cove
 | 2.5 | Manifest `source` (where an installed tool came from; the host's to write), `requires.capabilities[]` `hub` and `minVersion`; `sample/calls.json` |
 | 2.6 | Manifest `config[].suggested` (the value a setting's field opens with; the owner confirms it) |
 | 2.7 | Manifest `license` (the SPDX id a shared tool carries, with a LICENSE file; the host's to write when the owner shares it) |
-| 2.8 | Widget `layout` (a widget the tool draws itself, in `ui/widgets/<name>.html`, filled by the host with what the widget's operation returns), and the widget size `strip` for such a widget |
+| 2.8 | Widget `layout` (a widget the tool draws itself, in `ui/widgets/<name>.html`, filled by the host with what the widget's operation returns), its taps (`data-run`, `data-open`, `data-show`), and the widget size `strip` for such a widget |
 
 2.0 replaced the pre-release 1.x, which no Hewn runs.
 

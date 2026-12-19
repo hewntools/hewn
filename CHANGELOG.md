@@ -19,10 +19,12 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 - **A folder shows what is in it.** Its tile shows its first four tools small, and carries a badge when one of them needs you. Search finds a folder's tools by its name.
 - **Move a tile without dragging.** A tool's and a widget's menu on Home have Move earlier and Move later, one place at a time, for a keyboard or a screen reader. See [Using Hewn](docs/using-hewn.md#home).
 - **Hewn's H moves where a wait showed nothing.** Three waits used to show nothing, such as opening Hewn on a slow connection. Hewn's H now moves there once the wait is longer than a moment. See [Hewn's mark](docs/using-hewn.md#hewns-mark) for the three places.
+- **A widget's own parts take a tap.** A part of a widget its tool draws can run one of the tool's operations (a tick on a habit's row), open the tool's screen at that place, or show a line that was hidden. The tapped part dims while it runs, the widget takes no other tap meanwhile, and an operation that can't be undone asks first. See [Using Hewn](docs/using-hewn.md#home) and [Writing a tool](spec/tools.md#a-widget-the-tool-draws-since-28).
+- **A widget's taps are checked before it goes live.** A version fails when a tap runs an operation the tool lacks, sends an input the operation doesn't take, or has a target that shows under 36 × 36 px of itself or has no words. A part of a widget that would scroll fails too: a widget doesn't scroll. A part a tap shows is checked with it shown. See [Capabilities](docs/capabilities.md#widgets).
 
 ### Changes
 
-- **Edit Home has a way in you can see.** A faint pencil sits in the window's bottom right corner: click it to edit Home. A right-click, press and hold on a phone, the `e` key and search still open it too. See [Using Hewn](docs/using-hewn.md#home).
+- **Edit Home has a way in you can see.** A faint pencil sits in the window's bottom right corner: click it to edit Home. Home leaves room under its last row, so the pencil covers no tool's name. A right-click, press and hold on a phone, the `e` key and search still open it too. See [Using Hewn](docs/using-hewn.md#home).
 - **Resize a widget by dragging its corner.** In Edit Home, drag a widget's bottom right corner and an outline snaps to the sizes it comes in. The tag under the widget now shows its size as a shape: tap it to pick another, and the same row of shapes is in the widget's menu. See [Using Hewn](docs/using-hewn.md#home).
 - **Adding a widget shows every size side by side.** The add sheet draws the widget at each size it comes in. Tap the one you want and press **Add to Home**. See [Using Hewn](docs/using-hewn.md#home).
 - **A widget's sizes are shapes everywhere.** A tool's **Widgets…** and a widget the builder proposes show its sizes as shapes, as Home does, not as letters (S, M, L) or words.
@@ -30,7 +32,12 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 - The command palette's **Edit Home** row has a new icon: a pencil drawing a stroke.
 - The three dots that show a reply is on its way turn green at the top of their bounce.
 - **Hewn's glass is clearer.** Cards, widgets, the bars, menus, sheets, toasts and the change panel are more see-through and blur what is behind them much less, so it keeps its shape. Each has a light rim and a soft light from the top. In dark mode the glass also darkens what is behind it, so its text stays readable over a bright page. The Inbox's panel is glass too, and its smaller lines are in the main text colour, so they read over Home and Hewn's other pages. Over a tool's own screen the panel is solid, so whatever the tool shows never shows through. So that quiet text reads on the clearer glass, faint text and links are a little darker in light mode, and faint and secondary text a little lighter in dark mode, everywhere. A tool that uses Hewn's styles gets the same glass and the same text colours. See [Tool UIs](spec/tools.md#tool-uis).
+- The mark under a widget that couldn't refresh says why in a tooltip, under the pointer and when you reach it with Tab, as the pencil that opens Edit Home does. See [Using Hewn](docs/using-hewn.md#home).
 - **Hewn's files aren't downloaded again on every load.** Hewn's web pages, every tool's screen and every widget its tool draws load the same files of Hewn's (its scripts, its design system, its icons). Until now a browser fetched them in full on every load. Now it asks whether they changed and gets nothing back when they haven't. After an upgrade the next load gets the new files, as before.
+
+### Safety and limits
+
+- **What a widget's tap does comes from its layout, never from its data.** Hewn keeps each drawing's taps on its own side and the page sends only which one was pressed. A tap runs only on the tool's own operations, and only while the widget's current drawing has it. See [the threat model](docs/threat-model.md#what-isnt-protected).
 
 ### Fixes
 
@@ -43,6 +50,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 - **A list widget's preview gets its rows back at a larger size.** On a tool's page and in the add sheet, switching a list widget's preview from a small size to a larger one left it with the small size's rows and **+3 more**, with room for all of them. A list now fits its rows again whenever its box changes size. See [Using Hewn](docs/using-hewn.md#home).
 - **The browser that checks a tool's screens quits when Hewn does.** Hewn draws a new or changed tool's screens and widgets in a headless browser before they go live. When the Hewn that ran that check was killed, or ended by a timeout, the browser stayed running. Now the browser quits when the Hewn that started it is gone, however that Hewn ended. The profile folder it leaves (`hewn-browser-…`, in `tmp` in Hewn's data folder) goes at the next check, or when Hewn starts. Folders that an older Hewn left in the system's temp folder are removed by hand. See [Troubleshooting](docs/troubleshooting.md#building).
 - A new tool or connection that an agent made lost its icon while it waited for your approval: Home and Accounts showed its initials until you allowed it. It now keeps the icon its build drew.
+- **Done on Edit Home's bar stays readable under the pointer in dark mode.** With the pointer over it, the green button's label turned near-white, which could hardly be read on the green. It keeps its dark label now.
 - While a tool was being built, or waited for your approval, an open Home read that build's whole log from the database every three seconds. It now reads only what the tile shows.
 
 ## 0.4.16 (2026-12-17)
