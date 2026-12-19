@@ -446,6 +446,51 @@ describe("release notes for About", () => {
       },
     ]);
   });
+
+  test("a screenshots block under an entry, caption lines and all, is left out; the entries around it stay whole", () => {
+    // The block starts at the first column, so a released Hewn skips it too (CONTRIBUTING.md, "The changelog").
+    const shots = `# Changelog
+
+## 0.4.2 (2026-10-21)
+
+### New
+
+- **Folders on Home.** Drag a tool onto another
+  to make a folder.
+
+<details><summary>Screenshots</summary>
+
+![Two tools dragged into a folder on Home](docs/images/changelog/0.4.2/folders.png)
+
+_Drop one tool on another to make a folder._
+
+![An open folder](docs/images/changelog/0.4.2/folder-open.png)
+
+_An open folder shows its tools._
+
+</details>
+
+- **A list after the block.**
+  - Its own item.
+
+<details><summary>Screenshots</summary>
+
+![The list](docs/images/changelog/0.4.2/list.png)
+
+</details>
+
+### Fixes
+
+- Smaller fix.
+`;
+    assert.deepEqual(notesSince(shots, "0.4.1"), [
+      {
+        version: "0.4.2",
+        date: "2026-10-21",
+        items: ["**Folders on Home.** Drag a tool onto another to make a folder.", { text: "**A list after the block.**", sub: ["Its own item."] }, "Smaller fix."],
+      },
+    ]);
+  });
 });
 
 describe("web: models for building", () => {

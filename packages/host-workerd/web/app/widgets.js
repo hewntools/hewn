@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Widgets on Home: a placed widget, Add a widget, a widget's options, and a tool's widgets.
-import { ago, api, appIcon, capRef, caps, chip, closeMenu, confirmDialog, enc, fail, h, hueOf, iconUrl, menuFrom, modal, pickerSheet, sheetActions, sheetHead, toast, withContextMenu } from "../kit.js";
+import { ago, api, appIcon, capRef, caps, chip, closeMenu, confirmDialog, enc, fail, h, hueOf, iconUrl, menuFrom, modal, pickerSheet, sheetActions, sheetHead, tipFor, toast, withContextMenu } from "../kit.js";
 import { isDark } from "./appearance.js";
 import { go, goAfter, put, routeAgain } from "./frame.js";
 import { storedEntry } from "./home.js";
 import { askFixLatest, fixButton, openCapability, openChange } from "./tool-actions.js";
 import { field } from "./tool.js";
 
-export { addWidgetSheet, renderer as widgetRenderer, segmented, SIZE_BOX, sizeList, sizeShape, sizeShapes, sizesOf, sizeWords, TEMPLATE_LABEL, toolWidgetsSheet, widgetOptionsSheet, widgetPreview, widgetTile };
+export { addWidgetSheet, placeMarkTips, renderer as widgetRenderer, segmented, SIZE_BOX, sizeList, sizeShape, sizeShapes, sizesOf, sizeWords, TEMPLATE_LABEL, toolWidgetsSheet, widgetOptionsSheet, widgetPreview, widgetTile };
 
 // ---------- widgets on Home ----------
 
@@ -52,17 +52,12 @@ const renderer = async () => (await ui()).renderWidget;
 
 // ---------- a widget its tool draws (ABI 2.8) ----------
 
-/** The frames of such widgets: one listener hears them all, and each is drawn again when light or dark changes. */
-const ownFrames = new Set();
-/** Those on the page now. One that has left it is forgotten. */
-function liveFrames() {
-  const live = [];
-  for (const f of ownFrames) {
-    if (f.el.isConnected) (f.shown = true), live.push(f);
-    else if (f.shown) ownFrames.delete(f);
-  }
-  return live;
-}
+/**
+ * The frames of such widgets on the page now: one listener hears them all, and each is drawn again when light or
+ * dark changes. Each tile carries its own (`el.ownFrame`), and the page is where they are looked up, so one that
+ * left the page, or never reached it, is held by nothing.
+ */
+const liveFrames = () => [...document.querySelectorAll(".jw-own")].flatMap((el) => (el.ownFrame ? [el.ownFrame] : []));
 // A frame has an origin of its own, so it is known by its window.
 addEventListener("message", (ev) => liveFrames().find((f) => f.frame.contentWindow === ev.source)?.heard(ev.data));
 const redrawOwn = () => liveFrames().forEach((f) => f.post());
@@ -74,35 +69,115 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", redrawOwn)
  * nothing loaded from outside), with the tool's icon in its corner. `show(view)` posts a size's filled layout to it;
  * until the first one is drawn, the tile shows the tool's icon alone. The frame takes no clicks: the tile around it
  * does (open, the menu, a drag in Edit Home).
+ *
+ * Taps (hewn #266): the frame says where the view's tap targets are, and with `onTap` the tile puts a see-through
+ * button of Hewn's own over each one, named by the target's words. A press gives `onTap` the tap from the view's own
+ * table (never anything the frame sent but its id), the button and its words. Without `onTap` (a preview) there are none.
  */
-function ownFrame(c, label) {
+function ownFrame(c, label, onTap) {
   const frame = h("iframe", { sandbox: "allow-scripts", src: "/widget-frame", title: label, tabindex: "-1", hidden: true });
   const wait = appIcon(c, { size: 32 });
   const el = h("div", { class: "jw-own loading" }, wait, frame);
   let ready = false;
   let view = null;
+  // Who waits for a drawing (`redrawn()`), by the number its draw was sent with: a tap holds the widget until the
+  // drawing it brought is up. The frame answers a draw with its number; a "drawn" for a new size has none.
+  let drawnWaiters = new Map();
+  let sent = 0;
   const f = {
     el,
     frame,
     // "*": a sandboxed frame's origin can't be named. The web client's policy lets this frame hold nothing but Hewn's page.
-    post: () => ready && view && frame.contentWindow?.postMessage({ type: "draw", theme: isDark() ? "dark" : "light", view: { html: view.html, css: view.css } }, "*"),
+    post: () => ready && view && frame.contentWindow?.postMessage({ type: "draw", n: ++sent, theme: isDark() ? "dark" : "light", view: { html: view.html, css: view.css } }, "*"),
     heard(message) {
       // Ready again whenever the page moved the frame (a reorder loads it anew).
       if (message?.type === "ready") (ready = true), f.post();
-      if (message?.type !== "drawn" || !el.classList.contains("loading")) return;
-      el.classList.remove("loading");
-      wait.remove();
-      frame.hidden = false;
-      el.append(appIcon(c, { size: 20, cls: "jw-mark" }));
+      if (message?.type !== "drawn") return;
+      // Every wait for this drawing or an earlier one is over.
+      if (typeof message.n === "number") for (const [n, done] of drawnWaiters) if (n <= message.n) drawnWaiters.delete(n), done();
+      if (el.classList.contains("loading")) {
+        el.classList.remove("loading");
+        wait.remove();
+        frame.hidden = false;
+        el.append(appIcon(c, { size: 20, cls: "jw-mark" }));
+      }
+      place(Array.isArray(message.taps) ? message.taps : []);
     },
     show: (v) => ((view = v), f.post()),
+    /**
+     * The drawing of the next view posted (call it before `show`), or `ms` gone without it: a frame that never
+     * answers holds nothing for long. A frame not ready yet draws it when it is: its first drawing answers.
+     */
+    redrawn: (ms = 3000) => new Promise((ok) => (drawnWaiters.set(sent + 1, ok), setTimeout(ok, ms))),
+    /** Show or hide a part of the drawing by its id (a tap that shows hidden text): no call. */
+    reveal: (id) => frame.contentWindow?.postMessage({ type: "show", id }, "*"),
   };
-  ownFrames.add(f);
+  // One button over each tap target the frame reports, for a tap the view declares. A target with no words gets none:
+  // a button needs a name. The box's own corners, kept inside the box. A drawing that comes back after a tap keeps
+  // the keyboard where it was: the same tap's button takes the focus, or the one in the same place.
+  const num = (n) => (Number.isFinite(n) ? Math.round(n * 10) / 10 : 0);
+  function place(boxes) {
+    const old = [...el.querySelectorAll(":scope > .jw-tap")];
+    const held = old.indexOf(document.activeElement);
+    const heldTap = old[held]?.tapId;
+    // A tap still running keeps its dim on the same tap's button in the new drawing.
+    const busy = new Set(old.filter((b) => b.hasAttribute("aria-busy")).map((b) => b.tapId));
+    for (const b of old) b.remove();
+    if (!onTap) return;
+    const made = [];
+    for (const b of boxes.slice(0, 24)) {
+      const words = typeof b.words === "string" ? b.words.trim() : "";
+      if (!view?.taps?.some((t) => t.id === b.id) || !words || !(b.w > 0 && b.h > 0)) continue;
+      const btn = h("button", { type: "button", class: "jw-tap", "aria-label": words });
+      btn.tapId = b.id;
+      if (busy.has(b.id)) btn.setAttribute("aria-busy", "true");
+      for (const [side, v] of [["left", b.x], ["top", b.y], ["width", b.w], ["height", b.h]]) btn.style.setProperty(side, `${num(v)}px`);
+      if (b.radius > 0) btn.style.setProperty("--r", `${num(Math.min(b.radius, b.w / 2, b.h / 2))}px`);
+      // What the tap does is read from the view when it's pressed: a button left over from an older drawing does nothing.
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const tap = view?.taps?.find((t) => t.id === b.id);
+        if (tap) onTap(tap, btn, words);
+      });
+      el.append(btn);
+      made.push(btn);
+    }
+    // The same tap's button where there is one (a part shown before it moves the rest along), else the one in its place.
+    if (held >= 0) (made.find((m) => m.tapId === heldTap) ?? made[Math.min(held, made.length - 1)])?.focus({ preventScroll: true });
+  }
+  el.ownFrame = f;
   return f;
 }
 
 /** A view the tool drew (a filled layout), not a card's view model. */
 const isOwn = (view) => view?.template === "own";
+
+/**
+ * Which way the tooltip of a failed redraw's mark goes. The part starts it at the mark's left edge; one that would
+ * pass the window's right edge there ends at the tile's right edge instead (`.tip.end`). The client measures it,
+ * since a tooltip keeps its box while it is out of sight: past the edge it would let Home scroll sideways. In a
+ * narrow window a tile in the middle has room neither way: the tooltip then ends at the tile's right edge and is
+ * pulled back in, to the margin the part keeps to a window's edge (`--s4`, as in its widest width).
+ */
+function placeMarkTip(tip) {
+  if (tip.hidden || !tip.isConnected) return;
+  tip.classList.remove("end");
+  tip.style.marginRight = "";
+  if (tip.getBoundingClientRect().right <= document.documentElement.clientWidth) return;
+  tip.classList.add("end");
+  const over = tip.getBoundingClientRect().left - (parseFloat(getComputedStyle(tip).getPropertyValue("--s4")) || 0);
+  if (over < 0) tip.style.marginRight = `${over}px`;
+}
+/**
+ * Every mark's tooltip measured again, once in the next frame however often it's asked: after anything that moves
+ * Home's tiles (the window's width, Move earlier or later, A–Z, a drag, a widget's size), since a tooltip measured
+ * where its tile was could pass the window's edge where it is now.
+ */
+let placing = 0;
+const placeMarkTips = () => (placing ||= requestAnimationFrame(() => ((placing = 0), document.querySelectorAll(".tile-mark + .tip").forEach(placeMarkTip))));
+window.addEventListener("resize", placeMarkTips);
+// Each mark's tooltip has an id of its own, for the mark's aria-describedby.
+let markTips = 0;
 
 /**
  * A placed widget (F6): the platform draws its view model (no tool code on Home). It shows the
@@ -113,6 +188,15 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
   const staleNote = h("span", { class: "jw-stale-note", hidden: true });
   // A widget its tool draws says it under the tile (the tool's drawing has no room of Hewn's in it).
   const tileMark = h("button", { type: "button", class: "tile-mark", hidden: true });
+  // Why the redraw failed is the mark's tooltip (the design system's `.tip`): under the pointer, on the keyboard's
+  // focus, and the mark's description for a screen reader, so the mark has no `title`. It is in the tile only while
+  // the mark shows. Its words are not the tile: a click on them doesn't open the tool.
+  const markTip = tipFor(tileMark, `tile-mark-tip-${++markTips}`, "");
+  // Put away with Escape, it was left out of each measuring (it has no box then): measured again as it comes back.
+  new MutationObserver(() => !markTip.hidden && placeMarkTip(markTip)).observe(markTip, { attributes: true, attributeFilter: ["hidden"] });
+  tileMark.addEventListener("pointerenter", () => placeMarkTip(markTip));
+  // The keyboard's focus brings the mark into view, and the tooltip under it with it.
+  tileMark.addEventListener("focus", () => (placeMarkTip(markTip), tileMark.matches(":focus-visible") && markTip.scrollIntoView({ block: "nearest", inline: "nearest" })));
   const label = `${e.title ?? e.widget}, ${c.name} widget`;
   const el = h("div", { class: `tile-widget w-${e.size}`, role: "button", tabindex: 0, "data-key": e.key }, slot, staleNote, tileMark);
   el.setAttribute("aria-label", label);
@@ -125,13 +209,18 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
     e.size === "strip"
       ? h("div", { class: "jw jw-strip" }, h("div", { class: "jw-empty" }, "Can't be drawn."))
       : h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, e.title), h("div", { class: "jw-empty" }, "This widget can't be drawn."), h("div", { class: "jw-buttons" }, fixButton((ev) => (ev.stopPropagation(), askFix()), "jw-button")));
+  // A placed widget its tool no longer has. A strip holds one line, as when it can't be drawn.
+  const gone = () =>
+    e.size === "strip"
+      ? h("div", { class: "jw jw-strip" }, h("div", { class: "jw-empty" }, "Gone from the tool."))
+      : h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, c.name), h("div", { class: "jw-empty" }, "This widget is gone from the tool. Remove it in Edit Home."));
   const draw = async () => {
     cant = false;
-    if (e.missing) return (own = null), put(slot, h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, c.name), h("div", { class: "jw-empty" }, "This widget is gone from the tool. Remove it in Edit Home.")));
+    if (e.missing) return (own = null), put(slot, gone());
     const view = e.view ? (await ui()).viewFor(e.view, e.size) : null;
     if (isOwn(view) || (!view && e.own)) {
       if (!view && e.error) return (own = null), (cant = true), put(slot, cantDraw());
-      own ??= ownFrame(c, label);
+      own ??= ownFrame(c, label, tap);
       if (own.el.parentNode !== slot) put(slot, own.el);
       if (view) own.show(view);
       return;
@@ -150,8 +239,15 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
     staleNote.title = why;
     tileMark.hidden = !e.error || !drawn;
     put(tileMark, h("span", { class: "dot warn" }), e.at ? ago(e.at) : "not refreshed");
-    tileMark.title = why;
-    why ? tileMark.setAttribute("aria-description", why) : tileMark.removeAttribute("aria-description");
+    markTip.textContent = why;
+    if (tileMark.hidden) markTip.remove();
+    else {
+      // Put there once: moved again, a tooltip that shows would start its wait over. A mark that shows anew has
+      // its tooltip ready, whatever Escape did to the last one.
+      if (markTip.previousElementSibling !== tileMark) (markTip.hidden = false), tileMark.after(markTip);
+      // Home's tiles are in the page by now; one that isn't yet is measured once it is.
+      markTip.isConnected ? placeMarkTip(markTip) : requestAnimationFrame(() => placeMarkTip(markTip));
+    }
     own?.el.classList.toggle("stale", !!e.error);
     el.classList.toggle("stale", !!e.error);
   };
@@ -201,6 +297,58 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
       waiting--;
     }
   }
+  // A tap on a part of a tool's drawing (hewn #266), as its view declares it: open the tool at a place, show a
+  // hidden part (no call), or run one of the tool's operations. A run goes as a card's button does: one request by
+  // the tap's id that brings the widget back redrawn, a destructive one confirmed first. The tapped part dims at
+  // once and no other tap is taken until this one is done; the tile's line comes when it has run for over half a
+  // second. Neither shows while the owner is asked first: nothing runs then.
+  let tapping = false;
+  async function tap(t, btn, words) {
+    if (tapping) return;
+    if ("open" in t) return openAt(/^ui#(.+)$/s.exec(t.open)?.[1], true);
+    if ("show" in t) return own?.reveal(t.show);
+    tapping = true;
+    waiting++;
+    let line;
+    // The tap's button, as drawn now: a redraw while it runs puts a new one in its place (place() keeps it dim).
+    const buttons = () => [btn, ...(own?.el.querySelectorAll(":scope > .jw-tap") ?? [])].filter((b) => b === btn || b.tapId === t.id);
+    const running = (on) => {
+      clearTimeout(line);
+      if (on) {
+        btn.setAttribute("aria-busy", "true");
+        line = setTimeout(() => own?.el.classList.add("busy"), 500);
+      } else {
+        own?.el.classList.remove("busy");
+        for (const b of buttons()) b.removeAttribute("aria-busy");
+      }
+    };
+    running(true);
+    const send = (confirmed) => api(`/home/widgets/${enc(e.key)}/press`, { method: "POST", body: { tap: t.id, ...(confirmed ? { confirmed: true } : {}) } });
+    try {
+      let r = await send(false);
+      if (r.confirm) {
+        running(false);
+        if (!(await confirmDialog({ title: `${words}?`, body: `Runs ${t.run.split("@")[0]} on ${c.name}. It changes or removes data, and can't be undone.`, confirm: words, danger: true }))) return;
+        running(true);
+        r = await send(true);
+      }
+      Object.assign(e, r);
+      // Taken until the frame has drawn what came back, not only until it was sent there: till then the buttons
+      // over it are the old drawing's.
+      const redrawn = own?.redrawn();
+      await draw();
+      mark();
+      await redrawn;
+    } catch (err) {
+      fail(err);
+      // Refused: the drawing on screen isn't the one Hewn has. Drawn again, it shows the taps it has now.
+      if (err.status === 409) refresh();
+    } finally {
+      running(false);
+      tapping = false;
+      waiting--;
+    }
+  }
   const resize = (size) => {
     e.size = size;
     el.classList.remove(...Object.keys(SIZE_BOX).map((s) => `w-${s}`));
@@ -208,8 +356,12 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
     draw();
   };
   const section = /^ui#(.+)$/.exec(e.open ?? "")?.[1];
-  const open = () => (c.building && !c.version ? go(`#/b/${c.building.buildId}`) : c.ui && e.open ? go(`#/app/${enc(c.id)}${section ? `?at=${enc(section)}` : ""}`) : openCapability(c).catch(fail));
-  el.addEventListener("click", open);
+  // The tool's screen, at a place in it when there is one. `screen`: a tap that opens it (the tool has a screen).
+  const openAt = (place, screen = !!e.open) => (c.building && !c.version ? go(`#/b/${c.building.buildId}`) : c.ui && screen ? go(`#/app/${enc(c.id)}${place ? `?at=${enc(place)}` : ""}`) : openCapability(c).catch(fail));
+  const open = () => openAt(section);
+  // Not from the mark's tooltip, which is in the tile: its words aren't a way into the tool. The click goes on, so an
+  // open menu still closes on it.
+  el.addEventListener("click", (ev) => !ev.target.closest?.(".tip") && open());
   el.addEventListener("keydown", (ev) => (ev.key === "Enter" || ev.key === " ") && ev.target === el && (ev.preventDefault(), open()));
   // Its menu (#389, way D): its own row (Refresh, Open, Options, Change), its sizes as shapes (the same row its size tag
   // opens in Edit Home), its moves on Home (#272) as one row, More for its rare lines, Remove apart at the end.
@@ -238,7 +390,7 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
   withContextMenu(el, menu, { title });
   // The mark under a tool's drawing opens the widget's menu with why it couldn't refresh on top: a phone has no
   // pointer to hold over it.
-  tileMark.addEventListener("click", (ev) => (ev.stopPropagation(), menuFrom(tileMark, [{ note: tileMark.title }, ...menu()], { title: title() })));
+  tileMark.addEventListener("click", (ev) => (ev.stopPropagation(), menuFrom(tileMark, [{ note: markTip.textContent }, ...menu()], { title: title() })));
   draw().then(mark);
   return { el, entry: e, refresh, resize };
 }

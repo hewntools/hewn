@@ -646,8 +646,9 @@ export function tipFor(control, id, words) {
   return h("span", { class: "tip", role: "tooltip", id }, words);
 }
 // Escape puts away a tooltip that shows: hidden until the pointer and the keyboard's focus have left its control.
+// Not an Escape something else took first (a menu that closed and gave the focus back to the tooltip's control).
 document.addEventListener("keydown", (e) => {
-  if (e.key !== "Escape") return;
+  if (e.key !== "Escape" || e.defaultPrevented) return;
   for (const tip of document.querySelectorAll(":hover + .tip, :focus-visible + .tip, .tip:hover")) {
     // Put away already, and waiting: one set of listeners for each tooltip, however often the key is pressed.
     if (tip.hidden) continue;
@@ -791,7 +792,9 @@ export function openMenu(items, x, y, { returnFocus, title } = {}) {
         { type: "button", role: on === undefined ? "menuitem" : "menuitemcheckbox", ...(on === undefined ? {} : { "aria-checked": String(on) }), class: `menu-item${o.danger ? " danger" : ""}`, onclick: choose(fn) },
         glyph(o.icon),
         h("span", {}, label),
-        on !== undefined && Object.assign(h("input", { type: "checkbox", class: "switch", tabindex: "-1", "aria-hidden": "true" }), { checked: on }),
+        // A line that turns something on or off ends in the system's switch, showing which way it is. Inert: the line is
+        // what's pressed and what a screen reader reads (menuitemcheckbox, aria-checked).
+        on !== undefined && Object.assign(h("input", { type: "checkbox", class: "switch", tabIndex: -1, "aria-hidden": "true" }), { checked: on, inert: true }),
       );
       // A desktop's pointer on another line puts an open submenu away.
       if (!sheet) b.addEventListener("pointerenter", (e) => e.pointerType === "mouse" && panel === menu && pointerMoved(e) && closeSub());

@@ -1107,7 +1107,7 @@ export const operations = {
       await page.frameLocator(".app-frame").getByRole("button", { name: "+1" }).waitFor();
       const list = /\/api\/capabilities(\?|$)/;
       await page.route(list, async (r: any) => {
-        const res = await r.fetch();
+        const res = await sendOn(r);
         const caps = await res.json().catch(() => null);
         if (!Array.isArray(caps)) return r.fulfill({ response: res });
         await r.fulfill({ response: res, json: caps.map((c: any) => (c.id === "ui-counter" ? { ...c, version: c.version + 1 } : c)) });
@@ -3339,7 +3339,7 @@ export const operations = {
         page.evaluate(() => {
           const t = document.querySelector<HTMLElement>(".home-edit + .tip")!;
           const [r, b, look] = [t.getBoundingClientRect(), document.querySelector(".home-edit")!.getBoundingClientRect(), getComputedStyle(t)];
-          return { hidden: t.hidden, shows: !t.hidden && look.visibility === "visible" && look.opacity === "1", over: r.bottom <= b.top && r.left >= 0 && r.right <= innerWidth && r.top >= 0 };
+          return { words: t.textContent, hidden: t.hidden, shows: !t.hidden && look.visibility === "visible" && look.opacity === "1", over: r.bottom <= b.top && r.left >= 0 && r.right <= innerWidth && r.top >= 0 };
         });
       await page.locator(".home-edit").hover();
       await page.waitForFunction(() => getComputedStyle(document.querySelector(".home-edit + .tip")!).opacity === "1", undefined, { timeout: 5000 }).catch(() => {});
@@ -3384,6 +3384,17 @@ export const operations = {
       tip = await tipNow();
       if (!tip.shows) throw new Error(`the way in's tooltip after Escape on the tooltip itself: ${JSON.stringify(tip)}`);
       await page.mouse.move(20, 300);
+      // The keyboard's focus shows it too, at once (#376).
+      let reached = false;
+      for (let i = 0; i < 200 && !reached; i++) {
+        await page.keyboard.press("Tab");
+        reached = await page.evaluate(() => document.activeElement?.matches(".home-edit") ?? false);
+      }
+      if (!reached) throw new Error("Tab doesn't reach the way into Edit Home");
+      await page.waitForFunction(() => getComputedStyle(document.querySelector(".home-edit + .tip")!).opacity === "1", undefined, { timeout: 5000 }).catch(() => {});
+      tip = await tipNow();
+      if (!tip.shows || !tip.over || tip.words !== "Edit Home · E") throw new Error(`the way in's tooltip on the keyboard's focus: ${JSON.stringify(tip)}`);
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
       // Edit Home's tiles wiggle, and a click waits for a target that stands still: no motion from here on.
       await page.emulateMedia({ reducedMotion: "reduce" });
       await page.locator(".home-edit").click();
@@ -4245,6 +4256,94 @@ export const operations = {
     }
   });
 
+  await step("a tool taken off Home with Edit Home's × comes back: \"Show on Home\" is a switch in its menu on its own page and on Info, where it has no tile; search marks it \"Hidden\"", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-back-"));
+    cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
+    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "back-counter", name: "Back Counter" }));
+    const installed = await sv.admin("install", { name: "Back Counter", purpose: "Show on Home", dir, wait: true });
+    rmSync(dir, { recursive: true, force: true });
+    if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    const hiddenNow = async () => (await okJson("Home", ownerApi("/home"))).layout.find((e: any) => e.type === "icon" && e.id === "back-counter")?.hidden === true;
+    // Saved: Home's stored layout says so (a toast from before may still be showing).
+    const until = async (hidden: boolean) => {
+      for (let i = 0; i < 50 && (await hiddenNow()) !== hidden; i++) await page.waitForTimeout(100);
+      if ((await hiddenNow()) !== hidden) throw new Error(hidden ? "still on Home" : "still off Home");
+    };
+    const TILE = '.home-grid > .tile[data-id="back-counter"]';
+    // The switch in an open menu: its role, whether it's on, and whether the check shows.
+    const switchIn = () => page.locator('.menu.context [role="menuitemcheckbox"]', { hasText: "Show on Home" }).evaluate((b: Element) => ({ checked: b.getAttribute("aria-checked"), on: b.querySelector<HTMLInputElement>("input.switch[inert]")?.checked, inert: !!b.querySelector("input.switch[inert]") }));
+    const more = () => page.locator(".glass-bar").getByRole("button", { name: "More" }).first();
+    // What Home's API is asked for: the switch and search read Home's folders and hidden tools alone, never Home's whole
+    // layout (it carries every widget's last view).
+    const asked: string[] = [];
+    const ask = (r: any) => {
+      const path = new URL(r.url()).pathname;
+      if (path.startsWith("/api/home")) asked.push(`${r.method()} ${path}`);
+    };
+    page.on("request", ask);
+    try {
+      // Off Home with Edit Home's ×, as the owner does it.
+      await page.goto(`${web}/#/`);
+      await page.reload();
+      await page.locator(TILE).waitFor();
+      await page.locator(".home-edit").click();
+      // The tiles wiggle in Edit Home, so the × is never still: clicked where it is.
+      await page.getByRole("button", { name: "Hide Back Counter from Home" }).click({ force: true });
+      await page.getByRole("button", { name: "Done" }).click();
+      await page.waitForFunction((sel: string) => document.querySelector(sel)?.hasAttribute("hidden"), TILE);
+      if (!(await hiddenNow())) throw new Error("the × didn't take the tool off Home");
+      // Search finds it, marked.
+      asked.length = 0;
+      await page.getByRole("button", { name: "Search and commands" }).click();
+      await page.getByPlaceholder("Search tools, pages and actions").fill("Back Counter");
+      const found = page.locator(".palette-item").filter({ has: page.locator(".grow", { hasText: /^Back Counter$/ }) });
+      await found.waitFor();
+      if ((await found.locator(".pill").textContent()) !== "Hidden") throw new Error(`search's line for a tool off Home: ${await found.textContent()}`);
+      if (!asked.includes("GET /api/home/folders") || asked.includes("GET /api/home")) throw new Error(`search asked Home's API for ${asked}`);
+      await page.keyboard.press("Escape");
+      // Its own page: the switch is off, and puts it back.
+      // Each page drawn before its ••• is pressed: the last page's ••• may still be there a moment, and its menu, asked
+      // for as that page goes, isn't opened on the next one.
+      await page.goto(`${web}/#/app/back-counter`);
+      await page.locator(".app-frame").waitFor();
+      asked.length = 0;
+      await more().click();
+      const offThere = await switchIn();
+      if (asked.join() !== "GET /api/home/folders") throw new Error(`opening the tool's menu asked Home's API for ${asked}`);
+      if (offThere.checked !== "false" || !offThere.inert || offThere.on) throw new Error(`on the tool's page, Show on Home: ${JSON.stringify(offThere)}`);
+      await page.locator('.menu.context [role="menuitemcheckbox"]', { hasText: "Show on Home" }).click();
+      await page.getByText("Back Counter is on Home again").waitFor();
+      await until(false);
+      // Info: its switch on now; off from there, and back on.
+      await page.goto(`${web}/#/c/back-counter`);
+      await page.locator("main.info-page").waitFor();
+      await more().click();
+      const onInfo = await switchIn();
+      if (onInfo.checked !== "true" || !onInfo.on) throw new Error(`on Info, Show on Home: ${JSON.stringify(onInfo)}`);
+      await page.locator('.menu.context [role="menuitemcheckbox"]', { hasText: "Show on Home" }).click();
+      await page.getByText("Back Counter is off Home. Search still finds it.").waitFor();
+      await until(true);
+      await more().click();
+      if ((await switchIn()).checked !== "false") throw new Error("Info's switch didn't follow");
+      await page.locator('.menu.context [role="menuitemcheckbox"]', { hasText: "Show on Home" }).click();
+      await until(false);
+      // On Home its tile is back, and its own menu has the switch on.
+      await page.goto(`${web}/#/`);
+      await page.locator(`${TILE}:not([hidden])`).waitFor();
+      await page.locator(TILE).click({ button: "right" });
+      const onHome = await switchIn();
+      if (onHome.checked !== "true" || !onHome.on) throw new Error(`on Home, the tile's Show on Home: ${JSON.stringify(onHome)}`);
+      // Off from the tile's own menu: the tile goes, and Home saves it at once (no Edit Home, no Done).
+      await page.locator('.menu.context [role="menuitemcheckbox"]', { hasText: "Show on Home" }).click();
+      await page.locator(TILE).waitFor({ state: "hidden" });
+      await until(true);
+    } finally {
+      page.off("request", ask);
+      const gone = await ownerApi("/capabilities/back-counter", "DELETE", { confirm: "back-counter" });
+      if (gone.status !== 200) throw new Error(`deleting Back Counter: ${gone.status}`);
+    }
+  });
+
   await step("a widget its tool draws shows on Home at every size it offers, on a desktop and a phone, in light and dark, beside a card widget of the same tool; nothing its tool wrote runs or loads there, and markup in its data is text (#264)", async () => {
     // The fixture's hostile widget can't go live: the check fails a layout that holds what Hewn leaves out (hewn
     // #265). So the tool is installed without it, and its layout, filled as Hewn fills one, is posted straight to a
@@ -4371,9 +4470,163 @@ export const operations = {
           }
         }
       }
+      // The frame's page and its three files are the same for every widget, and a browser keeps them (hewn #381): on a
+      // load after the first, every frame asks whether each changed and gets "not changed", with no body. The browser
+      // reports such an answer with the status of the one it kept (200), so what tells is the body: no bytes came. The
+      // page here has no route of the test's: a routed page is given no cache.
+      {
+        const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+        await ctx.addCookies(await page.context().cookies());
+        const p = await ctx.newPage();
+        try {
+          const shared = ["/widget-frame", "/_platform/ui.css", "/_platform/widget-frame.js", "/_platform/widget-own.js"];
+          let asked: Promise<{ path: string; status: number; body: number }>[] = [];
+          p.on("requestfinished", (req: any) => {
+            const path = new URL(req.url()).pathname;
+            if (shared.includes(path)) asked.push(Promise.all([req.response(), req.sizes()]).then(([res, sizes]) => ({ path, status: res?.status() ?? 0, body: sizes.responseBodySize })));
+          });
+          const frames = p.locator('.tile-widget[aria-label$="Own Widget widget"] .jw-own:not(.loading) > iframe:not([hidden])');
+          await p.goto(`${web}/#/`);
+          await frames.nth(3).waitFor({ timeout: 15_000 });
+          await p.waitForLoadState("networkidle");
+          const first = await Promise.all(asked);
+          for (const path of shared) if (!first.some((r) => r.path === path && r.status === 200 && r.body > 0)) throw new Error(`a browser's first load of Home didn't fetch ${path}: ${JSON.stringify(first)}`);
+          // The frames' files are fetched once in all on the first load: the frames after the first get "not changed".
+          for (const path of shared.slice(1)) {
+            const full = first.filter((r) => r.path === path && r.body > 0);
+            if (full.length !== 1) throw new Error(`on a browser's first load, four frames fetched ${path} in full ${full.length} times: ${JSON.stringify(first.filter((r) => r.path === path))}`);
+          }
+          asked = [];
+          await p.reload();
+          await frames.nth(3).waitFor({ timeout: 15_000 });
+          await p.waitForLoadState("networkidle");
+          const again = await Promise.all(asked);
+          for (const path of shared) {
+            const of = again.filter((r) => r.path === path);
+            // Four widgets of the tool's own are on Home: four frames, each asking for the page and its files.
+            if (of.length < 4) throw new Error(`on a second load, ${path} was asked for ${of.length} times by four frames`);
+            const full = of.filter((r) => r.body !== 0);
+            if (full.length) throw new Error(`on a second load, ${path} was fetched again: ${JSON.stringify(full)}`);
+          }
+        } finally {
+          await ctx.close();
+        }
+      }
+      // A placed strip whose widget its tool no longer has says so in one line that fits the strip, in the font here
+      // and in a wider one: with its letters spread until the line is 128 px wide (DejaVu Sans, the font of CI's
+      // Linux, draws it 127 px wide; a Mac's 117) all of it still shows, and wider than the strip it ends in "…" on
+      // its one line. (The answer Home gets is changed on its way to the page: a tool that drops a widget takes a build.)
+      for (const scheme of ["light", "dark"] as const) {
+        const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: scheme });
+        await ctx.addCookies(await page.context().cookies());
+        const p = await ctx.newPage();
+        try {
+          await p.route(/\/api\/home(\?.*)?$/, async (route: any) => {
+            const answer = await sendOn(route);
+            const home = await answer.json();
+            for (const e of home.layout ?? []) if (e.type === "widget" && e.size === "strip") Object.assign(e, { missing: true, view: undefined, own: undefined, title: undefined });
+            await route.fulfill({ response: answer, json: home });
+          });
+          await p.goto(`${web}/#/`);
+          const strip = p.locator(".jw-strip");
+          await strip.locator(".jw-empty").waitFor({ timeout: 20_000 });
+          // The widgets beside it have drawn before a picture is taken.
+          await p.waitForFunction(() => document.querySelectorAll(".jw-own > iframe:not([hidden])").length >= 3, null, { timeout: 20_000 });
+          let own = 0;
+          for (const [wide, whole] of [[0, true], [128, true], [170, false]] as const) {
+            const said = await strip.evaluate((el: Element, [wide, own]: number[]) => {
+              const words = el.querySelector(".jw-empty")!;
+              const text = document.createRange();
+              text.selectNodeContents(words);
+              // The page's policy has no inline styles: the rule goes into one of its own sheets.
+              const sheet = [...document.styleSheets].at(-1)!;
+              if (wide) sheet.insertRule(`.jw-strip > .jw-empty { letter-spacing: ${(wide - own) / words.textContent!.length}px; }`, sheet.cssRules.length);
+              // A line that ends in "…" has two boxes, side by side: lines are counted by where they start.
+              const lines = new Set([...text.getClientRects()].map((box) => Math.round(box.top))).size;
+              return { text: el.textContent, lines, cut: el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1, whole: words.scrollWidth <= words.clientWidth, width: text.getBoundingClientRect().width };
+            }, [wide, own]);
+            own ||= said.width;
+            const { width, ...shows } = said;
+            if (JSON.stringify(shows) !== JSON.stringify({ text: "Gone from the tool.", lines: 1, cut: false, whole })) throw new Error(`in ${scheme}, a strip whose widget is gone shows ${JSON.stringify(said)}${wide ? ` with its line ${wide} px wide` : ""}`);
+            if (wide && Math.abs(width - wide) > 1) throw new Error(`in ${scheme}, the gone strip's line was to be ${wide} px wide for this check and is ${width}`);
+            if (whole) await p.screenshot({ path: shot(wide ? `gone-strip-${scheme}-wider` : `gone-strip-${scheme}`) });
+          }
+        } finally {
+          await ctx.close();
+        }
+      }
       // A redraw that fails: the drawing stays, dimmed, and a mark under its tile says when it last drew. A click on
       // the mark opens the widget's menu with why on top, as the menu's description (a phone has no pointer to hold over it).
+      // Two more strips, so that on a phone one mark's tooltip ends at its tile's edge (.end) and one is pulled back in
+      // (#376). Each draws once first, to have a view to keep.
+      for (let i = 0; i < 2; i++) if ((await api("/api/home/widgets", "POST", { id: "own-widget", widget: "notes", size: "strip" })) !== 200) throw new Error("placing two more strips failed");
+      {
+        const drawn = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+        await drawn.addCookies(await page.context().cookies());
+        const d = await drawn.newPage();
+        await d.goto(`${web}/#/`);
+        await d.waitForFunction(() => document.querySelectorAll('.tile-widget[aria-label="Notes, Own Widget widget"] .jw-own:not(.loading)').length >= 6, undefined, { timeout: 20_000 });
+        await drawn.close();
+      }
       if ((await api("/api/capabilities/own-widget/invoke", "POST", { operation: "add", input: { text: "!fail" } })) !== 200) throw new Error("adding the note that breaks the widget failed");
+      // A mark's tooltip is in its tile, but its words aren't a way into the tool: a click on them opens nothing, and
+      // goes on, so a menu open elsewhere closes on it (#376).
+      {
+        const wide = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+        await wide.addCookies(await page.context().cookies());
+        const w = await wide.newPage();
+        try {
+          await w.goto(`${web}/#/`);
+          await w.waitForFunction(() => document.querySelectorAll(".tile-mark:not([hidden])").length >= 6, undefined, { timeout: 20_000 });
+          const mark = w.locator(".tile-mark:not([hidden])").nth(1);
+          await w.locator(".tile-widget").nth(3).click({ button: "right", position: { x: 20, y: 20 } });
+          const menu = w.locator('.menu.context[role="menu"]');
+          await menu.waitFor();
+          const m = (await mark.boundingBox())!;
+          await w.mouse.move(m.x + m.width / 2, m.y + m.height / 2, { steps: 4 });
+          await w.waitForFunction((el: Element) => getComputedStyle(el.nextElementSibling!).opacity === "1", await mark.elementHandle(), { timeout: 3000 });
+          const t = await mark.evaluate((el: Element) => { const r = el.nextElementSibling!.getBoundingClientRect(); return { x: r.x + Math.min(20, r.width / 2), y: r.y + r.height / 2 }; });
+          await w.mouse.move(t.x, t.y, { steps: 6 });
+          if (!(await menu.count())) throw new Error("the tile's menu closed before the click on the tooltip");
+          const hash = new URL(w.url()).hash;
+          await w.mouse.click(t.x, t.y);
+          await w.waitForTimeout(400);
+          const after = { hash: new URL(w.url()).hash, menu: await menu.count() };
+          if (after.hash !== hash || after.menu) throw new Error(`a click on a mark's tooltip, from ${hash}: ${JSON.stringify(after)}`);
+        } finally {
+          await wide.close();
+        }
+      }
+      // A tooltip that Escape put away has no box to measure, so it misses the measuring as the window changes; it is
+      // measured as it comes back (#376). On a phone, a mark whose tooltip is pulled in (no room either way) focused,
+      // Escape, the window widened to 1280 px, then the focus gone: the tooltip is placed as a fresh measure places it.
+      {
+        const turned = await browser.newContext({ viewport: { width: 390, height: 900 }, isMobile: true, hasTouch: true });
+        await turned.addCookies(await page.context().cookies());
+        const t = await turned.newPage();
+        try {
+          await t.goto(`${web}/#/`);
+          await t.waitForFunction(() => [...document.querySelectorAll<HTMLElement>(".tile-mark:not([hidden]) + .tip")].some((tip) => tip.style.marginRight), undefined, { timeout: 20_000 });
+          const i = await t.evaluate(() => [...document.querySelectorAll(".tile-mark:not([hidden])")].findIndex((m) => (m.nextElementSibling as HTMLElement).style.marginRight));
+          const pulled = t.locator(".tile-mark:not([hidden])").nth(i);
+          await t.keyboard.press("Shift");
+          await pulled.focus();
+          await t.keyboard.press("Escape");
+          if (!(await pulled.evaluate((m: Element) => (m.nextElementSibling as HTMLElement).hidden))) throw new Error("Escape didn't put the focused mark's tooltip away");
+          await t.setViewportSize({ width: 1280, height: 900 });
+          await t.waitForTimeout(300);
+          await pulled.evaluate((m: HTMLElement) => m.blur());
+          await t.waitForTimeout(200);
+          const way = () => pulled.evaluate((m: Element) => { const tip = m.nextElementSibling as HTMLElement; return { end: tip.classList.contains("end"), marginRight: tip.style.marginRight }; });
+          const back = await way();
+          // A measure from scratch: what the window's resize does for every tooltip that is shown.
+          await t.evaluate(() => new Promise((done) => (window.dispatchEvent(new Event("resize")), requestAnimationFrame(() => requestAnimationFrame(done)))));
+          const fresh = await way();
+          if (JSON.stringify(back) !== JSON.stringify(fresh)) throw new Error(`a tooltip back after Escape and a wider window, as it came back and measured again: ${JSON.stringify({ back, fresh })}`);
+        } finally {
+          await turned.close();
+        }
+      }
       const ctx = await browser.newContext({ viewport: { width: 390, height: 900 }, isMobile: true, hasTouch: true });
       await ctx.addCookies(await page.context().cookies());
       const p = await ctx.newPage();
@@ -4381,12 +4634,34 @@ export const operations = {
         await p.goto(`${web}/#/`);
         const tile = p.locator('.tile-widget[aria-label="Notes, Own Widget widget"]').nth(1);
         const mark = tile.locator(".tile-mark:not([hidden])");
-        await mark.waitFor({ timeout: 20_000 });
-        if (!(await tile.locator(".jw-own.stale > iframe:not([hidden])").count())) throw new Error("the drawing isn't kept, dimmed, after a failed redraw");
-        const kept = await (await tile.locator("iframe").elementHandle())!.contentFrame();
-        if ((await kept!.evaluate(() => document.querySelector("#w b")?.textContent)) !== "1") throw new Error("the kept drawing isn't the last one that worked");
-        const why = await mark.getAttribute("aria-description");
-        if (!/^Couldn't refresh: .*the notes can't be read/.test(why ?? "")) throw new Error(`the mark says ${why}`);
+        // Twice: as the page first loads, and loaded again once Hewn knows of the failure. A page that loads then has
+        // the mark at once and the last drawing a moment later, when its frame has drawn it (another open Home may
+        // have asked first, as CI's Linux run showed): the drawing is waited for, not asked for the moment the mark is there.
+        for (const when of ["on the page's first load", "on a load with the failure known"]) {
+          await mark.waitFor({ timeout: 20_000 });
+          const shown = await tile.locator(".jw-own.stale > iframe:not([hidden])").waitFor({ timeout: 20_000 }).then(() => true, () => false);
+          if (!shown) throw new Error(`the drawing isn't kept, dimmed, after a failed redraw (${when})`);
+          const kept = await (await tile.locator("iframe").elementHandle())!.contentFrame();
+          if ((await kept!.evaluate(() => document.querySelector("#w b")?.textContent)) !== "1") throw new Error(`the kept drawing isn't the last one that worked (${when})`);
+          if (when === "on the page's first load") await p.reload();
+        }
+        // Why is the mark's tooltip, the design system's part (#376): the element right after it, which its
+        // aria-describedby names, and no title.
+        const told = () => mark.evaluate((m: Element) => {
+          const t = m.nextElementSibling as HTMLElement | null;
+          const r = t?.getBoundingClientRect();
+          const cs = t && getComputedStyle(t);
+          return {
+            tip: t?.matches('.tip[role="tooltip"]') && t.id === m.getAttribute("aria-describedby") ? t.textContent : null,
+            title: m.getAttribute("title"),
+            description: m.getAttribute("aria-description"),
+            shows: cs?.visibility === "visible" && cs.opacity === "1",
+            inside: !!r && r.left >= 0 && r.right <= document.documentElement.clientWidth && r.top >= 0 && r.bottom <= innerHeight,
+          };
+        });
+        const before = await told();
+        const why = before.tip;
+        if (!/^Couldn't refresh: .*the notes can't be read/.test(why ?? "") || before.title !== null || before.description !== null || before.shows) throw new Error(`the mark's words: ${JSON.stringify(before)}`);
         await mark.tap();
         const menu = p.locator('.menu.context[role="menu"]');
         await menu.waitFor();
@@ -4400,13 +4675,275 @@ export const operations = {
         const more = await menu.getByRole("menuitem").allInnerTexts();
         if (more.join() !== "Ask builder to fix this…") throw new Error(`the mark's More has ${more}`);
         if (/#\/(app|run|tool)/.test(new URL(p.url()).hash)) throw new Error("a tap on the mark opened the tool");
+        // A finger shows no tooltip: the last thing tapped keeps :hover on a touch screen.
+        if (await mark.evaluate((m: Element) => getComputedStyle(m.nextElementSibling!).visibility !== "hidden")) throw new Error("a tap on the mark shows its tooltip");
+        // The keyboard's focus shows it, on a phone too, inside the window. Escape closes the menu and gives the focus
+        // back to the mark, whose tooltip then shows: the Escape was the menu's, not one that puts the tooltip away.
+        await p.keyboard.press("Escape");
+        await menu.waitFor({ state: "detached" });
+        await p.waitForFunction((m: Element) => { const cs = getComputedStyle(m.nextElementSibling!); return cs.visibility === "visible" && cs.opacity === "1"; }, await mark.elementHandle(), { timeout: 2000 }).catch(() => {});
+        const back = await mark.evaluate((m: Element) => ({ focused: document.activeElement === m, hidden: (m.nextElementSibling as HTMLElement).hidden, visibility: getComputedStyle(m.nextElementSibling!).visibility }));
+        if (!back.focused || back.hidden || back.visibility !== "visible") throw new Error(`after Escape closed the mark's menu: ${JSON.stringify(back)}`);
+        let reached = false;
+        for (let i = 0; i < 200 && !reached; i++) {
+          await p.keyboard.press("Tab");
+          reached = await mark.evaluate((m: Element) => document.activeElement === m);
+        }
+        if (!reached) throw new Error("Tab doesn't reach the mark under a failed redraw");
+        await p.waitForFunction((m: Element) => { const cs = getComputedStyle(m.nextElementSibling!); return cs.visibility === "visible" && cs.opacity === "1"; }, await mark.elementHandle(), { timeout: 5000 }).catch(() => {});
+        const focused = await told();
+        if (focused.tip !== why || !focused.shows || !focused.inside) throw new Error(`the mark's tooltip on the keyboard's focus: ${JSON.stringify(focused)}`);
         await p.screenshot({ path: shot("own-widget-failed-redraw") });
+        // Every mark's tooltip is measured where its tile stands, shown or not (a hidden one keeps its box): none
+        // passes the window's edges, so Home doesn't scroll sideways. A phone has room neither way for a tile in the
+        // middle: that one is pulled back in. Measured again when a tile moves (Move later), not only as it's drawn.
+        type Placed = { sideways: number; tips: { way: string; inside: boolean }[] };
+        const placed = (): Promise<Placed> => p.evaluate(() => ({
+          sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          tips: [...document.querySelectorAll(".tile-mark:not([hidden]) + .tip")].map((t) => {
+            const r = t.getBoundingClientRect();
+            const way = (t as HTMLElement).style.marginRight ? "pulled" : t.classList.contains("end") ? "end" : "start";
+            return { way, inside: r.left >= 0 && r.right <= document.documentElement.clientWidth };
+          }),
+        }));
+        await p.mouse.move(1, 1);
+        await p.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+        // The widgets refresh one by one: each notes widget's mark is up.
+        await p.waitForFunction(() => document.querySelectorAll(".tile-mark:not([hidden])").length >= 6, undefined, { timeout: 20_000 }).catch(() => {});
+        const atFirst = await placed();
+        const ways = new Set(atFirst.tips.map((t) => t.way));
+        if (atFirst.tips.length < 6 || atFirst.sideways || atFirst.tips.some((t) => !t.inside) || !ways.has("end") || !ways.has("pulled")) throw new Error(`the marks' tooltips on a phone: ${JSON.stringify(atFirst)}`);
+        await p.locator(".tile-widget").first().locator(".tile-mark").tap();
+        await p.locator('.menu.context [role="menuitem"]', { hasText: "Move later" }).click();
+        await p.waitForTimeout(300);
+        const moved = await placed();
+        if (moved.sideways || moved.tips.some((t) => !t.inside)) throw new Error(`after Move later, the marks' tooltips: ${JSON.stringify(moved)}`);
       } finally {
         await ctx.close();
       }
     } finally {
       const gone = await api("/api/capabilities/own-widget", "DELETE", { confirm: "own-widget" });
       if (gone !== 200) throw new Error(`deleting Own Widget: ${gone}`);
+    }
+  });
+
+  await step("a tap on a part of a widget its tool draws runs an operation, opens the tool's screen at a place or shows a hidden part, on a desktop and a phone; the tapped part dims at once and the widget takes no other tap meanwhile; a part that was shown stays shown when the widget redraws; a destructive one asks first; Edit Home, a preview and a view that has changed take none (#266)", async () => {
+    const installed = await sv.admin("install", { name: "Widget Taps", purpose: "Taps", dir: join(FIX, "widget-taps"), wait: true });
+    if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    const api = (path: string, method: string, body: unknown) => page.evaluate(([path, method, body]: string[]) => fetch(path, { method, headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body }).then((r) => r.status), [path, method, JSON.stringify(body)]);
+    const run = (operation: string, input: unknown = {}) =>
+      page.evaluate(
+        ([operation, input]: string[]) =>
+          fetch("/api/capabilities/widget-taps/invoke", { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ operation, input: JSON.parse(input) }) }).then(async (r) => (r.ok ? (await r.json()).result : Promise.reject(new Error(`${operation}: ${r.status}`)))),
+        [operation, JSON.stringify(input)],
+      );
+    try {
+      for (const size of ["large", "small"]) if ((await api("/api/home/widgets", "POST", { id: "widget-taps", widget: "list", size })) !== 200) throw new Error(`placing the list at ${size} failed`);
+      for (const [width, scheme] of [[1280, "light"], [390, "dark"]] as const) {
+        // The list each screen starts with: what the screen before left is ticked and cleared, then three items.
+        for (const item of (await run("widget_list")).items as { id: number; done: boolean }[]) if (!item.done) await run("toggle", { id: item.id });
+        await run("clear_done");
+        for (const name of ["Water the fern", "Call the plumber", "Post the letter"]) await run("add", { name });
+        const phone = width < 640;
+        const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: scheme, ...(phone ? { isMobile: true, hasTouch: true } : {}) });
+        await ctx.addCookies(await page.context().cookies());
+        const p = await ctx.newPage();
+        const where = `at ${width} px`;
+        // Every press the page sends, and a way to slow one down so its wait can be looked at.
+        const presses: string[] = [];
+        let slow = 0;
+        await p.route("**/api/home/widgets/*/press", async (route: any) => {
+          presses.push(route.request().postData() ?? "");
+          if (slow) await new Promise((r) => setTimeout(r, slow));
+          await route.continue();
+        });
+        try {
+          await p.goto(`${web}/#/`);
+          const big = p.locator('.tile-widget.w-large[aria-label="List, Widget Taps widget"]');
+          const little = p.locator('.tile-widget.w-small[aria-label="List, Widget Taps widget"]');
+          const button = (name: string, tile = big) => tile.getByRole("button", { name, exact: true });
+          const press = (name: string, tile = big) => (phone ? button(name, tile).tap() : button(name, tile).click());
+          const inFrame = async <T>(fn: () => T, tile = big): Promise<T> => (await (await tile.locator("iframe").elementHandle())!.contentFrame())!.evaluate(fn);
+          const rows = () => inFrame(() => [...document.querySelectorAll("#w li")].map((li) => `${li.className ? "✓" : "○"} ${li.querySelector(".name")!.textContent}`).join(", "));
+          // The list as this screen starts with it (Home may first show the drawing it had).
+          await button("Tick Call the plumber").waitFor({ timeout: 20_000 });
+          // Hewn's own buttons, one over each tap target, named by the target's words; the frame itself takes no tap.
+          const seen = await big.locator(".jw-own > .jw-tap").evaluateAll((all: HTMLElement[]) => {
+            const tile = all[0].parentElement!.getBoundingClientRect();
+            return all.map((b) => {
+              const r = b.getBoundingClientRect();
+              return { name: b.getAttribute("aria-label"), w: Math.round(r.width), h: Math.round(r.height), inside: r.left >= tile.left && r.top >= tile.top && r.right <= tile.right + 0.5 && r.bottom <= tile.bottom + 0.5 };
+            });
+          });
+          const names = ["Tick Water the fern", "Water the fern", "Tick Call the plumber", "Call the plumber", "Tick Post the letter", "Post the letter", "About", "Clear ticked"];
+          if (seen.map((b: { name: string }) => b.name).join() !== names.join()) throw new Error(`${where}: the list's buttons are ${JSON.stringify(seen)}`);
+          const off = seen.filter((b: { w: number; h: number; inside: boolean }) => b.w < 36 || b.h < 36 || !b.inside);
+          if (off.length) throw new Error(`${where}: a button is under 36 px or outside its tile: ${JSON.stringify(off)}`);
+          if ((await big.locator(".jw-own > iframe").evaluate((f: Element) => getComputedStyle(f).pointerEvents)) !== "none") throw new Error(`${where}: the frame takes taps itself`);
+          // The small size offers the tick alone.
+          await button("Tick Water the fern", little).waitFor({ timeout: 10_000 });
+          if ((await little.locator(".jw-own > .jw-tap").evaluateAll((all: Element[]) => all.map((b) => b.getAttribute("aria-label")).join())) !== "Tick Water the fern") throw new Error(`${where}: the small list's buttons are wrong`);
+
+          // Run: the tapped part dims at once, the line comes after half a second, no other tap is taken, and the widget
+          // comes back redrawn. The page sent the tap's id and nothing else; the tile didn't open.
+          slow = 2000;
+          await press("Tick Call the plumber");
+          await big.locator('.jw-own > .jw-tap[aria-busy="true"][aria-label="Tick Call the plumber"]').waitFor({ timeout: 400 });
+          if (await big.locator(".jw-own.busy").count()) throw new Error(`${where}: the tile's line shows before half a second`);
+          await press("Tick Post the letter");
+          await press("About");
+          await big.locator(".jw-own.busy").waitFor({ timeout: 1200 });
+          // The line is the tile's top edge, from its left side to its right one: it follows the tile's corners
+          // (a top border only, at the tile's own radius). It lies over the whole tile and takes no pointer, so
+          // one of Hewn's buttons under it is still what a tap there reaches.
+          const line = await big.locator(".jw-own.busy").evaluate((el: Element) => {
+            const s = getComputedStyle(el, "::after");
+            const under = el.querySelector('.jw-tap[aria-label="Clear ticked"]')!.getBoundingClientRect();
+            return {
+              sides: [s.left, s.right, s.top, s.bottom].join(),
+              borders: [s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth].join(),
+              radius: s.borderTopLeftRadius === getComputedStyle(el).borderTopLeftRadius && parseFloat(s.borderTopLeftRadius) > 0,
+              pointer: s.pointerEvents,
+              reached: document.elementFromPoint(under.left + under.width / 2, under.top + under.height / 2)?.getAttribute("aria-label"),
+            };
+          });
+          if (JSON.stringify(line) !== JSON.stringify({ sides: "0px,0px,0px,0px", borders: "2px,0px,0px,0px", radius: true, pointer: "none", reached: "Clear ticked" })) throw new Error(`${where}: the busy line is ${JSON.stringify(line)}`);
+          await p.screenshot({ path: shot(`widget-taps-busy-${width}-${scheme}`) });
+          // The frame drawing again while the tap runs (here as when the theme changes) puts new buttons over it: the
+          // tapped part's new one is still dim, and none is once the tap is done.
+          const dimmed = await big.locator('.jw-own > .jw-tap[aria-label="Tick Call the plumber"]').elementHandle();
+          await p.evaluate(() => dispatchEvent(new Event("hewn:theme")));
+          await p.waitForFunction((b: Element) => !b.isConnected, dimmed, { timeout: 1000 });
+          if (!(await big.locator('.jw-own > .jw-tap[aria-busy="true"][aria-label="Tick Call the plumber"]').count())) throw new Error(`${where}: a redraw while the tap ran took the dim off the tapped part`);
+          await p.waitForFunction(() => !document.querySelector(".tile-widget.w-large .jw-own.busy, .tile-widget.w-large .jw-tap[aria-busy]"), null, { timeout: 10_000 });
+          slow = 0;
+          if ((await rows()) !== "○ Water the fern, ✓ Call the plumber, ○ Post the letter") throw new Error(`${where}: after a tick the list is ${await rows()}`);
+          if (presses.length !== 1 || !/^\{"tap":"\d+\.[0-9a-f]{8}"\}$/.test(presses[0])) throw new Error(`${where}: the page sent ${JSON.stringify(presses)}`);
+          if (await inFrame(() => !document.getElementById("about")!.hidden)) throw new Error(`${where}: a tap went through while another ran`);
+          if (new URL(p.url()).hash !== "#/") throw new Error(`${where}: a tick opened ${p.url()}`);
+
+          // Show: a hidden part of the widget, with no call.
+          await press("About");
+          await p.waitForFunction(() => true);
+          for (let i = 0; i < 40 && (await inFrame(() => document.getElementById("about")!.hidden)); i++) await p.waitForTimeout(50);
+          if (await inFrame(() => document.getElementById("about")!.hidden)) throw new Error(`${where}: About showed nothing`);
+          if (presses.length !== 1) throw new Error(`${where}: showing a part sent a call`);
+          // The part stays shown when the widget is drawn again (here: the screen goes to the other of light and dark,
+          // and back), and the next tap on About hides it.
+          for (const now of [scheme === "dark" ? "light" : "dark", scheme]) {
+            await p.emulateMedia({ colorScheme: now });
+            for (let i = 0; i < 100 && (await inFrame(() => document.documentElement.dataset.theme)) !== now; i++) await p.waitForTimeout(50);
+            if ((await inFrame(() => document.documentElement.dataset.theme)) !== now) throw new Error(`${where}: the widget didn't redraw in ${now}`);
+            if (await inFrame(() => document.getElementById("about")!.hidden)) throw new Error(`${where}: a redraw (to ${now}) hid the part About had shown`);
+          }
+          await press("About");
+          for (let i = 0; i < 40 && !(await inFrame(() => document.getElementById("about")!.hidden)); i++) await p.waitForTimeout(50);
+          if (!(await inFrame(() => document.getElementById("about")!.hidden))) throw new Error(`${where}: a second tap on About didn't hide the part`);
+          if (presses.length !== 1) throw new Error(`${where}: hiding a part sent a call`);
+
+          // A destructive operation asks first, in the target's own words; Cancel runs nothing.
+          await press("Clear ticked");
+          const ask = p.locator("dialog[open]");
+          await ask.getByRole("heading", { name: "Clear ticked?" }).waitFor();
+          // While the owner is asked nothing runs: the target isn't dimmed, and no line comes after half a second.
+          await p.waitForTimeout(700);
+          if (await big.locator(".jw-own.busy, .jw-own > .jw-tap[aria-busy]").count()) throw new Error(`${where}: the widget shows a call running while its confirm dialog waits`);
+          await ask.getByRole("button", { name: "Cancel" }).click();
+          await p.waitForTimeout(300);
+          if ((await rows()).split(", ").length !== 3) throw new Error(`${where}: Cancel cleared the list`);
+          await press("Clear ticked");
+          await p.locator("dialog[open]").getByRole("button", { name: "Clear ticked" }).click();
+          for (let i = 0; i < 100 && (await rows()).split(", ").length !== 2; i++) await p.waitForTimeout(50);
+          if ((await rows()) !== "○ Water the fern, ○ Post the letter") throw new Error(`${where}: after the clear the list is ${await rows()}`);
+          if (!(await inFrame(() => document.getElementById("about")!.hidden))) throw new Error(`${where}: a redraw showed the part About had hidden again`);
+
+          // The keyboard: a button takes the focus, Enter runs it, and the focus stays on that place after the redraw.
+          if (!phone) {
+            await button("Tick Water the fern").focus();
+            await p.keyboard.press("Enter");
+            for (let i = 0; i < 100 && !(await rows()).startsWith("✓ Water the fern"); i++) await p.waitForTimeout(50);
+            await p.waitForTimeout(200);
+            const held = await p.evaluate(() => `${document.activeElement?.className} ${document.activeElement?.getAttribute("aria-label")}`);
+            if (held !== "jw-tap Tick Water the fern") throw new Error(`after Enter on a tick the focus is on ${held}`);
+            if (new URL(p.url()).hash !== "#/") throw new Error(`Enter on a tick opened ${p.url()}`);
+            await p.screenshot({ path: shot(`widget-taps-focus-${width}-${scheme}`) });
+            // A part shown above the focused button moves the buttons after it along: the focus stays on the same
+            // tap's button (About), not on the one that now stands in its place (the shown part's own).
+            await button("About").focus();
+            await p.keyboard.press("Enter");
+            await button("A tick runs toggle. Open the list").waitFor({ timeout: 10_000 });
+            await p.waitForTimeout(200);
+            const kept = await p.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+            if (kept !== "About") throw new Error(`after Enter on About, which showed a part above it, the focus is on ${kept}`);
+            await p.keyboard.press("Enter");
+            await button("A tick runs toggle. Open the list").waitFor({ state: "detached", timeout: 10_000 });
+            // A tap holds the widget until the frame has drawn what came back. With the frame's answer to that draw
+            // held back, a second tap isn't taken; let go, the widget takes taps again. The hold is a listener on the
+            // page's window that comes before Home's (on the window itself, listeners run in the order they were
+            // added), so it goes in before the page's scripts, and Home loads again.
+            await p.addInitScript(() => {
+              if (window !== window.top) return;
+              const w = window as any;
+              w.heldDrawn = [];
+              w.holdDrawn = false;
+              addEventListener("message", (e: MessageEvent) => w.holdDrawn && e.data?.type === "drawn" && typeof e.data.n === "number" && (e.stopImmediatePropagation(), w.heldDrawn.push(e)));
+            });
+            await p.reload();
+            await button("Tick Post the letter").waitFor({ timeout: 20_000 });
+            await p.evaluate(() => ((window as any).holdDrawn = true));
+            const sentBefore = presses.length;
+            await press("Tick Post the letter");
+            await p.waitForFunction(() => (window as any).heldDrawn.length > 0, null, { timeout: 10_000 });
+            await press("Tick Water the fern");
+            await p.waitForTimeout(400);
+            if (presses.length !== sentBefore + 1) throw new Error(`${where}: a second tap was taken before the frame had drawn the first one's answer (${presses.length - sentBefore} presses)`);
+            await p.evaluate(() => {
+              const w = window as any;
+              w.holdDrawn = false;
+              for (const e of w.heldDrawn.splice(0)) dispatchEvent(new MessageEvent("message", { data: e.data, source: e.source }));
+            });
+            for (let i = 0; i < 100 && (await rows()) !== "✓ Water the fern, ✓ Post the letter"; i++) await p.waitForTimeout(50);
+            if ((await rows()) !== "✓ Water the fern, ✓ Post the letter") throw new Error(`${where}: after the held drawing the list is ${await rows()}`);
+            // Back as the next checks find it: the letter not ticked.
+            await press("Tick Post the letter");
+            for (let i = 0; i < 100 && (await rows()) !== "✓ Water the fern, ○ Post the letter"; i++) await p.waitForTimeout(50);
+          }
+
+          // Only a tap the widget's view shows now runs: an operation by name, or an id it lacks, is refused.
+          const key = await p.evaluate(async () => ((await (await fetch("/api/home", { headers: { "x-hewn-ui": "1" } })).json()).layout as { type: string; key: string; size: string }[]).find((e) => e.type === "widget" && e.size === "large")!.key);
+          const sent = (body: unknown) => p.evaluate(([key, body]: string[]) => fetch(`/api/home/widgets/${key}/press`, { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body }).then((r) => r.status), [key, JSON.stringify(body)]);
+          if ((await sent({ operation: "clear_done@1", input: {} })) !== 409 || (await sent({ tap: "0.00000000" })) !== 409) throw new Error(`${where}: a tap the view doesn't declare wasn't refused`);
+
+          // Edit Home: the tile is being moved, so its buttons take no tap and no tab stop. Done brings them back.
+          if (!phone) {
+            await p.locator("body").click({ position: { x: 5, y: 400 } });
+            await p.keyboard.press("e");
+            await p.locator(".home-grid.editing").waitFor();
+            if (await big.locator(".jw-own > .jw-tap").evaluateAll((all: Element[]) => all.filter((b) => getComputedStyle(b).display !== "none").length)) throw new Error("in Edit Home a widget's buttons still show");
+            await p.getByRole("button", { name: "Done" }).click();
+            await button("Clear ticked").waitFor({ timeout: 10_000 });
+          }
+
+          // Open: the tool's screen, at the place the tap names.
+          await press("Post the letter");
+          await p.waitForURL(/#\/app\/widget-taps\?at=item-\d+$/, { timeout: 10_000 });
+          await p.frameLocator("iframe.app-frame").locator("#at", { hasText: /^item-\d+$/ }).waitFor({ timeout: 10_000 });
+
+          // A preview (the tool's page) draws the widget, and takes no tap.
+          await p.goto(`${web}/#/c/widget-taps`);
+          const preview = p.locator(".widget-preview .jw-own:not(.loading) > iframe:not([hidden])").first();
+          await preview.waitFor({ timeout: 15_000 });
+          const drawn = await (await (await preview.elementHandle())!.contentFrame())!.evaluate(() => document.querySelectorAll("#w [data-tap]").length);
+          if (!drawn) throw new Error(`${where}: the preview isn't the list with its tap targets`);
+          await p.waitForTimeout(300);
+          if (await p.locator(".widget-preview .jw-tap").count()) throw new Error(`${where}: a preview has buttons`);
+        } finally {
+          await ctx.close();
+        }
+      }
+    } finally {
+      const gone = await api("/api/capabilities/widget-taps", "DELETE", { confirm: "widget-taps" });
+      if (gone !== 200) throw new Error(`deleting Widget Taps: ${gone}`);
     }
   });
 

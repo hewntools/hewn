@@ -105,7 +105,7 @@ try {
     }
   });
 
-  await check("A row that doesn't fit: .scroll-bar under it is the one bar, its thumb as wide as the part in view", async () => {
+  await check("A row that doesn't fit: .scroll-bar under it is the one bar, 14 px tall with a 4 px thumb in its middle", async () => {
     const { page, close } = await open("home/edit-home.card.html");
     try {
       const bar = page.locator(".scroll-bar");
@@ -124,7 +124,8 @@ try {
       near(thumb.height, 4, "its thumb is 4 px tall");
       near(thumb.top - b.top, 5, "the thumb is in the bar's middle");
       near(thumb.left, b.left, "the row is at its start, and so is the thumb");
-      near(thumb.width / b.width, row.seen / row.all, "the thumb's share of the bar is the row's share in view", 0.01);
+      // The thumb's width on the card is the sample's own figure, written in its markup: the web client sets it
+      // (widgets.js, scrollBar()), and first-run.e2e.ts checks there that the thumb's share is the row's share in view.
       const paint = await bar.evaluate((el: Element) => {
         // Beside the bar, so under the same theme as the bar.
         const probe = el.parentElement!.appendChild(document.createElement("i"));

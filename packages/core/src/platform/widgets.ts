@@ -18,6 +18,11 @@ import type { Registry } from "../registry.ts";
  * Hewn lets the version's files go. By layout file and offered sizes, which is all the reading depends on.
  */
 const layoutsRead = new WeakMap<Files, Map<string, ReturnType<typeof parseLayout>>>();
+/** What has been read of a version's layouts so far, to look at and not to change (a test's way to see it is read once). */
+export const layoutsReadOf = (files: Files): ReadonlyMap<string, ReturnType<typeof parseLayout>> | undefined => layoutsRead.get(files);
+
+/** The biggest of the sizes a widget offers: where one placed at a size it no longer offers goes. */
+const biggest = (sizes: readonly string[]) => [...WIDGET_SIZES].reverse().find((s) => sizes.includes(s))!;
 
 export class Widgets extends Domain {
   /**
@@ -137,7 +142,7 @@ export class Widgets extends Domain {
         ...e,
         ...(w ? { title: w.title, sizes: w.sizes, refreshMs: refreshMs(w), ...(w.open ? { open: w.open } : {}), ...(w.layout ? { own: true as const } : {}) } : { missing: true }),
         // A widget that no longer offers the placed size (a change made it large-only) shows at its biggest.
-        ...(w && !w.sizes.includes(e.size) ? { size: [...WIDGET_SIZES].reverse().find((s) => w.sizes.includes(s))! } : {}),
+        ...(w && !w.sizes.includes(e.size) ? { size: biggest(w.sizes) } : {}),
         view: cached?.view ?? null,
         at: cached?.at ?? null,
         error: cached?.error ?? null,
@@ -145,6 +150,16 @@ export class Widgets extends Domain {
       });
     }
     return out;
+  }
+
+  /**
+   * The tools Edit Home's × took off Home, by id: what search marks and a tool's menu away from Home switches, without
+   * the widgets' views and the gallery that GET /home carries.
+   */
+  homeHidden(owner: Agent): string[] {
+    requireOwner(owner);
+    const visible = new Set(this.platform.list(owner).filter((c) => c.kind !== "connection").map((c) => c.id));
+    return (this.registry.getKv<HomeEntry[]>(HOME_LAYOUT) ?? []).flatMap((e) => (e.type === "icon" && e.hidden && visible.has(e.id) ? [e.id] : []));
   }
 
   /**
@@ -228,18 +243,61 @@ export class Widgets extends Domain {
   }
 
   /**
+   * The stored layout, to save again with one change (`showOnHome`, `placeWidget`): a placed widget whose tool no longer
+   * offers its size takes its biggest, the size Home shows it at (`homeLayout`). Saved as stored, setHomeLayout would
+   * refuse the size, and every such change with it.
+   */
+  private storedToSave(owner: Agent): HomeEntry[] | null {
+    const stored = this.registry.getKv<HomeEntry[]>(HOME_LAYOUT);
+    if (!stored) return null;
+    const visible = new Set(this.platform.list(owner).map((c) => c.id));
+    return stored.map((e) => {
+      if (e.type !== "widget" || !visible.has(e.id)) return e;
+      const m = this.activeManifest(e.id);
+      const w = abiAtLeast(m, "2.3") ? widgetOf(m, e.widget) : undefined;
+      return w && !w.sizes.includes(e.size) ? { ...e, size: biggest(w.sizes) } : e;
+    });
+  }
+
+  /** Every tool's icon in Home's current order (the capability order, then oldest first), as Home draws them unnamed. */
+  private iconsInOrder(owner: Agent): { type: "icon"; id: string }[] {
+    const order = (id: string) => this.registry.getCapability(id)?.homeOrder ?? Number.MAX_SAFE_INTEGER;
+    const created = (id: string) => this.registry.getCapability(id)?.createdAt ?? "";
+    return this.platform.list(owner)
+      .filter((c) => c.kind !== "connection")
+      .sort((a, b) => order(a.id) - order(b.id) || created(a.id).localeCompare(created(b.id)))
+      .map((c) => ({ type: "icon" as const, id: c.id }));
+  }
+
+  /**
+   * A tool's icon shown on Home or hidden from it (Show on Home in its menu), everything else where it is. The tools
+   * the stored layout doesn't name yet (all of them, before Home first saves one) are named in Home's current order,
+   * after the stored entries, where Home draws them: the tool and the others keep their places, and so does the
+   * capability order the save sets from the layout. A tool in a folder can't be hidden (Edit Home has no × for it).
+   */
+  showOnHome(owner: Agent, id: string, shown: boolean): void {
+    requireOwner(owner);
+    const icons = this.iconsInOrder(owner);
+    if (!icons.some((i) => i.id === id)) throw new PlatformError("not_found", `no tool ${id} on Home`);
+    const stored = this.storedToSave(owner) ?? [];
+    const named = new Set(stored.flatMap((e) => (e.type === "icon" ? [e.id] : e.type === "folder" ? e.ids : [])));
+    if (stored.some((e) => e.type === "folder" && e.ids.includes(id))) throw new PlatformError("invalid_request", "a tool in a folder stays on Home");
+    const entries = [...stored, ...icons.filter((i) => !named.has(i.id))].map((e) => {
+      if (e.type !== "icon" || e.id !== id) return e;
+      const { hidden: _, ...icon } = e as HomeEntry & { type: "icon"; hidden?: boolean };
+      return shown ? icon : { ...icon, hidden: true };
+    });
+    this.setHomeLayout(owner, entries);
+  }
+
+  /**
    * Put one widget on Home, at the end. Without a stored layout yet, the icons are placed first in
    * Home's current order, so the widget lands after them (next to "New").
    */
   placeWidget(owner: Agent, entry: { id: string; widget: string; size: string; input?: Record<string, unknown> }): HomeEntryView[] {
     requireOwner(owner);
-    const stored = this.registry.getKv<HomeEntry[]>(HOME_LAYOUT);
-    const order = (id: string) => this.registry.getCapability(id)?.homeOrder ?? Number.MAX_SAFE_INTEGER;
-    const created = (id: string) => this.registry.getCapability(id)?.createdAt ?? "";
-    const icons = this.platform.list(owner)
-      .filter((c) => c.kind !== "connection")
-      .sort((a, b) => order(a.id) - order(b.id) || created(a.id).localeCompare(created(b.id)))
-      .map((c) => ({ type: "icon" as const, id: c.id }));
+    const stored = this.storedToSave(owner);
+    const icons = this.iconsInOrder(owner);
     const base: HomeEntry[] = stored ?? icons;
     // Icons the layout doesn't name yet keep their place before the new widget.
     const missing = icons.filter((i) => !base.some((e) => e.type === "icon" && e.id === i.id));
@@ -289,16 +347,19 @@ export class Widgets extends Domain {
    * A press on a placed widget's button (Home), in one step: Hewn runs it only if the widget's current view (its last
    * one, at its size) declares that button with that input, as the owner, then runs the widget again and gives back
    * its redrawn view. A destructive one runs only once the owner said yes (`confirmed`): without it, the answer is
-   * `confirm` and nothing ran.
+   * `confirm` and nothing ran. On a widget its tool draws, a press is a tap by its id (`tap`): the view's own table
+   * says what it runs and with what input, so the page that shows the widget chooses neither.
    */
-  async pressHomeWidget(owner: Agent, key: string, press: { operation: string; input?: unknown }, confirmed = false): Promise<HomeRefresh | { confirm: true }> {
+  async pressHomeWidget(owner: Agent, key: string, press: { operation?: string; input?: unknown; tap?: string }, confirmed = false): Promise<HomeRefresh | { confirm: true }> {
     const entry = this.homeLayout(owner).find((e) => e.type === "widget" && e.key === key) as Extract<HomeEntryView, { type: "widget" }> | undefined;
     if (!entry || entry.missing) throw new PlatformError("not_found", "no such widget on Home");
     const view = entry.view ? viewFor(entry.view as WidgetOutput | OwnWidgetOutput, entry.size) : undefined;
     const same = (a: unknown, b: unknown) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
     if (!view) throw new PlatformError("conflict", `${entry.title ?? entry.widget} hasn't drawn a view yet, so it has no buttons to press`);
-    // A card's buttons: a widget the tool draws has none.
-    const button = view.template === "own" ? undefined : view.buttons?.find((b) => b.operation === press.operation && same(b.input, press.input));
+    // A card has buttons; a widget the tool draws has taps, of which only one that runs an operation comes here
+    // (Home opens the tool or shows a hidden part itself).
+    const tap = view.template === "own" ? view.taps?.find((t) => t.id === press.tap) : undefined;
+    const button = view.template === "own" ? (tap && "run" in tap ? { operation: tap.run, input: tap.input } : undefined) : view.buttons?.find((b) => b.operation === press.operation && same(b.input, press.input));
     if (!button) throw new PlatformError("conflict", `${entry.title ?? entry.widget} doesn't show that button now: its view has changed since`);
     const [name, v] = button.operation.split("@");
     const op = this.activeManifest(entry.id).operations.find((o) => o.name === name && o.version === Number(v));

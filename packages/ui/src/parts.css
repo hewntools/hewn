@@ -222,7 +222,7 @@ textarea.composer-input { flex: 1; min-height: 44px; max-height: 40vh; resize: n
    its ::before spans the 6 px between the two. Escape puts it away: the client gives it `hidden` until the pointer
    and the focus have left. Where it sits is its place's rule (the way into Edit Home and the mark under a widget,
    further down); .end ends it at its control's end, for a control near the window's right edge. */
-.tip { position: absolute; z-index: 40; width: max-content; max-width: min(280px, calc(100vw - 2 * var(--s4))); padding: 5px 9px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--sheen), var(--surface-overlay); box-shadow: var(--hl), var(--shadow); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); font-size: var(--fs-xs); line-height: 1.35; color: var(--text); opacity: 0; visibility: hidden; transition: opacity var(--dur) var(--ease), visibility 0s linear var(--dur); }
+.tip { position: absolute; z-index: 40; cursor: default; width: max-content; max-width: min(280px, calc(100vw - 2 * var(--s4))); padding: 5px 9px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--sheen), var(--surface-overlay); box-shadow: var(--hl), var(--shadow); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); font-size: var(--fs-xs); line-height: 1.35; color: var(--text); opacity: 0; visibility: hidden; transition: opacity var(--dur) var(--ease), visibility 0s linear var(--dur); }
 .tip::before { content: ""; position: absolute; inset: -7px 0; z-index: -1; }
 @media (hover: hover) { :hover + .tip, .tip:hover { opacity: 1; visibility: visible; transition-delay: 400ms; } }
 :focus-visible + .tip { opacity: 1; visibility: visible; transition-delay: 0s; }
@@ -391,7 +391,10 @@ button .loader svg, .btn .loader svg { filter: none; }
 .jw-own.loading { align-items: center; justify-content: center; }
 .jw-own.loading > .app-icon:not(.jw-mark) { --size: 32px; opacity: .5; filter: saturate(.5); }
 .jw-own.stale > iframe { opacity: .7; }
-.jw-own.busy::after { content: ""; position: absolute; left: var(--s4); right: var(--s4); top: 1px; height: 2px; border-radius: var(--radius-xs); background: var(--accent); animation: ws-pulse 1.6s var(--ease) infinite; }
+/* A tap that has run for over half a second: the tile's top edge lit, from its left side to its right one. The line
+   follows the tile's corners down and thins out at the sides. It lies over the whole tile and takes no pointer, so
+   Hewn's buttons under it stay in reach. */
+.jw-own.busy::after { content: ""; position: absolute; inset: 0; border-top: 2px solid var(--accent); border-radius: inherit; pointer-events: none; animation: ws-pulse 1.6s var(--ease) infinite; }
 /* A failed redraw's mark, under the widget's tile: the warn dot and when it last drew. */
 .tile-mark { position: absolute; top: calc(100% + 6px); left: var(--s1); display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 0; border: 0; background: none; font-size: var(--fs-xs); color: var(--warn); white-space: nowrap; }
 .tile-mark:hover { background: none; color: var(--warn); }

@@ -474,12 +474,14 @@ export class Platform {
   widgetGallery(agent: Agent): { capabilityId: string; name: string; widgets: (WidgetManifest & { inputSchema: Record<string, unknown> })[] }[] { return this.d.widgets.widgetGallery(agent); }
   homeLayout(owner: Agent): HomeEntryView[] { return this.d.widgets.homeLayout(owner); }
   homeFolders(owner: Agent): HomeFolder[] { return this.d.widgets.homeFolders(owner); }
+  homeHidden(owner: Agent): string[] { return this.d.widgets.homeHidden(owner); }
+  showOnHome(owner: Agent, id: string, shown: boolean): void { this.d.widgets.showOnHome(owner, id, shown); }
   setHomeLayout(owner: Agent, entries: unknown, sort?: unknown): HomeEntryView[] { return this.d.widgets.setHomeLayout(owner, entries, sort); }
   homeSort(owner: Agent): "az" | null { return this.d.widgets.homeSort(owner); }
   placeWidget(owner: Agent, entry: { id: string; widget: string; size: string; input?: Record<string, unknown> }): HomeEntryView[] { return this.d.widgets.placeWidget(owner, entry); }
   removeWidget(owner: Agent, capabilityId: string, name: string): Promise<BuildView> { return this.d.widgets.removeWidget(owner, capabilityId, name); }
   refreshHomeWidget(owner: Agent, key: string): Promise<HomeRefresh> { return this.d.widgets.refreshHomeWidget(owner, key); }
-  pressHomeWidget(owner: Agent, key: string, press: { operation: string; input?: unknown }, confirmed?: boolean): Promise<HomeRefresh | { confirm: true }> { return this.d.widgets.pressHomeWidget(owner, key, press, confirmed); }
+  pressHomeWidget(owner: Agent, key: string, press: { operation?: string; input?: unknown; tap?: string }, confirmed?: boolean): Promise<HomeRefresh | { confirm: true }> { return this.d.widgets.pressHomeWidget(owner, key, press, confirmed); }
   homeChanges(owner: Agent, since: string | null): ChangesView { return this.d.widgets.homeChanges(owner, since); }
 
   // ---------- housekeeping (platform/housekeeping.ts) ----------

@@ -14,8 +14,10 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { chromiumCheck, findBrowser } from "@hewntools/cli/visual.ts";
 import { USER } from "@hewntools/core/auth.ts";
 import { validateManifest } from "@hewntools/core/manifest.ts";
+import { layoutsReadOf } from "@hewntools/core/platform/widgets.ts";
 import type { VisualWidget } from "@hewntools/core/ports.ts";
 import { FILL_STEPS, fillLayout, isOwnOutput, LAYOUT_MAX, markupFromData, OWN_MAX, ownViews, parseLayout, SECTIONS_DEEP, viewFor, viewText, widgetsBuildProblems } from "@hewntools/core/widgets.ts";
+import { platformAsset } from "@hewntools/host-workerd/surface/ui.ts";
 import { serverUrl } from "@hewntools/test-host/server.ts";
 import { editText, FIXTURES, installFrom, serve, setup, TOKENS } from "./helpers.ts";
 
@@ -111,7 +113,7 @@ describe("a tool's own widget: the layout file", () => {
       ["<di{{x}}v>x</div>", /\{\{x\}\} stands inside a tag/],
       ["<!-- {{text}} -->", /a comment takes no \{\{…\}\}/],
       ['<button data-run="{{op}}">x</button>', /data-run is written in the layout, not filled from data/],
-      ['<button data-open="{{place}}">x</button>', /data-open is written in the layout/],
+      ['<span data-open="{{place}}">x</span>', /data-open="\{\{place\}\}" is "ui" or "ui#place"/],
     ];
     for (const [layout, why] of refused) assert.match(errors(...(layout.split("|") as [string, string?])), why, layout);
   });
@@ -290,6 +292,18 @@ describe("a tool's own widget: running", () => {
     }
     assert.deepEqual(t.platform.cachedWidget(USER, "own-widget", "notes")?.view, r.view);
     assert.match(t.platform.logLines("own-widget", 5).join("\n"), /widget:own-widget\/notes widget_notes@1 ok/);
+  });
+
+  test("the live version's layout is read once: a redraw fills what the first drawing read", async () => {
+    const { files } = await t.platform.loadVersion("own-widget", 1);
+    assert.equal(layoutsReadOf(files), undefined);
+    await t.platform.widget(USER, "own-widget", "notes");
+    const read = layoutsReadOf(files)!;
+    const [first] = [...read.values()];
+    assert.deepEqual([read.size, Object.keys(first.layout!.templates)], [1, ["strip", "small", "medium", "large"]]);
+    await add("Water the fern");
+    assert.match(((await t.platform.widget(USER, "own-widget", "notes")).view as Record<string, { html: string }>).small.html, /<b>1<\/b>/);
+    assert.deepEqual([layoutsReadOf(files) === read, read.size, [...read.values()][0] === first], [true, 1, true]);
   });
 
   test("a redraw that fails keeps the last drawing, with why", async () => {
@@ -536,16 +550,34 @@ describe("a tool's own widget: the check's sheet, in a real browser", () => {
     assert.deepEqual(about(r.errors, "tall"), ["tall · small: the content doesn't fit. Show less at this size, or don't offer it."], r.errors.join("\n"));
   });
 
+  test("the fit is measured in the fit's own fonts, whatever the CSS says of fonts and however it says it", { skip }, async () => {
+    // In a font as wide as this machine's monospace the line would be cut off; in the fit's it isn't.
+    const line = "i".repeat(30);
+    const box = "#w .t { padding: 10px; } #w .t p { margin: 0; white-space: nowrap; font-size: 12px; }";
+    const cases: [name: string, css: string, html: string][] = [
+      ["wide", "#w .t { padding: 10px; } #w .t p { margin: 0; white-space: nowrap; font: 12px monospace !important; }", `<div class="t"><p>${line}</p></div>`],
+      // In the layout's own style attribute, which no rule in a stylesheet wins over.
+      ["attribute", box, `<div class="t"><p style="font: 12px monospace !important">${line}</p></div>`],
+      // In a cascade layer the tool's CSS opens or joins: one of the fit's name, and the design system's.
+      ["layer", `@layer fit { #w .t p.x { font-family: monospace !important; } } ${box}`, `<div class="t"><p class="x">${line}</p></div>`],
+      ["hewn", `@layer hewn { #w .t p.x { font-family: monospace !important; } } ${box}`, `<div class="t"><p class="x">${line}</p></div>`],
+      // On text the CSS writes itself.
+      ["before", `${box} #w .t p::before { content: "${line}"; font-family: monospace !important; }`, `<div class="t"><p></p></div>`],
+    ];
+    const r = await sheet(cases.map(([name, css, html]) => own(name, css, html)));
+    for (const [name] of cases) assert.deepEqual(about(r.errors, name), [], `${name}: ${r.errors.join("\n")}`);
+  });
+
   test("the corner Hewn keeps for the tool's icon: text, a picture, a drawing or a box there fails, each named; what fills the widget, is cut off before it or stands below it passes; dark is held to it too", { skip }, async () => {
     const keep = "Keep the top right 36 × 36 px free at this size: Hewn puts the tool's icon there.";
-    const cases: [name: string, css: string, html: string, found: string | null][] = [
+    const cases: [name: string, css: string, html: string, found: string | null, where?: string][] = [
       ["text", ".t { padding: 10px; text-align: right; } .t p { margin: 0; }", `<div class="t"><p>{{count}} notes</p></div>`, `the text "2 notes" is`],
       ["picture", ".t { padding: 10px; text-align: right; }", `<div class="t"><img alt="" width="24" height="24" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></div>`, "a picture (<img>) is"],
       ["drawing", ".t { height: 100%; } svg { display: block; }", `<div class="t"><svg viewBox="0 0 150 150" width="150" height="150"><circle cx="135" cy="18" r="10" fill="currentColor"/></svg></div>`, "a drawing (<svg>) is"],
       ["band", ".band { height: 30px; background: var(--accent); }", `<div class="band"></div>`, `a box (<div class="band">) is`],
       ["rule", ".row { height: 20px; border-bottom: 1px solid var(--border); }", `<div class="row"></div>`, `a box (<div class="row">) is`],
       ["both", ".t { padding: 10px; text-align: right; background: var(--accent); height: 20px; } .t p { margin: 0; }", `<div class="t"><p>{{count}}</p></div>`, `the text "2", a box (<div class="t">) are`],
-      ["dark-only", ".t { padding: 10px; } .d { display: none; margin: 0; text-align: right; } [data-theme=dark] .d { display: block; }", `<div class="t"><p class="d">after dark</p></div>`, `the text "after dark" is`],
+      ["dark-only", ".t { padding: 10px; } .d { display: none; margin: 0; text-align: right; } [data-theme=dark] .d { display: block; }", `<div class="t"><p class="d">after dark</p></div>`, `the text "after dark" is`, ", in dark"],
       // A background and a border that fill the widget, a long title cut short before the corner, a drawing and a rule below it.
       ["free", ".t { box-sizing: border-box; height: 100%; padding: 12px; background: var(--accent-soft, #234); border: 1px solid var(--border); } .t p { margin: 0 0 12px; padding-right: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .t hr { margin: 0 0 8px; border: 0; border-top: 1px solid var(--border); } svg { display: block; margin-left: auto; }", `<div class="t"><p>{{#notes}}{{text}} {{/notes}}</p><hr><svg viewBox="0 0 20 20" width="20" height="20"><circle cx="10" cy="10" r="8"/></svg></div>`, null],
       // Hidden things draw nothing.
@@ -554,7 +586,8 @@ describe("a tool's own widget: the check's sheet, in a real browser", () => {
       ["see-through", ".t { padding: 10px; text-align: right; opacity: 0; } .t span { background: var(--accent); }", `<div class="t"><span>{{count}} notes</span></div>`, null],
     ];
     const r = await sheet(cases.map(([name, css, html]) => own(name, css, html)));
-    for (const [name, , , found] of cases) assert.deepEqual(about(r.errors, name), found ? [`${name} · small: ${found} under the tool's icon. ${keep}`] : [], name);
+    // What light and dark both show is said once, as light said it; what only dark shows says where.
+    for (const [name, , , found, where = ""] of cases) assert.deepEqual(about(r.errors, name), found ? [`${name} · small${where}: ${found} under the tool's icon. ${keep}`] : [], name);
   });
 
   test("a real build: the fixture's hostile widget fails it; without it the tool goes live with its sheet kept; Reading List's own widget passes", { skip }, async () => {
@@ -648,7 +681,61 @@ describe("a tool's own widget: the frame it is shown in", () => {
       assert.match(r.headers.get("content-type") ?? "", /javascript/);
       assert.equal(r.headers.get("access-control-allow-origin"), "*");
     }
-    assert.match(await (await get("/_platform/widget-frame.js")).text(), /import \{ drawOwn, inCorner, measure \} from "\.\/widget-own\.js";/);
+    assert.match(await (await get("/_platform/widget-frame.js")).text(), /import \{ drawOwn, inCorner, measure, reveal, tapBoxes \} from "\.\/widget-own\.js";/);
+  });
+
+  test("the page and its three files are cheap to ask for again: each has an ETag, a second request that names it is a 304 with no body and the same headers, and the browser still asks every time (#381)", async () => {
+    for (const path of ["/widget-frame", "/_platform/ui.css", "/_platform/widget-frame.js", "/_platform/widget-own.js"]) {
+      const first = await get(path);
+      const etag = first.headers.get("etag")!;
+      assert.equal(first.status, 200, path);
+      assert.match(etag, /^"[0-9a-f]{32}"$/, path);
+      // The browser may keep it, and asks whether it changed before each use: a new Hewn's file shows on the next load.
+      assert.equal(first.headers.get("cache-control"), "no-cache", path);
+      assert.ok((await first.text()).length > 100, path);
+      for (const named of [etag, `W/${etag}`, `"other", ${etag}`]) {
+        const again = await get(path, { headers: { "if-none-match": named } });
+        assert.equal(again.status, 304, `${path} asked with ${named}`);
+        assert.equal(await again.text(), "", path);
+        // What the frame is held to goes with a 304 as with the page: the browser keeps the headers of the answer it has.
+        for (const name of ["etag", "cache-control", "content-security-policy", "access-control-allow-origin", "x-content-type-options", "referrer-policy"]) assert.equal(again.headers.get(name), first.headers.get(name), `${path}: ${name}`);
+      }
+      // Another file's ETag, or one from before an upgrade, gets the file.
+      const other = await get(path, { headers: { "if-none-match": '"0123456789abcdef0123456789abcdef"' } });
+      assert.deepEqual([other.status, other.headers.get("etag"), (await other.text()).length > 100], [200, etag, true], path);
+    }
+  });
+
+  test("the web client's own files are cheap to ask for again too, and the ones past the session check are the browser's alone; the page itself, which carries the session's cookie, is never kept (#381)", async () => {
+    const signed = await get(`/auth?ticket=${t.platform.createWebTicket(USER)}`);
+    // The session's cookie (the first the sign-in sets): the files past the public few are for a signed-in browser.
+    const cookie = String(signed.headers.get("set-cookie") ?? "").split(";")[0];
+    assert.ok(cookie.includes("="), `the sign-in set no cookie: ${cookie}`);
+    for (const path of ["/app.css", "/kit.js", "/app.js", "/boot.js", "/app/home.js"]) {
+      const first = await get(path, { headers: { cookie } });
+      const etag = first.headers.get("etag")!;
+      assert.equal(first.status, 200, path);
+      assert.match(etag ?? "", /^"[0-9a-f]{32}"$/, path);
+      // app.css is one of the few files served before the sign-in; the rest only to a signed-in browser.
+      assert.equal(first.headers.get("cache-control"), path === "/app.css" ? "no-cache" : "private, no-cache", path);
+      const again = await get(path, { headers: { cookie, "if-none-match": etag } });
+      assert.deepEqual([again.status, await again.text()], [304, ""], path);
+      for (const name of ["content-security-policy", "x-content-type-options", "cache-control"]) assert.equal(again.headers.get(name), first.headers.get(name), `${path}: ${name}`);
+    }
+    const page = await get("/", { headers: { cookie } });
+    assert.deepEqual([page.status, page.headers.get("cache-control"), page.headers.get("etag")], [200, "no-store", null]);
+  });
+
+  test("an upgrade shows at once: a file whose bytes changed has another ETag, and the ETag a browser holds from before gets the new file", async () => {
+    let bytes = new TextEncoder().encode(".a { color: red }");
+    const host = { asset: async () => bytes } as unknown as Parameters<typeof platformAsset>[0];
+    const ask = (etag?: string) => platformAsset(host, "/_platform/ui.css", new Request("http://hewn.localhost/_platform/ui.css", { headers: etag ? { "if-none-match": etag } : {} }));
+    const before = (await ask())!.headers.get("etag")!;
+    assert.equal((await ask(before))!.status, 304);
+    bytes = new TextEncoder().encode(".a { color: blue }");
+    const after = (await ask(before))!;
+    assert.deepEqual([after.status, await after.text()], [200, ".a { color: blue }"]);
+    assert.notEqual(after.headers.get("etag"), before);
   });
 
   test("the web client may frame that page and nothing else new", async () => {

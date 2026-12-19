@@ -26,7 +26,7 @@ import { grantsSheet } from "./grants.js";
 import { shareSheet } from "./share.js";
 import { toolWidgetsSheet } from "./widgets.js";
 
-export { askFix, askFixLatest, capabilityMenu, changeHref, download, fixButton, inlineRename, instructionsSheet, memoryNotice, menuTitle, openCapability, openChange, fixSuspended, resumeSuspended, rollbackTo, suspendedText, toolActions, wideOnly };
+export { askFix, askFixLatest, capabilityMenu, changeHref, download, fixButton, homeSwitch, inlineRename, instructionsSheet, memoryNotice, menuTitle, openCapability, openChange, fixSuspended, resumeSuspended, rollbackTo, suspendedText, toolActions, wideOnly };
 
 // ---------- tool actions (menu, change, rename, delete, icon, versions) ----------
 
@@ -103,7 +103,11 @@ const fixButton = (onclick, cls = "sm") => h("button", { class: cls, type: "butt
 
 /** A tool's actions in a top bar (Info, a version's page): Change…, then `extra` (Share…), and •••. */
 function toolActions(c, { rename, extra } = {}) {
-  const more = h("button", { "aria-label": "More", onclick: () => menuFrom(more, capabilityMenu(c, { rename }), { title: menuTitle(c) }) }, "•••");
+  const more = h("button", { "aria-label": "More", onclick: async () => {
+    const onHome = await homeSwitch(c);
+    // Left while Home was asked: the menu would open on the next page, for this tool.
+    if (more.isConnected) menuFrom(more, capabilityMenu(c, { rename, ...onHome }), { title: menuTitle(c) });
+  } }, "•••");
   return h("div", { class: "glass-bar" }, h("a", { href: changeHref(c) }, "Change…"), extra, more);
 }
 
@@ -111,12 +115,32 @@ function toolActions(c, { rename, extra } = {}) {
 const wideOnly = (el) => (el.classList.add("wide-only"), el);
 
 /**
+ * Whether a tool is on Home (Edit Home's × takes it off), and a way to put it back or take it off, for its menu away
+ * from Home, where its tile isn't to be seen. Read from Home's folders and hidden tools alone (GET /home carries
+ * every widget's last view). Nothing for a connection (never on Home), a tool in a folder (Edit Home has no × for it), or when it
+ * can't be read.
+ */
+async function homeSwitch(c) {
+  if (c.kind === "connection") return {};
+  const { folders, hidden } = await api("/home/folders").catch(() => ({}));
+  if (!hidden || folders.some((f) => f.ids.includes(c.id))) return {};
+  return { onHome: !hidden.includes(c.id), setOnHome: (on) => setOnHome(c, on).catch(fail) };
+}
+/** The tool's icon on Home shown or hidden; Hewn keeps the rest of Home, every tool in its place (`showOnHome`). */
+async function setOnHome(c, on) {
+  await api(`/home/icons/${enc(c.id)}`, { method: "PUT", body: { shown: on } });
+  invalidateCaps();
+  toast(on ? `${c.name} is on Home again` : `${c.name} is off Home. Search still finds it.`);
+}
+
+/**
  * The tool menu (#389, way D), the same on Home, Info and opened tools: the four most used as a row of glyphs; then
  * what arranges Home, where the menu opens on Home; then the least used in one submenu, Manage, in two headed
  * sections; Delete… apart at the end.
  * `change`: what Change does where it isn't a new page (an opened tool's drawer, which keeps the tool where it is).
  * On Home: `moves`, its Earlier and Later (a pair, or nothing); `intoFolder()`, the lines of its Move to folder
- * submenu; `outOfFolder`; `editHome`; `onHome` and `setOnHome`, Show on Home as a switch.
+ * submenu; `outOfFolder`; `editHome`. `onHome` and `setOnHome`: Show on Home, a switch, with what arranges Home: on
+ * while the tool is on Home; away from Home (its page, Info) it is how a hidden tool comes back, as it has no tile there.
  */
 function capabilityMenu(c, { rename, editHome, onHome, setOnHome, change, moves, intoFolder, outOfFolder } = {}) {
   const id = enc(c.id);

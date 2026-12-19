@@ -9,7 +9,7 @@ import { text } from "@hewntools/core/files.ts";
 import { sameDigest } from "@hewntools/core/sha256.ts";
 import type { Platform } from "@hewntools/core/platform.ts";
 import type { SurfaceHost } from "./host.ts";
-import { body, errorBody, json, readJson, typeOf } from "./http.ts";
+import { body, errorBody, json, readJson, typeOf, validated } from "./http.ts";
 import type { Site } from "./site.ts";
 
 /** What a UI page may do: run its scripts and forms, open links and downloads. Never allow-same-origin. */
@@ -70,21 +70,32 @@ export const widgetFrameCsp = (web: string) =>
  * behind it. The web client posts the tool's filled layout to it, and Hewn's script there (widget-frame.js) draws it.
  * Its colour scheme is the tile's (light and dark declared here; the script sets the one in use): a frame whose
  * scheme isn't the page's around it gets an opaque background from the browser, where Hewn's surface should show.
+ *
+ * Home loads it once per widget, and again for a widget that moved, so it is answered with an ETag: asked again, it
+ * is a 304 with no body (hewn #381). The browser still asks every time (`no-cache`), so a new Hewn's page shows at once.
  */
-export const widgetFrame = (web: string) =>
-  new Response(
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><title>Widget</title><link rel="stylesheet" href="${web}/_platform/ui.css"><style>html, html[data-theme], body { margin: 0; height: 100%; overflow: hidden; background: transparent; } #w { height: 100%; overflow: hidden; }</style><style id="tool"></style><script type="module" src="${web}/_platform/widget-frame.js"></script></head><body><div id="w"></div></body></html>`,
-    { status: 200, headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": widgetFrameCsp(web), "x-content-type-options": "nosniff", "cache-control": "no-cache", "referrer-policy": "no-referrer" } },
-  );
+export const widgetFramePage = (web: string) => ({
+  html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><title>Widget</title><link rel="stylesheet" href="${web}/_platform/ui.css"><style>html, html[data-theme], body { margin: 0; height: 100%; overflow: hidden; background: transparent; } #w { height: 100%; overflow: hidden; }</style><style id="tool"></style><script type="module" src="${web}/_platform/widget-frame.js"></script></head><body><div id="w"></div></body></html>`,
+  headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": widgetFrameCsp(web), "x-content-type-options": "nosniff", "cache-control": "no-cache", "referrer-policy": "no-referrer" },
+});
+/** The frame's page as Home asks for it: with an ETag, and a 304 when the browser already has it. */
+export const widgetFrame = (web: string, req: Request) => {
+  const page = widgetFramePage(web);
+  return validated(req, new TextEncoder().encode(page.html), page.headers);
+};
 
-/** The shared design system, served at /_platform/* (public, no session). */
-export async function platformAsset(host: SurfaceHost, path: string): Promise<Response | undefined> {
+/**
+ * The shared design system, served at /_platform/* (public, no session). Each file carries an ETag of its bytes: a
+ * browser that has the file asks whether it changed and gets a 304 with no body (hewn #381). It still asks every time
+ * (`no-cache`), so after an upgrade the next load gets the new file.
+ */
+export async function platformAsset(host: SurfaceHost, path: string, req: Request): Promise<Response | undefined> {
   const name = /^\/_platform\/([a-z.-]+)$/.exec(path)?.[1];
   if (!name || !PLATFORM_ASSETS.has(name)) return undefined;
   const data = await host.asset(`platform-ui/${name}`);
   if (!data) return undefined;
   // Any origin may load them: capability UIs (opaque origins) import the modules with CORS.
-  return new Response(body(data), { status: 200, headers: { "content-type": typeOf(name), "x-content-type-options": "nosniff", "cache-control": "no-cache", "access-control-allow-origin": "*" } });
+  return validated(req, data, { "content-type": typeOf(name), "x-content-type-options": "nosniff", "cache-control": "no-cache", "access-control-allow-origin": "*" });
 }
 
 /** UI session token, attached by /_platform/session.js as `Authorization: Hewn <token>`. */
