@@ -65,7 +65,7 @@ const ownOf = (result) => {
 };
 let own;
 // The parts a show tap has shown, for the widget on the page: they stay shown when it draws again, as in Home's frame.
-let shown = { of: "", ids: new Set() };
+let opened = { of: "", ids: new Set() };
 function drawOwnView(s, view) {
   const [w, h] = BOX[s.size] || BOX.medium;
   const drawing = node("div", "jw-own-drawing");
@@ -85,9 +85,9 @@ function drawOwnView(s, view) {
   drawing.append(themed);
   drawOwn(themed, toolStyle, view);
   scopeCss(toolStyle, ".jw-own-drawing");
-  const of = s.capabilityId + "\n" + s.widget;
-  if (shown.of !== of) shown = { of, ids: new Set() };
-  for (const id of [...shown.ids]) if (!reveal(drawing, id)) shown.ids.delete(id);
+  const of = s.capabilityId + "/" + s.widget;
+  if (opened.of !== of) opened = { of, ids: new Set() };
+  for (const id of [...opened.ids]) if (!reveal(drawing, id)) opened.ids.delete(id);
   own = { s, taps: Array.isArray(view.taps) ? view.taps : [], box, drawing, note, said, busy: false };
   placeTaps(own);
   setTimeout(size, 0);
@@ -125,7 +125,7 @@ async function tapOwn(o, tap, btn) {
   if (o !== own || o.busy) return;
   o.note.hidden = true;
   if (typeof tap.show === "string") {
-    if (reveal(o.drawing, tap.show) && !shown.ids.delete(tap.show)) shown.ids.add(tap.show);
+    if (reveal(o.drawing, tap.show) && !opened.ids.delete(tap.show)) opened.ids.add(tap.show);
     placeTaps(o);
     return void setTimeout(size, 0);
   }

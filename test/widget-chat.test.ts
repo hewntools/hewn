@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import type { Server } from "node:http";
 import { join } from "node:path";
+import { Script } from "node:vm";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -88,6 +89,8 @@ describe("a tool's own widget in an agent's chat", () => {
     const policy = /<meta http-equiv="Content-Security-Policy" content="([^"]*)">/.exec(page.text)?.[1];
     const scripts = [...page.text.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)];
     assert.equal(scripts.length, 1);
+    // Its files are inlined into one script, so a name two of them declare would stop it before it draws anything.
+    assert.doesNotThrow(() => new Script(scripts[0][1]), "the widget page's script doesn't compile");
     const hash = createHash("sha256").update(scripts[0][1]).digest("base64");
     assert.equal(policy, `default-src 'none'; script-src 'sha256-${hash}'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'`);
     // The policy stands before anything it governs.
