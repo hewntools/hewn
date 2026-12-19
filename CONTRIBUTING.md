@@ -108,6 +108,7 @@ _Drop one tool on another to make a folder._
 ```
 
 - The block comes right after its entry and starts at the first column, never indented. About leaves out a line at the first column that isn't a bullet, so the block stays out of it; an indented block would be glued into the entry's text, markup and all.
+- A blank line goes before and after each part of the block, as in the example: Markdown reads a part only between blank lines.
 - Each picture has alt text that says what it shows, without brackets.
 - A picture may have one caption under it: a blank line, then one short plain sentence in `_…_`, with no other marks. A caption has no underscore inside.
 - The files go in `docs/images/changelog/<version>/`. They are taken at the release, from a test host, in light mode at desktop width unless the entry is about a phone ([`docs/internal/releasing.md`](docs/internal/releasing.md)).

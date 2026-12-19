@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Home: the first run, the grid of tools and widgets, and Edit Home; and who builds tools.
-import { api, appIcon, caps, commandBlock, enc, fail, glyphCells, h, holdRefreshes, invalidateCaps, menuFrom, menuGlyph, openMenu, refreshesHeld, resumeRefreshes, rowCells, setWallpaper, skeleton, svg, tintOf, tipFor, toast, withContextMenu } from "../kit.js";
+import { api, appIcon, caps, commandBlock, enc, fail, glyphCells, h, holdRefreshes, invalidateCaps, menuFrom, menuGlyph, openMenu, refreshesHeld, resumeRefreshes, rowCells, setWallpaper, skeleton, svg, tileOpener, tintOf, tipFor, toast, withContextMenu } from "../kit.js";
 import { agentTile, agentTileOf, buildJobs, jobPicker } from "./agents.js";
 import { connectDialog } from "./connect.js";
 import { PALETTE_GLYPHS } from "./glyphs.js";
@@ -246,7 +246,7 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
   const landed = (el) => left.delete(el) && (saveEntries(layoutOf(grid, widgets, hiddenIds)), true);
   // Into a folder, from the tool's menu: one of the folders there are, or a new one where the tool was, holding it,
   // its name ready to type. Its submenu lists them (#389: no sheet to pick from, the maintainer, 2026-12-19).
-  const folderLines = (c) => [...[...folders.values()].map((f) => [f.name, () => moveInto(c, f.key), { icon: "folder" }]), folders.size && "-", ["New folder", () => moveInto(c, NEW_FOLDER)]];
+  const folderLines = (c) => [...[...folders.values()].map((f) => [f.name, () => moveInto(c, f.key), { icon: "folder" }]), folders.size && "-", ["New folder", () => moveInto(c, NEW_FOLDER), { icon: "folder" }]];
   const moveInto = (c, to) => {
     const entries = layoutOf(grid, widgets, hiddenIds);
     const at = entries.findIndex((e) => e.type === "icon" && e.id === c.id);
@@ -371,9 +371,14 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
           )
         : [h("p", { class: "hidden-empty" }, "Nothing hidden")]),
     );
-    // Home's end leaves room for the drawer, so every tile above it can still be reached.
-    main.style.setProperty("--drawer", `${drawer.offsetHeight}px`);
+    roomForDrawer();
   }
+  // Home's end leaves room for the drawer, so every tile above it can still be reached: measured again whenever the
+  // open drawer's height changes (its tools, a resize, a phone turned on its side).
+  const roomForDrawer = () => main.style.setProperty("--drawer", `${drawer.offsetHeight}px`);
+  const drawerSize = new ResizeObserver(() => !drawer.hidden && roomForDrawer());
+  drawerSize.observe(drawer);
+  onLeave(() => drawerSize.disconnect());
   // A hidden tool in the drawer: + puts it back; on a desktop it is dragged to its place too. Picked up, its tile is on
   // Home at once, at the end, and the others make room for it as for any tile; let go outside Home, it is hidden still.
   const drawerTool = (c) => {
@@ -448,8 +453,17 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
     const open = routeAgain({ once: true, draw: () => addWidgetSheet({ onAdded: () => home({ editing: true }) }) });
     saveLayout(grid, widgets, hiddenIds, sort).then(open, fail);
   });
-  // Taps don't open anything while editing, but a folder: its tools are dragged out of its open panel.
-  grid.addEventListener("click", (e) => grid.classList.contains("editing") && !e.target.closest(".edit-x, .size-tag, .size-pop, .tile[data-folder]") && (e.stopPropagation(), e.preventDefault()), true);
+  // Taps don't open anything while editing, but a folder: its tools are dragged out of its open panel. A tap on the
+  // grid's own empty space, between tiles, closes the drawer, as one on Home's empty space around it does.
+  grid.addEventListener(
+    "click",
+    (e) => {
+      if (!grid.classList.contains("editing")) return;
+      if (e.target === grid) return closeDrawer();
+      if (!e.target.closest(".edit-x, .size-tag, .size-pop, .tile[data-folder]")) (e.stopPropagation(), e.preventDefault());
+    },
+    true,
+  );
   grid.addEventListener("contextmenu", (e) => {
     if (e.target.closest(".tile, .tile-widget") || grid.classList.contains("editing")) return;
     e.preventDefault();
@@ -1151,7 +1165,8 @@ function tile(c, { editHome, hide, renamed, moves, intoFolder, outOfFolder, badg
   const iconSlot = h("span", { class: "tile-icon" });
   // Not yet a tool (being built, or an agent's new tool waiting for you): it opens its build.
   const unbuilt = () => !c.version && (c.building ?? (c.held && { buildId: c.held }));
-  const el = h("div", { class: "tile", role: "button", tabindex: 0, "data-id": unbuilt() ? undefined : c.id }, iconSlot, label);
+  const el = h("div", { class: "tile", "data-id": unbuilt() ? undefined : c.id }, iconSlot, label);
+  let named = () => {};
   const render = (cap) => {
     Object.assign(c, cap);
     const paused = c.lastBuild?.paused;
@@ -1168,7 +1183,7 @@ function tile(c, { editHome, hide, renamed, moves, intoFolder, outOfFolder, badg
     badged?.();
     label.textContent = c.building ? buildingLabel(c.building) : c.name;
     label.classList.toggle("muted", !!c.building);
-    el.setAttribute("aria-label", c.building ? `${c.name}, building` : `${c.name}${failed ? ", last build failed" : paused ? ", build paused" : needsYou ? ", needs you" : ""}`);
+    named(c.building ? `${c.name}, building` : `${c.name}${failed ? ", last build failed" : paused ? ", build paused" : needsYou ? ", needs you" : ""}`);
     el.title = c.purpose ?? "";
   };
   const items = () => (unbuilt() ? [["Show build", () => go(`#/b/${unbuilt().buildId}`)]] : capabilityMenu(c, { rename: () => inlineRename(c, label, { onSaved: renamed }), editHome, ...(hide ? { onHome: true, setOnHome: (on) => !on && hide() } : {}), moves: moves?.(), intoFolder, outOfFolder }));
@@ -1181,8 +1196,7 @@ function tile(c, { editHome, hide, renamed, moves, intoFolder, outOfFolder, badg
     if (c.ready && c.requests > 0 && !c.held) await grantsSheet(c.id);
     return openCapability(c);
   };
-  el.addEventListener("click", () => open().catch(fail));
-  el.addEventListener("keydown", (e) => (e.key === "Enter" || e.key === " ") && e.target === el && (e.preventDefault(), open().catch(fail)));
+  named = tileOpener(el, () => open().catch(fail));
   withContextMenu(el, items, { title: () => menuTitle(c) });
   render(c);
   return { el, update: render };

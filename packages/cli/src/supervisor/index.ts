@@ -8,8 +8,8 @@ import { performance as nodePerformance } from "node:perf_hooks";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { appendFileSync, chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, statfsSync, statSync, writeFileSync } from "node:fs";
-import { createServer, request as httpRequest, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { type AddressInfo, createServer as createNetServer } from "node:net";
+import type { IncomingMessage, Server, ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
 import { hostname, networkInterfaces, platform as osPlatform } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,6 +17,7 @@ import type { CapabilityBuilder } from "../builders/types.ts";
 import { toBase64, fromBase64 } from "@hewntools/core/files.ts";
 import { isProofNonce, tokenProof } from "@hewntools/core/token-proof.ts";
 import { tokenFetch } from "../token-fetch.ts";
+import { askedUrl, httpRequest, httpServer, listening, tcpServer } from "../guarded.ts";
 import { checkFromJson } from "@hewntools/core/checks.ts";
 import { STALL_MS } from "@hewntools/core/platform/stalls.ts";
 import type { CheckResult, Files } from "@hewntools/core/ports.ts";
@@ -172,13 +173,18 @@ export type ChannelKind = "sockets" | "ports";
  */
 export function askHealth(at: { socketPath: string } | { host: string; port: number }, timeoutMs: number, answered?: (status: number) => void): Promise<boolean> {
   return new Promise<boolean>((done) => {
-    const req = httpRequest({ ...at, path: "/health", timeout: timeoutMs }, (res) => {
-      res.resume();
-      answered?.(res.statusCode ?? 0);
-      done(res.statusCode === 200);
-    });
+    const req = httpRequest(
+      { ...at, path: "/health", timeout: timeoutMs },
+      {
+        response: (res) => {
+          res.resume();
+          answered?.(res.statusCode ?? 0);
+          done(res.statusCode === 200);
+        },
+        failed: () => done(false),
+      },
+    );
     req.on("timeout", () => done(false));
-    req.on("error", () => done(false));
     req.end();
   });
 }
@@ -521,7 +527,7 @@ export const hasLoopback6 = () => Object.values(networkInterfaces()).some((as) =
 /** Whether `[::1]:port` is free to listen on: "free", or why not (EADDRINUSE: something else holds it). */
 export const freeOnLoopback6 = (port: number) =>
   new Promise<string>((done) => {
-    const probe = createNetServer();
+    const probe = tcpServer();
     probe.once("error", (e: NodeJS.ErrnoException) => done(e.code ?? "error"));
     probe.listen({ host: "::1", port, ipv6Only: true }, () => probe.close(() => done("free")));
   });
@@ -898,8 +904,10 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
     const e = Buffer.from(expected);
     return a.length === e.length && timingSafeEqual(a, e);
   };
-  const supervisorServer: Server = createServer(async (req, res) => {
-    const asked = new URL(req.url ?? "/", "http://x");
+  const supervisorServer: Server = httpServer(async (req, res) => {
+    // An address that can't be read as one, from whoever sent it: refused before anything else is looked at.
+    const asked = askedUrl(req);
+    if (!asked) return void res.writeHead(400).end();
     const path = asked.pathname;
     // Asked before the control token is sent (token-fetch.ts): that this is the supervisor that holds it.
     if (path === "/control/proof") {
@@ -917,8 +925,8 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
     } catch (e) {
       if (!res.headersSent) res.writeHead(500, { "content-type": "application/json" }).end(JSON.stringify({ error: (e as Error).message, unavailable: (e as { unavailable?: boolean }).unavailable }));
     }
-  });
-  await new Promise<void>((r) => supervisorServer.listen(0, "127.0.0.1", () => r()));
+  }, { failed: (e) => log(`a request to the supervisor's own server failed: ${(e as Error)?.message ?? e}`) });
+  await listening(supervisorServer, 0, "127.0.0.1");
   undo.push(() => new Promise((r) => supervisorServer.close(() => r(undefined))));
   const supervisorPort = (supervisorServer.address() as AddressInfo).port;
 
@@ -1501,7 +1509,7 @@ export const hasWorkerd = () => { const b = workerd(); return !!b && existsSync(
 /** A free loopback port (for the processes' channel when it's on ports). */
 const freePort = () =>
   new Promise<number>((done, fail) => {
-    const srv = createNetServer();
+    const srv = tcpServer();
     srv.on("error", fail);
     srv.listen(0, "127.0.0.1", () => {
       const { port } = srv.address() as AddressInfo;

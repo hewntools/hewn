@@ -117,7 +117,10 @@ code.token { overflow-wrap: anywhere; }
 /* On Home the box is as wide as a name may be (84 px), so it stays clear of the names beside it. */
 .home-grid .tile input.rename { width: 84px; }
 .tile .more { opacity: 0; cursor: pointer; transition: opacity var(--dur) var(--ease); }
-.tile:hover .more, .tile:focus-visible .more { opacity: 1; }
+.tile:hover .more, .tile:has(> .tile-open:focus-visible) .more { opacity: 1; }
+/* A tile's open action (kit.js, tileOpener): over the whole tile, for the keyboard and a screen reader, with the
+   tile's focus ring. A pointer's press goes through it; the tile opens from what is under it. */
+.home-grid .tile-open { position: absolute; inset: 0; min-height: 0; padding: 0; border: 0; border-radius: inherit; background: none; pointer-events: none; }
 @media (hover: none) { .tile .more { display: none; } }
 .tile-skeleton { width: 60px; height: 60px; margin: 0 auto; border-radius: var(--radius-lg); }
 /* Widgets share the icon grid, the same box on every screen: a card's small is 2 × 2 cells (158 × 158), medium 4 × 2

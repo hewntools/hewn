@@ -3,13 +3,15 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, request } from "node:http";
-import { connect } from "node:net";
+import { connect, createServer as createTcpServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { allowedAddress, canonicalAddress, isPublicAddress, reachable, startEgress } from "@hewntools/cli/builders/egress.ts";
 import { mkdirSync, existsSync } from "node:fs";
 import { networkInterfaces } from "node:os";
+import type { lookup } from "node:dns/promises";
+import { type At, firstLine, sendAndDrop } from "./raw-http.ts";
 
 test("a builder's way out reaches public addresses only: never this machine, a private network, link-local, or IPv6 dressed as one", () => {
   for (const ip of ["1.1.1.1", "93.184.215.14", "2606:4700:4700::1111", "2a00:1450:4001:80b::200e"]) assert.ok(isPublicAddress(ip), ip);
@@ -99,6 +101,43 @@ test("the proxy never crashes Hewn: a socket path it can't listen on, or a folde
     assert.match(tcp.at ?? "", /^127\.0\.0\.1:\d+$/);
     tcp.close();
   } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the proxy never crashes Hewn: an answer whose status isn't one, and a client gone before its own answer", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "hewn-egress-"));
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  // A server that answers with the status line it is asked for, as written.
+  const odd = createTcpServer((s) => {
+    s.on("error", () => {});
+    s.once("data", (d) => s.end(`HTTP/1.1 ${/\/status\/(\d+)/.exec(String(d))?.[1]} Odd\r\nContent-Length: 0\r\nConnection: close\r\n\r\n`));
+  }).listen(0, "127.0.0.1");
+  await once(odd, "listening");
+  const port = (odd.address() as { port: number }).port;
+  // A name that takes a moment to look up, and isn't followed (a private address).
+  const slowly = (async () => (await sleep(150), [{ address: "10.0.0.1", family: 4 }])) as unknown as typeof lookup;
+  try {
+    // On a unix socket (a Linux run's) and on a loopback port (a macOS run's).
+    for (const socket of [join(dir, "egress.sock"), undefined]) {
+      const proxy = await startEgress(socket, [port], slowly);
+      const at: At = socket ?? Number(proxy.at!.split(":")[1]);
+      const get = (status: string) => firstLine(at, `GET http://127.0.0.1:${port}/status/${status} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n`);
+      try {
+        assert.equal(await get("200"), "HTTP/1.1 200 OK");
+        assert.equal(await get("099"), "HTTP/1.1 502 Bad Gateway");
+        assert.equal(await get("000"), "HTTP/1.1 502 Bad Gateway");
+        // A tunnel that is refused, its client gone before the refusal is written; and gone while the name is looked up.
+        for (let i = 0; i < 10; i++) await sendAndDrop(at, "CONNECT 127.0.0.1:1 HTTP/1.1\r\nHost: x\r\n\r\n");
+        for (let i = 0; i < 3; i++) await sendAndDrop(at, "CONNECT slow.example:443 HTTP/1.1\r\nHost: x\r\n\r\n", 20);
+        await sleep(400);
+        assert.equal(await get("200"), "HTTP/1.1 200 OK", "the proxy still serves");
+      } finally {
+        proxy.close();
+      }
+    }
+  } finally {
+    odd.close();
     rmSync(dir, { recursive: true, force: true });
   }
 });

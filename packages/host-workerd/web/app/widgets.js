@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Widgets on Home: a placed widget, Add a widget, a widget's options, and a tool's widgets.
-import { ago, api, appIcon, capRef, caps, chip, closeMenu, confirmDialog, enc, fail, h, hueOf, iconUrl, menuFrom, modal, pickerSheet, sheetActions, sheetHead, tipFor, toast, withContextMenu } from "../kit.js";
+import { ago, api, appIcon, capRef, caps, chip, closeMenu, confirmDialog, enc, fail, h, hueOf, iconUrl, menuFrom, modal, pickerSheet, sheetActions, sheetHead, tileOpener, tipFor, toast, withContextMenu } from "../kit.js";
 import { isDark } from "./appearance.js";
 import { go, goAfter, put, routeAgain } from "./frame.js";
 import { storedEntry } from "./home.js";
@@ -84,17 +84,27 @@ function ownFrame(c, label, onTap) {
   // drawing it brought is up. The frame answers a draw with its number; a "drawn" for a new size has none.
   let drawnWaiters = new Map();
   let sent = 0;
+  let lastDrawn = 0;
   const f = {
     el,
     frame,
-    // "*": a sandboxed frame's origin can't be named. The web client's policy lets this frame hold nothing but Hewn's page.
-    post: () => ready && view && frame.contentWindow?.postMessage({ type: "draw", n: ++sent, theme: isDark() ? "dark" : "light", view: { html: view.html, css: view.css } }, "*"),
+    // The number the drawing goes with: posted now, or when the frame is ready (its first drawing). None without a view.
+    post: () => {
+      if (!view) return undefined;
+      if (!ready || !frame.contentWindow) return sent + 1;
+      // "*": a sandboxed frame's origin can't be named. The web client's policy lets this frame hold nothing but Hewn's page.
+      frame.contentWindow.postMessage({ type: "draw", n: ++sent, theme: isDark() ? "dark" : "light", view: { html: view.html, css: view.css } }, "*");
+      return sent;
+    },
     heard(message) {
       // Ready again whenever the page moved the frame (a reorder loads it anew).
       if (message?.type === "ready") (ready = true), f.post();
       if (message?.type !== "drawn") return;
       // Every wait for this drawing or an earlier one is over.
-      if (typeof message.n === "number") for (const [n, done] of drawnWaiters) if (n <= message.n) drawnWaiters.delete(n), done();
+      if (typeof message.n === "number") {
+        lastDrawn = Math.max(lastDrawn, message.n);
+        for (const [n, done] of drawnWaiters) if (n <= message.n) drawnWaiters.delete(n), done();
+      }
       if (el.classList.contains("loading")) {
         el.classList.remove("loading");
         wait.remove();
@@ -103,12 +113,13 @@ function ownFrame(c, label, onTap) {
       }
       place(Array.isArray(message.taps) ? message.taps : []);
     },
+    /** Draws a view; returns the number its drawing goes with (for `redrawn`). */
     show: (v) => ((view = v), f.post()),
     /**
-     * The drawing of the next view posted (call it before `show`), or `ms` gone without it: a frame that never
-     * answers holds nothing for long. A frame not ready yet draws it when it is: its first drawing answers.
+     * The drawing numbered `n` (what `show` returned), or `ms` gone without it: a frame that never answers holds
+     * nothing for long. No number (nothing was posted): nothing to wait for.
      */
-    redrawn: (ms = 3000) => new Promise((ok) => (drawnWaiters.set(sent + 1, ok), setTimeout(ok, ms))),
+    redrawn: (n, ms = 3000) => (typeof n !== "number" || n <= lastDrawn ? Promise.resolve() : new Promise((ok) => (drawnWaiters.set(n, ok), setTimeout(ok, ms)))),
     /** Show or hide a part of the drawing by its id (a tap that shows hidden text): no call. */
     reveal: (id) => frame.contentWindow?.postMessage({ type: "show", id }, "*"),
   };
@@ -199,8 +210,7 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
   // The keyboard's focus brings the mark into view, and the tooltip under it with it.
   tileMark.addEventListener("focus", () => (placeMarkTip(markTip), tileMark.matches(":focus-visible") && markTip.scrollIntoView({ block: "nearest", inline: "nearest" })));
   const label = `${e.title ?? e.widget}, ${c.name} widget`;
-  const el = h("div", { class: `tile-widget w-${e.size}`, role: "button", tabindex: 0, "data-key": e.key }, slot, staleNote, tileMark);
-  el.setAttribute("aria-label", label);
+  const el = h("div", { class: `tile-widget w-${e.size}`, "data-key": e.key }, slot, staleNote, tileMark);
   const askFix = () => askFixLatest(c, (f) => f.caller === `widget:${c.id}/${e.widget}`, { caller: `widget:${c.id}/${e.widget}`, operation: e.widget, error: e.error, input: JSON.stringify(e.input ?? {}) }).catch(fail);
   // The tool's drawing, once this widget has one: kept between draws, so a redraw posts to the frame that's there.
   let own = null;
@@ -223,8 +233,8 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
       if (!view && e.error) return (own = null), (cant = true), put(slot, cantDraw());
       own ??= ownFrame(c, label, tap);
       if (own.el.parentNode !== slot) put(slot, own.el);
-      if (view) own.show(view);
-      return;
+      // The drawing's number, for a tap that waits for it.
+      return view ? own.show(view) : undefined;
     }
     own = null;
     if (!e.view) return put(slot, h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, e.title), h("span", { class: "skeleton widget-skeleton" })));
@@ -336,10 +346,9 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
       Object.assign(e, r);
       // Taken until the frame has drawn what came back, not only until it was sent there: till then the buttons
       // over it are the old drawing's.
-      const redrawn = own?.redrawn();
-      await draw();
+      const n = await draw();
       mark();
-      await redrawn;
+      await own?.redrawn(n);
     } catch (err) {
       fail(err);
       // Refused: the drawing on screen isn't the one Hewn has. Drawn again, it shows the taps it has now.
@@ -360,18 +369,19 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
   // The tool's screen, at a place in it when there is one. `screen`: a tap that opens it (the tool has a screen).
   const openAt = (place, screen = !!e.open) => (c.building && !c.version ? go(`#/b/${c.building.buildId}`) : c.ui && screen ? go(`#/app/${enc(c.id)}${place ? `?at=${enc(place)}` : ""}`) : openCapability(c).catch(fail));
   const open = () => openAt(section);
-  // Not from the mark's tooltip, which is in the tile: its words aren't a way into the tool. The click goes on, so an
-  // open menu still closes on it.
-  el.addEventListener("click", (ev) => !ev.target.closest?.(".tip") && open());
-  el.addEventListener("keydown", (ev) => (ev.key === "Enter" || ev.key === " ") && ev.target === el && (ev.preventDefault(), open()));
+  tileOpener(el, open)(label);
   // Its menu (#389, way D): its own row (Refresh, Open, Options, Change), its sizes as shapes (the same row its size tag
   // opens in Edit Home), its moves on Home (#272) as one row, More for its rare lines, Remove apart at the end.
   // The menu had the keyboard's focus and is gone with a size picked: the widget's tile has it again.
-  const menu = () =>
-    e.missing
-      ? [["Open", open, { icon: "open" }], moves?.() && "-", moves?.(), "--", ["Remove widget", remove, { danger: true, icon: "remove" }]]
+  // A rule only between lines: none when no sizes and no moves follow it, so Remove's own rule stands alone.
+  const menu = () => {
+    const sizes = (e.sizes ?? []).length > 1 && sizeShapes(e.sizes, e.size, (s) => (closeMenu(), s !== e.size && (resize(s), resized?.(s)), el.focus()), { menu: true });
+    const moved = moves?.();
+    return e.missing
+      ? [["Open", open, { icon: "open" }], moved && "-", moved, "--", ["Remove widget", remove, { danger: true, icon: "remove" }]]
       : [
           {
+            label: e.title ?? c.name,
             icons: [
               ["refresh", "Refresh", refresh],
               ["open", "Open", open],
@@ -379,14 +389,15 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
               ["change", "Change", () => openChange(c, { widget: e.widget })],
             ].filter(Boolean),
           },
-          "-",
-          (e.sizes ?? []).length > 1 && sizeShapes(e.sizes, e.size, (s) => (closeMenu(), s !== e.size && (resize(s), resized?.(s)), el.focus()), { menu: true }),
-          moves?.(),
+          (sizes || moved) && "-",
+          sizes,
+          moved,
           // It couldn't refresh: the error, its operation and input go to the builder.
           ...(e.error ? ["-", { sub: "More", icon: "more", items: [["Ask builder to fix this…", askFix, { icon: "fix" }]] }] : []),
           "--",
           ["Remove widget", remove, { danger: true, icon: "remove" }],
         ];
+  };
   const title = () => [appIcon(c, { size: 36 }), h("span", {}, e.title ?? c.name)];
   withContextMenu(el, menu, { title });
   // The mark under a tool's drawing opens the widget's menu with why it couldn't refresh on top: a phone has no

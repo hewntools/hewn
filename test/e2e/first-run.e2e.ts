@@ -2880,6 +2880,30 @@ export const operations = {
           });
         const onHome = await grid();
         if (onHome.columns.join(" ") !== "68px 68px 68px") throw new Error(`Home with one small widget and New has columns ${onHome.columns.join(" ")}`);
+        // Alone on Home it has no moves; told it comes in one size, it has no row of shapes either: its menu has one rule,
+        // Remove widget's own, not one more above it.
+        const homeApi = /\/api\/home(\?.*)?$/;
+        await p.route(homeApi, async (route: any) => {
+          const res = await route.fetch();
+          const body = await res.json();
+          for (const e of body.layout ?? []) if (e.type === "widget" && e.id === "size-counter") e.sizes = ["small"];
+          await route.fulfill({ response: res, json: body });
+        });
+        try {
+          await p.reload();
+          await widget.waitFor();
+          await widget.click({ button: "right" });
+          const menu = p.locator(".menu.context");
+          await menu.waitFor();
+          const lines = await menu.evaluate((m: Element) => [...m.children].map((el) => (el.matches(".size-shapes") ? "[sizes]" : el.matches(".menu-icons") ? `[${[...el.children].map((b) => b.textContent).join(",")}]` : el.matches(".menu-pair") ? "[moves]" : el.tagName === "HR" ? (el.classList.contains("apart") ? "--" : "-") : el.textContent)).join(" "));
+          if (!/^\[Refresh,Open,(Options,)?Change\] -- Remove widget$/.test(lines)) throw new Error(`the menu of a widget alone on Home in one size: ${lines}`);
+          await p.keyboard.press("Escape");
+          await menu.waitFor({ state: "detached" });
+        } finally {
+          await p.unroute(homeApi);
+        }
+        await p.reload();
+        await widget.waitFor();
         await p.keyboard.press("e");
         await p.locator(".home-grid.editing").waitFor();
         const editing = await grid();
@@ -3360,8 +3384,10 @@ export const operations = {
         await page.keyboard.press("Enter");
         await page.locator(".menu.context").waitFor({ state: "detached" });
         return page.evaluate(() => {
+          // On the tile's open action, a button of its own (hewn #403): the tile is what it opens.
           const el = document.activeElement as HTMLElement | null;
-          return el?.dataset.id ?? el?.dataset.key ?? el?.tagName;
+          const tile = el?.matches(".tile-open") ? el.parentElement : el;
+          return tile?.dataset.id ?? tile?.dataset.key ?? el?.tagName;
         });
       };
       await page.locator(TILES).nth(0).focus();
@@ -3573,8 +3599,8 @@ export const operations = {
       await page.keyboard.press("Enter");
       await menu.waitFor({ state: "detached" });
       if ((await boxOf(page, WIDGET)) !== BOX.large) throw new Error(`after the menu's Large, from the keyboard: ${await boxOf(page, WIDGET)}`);
-      const focused = await page.evaluate(() => `${document.activeElement?.tagName}.${document.activeElement?.className}`);
-      if (!/^DIV\.tile-widget w-large/.test(focused)) throw new Error(`after a size picked in the menu from the keyboard the focus is on ${focused}`);
+      const focused = await page.evaluate(() => `${document.activeElement?.tagName}.${document.activeElement?.className} in ${document.activeElement?.parentElement?.className}`);
+      if (!/^BUTTON\.tile-open in tile-widget w-large/.test(focused)) throw new Error(`after a size picked in the menu from the keyboard the focus is on ${focused}`);
       await page.locator(WIDGET).click({ button: "right" });
       await menu.waitFor();
       await menu.locator('.size-shapes button[aria-label="Small, 2 by 2"]').click();
@@ -3948,11 +3974,24 @@ export const operations = {
       await page.locator(T("menu-alpha")).focus();
       await page.keyboard.press("Shift+F10");
       await menu.waitFor();
+      // The most used row is named by the tool; left and right stay in it, at its ends too.
+      if ((await menu.locator(".menu-icons").getAttribute("aria-label")) !== "Menu Alpha") throw new Error(`the most used row is named ${await menu.locator(".menu-icons").getAttribute("aria-label")}`);
+      const along = [String(await focused())];
+      for (const key of ["ArrowLeft", "ArrowRight", "ArrowRight", "ArrowRight", "ArrowRight", "ArrowLeft"]) {
+        await page.keyboard.press(key);
+        along.push(String(await focused()));
+      }
+      same("left and right in the most used row, from Open", along, ["Open", "Open", "Change", "Info", "Activity", "Activity", "Info"]);
       for (let i = 0; i < 14 && (await focused()) !== "Manage"; i++) await page.keyboard.press("ArrowDown");
       await page.keyboard.press("ArrowRight");
       if ((await focused()) !== "Widgets…") throw new Error(`the right arrow on Manage is on ${await focused()}`);
       await page.keyboard.press("ArrowLeft");
       if ((await focused()) !== "Manage" || (await sub.count())) throw new Error("the left arrow doesn't put Manage away and come back to its line");
+      // A mouse on the most used row puts an open submenu away, as one on any other line does.
+      await menu.getByRole("menuitem", { name: "Manage" }).hover();
+      await sub.waitFor();
+      await menu.locator(".menu-icons button", { hasText: "Info" }).hover();
+      await sub.waitFor({ state: "detached" });
       // Enter on it opens it with the focus on its first line, as the right arrow does.
       await page.keyboard.press("Enter");
       if ((await focused()) !== "Widgets…" || !(await sub.count())) throw new Error(`Enter on Manage: the focus is on ${await focused()}`);
@@ -3991,6 +4030,34 @@ export const operations = {
       await page.keyboard.press("Escape");
       await drawer.waitFor({ state: "detached" });
       if (!(await page.locator(".home-grid.editing").count())) throw new Error("Esc closed Edit Home with the drawer");
+      // A tap on the grid's own empty space, between tiles, closes it too, and Edit Home stays open.
+      await btn.click();
+      await drawer.waitFor();
+      const between = await page.locator(".home-grid.editing").evaluate((g: Element) => {
+        const r = g.getBoundingClientRect();
+        for (let y = r.top + 2; y < Math.min(r.bottom, innerHeight); y += 3) for (let x = r.left + 2; x < r.right; x += 3) if (document.elementFromPoint(x, y) === g) return { x, y };
+        return null;
+      });
+      if (!between) throw new Error("the grid has no empty space between its tiles to tap");
+      await page.mouse.click(between.x, between.y);
+      await drawer.waitFor({ state: "detached" });
+      if (!(await page.locator(".home-grid.editing").count())) throw new Error("a tap between the tiles closed Edit Home with the drawer");
+      // The room Home's end leaves for it follows its height when the window changes (a phone turned on its side).
+      const wide = page.viewportSize()!;
+      try {
+        await btn.click();
+        await drawer.waitFor();
+        const room = () => page.evaluate(() => `${(document.querySelector("main.home") as HTMLElement).style.getPropertyValue("--drawer")} ${(document.querySelector(".hidden-drawer") as HTMLElement).offsetHeight}px`);
+        const first = await room();
+        await page.setViewportSize({ width: 420, height: wide.height });
+        let now = await room();
+        for (let i = 0; i < 20 && now.split(" ")[0] !== now.split(" ")[1]; i++) (await page.waitForTimeout(50), (now = await room()));
+        if (now.split(" ")[0] !== now.split(" ")[1] || now === first) throw new Error(`after the window narrowed, the room for the drawer and its height: ${now} (before: ${first})`);
+        await page.keyboard.press("Escape");
+        await drawer.waitFor({ state: "detached" });
+      } finally {
+        await page.setViewportSize(wide);
+      }
 
       // A drag from the drawer, by a mouse: let go off the grid (on the drawer), it is called off; held over a tool's
       // middle, a folder forms around the two, its name ready to type.
@@ -5145,7 +5212,13 @@ export const operations = {
               const w = window as any;
               w.heldDrawn = [];
               w.holdDrawn = false;
-              addEventListener("message", (e: MessageEvent) => w.holdDrawn && e.data?.type === "drawn" && typeof e.data.n === "number" && (e.stopImmediatePropagation(), w.heldDrawn.push(e)));
+              w.unnumbered = 0;
+              addEventListener("message", (e: MessageEvent) => {
+                if (!w.holdDrawn || e.data?.type !== "drawn") return;
+                if (typeof e.data.n !== "number") return void w.unnumbered++;
+                e.stopImmediatePropagation();
+                w.heldDrawn.push(e);
+              });
             });
             await p.reload();
             await button("Tick Post the letter").waitFor({ timeout: 20_000 });
@@ -5153,6 +5226,9 @@ export const operations = {
             const sentBefore = presses.length;
             await press("Tick Post the letter");
             await p.waitForFunction(() => (window as any).heldDrawn.length > 0, null, { timeout: 10_000 });
+            // The tile resized meanwhile: the frame says "drawn" for its new size, with no number, which answers no draw.
+            await big.evaluate((el: HTMLElement) => (el.style.width = `${el.offsetWidth - 24}px`));
+            await p.waitForFunction(() => (window as any).unnumbered > 0, null, { timeout: 5000 });
             await press("Tick Water the fern");
             await p.waitForTimeout(400);
             if (presses.length !== sentBefore + 1) throw new Error(`${where}: a second tap was taken before the frame had drawn the first one's answer (${presses.length - sentBefore} presses)`);
@@ -5161,6 +5237,7 @@ export const operations = {
               w.holdDrawn = false;
               for (const e of w.heldDrawn.splice(0)) dispatchEvent(new MessageEvent("message", { data: e.data, source: e.source }));
             });
+            await big.evaluate((el: HTMLElement) => el.style.removeProperty("width"));
             for (let i = 0; i < 100 && (await rows()) !== "✓ Water the fern, ✓ Post the letter"; i++) await p.waitForTimeout(50);
             if ((await rows()) !== "✓ Water the fern, ✓ Post the letter") throw new Error(`${where}: after the held drawing the list is ${await rows()}`);
             // Back as the next checks find it: the letter not ticked.
@@ -5203,6 +5280,180 @@ export const operations = {
     } finally {
       const gone = await api("/api/capabilities/widget-taps", "DELETE", { confirm: "widget-taps" });
       if (gone !== 200) throw new Error(`deleting Widget Taps: ${gone}`);
+    }
+  });
+
+  await step("a widget's buttons on Home sit beside its tile's open action, not inside it, in Edit Home too; a screen reader is offered the open action by the tile's name and each button by its own; Tab reaches the open action, then the widget's buttons; Enter and Space open the tool, Space on a tap presses only that tap, and a tap that draws nothing holds no other; a widget that couldn't refresh keeps its mark and fix button beside the open action, and its tooltip opens nothing (#403)", async () => {
+    // A copy of the taps fixture under an id of its own: the one the step before deleted is kept, with its data.
+    const dir = join(root, "tile-taps");
+    cpSync(join(FIX, "widget-taps"), dir, { recursive: true });
+    writeFileSync(join(dir, "capability.json"), readFileSync(join(dir, "capability.json"), "utf8").replace('"id": "widget-taps"', '"id": "tile-taps"'));
+    // The copy's list can't refresh once an item named "!fail" is on it (the end of the step).
+    const src = join(dir, "src", "index.ts");
+    const failing = readFileSync(src, "utf8").replace("    const all = items(db);\n    const left", `    const all = items(db);\n    if (all.some((i) => i.name === "!fail")) throw new Error("the list can't be read");\n    const left`);
+    if (!failing.includes('"!fail"')) throw new Error("the taps fixture's widget operation moved: change this step with it");
+    writeFileSync(src, failing);
+    const installed = await sv.admin("install", { name: "Widget Taps", purpose: "Taps", id: "tile-taps", dir, wait: true });
+    if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    // And a card widget with a button of its own, from a copy of the counter fixture (earlier steps delete theirs).
+    const counterDir = join(root, "tile-counter");
+    cpSync(join(FIX, "widget-counter"), counterDir, { recursive: true });
+    writeFileSync(join(counterDir, "capability.json"), readFileSync(join(counterDir, "capability.json"), "utf8").replace('"id": "widget-counter"', '"id": "tile-counter"').replace('"name": "Widget Counter"', '"name": "Tile Counter"'));
+    const counted = await sv.admin("install", { name: "Tile Counter", purpose: "Counts", id: "tile-counter", dir: counterDir, wait: true });
+    if (counted.status !== "promoted") throw new Error(counted.log?.join("\n"));
+    // And a copy of the list's copy that fails from its first drawing: with no drawing to keep, Hewn's own card says it
+    // can't be drawn (Hewn keeps a widget's last drawing for every place it's on, so the list above keeps one).
+    const brokenDir = join(root, "tile-broken");
+    cpSync(dir, brokenDir, { recursive: true });
+    writeFileSync(join(brokenDir, "capability.json"), readFileSync(join(brokenDir, "capability.json"), "utf8").replace('"id": "tile-taps"', '"id": "tile-broken"').replace('"name": "Widget Taps"', '"name": "Broken Taps"'));
+    const brokenIn = await sv.admin("install", { name: "Broken Taps", purpose: "Fails", id: "tile-broken", dir: brokenDir, wait: true });
+    if (brokenIn.status !== "promoted") throw new Error(brokenIn.log?.join("\n"));
+    const api = (path: string, method: string, body?: unknown) => page.evaluate(([path, method, body]: (string | undefined)[]) => fetch(path!, { method, headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body }).then((r) => r.status), [path, method, body === undefined ? undefined : JSON.stringify(body)]);
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    await ctx.addCookies(await page.context().cookies());
+    const p = await ctx.newPage();
+    try {
+      if ((await api("/api/capabilities/tile-taps/invoke", "POST", { operation: "add", input: { name: "Water the fern" } })) !== 200) throw new Error("adding an item to the list failed");
+      // A card widget with a button of its own and a drawing with parts that take a tap.
+      if ((await api("/api/home/widgets", "POST", { id: "tile-taps", widget: "list", size: "large" })) !== 200) throw new Error("placing the list failed");
+      if ((await api("/api/home/widgets", "POST", { id: "tile-counter", widget: "count", size: "medium" })) !== 200) throw new Error("placing the counter failed");
+      // Every control in Home's grid that sits inside a button, a link, or an element with the button role.
+      const nested = () =>
+        p.evaluate(() =>
+          [...document.querySelectorAll(".home-grid :is(button, a[href], input, select, textarea, [role=button], [tabindex]:not([tabindex='-1']))")].flatMap((el) => {
+            const around = el.parentElement?.closest("button, a[href], [role=button]");
+            return around ? [`${el.tagName.toLowerCase()} "${el.getAttribute("aria-label") ?? el.textContent?.trim()}" inside ${around.tagName.toLowerCase()} "${around.getAttribute("aria-label")}"`] : [];
+          }),
+        );
+      await p.goto(`${web}/#/`);
+      const list = p.locator('.tile-widget[aria-label="List, Widget Taps widget"]');
+      const counter = p.locator('.tile-widget[aria-label="Count, Tile Counter widget"]');
+      await list.locator(".jw-tap").first().waitFor({ timeout: 20_000 });
+      await counter.locator(".jw-buttons button").first().waitFor({ timeout: 20_000 });
+      const inside = await nested();
+      if (inside.length) throw new Error(`on Home, controls inside a button: ${inside.join("; ")}`);
+      // What a screen reader is offered: the tile as a group by its name, its open action by the same name, and each
+      // of the widget's buttons by its own.
+      const tree = await list.ariaSnapshot();
+      for (const line of ['group "List, Widget Taps widget"', 'button "List, Widget Taps widget"', 'button "Tick Water the fern"', 'button "Clear ticked"']) if (!tree.includes(line)) throw new Error(`a screen reader isn't offered ${line}:\n${tree}`);
+      // The keyboard: the open action first, then the widget's buttons; Space on a tap presses only that tap. (The open
+      // action is focused itself: the tile hands Home's own focus() to it, which a test's focus doesn't go through.)
+      await list.locator(":scope > .tile-open").focus();
+      const at = () => p.evaluate(() => ({ cls: document.activeElement?.className, name: document.activeElement?.getAttribute("aria-label"), tile: document.activeElement?.closest(".tile-widget")?.getAttribute("aria-label") }));
+      const open = await at();
+      if (open.cls !== "tile-open" || open.name !== "List, Widget Taps widget") throw new Error(`the tile's focus is on ${JSON.stringify(open)}`);
+      await p.keyboard.press("Tab");
+      const next = await at();
+      if (next.cls !== "jw-tap" || next.tile !== "List, Widget Taps widget") throw new Error(`Tab from the tile's open action goes to ${JSON.stringify(next)}`);
+      // What a focused tile looks like: a widget's button, then (Shift+Tab) the tile's open action, light and dark.
+      for (const scheme of ["light", "dark"] as const) {
+        await p.emulateMedia({ colorScheme: scheme });
+        await p.waitForTimeout(300);
+        await p.screenshot({ path: shot(`tile-open-focus-tap-${scheme}`) });
+        await p.keyboard.press("Shift+Tab");
+        await p.waitForTimeout(150);
+        await p.screenshot({ path: shot(`tile-open-focus-tile-${scheme}`) });
+        await p.keyboard.press("Tab");
+      }
+      await p.emulateMedia({ colorScheme: "light" });
+      const pressed = p.waitForRequest("**/api/home/widgets/*/press", { timeout: 10_000 });
+      await list.getByRole("button", { name: "Tick Water the fern", exact: true }).focus();
+      await p.keyboard.press(" ");
+      await pressed;
+      await p.waitForTimeout(500);
+      if (new URL(p.url()).hash !== "#/") throw new Error(`Space on a tap opened ${p.url()}`);
+      // A tap whose answer draws nothing (no view comes back) doesn't hold the next tap: it ends with its answer, not
+      // after the 3 s a frame that never draws is given.
+      let blank = true;
+      await p.route("**/api/home/widgets/*/press", async (route: any) => {
+        const answer = await sendOn(route);
+        if (!blank) return route.fulfill({ response: answer });
+        blank = false;
+        await route.fulfill({ response: answer, json: { ...(await answer.json()), view: null } });
+      });
+      const drewNothing = p.waitForResponse("**/api/home/widgets/*/press", { timeout: 10_000 });
+      await list.locator(".jw-tap").first().focus();
+      await p.keyboard.press(" ");
+      await drewNothing;
+      await p.waitForTimeout(300);
+      const nextPress = p.waitForRequest("**/api/home/widgets/*/press", { timeout: 2000 }).then(() => true, () => false);
+      await list.locator(".jw-tap").first().focus();
+      await p.keyboard.press(" ");
+      if (!(await nextPress)) throw new Error("a tap whose answer drew nothing held the next tap: no press within 2 s");
+      await p.waitForTimeout(500);
+      await p.unroute("**/api/home/widgets/*/press");
+      // A pointer's press outside the widget's buttons opens the tool, as before.
+      await counter.locator(".jw-title").click();
+      await p.waitForFunction(() => location.hash !== "#/", null, { timeout: 10_000 });
+      for (const key of ["Enter", " "]) {
+        await p.goto(`${web}/#/`);
+        await list.locator(".jw-tap").first().waitFor({ timeout: 20_000 });
+        await list.locator(":scope > .tile-open").focus();
+        await p.keyboard.press(key);
+        await p.waitForFunction(() => location.hash !== "#/", null, { timeout: 10_000 }).catch(() => {
+          throw new Error(`${key === " " ? "Space" : key} on the tile's open action didn't open the tool`);
+        });
+      }
+      // Edit Home: the × and the size tag sit beside the open action too.
+      await p.goto(`${web}/#/`);
+      await list.locator(".jw-tap").first().waitFor({ timeout: 20_000 });
+      // Back from the tool, Home may draw itself once more as it settles, which leaves Edit Home: E again then.
+      await p.locator("main.home:not([aria-busy]) .home-grid").waitFor();
+      for (let i = 0; i < 5 && !(await p.locator(".home-grid.editing").count()); i++) {
+        await p.keyboard.press("e");
+        await p.waitForTimeout(600);
+      }
+      await p.locator(".home-grid.editing .tile-widget .edit-x").first().waitFor({ timeout: 5000 });
+      const editing = await nested();
+      if (editing.length) throw new Error(`in Edit Home, controls inside a button: ${editing.join("; ")}`);
+      await p.screenshot({ path: shot("tile-open-edit-home") });
+      // A widget that couldn't refresh: the list fails once "!fail" is on it. The list on Home keeps its drawing, with a
+      // mark under it; Broken Taps' list, which never drew, has nothing to show, so Hewn's own card says it can't be
+      // drawn, with a button that asks the builder to fix it. Both sit beside the open action too.
+      for (const id of ["tile-taps", "tile-broken"]) if ((await api(`/api/capabilities/${id}/invoke`, "POST", { operation: "add", input: { name: "!fail" } })) !== 200) throw new Error(`adding the item that breaks ${id}'s list failed`);
+      if ((await api("/api/home/widgets", "POST", { id: "tile-broken", widget: "list", size: "small" })) !== 200) throw new Error("placing Broken Taps' list failed");
+      // Loaded again (out of Edit Home too): the address is the same, so a goto wouldn't load it.
+      await p.reload();
+      // What Home shows, for a wait that runs out.
+      const tiles = () =>
+        p.evaluate(() =>
+          JSON.stringify([...document.querySelectorAll(".home-grid .tile-widget")].map((t) => ({ cls: t.className, label: t.getAttribute("aria-label"), mark: !t.querySelector(".tile-mark")?.hasAttribute("hidden"), text: (t as HTMLElement).innerText.replace(/\s+/g, " ").slice(0, 80) }))),
+        );
+      const mark = list.locator(".tile-mark:not([hidden])");
+      await mark.waitFor({ timeout: 20_000 }).catch(async () => {
+        throw new Error(`the list that couldn't refresh shows no mark: ${await tiles()}`);
+      });
+      const broken = p.locator('.tile-widget[aria-label="List, Broken Taps widget"]');
+      const fix = broken.getByRole("button", { name: "Ask builder to fix this" });
+      await fix.waitFor({ timeout: 20_000 }).catch(async () => {
+        throw new Error(`Broken Taps' list shows no "Ask builder to fix this": ${await tiles()}`);
+      });
+      const failed = await nested();
+      if (failed.length) throw new Error(`with a widget that couldn't refresh, controls inside a button: ${failed.join("; ")}`);
+      const brokenTree = await broken.ariaSnapshot();
+      for (const line of ['group "List, Broken Taps widget"', 'button "List, Broken Taps widget"', 'button "Ask builder to fix this"']) if (!brokenTree.includes(line)) throw new Error(`a screen reader isn't offered ${line} on the card that can't be drawn:\n${brokenTree}`);
+      await p.screenshot({ path: shot("tile-open-failed") });
+      // The mark's tooltip is in the tile, but its words are no way into the tool: a click on them opens nothing.
+      const m = (await mark.boundingBox())!;
+      await p.mouse.move(m.x + m.width / 2, m.y + m.height / 2, { steps: 4 });
+      await p.waitForFunction((el: Element) => getComputedStyle(el.nextElementSibling!).opacity === "1", await mark.elementHandle(), { timeout: 3000 });
+      const tip = await mark.evaluate((el: Element) => {
+        const r = el.nextElementSibling!.getBoundingClientRect();
+        return { x: r.x + Math.min(20, r.width / 2), y: r.y + r.height / 2 };
+      });
+      await p.mouse.move(tip.x, tip.y, { steps: 6 });
+      await p.mouse.click(tip.x, tip.y);
+      await p.waitForTimeout(800);
+      if (new URL(p.url()).hash !== "#/") throw new Error(`a click on the mark's tooltip opened ${p.url()}`);
+      // The card's button asks the builder: the Change drawer opens with the failure in its box.
+      await fix.click();
+      await p.waitForFunction(() => /Fix it so this works/.test((document.querySelector(".drawer textarea") as HTMLTextAreaElement | null)?.value ?? ""), null, { timeout: 10_000 });
+    } finally {
+      await ctx.close();
+      for (const id of ["tile-taps", "tile-counter", "tile-broken"]) {
+        const gone = await api(`/api/capabilities/${id}`, "DELETE", { confirm: id });
+        if (gone !== 200) throw new Error(`deleting ${id}, a fixture's copy: ${gone}`);
+      }
     }
   });
 
