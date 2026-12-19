@@ -3931,6 +3931,17 @@ export const operations = {
       await p.keyboard.press("Tab");
       const next = await at();
       if (next.cls !== "jw-tap" || next.tile !== "List, Widget Taps widget") throw new Error(`Tab from the tile's open action goes to ${JSON.stringify(next)}`);
+      // What a focused tile looks like: a widget's button, then (Shift+Tab) the tile's open action, light and dark.
+      for (const scheme of ["light", "dark"] as const) {
+        await p.emulateMedia({ colorScheme: scheme });
+        await p.waitForTimeout(300);
+        await p.screenshot({ path: shot(`tile-open-focus-tap-${scheme}`) });
+        await p.keyboard.press("Shift+Tab");
+        await p.waitForTimeout(150);
+        await p.screenshot({ path: shot(`tile-open-focus-tile-${scheme}`) });
+        await p.keyboard.press("Tab");
+      }
+      await p.emulateMedia({ colorScheme: "light" });
       const pressed = p.waitForRequest("**/api/home/widgets/*/press", { timeout: 10_000 });
       await list.getByRole("button", { name: "Tick Water the fern", exact: true }).focus();
       await p.keyboard.press(" ");
