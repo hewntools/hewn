@@ -586,6 +586,8 @@ export async function launchBrowser(binary: string, opts: { flags?: string[]; lo
     await Promise.race([send("Browser.getVersion"), new Promise((_r, reject) => setTimeout(() => reject(new Error("no answer")), 30_000).unref())]);
     await send("Browser.setDownloadBehavior", { behavior: "deny" });
   } catch (e) {
+    // What it says on its way out can come after its pipe has closed: read to its end (a second at most) first.
+    await Promise.race([new Promise<void>((r) => child.stderr!.once("close", () => r())), sleep(1000)]);
     await close();
     const why = stderr.split("\n").map((l) => l.replace(/^\[[^\]]*\]\s*/, "").trim()).find((l) => /error|fail|denied|cannot|missing|not open/i.test(l));
     const asked = (e as Error).message;

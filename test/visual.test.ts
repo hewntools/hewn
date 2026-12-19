@@ -245,10 +245,14 @@ test("a browser that doesn't get the pipe it is told to use (a wrapper that clos
   const dir = mkdtempSync(join(tmpdir(), "hewn-fake-browser-"));
   const bin = join(dir, "chrome");
   writeFileSync(bin, `#!/bin/sh\necho "[1218/204125.722449:ERROR:headless/lib/headless_content_main_delegate.cc:250] Remote debugging pipe file descriptors are not open." >&2\nexit 1\n`, { mode: 0o755 });
+  // And one whose pipe closes a moment before it says so (as a full Chromium on Linux was seen to).
+  const late = join(dir, "chromium");
+  writeFileSync(late, `#!/bin/sh\nexec 3>&- 4>&-\nsleep 0.3\necho "[1219/171111.525493:ERROR:chrome/app/chrome_main_delegate.cc:1226] Remote debugging pipe file descriptors are not open." >&2\nexit 13\n`, { mode: 0o755 });
   try {
     const r = await chromiumCheck(bin)({ uiDir: dir, manifest: {}, invoke: async () => ({}) });
     assert.equal(r.skipped, "the browser (chrome) didn't start: Remote debugging pipe file descriptors are not open.");
     assert.deepEqual(r.errors, []);
+    assert.equal((await chromiumCheck(late)({ uiDir: dir, manifest: {}, invoke: async () => ({}) })).skipped, "the browser (chromium) didn't start: Remote debugging pipe file descriptors are not open.");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
