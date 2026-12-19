@@ -670,6 +670,33 @@ describe("a start's look for leftover profile folders (#420)", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  test("a real start: its own folder is left out while its browser is open, and is let go by its close()", { skip: !findBrowser() && "no Chromium-based browser on this machine", timeout: 60_000 }, async () => {
+    // The browser's folder is in the system's temp folder (no Hewn home here); a folder of the same name, old, in a
+    // folder of the test's own stands for it, so other old folders in the temp folder play no part.
+    const before = new Set(readdirSync(tmpdir()));
+    const dir = mkdtempSync(join(tmpdir(), "hewn-leftover-"));
+    const b = await launchBrowser(findBrowser()!);
+    let closed = false;
+    try {
+      const [mine] = readdirSync(tmpdir()).filter((name) => name.startsWith("hewn-browser-") && !before.has(name));
+      assert.ok(mine, "the start made its profile folder");
+      old(dir, mine);
+      let listed = 0;
+      const list = (): [number, string][] => (listed++, [[1, "init"]]);
+      removeLeftoverProfiles(dir, undefined, list);
+      assert.equal(listed, 0, "no listing while its browser is open");
+      assert.deepEqual(left(dir), [mine]);
+      await b.close();
+      closed = true;
+      removeLeftoverProfiles(dir, undefined, list);
+      assert.equal(listed, 1, "after close() the folder counts again");
+      assert.deepEqual(left(dir), [], "and, its browser gone, it is removed");
+    } finally {
+      if (!closed) await b.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("the browser ends with the process that started it (#388)", () => {
