@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { spawn } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import type { IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import { homedir, platform } from "node:os";
 import { basename, extname, join } from "node:path";
+import type { Readable, Writable } from "node:stream";
 import type { VisualShot, VisualWidget } from "@hewntools/core/ports.ts";
 import { partName } from "@hewntools/core/passes.ts";
 import { sourceAsset } from "./assets.ts";
@@ -218,7 +219,7 @@ if (window.fitFont) for (const fig of sheet.children) {
  * desktop and a phone screen, collect page errors and console errors, and take screenshots. The UI
  * is served from the build workspace by a throwaway server whose API runs the candidate against the
  * state the caller gives it (a fresh, empty one checks the "empty data" case). Talks to the browser
- * over the DevTools protocol (Node's built-in WebSocket); no dependencies.
+ * over the DevTools protocol on its pipe, never a port; no dependencies.
  */
 
 export interface VisualRequest {
@@ -425,20 +426,6 @@ export async function serveCandidate(req: VisualRequest) {
   return { url: entry, close: () => new Promise<void>((r) => server.close(() => r())) };
 }
 
-/** Wait for Chromium to write its DevTools port (it picks a free one with --remote-debugging-port=0). */
-async function devtoolsUrl(profile: string, timeoutMs: number, exited: () => boolean = () => false): Promise<string> {
-  const file = join(profile, "DevToolsActivePort");
-  const until = Date.now() + timeoutMs;
-  while (Date.now() < until && !exited()) {
-    if (existsSync(file)) {
-      const [port, path] = readFileSync(file, "utf8").split("\n");
-      if (port && path) return `ws://127.0.0.1:${port.trim()}${path.trim()}`;
-    }
-    await new Promise((r) => setTimeout(r, 50));
-  }
-  throw new Error("the browser didn't start");
-}
-
 /** A browser's profile folder, in the scratch folder: `hewn-browser-` and six characters of its own. */
 const PROFILE = "hewn-browser-";
 /** A profile folder nothing was added to for this long isn't one made a moment ago, for a browser about to start. */
@@ -504,14 +491,14 @@ export interface Browser {
 }
 
 /**
- * A headless Chromium driven over the DevTools protocol (Node's built-in WebSocket, no
- * dependencies): the visual check's, and the build-quality bench's. A browser that won't start
+ * A headless Chromium driven over the DevTools protocol on its pipe (`--remote-debugging-pipe`: file descriptors 3
+ * and 4, each message ended by a NUL; no dependencies): the visual check's, and the build-quality bench's. It
+ * listens on no port: only the process that started it can ask it anything. Downloads are refused. A browser that won't start
  * throws, saying why ("the browser (chrome) didn't start: …"). Nothing waits forever: a page that
  * blocks (an endless loop) fails the call after `callTimeoutMs`, and alert/confirm/prompt are
  * dismissed. The browser ends with the process that started it, however that ends: Chromium quits when its DevTools
- * pipe closes (`--remote-debugging-pipe`, file descriptors 3 and 4), and the system closes the pipe when this process
- * is gone. Nothing is sent on the pipe: Hewn talks to the browser over the port. The profile folder such a browser
- * leaves is removed at the next start (`removeLeftoverProfiles`).
+ * pipe closes, and the system closes the pipe when this process is gone. The profile folder such a browser leaves is
+ * removed at the next start (`removeLeftoverProfiles`).
  */
 export async function launchBrowser(binary: string, opts: { flags?: string[]; loadTimeoutMs?: number; callTimeoutMs?: number } = {}): Promise<Browser> {
   const loadTimeoutMs = opts.loadTimeoutMs ?? 30_000;
@@ -522,9 +509,11 @@ export async function launchBrowser(binary: string, opts: { flags?: string[]; lo
   // --force-webrtc-ip-handling-policy and read the preference only, which a fresh profile doesn't have.
   mkdirSync(join(profile, "Default"), { recursive: true });
   writeFileSync(join(profile, "Default", "Preferences"), JSON.stringify({ webrtc: { ip_handling_policy: "disable_non_proxied_udp" } }));
-  const child = spawn(binary, ["--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--disable-extensions", ...QUIET, ...(opts.flags ?? []), "--remote-debugging-port=0", "--remote-debugging-pipe", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"] });
-  // The pipe is only held open. A browser that goes first resets it: that isn't an error of its own.
+  const child = spawn(binary, ["--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--disable-extensions", ...QUIET, ...(opts.flags ?? []), "--remote-debugging-pipe", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"] });
+  // A browser that goes first resets the pipe: that isn't an error of its own (its calls fail, below).
   for (const end of child.stdio.slice(3)) end?.on("error", () => {});
+  const toBrowser = child.stdio[3] as Writable;
+  const fromBrowser = child.stdio[4] as Readable;
   let stderr = "";
   let exited = false;
   child.stderr!.on("data", (d) => (stderr = (stderr + d).slice(-4000)));
@@ -557,42 +546,51 @@ export async function launchBrowser(binary: string, opts: { flags?: string[]; lo
     }
     openProfiles.delete(profileName);
   };
-  let ws: WebSocket;
-  try {
-    ws = new WebSocket(await devtoolsUrl(profile, 30_000, () => exited));
-    await new Promise<void>((resolve, reject) => {
-      ws.addEventListener("open", () => resolve());
-      ws.addEventListener("error", () => reject(new Error("could not connect to the browser")));
-    });
-  } catch {
-    await close();
-    const why = stderr.split("\n").map((l) => l.replace(/^\[[^\]]*\]\s*/, "").trim()).find((l) => /error|fail|denied|cannot|missing|not open/i.test(l));
-    throw new Error(`the browser (${binary.split("/").pop()}) didn't start${why ? `: ${why.slice(0, 200)}` : ""}`);
-  }
   let next = 0;
   const pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
   const listeners = new Set<(m: Msg) => void>();
-  ws.addEventListener("message", (e) => {
-    // Part of what the browser says is the page's own words (its console, its errors). A message that can't be read,
-    // or that a listener can't take, is dropped: it never ends more than itself.
-    try {
-      const m: Msg = JSON.parse(String(e.data));
-      if (m.id !== undefined && pending.has(m.id)) {
-        const p = pending.get(m.id)!;
-        pending.delete(m.id);
-        m.error ? p.reject(new Error(m.error.message)) : p.resolve(m.result);
-      } else for (const l of listeners) l(m);
-    } catch {
-      // dropped
+  // What the browser says, a message at a time (each ends in a NUL). Part of it is the page's own words (its console,
+  // its errors): a message that can't be read, or that a listener can't take, is dropped; it never ends more than itself.
+  let heard = Buffer.alloc(0);
+  fromBrowser.on("data", (d: Buffer) => {
+    heard = Buffer.concat([heard, d]);
+    for (let end = heard.indexOf(0); end >= 0; end = heard.indexOf(0)) {
+      const line = heard.subarray(0, end).toString("utf8");
+      heard = heard.subarray(end + 1);
+      try {
+        const m: Msg = JSON.parse(line);
+        if (m.id !== undefined && pending.has(m.id)) {
+          const p = pending.get(m.id)!;
+          pending.delete(m.id);
+          m.error ? p.reject(new Error(m.error.message)) : p.resolve(m.result);
+        } else for (const l of listeners) l(m);
+      } catch {
+        // dropped
+      }
     }
+  });
+  // The browser gone: what waits on it fails now, not at its timeout.
+  fromBrowser.on("close", () => {
+    for (const [id, p] of pending) (pending.delete(id), p.reject(new Error("the browser quit")));
   });
   const send = (method: string, params: Record<string, unknown> = {}, sessionId?: string) =>
     new Promise<any>((resolve, reject) => {
       const id = ++next;
       const timer = setTimeout(() => (pending.delete(id), reject(new Error(`the page stopped responding (${method} took over ${callTimeoutMs / 1000}s)`))), callTimeoutMs);
       pending.set(id, { resolve: (v) => (clearTimeout(timer), resolve(v)), reject: (e) => (clearTimeout(timer), reject(e)) });
-      ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
+      toBrowser.write(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }) + "\0");
     });
+  // Its first answer says it started. Then downloads are refused: a full browser would keep a page's download in the
+  // Downloads of the account Hewn runs as.
+  try {
+    await Promise.race([send("Browser.getVersion"), new Promise((_r, reject) => setTimeout(() => reject(new Error("no answer")), 30_000).unref())]);
+    await send("Browser.setDownloadBehavior", { behavior: "deny" });
+  } catch (e) {
+    await close();
+    const why = stderr.split("\n").map((l) => l.replace(/^\[[^\]]*\]\s*/, "").trim()).find((l) => /error|fail|denied|cannot|missing|not open/i.test(l));
+    const asked = (e as Error).message;
+    throw new Error(`the browser (${binary.split("/").pop()}) didn't start${why ? `: ${why.slice(0, 200)}` : asked === "no answer" || asked === "the browser quit" ? "" : `: ${asked.slice(0, 200)}`}`);
+  }
 
   return {
     async page(screen) {
@@ -689,7 +687,6 @@ export async function launchBrowser(binary: string, opts: { flags?: string[]; lo
       };
     },
     async close() {
-      ws.close();
       await close();
     },
   };

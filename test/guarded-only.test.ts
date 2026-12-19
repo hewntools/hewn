@@ -25,8 +25,6 @@ const ELSEWHERE: Record<string, string> = {
   'packages/cli/src/builders/egress.ts: require("node:net")': "FORWARDER: the forwarder inside a run's own network, a process of its own that ends with the run",
   'packages/cli/src/builders/sandbox.ts: require("node:net")': "PROXY_ASK and PROBE: the sandbox's own check, a process of its own, which says what stopped it and exits",
   'packages/cli/src/builders/sandbox.ts: .once("connect"': "PROBE, as above",
-  // The check's browser: its DevTools messages are read inside a try (visual.ts), and a WebSocket's own failure is an event, never a throw.
-  "packages/cli/src/visual.ts: new WebSocket(": "the check's connection to its own browser",
 };
 /** A host for tests, in the test process: never shipped (its package.json says so), and its handlers end in `.catch`. */
 const NOT_SHIPPED = "packages/test-host/";

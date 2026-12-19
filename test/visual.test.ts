@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createSocket } from "node:dgram";
 import { once } from "node:events";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -17,7 +17,7 @@ import type { CapabilityBuilder } from "@hewntools/cli/builders/types.ts";
 import type { Platform } from "@hewntools/core/platform.ts";
 import type { Home } from "@hewntools/cli/home.ts";
 import { processes, signalGroup } from "@hewntools/cli/supervisor/group.ts";
-import { CALL_MAX_BYTES, chromiumCheck, findBrowser, launchBrowser, removeLeftoverProfiles, serveCandidate, type VisualCheck } from "@hewntools/cli/visual.ts";
+import { CALL_MAX_BYTES, chromiumCheck, findBrowser, launchBrowser, PHONE, removeLeftoverProfiles, serveCandidate, type VisualCheck } from "@hewntools/cli/visual.ts";
 import type { Validation } from "@hewntools/core/platform/validation.ts";
 import { editJson, platformWith, setup } from "./helpers.ts";
 import { ask, firstLine, sendAndDrop } from "./raw-http.ts";
@@ -762,6 +762,96 @@ describe("a start's look for leftover profile folders (#420)", () => {
       assert.deepEqual(left(dir), [], "and, its browser gone, it is removed");
     } finally {
       if (!closed) await b.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("the check's browser takes what Hewn asks over its pipe only, and keeps no download", () => {
+  const browser = findBrowser();
+  const skip = !browser && "no Chromium-based browser on this machine";
+  /** The TCP ports process `pid` listens on: on Linux from /proc, elsewhere (macOS) from lsof, for that one process. */
+  const listening = (pid: number): string[] => {
+    if (existsSync("/proc/self/stat")) {
+      const inodes = new Set<string>();
+      for (const fd of readdirSync(`/proc/${pid}/fd`)) {
+        try {
+          const m = /^socket:\[(\d+)\]$/.exec(readlinkSync(`/proc/${pid}/fd/${fd}`));
+          if (m) inodes.add(m[1]);
+        } catch {
+          // closed meanwhile
+        }
+      }
+      return ["tcp", "tcp6"].flatMap((f) =>
+        readFileSync(`/proc/${pid}/net/${f}`, "utf8")
+          .split("\n")
+          .slice(1)
+          .map((l) => l.trim().split(/\s+/))
+          .filter((c) => c[3] === "0A" && inodes.has(c[9]))
+          .map((c) => c[1]),
+      );
+    }
+    const r = spawnSync("lsof", ["-nP", "-a", "-p", String(pid), "-iTCP", "-sTCP:LISTEN", "-Fn"], { encoding: "utf8" });
+    return (r.stdout ?? "").split("\n").filter((l) => l.startsWith("n")).map((l) => l.slice(1));
+  };
+  /** A wrapper that writes its process id and arguments to `said`, then becomes the browser. */
+  const saying = (dir: string) => {
+    const said = join(dir, "said");
+    const wrapper = join(dir, "browser");
+    writeFileSync(wrapper, `#!/bin/sh\nprintf '%s\\n' "$$" "$@" > "${said}"\nexec "${browser}" "$@"\n`, { mode: 0o755 });
+    return { wrapper, said: () => readFileSync(said, "utf8").trim().split("\n") };
+  };
+
+  test("it listens on no port and leaves no port's file: a page is drawn and read all the same", { skip, timeout: 60_000 }, async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hewn-pipe-"));
+    const { wrapper, said } = saying(dir);
+    const b = await launchBrowser(wrapper);
+    try {
+      const [pid, ...args] = said();
+      assert.deepEqual(args.filter((a) => a.startsWith("--remote-debugging-port")), [], "no DevTools port asked for");
+      const profile = args.find((a) => a.startsWith("--user-data-dir="))!.slice("--user-data-dir=".length);
+      const p = await b.page(PHONE);
+      await p.goto(`data:text/html,<p id="x">drawn</p>`, 100);
+      assert.equal(await p.eval(`document.getElementById("x").textContent`), "drawn");
+      assert.ok((await p.shot()).length > 0, "a picture");
+      await p.close();
+      assert.deepEqual(listening(Number(pid)), [], "the browser listens on no port");
+      assert.equal(existsSync(join(profile, "DevToolsActivePort")), false, "nor says where one is");
+    } finally {
+      await b.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a download its page starts is refused: nothing lands in the home of the account it runs as, nor in its profile", { skip, timeout: 60_000 }, async () => {
+    // The check runs in a process of its own, with a home of the test's (a full browser downloads into the home's
+    // Downloads; the headless shell has no folder for them and keeps nothing either way).
+    const dir = mkdtempSync(join(tmpdir(), "hewn-download-"));
+    const home = join(dir, "home");
+    const temp = join(dir, "tmp");
+    mkdirSync(join(home, "Downloads"), { recursive: true });
+    mkdirSync(temp);
+    const { wrapper, said } = saying(dir);
+    const CHECK = `import { launchBrowser, PHONE } from "@hewntools/cli/visual.ts";
+const b = await launchBrowser(process.argv[1]);
+const p = await b.page(PHONE);
+await p.goto("data:text/html,<a id=d download=hewn-download-probe.txt href=data:text/plain,probe>x</a><script>d.click()</script>", 3000);
+const profile = (await import("node:fs")).readFileSync(process.argv[2], "utf8").trim().split("\\n").find((a) => a.startsWith("--user-data-dir=")).slice(16);
+console.log(JSON.stringify((await import("node:fs")).readdirSync(profile, { recursive: true }).filter((f) => String(f).includes("hewn-download-probe"))));
+await b.close();`;
+    try {
+      const run = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", "--input-type=module", "-e", CHECK, wrapper, join(dir, "said")], {
+        cwd: join(import.meta.dirname, ".."),
+        env: { ...process.env, HOME: home, TMPDIR: temp, XDG_DOWNLOAD_DIR: join(home, "Downloads") },
+        stdio: ["ignore", "pipe", "inherit"],
+      });
+      let out = "";
+      run.stdout!.on("data", (d) => (out += d));
+      assert.deepEqual(await once(run, "exit"), [0, null]);
+      assert.ok(said().length > 1, "the browser started");
+      assert.deepEqual(JSON.parse(out), [], "nothing in its profile");
+      assert.deepEqual((readdirSync(home, { recursive: true }) as string[]).filter((f) => f.includes("hewn-download-probe")), [], "nothing in its home");
+    } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   });
