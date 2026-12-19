@@ -3882,6 +3882,10 @@ export const operations = {
       if ((await focused()) !== "Widgets…") throw new Error(`the right arrow on Manage is on ${await focused()}`);
       await page.keyboard.press("ArrowLeft");
       if ((await focused()) !== "Manage" || (await sub.count())) throw new Error("the left arrow doesn't put Manage away and come back to its line");
+      // Enter on it opens it with the focus on its first line, as the right arrow does.
+      await page.keyboard.press("Enter");
+      if ((await focused()) !== "Widgets…" || !(await sub.count())) throw new Error(`Enter on Manage: the focus is on ${await focused()}`);
+      await page.keyboard.press("ArrowLeft");
       await page.keyboard.press("Escape");
       await menu.waitFor({ state: "detached" });
 
@@ -3907,7 +3911,10 @@ export const operations = {
       const now = await inDrawer();
       same("the drawer, in A–Z order, with the tool just hidden", now, [...now].sort((a, b) => a.localeCompare(b)));
       if (!now.includes("Menu Beta") || (await btn.locator(".count").textContent()) !== String(count + 1)) throw new Error(`after the ×: ${now}, the button says ${await btn.getAttribute("aria-label")}`);
-      await page.getByRole("button", { name: "Put Menu Alpha back on Home" }).click();
+      // From the keyboard: + puts it back, and the focus goes on to the next tool's +.
+      await page.getByRole("button", { name: "Put Menu Alpha back on Home" }).focus();
+      await page.keyboard.press("Enter");
+      if ((await focused()) !== "Put Menu Beta back on Home") throw new Error(`after + from the keyboard, the focus is on ${await focused()}`);
       const last = await page.locator(".home-grid.editing > .tile:not([hidden]), .home-grid.editing > .tile-widget").evaluateAll((els: Element[]) => els.at(-1)?.getAttribute("data-id"));
       if (last !== "menu-alpha") throw new Error(`+ put the tool back elsewhere than Home's end: the last tile is ${last}`);
       await page.keyboard.press("Escape");
@@ -4796,7 +4803,8 @@ export const operations = {
         const ways = new Set(atFirst.tips.map((t) => t.way));
         if (atFirst.tips.length < 6 || atFirst.sideways || atFirst.tips.some((t) => !t.inside) || !ways.has("end") || !ways.has("pulled")) throw new Error(`the marks' tooltips on a phone: ${JSON.stringify(atFirst)}`);
         await p.locator(".tile-widget").first().locator(".tile-mark").tap();
-        await p.locator('.menu.context [role="menuitem"]', { hasText: "Move later" }).click();
+        // Later →, one of the menu's two moves (#389), named Move later.
+        await p.locator('.menu.context .menu-pair [role="menuitem"][aria-label="Move later"]').click();
         await p.waitForTimeout(300);
         const moved = await placed();
         if (moved.sideways || moved.tips.some((t) => !t.inside)) throw new Error(`after Move later, the marks' tooltips: ${JSON.stringify(moved)}`);

@@ -779,7 +779,8 @@ export function openMenu(items, x, y, { returnFocus, title } = {}) {
         b.subItems = it.items.filter(Boolean);
         b.subLabel = it.sub;
         // A click opens it and never closes it: a mouse opened it on the way in, and the click that follows keeps it.
-        b.onclick = (e) => (e.stopPropagation(), (b.getAttribute("aria-expanded") !== "true" || sheet) && openSub(b, panel, false));
+        // From the keyboard (Enter, Space: a click with no detail), the focus goes into it, to its first line.
+        b.onclick = (e) => (e.stopPropagation(), (b.getAttribute("aria-expanded") !== "true" || sheet || e.detail === 0) && openSub(b, panel, e.detail === 0));
         // A pointer that rests on it opens it, as a desktop's menus do.
         b.addEventListener("pointerenter", (e) => e.pointerType === "mouse" && !sheet && pointerMoved(e) && openSub(b, panel, false));
         buttons.push(b);

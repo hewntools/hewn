@@ -343,6 +343,13 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
     if (sort) inOrder();
     hiddenChanged();
   };
+  // + from the keyboard: the focus goes on to the next tool's + (the one before, at the end), or to Close when none is left.
+  const putBackFocused = (c) => {
+    const at = hiddenTools().findIndex((t) => t.id === c.id);
+    showAgain(c);
+    const pluses = [...drawerTools.querySelectorAll(".put-back")];
+    (pluses[Math.min(at, pluses.length - 1)] ?? drawer.querySelector(".hidden-head button"))?.focus();
+  };
   function hiddenChanged() {
     const shown = hiddenTools();
     hiddenCount.textContent = shown.length ? String(shown.length) : "";
@@ -363,7 +370,7 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
   // A hidden tool in the drawer: + puts it back; on a desktop it is dragged to its place too. Picked up, its tile is on
   // Home at once, at the end, and the others make room for it as for any tile; let go outside Home, it is hidden still.
   const drawerTool = (c) => {
-    const el = h("div", { class: "hidden-tool", draggable: "true" }, appIcon(c, { size: 60 }), h("button", { type: "button", class: "edit-x put-back", "aria-label": `Put ${c.name} back on Home`, onclick: (e) => (e.stopPropagation(), showAgain(c)) }, "+"), h("span", { class: "tile-label" }, c.name));
+    const el = h("div", { class: "hidden-tool", draggable: "true" }, appIcon(c, { size: 60 }), h("button", { type: "button", class: "edit-x put-back", "aria-label": `Put ${c.name} back on Home`, onclick: (e) => (e.stopPropagation(), putBackFocused(c)) }, "+"), h("span", { class: "tile-label" }, c.name));
     let end = null;
     el.addEventListener("dragstart", (e) => {
       const t = tiles.get(c.id).el;
