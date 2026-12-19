@@ -454,7 +454,7 @@ A version whose layout breaks these rules fails validation. A widget whose data 
 - these attributes: `class`, `id`, `style`, `title`, `role`, `hidden`, `lang`, `dir`, `alt`, `width`, `height`, any `aria-*`, and SVG's geometry and paint attributes (`viewBox`, `d`, `fill`, `stroke`, `transform` and the like).
 - an `<img>`'s `src` when it is a `data:` image (PNG, JPEG, WebP, GIF or SVG).
 
-Everything else is left out: a `<script>`, an inline handler such as `onclick`, a link, a form, a frame, a `<meta>`. An attribute or the CSS may point at something inside the widget (`url(#gradient)`) or carry an image in itself (`url(data:image/…)`); an attribute that names any other address is left out, and CSS that does (`url(https://…)`, `@import`) is left out whole. Fonts are the device's.
+The tap attributes (`data-run`, `data-input`, `data-open`, `data-show`) never reach the frame: the host reads them when it fills the layout (see Taps below). Everything else is left out: a `<script>`, an inline handler such as `onclick`, a link, a form, a field, a frame, a `<meta>`. An attribute or the CSS may point at something inside the widget (`url(#gradient)`) or carry an image in itself (`url(data:image/…)`); an attribute that names any other address is left out, and CSS that does (`url(https://…)`, `@import`) is left out whole. Fonts are the device's.
 
 **Fitting the box.** The frame is exactly the widget's box, and what falls outside it is cut off:
 
@@ -463,24 +463,66 @@ Everything else is left out: a `<script>`, an inline handler such as `onclick`, 
 - The background is the tool's to paint. A widget that paints none sits on the host's surface.
 - The frame loads the host's style sheet and follows the owner's light or dark theme, so the CSS can use its tokens (`var(--text)`, `var(--text-2)`, `var(--surface-2)`) and `light-dark()`.
 
-**What validation holds it to.** A version that fails one of these fails with a line that says what to fix. The first two are checked on every version, since the operation's code decides what fills the layout. The ones that need the frame are checked when the widget's manifest entry or its layout file changed.
+**What validation holds it to.** A version that fails one of these fails with a line that says what to fix. The first two are checked on every version, since the operation's code decides what fills the layout. The ones that need the frame are checked when the widget's manifest entry or its layout file changed, and where the host has a Chromium-based browser to draw it in. Without one, the build's log says the widget check was skipped.
 
 - **It fills.** The layout is filled with the test case's result, and with the sample data's when there is some. A result that can't fill it fails. Where the widget's call on the sample data fails, the test case's result fills it and the build's log says so.
 - **Data stays text.** Each size is filled a second time, with markup put into every text of the data. It must come out with the same elements and attributes as the first time: no element more, no tap target more.
 - **Nothing is left out.** The host draws every offered size in the frame, in light and in dark. If the frame left anything out of the layout (a script, a handler, a link, a form, a frame, an outside address), the version fails and the line names each thing and the layout file.
-- **It fits.** A size whose content is cut off fails: show less at that size, or don't offer it.
+- **It fits.** A size whose content is cut off fails: show less at that size, or don't offer it. So does a size with a part that would scroll (`overflow: auto` or `scroll`, holding more than it shows): a widget doesn't scroll. Each part a tap shows (`data-show`) is held to this too, with that part shown.
+- **Its taps work.** A tap fails the version when:
+  - it runs an operation the tool doesn't have, by name and version;
+  - its input, filled with the data that fills the layout, isn't one the operation's `inputSchema` takes;
+  - it opens the screen of a tool that has none;
+  - its target shows under 36 × 36 px of itself at a size, or has no words, as the widget first shows or with a part a tap shows;
+  - it shows a part the widget doesn't have at that size (`data-show` with an `id` no element has);
+  - the size holds more than 24 tap targets when filled with that data;
+  - it opens a place that isn't one when filled with that data;
+  - it shows a part whose id is empty when filled with that data.
 - **The icon's corner is free.** A size fails when something of the tool's shows in the top right 36 × 36 px, and the line names it:
   - text;
   - an `<img>`;
   - a shape of an `<svg>`;
-  - an element with a border or a background of its own that is smaller than the widget. One that fills the widget is its background, and the icon sits on it.
+  - an element with a border or a background of its own that is smaller than the widget. One that fills the widget is its background, and the icon sits on it;
+  - a tap target, whatever it paints: the host lays a button over it, which would cover the icon.
 - **What it can't see.** Keep these right yourself:
   - what is painted without an element of its own in the corner: a `::before` or `::after`, a shadow, the bright part of a gradient;
   - whether text can be read against its background. Nothing checks contrast.
 
-The fit and the corner are measured in the same fonts on every machine (the ones the card widgets are measured in, see [Rules](#rules)), whatever fonts the CSS names. On a machine with none of them, neither is measured, and the build's log says so. The sheet's picture shows the widget in the fonts the CSS names.
+The fit (content cut off, a part that scrolls), the size of a tap target and the corner are measured in the same fonts on every machine (the ones the card widgets are measured in, see [Rules](#rules)), whatever fonts the CSS names. On a machine with none of them, none of these is measured, and the build's log says so. The sheet's picture shows the widget in the fonts the CSS names.
 
-**Taps and chats.** The widget takes no taps of its own: a tap anywhere on it goes where `open` says. In an agent's chat it is shown as its plain words.
+**Taps.** A part of the widget can take a tap of its own. Mark the element in the layout; a tap anywhere else on the widget goes where `open` says. There are three kinds:
+
+- **Run an operation:** `data-run="name@version"` names one of the tool's own operations, and `data-input` holds its input as a JSON object. The host runs it as the owner and redraws the widget, in one step.
+  - Write each `{{value}}` in the input bare, not inside quotes. The host fills it in as JSON: a text arrives as a string, a number as a number, and a name that isn't in the data as `null`.
+  - `data-input` takes values only, no section. Without it the input is `{}`.
+  - An operation declared `destructive` asks the owner first, with the target's words.
+- **Open the tool's screen:** `data-open="ui"`, or `data-open="ui#place"` for a place in it, which the screen sees as its `location.hash`. Needs `ui.available`. The place may hold a value (`ui#book-{{id}}`), and is at most 40 letters, digits, `-` and `_`. A row whose value makes it anything else (a space, a `/`) is drawn and takes no tap.
+- **Show a hidden part:** `data-show="id"` shows the element of the widget that has that `id` and is `hidden`, and hides it again on the next tap. No operation runs. A part that is shown stays shown when the widget redraws.
+
+```html
+<li>
+  <span class="tick" data-run="check_in@1" data-input='{"habit_id": {{id}}}' aria-label="Check in {{name}}">○</span>
+  <span class="name" data-open="ui#habit-{{id}}">{{name}}</span>
+</li>
+```
+
+What a tap does is the layout's own words, never the data's:
+
+- `data-run` takes no `{{…}}`, and an element has one kind of tap. `data-tap` is the host's own mark, and a layout can't write it.
+- A tag's attributes are read one way, a browser's. Write each as `name="value"` with a space before it: an attribute's name with a quote or a `<` in it fails, and so do a quote that is never closed and a tag with no `>`.
+- When the host fills the layout, it takes the taps out of the markup and keeps them with the view. The page that shows the widget sends only which tap was pressed.
+- The host runs a tap only if the widget's current view has it. Once the widget has been drawn again without that tap, or with it in another place, a tap from the earlier drawing is refused and the widget redraws.
+- A size holds at most 24 taps. A list can grow past what a builder tried it with: a target past the 24th is drawn and takes no tap. Show only as many rows as the size has room for.
+
+How a tap target looks and what it needs:
+
+- The host puts a button of its own over each target. Its name is the target's `aria-label`, else its text, else its `title`: a target needs words.
+- A target is at least 36 × 36 px. What counts is what shows of it: where a part with `overflow: hidden` or the widget's edge cuts a target, the button covers only what shows, and a target cut out of sight takes no tap.
+- While a tap runs, the tapped part dims and the widget takes no other tap.
+- A widget has no field and doesn't scroll: an `<input>`, a `<select>` and a `<textarea>` aren't drawn, and nothing in the widget takes a swipe or a wheel.
+- While the owner edits Home, and in a preview, the widget takes no taps.
+
+**In a chat.** In an agent's chat the widget is shown as its plain words.
 
 ### Rules
 

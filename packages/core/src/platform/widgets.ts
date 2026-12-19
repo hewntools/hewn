@@ -18,6 +18,8 @@ import type { Registry } from "../registry.ts";
  * Hewn lets the version's files go. By layout file and offered sizes, which is all the reading depends on.
  */
 const layoutsRead = new WeakMap<Files, Map<string, ReturnType<typeof parseLayout>>>();
+/** What has been read of a version's layouts so far, to look at and not to change (a test's way to see it is read once). */
+export const layoutsReadOf = (files: Files): ReadonlyMap<string, ReturnType<typeof parseLayout>> | undefined => layoutsRead.get(files);
 
 export class Widgets extends Domain {
   /**
@@ -289,16 +291,19 @@ export class Widgets extends Domain {
    * A press on a placed widget's button (Home), in one step: Hewn runs it only if the widget's current view (its last
    * one, at its size) declares that button with that input, as the owner, then runs the widget again and gives back
    * its redrawn view. A destructive one runs only once the owner said yes (`confirmed`): without it, the answer is
-   * `confirm` and nothing ran.
+   * `confirm` and nothing ran. On a widget its tool draws, a press is a tap by its id (`tap`): the view's own table
+   * says what it runs and with what input, so the page that shows the widget chooses neither.
    */
-  async pressHomeWidget(owner: Agent, key: string, press: { operation: string; input?: unknown }, confirmed = false): Promise<HomeRefresh | { confirm: true }> {
+  async pressHomeWidget(owner: Agent, key: string, press: { operation?: string; input?: unknown; tap?: string }, confirmed = false): Promise<HomeRefresh | { confirm: true }> {
     const entry = this.homeLayout(owner).find((e) => e.type === "widget" && e.key === key) as Extract<HomeEntryView, { type: "widget" }> | undefined;
     if (!entry || entry.missing) throw new PlatformError("not_found", "no such widget on Home");
     const view = entry.view ? viewFor(entry.view as WidgetOutput | OwnWidgetOutput, entry.size) : undefined;
     const same = (a: unknown, b: unknown) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
     if (!view) throw new PlatformError("conflict", `${entry.title ?? entry.widget} hasn't drawn a view yet, so it has no buttons to press`);
-    // A card's buttons: a widget the tool draws has none.
-    const button = view.template === "own" ? undefined : view.buttons?.find((b) => b.operation === press.operation && same(b.input, press.input));
+    // A card has buttons; a widget the tool draws has taps, of which only one that runs an operation comes here
+    // (Home opens the tool or shows a hidden part itself).
+    const tap = view.template === "own" ? view.taps?.find((t) => t.id === press.tap) : undefined;
+    const button = view.template === "own" ? (tap && "run" in tap ? { operation: tap.run, input: tap.input } : undefined) : view.buttons?.find((b) => b.operation === press.operation && same(b.input, press.input));
     if (!button) throw new PlatformError("conflict", `${entry.title ?? entry.widget} doesn't show that button now: its view has changed since`);
     const [name, v] = button.operation.split("@");
     const op = this.activeManifest(entry.id).operations.find((o) => o.name === name && o.version === Number(v));

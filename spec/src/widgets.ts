@@ -46,5 +46,10 @@ export type WidgetOutput = WidgetView | Partial<Record<"small" | "medium" | "lar
  * - `{{^name}}…{{/name}}` shows for a value that's empty, false or missing.
  * Every value is escaped: data never becomes markup. There's no unescaped form, no partial and no code. A `{{…}}` may
  * stand as text or inside a quoted attribute value, never in the CSS or as a tag or an attribute's name.
+ *
+ * Taps (ABI 2.8): an element of a template takes a tap when the layout marks it with `data-run="name@version"` (one of
+ * the tool's own operations, its input a JSON object in `data-input`, each `{{value}}` there filled in as JSON),
+ * `data-open="ui"` or `"ui#place"` (the tool's screen), or `data-show="id"` (a hidden part of the widget). What a tap
+ * does is the layout's own words: `data-run` takes no `{{…}}`.
  */
 export type WidgetData = Record<string, unknown> & { text?: string };

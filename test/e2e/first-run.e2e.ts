@@ -4249,6 +4249,49 @@ export const operations = {
           }
         }
       }
+      // A placed strip whose widget its tool no longer has says so in one line that fits the strip, in the font here
+      // and in a wider one: with its letters spread until the line is 128 px wide (DejaVu Sans, the font of CI's
+      // Linux, draws it 127 px wide; a Mac's 117) all of it still shows, and wider than the strip it ends in "…" on
+      // its one line. (The answer Home gets is changed on its way to the page: a tool that drops a widget takes a build.)
+      for (const scheme of ["light", "dark"] as const) {
+        const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: scheme });
+        await ctx.addCookies(await page.context().cookies());
+        const p = await ctx.newPage();
+        try {
+          await p.route(/\/api\/home(\?.*)?$/, async (route: any) => {
+            const answer = await sendOn(route);
+            const home = await answer.json();
+            for (const e of home.layout ?? []) if (e.type === "widget" && e.size === "strip") Object.assign(e, { missing: true, view: undefined, own: undefined, title: undefined });
+            await route.fulfill({ response: answer, json: home });
+          });
+          await p.goto(`${web}/#/`);
+          const strip = p.locator(".jw-strip");
+          await strip.locator(".jw-empty").waitFor({ timeout: 20_000 });
+          // The widgets beside it have drawn before a picture is taken.
+          await p.waitForFunction(() => document.querySelectorAll(".jw-own > iframe:not([hidden])").length >= 3, null, { timeout: 20_000 });
+          let own = 0;
+          for (const [wide, whole] of [[0, true], [128, true], [170, false]] as const) {
+            const said = await strip.evaluate((el: Element, [wide, own]: number[]) => {
+              const words = el.querySelector(".jw-empty")!;
+              const text = document.createRange();
+              text.selectNodeContents(words);
+              // The page's policy has no inline styles: the rule goes into one of its own sheets.
+              const sheet = [...document.styleSheets].at(-1)!;
+              if (wide) sheet.insertRule(`.jw-strip > .jw-empty { letter-spacing: ${(wide - own) / words.textContent!.length}px; }`, sheet.cssRules.length);
+              // A line that ends in "…" has two boxes, side by side: lines are counted by where they start.
+              const lines = new Set([...text.getClientRects()].map((box) => Math.round(box.top))).size;
+              return { text: el.textContent, lines, cut: el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1, whole: words.scrollWidth <= words.clientWidth, width: text.getBoundingClientRect().width };
+            }, [wide, own]);
+            own ||= said.width;
+            const { width, ...shows } = said;
+            if (JSON.stringify(shows) !== JSON.stringify({ text: "Gone from the tool.", lines: 1, cut: false, whole })) throw new Error(`in ${scheme}, a strip whose widget is gone shows ${JSON.stringify(said)}${wide ? ` with its line ${wide} px wide` : ""}`);
+            if (wide && Math.abs(width - wide) > 1) throw new Error(`in ${scheme}, the gone strip's line was to be ${wide} px wide for this check and is ${width}`);
+            if (whole) await p.screenshot({ path: shot(wide ? `gone-strip-${scheme}-wider` : `gone-strip-${scheme}`) });
+          }
+        } finally {
+          await ctx.close();
+        }
+      }
       // A redraw that fails: the drawing stays, dimmed, and a mark under its tile says when it last drew. A click on
       // the mark opens the widget's menu with why on top, as the menu's description (a phone has no pointer to hold over it).
       if ((await api("/api/capabilities/own-widget/invoke", "POST", { operation: "add", input: { text: "!fail" } })) !== 200) throw new Error("adding the note that breaks the widget failed");
@@ -4259,10 +4302,17 @@ export const operations = {
         await p.goto(`${web}/#/`);
         const tile = p.locator('.tile-widget[aria-label="Notes, Own Widget widget"]').nth(1);
         const mark = tile.locator(".tile-mark:not([hidden])");
-        await mark.waitFor({ timeout: 20_000 });
-        if (!(await tile.locator(".jw-own.stale > iframe:not([hidden])").count())) throw new Error("the drawing isn't kept, dimmed, after a failed redraw");
-        const kept = await (await tile.locator("iframe").elementHandle())!.contentFrame();
-        if ((await kept!.evaluate(() => document.querySelector("#w b")?.textContent)) !== "1") throw new Error("the kept drawing isn't the last one that worked");
+        // Twice: as the page first loads, and loaded again once Hewn knows of the failure. A page that loads then has
+        // the mark at once and the last drawing a moment later, when its frame has drawn it (another open Home may
+        // have asked first, as CI's Linux run showed): the drawing is waited for, not asked for the moment the mark is there.
+        for (const when of ["on the page's first load", "on a load with the failure known"]) {
+          await mark.waitFor({ timeout: 20_000 });
+          const shown = await tile.locator(".jw-own.stale > iframe:not([hidden])").waitFor({ timeout: 20_000 }).then(() => true, () => false);
+          if (!shown) throw new Error(`the drawing isn't kept, dimmed, after a failed redraw (${when})`);
+          const kept = await (await tile.locator("iframe").elementHandle())!.contentFrame();
+          if ((await kept!.evaluate(() => document.querySelector("#w b")?.textContent)) !== "1") throw new Error(`the kept drawing isn't the last one that worked (${when})`);
+          if (when === "on the page's first load") await p.reload();
+        }
         const why = await mark.getAttribute("aria-description");
         if (!/^Couldn't refresh: .*the notes can't be read/.test(why ?? "")) throw new Error(`the mark says ${why}`);
         await mark.tap();
@@ -4281,6 +4331,226 @@ export const operations = {
     } finally {
       const gone = await api("/api/capabilities/own-widget", "DELETE", { confirm: "own-widget" });
       if (gone !== 200) throw new Error(`deleting Own Widget: ${gone}`);
+    }
+  });
+
+  await step("a tap on a part of a widget its tool draws runs an operation, opens the tool's screen at a place or shows a hidden part, on a desktop and a phone; the tapped part dims at once and the widget takes no other tap meanwhile; a part that was shown stays shown when the widget redraws; a destructive one asks first; Edit Home, a preview and a view that has changed take none (#266)", async () => {
+    const installed = await sv.admin("install", { name: "Widget Taps", purpose: "Taps", dir: join(FIX, "widget-taps"), wait: true });
+    if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    const api = (path: string, method: string, body: unknown) => page.evaluate(([path, method, body]: string[]) => fetch(path, { method, headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body }).then((r) => r.status), [path, method, JSON.stringify(body)]);
+    const run = (operation: string, input: unknown = {}) =>
+      page.evaluate(
+        ([operation, input]: string[]) =>
+          fetch("/api/capabilities/widget-taps/invoke", { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ operation, input: JSON.parse(input) }) }).then(async (r) => (r.ok ? (await r.json()).result : Promise.reject(new Error(`${operation}: ${r.status}`)))),
+        [operation, JSON.stringify(input)],
+      );
+    try {
+      for (const size of ["large", "small"]) if ((await api("/api/home/widgets", "POST", { id: "widget-taps", widget: "list", size })) !== 200) throw new Error(`placing the list at ${size} failed`);
+      for (const [width, scheme] of [[1280, "light"], [390, "dark"]] as const) {
+        // The list each screen starts with: what the screen before left is ticked and cleared, then three items.
+        for (const item of (await run("widget_list")).items as { id: number; done: boolean }[]) if (!item.done) await run("toggle", { id: item.id });
+        await run("clear_done");
+        for (const name of ["Water the fern", "Call the plumber", "Post the letter"]) await run("add", { name });
+        const phone = width < 640;
+        const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: scheme, ...(phone ? { isMobile: true, hasTouch: true } : {}) });
+        await ctx.addCookies(await page.context().cookies());
+        const p = await ctx.newPage();
+        const where = `at ${width} px`;
+        // Every press the page sends, and a way to slow one down so its wait can be looked at.
+        const presses: string[] = [];
+        let slow = 0;
+        await p.route("**/api/home/widgets/*/press", async (route: any) => {
+          presses.push(route.request().postData() ?? "");
+          if (slow) await new Promise((r) => setTimeout(r, slow));
+          await route.continue();
+        });
+        try {
+          await p.goto(`${web}/#/`);
+          const big = p.locator('.tile-widget.w-large[aria-label="List, Widget Taps widget"]');
+          const little = p.locator('.tile-widget.w-small[aria-label="List, Widget Taps widget"]');
+          const button = (name: string, tile = big) => tile.getByRole("button", { name, exact: true });
+          const press = (name: string, tile = big) => (phone ? button(name, tile).tap() : button(name, tile).click());
+          const inFrame = async <T>(fn: () => T, tile = big): Promise<T> => (await (await tile.locator("iframe").elementHandle())!.contentFrame())!.evaluate(fn);
+          const rows = () => inFrame(() => [...document.querySelectorAll("#w li")].map((li) => `${li.className ? "✓" : "○"} ${li.querySelector(".name")!.textContent}`).join(", "));
+          // The list as this screen starts with it (Home may first show the drawing it had).
+          await button("Tick Call the plumber").waitFor({ timeout: 20_000 });
+          // Hewn's own buttons, one over each tap target, named by the target's words; the frame itself takes no tap.
+          const seen = await big.locator(".jw-own > .jw-tap").evaluateAll((all: HTMLElement[]) => {
+            const tile = all[0].parentElement!.getBoundingClientRect();
+            return all.map((b) => {
+              const r = b.getBoundingClientRect();
+              return { name: b.getAttribute("aria-label"), w: Math.round(r.width), h: Math.round(r.height), inside: r.left >= tile.left && r.top >= tile.top && r.right <= tile.right + 0.5 && r.bottom <= tile.bottom + 0.5 };
+            });
+          });
+          const names = ["Tick Water the fern", "Water the fern", "Tick Call the plumber", "Call the plumber", "Tick Post the letter", "Post the letter", "About", "Clear ticked"];
+          if (seen.map((b: { name: string }) => b.name).join() !== names.join()) throw new Error(`${where}: the list's buttons are ${JSON.stringify(seen)}`);
+          const off = seen.filter((b: { w: number; h: number; inside: boolean }) => b.w < 36 || b.h < 36 || !b.inside);
+          if (off.length) throw new Error(`${where}: a button is under 36 px or outside its tile: ${JSON.stringify(off)}`);
+          if ((await big.locator(".jw-own > iframe").evaluate((f: Element) => getComputedStyle(f).pointerEvents)) !== "none") throw new Error(`${where}: the frame takes taps itself`);
+          // The small size offers the tick alone.
+          await button("Tick Water the fern", little).waitFor({ timeout: 10_000 });
+          if ((await little.locator(".jw-own > .jw-tap").evaluateAll((all: Element[]) => all.map((b) => b.getAttribute("aria-label")).join())) !== "Tick Water the fern") throw new Error(`${where}: the small list's buttons are wrong`);
+
+          // Run: the tapped part dims at once, the line comes after half a second, no other tap is taken, and the widget
+          // comes back redrawn. The page sent the tap's id and nothing else; the tile didn't open.
+          slow = 2000;
+          await press("Tick Call the plumber");
+          await big.locator('.jw-own > .jw-tap[aria-busy="true"][aria-label="Tick Call the plumber"]').waitFor({ timeout: 400 });
+          if (await big.locator(".jw-own.busy").count()) throw new Error(`${where}: the tile's line shows before half a second`);
+          await press("Tick Post the letter");
+          await press("About");
+          await big.locator(".jw-own.busy").waitFor({ timeout: 1200 });
+          // The line is the tile's top edge, from its left side to its right one: it follows the tile's corners
+          // (a top border only, at the tile's own radius). It lies over the whole tile and takes no pointer, so
+          // one of Hewn's buttons under it is still what a tap there reaches.
+          const line = await big.locator(".jw-own.busy").evaluate((el: Element) => {
+            const s = getComputedStyle(el, "::after");
+            const under = el.querySelector('.jw-tap[aria-label="Clear ticked"]')!.getBoundingClientRect();
+            return {
+              sides: [s.left, s.right, s.top, s.bottom].join(),
+              borders: [s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth].join(),
+              radius: s.borderTopLeftRadius === getComputedStyle(el).borderTopLeftRadius && parseFloat(s.borderTopLeftRadius) > 0,
+              pointer: s.pointerEvents,
+              reached: document.elementFromPoint(under.left + under.width / 2, under.top + under.height / 2)?.getAttribute("aria-label"),
+            };
+          });
+          if (JSON.stringify(line) !== JSON.stringify({ sides: "0px,0px,0px,0px", borders: "2px,0px,0px,0px", radius: true, pointer: "none", reached: "Clear ticked" })) throw new Error(`${where}: the busy line is ${JSON.stringify(line)}`);
+          await p.screenshot({ path: shot(`widget-taps-busy-${width}-${scheme}`) });
+          // The frame drawing again while the tap runs (here as when the theme changes) puts new buttons over it: the
+          // tapped part's new one is still dim, and none is once the tap is done.
+          const dimmed = await big.locator('.jw-own > .jw-tap[aria-label="Tick Call the plumber"]').elementHandle();
+          await p.evaluate(() => dispatchEvent(new Event("hewn:theme")));
+          await p.waitForFunction((b: Element) => !b.isConnected, dimmed, { timeout: 1000 });
+          if (!(await big.locator('.jw-own > .jw-tap[aria-busy="true"][aria-label="Tick Call the plumber"]').count())) throw new Error(`${where}: a redraw while the tap ran took the dim off the tapped part`);
+          await p.waitForFunction(() => !document.querySelector(".tile-widget.w-large .jw-own.busy, .tile-widget.w-large .jw-tap[aria-busy]"), null, { timeout: 10_000 });
+          slow = 0;
+          if ((await rows()) !== "○ Water the fern, ✓ Call the plumber, ○ Post the letter") throw new Error(`${where}: after a tick the list is ${await rows()}`);
+          if (presses.length !== 1 || !/^\{"tap":"\d+\.[0-9a-f]{8}"\}$/.test(presses[0])) throw new Error(`${where}: the page sent ${JSON.stringify(presses)}`);
+          if (await inFrame(() => !document.getElementById("about")!.hidden)) throw new Error(`${where}: a tap went through while another ran`);
+          if (new URL(p.url()).hash !== "#/") throw new Error(`${where}: a tick opened ${p.url()}`);
+
+          // Show: a hidden part of the widget, with no call.
+          await press("About");
+          await p.waitForFunction(() => true);
+          for (let i = 0; i < 40 && (await inFrame(() => document.getElementById("about")!.hidden)); i++) await p.waitForTimeout(50);
+          if (await inFrame(() => document.getElementById("about")!.hidden)) throw new Error(`${where}: About showed nothing`);
+          if (presses.length !== 1) throw new Error(`${where}: showing a part sent a call`);
+          // The part stays shown when the widget is drawn again (here: the screen goes to the other of light and dark,
+          // and back), and the next tap on About hides it.
+          for (const now of [scheme === "dark" ? "light" : "dark", scheme]) {
+            await p.emulateMedia({ colorScheme: now });
+            for (let i = 0; i < 100 && (await inFrame(() => document.documentElement.dataset.theme)) !== now; i++) await p.waitForTimeout(50);
+            if ((await inFrame(() => document.documentElement.dataset.theme)) !== now) throw new Error(`${where}: the widget didn't redraw in ${now}`);
+            if (await inFrame(() => document.getElementById("about")!.hidden)) throw new Error(`${where}: a redraw (to ${now}) hid the part About had shown`);
+          }
+          await press("About");
+          for (let i = 0; i < 40 && !(await inFrame(() => document.getElementById("about")!.hidden)); i++) await p.waitForTimeout(50);
+          if (!(await inFrame(() => document.getElementById("about")!.hidden))) throw new Error(`${where}: a second tap on About didn't hide the part`);
+          if (presses.length !== 1) throw new Error(`${where}: hiding a part sent a call`);
+
+          // A destructive operation asks first, in the target's own words; Cancel runs nothing.
+          await press("Clear ticked");
+          const ask = p.locator("dialog[open]");
+          await ask.getByRole("heading", { name: "Clear ticked?" }).waitFor();
+          // While the owner is asked nothing runs: the target isn't dimmed, and no line comes after half a second.
+          await p.waitForTimeout(700);
+          if (await big.locator(".jw-own.busy, .jw-own > .jw-tap[aria-busy]").count()) throw new Error(`${where}: the widget shows a call running while its confirm dialog waits`);
+          await ask.getByRole("button", { name: "Cancel" }).click();
+          await p.waitForTimeout(300);
+          if ((await rows()).split(", ").length !== 3) throw new Error(`${where}: Cancel cleared the list`);
+          await press("Clear ticked");
+          await p.locator("dialog[open]").getByRole("button", { name: "Clear ticked" }).click();
+          for (let i = 0; i < 100 && (await rows()).split(", ").length !== 2; i++) await p.waitForTimeout(50);
+          if ((await rows()) !== "○ Water the fern, ○ Post the letter") throw new Error(`${where}: after the clear the list is ${await rows()}`);
+          if (!(await inFrame(() => document.getElementById("about")!.hidden))) throw new Error(`${where}: a redraw showed the part About had hidden again`);
+
+          // The keyboard: a button takes the focus, Enter runs it, and the focus stays on that place after the redraw.
+          if (!phone) {
+            await button("Tick Water the fern").focus();
+            await p.keyboard.press("Enter");
+            for (let i = 0; i < 100 && !(await rows()).startsWith("✓ Water the fern"); i++) await p.waitForTimeout(50);
+            await p.waitForTimeout(200);
+            const held = await p.evaluate(() => `${document.activeElement?.className} ${document.activeElement?.getAttribute("aria-label")}`);
+            if (held !== "jw-tap Tick Water the fern") throw new Error(`after Enter on a tick the focus is on ${held}`);
+            if (new URL(p.url()).hash !== "#/") throw new Error(`Enter on a tick opened ${p.url()}`);
+            await p.screenshot({ path: shot(`widget-taps-focus-${width}-${scheme}`) });
+            // A part shown above the focused button moves the buttons after it along: the focus stays on the same
+            // tap's button (About), not on the one that now stands in its place (the shown part's own).
+            await button("About").focus();
+            await p.keyboard.press("Enter");
+            await button("A tick runs toggle. Open the list").waitFor({ timeout: 10_000 });
+            await p.waitForTimeout(200);
+            const kept = await p.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+            if (kept !== "About") throw new Error(`after Enter on About, which showed a part above it, the focus is on ${kept}`);
+            await p.keyboard.press("Enter");
+            await button("A tick runs toggle. Open the list").waitFor({ state: "detached", timeout: 10_000 });
+            // A tap holds the widget until the frame has drawn what came back. With the frame's answer to that draw
+            // held back, a second tap isn't taken; let go, the widget takes taps again. The hold is a listener on the
+            // page's window that comes before Home's (on the window itself, listeners run in the order they were
+            // added), so it goes in before the page's scripts, and Home loads again.
+            await p.addInitScript(() => {
+              if (window !== window.top) return;
+              const w = window as any;
+              w.heldDrawn = [];
+              w.holdDrawn = false;
+              addEventListener("message", (e: MessageEvent) => w.holdDrawn && e.data?.type === "drawn" && typeof e.data.n === "number" && (e.stopImmediatePropagation(), w.heldDrawn.push(e)));
+            });
+            await p.reload();
+            await button("Tick Post the letter").waitFor({ timeout: 20_000 });
+            await p.evaluate(() => ((window as any).holdDrawn = true));
+            const sentBefore = presses.length;
+            await press("Tick Post the letter");
+            await p.waitForFunction(() => (window as any).heldDrawn.length > 0, null, { timeout: 10_000 });
+            await press("Tick Water the fern");
+            await p.waitForTimeout(400);
+            if (presses.length !== sentBefore + 1) throw new Error(`${where}: a second tap was taken before the frame had drawn the first one's answer (${presses.length - sentBefore} presses)`);
+            await p.evaluate(() => {
+              const w = window as any;
+              w.holdDrawn = false;
+              for (const e of w.heldDrawn.splice(0)) dispatchEvent(new MessageEvent("message", { data: e.data, source: e.source }));
+            });
+            for (let i = 0; i < 100 && (await rows()) !== "✓ Water the fern, ✓ Post the letter"; i++) await p.waitForTimeout(50);
+            if ((await rows()) !== "✓ Water the fern, ✓ Post the letter") throw new Error(`${where}: after the held drawing the list is ${await rows()}`);
+            // Back as the next checks find it: the letter not ticked.
+            await press("Tick Post the letter");
+            for (let i = 0; i < 100 && (await rows()) !== "✓ Water the fern, ○ Post the letter"; i++) await p.waitForTimeout(50);
+          }
+
+          // Only a tap the widget's view shows now runs: an operation by name, or an id it lacks, is refused.
+          const key = await p.evaluate(async () => ((await (await fetch("/api/home", { headers: { "x-hewn-ui": "1" } })).json()).layout as { type: string; key: string; size: string }[]).find((e) => e.type === "widget" && e.size === "large")!.key);
+          const sent = (body: unknown) => p.evaluate(([key, body]: string[]) => fetch(`/api/home/widgets/${key}/press`, { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body }).then((r) => r.status), [key, JSON.stringify(body)]);
+          if ((await sent({ operation: "clear_done@1", input: {} })) !== 409 || (await sent({ tap: "0.00000000" })) !== 409) throw new Error(`${where}: a tap the view doesn't declare wasn't refused`);
+
+          // Edit Home: the tile is being moved, so its buttons take no tap and no tab stop. Done brings them back.
+          if (!phone) {
+            await p.locator("body").click({ position: { x: 5, y: 400 } });
+            await p.keyboard.press("e");
+            await p.locator(".home-grid.editing").waitFor();
+            if (await big.locator(".jw-own > .jw-tap").evaluateAll((all: Element[]) => all.filter((b) => getComputedStyle(b).display !== "none").length)) throw new Error("in Edit Home a widget's buttons still show");
+            await p.getByRole("button", { name: "Done" }).click();
+            await button("Clear ticked").waitFor({ timeout: 10_000 });
+          }
+
+          // Open: the tool's screen, at the place the tap names.
+          await press("Post the letter");
+          await p.waitForURL(/#\/app\/widget-taps\?at=item-\d+$/, { timeout: 10_000 });
+          await p.frameLocator("iframe.app-frame").locator("#at", { hasText: /^item-\d+$/ }).waitFor({ timeout: 10_000 });
+
+          // A preview (the tool's page) draws the widget, and takes no tap.
+          await p.goto(`${web}/#/c/widget-taps`);
+          const preview = p.locator(".widget-preview .jw-own:not(.loading) > iframe:not([hidden])").first();
+          await preview.waitFor({ timeout: 15_000 });
+          const drawn = await (await (await preview.elementHandle())!.contentFrame())!.evaluate(() => document.querySelectorAll("#w [data-tap]").length);
+          if (!drawn) throw new Error(`${where}: the preview isn't the list with its tap targets`);
+          await p.waitForTimeout(300);
+          if (await p.locator(".widget-preview .jw-tap").count()) throw new Error(`${where}: a preview has buttons`);
+        } finally {
+          await ctx.close();
+        }
+      }
+    } finally {
+      const gone = await api("/api/capabilities/widget-taps", "DELETE", { confirm: "widget-taps" });
+      if (gone !== 200) throw new Error(`deleting Widget Taps: ${gone}`);
     }
   });
 
