@@ -1,0 +1,148 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- "Gifts coming up", drawn by Gift Ideas itself: the gift year as a ring (today at the top, the next 90 days shaded
+     rose, each occasion a gift box on its date: teal when bought, rose with ideas saved, dashed when nothing yet, amber
+     when that's close), the countdown to the next one in the middle, and what's coming up beside it. Small and strip
+     lay the next 90 days out as a ribbon. Hewn fills a size's template with what widget_upcoming@2 returns. The top
+     right corner (36 × 36) stays free for Hewn's icon. -->
+<style>
+.gi { box-sizing: border-box; height: 100%; display: flex; color: var(--text); font: 13px/1.25 system-ui, -apple-system, "Segoe UI", sans-serif;
+  --rose: light-dark(oklch(0.56 0.2 340), oklch(0.76 0.15 340)); --rose-ink: light-dark(oklch(0.5 0.19 340), oklch(0.82 0.12 340));
+  --rose-window: light-dark(oklch(0.56 0.2 340 / 0.16), oklch(0.76 0.15 340 / 0.3)); --rose-tint: light-dark(oklch(0.93 0.045 340), oklch(0.36 0.08 340));
+  --teal: light-dark(oklch(0.55 0.11 175), oklch(0.78 0.11 175)); --amber: light-dark(oklch(0.6 0.14 65), oklch(0.83 0.13 80));
+  --paper: light-dark(oklch(1 0 0), oklch(0.215 0.006 260)); --track: light-dark(oklch(0.95 0.004 260), oklch(0.27 0.006 260));
+  --muted: light-dark(oklch(0.62 0.01 260), oklch(0.6 0.01 260)); --display: ui-rounded, "SF Pro Rounded", system-ui, sans-serif; }
+.gi * { box-sizing: border-box; margin: 0; padding: 0; min-width: 0; }
+/* The gift box, the same glyph as on the tool's screen, coloured by how ready the occasion is. */
+.gi .box { flex: none; width: 18px; height: 18px; overflow: visible; color: var(--muted); }
+.gi .box rect { fill: var(--paper); stroke: currentColor; stroke-width: 1.5; }
+.gi .box path { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.gi .g-bought { color: var(--teal); } .gi .g-bought rect { fill: var(--teal); } .gi .g-bought path.rib { stroke: var(--paper); }
+.gi .g-ideas { color: var(--rose); } .gi .g-ideas rect { fill: var(--rose-tint); }
+.gi .g-none rect { stroke-dasharray: 2.4 2; }
+.gi .g-soon { color: var(--amber); }
+.gi .g-day { color: var(--muted); }
+/* The ring. */
+.gi .ring { flex: none; display: block; overflow: visible; }
+.gi .track { fill: none; stroke: var(--track); stroke-width: 16; }
+.gi .window { fill: none; stroke: var(--rose-window); stroke-width: 16; stroke-linecap: round; }
+.gi .tick { stroke: light-dark(oklch(0.85 0.006 260), oklch(0.36 0.006 260)); stroke-width: 1; }
+.gi .today { fill: var(--rose); stroke: var(--paper); stroke-width: 1.5; stroke-linejoin: round; }
+.gi .mon { font: 500 10px system-ui, sans-serif; fill: var(--muted); }
+.gi .mon.now { fill: var(--rose-ink); font-weight: 650; }
+.gi .gen { fill: var(--muted); }
+.gi .ring .box rect, .gi .ring .box path { vector-effect: non-scaling-stroke; }
+.gi .wrap { position: relative; flex: none; }
+.gi .mid { position: absolute; inset: 26%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.gi .n { font: 760 34px/0.95 var(--display); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--rose-ink); }
+.gi .unit { font: 600 11px/1.2 system-ui, sans-serif; color: var(--text-2); }
+.gi .who { font: 650 12px/1.2 system-ui, sans-serif; max-width: 84px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* What's coming up. */
+.gi .label { font: 600 12px/1.2 system-ui, sans-serif; color: var(--text-2); padding-right: 30px; }
+.gi .rows { list-style: none; display: flex; flex-direction: column; }
+.gi .occ { display: flex; align-items: center; gap: 9px; height: 36px; }
+.gi .occ .t { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+.gi .occ b, .gi .occ span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gi .occ b { font-weight: 640; }
+.gi .occ span { font-size: 11.5px; color: var(--text-2); }
+.gi .occ .d { flex: none; font: 700 12px/1 var(--display); font-variant-numeric: tabular-nums; color: var(--text-2); }
+.gi .occ .d.soon { color: var(--amber); }
+.gi .none { margin: auto; color: var(--text-2); text-align: center; padding: 0 8px; }
+/* The next 90 days as a ribbon: today at the left, each occasion a box on its day. */
+.gi .ribbon { position: relative; height: 26px; }
+.gi .ribbon::before { content: ""; position: absolute; left: 0; right: 0; top: 10px; height: 7px; border-radius: 4px; background: linear-gradient(90deg, var(--rose-window), var(--track)); }
+.gi .ribbon .box { position: absolute; top: 4px; width: 16px; height: 16px; margin-left: -8px; }
+.gi .ribbon .now { position: absolute; left: 0; top: 0; width: 2px; height: 26px; border-radius: 1px; background: var(--rose); }
+.gi .scale { display: flex; justify-content: space-between; font: 500 10px/1 system-ui, sans-serif; color: var(--muted); margin-top: 3px; }
+
+/* strip */
+.gi.x { align-items: flex-end; gap: 9px; padding: 0 12px 9px; }
+.gi.x .none { padding-right: 30px; text-align: left; margin-left: 0; }
+.gi.x .box { width: 22px; height: 22px; }
+.gi.x .t { flex: 1; display: flex; flex-direction: column; gap: 2px; overflow: hidden; }
+.gi.x .box { margin-bottom: 6px; }
+.gi.x b { padding-right: 28px; font-weight: 650; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gi.x span { font-size: 11.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gi.x span em { font-style: normal; font-weight: 700; color: var(--rose-ink); }
+.gi.x span em.soon { color: var(--amber); }
+/* small */
+.gi.s { flex-direction: column; padding: 12px; }
+.gi.s .top { display: flex; align-items: baseline; gap: 5px; padding-right: 28px; }
+.gi.s .n { font-size: 40px; }
+.gi.s .t { margin-top: 6px; display: flex; align-items: center; gap: 7px; overflow: hidden; }
+.gi.s .t div { display: flex; flex-direction: column; overflow: hidden; }
+.gi.s .t b { font-weight: 650; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gi.s .t span { font-size: 11.5px; color: var(--text-2); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gi.s .foot { margin-top: auto; }
+/* medium */
+.gi.m { align-items: center; gap: 14px; padding: 10px 14px 10px 10px; }
+.gi.m .side { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; align-self: stretch; }
+/* large */
+.gi.l { flex-direction: column; padding: 12px 14px; }
+.gi.l .head { display: flex; justify-content: center; padding: 0 0 2px; }
+.gi.l .n { font-size: 36px; }
+.gi.l .who { max-width: 110px; font-size: 13px; }
+.gi.l .rows { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--border); }
+</style>
+
+<template data-size="strip">
+<div class="gi x">
+  {{#next}}<svg class="box {{cls}}" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="5" width="13" height="9.5" rx="2"/><path class="rib" d="M8 5v9.5M1.5 9h13"/><path d="M8 5C6.2 1.6 3 2.4 4.6 5M8 5c1.8-3.4 5-2.6 3.4 0"/></svg>
+  <div class="t"><b>{{who}}</b><span><em class="{{#soon}}soon{{/soon}}">{{when}}</em> · {{what}}</span></div>{{/next}}
+  {{^next}}<div class="none">{{empty}}</div>{{/next}}
+</div>
+</template>
+
+<template data-size="small">
+<div class="gi s">
+  {{#next}}<div class="top">{{#days}}<div class="n">{{days}}</div><div class="unit">{{unit}}</div>{{/days}}{{^days}}<div class="n">Today</div>{{/days}}</div>
+  <div class="t"><svg class="box {{cls}}" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="5" width="13" height="9.5" rx="2"/><path class="rib" d="M8 5v9.5M1.5 9h13"/><path d="M8 5C6.2 1.6 3 2.4 4.6 5M8 5c1.8-3.4 5-2.6 3.4 0"/></svg>
+    <div><b>{{who}}</b><span>{{what}} · {{status}}</span></div></div>{{/next}}
+  {{#next}}<div class="foot"><div class="ribbon"><i class="now"></i>{{#ribbon}}<svg class="box {{cls}}" style="left:{{at}}%" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="5" width="13" height="9.5" rx="2"/><path class="rib" d="M8 5v9.5M1.5 9h13"/><path d="M8 5C6.2 1.6 3 2.4 4.6 5M8 5c1.8-3.4 5-2.6 3.4 0"/></svg>{{/ribbon}}</div>
+    <div class="scale"><span>Today</span><span>90 days</span></div></div>{{/next}}
+  {{^next}}<div class="none">{{empty}}</div>{{/next}}
+</div>
+</template>
+
+<template data-size="medium">
+<div class="gi m">
+  <div class="wrap">
+    <svg class="ring" width="136" height="136" viewBox="0 0 200 200" role="img" aria-label="{{label}}">
+      <circle class="track" cx="100" cy="100" r="76"/>
+      <path class="window" d="{{window}}"/>
+      {{#ticks}}<line class="tick" x1="{{x1}}" y1="{{y1}}" x2="{{x2}}" y2="{{y2}}"/>{{/ticks}}
+      <path class="today" d="M93.5 4h13L100 12z"/>
+      {{#dots}}<circle class="gen" cx="{{x}}" cy="{{y}}" r="5"/>{{/dots}}
+      {{#boxes}}<svg class="box {{cls}}" x="{{x}}" y="{{y}}" width="20" height="20" viewBox="0 0 16 16"><rect x="1.5" y="5" width="13" height="9.5" rx="2"/><path class="rib" d="M8 5v9.5M1.5 9h13"/><path d="M8 5C6.2 1.6 3 2.4 4.6 5M8 5c1.8-3.4 5-2.6 3.4 0"/></svg>{{/boxes}}
+    </svg>
+    <div class="mid">{{#next}}{{#days}}<div class="n">{{days}}</div><div class="unit">{{unit}}</div>{{/days}}{{^days}}<div class="n">Today</div>{{/days}}<div class="who">{{who}}</div>{{/next}}
+      {{^next}}<div class="unit">A quiet year</div>{{/next}}</div>
+  </div>
+  <div class="side">
+    <div class="label">Coming up</div>
+    {{#any}}<ul class="rows">{{#three}}<li class="occ" {{#pid}}data-open="ui#person-{{pid}}"{{/pid}} aria-label="{{who}}, {{what}}, {{when}}"><svg class="box {{cls}}" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="5" width="13" height="9.5" rx="2"/><path class="rib" d="M8 5v9.5M1.5 9h13"/><path d="M8 5C6.2 1.6 3 2.4 4.6 5M8 5c1.8-3.4 5-2.6 3.4 0"/></svg>
+      <div class="t"><b>{{who}}</b><span>{{what}}</span></div><div class="d {{#soon}}soon{{/soon}}">{{when}}</div></li>{{/three}}</ul>{{/any}}
+    {{^any}}<div class="none">{{empty}}</div>{{/any}}
+  </div>
+</div>
+</template>
+
+<template data-size="large">
+<div class="gi l">
+  <div class="head"><div class="wrap">
+    <svg class="ring" width="166" height="166" viewBox="-12 -12 224 224" role="img" aria-label="{{label}}">
+      <circle class="track" cx="100" cy="100" r="76"/>
+      <path class="window" d="{{window}}"/>
+      {{#ticks}}<line class="tick" x1="{{x1}}" y1="{{y1}}" x2="{{x2}}" y2="{{y2}}"/>{{/ticks}}
+      {{#months}}<text class="mon {{#now}}now{{/now}}" x="{{x}}" y="{{y}}" text-anchor="middle" dominant-baseline="central">{{m}}</text>{{/months}}
+      <path class="today" d="M93.5 4h13L100 12z"/>
+      {{#dots}}<circle class="gen" cx="{{x}}" cy="{{y}}" r="5"/>{{/dots}}
+      {{#boxes}}<svg class="box {{cls}}" x="{{x}}" y="{{y}}" width="20" height="20" viewBox="0 0 16 16"><rect x="1.5" y="5" width="13" height="9.5" rx="2"/><path class="rib" d="M8 5v9.5M1.5 9h13"/><path d="M8 5C6.2 1.6 3 2.4 4.6 5M8 5c1.8-3.4 5-2.6 3.4 0"/></svg>{{/boxes}}
+    </svg>
+    <div class="mid">{{#next}}{{#days}}<div class="n">{{days}}</div><div class="unit">{{unit}}</div>{{/days}}{{^days}}<div class="n">Today</div>{{/days}}<div class="who">{{who}}</div>{{/next}}
+      {{^next}}<div class="unit">A quiet year</div>{{/next}}</div>
+  </div></div>
+  {{#any}}<ul class="rows">{{#four}}<li class="occ" {{#pid}}data-open="ui#person-{{pid}}"{{/pid}} aria-label="{{who}}, {{what}}, {{when}}"><svg class="box {{cls}}" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="5" width="13" height="9.5" rx="2"/><path class="rib" d="M8 5v9.5M1.5 9h13"/><path d="M8 5C6.2 1.6 3 2.4 4.6 5M8 5c1.8-3.4 5-2.6 3.4 0"/></svg>
+    <div class="t"><b>{{who}}</b><span>{{what}} · {{status}}</span></div><div class="d {{#soon}}soon{{/soon}}">{{when}}</div></li>{{/four}}</ul>{{/any}}
+  {{^any}}<div class="none">{{empty}}</div>{{/any}}
+</div>
+</template>

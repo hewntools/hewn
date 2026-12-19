@@ -2,8 +2,8 @@
   "id": "habits",
   "name": "Habits",
   "purpose": "Check off a few daily habits and keep the streaks going, from Home or from any authorized agent.",
-  "description": "A short list of daily habits with one check-in per day each, streaks, and a widget for today with a Done button. Dates are local calendar dates, YYYY-MM-DD.",
-  "abi": "2.7",
+  "description": "A short list of daily habits with one check-in per day each, streaks, and a widget for today that checks habits off with a tap. Dates are local calendar dates, YYYY-MM-DD.",
+  "abi": "2.8",
   "license": "Apache-2.0",
   "hue": 280,
   "tags": ["habits", "daily", "streaks"],
@@ -136,7 +136,7 @@
     },
     {
       "name": "widget_today",
-      "description": "Widget: today's habits, with a button for the next one not done yet.",
+      "description": "Widget: today's habits, drawn by Habits in its own look: how many are done as a chain of links, a tick to check off each one still open, and on the large size each habit's week as streak chains. Returns what its layout (ui/widgets/today.html) is filled with, and its plain words as text.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
@@ -149,7 +149,8 @@
       "version": 1,
       "title": "Today",
       "operation": "widget_today@1",
-      "sizes": ["small", "medium", "large"],
+      "layout": "ui/widgets/today.html",
+      "sizes": ["strip", "small", "medium", "large"],
       "refresh": { "every": "15m" }
     }
   ]

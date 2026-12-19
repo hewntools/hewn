@@ -1,0 +1,120 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- "Aurora tonight", drawn by Aurora Watch itself: the rating word in its colour over the sky window, the screen's
+     signature (stars dimmed by moonlight, curtains as tall as Kp is strong for the place, cloud banks as thick as the
+     cover, the moon in its phase, hills with a lit cabin), drawn from the stored forecast in each size's own pixels.
+     Large adds the night's 3-hour Kp bars, hatched by cloud, and the dark window, best hour, moon and fetch time.
+     Before tonight is fetched it says so: opening the tool fetches it, and a schedule for fetch_tonight keeps it fresh.
+     Hewn fills a size's template with what widget_aurora@1 returns; the top right corner (36 × 36) stays free. -->
+<style>
+/* The sky is always a night sky (a touch deeper in dark mode), so the words on it are light in both themes. */
+.aw { position: relative; box-sizing: border-box; height: 100%; overflow: hidden; display: flex; flex-direction: column; color: #f2f4ff;
+  font: 13px/1.25 system-ui, -apple-system, "Segoe UI", sans-serif;
+  --sky-top: light-dark(#141b45, #070b1f); --sky-low: light-dark(#2c3a7a, #18224f);
+  --dusk-top: light-dark(#34508f, #1f3466); --dusk-low: light-dark(#a9bedf, #5a76a6);
+  --ridge: light-dark(#0b1030, #03050d); --ridge-2: light-dark(#1a2353, #0b1029);
+  --aurora: #5fe0a0; --violet: light-dark(#c6b0ff, #b9a1ff); --moon: light-dark(#f7edcb, #f1e4b6); --moon-dark: light-dark(#2a325c, #1c2244);
+  --cloud: light-dark(#8d95ad, #5b637c); --star: light-dark(#ffffff, #e9edff); --window: light-dark(#ffd27a, #f5c562);
+  --display: ui-rounded, "SF Pro Rounded", system-ui, sans-serif; --num: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  background: linear-gradient(var(--sky-top), var(--sky-low) 80%); }
+.aw.dusk { background: linear-gradient(var(--dusk-top), var(--dusk-low) 80%); }
+.aw * { box-sizing: border-box; margin: 0; padding: 0; min-width: 0; }
+.aw .sky { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.aw .star { fill: var(--star); } .aw .sv { stop-color: var(--violet); } .aw .sa { stop-color: var(--aurora); } .aw .sm { stop-color: var(--moon); }
+.aw .mdark { fill: var(--moon-dark); } .aw .mlit { fill: var(--moon); } .aw .cl { fill: var(--cloud); }
+.aw .curt { filter: blur(1.2px); } .aw .clouds { filter: blur(6px); }
+.aw .far { fill: var(--ridge-2); } .aw .near { fill: var(--ridge); } .aw .win { fill: var(--window); }
+.aw .on { position: relative; flex: 1; display: flex; flex-direction: column; text-shadow: 0 1px 3px rgb(3 5 13 / 0.6); }
+/* the rating word, in its colour */
+.aw .word { font: 760 28px/1 var(--display); letter-spacing: -0.01em; white-space: nowrap; }
+.aw .lvl-good { color: #5fe0a0; } .aw .lvl-possible { color: #63d3dc; } .aw .lvl-low { color: #c3c9d8; } .aw .lvl-none { color: #f0cf6e; }
+.aw .k { font-family: var(--num); font-variant-numeric: tabular-nums; }
+.aw .sub { font-size: 12px; font-weight: 600; color: rgb(242 244 255 / 0.86); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aw .soft { font-size: 11.5px; color: rgb(242 244 255 / 0.72); }
+.aw .clip2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.aw .lab { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 10.5px; font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase; color: rgb(242 244 255 / 0.66); }
+
+/* strip */
+.aw.x .on { justify-content: flex-end; padding: 0 12px 7px; }
+.aw.x .word { font-size: 18px; }
+.aw.x .row1 { display: flex; align-items: baseline; gap: 7px; padding-right: 34px; }
+/* small */
+.aw.s .on { justify-content: flex-end; padding: 0 12px 11px; gap: 3px; }
+.aw.s .word { font-size: 26px; }
+/* medium */
+.aw.m .on { flex-direction: row; align-items: flex-end; gap: 12px; padding: 0 14px 12px; }
+.aw.m .left { flex: 1; display: flex; flex-direction: column; gap: 3px; }
+.aw.m .word { font-size: 30px; }
+.aw.m .facts { flex: none; display: grid; grid-template-columns: auto auto; gap: 2px 8px; align-items: baseline; font-size: 11.5px; }
+.aw.m .facts dt { color: rgb(242 244 255 / 0.66); font-weight: 600; text-align: right; }
+.aw.m .facts dd { font-weight: 650; white-space: nowrap; }
+/* large: the word over the sky, the rest on the hills */
+.aw.l .on { padding: 14px 14px 12px; }
+.aw.l .top { display: flex; flex-direction: column; gap: 3px; padding-right: 30px; }
+.aw.l .word { font-size: 34px; }
+.aw.l .ground { margin-top: auto; display: flex; flex-direction: column; gap: 9px; }
+.aw.l .ground .lab { margin-bottom: -4px; }
+.aw.l .plot { position: relative; height: 50px; }
+.aw.l .bars { display: flex; align-items: flex-end; gap: 5px; height: 100%; }
+.aw.l .bar { position: relative; flex: 1; border-radius: 4px 4px 2px 2px; background: currentColor; overflow: hidden; }
+.aw.l .need { position: absolute; left: 0; right: 0; height: 0; border-top: 1.5px dashed rgb(242 244 255 / 0.7); }
+.aw.l .times { display: flex; gap: 5px; margin-top: -6px; }
+.aw.l .times .t { flex: 1; text-align: center; font: 600 10px/1 var(--num); color: rgb(242 244 255 / 0.7); }
+.aw.l .bar i { position: absolute; inset: 0; background: repeating-linear-gradient(135deg, var(--cloud) 0 3px, transparent 3px 6px); }
+
+.aw.l .facts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px 12px; }
+.aw.l .facts div { display: flex; flex-direction: column; gap: 1px; }
+.aw.l .facts b { font-size: 12.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aw .word.w15 { font-size: 15px; } .aw .word.w17 { font-size: 17px; } .aw .word.w19 { font-size: 19px; } .aw .word.w22 { font-size: 22px; } .aw .word.w26 { font-size: 26px; }
+.aw .sub.wrap { white-space: normal; }
+</style>
+
+<template data-size="strip">
+<div class="aw x {{#dusk}}dusk{{/dusk}}">{{#x}}<svg class="sky" viewBox="0 0 {{w}} {{h}}" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="ray-x" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="{{gy1}}" y2="{{gy2}}"><stop offset="0" class="sv" stop-opacity="0"/><stop offset="0.3" class="sv" stop-opacity="{{vo}}"/><stop offset="0.75" class="sa" stop-opacity="0.95"/><stop offset="1" class="sa" stop-opacity="0"/></linearGradient><radialGradient id="mg-x"><stop offset="0" class="sm" stop-opacity="0.5"/><stop offset="1" class="sm" stop-opacity="0"/></radialGradient></defs>{{#stars}}<circle class="star" cx="{{x}}" cy="{{y}}" r="{{r}}" opacity="{{o}}"/>{{/stars}}{{#moon}}<circle cx="{{cx}}" cy="{{cy}}" r="{{halo}}" fill="url(#mg-x)" opacity="{{ho}}"/><circle class="mdark" cx="{{cx}}" cy="{{cy}}" r="{{r}}"/>{{#full}}<circle class="mlit" cx="{{cx}}" cy="{{cy}}" r="{{r}}"/>{{/full}}{{#lit}}<path class="mlit" d="{{lit}}"/>{{/lit}}{{/moon}}<g class="curt">{{#curtains}}<path d="{{d}}" fill="url(#ray-x)" opacity="{{o}}"/>{{/curtains}}</g><g class="clouds">{{#clouds}}<ellipse class="cl" cx="{{cx}}" cy="{{cy}}" rx="{{rx}}" ry="{{ry}}" opacity="{{o}}"/>{{/clouds}}</g><path class="far" d="{{far}}"/><path class="near" d="{{near}}"/>{{#cabin}}<path class="near" d="{{body}}"/><path class="near" d="{{roof}}"/><rect class="win" x="{{lx}}" y="{{ly}}" width="{{ls}}" height="{{ls}}"/>{{/cabin}}</svg>{{/x}}
+  <div class="on">
+    {{#rated}}<div class="row1"><span class="word lvl-{{lvl}}">{{word}}</span></div><div class="sub">{{#line}}{{line}}{{/line}}{{^line}}{{verdict}}{{/line}}</div>{{/rated}}
+    {{#unfetched}}<div class="row1"><span class="word w15">Not fetched yet</span></div><div class="sub">{{darkFrom}}</div>{{/unfetched}}
+    {{#noplace}}<div class="row1"><span class="word w15">Choose your place</span></div>{{/noplace}}
+  </div>
+</div>
+</template>
+
+<template data-size="small">
+<div class="aw s {{#dusk}}dusk{{/dusk}}">{{#s}}<svg class="sky" viewBox="0 0 {{w}} {{h}}" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="ray-s" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="{{gy1}}" y2="{{gy2}}"><stop offset="0" class="sv" stop-opacity="0"/><stop offset="0.3" class="sv" stop-opacity="{{vo}}"/><stop offset="0.75" class="sa" stop-opacity="0.95"/><stop offset="1" class="sa" stop-opacity="0"/></linearGradient><radialGradient id="mg-s"><stop offset="0" class="sm" stop-opacity="0.5"/><stop offset="1" class="sm" stop-opacity="0"/></radialGradient></defs>{{#stars}}<circle class="star" cx="{{x}}" cy="{{y}}" r="{{r}}" opacity="{{o}}"/>{{/stars}}{{#moon}}<circle cx="{{cx}}" cy="{{cy}}" r="{{halo}}" fill="url(#mg-s)" opacity="{{ho}}"/><circle class="mdark" cx="{{cx}}" cy="{{cy}}" r="{{r}}"/>{{#full}}<circle class="mlit" cx="{{cx}}" cy="{{cy}}" r="{{r}}"/>{{/full}}{{#lit}}<path class="mlit" d="{{lit}}"/>{{/lit}}{{/moon}}<g class="curt">{{#curtains}}<path d="{{d}}" fill="url(#ray-s)" opacity="{{o}}"/>{{/curtains}}</g><g class="clouds">{{#clouds}}<ellipse class="cl" cx="{{cx}}" cy="{{cy}}" rx="{{rx}}" ry="{{ry}}" opacity="{{o}}"/>{{/clouds}}</g><path class="far" d="{{far}}"/><path class="near" d="{{near}}"/>{{#cabin}}<path class="near" d="{{body}}"/><path class="near" d="{{roof}}"/><rect class="win" x="{{lx}}" y="{{ly}}" width="{{ls}}" height="{{ls}}"/>{{/cabin}}</svg>{{/s}}
+  <div class="on">
+    {{#rated}}<div class="word lvl-{{lvl}}">{{word}}</div><div class="sub">{{#line}}{{line}}{{/line}}{{^line}}{{verdict}}{{/line}}</div>{{#best}}<div class="soft">Best {{best}}</div>{{/best}}{{/rated}}
+    {{#unfetched}}<div class="word w17">Not fetched yet</div><div class="sub">{{darkFrom}}</div><div class="soft">Open to fetch tonight</div>{{/unfetched}}
+    {{#noplace}}<div class="word w19">Choose your place</div><div class="soft clip2">Open to choose where you watch from</div>{{/noplace}}
+  </div>
+</div>
+</template>
+
+<template data-size="medium">
+<div class="aw m {{#dusk}}dusk{{/dusk}}">{{#m}}<svg class="sky" viewBox="0 0 {{w}} {{h}}" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="ray-m" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="{{gy1}}" y2="{{gy2}}"><stop offset="0" class="sv" stop-opacity="0"/><stop offset="0.3" class="sv" stop-opacity="{{vo}}"/><stop offset="0.75" class="sa" stop-opacity="0.95"/><stop offset="1" class="sa" stop-opacity="0"/></linearGradient><radialGradient id="mg-m"><stop offset="0" class="sm" stop-opacity="0.5"/><stop offset="1" class="sm" stop-opacity="0"/></radialGradient></defs>{{#stars}}<circle class="star" cx="{{x}}" cy="{{y}}" r="{{r}}" opacity="{{o}}"/>{{/stars}}{{#moon}}<circle cx="{{cx}}" cy="{{cy}}" r="{{halo}}" fill="url(#mg-m)" opacity="{{ho}}"/><circle class="mdark" cx="{{cx}}" cy="{{cy}}" r="{{r}}"/>{{#full}}<circle class="mlit" cx="{{cx}}" cy="{{cy}}" r="{{r}}"/>{{/full}}{{#lit}}<path class="mlit" d="{{lit}}"/>{{/lit}}{{/moon}}<g class="curt">{{#curtains}}<path d="{{d}}" fill="url(#ray-m)" opacity="{{o}}"/>{{/curtains}}</g><g class="clouds">{{#clouds}}<ellipse class="cl" cx="{{cx}}" cy="{{cy}}" rx="{{rx}}" ry="{{ry}}" opacity="{{o}}"/>{{/clouds}}</g><path class="far" d="{{far}}"/><path class="near" d="{{near}}"/>{{#cabin}}<path class="near" d="{{body}}"/><path class="near" d="{{roof}}"/><rect class="win" x="{{lx}}" y="{{ly}}" width="{{ls}}" height="{{ls}}"/>{{/cabin}}</svg>{{/m}}
+  <div class="on">
+    {{#rated}}<div class="left"><div class="lab">Tonight · {{place}}</div><div class="word lvl-{{lvl}}">{{word}}</div><div class="sub clip2 wrap">{{verdict}}</div></div>
+    {{^light}}<dl class="facts">{{#line}}<dt>Sky</dt><dd class="k">{{line}}</dd>{{/line}}<dt>Dark</dt><dd class="k">{{dark}}</dd>{{#best}}<dt>Best</dt><dd class="k">{{best}}</dd>{{/best}}</dl>{{/light}}{{/rated}}
+    {{#unfetched}}<div class="left"><div class="lab">Tonight · {{place}}</div><div class="word w22">Not fetched yet</div><div class="soft clip2">Open to fetch, or schedule fetch_tonight on its page</div></div>
+    <dl class="facts"><dt>Dark</dt><dd class="k">{{dark}}</dd>{{#moon}}<dt>Moon</dt><dd>{{moon}}</dd>{{/moon}}</dl>{{/unfetched}}
+    {{#noplace}}<div class="left"><div class="word w22">Choose your place</div><div class="soft clip2">Open Aurora Watch to choose where you watch from, and it rates each night's chances there</div></div>{{/noplace}}
+  </div>
+</div>
+</template>
+
+<template data-size="large">
+<div class="aw l {{#dusk}}dusk{{/dusk}}">{{#l}}<svg class="sky" viewBox="0 0 {{w}} {{h}}" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="ray-l" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="{{gy1}}" y2="{{gy2}}"><stop offset="0" class="sv" stop-opacity="0"/><stop offset="0.3" class="sv" stop-opacity="{{vo}}"/><stop offset="0.75" class="sa" stop-opacity="0.95"/><stop offset="1" class="sa" stop-opacity="0"/></linearGradient><radialGradient id="mg-l"><stop offset="0" class="sm" stop-opacity="0.5"/><stop offset="1" class="sm" stop-opacity="0"/></radialGradient></defs>{{#stars}}<circle class="star" cx="{{x}}" cy="{{y}}" r="{{r}}" opacity="{{o}}"/>{{/stars}}{{#moon}}<circle cx="{{cx}}" cy="{{cy}}" r="{{halo}}" fill="url(#mg-l)" opacity="{{ho}}"/><circle class="mdark" cx="{{cx}}" cy="{{cy}}" r="{{r}}"/>{{#full}}<circle class="mlit" cx="{{cx}}" cy="{{cy}}" r="{{r}}"/>{{/full}}{{#lit}}<path class="mlit" d="{{lit}}"/>{{/lit}}{{/moon}}<g class="curt">{{#curtains}}<path d="{{d}}" fill="url(#ray-l)" opacity="{{o}}"/>{{/curtains}}</g><g class="clouds">{{#clouds}}<ellipse class="cl" cx="{{cx}}" cy="{{cy}}" rx="{{rx}}" ry="{{ry}}" opacity="{{o}}"/>{{/clouds}}</g><path class="far" d="{{far}}"/><path class="near" d="{{near}}"/>{{#cabin}}<path class="near" d="{{body}}"/><path class="near" d="{{roof}}"/><rect class="win" x="{{lx}}" y="{{ly}}" width="{{ls}}" height="{{ls}}"/>{{/cabin}}</svg>{{/l}}
+  <div class="on">
+    {{#rated}}<div class="top"><div class="lab">Tonight · {{place}}</div><div class="word lvl-{{lvl}}">{{word}}</div><div class="sub">{{#line}}{{line}}{{/line}}</div>{{#verdict}}<div class="soft clip2">{{verdict}}</div>{{/verdict}}</div>
+    <div class="ground">
+      {{^light}}<div class="lab">Kp by 3 hours · {{needKp}} is enough here</div>
+      <div class="plot"><div class="bars">{{#slots}}<div class="bar lvl-{{lvl}}" style="height:{{ht}}%"><i style="opacity:{{veil}}"></i></div>{{/slots}}</div><b class="need" style="bottom:{{need}}%"></b></div>
+      <div class="times">{{#slots}}<span class="t">{{at}}</span>{{/slots}}</div>
+      <div class="facts"><div><span class="lab">Dark</span><b class="k">{{dark}}</b></div>{{#best}}<div><span class="lab">Best hour</span><b class="k">{{best}}</b></div>{{/best}}{{#moon}}<div><span class="lab">Moon</span><b>{{moon}}</b></div>{{/moon}}{{#fetched}}<div><span class="lab">Fetched</span><b>{{fetched}}</b></div>{{/fetched}}</div>{{/light}}
+      {{#light}}{{#fetched}}<div class="soft">Fetched {{fetched}}</div>{{/fetched}}{{/light}}
+    </div>{{/rated}}
+    {{#unfetched}}<div class="top"><div class="lab">Tonight · {{place}}</div><div class="word w26">Not fetched yet</div></div>
+    <div class="ground"><div class="facts"><div><span class="lab">Dark</span><b class="k">{{dark}}</b></div>{{#moon}}<div><span class="lab">Moon</span><b>{{moon}}</b></div>{{/moon}}</div>
+      <div class="soft">Opening Aurora Watch fetches tonight's Kp and cloud. To keep it fresh, add a schedule for fetch_tonight on its page, say daily at 18:00.</div></div>{{/unfetched}}
+    {{#noplace}}<div class="top"><div class="word w26">Choose your place</div></div><div class="ground"><div class="soft">Open Aurora Watch to choose where you watch from, and it rates each night's chances there: Kp, cloud, darkness and the moon.</div></div>{{/noplace}}
+  </div>
+</div>
+</template>

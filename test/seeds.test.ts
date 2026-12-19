@@ -10,6 +10,7 @@ import { USER } from "@hewntools/core/auth.ts";
 import { readSample, scanFiles } from "@hewntools/core/bundle.ts";
 import { text } from "@hewntools/core/files.ts";
 import { readShelf } from "@hewntools/cli/shelf.ts";
+import { widgetData as auroraWidget } from "../seeds/aurora-watch/src/widget.ts";
 import { installFrom, setup } from "./helpers.ts";
 
 const SEEDS = resolve(import.meta.dirname, "../seeds");
@@ -76,7 +77,7 @@ describe("seeds", () => {
     t.platform.approveGrants(USER, "aurora-watch");
     assert.equal(await call("aurora-watch", "get_place"), null);
     assert.equal(await call("aurora-watch", "fetch_tonight"), null, "a schedule set up before a place does nothing, and fetches nothing");
-    assert.deepEqual((await call("aurora-watch", "widget_aurora")).small, { template: "text", text: "Choose your place" });
+    assert.equal((await call("aurora-watch", "widget_aurora")).noplace, true, "the widget asks for a place");
     const place = await call("aurora-watch", "set_place", { name: "Fairbanks", latitude: 64.84, longitude: -147.72, timezone: "America/Anchorage" });
     assert.deepEqual([place.kp_possible, place.kp_good], [0.67, 2], "far closer to the oval than its latitude says");
     const dark = await call("aurora-watch", "dark_window", { date: "2026-12-15" });
@@ -116,7 +117,33 @@ describe("seeds", () => {
     }
   });
 
-  test("habits: check-ins, streaks across days, undo, the widget's button", async () => {
+  test("aurora watch: the widget's sky keeps every star, curtain, cloud and the moon out of the icon corner, at every size", () => {
+    // The strongest night drawn: Kp 9, half cloud, a full moon. Hewn keeps the top right 36 × 36 px for the tool's icon.
+    const place = { name: "Tromsø", latitude: 69.65, longitude: 18.96, timezone: "Europe/Oslo" };
+    const slots = Array.from({ length: 6 }, (_, i) => new Date(Date.parse("2026-12-15T15:00:00Z") + i * 3 * 3_600_000).toISOString());
+    const f = {
+      night_date: "2026-12-15", fetched_at: "2026-12-15T15:00:00Z", dark_start: "2026-12-15T14:37:00Z", dark_end: "2026-12-16T06:43:00Z",
+      kp_max: 9, kp_slots: slots.map((time) => ({ time, kp: 9 })), cloud_avg_pct: 50, cloud_slots: slots.map((time) => ({ time, pct: 50 })),
+      rating: "good" as const, reason: "", best_hour: null, moon_brightness: 1, moon_label: "full moon", verdict: "Worth a look",
+    };
+    const w = auroraWidget(place, f, Date.parse("2026-12-15T16:00:00Z")) as any;
+    for (const key of ["x", "s", "m", "l"]) {
+      const sky = w[key];
+      const free = (x0: number, y0: number, x1: number) => x1 <= sky.w - 36 || y0 >= 36;
+      for (const s of sky.stars) assert.ok(free(s.x - s.r, s.y - s.r, s.x + s.r), `${key}: a star in the corner`);
+      for (const c of sky.clouds) assert.ok(free(c.cx - c.rx, c.cy - c.ry, c.cx + c.rx), `${key}: a cloud in the corner`);
+      if (sky.moon) assert.ok(free(sky.moon.cx - sky.moon.halo, sky.moon.cy - sky.moon.halo, sky.moon.cx + sky.moon.halo), `${key}: the moon in the corner`);
+      assert.ok(sky.curtains.length > 0, `${key}: Kp 9 draws curtains`);
+      for (const c of sky.curtains) {
+        // Each path holds rays drawn as M x top h width V bottom …; a path's box is what the check measures.
+        const rays = [...c.d.matchAll(/M([\d.-]+) ([\d.-]+)h([\d.-]+)V/g)].map((m) => m.slice(1).map(Number));
+        const [x0, y0, x1] = [Math.min(...rays.map((r) => r[0])), Math.min(...rays.map((r) => r[1])), Math.max(...rays.map((r) => r[0] + r[2]))];
+        assert.ok(free(x0, y0, x1), `${key}: a curtain in the corner`);
+      }
+    }
+  });
+
+  test("habits: check-ins, streaks across days, undo, the widget's tick", async () => {
     await installFrom(t.platform, join(SEEDS, "habits"));
     const { habitId } = await call("habits", "add_habit", { name: "Stretch" });
     for (const date of ["2026-01-10", "2026-01-11", "2026-01-12"]) await call("habits", "check_in", { habitId, date });
@@ -124,29 +151,16 @@ describe("seeds", () => {
     assert.equal((await call("habits", "get_day", { date: "2026-01-13" })).habits[0].streak, 3, "a day not done yet doesn't break it");
     assert.deepEqual(await call("habits", "undo_check_in", { habitId, date: "2026-01-11" }), { undone: true });
     assert.equal((await call("habits", "get_day", { date: "2026-01-12" })).habits[0].streak, 1);
+    // The widget is drawn by the tool: its tick checks in the next open habit (data-run="check_in@1" with its id).
     const w = await call("habits", "widget_today");
-    assert.deepEqual(w.small.buttons, [{ label: "Done: Stretch", operation: "check_in@1", input: { habitId } }]);
-    await call("habits", w.small.buttons[0].operation.split("@")[0], w.small.buttons[0].input);
-    assert.equal((await call("habits", "widget_today")).small.value, 1);
-    // A name too long for the button's 24 characters ends at a word, with an ellipsis.
-    await call("habits", "add_habit", { name: "Stretch for ten minutes" });
-    assert.equal((await call("habits", "widget_today")).small.buttons[0].label, "Done: Stretch for ten…");
-    // A word that ends right where the label must stop keeps its place: "Done: Read twenty pages" is 23 characters.
+    assert.deepEqual(w.next, { id: habitId, name: "Stretch" });
+    assert.match(w.text, /: 0 of 1 habits done today\. Stretch: not yet\.$/);
+    await call("habits", "check_in", { habitId: w.next.id });
+    const after = await call("habits", "widget_today");
+    assert.deepEqual([after.count, after.total, after.all, after.next], [1, 1, true, null]);
+    // The next one is the first open habit, in the habits' order.
     const { habitId: read } = await call("habits", "add_habit", { name: "Read twenty pages daily" });
-    for (const h of (await call("habits", "get_day", { date: "2026-01-12" })).habits.filter((h: any) => h.habitId !== read && h.name.startsWith("Stretch "))) await call("habits", "check_in", { habitId: h.habitId });
-    assert.equal((await call("habits", "widget_today")).small.buttons[0].label, "Done: Read twenty pages…");
-    await call("habits", "check_in", { habitId: read });
     await call("habits", "add_habit", { name: "Meditationwithoutanyspaces" });
-    const all = (await call("habits", "get_day", { date: "2026-01-12" })).habits;
-    for (const h of all.filter((h: any) => h.name.startsWith("Stretch "))) await call("habits", "check_in", { habitId: h.habitId });
-    assert.equal((await call("habits", "widget_today")).small.buttons[0].label, "Done: Meditationwithout…", "no word to end at: cut, with the ellipsis");
-    // Emoji count as one character each, as Hewn counts them, and the cut never splits one.
-    for (const h of (await call("habits", "get_day", { date: "2026-01-12" })).habits.filter((h: any) => h.name.startsWith("Meditation"))) await call("habits", "check_in", { habitId: h.habitId });
-    await call("habits", "add_habit", { name: "🧘".repeat(20) });
-    assert.equal((await call("habits", "widget_today")).small.buttons[0].label, `Done: ${"🧘".repeat(17)}…`);
-    // One that shows as one but is made of several (🧘‍♀️ is four) is never cut part-way.
-    for (const h of (await call("habits", "get_day", { date: "2026-01-12" })).habits.filter((h: any) => h.name.startsWith("🧘"))) await call("habits", "check_in", { habitId: h.habitId });
-    await call("habits", "add_habit", { name: "🧘‍♀️".repeat(6) });
-    assert.equal((await call("habits", "widget_today")).small.buttons[0].label, `Done: ${"🧘‍♀️".repeat(4)}…`);
+    assert.deepEqual((await call("habits", "widget_today")).next, { id: read, name: "Read twenty pages daily" });
   });
 });

@@ -84,10 +84,8 @@ button.quiet:hover { color: var(--text); }
 .checking { display: inline-flex; align-items: center; gap: var(--s2); font-size: var(--fs-sm); color: var(--text-2); }
 .checking .dot { background: var(--aurora); animation: ws-pulse 1.2s var(--ease) infinite; }
 
-button.refresh { min-height: 40px; padding: 0 16px 0 13px; font-size: var(--fs-sm); border-radius: 10px; }
-button.refresh svg { flex: none; }
-button.refresh.spinning svg { animation: aw-spin 1s linear infinite; }
-@keyframes aw-spin { to { transform: rotate(360deg); } }
+.schedule-hint { margin: var(--s3) 0 0; font-size: var(--fs-sm); color: var(--text-2); max-width: 46ch; }
+.schedule-hint b { font-family: var(--num); font-weight: 600; color: var(--text); }
 
 /* the low / possible / good scale */
 .scale { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; max-width: 320px; margin-top: var(--s3); }
@@ -234,5 +232,5 @@ button.refresh.spinning svg { animation: aw-spin 1s linear infinite; }
   .nc-box { height: 96px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .checking .dot, .curtains, .twinkle, button.refresh.spinning svg { animation: none; }
+  .checking .dot, .curtains, .twinkle { animation: none; }
 }

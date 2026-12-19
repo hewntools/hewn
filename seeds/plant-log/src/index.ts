@@ -271,11 +271,6 @@ function waterPlants(db: Db, ids: number[], date: string, today: string) {
 
 // ---------- widget (pure) ----------
 
-const WIDGET = {
-  medium: { rows: 3, title: 14, detail: 16, button: 13 },
-  large: { rows: 5, title: 14, detail: 16, button: 18 },
-};
-
 export function clip(s: string, max: number): string {
   const chars = [...s];
   if (chars.length <= max) return s;
@@ -285,56 +280,6 @@ export function clip(s: string, max: number): string {
 function lateLabel(p: Plant): string {
   if (p.status === "today") return "today";
   return `${p.days_overdue} day${p.days_overdue === 1 ? "" : "s"} late`;
-}
-
-function nextLabel(p: Plant, nameMax: number): string {
-  const when = p.days_until === 1 ? "tomorrow" : `in ${p.days_until} days`;
-  return `Next: ${clip(p.name, nameMax)}, ${when}`;
-}
-
-export function widgetViews(plants: Plant[]) {
-  if (plants.length === 0) {
-    return {
-      small: { template: "text", text: "Add your first plant" },
-      medium: { template: "text", text: "Add your first plant", caption: "With its window and how often it needs water" },
-      large: { template: "text", text: "Add your first plant", caption: "With its window and how often it needs water" },
-    };
-  }
-  const due = plants.filter(isDue);
-  const upcoming = plants.find((p) => p.status === "ok") ?? null;
-
-  const small = {
-    template: "stat",
-    value: due.length,
-    caption: due.length === 0 ? "All watered" : due.length === 1 ? "needs water" : "need water",
-  };
-
-  const list = (size: "medium" | "large") => {
-    const lim = WIDGET[size];
-    if (due.length === 0) {
-      return {
-        template: "list",
-        items: [],
-        empty: upcoming ? nextLabel(upcoming, 20) : "All watered",
-      };
-    }
-    const items = due.slice(0, lim.rows).map((p) => {
-      const item: { title: string; detail?: string; value: string } = { title: clip(p.name, lim.title), value: lateLabel(p) };
-      if (p.location) item.detail = clip(p.location, lim.detail);
-      return item;
-    });
-    const named = `Watered ${due[0].name}`;
-    return {
-      template: "list",
-      items,
-      buttons: [
-        { label: "Watered all", operation: "water_due@1" },
-        { label: [...named].length <= lim.button ? named : "Watered next", operation: "water_next@1" },
-      ],
-    };
-  };
-
-  return { small, medium: list("medium"), large: list("large") };
 }
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -675,8 +620,88 @@ export const operations = {
     return normalizeIdentification(reply.json);
   },
 
+  // The widget Plant Log draws itself (ui/widgets/due.html): this returns what fills it, and its plain words.
   "widget_due@1": (input: { today?: string }, ctx: Ctx) => {
     const today = resolveToday(input?.today);
-    return widgetViews(loadPlants(ctx.db, today));
+    return widgetData(loadPlants(ctx.db, today), today);
   },
 };
+
+/** Which foliage a plant's pot gets, from its name or species, as on the windowsill. */
+function foliage(p: Plant): "spiky" | "broad" | "trailing" | "bushy" {
+  const s = `${p.name} ${p.species ?? ""}`.toLowerCase();
+  if (/snake|sansevieria|dracaena|aloe|cact|succulent|yucca|zamioculcas|\bzz\b|spider|grass|agave|haworthia/.test(s)) return "spiky";
+  if (/pothos|epipremnum|ivy|hedera|philodendron|string of|hoya|tradescantia|trailing|vine|scindapsus|ceropegia/.test(s)) return "trailing";
+  if (/fern|basil|herb|mint|parsley|thyme|rosemary|oregano|coriander|cilantro|moss|asparagus|chive|lavender/.test(s)) return "bushy";
+  if (/monstera|fig|ficus|calathea|alocasia|pilea|lily|spathiphyllum|rubber|banana|bird|anthurium|begonia|maranta/.test(s)) return "broad";
+  let h = 0;
+  for (const c of p.name) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return (["broad", "spiky", "trailing", "bushy"] as const)[h % 4];
+}
+
+/** A pot as the layout draws it: its foliage, its mood, and its water as a shape inside the pot's body. */
+function potOf(p: Plant) {
+  // How much of the watering interval is left: 1 just watered, 0 thirsty (as on the windowsill).
+  const level = p.status !== "ok" ? 0 : Math.max(0.1, Math.min(1, p.days_until / Math.max(1, p.water_every_days)));
+  const y = Math.round((98 - 28 * level) * 10) / 10;
+  // The body's sides run from (19, 66) to (23.4, 94.2) and from (61, 66) to (56.6, 94.2).
+  const side = Math.round(Math.min(4.4, ((y - 66) * 4.4) / 28.2) * 10) / 10;
+  const l = Math.round((19 + side) * 10) / 10;
+  const r = Math.round((61 - side) * 10) / 10;
+  const kind = foliage(p);
+  return {
+    id: p.id,
+    name: p.name,
+    due: isDue(p),
+    status: p.status,
+    when: p.status === "today" ? "today" : p.status === "overdue" ? `${p.days_overdue} d late` : p.days_until === 1 ? "tomorrow" : `in ${p.days_until} d`,
+    short: p.status === "today" ? "today" : p.status === "overdue" ? `${p.days_overdue} d late` : `in ${p.days_until} d`,
+    mood: p.status === "overdue" ? "parched" : p.status === "today" ? "thirsty" : "fresh",
+    wet: level > 0,
+    wd: `M${l} ${y}H${r}L56.6 94.2Q56 98 52.2 98H27.8Q24 98 23.4 94.2Z`,
+    wl: l,
+    wr: r,
+    wy: y,
+    spiky: kind === "spiky",
+    broad: kind === "broad",
+    trailing: kind === "trailing",
+    bushy: kind === "bushy",
+  };
+}
+
+/** What the widget's layout is filled with: the pots (thirsty ones first), how many need water, the next two weeks. */
+export function widgetData(plants: Plant[], today: string) {
+  if (plants.length === 0) return { text: "No plants yet: add your first plant, with its window and how often it needs water.", any: false };
+  const due = plants.filter(isDue);
+  const upcoming = plants.find((p) => p.status === "ok") ?? null;
+  const pots = plants.map(potOf);
+  // The next two weeks: a drop on each day a plant is due (today while it's late), red for the late one.
+  const t = dayNumber(today);
+  const weekday = (n: number) => new Date(Date.UTC(1970, 0, 1 + n)).getUTCDay();
+  const axis = Array.from({ length: 14 }, (_, i) => ({ d: "SMTWTFS"[weekday(t + i)], today: i === 0 }));
+  const weeks = plants.slice(0, 5).map((p) => {
+    const first = p.status === "ok" ? p.days_until : 0;
+    const days = new Set<number>();
+    for (let d = first; d < 14; d += Math.max(1, p.water_every_days)) days.add(d);
+    return {
+      name: p.name,
+      cells: axis.map((_, i) => ({ c: [days.has(i) ? "w" : "", days.has(i) && i === 0 && p.status === "overdue" ? "late" : "", [0, 6].includes(weekday(t + i)) ? "wkend" : ""].filter(Boolean).join(" ") })),
+    };
+  });
+  const allgood = upcoming ? `Next: ${upcoming.name}, ${upcoming.days_until === 1 ? "tomorrow" : `in ${upcoming.days_until} days`}` : "All watered";
+  const text = due.length
+    ? `${due.length} ${due.length === 1 ? "plant needs" : "plants need"} water: ${due.map((p) => `${p.name}${p.location ? ` (${p.location})` : ""}, ${lateLabel(p)}`).join("; ")}.${upcoming ? ` ${allgood}.` : ""}`.slice(0, 2000)
+    : `All watered. ${allgood}.`;
+  return {
+    text,
+    any: true,
+    count: due.length,
+    needs: due.length === 1 ? "needs water" : "need water",
+    allgood,
+    one: pots.slice(0, 1),
+    three: pots.slice(0, 3),
+    five: pots.slice(0, 5),
+    axis,
+    weeks,
+  };
+}

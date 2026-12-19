@@ -1,6 +1,6 @@
 [
   { "name": "widget with zero quotes shows the empty state", "operation": "widget_kid_quote", "version": 1, "input": {},
-    "expect": { "medium": { "template": "text", "text": "Add the first quote" }, "large": { "template": "text", "text": "Add the first quote" } } },
+    "expect": { "text": "Add the first quote", "quote": null } },
   { "name": "next widget quote with no quotes", "operation": "next_widget_quote", "version": 1, "input": {},
     "expect": { "quote": null, "pool": 0, "repeated": false } },
 
@@ -30,8 +30,9 @@
     "expect": { "id": 1, "kid": "Ada", "kid_id": 1, "text": "Why is the moon following us?", "context": "in the car", "said_on": "2025-03-20", "age_at_time": "4 y 7 m" } },
   { "name": "widget with one quote", "operation": "widget_kid_quote", "version": 1, "input": { "date": "2026-10-11" },
     "expect": {
-      "medium": { "template": "text", "text": "\"Why is the moon following us?\" — Ada", "buttons": [{ "label": "Another", "operation": "next_widget_quote@1" }] },
-      "large": { "template": "text", "text": "\"Why is the moon following us?\" — Ada, 4 y 7 m, March 2025", "caption": "1 quote saved", "buttons": [{ "label": "Another", "operation": "next_widget_quote@1" }] }
+      "text": "\"Why is the moon following us?\" — Ada, 4 y 7 m, March 2025",
+      "quote": { "text": "Why is the moon following us?", "kid": "Ada", "initial": "A", "age": "4 y 7 m", "when": "March 2025", "slot": 0, "size": "short" },
+      "caption": "1 quote saved", "more": false, "lives": [{ "slot": 0, "name": "Ada", "dots": [{ "cur": true }] }]
     } },
 
   { "name": "age on the birthday itself", "operation": "add_quote", "version": 1, "input": { "text": "I am four now.", "kid": "Ada", "said_on": "2024-08-15" },
@@ -79,15 +80,12 @@
     "input": { "kid": "Ada", "said_on": "2026-10-01", "text": "Mama, I have a plan. First we build a rocket out of the big boxes in the garage, then we paint it red because red is the fastest colour, then we fly to the moon and ask it why it keeps following our car, and if it says sorry we can bring it home and keep it in my room as a night light forever and ever." },
     "expect": { "id": 10, "age_at_time": "6 y 1 m" } },
   { "name": "widget with many quotes skips one that doesn't fit 280 characters", "operation": "widget_kid_quote", "version": 1, "input": { "date": "2026-10-11" },
-    "expect": {
-      "medium": { "template": "text", "text": "\"Snow is cold rain.\" — Max, December 2025" },
-      "large": { "template": "text", "text": "\"Snow is cold rain.\" — Max, December 2025", "caption": "10 quotes saved" }
-    } },
+    "expect": { "text": "\"Snow is cold rain.\" — Max, December 2025", "quote": { "text": "Snow is cold rain.", "kid": "Max", "age": null }, "caption": "10 quotes saved", "more": true } },
 
   { "name": "next widget quote prefers on this day", "operation": "next_widget_quote", "version": 1, "input": { "date": "2026-01-02" },
     "expect": { "quote": { "id": 8 }, "on_this_day": true, "repeated": false, "pool": 1 } },
   { "name": "widget shows the picked quote", "operation": "widget_kid_quote", "version": 1, "input": { "date": "2026-01-02" },
-    "expect": { "large": { "template": "text", "text": "\"Dinosaurs never brushed their teeth.\" — Max, December 2024", "caption": "On this day, 1 year ago" } } },
+    "expect": { "text": "\"Dinosaurs never brushed their teeth.\" — Max, December 2024", "caption": "On this day, 1 year ago" } },
   { "name": "next widget quote: on-this-day already shown today, random other (long one left out)", "operation": "next_widget_quote", "version": 1, "input": { "date": "2026-01-02" },
     "expect": { "on_this_day": false, "repeated": false, "pool": 8 } },
   { "name": "next widget quote never repeats the current one (2)", "operation": "next_widget_quote", "version": 1, "input": { "date": "2026-01-02" },
@@ -97,7 +95,7 @@
   { "name": "next widget quote never repeats the current one (4)", "operation": "next_widget_quote", "version": 1, "input": { "date": "2026-01-02" },
     "expect": { "repeated": false, "pool": 8 } },
   { "name": "widget after picking", "operation": "widget_kid_quote", "version": 1, "input": {},
-    "expect": { "medium": { "template": "text" }, "large": { "template": "text", "caption": "$any" } } },
+    "expect": { "text": "$any", "quote": { "text": "$any" }, "caption": "$any" } },
 
   { "name": "updates text and context", "operation": "update_quote", "version": 1, "input": { "id": 9, "text": "Snow is just cold rain.", "context": "walking to school" },
     "expect": { "id": 9, "kid": "Max", "text": "Snow is just cold rain.", "context": "walking to school", "said_on": "2025-12-30", "age_at_time": null } },

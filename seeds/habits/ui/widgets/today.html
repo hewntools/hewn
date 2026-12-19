@@ -1,0 +1,131 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- "Today", drawn by Habits itself: the day's chain (one link per habit, lit when done), a tick to check off what's
+     open, and each habit's week as streak chains (a run merges into one violet capsule; today's open day is a dashed
+     amber slot). Hewn fills a size's template with what widget_today@1 returns. The top right corner (36 × 36) stays
+     free for Hewn's icon. -->
+<style>
+.hb { box-sizing: border-box; height: 100%; display: flex; flex-direction: column; color: var(--text);
+  font: 13px/1.25 system-ui, -apple-system, "Segoe UI", sans-serif;
+  --violet: light-dark(#6a4bdc, #b4a0ff); --violet-ink: light-dark(#5236c2, #c9bbff); --violet-soft: light-dark(#f1edff, #262040);
+  --violet-ring: light-dark(#bfb0f5, #6a5aa8); --violet-past: light-dark(#bcaef0, #5a4b94); --link-off: light-dark(#d9cffc, #4c4180);
+  --on-violet: light-dark(#ffffff, #17112e); --amber: light-dark(#a86400, #ffc061); --amber-soft: light-dark(#fff3df, #3a2c14);
+  --miss: light-dark(#e6e6ea, #2c2c31); --round: ui-rounded, "SF Pro Rounded", system-ui, sans-serif; }
+.hb * { box-sizing: border-box; margin: 0; padding: 0; min-width: 0; }
+.hb .day { font: 600 12px/1.2 system-ui, sans-serif; color: var(--text-2); white-space: nowrap; }
+.hb .day b { color: var(--text); font-weight: 680; }
+.hb .count { font: 760 34px/0.95 var(--round); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--violet-ink); white-space: nowrap; }
+.hb .count small { font: 650 0.5em/1 var(--round); letter-spacing: 0; color: var(--text-2); margin-left: 2px; }
+.hb .all .count { color: var(--violet); }
+/* The day's chain: one link per habit, side on, lit when done. */
+.hb .links { display: flex; align-items: center; padding-left: 7px; height: 16px; }
+.hb .lk { flex: none; width: 24px; height: 15px; margin-left: -7px; border: 3.5px solid var(--link-off); border-radius: 8px; }
+.hb .lk.on { border-color: var(--violet); }
+.hb .lk:nth-child(even) { height: 9px; width: 22px; border-width: 3px; }
+/* A habit: the tick (a tap while it's open) and its name. */
+.hb .tick { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; }
+.hb .tick i { display: block; width: 26px; height: 26px; border-radius: 50%; border: 2.5px solid var(--violet-ring); }
+.hb .tick.on i { background: var(--violet); border-color: var(--violet); }
+.hb .tick svg { display: block; width: 14px; height: 14px; margin: 3.5px auto 0; fill: none; stroke: var(--on-violet); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.hb .name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 560; }
+.hb .done .name { color: var(--text-2); }
+.hb .run { flex: none; font: 700 11px/1 var(--round); font-variant-numeric: tabular-nums; color: var(--violet-ink); background: var(--violet-soft); border-radius: 999px; padding: 4px 7px; white-space: nowrap; }
+.hb .none { margin: auto; color: var(--text-2); text-align: center; }
+/* A week as chains: seven cells, a run merged into one capsule (the live run solid, past runs pale). */
+.hb .week { flex: none; display: flex; gap: 2px; }
+.hb .week i { display: block; width: 13px; height: 12px; border-radius: 6px; background: var(--miss); }
+.hb .week i.pre { background: radial-gradient(circle, var(--miss) 0 2px, transparent 2.5px); }
+.hb .week i.on { background: var(--violet-past); }
+.hb .week i.on.live { background: var(--violet); }
+.hb .week i.on.jl { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -2px; width: 15px; }
+.hb .week i.on.jr { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.hb .week i.now { background: var(--amber-soft); box-shadow: inset 0 0 0 1.5px var(--amber); }
+.hb .axis { display: flex; gap: 2px; }
+.hb .axis span { width: 13px; text-align: center; font: 600 9.5px/1 system-ui, sans-serif; color: var(--text-2); }
+.hb .axis span.today { color: var(--amber); }
+
+/* strip */
+.hb.x { flex-direction: row; align-items: flex-end; gap: 8px; padding: 0 12px 9px; }
+.hb.x .count { font-size: 28px; }
+.hb.x .links { margin-bottom: 4px; }
+.hb.x .lk { width: 21px; height: 13px; margin-left: -6px; border-width: 3px; }
+.hb.x .lk:nth-child(even) { width: 19px; height: 8px; border-width: 2.5px; }
+/* small */
+.hb.s { padding: 12px 12px 8px; }
+.hb.s .day { padding-right: 28px; }
+.hb.s .count { margin-top: 8px; }
+.hb.s .links { margin-top: 8px; }
+.hb.s .habit { margin-top: auto; display: flex; align-items: center; gap: 4px; margin-left: -5px; }
+.hb.s .alldone { margin-top: auto; padding-bottom: 8px; font: 650 13px/1.2 var(--round); color: var(--violet-ink); }
+/* medium */
+.hb.m { padding: 12px 14px; gap: 8px; }
+.hb.m .head { display: flex; align-items: center; gap: 12px; padding-right: 30px; height: 34px; }
+.hb.m .head .count { font-size: 30px; }
+.hb.m .head .col { display: flex; flex-direction: column; gap: 5px; }
+.hb.m .pair { flex: 1; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 40px; gap: 4px 10px; align-content: end; }
+.hb.m .habit { display: flex; align-items: center; gap: 4px; margin-left: -5px; }
+/* large */
+.hb.l { padding: 14px 14px 12px; }
+.hb.l .head { display: flex; align-items: flex-end; gap: 14px; padding-right: 30px; }
+.hb.l .head .col { display: flex; flex-direction: column; gap: 4px; }
+.hb.l .wd { font: 720 22px/1.05 var(--round); letter-spacing: -0.015em; }
+.hb.l .head .count { margin-left: auto; font-size: 38px; }
+.hb.l .links { margin-top: 10px; }
+.hb.l .rows { flex: 1; display: flex; flex-direction: column; justify-content: flex-start; gap: 2px; margin-top: 12px; padding-top: 6px; border-top: 1px solid var(--border); }
+.hb.l .axisrow { display: flex; justify-content: flex-end; padding-right: 44px; height: 14px; align-items: center; }
+.hb.l .habit { display: flex; align-items: center; gap: 6px; height: 40px; margin-left: -5px; }
+.hb.l .habit .name { flex: 1; }
+.hb.l .habit .run { width: 38px; text-align: center; padding: 4px 0; }
+.hb.l .habit .run.zero { background: none; color: var(--text-2); font-weight: 600; }
+.hb.l .more { margin-top: auto; font-size: 12px; color: var(--text-2); padding-left: 2px; }
+</style>
+
+<template data-size="strip">
+<div class="hb x {{#all}}all{{/all}}">
+  {{#total}}<div class="count">{{count}}<small>/{{total}}</small></div>
+  <div class="links">{{#links4}}<i class="lk {{#on}}on{{/on}}"></i>{{/links4}}</div>{{/total}}
+  {{^total}}<div class="none">No habits yet</div>{{/total}}
+</div>
+</template>
+
+<template data-size="small">
+<div class="hb s {{#all}}all{{/all}}">
+  <div class="day"><b>{{weekday}}</b> {{date}}</div>
+  {{#total}}<div class="count">{{count}}<small>of {{total}}</small></div>
+  <div class="links">{{#links6}}<i class="lk {{#on}}on{{/on}}"></i>{{/links6}}</div>
+  {{#next}}<div class="habit"><span class="tick" data-run="check_in@1" data-input='{"habitId": {{id}}}' aria-label="Check in {{name}}"><i></i></span><span class="name">{{name}}</span></div>{{/next}}
+  {{#all}}<div class="alldone">All done today</div>{{/all}}{{/total}}
+  {{^total}}<div class="none">No habits yet</div>{{/total}}
+</div>
+</template>
+
+<template data-size="medium">
+<div class="hb m {{#all}}all{{/all}}">
+  {{#total}}<div class="head"><div class="count">{{count}}<small>/{{total}}</small></div>
+    <div class="col"><div class="day"><b>{{weekday}}</b> {{date}}</div><div class="links">{{#links10}}<i class="lk {{#on}}on{{/on}}"></i>{{/links10}}</div></div></div>
+  <div class="pair">{{#four}}<div class="habit {{#done}}done{{/done}}">
+    {{^done}}<span class="tick" data-run="check_in@1" data-input='{"habitId": {{id}}}' aria-label="Check in {{name}}"><i></i></span>{{/done}}
+    {{#done}}<span class="tick on"><i><svg viewBox="0 0 14 14"><path d="M2.5 7.4l3 3 6-6.6"/></svg></i></span>{{/done}}
+    <span class="name">{{name}}</span></div>{{/four}}</div>{{/total}}
+  {{^total}}<div class="none">No habits yet</div>{{/total}}
+</div>
+</template>
+
+<template data-size="large">
+<div class="hb l {{#all}}all{{/all}}">
+  <div class="head"><div class="col"><div class="wd">{{weekday}}</div><div class="day">{{date}}</div></div>
+    {{#total}}<div class="count">{{count}}<small>of {{total}}</small></div>{{/total}}</div>
+  {{#total}}<div class="links">{{#links16}}<i class="lk {{#on}}on{{/on}}"></i>{{/links16}}</div>
+  <div class="rows">
+    <div class="axisrow"><div class="axis">{{#axis}}<span class="{{#today}}today{{/today}}">{{letter}}</span>{{/axis}}</div></div>
+    {{#five}}<div class="habit {{#done}}done{{/done}}">
+      {{^done}}<span class="tick" data-run="check_in@1" data-input='{"habitId": {{id}}}' aria-label="Check in {{name}}"><i></i></span>{{/done}}
+      {{#done}}<span class="tick on"><i><svg viewBox="0 0 14 14"><path d="M2.5 7.4l3 3 6-6.6"/></svg></i></span>{{/done}}
+      <span class="name">{{name}}</span>
+      <span class="week">{{#days}}<i class="{{c}}"></i>{{/days}}</span>
+      <span class="run {{^streak}}zero{{/streak}}">{{streak}} d</span>
+    </div>{{/five}}
+    {{#more}}<div class="more">and {{more}} more on its screen</div>{{/more}}
+  </div>{{/total}}
+  {{^total}}<div class="none">No habits yet. Add one on its screen.</div>{{/total}}
+</div>
+</template>

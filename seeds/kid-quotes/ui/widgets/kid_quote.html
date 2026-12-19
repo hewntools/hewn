@@ -1,0 +1,101 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- "Kid quote", drawn by Kid Quotes itself: the quote in a speech bubble in its kid's colour, who said it and how old
+     they were, a tap for another one, and on the large size "Growing up, in their words": a life line per kid with a
+     dot for each quote. Hewn fills a size's template with what widget_kid_quote@1 returns. The top right corner
+     (36 × 36) stays free for Hewn's icon. -->
+<style>
+.kq { box-sizing: border-box; height: 100%; display: flex; flex-direction: column; color: var(--text); font: 13px/1.25 system-ui, -apple-system, "Segoe UI", sans-serif;
+  --k0: light-dark(#ea8a1a, #ffaa4d); --k0-ink: light-dark(#a24f00, #ffbf73); --k1: light-dark(#1b9a94, #4fd1c5); --k1-ink: light-dark(#0b6b66, #84e3d9);
+  --k2: light-dark(#c0478a, #f28cc6); --k2-ink: light-dark(#8f2c66, #f7b1d8); --k3: light-dark(#3a7bd5, #82b1ff); --k3-ink: light-dark(#2457a0, #abc9ff);
+  --k4: light-dark(#7a5cd6, #b7a2ff); --k4-ink: light-dark(#553aa8, #cdbfff); --round: ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
+  --line: light-dark(oklch(0.9 0.005 80), oklch(0.32 0.005 80)); }
+.kq * { box-sizing: border-box; margin: 0; padding: 0; min-width: 0; }
+.kq .s0 { --kid: var(--k0); --ink: var(--k0-ink); } .kq .s1 { --kid: var(--k1); --ink: var(--k1-ink); } .kq .s2 { --kid: var(--k2); --ink: var(--k2-ink); }
+.kq .s3 { --kid: var(--k3); --ink: var(--k3-ink); } .kq .s4 { --kid: var(--k4); --ink: var(--k4-ink); }
+/* The bubble: the kid's colour, softly, with a tail down to who said it. */
+.kq .say { position: relative; border-radius: 18px 18px 18px 6px; padding: 10px 13px; background: color-mix(in oklch, var(--kid) 16%, transparent); }
+.kq .say::after { content: ""; position: absolute; left: 0; bottom: -9px; width: 14px; height: 10px; background: inherit; clip-path: polygon(0 0, 100% 0, 0 100%); }
+.kq .q { flex: 1; font: 600 15px/1.3 var(--round); letter-spacing: -0.005em; color: var(--text); display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.kq .q::before { content: "“"; color: var(--ink); font-weight: 760; }
+.kq .q::after { content: "”"; color: var(--ink); font-weight: 760; }
+.kq .who { flex: none; min-height: 24px; display: flex; align-items: center; gap: 7px; overflow: hidden; }
+.kq .av { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--kid); color: light-dark(#fff, #1a1510); font: 760 12px/1 var(--round); }
+.kq .who b { font-weight: 680; white-space: nowrap; }
+.kq .who span:not(.av):not(.age) { color: var(--text-2); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kq .age { font: 760 13px/1 var(--round); font-variant-numeric: tabular-nums; color: var(--ink); white-space: nowrap; }
+.kq .another { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; color: var(--ink); background: color-mix(in oklch, var(--kid) 14%, transparent); }
+.kq .another svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.kq .foot { display: flex; align-items: center; gap: 8px; }
+.kq .foot .who { flex: 1; }
+.kq .none { margin: auto; color: var(--text-2); text-align: center; }
+.kq .cap { font-size: 11.5px; color: var(--text-2); }
+/* Growing up, in their words: a line per kid from birth to today, a dot per quote, this one ringed. */
+.kq .lives { display: flex; flex-direction: column; gap: 9px; }
+.kq .life { display: flex; align-items: center; gap: 8px; }
+.kq .life b { flex: none; width: 52px; font-size: 11.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
+.kq .track { position: relative; flex: 1; height: 12px; }
+.kq .track::before { content: ""; position: absolute; left: 0; right: 0; top: 5px; height: 2px; border-radius: 1px; background: var(--line); }
+.kq .track i { position: absolute; top: 2px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: var(--kid); opacity: 0.75; }
+.kq .track i.cur { top: -1px; width: 14px; height: 14px; margin-left: -7px; opacity: 1; box-shadow: 0 0 0 2.5px light-dark(#fff, #1b1b1e), 0 0 0 4px var(--kid); }
+
+/* strip */
+.kq.x { flex-direction: row; align-items: flex-end; gap: 8px; padding: 0 12px 11px; }
+.kq.x .q { font-size: 13px; -webkit-line-clamp: 2; padding-right: 26px; }
+.kq.x .av { margin-bottom: 1px; }
+.kq.x .none { margin: 0 0 6px; padding-right: 30px; text-align: left; }
+/* small */
+.kq.s { padding: 12px; gap: 13px; }
+.kq.s .say { flex: 1; margin-right: 26px; padding: 9px 11px; }
+.kq.s .q { font-size: 13.5px; -webkit-line-clamp: 5; }
+.kq.s .short .q { font-size: 16px; -webkit-line-clamp: 4; }
+/* medium */
+.kq.m { padding: 12px 14px; gap: 14px; }
+.kq.m .say { flex: 1; margin-right: 26px; display: flex; align-items: center; }
+.kq.m .q { font-size: 16px; -webkit-line-clamp: 3; }
+.kq.m .short .q { font-size: 20px; -webkit-line-clamp: 2; }
+.kq.m .long .q { font-size: 14px; -webkit-line-clamp: 4; }
+/* large */
+.kq.l { padding: 14px; gap: 14px; }
+.kq.l .say { margin-right: 26px; padding: 14px 16px; min-height: 120px; display: flex; align-items: center; }
+.kq.l .q { font-size: 20px; -webkit-line-clamp: 5; }
+.kq.l .short .q { font-size: 25px; }
+.kq.l .long .q { font-size: 16px; -webkit-line-clamp: 7; }
+.kq.l .ctx { font-size: 11.5px; color: var(--text-2); font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kq.l .grown { margin-top: auto; display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1px solid var(--border); }
+</style>
+
+<template data-size="strip">
+<div class="kq x">
+  {{#quote}}<div class="av s{{slot}}">{{initial}}</div><div class="q">{{text}}</div>{{/quote}}
+  {{^quote}}<div class="none">Add the first quote</div>{{/quote}}
+</div>
+</template>
+
+<template data-size="small">
+<div class="kq s">
+  {{#quote}}<div class="say s{{slot}} {{size}}"><div class="q">{{text}}</div></div>
+  <div class="who s{{slot}}"><span class="av">{{initial}}</span><b>{{kid}}</b>{{#age}}<span class="age">{{age}}</span>{{/age}}</div>{{/quote}}
+  {{^quote}}<div class="none">Add the first quote</div>{{/quote}}
+</div>
+</template>
+
+<template data-size="medium">
+<div class="kq m">
+  {{#quote}}<div class="say s{{slot}} {{size}}"><div class="q">{{text}}</div></div>
+  <div class="foot s{{slot}}"><div class="who"><span class="av">{{initial}}</span><b>{{kid}}</b>{{#age}}<span class="age">{{age}}</span>{{/age}}<span>{{when}}</span></div>
+    {{#more}}<span class="another" data-run="next_widget_quote@1" aria-label="Another quote"><svg viewBox="0 0 20 20"><path d="M16.2 7.5A6.6 6.6 0 0 0 4.3 6"/><path d="M3.8 12.5A6.6 6.6 0 0 0 15.7 14"/><path d="M16.6 3.4v4.3h-4.3"/><path d="M3.4 16.6v-4.3h4.3"/></svg></span>{{/more}}</div>{{/quote}}
+  {{^quote}}<div class="none">Add the first quote</div>{{/quote}}
+</div>
+</template>
+
+<template data-size="large">
+<div class="kq l">
+  {{#quote}}<div class="say s{{slot}} {{size}}"><div class="q">{{text}}</div></div>
+  <div class="foot s{{slot}}"><div class="who"><span class="av">{{initial}}</span><b>{{kid}}</b>{{#age}}<span class="age">{{age}}</span>{{/age}}<span>{{when}}</span></div>
+    {{#more}}<span class="another" data-run="next_widget_quote@1" aria-label="Another quote"><svg viewBox="0 0 20 20"><path d="M16.2 7.5A6.6 6.6 0 0 0 4.3 6"/><path d="M3.8 12.5A6.6 6.6 0 0 0 15.7 14"/><path d="M16.6 3.4v4.3h-4.3"/><path d="M3.4 16.6v-4.3h4.3"/></svg></span>{{/more}}</div>
+  {{#context}}<div class="ctx">{{context}}</div>{{/context}}
+  <div class="grown"><div class="cap">{{caption}}</div>
+    <div class="lives">{{#lives}}<div class="life s{{slot}}"><b>{{name}}</b><div class="track">{{#dots}}<i class="{{#cur}}cur{{/cur}}" style="left:{{at}}%"></i>{{/dots}}</div></div>{{/lives}}</div></div>{{/quote}}
+  {{^quote}}<div class="none">Add the first quote</div>{{/quote}}
+</div>
+</template>

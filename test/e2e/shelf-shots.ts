@@ -48,6 +48,28 @@ async function stage(path: string, hue: number, ui: Buffer, widget: Buffer | nul
   await stager.screenshot({ path });
 }
 const only = process.argv.slice(2);
+const call = async (id: string, operation: string, input: Record<string, unknown> = {}) => (await t.platform.invoke(USER, { capabilityId: id, operation, input })).result as any;
+const day = (n: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+/**
+ * A few days of use on top of the sample, for a tool whose sample can't hold them: Habits' check-ins name a habit by
+ * the id it gets when it's added, and Plant Log's waterings are days before today, whichever day the shots are taken.
+ */
+const LIVED: Record<string, () => Promise<void>> = {
+  habits: async () => {
+    const { habits } = await call("habits", "get_day", {});
+    const done = [[-9, -8, -7, -6, -5, -4, -3, -2, -1, 0], [-6, -5, -3, -2, -1], [-4, -3, -2, -1, 0], [-8, -2]];
+    for (const [i, days] of done.entries()) for (const n of days) if (habits[i]) await call("habits", "check_in", { habitId: habits[i].habitId, date: day(n) });
+  },
+  "plant-log": async () => {
+    const { plants } = await call("plant-log", "list_plants", {});
+    const ago = [9, 3, 2, 1, 5, 4];
+    for (const [i, p] of plants.entries()) await call("plant-log", "water", { plant_ids: [p.id], date: day(-(ago[i % ago.length])) });
+  },
+};
 try {
   await page.goto(`${web}/auth?ticket=${t.platform.createWebTicket(USER)}`);
   await page.waitForTimeout(500);
@@ -62,25 +84,14 @@ try {
     const b = await settle((await api(`/bundles/${preview.token}/install`, "POST", { name: preview.name, sample: true })).buildId);
     if (b.status !== "promoted") throw new Error(`${id}: ${b.log.join("\n")}`);
     await api(`/capabilities/${id}/grants/approve`, "POST");
+    await LIVED[id]?.();
     const status = (await api(`/capabilities/${id}`)).status;
     if (!status.ready) console.log(`  ${id} isn't ready:`, JSON.stringify(status));
     const manifest = JSON.parse(readFileSync(join(SEEDS, id, "capability.json"), "utf8"));
     const out = (name: string) => join(SEEDS, id, ".hub", `${name}.png`);
-    // A widget, drawn as Info shows it (with the sample data), at the size it's meant for.
-    let widget = false;
-    if (manifest.widgets?.length) {
-      await page.setViewportSize({ width: 1100, height: 760 });
-      await page.goto(`${web}/#/c/${id}`);
-      const w = page.locator(".info-widget .widget-preview").first();
-      await w.waitFor();
-      await page.waitForTimeout(800);
-      await w.screenshot({ path: out("widget") });
-      widget = true;
-    }
-    // Its screen, at 16:9 (the card's frame), set out on its colour: its own UI as on a phone (how
-    // tools' screens are made) with its widget beside it; else its widget, large; else the Run view.
-    await page.setViewportSize(SCREEN);
-    const hue = manifest.hue ?? 250;
+    // Its own UI first, as on a phone (how tools' screens are made): a screen that fetches when it opens (Aurora
+    // Watch's tonight) leaves that in the tool's data, so the widget shows it too.
+    let ui: Buffer | null = null;
     if (manifest.ui?.available) {
       await page.setViewportSize({ width: PHONE.width, height: 900 });
       await page.goto(`${web}/#/app/${id}`);
@@ -92,7 +103,24 @@ try {
       const top = (await frame.boundingBox())!.y + 1;
       await page.setViewportSize({ width: PHONE.width, height: Math.ceil(top + PHONE.height) });
       await page.waitForTimeout(800);
-      const ui = await page.screenshot({ clip: { x: 0, y: top, width: PHONE.width, height: PHONE.height } });
+      ui = await page.screenshot({ clip: { x: 0, y: top, width: PHONE.width, height: PHONE.height } });
+    }
+    // A widget, drawn as Info shows it (with the sample data), at the size it's meant for.
+    let widget = false;
+    if (manifest.widgets?.length) {
+      await page.setViewportSize({ width: 1100, height: 760 });
+      await page.goto(`${web}/#/c/${id}`);
+      const w = page.locator(".info-widget .widget-preview").first();
+      await w.waitFor();
+      await page.waitForTimeout(800);
+      await w.screenshot({ path: out("widget") });
+      widget = true;
+    }
+    // Its screen, at 16:9 (the card's frame), set out on its colour: its own UI with its widget beside it; else its
+    // widget, large; else the Run view.
+    await page.setViewportSize(SCREEN);
+    const hue = manifest.hue ?? 250;
+    if (ui) {
       await stage(out("screen"), hue, ui, widget ? readFileSync(out("widget")) : null);
     } else if (widget) {
       await page.goto(`${web}/#/c/${id}`);
