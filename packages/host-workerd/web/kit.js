@@ -642,8 +642,9 @@ export function tipFor(control, id, words) {
   return h("span", { class: "tip", role: "tooltip", id }, words);
 }
 // Escape puts away a tooltip that shows: hidden until the pointer and the keyboard's focus have left its control.
+// Not an Escape something else took first (a menu that closed and gave the focus back to the tooltip's control).
 document.addEventListener("keydown", (e) => {
-  if (e.key !== "Escape") return;
+  if (e.key !== "Escape" || e.defaultPrevented) return;
   for (const tip of document.querySelectorAll(":hover + .tip, :focus-visible + .tip, .tip:hover")) {
     const control = tip.previousElementSibling;
     tip.hidden = true;

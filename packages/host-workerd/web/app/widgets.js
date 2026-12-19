@@ -7,7 +7,7 @@ import { storedEntry } from "./home.js";
 import { askFixLatest, fixButton, openCapability, openChange } from "./tool-actions.js";
 import { field } from "./tool.js";
 
-export { addWidgetSheet, renderer as widgetRenderer, segmented, SIZE_BOX, SIZE_LABEL, SIZE_LETTER, sizeShape, sizeShapes, sizesOf, sizeWords, TEMPLATE_LABEL, toolWidgetsSheet, widgetOptionsSheet, widgetPreview, widgetTile };
+export { addWidgetSheet, placeMarkTips, renderer as widgetRenderer, segmented, SIZE_BOX, SIZE_LABEL, SIZE_LETTER, sizeShape, sizeShapes, sizesOf, sizeWords, TEMPLATE_LABEL, toolWidgetsSheet, widgetOptionsSheet, widgetPreview, widgetTile };
 
 // ---------- widgets on Home ----------
 
@@ -117,8 +117,14 @@ function placeMarkTip(tip) {
   const over = tip.getBoundingClientRect().left - (parseFloat(getComputedStyle(tip).getPropertyValue("--s4")) || 0);
   if (over < 0) tip.style.marginRight = `${over}px`;
 }
-// A window that changes width moves Home's tiles.
-window.addEventListener("resize", () => document.querySelectorAll(".tile-mark + .tip").forEach(placeMarkTip));
+/**
+ * Every mark's tooltip measured again, once in the next frame however often it's asked: after anything that moves
+ * Home's tiles (the window's width, Move earlier or later, A–Z, a drag, a widget's size), since a tooltip measured
+ * where its tile was could pass the window's edge where it is now.
+ */
+let placing = 0;
+const placeMarkTips = () => (placing ||= requestAnimationFrame(() => ((placing = 0), document.querySelectorAll(".tile-mark + .tip").forEach(placeMarkTip))));
+window.addEventListener("resize", placeMarkTips);
 // Each mark's tooltip has an id of its own, for the mark's aria-describedby.
 let markTips = 0;
 

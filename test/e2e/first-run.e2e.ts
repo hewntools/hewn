@@ -3598,6 +3598,17 @@ export const operations = {
       }
       // A redraw that fails: the drawing stays, dimmed, and a mark under its tile says when it last drew. A click on
       // the mark opens the widget's menu with why on top, as the menu's description (a phone has no pointer to hold over it).
+      // Two more strips, so that on a phone one mark's tooltip ends at its tile's edge (.end) and one is pulled back in
+      // (#376). Each draws once first, to have a view to keep.
+      for (let i = 0; i < 2; i++) if ((await api("/api/home/widgets", "POST", { id: "own-widget", widget: "notes", size: "strip" })) !== 200) throw new Error("placing two more strips failed");
+      {
+        const drawn = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+        await drawn.addCookies(await page.context().cookies());
+        const d = await drawn.newPage();
+        await d.goto(`${web}/#/`);
+        await d.waitForFunction(() => document.querySelectorAll('.tile-widget[aria-label="Notes, Own Widget widget"] .jw-own:not(.loading)').length >= 6, undefined, { timeout: 20_000 });
+        await drawn.close();
+      }
       if ((await api("/api/capabilities/own-widget/invoke", "POST", { operation: "add", input: { text: "!fail" } })) !== 200) throw new Error("adding the note that breaks the widget failed");
       const ctx = await browser.newContext({ viewport: { width: 390, height: 900 }, isMobile: true, hasTouch: true });
       await ctx.addCookies(await page.context().cookies());
@@ -3651,6 +3662,30 @@ export const operations = {
         const focused = await told();
         if (focused.tip !== why || !focused.shows || !focused.inside) throw new Error(`the mark's tooltip on the keyboard's focus: ${JSON.stringify(focused)}`);
         await p.screenshot({ path: shot("own-widget-failed-redraw") });
+        // Every mark's tooltip is measured where its tile stands, shown or not (a hidden one keeps its box): none
+        // passes the window's edges, so Home doesn't scroll sideways. A phone has room neither way for a tile in the
+        // middle: that one is pulled back in. Measured again when a tile moves (Move later), not only as it's drawn.
+        type Placed = { sideways: number; tips: { way: string; inside: boolean }[] };
+        const placed = (): Promise<Placed> => p.evaluate(() => ({
+          sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          tips: [...document.querySelectorAll(".tile-mark:not([hidden]) + .tip")].map((t) => {
+            const r = t.getBoundingClientRect();
+            const way = (t as HTMLElement).style.marginRight ? "pulled" : t.classList.contains("end") ? "end" : "start";
+            return { way, inside: r.left >= 0 && r.right <= document.documentElement.clientWidth };
+          }),
+        }));
+        await p.mouse.move(1, 1);
+        await p.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+        // The widgets refresh one by one: each notes widget's mark is up.
+        await p.waitForFunction(() => document.querySelectorAll(".tile-mark:not([hidden])").length >= 6, undefined, { timeout: 20_000 }).catch(() => {});
+        const atFirst = await placed();
+        const ways = new Set(atFirst.tips.map((t) => t.way));
+        if (atFirst.tips.length < 6 || atFirst.sideways || atFirst.tips.some((t) => !t.inside) || !ways.has("end") || !ways.has("pulled")) throw new Error(`the marks' tooltips on a phone: ${JSON.stringify(atFirst)}`);
+        await p.locator(".tile-widget").first().locator(".tile-mark").tap();
+        await p.locator('.menu.context [role="menuitem"]', { hasText: "Move later" }).click();
+        await p.waitForTimeout(300);
+        const moved = await placed();
+        if (moved.sideways || moved.tips.some((t) => !t.inside)) throw new Error(`after Move later, the marks' tooltips: ${JSON.stringify(moved)}`);
       } finally {
         await ctx.close();
       }

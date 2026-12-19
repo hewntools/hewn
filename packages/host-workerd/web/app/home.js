@@ -10,7 +10,7 @@ import { hubCard } from "./hub.js";
 import { inboxBtn } from "./inbox.js";
 import { modelChip } from "./intake.js";
 import { capabilityMenu, inlineRename, openCapability } from "./tool-actions.js";
-import { addWidgetSheet, SIZE_BOX, sizeShape, sizeShapes, sizeWords, widgetOptionsSheet, widgetRenderer, widgetTile } from "./widgets.js";
+import { addWidgetSheet, placeMarkTips, SIZE_BOX, sizeShape, sizeShapes, sizeWords, widgetOptionsSheet, widgetRenderer, widgetTile } from "./widgets.js";
 
 export { buildingLabel, buildsChosen, home, jobModelOf, modelWords, saveBuildModel, storedEntry };
 
@@ -159,7 +159,8 @@ async function home({ editing = false, auto = false } = {}) {
   const columnsOf = (el) => (el === add ? 1 : el.hidden || !el.matches(".tile, .tile-widget") ? 0 : !el.classList.contains("tile-widget") ? 1 : /\bw-(small|strip)\b/.test(el.className) ? 2 : 4);
   const fitColumns = () => grid.style.setProperty("--n", String([...grid.children].reduce((n, el) => n + columnsOf(el), 0)));
   fitColumns();
-  new MutationObserver((changes) => changes.some((m) => (m.type === "childList" ? m.target === grid : m.target.parentElement === grid)) && fitColumns()).observe(grid, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "hidden"] });
+  // The same changes move tiles, and with them the tooltips of their marks (widgets.js).
+  new MutationObserver((changes) => changes.some((m) => (m.type === "childList" ? m.target === grid : m.target.parentElement === grid)) && (fitColumns(), placeMarkTips())).observe(grid, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "hidden"] });
   // In A–Z order a drag moves a widget, never a tool.
   // Nothing moves while a widget's corner is dragged.
   const movable = (el) => !grid.classList.contains("resizing") && !(sort && names.has(el));
