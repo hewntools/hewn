@@ -168,8 +168,10 @@ await page.addInitScript(() => {
     const now = m ? `${m.className || "(no class)"}${busy ? " busy" : ""}` : "none";
     // A page drawn (again) by a route(): each <main> counted once, when it's first ready (not the router's loading draw,
     // nor a page's own skeleton), by its class, for a step that checks a page is drawn once.
-    if (m && !busy && !ready.has(m)) {
-      ready.add(m);
+    // Home drawn again keeps its <main> and its grid (smoke 0.4.17 #15): there each drawing is told by its own New tile.
+    const key = m?.querySelector(':scope.home .home-grid:not(.folder-grid) > a[href="#/new"]') ?? m;
+    if (m && key && !busy && !ready.has(key)) {
+      ready.add(key);
       const draws = ((window as any).hewnDraws ??= {});
       for (const k of m.classList) draws[k] = (draws[k] ?? 0) + 1;
     }
@@ -2391,7 +2393,8 @@ export const operations = {
       await ticks(2);
       // A tool added while Home is busy (a tile's menu open): no rebuild, and the list is read once, not every tick;
       // once the menu closes, Home rebuilds on its next tick.
-      await p.evaluate(() => document.querySelector(".home-grid")!.setAttribute("data-e2e", "before"));
+      // Marked on New's tile, which each drawing makes anew (the grid itself stays: smoke 0.4.17 #15).
+      await p.evaluate(() => document.querySelector('.home-grid > a[href="#/new"]')!.setAttribute("data-e2e", "before"));
       await p.locator(".home-grid .tile", { hasText: "Widget Counter" }).first().click({ button: "right" });
       await p.locator(".menu.context").waitFor();
       let lists = 0;
@@ -2403,11 +2406,11 @@ export const operations = {
         installed.push("word-explainer");
         await ticks(5);
         if (lists !== 1) throw new Error(`a busy Home read the list ${lists} times in 5 ticks`);
-        if (!(await p.locator('.home-grid[data-e2e="before"]').count())) throw new Error("Home rebuilt while a menu was open");
+        if (!(await p.locator('.home-grid > [data-e2e="before"]').count())) throw new Error("Home rebuilt while a menu was open");
         await p.keyboard.press("Escape");
         await ticks(2);
         await p.locator(".home-grid .tile", { hasText: "Word Explainer" }).first().waitFor({ timeout: 5000 });
-        if (await p.locator('.home-grid[data-e2e="before"]').count()) throw new Error("Home didn't rebuild once the menu closed");
+        if (await p.locator('.home-grid > [data-e2e="before"]').count()) throw new Error("Home didn't rebuild once the menu closed");
       } finally {
         p.off("request", onList);
       }
@@ -4560,7 +4563,7 @@ export const operations = {
     }
   });
 
-  await step("a widget its tool draws is drawn once and stays: a folder made and filled by dragging, a tool dragged out of it and Done leave its frame as it is, never loaded anew and never blank; dragged with a mouse, a widget lifts whole, its drawing inside its tile, follows the pointer, and lands where its gap is (smoke 0.4.17 #12, #15)", async () => {
+  await step("a widget its tool draws is drawn once and stays: a folder made and filled by dragging, a tool dragged out of it and Done leave its frame as it is, never loaded anew and never blank; dragged with a mouse, a widget lifts whole, its drawing inside its tile, follows the pointer, and lands where its gap is; in a browser without moveBefore too, as Safari (smoke 0.4.17 #12, #15)", async () => {
     const { install, saved, tilesOf } = folders;
     const before = await okJson("Home", ownerApi("/home"));
     const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
@@ -4583,6 +4586,13 @@ export const operations = {
       }
       if (!keep) await page.mouse.up();
     };
+    // A browser without moveBefore (Safari): Home moves the other tiles around a widget's, never the widget's itself.
+    const moveBefore = (on: boolean) =>
+      page.evaluate((on: boolean) => {
+        const [w, E] = [window as any, Element.prototype as any];
+        if (!on && E.moveBefore) (w.realMoveBefore = E.moveBefore), delete E.moveBefore;
+        if (on && w.realMoveBefore) E.moveBefore = w.realMoveBefore;
+      }, on);
     const rested = async () => {
       for (let n = await homeDraws(), still = 0; still < 5; ) {
         await page.waitForTimeout(100);
@@ -4617,6 +4627,17 @@ export const operations = {
         });
         w.keptWatch.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "hidden"] });
       }, W);
+      // A widget's tile drawn again takes what Home has now: a field Home no longer sends (missing, stale, open) goes too.
+      const left = await page.evaluate(async () => {
+        const [at, kitAt] = ["/app/widgets.js", "/kit.js"];
+        const [{ widgetTile }, { caps }] = [await import(at), await import(kitAt)];
+        const c = [...(await caps()).values()].find((x: any) => x.id === "kept-widget");
+        const base = { type: "widget", key: "probe", id: "kept-widget", widget: "notes", size: "small", input: {}, view: null, at: null, error: null };
+        const t = widgetTile({ ...base, missing: true, stale: true, open: "notes" }, c, {});
+        t.rebind(c, { ...base, title: "Notes", sizes: ["small"], own: true }, {});
+        return ["missing", "stale", "open"].filter((k) => k in t.entry);
+      });
+      if (left.length) throw new Error(`a widget drawn again kept what Home no longer sends: ${left.join(", ")}`);
       const kept = async (after: string) => {
         const s = await page.evaluate((W: string) => {
           const w = window as any;
@@ -4626,6 +4647,8 @@ export const operations = {
       };
 
       // Edit Home: Keep Beta held over Keep Alpha's middle makes a folder (Home drawn again, its name ready to type).
+      // Without moveBefore up to the folder's Done; the widget's first drag has it.
+      await moveBefore(false);
       await page.emulateMedia({ reducedMotion: "reduce" });
       await page.keyboard.press("e");
       await page.locator(".home-grid.editing").waitFor();
@@ -4653,6 +4676,7 @@ export const operations = {
       await page.locator(".home-grid:not(.editing)").first().waitFor();
       await rested();
       await kept("Done");
+      await moveBefore(true);
 
       // A widget dragged with a mouse lifts whole: the tile follows the pointer with its drawing inside it, a gap where
       // it will land. (The browser's own picture of a drag leaves out a tile's glass: the drawing came loose from it.)
@@ -4696,7 +4720,27 @@ export const operations = {
       await kept("Done after the widget's drag");
       const laid = (await okJson("Home", ownerApi("/home"))).layout.filter((e: any) => !(e.type === "icon" && e.hidden));
       if (laid[0]?.type !== "widget" || laid[0].id !== "kept-widget") throw new Error(`the widget dragged first isn't saved first: ${JSON.stringify(laid[0])}`);
+      // Without moveBefore: let go before the third tool, it lands after the first two, its frame as it was.
+      await moveBefore(false);
+      await page.keyboard.press("e");
+      await page.locator(".home-grid.editing").waitFor();
+      const at2 = (await page.locator(W).boundingBox())!;
+      const third = (await page.locator(".home-grid > .tile[data-id]:not([hidden]), .home-grid > .tile[data-folder]:not([hidden])").nth(2).boundingBox())!;
+      await drag({ x: at2.x + 20, y: at2.y + 20 }, [{ x: at2.x + 50, y: at2.y + 60, rest: 150 }], { keep: true });
+      await page.mouse.move(third.x + 4, third.y + third.height / 2, { steps: 6 });
+      await page.mouse.move(third.x + 5, third.y + third.height / 2);
+      await page.waitForTimeout(150);
+      await page.mouse.up();
+      await page.waitForTimeout(300);
+      const second = await tilesOf();
+      if (second[2] !== "widget" || (await page.locator(".tile-gap, .tile-lifted").count())) throw new Error(`without moveBefore, after a widget was let go before the third tool: ${second.join(" | ")}`);
+      await kept("a widget dragged without moveBefore");
+      await page.locator(".topbar button", { hasText: "Done" }).click();
+      await page.locator(".home-grid:not(.editing)").first().waitFor();
+      await rested();
+      await kept("Done after its drag without moveBefore");
     } finally {
+      await moveBefore(true);
       await page.evaluate(() => (window as any).keptWatch?.disconnect());
       await page.emulateMedia({ reducedMotion: null });
       await folders.restore(["kept-widget", "keep-alpha", "keep-beta"], before, orderBefore);

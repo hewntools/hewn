@@ -417,6 +417,8 @@ function widgetTile(e, c, hooks) {
   const rebind = (cap, next, nextHooks) => {
     c = cap;
     hooks = nextHooks;
+    // What Home has now, as a new tile would have it: a field it no longer sends (missing, stale, open) goes too.
+    for (const k of Object.keys(e)) if (!(k in next)) delete e[k];
     Object.assign(e, next);
     el.classList.remove(...Object.keys(SIZE_BOX).map((s) => `w-${s}`));
     el.classList.add(`w-${e.size}`);

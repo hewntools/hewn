@@ -46,8 +46,16 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
   // Home again once a save or a sheet ends, while it's still shown (hewn #335): home() runs the leaving list and draws
   // Home wherever the owner is by then.
   const homeAgain = () => routeAgain({ once: true, draw: () => home() });
-  // Redrawn in place (a layout save, a build starting or ending): stop the last drawing's timers first.
-  for (const fn of leaving.splice(0)) fn();
+  // Redrawn in place (a layout save, a build starting or ending): stop the last drawing's timers first. What it listens
+  // to stays until this drawing takes its grid over (or the owner goes on meanwhile): its taps still work till then.
+  redrawingHome = true;
+  try {
+    for (const fn of leaving.splice(0)) fn();
+  } finally {
+    redrawingHome = false;
+  }
+  const before = drawn;
+  onLeave(() => !redrawingHome && before?.stop());
   const here = stillHere();
   // A loading draw (held back while the page before stays on screen, see view()). Redrawn in place,
   // the grid on screen stays until the new one is ready instead.
@@ -63,7 +71,7 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
   const list = onHome(all0);
   setWallpaper(list.map(tintOf), { dim: !list.length });
   // The first run's moment screen, until a tool exists (even after leaving it once).
-  if (!list.some((c) => c.version || c.building)) return firstRun();
+  if (!list.some((c) => c.version || c.building)) return drawn?.stop(), (drawn = null), firstRun();
   // Home arrives in one step: the icons' glyphs and the widget renderer first (a moment at most),
   // instead of empty tiles, then glyphs, then widgets.
   await Promise.race([Promise.all([...list.filter((c) => c.iconKind === "glyph").map(glyphCells), widgetRenderer()]), new Promise((r) => setTimeout(r, 400))]).catch(() => {});
@@ -72,10 +80,11 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
   // tiles stay in the page and are drawn again where they stand, so a widget once drawn never goes blank (smoke 0.4.17
   // #15). A frame that leaves the page loads anew. Everything this drawing listens to goes with it (`signal`).
   const prev = drawn?.main.isConnected && drawn.main.parentElement?.id === "app" ? drawn : null;
+  drawn?.stop();
   drawn = null;
   const drawing = new AbortController();
   const { signal } = drawing;
-  onLeave(() => drawing.abort());
+  onLeave(() => !redrawingHome && drawing.abort());
 
   // One grid: the owner's layout of icons and widgets, then whatever it doesn't place yet (new
   // tools land last, next to "New"). Tools hidden from Home keep their place, hidden, for search (in A–Z order they
@@ -229,6 +238,7 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
       // The tile the drawing before had for this widget, as it is: kept, without what Edit Home put on it.
       const kept = prev?.widgets.find((x) => x.entry.key === e.key && x.entry.id === e.id && x.entry.widget === e.widget && JSON.stringify(x.entry.input ?? {}) === JSON.stringify(e.input ?? {}));
       if (kept) {
+        kept.want = undefined;
         for (const extra of kept.el.querySelectorAll(":scope > .edit-x, :scope > .size-tag, :scope > .size-pop, :scope > .resize-grip, :scope > .resize-outline")) extra.remove();
         kept.el.classList.remove("dragging", "tile-lifted");
         for (const k of ["left", "top", "width", "height"]) kept.el.style[k] = "";
@@ -556,7 +566,7 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
   // Beside Home's box, not in it: that box is a container, and the button is pinned to the window.
   // Drawn again in place: what is around Home's box changes, and the box stays where it is in the page.
   (prev ? viewKeeping : view)(header, sandboxNotice(), main, editBtn, editTip, drawer);
-  drawn = { main, grid, widgets };
+  drawn = { main, grid, widgets, stop: () => drawing.abort() };
   // A folder just made: its name ready to type.
   if (rename && folders.has(rename)) folders.get(rename).el.rename();
   if (editing) enterEdit();
@@ -644,8 +654,13 @@ const touch = () => (touchedAt = Date.now());
 for (const kind of ["pointerdown", "pointermove", "keydown", "touchstart", "wheel", "scroll"]) document.addEventListener(kind, touch, { capture: true, passive: true });
 document.addEventListener("visibilitychange", () => !document.hidden && touch());
 
-/** The drawing of Home on screen: its box, its grid and its widgets' tiles, which the next drawing keeps (see home()). */
+/**
+ * The drawing of Home on screen: its box, its grid and its widgets' tiles, which the next drawing keeps (see home()),
+ * and `stop()`, which ends what it listens to.
+ */
 let drawn = null;
+/** Home is drawing itself again: the drawing before keeps listening until the new one takes its grid over. */
+let redrawingHome = false;
 
 /** How often an open Home asks what changed: a tool's data (its widgets redraw), a build's step (its tile fills in), a new tool. */
 const CHANGES_POLL = 3000;
