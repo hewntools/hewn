@@ -494,8 +494,6 @@ export async function launchBrowser(binary: string, opts: { flags?: string[]; lo
   const callTimeoutMs = opts.callTimeoutMs ?? 60_000;
   removeLeftoverProfiles();
   const profile = mkdtempSync(join(scratchDir(), PROFILE));
-  const profileName = basename(profile);
-  openProfiles.add(profileName);
   // WebRTC sends no UDP of its own: Chrome, Edge, Brave and Chromium ignore
   // --force-webrtc-ip-handling-policy and read the preference only, which a fresh profile doesn't have.
   mkdirSync(join(profile, "Default"), { recursive: true });
@@ -508,6 +506,9 @@ export async function launchBrowser(binary: string, opts: { flags?: string[]; lo
   child.stderr!.on("data", (d) => (stderr = (stderr + d).slice(-4000)));
   child.on("exit", () => (exited = true));
   child.on("error", (e) => ((exited = true), (stderr += `\nerror: ${e.message}`)));
+  // Taken out by close(): a start that throws before this line leaves its folder to the next start, as before.
+  const profileName = basename(profile);
+  openProfiles.add(profileName);
   const close = async () => {
     // Cleanup never fails anything: wait for the browser to be gone before removing its profile
     // (it may still be writing to it), and leave what can't be removed to the next start (`removeLeftoverProfiles`).
