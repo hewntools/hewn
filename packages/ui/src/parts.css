@@ -315,8 +315,8 @@ button .loader svg, .btn .loader svg { filter: none; }
 .menu > hr.apart { margin: 8px 6px 4px; }
 .menu > .menu-back { color: var(--text-2); font-weight: 550; }
 /* On a phone: a sheet from the bottom, over a scrim, with what it is for on top. */
-.menu-scrim { position: fixed; inset: 0; z-index: 59; background: var(--scrim); }
-.menu.sheet { position: fixed; z-index: 60; left: 8px; right: 8px; top: auto; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); max-height: calc(100dvh - 16px); overflow-y: auto; padding: 8px; border-radius: var(--radius-lg); }
+.menu-scrim { position: fixed; inset: 0; z-index: 59; width: auto; height: auto; margin: 0; padding: 0; border: 0; background: var(--scrim); }
+.menu.sheet { position: fixed; z-index: 60; width: auto; height: auto; margin: 0; color: inherit; left: 8px; right: 8px; top: auto; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); max-height: calc(100dvh - 16px); overflow-y: auto; padding: 8px; border-radius: var(--radius-lg); }
 .menu.sheet::before { content: ""; flex: none; align-self: center; width: 36px; height: 4px; margin: 0 0 6px; border-radius: var(--radius-xs); background: var(--border-strong); }
 .menu-title { display: flex; align-items: center; gap: 12px; padding: 4px 8px 10px; font-weight: 650; font-size: var(--fs-lg); }
 /* A tile's menu on a touch screen: its lines 44 px high (the maintainer, 2026-12-19). */

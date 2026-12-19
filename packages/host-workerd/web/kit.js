@@ -765,7 +765,7 @@ export function openMenu(items, x, y, { returnFocus, title } = {}) {
         const row = it.pair.map((p) => (p ? h("button", { type: "button", role: "menuitem", "aria-label": p[1], onclick: choose(p[2]) }, p[0]) : null));
         buttons.push(...row.filter(Boolean));
         // One that can't be had now keeps its place, so the other stays on its side.
-        const both = row.map((b, i) => b ?? h("button", { type: "button", role: "menuitem", disabled: true }, i ? "Later →" : "← Earlier"));
+        const both = row.map((b, i) => b ?? h("button", { type: "button", role: "menuitem", disabled: true, "aria-label": i ? "Move later" : "Move earlier" }, i ? "Later →" : "← Earlier"));
         return h("div", { class: "menu-pair", role: "group", ...(it.label ? { "aria-label": it.label } : {}) }, both);
       }
       if (it.group) {
@@ -836,6 +836,7 @@ export function openMenu(items, x, y, { returnFocus, title } = {}) {
         e.stopPropagation();
         root = build(items, menu);
         menu.replaceChildren(...[head, ...root.nodes].filter(Boolean));
+        menu.removeAttribute("aria-label");
         buttons = root.buttons;
         buttons.find((x) => x.subLabel === b.subLabel)?.focus();
       };
@@ -899,13 +900,17 @@ export function openMenu(items, x, y, { returnFocus, title } = {}) {
   menuParts = [menu];
   if (sheet) {
     let down = false;
-    const scrim = h("div", { class: "menu-scrim" });
+    const scrim = h("div", { class: "menu-scrim", popover: "manual" });
     scrim.addEventListener("pointerdown", () => (down = true));
     scrim.addEventListener("click", (e) => (e.stopPropagation(), down && closeMenu()));
     home.append(scrim);
     menuParts.unshift(scrim);
+    // In the top layer, as a popover: over an open folder too, whose panel would hold it inside its own box.
+    scrim.showPopover();
+    menu.setAttribute("popover", "manual");
   }
   home.append(menu);
+  if (sheet) menu.showPopover();
   if (!sheet) {
     const r = menu.getBoundingClientRect();
     const left = Math.max(8, Math.min(x, innerWidth - r.width - 8));

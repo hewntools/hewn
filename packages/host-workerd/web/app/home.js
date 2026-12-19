@@ -648,7 +648,9 @@ function intoFolder(grid, drop) {
  * ends as "none" is one called off (Esc, or let go outside the window). Nothing else on the page is dropped onto then.
  */
 let tileDragged = false;
-for (const kind of ["dragenter", "dragover", "drop"]) document.addEventListener(kind, (e) => tileDragged && e.preventDefault());
+// A tile carried from Edit Home's drawer lands on the grid only: let go anywhere else, the drag is called off.
+let carriedOnto = null;
+for (const kind of ["dragenter", "dragover", "drop"]) document.addEventListener(kind, (e) => tileDragged && (!carriedOnto || carriedOnto.contains(e.target)) && e.preventDefault());
 
 /**
  * Drag icons and widgets to reorder Home (desktop). The layout is saved as an owner preference: `save(el)`, once a
@@ -700,15 +702,19 @@ function enableReorder(grid, save, { movable = () => true, makesRoom = () => tru
   for (const el of grid.querySelectorAll(TILES)) draggable(el);
   // Carried from elsewhere: the others make room for `el` as for any tile. What it returns ends the drag; called off,
   // `el` is back where it stood. Says whether it stays where it came down.
+  // Let go on a tile that has taken hold, it goes into that folder; let go off the grid, the drag is called off.
   draggable.carry = (el) => {
     dragged = el;
     tileDragged = true;
+    carriedOnto = grid;
     const [parent, next] = [el.parentNode, el.nextSibling];
     el.classList.add("dragging");
     return (calledOff) => {
       el.classList.remove("dragging");
       dragged = null;
       tileDragged = false;
+      carriedOnto = null;
+      if (!calledOff && into?.end(el)) return true;
       into?.clear();
       if (calledOff) parent.insertBefore(el, next?.parentNode === parent ? next : null);
       return !calledOff;

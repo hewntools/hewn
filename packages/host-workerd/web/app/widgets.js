@@ -369,7 +369,7 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
   // The menu had the keyboard's focus and is gone with a size picked: the widget's tile has it again.
   const menu = () =>
     e.missing
-      ? [["Open", open, { icon: "open" }], "--", ["Remove widget", remove, { danger: true, icon: "remove" }]]
+      ? [["Open", open, { icon: "open" }], moves?.() && "-", moves?.(), "--", ["Remove widget", remove, { danger: true, icon: "remove" }]]
       : [
           {
             icons: [

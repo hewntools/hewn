@@ -3878,20 +3878,49 @@ export const operations = {
       await page.keyboard.press("Escape");
       await drawer.waitFor({ state: "detached" });
       if (!(await page.locator(".home-grid.editing").count())) throw new Error("Esc closed Edit Home with the drawer");
+
+      // A drag from the drawer, by a mouse: let go off the grid (on the drawer), it is called off; held over a tool's
+      // middle, a folder forms around the two, its name ready to type.
+      await btn.click();
+      await drawer.waitFor();
+      const fromDrawer = async (to: { x: number; y: number }, hold = 0) => {
+        const from = (await drawer.locator(".hidden-tool", { hasText: "Menu Beta" }).boundingBox())!;
+        await page.mouse.move(from.x + 40, from.y + 30);
+        await page.mouse.down();
+        await page.mouse.move(from.x + 46, from.y + 36, { steps: 3 });
+        await page.mouse.move(to.x, to.y, { steps: 10 });
+        await page.mouse.move(to.x + 1, to.y);
+        if (hold) await page.waitForTimeout(hold);
+        await page.mouse.up();
+      };
+      const head = (await drawer.locator(".hidden-head").boundingBox())!;
+      await fromDrawer({ x: head.x + head.width / 2, y: head.y + head.height / 2 });
+      await page.waitForTimeout(300);
+      if (!(await inDrawer()).includes("Menu Beta") || !(await page.locator(T("menu-beta")).evaluate((el: HTMLElement) => el.hidden))) throw new Error(`let go off the grid, the tool landed anyway: the drawer has ${await inDrawer()}`);
+      const icon = (await page.locator(`${T("menu-alpha")} .tile-icon > .app-icon`).boundingBox())!;
+      await fromDrawer({ x: icon.x + icon.width / 2, y: icon.y + icon.height / 2 }, 700);
+      const naming = page.locator(".home-grid input.rename");
+      await naming.waitFor();
+      await naming.fill("Menus");
+      await page.keyboard.press("Enter");
       await page.locator(".topbar button", { hasText: "Done" }).click();
       await page.locator(".home-grid:not(.editing)").waitFor();
-      await savedHidden("Done saves the drawer's changes", ["menu-beta"]);
-      const icons = (await okJson("Home", ownerApi("/home"))).layout.filter((e: any) => e.type === "icon" && !e.hidden).map((e: any) => e.id);
-      if (icons.at(-1) !== "menu-alpha") throw new Error(`saved, the tool put back isn't last: ${icons.join(" ")}`);
+      await savedHidden("Done saves the drawer's changes: nothing of these is hidden now", []);
+      const ours = (await okJson("Home", ownerApi("/home"))).layout.filter((e: any) => e.type === "folder" || (e.type === "icon" && e.id.startsWith("menu-")));
+      same("the folder the drawer's drag made, at Home's end where the tool put back stood", ours.map((e: any) => (e.type === "folder" ? `${e.name}: ${e.ids.join(" ")}` : e.id)), ["Menus: menu-alpha menu-beta"]);
 
-      // On a phone: a hold opens the menu as a sheet (the lift doesn't close it); Manage opens in its place.
+      // On a phone: a hold on a tool in the open folder opens the menu as a sheet over the screen, not inside the folder's
+      // panel (the lift doesn't close it); Manage opens in its place.
       const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
       try {
         await ctx.addCookies(await page.context().cookies());
         const phone = await ctx.newPage();
         await phone.goto(`${web}/#/`);
-        const tile = phone.locator(T("menu-alpha"));
-        await tile.scrollIntoViewIfNeeded();
+        const folderTile = phone.locator(".home-grid:not(.folder-grid) > .tile[data-folder]", { hasText: "Menus" });
+        await folderTile.scrollIntoViewIfNeeded();
+        await folderTile.tap();
+        const tile = phone.locator('dialog.folder[open] .tile[data-id="menu-alpha"]');
+        await tile.waitFor();
         const at = (await tile.boundingBox())!;
         const cdp = await ctx.newCDPSession(phone);
         const point = [{ x: Math.round(at.x + at.width / 2), y: Math.round(at.y + 30) }];
@@ -3904,6 +3933,12 @@ export const operations = {
         if (!(await sheet.count())) throw new Error("on a phone the menu closed when the finger lifted");
         const title = sheet.locator(".menu-title > span:last-child");
         if ((await title.innerText()) !== "Menu Alpha" || !(await sheet.locator(".menu-title .app-icon").count())) throw new Error(`the sheet's title: ${await sheet.locator(".menu-title").innerText()}`);
+        const placed = await phone.evaluate(() => {
+          const [m, sc] = [document.querySelector(".menu.sheet")!.getBoundingClientRect(), document.querySelector(".menu-scrim")!.getBoundingClientRect()];
+          return { left: Math.round(m.left), right: Math.round(innerWidth - m.right), bottom: Math.round(innerHeight - m.bottom), scrim: `${Math.round(sc.left)} ${Math.round(sc.top)} ${Math.round(sc.width)} ${Math.round(sc.height)}`, top: document.elementFromPoint(m.left + m.width / 2, m.bottom - 12)?.closest(".menu.sheet") !== null };
+        });
+        same("the sheet over a folder: at the screen's bottom, 8 px in, over a scrim on the whole screen, on top", [JSON.stringify(placed)], [JSON.stringify({ left: 8, right: 8, bottom: 8, scrim: "0 0 390 844", top: true })]);
+        if (!(await sheet.getByRole("menuitem", { name: "Move out of folder" }).count())) throw new Error("a tool in a folder: no Move out of folder in its sheet");
         await phone.screenshot({ path: shot("tile-menu-phone") });
         await sheet.getByRole("menuitem", { name: "Manage" }).tap();
         await sheet.getByRole("button", { name: "Back from Manage" }).waitFor();
