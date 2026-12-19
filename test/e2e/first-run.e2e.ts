@@ -3235,7 +3235,7 @@ export const operations = {
     }
   });
 
-  await step("Edit Home's way in and a widget's sizes: the edit glyph in the window's corner opens it, and on a phone Home's last row ends above it; the size tag shows the shape and opens the row of shapes; the corner's drag snaps an outline to a shape and sets it; the same row is in the widget's menu; the add sheet shows every size side by side and adds the pressed one; on a phone too, where a finger drags the corner and a small bar says the sizes don't all fit (#269)", async () => {
+  await step("Edit Home's way in and a widget's sizes: the edit glyph in the window's corner opens it, and Home's last row ends above it, in a narrow window and on a phone; the size tag shows the shape and opens the row of shapes; the corner's drag snaps an outline to a shape and sets it; the same row is in the widget's menu; the add sheet shows every size side by side and adds the pressed one; on a phone too, where a finger drags the corner and a small bar says the sizes don't all fit (#269)", async () => {
     const before = await okJson("Home", ownerApi("/home"));
     const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-edit-"));
@@ -3395,6 +3395,28 @@ export const operations = {
       await page.locator(".topbar button", { hasText: "Done" }).click();
       await page.locator(`.home-grid:not(.editing) > .tile-widget`).first().waitFor();
 
+      // Scrolled to Home's end, a name in the last row ends above the way in, which is pinned in the corner: where a
+      // name in the last row would end is New's name moved to that row. In a window narrow enough that Home's last
+      // column reaches the corner (700 px, 7 columns), short enough that Home scrolls; then on a phone, below.
+      const homeEnd = async (p: any) => {
+        await p.waitForTimeout(300);
+        await p.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+        await p.waitForTimeout(300);
+        return p.evaluate(() => {
+          const [way, grid, add] = [document.querySelector(".home-edit")!, document.querySelector(".home-grid")!, document.querySelector('.home-grid > a[href="#/new"]')!];
+          const [w, g, a, name] = [way.getBoundingClientRect(), grid.getBoundingClientRect(), add.getBoundingClientRect(), add.querySelector(".tile-label")!.getBoundingClientRect()];
+          return { scrolls: document.documentElement.scrollHeight > innerHeight, atEnd: Math.abs(scrollY + innerHeight - document.documentElement.scrollHeight) < 2, way: Math.round(w.top), name: Math.round(g.bottom - a.height + (name.bottom - a.top)) };
+        });
+      };
+      const viewport = page.viewportSize();
+      await page.setViewportSize({ width: 700, height: 420 });
+      try {
+        const end = await homeEnd(page);
+        if (!end.scrolls || !end.atEnd || end.name > end.way) throw new Error(`in a 700 px window, Home's last row against the way into Edit Home: ${JSON.stringify(end)}`);
+      } finally {
+        await page.setViewportSize(viewport);
+      }
+
       // On a phone: the way in is there, and a tap on the tag opens the row.
       const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
       try {
@@ -3402,17 +3424,9 @@ export const operations = {
         const phone = await ctx.newPage();
         await phone.goto(`${web}/#/`);
         await phone.locator(WIDGET).first().waitFor();
-        // Scrolled to Home's end, a name in the last row ends above the way in, which is pinned in the corner: on a
-        // screen short enough that Home scrolls, where the last row's names would be is New's name, moved to that row.
+        // Home's end on a phone, short enough that Home scrolls (as in the 700 px window above).
         await phone.setViewportSize({ width: 390, height: 420 });
-        await phone.waitForTimeout(300);
-        await phone.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
-        await phone.waitForTimeout(300);
-        const end = await phone.evaluate(() => {
-          const [way, grid, add] = [document.querySelector(".home-edit")!, document.querySelector(".home-grid")!, document.querySelector('.home-grid > a[href="#/new"]')!];
-          const [w, g, a, name] = [way.getBoundingClientRect(), grid.getBoundingClientRect(), add.getBoundingClientRect(), add.querySelector(".tile-label")!.getBoundingClientRect()];
-          return { scrolls: document.documentElement.scrollHeight > innerHeight, atEnd: Math.abs(scrollY + innerHeight - document.documentElement.scrollHeight) < 2, way: Math.round(w.top), name: Math.round(g.bottom - a.height + (name.bottom - a.top)) };
-        });
+        const end = await homeEnd(phone);
         if (!end.scrolls || !end.atEnd || end.name > end.way) throw new Error(`on a phone, Home's last row against the way into Edit Home: ${JSON.stringify(end)}`);
         await phone.setViewportSize({ width: 390, height: 844 });
         await phone.locator(".home-edit").tap();
