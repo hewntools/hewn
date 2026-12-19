@@ -3893,16 +3893,21 @@ export const operations = {
     writeFileSync(join(dir, "capability.json"), readFileSync(join(dir, "capability.json"), "utf8").replace('"id": "widget-taps"', '"id": "tile-taps"'));
     const installed = await sv.admin("install", { name: "Widget Taps", purpose: "Taps", id: "tile-taps", dir, wait: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    // And a card widget with a button of its own, from a copy of the counter fixture (earlier steps delete theirs).
+    const counterDir = join(root, "tile-counter");
+    cpSync(join(FIX, "widget-counter"), counterDir, { recursive: true });
+    writeFileSync(join(counterDir, "capability.json"), readFileSync(join(counterDir, "capability.json"), "utf8").replace('"id": "widget-counter"', '"id": "tile-counter"'));
+    const counted = await sv.admin("install", { name: "Tile Counter", purpose: "Counts", id: "tile-counter", dir: counterDir, wait: true });
+    if (counted.status !== "promoted") throw new Error(counted.log?.join("\n"));
     const api = (path: string, method: string, body?: unknown) => page.evaluate(([path, method, body]: (string | undefined)[]) => fetch(path!, { method, headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body }).then((r) => r.status), [path, method, body === undefined ? undefined : JSON.stringify(body)]);
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     await ctx.addCookies(await page.context().cookies());
     const p = await ctx.newPage();
     try {
       if ((await api("/api/capabilities/tile-taps/invoke", "POST", { operation: "add", input: { name: "Water the fern" } })) !== 200) throw new Error("adding an item to the list failed");
-      // A card widget with a button of its own, a drawing with parts that take a tap, and the drawing that couldn't
-      // refresh (from the step before last: its tool's notes still can't be read), with its mark under the tile.
+      // A card widget with a button of its own and a drawing with parts that take a tap.
       if ((await api("/api/home/widgets", "POST", { id: "tile-taps", widget: "list", size: "large" })) !== 200) throw new Error("placing the list failed");
-      if ((await api("/api/home/widgets", "POST", { id: "widget-counter", widget: "count", size: "medium" })) !== 200) throw new Error("placing the counter failed");
+      if ((await api("/api/home/widgets", "POST", { id: "tile-counter", widget: "count", size: "medium" })) !== 200) throw new Error("placing the counter failed");
       // Every control in Home's grid that sits inside a button, a link, or an element with the button role.
       const nested = () =>
         p.evaluate(() =>
@@ -3913,10 +3918,9 @@ export const operations = {
         );
       await p.goto(`${web}/#/`);
       const list = p.locator('.tile-widget[aria-label="List, Widget Taps widget"]');
-      const counter = p.locator('.tile-widget[aria-label="Count, Widget Counter widget"]').last();
+      const counter = p.locator('.tile-widget[aria-label="Count, Tile Counter widget"]');
       await list.locator(".jw-tap").first().waitFor({ timeout: 20_000 });
       await counter.locator(".jw-buttons button").first().waitFor({ timeout: 20_000 });
-      await p.locator(".tile-widget > .tile-mark:not([hidden])").first().waitFor({ timeout: 20_000 });
       const inside = await nested();
       if (inside.length) throw new Error(`on Home, controls inside a button: ${inside.join("; ")}`);
       // What a screen reader is offered: the tile as a group by its name, its open action by the same name, and each
@@ -3966,8 +3970,10 @@ export const operations = {
       await p.screenshot({ path: shot("tile-open-edit-home") });
     } finally {
       await ctx.close();
-      const gone = await api("/api/capabilities/tile-taps", "DELETE", { confirm: "tile-taps" });
-      if (gone !== 200) throw new Error(`deleting the copy of Widget Taps: ${gone}`);
+      for (const id of ["tile-taps", "tile-counter"]) {
+        const gone = await api(`/api/capabilities/${id}`, "DELETE", { confirm: id });
+        if (gone !== 200) throw new Error(`deleting ${id}, a fixture's copy: ${gone}`);
+      }
     }
   });
 
