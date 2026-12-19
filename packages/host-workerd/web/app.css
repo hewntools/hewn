@@ -87,7 +87,12 @@ code.token { overflow-wrap: anywhere; }
 
 /* A2 Home: a grid of 68 × 60 px cells, centred */
 /* Grid starts just under the top bar (a band of empty wallpaper above it reads as a gap). */
-.home { flex: 1; display: flex; align-items: flex-start; justify-content: center; padding: var(--s6) var(--s4) var(--s7); container: home / inline-size; }
+/* Home's end leaves room for the way into Edit Home, pinned in the window's corner (parts.css: its place and size):
+   scrolled to the end, the grid ends --s5 above the button. Its last row's last place, the one under the button, is
+   New's (it is last, and the grid fills gaps with the tiles before it), whose name is one line: it ends above it. New
+   is hidden only in Edit Home, which hides the button too (home.js); hidden anywhere else, a tool's two-line name
+   could take its place, and this would need one line of a name more. */
+.home { flex: 1; display: flex; align-items: flex-start; justify-content: center; padding: var(--s6) var(--s4) calc(var(--home-edit-bottom) + var(--home-edit-size) + var(--s5)); container: home / inline-size; }
 /* One cell on every screen, as an iPhone's home screen: 68 × 60 px, 22 px between columns, 38 between rows (#250).
    A wider window gets more columns, not bigger ones: 4 on a phone, as many as fit in a window too narrow for 8,
    then 8, 12 from 1280 px, 16 from 1720, so Home keeps its wide margins (a home screen, not a wall of icons). The
