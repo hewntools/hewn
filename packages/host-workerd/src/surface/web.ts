@@ -16,7 +16,7 @@ import { type CapabilityRow, STORE_CREATED, STORE_MADE_BY } from "@hewntools/cor
 import { SKILL_URL } from "@hewntools/core/skill.ts";
 import type { IntakeProgress, IntakeReply, IntakeRequest } from "./intake-types.ts";
 import { agentModels, HOSTED_HOME_IDLE_MINUTES, intakeJob, jobModel, type Hosted, type SurfaceHost, type TunnelStatus } from "./host.ts";
-import { body, cookieValue, errorBody, esc, json, readJson, sse, STATUS, typeOf } from "./http.ts";
+import { body, cookieValue, errorBody, esc, hexDigest, json, readJson, sse, STATUS, typeOf, validated } from "./http.ts";
 import { fetchLink } from "./fetch-link.ts";
 import { SHARE_PREFIX } from "./public.ts";
 import { dnsRecords, localSite, type Site } from "./site.ts";
@@ -126,8 +126,6 @@ export const WEB_CODE = [
   ...["accounts", "activity", "add-passkey", "agents", "appearance", "brief", "build", "connect", "files", "frame", "glyphs", "grants", "highlight", "home", "hosts", "hub", "inbox", "info", "install", "intake", "links", "models", "palette", "review", "router", "schedules", "settings", "share", "tool", "tool-actions", "tool-model", "versions", "widgets"].map((m) => `app/${m}.js`),
 ];
 let webBuild: Promise<string> | undefined;
-/** The first `bytes` bytes of data's SHA-256, in hex. */
-const hexDigest = async (data: Uint8Array, bytes: number) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", data as BufferSource)).slice(0, bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
 
 function webBuildOf(host: SurfaceHost): Promise<string> {
   return (webBuild ??= (async () => {
@@ -143,14 +141,18 @@ function webBuildOf(host: SurfaceHost): Promise<string> {
   })());
 }
 
-async function serveStatic(host: SurfaceHost, site: Site, path: string, setCookie?: string): Promise<Response> {
+/**
+ * The web client's files. The page itself (`/`) is never kept: it carries the session's cookie. Every other file (its
+ * modules, style sheets, icons) has an ETag and `no-cache` (hewn #381): the browser keeps it, asks before each use
+ * whether it changed, and gets a 304 with no body until an upgrade changes its bytes.
+ */
+async function serveStatic(req: Request, host: SurfaceHost, site: Site, path: string, setCookie?: string): Promise<Response> {
   const name = path === "/" ? "index.html" : path.slice(1);
   const data = name.includes("..") ? undefined : await host.asset(`web/${name}`);
   if (!data) return new Response("not found", { status: 404, headers: { "content-security-policy": webCsp(site), ...COOP } });
-  return new Response(body(data), {
-    status: 200,
-    headers: { "content-type": typeOf(name), "content-security-policy": webCsp(site), "x-content-type-options": "nosniff", "cache-control": "no-store", ...COOP, ...(setCookie ? { "set-cookie": setCookie } : {}) },
-  });
+  const headers = { "content-type": typeOf(name), "content-security-policy": webCsp(site), "x-content-type-options": "nosniff", ...COOP };
+  if (path === "/") return new Response(body(data), { status: 200, headers: { ...headers, "cache-control": "no-store", ...(setCookie ? { "set-cookie": setCookie } : {}) } });
+  return validated(req, data, { ...headers, "cache-control": "no-cache" });
 }
 
 /** The newest calls in the call logs (one tool's, with `only`), from their header lines; `logId` opens one to its lines. */
@@ -171,10 +173,10 @@ export const skillResponse = (platform: Platform) =>
 export async function handleWeb(platform: Platform, host: SurfaceHost, site: Site, req: Request): Promise<Response> {
   const url = new URL(req.url);
   const path = url.pathname;
-  const asset = await platformAsset(host, path);
+  const asset = await platformAsset(host, path, req);
   if (asset) return asset;
   // The frame a tool's own widget is drawn in: no data in it, so no session is asked for.
-  if (path === "/widget-frame" && req.method === "GET") return widgetFrame(site.web);
+  if (path === "/widget-frame" && req.method === "GET") return widgetFrame(site.web, req);
   if (path === SKILL_URL && req.method === "GET") return skillResponse(platform);
   const command = site.kind === "public" ? "hewn open --print" : "hewn open";
   /** Signed out: the command to run, or (hosted) the host's sign-in, after `hostedLead`. */
@@ -191,7 +193,7 @@ export async function handleWeb(platform: Platform, host: SurfaceHost, site: Sit
     // On the public URL a link is how a device gets in the first time: offer it a passkey (then the tool's page).
     return signedIn(sessionCookie(site, session), site.kind === "public" ? `/#/passkey${tool ? `?then=${tool}` : ""}` : `/${tool ? `#/${tool}` : ""}`);
   }
-  if (PUBLIC_FILES.has(path.slice(1))) return serveStatic(host, site, path);
+  if (PUBLIC_FILES.has(path.slice(1))) return serveStatic(req, host, site, path);
 
   // Passkey sign-in (public URL only): options, then the device's signed answer.
   if (path.startsWith("/passkey/")) {
@@ -237,7 +239,7 @@ export async function handleWeb(platform: Platform, host: SurfaceHost, site: Sit
   }
 
   // Loading the app renews the cookie, matching the session's sliding 30 days.
-  if (!path.startsWith("/api/")) return serveStatic(host, site, path, path === "/" ? sessionCookie(site, current!) : undefined);
+  if (!path.startsWith("/api/")) return serveStatic(req, host, site, path, path === "/" ? sessionCookie(site, current!) : undefined);
 
   // Defence in depth: capability UIs run on opaque origins (no cookies), and anything not
   // same-origin is refused: Origin (sent cross-origin), Sec-Fetch-Site, and a custom header on
@@ -1094,15 +1096,8 @@ async function capabilityList(platform: Platform, owner: Agent) {
  * A list a page polls (Home's tools), with an ETag of what it says: the browser asks again with If-None-Match, and an
  * unchanged list is a 304 it answers from its own cache.
  */
-async function withEtag(req: Request, value: unknown): Promise<Response> {
-  const text = JSON.stringify(value);
-  // WebCrypto's digest: the core's sync sha256 makes several times the body in garbage, at every poll.
-  const etag = `"${await hexDigest(new TextEncoder().encode(text), 16)}"`;
-  const headers = { "content-security-policy": WEB_CSP, "cache-control": "private, no-cache", etag };
-  // Weak comparison (RFC 9110): a proxy that compresses the answer may hand the browser W/"…".
-  if (req.headers.get("if-none-match")?.split(",").some((t) => t.trim().replace(/^W\//, "") === etag)) return new Response(null, { status: 304, headers });
-  return new Response(text, { status: 200, headers: { "content-type": "application/json", ...headers } });
-}
+const withEtag = (req: Request, value: unknown): Promise<Response> =>
+  validated(req, new TextEncoder().encode(JSON.stringify(value)), { "content-type": "application/json", "content-security-policy": WEB_CSP, "cache-control": "private, no-cache" });
 
 const LIVE = new Set(["waiting", "open", "building", "validating"]);
 

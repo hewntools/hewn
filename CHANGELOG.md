@@ -30,6 +30,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 - The command palette's **Edit Home** row has a new icon: a pencil drawing a stroke.
 - The three dots that show a reply is on its way turn green at the top of their bounce.
 - **Hewn's glass is clearer.** Cards, widgets, the bars, menus, sheets, toasts and the change panel are more see-through and blur what is behind them much less, so it keeps its shape. Each has a light rim and a soft light from the top. In dark mode the glass also darkens what is behind it, so its text stays readable over a bright page. The Inbox's panel is glass too, and its smaller lines are in the main text colour, so they read over Home and Hewn's other pages. Over a tool's own screen the panel is solid, so whatever the tool shows never shows through. So that quiet text reads on the clearer glass, faint text and links are a little darker in light mode, and faint and secondary text a little lighter in dark mode, everywhere. A tool that uses Hewn's styles gets the same glass and the same text colours. See [Tool UIs](spec/tools.md#tool-uis).
+- **Hewn's files aren't downloaded again on every load.** Hewn's web pages, every tool's screen and every widget its tool draws load the same files of Hewn's (its scripts, its design system, its icons). Until now a browser fetched them in full on every load. Now it asks whether they changed and gets nothing back when they haven't. After an upgrade the next load gets the new files, as before.
 
 ### Fixes
 
