@@ -720,6 +720,8 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
   // Home: a layout of icons and widgets. Widgets draw their cached view first, then refresh one by one. `changes`: where
   // Home's question for what changed since starts.
   if (resource === "home" && !id && method === "GET") return { layout: platform.homeLayout(owner), sort: platform.homeSort(owner), gallery: platform.widgetGallery(owner), changes: platform.homeChanges(owner, null).at };
+  // Home's folders alone: search finds a tool by its folder's name, and asks for no more than that.
+  if (resource === "home" && id === "folders" && method === "GET") return { folders: platform.homeFolders(owner) };
   // An open Home's question, every few seconds: what changed since it last asked.
   if (resource === "home" && id === "changes" && method === "GET") return platform.homeChanges(owner, url.searchParams.get("since"));
   // `sort` ("az", or null for the owner's own order) is saved with the layout when it's sent.

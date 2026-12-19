@@ -3677,10 +3677,16 @@ export const operations = {
       if (await panel.count()) throw new Error("the folder stays open after its tool moved out");
 
       // Search: the folder's name finds its tool, the row says the folder at its end, and the folder itself is no row.
+      // It asks for the folders alone, never for Home's whole layout (every placed widget's last view, and the gallery).
+      const asked: string[] = [];
+      const ask = (r: any) => new URL(r.url()).pathname.startsWith("/api/home") && asked.push(new URL(r.url()).pathname);
+      page.on("request", ask);
       await page.getByRole("button", { name: "Search and commands" }).click();
       await page.getByPlaceholder("Search tools, pages and actions").fill("pair");
       const row = page.locator(".palette-item").filter({ has: page.getByText("Fold Alpha", { exact: true }) });
       await row.waitFor();
+      page.off("request", ask);
+      if (asked.includes("/api/home") || !asked.includes("/api/home/folders")) throw new Error(`search asked: ${asked.join(", ") || "nothing of Home's"}`);
       same("the row's folder", await row.locator(".palette-folder").allInnerTexts(), ["Pair"]);
       const rows = await page.locator(".palette-item .grow").allInnerTexts();
       if (rows.some((r: string) => r.trim() === "Pair")) throw new Error(`search lists the folder itself: ${rows.join(" | ")}`);
