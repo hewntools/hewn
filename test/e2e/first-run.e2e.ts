@@ -3831,7 +3831,13 @@ export const operations = {
               const w = window as any;
               w.heldDrawn = [];
               w.holdDrawn = false;
-              addEventListener("message", (e: MessageEvent) => w.holdDrawn && e.data?.type === "drawn" && typeof e.data.n === "number" && (e.stopImmediatePropagation(), w.heldDrawn.push(e)));
+              w.unnumbered = 0;
+              addEventListener("message", (e: MessageEvent) => {
+                if (!w.holdDrawn || e.data?.type !== "drawn") return;
+                if (typeof e.data.n !== "number") return void w.unnumbered++;
+                e.stopImmediatePropagation();
+                w.heldDrawn.push(e);
+              });
             });
             await p.reload();
             await button("Tick Post the letter").waitFor({ timeout: 20_000 });
@@ -3839,6 +3845,9 @@ export const operations = {
             const sentBefore = presses.length;
             await press("Tick Post the letter");
             await p.waitForFunction(() => (window as any).heldDrawn.length > 0, null, { timeout: 10_000 });
+            // The tile resized meanwhile: the frame says "drawn" for its new size, with no number, which answers no draw.
+            await big.evaluate((el: HTMLElement) => (el.style.width = `${el.offsetWidth - 24}px`));
+            await p.waitForFunction(() => (window as any).unnumbered > 0, null, { timeout: 5000 });
             await press("Tick Water the fern");
             await p.waitForTimeout(400);
             if (presses.length !== sentBefore + 1) throw new Error(`${where}: a second tap was taken before the frame had drawn the first one's answer (${presses.length - sentBefore} presses)`);
@@ -3847,6 +3856,7 @@ export const operations = {
               w.holdDrawn = false;
               for (const e of w.heldDrawn.splice(0)) dispatchEvent(new MessageEvent("message", { data: e.data, source: e.source }));
             });
+            await big.evaluate((el: HTMLElement) => el.style.removeProperty("width"));
             for (let i = 0; i < 100 && (await rows()) !== "✓ Water the fern, ✓ Post the letter"; i++) await p.waitForTimeout(50);
             if ((await rows()) !== "✓ Water the fern, ✓ Post the letter") throw new Error(`${where}: after the held drawing the list is ${await rows()}`);
             // Back as the next checks find it: the letter not ticked.

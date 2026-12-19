@@ -81,17 +81,27 @@ function ownFrame(c, label, onTap) {
   // drawing it brought is up. The frame answers a draw with its number; a "drawn" for a new size has none.
   let drawnWaiters = new Map();
   let sent = 0;
+  let lastDrawn = 0;
   const f = {
     el,
     frame,
-    // "*": a sandboxed frame's origin can't be named. The web client's policy lets this frame hold nothing but Hewn's page.
-    post: () => ready && view && frame.contentWindow?.postMessage({ type: "draw", n: ++sent, theme: isDark() ? "dark" : "light", view: { html: view.html, css: view.css } }, "*"),
+    // The number the drawing goes with: posted now, or when the frame is ready (its first drawing). None without a view.
+    post: () => {
+      if (!view) return undefined;
+      if (!ready || !frame.contentWindow) return sent + 1;
+      // "*": a sandboxed frame's origin can't be named. The web client's policy lets this frame hold nothing but Hewn's page.
+      frame.contentWindow.postMessage({ type: "draw", n: ++sent, theme: isDark() ? "dark" : "light", view: { html: view.html, css: view.css } }, "*");
+      return sent;
+    },
     heard(message) {
       // Ready again whenever the page moved the frame (a reorder loads it anew).
       if (message?.type === "ready") (ready = true), f.post();
       if (message?.type !== "drawn") return;
       // Every wait for this drawing or an earlier one is over.
-      if (typeof message.n === "number") for (const [n, done] of drawnWaiters) if (n <= message.n) drawnWaiters.delete(n), done();
+      if (typeof message.n === "number") {
+        lastDrawn = Math.max(lastDrawn, message.n);
+        for (const [n, done] of drawnWaiters) if (n <= message.n) drawnWaiters.delete(n), done();
+      }
       if (el.classList.contains("loading")) {
         el.classList.remove("loading");
         wait.remove();
@@ -100,12 +110,13 @@ function ownFrame(c, label, onTap) {
       }
       place(Array.isArray(message.taps) ? message.taps : []);
     },
+    /** Draws a view; returns the number its drawing goes with (for `redrawn`). */
     show: (v) => ((view = v), f.post()),
     /**
-     * The drawing of the next view posted (call it before `show`), or `ms` gone without it: a frame that never
-     * answers holds nothing for long. A frame not ready yet draws it when it is: its first drawing answers.
+     * The drawing numbered `n` (what `show` returned), or `ms` gone without it: a frame that never answers holds
+     * nothing for long. No number (nothing was posted): nothing to wait for.
      */
-    redrawn: (ms = 3000) => new Promise((ok) => (drawnWaiters.set(sent + 1, ok), setTimeout(ok, ms))),
+    redrawn: (n, ms = 3000) => (typeof n !== "number" || n <= lastDrawn ? Promise.resolve() : new Promise((ok) => (drawnWaiters.set(n, ok), setTimeout(ok, ms)))),
     /** Show or hide a part of the drawing by its id (a tap that shows hidden text): no call. */
     reveal: (id) => frame.contentWindow?.postMessage({ type: "show", id }, "*"),
   };
@@ -182,8 +193,8 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
       if (!view && e.error) return (own = null), (cant = true), put(slot, cantDraw());
       own ??= ownFrame(c, label, tap);
       if (own.el.parentNode !== slot) put(slot, own.el);
-      if (view) own.show(view);
-      return;
+      // The drawing's number, for a tap that waits for it.
+      return view ? own.show(view) : undefined;
     }
     own = null;
     if (!e.view) return put(slot, h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, e.title), h("span", { class: "skeleton widget-skeleton" })));
@@ -288,10 +299,9 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
       Object.assign(e, r);
       // Taken until the frame has drawn what came back, not only until it was sent there: till then the buttons
       // over it are the old drawing's.
-      const redrawn = own?.redrawn();
-      await draw();
+      const n = await draw();
       mark();
-      await redrawn;
+      await own?.redrawn(n);
     } catch (err) {
       fail(err);
       // Refused: the drawing on screen isn't the one Hewn has. Drawn again, it shows the taps it has now.
