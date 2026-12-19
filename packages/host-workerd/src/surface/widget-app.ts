@@ -141,7 +141,9 @@ async function tapOwn(o, tap, btn) {
   if (o === own) draw(again, true);
 }
 // \`asked\`: this page asked for the result itself (after a tap, or for a drawing the chat client kept from it).
+let draws = 0;
 function draw(result, asked) {
+  const n = ++draws;
   const s = result && result.structuredContent;
   const drawn = s && s.own && canScope ? ownOf(result) : null;
   if (drawn) return drawOwnView(s, drawn);
@@ -149,7 +151,8 @@ function draw(result, asked) {
   toolStyle.textContent = "";
   // A widget its tool draws, and no drawing with it: the chat client kept the result's _meta from this page. The
   // words show as a card meanwhile, and the page asks for the widget itself (its own call gets the whole result).
-  if (s && s.own && !asked && canScope) showAgain(s).then((again) => ownOf(again) && !own && draw(again, true));
+  // An answer that comes after a newer result was drawn is dropped.
+  if (s && s.own && !asked && canScope) showAgain(s).then((again) => n === draws && ownOf(again) && draw(again, true));
   if (!s || !s.view) {
     const t = result && Array.isArray(result.content) ? result.content.find((c) => c.type === "text") : null;
     root.replaceChildren(Object.assign(document.createElement("pre"), { className: "jw-fallback", textContent: t ? t.text : "" }));
@@ -234,7 +237,8 @@ export async function widgetAppHtml(asset: (path: string) => Promise<Uint8Array 
   const policy = `default-src 'none'; script-src 'sha256-${hash}'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'`;
   // CSS joins ui.css's cascade layer ("hewn"), so the two cascade as one sheet, by specificity and order. The tool's
   // style stands before Hewn's: its rules are outside every layer and win over ui.css's wherever they stand, as in
-  // Home's frame, and of two keyframes with one name Hewn's, the later, is the one in use.
+  // Home's frame. A tool's keyframes by a name Hewn's sheet uses are left out (scopeCss): outside every layer, the
+  // tool's would be the one in use.
   return `<!doctype html>
 <html lang="en">
 <head>

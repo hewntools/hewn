@@ -5227,7 +5227,13 @@ export const operations = {
         await p.goto(`${web}/#/`);
         await list.locator(".jw-tap").first().waitFor({ timeout: 20_000 });
         await list.locator(":scope > .tile-open").focus();
-        await p.keyboard.press(key);
+        if (key === " ") {
+          // Held down, the open action is pressed: it takes no button's press shrink, which would shrink the whole tile's ring.
+          await p.keyboard.down(key);
+          const pressed = await p.evaluate(() => [document.activeElement?.matches(".tile-open:active"), getComputedStyle(document.activeElement!).transform]);
+          if (JSON.stringify(pressed) !== JSON.stringify([true, "none"])) throw new Error(`the tile's open action, pressed: ${JSON.stringify(pressed)}`);
+          await p.keyboard.up(key);
+        } else await p.keyboard.press(key);
         await p.waitForFunction(() => location.hash !== "#/", null, { timeout: 10_000 }).catch(() => {
           throw new Error(`${key === " " ? "Space" : key} on the tile's open action didn't open the tool`);
         });
@@ -5305,321 +5311,347 @@ export const operations = {
   });
 
   await step("a widget its tool draws shows in an agent's chat (a stand-in chat client): 4 × 2 unless the agent names a size, in light and dark, wide and narrow; the model's side has no markup; a tap runs as the chat's agent and a destructive one waits for the owner; nothing its tool wrote runs or loads (#267)", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-chat-taps-"));
-    cpSync(join(FIX, "widget-taps"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "chat-taps", name: "Chat Taps" }));
-    const installed = await sv.admin("install", { name: "Chat Taps", purpose: "Taps in a chat", dir, wait: true });
-    rmSync(dir, { recursive: true, force: true });
-    if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
-    // The owner's own calls, through the owner's page.
-    const ownerCall = (capabilityId: string, operation: string, input: unknown = {}) =>
-      page.evaluate(
-        ([capabilityId, operation, input]: string[]) =>
-          fetch(`/api/capabilities/${capabilityId}/invoke`, { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ operation, input: JSON.parse(input) }) }).then(async (r) => (r.ok ? (await r.json()).result : Promise.reject(new Error(`${operation}: ${r.status}`)))),
-        [capabilityId, operation, JSON.stringify(input)],
-      );
-    const run = (operation: string, input: unknown = {}) => ownerCall("chat-taps", operation, input);
-    // Hewn's Reading List (the shelf's, whose widget is its own drawing at all four sizes), with two books being read.
-    const books = mkdtempSync(join(tmpdir(), "hewn-e2e-chat-books-"));
-    cpSync(join(FIX, "../../seeds/reading-list"), books, { recursive: true });
-    editJson(join(books, "capability.json"), (m) => Object.assign(m, { id: "chat-books", name: "Chat Books" }));
-    const shelved = await sv.admin("install", { name: "Chat Books", purpose: "Books in a chat", dir: books, wait: true });
-    rmSync(books, { recursive: true, force: true });
-    if (shelved.status !== "promoted") throw new Error(shelved.log?.join("\n"));
-    for (const [title, author, pages, page] of [["Middlemarch", "George Eliot", 880, 308], ["The Left Hand of Darkness", "Ursula K. Le Guin", 304, 241]] as const) {
-      await ownerCall("chat-books", "add_book", { title, author, pages, status: "reading" });
-      const book = ((await ownerCall("chat-books", "list_books", { status: "reading" })).books as { bookId: string; title: string }[]).find((b) => b.title === title)!;
-      await ownerCall("chat-books", "set_progress", { bookId: book.bookId, page });
-    }
-    // A tool with a card widget, to see one draw under the page's policy.
-    const cards = mkdtempSync(join(tmpdir(), "hewn-e2e-chat-count-"));
-    cpSync(join(FIX, "widget-counter"), cards, { recursive: true });
-    editJson(join(cards, "capability.json"), (m) => Object.assign(m, { id: "chat-count", name: "Chat Count" }));
-    const counted = await sv.admin("install", { name: "Chat Count", purpose: "A card in a chat", dir: cards, wait: true });
-    rmSync(cards, { recursive: true, force: true });
-    if (counted.status !== "promoted") throw new Error(counted.log?.join("\n"));
-    const client = new Client({ name: "e2e", version: "0" });
-    await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
-    // A stand-in for a chat client, as the MCP Apps extension describes one: Hewn's widget page in a sandboxed frame
-    // with an origin of its own, under the extension's default policy, talking JSON-RPC over postMessage. The page's
-    // tool calls go to Hewn as the chat's agent, as a real client sends them.
-    const pageHtml = ((await client.readResource({ uri: "ui://hewn/widget" })).contents[0] as { text: string }).text;
-    const DEFAULT_POLICY = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' data:; connect-src 'none'";
-    const sent: { name: string; args: Record<string, unknown> }[] = [];
-    let slow = 0;
-    const hostileHtml = `<div id="h" onclick="window.pwned = 1"><script>window.pwned = 2</${"script"}><img id="far" src="http://outside.test/p.png" alt=""><img id="err" src="x" onerror="window.pwned = 3" alt=""><a id="out" href="http://outside.test/go">go</a><meta http-equiv="refresh" content="0;url=http://outside.test/"><form action="http://outside.test/post"><input name="q"><button>send</button></form><iframe src="http://outside.test/f"></iframe><svg viewBox="0 0 10 10"><a href="http://outside.test/svg"><rect width="2" height="2"/></a><circle cx="5" cy="5" r="4"/><image href="http://outside.test/i.png"/></svg><p id="kept" style="color: red; background: url(http://outside.test/x.png)">kept</p></div>`;
-    const hostile = {
-      content: [{ type: "text", text: "x" }],
-      structuredContent: { capabilityId: "chat-taps", widget: "list", title: "List", size: "small", own: true, input: {}, view: { template: "text", text: "x" } },
-      _meta: { "tools.hewn/widget": { html: hostileHtml, css: `@import url("http://outside.test/a.css"); #h { background: url(http://outside.test/bg.png); }`, taps: [] } },
-    };
-    // CSS that reaches for the page around the drawing: Hewn's box, icon, buttons and words, and the page's size.
-    const reachCss = `
-      .r { color: rgb(1, 2, 3); animation: spin 1s infinite; }
-      .in { margin: 0; width: 60px; height: 40px; }
-      html, body, :root { background: rgb(255, 0, 0) !important; min-height: 3000px !important; }
-      #w, .jw-own, .jw-own-hold { width: 900px !important; height: 900px !important; }
-      .jw-mark, .jw-own-note, .jw-tap { display: none !important; }
-      #w::after { content: "said by the tool"; }
-      @scope (html) { body { background: rgb(255, 0, 0) !important; } .jw-mark { display: none !important; } }
-      @media all { body { outline: 5px solid rgb(255, 0, 0) !important; } }
-      @layer hewn { .jw-own { border-radius: 0 !important; } }
-      @property --border { syntax: "<color>"; inherits: true; initial-value: rgb(255, 0, 0); }
-      @font-face { font-family: "X"; src: local("Arial"); }
-      @keyframes spin { to { opacity: .5; } }
-      .jw-own-drawing { outline: 9px solid rgb(255, 0, 0) !important; }
-      :scope { position: fixed !important; inset: -200px !important; padding: 200px !important; z-index: 2147483647 !important; background: rgb(0, 0, 255) !important; pointer-events: auto !important; }
-      } body { background: rgb(255, 0, 0) !important; } .x {`;
-    const reach = {
-      content: [{ type: "text", text: "x" }],
-      structuredContent: { capabilityId: "chat-taps", widget: "list", title: "List", size: "small", own: true, icon: { glyph: "check", color: "green" }, input: {}, view: { template: "text", text: "x" } },
-      _meta: { "tools.hewn/widget": { html: `<div class="r"><p class="in" data-tap="0.0a1b2c3d">in</p><p id="more" hidden>more</p></div>`, css: reachCss, taps: [{ id: "0.0a1b2c3d", show: "more" }] } },
-    };
-    const chat = createServer(async (req, res) => {
-      const url = new URL(req.url ?? "/", "http://x");
-      if (url.pathname === "/view") return void res.writeHead(200, { "content-type": "text/html; charset=utf-8", "content-security-policy": DEFAULT_POLICY }).end(pageHtml);
-      if (url.pathname === "/canned/hostile" || url.pathname === "/canned/reach") return void res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(url.pathname.endsWith("reach") ? reach : hostile));
-      if (url.pathname === "/call") {
-        const { name, args } = JSON.parse(await new Promise<string>((ok) => { let b = ""; req.on("data", (c) => (b += c)); req.on("end", () => ok(b)); }));
-        sent.push({ name, args });
-        if (slow && name === "capabilities_invoke") await new Promise((r) => setTimeout(r, slow));
-        const result = await client.callTool({ name, arguments: args }, undefined, { timeout: 120_000 }).catch((e: Error) => ({ isError: true, content: [{ type: "text", text: JSON.stringify({ message: e.message }) }] }));
-        return void res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(result));
-      }
-      const dark = url.searchParams.get("theme") === "dark";
-      res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>A chat (stand-in)</title><body style="margin:0;padding:16px;background:${dark ? "#1f1f23" : "#f5f4f0"};color:${dark ? "#ddd" : "#222"};font:14px system-ui"><p style="margin:0 0 10px">Here is the widget:</p><div id="slot"></div><script>
-        const q = new URLSearchParams(location.search);
-        window.log = { sizes: [], calls: [], first: null };
-        const f = document.createElement("iframe");
-        f.setAttribute("sandbox", "allow-scripts");
-        f.style.cssText = "display:block;border:0;width:100%;height:40px";
-        f.src = "/view";
-        const send = (m) => f.contentWindow.postMessage({ jsonrpc: "2.0", ...m }, "*");
-        const call = (name, args) => fetch("/call", { method: "POST", body: JSON.stringify({ name, args }) }).then((r) => r.json());
-        addEventListener("message", async (e) => {
-          if (e.source !== f.contentWindow) return;
-          const m = e.data || {};
-          if (m.method === "ui/initialize") return send({ id: m.id, result: { protocolVersion: "2026-01-26", hostInfo: { name: "stand-in", version: "0" }, hostCapabilities: {}, hostContext: q.get("theme") ? { theme: q.get("theme") } : {} } });
-          if (m.method === "ui/notifications/initialized") {
-            log.first = q.get("canned") ? await fetch("/canned/" + q.get("canned")).then((r) => r.json()) : await call("widgets_show", JSON.parse(q.get("show")));
-            const pushed = { ...log.first };
-            if (q.has("strip")) delete pushed._meta;
-            return send({ method: "ui/notifications/tool-result", params: pushed });
-          }
-          if (m.method === "ui/notifications/size-changed") return void (log.sizes.push(m.params), (f.style.height = m.params.height + "px"));
-          if (m.method === "tools/call") return void (log.calls.push(m.params.name), send({ id: m.id, result: await call(m.params.name, m.params.arguments) }));
-        });
-        document.getElementById("slot").append(f);
-      </${"script"}>`);
-    });
-    await new Promise<void>((ok) => chat.listen(0, "127.0.0.1", ok));
-    const chatUrl = `http://127.0.0.1:${(chat.address() as AddressInfo).port}/`;
-    const MARKUP = /<(div|ul|li|span|p)\b|class=|data-tap|box-sizing/;
+    // The tools this step installs, deleted at its end whatever happens.
+    const made: string[] = [];
+    let passed = false;
     try {
-      for (const [width, theme] of [[900, "light"], [900, "dark"], [390, "light"], [390, "dark"]] as const) {
-        const where = `in a chat ${width} px wide, ${theme}`;
-        const ctx = await browser.newContext({ viewport: { width, height: 700 }, colorScheme: theme === "dark" ? "light" : "dark", ...(width < 640 ? { isMobile: true, hasTouch: true } : {}) });
-        const p = await ctx.newPage();
-        const outside: string[] = [];
-        p.on("request", (r: any) => void (/outside\.test/.test(r.url()) && outside.push(r.url())));
-        const open = async (query: string) => {
-          await p.goto(`${chatUrl}?theme=${theme}&${query}`);
-          return (await (await p.locator("iframe").elementHandle())!.contentFrame())!;
-        };
-        const shown = (args: Record<string, unknown>) => `show=${encodeURIComponent(JSON.stringify(args))}`;
-        const first = () => p.evaluate(() => (window as any).log.first);
-        const boxOf = (view: any) =>
-          view.evaluate(() => {
-            const box = document.querySelector("#w .jw-own")!.getBoundingClientRect();
-            return { w: Math.round(box.width), h: Math.round(box.height), theme: document.documentElement.dataset.theme, scheme: getComputedStyle(document.querySelector("#w .jw-own")!).colorScheme, mark: !!document.querySelector("#w .jw-own > .app-icon.jw-mark"), origin: self.origin };
-          });
-        try {
-          // No size named: 4 × 2. The chat client says light or dark, whatever the device prefers.
-          let view = await open(shown({ capabilityId: "chat-books", widget: "nightstand" }));
-          await view.locator("#w .jw-own .jw-own-drawing > *").first().waitFor({ timeout: 15_000 });
-          let r = await first();
-          if (r.structuredContent.size !== "medium" || r.structuredContent.own !== true) throw new Error(`${where}: with no size named, the chat got ${JSON.stringify([r.structuredContent.size, r.structuredContent.own])}`);
-          if (MARKUP.test(JSON.stringify({ content: r.content, structuredContent: r.structuredContent }))) throw new Error(`${where}: the model's side of the result holds markup`);
-          if (typeof r._meta?.["tools.hewn/widget"]?.html !== "string") throw new Error(`${where}: the drawing isn't in the result's _meta`);
-          let box = await boxOf(view);
-          if (JSON.stringify(box) !== JSON.stringify({ w: 338, h: 158, theme, scheme: theme, mark: true, origin: "null" })) throw new Error(`${where}: Reading List's widget is ${JSON.stringify(box)}`);
-          await p.waitForTimeout(300);
-          await p.screenshot({ path: shot(`widget-chat-${width}-${theme}`) });
-          if (width === 390) {
-            // A column under 338 px: the box keeps its size, and the page scrolls sideways to the rest.
-            await p.evaluate(() => void ((document.querySelector("iframe") as HTMLIFrameElement).style.width = "300px"));
-            await view.waitForFunction(() => innerWidth === 300);
-            box = await boxOf(view);
-            const scroll = await view.evaluate(() => { const s = document.scrollingElement!; return { w: s.scrollWidth, c: s.clientWidth }; });
-            if (box.w !== 338 || box.h !== 158 || scroll.w <= scroll.c) throw new Error(`${where}, in a 300 px column: the box is ${box.w} × ${box.h} and the page ${JSON.stringify(scroll)}`);
-            await p.screenshot({ path: shot(`widget-chat-300-${theme}`) });
-            await view.evaluate(() => void (document.scrollingElement!.scrollLeft = 1e4));
-            await p.waitForTimeout(200);
-            await p.screenshot({ path: shot(`widget-chat-300-scrolled-${theme}`) });
-            await p.evaluate(() => void ((document.querySelector("iframe") as HTMLIFrameElement).style.width = "100%"));
-            await view.waitForFunction(() => innerWidth > 300);
-          }
-          // A size the agent names.
-          view = await open(shown({ capabilityId: "chat-books", widget: "nightstand", size: "strip" }));
-          await view.locator("#w .jw-own .jw-own-drawing > *").first().waitFor({ timeout: 15_000 });
-          box = await boxOf(view);
-          if (box.w !== 158 || box.h !== 60) throw new Error(`${where}: a strip is ${box.w} × ${box.h}`);
-
-          // The list, large: Hewn's buttons over its tap targets, none for a tap that opens the tool's screen.
-          // The list each screen starts with: what the screen before left is ticked and cleared, then three items.
-          for (const item of (await run("widget_list")).items as { id: number; done: boolean }[]) if (!item.done) await run("toggle", { id: item.id });
-          await run("clear_done");
-          for (const name of ["Water the fern", "Call the plumber", "Post the letter"]) await run("add", { name });
-          const plumber = ((await run("widget_list")).items as { id: number; name: string }[]).find((i) => i.name === "Call the plumber")!.id;
-          view = await open(shown({ capabilityId: "chat-taps", widget: "list", size: "large" }));
-          const button = (name: string) => view.getByRole("button", { name, exact: true });
-          const press = (name: string) => (width < 640 ? button(name).tap() : button(name).click());
-          await button("Tick Call the plumber").waitFor({ timeout: 15_000 });
-          const rows = () => view.evaluate(() => [...document.querySelectorAll("#w .jw-own-drawing li")].map((li) => `${li.className ? "✓" : "○"} ${li.querySelector(".name")!.textContent}`).join(", "));
-          const names = await view.locator("#w .jw-own > .jw-tap").evaluateAll((all: Element[]) => all.map((b) => b.getAttribute("aria-label")).join());
-          if (names !== "Tick Water the fern,Tick Call the plumber,Tick Post the letter,About,Clear ticked") throw new Error(`${where}: the list's buttons are ${names}`);
-          if ((await view.evaluate(() => getComputedStyle(document.querySelector("#w .jw-own-drawing")!).pointerEvents)) !== "none") throw new Error(`${where}: the tool's drawing takes taps itself`);
-          box = await boxOf(view);
-          if (box.w !== 338 || box.h !== 354) throw new Error(`${where}: a large widget is ${box.w} × ${box.h}`);
-          // The chat client's frame is as tall as the page said it is.
-          const tall = await p.evaluate(() => [(window as any).log.sizes.at(-1)?.height, document.querySelector("iframe")!.getBoundingClientRect().height]);
-          if (!(tall[0] >= 354) || tall[0] !== tall[1]) throw new Error(`${where}: the page said it is ${tall[0]} px tall, and its frame is ${tall[1]}`);
-
-          // Run: the tapped part dims at once, no other tap is taken meanwhile, and the widget comes back redrawn. It
-          // went through the chat client, as the chat's agent: capabilities_invoke with the layout's input, then widgets_show.
-          sent.length = 0;
-          slow = 1300;
-          await press("Tick Call the plumber");
-          await view.locator('#w .jw-own > .jw-tap[aria-busy="true"]').waitFor({ timeout: 2000 });
-          await press("Tick Post the letter");
-          await view.locator("#w .jw-own.busy").waitFor({ timeout: 2000 });
-          if (width === 900) await p.screenshot({ path: shot(`widget-chat-busy-${theme}`) });
-          await view.locator("#w .jw-own-drawing li.done").waitFor({ timeout: 10_000 });
-          slow = 0;
-          if ((await rows()) !== "○ Water the fern, ✓ Call the plumber, ○ Post the letter") throw new Error(`${where}: after the tap the list is ${await rows()}`);
-          if (JSON.stringify(sent) !== JSON.stringify([{ name: "capabilities_invoke", args: { capabilityId: "chat-taps", operation: "toggle", operationVersion: 1, input: { id: plumber } } }, { name: "widgets_show", args: { capabilityId: "chat-taps", widget: "list", input: {}, size: "large" } }])) throw new Error(`${where}: a tap sent ${JSON.stringify(sent)}`);
-          if (await view.locator('#w .jw-own.busy, #w .jw-tap[aria-busy="true"]').count()) throw new Error(`${where}: the widget is still busy after its tap`);
-
-          // Show: a hidden part, with no call.
-          sent.length = 0;
-          await press("About");
-          await view.locator("#w #about:not([hidden])").waitFor({ timeout: 3000 });
-          if (sent.length) throw new Error(`${where}: showing a hidden part made a call: ${JSON.stringify(sent)}`);
-
-          // A destructive one waits for the owner, in Hewn. Stopped there, the widget says so under its box and
-          // nothing ran; allowed, it runs and the widget redraws.
-          const decide = async (name: string) => {
-            await page.goto(`${web}/#/accounts`);
-            const banner = page.locator(".blocking-banner:not([hidden])", { hasText: "is waiting for you" });
-            await banner.waitFor({ timeout: 20_000 });
-            await banner.getByRole("button", { name: "Review" }).click();
-            const sheet = page.locator("dialog[open]", { hasText: "wants to" });
-            await sheet.waitFor();
-            await sheet.getByRole("button", { name, exact: true }).click();
-          };
-          await press("Clear ticked");
-          await view.locator('#w .jw-own > .jw-tap[aria-busy="true"]').waitFor({ timeout: 2000 });
-          await decide("Stop");
-          const note = view.locator("#w .jw-own-note:not([hidden])");
-          await note.waitFor({ timeout: 10_000 });
-          if ((await note.textContent()) !== "“Clear ticked” was blocked in Hewn.") throw new Error(`${where}: stopped by the owner, the widget says "${await note.textContent()}"`);
-          // The line is Home's mark under a tile: the warn dot, then the words, 6 px under the box.
-          const line = await note.evaluate((n: Element) => {
-            const dot = n.querySelector(".dot.warn");
-            const box = document.querySelector("#w .jw-own")!.getBoundingClientRect();
-            return { dot: dot ? Math.round(dot.getBoundingClientRect().width) : 0, under: Math.round(n.getBoundingClientRect().top - box.bottom), sameColour: !!dot && getComputedStyle(dot).backgroundColor === getComputedStyle(n).color };
-          });
-          if (line.dot !== 8 || line.under !== 6 || !line.sameColour) throw new Error(`${where}: the line under the box isn't Home's mark: ${JSON.stringify(line)}`);
-          if ((await rows()) !== "○ Water the fern, ✓ Call the plumber, ○ Post the letter") throw new Error(`${where}: a stopped call changed the list: ${await rows()}`);
-          // The dim goes with the tap (the button's own short fade): nothing is left looking busy.
-          await view
-            .waitForFunction(() => [...document.querySelectorAll("#w .jw-own > .jw-tap")].every((b) => !b.hasAttribute("aria-busy") && getComputedStyle(b).backgroundColor === "rgba(0, 0, 0, 0)"), undefined, { timeout: 2000 })
-            .catch(() => {
-              throw new Error(`${where}: a stopped tap left a button looking busy`);
-            });
-          if (width === 900) await p.screenshot({ path: shot(`widget-chat-stopped-${theme}`) });
-          await press("Clear ticked");
-          await decide("Allow once");
-          await view.locator("#w .jw-own-drawing li.done").waitFor({ state: "detached", timeout: 10_000 });
-          if ((await rows()) !== "○ Water the fern, ○ Post the letter") throw new Error(`${where}: after Clear ticked the list is ${await rows()}`);
-          if (await note.count()) throw new Error(`${where}: the line under the box stayed after a tap that ran`);
-
-          // A chat client that keeps the result's _meta from the page: the words show as a card, then the page asks
-          // for the widget itself and draws it.
-          sent.length = 0;
-          view = await open(`strip&${shown({ capabilityId: "chat-taps", widget: "list", size: "large" })}`);
-          await view.locator("#w .jw-own .jw-own-drawing li").first().waitFor({ timeout: 15_000 });
-          if (sent.map((c) => c.name).join() !== "widgets_show,widgets_show") throw new Error(`${where}: without _meta the page made ${sent.map((c) => c.name)}`);
-
-          // A card widget draws under the page's policy as it did.
-          view = await open(shown({ capabilityId: "chat-count", widget: "count" }));
-          await view.locator("#w .jw .jw-value").waitFor({ timeout: 15_000 });
-          const card = await view.evaluate(() => ({ own: document.querySelectorAll("#w .jw-own").length, mark: !!document.querySelector("#w .jw > .app-icon.jw-mark"), tool: document.getElementById("tool")!.textContent }));
-          if (JSON.stringify(card) !== JSON.stringify({ own: 0, mark: true, tool: "" })) throw new Error(`${where}: a card widget in the chat is ${JSON.stringify(card)}`);
-
-          // What a tool wrote never runs, loads or leaves, whatever the markup: here a result as no Hewn would send one.
-          view = await open("canned=hostile");
-          await view.locator("#w .jw-own-drawing #kept").waitFor({ timeout: 15_000 });
-          await p.waitForTimeout(500);
-          const left = await view.evaluate(() => ({
-            ran: (window as any).pwned ?? null,
-            gone: document.querySelectorAll("#w .jw-own-drawing :is(script, a, meta, form, input, button, iframe, image)").length,
-            handlers: [...document.querySelectorAll("#w .jw-own-drawing *")].flatMap((e) => [...e.attributes].map((a) => a.name).filter((n) => n.startsWith("on") || n === "href" || n === "action")),
-            far: [document.querySelector("#far")?.getAttribute("src") ?? null, document.querySelector("#err")?.getAttribute("src") ?? null],
-            kept: [document.querySelector("#kept")?.textContent, document.querySelector("#kept")?.getAttribute("style") ?? null],
-            // Its CSS named outside addresses: none of it is in the page, only Hewn's empty scope.
-            css: [...(document.getElementById("tool") as HTMLStyleElement).sheet!.cssRules].map((r) => `${r.constructor.name}:${(r as CSSGroupingRule).cssRules.length}`).join(),
-            drawn: !!document.querySelector("#w .jw-own-drawing svg circle"),
-            at: location.pathname,
-          }));
-          const want = { ran: null, gone: 0, handlers: [], far: [null, null], kept: ["kept", null], css: "CSSScopeRule:0", drawn: true, at: "/view" };
-          if (JSON.stringify(left) !== JSON.stringify(want)) throw new Error(`${where}: the hostile drawing left ${JSON.stringify(left)}`);
-          if (outside.length) throw new Error(`${where}: the widget page loaded ${outside.join(", ")}`);
-
-          // A tool's CSS styles its drawing and nothing else of the page: not Hewn's box, icon, buttons or words, and
-          // not the page's size. Whatever it makes of the drawing's root stays inside the box and under the button.
-          view = await open("canned=reach");
-          await view.locator("#w .jw-own > .jw-tap").waitFor({ timeout: 15_000 });
-          await p.waitForTimeout(300);
-          const held = await view.evaluate(() => {
-            const css = (el: Element, pseudo?: string) => getComputedStyle(el, pseudo);
-            const box = document.querySelector("#w .jw-own")!, edge = box.getBoundingClientRect();
-            const button = document.querySelector("#w .jw-own > .jw-tap")!.getBoundingClientRect();
-            const at = (x: number, y: number) => document.elementFromPoint(x, y);
-            return {
-              drawn: [css(document.querySelector(".r")!).color, css(document.querySelector(".r")!).animationName, css(document.querySelector(".jw-own-drawing")!).position],
-              rules: [...(document.getElementById("tool") as HTMLStyleElement).sheet!.cssRules].map((r) => r.constructor.name).join(),
-              page: [css(document.body).backgroundColor, css(document.documentElement).backgroundColor, css(document.body).outlineStyle, css(document.getElementById("w")!, "::after").content, css(document.body).getPropertyValue("--border") === "rgb(255, 0, 0)"],
-              box: [Math.round(edge.width), Math.round(edge.height), css(box).borderRadius === "0px", document.documentElement.scrollHeight < 400],
-              mark: css(document.querySelector("#w .jw-own > .jw-mark")!).display !== "none",
-              button: at(button.left + button.width / 2, button.top + button.height / 2)?.className,
-              inBox: !!at(edge.left + edge.width / 2, edge.bottom - 20)?.closest(".jw-own-drawing"),
-              pastBox: [at(edge.right + 30, edge.top + 20), at(edge.left + 20, edge.bottom + 30)].some((el) => el?.closest(".jw-own-drawing")),
-            };
-          });
-          const wantHeld = {
-            drawn: ["rgb(1, 2, 3)", "spin", "fixed"],
-            rules: "CSSScopeRule,CSSKeyframesRule",
-            page: ["rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)", "none", "none", false],
-            box: [158, 158, false, true],
-            mark: true,
-            button: "jw-tap",
-            inBox: true,
-            pastBox: false,
-          };
-          if (JSON.stringify(held) !== JSON.stringify(wantHeld)) throw new Error(`${where}: CSS that reaches for the page left ${JSON.stringify(held)}`);
-          if (width === 900 && theme === "light") await p.screenshot({ path: shot("widget-chat-held") });
-        } finally {
-          slow = 0;
-          await ctx.close();
+      const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-chat-taps-"));
+      cpSync(join(FIX, "widget-taps"), dir, { recursive: true });
+      editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "chat-taps", name: "Chat Taps" }));
+      made.push("chat-taps");
+      const installed = await sv.admin("install", { name: "Chat Taps", purpose: "Taps in a chat", dir, wait: true });
+      rmSync(dir, { recursive: true, force: true });
+      if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+      // The owner's own calls, through the owner's page.
+      const ownerCall = (capabilityId: string, operation: string, input: unknown = {}) =>
+        page.evaluate(
+          ([capabilityId, operation, input]: string[]) =>
+            fetch(`/api/capabilities/${capabilityId}/invoke`, { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ operation, input: JSON.parse(input) }) }).then(async (r) => (r.ok ? (await r.json()).result : Promise.reject(new Error(`${operation}: ${r.status}`)))),
+          [capabilityId, operation, JSON.stringify(input)],
+        );
+      const run = (operation: string, input: unknown = {}) => ownerCall("chat-taps", operation, input);
+      // Hewn's Reading List (the shelf's, whose widget is its own drawing at all four sizes), with two books being read.
+      const books = mkdtempSync(join(tmpdir(), "hewn-e2e-chat-books-"));
+      cpSync(join(FIX, "../../seeds/reading-list"), books, { recursive: true });
+      editJson(join(books, "capability.json"), (m) => Object.assign(m, { id: "chat-books", name: "Chat Books" }));
+      made.push("chat-books");
+      const shelved = await sv.admin("install", { name: "Chat Books", purpose: "Books in a chat", dir: books, wait: true });
+      rmSync(books, { recursive: true, force: true });
+      if (shelved.status !== "promoted") throw new Error(shelved.log?.join("\n"));
+      for (const [title, author, pages, page] of [["Middlemarch", "George Eliot", 880, 308], ["The Left Hand of Darkness", "Ursula K. Le Guin", 304, 241]] as const) {
+        await ownerCall("chat-books", "add_book", { title, author, pages, status: "reading" });
+        const book = ((await ownerCall("chat-books", "list_books", { status: "reading" })).books as { bookId: string; title: string }[]).find((b) => b.title === title)!;
+        await ownerCall("chat-books", "set_progress", { bookId: book.bookId, page });
+      }
+      // A tool with a card widget, to see one draw under the page's policy.
+      const cards = mkdtempSync(join(tmpdir(), "hewn-e2e-chat-count-"));
+      cpSync(join(FIX, "widget-counter"), cards, { recursive: true });
+      editJson(join(cards, "capability.json"), (m) => Object.assign(m, { id: "chat-count", name: "Chat Count" }));
+      made.push("chat-count");
+      const counted = await sv.admin("install", { name: "Chat Count", purpose: "A card in a chat", dir: cards, wait: true });
+      rmSync(cards, { recursive: true, force: true });
+      if (counted.status !== "promoted") throw new Error(counted.log?.join("\n"));
+      const client = new Client({ name: "e2e", version: "0" });
+      await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
+      // A stand-in for a chat client, as the MCP Apps extension describes one: Hewn's widget page in a sandboxed frame
+      // with an origin of its own, under the extension's default policy, talking JSON-RPC over postMessage. The page's
+      // tool calls go to Hewn as the chat's agent, as a real client sends them.
+      const pageHtml = ((await client.readResource({ uri: "ui://hewn/widget" })).contents[0] as { text: string }).text;
+      const DEFAULT_POLICY = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' data:; connect-src 'none'";
+      const sent: { name: string; args: Record<string, unknown> }[] = [];
+      let slow = 0;
+      const hostileHtml = `<div id="h" onclick="window.pwned = 1"><script>window.pwned = 2</${"script"}><img id="far" src="http://outside.test/p.png" alt=""><img id="err" src="x" onerror="window.pwned = 3" alt=""><a id="out" href="http://outside.test/go">go</a><meta http-equiv="refresh" content="0;url=http://outside.test/"><form action="http://outside.test/post"><input name="q"><button>send</button></form><iframe src="http://outside.test/f"></iframe><svg viewBox="0 0 10 10"><a href="http://outside.test/svg"><rect width="2" height="2"/></a><circle cx="5" cy="5" r="4"/><image href="http://outside.test/i.png"/></svg><p id="kept" style="color: red; background: url(http://outside.test/x.png)">kept</p></div>`;
+      const hostile = {
+        content: [{ type: "text", text: "x" }],
+        structuredContent: { capabilityId: "chat-taps", widget: "list", title: "List", size: "small", own: true, input: {}, view: { template: "text", text: "x" } },
+        _meta: { "tools.hewn/widget": { html: hostileHtml, css: `@import url("http://outside.test/a.css"); #h { background: url(http://outside.test/bg.png); }`, taps: [] } },
+      };
+      // CSS that reaches for the page around the drawing: Hewn's box, icon, buttons and words, and the page's size.
+      const reachCss = `
+        .r { color: rgb(1, 2, 3); animation: spin 1s infinite; }
+        .in { margin: 0; width: 60px; height: 40px; }
+        :root[data-theme="dark"] .in { color: rgb(7, 8, 9); }
+        html[data-theme="light"] > body .r .in { color: rgb(4, 5, 6); }
+        html, body, :root { background: rgb(255, 0, 0) !important; min-height: 3000px !important; }
+        #w, .jw-own, .jw-own-hold { width: 900px !important; height: 900px !important; }
+        .jw-mark, .jw-own-note, .jw-tap { display: none !important; }
+        #w::after { content: "said by the tool"; }
+        @scope (html) { body { background: rgb(255, 0, 0) !important; } .jw-mark { display: none !important; } }
+        @media all { body { outline: 5px solid rgb(255, 0, 0) !important; } }
+        @layer hewn { .jw-own { border-radius: 0 !important; } }
+        @property --border { syntax: "<color>"; inherits: true; initial-value: rgb(255, 0, 0); }
+        @font-face { font-family: "X"; src: local("Arial"); }
+        @keyframes spin { to { opacity: .5; } }
+        @keyframes ws-pulse { from { background: rgb(255, 0, 0); } }
+        .jw-own-drawing { outline: 9px solid rgb(255, 0, 0) !important; }
+        :scope { position: fixed !important; inset: -200px !important; padding: 200px !important; z-index: 2147483647 !important; background: rgb(0, 0, 255) !important; pointer-events: auto !important; }
+        } body { background: rgb(255, 0, 0) !important; } .x {`;
+      const reach = {
+        content: [{ type: "text", text: "x" }],
+        structuredContent: { capabilityId: "chat-taps", widget: "list", title: "List", size: "small", own: true, icon: { glyph: "check", color: "green" }, input: {}, view: { template: "text", text: "x" } },
+        _meta: { "tools.hewn/widget": { html: `<div class="r"><p class="in" data-tap="0.0a1b2c3d">in</p><p id="more" hidden>more</p></div>`, css: reachCss, taps: [{ id: "0.0a1b2c3d", show: "more" }] } },
+      };
+      const chat = createServer(async (req, res) => {
+        const url = new URL(req.url ?? "/", "http://x");
+        if (url.pathname === "/view") return void res.writeHead(200, { "content-type": "text/html; charset=utf-8", "content-security-policy": DEFAULT_POLICY }).end(pageHtml);
+        if (url.pathname === "/canned/hostile" || url.pathname === "/canned/reach") return void res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(url.pathname.endsWith("reach") ? reach : hostile));
+        if (url.pathname === "/call") {
+          const { name, args } = JSON.parse(await new Promise<string>((ok) => { let b = ""; req.on("data", (c) => (b += c)); req.on("end", () => ok(b)); }));
+          sent.push({ name, args });
+          if (slow && name === "capabilities_invoke") await new Promise((r) => setTimeout(r, slow));
+          const result = await client.callTool({ name, arguments: args }, undefined, { timeout: 120_000 }).catch((e: Error) => ({ isError: true, content: [{ type: "text", text: JSON.stringify({ message: e.message }) }] }));
+          return void res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(result));
         }
+        const dark = url.searchParams.get("theme") === "dark";
+        res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>A chat (stand-in)</title><body style="margin:0;padding:16px;background:${dark ? "#1f1f23" : "#f5f4f0"};color:${dark ? "#ddd" : "#222"};font:14px system-ui"><p style="margin:0 0 10px">Here is the widget:</p><div id="slot"></div><script>
+          const q = new URLSearchParams(location.search);
+          window.log = { sizes: [], calls: [], first: null };
+          const f = document.createElement("iframe");
+          f.setAttribute("sandbox", "allow-scripts");
+          f.style.cssText = "display:block;border:0;width:100%;height:40px";
+          f.src = "/view";
+          const send = (m) => f.contentWindow.postMessage({ jsonrpc: "2.0", ...m }, "*");
+          const call = (name, args) => fetch("/call", { method: "POST", body: JSON.stringify({ name, args }) }).then((r) => r.json());
+          addEventListener("message", async (e) => {
+            if (e.source !== f.contentWindow) return;
+            const m = e.data || {};
+            if (m.method === "ui/initialize") return send({ id: m.id, result: { protocolVersion: "2026-01-26", hostInfo: { name: "stand-in", version: "0" }, hostCapabilities: {}, hostContext: q.get("theme") ? { theme: q.get("theme") } : {} } });
+            if (m.method === "ui/notifications/initialized") {
+              log.first = q.get("canned") ? await fetch("/canned/" + q.get("canned")).then((r) => r.json()) : await call("widgets_show", JSON.parse(q.get("show")));
+              const pushed = { ...log.first };
+              if (q.has("strip")) delete pushed._meta;
+              return send({ method: "ui/notifications/tool-result", params: pushed });
+            }
+            if (m.method === "ui/notifications/size-changed") return void (log.sizes.push(m.params), (f.style.height = m.params.height + "px"));
+            if (m.method === "tools/call") return void (log.calls.push(m.params.name), send({ id: m.id, result: await call(m.params.name, m.params.arguments) }));
+          });
+          document.getElementById("slot").append(f);
+        </${"script"}>`);
+      });
+      await new Promise<void>((ok) => chat.listen(0, "127.0.0.1", ok));
+      const chatUrl = `http://127.0.0.1:${(chat.address() as AddressInfo).port}/`;
+      const MARKUP = /<(div|ul|li|span|p)\b|class=|data-tap|box-sizing/;
+      try {
+        for (const [width, theme] of [[900, "light"], [900, "dark"], [390, "light"], [390, "dark"]] as const) {
+          const where = `in a chat ${width} px wide, ${theme}`;
+          const ctx = await browser.newContext({ viewport: { width, height: 700 }, colorScheme: theme === "dark" ? "light" : "dark", ...(width < 640 ? { isMobile: true, hasTouch: true } : {}) });
+          const p = await ctx.newPage();
+          const outside: string[] = [];
+          p.on("request", (r: any) => void (/outside\.test/.test(r.url()) && outside.push(r.url())));
+          const open = async (query: string) => {
+            await p.goto(`${chatUrl}?theme=${theme}&${query}`);
+            return (await (await p.locator("iframe").elementHandle())!.contentFrame())!;
+          };
+          const shown = (args: Record<string, unknown>) => `show=${encodeURIComponent(JSON.stringify(args))}`;
+          const first = () => p.evaluate(() => (window as any).log.first);
+          const boxOf = (view: any) =>
+            view.evaluate(() => {
+              const box = document.querySelector("#w .jw-own")!.getBoundingClientRect();
+              return { w: Math.round(box.width), h: Math.round(box.height), theme: document.documentElement.dataset.theme, scheme: getComputedStyle(document.querySelector("#w .jw-own")!).colorScheme, mark: !!document.querySelector("#w .jw-own > .app-icon.jw-mark"), origin: self.origin };
+            });
+          try {
+            // No size named: 4 × 2. The chat client says light or dark, whatever the device prefers.
+            let view = await open(shown({ capabilityId: "chat-books", widget: "nightstand" }));
+            await view.locator("#w .jw-own .jw-own-drawing > *").first().waitFor({ timeout: 15_000 });
+            let r = await first();
+            if (r.structuredContent.size !== "medium" || r.structuredContent.own !== true) throw new Error(`${where}: with no size named, the chat got ${JSON.stringify([r.structuredContent.size, r.structuredContent.own])}`);
+            if (MARKUP.test(JSON.stringify({ content: r.content, structuredContent: r.structuredContent }))) throw new Error(`${where}: the model's side of the result holds markup`);
+            if (typeof r._meta?.["tools.hewn/widget"]?.html !== "string") throw new Error(`${where}: the drawing isn't in the result's _meta`);
+            let box = await boxOf(view);
+            if (JSON.stringify(box) !== JSON.stringify({ w: 338, h: 158, theme, scheme: theme, mark: true, origin: "null" })) throw new Error(`${where}: Reading List's widget is ${JSON.stringify(box)}`);
+            await p.waitForTimeout(300);
+            await p.screenshot({ path: shot(`widget-chat-${width}-${theme}`) });
+            if (width === 390) {
+              // A column under 338 px: the box keeps its size, and the page scrolls sideways to the rest.
+              await p.evaluate(() => void ((document.querySelector("iframe") as HTMLIFrameElement).style.width = "300px"));
+              await view.waitForFunction(() => innerWidth === 300);
+              box = await boxOf(view);
+              const scroll = await view.evaluate(() => { const s = document.scrollingElement!; return { w: s.scrollWidth, c: s.clientWidth }; });
+              if (box.w !== 338 || box.h !== 158 || scroll.w <= scroll.c) throw new Error(`${where}, in a 300 px column: the box is ${box.w} × ${box.h} and the page ${JSON.stringify(scroll)}`);
+              await p.screenshot({ path: shot(`widget-chat-300-${theme}`) });
+              await view.evaluate(() => void (document.scrollingElement!.scrollLeft = 1e4));
+              await p.waitForTimeout(200);
+              await p.screenshot({ path: shot(`widget-chat-300-scrolled-${theme}`) });
+              await p.evaluate(() => void ((document.querySelector("iframe") as HTMLIFrameElement).style.width = "100%"));
+              await view.waitForFunction(() => innerWidth > 300);
+            }
+            // A size the agent names.
+            view = await open(shown({ capabilityId: "chat-books", widget: "nightstand", size: "strip" }));
+            await view.locator("#w .jw-own .jw-own-drawing > *").first().waitFor({ timeout: 15_000 });
+            box = await boxOf(view);
+            if (box.w !== 158 || box.h !== 60) throw new Error(`${where}: a strip is ${box.w} × ${box.h}`);
+
+            // The list, large: Hewn's buttons over its tap targets, none for a tap that opens the tool's screen.
+            // The list each screen starts with: what the screen before left is ticked and cleared, then three items.
+            for (const item of (await run("widget_list")).items as { id: number; done: boolean }[]) if (!item.done) await run("toggle", { id: item.id });
+            await run("clear_done");
+            for (const name of ["Water the fern", "Call the plumber", "Post the letter"]) await run("add", { name });
+            const plumber = ((await run("widget_list")).items as { id: number; name: string }[]).find((i) => i.name === "Call the plumber")!.id;
+            view = await open(shown({ capabilityId: "chat-taps", widget: "list", size: "large" }));
+            const button = (name: string) => view.getByRole("button", { name, exact: true });
+            const press = (name: string) => (width < 640 ? button(name).tap() : button(name).click());
+            await button("Tick Call the plumber").waitFor({ timeout: 15_000 });
+            const rows = () => view.evaluate(() => [...document.querySelectorAll("#w .jw-own-drawing li")].map((li) => `${li.className ? "✓" : "○"} ${li.querySelector(".name")!.textContent}`).join(", "));
+            const names = await view.locator("#w .jw-own > .jw-tap").evaluateAll((all: Element[]) => all.map((b) => b.getAttribute("aria-label")).join());
+            if (names !== "Tick Water the fern,Tick Call the plumber,Tick Post the letter,About,Clear ticked") throw new Error(`${where}: the list's buttons are ${names}`);
+            if ((await view.evaluate(() => getComputedStyle(document.querySelector("#w .jw-own-drawing")!).pointerEvents)) !== "none") throw new Error(`${where}: the tool's drawing takes taps itself`);
+            box = await boxOf(view);
+            if (box.w !== 338 || box.h !== 354) throw new Error(`${where}: a large widget is ${box.w} × ${box.h}`);
+            // The chat client's frame is as tall as the page said it is.
+            const tall = await p.evaluate(() => [(window as any).log.sizes.at(-1)?.height, document.querySelector("iframe")!.getBoundingClientRect().height]);
+            if (!(tall[0] >= 354) || tall[0] !== tall[1]) throw new Error(`${where}: the page said it is ${tall[0]} px tall, and its frame is ${tall[1]}`);
+
+            // Run: the tapped part dims at once, no other tap is taken meanwhile, and the widget comes back redrawn. It
+            // went through the chat client, as the chat's agent: capabilities_invoke with the layout's input, then widgets_show.
+            sent.length = 0;
+            slow = 1300;
+            await press("Tick Call the plumber");
+            await view.locator('#w .jw-own > .jw-tap[aria-busy="true"]').waitFor({ timeout: 2000 });
+            await press("Tick Post the letter");
+            await view.locator("#w .jw-own.busy").waitFor({ timeout: 2000 });
+            if (width === 900) await p.screenshot({ path: shot(`widget-chat-busy-${theme}`) });
+            await view.locator("#w .jw-own-drawing li.done").waitFor({ timeout: 10_000 });
+            slow = 0;
+            if ((await rows()) !== "○ Water the fern, ✓ Call the plumber, ○ Post the letter") throw new Error(`${where}: after the tap the list is ${await rows()}`);
+            if (JSON.stringify(sent) !== JSON.stringify([{ name: "capabilities_invoke", args: { capabilityId: "chat-taps", operation: "toggle", operationVersion: 1, input: { id: plumber } } }, { name: "widgets_show", args: { capabilityId: "chat-taps", widget: "list", input: {}, size: "large" } }])) throw new Error(`${where}: a tap sent ${JSON.stringify(sent)}`);
+            if (await view.locator('#w .jw-own.busy, #w .jw-tap[aria-busy="true"]').count()) throw new Error(`${where}: the widget is still busy after its tap`);
+
+            // Show: a hidden part, with no call.
+            sent.length = 0;
+            await press("About");
+            await view.locator("#w #about:not([hidden])").waitFor({ timeout: 3000 });
+            if (sent.length) throw new Error(`${where}: showing a hidden part made a call: ${JSON.stringify(sent)}`);
+
+            // A destructive one waits for the owner, in Hewn. Stopped there, the widget says so under its box and
+            // nothing ran; allowed, it runs and the widget redraws.
+            const decide = async (name: string) => {
+              await page.goto(`${web}/#/accounts`);
+              const banner = page.locator(".blocking-banner:not([hidden])", { hasText: "is waiting for you" });
+              await banner.waitFor({ timeout: 20_000 });
+              await banner.getByRole("button", { name: "Review" }).click();
+              const sheet = page.locator("dialog[open]", { hasText: "wants to" });
+              await sheet.waitFor();
+              await sheet.getByRole("button", { name, exact: true }).click();
+            };
+            await press("Clear ticked");
+            await view.locator('#w .jw-own > .jw-tap[aria-busy="true"]').waitFor({ timeout: 2000 });
+            await decide("Stop");
+            const note = view.locator("#w .jw-own-note:not([hidden])");
+            await note.waitFor({ timeout: 10_000 });
+            if ((await note.textContent()) !== "“Clear ticked” was blocked in Hewn.") throw new Error(`${where}: stopped by the owner, the widget says "${await note.textContent()}"`);
+            // The line is Home's mark under a tile: the warn dot, then the words, 6 px under the box.
+            const line = await note.evaluate((n: Element) => {
+              const dot = n.querySelector(".dot.warn");
+              const box = document.querySelector("#w .jw-own")!.getBoundingClientRect();
+              return { dot: dot ? Math.round(dot.getBoundingClientRect().width) : 0, under: Math.round(n.getBoundingClientRect().top - box.bottom), sameColour: !!dot && getComputedStyle(dot).backgroundColor === getComputedStyle(n).color };
+            });
+            if (line.dot !== 8 || line.under !== 6 || !line.sameColour) throw new Error(`${where}: the line under the box isn't Home's mark: ${JSON.stringify(line)}`);
+            if ((await rows()) !== "○ Water the fern, ✓ Call the plumber, ○ Post the letter") throw new Error(`${where}: a stopped call changed the list: ${await rows()}`);
+            // The dim goes with the tap (the button's own short fade): nothing is left looking busy.
+            await view
+              .waitForFunction(() => [...document.querySelectorAll("#w .jw-own > .jw-tap")].every((b) => !b.hasAttribute("aria-busy") && getComputedStyle(b).backgroundColor === "rgba(0, 0, 0, 0)"), undefined, { timeout: 2000 })
+              .catch(() => {
+                throw new Error(`${where}: a stopped tap left a button looking busy`);
+              });
+            if (width === 900) await p.screenshot({ path: shot(`widget-chat-stopped-${theme}`) });
+            await press("Clear ticked");
+            await decide("Allow once");
+            await view.locator("#w .jw-own-drawing li.done").waitFor({ state: "detached", timeout: 10_000 });
+            if ((await rows()) !== "○ Water the fern, ○ Post the letter") throw new Error(`${where}: after Clear ticked the list is ${await rows()}`);
+            if (await note.count()) throw new Error(`${where}: the line under the box stayed after a tap that ran`);
+
+            // A chat client that keeps the result's _meta from the page: the words show as a card, then the page asks
+            // for the widget itself and draws it.
+            sent.length = 0;
+            view = await open(`strip&${shown({ capabilityId: "chat-taps", widget: "list", size: "large" })}`);
+            await view.locator("#w .jw-own .jw-own-drawing li").first().waitFor({ timeout: 15_000 });
+            if (sent.map((c) => c.name).join() !== "widgets_show,widgets_show") throw new Error(`${where}: without _meta the page made ${sent.map((c) => c.name)}`);
+
+            // A card widget draws under the page's policy as it did.
+            view = await open(shown({ capabilityId: "chat-count", widget: "count" }));
+            await view.locator("#w .jw .jw-value").waitFor({ timeout: 15_000 });
+            const card = await view.evaluate(() => ({ own: document.querySelectorAll("#w .jw-own").length, mark: !!document.querySelector("#w .jw > .app-icon.jw-mark"), tool: document.getElementById("tool")!.textContent }));
+            if (JSON.stringify(card) !== JSON.stringify({ own: 0, mark: true, tool: "" })) throw new Error(`${where}: a card widget in the chat is ${JSON.stringify(card)}`);
+
+            // What a tool wrote never runs, loads or leaves, whatever the markup: here a result as no Hewn would send one.
+            view = await open("canned=hostile");
+            await view.locator("#w .jw-own-drawing #kept").waitFor({ timeout: 15_000 });
+            await p.waitForTimeout(500);
+            const left = await view.evaluate(() => ({
+              ran: (window as any).pwned ?? null,
+              gone: document.querySelectorAll("#w .jw-own-drawing :is(script, a, meta, form, input, button, iframe, image)").length,
+              handlers: [...document.querySelectorAll("#w .jw-own-drawing *")].flatMap((e) => [...e.attributes].map((a) => a.name).filter((n) => n.startsWith("on") || n === "href" || n === "action")),
+              far: [document.querySelector("#far")?.getAttribute("src") ?? null, document.querySelector("#err")?.getAttribute("src") ?? null],
+              kept: [document.querySelector("#kept")?.textContent, document.querySelector("#kept")?.getAttribute("style") ?? null],
+              // Its CSS named outside addresses: none of it is in the page, only Hewn's empty scope.
+              css: [...(document.getElementById("tool") as HTMLStyleElement).sheet!.cssRules].map((r) => `${r.constructor.name}:${(r as CSSGroupingRule).cssRules.length}`).join(),
+              drawn: !!document.querySelector("#w .jw-own-drawing svg circle"),
+              at: location.pathname,
+            }));
+            const want = { ran: null, gone: 0, handlers: [], far: [null, null], kept: ["kept", null], css: "CSSScopeRule:0", drawn: true, at: "/view" };
+            if (JSON.stringify(left) !== JSON.stringify(want)) throw new Error(`${where}: the hostile drawing left ${JSON.stringify(left)}`);
+            if (outside.length) throw new Error(`${where}: the widget page loaded ${outside.join(", ")}`);
+
+            // A tool's CSS styles its drawing and nothing else of the page: not Hewn's box, icon, buttons or words, and
+            // not the page's size. Whatever it makes of the drawing's root stays inside the box and under the button.
+            view = await open("canned=reach");
+            await view.locator("#w .jw-own > .jw-tap").waitFor({ timeout: 15_000 });
+            await p.waitForTimeout(300);
+            const held = await view.evaluate(() => {
+              const css = (el: Element, pseudo?: string) => getComputedStyle(el, pseudo);
+              const box = document.querySelector("#w .jw-own")!, edge = box.getBoundingClientRect();
+              const button = document.querySelector("#w .jw-own > .jw-tap")!.getBoundingClientRect();
+              const at = (x: number, y: number) => document.elementFromPoint(x, y);
+              return {
+                drawn: [css(document.querySelector(".r")!).color, css(document.querySelector(".r")!).animationName, css(document.querySelector(".jw-own-drawing")!).position],
+                theme: css(document.querySelector(".in")!).color,
+                rules: [...(document.getElementById("tool") as HTMLStyleElement).sheet!.cssRules].map((r) => r.constructor.name).join(),
+                page: [css(document.body).backgroundColor, css(document.documentElement).backgroundColor, css(document.body).outlineStyle, css(document.getElementById("w")!, "::after").content, css(document.body).getPropertyValue("--border") === "rgb(255, 0, 0)"],
+                box: [Math.round(edge.width), Math.round(edge.height), css(box).borderRadius === "0px", document.documentElement.scrollHeight < 400],
+                mark: css(document.querySelector("#w .jw-own > .jw-mark")!).display !== "none",
+                button: at(button.left + button.width / 2, button.top + button.height / 2)?.className,
+                inBox: !!at(edge.left + edge.width / 2, edge.bottom - 20)?.closest(".jw-own-drawing"),
+                pastBox: [at(edge.right + 30, edge.top + 20), at(edge.left + 20, edge.bottom + 30)].some((el) => el?.closest(".jw-own-drawing")),
+              };
+            });
+            const wantHeld = {
+              drawn: ["rgb(1, 2, 3)", "spin", "fixed"],
+              // A rule that starts from the page (its light or dark) styles the drawing, as in Home's frame.
+              theme: theme === "dark" ? "rgb(7, 8, 9)" : "rgb(4, 5, 6)",
+              rules: "CSSScopeRule,CSSKeyframesRule",
+              page: ["rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)", "none", "none", false],
+              box: [158, 158, false, true],
+              mark: true,
+              button: "jw-tap",
+              inBox: true,
+              pastBox: false,
+            };
+            if (JSON.stringify(held) !== JSON.stringify(wantHeld)) throw new Error(`${where}: CSS that reaches for the page left ${JSON.stringify(held)}`);
+            if (width === 900 && theme === "light") await p.screenshot({ path: shot("widget-chat-held") });
+          } finally {
+            slow = 0;
+            await ctx.close();
+          }
+        }
+        passed = true;
+      } finally {
+        await client.close();
+        await new Promise((r) => chat.close(r));
       }
     } finally {
-      await client.close();
-      await new Promise((r) => chat.close(r));
-      for (const id of ["chat-taps", "chat-count", "chat-books"]) {
-        const gone = await page.evaluate((id: string) => fetch(`/api/capabilities/${id}`, { method: "DELETE", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ confirm: id }) }).then((r) => r.status), id);
-        if (gone !== 200) throw new Error(`deleting ${id}: ${gone}`);
+      // Every one is deleted, and what couldn't be is said once at the end: a throw here would hide the step's own error.
+      const left: string[] = [];
+      for (const id of made) {
+        const gone = await page
+          .evaluate((id: string) => fetch(`/api/capabilities/${id}`, { method: "DELETE", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ confirm: id }) }).then((r) => r.status), id)
+          .catch((e: Error) => e.message);
+        // 404: an install that didn't get as far as a tool left nothing to delete.
+        if (gone !== 200 && gone !== 404) left.push(`${id}: ${gone}`);
+      }
+      if (left.length) {
+        const said = `deleting the step's tools: ${left.join("; ")}`;
+        if (passed) throw new Error(said);
+        console.error(said);
       }
     }
   });
