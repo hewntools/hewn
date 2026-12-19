@@ -700,7 +700,9 @@ export function openMenu(items, x, y, { returnFocus } = {}) {
         "button",
         { role: on === undefined ? "menuitem" : "menuitemcheckbox", ...(on === undefined ? {} : { "aria-checked": String(on) }), class: o.danger ? "danger" : "", onclick: (e) => (e.stopPropagation(), closeMenu(), fn()) },
         label,
-        on && h("span", { class: "menu-check", "aria-hidden": "true" }, "✓"),
+        // A line that turns something on or off ends in the system's switch, showing which way it is. Inert: the line is
+        // what's pressed and what a screen reader reads (menuitemcheckbox, aria-checked).
+        on !== undefined && h("input", { type: "checkbox", class: "switch", checked: on, inert: true, tabIndex: -1, "aria-hidden": "true" }),
       );
       buttons.push(b);
       return b;

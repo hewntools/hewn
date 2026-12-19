@@ -4044,7 +4044,7 @@ export const operations = {
     }
   });
 
-  await step("a tool taken off Home with Edit Home's × comes back: \"Show on Home\" is a switch in its menu on its own page and on Info, where it has no tile; search marks it \"not on Home\"", async () => {
+  await step("a tool taken off Home with Edit Home's × comes back: \"Show on Home\" is a switch in its menu on its own page and on Info, where it has no tile; search marks it \"Hidden\"", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-back-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
     editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "back-counter", name: "Back Counter" }));
@@ -4059,7 +4059,7 @@ export const operations = {
     };
     const TILE = '.home-grid > .tile[data-id="back-counter"]';
     // The switch in an open menu: its role, whether it's on, and whether the check shows.
-    const switchIn = () => page.locator('.menu.context [role="menuitemcheckbox"]', { hasText: "Show on Home" }).evaluate((b: Element) => ({ checked: b.getAttribute("aria-checked"), check: !!b.querySelector(".menu-check") }));
+    const switchIn = () => page.locator('.menu.context [role="menuitemcheckbox"]', { hasText: "Show on Home" }).evaluate((b: Element) => ({ checked: b.getAttribute("aria-checked"), on: b.querySelector<HTMLInputElement>("input.switch[inert]")?.checked, inert: !!b.querySelector("input.switch[inert]") }));
     const more = () => page.locator(".glass-bar").getByRole("button", { name: "More" }).first();
     // What Home's API is asked for: the switch and search read Home's folders and hidden tools alone, never Home's whole
     // layout (it carries every widget's last view).
@@ -4086,7 +4086,7 @@ export const operations = {
       await page.getByPlaceholder("Search tools, pages and actions").fill("Back Counter");
       const found = page.locator(".palette-item").filter({ has: page.locator(".grow", { hasText: /^Back Counter$/ }) });
       await found.waitFor();
-      if ((await found.locator(".pill").textContent()) !== "not on Home") throw new Error(`search's line for a tool off Home: ${await found.textContent()}`);
+      if ((await found.locator(".pill").textContent()) !== "Hidden") throw new Error(`search's line for a tool off Home: ${await found.textContent()}`);
       if (!asked.includes("GET /api/home/folders") || asked.includes("GET /api/home")) throw new Error(`search asked Home's API for ${asked}`);
       await page.keyboard.press("Escape");
       // Its own page: the switch is off, and puts it back.
@@ -4096,7 +4096,7 @@ export const operations = {
       await more().click();
       const offThere = await switchIn();
       if (asked.join() !== "GET /api/home/folders") throw new Error(`opening the tool's menu asked Home's API for ${asked}`);
-      if (offThere.checked !== "false" || offThere.check) throw new Error(`on the tool's page, Show on Home: ${JSON.stringify(offThere)}`);
+      if (offThere.checked !== "false" || !offThere.inert || offThere.on) throw new Error(`on the tool's page, Show on Home: ${JSON.stringify(offThere)}`);
       await page.locator('.menu.context [role="menuitemcheckbox"]', { hasText: "Show on Home" }).click();
       await page.getByText("Back Counter is on Home again").waitFor();
       await until(false);
@@ -4104,7 +4104,7 @@ export const operations = {
       await page.goto(`${web}/#/c/back-counter`);
       await more().click();
       const onInfo = await switchIn();
-      if (onInfo.checked !== "true" || !onInfo.check) throw new Error(`on Info, Show on Home: ${JSON.stringify(onInfo)}`);
+      if (onInfo.checked !== "true" || !onInfo.on) throw new Error(`on Info, Show on Home: ${JSON.stringify(onInfo)}`);
       await page.locator('.menu.context [role="menuitemcheckbox"]', { hasText: "Show on Home" }).click();
       await page.getByText("Back Counter is off Home. Search still finds it.").waitFor();
       await until(true);
@@ -4117,7 +4117,7 @@ export const operations = {
       await page.locator(`${TILE}:not([hidden])`).waitFor();
       await page.locator(TILE).click({ button: "right" });
       const onHome = await switchIn();
-      if (onHome.checked !== "true" || !onHome.check) throw new Error(`on Home, the tile's Show on Home: ${JSON.stringify(onHome)}`);
+      if (onHome.checked !== "true" || !onHome.on) throw new Error(`on Home, the tile's Show on Home: ${JSON.stringify(onHome)}`);
       await page.keyboard.press("Escape");
     } finally {
       page.off("request", ask);

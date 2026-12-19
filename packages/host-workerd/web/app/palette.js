@@ -30,7 +30,7 @@ async function paletteItems() {
   const inFolder = (c) => (folderOf.has(c.id) ? h("span", { class: "small faint palette-folder" }, folderOf.get(c.id)) : null);
   // A tool taken off Home with Edit Home's × says so: search is where it is found then, and its menu puts it back.
   const offHome = new Set(hidden);
-  const notOnHome = (c) => offHome.has(c.id) && h("span", { class: "pill" }, "not on Home");
+  const notOnHome = (c) => offHome.has(c.id) && h("span", { class: "pill" }, "Hidden");
   // A new tool held for the owner too: opening it shows its review card.
   const all = [...capsMap.values()].filter((c) => c.version || c.building || c.held);
   const tools = all.filter((c) => c.kind !== "connection");

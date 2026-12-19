@@ -117,6 +117,7 @@ All v1 names are kept. Changes:
 - **Change is a core action**: Info leads with a "Change it" composer; opened capabilities show a Change… button in their bar; no-UI capabilities show a quiet "Just forms for now · Get a custom screen for it ›" at the foot of the Run view.
 - **Command palette** (⌘K, "/"): `.palette-btn` in the top bar; `dialog.palette` searches tools (Open; Change… and Info when you type), connections, actions (Do) and places (Go to). Actions and places carry Hewn's own glyphs on 24px grey tiles.
 - **Sample data only in screenshots.** Screenshots never show a real person's data.
+- **An on/off line in a menu** (Show on Home) ends in the switch (`input[type=checkbox].switch`), on or off as the thing is, not a check mark: the line is the `menuitemcheckbox` with `aria-checked`, and the switch in it is inert (the maintainer, 2026-12-19).
 
 ## Additions after the handoff (implemented in `packages/ui/src/ui.css`)
 Added while building the web client, for things the drop-in didn't cover. Tokens only.
