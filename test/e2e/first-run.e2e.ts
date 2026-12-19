@@ -5387,7 +5387,7 @@ export const operations = {
         return void res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(result));
       }
       const dark = url.searchParams.get("theme") === "dark";
-      res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(`<!doctype html><title>A chat (stand-in)</title><body style="margin:0;padding:16px;background:${dark ? "#1f1f23" : "#f5f4f0"};color:${dark ? "#ddd" : "#222"};font:14px system-ui"><p style="margin:0 0 10px">Here is the widget:</p><div id="slot"></div><script>
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>A chat (stand-in)</title><body style="margin:0;padding:16px;background:${dark ? "#1f1f23" : "#f5f4f0"};color:${dark ? "#ddd" : "#222"};font:14px system-ui"><p style="margin:0 0 10px">Here is the widget:</p><div id="slot"></div><script>
         const q = new URLSearchParams(location.search);
         window.log = { sizes: [], calls: [], first: null };
         const f = document.createElement("iframe");
@@ -5445,6 +5445,20 @@ export const operations = {
           if (JSON.stringify(box) !== JSON.stringify({ w: 338, h: 158, theme, scheme: theme, mark: true, origin: "null" })) throw new Error(`${where}: Reading List's widget is ${JSON.stringify(box)}`);
           await p.waitForTimeout(300);
           await p.screenshot({ path: shot(`widget-chat-${width}-${theme}`) });
+          if (width === 390) {
+            // A column under 338 px: the box keeps its size, and the page scrolls sideways to the rest.
+            await p.evaluate(() => void ((document.querySelector("iframe") as HTMLIFrameElement).style.width = "300px"));
+            await view.waitForFunction(() => innerWidth === 300);
+            box = await boxOf(view);
+            const scroll = await view.evaluate(() => { const s = document.scrollingElement!; return { w: s.scrollWidth, c: s.clientWidth }; });
+            if (box.w !== 338 || box.h !== 158 || scroll.w <= scroll.c) throw new Error(`${where}, in a 300 px column: the box is ${box.w} × ${box.h} and the page ${JSON.stringify(scroll)}`);
+            await p.screenshot({ path: shot(`widget-chat-300-${theme}`) });
+            await view.evaluate(() => void (document.scrollingElement!.scrollLeft = 1e4));
+            await p.waitForTimeout(200);
+            await p.screenshot({ path: shot(`widget-chat-300-scrolled-${theme}`) });
+            await p.evaluate(() => void ((document.querySelector("iframe") as HTMLIFrameElement).style.width = "100%"));
+            await view.waitForFunction(() => innerWidth > 300);
+          }
           // A size the agent names.
           view = await open(shown({ capabilityId: "chat-books", widget: "nightstand", size: "strip" }));
           await view.locator("#w .jw-own .jw-own-drawing > *").first().waitFor({ timeout: 15_000 });
