@@ -782,66 +782,32 @@ else console.log("started");`;
     }
   });
 
-  /**
-   * Start a check's browser beside a writer, like a helper process of the browser that ends a moment after it: the
-   * writer writes to the profile folder while the browser runs (once a millisecond, so as not to slow its start), and
-   * for `afterMs` more as fast as it can, then says in `wrote` how many of its writes went in. The browser is started
-   * with `exec` (the process close() ends is the browser itself); the writer has none of its pipes.
-   */
-  const withWriter = (dir: string, afterMs: number) => {
-    const writer = join(dir, "writer.mjs");
-    const wrote = join(dir, "wrote");
-    writeFileSync(
-      writer,
-      `import { writeFileSync } from "node:fs";
-const [, , browser, profile, wrote, after] = process.argv;
-const runs = () => {
-  try {
-    return process.kill(Number(browser), 0);
-  } catch {
-    return false;
-  }
-};
-const pause = new Int32Array(new SharedArrayBuffer(4));
-let n = 0;
-const write = () => {
-  try {
-    writeFileSync(profile + "/still-writing-" + (n % 20), "");
-    n++;
-  } catch {
-    // The folder is gone: nothing to write to, and it isn't made again.
-  }
-};
-for (const limit = Date.now() + 60_000; runs() && Date.now() < limit; ) (write(), Atomics.wait(pause, 0, 0, 1));
-for (const until = Date.now() + Number(after); Date.now() < until; ) write();
-writeFileSync(wrote, String(n));
-`,
-    );
+  test("close() removes the profile folder also when it can't be removed for a moment after the browser is gone (#402)", { skip: skip || (process.getuid?.() === 0 && "root removes a folder whatever its mode"), timeout: 60_000 }, async () => {
+    const dir = scratch();
+    // Like a helper process of the browser that ends a moment after it: a folder in the profile that can't be emptied
+    // (no write permission on it) until a second after the browser is gone. Every try in that second fails, on every
+    // system; a try after it succeeds.
     const wrapper = join(dir, "browser");
     writeFileSync(
       wrapper,
       `#!/bin/sh
 for a in "$@"; do case "$a" in --user-data-dir=*) profile="\${a#--user-data-dir=}" ;; esac; done
-"${process.execPath}" "${writer}" $$ "$profile" "${wrote}" ${afterMs} </dev/null >/dev/null 2>&1 3>&- 4>&- &
+mkdir -p "$profile/held" && : > "$profile/held/x" && chmod 555 "$profile/held"
+( while kill -0 $$ 2>/dev/null; do sleep 0.05; done; sleep 1; chmod 755 "$profile/held" ) </dev/null >/dev/null 2>&1 3>&- 4>&- &
 exec "${browser}" "$@"
 `,
       { mode: 0o755 },
     );
-    return { starter: start(dir, { close: true, browser: wrapper }), wrote: () => Number(readFileSync(wrote, "utf8")) };
-  };
-
-  test("close() removes the profile folder also when something still writes to it for a moment after the browser is gone (#402)", { skip, timeout: 60_000 }, async () => {
-    const dir = scratch();
-    const { starter, wrote } = withWriter(dir, 1000);
+    const starter = start(dir, { close: true, browser: wrapper });
     try {
       assert.deepEqual(await starter.ended, [0, null]);
-      assert.equal(await gone(dir), true, "no browser is left, and the writer is done");
-      assert.ok(wrote() > 0, "the writer wrote to the profile folder");
       assert.deepEqual(profiles(dir), [], "close() removed the folder");
+      assert.equal(await gone(dir), true, "no browser is left");
     } finally {
-      // A failure above can leave the writer writing for a moment: its group goes first, so the failure is what's said.
+      // A failure above can leave the folder held: it is let go, so the failure is what's said.
+      for (const name of profiles(dir)) if (existsSync(join(dir, name, "held"))) chmodSync(join(dir, name, "held"), 0o755);
       signalGroup(starter.proc.pid!, "SIGKILL", true);
-      rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 1 });
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 
@@ -862,7 +828,8 @@ exec "${browser}" "$@"
     const starter = start(dir, { close: true, browser: wrapper });
     try {
       // From "closing" on, close() alone: at most 3 s for the browser to go and 3.15 s of tries, with room for a slow machine.
-      await once(starter.proc.stdout!, "data");
+      // ("closing" is its first line; a starter that ends before it says nothing, and the test fails here, not later.)
+      assert.equal(await starter.started, true, "it got as far as close()");
       const closing = Date.now();
       assert.deepEqual(await starter.ended, [0, null]);
       const took = Date.now() - closing;
