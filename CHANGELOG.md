@@ -99,6 +99,7 @@ _Home on a phone, four cells across._
 - **Done on Edit Home's bar stays readable under the pointer in dark mode.** With the pointer over it, the green button's label turned near-white, which could hardly be read on the green. It keeps its dark label now.
 - While a tool was being built, or waited for your approval, an open Home read that build's whole log from the database every three seconds. It now reads only what the tile shows.
 - **A tool you hid from Home can be brought back.** **Show on Home** was only in the menu of the tool's tile on Home, and a hidden tool has no tile there. It is now an on/off switch in the tool's ••• menu on its own page, on its Info page and on its versions' pages too, and search marks a hidden tool *Hidden*. See [Using Hewn](docs/using-hewn.md#home).
+- **A widget button's long label ends in an ellipsis.** A label too long for its button was cut with no sign of it, and at small size a centred one was cut at both ends (Habits' *Done: Stretch for ten mi*). It now starts at the button's edge and ends in …, at every size. Habits ends a long name at a word, with the ellipsis.
 
 ## 0.4.16 (2026-12-17)
 

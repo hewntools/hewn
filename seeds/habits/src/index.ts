@@ -19,6 +19,17 @@ const isRealDate = (date: string) => {
   return !Number.isNaN(d.getTime()) && iso(d) === date;
 };
 
+/**
+ * A widget button's label: at most 24 characters (what Hewn takes). A longer one ends at a word, with an ellipsis,
+ * not in the middle of one.
+ */
+function buttonLabel(text: string, max = 24): string {
+  if (text.length <= max) return text;
+  // The last space with room for the ellipsis after it, looked for in the whole text: a word that ends at the cut stays.
+  const space = text.lastIndexOf(" ", max - 1);
+  return `${(space > max / 2 ? text.slice(0, space) : text.slice(0, max - 1)).trimEnd()}…`;
+}
+
 /** Longest run of consecutive days in an ascending list of dates. */
 function longestRun(dates: string[]): number {
   let best = 0;
@@ -113,7 +124,7 @@ export const operations = {
     const habits = day(db, today());
     const count = habits.filter((h) => h.done).length;
     const next = habits.find((h) => !h.done);
-    const buttons = next ? [{ label: `Done: ${next.name}`.slice(0, 24), operation: "check_in@1", input: { habitId: next.habitId } }] : [];
+    const buttons = next ? [{ label: buttonLabel(`Done: ${next.name}`), operation: "check_in@1", input: { habitId: next.habitId } }] : [];
     const list = {
       template: "list",
       items: habits.slice(0, 5).map((h) => ({ title: `${h.done ? "✓" : "○"} ${h.name}`, value: `${h.streak} d` })),
