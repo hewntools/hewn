@@ -770,7 +770,8 @@ export function openMenu(items, x, y, { returnFocus, title } = {}) {
         const b = h("button", { type: "button", role: "menuitem", class: "menu-item has-sub", "aria-haspopup": "menu", "aria-expanded": "false" }, glyph(it.icon), h("span", {}, it.sub));
         b.subItems = it.items.filter(Boolean);
         b.subLabel = it.sub;
-        b.onclick = (e) => (e.stopPropagation(), b.getAttribute("aria-expanded") === "true" && !sheet ? closeSub() : openSub(b, panel, false));
+        // A click opens it and never closes it: a mouse opened it on the way in, and the click that follows keeps it.
+        b.onclick = (e) => (e.stopPropagation(), (b.getAttribute("aria-expanded") !== "true" || sheet) && openSub(b, panel, false));
         // A pointer that rests on it opens it, as a desktop's menus do.
         b.addEventListener("pointerenter", (e) => e.pointerType === "mouse" && !sheet && openSub(b, panel, false));
         buttons.push(b);
