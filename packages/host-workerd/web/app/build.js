@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A build: its page, or the panel in the change drawer.
-import { actorLabel, api, appIcon, builderLabel, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, kindTag, pixelGlyph, rowCells, setWallpaper, shown, skeleton, stepRow, tintOf, toast, withCommand } from "../kit.js";
+import { actorLabel, api, appIcon, builderLabel, buttonWaits, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, kindTag, pixelGlyph, rowCells, setWallpaper, shown, skeleton, stepRow, tintOf, toast, withCommand } from "../kit.js";
 import { AGENT_CATALOG, agentTile, catalogOf } from "./agents.js";
 import { isDark, shotUrl, withTheme } from "./appearance.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
@@ -222,7 +222,11 @@ const reader = () => (settings?.builder && settings.builder !== "remote" ? build
 const readingBlock = (id, { fix, onRead, ...opts } = {}) => {
   const block = h("div", {});
   let read;
+  // The wait a reading's button shows (kit.js buttonWaits), ended when the panel is drawn again.
+  let waited = null;
   const draw = (busy = false) => {
+    waited?.(false);
+    waited = null;
     const warns = (read?.summary?.findings ?? []).filter((f) => f.kind === "warn");
     const open = readingsOpen.has(id);
     // Drawn again: Show or Hide keeps the keyboard's focus.
@@ -232,7 +236,7 @@ const readingBlock = (id, { fix, onRead, ...opts } = {}) => {
       draw();
       if (focused) block.querySelector(".look-toggle")?.focus();
     };
-    put(block, reviewReading(read, { ...opts, busy, who: reader(), read: () => readNow(), open, onToggle, ...(fix && warns.length ? { fix: fix(warns) } : {}) }));
+    put(block, reviewReading(read, { ...opts, busy, onBusy: (b) => (waited = buttonWaits(b)), who: reader(), read: () => readNow(), open, onToggle, ...(fix && warns.length ? { fix: fix(warns) } : {}) }));
     if (!busy) onRead?.(read, open);
   };
   // Asked for, the reading comes in open.
