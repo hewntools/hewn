@@ -5522,7 +5522,7 @@ export const operations = {
           await decide("Stop");
           const note = view.locator("#w .jw-own-note:not([hidden])");
           await note.waitFor({ timeout: 10_000 });
-          if ((await note.textContent()) !== "“Clear ticked” was stopped in Hewn.") throw new Error(`${where}: stopped by the owner, the widget says "${await note.textContent()}"`);
+          if ((await note.textContent()) !== "“Clear ticked” was blocked in Hewn.") throw new Error(`${where}: stopped by the owner, the widget says "${await note.textContent()}"`);
           // The line is Home's mark under a tile: the warn dot, then the words, 6 px under the box.
           const line = await note.evaluate((n: Element) => {
             const dot = n.querySelector(".dot.warn");

@@ -53,7 +53,7 @@ const errorText = (r) => {
 const tapSaid = (r, words) => {
   let e = {};
   try { e = JSON.parse(r.content.find((c) => c.type === "text").text) || {}; } catch {}
-  if (e.error === "forbidden" && /^the owner rejected /.test(e.message || "")) return "\u201c" + words + "\u201d was stopped in Hewn.";
+  if (e.error === "forbidden" && /^the owner rejected /.test(e.message || "")) return "\u201c" + words + "\u201d was blocked in Hewn.";
   if (e.error === "awaiting_confirmation") return "\u201c" + words + "\u201d waits for your OK in Hewn. Allow it there, then tap again.";
   return "\u201c" + words + "\u201d didn\u2019t work: " + (e.message || "no reason given.");
 };
