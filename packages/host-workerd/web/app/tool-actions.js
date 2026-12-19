@@ -109,6 +109,12 @@ function toolActions(c, { rename, extra } = {}) {
   return h("div", { class: "glass-bar" }, h("a", { href: changeHref(c) }, "Change…"), extra, more);
 }
 
+/** A menu beside its button that its new words made wider, back inside the window (a phone's sheet is the window's width). */
+const inView = (menu) => {
+  const over = menu.getBoundingClientRect().right - (innerWidth - 8);
+  if (over > 0 && !menu.classList.contains("sheet")) menu.style.left = `${Math.max(8, parseFloat(menu.style.left) - over)}px`;
+};
+
 /**
  * A tool's ••• menu away from Home, opened at once. Show on Home has its line from the start, doing nothing until Home's
  * answer comes; then it is filled in where it is, so nothing in the menu moves or is drawn again under a pointer, a
@@ -131,7 +137,7 @@ function moreMenu(btn, c, opts) {
   void homeSwitch(c).then((onHome) => {
     const drawn = [...menu.querySelectorAll(".menu-item")].find((b) => b.querySelector("span")?.textContent === "Show on Home");
     // No switch for it (a tool in a folder, or Home not read): the line says why, and goes on doing nothing.
-    if (!onHome.setOnHome) return void ((state.aside = onHome.aside), drawn && lineAside(drawn, onHome.aside));
+    if (!onHome.setOnHome) return void ((state.aside = onHome.aside), drawn && (lineAside(drawn, onHome.aside), inView(menu)));
     known = onHome;
     delete state.disabled;
     state.checked = onHome.onHome;
