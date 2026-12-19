@@ -36,7 +36,9 @@ Right-click a widget for its menu:
 - On top: **Refresh**, **Open**, **Options** (for a widget that takes options, such as which item to show: the same form as when you added it, with a preview) and **Change**.
 - Its sizes as a row of shapes, for a widget that comes in more than one: click one to switch.
 - **← Earlier** and **Later →**: its place on Home, one place at a time.
-- **More**, when it couldn't refresh: **Ask builder to fix this…**.
+- **More**, for its rarer lines:
+  - **Redraw in Reading List's own look…** (with its tool's name), on a card widget, one Hewn draws: it opens **Change** with the request already in the box, to have the tool draw the widget itself, in its own look. Change the words if you like; nothing goes until you press **Send**, and the widget keeps its place on Home.
+  - **Ask builder to fix this…**, when it couldn't refresh.
 - **Remove widget**, at the end.
 
 **Folders** keep tools together on Home. A folder holds tools only, and a tool is in one place.
