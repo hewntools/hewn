@@ -3847,17 +3847,21 @@ export const operations = {
   });
 
   await step("a widget's buttons on Home sit beside its tile's open action, not inside it, in Edit Home too; a screen reader is offered the open action by the tile's name and each button by its own; Tab reaches the open action, then the widget's buttons; Enter opens the tool, Space on a tap presses only that tap (#403)", async () => {
-    const installed = await sv.admin("install", { name: "Widget Taps", purpose: "Taps", dir: join(FIX, "widget-taps"), wait: true });
+    // A copy of the taps fixture under an id of its own: the one the step before deleted is kept, with its data.
+    const dir = join(root, "tile-taps");
+    cpSync(join(FIX, "widget-taps"), dir, { recursive: true });
+    writeFileSync(join(dir, "capability.json"), readFileSync(join(dir, "capability.json"), "utf8").replace('"id": "widget-taps"', '"id": "tile-taps"'));
+    const installed = await sv.admin("install", { name: "Widget Taps", purpose: "Taps", dir, wait: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
     const api = (path: string, method: string, body?: unknown) => page.evaluate(([path, method, body]: (string | undefined)[]) => fetch(path!, { method, headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body }).then((r) => r.status), [path, method, body === undefined ? undefined : JSON.stringify(body)]);
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     await ctx.addCookies(await page.context().cookies());
     const p = await ctx.newPage();
     try {
-      if ((await api("/api/capabilities/widget-taps/invoke", "POST", { operation: "add", input: { name: "Water the fern" } })) !== 200) throw new Error("adding an item to the list failed");
+      if ((await api("/api/capabilities/tile-taps/invoke", "POST", { operation: "add", input: { name: "Water the fern" } })) !== 200) throw new Error("adding an item to the list failed");
       // A card widget with a button of its own, a drawing with parts that take a tap, and the drawing that couldn't
       // refresh (from the step before last: its tool's notes still can't be read), with its mark under the tile.
-      if ((await api("/api/home/widgets", "POST", { id: "widget-taps", widget: "list", size: "large" })) !== 200) throw new Error("placing the list failed");
+      if ((await api("/api/home/widgets", "POST", { id: "tile-taps", widget: "list", size: "large" })) !== 200) throw new Error("placing the list failed");
       if ((await api("/api/home/widgets", "POST", { id: "widget-counter", widget: "count", size: "medium" })) !== 200) throw new Error("placing the counter failed");
       // Every control in Home's grid that sits inside a button, a link, or an element with the button role.
       const nested = () =>
@@ -3911,8 +3915,8 @@ export const operations = {
       await p.screenshot({ path: shot("tile-open-edit-home") });
     } finally {
       await ctx.close();
-      const gone = await api("/api/capabilities/widget-taps", "DELETE", { confirm: "widget-taps" });
-      if (gone !== 200) throw new Error(`deleting Widget Taps: ${gone}`);
+      const gone = await api("/api/capabilities/tile-taps", "DELETE", { confirm: "tile-taps" });
+      if (gone !== 200) throw new Error(`deleting the copy of Widget Taps: ${gone}`);
     }
   });
 
