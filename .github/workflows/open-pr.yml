@@ -29,9 +29,10 @@
 #   The token is a fine-grained token of the machine account, for this repository only. Its rights are Contents
 #   and Pull requests, read and write, and Actions, read. This job uses it to open and change pull requests, and
 #   for nothing else: Pull requests: write would do. The maintainer chose to reuse a token that was already made
-#   over making a narrower one. Should the environment's rule ever fail, what the rest reaches is held by the
-#   rulesets: no push to main or a release branch, no new release branch, no v* tag. A push to another branch is
-#   what the machine account's role allows already. A narrower token is a change of the secret, not of this file.
+#   over making a narrower one. Should the environment's rule ever fail, the rulesets still refuse it a push to
+#   main or a release branch, their deletion, a new release branch, and a v* tag. They do not hold the rest:
+#   a push to or the deletion of another branch, other tags, and GitHub releases. A narrower token is a change of
+#   the secret, not of this file.
 # - The job writes what it did into the comment that asked. That is how the session learns the number, and it is
 #   why a run that is started again does nothing: the comment no longer starts with that line. The answers are
 #   `Pull request: #N.`, `Could not open the pull request: <why>.` and, when a change of an open pull request is
