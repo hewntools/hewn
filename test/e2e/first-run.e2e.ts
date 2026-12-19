@@ -2874,6 +2874,30 @@ export const operations = {
           });
         const onHome = await grid();
         if (onHome.columns.join(" ") !== "68px 68px 68px") throw new Error(`Home with one small widget and New has columns ${onHome.columns.join(" ")}`);
+        // Alone on Home it has no moves; told it comes in one size, it has no row of shapes either: its menu has one rule,
+        // Remove widget's own, not one more above it.
+        const homeApi = /\/api\/home(\?.*)?$/;
+        await p.route(homeApi, async (route: any) => {
+          const res = await route.fetch();
+          const body = await res.json();
+          for (const e of body.layout ?? []) if (e.type === "widget" && e.id === "size-counter") e.sizes = ["small"];
+          await route.fulfill({ response: res, json: body });
+        });
+        try {
+          await p.reload();
+          await widget.waitFor();
+          await widget.click({ button: "right" });
+          const menu = p.locator(".menu.context");
+          await menu.waitFor();
+          const lines = await menu.evaluate((m: Element) => [...m.children].map((el) => (el.matches(".size-shapes") ? "[sizes]" : el.matches(".menu-icons") ? `[${[...el.children].map((b) => b.textContent).join(",")}]` : el.matches(".menu-pair") ? "[moves]" : el.tagName === "HR" ? (el.classList.contains("apart") ? "--" : "-") : el.textContent)).join(" "));
+          if (!/^\[Refresh,Open,(Options,)?Change\] -- Remove widget$/.test(lines)) throw new Error(`the menu of a widget alone on Home in one size: ${lines}`);
+          await p.keyboard.press("Escape");
+          await menu.waitFor({ state: "detached" });
+        } finally {
+          await p.unroute(homeApi);
+        }
+        await p.reload();
+        await widget.waitFor();
         await p.keyboard.press("e");
         await p.locator(".home-grid.editing").waitFor();
         const editing = await grid();
