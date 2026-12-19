@@ -323,10 +323,6 @@ button .loader svg, .btn .loader svg { filter: none; }
 .scroll-bar > i { position: relative; top: 5px; display: block; height: 4px; border-radius: var(--radius-sm); background: var(--text-3); }
 :has(+ .scroll-bar) { scrollbar-width: none; }
 :has(+ .scroll-bar)::-webkit-scrollbar { display: none; }
-/* Edit Home's × on a tool: on the corner of the 60 px icon, which stands 4 px in from its 68 px tile, so its 24 px box
-   starts 8 px left of the icon and 6 px above it. Here and not in ui.css, so a tool that places .edit-x itself keeps
-   its place. A widget's × (ui.css, .tile-widget .edit-x) outranks this. */
-.edit-x { left: -4px; }
 /* Edit Home: the grip at a widget's corner (drag to resize), and the faded way in at the window's corner. */
 .resize-grip { position: absolute; right: -5px; bottom: -5px; z-index: 2; width: 22px; height: 22px; border: solid var(--text); border-width: 0 3px 3px 0; border-bottom-right-radius: var(--radius-lg); opacity: .9; cursor: nwse-resize; touch-action: none; }
 .resize-grip::after { content: ""; position: absolute; inset: -9px; }

@@ -2988,7 +2988,9 @@ export const operations = {
           const done = document.querySelector<HTMLElement>(".topbar .glass-bar > button.primary")!;
           const style = getComputedStyle(done);
           const dot = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true })!;
-          // A colour as the browser paints it (the sheets give oklch), then its WCAG luminance.
+          // A colour as the browser paints it (the sheets give oklch), through the button's own filter (a primary button
+          // brightens under the pointer), then its WCAG luminance.
+          dot.filter = style.filter;
           const luminance = (colour: string) => {
             dot.clearRect(0, 0, 1, 1);
             dot.fillStyle = colour;

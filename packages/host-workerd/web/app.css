@@ -399,6 +399,10 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 /* F4 Edit Home */
 .edit-hint { white-space: nowrap; }
 .home-grid.editing .tile, .home-grid.editing .tile-widget { cursor: grab; }
+/* Edit Home's × on a tool: on the corner of the 60 px icon, which stands 4 px in from the 68 px tile, so its 24 px box
+   starts 8 px left of the icon and 6 px above it. Placed here: the part's own place (ui.css) is what a tool's own
+   .edit-x keeps. */
+.home-grid .tile .edit-x { left: -4px; }
 /* In A–Z order a folder doesn't drag; a widget does, and a tool does to go into a folder. */
 .home-grid.editing.az .tile[data-folder] { cursor: default; }
 /* The add sheet's sizes, side by side (.size-strip), on a card with no padding of its own; the small bar under them

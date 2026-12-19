@@ -85,8 +85,9 @@ try {
     });
   }
 
-  // The ×'s place is the part's own (ui.css), so the card and the web client agree: the web client's first run checks the
-  // same two numbers on a real Home.
+  // On a tool the web client's layout file places the × (the part's own place in ui.css is what a tool's own .edit-x
+  // keeps); the card places its sample the same way, and the web client's first run checks the same two numbers on a
+  // real Home. A widget's × is the part's own.
   await check("Edit Home: a tool's × is on the corner of its icon, a widget's on the corner of its tile", async () => {
     const { page, close } = await open("home/edit-home.card.html");
     try {
