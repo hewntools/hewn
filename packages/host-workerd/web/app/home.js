@@ -370,7 +370,8 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
   // open drawer's height changes (its tools, a resize, a phone turned on its side).
   const roomForDrawer = () => main.style.setProperty("--drawer", `${drawer.offsetHeight}px`);
   const drawerSize = new ResizeObserver(() => !drawer.hidden && roomForDrawer());
-  drawerSize.observe(drawer);
+  // --drawer is the drawer's offsetHeight, its border box: a change in its border or padding counts too.
+  drawerSize.observe(drawer, { box: "border-box" });
   onLeave(() => drawerSize.disconnect());
   // A hidden tool in the drawer: + puts it back; on a desktop it is dragged to its place too. Picked up, its tile is on
   // Home at once, at the end, and the others make room for it as for any tile; let go outside Home, it is hidden still.
