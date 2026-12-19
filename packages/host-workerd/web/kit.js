@@ -787,16 +787,14 @@ export function openMenu(items, x, y, { returnFocus, title } = {}) {
         return b;
       }
       const [label, fn, o = {}] = it;
-      const on = o.checked;
       const b = h(
         "button",
-        { type: "button", role: on === undefined ? "menuitem" : "menuitemcheckbox", ...(on === undefined ? {} : { "aria-checked": String(on) }), class: `menu-item${o.danger ? " danger" : ""}`, onclick: choose(fn) },
+        // `disabled`: a line that can't be had yet (what it is waits on an answer): it keeps its place and does nothing.
+        { type: "button", role: "menuitem", class: `menu-item${o.danger ? " danger" : ""}`, ...(o.disabled ? { "aria-disabled": "true" } : {}), onclick: (e) => (o.disabled ? e.stopPropagation() : choose(fn)(e)) },
         glyph(o.icon),
         h("span", {}, label),
-        // A line that turns something on or off ends in the system's switch, showing which way it is. Inert: the line is
-        // what's pressed and what a screen reader reads (menuitemcheckbox, aria-checked).
-        on !== undefined && Object.assign(h("input", { type: "checkbox", class: "switch", tabIndex: -1, "aria-hidden": "true" }), { checked: on, inert: true }),
       );
+      if (o.checked !== undefined) switchLine(b, o.checked);
       // A desktop's pointer on another line puts an open submenu away.
       if (!sheet) b.addEventListener("pointerenter", (e) => e.pointerType === "mouse" && panel === menu && pointerMoved(e) && closeSub());
       buttons.push(b);
@@ -922,6 +920,18 @@ export function openMenu(items, x, y, { returnFocus, title } = {}) {
   document.addEventListener("pointerdown", () => (menuArmed = true), { once: true, capture: true });
   buttons[0]?.focus();
   return menu;
+}
+/**
+ * A menu's line made one that turns something on or off, in place (`openMenu` draws a line given `checked` so): it ends
+ * in the system's switch, showing which way it is. Inert: the line is what's pressed and what a screen reader reads
+ * (menuitemcheckbox, aria-checked).
+ */
+export function switchLine(b, on) {
+  b.setAttribute("role", "menuitemcheckbox");
+  b.setAttribute("aria-checked", String(on));
+  b.removeAttribute("aria-disabled");
+  const toggle = b.querySelector("input.switch") ?? b.appendChild(h("input", { type: "checkbox", class: "switch", tabIndex: -1, "aria-hidden": "true" }));
+  Object.assign(toggle, { checked: on, inert: true });
 }
 /** Open a menu under a button. */
 export const menuFrom = (btn, items, { title } = {}) => {

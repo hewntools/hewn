@@ -19,6 +19,7 @@ import {
   rowCells,
   sheetActions,
   sheetHead,
+  switchLine,
   toast,
 } from "../kit.js";
 import { go, goAfter, goWith, put, routeAgain } from "./frame.js";
@@ -108,32 +109,31 @@ function toolActions(c, { rename, extra } = {}) {
 }
 
 /**
- * A tool's ••• menu away from Home, opened at once. Show on Home has its line from the start, its switch not shown and
- * the line doing nothing until Home's answer fills it in, in place: nothing in the menu moves or is drawn again under a
- * pointer, a thumb or a screen reader. A tool Home has no switch for (one in a folder) loses the line, only if nobody
- * has been in the menu yet; else the line stays, doing nothing.
+ * A tool's ••• menu away from Home, opened at once. Show on Home has its line from the start, doing nothing until Home's
+ * answer comes; then it is filled in where it is, so nothing in the menu moves or is drawn again under a pointer, a
+ * thumb or a screen reader. Its state is kept on the line's own entry, so the menu drawn again (a phone's sheet back from
+ * Manage) draws it as it stands. A tool Home has no switch for (one in a folder), or an answer that doesn't come, leaves
+ * the line doing nothing.
  */
 function moreMenu(btn, c, opts) {
   const title = menuTitle(c);
   if (c.kind === "connection") return void menuFrom(btn, capabilityMenu(c, opts), { title });
   let known = null;
-  const menu = menuFrom(btn, capabilityMenu(c, { ...opts, onHome: false, setOnHome: () => known?.setOnHome(!known.onHome) }), { title });
-  const line = [...menu.querySelectorAll('[role="menuitemcheckbox"]')].find((b) => b.textContent.includes("Show on Home"));
-  if (!line) return;
-  const toggle = line.querySelector("input.switch");
-  line.setAttribute("aria-disabled", "true");
-  line.removeAttribute("aria-checked");
-  toggle.hidden = true;
-  let touched = false;
-  for (const ev of ["pointermove", "pointerdown", "keydown"]) menu.addEventListener(ev, () => (touched = true), { capture: true, once: true });
+  const items = capabilityMenu(c, { ...opts, onHome: false, setOnHome: () => known?.setOnHome(!known.onHome) });
+  const entry = items.find((it) => Array.isArray(it) && it[0] === "Show on Home");
+  if (!entry) return void menuFrom(btn, items, { title });
+  // Changed in place: the line drawn from it reads it when pressed, and a menu drawn again draws it as it now stands.
+  const state = entry[2];
+  delete state.checked;
+  state.disabled = true;
+  const menu = menuFrom(btn, items, { title });
   void homeSwitch(c).then((onHome) => {
-    if (!line.isConnected) return;
-    if (!onHome.setOnHome) return void (touched || line.remove());
+    if (!onHome.setOnHome) return;
     known = onHome;
-    line.removeAttribute("aria-disabled");
-    line.setAttribute("aria-checked", String(onHome.onHome));
-    toggle.checked = onHome.onHome;
-    toggle.hidden = false;
+    delete state.disabled;
+    state.checked = onHome.onHome;
+    const drawn = [...menu.querySelectorAll(".menu-item")].find((b) => b.querySelector("span")?.textContent === "Show on Home");
+    if (drawn) switchLine(drawn, onHome.onHome);
   });
 }
 

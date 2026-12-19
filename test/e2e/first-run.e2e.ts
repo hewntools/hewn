@@ -4467,55 +4467,88 @@ export const operations = {
       // for as that page goes, isn't opened on the next one.
       await page.goto(`${web}/#/app/back-counter`);
       await page.locator(".app-frame").waitFor();
-      // ••• opens its menu at once, Show on Home's line in it from the start but doing nothing, its switch not shown, until
-      // Home's answer fills it in, in place: a submenu a pointer opened stays, and the focus stays where it is.
+      // ••• opens its menu at once, Show on Home's line in it from the start, doing nothing, until Home's answer fills it
+      // in, in place: the focus on it stays, a submenu a pointer opened stays, and a phone's sheet back from Manage draws
+      // it as it stands.
       const heldFolders: (() => void)[] = [];
-      await page.route("**/api/home/folders", (r: any) => heldFolders.push(() => void r.fallback().catch(() => {})));
-      const answerFolders = async () => {
-        for (let i = 0; i < 100 && !heldFolders.length; i++) await page.waitForTimeout(20);
-        const answered = page.waitForResponse((res: any) => new URL(res.url()).pathname === "/api/home/folders");
+      const holdFolders = (pg: any) => pg.route("**/api/home/folders", (r: any) => heldFolders.push(() => void r.fallback().catch(() => {})));
+      const answerFolders = async (pg: any = page) => {
+        for (let i = 0; i < 100 && !heldFolders.length; i++) await pg.waitForTimeout(20);
+        const answered = pg.waitForResponse((res: any) => new URL(res.url()).pathname === "/api/home/folders");
         heldFolders.shift()?.();
         await answered;
       };
-      const line = page.locator('.menu.context [role="menuitemcheckbox"]', { hasText: "Show on Home" });
-      const lineIs = () => line.evaluate((b: Element) => `${b.getAttribute("aria-disabled") ?? "-"} ${b.getAttribute("aria-checked") ?? "-"} ${b.querySelector<HTMLInputElement>("input.switch")?.hidden}`);
+      const lineIn = (pg: any) => pg.locator(".menu.context .menu-item", { hasText: "Show on Home" });
+      const lineIs = (pg: any = page) => lineIn(pg).evaluate((b: Element) => `${b.getAttribute("role")} ${b.getAttribute("aria-disabled") ?? "-"} ${b.getAttribute("aria-checked") ?? "-"} ${!!b.querySelector("input.switch")}`);
+      const PENDING = "menuitem true - false";
+      const FILLED = "menuitemcheckbox - false true";
+      const filled = (pg: any = page) => pg.waitForFunction(() => [...document.querySelectorAll(".menu.context .menu-item")].some((b) => b.querySelector("span")?.textContent === "Show on Home" && b.hasAttribute("aria-checked")));
       const switched: string[] = [];
       const icons = (r: any) => new URL(r.url()).pathname.startsWith("/api/home/icons/") && switched.push(r.method());
       page.on("request", icons);
+      await holdFolders(page);
+      const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
       try {
         await more().click();
         await page.locator(".menu.context").getByRole("menuitem", { name: "Open" }).waitFor();
-        if ((await lineIs()) !== "true - true") throw new Error(`Show on Home before Home answered: ${await lineIs()}`);
-        // Pressed before Home answered: nothing is sent.
-        await line.click({ force: true });
-        await page.locator(".menu.context").waitFor({ state: "detached" });
-        await answerFolders();
+        if ((await lineIs()) !== PENDING) throw new Error(`Show on Home before Home answered: ${await lineIs()}`);
+        // Pressed before Home answered: nothing is sent, and the menu stays.
+        await lineIn(page).click({ force: true });
         await page.waitForTimeout(200);
-        if (switched.length) throw new Error(`Show on Home pressed before Home answered sent ${switched}`);
+        if (switched.length || !(await page.locator(".menu.context").count())) throw new Error(`Show on Home pressed before Home answered: sent ${switched}, menu ${await page.locator(".menu.context").count()}`);
+        // The keyboard on the line itself (Delete… is last, Manage before it): it stays there as the line fills in.
+        await page.keyboard.press("End");
+        await page.keyboard.press("ArrowUp");
+        await page.keyboard.press("ArrowUp");
+        const on = await page.evaluateHandle(() => document.activeElement);
+        const label = () => on.evaluate((el: Element | null) => el?.querySelector("span")?.textContent ?? el?.textContent);
+        if ((await label()) !== "Show on Home") throw new Error(`↑ from Manage is on ${await label()}`);
+        await answerFolders();
+        await filled();
+        if ((await lineIs()) !== FILLED) throw new Error(`Show on Home once Home answered: ${await lineIs()}`);
+        if (!(await on.evaluate((el: Element | null) => !!el && el === document.activeElement && el.isConnected))) throw new Error("the line the owner was on lost the focus as it filled in");
+        await page.keyboard.press("Escape");
         // A pointer that opened Manage: it stays open as the line fills in.
         await more().click();
         const manage = page.locator(".menu.context").getByRole("menuitem", { name: "Manage" });
         await manage.hover();
         await page.locator('.menu.context [aria-haspopup="menu"][aria-expanded="true"]').waitFor();
-        const opened = await page.locator(".menu.context").count();
         await answerFolders();
-        await page.waitForFunction(() => document.querySelector('.menu.context [role="menuitemcheckbox"]')?.getAttribute("aria-checked") === "false");
-        if ((await lineIs()) !== "- false false") throw new Error(`Show on Home once Home answered: ${await lineIs()}`);
-        if ((await page.locator(".menu.context").count()) !== opened || (await manage.getAttribute("aria-expanded")) !== "true") throw new Error("Home's answer put away the submenu the pointer opened");
+        await filled();
+        if ((await manage.getAttribute("aria-expanded")) !== "true" || (await page.locator(".menu.context").count()) !== 2) throw new Error("Home's answer put away the submenu the pointer opened");
         for (let i = 0; i < 3 && (await page.locator(".menu.context").count()); i++) await page.keyboard.press("Escape");
-        // The keyboard on a line: it stays there as the line fills in.
-        await more().click();
-        await page.locator(".menu.context").getByRole("menuitem", { name: "Open" }).waitFor();
-        await page.keyboard.press("ArrowDown");
-        const on = await page.evaluateHandle(() => document.activeElement);
-        await answerFolders();
-        await page.waitForFunction(() => document.querySelector('.menu.context [role="menuitemcheckbox"]')?.getAttribute("aria-checked") === "false");
-        if (!(await on.evaluate((el: Element | null) => !!el && el === document.activeElement && el.isConnected && el.closest(".menu.context") !== null))) throw new Error("the menu lost the line the owner was on");
-        await page.keyboard.press("Escape");
+        // A phone's sheet: Manage, then back, with Home's answer still to come, then come while Manage shows, then once more.
+        await phone.addCookies(await page.context().cookies());
+        const p = await phone.newPage();
+        p.on("request", icons);
+        await holdFolders(p);
+        await p.goto(`${web}/#/app/back-counter`);
+        await p.locator(".app-frame").waitFor();
+        await p.locator(".glass-bar").getByRole("button", { name: "More" }).first().click();
+        const sheetManage = p.locator(".menu.context").getByRole("menuitem", { name: "Manage" });
+        const back = p.locator(".menu.context .menu-back");
+        await sheetManage.click();
+        await back.click();
+        if ((await lineIs(p)) !== PENDING) throw new Error(`on a phone, back from Manage before Home answered: ${await lineIs(p)}`);
+        await sheetManage.click();
+        await answerFolders(p);
+        await back.click();
+        if ((await lineIs(p)) !== FILLED) throw new Error(`on a phone, back from Manage once Home answered meanwhile: ${await lineIs(p)}`);
+        await sheetManage.click();
+        await back.click();
+        if ((await lineIs(p)) !== FILLED) throw new Error(`on a phone, back from Manage again: ${await lineIs(p)}`);
+        if (switched.length) throw new Error(`Show on Home was sent ${switched}`);
+        // Pressed there, it does what it shows: the tool, off Home, goes back on (and off again for what follows).
+        await lineIn(p).click();
+        await p.getByText("Back Counter is on Home again").waitFor();
+        await until(false);
+        if ((await ownerApi("/home/icons/back-counter", "PUT", { shown: false })).status !== 200) throw new Error("taking Back Counter off Home again failed");
+        await until(true);
       } finally {
         page.off("request", icons);
         for (const go of heldFolders.splice(0)) go();
         await page.unroute("**/api/home/folders");
+        await phone.close();
       }
       asked.length = 0;
       await more().click();
