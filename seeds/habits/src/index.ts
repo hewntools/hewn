@@ -25,9 +25,9 @@ const isRealDate = (date: string) => {
  */
 function buttonLabel(text: string, max = 24): string {
   if (text.length <= max) return text;
-  const cut = text.slice(0, max - 1);
-  const space = cut.lastIndexOf(" ");
-  return `${(space > max / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
+  // The last space with room for the ellipsis after it, looked for in the whole text: a word that ends at the cut stays.
+  const space = text.lastIndexOf(" ", max - 1);
+  return `${(space > max / 2 ? text.slice(0, space) : text.slice(0, max - 1)).trimEnd()}…`;
 }
 
 /** Longest run of consecutive days in an ascending list of dates. */

@@ -131,6 +131,11 @@ describe("seeds", () => {
     // A name too long for the button's 24 characters ends at a word, with an ellipsis.
     await call("habits", "add_habit", { name: "Stretch for ten minutes" });
     assert.equal((await call("habits", "widget_today")).small.buttons[0].label, "Done: Stretch for ten…");
+    // A word that ends right where the label must stop keeps its place: "Done: Read twenty pages" is 23 characters.
+    const { habitId: read } = await call("habits", "add_habit", { name: "Read twenty pages daily" });
+    for (const h of (await call("habits", "get_day", { date: "2026-01-12" })).habits.filter((h: any) => h.habitId !== read && h.name.startsWith("Stretch "))) await call("habits", "check_in", { habitId: h.habitId });
+    assert.equal((await call("habits", "widget_today")).small.buttons[0].label, "Done: Read twenty pages…");
+    await call("habits", "check_in", { habitId: read });
     await call("habits", "add_habit", { name: "Meditationwithoutanyspaces" });
     const all = (await call("habits", "get_day", { date: "2026-01-12" })).habits;
     for (const h of all.filter((h: any) => h.name.startsWith("Stretch "))) await call("habits", "check_in", { habitId: h.habitId });
