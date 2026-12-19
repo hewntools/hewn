@@ -4851,6 +4851,13 @@ export const operations = {
     writeFileSync(join(counterDir, "capability.json"), readFileSync(join(counterDir, "capability.json"), "utf8").replace('"id": "widget-counter"', '"id": "tile-counter"').replace('"name": "Widget Counter"', '"name": "Tile Counter"'));
     const counted = await sv.admin("install", { name: "Tile Counter", purpose: "Counts", id: "tile-counter", dir: counterDir, wait: true });
     if (counted.status !== "promoted") throw new Error(counted.log?.join("\n"));
+    // And a copy of the list's copy that fails from its first drawing: with no drawing to keep, Hewn's own card says it
+    // can't be drawn (Hewn keeps a widget's last drawing for every place it's on, so the list above keeps one).
+    const brokenDir = join(root, "tile-broken");
+    cpSync(dir, brokenDir, { recursive: true });
+    writeFileSync(join(brokenDir, "capability.json"), readFileSync(join(brokenDir, "capability.json"), "utf8").replace('"id": "tile-taps"', '"id": "tile-broken"').replace('"name": "Widget Taps"', '"name": "Broken Taps"'));
+    const brokenIn = await sv.admin("install", { name: "Broken Taps", purpose: "Fails", id: "tile-broken", dir: brokenDir, wait: true });
+    if (brokenIn.status !== "promoted") throw new Error(brokenIn.log?.join("\n"));
     const api = (path: string, method: string, body?: unknown) => page.evaluate(([path, method, body]: (string | undefined)[]) => fetch(path!, { method, headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body }).then((r) => r.status), [path, method, body === undefined ? undefined : JSON.stringify(body)]);
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     await ctx.addCookies(await page.context().cookies());
@@ -4869,7 +4876,7 @@ export const operations = {
           }),
         );
       await p.goto(`${web}/#/`);
-      const list = p.locator('.tile-widget.w-large[aria-label="List, Widget Taps widget"]');
+      const list = p.locator('.tile-widget[aria-label="List, Widget Taps widget"]');
       const counter = p.locator('.tile-widget[aria-label="Count, Tile Counter widget"]');
       await list.locator(".jw-tap").first().waitFor({ timeout: 20_000 });
       await counter.locator(".jw-buttons button").first().waitFor({ timeout: 20_000 });
@@ -4951,10 +4958,10 @@ export const operations = {
       if (editing.length) throw new Error(`in Edit Home, controls inside a button: ${editing.join("; ")}`);
       await p.screenshot({ path: shot("tile-open-edit-home") });
       // A widget that couldn't refresh: the list fails once "!fail" is on it. The list on Home keeps its drawing, with a
-      // mark under it; a list placed after the failure has nothing to show, so Hewn's own card says it can't be drawn,
-      // with a button that asks the builder to fix it. Both sit beside the open action too.
-      if ((await api("/api/capabilities/tile-taps/invoke", "POST", { operation: "add", input: { name: "!fail" } })) !== 200) throw new Error("adding the item that breaks the list failed");
-      if ((await api("/api/home/widgets", "POST", { id: "tile-taps", widget: "list", size: "small" })) !== 200) throw new Error("placing a second list failed");
+      // mark under it; Broken Taps' list, which never drew, has nothing to show, so Hewn's own card says it can't be
+      // drawn, with a button that asks the builder to fix it. Both sit beside the open action too.
+      for (const id of ["tile-taps", "tile-broken"]) if ((await api(`/api/capabilities/${id}/invoke`, "POST", { operation: "add", input: { name: "!fail" } })) !== 200) throw new Error(`adding the item that breaks ${id}'s list failed`);
+      if ((await api("/api/home/widgets", "POST", { id: "tile-broken", widget: "list", size: "small" })) !== 200) throw new Error("placing Broken Taps' list failed");
       // Loaded again (out of Edit Home too): the address is the same, so a goto wouldn't load it.
       await p.reload();
       // What Home shows, for a wait that runs out.
@@ -4966,15 +4973,15 @@ export const operations = {
       await mark.waitFor({ timeout: 20_000 }).catch(async () => {
         throw new Error(`the list that couldn't refresh shows no mark: ${await tiles()}`);
       });
-      const broken = p.locator('.tile-widget.w-small[aria-label="List, Widget Taps widget"]');
+      const broken = p.locator('.tile-widget[aria-label="List, Broken Taps widget"]');
       const fix = broken.getByRole("button", { name: "Ask builder to fix this" });
       await fix.waitFor({ timeout: 20_000 }).catch(async () => {
-        throw new Error(`the list placed after the failure shows no "Ask builder to fix this": ${await tiles()}`);
+        throw new Error(`Broken Taps' list shows no "Ask builder to fix this": ${await tiles()}`);
       });
       const failed = await nested();
       if (failed.length) throw new Error(`with a widget that couldn't refresh, controls inside a button: ${failed.join("; ")}`);
       const brokenTree = await broken.ariaSnapshot();
-      for (const line of ['group "List, Widget Taps widget"', 'button "List, Widget Taps widget"', 'button "Ask builder to fix this"']) if (!brokenTree.includes(line)) throw new Error(`a screen reader isn't offered ${line} on the card that can't be drawn:\n${brokenTree}`);
+      for (const line of ['group "List, Broken Taps widget"', 'button "List, Broken Taps widget"', 'button "Ask builder to fix this"']) if (!brokenTree.includes(line)) throw new Error(`a screen reader isn't offered ${line} on the card that can't be drawn:\n${brokenTree}`);
       await p.screenshot({ path: shot("tile-open-failed") });
       // The mark's tooltip is in the tile, but its words are no way into the tool: a click on them opens nothing.
       const m = (await mark.boundingBox())!;
@@ -4993,7 +5000,7 @@ export const operations = {
       await p.waitForFunction(() => /Fix it so this works/.test((document.querySelector(".drawer textarea") as HTMLTextAreaElement | null)?.value ?? ""), null, { timeout: 10_000 });
     } finally {
       await ctx.close();
-      for (const id of ["tile-taps", "tile-counter"]) {
+      for (const id of ["tile-taps", "tile-counter", "tile-broken"]) {
         const gone = await api(`/api/capabilities/${id}`, "DELETE", { confirm: id });
         if (gone !== 200) throw new Error(`deleting ${id}, a fixture's copy: ${gone}`);
       }
