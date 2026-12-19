@@ -22,10 +22,11 @@ export { commandPalette };
  * (pages and Settings sections) and actions. Each: [label, group, run, icon?, words?, more?].
  */
 async function paletteItems() {
-  const [capsMap, hub, home, { hidden }] = await Promise.all([caps().catch(() => new Map()), api("/hub").catch(() => ({ tools: [] })), api("/home").catch(() => ({ layout: [] })), api("/home/hidden").catch(() => ({ hidden: [] }))]);
+  const [capsMap, hub, { folders, hidden }] = await Promise.all([caps().catch(() => new Map()), api("/hub").catch(() => ({ tools: [] })), api("/home/folders").catch(() => ({ folders: [], hidden: [] }))]);
   // Home's folders (#271): a folder's name finds the tools in it, and each of those rows says the folder at its end.
-  // The folder itself is never a row.
-  const folderOf = new Map(home.layout.flatMap((e) => (e.type === "folder" ? e.ids.map((id) => [id, e.name]) : [])));
+  // The folder itself is never a row. Only the folders are asked for: Home's whole layout carries every placed
+  // widget's last view.
+  const folderOf = new Map(folders.flatMap((f) => f.ids.map((id) => [id, f.name])));
   const inFolder = (c) => (folderOf.has(c.id) ? h("span", { class: "small faint palette-folder" }, folderOf.get(c.id)) : null);
   // A tool taken off Home with Edit Home's × says so: search is where it is found then, and its menu puts it back.
   const offHome = new Set(hidden);

@@ -3670,10 +3670,16 @@ export const operations = {
       if (await panel.count()) throw new Error("the folder stays open after its tool moved out");
 
       // Search: the folder's name finds its tool, the row says the folder at its end, and the folder itself is no row.
+      // It asks for the folders alone, never for Home's whole layout (every placed widget's last view, and the gallery).
+      const asked: string[] = [];
+      const ask = (r: any) => new URL(r.url()).pathname.startsWith("/api/home") && asked.push(new URL(r.url()).pathname);
+      page.on("request", ask);
       await page.getByRole("button", { name: "Search and commands" }).click();
       await page.getByPlaceholder("Search tools, pages and actions").fill("pair");
       const row = page.locator(".palette-item").filter({ has: page.getByText("Fold Alpha", { exact: true }) });
       await row.waitFor();
+      page.off("request", ask);
+      if (asked.includes("/api/home") || !asked.includes("/api/home/folders")) throw new Error(`search asked: ${asked.join(", ") || "nothing of Home's"}`);
       same("the row's folder", await row.locator(".palette-folder").allInnerTexts(), ["Pair"]);
       const rows = await page.locator(".palette-item .grow").allInnerTexts();
       if (rows.some((r: string) => r.trim() === "Pair")) throw new Error(`search lists the folder itself: ${rows.join(" | ")}`);
@@ -4055,8 +4061,8 @@ export const operations = {
     // The switch in an open menu: its role, whether it's on, and whether the check shows.
     const switchIn = () => page.locator('.menu.context [role="menuitemcheckbox"]', { hasText: "Show on Home" }).evaluate((b: Element) => ({ checked: b.getAttribute("aria-checked"), check: !!b.querySelector(".menu-check") }));
     const more = () => page.locator(".glass-bar").getByRole("button", { name: "More" }).first();
-    // What Home's API is asked for: the switch and search read the hidden tools alone, not Home's whole layout (it
-    // carries every widget's last view).
+    // What Home's API is asked for: the switch and search read Home's folders and hidden tools alone, never Home's whole
+    // layout (it carries every widget's last view).
     const asked: string[] = [];
     const ask = (r: any) => {
       const path = new URL(r.url()).pathname;
@@ -4081,7 +4087,7 @@ export const operations = {
       const found = page.locator(".palette-item").filter({ has: page.locator(".grow", { hasText: /^Back Counter$/ }) });
       await found.waitFor();
       if ((await found.locator(".pill").textContent()) !== "not on Home") throw new Error(`search's line for a tool off Home: ${await found.textContent()}`);
-      if (!asked.includes("GET /api/home/hidden")) throw new Error(`search didn't read the hidden tools: ${asked}`);
+      if (!asked.includes("GET /api/home/folders") || asked.includes("GET /api/home")) throw new Error(`search asked Home's API for ${asked}`);
       await page.keyboard.press("Escape");
       // Its own page: the switch is off, and puts it back.
       await page.goto(`${web}/#/app/back-counter`);
@@ -4089,7 +4095,7 @@ export const operations = {
       asked.length = 0;
       await more().click();
       const offThere = await switchIn();
-      if (asked.join() !== "GET /api/home/hidden") throw new Error(`opening the tool's menu asked Home's API for ${asked}`);
+      if (asked.join() !== "GET /api/home/folders") throw new Error(`opening the tool's menu asked Home's API for ${asked}`);
       if (offThere.checked !== "false" || offThere.check) throw new Error(`on the tool's page, Show on Home: ${JSON.stringify(offThere)}`);
       await page.locator('.menu.context [role="menuitemcheckbox"]', { hasText: "Show on Home" }).click();
       await page.getByText("Back Counter is on Home again").waitFor();

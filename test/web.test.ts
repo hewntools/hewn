@@ -1029,18 +1029,32 @@ describe("web client (owner surface)", () => {
       await api("/home/layout", { method: "PUT", body: { entries: [] } });
     });
 
-    test("Home's hidden tools and the tools in folders come alone, by id, for search and a tool's menu", async () => {
-      // widget-counter: installed by the test before.
-      if (!platform.registry.getCapability("widget-counter")) await installFrom(platform, resolve(FIX, "widget-counter"));
-      assert.deepEqual((await api("/home/hidden")).json, { hidden: [], inFolders: [] }, "no layout yet: every tool on Home's grid");
+    test("Home's folders alone, for search: the folders as Home shows them, without the layout's widgets and views or the gallery", async () => {
+      // widget-counter: installed by the widgets test above.
+      assert.deepEqual((await api("/home/folders")).json, { folders: [], hidden: [] });
+      const entries = [
+        { type: "folder", key: "f1", name: "Counters", ids: ["ui-counter", "widget-counter"] },
+        { type: "widget", key: "w1", id: "widget-counter", widget: "count", size: "medium" },
+      ];
+      assert.equal((await api("/home/layout", { method: "PUT", body: { entries } })).status, 200);
+      await api("/home/widgets/w1/refresh", { method: "POST" });
+      const json = (await api("/home/folders")).json;
+      const body = JSON.stringify(json);
+      assert.deepEqual(json, { folders: [{ type: "folder", key: "f1", name: "Counters", ids: ["ui-counter", "widget-counter"] }], hidden: [] });
+      assert.deepEqual(json.folders, (await api("/home")).json.layout.filter((e: any) => e.type === "folder"), "the same folders Home has");
+      assert.doesNotMatch(body, /"view"|"gallery"|"stat"/, "no widget's view, no gallery");
+      await api("/home/layout", { method: "PUT", body: { entries: [] } });
+    });
+
+    test("Home's hidden tools come with the folders, by id, for search and a tool's menu away from Home", async () => {
+      // widget-counter: installed by the widgets test above.
       const entries = [
         { type: "icon", id: "ui-counter", hidden: true },
         { type: "folder", key: "f1", name: "Counters", ids: ["widget-counter"] },
         { type: "widget", key: "w1", id: "widget-counter", widget: "count", size: "medium" },
       ];
       assert.equal((await api("/home/layout", { method: "PUT", body: { entries } })).status, 200);
-      const r = await api("/home/hidden");
-      assert.deepEqual(r.json, { hidden: ["ui-counter"], inFolders: ["widget-counter"] }, "nothing else: no widget's view, no gallery");
+      assert.deepEqual((await api("/home/folders")).json, { folders: [{ type: "folder", key: "f1", name: "Counters", ids: ["widget-counter"] }], hidden: ["ui-counter"] }, "nothing else: no widget's view, no gallery");
       await api("/home/layout", { method: "PUT", body: { entries: [] } });
     });
 

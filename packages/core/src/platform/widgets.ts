@@ -97,6 +97,16 @@ export class Widgets extends Domain {
   }
 
   /**
+   * Home's folders alone, as homeLayout gives them: what search needs to find a tool by its folder's name, without
+   * the widgets' views and the gallery that GET /home carries.
+   */
+  homeFolders(owner: Agent): HomeFolder[] {
+    requireOwner(owner);
+    const visible = new Set(this.platform.list(owner).filter((c) => c.kind !== "connection").map((c) => c.id));
+    return (this.registry.getKv<HomeEntry[]>(HOME_LAYOUT) ?? []).flatMap((e) => (e.type === "folder" ? folderShown(e, visible) : []));
+  }
+
+  /**
    * Home: an ordered layout of capability icons, placed widgets and folders of tools. Icons the layout doesn't name
    * (new capabilities, or no layout yet) are left for the client to append; widgets whose
    * capability is gone are dropped, and those whose widget is gone are kept as `missing`. A folder
@@ -108,9 +118,7 @@ export class Widgets extends Domain {
     const out: HomeEntryView[] = [];
     for (const e of this.registry.getKv<HomeEntry[]>(HOME_LAYOUT) ?? []) {
       if (e.type === "folder") {
-        // A folder shows the tools it still has; when its last one is gone, so is the folder.
-        const ids = e.ids.filter((id) => visible.has(id));
-        if (ids.length) out.push({ type: "folder", key: e.key, name: e.name, ids });
+        out.push(...folderShown(e, visible));
         continue;
       }
       if (!visible.has(e.id)) continue;
@@ -140,20 +148,13 @@ export class Widgets extends Domain {
   }
 
   /**
-   * Which tools are off Home (Edit Home's × hid them) and which are in a folder, by id: what search and a tool's menu
-   * away from Home need, without the widgets' views and the gallery that GET /home carries. A tool in neither is on
-   * Home's own grid (one the layout doesn't name yet included).
+   * The tools Edit Home's × took off Home, by id: what search marks and a tool's menu away from Home switches, without
+   * the widgets' views and the gallery that GET /home carries.
    */
-  homeHidden(owner: Agent): { hidden: string[]; inFolders: string[] } {
+  homeHidden(owner: Agent): string[] {
     requireOwner(owner);
     const visible = new Set(this.platform.list(owner).filter((c) => c.kind !== "connection").map((c) => c.id));
-    const hidden: string[] = [];
-    const inFolders: string[] = [];
-    for (const e of this.registry.getKv<HomeEntry[]>(HOME_LAYOUT) ?? []) {
-      if (e.type === "folder") inFolders.push(...e.ids.filter((id) => visible.has(id)));
-      else if (e.type === "icon" && e.hidden && visible.has(e.id)) hidden.push(e.id);
-    }
-    return { hidden, inFolders };
+    return (this.registry.getKv<HomeEntry[]>(HOME_LAYOUT) ?? []).flatMap((e) => (e.type === "icon" && e.hidden && visible.has(e.id) ? [e.id] : []));
   }
 
   /**
@@ -339,6 +340,11 @@ export function dropFromHome(registry: Registry, capabilityId: string, widget: s
   if (layout) registry.setKv(HOME_LAYOUT, layout.filter((e) => !(e.type === "widget" && e.id === capabilityId && e.widget === widget)));
 }
 
+/** A stored folder as Home shows it: the tools it still has; when its last one is gone, so is the folder. */
+const folderShown = (e: HomeFolder, visible: Set<string>): HomeFolder[] => {
+  const ids = e.ids.filter((id) => visible.has(id));
+  return ids.length ? [{ type: "folder", key: e.key, name: e.name, ids }] : [];
+};
 export type HomeEntry = HomeFolder | { type: "icon"; id: string; hidden?: true } | { type: "widget"; key: string; id: string; widget: string; size: WidgetSize; input?: Record<string, unknown> };
 /** A folder on Home (0.4.17): a name and the tools in it, in order. It holds tools only, never a widget or a folder, and each tool is in one place. */
 export type HomeFolder = { type: "folder"; key: string; name: string; ids: string[] };

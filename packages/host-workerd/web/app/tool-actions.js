@@ -113,14 +113,14 @@ const wideOnly = (el) => (el.classList.add("wide-only"), el);
 
 /**
  * Whether a tool is on Home (Edit Home's × takes it off), and a way to put it back or take it off, for its menu away
- * from Home, where its tile isn't to be seen. Read from Home's hidden tools alone (GET /home carries every widget's
- * last view). Nothing for a connection (never on Home), a tool in a folder (Edit Home has no × for it), or when it
+ * from Home, where its tile isn't to be seen. Read from Home's folders and hidden tools alone (GET /home carries
+ * every widget's last view). Nothing for a connection (never on Home), a tool in a folder (Edit Home has no × for it), or when it
  * can't be read.
  */
 async function homeSwitch(c) {
   if (c.kind === "connection") return {};
-  const { hidden, inFolders } = await api("/home/hidden").catch(() => ({}));
-  if (!hidden || inFolders.includes(c.id)) return {};
+  const { folders, hidden } = await api("/home/folders").catch(() => ({}));
+  if (!hidden || folders.some((f) => f.ids.includes(c.id))) return {};
   return { onHome: !hidden.includes(c.id), setOnHome: (on) => setOnHome(c, on).catch(fail) };
 }
 /**
