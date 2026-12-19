@@ -3916,6 +3916,24 @@ export const operations = {
         return !start.defaultPrevented;
       }, F);
       if (starts) throw new Error("in A–Z order a folder is picked up");
+      // Renamed in Edit Home, a folder is saved at once with the order chosen there: My order pressed, then the rename.
+      for (let n = await homeDraws(), still = 0; still < 5; ) {
+        await page.waitForTimeout(100);
+        const now = await homeDraws();
+        [still, n] = [now === n ? still + 1 : 0, now];
+      }
+      await page.keyboard.press("e");
+      await page.locator(".home-grid.editing").waitFor();
+      await page.locator('.topbar [aria-label="Order"] button', { hasText: "My order" }).click();
+      await page.locator(F).click({ button: "right" });
+      await page.locator(".menu.context button", { hasText: /^Rename$/ }).click();
+      await page.locator(`${F} input.rename`).fill("Zed");
+      await page.keyboard.press("Enter");
+      await saved("the folder renamed in Edit Home", ["Zed: drag-alpha drag-gamma"]);
+      const { sort: chosen } = await okJson("Home", ownerApi("/home"));
+      if (chosen !== null) throw new Error(`a folder renamed in Edit Home after My order saved the order as ${JSON.stringify(chosen)}`);
+      await page.locator(".topbar button", { hasText: "Done" }).click();
+      await page.locator(".home-grid:not(.editing)").first().waitFor();
       await okJson("My order, no folder", ownerApi("/home/layout", "PUT", { entries: laid.map(storedEntry), sort: null }));
 
       // A finger, in Edit Home on a phone: the same three ways.
