@@ -720,7 +720,8 @@ let menuIds = 0;
  * - `[label, fn, { danger, icon, checked }]`: a choice. `icon` names its glyph (MENU_GLYPHS). `checked` (true or false)
  *   makes it a switch, on or off, at the line's end.
  * - `"-"`: a divider. `"--"`: the divider before the one line that can't be undone, which stands apart at the end.
- * - `{ icons: [[icon, label, fn], …], label }`: the most used, a row of glyphs each with its word, at the top.
+ * - `{ icons: [[icon, label, fn], …], label }`: the most used, a row of glyphs each with its word, at the top; `label`
+ *   names the row for a screen reader (the tool's name), "Most used" without one.
  * - `{ pair: [[text, label, fn] or false, …], label }`: two choices as one row (Earlier, Later); `false` is one that
  *   can't be had now, shown and not pressable.
  * - `{ sub: label, icon, items }`: a submenu, `items` its lines. Beside its line on a desktop; on a phone the sheet
@@ -751,18 +752,22 @@ export function openMenu(items, x, y, { returnFocus, title } = {}) {
       if (it === "--") return h("hr", { class: "apart" });
       // A part of its own among the lines (a row of choices): its buttons take the arrow keys with the rest.
       if (it instanceof Node) {
-        buttons.push(...it.querySelectorAll("button"));
+        const row = [...it.querySelectorAll("button")];
+        row.forEach(closesSub);
+        buttons.push(...row);
         return it;
       }
       // A line of words above the choices (why a widget couldn't refresh), not one of them. One menu is open at a time.
       if (it.note) return h("div", { class: "menu-note", id: "menu-note" }, it.note);
       if (it.icons) {
         const row = it.icons.map(([icon, label, fn]) => h("button", { type: "button", role: "menuitem", onclick: choose(fn) }, glyph(icon), label));
+        row.forEach(closesSub);
         buttons.push(...row);
-        return h("div", { class: "menu-icons", role: "group", ...(it.label ? { "aria-label": it.label } : {}) }, row);
+        return h("div", { class: "menu-icons", role: "group", "aria-label": it.label ?? "Most used" }, row);
       }
       if (it.pair) {
         const row = it.pair.map((p) => (p ? h("button", { type: "button", role: "menuitem", "aria-label": p[1], onclick: choose(p[2]) }, p[0]) : null));
+        row.filter(Boolean).forEach(closesSub);
         buttons.push(...row.filter(Boolean));
         // One that can't be had now keeps its place, so the other stays on its side.
         const both = row.map((b, i) => b ?? h("button", { type: "button", role: "menuitem", disabled: true, "aria-label": i ? "Move later" : "Move earlier" }, i ? "Later →" : "← Earlier"));
@@ -797,11 +802,14 @@ export function openMenu(items, x, y, { returnFocus, title } = {}) {
         // what's pressed and what a screen reader reads (menuitemcheckbox, aria-checked).
         on !== undefined && Object.assign(h("input", { type: "checkbox", class: "switch", tabIndex: -1, "aria-hidden": "true" }), { checked: on, inert: true }),
       );
-      // A desktop's pointer on another line puts an open submenu away.
-      if (!sheet) b.addEventListener("pointerenter", (e) => e.pointerType === "mouse" && panel === menu && pointerMoved(e) && closeSub());
+      closesSub(b);
       buttons.push(b);
       return b;
     };
+    // A desktop's pointer on another line, or on a row's button, puts an open submenu away.
+    function closesSub(b) {
+      if (!sheet) b.addEventListener("pointerenter", (e) => e.pointerType === "mouse" && panel === menu && pointerMoved(e) && closeSub());
+    }
     return { nodes: list.map(line), buttons };
   };
 
@@ -874,7 +882,8 @@ export function openMenu(items, x, y, { returnFocus, title } = {}) {
     else if (e.key === "Home") list[0].focus();
     else if (e.key === "End") list.at(-1).focus();
     else if (e.key === "ArrowRight" && document.activeElement?.subItems) openSub(document.activeElement, menu, true);
-    else if (e.key === "ArrowRight" && inRow) list[Math.min(i + 1, list.length - 1)].focus();
+    // Left and right stay in the row: up and down leave it.
+    else if (e.key === "ArrowRight" && inRow && list[i + 1]?.parentElement === document.activeElement.parentElement) list[i + 1].focus();
     else if (e.key === "ArrowLeft" && inRow && i > 0 && list[i - 1].parentElement === document.activeElement.parentElement) list[i - 1].focus();
     else if ((e.key === "ArrowLeft" || e.key === "Escape") && inSub) closeSub(true);
     else if (e.key === "ArrowLeft" && sheet && buttons[0]?.classList.contains("menu-back")) buttons[0].click();

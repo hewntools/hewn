@@ -166,6 +166,7 @@ function capabilityMenu(c, { rename, editHome, onHome, setOnHome, change, moves,
   ];
   return [
     {
+      label: c.name,
       icons: [
         ["open", "Open", () => openCapability(c).catch(fail)],
         ["change", "Change", change ?? (() => openChange(c))],

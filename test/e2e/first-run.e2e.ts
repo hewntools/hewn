@@ -2874,6 +2874,30 @@ export const operations = {
           });
         const onHome = await grid();
         if (onHome.columns.join(" ") !== "68px 68px 68px") throw new Error(`Home with one small widget and New has columns ${onHome.columns.join(" ")}`);
+        // Alone on Home it has no moves; told it comes in one size, it has no row of shapes either: its menu has one rule,
+        // Remove widget's own, not one more above it.
+        const homeApi = /\/api\/home(\?.*)?$/;
+        await p.route(homeApi, async (route: any) => {
+          const res = await route.fetch();
+          const body = await res.json();
+          for (const e of body.layout ?? []) if (e.type === "widget" && e.id === "size-counter") e.sizes = ["small"];
+          await route.fulfill({ response: res, json: body });
+        });
+        try {
+          await p.reload();
+          await widget.waitFor();
+          await widget.click({ button: "right" });
+          const menu = p.locator(".menu.context");
+          await menu.waitFor();
+          const lines = await menu.evaluate((m: Element) => [...m.children].map((el) => (el.matches(".size-shapes") ? "[sizes]" : el.matches(".menu-icons") ? `[${[...el.children].map((b) => b.textContent).join(",")}]` : el.matches(".menu-pair") ? "[moves]" : el.tagName === "HR" ? (el.classList.contains("apart") ? "--" : "-") : el.textContent)).join(" "));
+          if (!/^\[Refresh,Open,(Options,)?Change\] -- Remove widget$/.test(lines)) throw new Error(`the menu of a widget alone on Home in one size: ${lines}`);
+          await p.keyboard.press("Escape");
+          await menu.waitFor({ state: "detached" });
+        } finally {
+          await p.unroute(homeApi);
+        }
+        await p.reload();
+        await widget.waitFor();
         await p.keyboard.press("e");
         await p.locator(".home-grid.editing").waitFor();
         const editing = await grid();
@@ -3944,11 +3968,24 @@ export const operations = {
       await page.locator(T("menu-alpha")).focus();
       await page.keyboard.press("Shift+F10");
       await menu.waitFor();
+      // The most used row is named by the tool; left and right stay in it, at its ends too.
+      if ((await menu.locator(".menu-icons").getAttribute("aria-label")) !== "Menu Alpha") throw new Error(`the most used row is named ${await menu.locator(".menu-icons").getAttribute("aria-label")}`);
+      const along = [String(await focused())];
+      for (const key of ["ArrowLeft", "ArrowRight", "ArrowRight", "ArrowRight", "ArrowRight", "ArrowLeft"]) {
+        await page.keyboard.press(key);
+        along.push(String(await focused()));
+      }
+      same("left and right in the most used row, from Open", along, ["Open", "Open", "Change", "Info", "Activity", "Activity", "Info"]);
       for (let i = 0; i < 14 && (await focused()) !== "Manage"; i++) await page.keyboard.press("ArrowDown");
       await page.keyboard.press("ArrowRight");
       if ((await focused()) !== "Widgets…") throw new Error(`the right arrow on Manage is on ${await focused()}`);
       await page.keyboard.press("ArrowLeft");
       if ((await focused()) !== "Manage" || (await sub.count())) throw new Error("the left arrow doesn't put Manage away and come back to its line");
+      // A mouse on the most used row puts an open submenu away, as one on any other line does.
+      await menu.getByRole("menuitem", { name: "Manage" }).hover();
+      await sub.waitFor();
+      await menu.locator(".menu-icons button", { hasText: "Info" }).hover();
+      await sub.waitFor({ state: "detached" });
       // Enter on it opens it with the focus on its first line, as the right arrow does.
       await page.keyboard.press("Enter");
       if ((await focused()) !== "Widgets…" || !(await sub.count())) throw new Error(`Enter on Manage: the focus is on ${await focused()}`);
@@ -3987,6 +4024,34 @@ export const operations = {
       await page.keyboard.press("Escape");
       await drawer.waitFor({ state: "detached" });
       if (!(await page.locator(".home-grid.editing").count())) throw new Error("Esc closed Edit Home with the drawer");
+      // A tap on the grid's own empty space, between tiles, closes it too, and Edit Home stays open.
+      await btn.click();
+      await drawer.waitFor();
+      const between = await page.locator(".home-grid.editing").evaluate((g: Element) => {
+        const r = g.getBoundingClientRect();
+        for (let y = r.top + 2; y < Math.min(r.bottom, innerHeight); y += 3) for (let x = r.left + 2; x < r.right; x += 3) if (document.elementFromPoint(x, y) === g) return { x, y };
+        return null;
+      });
+      if (!between) throw new Error("the grid has no empty space between its tiles to tap");
+      await page.mouse.click(between.x, between.y);
+      await drawer.waitFor({ state: "detached" });
+      if (!(await page.locator(".home-grid.editing").count())) throw new Error("a tap between the tiles closed Edit Home with the drawer");
+      // The room Home's end leaves for it follows its height when the window changes (a phone turned on its side).
+      const wide = page.viewportSize()!;
+      try {
+        await btn.click();
+        await drawer.waitFor();
+        const room = () => page.evaluate(() => `${(document.querySelector("main.home") as HTMLElement).style.getPropertyValue("--drawer")} ${(document.querySelector(".hidden-drawer") as HTMLElement).offsetHeight}px`);
+        const first = await room();
+        await page.setViewportSize({ width: 420, height: wide.height });
+        let now = await room();
+        for (let i = 0; i < 20 && now.split(" ")[0] !== now.split(" ")[1]; i++) (await page.waitForTimeout(50), (now = await room()));
+        if (now.split(" ")[0] !== now.split(" ")[1] || now === first) throw new Error(`after the window narrowed, the room for the drawer and its height: ${now} (before: ${first})`);
+        await page.keyboard.press("Escape");
+        await drawer.waitFor({ state: "detached" });
+      } finally {
+        await page.setViewportSize(wide);
+      }
 
       // A drag from the drawer, by a mouse: let go off the grid (on the drawer), it is called off; held over a tool's
       // middle, a folder forms around the two, its name ready to type.
