@@ -3502,7 +3502,7 @@ export const operations = {
       message: "Two widgets for your count.",
       proposals: [
         { title: "Big number", shows: "The count, big.", template: "stat", sizes: ["small", "medium"] },
-        { title: "Recent", shows: "The last few counts.", template: "list", sizes: ["strip", "small", "large"] },
+        { title: "Recent", shows: "The last few counts.", template: "list", sizes: ["medium", "small", "large"] },
       ],
     };
     await page.context().route("**/api/intake", (r: any) => r.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: `event: reply\ndata: ${JSON.stringify(reply)}\n\n` }));
@@ -3535,7 +3535,7 @@ export const operations = {
           return { pill: said(pills), line: said(line), text: `${(pills as HTMLElement).innerText} ${(line as HTMLElement).innerText}` };
         }),
       );
-      const want = ["Small, 2 by 2 | Medium, 4 by 2", "Strip, 2 by 1 | Small, 2 by 2 | Large, 4 by 4"];
+      const want = ["Small, 2 by 2 | Medium, 4 by 2", "Small, 2 by 2 | Medium, 4 by 2 | Large, 4 by 4"];
       if (seen.length !== 2 || seen.some((r, i) => r.pill !== want[i] || r.line !== want[i] || WRITTEN.test(r.text))) throw new Error(`the proposed widgets' sizes: ${JSON.stringify(seen)}`);
       await page.screenshot({ path: shot("proposals-shapes") });
     } finally {
