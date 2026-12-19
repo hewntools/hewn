@@ -5561,6 +5561,7 @@ export const operations = {
         .r { color: rgb(1, 2, 3); animation: spin 1s infinite; }
         .in { margin: 0; width: 60px; height: 40px; }
         .in { color: light-dark(rgb(4, 5, 6), rgb(7, 8, 9)); }
+        [data-theme="dark"] .in { font-style: italic; }
         html, body, :root { background: rgb(255, 0, 0) !important; min-height: 3000px !important; }
         #w, .jw-own, .jw-own-hold { width: 900px !important; height: 900px !important; }
         .jw-mark, .jw-own-note, .jw-tap { display: none !important; }
@@ -5641,7 +5642,7 @@ export const operations = {
           try {
             // No size named: 4 × 2. The chat client says light or dark, whatever the device prefers.
             let view = await open(shown({ capabilityId: "chat-books", widget: "nightstand" }));
-            await view.locator("#w .jw-own .jw-own-drawing > *").first().waitFor({ timeout: 15_000 });
+            await view.locator("#w .jw-own .jw-own-drawing > hewn-theme > *").first().waitFor({ timeout: 15_000 });
             let r = await first();
             if (r.structuredContent.size !== "medium" || r.structuredContent.own !== true) throw new Error(`${where}: with no size named, the chat got ${JSON.stringify([r.structuredContent.size, r.structuredContent.own])}`);
             if (MARKUP.test(JSON.stringify({ content: r.content, structuredContent: r.structuredContent }))) throw new Error(`${where}: the model's side of the result holds markup`);
@@ -5666,7 +5667,7 @@ export const operations = {
             }
             // A size the agent names.
             view = await open(shown({ capabilityId: "chat-books", widget: "nightstand", size: "strip" }));
-            await view.locator("#w .jw-own .jw-own-drawing > *").first().waitFor({ timeout: 15_000 });
+            await view.locator("#w .jw-own .jw-own-drawing > hewn-theme > *").first().waitFor({ timeout: 15_000 });
             box = await boxOf(view);
             if (box.w !== 158 || box.h !== 60) throw new Error(`${where}: a strip is ${box.w} × ${box.h}`);
 
@@ -5710,6 +5711,12 @@ export const operations = {
             await press("About");
             await view.locator("#w #about:not([hidden])").waitFor({ timeout: 3000 });
             if (sent.length) throw new Error(`${where}: showing a hidden part made a call: ${JSON.stringify(sent)}`);
+            // What a show tap showed stays shown when a run tap draws the widget again.
+            for (const done of [2, 1]) {
+              await press("Tick Water the fern");
+              await view.waitForFunction((n: number) => document.querySelectorAll("#w .jw-own-drawing li.done").length === n && !document.querySelector('#w .jw-tap[aria-busy="true"]'), done, { timeout: 10_000 });
+              if (await view.locator("#w #about[hidden]").count()) throw new Error(`${where}: a run tap's redraw hid the part About showed`);
+            }
 
             // A destructive one waits for the owner, in Hewn. Stopped there, the widget says so under its box and
             // nothing ran; allowed, it runs and the widget redraws.
@@ -5793,7 +5800,7 @@ export const operations = {
               const at = (x: number, y: number) => document.elementFromPoint(x, y);
               return {
                 drawn: [css(document.querySelector(".r")!).color, css(document.querySelector(".r")!).animationName, css(document.querySelector(".jw-own-drawing")!).position],
-                theme: css(document.querySelector(".in")!).color,
+                theme: [css(document.querySelector(".in")!).color, css(document.querySelector(".in")!).fontStyle],
                 rules: [...(document.getElementById("tool") as HTMLStyleElement).sheet!.cssRules].map((r) => r.constructor.name).join(),
                 page: [css(document.body).backgroundColor, css(document.documentElement).backgroundColor, css(document.body).outlineStyle, css(document.getElementById("w")!, "::after").content, css(document.body).getPropertyValue("--border") === "rgb(255, 0, 0)"],
                 box: [Math.round(edge.width), Math.round(edge.height), css(box).borderRadius === "0px", document.documentElement.scrollHeight < 400],
@@ -5805,8 +5812,8 @@ export const operations = {
             });
             const wantHeld = {
               drawn: ["rgb(1, 2, 3)", "spin", "fixed"],
-              // light-dark() follows the chat's light or dark, as it follows the owner's in Home's frame.
-              theme: theme === "dark" ? "rgb(7, 8, 9)" : "rgb(4, 5, 6)",
+              // light-dark() and a rule that starts from [data-theme] follow the chat's light or dark, as the owner's in Home's frame.
+              theme: theme === "dark" ? ["rgb(7, 8, 9)", "italic"] : ["rgb(4, 5, 6)", "normal"],
               rules: "CSSScopeRule,CSSKeyframesRule",
               page: ["rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)", "none", "none", false],
               box: [158, 158, false, true],

@@ -31,6 +31,7 @@ let themeSaid = false;
 const theme = (ctx) => {
   if (ctx && (ctx.theme === "dark" || ctx.theme === "light")) themeSaid = true, document.documentElement.dataset.theme = ctx.theme;
   else if (!themeSaid) document.documentElement.dataset.theme = prefersDark.matches ? "dark" : "light";
+  for (const t of document.querySelectorAll("hewn-theme")) t.dataset.theme = document.documentElement.dataset.theme;
 };
 theme();
 prefersDark.addEventListener("change", () => theme());
@@ -63,6 +64,8 @@ const ownOf = (result) => {
   return o && typeof o.html === "string" && typeof o.css === "string" ? o : null;
 };
 let own;
+// The parts a show tap has shown, for the widget on the page: they stay shown when it draws again, as in Home's frame.
+let shown = { of: "", ids: new Set() };
 function drawOwnView(s, view) {
   const [w, h] = BOX[s.size] || BOX.medium;
   const drawing = node("div", "jw-own-drawing");
@@ -75,8 +78,16 @@ function drawOwnView(s, view) {
   note.hidden = true;
   note.setAttribute("role", "status");
   root.replaceChildren(box, note);
-  drawOwn(drawing, toolStyle, view);
+  // The drawing stands in an element that says light or dark, inside the scope, as the frame's root says it on Home:
+  // a tool's rule that starts from [data-theme] reaches the drawing here too. It draws no box of its own.
+  const themed = document.createElement("hewn-theme");
+  themed.dataset.theme = document.documentElement.dataset.theme;
+  drawing.append(themed);
+  drawOwn(themed, toolStyle, view);
   scopeCss(toolStyle, ".jw-own-drawing");
+  const of = s.capabilityId + "\n" + s.widget;
+  if (shown.of !== of) shown = { of, ids: new Set() };
+  for (const id of [...shown.ids]) if (!reveal(drawing, id)) shown.ids.delete(id);
   own = { s, taps: Array.isArray(view.taps) ? view.taps : [], box, drawing, note, said, busy: false };
   placeTaps(own);
   setTimeout(size, 0);
@@ -114,7 +125,7 @@ async function tapOwn(o, tap, btn) {
   if (o !== own || o.busy) return;
   o.note.hidden = true;
   if (typeof tap.show === "string") {
-    reveal(o.drawing, tap.show);
+    if (reveal(o.drawing, tap.show) && !shown.ids.delete(tap.show)) shown.ids.add(tap.show);
     placeTaps(o);
     return void setTimeout(size, 0);
   }
@@ -207,6 +218,7 @@ html[data-theme="light"] #w .jw-own { color-scheme: light; }
 html[data-theme="dark"] #w .jw-own { color-scheme: dark; }
 #w .jw-own > .jw-own-hold { position: absolute; inset: 0; contain: strict; pointer-events: none; }
 #w .jw-own-hold > .jw-own-drawing { height: 100%; overflow: hidden; }
+#w .jw-own-drawing > hewn-theme { display: contents !important; }
 #w .jw-own > .jw-mark { top: 10px; right: 10px; line-height: 0; --size: 20px; }
 #w .jw-own > .jw-tap { position: absolute; min-height: 0; padding: 0; border: 0; border-radius: var(--r, var(--radius-sm)); background: none; }
 #w .jw-own > .jw-tap:hover { background: none; }
