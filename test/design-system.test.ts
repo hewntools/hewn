@@ -513,7 +513,10 @@ test("a menu's text reads at 4.5:1 whatever lies behind the glass: a black page 
   assert.ok(lightRatio >= 4.5, `light: ${lightRatio.toFixed(2)}:1`);
   assert.ok(darkRatio >= 4.5, `dark: ${darkRatio.toFixed(2)}:1`);
   // The page gives both figures; new tokens change them, and then the page.
-  const line = read(DOC).split("\n").find((l) => l.includes("*Text on glass.*"));
+  // The entry is a bullet and the bullets under it: the rule, the Inbox's panel, the exceptions.
+  const docLines = read(DOC).split("\n");
+  const at = docLines.findIndex((l) => l.includes("*Text on glass.*"));
+  const line = at < 0 ? undefined : [docLines[at], ...docLines.slice(at + 1).filter((_, k, rest) => rest.slice(0, k + 1).every((l) => l.startsWith("    ")))].join(" ");
   assert.ok(line, "the page has the glass's text contrast");
   assert.ok(line.includes(`${lightRatio.toFixed(1)}:1 in light mode and ${darkRatio.toFixed(1)}:1 in dark`), `the page gives ${lightRatio.toFixed(1)}:1 light and ${darkRatio.toFixed(1)}:1 dark`);
   // Quiet text has less to spare: over such a page it falls under 4.5:1. That is an exception by the maintainer's
@@ -521,7 +524,7 @@ test("a menu's text reads at 4.5:1 whatever lies behind the glass: a black page 
   const quietLight = Math.min(...["--text-2", "--text-3"].map((t) => contrast(srgb(declared(ui, light, t)), lightGlass)));
   const quietDark = Math.min(...["--text-2", "--text-3"].map((t) => contrast(srgb(declared(ui, dark, t)), darkGlass)));
   const quiet = `to ${quietLight.toFixed(1)}:1 in light mode and ${quietDark.toFixed(1)}:1 in dark`;
-  assert.ok(quietLight < 4.5 && line.includes("an exception to WCAG AA's 4.5:1") && line.includes(quiet), `the page records the exception, quiet text falling ${quiet}`);
+  assert.ok(quietLight < 4.5 && line.includes("*Exceptions to 4.5:1*") && line.includes(quiet), `the page records the exception, quiet text falling ${quiet}`);
   // The Inbox's panel opens over any page too (over a tool's own screen), and most of its words are quiet ones: a
   // row's detail, a heading, a tab's label, what happened lately. The panel draws its quiet text in --text, the colour
   // measured above: text only, so a status dot keeps its own colour. The cards check reads what the browser computes.
@@ -544,11 +547,12 @@ test("a menu's text reads at 4.5:1 whatever lies behind the glass: a black page 
     const ground = solidGround(theme);
     return contrast(srgb(declared(ui, theme, token)), soft ? over(tint(declared(ui, theme, soft)), ground) : ground);
   };
-  const [lightTheme, darkTheme] = [light, ':root:not([data-theme=""]), [data-theme=""]'].map((t) => (rules(ui).some((r) => r.selector === t) ? t : dark));
-  const linkFig = `the link at ${onOpaque(lightTheme, "--accent-ink").toFixed(1)}:1 in light mode and ${onOpaque(darkTheme, "--accent-ink").toFixed(1)}:1 in dark`;
-  const pillFig = `a waiting build's pill at ${onOpaque(lightTheme, "--warn", "--warn-soft").toFixed(1)}:1 and ${onOpaque(darkTheme, "--warn", "--warn-soft").toFixed(1)}:1`;
+  const linkFig = `the link at ${onOpaque(light, "--accent-ink").toFixed(1)}:1 in light mode and ${onOpaque(dark, "--accent-ink").toFixed(1)}:1 in dark`;
+  const pillFig = `a waiting build's pill at ${onOpaque(light, "--warn", "--warn-soft").toFixed(1)}:1 and ${onOpaque(dark, "--warn", "--warn-soft").toFixed(1)}:1`;
   assert.ok(line.includes(linkFig) && line.includes(pillFig), `the page gives ${linkFig}, ${pillFig}`);
   assert.ok(!line.includes("put to the maintainer"), "nothing in the panel is left open on the page");
+  // A widget a tool draws on Home lies under the panel where it is glass: that case is in the exceptions too.
+  assert.ok(line.includes("`.jw-own`") && !line.includes("whatever the tool paints never comes into it"), "the page records a tool-drawn widget under the panel on Home");
 });
 
 /** Rules for a glass control's state that set its whole background, and so take its sheen off. None today. */

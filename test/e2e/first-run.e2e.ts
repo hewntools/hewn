@@ -1042,6 +1042,30 @@ export const operations = {
       if (seen.size !== 44 || seen.off > 1 || !seen.hidden) throw new Error(`a tool's screen while it loads: ${JSON.stringify(seen)}`);
       if (await page.locator(".drawer-main .loader").count()) throw new Error("the loader stays over the tool's screen once it shows");
 
+      // The Inbox over a tool's screen is opaque, over Home it is glass (#375). The rule finds the panel by where the
+      // web client puts it, after the box that holds the tool's frame: if the panel moves, this fails.
+      const inboxGround = async () => {
+        await page.keyboard.press("i");
+        await page.locator(".inbox-panel").waitFor();
+        const got = await page.evaluate(() => {
+          const probe = document.body.appendChild(document.createElement("i"));
+          probe.style.background = "var(--surface-solid)";
+          const solid = getComputedStyle(probe).backgroundColor;
+          probe.parentNode!.removeChild(probe);
+          const cs = getComputedStyle(document.querySelector(".inbox-panel")!);
+          return { blur: cs.backdropFilter, solid: cs.backgroundColor === solid };
+        });
+        await page.keyboard.press("Escape");
+        await page.locator(".inbox-panel").waitFor({ state: "detached" });
+        return got;
+      };
+      const overTool = await inboxGround();
+      if (overTool.blur !== "none" || !overTool.solid) throw new Error(`the Inbox over a tool's screen isn't opaque: ${JSON.stringify(overTool)}`);
+      await page.goto(`${web}/#/`);
+      await page.locator("#app main.home").waitFor();
+      const overHome = await inboxGround();
+      if (overHome.blur === "none" || overHome.solid) throw new Error(`the Inbox over Home isn't glass: ${JSON.stringify(overHome)}`);
+
       // A tool that doesn't say it is ready: its page's load ends the wait. Its "ready" is kept from the page here.
       await page.goto(`${web}/#/`);
       await page.locator("#app main.home").waitFor();
