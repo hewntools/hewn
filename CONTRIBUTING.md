@@ -66,8 +66,22 @@ The one exception is the project's machine account, [hewn-bot](https://github.co
 
 ## The changelog
 
-A pull request that changes what users see or do adds an entry to [`CHANGELOG.md`](CHANGELOG.md), under the coming version's heading. The changelog is read on GitHub, on hewn.tools and in Settings › About, where a Hewn lists what a newer release brings.
+A pull request that changes what users see or do adds its changelog entry as a file of its own in [`changelog.d/`](changelog.d/README.md), so pull requests don't meet in one file. The changelog is read on GitHub, on hewn.tools and in Settings › About, where a Hewn lists what a newer release brings.
 
+- The file is `changelog.d/<issue>-<short-name>.md` when the pull request has an issue (`410-changelog-screenshots.md`), else `changelog.d/<short-name>.md`, in lower case. No two files share a short name.
+- It holds one or more of the headings below, each with its entries as they will stand in [`CHANGELOG.md`](CHANGELOG.md):
+
+  ```markdown
+  ### New
+
+  - **Folders on Home.** Drag a tool onto another to make a folder…
+
+  ### Fixes
+
+  - A folder's name keeps its spaces.
+  ```
+
+- At a release, `scripts/changelog-join.ts` puts every file's entries under the version in `CHANGELOG.md`, after what is there, and removes the files ([`docs/internal/releasing.md`](docs/internal/releasing.md)). `npm test` checks each file against these rules.
 - A release's entries go under these headings, in this order, each only when it has entries:
   - `### New`
   - `### Changes`

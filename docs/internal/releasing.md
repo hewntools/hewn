@@ -7,7 +7,7 @@ Users install with `npm install -g @hewntools/cli` (or `curl -fsSL https://hewn.
 1. On `main`, with CI green:
    - bump `version` in `package.json` and every `packages/*/package.json`, then `npm install --package-lock-only`
    - bump the listings' versions to match: `server.json` (both `version` fields) and `plugins/hewn/.claude-plugin/plugin.json` (`test/listings.test.ts` checks them)
-   - add the `CHANGELOG.md` entry
+   - join the pull requests' entries into `CHANGELOG.md`: `node scripts/changelog-join.ts <version> --date <YYYY-MM-DD>` puts each file of `changelog.d/` under its heading in the version's section and removes the file (`--dry-run` prints the result instead). Then edit the section: the headline entries first, and a line for each security advisory the release fixes at the top of Safety and limits
    - take the screenshots for its entries that show something new or changed on screen, and add a block under each of them ([`CONTRIBUTING.md`, The changelog](../../CONTRIBUTING.md#screenshots)). `test/e2e/changelog-shots.ts` takes them from a test host: change its scenes to this release's entries, then `PLAYWRIGHT_NODE_MODULES=<playwright-core dir> node test/e2e/changelog-shots.ts docs/images/changelog/<version>`. Look at each picture before you commit it.
    - commit
    - before the tag, look at the notes as the release will have them: `node scripts/release-notes.ts <version>` prints them, and the pushed commit's `CHANGELOG.md` on GitHub shows each screenshots block folded under its entry. When the section has a block, check that the changelog page on hewn.tools also shows a block folded, not as text (its renderer is outside this repo); don't tag until it does.
