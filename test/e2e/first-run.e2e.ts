@@ -5591,14 +5591,30 @@ export const operations = {
       for (const key of ["Enter", " "]) {
         await p.goto(`${web}/#/`);
         await list.locator(".jw-tap").first().waitFor({ timeout: 20_000 });
-        await list.locator(":scope > .tile-open").focus();
         if (key === " ") {
-          // Held down, the open action is pressed: it takes no button's press shrink, which would shrink the whole tile's ring.
-          await p.keyboard.down(key);
-          const pressed = await p.evaluate(() => [document.activeElement?.matches(".tile-open:active"), getComputedStyle(document.activeElement!).transform]);
-          if (JSON.stringify(pressed) !== JSON.stringify([true, "none"])) throw new Error(`the tile's open action, pressed: ${JSON.stringify(pressed)}`);
-          await p.keyboard.up(key);
-        } else await p.keyboard.press(key);
+          // Pressed, the open action takes no button's press shrink, which would shrink the whole tile's ring. The
+          // browser is told it is pressed (a held key's :active isn't sure to have come by the time it's read), and a
+          // widget's own button, told the same, shows that the press shrink is there to take.
+          await counter.locator(".jw-buttons button").first().waitFor({ timeout: 20_000 });
+          const cdp = await ctx.newCDPSession(p);
+          try {
+            await cdp.send("DOM.enable");
+            await cdp.send("CSS.enable");
+            const { root: doc } = await cdp.send("DOM.getDocument");
+            const pressed: string[] = [];
+            for (const selector of ['.tile-widget[aria-label="List, Widget Taps widget"] > .tile-open', '.tile-widget[aria-label="Count, Tile Counter widget"] .jw-buttons button']) {
+              const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: doc.nodeId, selector });
+              await cdp.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: ["active"] });
+              pressed.push(await p.evaluate((sel: string) => getComputedStyle(document.querySelector(sel)!).transform, selector));
+              await cdp.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: [] });
+            }
+            if (pressed[0] !== "none" || pressed[1] === "none") throw new Error(`pressed, the tile's open action is ${pressed[0]} and a widget's button ${pressed[1]}`);
+          } finally {
+            await cdp.detach();
+          }
+        }
+        await list.locator(":scope > .tile-open").focus();
+        await p.keyboard.press(key);
         await p.waitForFunction(() => location.hash !== "#/", null, { timeout: 10_000 }).catch(() => {
           throw new Error(`${key === " " ? "Space" : key} on the tile's open action didn't open the tool`);
         });
@@ -5987,6 +6003,18 @@ export const operations = {
               await add.click();
               await view.waitForFunction(() => /^! /.test(document.querySelector("#w .jw .jw-buttons button")?.textContent ?? ""), null, { timeout: 10_000 });
               if ((await add.getAttribute("title")) !== "The chat app refused the call." || (await add.isDisabled())) throw new Error(`${where}: a card's refused button is "${await add.textContent()}", "${await add.getAttribute("title")}"`);
+              const under = view.locator("#w .jw-own-note:not([hidden])");
+              if ((await under.textContent()) !== "“Add one” didn’t work: The chat app refused the call.") throw new Error(`${where}: under a card's refused tap: "${await under.textContent()}"`);
+              // It ran, and the card couldn't be drawn again: the card stays as it was, and the line under it says so.
+              view = await open(`refuse=widgets_show&${shown({ capabilityId: "chat-count", widget: "count" })}`);
+              const value = view.locator("#w .jw .jw-value");
+              await value.waitFor({ timeout: 15_000 });
+              const was = await value.textContent();
+              await view.locator("#w .jw .jw-buttons button").first().click();
+              const ran = view.locator("#w .jw-own-note:not([hidden])");
+              await ran.waitFor({ timeout: 10_000 });
+              const after = [await ran.textContent(), await value.textContent(), await view.locator("#w .jw .jw-buttons button").first().isDisabled()];
+              if (JSON.stringify(after) !== JSON.stringify(["“Add one” ran, and the widget couldn’t refresh: The chat app refused the call.", was, false])) throw new Error(`${where}: a card that ran and couldn't refresh: ${JSON.stringify(after)}`);
             }
 
             // A card widget draws under the page's policy as it did.

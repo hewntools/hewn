@@ -26,7 +26,7 @@ const post = (m) => window.parent.postMessage({ jsonrpc: "2.0", ...m }, "*");
 const request = (method, params) => new Promise((ok) => { const id = nextId++; pending.set(id, ok); post({ id, method, params }); });
 // The chat client's answer to a request: its result, or, when it answers with an error (it refused the call, or gave
 // up waiting), a tool result that says so, so every caller treats it as a call that didn't work.
-const answer = (m) => m.error || m.result == null ? { isError: true, content: [{ type: "text", text: JSON.stringify({ message: (m.error && typeof m.error.message === "string" && m.error.message) || "the chat app didn't answer the call." }) }] } : m.result;
+const answer = (m) => m.error || m.result == null ? { isError: true, content: [{ type: "text", text: JSON.stringify({ message: (m.error && typeof m.error.message === "string" && m.error.message) || "no reason given." }) }] } : m.result;
 // The root always says light or dark, as Home's frame does: a tool's CSS may tell by it. The chat client's word
 // first; until it gives one, the device's.
 const prefersDark = matchMedia("(prefers-color-scheme: dark)");
@@ -51,7 +51,7 @@ const BOX = { strip: [158, 60], small: [158, 158], medium: [338, 158], large: [3
 const toolStyle = document.getElementById("tool");
 const errorText = (r) => {
   const t = r && Array.isArray(r.content) ? r.content.find((c) => c.type === "text") : null;
-  try { return JSON.parse(t.text).message || "That didn't work."; } catch { return "That didn't work."; }
+  try { return JSON.parse(t.text).message || "no reason given."; } catch { return "no reason given."; }
 };
 // What a tap that didn't run says under the widget, in the owner's words: Hewn's answer is written for the agent.
 const tapSaid = (r, words) => {
@@ -157,8 +157,9 @@ async function tapOwn(o, tap, btn) {
   const again = await showAgain(o.s);
   done();
   if (o !== own) return;
-  // It ran, and the widget couldn't be drawn again: the drawing stays as it was, and the line under it says so.
-  if (!again || again.isError || !ownOf(again)) {
+  // It ran, and the widget couldn't be drawn again: the drawing stays as it was, and the line under it says so. An
+  // answer with no drawing in it (the widget is a card now, or the client kept the drawing from this call) is drawn.
+  if (!again || again.isError) {
     o.said.textContent = "\u201c" + label + "\u201d ran, and the widget couldn\u2019t refresh: " + errorText(again);
     o.note.hidden = false;
     return void setTimeout(size, 0);
@@ -191,22 +192,35 @@ function draw(result, asked) {
 new ResizeObserver(size).observe(root);
 // A button runs the capability's operation through the host (as the chat's agent, under its
 // grants; destructive ones wait for the owner in Hewn), then the widget is shown again, fresh.
+// What didn't work is said in a line under the card, as under a widget its tool draws: a phone has no hover for a title.
+function sayUnder(text) {
+  let note = root.querySelector(":scope > .jw-own-note");
+  if (!note) {
+    note = node("p", "jw-own-note", node("span", "dot warn"), node("span"));
+    note.setAttribute("role", "status");
+    root.append(note);
+  }
+  note.lastChild.textContent = text;
+  note.hidden = false;
+  setTimeout(size, 0);
+}
 async function press(s, b, btn) {
   const [operation, version] = b.operation.split("@");
   btn.disabled = true;
+  const said = root.querySelector(":scope > .jw-own-note");
+  if (said) said.hidden = true;
   const r = await request("tools/call", { name: "capabilities_invoke", arguments: { capabilityId: s.capabilityId, operation, operationVersion: Number(version), input: b.input || {} } });
   if (r && r.isError) {
     btn.disabled = false;
     btn.title = errorText(r);
     btn.textContent = "! " + b.label;
-    return;
+    return sayUnder(tapSaid(r, b.label));
   }
   const again = await showAgain(s);
-  // It ran, and the card couldn't be drawn again: the card stays as it was, and its button says why.
+  // It ran, and the card couldn't be drawn again: the card stays as it was, and the line under it says so.
   if (!again || again.isError || !(again.structuredContent && again.structuredContent.view)) {
     btn.disabled = false;
-    btn.title = "It ran, and the widget couldn't refresh: " + errorText(again);
-    return;
+    return sayUnder("\u201c" + b.label + "\u201d ran, and the widget couldn\u2019t refresh: " + errorText(again));
   }
   draw(again, true);
 }
