@@ -407,6 +407,37 @@ print(cs.LSOpenCFURLRef(cf.CFURLCreateFromFileSystemRepresentation(None, p, len(
     }
   });
 
+  test("a run that hangs up on the proxy before its answer, as often as it likes, ends nothing: the proxy is still there for the next run", async () => {
+    const own = join(root, "own-gone");
+    mkdirSync(own, { recursive: true });
+    // Node runs inside, as for doctor's check (`builderTools`: the folders a run's tools are in).
+    const o = { ...opts, ownState: [own], ...builderTools(undefined) };
+    const net = await runEgress(o);
+    try {
+      // Inside the sandbox, on the run's own way out: a tunnel the proxy refuses, dropped as soon as it is asked for.
+      const hangUp = `const net = require("node:net");
+const proxy = new URL(process.env.HTTP_PROXY);
+let left = 40;
+const one = () => {
+  const s = net.connect({ host: proxy.hostname, port: Number(proxy.port) }, () =>
+    s.write("CONNECT 127.0.0.1:1 HTTP/1.1\\r\\nHost: 127.0.0.1:1\\r\\n\\r\\n", () => {
+      s.resetAndDestroy();
+      if (--left) one();
+      else setTimeout(() => (console.log("done"), process.exit(0)), 500);
+    }),
+  );
+  s.on("error", () => {});
+};
+one();`;
+      const r = await runAsync(process.execPath, ["-e", hangUp], { ...o, egress: net.egress });
+      assert.equal(r.stdout.trim(), "done", r.stderr);
+      // The proxy runs in this process, as it runs in Hewn's: it is still here, and still answers.
+      assert.match((await runAsync("/usr/bin/curl", ["-s", "--max-time", "3", "http://127.0.0.1:9/"], { ...o, egress: net.egress })).stdout, /public addresses only/);
+    } finally {
+      net.done();
+    }
+  });
+
   test("no system service that would fetch for a run: the certificate trust service and the name resolver are closed", { skip: !mac && "macOS's services" }, async () => {
     const allowed = builderProfile(opts).split("\n").filter((l) => l.startsWith("(allow mach-lookup")).join(" ");
     for (const s of ["com.apple.trustd", "com.apple.trustd.agent", "com.apple.dnssd.service", "com.apple.SystemConfiguration.DNSConfiguration"]) assert.ok(!allowed.includes(`"${s}"`), s);

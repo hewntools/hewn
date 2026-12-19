@@ -25,13 +25,15 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           changed="$(git diff --name-only "$BASE...$HEAD")"
+          # A changelog entry is a file added or changed: a release's join deletes the files it took in.
+          kept="$(git diff --name-only --diff-filter=d "$BASE...$HEAD")"
           # What users see or do: the web client, the CLI, the platform's behaviour, the contract,
           # the UI kit tools load, the install script.
           facing="$(printf '%s\n' "$changed" | grep -E '^(packages/(host-workerd/web|cli/src|core/src|host-workerd/src|ui/src)/|spec/src/|scripts/web-install\.sh$)' | grep -vE '\.test\.ts$' || true)"
           if [ -z "$facing" ]; then echo "No user-facing changes."; exit 0; fi
           echo "User-facing changes:"; printf '  %s\n' $facing
           fail=0
-          if ! printf '%s\n' "$changed" | grep -E '^(CHANGELOG\.md|changelog\.d/[^/]+\.md)$' | grep -vqx 'changelog.d/README.md'; then
+          if ! printf '%s\n' "$kept" | grep -E '^(CHANGELOG\.md|changelog\.d/[^/]+\.md)$' | grep -vqx 'changelog.d/README.md'; then
             echo "::error::Add a changelog entry: a file in changelog.d/ (what changed, for users; see CONTRIBUTING.md, The changelog)."
             fail=1
           fi
