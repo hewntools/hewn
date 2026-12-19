@@ -497,7 +497,7 @@ The fit (content cut off, a part that scrolls), the size of a tap target and the
   - `data-input` takes values only, no section. Without it the input is `{}`.
   - An operation declared `destructive` asks the owner first, with the target's words.
 - **Open the tool's screen:** `data-open="ui"`, or `data-open="ui#place"` for a place in it, which the screen sees as its `location.hash`. Needs `ui.available`. The place may hold a value (`ui#book-{{id}}`), and is at most 40 letters, digits, `-` and `_`. A row whose value makes it anything else (a space, a `/`) is drawn and takes no tap.
-- **Show a hidden part:** `data-show="id"` shows the element of the widget that has that `id` and is `hidden`, and hides it again on the next tap. No operation runs. A part that is shown stays shown when the widget redraws.
+- **Show or hide a part:** `data-show="id"` toggles the element of the widget that has that `id`: a tap shows it if it is `hidden`, and hides it if it shows. Give the part `hidden` in the layout to show it on the first tap. No operation runs. A part a tap showed or hid stays so when the widget redraws.
 
 ```html
 <li>
@@ -544,7 +544,7 @@ A tool can ship a UI for the owner: static files under `ui/`, with `ui/index.htm
 - `chart.js`: `barChart(el, { labels, series, stacked?, unit? })` and `lineChart(el, { … })`.
 - `session.js`: the session shim. The host injects it into the `<head>` of every HTML page it serves, before any of the page's scripts.
 
-Link the kit's files, don't copy them into your UI. Hewn serves each with an `ETag` and `cache-control: no-cache`: a browser keeps the file, asks before each use whether it changed, and gets a short "not changed" answer until an upgrade changes it. So a page that links `ui.css` shows the new design system on its first load after an upgrade, and downloads the file once.
+Link the kit's files, don't copy them into your UI. Hewn serves each with an `ETag` and `cache-control: no-cache`: a browser keeps the file, asks before each use whether it changed, and gets a short "not changed" answer until an upgrade changes it. So a page that links `ui.css` shows the new design system on its first load after an upgrade, and downloads the file once. The files go to every tool's screen alike: with `access-control-allow-origin: *` (a tool's screen has an opaque origin) and no `Vary`, so the copy a browser keeps for one tool answers for every tool.
 
 **Signing in.** The owner opens the UI from the host, which hands the page a one-time ticket; the page gets a session token (bound to this one tool) in its URL fragment. `session.js` takes it from there, keeps it for the tab, and removes it from the address bar. The token lasts 5 minutes. In the host's web client, a call that finds it has run out gets a new one through the web client and is sent again, so the page needn't do anything: an open page keeps working, also after its tab was hidden or the computer slept. A page opened on its own, outside the web client, is opened again from the host once it has run out.
 

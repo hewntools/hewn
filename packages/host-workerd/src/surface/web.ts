@@ -152,7 +152,8 @@ async function serveStatic(req: Request, host: SurfaceHost, site: Site, path: st
   const data = name.includes("..") ? undefined : await host.asset(`web/${name}`);
   if (!data) return new Response("not found", { status: 404, headers: { "content-security-policy": webCsp(site), ...COOP } });
   const headers = { "content-type": typeOf(name), "content-security-policy": webCsp(site), "x-content-type-options": "nosniff", ...COOP };
-  if (path === "/") return new Response(body(data), { status: 200, headers: { ...headers, "cache-control": "no-store", ...(setCookie ? { "set-cookie": setCookie } : {}) } });
+  // The page by either name: `/index.html` is kept no more than `/` (only `/` renews the cookie).
+  if (name === "index.html") return new Response(body(data), { status: 200, headers: { ...headers, "cache-control": "no-store", ...(setCookie ? { "set-cookie": setCookie } : {}) } });
   return validated(req, data, { ...headers, "cache-control": signedIn ? "private, no-cache" : "no-cache" });
 }
 

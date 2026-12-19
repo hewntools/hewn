@@ -8,12 +8,49 @@ import { request } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { inflateSync } from "node:zlib";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { chromiumCheck, findBrowser } from "@hewntools/cli/visual.ts";
 import { USER, WEB_USER } from "@hewntools/core/auth.ts";
 import type { VisualWidget } from "@hewntools/core/ports.ts";
 import { markupFromData, type OwnTap, type OwnWidgetView, ownViews, parseLayout, TAPS_MAX, tapsPast } from "@hewntools/core/widgets.ts";
 import { editText, FIXTURES, installFrom, serve, setup } from "./helpers.ts";
+
+/** How many of a PNG's pixels are magenta (8-bit RGB or RGBA, not interlaced: the browser's screenshots). */
+const magenta = (png: Buffer) => {
+  let at = 8;
+  let [w, h, type] = [0, 0, 0];
+  const data: Buffer[] = [];
+  while (at < png.length) {
+    const len = png.readUInt32BE(at);
+    const kind = png.toString("ascii", at + 4, at + 8);
+    const body = png.subarray(at + 8, at + 8 + len);
+    if (kind === "IHDR") [w, h, type] = [body.readUInt32BE(0), body.readUInt32BE(4), body[9]];
+    if (kind === "IDAT") data.push(body);
+    at += 12 + len;
+  }
+  const bpp = type === 6 ? 4 : 3;
+  const row = w * bpp;
+  const raw = inflateSync(Buffer.concat(data));
+  const px = Buffer.alloc(row * h);
+  const paeth = (a: number, b: number, c: number) => {
+    const p = a + b - c;
+    const [pa, pb, pc] = [Math.abs(p - a), Math.abs(p - b), Math.abs(p - c)];
+    return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+  };
+  for (let y = 0; y < h; y++) {
+    const filter = raw[y * (row + 1)];
+    for (let x = 0; x < row; x++) {
+      const a = x >= bpp ? px[y * row + x - bpp] : 0;
+      const b = y ? px[(y - 1) * row + x] : 0;
+      const c = x >= bpp && y ? px[(y - 1) * row + x - bpp] : 0;
+      px[y * row + x] = (raw[y * (row + 1) + 1 + x] + [0, a, b, (a + b) >> 1, paeth(a, b, c)][filter]) & 255;
+    }
+  }
+  let n = 0;
+  for (let i = 0; i < px.length; i += bpp) if (px[i] > 200 && px[i + 1] < 60 && px[i + 2] > 200) n++;
+  return n;
+};
 
 const FIXTURE = join(FIXTURES, "widget-taps");
 const small = (html: string) => parseLayout(`<template data-size="small">${html}</template>`, ["small"]);
@@ -425,7 +462,7 @@ describe("taps in a tool's own widget: the check's sheet, in a real browser", ()
     for (const [name, , , found] of cases) assert.deepEqual(about(r.errors, name), found, name);
   });
 
-  test("the walk over a widget's shown parts ends at a frame that doesn't answer, and within its time however slowly the frame answers: no part after that is judged", { skip }, async () => {
+  test("the walk over a widget's shown parts ends at a frame that doesn't answer, and within its time however slowly the frame answers: no part after that is judged, and the picture is of a drawing with none shown", { skip }, async () => {
     // Hewn's frame, changed for this test only: it never answers a show of "stuck" or the hide of "nohide", and
     // answers each show and hide of a "slow-" part 1.4 s late (each walk has 6 s).
     const source = readFileSync(join(import.meta.dirname, "../packages/ui/src/widget-frame.js"), "utf8");
@@ -443,7 +480,8 @@ ${at}`);
     const parts = (ids: string[]) => `<div class="t">${ids.map((id) => `<s data-show="${id}" aria-label="Show ${id}">+</s>`).join("")}${ids.map((id) => `<p id="${id}" hidden><b data-run="toggle@1" aria-label="In ${id}">x</b></p>`).join("")}</div>`;
     const widgets = [
       own("showless", css, parts(["first", "stuck", "after"])),
-      own("hideless", css, parts(["nohide", "after"])),
+      // The part the frame never hides is magenta, to find in the sheet's picture.
+      own("hideless", `${css} #nohide { background: #f0f; height: 24px; }`, parts(["nohide", "after"])),
       own("slow", css, parts(["slow-1", "slow-2", "slow-3", "slow-4"])),
     ];
     const r = await chromiumCheck(browser)({ uiDir: t.home.root, manifest: {}, invoke: async () => null, widgets, platformAssets: { "widget-frame.js": patched } } as any);
@@ -451,6 +489,8 @@ ${at}`);
     // Each part before the walk ended is judged (its button is too small); none after.
     assert.deepEqual(["first", "stuck", "after"].map((id) => judged("showless", id)), [true, false, false], about(r.errors, "showless").join("\n"));
     assert.deepEqual(["nohide", "after"].map((id) => judged("hideless", id)), [true, false], about(r.errors, "hideless").join("\n"));
+    // The walk ended with "nohide" shown: the drawing was made again with no part shown, and the picture is of that.
+    assert.equal(magenta(r.screenshot!), 0, "the sheet's light picture has the part a cut walk left shown");
     // 1.4 s for each show and hide: two parts fit in 6 s, the third's show is cut off by the end of the walk.
     assert.deepEqual(["slow-1", "slow-2", "slow-3", "slow-4"].map((id) => judged("slow", id)), [true, true, false, false], about(r.errors, "slow").join("\n"));
   });

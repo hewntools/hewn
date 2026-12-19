@@ -41,6 +41,12 @@ export const NO_FIT_FONT = "the widgets' fit, tap sizes and icon corner aren't m
  * a widget its tool draws, in the frame it has on Home (/widget-frame, the same page and policy), which reports what
  * Hewn's copying left out of it and whether its content is cut off.
  */
+// The sheet's times: its frames have DRAW_MS to draw; a walk over a drawing's shown parts looks at them within WALK_MS,
+// and the last one's hide and a drawing made again after a cut walk take at most WALK_END_MS more. The sheet waits
+// for each picture past all three.
+const DRAW_MS = 8000;
+const WALK_MS = 6000;
+const WALK_END_MS = 3000;
 const SHEET_HTML = `<!doctype html><html><head><meta charset="utf-8"><title>Widgets</title><link rel="stylesheet" href="/_platform/ui.css"><link rel="stylesheet" href="/_platform/parts.css"><link rel="stylesheet" href="/sheet.css"></head><body><main id="sheet"></main><script type="module" src="/sheet.js"></script></body></html>`;
 const SHEET_CSS = `body { padding: 24px; } #sheet { display: flex; flex-wrap: wrap; gap: 28px 20px; align-items: flex-start; }
 figure { margin: 0; display: flex; flex-direction: column; gap: 6px; } figcaption { font: 11px var(--mono); color: var(--text-3); }
@@ -145,10 +151,11 @@ const judge = (f, d = f.drawn, part) => {
 };
 // A part a tap shows (data-show) is looked at too: each one shown by itself and judged as the drawing is, then hidden
 // again, so the sheet's picture is the widget as it first shows. The frame is asked with a number, which its answer
-// carries; a frame that doesn't answer is passed by. A walk ends within WALK_MS, however many parts it has and
-// however slowly the frame answers, well inside the sheet's wait for it (10 s): the sheet never turns to dark with a
-// walk in light still going.
-const WALK_MS = 6000;
+// carries; a frame that doesn't answer is passed by. A walk looks at its parts within WALK_MS, however many it has and
+// however slowly the frame answers, and ends within WALK_END_MS after that; the sheet's wait for its picture is
+// longer than the frames' drawing and the whole walk: the sheet never turns to dark with a walk in light still going.
+const WALK_MS = ${WALK_MS};
+const WALK_END_MS = ${WALK_END_MS};
 let asked = 0;
 const answers = new Map();
 const toggle = (f, id, until) => new Promise((done) => {
@@ -157,22 +164,40 @@ const toggle = (f, id, until) => new Promise((done) => {
   setTimeout(() => answers.delete(n) && done(null), Math.max(0, Math.min(3000, until - Date.now())));
   f.frame.contentWindow.postMessage({ type: "show", id, n }, "*");
 });
+// A walk cut short may leave a part shown: the drawing is made again with none shown (a drawing for the check starts
+// so), and the sheet's picture is taken of that one. Asked with a number, so its answer is no new drawing to judge.
+const fresh = (f, end) => new Promise((done) => {
+  const n = ++asked;
+  answers.set(n, done);
+  setTimeout(() => answers.delete(n) && done(null), Math.max(0, Math.min(1500, end - Date.now())));
+  f.frame.contentWindow.postMessage({ type: "draw", theme: f.shows, check: true, n, view: { html: f.view.html, css: f.view.css } }, "*");
+});
 const shownParts = async (f) => {
   const scheme = f.shows;
   const until = Date.now() + WALK_MS;
+  const end = until + WALK_END_MS;
+  let cut = false;
   for (const id of new Set((f.view.taps ?? []).filter((t) => typeof t.show === "string").map((t) => t.show))) {
     if (Date.now() >= until) break;
     const d = await toggle(f, id, until);
     // No answer (in time): the part may be shown, so the walk ends there, and no other part is judged beside it.
-    if (!d) break;
+    if (!d) {
+      cut = true;
+      break;
+    }
     if (d.missing) sayOf(f)(\`a tap shows "\${id}", and no part of the widget has that id at this size. Give the part id="\${id}".\`);
     else {
       judge(f, d, id);
-      // Hidden again with a moment of its own past the walk's end, so the picture isn't taken with it shown. A frame
-      // that doesn't answer may have it shown still: the walk ends there, so no other part is judged beside it.
-      if (!(await toggle(f, id, Math.max(until, Date.now() + 1500)))) break;
+      // Hidden again with a moment of its own past the walk's end (leaving the drawing made again its own), so the
+      // picture isn't taken with it shown. A frame that doesn't answer may have it shown still: the walk ends there,
+      // so no other part is judged beside it.
+      if (!(await toggle(f, id, Math.min(end - 1500, Math.max(until, Date.now() + 1500))))) {
+        cut = true;
+        break;
+      }
     }
   }
+  if (cut) await fresh(f, end);
   f.walked = scheme;
 };
 // One drawing's parts at a time: a drawing that comes while the last one's are looked at waits its turn.
@@ -200,7 +225,7 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => fram
 // the verdict would be the machine's, so it isn't given (the check says so).
 await document.fonts.ready;
 await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-if (frames.some((f) => !f.drawn)) await Promise.race([new Promise((r) => (allDrawn = r)), new Promise((r) => setTimeout(r, 8000))]);
+if (frames.some((f) => !f.drawn)) await Promise.race([new Promise((r) => (allDrawn = r)), new Promise((r) => setTimeout(r, ${DRAW_MS}))]);
 measured = true;
 for (const f of frames) f.drawn ? look(f) : console.error(\`widget \${f.label}: it wasn't drawn.\`);
 const clipped = (el) => el && el.scrollHeight > el.clientHeight + 2;
@@ -771,7 +796,7 @@ export function chromiumCheck(browser: string | undefined = findBrowser()): Visu
         const frames = req.widgets.some((w) => w.layout);
         if (frames) await sheet.grow();
         // A widget its tool draws is in a frame, which draws itself again when the scheme turns: each picture waits for that.
-        const drawnIn = (scheme: "light" | "dark") => (frames ? Promise.race([sheet.eval(`window.sheetIn?.("${scheme}")`).catch(() => undefined), sleep(10_000)]) : undefined);
+        const drawnIn = (scheme: "light" | "dark") => (frames ? Promise.race([sheet.eval(`window.sheetIn?.("${scheme}")`).catch(() => undefined), sleep(DRAW_MS + WALK_MS + WALK_END_MS + 1000)]) : undefined);
         await drawnIn("light");
         const light = await sheet.shot();
         await sheet.scheme("dark");
