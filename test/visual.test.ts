@@ -5,7 +5,7 @@ import { createSocket } from "node:dgram";
 import { once } from "node:events";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
+import { type AddressInfo, createServer as createTcpServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
@@ -268,14 +268,16 @@ describe("the check's own server: what a page under check sends it never ends He
     writeFileSync(join(uiDir, "app.js"), script);
     return uiDir;
   };
-  /** The check's server for a page, on its port; `calls` counts the operations it was asked to run. */
+  /** The check's server for a page, on its port, with the session its page is given; `calls` counts the operations it was asked to run. */
   const served = async () => {
     const uiDir = pageWith();
     const seen = { calls: 0 };
     const site = await serveCandidate({ uiDir, manifest: {}, invoke: async () => (seen.calls++, {}) });
-    return { port: Number(new URL(site.url).port), seen, close: async () => (await site.close(), rmSync(uiDir, { recursive: true, force: true })) };
+    const session = /hewn_session=([^&]+)/.exec(new URL(site.url).hash)![1];
+    return { port: Number(new URL(site.url).port), session, seen, close: async () => (await site.close(), rmSync(uiDir, { recursive: true, force: true })) };
   };
-  const post = (headers: string, body = "") => `POST /tools/candidate/api/invoke HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nConnection: close\r\n${headers}\r\n\r\n${body}`;
+  let session = "";
+  const post = (headers: string, body = "", as = `Authorization: Hewn ${session}\r\n`) => `POST /tools/candidate/api/invoke HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nConnection: close\r\n${as}${headers}\r\n\r\n${body}`;
 
   test("an address it can't read is answered 400, a file's name that can't be one 404, and it keeps serving", async () => {
     const s = await served();
@@ -291,6 +293,7 @@ describe("the check's own server: what a page under check sends it never ends He
 
   test("a call whose body stops halfway, or is more than a call may carry, runs nothing, and it keeps serving", async () => {
     const s = await served();
+    session = s.session;
     try {
       assert.equal(await firstLine(s.port, post("Content-Length: 19", `{"operation":"get"}`)), "HTTP/1.1 200 OK");
       assert.equal(s.seen.calls, 1);
@@ -306,6 +309,63 @@ describe("the check's own server: what a page under check sends it never ends He
       assert.equal(await firstLine(s.port, post("Content-Length: 19", `{"operation":"get"}`)), "HTTP/1.1 200 OK", "a call is still answered");
     } finally {
       await s.close();
+    }
+  });
+
+  test("only the page under check may call it: without the session its page was given, or with another, nothing runs (401)", async () => {
+    const s = await served();
+    try {
+      assert.notEqual(s.session, "visual-check", "a session of its own");
+      assert.ok(s.session.length >= 24, "not one to guess");
+      const other = await served();
+      try {
+        assert.notEqual(other.session, s.session, "each check its own");
+      } finally {
+        await other.close();
+      }
+      const call = `{"operation":"get"}`;
+      for (const as of ["", "Authorization: Hewn visual-check\r\n", `Authorization: Hewn ${s.session}x\r\n`, `Authorization: Bearer ${s.session}\r\n`, "Origin: null\r\n"]) {
+        assert.equal(await firstLine(s.port, post(`Content-Length: ${call.length}`, call, as)), "HTTP/1.1 401 Unauthorized", JSON.stringify(as));
+      }
+      assert.equal(await ask(s.port, "/tools/candidate/api/manifest"), "HTTP/1.1 401 Unauthorized", "nor its manifest");
+      assert.equal(s.seen.calls, 0, "nothing ran");
+      assert.equal(await firstLine(s.port, post(`Content-Length: ${call.length}`, call, `Authorization: Hewn ${s.session}\r\n`)), "HTTP/1.1 200 OK", "its own page's call runs");
+      assert.equal(s.seen.calls, 1);
+      assert.equal(await ask(s.port, "/tools/candidate/"), "HTTP/1.1 200 OK", "the page itself is served to the browser as before");
+    } finally {
+      await s.close();
+    }
+  });
+
+  test("the widget sheet's data only to the sheet: without its session, nothing (401)", async () => {
+    const uiDir = pageWith();
+    const site = await serveCandidate({ uiDir, manifest: {}, widgets: [], invoke: async () => ({}) });
+    try {
+      const port = Number(new URL(site.url).port);
+      const sheet = /hewn_session=([^&]+)/.exec(new URL(site.url).hash)?.[1];
+      assert.ok(sheet && sheet.length >= 24, "the sheet is given a session of its own");
+      assert.equal(await ask(port, "/api/sheet"), "HTTP/1.1 401 Unauthorized");
+      assert.equal(await firstLine(port, `GET /api/sheet HTTP/1.1\r\nHost: x\r\nAuthorization: Hewn ${sheet}\r\nConnection: close\r\n\r\n`), "HTTP/1.1 200 OK");
+    } finally {
+      await site.close();
+      rmSync(uiDir, { recursive: true, force: true });
+    }
+  });
+
+  test("what its page asks outside its own origin reaches no one else: a listener of another's on port 9 gets nothing", { skip: !browser && "no Chromium-based browser on this machine" }, async (t) => {
+    // Port 9 on every address: where an unprivileged account may listen (macOS lets it; Linux needs root for it).
+    const nine = createTcpServer((c) => (c.on("error", () => {}), c.once("data", (d) => (seen.push(String(d).split("\r\n")[0]), c.end("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")))));
+    const seen: string[] = [];
+    const listening = await new Promise<boolean>((done) => nine.once("error", () => done(false)).listen(9, "0.0.0.0", () => done(true)));
+    if (!listening) return t.skip("port 9 can't be listened on here (an unprivileged account can't take it)");
+    const uiDir = pageWith(`window.open("http://example.net/opened"); setTimeout(() => (location.href = "http://example.org/went"), 300);`);
+    try {
+      const r = await chromiumCheck(browser)({ uiDir, manifest: {}, invoke: async () => ({}) });
+      assert.equal(r.skipped, undefined);
+      assert.deepEqual(seen, [], "nothing reached it");
+    } finally {
+      nine.close();
+      rmSync(uiDir, { recursive: true, force: true });
     }
   });
 

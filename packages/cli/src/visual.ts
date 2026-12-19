@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { spawn } from "node:child_process";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import type { IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -9,7 +10,7 @@ import type { Readable, Writable } from "node:stream";
 import type { VisualShot, VisualWidget } from "@hewntools/core/ports.ts";
 import { partName } from "@hewntools/core/passes.ts";
 import { sourceAsset } from "./assets.ts";
-import { askedUrl, httpServer, listening } from "./guarded.ts";
+import { askedUrl, httpServer, listening, tcpServer } from "./guarded.ts";
 import { readInside } from "./inside.ts";
 import { whereOnPath } from "./on-path.ts";
 import { scratchDir } from "./scratch.ts";
@@ -80,7 +81,8 @@ window.sheetIn = (scheme) => new Promise((done) => {
   const look = () => (measured && frames.every((f) => !f.drawn || (f.shows === scheme && f.walked === scheme)) ? done(true) : setTimeout(look, 30));
   look();
 });
-const widgets = await (await fetch("/api/sheet")).json();
+const session = /(?:^#|&)hewn_session=([^&]+)/.exec(location.hash)?.[1] ?? "";
+const widgets = await (await fetch("/api/sheet", { headers: { authorization: "Hewn " + session } })).json();
 const sheet = document.getElementById("sheet");
 // A widget its tool draws: its filled layout per size, shown in Hewn's frame.
 const isOwn = (v) => !!v && typeof v === "object" && !("template" in v) && Object.values(v).some((x) => x && x.template === "own");
@@ -314,16 +316,17 @@ const QUIET = [
 /**
  * Keep a browser to one origin (`http://127.0.0.1:<port>`, the candidate's): the page being checked
  * is a tool's own code, run on this machine before anything is granted it, and its CSP doesn't stop
- * it navigating or opening a window, nor WebRTC. Every other request goes to a proxy that isn't
- * there (loopback too, which Chromium otherwise never proxies: `<-loopback>` comes first), no other
+ * it navigating or opening a window, nor WebRTC. Every other request goes to `proxyPort`, a port the check holds
+ * itself and that answers nothing (loopback too, which Chromium otherwise never proxies: `<-loopback>` comes first;
+ * a port nobody holds could be taken by another account's listener, which would then get them), no other
  * name is looked up (the rules apply to an address too, so the origin's own is left out), and
  * WebRTC sends no UDP of its own. The headless shell takes that from its flag; Chrome, Edge, Brave and
  * Chromium ignore the flag, so `launchBrowser` also sets it as a preference of the profile, and the
  * check makes sure it holds before the tool's page runs. QUIC is off: no UDP at all.
  */
-export function onlyOrigin(origin: string): string[] {
+export function onlyOrigin(origin: string, proxyPort: number): string[] {
   const { host, hostname } = new URL(origin);
-  return ["--proxy-server=http://127.0.0.1:9", `--proxy-bypass-list=<-loopback>;${host}`, `--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE ${hostname}`, "--force-webrtc-ip-handling-policy=disable_non_proxied_udp", "--disable-quic"];
+  return [`--proxy-server=http://127.0.0.1:${proxyPort}`, `--proxy-bypass-list=<-loopback>;${host}`, `--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE ${hostname}`, "--force-webrtc-ip-handling-policy=disable_non_proxied_udp", "--disable-quic"];
 }
 
 /** A screen to render on: its size in CSS px, whether it's a touch screen, and its pixels per CSS px. */
@@ -365,6 +368,13 @@ async function callBody(r: IncomingMessage): Promise<Buffer | undefined> {
  */
 export async function serveCandidate(req: VisualRequest) {
   let web = "";
+  // The page's session, its own for this check: its API answers only that (any local process can reach the port).
+  const session = randomBytes(24).toString("base64url");
+  const expected = Buffer.from(`Hewn ${session}`);
+  const fromPage = (r: IncomingMessage) => {
+    const said = Buffer.from(String(r.headers.authorization ?? ""));
+    return said.length === expected.length && timingSafeEqual(said, expected);
+  };
   const server = httpServer(async (r, res) => {
     const url = askedUrl(r, web);
     if (!url) return void res.writeHead(400).end();
@@ -379,7 +389,7 @@ export async function serveCandidate(req: VisualRequest) {
       // In ui.css's cascade layer ("hewn"), as app.css is on Home, so widgets cascade as they do there.
       if (url.pathname === "/sheet.css") return page("text/css; charset=utf-8", `@layer hewn {${SHEET_CSS}}`);
       if (url.pathname === "/sheet.js") return page(TYPES[".js"], SHEET_JS);
-      if (url.pathname === "/api/sheet") return page("application/json", JSON.stringify(req.widgets));
+      if (url.pathname === "/api/sheet") return fromPage(r) ? page("application/json", JSON.stringify(req.widgets)) : void res.writeHead(401).end();
       // The frame a tool's own widget has on Home: the same page under the same policy, so what is refused there is refused here.
       if (url.pathname === "/widget-frame") {
         const frame = widgetFramePage(web);
@@ -395,6 +405,7 @@ export async function serveCandidate(req: VisualRequest) {
     if (path.startsWith("/api/") && r.method === "OPTIONS") {
       return void res.writeHead(204, { "access-control-allow-origin": "null", "access-control-allow-methods": "GET, POST", "access-control-allow-headers": "authorization, content-type, x-hewn-ui" }).end();
     }
+    if (path.startsWith("/api/") && !fromPage(r)) return json(401, { error: "unauthorized" });
     if (path === "/api/manifest") return json(200, req.manifest);
     if (path === "/api/invoke" && r.method === "POST") {
       const body = await callBody(r);
@@ -422,8 +433,17 @@ export async function serveCandidate(req: VisualRequest) {
   });
   await listening(server, 0, "127.0.0.1");
   web = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const entry = req.widgets ? `${web}/` : `${web}/tools/${CANDIDATE}/#hewn_session=visual-check`;
-  return { url: entry, close: () => new Promise<void>((r) => server.close(() => r())) };
+  // The browser's proxy: a port held here for the check's length, where nothing is answered (`onlyOrigin`).
+  const refuse = tcpServer((c) => c.destroy());
+  try {
+    await listening(refuse, 0, "127.0.0.1");
+  } catch (e) {
+    server.close();
+    throw e;
+  }
+  const entry = req.widgets ? `${web}/#hewn_session=${session}` : `${web}/tools/${CANDIDATE}/#hewn_session=${session}`;
+  const closed = (s: { close(cb: () => void): unknown }) => new Promise<void>((r) => s.close(() => r()));
+  return { url: entry, proxyPort: (refuse.address() as AddressInfo).port, close: async () => void (await Promise.all([closed(server), closed(refuse)])) };
 }
 
 /** A browser's profile folder, in the scratch folder: `hewn-browser-` and six characters of its own. */
@@ -725,7 +745,7 @@ export function chromiumCheck(browser: string | undefined = findBrowser()): Visu
     }
     let b: Browser;
     try {
-      b = await launchBrowser(browser, { flags: [`--window-size=${desktop.width},${desktop.height}`, ...onlyOrigin(site.url)], loadTimeoutMs: req.timeoutMs });
+      b = await launchBrowser(browser, { flags: [`--window-size=${desktop.width},${desktop.height}`, ...onlyOrigin(site.url, site.proxyPort)], loadTimeoutMs: req.timeoutMs });
     } catch (e) {
       await site.close().catch(() => {});
       // The machine's problem, not the candidate's: skip the check (and say why) rather than fail the build.
