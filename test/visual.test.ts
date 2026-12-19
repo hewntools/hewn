@@ -782,7 +782,30 @@ else console.log("started");`;
     }
   });
 
-  test("close() removes the profile folder also when it can't be removed for a moment after the browser is gone (#402)", { skip: skip || (process.getuid?.() === 0 && "root removes a folder whatever its mode"), timeout: 60_000 }, async () => {
+  /**
+   * Whether a folder without write permission can't be emptied here: not as root, nor on a file system that ignores
+   * modes. Where it can, the tests that hold a folder by its mode would pass without what they test.
+   */
+  const modesHold = (() => {
+    const probe = mkdtempSync(join(tmpdir(), "hewn-mode-"));
+    try {
+      mkdirSync(join(probe, "held"));
+      writeFileSync(join(probe, "held", "x"), "");
+      chmodSync(join(probe, "held"), 0o555);
+      try {
+        rmSync(join(probe, "held"), { recursive: true });
+        return false;
+      } catch {
+        return true;
+      }
+    } finally {
+      if (existsSync(join(probe, "held"))) chmodSync(join(probe, "held"), 0o755);
+      rmSync(probe, { recursive: true, force: true });
+    }
+  })();
+  const held = !modesHold && "a folder without write permission can still be emptied here (root, or a file system that ignores modes)";
+
+  test("close() removes the profile folder also when it can't be removed for a moment after the browser is gone (#402)", { skip: skip || held, timeout: 60_000 }, async () => {
     const dir = scratch();
     // Like a helper process of the browser that ends a moment after it: a folder in the profile that can't be emptied
     // (no write permission on it) until a second after the browser is gone. Every try in that second fails, on every
@@ -791,8 +814,10 @@ else console.log("started");`;
     writeFileSync(
       wrapper,
       `#!/bin/sh
+set -e
 for a in "$@"; do case "$a" in --user-data-dir=*) profile="\${a#--user-data-dir=}" ;; esac; done
 mkdir -p "$profile/held" && : > "$profile/held/x" && chmod 555 "$profile/held"
+: > "${join(dir, "holding")}"
 ( while kill -0 $$ 2>/dev/null; do sleep 0.05; done; sleep 1; chmod 755 "$profile/held" ) </dev/null >/dev/null 2>&1 3>&- 4>&- &
 exec "${browser}" "$@"
 `,
@@ -801,6 +826,7 @@ exec "${browser}" "$@"
     const starter = start(dir, { close: true, browser: wrapper });
     try {
       assert.deepEqual(await starter.ended, [0, null]);
+      assert.ok(existsSync(join(dir, "holding")), "the wrapper held the folder");
       assert.deepEqual(profiles(dir), [], "close() removed the folder");
       assert.equal(await gone(dir), true, "no browser is left");
     } finally {
@@ -811,7 +837,7 @@ exec "${browser}" "$@"
     }
   });
 
-  test("close() gives up on a folder it can't remove: it returns in a bounded time and leaves the folder to the next start (#402)", { skip: skip || (process.getuid?.() === 0 && "root removes a folder whatever its mode"), timeout: 60_000 }, async () => {
+  test("close() gives up on a folder it can't remove: it returns in a bounded time and leaves the folder to the next start (#402)", { skip: skip || held, timeout: 60_000 }, async () => {
     const dir = scratch();
     // A folder in the profile that can't be emptied (no write permission on it): every try fails, as with something
     // that never stops writing.
