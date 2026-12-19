@@ -4303,26 +4303,31 @@ export const operations = {
         }
       }
       // A tooltip that Escape put away has no box to measure, so it misses the measuring as the window changes; it is
-      // measured as it comes back. On a phone, the last strip's mark focused, Escape, the window widened to 900 px,
-      // then the focus gone: its tooltip inside the window (it passed the right edge before, #376).
+      // measured as it comes back (#376). On a phone, a mark whose tooltip is pulled in (no room either way) focused,
+      // Escape, the window widened to 1280 px, then the focus gone: the tooltip is placed as a fresh measure places it.
       {
         const turned = await browser.newContext({ viewport: { width: 390, height: 900 }, isMobile: true, hasTouch: true });
         await turned.addCookies(await page.context().cookies());
         const t = await turned.newPage();
         try {
           await t.goto(`${web}/#/`);
-          await t.waitForFunction(() => document.querySelectorAll(".tile-mark:not([hidden])").length >= 6, undefined, { timeout: 20_000 });
-          const mark = t.locator(".tile-mark:not([hidden])").nth(5);
+          await t.waitForFunction(() => [...document.querySelectorAll<HTMLElement>(".tile-mark:not([hidden]) + .tip")].some((tip) => tip.style.marginRight), undefined, { timeout: 20_000 });
+          const i = await t.evaluate(() => [...document.querySelectorAll(".tile-mark:not([hidden])")].findIndex((m) => (m.nextElementSibling as HTMLElement).style.marginRight));
+          const pulled = t.locator(".tile-mark:not([hidden])").nth(i);
           await t.keyboard.press("Shift");
-          await mark.focus();
+          await pulled.focus();
           await t.keyboard.press("Escape");
-          if (!(await mark.evaluate((m: Element) => (m.nextElementSibling as HTMLElement).hidden))) throw new Error("Escape didn't put the focused mark's tooltip away");
-          await t.setViewportSize({ width: 900, height: 900 });
+          if (!(await pulled.evaluate((m: Element) => (m.nextElementSibling as HTMLElement).hidden))) throw new Error("Escape didn't put the focused mark's tooltip away");
+          await t.setViewportSize({ width: 1280, height: 900 });
           await t.waitForTimeout(300);
-          await mark.evaluate((m: HTMLElement) => m.blur());
+          await pulled.evaluate((m: HTMLElement) => m.blur());
           await t.waitForTimeout(200);
-          const back = await mark.evaluate((m: Element) => { const r = m.nextElementSibling!.getBoundingClientRect(); const w = document.documentElement.clientWidth; return { left: r.left, right: r.right, width: w, sideways: document.documentElement.scrollWidth - w }; });
-          if (back.left < 0 || back.right > back.width || back.sideways) throw new Error(`a tooltip back after Escape and a wider window: ${JSON.stringify(back)}`);
+          const way = () => pulled.evaluate((m: Element) => { const tip = m.nextElementSibling as HTMLElement; return { end: tip.classList.contains("end"), marginRight: tip.style.marginRight }; });
+          const back = await way();
+          // A measure from scratch: what the window's resize does for every tooltip that is shown.
+          await t.evaluate(() => new Promise((done) => (window.dispatchEvent(new Event("resize")), requestAnimationFrame(() => requestAnimationFrame(done)))));
+          const fresh = await way();
+          if (JSON.stringify(back) !== JSON.stringify(fresh)) throw new Error(`a tooltip back after Escape and a wider window, as it came back and measured again: ${JSON.stringify({ back, fresh })}`);
         } finally {
           await turned.close();
         }
@@ -4335,6 +4340,8 @@ export const operations = {
         const tile = p.locator('.tile-widget[aria-label="Notes, Own Widget widget"]').nth(1);
         const mark = tile.locator(".tile-mark:not([hidden])");
         await mark.waitFor({ timeout: 20_000 });
+        // On a Home opened after the redraw failed, the kept drawing shows once its frame has loaded: the mark can be first.
+        await tile.locator(".jw-own.stale > iframe:not([hidden])").waitFor({ timeout: 10_000 }).catch(() => {});
         if (!(await tile.locator(".jw-own.stale > iframe:not([hidden])").count())) throw new Error("the drawing isn't kept, dimmed, after a failed redraw");
         const kept = await (await tile.locator("iframe").elementHandle())!.contentFrame();
         if ((await kept!.evaluate(() => document.querySelector("#w b")?.textContent)) !== "1") throw new Error("the kept drawing isn't the last one that worked");
