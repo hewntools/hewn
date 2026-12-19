@@ -114,8 +114,24 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
       if (grid.classList.contains("editing")) return;
       const again = homeAgain();
       saveLayout(grid, widgets, hiddenIds).then(
-        () => (invalidateCaps(), toast(`${c.name} is off Home. Search still finds it.`)),
+        () => (invalidateCaps(), toast(`${c.name} is off Home. Search still finds it.`, { undo: () => unhide(again) })),
         (e) => (hiddenIds.delete(c.id), (t.el.hidden = false), hiddenChanged(), fail(e), again()),
+      );
+    };
+    // Undo on the toast that says so (the owner's smoke pass, 2026-12-19): the tool back in its place. On this drawing
+    // of Home, put back and saved as Show on Home took it off (in Edit Home, Done saves); on one drawn since, Hewn
+    // shows it again, and Home is drawn anew if the owner is still on it.
+    const unhide = (again) => {
+      const back = () => toast(`${c.name} is on Home again`);
+      if (!grid.isConnected) return api(`/home/icons/${enc(c.id)}`, { method: "PUT", body: { shown: true } }).then(() => (invalidateCaps(), back(), again()));
+      hiddenIds.delete(c.id);
+      t.el.hidden = false;
+      if (sort) inOrder();
+      hiddenChanged();
+      if (grid.classList.contains("editing")) return back();
+      return saveLayout(grid, widgets, hiddenIds).then(
+        () => (invalidateCaps(), back()),
+        (e) => (hiddenIds.add(c.id), (t.el.hidden = true), hiddenChanged(), fail(e)),
       );
     };
     // Renamed in place: in A–Z order it moves to its new place in the alphabet, and a move is saved as a drag is (the
@@ -144,12 +160,12 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
       const inside = members.map((c) => addTile(c, f).el);
       f.inside = inside;
       // Open, in Edit Home too: there a tool in it is dragged, never opened, and past the panel's edge it is on Home.
-      const open = () => openFolder(f, inside, { editing: () => grid.classList.contains("editing"), out: (el) => takeOut(f, el), byTouch });
+      const open = () => noMenus(openFolder(f, inside, { editing: () => grid.classList.contains("editing"), out: (el) => takeOut(f, el), byTouch }));
       f.el = folderTile(f, members, {
         tools: inside,
         open,
         // Short, so it needs no row of glyphs and no submenu (#389, way D).
-        items: () => [["Open", open, { icon: "open" }], ["Rename", () => f.el.rename(), { icon: "rename" }], "-", movesOf(f.el), ["Edit Home", () => enterEdit(), { icon: "home" }], "--", ["Remove folder", () => removeFolder(f), { danger: true, icon: "remove" }]],
+        items: () => [["Open", open, { icon: "open" }], ["Rename", () => f.el.rename(), { icon: "rename" }], "-", movesOf(f.el), !grid.classList.contains("editing") && ["Edit Home", () => enterEdit(), { icon: "home" }], "--", ["Remove folder", () => removeFolder(f), { danger: true, icon: "remove" }]],
         // Renamed: saved at once, and in A–Z order it moves to its new place. In Edit Home, with the order's choice, as
         // a folder's other changes are (saveEntries).
         renamed: (name) => ((f.name = name), names.set(f.el, name), sort && inOrder(), saveLayout(grid, widgets, hiddenIds, grid.classList.contains("editing") ? sort : undefined).catch(fail)),
@@ -295,8 +311,29 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
   const makesRoom = (el) => !(sort && names.has(el));
   const into = intoFolder(grid, dropInto);
   const putBack = (el) => left.get(el)?.();
+  // A tool dragged onto Hidden, Edit Home's button or its open drawer, is hidden there as its × hides it (the owner's
+  // smoke pass, 2026-12-19), by a mouse's drag or a finger's. Only a tool: a widget or a folder let go there goes back
+  // where it stood. Whichever it is over is ringed (.drop-hide). `over(el, x, y)`: the one under (x, y), when `el` is a tool.
+  const hideDrop = {
+    targets: () => [hiddenBtn, drawer].filter((t) => !t.hidden && t.isConnected),
+    over: (el, x, y) => {
+      if (!el?.matches(".tile[data-id]") || !byId.has(el.dataset.id)) return null;
+      return (
+        hideDrop.targets().find((t) => {
+          const r = t.getBoundingClientRect();
+          return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+        }) ?? null
+      );
+    },
+    mark: (on) => [hiddenBtn, drawer].forEach((t) => t.classList.toggle("drop-hide", !!on && t === on)),
+    hide: (el) => {
+      hiddenIds.add(el.dataset.id);
+      el.hidden = true;
+      hiddenChanged();
+    },
+  };
   const draggable = enableReorder(grid, (el) => landed(el) || (!grid.classList.contains("editing") && saveLayout(grid, widgets, hiddenIds).then(() => invalidateCaps(), fail)), { movable, makesRoom, into, putBack });
-  const byTouch = enableTouchMove(grid, { movable, makesRoom, into, landed, putBack });
+  const byTouch = enableTouchMove(grid, { movable, makesRoom, into, landed, putBack, hidden: hideDrop });
   // A folder's tools are dragged too, out of its open panel.
   for (const f of folders.values()) f.inside.forEach(draggable);
   // Widgets draw their last view at once, then refresh (now if it's over a minute old, or its tool's data changed since
@@ -449,6 +486,33 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
     saveLayout(grid, widgets, hiddenIds, sort).then(again, fail);
   };
   doneBtn.addEventListener("click", exitEdit);
+  // No tool's or widget's menu in Edit Home (the owner's smoke pass, 2026-12-19): most of its lines go to another page,
+  // which would leave Edit Home and what was changed in it. A right-click there, or the menu key, does nothing, on Home
+  // and in an open folder; a finger's hold lifts the tile (enableTouchMove). A folder's menu stays: what it does
+  // (open, rename, move, remove) keeps Edit Home open.
+  function noMenus(host) {
+    const none = (e) => grid.classList.contains("editing") && e.target.closest?.(".tile:not([data-folder]), .tile-widget") && (e.preventDefault(), e.stopPropagation());
+    host.addEventListener("contextmenu", none, true);
+    host.addEventListener("keydown", (e) => (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) && none(e), true);
+  }
+  // A mouse's drag onto Hidden (hideDrop). The page takes a dragged tile anywhere (tileDragged); here it is hidden.
+  for (const t of [hiddenBtn, drawer]) {
+    t.addEventListener("dragover", (e) => {
+      const el = draggable.dragged();
+      if (!hideDrop.over(el, e.clientX, e.clientY)) return hideDrop.mark(null);
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+      hideDrop.mark(t);
+    });
+    t.addEventListener("dragleave", (e) => !t.contains(e.relatedTarget) && hideDrop.mark(null));
+    t.addEventListener("drop", (e) => {
+      const el = draggable.dragged();
+      hideDrop.mark(null);
+      if (!hideDrop.over(el, e.clientX, e.clientY)) return;
+      e.preventDefault();
+      hideDrop.hide(el);
+    });
+  }
   addWidgetBtn.addEventListener("click", () => {
     // The sheet opens once the layout is saved, only while Home is still shown.
     const open = routeAgain({ once: true, draw: () => addWidgetSheet({ onAdded: () => home({ editing: true }) }) });
@@ -470,6 +534,7 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
     e.preventDefault();
     openMenu([["Edit Home", enterEdit]], e.clientX, e.clientY);
   });
+  noMenus(grid);
   main.addEventListener("contextmenu", (e) => {
     if (e.target !== main && !e.target.classList.contains("home-inner")) return;
     e.preventDefault();
@@ -729,6 +794,8 @@ function enableReorder(grid, save, { movable = () => true, makesRoom = () => tru
     });
   };
   for (const el of grid.querySelectorAll(TILES)) draggable(el);
+  // The tile being dragged by a mouse now, if one of Home's is; not one carried from Edit Home's drawer (it is hidden already).
+  draggable.dragged = () => (carriedOnto ? null : dragged);
   // Carried from elsewhere: the others make room for `el` as for any tile. What it returns ends the drag; called off,
   // `el` is back where it stood. Says whether it stays where it came down.
   // Let go on a tile that has taken hold, it goes into that folder; let go off the grid, the drag is called off.
@@ -991,7 +1058,7 @@ const EDGE_PX = 56;
  * Returns `panel(dlg, host, out)`: an open folder's tools lift too (#271). In the panel a tool's place stays open, and
  * past the panel's edge `out(el)` puts its tile on Home and closes the panel: from there on it moves as any tile.
  */
-function enableTouchMove(grid, { movable = () => true, makesRoom = () => true, into, landed, putBack } = {}) {
+function enableTouchMove(grid, { movable = () => true, makesRoom = () => true, into, landed, putBack, hidden } = {}) {
   let held = null; // a finger resting on a tile: { el, id, x, y, timer }
   let lifted = null; // the tile on its way: { el, id, gap, probe, host, dx, dy, x, y, frame }
   let touched = 0; // when a finger was last on a tile in Edit Home
@@ -1029,6 +1096,10 @@ function enableTouchMove(grid, { movable = () => true, makesRoom = () => true, i
       lifted.host = grid;
       place();
     }
+    // Over Hidden (Edit Home's button or its drawer): a tool goes there when it comes down; nothing makes room meanwhile.
+    const bin = hidden?.over(lifted.el, lifted.x, lifted.y);
+    hidden?.mark(bin);
+    if (bin) return into?.clear();
     const el = document.elementFromPoint(lifted.x, lifted.y)?.closest(TILES);
     const over = el && el !== lifted.el && !el.hidden && el.parentNode === grid ? el : null;
     // Over the middle of a tool or a folder nothing makes room: held there, a tool goes into it.
@@ -1043,7 +1114,7 @@ function enableTouchMove(grid, { movable = () => true, makesRoom = () => true, i
     // Home was left with a tile in the air: it comes down, and nothing scrolls the page that came after.
     if (!grid.isConnected) return drop({ back: true });
     // Home scrolls at the screen's edge once the tile is over it, not behind an open folder.
-    const by = lifted.host !== grid ? 0 : lifted.y < EDGE_PX ? -8 : lifted.y > innerHeight - EDGE_PX ? 8 : 0;
+    const by = lifted.host !== grid || hidden?.over(lifted.el, lifted.x, lifted.y) ? 0 : lifted.y < EDGE_PX ? -8 : lifted.y > innerHeight - EDGE_PX ? 8 : 0;
     if (by) {
       const at = scrollY;
       scrollBy(0, by);
@@ -1075,7 +1146,9 @@ function enableTouchMove(grid, { movable = () => true, makesRoom = () => true, i
   // The tile lands where the gap is; on a tile that has taken hold, in that folder; or `back` where it stood (it never
   // left that place among the tiles, only the gap moved; a tile that had left its folder is put back in it).
   const drop = ({ back = false } = {}) => {
-    const { el, gap, probe, frame } = lifted;
+    const { el, gap, probe, frame, host, x, y } = lifted;
+    const bin = !back && host === grid && hidden?.over(el, x, y);
+    hidden?.mark(null);
     lifted = null;
     cameDown = Date.now();
     cancelAnimationFrame(frame);
@@ -1087,6 +1160,13 @@ function enableTouchMove(grid, { movable = () => true, makesRoom = () => true, i
       into?.clear();
       gap.remove();
       return putBack?.(el);
+    }
+    if (bin) {
+      // Hidden where it stood: in its place among the tiles, as × leaves it.
+      into?.clear();
+      gap.replaceWith(el);
+      hidden.hide(el);
+      return landed?.(el);
     }
     if (into?.end(el)) return gap.remove();
     gap.replaceWith(el);

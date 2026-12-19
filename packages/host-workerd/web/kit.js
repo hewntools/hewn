@@ -864,6 +864,7 @@ export function openMenu(items, x, y, { returnFocus, title } = {}) {
     b.setAttribute("aria-expanded", "true");
     menu.after(sub);
     menuParts.push(sub);
+    if (lifted) (sub.setAttribute("popover", "manual"), sub.showPopover());
     // Beside the menu, its first line level with the line it opened from; on the left when the right has no room.
     const line = b.getBoundingClientRect();
     const box = menu.getBoundingClientRect();
@@ -915,8 +916,10 @@ export function openMenu(items, x, y, { returnFocus, title } = {}) {
       el.style.top = `${2 * top - at.top}px`;
     }
   };
-  // Inside a modal dialog the menu must live in the dialog (the top layer covers the body).
+  // Inside a modal dialog the menu must live in the dialog (the top layer covers the body). There it is lifted into the
+  // top layer too, as a popover, its submenu with it: the dialog's box (an open folder's panel) would clip it otherwise.
   const home = returnFocus?.closest("dialog[open]") ?? document.body;
+  const lifted = !sheet && home !== document.body;
   menuParts = [menu];
   if (sheet) {
     let down = false;
@@ -927,10 +930,9 @@ export function openMenu(items, x, y, { returnFocus, title } = {}) {
     menuParts.unshift(scrim);
     // In the top layer, as a popover: over an open folder too, whose panel would hold it inside its own box.
     scrim.showPopover();
-    menu.setAttribute("popover", "manual");
   }
   home.append(menu);
-  if (sheet) menu.showPopover();
+  if (sheet || lifted) (menu.setAttribute("popover", "manual"), menu.showPopover());
   if (!sheet) {
     const r = menu.getBoundingClientRect();
     const left = Math.max(8, Math.min(x, innerWidth - r.width - 8));
