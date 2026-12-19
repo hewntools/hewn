@@ -19,6 +19,8 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 - **A folder shows what is in it.** Its tile shows its first four tools small, and carries a badge when one of them needs you. Search finds a folder's tools by its name.
 - **Move a tile without dragging.** A tool's and a widget's menu on Home have Move earlier and Move later, one place at a time, for a keyboard or a screen reader. See [Using Hewn](docs/using-hewn.md#home).
 - **Hewn's H moves where a wait showed nothing.** Three waits used to show nothing, such as opening Hewn on a slow connection. Hewn's H now moves there once the wait is longer than a moment. See [Hewn's mark](docs/using-hewn.md#hewns-mark) for the three places.
+- **A widget's own parts take a tap.** A part of a widget its tool draws can run one of the tool's operations (a tick on a habit's row), open the tool's screen at that place, or show a line that was hidden. The tapped part dims while it runs, the widget takes no other tap meanwhile, and an operation that can't be undone asks first. See [Using Hewn](docs/using-hewn.md#home) and [Writing a tool](spec/tools.md#a-widget-the-tool-draws-since-28).
+- **A widget's taps are checked before it goes live.** A version fails when a tap runs an operation the tool lacks, sends an input the operation doesn't take, or has a target that shows under 36 × 36 px of itself or has no words. A part of a widget that would scroll fails too: a widget doesn't scroll. A part a tap shows is checked with it shown. See [Capabilities](docs/capabilities.md#widgets).
 
 ### Changes
 
@@ -30,6 +32,12 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 - The command palette's **Edit Home** row has a new icon: a pencil drawing a stroke.
 - The three dots that show a reply is on its way turn green at the top of their bounce.
 - **Hewn's glass is clearer.** Cards, widgets, the bars, menus, sheets, toasts and the change panel are more see-through and blur what is behind them much less, so it keeps its shape. Each has a light rim and a soft light from the top. In dark mode the glass also darkens what is behind it, so its text stays readable over a bright page. The Inbox's panel is glass too, and its smaller lines are in the main text colour, so they read over Home and Hewn's other pages. Over a tool's own screen the panel is solid, so whatever the tool shows never shows through. So that quiet text reads on the clearer glass, faint text and links are a little darker in light mode, and faint and secondary text a little lighter in dark mode, everywhere. A tool that uses Hewn's styles gets the same glass and the same text colours. See [Tool UIs](spec/tools.md#tool-uis).
+- The mark under a widget that couldn't refresh says why in a tooltip, under the pointer and when you reach it with Tab, as the pencil that opens Edit Home does. See [Using Hewn](docs/using-hewn.md#home).
+- **Hewn's files aren't downloaded again on every load.** Hewn's web pages, every tool's screen and every widget its tool draws load the same files of Hewn's (its scripts, its design system, its icons). Until now a browser fetched them in full on every load. Now it asks whether they changed and gets nothing back when they haven't. After an upgrade the next load gets the new files, as before.
+
+### Safety and limits
+
+- **What a widget's tap does comes from its layout, never from its data.** Hewn keeps each drawing's taps on its own side and the page sends only which one was pressed. A tap runs only on the tool's own operations, and only while the widget's current drawing has it. See [the threat model](docs/threat-model.md#what-isnt-protected).
 
 ### Fixes
 
