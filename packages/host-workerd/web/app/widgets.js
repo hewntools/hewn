@@ -21,16 +21,16 @@ const sizeWords = (size) => `${SIZE_LABEL[size] ?? size}, ${(SIZE_BOX[size] ?? [
 /** The sizes a widget comes in, smallest first. */
 const sizesOf = (sizes = []) => Object.keys(SIZE_BOX).filter((s) => sizes.includes(s));
 /** A size as its shape (.size-shape): its box of cells in a field of 4 × 4. `lg`: the bigger one, for a row of choices. `named`: it stands alone, so it says its size to a screen reader. */
-// An inline SVG (parts.css): the field's outline, a 1 px stroke, and the box, set in from it. `w`: the field's side, `u` a
-// cell's, `g` the space between outline and box.
+// An inline SVG (parts.css, which also rounds its corners): the field's outline, a 1 px stroke, and the box, set in
+// from it. `w`: the field's side, `u` a cell's, `g` the space between outline and box.
 const sizeShape = (size, { lg = false, named = false } = {}) => {
   const [w, u, g] = lg ? [24, 4.5, 2] : [16, 3, 1];
   const [c, r] = SIZE_BOX[size] ?? [2, 2];
   return svg(
     "svg",
     { class: `size-shape${lg ? " lg" : ""}`, viewBox: `0 0 ${w} ${w}`, ...(named ? { role: "img", "aria-label": sizeWords(size) } : { "aria-hidden": "true" }) },
-    svg("rect", { x: 0.5, y: 0.5, width: w - 1, height: w - 1, rx: 1.5 }),
-    svg("rect", { x: 1 + g, y: 1 + g, width: c * u, height: r * u, rx: 2 }),
+    svg("rect", { x: 0.5, y: 0.5, width: w - 1, height: w - 1 }),
+    svg("rect", { x: 1 + g, y: 1 + g, width: c * u, height: r * u }),
   );
 };
 /**
@@ -298,18 +298,22 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
   };
   // The owner's Refresh, from the widget's menu: Hewn's loader stands over the tile at once, its drawing dimmed under
   // it, and stays a moment at least, so a quick answer shows that it went too.
-  const refreshNow = async () => {
-    el.classList.add("refreshing");
-    const end = loaderAfter((l) => el.appendChild(h("div", { class: "wait-center" }, l)), { size: 32, since: performance.now() - LOADER_AFTER_MS });
-    const least = new Promise((done) => setTimeout(done, REFRESH_SHOWN_MS));
-    try {
-      await refresh();
-      await least;
-    } finally {
-      end();
-      el.classList.remove("refreshing");
-    }
-  };
+  // A second Refresh while one is on its way waits with it, under the same loader.
+  let refreshing = null;
+  const refreshNow = () =>
+    (refreshing ??= (async () => {
+      el.classList.add("refreshing");
+      const end = loaderAfter((l) => el.appendChild(h("div", { class: "wait-center" }, l)), { size: 32, since: performance.now() - LOADER_AFTER_MS });
+      const least = new Promise((done) => setTimeout(done, REFRESH_SHOWN_MS));
+      try {
+        await refresh();
+        await least;
+      } finally {
+        end();
+        el.classList.remove("refreshing");
+        refreshing = null;
+      }
+    })());
   // A widget's button runs one of the tool's own operations, as the owner, in one request that brings the widget back
   // redrawn (only a button its view shows now runs). A destructive one is confirmed first: Hewn answers `confirm`
   // without running it. The button stays disabled until the widget has redrawn; meanwhile it counts as a refresh on its
@@ -344,8 +348,7 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
   // second. Neither shows while the owner is asked first: nothing runs then.
   let tapping = false;
   async function tap(t, btn, words) {
-    // In Edit Home a widget is moved, sized or removed: a tap on it does nothing.
-    if (tapping || el.closest(".editing")) return;
+    if (tapping) return;
     if ("open" in t) return openAt(/^ui#(.+)$/s.exec(t.open)?.[1], true);
     if ("show" in t) return own?.reveal(t.show);
     tapping = true;
@@ -399,8 +402,7 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
   // The tool's screen, at a place in it when there is one. `screen`: a tap that opens it (the tool has a screen).
   const openAt = (place, screen = !!e.open) => (c.building && !c.version ? go(`#/b/${c.building.buildId}`) : c.ui && screen ? go(`#/app/${enc(c.id)}${place ? `?at=${enc(place)}` : ""}`) : openCapability(c).catch(fail));
   const open = () => openAt(section);
-  // In Edit Home a click on the tile opens nothing (home.js holds the clicks back too).
-  tileOpener(el, () => !el.closest(".editing") && open())(label);
+  tileOpener(el, open)(label);
   // Its menu (#389, way D): its own row (Refresh, Open, Options, Change), its sizes as shapes (the same row its size tag
   // opens in Edit Home), its moves on Home (#272) as one row, More for its rare lines, Remove apart at the end.
   // The menu had the keyboard's focus and is gone with a size picked: the widget's tile has it again.

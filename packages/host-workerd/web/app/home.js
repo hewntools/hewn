@@ -971,10 +971,18 @@ function openFolder(f, tiles, { editing = () => false, out, byTouch } = {}) {
   }
   document.body.append(dlg);
   dlg.showModal();
-  // A name on two lines in the last row runs below its tile: the panel keeps that much more room at its bottom.
-  const lastTop = Math.max(...tiles.map((t) => t.offsetTop));
+  // A name on two lines in the last row runs below its tile: the panel keeps that much more room at its bottom. Worked
+  // out again when the panel's width changes (a narrow window has three tools in a row, not four).
   const tall = (l) => l && l.getBoundingClientRect().height > parseFloat(getComputedStyle(l).lineHeight) * 1.5;
-  inner.classList.toggle("long-names", tiles.some((t) => t.offsetTop === lastTop && tall(t.querySelector(".tile-label"))));
+  const roomUnder = () => {
+    const shown = [...inner.children];
+    const lastTop = Math.max(...shown.map((t) => t.offsetTop));
+    inner.classList.toggle("long-names", shown.some((t) => t.offsetTop === lastTop && tall(t.querySelector(".tile-label"))));
+  };
+  roomUnder();
+  const resized = new ResizeObserver(roomUnder);
+  resized.observe(inner);
+  dlg.addEventListener("close", () => resized.disconnect());
   byTouch?.panel(dlg, inner, (el) => (out?.(el), dlg.close()));
   return dlg;
 }

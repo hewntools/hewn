@@ -330,7 +330,9 @@ button .loader svg, .btn .loader svg { filter: none; }
 /* A size as its shape: a filled box of columns by rows of cells in a field of 4 by 4. Never a word on screen. An inline
    SVG, the field's outline its first rect and the box its second: in one drawing the box stays in the middle at any zoom. */
 .size-shape { display: inline-block; flex: none; width: 16px; height: 16px; opacity: .85; vertical-align: middle; fill: currentColor; }
-.size-shape > rect:first-child { fill: none; stroke: currentColor; }
+.size-shape > rect { rx: var(--radius-xs); }
+/* The outline's stroke is drawn on its middle: half a pixel in, so its outer corner has the token's rounding. */
+.size-shape > rect:first-child { fill: none; stroke: currentColor; rx: calc(var(--radius-xs) - .5px); }
 .size-shape.lg { width: 24px; height: 24px; }
 .size-tag > .size-shape { display: block; }
 /* The shapes a widget comes in, one to pick: in a .glass-bar under the size tag, and in the widget's menu. */
