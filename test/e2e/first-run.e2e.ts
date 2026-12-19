@@ -13,6 +13,7 @@
 // A Chromium-based browser must be installed (see `hewn doctor`, Visual check). Screenshots go to e2e-fr-*.png in the
 // temp folder, or in SHOTS_DIR when that's set.
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { request as httpRequest } from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -117,6 +118,42 @@ await page.addInitScript(() => {
     history[k] = (...a: any[]) => (console.log(`[trail] ${k} ${a[2]} ${new Error().stack?.split("\n").slice(2, 4).map((l) => l.trim()).join(" ") ?? ""}`), orig(...(a as [any, string, string])));
   }
   addEventListener("hashchange", () => console.log(`[trail] hashchange ${location.hash}`));
+  // What the page on screen still waits for: its fetches not answered, its streamed answers not ended and its event
+  // streams open, each with when it began. A page that waits for an answer that never comes draws nothing, and a
+  // browser opens at most six connections to one host at a time (hewn #405). This document's own: a navigation ends them.
+  const open = new Map<number, string>();
+  let seq = 0;
+  const since = () => `${Math.round(performance.now())}ms`;
+  (window as any).hewnOpen = () => [`(now ${since()})`, ...open.values()];
+  const origFetch = window.fetch.bind(window);
+  window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+    const id = ++seq;
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    open.set(id, `${since()} fetch ${init?.method ?? (input instanceof Request ? input.method : "GET")} ${url.replace(location.origin, "")}`);
+    const done = () => void open.delete(id);
+    return origFetch(input, init).then(
+      (res) => {
+        // Answered; a stream (postStream) stays open until its body ends, read from a copy so the page's is untouched.
+        if (!res.headers.get("content-type")?.startsWith("text/event-stream") || !res.body) return done(), res;
+        const reader = res.clone().body!.getReader();
+        const drain = (): Promise<void> => reader.read().then((r) => (r.done ? void done() : drain()), done);
+        void drain();
+        return res;
+      },
+      (e) => (done(), Promise.reject(e)),
+    );
+  };
+  const OrigES = window.EventSource;
+  window.EventSource = class extends OrigES {
+    constructor(url: string | URL, init?: EventSourceInit) {
+      super(url, init);
+      const id = ++seq;
+      open.set(id, `${since()} events ${String(url).replace(location.origin, "")}`);
+      const close = this.close.bind(this);
+      this.close = () => (open.delete(id), close());
+      this.addEventListener("error", () => this.readyState === OrigES.CLOSED && open.delete(id));
+    }
+  } as typeof EventSource;
   // A draw: a new <main>, or the one there turning busy or ready (busy as the web client's own view() tells it: the
   // <main> or anything in it marked aria-busy, a loading skeleton).
   let main: Element | null = null;
@@ -137,16 +174,44 @@ await page.addInitScript(() => {
   }).observe(document, { childList: true, subtree: true });
 });
 let failed = false;
+/** The main page's fetches and event streams still open (see hewnOpen above); an answer of its own if the page won't say. */
+const stillOpen = (): Promise<string[]> =>
+  Promise.race([page.evaluate(() => ((window as any).hewnOpen?.() ?? ["(no list on this page)"]) as string[]), new Promise<string[]>((ok) => setTimeout(() => ok(["(the page didn't answer in 5 s)"]), 5000).unref())]).catch((e: Error) => [`(${e.message.split("\n")[0]})`]);
+/**
+ * The tools list asked for afresh, from here and from the main page (not the page's own copy, which a request that never
+ * came back holds): Hewn not answering here is Hewn; answering here but not to the page is the browser's way there.
+ */
+const askAfresh = async () => {
+  const within = (p: Promise<string>) => {
+    const t0 = Date.now();
+    return Promise.race([p, new Promise<string>((ok) => setTimeout(() => ok("no answer"), 5000).unref())])
+      .catch((e: Error) => `failed: ${e.message.split("\n")[0]}`)
+      .then((r) => `${r} after ${Date.now() - t0} ms`);
+  };
+  const cookie = (await page.context().cookies(web)).map((c: any) => `${c.name}=${c.value}`).join("; ");
+  const here = within(
+    new Promise<string>((ok, no) => {
+      const q = httpRequest(`${base}/api/capabilities`, { headers: { host: `hewn.localhost:${port}`, cookie, "x-hewn-ui": "1" }, timeout: 6000 }, (r) => (r.resume(), r.on("end", () => ok(`${r.statusCode}`))));
+      q.on("error", no).on("timeout", () => q.destroy(new Error("timed out")));
+      q.end();
+    }),
+  );
+  const there = within(page.evaluate(() => fetch("/api/capabilities", { headers: { "x-hewn-ui": "1" } }).then((r) => `${r.status}`)));
+  return `from here: ${await here}; from the page: ${await there}`;
+};
 /** How many times Home has been drawn (its own <main>: first run's, or Home's once a tool exists), by the trail's count. */
 const homeDraws = () => page.evaluate(() => (((window as any).hewnDraws?.["first-run"] ?? 0) + ((window as any).hewnDraws?.home ?? 0)) as number);
 const step = async (name: string, fn: () => Promise<void>) => {
   try {
     await fn();
     console.log("✔", name);
+    if (process.env.OPEN_REQUESTS) console.log(`   open: ${(await stillOpen()).join(" | ")}`);
   } catch (e) {
     failed = true;
     console.log("✖", name, (e as Error).message.split("\n")[0]);
     console.log(`the main page's trail, last ${Math.min(trail.length, 80)} lines:\n${trail.slice(-80).join("\n")}`);
+    console.log(`what that page still waits for, with when each began by its own clock:\n${(await stillOpen()).join("\n")}`);
+    console.log(`Hewn's tools list asked for now, ${await askAfresh()}`);
     await page.screenshot({ path: shot("fail") });
     throw e;
   }
