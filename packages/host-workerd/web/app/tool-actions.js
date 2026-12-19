@@ -13,6 +13,7 @@ import {
   h,
   hueOf,
   invalidateCaps,
+  lineAside,
   menuFrom,
   modal,
   pixelGlyph,
@@ -112,8 +113,8 @@ function toolActions(c, { rename, extra } = {}) {
  * A tool's ••• menu away from Home, opened at once. Show on Home has its line from the start, doing nothing until Home's
  * answer comes; then it is filled in where it is, so nothing in the menu moves or is drawn again under a pointer, a
  * thumb or a screen reader. Its state is kept on the line's own entry, so the menu drawn again (a phone's sheet back from
- * Manage) draws it as it stands. A tool Home has no switch for (one in a folder), or an answer that doesn't come, leaves
- * the line doing nothing.
+ * Manage) draws it as it stands. A tool Home has no switch for (one in a folder), or Home not read, leaves the line doing
+ * nothing, saying why.
  */
 function moreMenu(btn, c, opts) {
   const title = menuTitle(c);
@@ -128,11 +129,12 @@ function moreMenu(btn, c, opts) {
   state.disabled = true;
   const menu = menuFrom(btn, items, { title });
   void homeSwitch(c).then((onHome) => {
-    if (!onHome.setOnHome) return;
+    const drawn = [...menu.querySelectorAll(".menu-item")].find((b) => b.querySelector("span")?.textContent === "Show on Home");
+    // No switch for it (a tool in a folder, or Home not read): the line says why, and goes on doing nothing.
+    if (!onHome.setOnHome) return void ((state.aside = onHome.aside), drawn && lineAside(drawn, onHome.aside));
     known = onHome;
     delete state.disabled;
     state.checked = onHome.onHome;
-    const drawn = [...menu.querySelectorAll(".menu-item")].find((b) => b.querySelector("span")?.textContent === "Show on Home");
     if (drawn) switchLine(drawn, onHome.onHome);
   });
 }
@@ -143,14 +145,15 @@ const wideOnly = (el) => (el.classList.add("wide-only"), el);
 /**
  * Whether a tool is on Home (Edit Home's × takes it off), and a way to put it back or take it off, for its menu away
  * from Home, where its tile isn't to be seen. Read from Home's folders and hidden tools alone (GET /home carries
- * every widget's last view). Nothing for a connection (never on Home), a tool in a folder (Edit Home has no × for it), or when it
- * can't be read.
+ * every widget's last view). Nothing for a connection (never on Home); for a tool in a folder (Edit Home has no × for
+ * it), or when Home can't be read, no switch but the words that say so (`aside`).
  */
 async function homeSwitch(c) {
   if (c.kind === "connection") return {};
-  const { folders, hidden } = await api("/home/folders").catch(() => ({}));
-  if (!hidden || folders.some((f) => f.ids.includes(c.id))) return {};
-  return { onHome: !hidden.includes(c.id), setOnHome: (on) => setOnHome(c, on).catch(fail) };
+  const read = await api("/home/folders").catch(() => null);
+  if (!read?.hidden) return { aside: "Home couldn't be read" };
+  if (read.folders.some((f) => f.ids.includes(c.id))) return { aside: "In a folder" };
+  return { onHome: !read.hidden.includes(c.id), setOnHome: (on) => setOnHome(c, on).catch(fail) };
 }
 /** The tool's icon on Home shown or hidden; Hewn keeps the rest of Home, every tool in its place (`showOnHome`). */
 async function setOnHome(c, on) {

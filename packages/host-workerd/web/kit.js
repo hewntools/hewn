@@ -800,6 +800,7 @@ export function openMenu(items, x, y, { returnFocus, title } = {}) {
         h("span", {}, label),
       );
       if (o.checked !== undefined) switchLine(b, o.checked);
+      if (o.aside) lineAside(b, o.aside);
       closesSub(b);
       buttons.push(b);
       return b;
@@ -941,6 +942,11 @@ export function switchLine(b, on) {
   b.removeAttribute("aria-disabled");
   const toggle = b.querySelector("input.switch") ?? b.appendChild(h("input", { type: "checkbox", class: "switch", tabIndex: -1, "aria-hidden": "true" }));
   Object.assign(toggle, { checked: on, inert: true });
+}
+/** A few words at a menu line's end, where its switch would be: why it does nothing (`openMenu` draws `aside` so). */
+export function lineAside(b, text) {
+  const words = b.querySelector(".menu-aside") ?? b.appendChild(h("span", { class: "menu-aside faint small", style: { "margin-left": "auto" } }));
+  words.textContent = text;
 }
 /** Open a menu under a button. */
 export const menuFrom = (btn, items, { title } = {}) => {

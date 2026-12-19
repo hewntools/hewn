@@ -4584,6 +4584,18 @@ export const operations = {
         await filled();
         if ((await manage.getAttribute("aria-expanded")) !== "true" || (await page.locator(".menu.context").count()) !== 2) throw new Error("Home's answer put away the submenu the pointer opened");
         for (let i = 0; i < 3 && (await page.locator(".menu.context").count()); i++) await page.keyboard.press("Escape");
+        // A tool in a folder has no switch here: the line says so, and goes on doing nothing.
+        await page.unroute("**/api/home/folders");
+        await page.route("**/api/home/folders", (r: any) => r.fulfill({ json: { folders: [{ key: "f", name: "Folder", ids: ["back-counter"] }], hidden: [] } }));
+        await more().click();
+        await lineIn(page).locator(".menu-aside", { hasText: "In a folder" }).waitFor();
+        if ((await lineIs()) !== PENDING) throw new Error(`Show on Home for a tool in a folder: ${await lineIs()}`);
+        await lineIn(page).click({ force: true });
+        await page.waitForTimeout(200);
+        if (switched.length) throw new Error(`Show on Home for a tool in a folder sent ${switched}`);
+        await page.keyboard.press("Escape");
+        await page.unroute("**/api/home/folders");
+        await holdFolders(page);
         // A phone's sheet: Manage, then back, with Home's answer still to come, then come while Manage shows, then once more.
         await phone.addCookies(await page.context().cookies());
         const p = await phone.newPage();
