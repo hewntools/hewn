@@ -1519,6 +1519,15 @@ export class Registry {
     return r ? toBuild(r) : undefined;
   }
 
+  /**
+   * A build's status, kind and request, without its log or review: what Home's list of running builds needs, read
+   * again for each answer while a build runs, as its log grows.
+   */
+  getBuildHead(id: string): Pick<BuildRow, "status" | "kind" | "request"> | undefined {
+    const r = this.db.prepare("SELECT status, kind, request FROM builds WHERE id = ?").get(id);
+    return r ? { status: r.status, kind: r.kind, request: JSON.parse(r.request) } : undefined;
+  }
+
   updateBuild(id: string, patch: Partial<Pick<BuildRow, "status" | "resultVersion" | "log" | "baseVersion" | "dependsOn" | "review">>) {
     const cur = this.getBuild(id)!;
     const next = { ...cur, ...patch };
@@ -1540,5 +1549,16 @@ export class Registry {
   /** Builds waiting for the owner's review, oldest first. */
   buildsInReview(): BuildRow[] {
     return this.db.prepare("SELECT * FROM builds WHERE status = 'review' ORDER BY created_at").all().map(toBuild);
+  }
+
+  /**
+   * The same builds, oldest first, without their logs or reviews: of a review, only its candidate's hash and whether
+   * it is a connection. Home's list reads them for every answer.
+   */
+  heldBuildHeads(): { id: string; capabilityId: string; kind: BuildKind; request: unknown; contentHash: string | null; connection: boolean }[] {
+    return this.db
+      .prepare("SELECT id, capability_id, kind, request, json_extract(review, '$.contentHash') AS content_hash, json_extract(review, '$.connection') AS connection FROM builds WHERE status = 'review' ORDER BY created_at")
+      .all()
+      .map((r) => ({ id: r.id, capabilityId: r.capability_id, kind: r.kind, request: JSON.parse(r.request), contentHash: r.content_hash ?? null, connection: !!r.connection }));
   }
 }

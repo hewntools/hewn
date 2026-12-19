@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { editJson, SEED } from "./helpers.ts";
-import { parse, startTestHost, type TestHost, waitApproved, waitBuild } from "./workerd-helpers.ts";
+import { parse, signedIn, startTestHost, type TestHost, waitApproved, waitBuild } from "./workerd-helpers.ts";
 
 const obj = (properties: Record<string, unknown> = {}, required: string[] = []) => ({ type: "object", properties, required });
 
@@ -106,6 +106,9 @@ describe("composition on the workerd host", () => {
     const held = await waitBuild(claude, opened.buildId, 120);
     assert.equal(held.status, "review", held.log.join("\n"));
     assert.match((await call(codex, "run-feeder", "feed", { runs: [] })).error.error, /not_found/, "not live before the Allow");
+    // Home's list has its tile while it waits: read from the held build's head, in workerd's SQLite (hewn #404).
+    const tile = (await (await signedIn(h))("/api/capabilities")).find((c: { id: string }) => c.id === "run-feeder");
+    assert.deepEqual([tile?.held, tile?.lastBuild?.status ?? tile?.status], [opened.buildId, "review"], JSON.stringify(tile));
     const r = (await h.sv.admin("call", { method: "approveBuild", args: [opened.buildId] })).result;
     assert.equal(r.status, "promoted", r.log.join("\n"));
     const batch = [{ date: "2026-10-02", distanceKm: 8, durationSeconds: 2700 }];

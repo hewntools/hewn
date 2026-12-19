@@ -525,7 +525,8 @@ export class Builds extends Domain {
   activeBuilds(): { buildId: string; capabilityId: string; kind: BuildKind; name: string; purpose: string; connection: boolean; state: BuildStepState }[] {
     const out = [];
     for (const [buildId, s] of this.steps) {
-      const b = this.registry.getBuild(buildId);
+      // Its head only: Home's list asks for this every few seconds, and the whole row comes with the log.
+      const b = this.registry.getBuildHead(buildId);
       if (!b || !(this.running.has(buildId) || b.status === "validating" || b.status === "waiting")) continue;
       const req = b.request as { name?: string; purpose?: string; kind?: string };
       out.push({ buildId, capabilityId: s.capabilityId, kind: b.kind, name: req.name ?? s.capabilityId, purpose: req.purpose ?? "", connection: b.kind === "create" && req.kind === "connection", state: this.stepState(buildId)! });

@@ -7,13 +7,11 @@ import { storedEntry } from "./home.js";
 import { askFixLatest, fixButton, openCapability, openChange } from "./tool-actions.js";
 import { field } from "./tool.js";
 
-export { addWidgetSheet, placeMarkTips, renderer as widgetRenderer, segmented, SIZE_BOX, SIZE_LABEL, SIZE_LETTER, sizeShape, sizeShapes, sizesOf, sizeWords, TEMPLATE_LABEL, toolWidgetsSheet, widgetOptionsSheet, widgetPreview, widgetTile };
+export { addWidgetSheet, placeMarkTips, renderer as widgetRenderer, segmented, SIZE_BOX, sizeList, sizeShape, sizeShapes, sizesOf, sizeWords, TEMPLATE_LABEL, toolWidgetsSheet, widgetOptionsSheet, widgetPreview, widgetTile };
 
 // ---------- widgets on Home ----------
 
 const SIZE_LABEL = { strip: "Strip", small: "Small", medium: "Medium", large: "Large" };
-// The letters are for a size named in a line of words (the intake's card of proposed widgets). On Home, in Info and in the add sheet a size is its shape.
-const SIZE_LETTER = { strip: "XS", small: "S", medium: "M", large: "L" };
 /**
  * A size is shown as its shape, never as a word (#250): its box in Home's cells, columns by rows. The words are for
  * a screen reader ("Small, 2 by 2").
@@ -25,6 +23,11 @@ const sizesOf = (sizes = []) => Object.keys(SIZE_BOX).filter((s) => sizes.includ
 /** A size as its shape (.size-shape): its box of cells in a field of 4 × 4. `lg`: the bigger one, for a row of choices. `named`: it stands alone, so it says its size to a screen reader. */
 const sizeShape = (size, { lg = false, named = false } = {}) =>
   h("span", { class: `size-shape${lg ? " lg" : ""}`, style: { "--c": SIZE_BOX[size]?.[0] ?? 2, "--r": SIZE_BOX[size]?.[1] ?? 2 }, ...(named ? { role: "img", "aria-label": sizeWords(size) } : { "aria-hidden": "true" }) });
+/**
+ * The sizes a widget comes in, to read and not to pick: their shapes side by side, smallest first, each saying its size
+ * to a screen reader. `cls`: what holds them (a line of text, or a pill, which has its own gap).
+ */
+const sizeList = (sizes, cls = "row tight") => h("span", { class: cls, role: "group", "aria-label": "Sizes" }, sizesOf(sizes).map((s) => sizeShape(s, { named: true })));
 /**
  * The row of shapes a widget comes in (.size-shapes), the one in use pressed; `on(size)` when one is picked (the
  * pressed one too). `bar`: on a glass bar of its own. `menu`: it is a part of a menu, so its buttons are that menu's
@@ -581,7 +584,7 @@ async function toolWidgetsSheet(c) {
               h(
                 "li",
                 {},
-                h("div", { class: "grow" }, h("span", {}, w.title), h("span", { class: "sub" }, [w.description, w.sizes.map((s) => SIZE_LETTER[s]).join(", ")].filter(Boolean).join(" · "))),
+                h("div", { class: "grow" }, h("span", {}, w.title), w.description && h("span", { class: "sub" }, w.description), sizeList(w.sizes, "sub row tight")),
                 // On Home already: another copy only makes sense with other settings.
                 onHome(w) > 0 && h("span", { class: "pill ok" }, "on Home"),
                 (!onHome(w) || Object.keys(w.inputSchema?.properties ?? {}).length > 0) && h("button", { class: "sm", onclick: () => (close(), addWidgetSheet({ capabilityId: c.id, widget: w.name })) }, onHome(w) ? "Add another" : "Add to Home"),

@@ -22,7 +22,11 @@ export { commandPalette };
  * (pages and Settings sections) and actions. Each: [label, group, run, icon?, words?, more?].
  */
 async function paletteItems() {
-  const [capsMap, hub] = await Promise.all([caps().catch(() => new Map()), api("/hub").catch(() => ({ tools: [] }))]);
+  const [capsMap, hub, home] = await Promise.all([caps().catch(() => new Map()), api("/hub").catch(() => ({ tools: [] })), api("/home").catch(() => ({ layout: [] }))]);
+  // Home's folders (#271): a folder's name finds the tools in it, and each of those rows says the folder at its end.
+  // The folder itself is never a row.
+  const folderOf = new Map(home.layout.flatMap((e) => (e.type === "folder" ? e.ids.map((id) => [id, e.name]) : [])));
+  const inFolder = (c) => (folderOf.has(c.id) ? h("span", { class: "small faint palette-folder" }, folderOf.get(c.id)) : null);
   // A new tool held for the owner too: opening it shows its review card.
   const all = [...capsMap.values()].filter((c) => c.version || c.building || c.held);
   const tools = all.filter((c) => c.kind !== "connection");
@@ -30,7 +34,7 @@ async function paletteItems() {
   const place = (label, href, words = "", glyph = "settings") => [label, "Go to", () => go(href), tile(glyph), words];
   const act = (label, fn, words = "", glyph = "plus") => [label, "Do", fn, tile(glyph), words];
   return [
-    ...tools.map((c) => [c.name, "Tools", () => openCapability(c).catch(fail), appIcon(c, { size: 24 }), `${c.purpose ?? ""} ${c.id} open`]),
+    ...tools.map((c) => [c.name, "Tools", () => openCapability(c).catch(fail), appIcon(c, { size: 24 }), `${c.purpose ?? ""} ${c.id} open ${folderOf.get(c.id) ?? ""}`, false, inFolder(c)]),
     ...tools.map((c) => [`Change ${c.name}…`, "Tools", () => openChange(c), appIcon(c, { size: 24 }), `${c.id} modify edit`, true]),
     ...tools.map((c) => [`${c.name} · Info`, "Tools", () => go(`#/c/${enc(c.id)}`), appIcon(c, { size: 24 }), `${c.id} details grants schedules widgets versions`, true]),
     ...all.filter((c) => c.kind === "connection").map((c) => [c.name, "Connections", () => go(`#/c/${enc(c.id)}`), appIcon(c, { size: 24 }), `${c.id} account sign in`]),

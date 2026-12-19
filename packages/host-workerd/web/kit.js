@@ -646,7 +646,11 @@ export function tipFor(control, id, words) {
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || e.defaultPrevented) return;
   for (const tip of document.querySelectorAll(":hover + .tip, :focus-visible + .tip, .tip:hover")) {
+    // Put away already, and waiting: one set of listeners for each tooltip, however often the key is pressed.
+    if (tip.hidden) continue;
     const control = tip.previousElementSibling;
+    // Where the tooltip stood, with the strip above and below it that keeps it under the pointer (the part's ::before).
+    const stood = tip.getBoundingClientRect();
     tip.hidden = true;
     const left = () =>
       setTimeout(() => {
@@ -654,9 +658,16 @@ document.addEventListener("keydown", (e) => {
         tip.hidden = false;
         control.removeEventListener("pointerleave", left);
         control.removeEventListener("blur", left);
+        document.removeEventListener("pointermove", away);
       });
+    // The pointer on the tooltip itself has left the control already, so the control has nothing more to say: the
+    // pointer does, once it is off both the control and where the tooltip stood. Back sooner, the tooltip would show
+    // again under a pointer that has hardly moved.
+    const off = (e, r, pad = 0) => e.clientX < r.left || e.clientX > r.right || e.clientY < r.top - pad || e.clientY > r.bottom + pad;
+    const away = (e) => off(e, stood, 7) && off(e, control.getBoundingClientRect()) && left();
     control.addEventListener("pointerleave", left);
     control.addEventListener("blur", left);
+    if (!control.matches(":hover, :focus-visible")) document.addEventListener("pointermove", away);
   }
 });
 window.addEventListener("hashchange", closeMenu);
