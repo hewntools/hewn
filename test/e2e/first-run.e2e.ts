@@ -3572,12 +3572,11 @@ export const operations = {
       if ((await boxOf(page, WIDGET)) !== BOX.large) throw new Error("the widget changed size before the corner was let go");
       await page.mouse.up();
       if ((await page.locator(".resize-outline").count()) || (await boxOf(page, WIDGET)) !== BOX.medium) throw new Error(`after the corner's drag: ${await boxOf(page, WIDGET)}`);
-      // In Edit Home a mouse's right-click still opens the widget's menu: a size picked in its row reaches the tag too.
-      for (const [label, size] of [["Large, 4 by 4", "large"], ["Medium, 4 by 2", "medium"]]) {
-        await page.locator(WIDGET).click({ button: "right", position: { x: 20, y: 20 } });
-        await page.locator(`.menu.context .size-shapes button[aria-label="${label}"]`).click();
-        if ((await boxOf(page, WIDGET)) !== BOX[size] || (await tag.getAttribute("aria-label")) !== `Size: ${label}`) throw new Error(`in Edit Home, after the menu's ${label}: ${await boxOf(page, WIDGET)}, the tag says ${await tag.getAttribute("aria-label")}`);
-      }
+      // In Edit Home a widget has no menu (the owner's smoke pass of 0.4.17): a right-click opens none, and its size stays
+      // the tag's and the corner's to change.
+      await page.locator(WIDGET).click({ button: "right", position: { x: 20, y: 20 } });
+      await page.waitForTimeout(250);
+      if ((await page.locator(".menu.context").count()) || !(await page.locator(".home-grid.editing").count()) || (await boxOf(page, WIDGET)) !== BOX.medium) throw new Error(`in Edit Home, a right-click on the widget: menus ${await page.locator(".menu.context").count()}, ${await boxOf(page, WIDGET)}`);
       await page.locator(".topbar button", { hasText: "Done" }).click();
       await page.locator(`.home-grid:not(.editing) > .tile-widget`).first().waitFor();
       if ((await sizesOnHome()) !== "medium") throw new Error(`Done saved ${await sizesOnHome()}`);
