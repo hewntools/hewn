@@ -131,6 +131,63 @@ try {
     }
   });
 
+  // ---- The Inbox's panel is glass over any page: every quiet line in it takes the main text's colour.
+  await check("The Inbox's panel: its quiet lines are in the main text's colour, smaller than a title; over a tool's screen its ground is opaque", async () => {
+    const { page, close } = await open("inbox/inbox.card.html");
+    try {
+      // The card holds the panel twice, one under each theme: each pass reads its own.
+      const titles: string[] = [];
+      for (const scheme of ["light", "dark"] as const) {
+        const side = `[data-theme="${scheme}"]`;
+        const title = await computed(page, `${side} .inbox-panel .inbox-row .title`, ["color", "font-size", "font-weight"]);
+        const quiet: { cls: string; color: string; size: number }[] = await page.locator(`${side} .inbox-panel`).first().evaluate((panel: Element) =>
+          [...panel.querySelectorAll(".muted, .faint, .eyebrow")].map((el) => ({ cls: el.className, color: getComputedStyle(el).color, size: parseFloat(getComputedStyle(el).fontSize) })));
+        assert.ok(quiet.some((q) => /\bmuted\b/.test(q.cls)) && quiet.some((q) => /\beyebrow\b/.test(q.cls)), `${scheme}: the card's panel has a row's detail line and a heading`);
+        for (const q of quiet) assert.equal(q.color, title.color, `${scheme}: .${q.cls.split(" ").join(".")} is in the title's colour`);
+        const detail = quiet.find((q) => /\bmuted\b/.test(q.cls))!;
+        assert.ok(detail.size < parseFloat(title["font-size"]) && Number(title["font-weight"]) >= 600, `${scheme}: the detail is smaller than its title, which is bold`);
+        // Outside the panel, under the same theme, a quiet line keeps its own colour and the main text is the title's.
+        const outside = await page.locator(side).first().evaluate((el: Element) => {
+          const probe = (cls: string) => {
+            const span = el.appendChild(Object.assign(document.createElement("span"), { className: cls, textContent: "x" }));
+            const color = getComputedStyle(span).color;
+            span.remove();
+            return color;
+          };
+          const dot = el.appendChild(Object.assign(document.createElement("span"), { className: "dot" }));
+          const dotOutside = getComputedStyle(dot).backgroundColor;
+          dot.remove();
+          return { muted: probe("muted"), faint: probe("faint"), text: getComputedStyle(el).color, dot: dotOutside };
+        });
+        // A status dot is not text: inside the panel it keeps the colour it has outside.
+        const dotInside = (await computed(page, `${side} .inbox-panel .inbox-row > .dot:not(.ok, .warn, .danger, .live)`, ["background-color"]))["background-color"];
+        assert.equal(dotInside, outside.dot, `${scheme}: a plain status dot in the panel keeps its colour`);
+        assert.notEqual(dotInside, title.color, `${scheme}: a plain status dot is not in the main text colour`);
+        assert.equal(outside.text, title.color, `${scheme}: the title is in the theme's main text colour`);
+        assert.notEqual(outside.muted, title.color, `${scheme}: a quiet line outside the panel keeps its own colour`);
+        assert.notEqual(outside.faint, title.color, `${scheme}: a faint line outside the panel keeps its own colour`);
+        // Over a tool's screen (a box with an .app-frame before the panel) the panel's ground is opaque; over Hewn's own
+        // page it is glass.
+        const grounds = await page.locator(side).first().evaluate((el: Element) => {
+          const probe = el.appendChild(document.createElement("span"));
+          probe.style.cssText = "background: var(--surface-solid)";
+          const solid = getComputedStyle(probe).backgroundColor;
+          probe.remove();
+          const [glassEl, opaqueEl] = [...el.querySelectorAll(".inbox-panel")];
+          const [glass, opaque] = [glassEl, opaqueEl].map((p) => p && getComputedStyle(p));
+          return { solid, glass: { color: glass.backgroundColor, blur: glass.backdropFilter }, opaque: opaque && { color: opaque.backgroundColor, blur: opaque.backdropFilter, overFrame: !!opaqueEl.previousElementSibling?.querySelector(".app-frame") } };
+        });
+        assert.ok(grounds.opaque, `${scheme}: the card shows the panel over a tool's screen`);
+        assert.deepEqual(grounds.opaque, { color: grounds.solid, blur: "none", overFrame: true }, `${scheme}: over a tool's screen the panel's ground is the solid surface, with no blur`);
+        assert.ok(grounds.glass.blur !== "none" && grounds.glass.color !== grounds.solid, `${scheme}: over Hewn's own page the panel is glass`);
+        titles.push(title.color);
+      }
+      assert.notEqual(titles[0], titles[1], "the two passes read two themes");
+    } finally {
+      await close();
+    }
+  });
+
   // ---- The tooltip. The card's last row holds the two controls as they are, with nothing held open.
   await check("A tooltip is its control's description, and nothing shows until it is asked for", async () => {
     const { page, close } = await open("tooltip/tooltip.card.html");
