@@ -2,7 +2,7 @@
 // A pull request's changelog entry in a file of its own, changelog.d/ (scripts/changelog-join.ts): every file there
 // reads, and a release joins them into CHANGELOG.md the way the changelog's rules write a section (CONTRIBUTING.md).
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { notesSince } from "@hewntools/cli/upgrade.ts";
@@ -10,9 +10,13 @@ import { FILE_NAME, joinChangelog, joinOrder, readEntry } from "../scripts/chang
 
 const DIR = join(import.meta.dirname, "..", "changelog.d");
 
-test("every file in changelog.d/ reads, and no two share a short name", () => {
+test("every file in changelog.d/ reads, its pictures are in the repo, and no two share a short name", () => {
   const names = readdirSync(DIR).filter((n) => n !== "README.md");
-  for (const n of names) assert.deepEqual(readEntry(n, readFileSync(join(DIR, n), "utf8")).errors, [], n);
+  for (const n of names) {
+    const text = readFileSync(join(DIR, n), "utf8");
+    assert.deepEqual(readEntry(n, text).errors, [], n);
+    for (const m of text.matchAll(/^!\[[^\]]+\]\(([^)\s]+)\)$/gm)) assert.ok(existsSync(join(DIR, "..", m[1])), `${n} shows ${m[1]}, which isn't in the repo`);
+  }
   const stems = names.map((n) => FILE_NAME.exec(n)?.[2] ?? n);
   assert.deepEqual(stems.filter((s, i) => stems.indexOf(s) !== i), [], "two files with the same short name");
 });
@@ -117,7 +121,13 @@ test("a file that doesn't follow the rules is refused, and says where", () => {
   assert.match(errors("a.md", "### Added\n\n- A.\n"), /"Added" isn't one of the headings/);
   assert.match(errors("a.md", "### New\n\n- A.\n\n### New\n\n- B.\n"), /"New" comes twice/);
   assert.match(errors("a.md", "### New\n\nA paragraph.\n"), /a\.md:3: an entry starts with "- "/);
-  assert.match(errors("a.md", "### New\n\n- A.\n\n  <details><summary>Screenshots</summary>\n"), /^$/, "an indented line is the entry's own text");
+  assert.equal(errors("a.md", "### New\n\n- A.\n  More of A.\n"), "", "an indented line is the entry's own text");
+  assert.match(errors("a.md", "### New\n\n- A.\n\n  <details><summary>Screenshots</summary>\n"), /a\.md:5: a screenshots block starts at the first column/);
+  assert.match(errors("a.md", "### New\n\n- A.\n  ![x](docs/images/changelog/0.4.18/x.png)\n"), /a\.md:4: a screenshots block starts at the first column/);
+  assert.match(errors("a.md", "### New\n\n- A.\n  _A caption._\n"), /a\.md:4: a screenshots block starts at the first column/);
+  // A heading starts afresh: what opens it can't join the entry under the heading before.
+  assert.match(errors("a.md", "### New\n\n- A.\n\n### Fixes\n\n<details><summary>Screenshots</summary>\n\n![x](docs/images/changelog/0.4.18/x.png)\n\n</details>\n"), /a\.md:7: a screenshots block comes under an entry/);
+  assert.match(errors("a.md", "### New\n\n- A.\n\n### Fixes\n\n  more text\n"), /a\.md:7: an indented line with no entry above it/);
   assert.match(errors("a.md", "### New\n\n<details><summary>Screenshots</summary>\n\n![x](docs/images/changelog/0.4.18/x.png)\n\n</details>\n"), /a screenshots block comes under an entry/);
   assert.match(errors("a.md", "### New\n\n- A.\n\n<details><summary>Screenshots</summary>\n\n![x](docs/x.png)\n\n</details>\n"), /a\.md:7: in a screenshots block/);
   assert.match(errors("a.md", "### New\n\n- A.\n\n<details><summary>Screenshots</summary>\n\n_A caption with no picture._\n\n</details>\n"), /a\.md:7: in a screenshots block/);

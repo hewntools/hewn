@@ -43,6 +43,8 @@ export function readEntry(name: string, text: string): Entry {
       cur = { heading: head[1] as Heading, lines: [] };
       sections.push({ heading: cur.heading, text: "" });
       block = "out";
+      // Each heading starts with an entry of its own: what follows can't join the one above another heading.
+      entries = 0;
       return;
     }
     if (!line.trim()) return void cur?.lines.push(line);
@@ -52,6 +54,8 @@ export function readEntry(name: string, text: string): Entry {
       if (line.startsWith("- ")) entries++;
       else if (/^\s+\S/.test(line)) {
         if (!entries) errors.push(`${at}: an indented line with no entry above it`);
+        // About would glue it into the entry's text, markup and all.
+        if (/^\s+(<\/?details|!\[|_.*_\s*$)/.test(line)) errors.push(`${at}: a screenshots block starts at the first column, never indented`);
       } else if (line === "<details><summary>Screenshots</summary>") {
         if (!entries) errors.push(`${at}: a screenshots block comes under an entry`);
         block = "open";
