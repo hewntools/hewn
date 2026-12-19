@@ -546,7 +546,10 @@ dialog.folder.lifting { overflow: visible; }
   .edit-bar > .topbar-left { flex-wrap: wrap; gap: var(--s2); }
   .edit-bar > .topbar-left > .glass-bar + .glass-bar { margin-left: 0; }
   /* + Add widget on the first row, with Done; the order and the drawer's button on the second (#389, as drawn). */
+  /* The break is a line of its own, of no height: no gap between the rows, then the second row's parts 8 px down. */
   .edit-bar .bar-break { display: block; flex-basis: 100%; height: 0; }
+  .edit-bar > .topbar-left:has(> .bar-break) { row-gap: 0; }
+  .edit-bar .bar-break ~ .glass-bar { margin-top: var(--s2); }
   /* The drawer's button: its glyph and number only (its name is read out); the drawer, a sheet with a handle. */
   .hidden-word { display: none; }
   .edit-bar .glass-bar > .hidden-btn { padding: 0 10px; }

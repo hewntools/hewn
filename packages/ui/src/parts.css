@@ -297,7 +297,8 @@ button .loader svg, .btn .loader svg { filter: none; }
 .menu-group { display: flex; flex-direction: column; gap: 1px; }
 .menu-head { padding: 8px 10px 3px; }
 /* A submenu's line: its mark at the end, lit while its submenu is open. */
-.menu button.has-sub::after { content: "›"; margin-left: auto; padding-left: 18px; color: var(--text-3); font-size: var(--fs); }
+/* The arrow is drawn only: "/ """ keeps it out of the line's name, so a screen reader says "Manage", not "Manage ›". */
+.menu button.has-sub::after { content: "›" / ""; margin-left: auto; padding-left: 18px; color: var(--text-3); font-size: var(--fs); }
 .menu button.has-sub[aria-expanded="true"] { background: var(--surface-2); }
 /* A switch at the line's end (Show on Home): the line is what is pressed. */
 .menu [role="menuitemcheckbox"] > .switch { margin-left: auto; transform: scale(.8); transform-origin: right center; pointer-events: none; }

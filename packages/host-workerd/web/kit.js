@@ -729,6 +729,13 @@ let menuIds = 0;
  * Arrow keys move (left and right too, in a row, and into and out of a submenu), Esc closes. `title`: what the menu is
  * for (an icon, a name): a tile's menu, a sheet on a phone with this on top, its lines 44 px high on a touch screen.
  */
+/* Where the mouse last was. A browser sends the pointer's events again when the page moves under a still mouse (a menu
+   drawn where it rests), and a menu line under it would take them for the mouse coming in: a submenu the keyboard just
+   opened would close. A line acts on the mouse only when it has moved since. */
+let pointerAt = "";
+document.addEventListener("pointermove", (e) => (pointerAt = `${e.clientX},${e.clientY}`), { capture: true, passive: true });
+const pointerMoved = (e) => `${e.clientX},${e.clientY}` !== pointerAt;
+
 export function openMenu(items, x, y, { returnFocus, title } = {}) {
   closeMenu();
   // A tile's menu, which says what it is for: a sheet on a phone. The others (the tabs' ☰, a filter) stay small.
@@ -773,7 +780,7 @@ export function openMenu(items, x, y, { returnFocus, title } = {}) {
         // A click opens it and never closes it: a mouse opened it on the way in, and the click that follows keeps it.
         b.onclick = (e) => (e.stopPropagation(), (b.getAttribute("aria-expanded") !== "true" || sheet) && openSub(b, panel, false));
         // A pointer that rests on it opens it, as a desktop's menus do.
-        b.addEventListener("pointerenter", (e) => e.pointerType === "mouse" && !sheet && openSub(b, panel, false));
+        b.addEventListener("pointerenter", (e) => e.pointerType === "mouse" && !sheet && pointerMoved(e) && openSub(b, panel, false));
         buttons.push(b);
         return b;
       }
@@ -787,7 +794,7 @@ export function openMenu(items, x, y, { returnFocus, title } = {}) {
         on !== undefined && Object.assign(h("input", { type: "checkbox", class: "switch", tabindex: "-1", "aria-hidden": "true" }), { checked: on }),
       );
       // A desktop's pointer on another line puts an open submenu away.
-      if (!sheet) b.addEventListener("pointerenter", (e) => e.pointerType === "mouse" && panel === menu && closeSub());
+      if (!sheet) b.addEventListener("pointerenter", (e) => e.pointerType === "mouse" && panel === menu && pointerMoved(e) && closeSub());
       buttons.push(b);
       return b;
     };

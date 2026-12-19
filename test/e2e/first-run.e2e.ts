@@ -3821,7 +3821,8 @@ export const operations = {
       await menu.getByRole("menuitem", { name: "Manage" }).hover();
       await sub.waitFor();
       const sections = await sub.locator('[role="group"]').evaluateAll((gs: Element[]) => gs.map((g) => `${document.getElementById(g.getAttribute("aria-labelledby")!)?.textContent}: ${[...g.querySelectorAll("button")].map((b) => b.textContent).join(", ")}`));
-      same("Manage's two sections, each named", sections, ["Build: Widgets…, Polish…, Versions", "Name and share: Rename, Set icon…, Share…, Export data"]);
+      // These tools have no screen, so no Polish… (polish.test.ts finds it under Build for a tool with one).
+      same("Manage's two sections, each named", sections, ["Build: Widgets…, Versions", "Name and share: Rename, Set icon…, Share…, Export data"]);
       if ((await sub.getAttribute("aria-label")) !== "Manage") throw new Error("the submenu isn't named by its line");
       await page.keyboard.press("Escape");
       await menu.waitFor({ state: "detached" });
@@ -3890,7 +3891,8 @@ export const operations = {
         await sheet.waitFor();
         await phone.waitForTimeout(300);
         if (!(await sheet.count())) throw new Error("on a phone the menu closed when the finger lifted");
-        if ((await sheet.locator(".menu-title").innerText()) !== "Menu Alpha") throw new Error(`the sheet's title: ${await sheet.locator(".menu-title").innerText()}`);
+        const title = sheet.locator(".menu-title > span:last-child");
+        if ((await title.innerText()) !== "Menu Alpha" || !(await sheet.locator(".menu-title .app-icon").count())) throw new Error(`the sheet's title: ${await sheet.locator(".menu-title").innerText()}`);
         await phone.screenshot({ path: shot("tile-menu-phone") });
         await sheet.getByRole("menuitem", { name: "Manage" }).tap();
         await sheet.getByRole("button", { name: "Back from Manage" }).waitFor();
