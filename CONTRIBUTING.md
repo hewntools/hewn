@@ -87,7 +87,7 @@ A pull request that changes what users see or do adds its changelog entry as a f
   - `### Changes`
   - `### Safety and limits`
   - `### Fixes`
-- An entry that needs explaining starts with a bold lead-in, then two or three lines in plain words: what happens, when, and what you see. Say how it was before where that helps. A small change or fix is one short line, without bold.
+- An entry that needs explaining starts with a bold lead-in, then two or three lines in plain words: what happens, when, and what you see. Say how it was before where that helps. An entry with no lead-in has no bold: a small change in one short line, or a fix told in a few plain sentences.
 - It ends with a link to the docs page that covers it, if one does: "See [Using Hewn](docs/using-hewn.md#home)." Links stay relative.
 - A list is never one long sentence: each item is a bullet of its own at the top level. About in Hewns up to 0.4.16 reads only top-level bullets, and glues a nested one to the bullet above it.
 

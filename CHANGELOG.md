@@ -38,7 +38,7 @@ _My order and A–Z sit in Edit Home's bar._
 
 ![A folder called Notes open over Home, with four tools in it; on Home its tile shows the four small, with a badge](docs/images/changelog/0.4.17/folder.png)
 
-_An open folder. Its tile on Home shows the tools in it, and a badge when one needs you._
+_An open folder, and its tile on Home with the tools in it and a badge._
 
 </details>
 
