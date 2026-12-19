@@ -3750,12 +3750,19 @@ export const operations = {
       await page.emulateMedia({ reducedMotion: "reduce" });
 
       // Refresh from the widget's menu: the loader at once, the drawing dimmed under it, both gone once the answer is in.
+      // A second Refresh while the first is on its way waits under the same loader and asks Hewn nothing more.
       let answer = () => {};
-      await page.route(REFRESH, async (route: any) => (await new Promise<void>((done) => (answer = done)), route.continue()));
+      let asked = 0;
+      await page.route(REFRESH, async (route: any) => (asked++, await new Promise<void>((done) => (answer = done)), route.continue()));
       await page.locator(WIDGET).click({ button: "right" });
       await page.getByRole("menuitem", { name: "Refresh" }).click();
       await page.locator(`${WIDGET} > .wait-center > .loader`).waitFor({ timeout: 250 });
       if (!(await page.locator(`${WIDGET}.refreshing`).count())) throw new Error("a refreshing widget isn't dimmed under the loader");
+      await page.locator(WIDGET).click({ button: "right" });
+      await page.getByRole("menuitem", { name: "Refresh" }).click();
+      await page.waitForTimeout(300);
+      const loaders = await page.locator(`${WIDGET} > .wait-center`).count();
+      if (loaders !== 1 || asked !== 1) throw new Error(`a second Refresh during the first: ${loaders} loaders, ${asked} requests`);
       answer();
       await page.locator(`${WIDGET} .loader`).waitFor({ state: "detached" });
       if (await page.locator(`${WIDGET}.refreshing`).count()) throw new Error("the widget stays dimmed after its refresh");
@@ -5683,14 +5690,26 @@ export const operations = {
           try {
             await cdp.send("DOM.enable");
             await cdp.send("CSS.enable");
-            const { root: doc } = await cdp.send("DOM.getDocument");
+            // A widget that redraws between finding the node and pressing it leaves the node's id stale ("Could not
+            // find node with given id"): Home is let settle first, and each try finds the node again just before.
+            await p.waitForFunction(() => !document.getAnimations().length);
+            const pressedOne = async (selector: string) => {
+              for (let tries = 1; ; tries++) {
+                try {
+                  const { root: doc } = await cdp.send("DOM.getDocument");
+                  const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: doc.nodeId, selector });
+                  await cdp.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: ["active"] });
+                  const transform = await p.evaluate((sel: string) => getComputedStyle(document.querySelector(sel)!).transform, selector);
+                  await cdp.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: [] });
+                  return transform;
+                } catch (e) {
+                  if (tries >= 5 || !/Could not find node|No node with given id/.test(String(e))) throw e;
+                  await p.waitForTimeout(200);
+                }
+              }
+            };
             const pressed: string[] = [];
-            for (const selector of ['.tile-widget[aria-label="List, Widget Taps widget"] > .tile-open', '.tile-widget[aria-label="Count, Tile Counter widget"] .jw-buttons button']) {
-              const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: doc.nodeId, selector });
-              await cdp.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: ["active"] });
-              pressed.push(await p.evaluate((sel: string) => getComputedStyle(document.querySelector(sel)!).transform, selector));
-              await cdp.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: [] });
-            }
+            for (const selector of ['.tile-widget[aria-label="List, Widget Taps widget"] > .tile-open', '.tile-widget[aria-label="Count, Tile Counter widget"] .jw-buttons button']) pressed.push(await pressedOne(selector));
             if (pressed[0] !== "none" || pressed[1] === "none") throw new Error(`pressed, the tile's open action is ${pressed[0]} and a widget's button ${pressed[1]}`);
           } finally {
             await cdp.detach();
