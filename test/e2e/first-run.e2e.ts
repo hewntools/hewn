@@ -1107,7 +1107,7 @@ export const operations = {
       await page.frameLocator(".app-frame").getByRole("button", { name: "+1" }).waitFor();
       const list = /\/api\/capabilities(\?|$)/;
       await page.route(list, async (r: any) => {
-        const res = await r.fetch();
+        const res = await sendOn(r);
         const caps = await res.json().catch(() => null);
         if (!Array.isArray(caps)) return r.fulfill({ response: res });
         await r.fulfill({ response: res, json: caps.map((c: any) => (c.id === "ui-counter" ? { ...c, version: c.version + 1 } : c)) });
@@ -4133,6 +4133,94 @@ export const operations = {
     } finally {
       await page.emulateMedia({ reducedMotion: null });
       await folders.restore(["drag-alpha", "drag-beta", "drag-gamma"], before, orderBefore);
+    }
+  });
+
+  await step("a tool taken off Home with Edit Home's × comes back: \"Show on Home\" is a switch in its menu on its own page and on Info, where it has no tile; search marks it \"Hidden\"", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-back-"));
+    cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
+    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "back-counter", name: "Back Counter" }));
+    const installed = await sv.admin("install", { name: "Back Counter", purpose: "Show on Home", dir, wait: true });
+    rmSync(dir, { recursive: true, force: true });
+    if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    const hiddenNow = async () => (await okJson("Home", ownerApi("/home"))).layout.find((e: any) => e.type === "icon" && e.id === "back-counter")?.hidden === true;
+    // Saved: Home's stored layout says so (a toast from before may still be showing).
+    const until = async (hidden: boolean) => {
+      for (let i = 0; i < 50 && (await hiddenNow()) !== hidden; i++) await page.waitForTimeout(100);
+      if ((await hiddenNow()) !== hidden) throw new Error(hidden ? "still on Home" : "still off Home");
+    };
+    const TILE = '.home-grid > .tile[data-id="back-counter"]';
+    // The switch in an open menu: its role, whether it's on, and whether the check shows.
+    const switchIn = () => page.locator('.menu.context [role="menuitemcheckbox"]', { hasText: "Show on Home" }).evaluate((b: Element) => ({ checked: b.getAttribute("aria-checked"), on: b.querySelector<HTMLInputElement>("input.switch[inert]")?.checked, inert: !!b.querySelector("input.switch[inert]") }));
+    const more = () => page.locator(".glass-bar").getByRole("button", { name: "More" }).first();
+    // What Home's API is asked for: the switch and search read Home's folders and hidden tools alone, never Home's whole
+    // layout (it carries every widget's last view).
+    const asked: string[] = [];
+    const ask = (r: any) => {
+      const path = new URL(r.url()).pathname;
+      if (path.startsWith("/api/home")) asked.push(`${r.method()} ${path}`);
+    };
+    page.on("request", ask);
+    try {
+      // Off Home with Edit Home's ×, as the owner does it.
+      await page.goto(`${web}/#/`);
+      await page.reload();
+      await page.locator(TILE).waitFor();
+      await page.locator(".home-edit").click();
+      // The tiles wiggle in Edit Home, so the × is never still: clicked where it is.
+      await page.getByRole("button", { name: "Hide Back Counter from Home" }).click({ force: true });
+      await page.getByRole("button", { name: "Done" }).click();
+      await page.waitForFunction((sel: string) => document.querySelector(sel)?.hasAttribute("hidden"), TILE);
+      if (!(await hiddenNow())) throw new Error("the × didn't take the tool off Home");
+      // Search finds it, marked.
+      asked.length = 0;
+      await page.getByRole("button", { name: "Search and commands" }).click();
+      await page.getByPlaceholder("Search tools, pages and actions").fill("Back Counter");
+      const found = page.locator(".palette-item").filter({ has: page.locator(".grow", { hasText: /^Back Counter$/ }) });
+      await found.waitFor();
+      if ((await found.locator(".pill").textContent()) !== "Hidden") throw new Error(`search's line for a tool off Home: ${await found.textContent()}`);
+      if (!asked.includes("GET /api/home/folders") || asked.includes("GET /api/home")) throw new Error(`search asked Home's API for ${asked}`);
+      await page.keyboard.press("Escape");
+      // Its own page: the switch is off, and puts it back.
+      // Each page drawn before its ••• is pressed: the last page's ••• may still be there a moment, and its menu, asked
+      // for as that page goes, isn't opened on the next one.
+      await page.goto(`${web}/#/app/back-counter`);
+      await page.locator(".app-frame").waitFor();
+      asked.length = 0;
+      await more().click();
+      const offThere = await switchIn();
+      if (asked.join() !== "GET /api/home/folders") throw new Error(`opening the tool's menu asked Home's API for ${asked}`);
+      if (offThere.checked !== "false" || !offThere.inert || offThere.on) throw new Error(`on the tool's page, Show on Home: ${JSON.stringify(offThere)}`);
+      await page.locator('.menu.context [role="menuitemcheckbox"]', { hasText: "Show on Home" }).click();
+      await page.getByText("Back Counter is on Home again").waitFor();
+      await until(false);
+      // Info: its switch on now; off from there, and back on.
+      await page.goto(`${web}/#/c/back-counter`);
+      await page.locator("main.info-page").waitFor();
+      await more().click();
+      const onInfo = await switchIn();
+      if (onInfo.checked !== "true" || !onInfo.on) throw new Error(`on Info, Show on Home: ${JSON.stringify(onInfo)}`);
+      await page.locator('.menu.context [role="menuitemcheckbox"]', { hasText: "Show on Home" }).click();
+      await page.getByText("Back Counter is off Home. Search still finds it.").waitFor();
+      await until(true);
+      await more().click();
+      if ((await switchIn()).checked !== "false") throw new Error("Info's switch didn't follow");
+      await page.locator('.menu.context [role="menuitemcheckbox"]', { hasText: "Show on Home" }).click();
+      await until(false);
+      // On Home its tile is back, and its own menu has the switch on.
+      await page.goto(`${web}/#/`);
+      await page.locator(`${TILE}:not([hidden])`).waitFor();
+      await page.locator(TILE).click({ button: "right" });
+      const onHome = await switchIn();
+      if (onHome.checked !== "true" || !onHome.on) throw new Error(`on Home, the tile's Show on Home: ${JSON.stringify(onHome)}`);
+      // Off from the tile's own menu: the tile goes, and Home saves it at once (no Edit Home, no Done).
+      await page.locator('.menu.context [role="menuitemcheckbox"]', { hasText: "Show on Home" }).click();
+      await page.locator(TILE).waitFor({ state: "hidden" });
+      await until(true);
+    } finally {
+      page.off("request", ask);
+      const gone = await ownerApi("/capabilities/back-counter", "DELETE", { confirm: "back-counter" });
+      if (gone.status !== 200) throw new Error(`deleting Back Counter: ${gone.status}`);
     }
   });
 

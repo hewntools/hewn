@@ -520,17 +520,25 @@ export async function launchBrowser(binary: string, opts: { flags?: string[]; lo
   child.on("error", (e) => ((exited = true), (stderr += `\nerror: ${e.message}`)));
   const close = async () => {
     // Cleanup never fails anything: wait for the browser to be gone before removing its profile
-    // (it may still be writing to it), and leave leftovers to the next start (`removeLeftoverProfiles`).
+    // (it may still be writing to it), and leave what can't be removed to the next start (`removeLeftoverProfiles`).
     const gone = exited ? Promise.resolve() : new Promise<void>((r) => child.once("exit", () => r()));
     // The pipe too: a browser that a wrapper started as its own child, without `exec`, isn't the process killed here,
     // and quits when its pipe closes. Left open, the pipe would also keep this process from ending by itself.
     for (const end of child.stdio.slice(3)) end?.destroy();
     child.kill("SIGKILL");
     await Promise.race([gone, sleep(3000)]);
-    try {
-      rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-    } catch {
-      // a temp dir
+    // The browser's helper processes end a moment after it, and may write to the profile until then: a removal that
+    // fails is tried again, a little later each time, for three seconds in all (#402). The waits are made here:
+    // rmSync's own tries hold this process up, and on Node 24 they don't wait between them.
+    for (let wait = 50; ; wait *= 2) {
+      try {
+        rmSync(profile, { recursive: true, force: true });
+        break;
+      } catch {
+        // a temp dir: after the last try it stays for the next start
+        if (wait > 1600) break;
+        await sleep(wait);
+      }
     }
   };
   let ws: WebSocket;

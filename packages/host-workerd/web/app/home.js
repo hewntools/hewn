@@ -106,6 +106,12 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
       hiddenIds.delete(c.id);
       saveLayout(grid, widgets, hiddenIds).then(again, fail);
     };
+    // Off Home from its menu, as Edit Home's × takes it off; in Edit Home, Done saves.
+    const hide = () => {
+      hiddenIds.add(c.id);
+      t.el.hidden = true;
+      if (!grid.classList.contains("editing")) saveLayout(grid, widgets, hiddenIds).then(() => (invalidateCaps(), toast(`${c.name} is off Home. Search still finds it.`)), fail);
+    };
     // Renamed in place: in A–Z order it moves to its new place in the alphabet, and a move is saved as a drag is (the
     // stored layout, and with it the tools' order in search and in agents' lists). In Edit Home, Done saves.
     const renamed = (name) => {
@@ -115,8 +121,9 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
       inOrder();
       if (!grid.classList.contains("editing") && was.some((el, i) => el !== grid.children[i])) saveLayout(grid, widgets, hiddenIds).then(() => invalidateCaps(), fail);
     };
-    // In a folder: the folder's tile carries the most urgent of its tools' badges, so it hears of each one's.
-    const t = tile(c, { hidden: hiddenIds.has(c.id), editHome: () => enterEdit(), show, renamed, ...(folder ? { outOfFolder: () => moveOut(c, folder), badged: () => folder.el?.badge() } : { intoFolder: () => moveInto(c), moves: () => movesOf(t.el) }) });
+    // In a folder: the folder's tile carries the most urgent of its tools' badges, so it hears of each one's. "Show on
+    // Home" is for a tool on Home's own grid: one in a folder isn't taken off Home (Edit Home has no × for it).
+    const t = tile(c, { hidden: hiddenIds.has(c.id), editHome: () => enterEdit(), renamed, ...(folder ? { outOfFolder: () => moveOut(c, folder), badged: () => folder.el?.badge() } : { setOnHome: (on) => (on ? show() : hide()), intoFolder: () => moveInto(c), moves: () => movesOf(t.el) }) });
     tiles.set(c.id, t);
     if (folder) return t;
     names.set(t.el, c.name);
@@ -1036,7 +1043,7 @@ function enableTouchMove(grid, { movable = () => true, makesRoom = () => true, i
   };
 }
 
-function tile(c, { hidden = false, editHome, show, renamed, moves, intoFolder, outOfFolder, badged } = {}) {
+function tile(c, { hidden = false, editHome, setOnHome, renamed, moves, intoFolder, outOfFolder, badged } = {}) {
   const label = h("span", { class: "tile-label" });
   const iconSlot = h("span", { class: "tile-icon" });
   // Not yet a tool (being built, or an agent's new tool waiting for you): it opens its build.
@@ -1062,7 +1069,7 @@ function tile(c, { hidden = false, editHome, show, renamed, moves, intoFolder, o
     named(c.building ? `${c.name}, building` : `${c.name}${failed ? ", last build failed" : paused ? ", build paused" : needsYou ? ", needs you" : ""}`);
     el.title = c.purpose ?? "";
   };
-  const items = () => (unbuilt() ? [["Show build", () => go(`#/b/${unbuilt().buildId}`)]] : capabilityMenu(c, { rename: () => inlineRename(c, label, { onSaved: renamed }), editHome, hidden, show, moves: moves?.(), intoFolder, outOfFolder }));
+  const items = () => (unbuilt() ? [["Show build", () => go(`#/b/${unbuilt().buildId}`)]] : capabilityMenu(c, { rename: () => inlineRename(c, label, { onSaved: renamed }), editHome, ...(setOnHome ? { onHome: !hidden, setOnHome } : {}), moves: moves?.(), intoFolder, outOfFolder }));
   // While it builds, the tile opens the build. With its dot, what the dot is about: a failed or paused build, its page
   // (the tool is a link there); what an agent asks of it, the sheet; a change waiting for you, what it asks for or its
   // suspension, as opening it says them (openCapability). Without one, the tool.
