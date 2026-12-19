@@ -140,6 +140,23 @@ export class Widgets extends Domain {
   }
 
   /**
+   * Which tools are off Home (Edit Home's × hid them) and which are in a folder, by id: what search and a tool's menu
+   * away from Home need, without the widgets' views and the gallery that GET /home carries. A tool in neither is on
+   * Home's own grid (one the layout doesn't name yet included).
+   */
+  homeHidden(owner: Agent): { hidden: string[]; inFolders: string[] } {
+    requireOwner(owner);
+    const visible = new Set(this.platform.list(owner).filter((c) => c.kind !== "connection").map((c) => c.id));
+    const hidden: string[] = [];
+    const inFolders: string[] = [];
+    for (const e of this.registry.getKv<HomeEntry[]>(HOME_LAYOUT) ?? []) {
+      if (e.type === "folder") inFolders.push(...e.ids.filter((id) => visible.has(id)));
+      else if (e.type === "icon" && e.hidden && visible.has(e.id)) hidden.push(e.id);
+    }
+    return { hidden, inFolders };
+  }
+
+  /**
    * How Home orders its tools: "az" (alphabetical, around the widgets, which keep their places), or null for the
    * owner's own order, which is also what a Hewn that never chose has (every layout stored before 0.4.17).
    */

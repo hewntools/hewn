@@ -22,13 +22,13 @@ export { commandPalette };
  * (pages and Settings sections) and actions. Each: [label, group, run, icon?, words?, more?].
  */
 async function paletteItems() {
-  const [capsMap, hub, home] = await Promise.all([caps().catch(() => new Map()), api("/hub").catch(() => ({ tools: [] })), api("/home").catch(() => ({ layout: [] }))]);
+  const [capsMap, hub, home, { hidden }] = await Promise.all([caps().catch(() => new Map()), api("/hub").catch(() => ({ tools: [] })), api("/home").catch(() => ({ layout: [] })), api("/home/hidden").catch(() => ({ hidden: [] }))]);
   // Home's folders (#271): a folder's name finds the tools in it, and each of those rows says the folder at its end.
   // The folder itself is never a row.
   const folderOf = new Map(home.layout.flatMap((e) => (e.type === "folder" ? e.ids.map((id) => [id, e.name]) : [])));
   const inFolder = (c) => (folderOf.has(c.id) ? h("span", { class: "small faint palette-folder" }, folderOf.get(c.id)) : null);
   // A tool taken off Home with Edit Home's × says so: search is where it is found then, and its menu puts it back.
-  const offHome = new Set(home.layout.filter((e) => e.type === "icon" && e.hidden).map((e) => e.id));
+  const offHome = new Set(hidden);
   const notOnHome = (c) => offHome.has(c.id) && h("span", { class: "pill" }, "not on Home");
   // A new tool held for the owner too: opening it shows its review card.
   const all = [...capsMap.values()].filter((c) => c.version || c.building || c.held);

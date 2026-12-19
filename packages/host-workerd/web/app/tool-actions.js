@@ -113,18 +113,24 @@ const wideOnly = (el) => (el.classList.add("wide-only"), el);
 
 /**
  * Whether a tool is on Home (Edit Home's × takes it off), and a way to put it back or take it off, for its menu away
- * from Home, where its tile isn't to be seen; nothing for a connection (never on Home), or when Home can't be read.
+ * from Home, where its tile isn't to be seen. Read from Home's hidden tools alone (GET /home carries every widget's
+ * last view). Nothing for a connection (never on Home), a tool in a folder (Edit Home has no × for it), or when it
+ * can't be read.
  */
 async function homeSwitch(c) {
   if (c.kind === "connection") return {};
-  const { layout } = await api("/home").catch(() => ({ layout: null }));
-  const entry = layout?.find((e) => e.type === "icon" && e.id === c.id);
-  return entry ? { onHome: !entry.hidden, setOnHome: (on) => setOnHome(c, on).catch(fail) } : {};
+  const { hidden, inFolders } = await api("/home/hidden").catch(() => ({}));
+  if (!hidden || inFolders.includes(c.id)) return {};
+  return { onHome: !hidden.includes(c.id), setOnHome: (on) => setOnHome(c, on).catch(fail) };
 }
-/** The tool's icon on Home shown or hidden, the rest of Home's layout as it's stored. */
+/**
+ * The tool's icon on Home shown or hidden, the rest of Home's layout as it's stored. A tool the layout doesn't name yet
+ * (new since Home last saved it) gets its icon at the end, where Home draws it.
+ */
 async function setOnHome(c, on) {
   const { layout } = await api("/home");
-  const entries = layout.map((e) => storedEntry(e.type === "icon" && e.id === c.id ? { ...e, hidden: !on } : e));
+  const named = layout.some((e) => e.type === "icon" && e.id === c.id);
+  const entries = [...layout.map((e) => storedEntry(e.type === "icon" && e.id === c.id ? { ...e, hidden: !on } : e)), ...(named ? [] : [{ type: "icon", id: c.id, ...(on ? {} : { hidden: true }) }])];
   await api("/home/layout", { method: "PUT", body: { entries } });
   invalidateCaps();
   toast(on ? `${c.name} is on Home again` : `${c.name} is off Home. Search still finds it.`);

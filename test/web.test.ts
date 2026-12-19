@@ -1029,6 +1029,21 @@ describe("web client (owner surface)", () => {
       await api("/home/layout", { method: "PUT", body: { entries: [] } });
     });
 
+    test("Home's hidden tools and the tools in folders come alone, by id, for search and a tool's menu", async () => {
+      // widget-counter: installed by the test before.
+      if (!platform.registry.getCapability("widget-counter")) await installFrom(platform, resolve(FIX, "widget-counter"));
+      assert.deepEqual((await api("/home/hidden")).json, { hidden: [], inFolders: [] }, "no layout yet: every tool on Home's grid");
+      const entries = [
+        { type: "icon", id: "ui-counter", hidden: true },
+        { type: "folder", key: "f1", name: "Counters", ids: ["widget-counter"] },
+        { type: "widget", key: "w1", id: "widget-counter", widget: "count", size: "medium" },
+      ];
+      assert.equal((await api("/home/layout", { method: "PUT", body: { entries } })).status, 200);
+      const r = await api("/home/hidden");
+      assert.deepEqual(r.json, { hidden: ["ui-counter"], inFolders: ["widget-counter"] }, "nothing else: no widget's view, no gallery");
+      await api("/home/layout", { method: "PUT", body: { entries: [] } });
+    });
+
     test("Accounts: connections with health and users; config, approval and sign-in from the web", async () => {
       await installFrom(platform, resolve(FIX, "login-connection"));
       await installFrom(platform, resolve(FIX, "site-connection"));
