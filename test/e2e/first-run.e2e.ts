@@ -2622,10 +2622,10 @@ export const operations = {
       await page.locator(".tool-actions").first().getByRole("button", { name: "More" }).waitFor();
       await settles("•••", "phone");
       await page.locator(".tool-actions").first().getByRole("button", { name: "More" }).click();
-      await page.getByRole("menuitem", { name: "Share…" }).waitFor({ timeout: 3000 });
-      // •••'s Change… opens the drawer, as the bar's did: the tool stays where it is (no new page).
+      await page.getByRole("menuitem", { name: "Manage" }).waitFor({ timeout: 3000 });
+      // •••'s Change opens the drawer, as the bar's did: the tool stays where it is (no new page).
       await page.locator(".with-drawer").evaluate((e: Element) => e.setAttribute("data-e2e", "same"));
-      await page.getByRole("menuitem", { name: "Change…" }).click();
+      await page.getByRole("menuitem", { name: "Change", exact: true }).click();
       await page.locator(".drawer").waitFor();
       if (!(await page.locator(".with-drawer[data-e2e='same']").count())) throw new Error("•••'s Change… opened a new page");
       // Info's bar is as it was (no name in it to make room for).
@@ -2676,7 +2676,7 @@ export const operations = {
           if (width === 390) {
             // In a phone's sheet the stage is narrower than a medium preview: the preview keeps its box, and the stage scrolls sideways.
             await p.locator('.tile-widget.w-medium[aria-label="Count, Size Counter widget"]').click({ button: "right" });
-            await p.locator(".menu.context button", { hasText: "Options…" }).click();
+            await p.locator(".menu.context").getByRole("menuitem", { name: "Options", exact: true }).click();
             const preview = p.locator("dialog[open] .widget-preview.w-medium");
             await preview.waitFor();
             const stage = await preview.evaluate((el: HTMLElement) => ({ width: Math.round(el.getBoundingClientRect().width), scrolls: el.parentElement!.scrollWidth > el.parentElement!.clientWidth }));
@@ -2858,7 +2858,8 @@ export const operations = {
       // Renamed with A–Z on: its tile moves to its new place at once, and the move is saved as a drag is: the stored
       // layout (which hadn't the new tool yet) and the tools' own order follow, with no Done and no reload.
       await page.locator('.home-grid > .tile[data-id="aaa-counter"]').click({ button: "right" });
-      await page.locator(".menu.context button", { hasText: /^Rename$/ }).click();
+      await page.locator(".menu.context").getByRole("menuitem", { name: "Manage" }).click();
+      await page.locator(".menu.context").getByRole("menuitem", { name: "Rename", exact: true }).click();
       await page.locator(".home-grid input.rename").fill("Yak Counter");
       await page.keyboard.press("Enter");
       const renamed = [...names, "Yak Counter"];
@@ -3156,8 +3157,8 @@ export const operations = {
       const menuOf = async (n: number) => {
         await page.locator(TILES).nth(n).click({ button: "right" });
         await page.locator(".menu.context").waitFor();
-        // (Its two moves on Home; a tool's menu has "Move to folder…" too, which isn't one of them.)
-        return (await page.locator(".menu.context button").allInnerTexts()).filter((t: string) => t === "Move earlier" || t === "Move later");
+        // Its two moves on Home, one row (#389): the one it can't make is shown and can't be pressed.
+        return page.locator(".menu.context .menu-pair button:not([disabled])").evaluateAll((bs: Element[]) => bs.map((b) => b.getAttribute("aria-label")));
       };
       const shut = async () => {
         await page.keyboard.press("Escape");
@@ -3174,7 +3175,7 @@ export const operations = {
       same("the last tile's moves", await menuOf(run.length - 1), ["Move earlier"]);
       await shut();
       same("a middle tile's moves", await menuOf(1), ["Move earlier", "Move later"]);
-      await page.locator(".menu.context button", { hasText: "Move earlier" }).click();
+      await page.locator('.menu.context button[aria-label="Move earlier"]').click();
       const earlier = [run[1], run[0], ...run.slice(2)];
       same("the order after Move earlier", await orderOf(page), earlier);
       await savedAs("the order saved after Move earlier", earlier);
@@ -3193,14 +3194,14 @@ export const operations = {
       same("the order after a drag back", await orderOf(page), run);
       await savedAs("the order saved after a drag back to where the menu's move began", run);
       await menuOf(1);
-      await page.locator(".menu.context button", { hasText: "Move earlier" }).click();
+      await page.locator('.menu.context button[aria-label="Move earlier"]').click();
       await savedAs("the order saved after Move earlier, again", earlier);
       // From the keyboard: Shift+F10 opens the focused tile's menu, and after a move the focus is on that tile again,
       // at its new place, so the next move starts from it.
       const viaKeys = async (line: string) => {
         await page.keyboard.press("Shift+F10");
         await page.locator(".menu.context").waitFor();
-        for (let i = 0; i < 14 && (await page.evaluate(() => document.activeElement?.textContent)) !== line; i++) await page.keyboard.press("ArrowDown");
+        for (let i = 0; i < 14 && (await page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent)) !== line; i++) await page.keyboard.press("ArrowDown");
         await page.keyboard.press("Enter");
         await page.locator(".menu.context").waitFor({ state: "detached" });
         return page.evaluate(() => {
@@ -3218,7 +3219,7 @@ export const operations = {
       const was = earlier.indexOf(widgetKey);
       const later = was < earlier.length - 1;
       await menuOf(was);
-      await page.locator(".menu.context button", { hasText: later ? "Move later" : "Move earlier" }).click();
+      await page.locator(`.menu.context button[aria-label="${later ? "Move later" : "Move earlier"}"]`).click();
       const dest = was + (later ? 1 : -1);
       const swapped = [...earlier];
       [swapped[was], swapped[dest]] = [swapped[dest], swapped[was]];
@@ -3388,17 +3389,19 @@ export const operations = {
       await page.locator(`.home-grid:not(.editing) > .tile-widget`).first().waitFor();
       if ((await sizesOnHome()) !== "medium") throw new Error(`Done saved ${await sizesOnHome()}`);
 
-      // Outside Edit Home the same row is in the widget's menu, above Remove widget; a pick is saved at once.
+      // Outside Edit Home the same row is in the widget's menu (#389: under its row of glyphs, above its moves, with
+      // Remove widget apart at the end); a pick is saved at once.
       await page.locator(WIDGET).click({ button: "right" });
       const menu = page.locator(".menu.context");
       await menu.waitFor();
-      const lines = await menu.evaluate((m: Element) => [...m.children].map((el) => (el.matches(".size-shapes") ? "[sizes]" : el.tagName === "HR" ? "-" : el.textContent)).join(" "));
-      if (!lines.endsWith("- [sizes] - Remove widget")) throw new Error(`the widget's menu: ${lines}`);
+      const lines = await menu.evaluate((m: Element) => [...m.children].map((el) => (el.matches(".size-shapes") ? "[sizes]" : el.matches(".menu-icons") ? `[${[...el.children].map((b) => b.textContent).join(",")}]` : el.matches(".menu-pair") ? "[moves]" : el.tagName === "HR" ? (el.classList.contains("apart") ? "--" : "-") : el.textContent)).join(" "));
+      if (!/^\[Refresh,Open,(Options,)?Change\] - \[sizes\] \[moves\] -- Remove widget$/.test(lines)) throw new Error(`the widget's menu: ${lines}`);
       // In a menu the shapes are its radio items, the one in use checked; the arrow keys walk them with the other lines.
       const items = (await menu.locator(".size-shapes button").evaluateAll((bs: Element[]) => bs.map((b) => `${b.getAttribute("role")} ${b.getAttribute("aria-label")}:${b.getAttribute("aria-checked")}${b.hasAttribute("aria-pressed") ? " pressed" : ""}`))).join(" | ");
       if (items !== "menuitemradio Small, 2 by 2:false | menuitemradio Medium, 4 by 2:true | menuitemradio Large, 4 by 4:false") throw new Error(`the menu's row of shapes: ${items}`);
+      // From Remove widget, up past its moves (the ones it can make) to the last shape.
       await page.keyboard.press("End");
-      await page.keyboard.press("ArrowUp");
+      for (let i = 0, n = await menu.locator(".menu-pair button:not([disabled])").count(); i <= n; i++) await page.keyboard.press("ArrowUp");
       if ((await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))) !== "Large, 4 by 4") throw new Error("the arrow keys don't reach the menu's row of shapes");
       // Picked from the keyboard: the menu goes, and the focus is on the widget's tile again, not on nothing.
       await page.keyboard.press("Enter");
@@ -3531,6 +3534,7 @@ export const operations = {
       const tile = page.locator('.home-grid > .tile[data-id="shape-counter"]');
       await tile.waitFor();
       await tile.click({ button: "right" });
+      await page.getByRole("menuitem", { name: "Manage" }).click();
       await page.getByRole("menuitem", { name: "Widgets…" }).click();
       const sheet = page.locator("dialog[open]");
       await sheet.locator(".list > li").first().waitFor();
@@ -3613,9 +3617,10 @@ export const operations = {
     const onHome = (name: string) => page.locator(".home-grid:not(.folder-grid) > .tile").filter({ has: page.getByText(name, { exact: true }) });
     const folder = page.locator(".home-grid > .tile[data-folder]");
     const panel = page.locator("dialog.folder[open]");
-    const menu = async (tile: any, item: string) => {
+    // A line of the tile's menu; `path`: a submenu's line first (#389).
+    const menu = async (tile: any, ...path: string[]) => {
       await tile.click({ button: "right" });
-      await page.locator(".menu.context button", { hasText: item }).click();
+      for (const name of path) await page.locator(".menu.context").getByRole("menuitem", { name, exact: true }).click();
     };
     await install("fold-alpha", "Fold Alpha");
     await install("fold-beta", "Fold Beta");
@@ -3625,11 +3630,12 @@ export const operations = {
       await onHome("Fold Beta").waitFor();
       const start = await tilesOf();
 
-      // A new folder from a tool's menu: where the tool was, holding it, its name selected and ready to type.
-      await menu(onHome("Fold Alpha"), "Move to folder…");
-      const sheet = page.locator("dialog[open]:not(.folder)");
-      await sheet.getByText("New folder", { exact: true }).waitFor();
-      await sheet.getByRole("button", { name: "Move", exact: true }).click();
+      // A new folder from a tool's menu: where the tool was, holding it, its name selected and ready to type. Its
+      // submenu lists the folders there are, then New folder (#389: no sheet to pick from).
+      await onHome("Fold Alpha").click({ button: "right" });
+      await page.locator(".menu.context").getByRole("menuitem", { name: "Move to folder", exact: true }).click();
+      same("the submenu with no folder yet", await page.locator(".menu.context.sub").getByRole("menuitem").allInnerTexts(), ["New folder"]);
+      await page.locator(".menu.context.sub").getByRole("menuitem", { name: "New folder", exact: true }).click();
       const box = folder.locator("input.rename");
       await box.waitFor();
       if (!(await box.evaluate((i: HTMLInputElement) => document.activeElement === i && i.value === "Folder" && i.selectionStart === 0 && i.selectionEnd === i.value.length))) throw new Error("a new folder's name isn't selected and ready to type");
@@ -3639,10 +3645,11 @@ export const operations = {
       await shows("Home with the new folder", withFolder);
       await saved("the new folder, saved", ["Pair: fold-alpha"]);
 
-      // Another tool into it: the sheet lists the folders there are.
-      await menu(onHome("Fold Beta"), "Move to folder…");
-      await sheet.locator("label", { hasText: "Pair" }).click();
-      await sheet.getByRole("button", { name: "Move", exact: true }).click();
+      // Another tool into it: the submenu lists the folder.
+      await onHome("Fold Beta").click({ button: "right" });
+      await page.locator(".menu.context").getByRole("menuitem", { name: "Move to folder", exact: true }).click();
+      same("the submenu with one folder", await page.locator(".menu.context.sub").getByRole("menuitem").allInnerTexts(), ["Pair", "New folder"]);
+      await page.locator(".menu.context.sub").getByRole("menuitem", { name: "Pair", exact: true }).click();
       const both = withFolder.filter((n) => n !== "Fold Beta");
       await shows("Home with both tools in the folder", both);
       await saved("both tools in it, saved", ["Pair: fold-alpha fold-beta"]);
@@ -3699,6 +3706,122 @@ export const operations = {
       await saved("no folder, saved", []);
     } finally {
       await folders.restore(["fold-alpha", "fold-beta"], before, orderBefore);
+    }
+  });
+
+  await step("a tile's menu (#389): the four most used as a row, the moves as one row, Show on Home as a switch, the rest under Manage in two named sections, reached by the arrow keys too; Edit Home's drawer of hidden tools: × sends a tool into it, + puts one back at Home's end, Esc closes it, Done saves; on a phone the menu is a sheet, Manage opens in its place, and a tap on the scrim closes it", async () => {
+    const { install, same } = folders;
+    const before = await okJson("Home", ownerApi("/home"));
+    const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
+    const T = (id: string) => `.home-grid:not(.folder-grid) > .tile[data-id="${id}"]`;
+    const menu = page.locator(".menu.context").first();
+    const sub = page.locator(".menu.context.sub");
+    const focused = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent);
+    const hiddenSaved = async () => (await okJson("Home", ownerApi("/home"))).layout.filter((e: any) => e.type === "icon" && e.hidden).map((e: any) => e.id).filter((id: string) => id.startsWith("menu-"));
+    const savedHidden = async (what: string, want: string[]) => {
+      for (let i = 0; i < 50 && (await hiddenSaved()).join() !== want.join(); i++) await page.waitForTimeout(100);
+      same(what, await hiddenSaved(), want);
+    };
+    await install("menu-alpha", "Menu Alpha");
+    await install("menu-beta", "Menu Beta");
+    try {
+      await page.goto(`${web}/#/`);
+      await page.reload();
+      await page.locator(T("menu-beta")).waitFor();
+
+      // Its lines, in their order: a row, what arranges Home, Manage, Delete… apart.
+      await page.locator(T("menu-alpha")).click({ button: "right" });
+      await menu.waitFor();
+      const shape = await menu.evaluate((m: Element) =>
+        [...m.children].map((el) => (el.matches(".menu-icons") ? `[${[...el.children].map((b) => b.textContent).join(",")}]` : el.matches(".menu-pair") ? "[moves]" : el.tagName === "HR" ? (el.classList.contains("apart") ? "--" : "-") : `${el.textContent}${el.getAttribute("role") === "menuitemcheckbox" ? `:${el.getAttribute("aria-checked")}` : ""}${el.getAttribute("aria-haspopup") ? " ›" : ""}`)).join(" "),
+      );
+      same("a tool's menu on Home", [shape], ["[Open,Change,Info,Activity] - [moves] Move to folder › Edit Home Show on Home:true - Manage › -- Delete…"]);
+      await menu.getByRole("menuitem", { name: "Manage" }).hover();
+      await sub.waitFor();
+      const sections = await sub.locator('[role="group"]').evaluateAll((gs: Element[]) => gs.map((g) => `${document.getElementById(g.getAttribute("aria-labelledby")!)?.textContent}: ${[...g.querySelectorAll("button")].map((b) => b.textContent).join(", ")}`));
+      same("Manage's two sections, each named", sections, ["Build: Widgets…, Polish…, Versions", "Name and share: Rename, Set icon…, Share…, Export data"]);
+      if ((await sub.getAttribute("aria-label")) !== "Manage") throw new Error("the submenu isn't named by its line");
+      await page.keyboard.press("Escape");
+      await menu.waitFor({ state: "detached" });
+
+      // From the keyboard: down to Manage, right into it, left back out.
+      await page.locator(T("menu-alpha")).focus();
+      await page.keyboard.press("Shift+F10");
+      await menu.waitFor();
+      for (let i = 0; i < 14 && (await focused()) !== "Manage"; i++) await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("ArrowRight");
+      if ((await focused()) !== "Widgets…") throw new Error(`the right arrow on Manage is on ${await focused()}`);
+      await page.keyboard.press("ArrowLeft");
+      if ((await focused()) !== "Manage" || (await sub.count())) throw new Error("the left arrow doesn't put Manage away and come back to its line");
+      await page.keyboard.press("Escape");
+      await menu.waitFor({ state: "detached" });
+
+      // Show on Home, off: the tool leaves Home, saved at once.
+      await page.locator(T("menu-alpha")).click({ button: "right" });
+      await menu.getByRole("menuitemcheckbox", { name: "Show on Home" }).click();
+      await page.waitForFunction((sel: string) => document.querySelector(sel)?.hasAttribute("hidden"), T("menu-alpha"));
+      await savedHidden("Show on Home turned off, saved", ["menu-alpha"]);
+
+      // Edit Home's drawer: Hidden says how many; × sends one in at once; + puts one back at Home's end.
+      await page.keyboard.press("e");
+      await page.locator(".home-grid.editing").waitFor();
+      const btn = page.locator(".hidden-btn");
+      const count = Number(await btn.locator(".count").textContent());
+      if ((await btn.getAttribute("aria-label")) !== `Hidden tools, ${count}` || count < 1) throw new Error(`the drawer's button says ${await btn.getAttribute("aria-label")}`);
+      await btn.click();
+      const drawer = page.locator(".hidden-drawer:not([hidden])");
+      await drawer.waitFor();
+      const inDrawer = () => drawer.locator(".hidden-tool .tile-label").allInnerTexts();
+      if (!(await inDrawer()).includes("Menu Alpha")) throw new Error(`the drawer has ${await inDrawer()}`);
+      // The tiles wiggle in Edit Home, so the × is never still: clicked where it is.
+      await page.getByRole("button", { name: "Hide Menu Beta from Home" }).click({ force: true });
+      const now = await inDrawer();
+      same("the drawer, in A–Z order, with the tool just hidden", now, [...now].sort((a, b) => a.localeCompare(b)));
+      if (!now.includes("Menu Beta") || (await btn.locator(".count").textContent()) !== String(count + 1)) throw new Error(`after the ×: ${now}, the button says ${await btn.getAttribute("aria-label")}`);
+      await page.getByRole("button", { name: "Put Menu Alpha back on Home" }).click();
+      const last = await page.locator(".home-grid.editing > .tile:not([hidden]), .home-grid.editing > .tile-widget").evaluateAll((els: Element[]) => els.at(-1)?.getAttribute("data-id"));
+      if (last !== "menu-alpha") throw new Error(`+ put the tool back elsewhere than Home's end: the last tile is ${last}`);
+      await page.keyboard.press("Escape");
+      await drawer.waitFor({ state: "detached" });
+      if (!(await page.locator(".home-grid.editing").count())) throw new Error("Esc closed Edit Home with the drawer");
+      await page.locator(".topbar button", { hasText: "Done" }).click();
+      await page.locator(".home-grid:not(.editing)").waitFor();
+      await savedHidden("Done saves the drawer's changes", ["menu-beta"]);
+      const icons = (await okJson("Home", ownerApi("/home"))).layout.filter((e: any) => e.type === "icon" && !e.hidden).map((e: any) => e.id);
+      if (icons.at(-1) !== "menu-alpha") throw new Error(`saved, the tool put back isn't last: ${icons.join(" ")}`);
+
+      // On a phone: a hold opens the menu as a sheet (the lift doesn't close it); Manage opens in its place.
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+      try {
+        await ctx.addCookies(await page.context().cookies());
+        const phone = await ctx.newPage();
+        await phone.goto(`${web}/#/`);
+        const tile = phone.locator(T("menu-alpha"));
+        await tile.scrollIntoViewIfNeeded();
+        const at = (await tile.boundingBox())!;
+        const cdp = await ctx.newCDPSession(phone);
+        const point = [{ x: Math.round(at.x + at.width / 2), y: Math.round(at.y + 30) }];
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: point });
+        await phone.waitForTimeout(800);
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        const sheet = phone.locator(".menu.context.sheet");
+        await sheet.waitFor();
+        await phone.waitForTimeout(300);
+        if (!(await sheet.count())) throw new Error("on a phone the menu closed when the finger lifted");
+        if ((await sheet.locator(".menu-title").innerText()) !== "Menu Alpha") throw new Error(`the sheet's title: ${await sheet.locator(".menu-title").innerText()}`);
+        await phone.screenshot({ path: shot("tile-menu-phone") });
+        await sheet.getByRole("menuitem", { name: "Manage" }).tap();
+        await sheet.getByRole("button", { name: "Back from Manage" }).waitFor();
+        same("Manage in the sheet's place", await sheet.locator(".menu-head").allInnerTexts(), ["BUILD", "NAME AND SHARE"]);
+        await sheet.getByRole("button", { name: "Back from Manage" }).tap();
+        await sheet.getByRole("menuitem", { name: "Manage" }).waitFor();
+        await phone.locator(".menu-scrim").tap({ position: { x: 20, y: 20 } });
+        await sheet.waitFor({ state: "detached" });
+      } finally {
+        await ctx.close();
+      }
+    } finally {
+      await folders.restore(["menu-alpha", "menu-beta"], before, orderBefore);
     }
   });
 
@@ -4183,11 +4306,15 @@ export const operations = {
         await mark.tap();
         const menu = p.locator('.menu.context[role="menu"]');
         await menu.waitFor();
-        const said = await menu.evaluate((m: Element) => ({ described: document.getElementById(m.getAttribute("aria-describedby") ?? "")?.textContent, first: m.firstElementChild?.textContent, items: [...m.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent) }));
+        const said = await menu.evaluate((m: Element) => ({ described: document.getElementById(m.getAttribute("aria-describedby") ?? "")?.textContent, first: m.querySelector(":scope > :not(.menu-title)")?.textContent, items: [...m.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent) }));
         if (said.described !== why || said.first !== why) throw new Error(`the mark's menu doesn't lead with why: ${JSON.stringify(said)}`);
         // "Move earlier" and "Move later" (#272) depend on where the widget stands: the touch step checks them.
-        const lines = said.items.filter((line: string | null) => !/^Move (earlier|later)$/.test(line ?? ""));
-        if (lines.join() !== "Open,Refresh,Change…,Ask builder to fix this…,Remove widget") throw new Error(`the mark's menu has ${said.items}`);
+        const lines = said.items.filter((line: string | null) => !/^(← Earlier|Later →)$/.test(line ?? ""));
+        if (lines.join() !== "Refresh,Open,Change,More,Remove widget") throw new Error(`the mark's menu has ${said.items}`);
+        // Ask builder to fix this… is in More (#389): on a phone the sheet shows it in the menu's place.
+        await menu.getByRole("menuitem", { name: "More", exact: true }).tap();
+        const more = await menu.getByRole("menuitem").allInnerTexts();
+        if (more.join() !== "Ask builder to fix this…") throw new Error(`the mark's More has ${more}`);
         if (/#\/(app|run|tool)/.test(new URL(p.url()).hash)) throw new Error("a tap on the mark opened the tool");
         await p.screenshot({ path: shot("own-widget-failed-redraw") });
       } finally {

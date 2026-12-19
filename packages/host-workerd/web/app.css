@@ -400,6 +400,26 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .home-grid.editing .tile, .home-grid.editing .tile-widget { cursor: grab; }
 /* Edit Home's × on a tool: on the corner of the 60 px icon, which stands 4 px in from the tile's edge (the part's own place is for the old, wider column). */
 .home-grid .tile .edit-x { left: -4px; }
+/* Edit Home's drawer of hidden tools (#389): its button in the bar, with how many are hidden beside its word. */
+.bar-break { display: none; }
+.hidden-btn { gap: 7px; }
+.hidden-btn .menu-glyph { width: 15px; height: 15px; fill: currentColor; }
+.hidden-btn > .count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--radius-pill); background: var(--surface-3); color: var(--text); font-size: var(--fs-2xs); font-weight: 650; line-height: 18px; text-align: center; }
+.glass-bar > .hidden-btn[aria-expanded="true"] { background: var(--surface-3); }
+/* The drawer: glass, from Home's bottom, over the grid's lower part; Home's end leaves room for it (--drawer, its height). */
+.hidden-drawer { position: fixed; z-index: 20; left: var(--s3); right: var(--s3); bottom: var(--s3); max-height: 45dvh; overflow-y: auto; padding: 12px 16px 14px; border-radius: var(--radius-lg); background: var(--sheen), var(--surface-overlay); border: 1px solid var(--border); box-shadow: var(--hl), var(--shadow-lg); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
+.hidden-drawer[hidden] { display: none; }
+.home.drawer-open { padding-bottom: calc(var(--drawer, 0px) + var(--s3) + var(--s5)); }
+.hidden-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.hidden-head b { font-weight: 650; font-size: var(--fs); }
+.hidden-head button { min-height: 30px; padding: 0 12px; font-size: var(--fs-sm); }
+.hidden-tools { display: flex; flex-wrap: wrap; gap: 12px 6px; }
+/* A hidden tool: Home's tile, with a + in the accent's ink where the × was. */
+.hidden-tool { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; width: 80px; text-align: center; }
+.hidden-tool > .edit-x { left: 6px; }
+.hidden-tool > .tile-label { font-size: var(--fs-2xs); max-width: 84px; }
+.edit-x.put-back { color: var(--accent-ink); font-size: var(--fs); font-weight: 650; }
+.hidden-empty { margin: 0; padding: 14px 4px 6px; color: var(--text-2); font-size: var(--fs-sm); }
 /* In A–Z order a folder doesn't drag; a widget does, and a tool does to go into a folder. */
 .home-grid.editing.az .tile[data-folder] { cursor: default; }
 /* The add sheet's sizes, side by side (.size-strip), on a card with no padding of its own. */
@@ -519,14 +539,23 @@ dialog.folder.lifting { overflow: visible; }
   .nav-menu { display: inline-flex; }
   .settings-layout { width: calc(100% - var(--s5)); }
   .edit-hint { display: none; }
-  /* Edit Home's bar, where + Add widget, the order's two choices and Done don't fit on one row (a narrow phone, a wider
-     font, larger text): the order goes under + Add widget, at its own width from the bar's left edge, and Done stays top
-     right. Whether they fit decides it, not a width: the font does. The hint isn't shown on a phone, so its cell and the
-     space around it go to the parts, and a bar that fitted on one row still does. */
+  /* Edit Home's bar on a phone: + Add widget and Done on the first row, Done top right; the order's two choices and the
+     drawer's button under + Add widget, at their own width from the bar's left edge (.bar-break, below). The hint isn't
+     shown on a phone, so its cell and the space around it go to the parts. */
   .edit-bar { grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--s2); align-items: start; }
   .edit-bar > .topbar-center { display: none; }
   .edit-bar > .topbar-left { flex-wrap: wrap; gap: var(--s2); }
   .edit-bar > .topbar-left > .glass-bar + .glass-bar { margin-left: 0; }
+  /* + Add widget on the first row, with Done; the order and the drawer's button on the second (#389, as drawn). */
+  .edit-bar .bar-break { display: block; flex-basis: 100%; height: 0; }
+  /* The drawer's button: its glyph and number only (its name is read out); the drawer, a sheet with a handle. */
+  .hidden-word { display: none; }
+  .edit-bar .glass-bar > .hidden-btn { padding: 0 10px; }
+  .hidden-drawer { left: var(--s2); right: var(--s2); bottom: calc(var(--s2) + env(safe-area-inset-bottom, 0px)); padding: 8px 12px 16px; }
+  .hidden-drawer::before { content: ""; display: block; width: 36px; height: 4px; margin: 0 auto 8px; border-radius: var(--radius-xs); background: var(--border-strong); }
+  .hidden-head button { min-height: 44px; }
+  .hidden-tool { width: 76px; }
+  .hidden-tool > .edit-x.put-back { width: 30px; height: 30px; top: -9px; left: 4px; }
 }
 .glass-bar > button[aria-pressed="true"] { background: var(--surface-3); color: var(--text); }
 

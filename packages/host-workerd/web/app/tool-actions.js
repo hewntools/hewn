@@ -26,7 +26,7 @@ import { grantsSheet } from "./grants.js";
 import { shareSheet } from "./share.js";
 import { toolWidgetsSheet } from "./widgets.js";
 
-export { askFix, askFixLatest, capabilityMenu, changeHref, download, fixButton, inlineRename, instructionsSheet, memoryNotice, openCapability, openChange, fixSuspended, resumeSuspended, rollbackTo, suspendedText, toolActions, wideOnly };
+export { askFix, askFixLatest, capabilityMenu, changeHref, download, fixButton, inlineRename, instructionsSheet, memoryNotice, menuTitle, openCapability, openChange, fixSuspended, resumeSuspended, rollbackTo, suspendedText, toolActions, wideOnly };
 
 // ---------- tool actions (menu, change, rename, delete, icon, versions) ----------
 
@@ -103,7 +103,7 @@ const fixButton = (onclick, cls = "sm") => h("button", { class: cls, type: "butt
 
 /** A tool's actions in a top bar (Info, a version's page): Change…, then `extra` (Share…), and •••. */
 function toolActions(c, { rename, extra } = {}) {
-  const more = h("button", { "aria-label": "More", onclick: () => menuFrom(more, capabilityMenu(c, { rename })) }, "•••");
+  const more = h("button", { "aria-label": "More", onclick: () => menuFrom(more, capabilityMenu(c, { rename }), { title: menuTitle(c) }) }, "•••");
   return h("div", { class: "glass-bar" }, h("a", { href: changeHref(c) }, "Change…"), extra, more);
 }
 
@@ -111,38 +111,54 @@ function toolActions(c, { rename, extra } = {}) {
 const wideOnly = (el) => (el.classList.add("wide-only"), el);
 
 /**
- * The tool menu, grouped (F7): use · look closer · personalise · delete. The same on Home, Info and opened tools.
- * `change`: what Change… does where it isn't a new page (an opened tool's drawer, which keeps the tool where it is).
+ * The tool menu (#389, way D), the same on Home, Info and opened tools: the four most used as a row of glyphs; then
+ * what arranges Home, where the menu opens on Home; then the least used in one submenu, Manage, in two headed
+ * sections; Delete… apart at the end.
+ * `change`: what Change does where it isn't a new page (an opened tool's drawer, which keeps the tool where it is).
+ * On Home: `moves`, its Earlier and Later (a pair, or nothing); `intoFolder()`, the lines of its Move to folder
+ * submenu; `outOfFolder`; `editHome`; `onHome` and `setOnHome`, Show on Home as a switch.
  */
-function capabilityMenu(c, { rename, editHome, hidden, show, change, moves, intoFolder, outOfFolder } = {}) {
+function capabilityMenu(c, { rename, editHome, onHome, setOnHome, change, moves, intoFolder, outOfFolder } = {}) {
   const id = enc(c.id);
   const connection = c.kind === "connection";
+  const home = [
+    moves,
+    intoFolder && { sub: "Move to folder", icon: "folder", items: intoFolder() },
+    outOfFolder && ["Move out of folder", outOfFolder, { icon: "folder" }],
+    editHome && ["Edit Home", editHome, { icon: "home" }],
+    onHome !== undefined && setOnHome && ["Show on Home", () => setOnHome(!onHome), { icon: "home", checked: onHome }],
+  ].filter(Boolean);
+  const build = [
+    !connection && ["Widgets…", () => toolWidgetsSheet(c).catch(fail), { icon: "widgets" }],
+    // A tool with a screen: a second look at its design, in the Change drawer (the owner's, 2026-11-02).
+    c.ui && !connection && ["Polish…", () => openChange(c, { polish: true }), { icon: "polish" }],
+    ["Versions", () => go(`#/c/${id}/versions`), { icon: "versions" }],
+  ];
+  const nameAndShare = [
+    rename && ["Rename", rename, { icon: "rename" }],
+    ["Set icon…", () => iconDialog(c).catch(fail), { icon: "seticon" }],
+    ["Share…", () => shareSheet(c).catch(fail), { icon: "share" }],
+    ["Export data", () => download(`/api/capabilities/${id}/export`), { icon: "export" }],
+  ];
   return [
-    ["Open", () => openCapability(c).catch(fail)],
-    ["Change…", change ?? (() => openChange(c))],
-    // A tool with a screen: a second look at its design, in the Change drawer (the owner's, 2026-11-02: in this menu, under Change…).
-    c.ui && !connection && ["Polish…", () => openChange(c, { polish: true })],
-    ["Info", () => go(`#/c/${id}`)],
+    {
+      icons: [
+        ["open", "Open", () => openCapability(c).catch(fail)],
+        ["change", "Change", change ?? (() => openChange(c))],
+        ["info", "Info", () => go(`#/c/${id}`)],
+        ["activity", "Activity", () => go(`#/activity?capability=${id}`)],
+      ],
+    },
+    ...(home.length ? ["-", ...home] : []),
     "-",
-    !connection && ["Widgets…", () => toolWidgetsSheet(c).catch(fail)],
-    ["Activity", () => go(`#/activity?capability=${id}`)],
-    ["Versions", () => go(`#/c/${id}/versions`)],
-    "-",
-    rename && ["Rename", rename],
-    ["Set icon…", () => iconDialog(c).catch(fail)],
-    ["Share…", () => shareSheet(c).catch(fail)],
-    ["Export data", () => download(`/api/capabilities/${id}/export`)],
-    hidden && show && ["Show on Home", show],
-    // Its tile on Home, one place earlier or later (#272).
-    ...(moves ?? []),
-    // On Home (#271): into a folder, or out of the one it is in.
-    !hidden && intoFolder && ["Move to folder…", intoFolder],
-    outOfFolder && ["Move out of folder", outOfFolder],
-    editHome && ["Edit Home", editHome],
-    "-",
-    ["Delete…", () => deleteDialog(c), { danger: true }],
+    { sub: "Manage", icon: "manage", items: [{ group: "Build", items: build }, { group: "Name and share", items: nameAndShare }] },
+    "--",
+    ["Delete…", () => deleteDialog(c), { danger: true, icon: "delete" }],
   ];
 }
+
+/** What a tool's menu is for, on top of a phone's sheet: its icon and its name. */
+const menuTitle = (c) => [appIcon(c, { size: 36 }), h("span", {}, c.name)];
 
 /** Download a file from the API (the session cookie goes along; nothing is opened). */
 const download = (href) => {

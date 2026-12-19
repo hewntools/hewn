@@ -288,6 +288,43 @@ button .loader svg, .btn .loader svg { filter: none; }
   .loader-word { position: static; width: auto; height: auto; clip-path: none; max-width: clamp(0px, (var(--size) - 43px) * 999, 100vw); max-height: clamp(0px, (var(--size) - 43px) * 999, 2em); margin-top: clamp(0px, (var(--size) - 43px) * 999, var(--s2)); }
 }
 
+/* ---------- A menu's lines (#389): glyphs, the most used as a row, two moves as one row, submenus, a switch, a sheet ---------- */
+/* A line's glyph, in its quiet colour (a danger line's own), its words after it. */
+.menu .menu-glyph { width: 15px; height: 15px; flex: none; fill: currentColor; color: var(--text-2); }
+.menu .danger > .menu-glyph { color: var(--danger); }
+.menu > button, .menu-group > button { gap: 10px; }
+/* Lines under a small heading, read out as one group by its name. */
+.menu-group { display: flex; flex-direction: column; gap: 1px; }
+.menu-head { padding: 8px 10px 3px; }
+/* A submenu's line: its mark at the end, lit while its submenu is open. */
+.menu button.has-sub::after { content: "›"; margin-left: auto; padding-left: 18px; color: var(--text-3); font-size: var(--fs); }
+.menu button.has-sub[aria-expanded="true"] { background: var(--surface-2); }
+/* A switch at the line's end (Show on Home): the line is what is pressed. */
+.menu [role="menuitemcheckbox"] > .switch { margin-left: auto; transform: scale(.8); transform-origin: right center; pointer-events: none; }
+/* The most used, at the top: a row of glyphs, each with its word. */
+.menu > .menu-icons { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; padding: 1px 0 3px; }
+.menu-icons > button { flex-direction: column; justify-content: center; gap: 5px; min-height: 54px; padding: 8px 2px 6px; border: 0; border-radius: var(--radius-sm); background: none; font-size: var(--fs-2xs); font-weight: 500; color: var(--text); }
+.menu-icons > button:hover { background: var(--surface-2); }
+.menu-icons > button > .menu-glyph { width: 18px; height: 18px; }
+/* Two moves as one row; one that can't be had now keeps its place, faint. */
+.menu > .menu-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 2px 4px; }
+.menu-pair > button { min-height: 30px; padding: 0 8px; border: 0; border-radius: var(--radius-sm); background: var(--surface-2); font-weight: 450; font-size: var(--fs-sm); justify-content: center; }
+.menu-pair > button:disabled { opacity: .4; }
+/* The one line that can't be undone stands apart, at the end. */
+.menu > hr.apart { margin: 8px 6px 4px; }
+.menu > .menu-back { color: var(--text-2); font-weight: 550; }
+/* On a phone: a sheet from the bottom, over a scrim, with what it is for on top. */
+.menu-scrim { position: fixed; inset: 0; z-index: 59; background: var(--scrim); }
+.menu.sheet { position: fixed; z-index: 60; left: 8px; right: 8px; top: auto; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); max-height: calc(100dvh - 16px); overflow-y: auto; padding: 8px; border-radius: var(--radius-lg); }
+.menu.sheet::before { content: ""; flex: none; align-self: center; width: 36px; height: 4px; margin: 0 0 6px; border-radius: var(--radius-xs); background: var(--border-strong); }
+.menu-title { display: flex; align-items: center; gap: 12px; padding: 4px 8px 10px; font-weight: 650; font-size: var(--fs-lg); }
+/* A tile's menu on a touch screen: its lines 44 px high (the maintainer, 2026-12-19). */
+@media (pointer: coarse) {
+  .tile-menu > button, .tile-menu .menu-group > button { min-height: 44px; font-size: var(--fs); }
+  .tile-menu .menu-icons > button { min-height: 64px; font-size: var(--fs-xs); }
+  .tile-menu .menu-pair > button { min-height: 40px; font-size: var(--fs); }
+}
+
 /* ---------- Home's widgets and Edit Home (the design pass of 2026-12) ---------- */
 /* A size as its shape: a filled box of --c by --r cells in a field of 4 by 4. Never a word on screen. */
 .size-shape { --c: 2; --r: 2; --u: 3px; --g: 1px; position: relative; display: inline-block; flex: none; box-sizing: border-box; width: calc(var(--u) * 4 + var(--g) * 2 + 2px); height: calc(var(--u) * 4 + var(--g) * 2 + 2px); border: 1px solid currentColor; border-radius: var(--radius-xs); opacity: .85; vertical-align: middle; }
