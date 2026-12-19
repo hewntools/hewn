@@ -42,7 +42,7 @@ const modelWords = (m = {}, catalog) => {
 };
 
 /** `auto`: redrawn by Home's own poll (a build started or ended elsewhere), not by the owner: its requests are the page's own (see kit's api). */
-async function home({ editing = false, auto = false } = {}) {
+async function home({ editing = false, auto = false, rename = null } = {}) {
   // Home again once a save or a sheet ends, while it's still shown (hewn #335): home() runs the leaving list and draws
   // Home wherever the owner is by then.
   const homeAgain = () => routeAgain({ once: true, draw: () => home() });
@@ -180,12 +180,13 @@ async function home({ editing = false, auto = false } = {}) {
   const inFolders = new Set([...folders.values()].flatMap((f) => f.ids));
   // A folder's changes are the layout written anew, then Home drawn again: in Edit Home that saves what was changed
   // there so far, the order's choice too, and Edit Home stays open (as + Add widget does).
-  const saveEntries = (entries) => {
+  // `rename`: the key of a folder just made, whose name is ready to type once Home is drawn again (only if it is).
+  const saveEntries = (entries, rename = null) => {
     const editing = grid.classList.contains("editing");
-    const again = routeAgain({ once: true, draw: () => home({ editing }) });
+    const again = routeAgain({ once: true, draw: () => home({ editing, rename }) });
     return api("/home/layout", { method: "PUT", body: { entries, ...(editing ? { sort } : {}) } }).then(again, fail);
   };
-  const newKey = () => crypto.randomUUID().replaceAll("-", "").slice(0, 12);
+  const newKey = () => (crypto.randomUUID ? crypto.randomUUID().replaceAll("-", "") : `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`).slice(0, 12);
   // Into a folder by dragging: a tool let go on a tool makes a folder where that tool stands, that tool first, its name
   // ready to type; let go on a folder, it goes in last.
   const dropInto = (el, target) => {
@@ -203,7 +204,7 @@ async function home({ editing = false, auto = false } = {}) {
       if (at < 0) return;
       const key = newKey();
       entries[at] = { type: "folder", key, name: "Folder", ids: [target.dataset.id, id] };
-      renameNext = key;
+      return saveEntries(entries, key);
     }
     return saveEntries(entries);
   };
@@ -240,7 +241,7 @@ async function home({ editing = false, auto = false } = {}) {
     if (to === NEW_FOLDER) {
       const key = newKey();
       entries[at] = { type: "folder", key, name: "Folder", ids: [c.id] };
-      renameNext = key;
+      return saveEntries(entries, key);
     } else {
       entries.splice(at, 1);
       entries.find((e) => e.type === "folder" && e.key === to)?.ids.push(c.id);
@@ -279,8 +280,9 @@ async function home({ editing = false, auto = false } = {}) {
   const movable = (el) => !grid.classList.contains("resizing") && !(sort && el.dataset.folder);
   const makesRoom = (el) => !(sort && names.has(el));
   const into = intoFolder(grid, dropInto);
-  const draggable = enableReorder(grid, (el) => landed(el) || (!grid.classList.contains("editing") && saveLayout(grid, widgets, hiddenIds).then(() => invalidateCaps(), fail)), { movable, makesRoom, into });
-  const byTouch = enableTouchMove(grid, { movable, makesRoom, into, landed, putBack: (el) => left.get(el)?.() });
+  const putBack = (el) => left.get(el)?.();
+  const draggable = enableReorder(grid, (el) => landed(el) || (!grid.classList.contains("editing") && saveLayout(grid, widgets, hiddenIds).then(() => invalidateCaps(), fail)), { movable, makesRoom, into, putBack });
+  const byTouch = enableTouchMove(grid, { movable, makesRoom, into, landed, putBack });
   // A folder's tools are dragged too, out of its open panel.
   for (const f of folders.values()) f.inside.forEach(draggable);
   // Widgets draw their last view at once, then refresh (now if it's over a minute old, or its tool's data changed since
@@ -368,8 +370,7 @@ async function home({ editing = false, auto = false } = {}) {
   // Beside Home's box, not in it: that box is a container, and the button is pinned to the window.
   view(header, sandboxNotice(), main, editBtn, editTip);
   // A folder just made: its name ready to type.
-  if (renameNext && folders.has(renameNext)) folders.get(renameNext).el.rename();
-  renameNext = null;
+  if (rename && folders.has(rename)) folders.get(rename).el.rename();
   if (editing) enterEdit();
 
   // Home asks what changed since it last asked (Hewn's one number, core platform/changes.ts): a page's own refresh, so
@@ -555,13 +556,23 @@ function intoFolder(grid, drop) {
 }
 
 /**
+ * While a tile of Home's is dragged, the whole page takes it: let go anywhere, the drag ends as a move, so a drag that
+ * ends as "none" is one called off (Esc, or let go outside the window). Nothing else on the page is dropped onto then.
+ */
+let tileDragged = false;
+for (const kind of ["dragenter", "dragover", "drop"]) document.addEventListener(kind, (e) => tileDragged && e.preventDefault());
+
+/**
  * Drag icons and widgets to reorder Home (desktop). The layout is saved as an owner preference: `save(el)`, once a
  * dragged tile came down somewhere new. `movable(el)`: whether that tile may be dragged now. `makesRoom(el)`: whether
  * the others make room for it (in A–Z order a tool is dragged only into a folder). `into`: the way into a folder
- * (intoFolder). Returns what makes a tile that isn't in the grid (a tool in a folder) one to drag.
+ * (intoFolder). `putBack(el)`: a drag was called off (Esc), and the tile is back where it stood; one that had left its
+ * folder is in it again. Returns what makes a tile that isn't in the grid (a tool in a folder) one to drag.
  */
-function enableReorder(grid, save, { movable = () => true, makesRoom = () => true, into } = {}) {
+function enableReorder(grid, save, { movable = () => true, makesRoom = () => true, into, putBack } = {}) {
   let dragged = null;
+  // Where the dragged tile stood when the drag began: where it goes back to when the drag is called off.
+  let stood = null;
   const order = () => [...grid.querySelectorAll(TILES)].map((t) => t.dataset.id ?? t.dataset.key ?? t.dataset.folder).join();
   // The order a drag began from: what it is compared with when it ends. Read at each drag's start, since a menu's
   // move or a rename in A–Z order changes and saves the order between drags.
@@ -571,14 +582,26 @@ function enableReorder(grid, save, { movable = () => true, makesRoom = () => tru
     el.addEventListener("dragstart", (e) => {
       if (!movable(el)) return e.preventDefault();
       dragged = el;
+      tileDragged = true;
+      stood = [el.parentNode, el.nextSibling];
       before = order();
       el.classList.add("dragging");
       e.dataTransfer.effectAllowed = "move";
       e.dataTransfer.setData("text/plain", el.dataset.id ?? el.dataset.key ?? el.dataset.folder);
     });
-    el.addEventListener("dragend", async () => {
+    el.addEventListener("dragend", async (e) => {
       el.classList.remove("dragging");
       dragged = null;
+      tileDragged = false;
+      // Called off (Esc, or let go outside the window): nothing changes. No tile keeps its hold, one that left its folder
+      // is in it again, and the tile is back in its place (the others made room only around it).
+      if (e.dataTransfer?.dropEffect === "none") {
+        into?.clear();
+        putBack?.(el);
+        const [parent, next] = stood;
+        parent.insertBefore(el, next?.parentNode === parent ? next : null);
+        return;
+      }
       // Let go on a tile that has taken hold: into that folder, and nothing else moved.
       if (into?.end(el)) return;
       if (order() === before) return;
@@ -714,8 +737,7 @@ function sizeControls(grid, w) {
 /** Home's tiles that have a place in the layout: a tool, a folder, a widget. */
 const TILES = ".tile[data-id], .tile[data-folder], .tile-widget[data-key]";
 
-/** The key of a folder just made, whose name is ready to type once Home is drawn again; and the picker's "New folder". */
-let renameNext = null;
+/** The picker's "New folder". */
 const NEW_FOLDER = Symbol("new folder");
 
 /**

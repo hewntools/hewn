@@ -3640,7 +3640,7 @@ export const operations = {
     }
   });
 
-  await step("Home's folders by dragging: over a tile's edge the others make room as ever; a tool held over the middle of another makes a folder there, its name ready to type, and held over a folder it goes in; the folder's tile carries its tools' most urgent badge; a tool dragged out of the open folder past the panel's edge is on Home; in Edit Home a folder opens, its tools aren't opened, and they are dragged, by a finger too; in A–Z order a tool is dragged only into a folder (#271)", async () => {
+  await step("Home's folders by dragging: over a tile's edge the others make room as ever; a tool held over the middle of another makes a folder there, its name ready to type, and held over a folder it goes in; the folder's tile carries its tools' most urgent badge; a tool dragged out of the open folder past the panel's edge is on Home; a drag called off with Esc changes nothing; in Edit Home a folder opens, its tools aren't opened, and they are dragged, by a finger too; in A–Z order a tool is dragged only into a folder (#271)", async () => {
     const { install, same, tilesOf, shows, saved } = folders;
     const before = await okJson("Home", ownerApi("/home"));
     const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
@@ -3700,6 +3700,16 @@ export const operations = {
       await page.mouse.up();
       await shows("a tool dragged over another's edge", [...rest, "Drag Beta", "Drag Alpha", "Drag Gamma"]);
       await saved("no folder from a drag over an edge", []);
+      // Called off with Esc after the others made room: the tile is back where it stood, and nothing is saved.
+      const order = async () => (await okJson("Home", ownerApi("/home"))).layout.flatMap((e: any) => (e.type === "icon" ? [e.id] : [])).join();
+      const orderNow = await order();
+      await drag(await on(page, T("drag-gamma")), [{ ...(await on(page, T("drag-beta"), 0.05)), rest: 300 }], { keep: true });
+      same("Home while Drag Gamma makes room", await tilesOf(), [...rest, "Drag Gamma", "Drag Beta", "Drag Alpha"]);
+      await page.keyboard.press("Escape");
+      await page.mouse.up();
+      await page.waitForTimeout(500);
+      same("Home after Esc", await tilesOf(), [...rest, "Drag Beta", "Drag Alpha", "Drag Gamma"]);
+      if ((await order()) !== orderNow) throw new Error(`a drag called off with Esc saved: ${await order()}`);
 
       // Across a tool's middle without resting there: nothing takes hold either.
       await drag(await on(page, T("drag-gamma")), [{ ...(await on(page, T("drag-alpha"))), rest: 100 }], { keep: true });
@@ -3732,6 +3742,15 @@ export const operations = {
       await badge.waitFor({ state: "detached", timeout: 15_000 });
       if ((await page.locator(F).getAttribute("aria-label")) !== "Pair, folder, 2 tools") throw new Error(`the folder says, with nothing to do: ${await page.locator(F).getAttribute("aria-label")}`);
 
+      // Held over a folder's middle, then Esc: nothing holds, and the tool stays out.
+      await drag(await on(page, T("drag-beta")), [{ ...(await on(page, F)), rest: 450 }], { keep: true });
+      if (!(await lit(page))) throw new Error("a tool held over a folder's middle: nothing took hold");
+      await page.keyboard.press("Escape");
+      await page.mouse.up();
+      await page.waitForTimeout(500);
+      if (await lit(page)) throw new Error(`after Esc a tile still holds: ${await lit(page)}`);
+      await shows("Home after Esc over the folder", [...rest, "Drag Beta", "{Pair}"]);
+      await saved("nothing put in by a drag called off", ["Pair: drag-alpha drag-gamma"]);
       // Held over a folder's middle: it grows a little and is ringed; let go, the tool goes in, last.
       await drag(await on(page, T("drag-beta")), [{ ...(await on(page, F)), rest: 450 }], { keep: true });
       if (!/^folder: 2 small, solid, matrix\(1\.1, /.test(await lit(page))) throw new Error(`a tool held over a folder's middle: "${await lit(page)}"`);
@@ -3740,11 +3759,24 @@ export const operations = {
       await shows("Home with all three in the folder", [...rest, "{Pair}"]);
       await saved("all three in it", ["Pair: drag-alpha drag-gamma drag-beta"]);
 
+      // Out of the open folder past its edge, then Esc: the tool is in the folder again, and nothing is saved.
+      await page.locator(F).click();
+      await panel.waitFor();
+      const box = (await panel.boundingBox())!;
+      await drag(await on(page, `${PANEL} .tile[data-id="drag-beta"]`), [{ x: box.x + box.width - 8, y: box.y + box.height - 8, rest: 150 }], { keep: true });
+      await page.mouse.move(box.x + box.width + 40, box.y + box.height + 60, { steps: 4 });
+      await panel.waitFor({ state: "detached" });
+      same("the tool over Home, before Esc", await tilesOf(), [...rest, "{Pair}", "Drag Beta"]);
+      await page.keyboard.press("Escape");
+      await page.mouse.up();
+      await page.waitForTimeout(500);
+      await shows("Home after Esc out of the folder", [...rest, "{Pair}"]);
+      await saved("still all three in it", ["Pair: drag-alpha drag-gamma drag-beta"]);
+
       // Out of the open folder: inside the panel it stays open; past its edge it closes and the tool is on Home,
       // right after the folder until it is moved on.
       await page.locator(F).click();
       await panel.waitFor();
-      const box = (await panel.boundingBox())!;
       await drag(await on(page, `${PANEL} .tile[data-id="drag-beta"]`), [{ x: box.x + box.width - 8, y: box.y + box.height - 8, rest: 150 }], { keep: true });
       if ((await panel.count()) !== 1) throw new Error("the folder closed while its tool was dragged inside it");
       await page.mouse.move(box.x + box.width + 40, box.y + box.height + 60, { steps: 4 });
