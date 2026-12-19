@@ -134,6 +134,10 @@ fieldset.job legend .sub { color: var(--text-2); }
    that reads at 4.5:1 whatever lies behind; size and weight keep it second to a row's title. Text only: a status
    dot keeps its own colour. */
 .inbox-panel :is(.muted, small, .faint, .eyebrow, .segmented button) { color: var(--text); }
+/* Over a tool's own screen (the web client shows it in an .app-frame, in a box before the panel) the page behind can be
+   anything, and on glass it turns the panel a muddy grey. There the panel's ground is opaque: the theme's solid surface
+   under the sheen, no blur. */
+:has(.app-frame) ~ .inbox-panel { background: var(--sheen), var(--surface-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
 .inbox-eyebrow { padding: 6px 10px; }
 .inbox-recent { padding: 0 10px; }
 .inbox-recent > li { min-height: 36px; padding: 4px 0; }

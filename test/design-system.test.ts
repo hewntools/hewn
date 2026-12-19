@@ -521,6 +521,25 @@ test("a menu's text reads at 4.5:1 whatever lies behind the glass: a black page 
   assert.equal(rules(parts).filter((r) => r.selector === ".inbox-panel").length, 0, "the panel sets no token: a status dot inside it keeps --text-3");
   for (const [name, token] of [["small, .muted", "--text-2"], [".faint", "--text-3"], [".eyebrow", "--text-2"], [".segmented button", "--text-2"]]) assert.equal(declared(ui, name, "color"), `var(${token})`, `${name} is quiet text (${token}) outside the panel`);
   assert.ok(line.includes("`.inbox-panel`") && line.includes("Readable over any page"), "the page records the Inbox's panel and the maintainer's ruling");
+  // Over a tool's own screen the panel's ground is opaque: the theme's solid surface under the sheen, no blur. Its
+  // coloured text (the link, a waiting build's pill) then reads as on Hewn's own ground, whatever the tool paints.
+  const opaque = ":has(.app-frame) ~ .inbox-panel";
+  assert.equal(declared(parts, opaque, "background"), "var(--sheen), var(--surface-solid)", "over a tool's screen the panel is opaque");
+  assert.equal(declared(parts, opaque, "backdrop-filter"), "none", "and blurs nothing behind it");
+  const solidGround = (theme: string) => {
+    const top = /^linear-gradient\((oklch\([^)]+\)),/.exec(declared(ui, theme, "--sheen"))?.[1];
+    assert.ok(top, "the sheen starts with its brightest stop");
+    return over(tint(top), srgb(declared(ui, theme, "--surface-solid")));
+  };
+  const onOpaque = (theme: string, token: string, soft?: string) => {
+    const ground = solidGround(theme);
+    return contrast(srgb(declared(ui, theme, token)), soft ? over(tint(declared(ui, theme, soft)), ground) : ground);
+  };
+  const [lightTheme, darkTheme] = [light, ':root:not([data-theme=""]), [data-theme=""]'].map((t) => (rules(ui).some((r) => r.selector === t) ? t : dark));
+  const linkFig = `the link at ${onOpaque(lightTheme, "--accent-ink").toFixed(1)}:1 in light mode and ${onOpaque(darkTheme, "--accent-ink").toFixed(1)}:1 in dark`;
+  const pillFig = `a waiting build's pill at ${onOpaque(lightTheme, "--warn", "--warn-soft").toFixed(1)}:1 and ${onOpaque(darkTheme, "--warn", "--warn-soft").toFixed(1)}:1`;
+  assert.ok(line.includes(linkFig) && line.includes(pillFig), `the page gives ${linkFig}, ${pillFig}`);
+  assert.ok(!line.includes("put to the maintainer"), "nothing in the panel is left open on the page");
 });
 
 /** Rules for a glass control's state that set its whole background, and so take its sheen off. None today. */

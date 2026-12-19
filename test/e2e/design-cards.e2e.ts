@@ -132,7 +132,7 @@ try {
   });
 
   // ---- The Inbox's panel is glass over any page: every quiet line in it takes the main text's colour.
-  await check("The Inbox's panel: a row's detail, a heading and what happened lately are in the main text's colour, smaller than a title", async () => {
+  await check("The Inbox's panel: its quiet lines are in the main text's colour, smaller than a title; over a tool's screen its ground is opaque", async () => {
     const { page, close } = await open("inbox/inbox.card.html");
     try {
       // The card holds the panel twice, one under each theme: each pass reads its own.
@@ -166,6 +166,20 @@ try {
         assert.equal(outside.text, title.color, `${scheme}: the title is in the theme's main text colour`);
         assert.notEqual(outside.muted, title.color, `${scheme}: a quiet line outside the panel keeps its own colour`);
         assert.notEqual(outside.faint, title.color, `${scheme}: a faint line outside the panel keeps its own colour`);
+        // Over a tool's screen (a box with an .app-frame before the panel) the panel's ground is opaque; over Hewn's own
+        // page it is glass.
+        const grounds = await page.locator(side).first().evaluate((el: Element) => {
+          const probe = el.appendChild(document.createElement("span"));
+          probe.style.cssText = "background: var(--surface-solid)";
+          const solid = getComputedStyle(probe).backgroundColor;
+          probe.remove();
+          const [glassEl, opaqueEl] = [...el.querySelectorAll(".inbox-panel")];
+          const [glass, opaque] = [glassEl, opaqueEl].map((p) => p && getComputedStyle(p));
+          return { solid, glass: { color: glass.backgroundColor, blur: glass.backdropFilter }, opaque: opaque && { color: opaque.backgroundColor, blur: opaque.backdropFilter, overFrame: !!opaqueEl.previousElementSibling?.querySelector(".app-frame") } };
+        });
+        assert.ok(grounds.opaque, `${scheme}: the card shows the panel over a tool's screen`);
+        assert.deepEqual(grounds.opaque, { color: grounds.solid, blur: "none", overFrame: true }, `${scheme}: over a tool's screen the panel's ground is the solid surface, with no blur`);
+        assert.ok(grounds.glass.blur !== "none" && grounds.glass.color !== grounds.solid, `${scheme}: over Hewn's own page the panel is glass`);
         titles.push(title.color);
       }
       assert.notEqual(titles[0], titles[1], "the two passes read two themes");
