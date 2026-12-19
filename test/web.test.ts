@@ -1029,6 +1029,23 @@ describe("web client (owner surface)", () => {
       await api("/home/layout", { method: "PUT", body: { entries: [] } });
     });
 
+    test("Home's folders alone, for search: the folders as Home shows them, without the layout's widgets and views or the gallery", async () => {
+      // widget-counter: installed by the widgets test above.
+      assert.deepEqual((await api("/home/folders")).json, { folders: [] });
+      const entries = [
+        { type: "folder", key: "f1", name: "Counters", ids: ["ui-counter", "widget-counter"] },
+        { type: "widget", key: "w1", id: "widget-counter", widget: "count", size: "medium" },
+      ];
+      assert.equal((await api("/home/layout", { method: "PUT", body: { entries } })).status, 200);
+      await api("/home/widgets/w1/refresh", { method: "POST" });
+      const json = (await api("/home/folders")).json;
+      const body = JSON.stringify(json);
+      assert.deepEqual(json, { folders: [{ type: "folder", key: "f1", name: "Counters", ids: ["ui-counter", "widget-counter"] }] });
+      assert.deepEqual(json.folders, (await api("/home")).json.layout.filter((e: any) => e.type === "folder"), "the same folders Home has");
+      assert.doesNotMatch(body, /"view"|"gallery"|"stat"/, "no widget's view, no gallery");
+      await api("/home/layout", { method: "PUT", body: { entries: [] } });
+    });
+
     test("Accounts: connections with health and users; config, approval and sign-in from the web", async () => {
       await installFrom(platform, resolve(FIX, "login-connection"));
       await installFrom(platform, resolve(FIX, "site-connection"));
