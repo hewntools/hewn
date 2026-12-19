@@ -4955,7 +4955,8 @@ export const operations = {
       // with a button that asks the builder to fix it. Both sit beside the open action too.
       if ((await api("/api/capabilities/tile-taps/invoke", "POST", { operation: "add", input: { name: "!fail" } })) !== 200) throw new Error("adding the item that breaks the list failed");
       if ((await api("/api/home/widgets", "POST", { id: "tile-taps", widget: "list", size: "small" })) !== 200) throw new Error("placing a second list failed");
-      await p.goto(`${web}/#/`);
+      // Loaded again (out of Edit Home too): the address is the same, so a goto wouldn't load it.
+      await p.reload();
       const mark = list.locator(".tile-mark:not([hidden])");
       await mark.waitFor({ timeout: 20_000 });
       const broken = p.locator('.tile-widget.w-small[aria-label="List, Widget Taps widget"]');
