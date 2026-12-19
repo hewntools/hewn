@@ -128,5 +128,12 @@ describe("seeds", () => {
     assert.deepEqual(w.small.buttons, [{ label: "Done: Stretch", operation: "check_in@1", input: { habitId } }]);
     await call("habits", w.small.buttons[0].operation.split("@")[0], w.small.buttons[0].input);
     assert.equal((await call("habits", "widget_today")).small.value, 1);
+    // A name too long for the button's 24 characters ends at a word, with an ellipsis.
+    await call("habits", "add_habit", { name: "Stretch for ten minutes" });
+    assert.equal((await call("habits", "widget_today")).small.buttons[0].label, "Done: Stretch for ten…");
+    await call("habits", "add_habit", { name: "Meditationwithoutanyspaces" });
+    const all = (await call("habits", "get_day", { date: "2026-01-12" })).habits;
+    for (const h of all.filter((h: any) => h.name.startsWith("Stretch "))) await call("habits", "check_in", { habitId: h.habitId });
+    assert.equal((await call("habits", "widget_today")).small.buttons[0].label, "Done: Meditationwithout…", "no word to end at: cut, with the ellipsis");
   });
 });
