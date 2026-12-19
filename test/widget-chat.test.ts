@@ -3,10 +3,12 @@
 // page, and the page's own policy. The page at work in a stand-in chat client is in the e2e.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Script } from "node:vm";
 import { afterEach, beforeEach, describe, test } from "node:test";
+import { Script } from "node:vm";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { USER } from "@hewntools/core/auth.ts";
@@ -62,7 +64,7 @@ describe("a tool's own widget in an agent's chat", () => {
     assert.deepEqual([...drawn.html.matchAll(/data-tap="([^"]*)"/g)].map((m: string[]) => m[1]), drawn.taps.map((x: { id: string }) => x.id));
   });
 
-  test("a chat shows a widget its tool draws at the largest size it offers, unless the agent names one the widget offers", async () => {
+  test("a chat shows a widget at the largest size it offers, unless the agent names one the widget offers", async () => {
     // The list offers small and large.
     assert.equal((await show()).structuredContent.size, "large");
     assert.equal((await show({ size: "medium" })).structuredContent.size, "large");
@@ -76,6 +78,24 @@ describe("a tool's own widget in an agent's chat", () => {
     assert.equal((await night()).structuredContent.size, "large");
     assert.equal((await night("strip")).structuredContent.size, "strip");
     assert.equal((await night("huge")).structuredContent.size, "large");
+  });
+
+  test("a card widget shows at its largest size too, unless the agent names one it offers", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hewn-card-sizes-"));
+    try {
+      cpSync(join(FIXTURES, "widget-counter"), dir, { recursive: true });
+      const file = join(dir, "capability.json");
+      const m = JSON.parse(readFileSync(file, "utf8"));
+      m.widgets[0].sizes = ["small", "large"];
+      writeFileSync(file, JSON.stringify(m));
+      await installFrom(t.platform, dir);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    const card = (size?: string) => client.callTool({ name: "widgets_show", arguments: { capabilityId: "widget-counter", widget: "count", ...(size ? { size } : {}) } }) as Promise<any>;
+    assert.equal((await card()).structuredContent.size, "large");
+    assert.equal((await card("small")).structuredContent.size, "small");
+    assert.equal((await card("medium")).structuredContent.size, "large");
   });
 
   test("a card widget's result is as it was: its view for the page, and nothing in _meta", async () => {

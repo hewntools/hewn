@@ -147,10 +147,9 @@ function platformTools(platform: Platform, agent: Agent, caps: CapabilitySummary
       handler: async (a) => {
         const r = await platform.widget(agent, a.capabilityId, a.widget, a.input ?? {});
         const sizes = platform.activeManifest(a.capabilityId).widgets?.find((w) => w.name === a.widget)?.sizes ?? ["medium"];
-        // A size the agent names, if the widget offers it. Else a widget its tool draws shows at the largest it offers
-        // (the maintainer's ruling: a chat gets the biggest), and a card at medium if it offers it, else its first.
-        const largest = (["large", "medium", "small", "strip"] as const).find((s) => sizes.includes(s)) ?? sizes[0];
-        const size = sizes.includes(a.size) ? a.size : isOwnOutput(r.view) ? largest : sizes.includes("medium") ? "medium" : sizes[0];
+        // A size the agent names, if the widget offers it; else the largest it offers (the maintainer's ruling: a chat
+        // gets the biggest).
+        const size = sizes.includes(a.size) ? a.size : ((["large", "medium", "small", "strip"] as const).find((s) => sizes.includes(s)) ?? sizes[0]);
         // A widget its tool draws: the model gets its words, never its markup. It reads all of them; the result's
         // card holds what a text card may (280 characters), for a client whose page gets no drawing. The drawing
         // itself (the filled layout, its CSS, its taps) travels in the result's `_meta`, which a client hands to the

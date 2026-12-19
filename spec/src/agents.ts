@@ -295,7 +295,7 @@ export const AGENT_TOOLS: AgentTool[] = [
         capabilityId,
         widget: str("The widget's name: capabilities_get lists a capability's widgets (\"widgets\": name, title, sizes)"),
         input: { type: "object", description: "The widget's input, if it takes any: its operation's inputSchema (capabilities_get)" },
-        size: { type: "string", enum: ["strip", "small", "medium", "large"], description: "One of the widget's sizes (strip is one line, for a widget its capability draws); by default the largest it offers for a widget its capability draws, and for a card medium if it offers it, else its first" },
+        size: { type: "string", enum: ["strip", "small", "medium", "large"], description: "One of the widget's sizes (strip is one line, for a widget its capability draws); by default the largest it offers" },
       },
       ["capabilityId", "widget"],
     ),
