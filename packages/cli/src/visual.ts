@@ -13,7 +13,7 @@ import { whereOnPath } from "./on-path.ts";
 import { scratchDir } from "./scratch.ts";
 import { processes } from "./supervisor/group.ts";
 import { clickThrough, defectLines, layoutDefects, type MeasuredPage, onScreen, type ScreenDefects } from "./defects.ts";
-import { uiCsp, widgetFrame, withShim } from "@hewntools/host-workerd/surface/ui.ts";
+import { uiCsp, widgetFramePage, withShim } from "@hewntools/host-workerd/surface/ui.ts";
 
 /**
  * The fit is measured in fonts whose glyphs are the same width wherever the check runs: Arial (macOS, Windows), or
@@ -379,8 +379,8 @@ async function serveCandidate(req: VisualRequest) {
       if (url.pathname === "/api/sheet") return page("application/json", JSON.stringify(req.widgets));
       // The frame a tool's own widget has on Home: the same page under the same policy, so what is refused there is refused here.
       if (url.pathname === "/widget-frame") {
-        const frame = widgetFrame(web);
-        return void res.writeHead(200, { ...Object.fromEntries(frame.headers), "cache-control": "no-store" }).end(withFit(await frame.text()));
+        const frame = widgetFramePage(web);
+        return void res.writeHead(200, { ...frame.headers, "cache-control": "no-store" }).end(withFit(frame.html));
       }
       return void res.writeHead(404).end();
     }

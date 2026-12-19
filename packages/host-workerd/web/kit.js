@@ -642,8 +642,9 @@ export function tipFor(control, id, words) {
   return h("span", { class: "tip", role: "tooltip", id }, words);
 }
 // Escape puts away a tooltip that shows: hidden until the pointer and the keyboard's focus have left its control.
+// Not an Escape something else took first (a menu that closed and gave the focus back to the tooltip's control).
 document.addEventListener("keydown", (e) => {
-  if (e.key !== "Escape") return;
+  if (e.key !== "Escape" || e.defaultPrevented) return;
   for (const tip of document.querySelectorAll(":hover + .tip, :focus-visible + .tip, .tip:hover")) {
     // Put away already, and waiting: one set of listeners for each tooltip, however often the key is pressed.
     if (tip.hidden) continue;
@@ -753,6 +754,9 @@ export function tileOpener(el, open) {
   el.addEventListener("click", (ev) => {
     const at = ev.target.closest?.("button, a[href], input, select, textarea, [role=button]");
     if (at && at !== btn && el.contains(at)) return;
+    // Nor from a tooltip in the tile (a mark's): its words aren't a way into the tool. The click goes on, so an open
+    // menu still closes on it.
+    if (ev.target.closest?.(".tip")) return;
     open();
   });
   return (label) => (el.setAttribute("aria-label", label), btn.setAttribute("aria-label", label));

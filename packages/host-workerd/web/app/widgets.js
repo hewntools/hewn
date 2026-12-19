@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Widgets on Home: a placed widget, Add a widget, a widget's options, and a tool's widgets.
-import { ago, api, appIcon, capRef, caps, chip, closeMenu, confirmDialog, enc, fail, h, hueOf, iconUrl, menuFrom, modal, pickerSheet, sheetActions, sheetHead, tileOpener, toast, withContextMenu } from "../kit.js";
+import { ago, api, appIcon, capRef, caps, chip, closeMenu, confirmDialog, enc, fail, h, hueOf, iconUrl, menuFrom, modal, pickerSheet, sheetActions, sheetHead, tileOpener, tipFor, toast, withContextMenu } from "../kit.js";
 import { isDark } from "./appearance.js";
 import { go, goAfter, put, routeAgain } from "./frame.js";
 import { storedEntry } from "./home.js";
 import { askFixLatest, fixButton, openCapability, openChange } from "./tool-actions.js";
 import { field } from "./tool.js";
 
-export { addWidgetSheet, renderer as widgetRenderer, segmented, SIZE_BOX, sizeList, sizeShape, sizeShapes, sizesOf, sizeWords, TEMPLATE_LABEL, toolWidgetsSheet, widgetOptionsSheet, widgetPreview, widgetTile };
+export { addWidgetSheet, placeMarkTips, renderer as widgetRenderer, segmented, SIZE_BOX, sizeList, sizeShape, sizeShapes, sizesOf, sizeWords, TEMPLATE_LABEL, toolWidgetsSheet, widgetOptionsSheet, widgetPreview, widgetTile };
 
 // ---------- widgets on Home ----------
 
@@ -164,6 +164,33 @@ function ownFrame(c, label, onTap) {
 const isOwn = (view) => view?.template === "own";
 
 /**
+ * Which way the tooltip of a failed redraw's mark goes. The part starts it at the mark's left edge; one that would
+ * pass the window's right edge there ends at the tile's right edge instead (`.tip.end`). The client measures it,
+ * since a tooltip keeps its box while it is out of sight: past the edge it would let Home scroll sideways. In a
+ * narrow window a tile in the middle has room neither way: the tooltip then ends at the tile's right edge and is
+ * pulled back in, to the margin the part keeps to a window's edge (`--s4`, as in its widest width).
+ */
+function placeMarkTip(tip) {
+  if (tip.hidden || !tip.isConnected) return;
+  tip.classList.remove("end");
+  tip.style.marginRight = "";
+  if (tip.getBoundingClientRect().right <= document.documentElement.clientWidth) return;
+  tip.classList.add("end");
+  const over = tip.getBoundingClientRect().left - (parseFloat(getComputedStyle(tip).getPropertyValue("--s4")) || 0);
+  if (over < 0) tip.style.marginRight = `${over}px`;
+}
+/**
+ * Every mark's tooltip measured again, once in the next frame however often it's asked: after anything that moves
+ * Home's tiles (the window's width, Move earlier or later, A–Z, a drag, a widget's size), since a tooltip measured
+ * where its tile was could pass the window's edge where it is now.
+ */
+let placing = 0;
+const placeMarkTips = () => (placing ||= requestAnimationFrame(() => ((placing = 0), document.querySelectorAll(".tile-mark + .tip").forEach(placeMarkTip))));
+window.addEventListener("resize", placeMarkTips);
+// Each mark's tooltip has an id of its own, for the mark's aria-describedby.
+let markTips = 0;
+
+/**
  * A placed widget (F6): the platform draws its view model (no tool code on Home). It shows the
  * cached view first; a failed refresh keeps that view and says how old it is. Tap opens the tool.
  */
@@ -172,6 +199,15 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
   const staleNote = h("span", { class: "jw-stale-note", hidden: true });
   // A widget its tool draws says it under the tile (the tool's drawing has no room of Hewn's in it).
   const tileMark = h("button", { type: "button", class: "tile-mark", hidden: true });
+  // Why the redraw failed is the mark's tooltip (the design system's `.tip`): under the pointer, on the keyboard's
+  // focus, and the mark's description for a screen reader, so the mark has no `title`. It is in the tile only while
+  // the mark shows. Its words are not the tile: a click on them doesn't open the tool.
+  const markTip = tipFor(tileMark, `tile-mark-tip-${++markTips}`, "");
+  // Put away with Escape, it was left out of each measuring (it has no box then): measured again as it comes back.
+  new MutationObserver(() => !markTip.hidden && placeMarkTip(markTip)).observe(markTip, { attributes: true, attributeFilter: ["hidden"] });
+  tileMark.addEventListener("pointerenter", () => placeMarkTip(markTip));
+  // The keyboard's focus brings the mark into view, and the tooltip under it with it.
+  tileMark.addEventListener("focus", () => (placeMarkTip(markTip), tileMark.matches(":focus-visible") && markTip.scrollIntoView({ block: "nearest", inline: "nearest" })));
   const label = `${e.title ?? e.widget}, ${c.name} widget`;
   const el = h("div", { class: `tile-widget w-${e.size}`, "data-key": e.key }, slot, staleNote, tileMark);
   const askFix = () => askFixLatest(c, (f) => f.caller === `widget:${c.id}/${e.widget}`, { caller: `widget:${c.id}/${e.widget}`, operation: e.widget, error: e.error, input: JSON.stringify(e.input ?? {}) }).catch(fail);
@@ -213,8 +249,15 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
     staleNote.title = why;
     tileMark.hidden = !e.error || !drawn;
     put(tileMark, h("span", { class: "dot warn" }), e.at ? ago(e.at) : "not refreshed");
-    tileMark.title = why;
-    why ? tileMark.setAttribute("aria-description", why) : tileMark.removeAttribute("aria-description");
+    markTip.textContent = why;
+    if (tileMark.hidden) markTip.remove();
+    else {
+      // Put there once: moved again, a tooltip that shows would start its wait over. A mark that shows anew has
+      // its tooltip ready, whatever Escape did to the last one.
+      if (markTip.previousElementSibling !== tileMark) (markTip.hidden = false), tileMark.after(markTip);
+      // Home's tiles are in the page by now; one that isn't yet is measured once it is.
+      markTip.isConnected ? placeMarkTip(markTip) : requestAnimationFrame(() => placeMarkTip(markTip));
+    }
     own?.el.classList.toggle("stale", !!e.error);
     el.classList.toggle("stale", !!e.error);
   };
@@ -344,7 +387,7 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
   withContextMenu(el, menu);
   // The mark under a tool's drawing opens the widget's menu with why it couldn't refresh on top: a phone has no
   // pointer to hold over it.
-  tileMark.addEventListener("click", (ev) => (ev.stopPropagation(), menuFrom(tileMark, [{ note: tileMark.title }, ...menu()])));
+  tileMark.addEventListener("click", (ev) => (ev.stopPropagation(), menuFrom(tileMark, [{ note: markTip.textContent }, ...menu()])));
   draw().then(mark);
   return { el, entry: e, refresh, resize };
 }
