@@ -674,7 +674,7 @@ window.addEventListener("resize", closeMenu);
 
 /**
  * A context menu at (x, y). items: [label, fn, { danger, checked }], "-" for a divider, or { note } for a line of words
- * that isn't a choice. `checked` (true or false) makes the item a switch, with a check at its end while it's on. Arrow
+ * that isn't a choice. `checked` (true or false) makes the item an on/off line, ending in the design system's switch. Arrow
  * keys move, Esc closes.
  */
 export function openMenu(items, x, y, { returnFocus } = {}) {

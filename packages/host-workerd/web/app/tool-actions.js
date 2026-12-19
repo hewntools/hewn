@@ -24,7 +24,6 @@ import {
 import { go, goAfter, goWith, put, routeAgain } from "./frame.js";
 import { grantsSheet } from "./grants.js";
 import { shareSheet } from "./share.js";
-import { storedEntry } from "./home.js";
 import { toolWidgetsSheet } from "./widgets.js";
 
 export { askFix, askFixLatest, capabilityMenu, changeHref, download, fixButton, homeSwitch, inlineRename, instructionsSheet, memoryNotice, openCapability, openChange, fixSuspended, resumeSuspended, rollbackTo, suspendedText, toolActions, wideOnly };
@@ -104,7 +103,11 @@ const fixButton = (onclick, cls = "sm") => h("button", { class: cls, type: "butt
 
 /** A tool's actions in a top bar (Info, a version's page): Change…, then `extra` (Share…), and •••. */
 function toolActions(c, { rename, extra } = {}) {
-  const more = h("button", { "aria-label": "More", onclick: async () => menuFrom(more, capabilityMenu(c, { rename, ...(await homeSwitch(c)) })) }, "•••");
+  const more = h("button", { "aria-label": "More", onclick: async () => {
+    const onHome = await homeSwitch(c);
+    // Left while Home was asked: the menu would open on the next page, for this tool.
+    if (more.isConnected) menuFrom(more, capabilityMenu(c, { rename, ...onHome }));
+  } }, "•••");
   return h("div", { class: "glass-bar" }, h("a", { href: changeHref(c) }, "Change…"), extra, more);
 }
 
@@ -123,15 +126,9 @@ async function homeSwitch(c) {
   if (!hidden || folders.some((f) => f.ids.includes(c.id))) return {};
   return { onHome: !hidden.includes(c.id), setOnHome: (on) => setOnHome(c, on).catch(fail) };
 }
-/**
- * The tool's icon on Home shown or hidden, the rest of Home's layout as it's stored. A tool the layout doesn't name yet
- * (new since Home last saved it) gets its icon at the end, where Home draws it.
- */
+/** The tool's icon on Home shown or hidden; Hewn keeps the rest of Home, every tool in its place (`showOnHome`). */
 async function setOnHome(c, on) {
-  const { layout } = await api("/home");
-  const named = layout.some((e) => e.type === "icon" && e.id === c.id);
-  const entries = [...layout.map((e) => storedEntry(e.type === "icon" && e.id === c.id ? { ...e, hidden: !on } : e)), ...(named ? [] : [{ type: "icon", id: c.id, ...(on ? {} : { hidden: true }) }])];
-  await api("/home/layout", { method: "PUT", body: { entries } });
+  await api(`/home/icons/${enc(c.id)}`, { method: "PUT", body: { shown: on } });
   invalidateCaps();
   toast(on ? `${c.name} is on Home again` : `${c.name} is off Home. Search still finds it.`);
 }

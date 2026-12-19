@@ -1107,7 +1107,7 @@ export const operations = {
       await page.frameLocator(".app-frame").getByRole("button", { name: "+1" }).waitFor();
       const list = /\/api\/capabilities(\?|$)/;
       await page.route(list, async (r: any) => {
-        const res = await r.fetch();
+        const res = await sendOn(r);
         const caps = await res.json().catch(() => null);
         if (!Array.isArray(caps)) return r.fulfill({ response: res });
         await r.fulfill({ response: res, json: caps.map((c: any) => (c.id === "ui-counter" ? { ...c, version: c.version + 1 } : c)) });
@@ -4179,7 +4179,7 @@ export const operations = {
       await page.locator('.menu.context [role="menuitemcheckbox"]', { hasText: "Show on Home" }).click();
       await page.getByText("Back Counter is on Home again").waitFor();
       await until(false);
-      // Info: on now, with its check; off from there, and back on.
+      // Info: its switch on now; off from there, and back on.
       await page.goto(`${web}/#/c/back-counter`);
       await more().click();
       const onInfo = await switchIn();
@@ -4197,7 +4197,10 @@ export const operations = {
       await page.locator(TILE).click({ button: "right" });
       const onHome = await switchIn();
       if (onHome.checked !== "true" || !onHome.on) throw new Error(`on Home, the tile's Show on Home: ${JSON.stringify(onHome)}`);
-      await page.keyboard.press("Escape");
+      // Off from the tile's own menu: the tile goes, and Home saves it at once (no Edit Home, no Done).
+      await page.locator('.menu.context [role="menuitemcheckbox"]', { hasText: "Show on Home" }).click();
+      await page.locator(TILE).waitFor({ state: "hidden" });
+      await until(true);
     } finally {
       page.off("request", ask);
       const gone = await ownerApi("/capabilities/back-counter", "DELETE", { confirm: "back-counter" });

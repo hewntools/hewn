@@ -27,7 +27,11 @@ function appBar(c, { onChange, preview, back } = {}) {
   }
   const name = h("span", {}, c.name);
   // Its Change… (the bar's, or •••'s on a phone) opens the drawer: the tool stays as it is.
-  const more = h("button", { "aria-label": "More", onclick: async () => menuFrom(more, capabilityMenu(c, { rename: () => inlineRename(c, name), change: () => onChange?.(), ...(await homeSwitch(c)) })) }, "•••");
+  const more = h("button", { "aria-label": "More", onclick: async () => {
+    const onHome = await homeSwitch(c);
+    // Left while Home was asked: the menu would open on the next page, for this tool.
+    if (more.isConnected) menuFrom(more, capabilityMenu(c, { rename: () => inlineRename(c, name), change: () => onChange?.(), ...onHome }));
+  } }, "•••");
   const change = h("button", { class: "wide-only", "aria-pressed": "false", onclick: () => onChange?.() }, "Change…");
   const version = h("span", { class: "pill", hidden: !c.version }, c.version ? `v${c.version}` : "");
   const el = bar({

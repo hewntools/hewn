@@ -237,6 +237,37 @@ export class Widgets extends Domain {
     return this.homeLayout(owner);
   }
 
+  /** Every tool's icon in Home's current order (the capability order, then oldest first), as Home draws them unnamed. */
+  private iconsInOrder(owner: Agent): { type: "icon"; id: string }[] {
+    const order = (id: string) => this.registry.getCapability(id)?.homeOrder ?? Number.MAX_SAFE_INTEGER;
+    const created = (id: string) => this.registry.getCapability(id)?.createdAt ?? "";
+    return this.platform.list(owner)
+      .filter((c) => c.kind !== "connection")
+      .sort((a, b) => order(a.id) - order(b.id) || created(a.id).localeCompare(created(b.id)))
+      .map((c) => ({ type: "icon" as const, id: c.id }));
+  }
+
+  /**
+   * A tool's icon shown on Home or hidden from it (Show on Home in its menu), everything else where it is. The tools
+   * the stored layout doesn't name yet (all of them, before Home first saves one) are named in Home's current order,
+   * after the stored entries, where Home draws them: the tool and the others keep their places, and so does the
+   * capability order the save sets from the layout. A tool in a folder can't be hidden (Edit Home has no × for it).
+   */
+  showOnHome(owner: Agent, id: string, shown: boolean): void {
+    requireOwner(owner);
+    const icons = this.iconsInOrder(owner);
+    if (!icons.some((i) => i.id === id)) throw new PlatformError("not_found", `no tool ${id} on Home`);
+    const stored = this.registry.getKv<HomeEntry[]>(HOME_LAYOUT) ?? [];
+    const named = new Set(stored.flatMap((e) => (e.type === "icon" ? [e.id] : e.type === "folder" ? e.ids : [])));
+    if (stored.some((e) => e.type === "folder" && e.ids.includes(id))) throw new PlatformError("invalid_request", "a tool in a folder stays on Home");
+    const entries = [...stored, ...icons.filter((i) => !named.has(i.id))].map((e) => {
+      if (e.type !== "icon" || e.id !== id) return e;
+      const { hidden: _, ...icon } = e as HomeEntry & { type: "icon"; hidden?: boolean };
+      return shown ? icon : { ...icon, hidden: true };
+    });
+    this.setHomeLayout(owner, entries);
+  }
+
   /**
    * Put one widget on Home, at the end. Without a stored layout yet, the icons are placed first in
    * Home's current order, so the widget lands after them (next to "New").
@@ -244,12 +275,7 @@ export class Widgets extends Domain {
   placeWidget(owner: Agent, entry: { id: string; widget: string; size: string; input?: Record<string, unknown> }): HomeEntryView[] {
     requireOwner(owner);
     const stored = this.registry.getKv<HomeEntry[]>(HOME_LAYOUT);
-    const order = (id: string) => this.registry.getCapability(id)?.homeOrder ?? Number.MAX_SAFE_INTEGER;
-    const created = (id: string) => this.registry.getCapability(id)?.createdAt ?? "";
-    const icons = this.platform.list(owner)
-      .filter((c) => c.kind !== "connection")
-      .sort((a, b) => order(a.id) - order(b.id) || created(a.id).localeCompare(created(b.id)))
-      .map((c) => ({ type: "icon" as const, id: c.id }));
+    const icons = this.iconsInOrder(owner);
     const base: HomeEntry[] = stored ?? icons;
     // Icons the layout doesn't name yet keep their place before the new widget.
     const missing = icons.filter((i) => !base.some((e) => e.type === "icon" && e.id === i.id));

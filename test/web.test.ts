@@ -1055,6 +1055,11 @@ describe("web client (owner surface)", () => {
       ];
       assert.equal((await api("/home/layout", { method: "PUT", body: { entries } })).status, 200);
       assert.deepEqual((await api("/home/folders")).json, { folders: [{ type: "folder", key: "f1", name: "Counters", ids: ["widget-counter"] }], hidden: ["ui-counter"] }, "nothing else: no widget's view, no gallery");
+      // Show on Home, from a tool's menu: the one icon, by id.
+      assert.equal((await api("/home/icons/ui-counter", { method: "PUT", body: { shown: true } })).status, 200);
+      assert.deepEqual((await api("/home/folders")).json.hidden, []);
+      assert.equal((await api("/home/icons/ui-counter", { method: "PUT", body: { shown: "no" } })).status, 400);
+      assert.equal((await api("/home/icons/widget-counter", { method: "PUT", body: { shown: false } })).status, 400, "a tool in a folder stays");
       await api("/home/layout", { method: "PUT", body: { entries: [] } });
     });
 

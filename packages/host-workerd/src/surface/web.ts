@@ -740,6 +740,13 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     const b = await readJson(req);
     return platform.widget(owner, String(b.id ?? ""), String(b.widget ?? ""), b.input && typeof b.input === "object" ? b.input : {});
   }
+  // Show on Home, from a tool's menu: one icon shown or hidden, the rest of the layout as it is (not read whole here).
+  if (resource === "home" && id === "icons" && sub && !arg && method === "PUT") {
+    const { shown } = await readJson(req);
+    if (typeof shown !== "boolean") throw new PlatformError("invalid_request", "send { shown: true } or { shown: false }");
+    platform.showOnHome(owner, sub, shown);
+    return { ok: true };
+  }
   if (resource === "home" && id === "widgets" && !sub && method === "POST") return { layout: platform.placeWidget(owner, pick(await readJson(req), ["id", "widget", "size", "input"]) as any) };
 
   if (resource === "home" && id === "order" && method === "PUT") {
