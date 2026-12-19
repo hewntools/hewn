@@ -119,11 +119,20 @@ Agents get a small set of MCP tools, to:
 - propose a schedule
 - ask for access
 - read what a tool printed during its last calls ([below](#a-tools-log))
-- show a tool's [widget](using-hewn.md#home) right in the chat (in clients that support MCP Apps)
+- show a tool's [widget](using-hewn.md#home) right in the chat ([below](#widgets-in-a-chat))
 
 Every agent can also read Hewn's own docs (`hewn_docs`): ask one how something in Hewn works, and it answers from these pages instead of guessing. The full list is in [the agent spec](../spec/agents.md).
 
 When your tools change (one is added, switched off for an agent, or ready at last), a connected agent hears of it at once and lists them again. On a Hewn that may be suspended when idle ([run for someone else](remote-access.md#running-hewn-for-someone-else-hewn_hosted)), it hears the next time it lists the tools or connects instead: there, Hewn keeps no connection open to agents.
+
+### Widgets in a chat
+
+Ask an agent to show a widget ("show my reading list"). In an app that supports MCP Apps, such as Claude or ChatGPT, the widget appears in the chat. In any other app the agent gets the widget's words as text.
+
+- **What you see:** the widget as it is on Home. A card is drawn by Hewn. A widget its tool draws shows in the tool's own look, at 4 × 2 cells unless the agent asks for another of its sizes.
+- **What the model reads:** the widget's plain words. A tool's drawing goes to the widget's page in the chat, never to the model.
+- **A button or a tap** runs as that agent, under what you allowed it. One that deletes or can't be undone waits for you in Hewn, as any such call by an agent does. A part that opens the tool's screen on Home does nothing in a chat.
+- **The same rules as on Home:** no script a tool wrote runs in the widget, and nothing in it loads from an outside address.
 
 ### A tool's log
 

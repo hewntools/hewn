@@ -40,6 +40,61 @@ function attrOk(element, name, value) {
   return ATTR_OK.has(name) && !pointsOut(value);
 }
 
+/**
+ * The selectors of the CSS's rules that style the page around the layout (`html`, `body`, `:root`) and not the
+ * layout's own elements. Home's frame would take such a rule; the widget page of an agent's chat holds the CSS to
+ * the drawing (scopeCss) and wouldn't, so the two would differ. A rule that only starts from there
+ * (`html[data-theme="dark"] .row`) styles the layout, and `*` names nothing: neither is one.
+ */
+const PAGE = /(^|[\s,>+~(])(html|body)(?![\w-])|:root(?![\w-])/i;
+/** How drawOwn's list names such a rule: these words, then the rule's selector in quotes. */
+export const PAGE_RULE = "the CSS's rule for ";
+function stylesPage(sheet, doc) {
+  const found = [];
+  const walk = (rules) => {
+    for (const rule of rules) {
+      const selector = rule.selectorText;
+      try {
+        if (typeof selector === "string" && PAGE.test(selector) && (doc.documentElement.matches(selector) || doc.body.matches(selector))) found.push(selector);
+      } catch {
+        // A selector this browser can't match styles nothing here.
+      }
+      if (rule.cssRules) walk(rule.cssRules);
+    }
+  };
+  if (sheet) walk(sheet.cssRules);
+  return found;
+}
+
+/**
+ * Hold the tool's CSS (already in `style`, from drawOwn) to the drawing: for a page that has more in it than the
+ * drawing, as the widget page of an agent's chat has (Hewn's box, the tool's icon, its buttons, a line of its
+ * words). Each rule the browser read goes inside one `@scope` of `root`, the selector of the drawing's root, so it
+ * styles that root and what is in it and nothing else of the page. It is put there rule by rule, as the browser
+ * read it, so no brace in the tool's CSS can close the scope. Keyframes stay beside it: a name, with no reach of its
+ * own. Any other rule that isn't about elements (a font, a registered property) is left out.
+ *
+ * False when the browser has no `@scope`: the CSS is taken out, and the page shows the widget another way.
+ */
+export function scopeCss(style, root) {
+  const view = style.ownerDocument.defaultView;
+  const read = style.sheet ? [...style.sheet.cssRules] : [];
+  style.textContent = `@scope (${root}) {}`;
+  const sheet = style.sheet;
+  const scope = sheet?.cssRules[0];
+  if (!view.CSSScopeRule || !(scope instanceof view.CSSScopeRule)) return (style.textContent = ""), false;
+  const inside = [view.CSSStyleRule, view.CSSMediaRule, view.CSSSupportsRule, view.CSSContainerRule, view.CSSLayerBlockRule, view.CSSStartingStyleRule, view.CSSScopeRule].filter(Boolean);
+  for (const rule of read) {
+    try {
+      if (rule instanceof view.CSSKeyframesRule) sheet.insertRule(rule.cssText, sheet.cssRules.length);
+      else if (inside.some((kind) => rule instanceof kind)) scope.insertRule(rule.cssText, scope.cssRules.length);
+    } catch {
+      // A rule the browser read and won't take back is left out.
+    }
+  }
+  return true;
+}
+
 /** Copy what is allowed from `from` (a parsed tree that is never shown) into `to`. `dropped` gets a line for each thing left out. */
 function copy(from, to, dropped) {
   for (const child of from.childNodes) {
@@ -70,6 +125,8 @@ export function drawOwn(root, style, view) {
   const dropped = [];
   const css = typeof view?.css === "string" ? view.css : "";
   style.textContent = pointsOut(css) ? (dropped.push("the CSS: it names an outside address"), "") : css;
+  // Not left out here (Home's frame has only the drawing), and named all the same: Hewn's check fails it.
+  for (const selector of stylesPage(style.sheet, root.ownerDocument)) dropped.push(`${PAGE_RULE}"${selector.length > 40 ? `${selector.slice(0, 40)}…` : selector}"`);
   const parsed = new DOMParser().parseFromString(typeof view?.html === "string" ? view.html : "", "text/html");
   for (const el of parsed.head.children) dropped.push(`<${el.localName}>`);
   const out = document.createDocumentFragment();

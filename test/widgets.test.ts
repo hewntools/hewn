@@ -737,7 +737,8 @@ describe("widgets in agent chats (MCP Apps)", () => {
     // The same corner icon as on Home: the capability's app icon, inlined.
     assert.deepEqual(r.structuredContent.icon, { id: "widget-counter", name: t.platform.activeManifest("widget-counter").name, hue: t.platform.hueOf("widget-counter") });
     assert.match(html.text, /icon: s\.icon/);
-    assert.doesNotMatch(html.text, /<script[^>]+src=|<link[^>]+href=|@import|^\s*import .* from/m, "everything inlined");
+    assert.doesNotMatch(html.text, /<script[^>]+src=|<link[^>]+href=|^\s*import .* from/m, "everything inlined");
+    assert.doesNotMatch(/<style>([\s\S]*?)<\/style>/.exec(html.text)![1], /@import|url\(\s*["']?https?:/, "its CSS loads nothing");
     assert.deepEqual(html._meta.ui.csp, { connectDomains: [], resourceDomains: [] });
     await assert.rejects(c.readResource({ uri: "ui://hewn/other" }));
   });

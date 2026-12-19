@@ -134,7 +134,12 @@ const sayOf = (f, part) => (line) => {
 // how big a tap target is and what sits in the corner all follow where text ends, so none is judged without them.
 const judge = (f, d = f.drawn, part) => {
   const say = sayOf(f, part);
-  if (d.dropped?.length) return say(\`a widget runs no script, takes no link, form or frame, and loads nothing from outside. Take out of \${f.layout}: \${d.dropped.join(", ")}\`);
+  // A CSS rule for the page around the layout is its own line: the frame applies it, an agent's chat doesn't.
+  const pageRules = (d.dropped ?? []).filter((x) => x.startsWith("the CSS's rule for "));
+  const leftOut = (d.dropped ?? []).filter((x) => !pageRules.includes(x));
+  if (pageRules.length) say(\`a widget's CSS styles the layout's own elements, not html, body or :root. Take out of \${f.layout}: \${pageRules.join(", ")}\`);
+  if (leftOut.length) say(\`a widget runs no script, takes no link, form or frame, and loads nothing from outside. Take out of \${f.layout}: \${leftOut.join(", ")}\`);
+  if (pageRules.length || leftOut.length) return;
   // A tap target has words: Home names its button by them, and one without them gets no button. No font decides it.
   if ((d.taps ?? []).some((t) => !t.words)) say("a tap target has no words. Give it text, an aria-label or a title: Home names its button by them.");
   if (!window.fitFont) return;

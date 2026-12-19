@@ -4,9 +4,17 @@
 // with Hewn: the design system, chart.js and widgets.js inlined (no network at all) plus a small
 // bridge that takes the widgets_show result from the host and draws its view model. Capability
 // code never reaches the chat; only the view model does.
+//
+// A widget its tool draws (ABI 2.8, hewn #267) is shown under the rules Home's frame holds it to. Its filled layout
+// arrives in the result's _meta, never in what the model reads, and widget-own.js (inlined) copies only listed
+// elements and attributes of it into this page. The page's own policy (a <meta> in its head, on top of whatever the
+// chat client gives it) runs this one script, by its hash, and loads nothing: no handler in a tool's markup runs,
+// and no image, font or style sheet comes from an outside address. On Home the frame holds the drawing and nothing
+// else; this page also holds Hewn's box, the tool's icon, the buttons and a line of words, so the tool's CSS is held
+// to the drawing (scopeCss) and the drawing to its box (.jw-own-hold).
 import { text } from "@hewntools/core/files.ts";
 
-import { WIDGET_APP_MIME, WIDGET_APP_URI } from "@hewntools/spec/agents.ts";
+import { WIDGET_APP_MIME, WIDGET_APP_URI, WIDGET_META } from "@hewntools/spec/agents.ts";
 export { WIDGET_APP_MIME, WIDGET_APP_URI };
 
 /** The host side of MCP Apps (JSON-RPC over postMessage): initialize, then draw each tool result. */
@@ -16,11 +24,132 @@ let nextId = 1;
 const pending = new Map();
 const post = (m) => window.parent.postMessage({ jsonrpc: "2.0", ...m }, "*");
 const request = (method, params) => new Promise((ok) => { const id = nextId++; pending.set(id, ok); post({ id, method, params }); });
-const theme = (ctx) => { if (ctx && (ctx.theme === "dark" || ctx.theme === "light")) document.documentElement.dataset.theme = ctx.theme; };
+// The root always says light or dark, as Home's frame does: a tool's CSS may tell by it. The chat client's word
+// first; until it gives one, the device's.
+const prefersDark = matchMedia("(prefers-color-scheme: dark)");
+let themeSaid = false;
+const theme = (ctx) => {
+  if (ctx && (ctx.theme === "dark" || ctx.theme === "light")) themeSaid = true, document.documentElement.dataset.theme = ctx.theme;
+  else if (!themeSaid) document.documentElement.dataset.theme = prefersDark.matches ? "dark" : "light";
+};
+theme();
+prefersDark.addEventListener("change", () => theme());
 // Nothing drawn yet is not a size: a host that shrinks the frame to 0 may stop laying it out.
 const size = () => root.scrollHeight > 0 && post({ method: "ui/notifications/size-changed", params: { width: Math.ceil(root.scrollWidth), height: Math.ceil(document.body.scrollHeight) } });
-function draw(result) {
+// ---------- a widget its tool draws (ABI 2.8) ----------
+// Hewn's box at Home's size, the tool's drawing copied into it (drawOwn: listed elements and attributes only), the
+// tool's icon in its corner, and a button of Hewn's own over each tap target. The drawing itself takes no tap.
+// The tool's CSS styles the drawing's root and what is in it, as it styles the frame's on Home, and nothing else
+// here (scopeCss). The hold around the root is Hewn's: whatever that CSS makes of the root stays inside the box and
+// under the icon and the buttons. A browser without @scope shows the widget's words as a card instead.
+const canScope = typeof CSSScopeRule === "function";
+const BOX = { strip: [158, 60], small: [158, 158], medium: [338, 158], large: [338, 354] };
+const toolStyle = document.getElementById("tool");
+const errorText = (r) => {
+  const t = r && Array.isArray(r.content) ? r.content.find((c) => c.type === "text") : null;
+  try { return JSON.parse(t.text).message || "That didn't work."; } catch { return "That didn't work."; }
+};
+// What a tap that didn't run says under the widget, in the owner's words: Hewn's answer is written for the agent.
+const tapSaid = (r, words) => {
+  let e = {};
+  try { e = JSON.parse(r.content.find((c) => c.type === "text").text) || {}; } catch {}
+  if (e.error === "forbidden" && /^the owner rejected /.test(e.message || "")) return "\u201c" + words + "\u201d was stopped in Hewn.";
+  if (e.error === "awaiting_confirmation") return "\u201c" + words + "\u201d waits for your OK in Hewn. Allow it there, then tap again.";
+  return "\u201c" + words + "\u201d didn\u2019t work: " + (e.message || "no reason given.");
+};
+const showAgain = (s) => request("tools/call", { name: "widgets_show", arguments: { capabilityId: s.capabilityId, widget: s.widget, input: s.input || {}, size: s.size } });
+const ownOf = (result) => {
+  const o = result && result._meta && result._meta[${JSON.stringify(WIDGET_META)}];
+  return o && typeof o.html === "string" && typeof o.css === "string" ? o : null;
+};
+let own;
+function drawOwnView(s, view) {
+  const [w, h] = BOX[s.size] || BOX.medium;
+  const drawing = node("div", "jw-own-drawing");
+  const box = node("div", "jw-own", node("div", "jw-own-hold", drawing));
+  box.style.width = w + "px";
+  box.style.height = h + "px";
+  if (s.icon) box.append(mark(s.icon));
+  const said = node("span");
+  const note = node("p", "jw-own-note", node("span", "dot warn"), said);
+  note.hidden = true;
+  note.setAttribute("role", "status");
+  root.replaceChildren(box, note);
+  drawOwn(drawing, toolStyle, view);
+  scopeCss(toolStyle, ".jw-own-drawing");
+  own = { s, taps: Array.isArray(view.taps) ? view.taps : [], box, drawing, note, said, busy: false };
+  placeTaps(own);
+  setTimeout(size, 0);
+}
+// One button over each tap target, for a tap the view declares, named by the target's words (one with no words gets
+// none). A tap that opens the tool's screen gets none either: a chat has no screen of the tool's to open.
+function placeTaps(o) {
+  const old = [...o.box.querySelectorAll(":scope > .jw-tap")];
+  const held = old.indexOf(document.activeElement);
+  for (const b of old) b.remove();
+  // Where the drawing stands in the box, whatever a tool's CSS did to the box.
+  const at = o.drawing.getBoundingClientRect(), edge = o.box.getBoundingClientRect();
+  const dx = at.left - edge.left - o.box.clientLeft, dy = at.top - edge.top - o.box.clientTop;
+  const px = (n) => (Number.isFinite(n) ? Math.round(n * 10) / 10 : 0) + "px";
+  const made = [];
+  for (const b of tapBoxes(o.drawing).slice(0, 24)) {
+    const tap = o.taps.find((t) => t.id === b.id);
+    if (!tap || typeof tap.open === "string" || !b.words.trim()) continue;
+    const btn = node("button", "jw-tap");
+    btn.type = "button";
+    btn.setAttribute("aria-label", b.words.trim());
+    for (const [side, v] of [["left", b.x + dx], ["top", b.y + dy], ["width", b.w], ["height", b.h]]) btn.style.setProperty(side, px(v));
+    if (b.radius > 0) btn.style.setProperty("--r", px(Math.min(b.radius, b.w / 2, b.h / 2)));
+    btn.addEventListener("click", () => tapOwn(o, tap, btn));
+    o.box.append(btn);
+    made.push(btn);
+  }
+  if (held >= 0 && made.length) made[Math.min(held, made.length - 1)].focus({ preventScroll: true });
+}
+// A tap, as the view declares it: show a hidden part (no call), or run one of the tool's operations through the
+// chat client (as the chat's agent, under its grants; a destructive one waits for the owner in Hewn), then the
+// widget is shown again, fresh. The tapped part dims at once and no other tap is taken until this one is done; the
+// line along the box's top edge comes when it has run for over half a second. What didn't work is said in a line under the box.
+async function tapOwn(o, tap, btn) {
+  if (o !== own || o.busy) return;
+  o.note.hidden = true;
+  if (typeof tap.show === "string") {
+    reveal(o.drawing, tap.show);
+    placeTaps(o);
+    return void setTimeout(size, 0);
+  }
+  if (typeof tap.run !== "string") return;
+  const [operation, version] = tap.run.split("@");
+  o.busy = true;
+  btn.setAttribute("aria-busy", "true");
+  const line = setTimeout(() => o.box.classList.add("busy"), 500);
+  const done = () => {
+    clearTimeout(line);
+    o.box.classList.remove("busy");
+    btn.removeAttribute("aria-busy");
+    o.busy = false;
+  };
+  const r = await request("tools/call", { name: "capabilities_invoke", arguments: { capabilityId: o.s.capabilityId, operation, operationVersion: Number(version), input: tap.input || {} } });
+  if (r && r.isError) {
+    done();
+    o.said.textContent = tapSaid(r, btn.getAttribute("aria-label") || "That");
+    o.note.hidden = false;
+    return void setTimeout(size, 0);
+  }
+  const again = await showAgain(o.s);
+  done();
+  if (o === own) draw(again, true);
+}
+// \`asked\`: this page asked for the result itself (after a tap, or for a drawing the chat client kept from it).
+function draw(result, asked) {
   const s = result && result.structuredContent;
+  const drawn = s && s.own && canScope ? ownOf(result) : null;
+  if (drawn) return drawOwnView(s, drawn);
+  own = undefined;
+  toolStyle.textContent = "";
+  // A widget its tool draws, and no drawing with it: the chat client kept the result's _meta from this page. The
+  // words show as a card meanwhile, and the page asks for the widget itself (its own call gets the whole result).
+  if (s && s.own && !asked && canScope) showAgain(s).then((again) => ownOf(again) && !own && draw(again, true));
   if (!s || !s.view) {
     const t = result && Array.isArray(result.content) ? result.content.find((c) => c.type === "text") : null;
     root.replaceChildren(Object.assign(document.createElement("pre"), { className: "jw-fallback", textContent: t ? t.text : "" }));
@@ -36,14 +165,11 @@ async function press(s, b, btn) {
   const r = await request("tools/call", { name: "capabilities_invoke", arguments: { capabilityId: s.capabilityId, operation, operationVersion: Number(version), input: b.input || {} } });
   if (r && r.isError) {
     btn.disabled = false;
-    const t = Array.isArray(r.content) ? r.content.find((c) => c.type === "text") : null;
-    let message = "That didn't work.";
-    try { message = JSON.parse(t.text).message || message; } catch {}
-    btn.title = message;
+    btn.title = errorText(r);
     btn.textContent = "! " + b.label;
     return;
   }
-  draw(await request("tools/call", { name: "widgets_show", arguments: { capabilityId: s.capabilityId, widget: s.widget, input: s.input || {}, size: s.size } }));
+  draw(await showAgain(s), true);
 }
 window.addEventListener("message", (e) => {
   if (e.source !== window.parent) return;
@@ -67,6 +193,26 @@ body { margin: 0; padding: 4px; }
 #w .jw { height: auto; min-height: 120px; }
 #w .jw-large { min-height: 300px; }
 .jw-fallback { margin: 0; white-space: pre-wrap; font: var(--fs-sm)/1.4 var(--font); }
+/* A widget its tool draws: Hewn's box at Home's size, the same box as a card widget's in this page (.jw). This page
+   loads ui.css and neither parts.css nor app.css, so these rules are copies. Change them with their parts:
+   - the box and its busy line: parts.css .jw-own, .jw-own.busy::after (no blur here: nothing of the chat's is behind it);
+   - the tool's icon in its corner: ui.css .jw-mark;
+   - the buttons over the tap targets: app.css .jw-own > .jw-tap;
+   - the line under the box: parts.css .tile-mark (here it may wrap: a chat's column can be narrow). */
+#w .jw-own { position: relative; display: flex; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--hl), var(--shadow); }
+html[data-theme="light"] #w .jw-own { color-scheme: light; }
+html[data-theme="dark"] #w .jw-own { color-scheme: dark; }
+#w .jw-own > .jw-own-hold { position: absolute; inset: 0; contain: strict; pointer-events: none; }
+#w .jw-own-hold > .jw-own-drawing { height: 100%; overflow: hidden; }
+#w .jw-own > .jw-mark { top: 10px; right: 10px; line-height: 0; --size: 20px; }
+#w .jw-own > .jw-tap { position: absolute; min-height: 0; padding: 0; border: 0; border-radius: var(--r, var(--radius-sm)); background: none; }
+#w .jw-own > .jw-tap:hover { background: none; }
+#w .jw-own > .jw-tap:focus-visible { outline-offset: -2px; }
+#w .jw-own > .jw-tap[aria-busy="true"] { background: color-mix(in oklch, var(--bg) 45%, transparent); }
+#w .jw-own.busy::after { content: ""; position: absolute; inset: 0; border-top: 2px solid var(--accent); border-radius: inherit; pointer-events: none; animation: ws-pulse 1.6s var(--ease) infinite; }
+#w .jw-own-note { margin: 6px 0 0 var(--s1); max-width: 338px; font-size: var(--fs-xs); line-height: 1.4; color: var(--warn); }
+#w .jw-own-note:not([hidden]) { display: flex; align-items: flex-start; gap: 6px; }
+#w .jw-own-note > .dot { margin-top: calc((1.4em - 8px) / 2); }
 `;
 
 /** ES module source as a plain script body: imports dropped (everything is inlined), exports made local. */
@@ -74,20 +220,29 @@ const inline = (src: string) => src.replace(/^import .*$/gm, "").replace(/^expor
 
 /** The resource's HTML, built from the same files Home serves at /_platform/*. */
 export async function widgetAppHtml(asset: (path: string) => Promise<Uint8Array | undefined>): Promise<string> {
-  const [css, chart, widgets] = await Promise.all(["platform-ui/ui.css", "platform-ui/chart.js", "platform-ui/widgets.js"].map(async (p) => {
+  const [css, chart, widgets, own] = await Promise.all(["platform-ui/ui.css", "platform-ui/chart.js", "platform-ui/widgets.js", "platform-ui/widget-own.js"].map(async (p) => {
     const data = await asset(p);
     if (!data) throw new Error(`missing platform asset ${p}`);
     return text(data);
   }));
-  const script = [inline(chart), inline(widgets), BRIDGE].join("\n");
+  const script = [inline(chart), inline(widgets), inline(own), BRIDGE].join("\n");
   if (/<\/(script|style)/i.test(script + css)) throw new Error("widget app sources must not contain closing script/style tags");
-  // CSS joins ui.css's cascade layer ("hewn"), so the two cascade as one sheet, by specificity and order.
+  // The page's own policy, on top of whatever the chat client gives it: this one script runs (by its hash) and no
+  // other, so no handler in a tool's markup; nothing loads from another address (an image is a data: one); no form
+  // posts anywhere and no <base> moves an address.
+  const hash = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(script)))));
+  const policy = `default-src 'none'; script-src 'sha256-${hash}'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'`;
+  // CSS joins ui.css's cascade layer ("hewn"), so the two cascade as one sheet, by specificity and order. The tool's
+  // style stands before Hewn's: its rules are outside every layer and win over ui.css's wherever they stand, as in
+  // Home's frame, and of two keyframes with one name Hewn's, the later, is the one in use.
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="${policy}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hewn widget</title>
+<style id="tool"></style>
 <style>${css}
 @layer hewn {${CSS}}</style>
 </head>
