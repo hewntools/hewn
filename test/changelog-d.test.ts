@@ -134,6 +134,18 @@ test("a file that doesn't follow the rules is refused, and says where", () => {
   assert.match(errors("a.md", "### New\n\n- A.\n\n<details><summary>Screenshots</summary>\n\n![x](docs/images/changelog/0.4.18/x.png)\n\n_Two_ marks_\n\n</details>\n"), /a\.md:9/);
   assert.match(errors("a.md", "### New\n\n- A.\n\n<details><summary>Screenshots</summary>\n\n![x](docs/images/changelog/0.4.18/x.png)\n"), /isn't closed/);
   assert.match(errors("a.md", "### New\n\n- A.\n\n<details><summary>Screenshots</summary>\n\n</details>\n"), /no picture/);
+  // An indented bullet is a nested list: About in Hewns up to 0.4.16 glues it to the entry above.
+  for (const mark of ["-", "*", "+"]) assert.match(errors("a.md", `### New\n\n- A.\n  ${mark} B.\n`), /a\.md:4: a nested bullet/);
+  assert.match(errors("a.md", "### New\n\n- A.\n\t- B.\n"), /a\.md:4: a nested bullet/);
+  assert.equal(errors("a.md", "### New\n\n- A.\n  -1 is the entry's own text, and so is a dash in it - like this.\n"), "");
+  // Markdown reads a block's parts only between blank lines: without one, a picture stays raw HTML or a caption joins it.
+  const pic = "![x](docs/images/changelog/0.4.18/x.png)";
+  assert.match(errors("a.md", `### New\n\n- A.\n\n<details><summary>Screenshots</summary>\n${pic}\n\n</details>\n`), /a\.md:6: .*a blank line/);
+  assert.match(errors("a.md", `### New\n\n- A.\n\n<details><summary>Screenshots</summary>\n\n${pic}\n_A caption._\n\n</details>\n`), /a\.md:8: .*a blank line/);
+  assert.match(errors("a.md", `### New\n\n- A.\n\n<details><summary>Screenshots</summary>\n\n${pic}\n</details>\n`), /a\.md:8: .*a blank line/);
+  assert.match(errors("a.md", `### New\n\n- A.\n\n<details><summary>Screenshots</summary>\n\n${pic}\n\n_A caption._\n\n</details>\n- B.\n`), /a\.md:12: .*a blank line/);
+  assert.match(errors("a.md", `### New\n\n- A.\n\n<details><summary>Screenshots</summary>\n\n${pic}\n\n</details>\n### Fixes\n\n- B.\n`), /a\.md:10: .*a blank line/);
+  assert.equal(errors("a.md", `### New\n\n- A.\n\n<details><summary>Screenshots</summary>\n\n${pic}\n\n</details>`), "", "the end of the file closes it too");
   assert.match(errors("a.md", "### New\n"), /has no entry/);
   assert.equal(errors("410-folders.md", FOLDERS), "");
   assert.throws(() => joinChangelog(CHANGELOG, "0.4.18", [readEntry("a.md", "- A.\n")]), /text before the first heading/);
