@@ -7,7 +7,7 @@ import { installFromFileOrLink } from "./install.js";
 import { jobModelOf, saveBuildModel } from "./home.js";
 import { cadenceText } from "./schedules.js";
 import { memoryNotice } from "./tool-actions.js";
-import { SIZE_LABEL, SIZE_LETTER, TEMPLATE_LABEL } from "./widgets.js";
+import { sizeList, TEMPLATE_LABEL } from "./widgets.js";
 
 export { askFeedbackOnOpen, conversationThread, intakePage, intakeView, modelChip, plural };
 
@@ -1107,7 +1107,7 @@ function proposalCard(kind, list, ctx) {
   };
   const details = (r) => {
     const d = r.d;
-    if (kind === "widgets") return [h("div", { class: "small muted" }, `${TEMPLATE_LABEL[d.template] ?? d.template} · ${d.sizes.map((s) => SIZE_LABEL[s] ?? s).join(", ")}`), d.replaces && h("div", { class: "small muted" }, `Replaces the current “${d.replaces}” widget`), h("div", { class: "small faint" }, "The tool itself stays as it is.")];
+    if (kind === "widgets") return [h("div", { class: "small muted row tight" }, TEMPLATE_LABEL[d.template] ?? d.template, sizeList(d.sizes)), d.replaces && h("div", { class: "small muted" }, `Replaces the current “${d.replaces}” widget`), h("div", { class: "small faint" }, "The tool itself stays as it is.")];
     if (kind === "schedules") return [h("div", { class: "small muted" }, d.why), h("div", { class: "small faint" }, "Nothing gets built. Pause or change it under Info › Schedules.")];
     if (kind === "polish") return polishDetails(r);
     const spec = d.spec ?? { operations: [], uses: [], hosts: [], secrets: [] };
@@ -1139,7 +1139,7 @@ function proposalCard(kind, list, ctx) {
     const name = kind === "widgets" ? d.title : kind === "schedules" ? d.operation : mode === "modify" ? `${cap.name} · v${ctx.nextVersion ?? (cap.version ?? 0) + 1}` : d.name;
     // A change's brief says what it changes in the block below, not raw here.
     const purpose = kind === "widgets" ? d.shows : kind === "schedules" ? cadenceText(d.cadence) : kind === "polish" ? "A second look at its design" : mode === "modify" ? !briefOf(d).CHANGES && d.request : d.purpose;
-    const pills = kind === "widgets" ? [kindTag(TEMPLATE_LABEL[d.template] ?? d.template), kindTag(d.sizes.map((s) => SIZE_LETTER[s]).join(" "))] : kind === "schedules" ? [kindTag("schedule", "accent")] : kind === "polish" ? [kindTag("polish", "accent")] : toolPills(d);
+    const pills = kind === "widgets" ? [kindTag(TEMPLATE_LABEL[d.template] ?? d.template), sizeList(d.sizes, "pill")] : kind === "schedules" ? [kindTag("schedule", "accent")] : kind === "polish" ? [kindTag("polish", "accent")] : toolPills(d);
     return h(
       "li",
       { class: "proposal-row" },
