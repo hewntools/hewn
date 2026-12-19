@@ -3738,8 +3738,18 @@ export const operations = {
       await badge.waitFor();
       if ((await page.locator(F).getAttribute("aria-label")) !== "Pair, folder, 2 tools, a tool needs you") throw new Error(`the folder says: ${await page.locator(F).getAttribute("aria-label")}`);
       await page.screenshot({ path: shot("folder-badge") });
+      // Allowed while the folder is open: Home isn't drawn again under the panel (its tiles are that drawing's), and
+      // is once the panel closes, without the badge.
+      await page.locator(F).click();
+      await panel.waitFor();
+      const drawsOpen = await homeDraws();
       await okJson("allowing Drag Gamma's host", ownerApi("/capabilities/drag-gamma/grants/approve", "POST"));
+      await page.waitForTimeout(7_000);
+      if ((await panel.count()) !== 1 || (await homeDraws()) !== drawsOpen) throw new Error(`Home's refresh while a folder is open: the panel ${(await panel.count()) ? "stayed" : "went"}, Home drawn ${(await homeDraws()) - drawsOpen} times`);
+      await page.keyboard.press("Escape");
+      await panel.waitFor({ state: "detached" });
       await badge.waitFor({ state: "detached", timeout: 15_000 });
+      if ((await homeDraws()) === drawsOpen) throw new Error("Home wasn't drawn again once the folder closed");
       if ((await page.locator(F).getAttribute("aria-label")) !== "Pair, folder, 2 tools") throw new Error(`the folder says, with nothing to do: ${await page.locator(F).getAttribute("aria-label")}`);
 
       // Held over a folder's middle, then Esc: nothing holds, and the tool stays out.

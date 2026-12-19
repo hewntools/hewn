@@ -137,8 +137,9 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
         tools: inside,
         open,
         items: () => [["Open", open], ["Rename", () => f.el.rename()], ...movesOf(f.el), ["Remove folder", () => removeFolder(f)], "-", ["Edit Home", () => enterEdit()]],
-        // Renamed: saved at once, and in A–Z order it moves to its new place.
-        renamed: (name) => ((f.name = name), names.set(f.el, name), sort && inOrder(), saveLayout(grid, widgets, hiddenIds).catch(fail)),
+        // Renamed: saved at once, and in A–Z order it moves to its new place. In Edit Home, with the order's choice, as
+        // a folder's other changes are (saveEntries).
+        renamed: (name) => ((f.name = name), names.set(f.el, name), sort && inOrder(), saveLayout(grid, widgets, hiddenIds, grid.classList.contains("editing") ? sort : undefined).catch(fail)),
       });
       folders.set(f.key, f);
       names.set(f.el, f.name);
@@ -386,7 +387,8 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
   // While a tool builds, its tile fills in from the list on every tick, as before: what it shows (the icon the builder
   // drew, say) can change between two of the build's steps, which are all the list's number follows.
   let building = list.some((c) => c.building);
-  const busy = () => grid.querySelector("input.rename") || document.querySelector(".menu.context") || grid.classList.contains("editing");
+  // An open folder counts: its panel's tiles belong to this drawing, so a tool dragged out of it lands in this grid.
+  const busy = () => grid.querySelector("input.rename") || document.querySelector(".menu.context, dialog.folder[open]") || grid.classList.contains("editing");
   // An answer that lands once the owner has gone on stops there (`here`): the page they went to keeps Home on screen
   // while it loads, so the grid being in the page says nothing, and a rebuild then drew Home over that page.
   const asking = () => here() && document.body.contains(grid);
@@ -812,7 +814,9 @@ function openFolder(f, tiles, { editing = () => false, out, byTouch } = {}) {
   dlg.addEventListener("click", (e) => editing() && e.target.closest?.(".tile") && (e.stopPropagation(), e.preventDefault()), true);
   // A tap outside closes it; so does opening one of its tools.
   dlg.addEventListener("click", (e) => ((downOutside && outside(e)) || e.target.closest?.(".tile")) && dlg.close());
-  dlg.addEventListener("close", () => dlg.remove());
+  // It never outlives the drawing of Home that opened it: its tiles belong to that drawing.
+  const left = onLeave(() => dlg.open && dlg.close());
+  dlg.addEventListener("close", () => (left(), dlg.remove()));
   // A mouse's drag: the tool that is dragged, and the panel's edge.
   let dragged = null;
   dlg.addEventListener("dragstart", (e) => (dragged = e.defaultPrevented ? null : e.target.closest?.(".tile")));
