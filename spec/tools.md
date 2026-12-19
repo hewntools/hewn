@@ -366,23 +366,6 @@ A widget shows a tool's data at a glance: on the owner's Home, and in agent chat
 
 A connection has no widgets.
 
-### Views
-
-The operation returns one view, or a view per size (`{ "medium": {…}, "large": {…} }`; a size without its own view uses the nearest one). The types are [`src/widgets.ts`](src/widgets.ts). Unknown properties are refused.
-
-| Template | Fields |
-| --- | --- |
-| `stat` | `value` (string or number), `unit`? (≤ 12), `caption`? (≤ 80), `reveal`? |
-| `list` | `items`: up to 5 `{ title (≤ 80), detail? (≤ 80), value? }`, `empty`? (≤ 80, shown when there are none), `reveal`? |
-| `chart` | `kind`? (`bar` or `line`), `labels` (≤ 31, each ≤ 16), `series`: 1–3 `{ name (≤ 24), values }` with one value per label, `unit`?, `caption`? |
-| `progress` | `value`, `max` (> 0), `label`? (≤ 40), `caption`? |
-| `text` | `text` (≤ 280), `caption`? (≤ 80), `reveal`? |
-
-- **`reveal`** (≤ 280): text hidden behind a "Show" button until tapped, such as the answer on a practice card. The host shows it; nothing is written.
-- **`buttons`** (any template, up to 3): `[{ "label": "Done" (≤ 24), "operation": "op@N", "input"?: { … } }]`. A button runs one of the tool's own operations, writes included, as whoever pressed it: the owner on Home (the host asks first for a destructive one, and runs only a button the widget's current view declares, with its input), or the agent in a chat (where a destructive one waits for the owner's confirmation). The widget then refreshes: on Home, in the same request. Put the item's id in `input`. A label longer than its button has room for (a small widget, or three buttons on a row) ends in an ellipsis inside the button, so put the words that matter first.
-
-Declare the widget operation's `outputSchema` loosely (`{ "type": "object" }`); the host checks each view against its template. A top-level required `template` works only for a single view, not views per size.
-
 ### A widget the tool draws (since 2.8)
 
 With a `layout`, the widget is the tool's own drawing, in the tool's own look. The tool writes markup and CSS; the host fills them with what the widget's operation returns, and shows the result on Home in a frame the size of the widget. **No script a tool wrote runs in a widget**, and nothing in it loads from an outside address.
@@ -524,6 +507,23 @@ How a tap target looks and what it needs:
 - While the owner edits Home, and in a preview, the widget takes no taps.
 
 **In a chat.** In an agent's chat the widget is shown as its plain words.
+
+### Views
+
+The operation returns one view, or a view per size (`{ "medium": {…}, "large": {…} }`; a size without its own view uses the nearest one). The types are [`src/widgets.ts`](src/widgets.ts). Unknown properties are refused.
+
+| Template | Fields |
+| --- | --- |
+| `stat` | `value` (string or number), `unit`? (≤ 12), `caption`? (≤ 80), `reveal`? |
+| `list` | `items`: up to 5 `{ title (≤ 80), detail? (≤ 80), value? }`, `empty`? (≤ 80, shown when there are none), `reveal`? |
+| `chart` | `kind`? (`bar` or `line`), `labels` (≤ 31, each ≤ 16), `series`: 1–3 `{ name (≤ 24), values }` with one value per label, `unit`?, `caption`? |
+| `progress` | `value`, `max` (> 0), `label`? (≤ 40), `caption`? |
+| `text` | `text` (≤ 280), `caption`? (≤ 80), `reveal`? |
+
+- **`reveal`** (≤ 280): text hidden behind a "Show" button until tapped, such as the answer on a practice card. The host shows it; nothing is written.
+- **`buttons`** (any template, up to 3): `[{ "label": "Done" (≤ 24), "operation": "op@N", "input"?: { … } }]`. A button runs one of the tool's own operations, writes included, as whoever pressed it: the owner on Home (the host asks first for a destructive one, and runs only a button the widget's current view declares, with its input), or the agent in a chat (where a destructive one waits for the owner's confirmation). The widget then refreshes: on Home, in the same request. Put the item's id in `input`. A label longer than its button has room for (a small widget, or three buttons on a row) ends in an ellipsis inside the button, so put the words that matter first.
+
+Declare the widget operation's `outputSchema` loosely (`{ "type": "object" }`); the host checks each view against its template. A top-level required `template` works only for a single view, not views per size.
 
 ### Rules
 

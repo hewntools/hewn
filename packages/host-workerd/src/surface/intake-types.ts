@@ -95,16 +95,18 @@ export interface DraftSpec {
 export type ConnectionStep = { mode: "create"; name: string; purpose: string; requirements: string } | { mode: "modify"; capabilityId: string; request: string };
 
 /**
- * A widget the existing capability can already make: what it shows, in which template and sizes
- * (a widgets build makes the ones the owner keeps). Widgets that need the capability changed come
- * as a modify draft instead.
+ * A widget the existing capability can already make: what it shows, in which sizes (a widgets
+ * build makes the ones the owner keeps). Widgets that need the capability changed come as a
+ * modify draft instead.
  */
 export interface WidgetProposal {
   title: string;
   /** One sentence in the owner's words: what it shows and why it's worth a glance. */
   shows: string;
-  template: "stat" | "list" | "chart" | "progress" | "text";
-  sizes: ("small" | "medium" | "large")[];
+  /** Only for a plain card the owner asked for: its template. Without it, the tool draws the widget in its own look. */
+  template?: "stat" | "list" | "chart" | "progress" | "text";
+  /** "strip" only for a widget the tool draws. */
+  sizes: ("strip" | "small" | "medium" | "large")[];
   /** The existing widget (name) this one replaces, when it changes a widget rather than adding one. */
   replaces?: string;
 }

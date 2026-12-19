@@ -132,6 +132,16 @@ describe("widget proposals (intake)", () => {
         { title: "Week", shows: "This week.", template: "chart", sizes: ["medium"] },
       ],
     });
+    // The tool draws a widget in its own look unless the owner asked for a plain card (#268): "own" leaves the template
+    // out, and a strip is a drawn widget's size only. The intake proposes it that way, and says what a tap does.
+    assert.match(prompt, /"template" \("own": the tool draws it in its own look, always, unless the owner asked for a plain card/);
+    assert.match(prompt, /what a tap on it does/);
+    assert.doesNotMatch(prompt, /what its buttons do/);
+    const own = parseIntake(raw({ proposals: [{ title: "Glass", shows: "Today's water.", template: "own", sizes: ["strip", "small"] }, { title: "Count", shows: "x", template: "stat", sizes: ["strip", "small"] }] }), "modify") as any;
+    assert.deepEqual(own.proposals, [
+      { title: "Glass", shows: "Today's water.", sizes: ["strip", "small"] },
+      { title: "Count", shows: "x", template: "stat", sizes: ["small"] },
+    ]);
     // Opened from a widget's Change…: about that widget; a proposal may replace it (only an existing one).
     // Changes on their way: the new one lands after them, so the intake builds on them.
     assert.doesNotMatch(prompt, /Changes to it not live yet/);
