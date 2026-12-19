@@ -778,8 +778,13 @@ describe("widgets builds (kind widgets)", () => {
     assert.equal(b.kind, "widgets");
     assert.match(brief, /# Build: widgets `ui-counter`/);
     assert.match(brief, /Propose 1–3 widgets/);
-    assert.match(brief, /see "Widgets \(ABI 2\.3\)" in `BRIEF\.md`/);
-    assert.match(contract, /### Widgets \(ABI 2\.3\)/, "and BRIEF.md has it");
+    assert.match(brief, /see "Widgets \(ABI 2\.8\)" in `BRIEF\.md`/);
+    assert.match(contract, /### Widgets \(ABI 2\.8\)/, "and BRIEF.md has it");
+    // The tool's own widget first (#268): drawn in its look, its layout under ui/widgets/, and no Refresh button.
+    assert.match(brief, /Draw each widget yourself, in the tool's own look/);
+    assert.match(brief, /`ui\/widgets\/<name>\.html`/);
+    assert.match(brief, /No Refresh button/);
+    assert.match(contract, /\*\*Draw the tool's own:\*\*[^]*#### Card widgets \(ABI 2\.3\)/, "BRIEF.md leads with the tool's own widget, cards after");
     assert.match(b.log.join("\n"), /widgets only: count/);
     assert.equal(((await t.platform.widget(USER, "ui-counter", "count")).view as any).template, "stat");
   });

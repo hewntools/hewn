@@ -335,16 +335,17 @@ Don't make a write depend on the model: store the record first, and fill generat
 
 A widget shows a tool's data at a glance: on the owner's Home, and in agent chats. The tool declares it, with a **read** operation behind it. There are two kinds:
 
-- **A card widget:** the operation returns a view model for one of five templates, and the host draws the card. The tool writes no HTML for it. See [Views](#views).
-- **A widget the tool draws** (since 2.8): the tool writes the widget's markup and CSS in a layout file, and the host fills it with what the operation returns. See [A widget the tool draws](#a-widget-the-tool-draws-since-28).
+- **A widget the tool draws** (since 2.8): the tool writes the widget's markup and CSS in a layout file, in its own look, and the host fills it with what the operation returns. See [A widget the tool draws](#a-widget-the-tool-draws-since-28). This is what Hewn's builders are told to make.
+- **A card widget:** the operation returns a view model for one of five templates, and the host draws the card. The tool writes no HTML for it. Supported, for a plain card. See [Views](#views).
 
 ```json
-"abi": "2.3",
+"abi": "2.8",
 "widgets": [{
   "name": "week",
   "version": 1,
   "title": "This week",
   "operation": "widget_week@1",
+  "layout": "ui/widgets/week.html",
   "sizes": ["small", "medium"],
   "refresh": { "every": "30m" },
   "open": "ui#week"
