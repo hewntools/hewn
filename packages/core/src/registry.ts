@@ -1519,6 +1519,15 @@ export class Registry {
     return r ? toBuild(r) : undefined;
   }
 
+  /**
+   * A build's status, kind and request, without its log or review: what Home's list of running builds needs, read
+   * again for each answer while a build runs, as its log grows.
+   */
+  getBuildHead(id: string): Pick<BuildRow, "status" | "kind" | "request"> | undefined {
+    const r = this.db.prepare("SELECT status, kind, request FROM builds WHERE id = ?").get(id);
+    return r ? { status: r.status, kind: r.kind, request: JSON.parse(r.request) } : undefined;
+  }
+
   updateBuild(id: string, patch: Partial<Pick<BuildRow, "status" | "resultVersion" | "log" | "baseVersion" | "dependsOn" | "review">>) {
     const cur = this.getBuild(id)!;
     const next = { ...cur, ...patch };

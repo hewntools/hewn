@@ -35,6 +35,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 - **A list widget's preview gets its rows back at a larger size.** On a tool's page and in the add sheet, switching a list widget's preview from a small size to a larger one left it with the small size's rows and **+3 more**, with room for all of them. A list now fits its rows again whenever its box changes size. See [Using Hewn](docs/using-hewn.md#home).
 - **The browser that checks a tool's screens quits when Hewn does.** Hewn draws a new or changed tool's screens and widgets in a headless browser before they go live. When the Hewn that ran that check was killed, or ended by a timeout, the browser stayed running. Now the browser quits when the Hewn that started it is gone, however that Hewn ended. The profile folder it leaves (`hewn-browser-…`, in `tmp` in Hewn's data folder) goes at the next check, or when Hewn starts. Folders that an older Hewn left in the system's temp folder are removed by hand. See [Troubleshooting](docs/troubleshooting.md#building).
 - A new tool or connection that an agent made lost its icon while it waited for your approval: Home and Accounts showed its initials until you allowed it. It now keeps the icon its build drew.
+- While a tool was being built, an open Home read the build's whole log from the database every three seconds, and the log grows as the build runs. It now reads only what the building tile shows.
 
 ## 0.4.16 (2026-12-17)
 
