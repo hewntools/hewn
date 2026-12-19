@@ -11,7 +11,8 @@
 // With E2E_REAL_BUILDER=1 the starter is built by the real builder (Claude Code, signed in on this
 // machine) and the builder check is the real one: the first run as a new user has it.
 // A Chromium-based browser must be installed (see `hewn doctor`, Visual check). Screenshots go to e2e-fr-*.png in the
-// temp folder, or in SHOTS_DIR when that's set.
+// temp folder, or in SHOTS_DIR when that's set. With OPEN_REQUESTS=1 each step that passes prints what the main page
+// still waits for (a failing one always does).
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { createRequire } from "node:module";
@@ -118,8 +119,8 @@ await page.addInitScript(() => {
     history[k] = (...a: any[]) => (console.log(`[trail] ${k} ${a[2]} ${new Error().stack?.split("\n").slice(2, 4).map((l) => l.trim()).join(" ") ?? ""}`), orig(...(a as [any, string, string])));
   }
   addEventListener("hashchange", () => console.log(`[trail] hashchange ${location.hash}`));
-  // What the page on screen still waits for: its fetches not answered, its streamed answers not ended and its event
-  // streams open, each with when it began. A page that waits for an answer that never comes draws nothing, and a
+  // What the page on screen still waits for: its fetches whose answers haven't ended (a JSON answer or a stream) and its
+  // event streams open, each with when it began. A page that waits for an answer that never comes draws nothing, and a
   // browser opens at most six connections to one host at a time (hewn #405). This document's own: a navigation ends them.
   const open = new Map<number, string>();
   let seq = 0;
@@ -133,8 +134,9 @@ await page.addInitScript(() => {
     const done = () => void open.delete(id);
     return origFetch(input, init).then(
       (res) => {
-        // Answered; a stream (postStream) stays open until its body ends, read from a copy so the page's is untouched.
-        if (!res.headers.get("content-type")?.startsWith("text/event-stream") || !res.body) return done(), res;
+        // Open until its body ends (a JSON answer read to its end, a stream closed), read from a copy so the page's is
+        // untouched.
+        if (!res.body) return done(), res;
         const reader = res.clone().body!.getReader();
         const drain = (): Promise<void> => reader.read().then((r) => (r.done ? void done() : drain()), done);
         void drain();
@@ -188,7 +190,11 @@ const askAfresh = async () => {
       .catch((e: Error) => `failed: ${e.message.split("\n")[0]}`)
       .then((r) => `${r} after ${Date.now() - t0} ms`);
   };
-  const cookie = (await page.context().cookies(web)).map((c: any) => `${c.name}=${c.value}`).join("; ");
+  const cookie = await page
+    .context()
+    .cookies(web)
+    .then((cs: any[]) => cs.map((c) => `${c.name}=${c.value}`).join("; "))
+    .catch(() => "");
   const here = within(
     new Promise<string>((ok, no) => {
       const q = httpRequest(`${base}/api/capabilities`, { headers: { host: `hewn.localhost:${port}`, cookie, "x-hewn-ui": "1" }, timeout: 6000 }, (r) => (r.resume(), r.on("end", () => ok(`${r.statusCode}`))));
