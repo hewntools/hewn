@@ -77,15 +77,21 @@ function ownFrame(c, label, onTap) {
   const el = h("div", { class: "jw-own loading" }, wait, frame);
   let ready = false;
   let view = null;
+  // Who waits for a drawing (`redrawn()`), by the number its draw was sent with: a tap holds the widget until the
+  // drawing it brought is up. The frame answers a draw with its number; a "drawn" for a new size has none.
+  let drawnWaiters = new Map();
+  let sent = 0;
   const f = {
     el,
     frame,
     // "*": a sandboxed frame's origin can't be named. The web client's policy lets this frame hold nothing but Hewn's page.
-    post: () => ready && view && frame.contentWindow?.postMessage({ type: "draw", theme: isDark() ? "dark" : "light", view: { html: view.html, css: view.css } }, "*"),
+    post: () => ready && view && frame.contentWindow?.postMessage({ type: "draw", n: ++sent, theme: isDark() ? "dark" : "light", view: { html: view.html, css: view.css } }, "*"),
     heard(message) {
       // Ready again whenever the page moved the frame (a reorder loads it anew).
       if (message?.type === "ready") (ready = true), f.post();
       if (message?.type !== "drawn") return;
+      // Every wait for this drawing or an earlier one is over.
+      if (typeof message.n === "number") for (const [n, done] of drawnWaiters) if (n <= message.n) drawnWaiters.delete(n), done();
       if (el.classList.contains("loading")) {
         el.classList.remove("loading");
         wait.remove();
@@ -95,16 +101,22 @@ function ownFrame(c, label, onTap) {
       place(Array.isArray(message.taps) ? message.taps : []);
     },
     show: (v) => ((view = v), f.post()),
+    /**
+     * The drawing of the next view posted (call it before `show`), or `ms` gone without it: a frame that never
+     * answers holds nothing for long. A frame not ready yet draws it when it is: its first drawing answers.
+     */
+    redrawn: (ms = 3000) => new Promise((ok) => (drawnWaiters.set(sent + 1, ok), setTimeout(ok, ms))),
     /** Show or hide a part of the drawing by its id (a tap that shows hidden text): no call. */
     reveal: (id) => frame.contentWindow?.postMessage({ type: "show", id }, "*"),
   };
   // One button over each tap target the frame reports, for a tap the view declares. A target with no words gets none:
   // a button needs a name. The box's own corners, kept inside the box. A drawing that comes back after a tap keeps
-  // the keyboard where it was: the button in the same place takes the focus.
+  // the keyboard where it was: the same tap's button takes the focus, or the one in the same place.
   const num = (n) => (Number.isFinite(n) ? Math.round(n * 10) / 10 : 0);
   function place(boxes) {
     const old = [...el.querySelectorAll(":scope > .jw-tap")];
     const held = old.indexOf(document.activeElement);
+    const heldTap = old[held]?.tapId;
     for (const b of old) b.remove();
     if (!onTap) return;
     const made = [];
@@ -112,6 +124,7 @@ function ownFrame(c, label, onTap) {
       const words = typeof b.words === "string" ? b.words.trim() : "";
       if (!view?.taps?.some((t) => t.id === b.id) || !words || !(b.w > 0 && b.h > 0)) continue;
       const btn = h("button", { type: "button", class: "jw-tap", "aria-label": words });
+      btn.tapId = b.id;
       for (const [side, v] of [["left", b.x], ["top", b.y], ["width", b.w], ["height", b.h]]) btn.style.setProperty(side, `${num(v)}px`);
       if (b.radius > 0) btn.style.setProperty("--r", `${num(Math.min(b.radius, b.w / 2, b.h / 2))}px`);
       // What the tap does is read from the view when it's pressed: a button left over from an older drawing does nothing.
@@ -123,7 +136,8 @@ function ownFrame(c, label, onTap) {
       el.append(btn);
       made.push(btn);
     }
-    if (held >= 0) made[Math.min(held, made.length - 1)]?.focus({ preventScroll: true });
+    // The same tap's button where there is one (a part shown before it moves the rest along), else the one in its place.
+    if (held >= 0) (made.find((m) => m.tapId === heldTap) ?? made[Math.min(held, made.length - 1)])?.focus({ preventScroll: true });
   }
   el.ownFrame = f;
   return f;
@@ -267,8 +281,12 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
         r = await send(true);
       }
       Object.assign(e, r);
+      // Taken until the frame has drawn what came back, not only until it was sent there: till then the buttons
+      // over it are the old drawing's.
+      const redrawn = own?.redrawn();
       await draw();
       mark();
+      await redrawn;
     } catch (err) {
       fail(err);
       // Refused: the drawing on screen isn't the one Hewn has. Drawn again, it shows the taps it has now.

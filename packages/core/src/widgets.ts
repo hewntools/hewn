@@ -405,7 +405,11 @@ interface Attr {
  * to one of those or "=", and a value is quoted or runs to a space or ">". A quote or a "<" doesn't end a name.
  */
 const TAG_NAME = /[A-Za-z][^\t\n\f\r />]*/y;
-const ATTR = /([\t\n\f\r /]*)(=[^\t\n\f\r />=]*|[^\t\n\f\r />=]+)(?:[\t\n\f\r ]*=[\t\n\f\r ]*(?:"([^"]*)(?:"|$)|'([^']*)(?:'|$)|([^\t\n\f\r >]*)))?/y;
+// An attribute from where its name starts: the spaces and "/" before it are stepped over by `startTags` itself. Were
+// they the pattern's, a long run of them that ends in no name would be tried from each of its places, and a tag would
+// take time in the square of its length (hewn #391's review). As it is, a failed try costs one look.
+const ATTR = /(=[^\t\n\f\r />=]*|[^\t\n\f\r />=]+)(?:[\t\n\f\r ]*=[\t\n\f\r ]*(?:"([^"]*)(?:"|$)|'([^']*)(?:'|$)|([^\t\n\f\r >]*)))?/y;
+const BETWEEN = new Set(["\t", "\n", "\f", "\r", " ", "/"]);
 /**
  * A markup's start tags with their attributes as written (values not decoded); comments skipped. An end tag is read
  * through too, as a browser reads it, so what stands in one (`</p x="<b data-run=…>">`) is no tag.
@@ -430,13 +434,17 @@ function startTags(html: string): { name: string; attrs: Attr[]; open: number }[
     const tag = { name: open[0].toLowerCase(), attrs: [] as Attr[], open: TAG_NAME.lastIndex };
     i = tag.open;
     while (i < html.length && html[i] !== ">") {
+      if (BETWEEN.has(html[i])) {
+        i++;
+        continue;
+      }
       ATTR.lastIndex = i;
       const m = ATTR.exec(html);
       if (!m) {
         i++;
         continue;
       }
-      tag.attrs.push({ name: m[2].toLowerCase(), value: m[3] ?? m[4] ?? m[5] ?? "", start: i + m[1].length, end: i + m[0].length });
+      tag.attrs.push({ name: m[1].toLowerCase(), value: m[2] ?? m[3] ?? m[4] ?? "", start: i, end: i + m[0].length });
       i += m[0].length;
     }
     if (!closing) out.push(tag);
@@ -517,11 +525,13 @@ const mark = (s: string) => {
  *
  * A view holds TAPS_MAX taps. A part past that keeps its place in the markup and takes no tap (`past` counts them):
  * a list that grew long on its owner's data still draws. So does a row whose data gives a place that isn't one
- * (`data-open="ui#{{id}}"` with a space in the id): that target is drawn and takes no tap (`lost` says which).
+ * (`data-open="ui#{{id}}"` with a space in the id): that target is drawn and takes no tap (`lost` says which). So does
+ * a `data-show` whose id the data left empty (`blank` counts them).
  */
-function tapsOf(html: string): { html: string; taps: OwnTap[]; past: number; lost: string[] } {
+function tapsOf(html: string): { html: string; taps: OwnTap[]; past: number; lost: string[]; blank: number } {
   const taps: OwnTap[] = [];
   const lost: string[] = [];
+  let blank = 0;
   let past = 0;
   let out = "";
   let at = 0;
@@ -546,7 +556,11 @@ function tapsOf(html: string): { html: string; taps: OwnTap[]; past: number; los
         if (OPEN_AT.test(value)) tap = { id: "", open: value };
         else lost.push(value.slice(0, 60));
       }
-      else if (kinds[0] === "data-show" && value.trim()) tap = { id: "", show: value.trim() };
+      else if (kinds[0] === "data-show") {
+        // An id the data left empty shows nothing: drawn, no tap, and the check says so.
+        if (value.trim()) tap = { id: "", show: value.trim() };
+        else blank++;
+      }
     }
     if (tap && taps.length === TAPS_MAX) (tap = undefined), past++;
     if (tap) {
@@ -560,7 +574,7 @@ function tapsOf(html: string): { html: string; taps: OwnTap[]; past: number; los
       at = a.end;
     });
   }
-  return { html: out + html.slice(at), taps, past, lost };
+  return { html: out + html.slice(at), taps, past, lost, blank };
 }
 
 /** A template's sections (`{{#…}}`, `{{^…}}`, `{{/…}}`), each taken for a space: every attribute one could keep is there. */
@@ -813,6 +827,7 @@ export function tapsPast(layout: Layout, data: unknown, offered: readonly string
     }
     if (read.past) out.push(`at ${s}, it has ${TAPS_MAX + read.past} tap targets: a size takes ${TAPS_MAX}, and the ones past that take no tap. Show fewer rows at this size`);
     for (const place of new Set(read.lost)) out.push(`at ${s}, a tap opens "${place}" once filled, which is no place, so it takes no tap: ${PLACE_IS}`);
+    if (read.blank) out.push(`at ${s}, a tap shows a part whose id is empty once filled, so it takes no tap: give that part an id the data always fills`);
   }
   return out;
 }

@@ -175,7 +175,8 @@ const tagOf = (el) => `<${el.localName}${el.getAttribute("class") ? ` class="${e
  * What the tool drew in the free corner, in words for its builder; empty when it is free. It sees what has an
  * element or a text of its own: text, a picture, a drawing's shapes, and a box with its own border or background
  * that is smaller than the widget (one that fills it is the widget's background, and the icon sits on it). It can't
- * see what is painted without one: a ::before or ::after, a shadow, a gradient's bright part.
+ * see what is painted without one: a ::before or ::after, a shadow, a gradient's bright part. A tap target is held to
+ * it whatever it paints: Home lays a button of its own over it.
  */
 export function inCorner(root) {
   const box = root.getBoundingClientRect();
@@ -202,7 +203,9 @@ export function inCorner(root) {
     const cs = view.getComputedStyle(el);
     const r = el.getBoundingClientRect();
     if (!inside(r) || !inside(showing(root, view, r, el.parentElement))) continue;
-    if (el.localName === "img") found.add(`a picture (${tagOf(el)})`);
+    // A tap target, though it paints nothing: Home lays a button of its own over it, which would cover the icon.
+    if (el.hasAttribute("data-tap")) found.add(`a tap target (${tagOf(el)})`);
+    else if (el.localName === "img") found.add(`a picture (${tagOf(el)})`);
     else if (el.ownerSVGElement) el.matches(SHAPES) && found.add(`a drawing (${tagOf(el.ownerSVGElement)})`);
     else if (el.localName !== "svg" && !fills(r)) {
       const bordered = ["top", "right", "bottom", "left"].some((side) => px(cs, `border-${side}-width`) > 0 && !/^(none|hidden)$/.test(cs.getPropertyValue(`border-${side}-style`)) && paints(cs.getPropertyValue(`border-${side}-color`)));

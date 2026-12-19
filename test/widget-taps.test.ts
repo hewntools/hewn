@@ -143,6 +143,33 @@ describe("taps in a tool's own widget: what a layout may write", () => {
   });
 });
 
+describe("taps in a tool's own widget: reading a tag takes time in step with its length", () => {
+  // A run of spaces or "/" inside a tag, or spaces between a bare name and the next attribute: written by the layout,
+  // or made by data through a section inside a tag. Read from every place in the run, it took time in the square of
+  // its length, in Hewn's own process, at the build and on every redraw.
+  const OWN = 24_000;
+  const runs: [name: string, template: string, data: Record<string, unknown>][] = [
+    ["spaces", `<p${" ".repeat(OWN - 20)}>x</p>`, {}],
+    ["slashes", `<p${"/".repeat(OWN - 20)}>x</p>`, {}],
+    ["a bare name, then spaces", `<p a${" ".repeat(OWN - 30)}b>x</p>`, {}],
+    ["spaces from data", `<p {{#items}}    {{/items}}>x</p>`, { items: Array.from({ length: 5000 }, () => ({})) }],
+  ];
+  for (const [name, template, data] of runs)
+    // Before, the first two took about 900 ms to read and 500 ms to fill; the bound leaves a loaded machine room.
+    test(`${name}: read at the build and filled at a redraw, each well under 200 ms`, () => {
+      let from = performance.now();
+      const read = small(template);
+      const built = performance.now() - from;
+      assert.deepEqual(read.errors, []);
+      from = performance.now();
+      const view = ownViews(read.layout!, data, ["small"]).small as OwnWidgetView;
+      const drawn = performance.now() - from;
+      assert.ok(built < 200 && drawn < 200, `read in ${Math.round(built)} ms, filled in ${Math.round(drawn)} ms`);
+      assert.deepEqual(view.taps ?? [], []);
+      assert.ok(view.html.length > 19_000 || name !== "spaces from data", `the data made no run: ${view.html.length}`);
+    });
+});
+
 describe("taps in a tool's own widget: what a filled view keeps", () => {
   const layout = small(
     `<ul>{{#items}}<li {{#done}}class="done"{{/done}}><b class="tick" data-run="toggle@1" data-input='{"id": {{id}}, "name": {{name}}, "tags": {{tags}}, "gone": {{missing}}}' aria-label="Tick {{name}}">{{name}}</b><i data-open="ui#item-{{id}}">open</i></li>{{/items}}</ul><s data-show="about">About</s><p id="about" hidden>x</p>`,
@@ -189,6 +216,12 @@ describe("taps in a tool's own widget: what a filled view keeps", () => {
       assert.deepEqual(tapsPast(at, rows("one", where, "three"), ["small"]).map((line) => line.replace(/"ui#.*" once/, '"…" once')), ['at small, a tap opens "…" once filled, which is no place, so it takes no tap: a place is up to 40 letters, digits, - and _'], where);
     }
     assert.deepEqual(tapsPast(at, rows("one", "three"), ["small"]), []);
+    // A part a tap shows, whose id the data left empty: drawn, no tap, and said.
+    const shows = small(`{{#rows}}<i data-show="{{where}}">more</i>{{/rows}}<p id="x" hidden>x</p>`).layout!;
+    const blank = ownViews(shows, rows("x", " ", "x"), ["small"]).small!;
+    assert.deepEqual(blank.taps!.map(({ id, ...what }) => what), [{ show: "x" }, { show: "x" }]);
+    assert.deepEqual(tapsPast(shows, rows("x", " "), ["small"]), ["at small, a tap shows a part whose id is empty once filled, so it takes no tap: give that part an id the data always fills"]);
+    assert.deepEqual(tapsPast(shows, rows("x"), ["small"]), []);
     assert.match(small(`<i data-open="ui#item/{{id}}">open</i>`).errors.join("\n"), /data-open="ui#item\/\{\{id\}\}" is "ui" or "ui#place", the tool's screen or a place in it \(a place is up to 40 letters, digits, - and _\)/);
   });
 
@@ -252,7 +285,7 @@ describe("taps in a tool's own widget: the check, without a browser", () => {
   test("more tap targets than a size takes, with the tool's own data, fails with the count", () =>
     failsWith(
       (dir) => layoutIn(dir, (s) => s.replace("{{name}}</span></li>{{/items}}", `{{name}}</span>${'<i data-show="about">i</i>'.repeat(25)}</li>{{/items}}`)),
-      /a widget has tap targets that take no tap:\s+- list: at large, it has 56 tap targets: a size takes 24, and the ones past that take no tap\. Show fewer rows at this size \(ui\/widgets\/list\.html\)/,
+      /a widget has tap targets that take no tap:\s+- list: at large, it has 57 tap targets: a size takes 24, and the ones past that take no tap\. Show fewer rows at this size \(ui\/widgets\/list\.html\)/,
     ));
 
   test("a place that the tool's own data makes no place fails, with the place", () =>
@@ -403,6 +436,16 @@ describe("taps in a tool's own widget: the check's sheet, in a real browser", ()
     assert.deepEqual(about(r.errors, "peeks"), [`peeks · small: ${third}`]);
     // The fourth has no words, which would fail a target that shows.
     assert.deepEqual(about(r.errors, "sunk"), [`sunk · small: ${third}`]);
+  });
+
+  test("a tap target in the corner Hewn keeps for the tool's icon fails, though it paints nothing: Home's button over it would cover the icon", { skip }, async () => {
+    const keep = "Keep the top right 36 × 36 px free at this size: Hewn puts the tool's icon there.";
+    const cases: [name: string, css: string, html: string, found: string[]][] = [
+      ["bare", ".t { height: 100%; position: relative; } s { position: absolute; top: 0; right: 0; width: 40px; height: 40px; }", `<div class="t"><s data-show="more" aria-label="More"></s><p id="more" hidden>x</p></div>`, [`bare · small: a tap target (<s>) is under the tool's icon. ${keep}`]],
+      ["clear", ".t { height: 100%; position: relative; } s { position: absolute; top: 50px; left: 10px; width: 40px; height: 40px; }", `<div class="t"><s data-show="more" aria-label="More"></s><p id="more" hidden>x</p></div>`, []],
+    ];
+    const r = await chromiumCheck(browser)({ uiDir: t.home.root, manifest: {}, invoke: async () => null, widgets: cases.map(([name, css, html]) => own(name, css, html)) } as any);
+    for (const [name, , , found] of cases) assert.deepEqual(about(r.errors, name), found, name);
   });
 
   test("a part a tap shows is looked at with it shown: a small target in it, content that no longer fits, and a tap that shows a part the widget lacks each fail, named", { skip }, async () => {

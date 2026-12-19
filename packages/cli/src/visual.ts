@@ -140,22 +140,28 @@ const judge = (f, d = f.drawn, part) => {
 };
 // A part a tap shows (data-show) is looked at too: each one shown by itself and judged as the drawing is, then hidden
 // again, so the sheet's picture is the widget as it first shows. The frame is asked with a number, which its answer
-// carries; a frame that doesn't answer is passed by.
+// carries; a frame that doesn't answer is passed by. A walk ends within WALK_MS, however many parts it has and
+// however slowly the frame answers, well inside the sheet's wait for it (10 s): the sheet never turns to dark with a
+// walk in light still going.
+const WALK_MS = 6000;
 let asked = 0;
 const answers = new Map();
-const toggle = (f, id) => new Promise((done) => {
+const toggle = (f, id, until) => new Promise((done) => {
   const n = ++asked;
   answers.set(n, done);
-  setTimeout(() => answers.delete(n) && done(null), 3000);
+  setTimeout(() => answers.delete(n) && done(null), Math.max(0, Math.min(3000, until - Date.now())));
   f.frame.contentWindow.postMessage({ type: "show", id, n }, "*");
 });
 const shownParts = async (f) => {
   const scheme = f.shows;
+  const until = Date.now() + WALK_MS;
   for (const id of new Set((f.view.taps ?? []).filter((t) => typeof t.show === "string").map((t) => t.show))) {
-    const d = await toggle(f, id);
+    if (Date.now() >= until) break;
+    const d = await toggle(f, id, until);
     if (!d) continue;
     if (d.missing) sayOf(f)(\`a tap shows "\${id}", and no part of the widget has that id at this size. Give the part id="\${id}".\`);
-    else judge(f, d, id), await toggle(f, id);
+    // Hidden again with a moment of its own past the walk's end, so the picture isn't taken with it shown.
+    else judge(f, d, id), await toggle(f, id, Math.max(until, Date.now() + 1500));
   }
   f.walked = scheme;
 };
