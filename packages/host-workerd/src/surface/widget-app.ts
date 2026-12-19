@@ -24,6 +24,9 @@ let nextId = 1;
 const pending = new Map();
 const post = (m) => window.parent.postMessage({ jsonrpc: "2.0", ...m }, "*");
 const request = (method, params) => new Promise((ok) => { const id = nextId++; pending.set(id, ok); post({ id, method, params }); });
+// The chat client's answer to a request: its result, or, when it answers with an error (it refused the call, or gave
+// up waiting), a tool result that says so, so every caller treats it as a call that didn't work.
+const answer = (m) => m.error || m.result == null ? { isError: true, content: [{ type: "text", text: JSON.stringify({ message: (m.error && typeof m.error.message === "string" && m.error.message) || "the chat app didn't answer the call." }) }] } : m.result;
 // The root always says light or dark, as Home's frame does: a tool's CSS may tell by it. The chat client's word
 // first; until it gives one, the device's.
 const prefersDark = matchMedia("(prefers-color-scheme: dark)");
@@ -131,6 +134,10 @@ async function tapOwn(o, tap, btn) {
   }
   if (typeof tap.run !== "string") return;
   const [operation, version] = tap.run.split("@");
+  // Where the keyboard was: on the tapped button, it is put back on that button (by its words) once the widget is drawn again.
+  const label = btn.getAttribute("aria-label") || "That";
+  const focused = document.activeElement === btn;
+  const at = [...o.box.querySelectorAll(":scope > .jw-tap")].indexOf(btn);
   o.busy = true;
   btn.setAttribute("aria-busy", "true");
   const line = setTimeout(() => o.box.classList.add("busy"), 500);
@@ -143,13 +150,24 @@ async function tapOwn(o, tap, btn) {
   const r = await request("tools/call", { name: "capabilities_invoke", arguments: { capabilityId: o.s.capabilityId, operation, operationVersion: Number(version), input: tap.input || {} } });
   if (r && r.isError) {
     done();
-    o.said.textContent = tapSaid(r, btn.getAttribute("aria-label") || "That");
+    o.said.textContent = tapSaid(r, label);
     o.note.hidden = false;
     return void setTimeout(size, 0);
   }
   const again = await showAgain(o.s);
   done();
-  if (o === own) draw(again, true);
+  if (o !== own) return;
+  // It ran, and the widget couldn't be drawn again: the drawing stays as it was, and the line under it says so.
+  if (!again || again.isError || !ownOf(again)) {
+    o.said.textContent = "\u201c" + label + "\u201d ran, and the widget couldn\u2019t refresh: " + errorText(again);
+    o.note.hidden = false;
+    return void setTimeout(size, 0);
+  }
+  draw(again, true);
+  if (!focused || !own) return;
+  const now = [...own.box.querySelectorAll(":scope > .jw-tap")];
+  const back = now.find((b) => b.getAttribute("aria-label") === label) || now[Math.min(at, now.length - 1)];
+  if (back) back.focus({ preventScroll: true });
 }
 // \`asked\`: this page asked for the result itself (after a tap, or for a drawing the chat client kept from it).
 let draws = 0;
@@ -183,13 +201,20 @@ async function press(s, b, btn) {
     btn.textContent = "! " + b.label;
     return;
   }
-  draw(await showAgain(s), true);
+  const again = await showAgain(s);
+  // It ran, and the card couldn't be drawn again: the card stays as it was, and its button says why.
+  if (!again || again.isError || !(again.structuredContent && again.structuredContent.view)) {
+    btn.disabled = false;
+    btn.title = "It ran, and the widget couldn't refresh: " + errorText(again);
+    return;
+  }
+  draw(again, true);
 }
 window.addEventListener("message", (e) => {
   if (e.source !== window.parent) return;
   const m = e.data;
   if (!m || m.jsonrpc !== "2.0") return;
-  if (m.id !== undefined && pending.has(m.id)) { pending.get(m.id)(m.result); pending.delete(m.id); return; }
+  if (m.id !== undefined && pending.has(m.id)) { pending.get(m.id)(answer(m)); pending.delete(m.id); return; }
   if (m.method === "ui/notifications/tool-result") draw(m.params);
   if (m.method === "ui/notifications/host-context-changed") theme(m.params);
 });
