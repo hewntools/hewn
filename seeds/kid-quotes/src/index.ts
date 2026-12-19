@@ -170,8 +170,6 @@ export function fitsWidget(r: QuoteRow): boolean {
   return widgetText(r).length <= WIDGET_MAX;
 }
 
-
-
 function fittingQuotes(db: Db): QuoteRow[] {
   return (db.prepare(`${QUOTE_SELECT} ORDER BY q.said_on DESC, q.id DESC`).all() as QuoteRow[]).filter(fitsWidget);
 }

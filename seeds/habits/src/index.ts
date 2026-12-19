@@ -134,8 +134,10 @@ export const operations = {
     const openFirst = [...rows.filter((r) => !r.done), ...rows.filter((r) => r.done)];
     const shown = (n: number) => (rows.length <= n ? rows : openFirst.slice(0, n).sort((a, b) => rows.indexOf(a) - rows.indexOf(b)));
     const next = rows.find((r) => !r.done);
-    // The day's chain, one link per habit; with more habits than a size has room for, that many links, lit in proportion.
-    const chain = (n: number) => (total <= n ? rows.map((r) => ({ on: r.done })) : Array.from({ length: n }, (_, i) => ({ on: i < Math.round((count / total) * n) })));
+    // The day's chain, one link per habit; with more habits than a size has room for, that many links, lit in proportion:
+    // all of them only when every habit is done, and at least one when any is.
+    const lit = (n: number) => (count === total ? n : count === 0 ? 0 : Math.min(n - 1, Math.max(1, Math.round((count / total) * n))));
+    const chain = (n: number) => (total <= n ? rows.map((r) => ({ on: r.done })) : Array.from({ length: n }, (_, i) => ({ on: i < lit(n) })));
     const weekday = new Date(`${date}T12:00:00`).toLocaleDateString("en-GB", { weekday: "long" });
     const text = total
       ? `${weekday}: ${count} of ${total} habits done today. ${rows.map((r) => `${r.name}: ${r.done ? "done" : "not yet"}${r.streak ? `, ${r.streak}-day streak` : ""}.`).join(" ")}`.slice(0, 2000)

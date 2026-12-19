@@ -165,6 +165,19 @@ describe("seeds", () => {
     assert.deepEqual((await call("habits", "widget_today")).next, { id: read, name: "Read twenty pages daily" });
   });
 
+  test("habits: with more habits than links, the chain lights every link only when all are done, and one when any is", async () => {
+    await installFrom(t.platform, join(SEEDS, "habits"));
+    const ids: string[] = [];
+    for (let i = 0; i < 9; i++) ids.push((await call("habits", "add_habit", { name: `Habit ${i + 1}` })).habitId);
+    const lit = async () => ((await call("habits", "widget_today")).links4 as { on: boolean }[]).filter((l) => l.on).length;
+    await call("habits", "check_in", { habitId: ids[0] });
+    assert.equal(await lit(), 1, "1 of 9 done lights one of 4");
+    for (const id of ids.slice(1, 8)) await call("habits", "check_in", { habitId: id });
+    assert.equal(await lit(), 3, "8 of 9 done leaves a link dark");
+    await call("habits", "check_in", { habitId: ids[8] });
+    assert.equal(await lit(), 4);
+  });
+
   test("kid quotes: the widget's avatar is the name's first grapheme; Another only when another quote fits", async () => {
     await installFrom(t.platform, join(SEEDS, "kid-quotes"));
     await call("kid-quotes", "add_kid", { name: "🦊 Fox" });

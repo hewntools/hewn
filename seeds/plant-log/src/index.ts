@@ -271,12 +271,6 @@ function waterPlants(db: Db, ids: number[], date: string, today: string) {
 
 // ---------- widget (pure) ----------
 
-export function clip(s: string, max: number): string {
-  const chars = [...s];
-  if (chars.length <= max) return s;
-  return chars.slice(0, max - 1).join("").trimEnd() + "…";
-}
-
 function lateLabel(p: Plant): string {
   if (p.status === "today") return "today";
   return `${p.days_overdue} day${p.days_overdue === 1 ? "" : "s"} late`;
