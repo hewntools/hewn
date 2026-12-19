@@ -3585,9 +3585,10 @@ export const operations = {
       // In a menu the shapes are its radio items, the one in use checked; the arrow keys walk them with the other lines.
       const items = (await menu.locator(".size-shapes button").evaluateAll((bs: Element[]) => bs.map((b) => `${b.getAttribute("role")} ${b.getAttribute("aria-label")}:${b.getAttribute("aria-checked")}${b.hasAttribute("aria-pressed") ? " pressed" : ""}`))).join(" | ");
       if (items !== "menuitemradio Small, 2 by 2:false | menuitemradio Medium, 4 by 2:true | menuitemradio Large, 4 by 4:false") throw new Error(`the menu's row of shapes: ${items}`);
-      // From Remove widget, up past its moves (the ones it can make) to the last shape.
+      // From Remove widget, up past its row of moves (one line) to the last shape.
       await page.keyboard.press("End");
-      for (let i = 0, n = await menu.locator(".menu-pair button:not([disabled])").count(); i <= n; i++) await page.keyboard.press("ArrowUp");
+      await page.keyboard.press("ArrowUp");
+      await page.keyboard.press("ArrowUp");
       if ((await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))) !== "Large, 4 by 4") throw new Error("the arrow keys don't reach the menu's row of shapes");
       // Picked from the keyboard: the menu goes, and the focus is on the widget's tile again, not on nothing.
       await page.keyboard.press("Enter");
@@ -3976,7 +3977,15 @@ export const operations = {
         along.push(String(await focused()));
       }
       same("left and right in the most used row, from Open", along, ["Open", "Open", "Change", "Info", "Activity", "Activity", "Info"]);
-      for (let i = 0; i < 14 && (await focused()) !== "Manage"; i++) await page.keyboard.press("ArrowDown");
+      // Up and down leave a row, from any of its buttons: to the line above or below it, a row's first button.
+      const line = () => page.evaluate(() => (document.activeElement?.parentElement?.matches(".menu-pair") ? "[moves]" : (document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent)));
+      const walked: string[] = [];
+      for (const key of ["ArrowDown", "ArrowDown", "ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowDown", "ArrowDown", "ArrowDown"]) {
+        await page.keyboard.press(key);
+        walked.push(String(await line()));
+      }
+      same("up and down through the menu's rows, from Info", walked, ["[moves]", "Move to folder", "[moves]", "Open", "[moves]", "Move to folder", "Edit Home", "Show on Home", "Manage"]);
+      if ((await focused()) !== "Manage") throw new Error(`down to Manage is on ${await focused()}`);
       await page.keyboard.press("ArrowRight");
       if ((await focused()) !== "Widgets…") throw new Error(`the right arrow on Manage is on ${await focused()}`);
       await page.keyboard.press("ArrowLeft");

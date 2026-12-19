@@ -874,11 +874,22 @@ export function openMenu(items, x, y, { returnFocus, title } = {}) {
     if (focus) inner.buttons[0]?.focus();
   }
 
+  // The line a button is on: a row of buttons (.menu-icons, .menu-pair) is one line.
+  const lineOf = (b) => (b?.parentElement?.matches(".menu-icons, .menu-pair") ? b.parentElement : b);
+  // Up and down go from line to line, onto the first button of a row.
+  const step = (list, i, by) => {
+    const from = lineOf(list[i]);
+    let j = i;
+    do j = (j + by + list.length) % list.length;
+    while (j !== i && lineOf(list[j]) === from);
+    const to = lineOf(list[j]);
+    return list.find((b) => lineOf(b) === to);
+  };
   const keys = (e, list, inSub) => {
     const i = list.indexOf(document.activeElement);
     const inRow = document.activeElement?.parentElement?.matches(".menu-icons, .menu-pair");
-    if (e.key === "ArrowDown") list[(i + 1) % list.length].focus();
-    else if (e.key === "ArrowUp") list[(i - 1 + list.length) % list.length].focus();
+    if (e.key === "ArrowDown") step(list, i, 1).focus();
+    else if (e.key === "ArrowUp") step(list, i, -1).focus();
     else if (e.key === "Home") list[0].focus();
     else if (e.key === "End") list.at(-1).focus();
     else if (e.key === "ArrowRight" && document.activeElement?.subItems) openSub(document.activeElement, menu, true);
