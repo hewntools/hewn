@@ -67,3 +67,5 @@ The one exception is the project's machine account, [hewn-bot](https://github.co
 ## Style
 
 Write code like the code around it: its naming, comment density and idioms. Keep changes small and say why in the commit message. Docs are plain and direct: short sentences, what something is before why, no marketing.
+
+<!-- worker check -->
