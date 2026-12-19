@@ -3459,6 +3459,68 @@ export const operations = {
     }
   });
 
+  await step("a widget's sizes are shapes, never letters or words, in a tool's Widgets… sheet and in a proposed widget's pill and opened line; a screen reader hears each size's words (#390)", async () => {
+    const before = await okJson("Home", ownerApi("/home"));
+    const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
+    const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-shapes-"));
+    cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
+    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "shape-counter", name: "Shape Counter", widgets: m.widgets.map((w: any) => ({ ...w, sizes: ["small", "medium", "large"] })) }));
+    const installed = await sv.admin("install", { name: "Shape Counter", purpose: "Sizes as shapes", dir, wait: true });
+    rmSync(dir, { recursive: true, force: true });
+    if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    // A size written out: a letter standing alone (XS, S, M, L) or a size's word.
+    const WRITTEN = /(^|[\s·,(])(XS|S|M|L)(?=$|[\s·,)])|\b(Strip|Small|Medium|Large)\b/;
+    const reply = {
+      kind: "widgets",
+      message: "Two widgets for your count.",
+      proposals: [
+        { title: "Big number", shows: "The count, big.", template: "stat", sizes: ["small", "medium"] },
+        { title: "Recent", shows: "The last few counts.", template: "list", sizes: ["strip", "small", "large"] },
+      ],
+    };
+    await page.context().route("**/api/intake", (r: any) => r.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: `event: reply\ndata: ${JSON.stringify(reply)}\n\n` }));
+    try {
+      // The Widgets… sheet, from the tool's menu on Home: under each widget its sizes, as shapes.
+      await page.goto(`${web}/#/`);
+      await page.reload();
+      const tile = page.locator('.home-grid > .tile[data-id="shape-counter"]');
+      await tile.waitFor();
+      await tile.click({ button: "right" });
+      await page.getByRole("menuitem", { name: "Widgets…" }).click();
+      const sheet = page.locator("dialog[open]");
+      await sheet.locator(".list > li").first().waitFor();
+      const lines = await sheet.locator(".list > li > .grow").evaluateAll((els: Element[]) =>
+        els.map((el) => ({ text: (el as HTMLElement).innerText, sizes: [...el.querySelectorAll('[role="group"][aria-label="Sizes"] > .size-shape[role="img"]')].map((x) => x.getAttribute("aria-label")).join(" | ") })),
+      );
+      if (lines.length !== 1 || lines[0].sizes !== "Small, 2 by 2 | Medium, 4 by 2 | Large, 4 by 4" || WRITTEN.test(lines[0].text)) throw new Error(`the Widgets… sheet: ${JSON.stringify(lines)}`);
+      await page.screenshot({ path: shot("widgets-sheet-shapes") });
+      await page.keyboard.press("Escape");
+      // A change that proposes widgets: each one's pill and, opened, its line show its sizes as shapes.
+      await page.goto(`${web}/#/c/shape-counter`);
+      await page.getByLabel("Change it").fill("A widget for the count");
+      await page.getByRole("button", { name: "Ask", exact: true }).click();
+      const rows = page.locator(".proposal-row");
+      await rows.nth(1).waitFor();
+      const seen: { pill: string; line: string; text: string }[] = await rows.evaluateAll((els: Element[]) =>
+        els.map((el) => {
+          const said = (p: Element | null) => [...(p?.querySelectorAll('[role="group"][aria-label="Sizes"] > .size-shape[role="img"]') ?? [])].map((x) => x.getAttribute("aria-label")).join(" | ");
+          const [pills, line] = [el.querySelector(".proposal-pills"), el.querySelector(".inset-block > .small.muted")];
+          return { pill: said(pills), line: said(line), text: `${(pills as HTMLElement).innerText} ${(line as HTMLElement).innerText}` };
+        }),
+      );
+      const want = ["Small, 2 by 2 | Medium, 4 by 2", "Strip, 2 by 1 | Small, 2 by 2 | Large, 4 by 4"];
+      if (seen.length !== 2 || seen.some((r, i) => r.pill !== want[i] || r.line !== want[i] || WRITTEN.test(r.text))) throw new Error(`the proposed widgets' sizes: ${JSON.stringify(seen)}`);
+      await page.screenshot({ path: shot("proposals-shapes") });
+    } finally {
+      await page.context().unroute("**/api/intake");
+      await page.evaluate(() => sessionStorage.clear());
+      const gone = await ownerApi("/capabilities/shape-counter", "DELETE", { confirm: "shape-counter" });
+      if (gone.status !== 200) throw new Error(`deleting Shape Counter: ${gone.status}`);
+      await okJson("Home's layout as it was", ownerApi("/home/layout", "PUT", { entries: before.layout.map(storedEntry), sort: null }));
+      await okJson("the tools' order as it was", ownerApi("/home/order", "PUT", { ids: orderBefore }));
+    }
+  });
+
   await step("a widget its tool draws shows on Home at every size it offers, on a desktop and a phone, in light and dark, beside a card widget of the same tool; nothing its tool wrote runs or loads there, and markup in its data is text (#264)", async () => {
     // The fixture's hostile widget can't go live: the check fails a layout that holds what Hewn leaves out (hewn
     // #265). So the tool is installed without it, and its layout, filled as Hewn fills one, is posted straight to a
