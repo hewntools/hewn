@@ -507,7 +507,7 @@ export class Platform {
   settle(buildId: string): Promise<BuildView> { return this.d.builds.settle(buildId); }
   isRunning(buildId: string): boolean { return this.d.builds.isRunning(buildId); }
   stepState(buildId: string): BuildStepState | undefined { return this.d.builds.stepState(buildId); }
-  buildGlyph(buildId: string): Promise<{ svg: string; hue: number | null; saturation: number | null } | undefined> { return this.d.builds.buildGlyph(buildId); }
+  buildGlyph(buildId: string, held?: string): Promise<{ svg: string; hue: number | null; saturation: number | null } | undefined> { return this.d.builds.buildGlyph(buildId, held); }
   activeBuilds(): { buildId: string; capabilityId: string; kind: BuildKind; name: string; purpose: string; connection: boolean; state: BuildStepState }[] { return this.d.builds.activeBuilds(); }
   create(agent: Agent, req: { name: string; purpose: string; requirements: string; kind?: "capability" | "connection"; after?: string; widgets?: boolean; schedules?: ApprovedSchedule[]; conversation?: BuildTurn[]; held?: string; failed?: string } & ModelAsk): Promise<BuildView & { widgetsBuildId?: string }> { return this.d.builds.create(agent, req); }
   agentModelChoices(builder?: string): string[] { return this.d.builds.agentModelChoices(builder); }

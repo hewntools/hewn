@@ -92,6 +92,7 @@ All v1 names are kept. Changes:
 - **It places a `ui.css` component, it doesn't redraw it.** Margins, width, grid placement and order are fine. A component that needs to look different everywhere changes in `ui.css`.
 - **What stays here, and why:**
   - *One screen's own:* the top bar, Home's grid and tiles, the first run, Hewn's tools, Info, a version's pages, Settings' rows, sign-in, Try it, the drawer's placement; on the build page `.look-shots` (its screenshots side by side), `.look-play` (its Try it tile), `.spec-step` (the agreed spec, opening in place); on the review, `.finding-title`; in the sign-in sheet, `.code-input` (the code, big and spaced).
+  - *The loader's, on more than one screen:* `.wait-center` (its place where it stands alone: the middle of the window while Hewn opens, the middle of a tool's screen while its frame loads) and `.wait-status` (a waiting button's words for a screen reader, out of sight, one per sheet or page).
   - *A `ui.css` component drawn differently in the web client*, where only its own classes say so: the typing dots (`.bubble.typing > i`), `.dialog` as a column with its actions at the end, `.actions.between`, the top bar's links and buttons (`.glass-bar > a`, `> button`: their font, hover and `[aria-pressed]`), `.notice > span` (a notice's text wraps anywhere) and `.new-tool-note > span .cap-ref` (the tool a change needs, named in its note's sentence, is inline text, so its name sits on the line and a long one wraps with the words around it), `.blocks.warn i.on` (amber blocks), `.app-icon .icon-mask.logo` (a brand mark's size on its tile), the Inbox's `a.inbox-row`, `.inbox-row.link` and `.inbox-btn svg.glyph`, a `.list` row's chevron (`.list.activity > li::after`, and turning on `[aria-expanded="true"]`), and `.list > li.soon`, `.list-more`, `.with-command`. Their home is `ui.css`, as a component that looks different everywhere changes there; but `ui.css` is at the builders' cap and every tool reads it, and in `parts.css` they would make a page with both sheets draw `ui.css`'s own components differently from a page with `ui.css` alone. Which way is the maintainer's call.
 
 ## Index
@@ -181,7 +182,7 @@ Agents (inbound MCP) show one row per identity with `.role-chips` ("uses your to
 ### After the first review (2026-10-18)
 - **Command palette:** `.palette-btn` in the top bar (⌘K, "/"), a `dialog.palette` with one search over tools (Open; Change… and Info when you type), connections, actions and places. It replaces Home's search, and finds tools hidden from Home.
 - **Logos for agents and providers:** brand marks as `.icon-mask.logo` on the tile (from `packages/host-workerd/web/logos/`, Simple Icons and LobeHub; see its `SOURCES.md`); the monogram when there's none.
-- **Motion means work:** only something in progress pulses (a build, the Inbox's `.inbox-building` pixel). "Thinking" in a chat is three bouncing dots (`.bubble.typing > i`).
+- **Motion means work:** only something in progress pulses (a build, the Inbox's `.inbox-building` pixel). "Thinking" in a chat is three bouncing dots (`.bubble.typing > i`), each the accent green (`--accent-ink`) at the top of its bounce and grey (`--text-3`) as it falls.
 - Dialogs open with no field focused (and ringed) unless one asks for it.
 
 ## Pass 3: Home and widgets (ruled 2026-12, hewn #250)

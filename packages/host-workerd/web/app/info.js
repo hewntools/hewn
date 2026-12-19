@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A tool's Info page (W1–W3: everything on the page), and a connection's page.
-import { ago, api, appIcon, capRef, caps, chip, confirmDialog, enc, fail, h, invalidateCaps, kindTag, modal, setWallpaper, sheetActions, sheetHead, skeleton, tintOf, toast } from "../kit.js";
+import { ago, api, appIcon, buttonWaits, capRef, caps, chip, confirmDialog, enc, fail, h, invalidateCaps, kindTag, modal, setWallpaper, sheetActions, sheetHead, skeleton, tintOf, toast } from "../kit.js";
 import { HEALTH } from "./accounts.js";
 import { byDay } from "./activity.js";
 import { agentTile, catalogOf } from "./agents.js";
@@ -16,7 +16,7 @@ import { modelSpend, ownCap, quickBuild, quickModelChange, saveOwnCap, toolModel
 import { runnableOps, sidePill } from "./tool.js";
 import { shareButton } from "./share.js";
 import { madeBy, versionRow } from "./versions.js";
-import { addWidgetSheet, segmented, SIZE_LETTER, SIZE_WORDS, widgetPreview } from "./widgets.js";
+import { addWidgetSheet, sizeShape, sizeShapes, sizesOf, widgetPreview } from "./widgets.js";
 
 export { infoPage };
 
@@ -379,12 +379,11 @@ async function infoPage(id) {
       confirm: "Allow",
     });
     if (!ok) return;
-    btn.disabled = true;
-    btn.textContent = "Saving…";
+    const waited = buttonWaits(btn, "Saving…");
     // The new version is waited for as a model change's is: a dropped connection doesn't lose it.
     await quickBuild(() => api(`/capabilities/${enc(id)}/sites/allow`, { method: "POST", body: { host: b.host } }))
-      .then((v) => v && (toast(`v${v.resultVersion} can reach ${b.host}`), refresh()))
-      .catch((e) => ((btn.disabled = false), (btn.textContent = "Allow…"), fail(e)));
+      .then((v) => (waited(false), v && (toast(`v${v.resultVersion} can reach ${b.host}`), refresh())))
+      .catch((e) => (waited(), fail(e)));
   };
   const ignoreSite = (b) => api(`/capabilities/${enc(id)}/sites/ignore`, { method: "POST", body: { host: b.host } }).then(() => (toast("Put away"), refresh()), fail);
   const blockedRow = (b) =>
@@ -445,18 +444,17 @@ async function infoPage(id) {
   );
 
   // The widgets themselves, drawn by the platform at the size they're meant for: the one on Home,
-  // else the largest it offers; S/M/L shows the others. Each on Home, or Add to Home.
-  const SIZES = ["strip", "small", "medium", "large"];
+  // else the largest it offers; the row of shapes shows the others. Each on Home, or Add to Home.
   const widgetCard = (w) => {
     const onHome = home.layout.find((e) => e.type === "widget" && e.id === id && e.widget === w.name);
-    let size = onHome?.size && w.sizes.includes(onHome.size) ? onHome.size : SIZES.filter((x) => w.sizes.includes(x)).at(-1);
+    let size = onHome?.size && w.sizes.includes(onHome.size) ? onHome.size : sizesOf(w.sizes).at(-1);
     const preview = widgetPreview(c, id, w, { size });
-    const sizes = w.sizes.length > 1 && segmented(SIZES.filter((x) => w.sizes.includes(x)).map((x) => [x, SIZE_LETTER[x], SIZE_WORDS[x]]), size, (x) => ((size = x), preview.draw(x)), { label: `${w.title} size` });
+    const sizes = w.sizes.length > 1 && sizeShapes(w.sizes, size, (x) => ((size = x), preview.draw(x)), { label: `${w.title} size` });
     return h(
       "div",
       { class: "info-widget" },
       preview.el,
-      h("div", { class: "row tight info-widget-foot" }, onHome ? h("span", { class: "small faint grow" }, `${SIZE_LETTER[onHome.size] ?? ""} on Home`) : h("button", { class: "link sm grow", onclick: () => addWidgetSheet({ capabilityId: id, widget: w.name, onAdded: again }) }, "Add to Home"), sizes),
+      h("div", { class: "row tight info-widget-foot" }, onHome ? h("span", { class: "small faint grow row tight" }, sizeShape(onHome.size, { named: true }), "on Home") : h("button", { class: "link sm grow", onclick: () => addWidgetSheet({ capabilityId: id, widget: w.name, onAdded: again }) }, "Add to Home"), sizes),
     );
   };
   const widgetSection = section(
