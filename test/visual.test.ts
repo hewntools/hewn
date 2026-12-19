@@ -17,7 +17,7 @@ import type { CapabilityBuilder } from "@hewntools/cli/builders/types.ts";
 import type { Platform } from "@hewntools/core/platform.ts";
 import type { Home } from "@hewntools/cli/home.ts";
 import { processes, signalGroup } from "@hewntools/cli/supervisor/group.ts";
-import { chromiumCheck, findBrowser, launchBrowser, type VisualCheck } from "@hewntools/cli/visual.ts";
+import { chromiumCheck, findBrowser, launchBrowser, removeLeftoverProfiles, type VisualCheck } from "@hewntools/cli/visual.ts";
 import type { Validation } from "@hewntools/core/platform/validation.ts";
 import { editJson, platformWith, setup } from "./helpers.ts";
 
@@ -631,6 +631,43 @@ draw("small");
     } finally {
       await b.close();
       server.close();
+    }
+  });
+});
+
+describe("a start's look for leftover profile folders (#420)", () => {
+  /** A profile folder nothing was added to for five minutes, in `dir`. */
+  const old = (dir: string, name: string) => {
+    const before = new Date(Date.now() - 5 * 60_000);
+    mkdirSync(join(dir, name));
+    utimesSync(join(dir, name), before, before);
+  };
+  const left = (dir: string) => readdirSync(dir).sort();
+
+  test("the only old folder is one this process has open: the processes aren't listed, and it stays", () => {
+    const dir = mkdtempSync(join(tmpdir(), "hewn-leftover-"));
+    try {
+      old(dir, "hewn-browser-mine00");
+      let listed = 0;
+      removeLeftoverProfiles(dir, new Set(["hewn-browser-mine00"]), () => (listed++, [[1, "init"]]));
+      assert.equal(listed, 0, "no listing");
+      assert.deepEqual(left(dir), ["hewn-browser-mine00"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a folder whose browser is gone is still removed, one whose browser runs stays, and with no list nothing is removed", () => {
+    const dir = mkdtempSync(join(tmpdir(), "hewn-leftover-"));
+    try {
+      for (const name of ["hewn-browser-mine00", "hewn-browser-gone00", "hewn-browser-runs00"]) old(dir, name);
+      const open = new Set(["hewn-browser-mine00"]);
+      removeLeftoverProfiles(dir, open, () => []);
+      assert.deepEqual(left(dir), ["hewn-browser-gone00", "hewn-browser-mine00", "hewn-browser-runs00"], "processes that can't be listed: nothing is removed");
+      removeLeftoverProfiles(dir, open, () => [[1, "init"], [2, `chrome --user-data-dir=${join(dir, "hewn-browser-runs00")}`]]);
+      assert.deepEqual(left(dir), ["hewn-browser-mine00", "hewn-browser-runs00"], "only the folder whose browser is gone");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });
