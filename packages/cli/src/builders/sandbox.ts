@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { type ChildProcess, spawn, type SpawnOptions } from "node:child_process";
-import { createServer } from "node:net";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readlinkSync, realpathSync, rmSync, statSync } from "node:fs";
-import { createServer as createHttpServer } from "node:http";
 import { homedir, networkInterfaces, platform, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { FORWARDER, proxyEnv, startEgress } from "./egress.ts";
+import { httpServer, tcpServer } from "../guarded.ts";
 import { opencodeUserDirs } from "./opencode-dirs.ts";
 import { backupDirs } from "../backup-dir.ts";
 import { secretsFolder } from "../secrets-dir.ts";
@@ -666,18 +665,18 @@ export async function probeBuilderSandbox(cli: "claude" | "codex" | "opencode" |
   // A local socket where a desktop's bus and keyring are (Linux), when there's one to listen in.
   const runtimeDir = platform() === "linux" ? process.env.XDG_RUNTIME_DIR : undefined;
   const runtime = runtimeDir && existsSync(runtimeDir) ? join(runtimeDir, `hewn-probe-${process.pid}.sock`) : "";
-  const listen = (s: ReturnType<typeof createServer>, ...a: unknown[]) =>
-    new Promise<ReturnType<typeof createServer> | undefined>((done) => {
+  const listen = (s: ReturnType<typeof tcpServer>, ...a: unknown[]) =>
+    new Promise<ReturnType<typeof tcpServer> | undefined>((done) => {
       s.once("error", () => done(undefined));
       s.listen(...(a as [string]), () => done(s));
     });
   // A port on this machine's loopback, never more of it (the other addresses are asked through the proxy: refused).
-  const web = createHttpServer((_q, res) => res.end("hewn-probe"));
+  const web = httpServer((_q, res) => res.end("hewn-probe"));
   await new Promise<void>((done) => web.listen(0, "127.0.0.1", () => done()));
   const port = (web.address() as { port: number }).port;
   const outside = [
-    ...(platform() === "linux" ? [await listen(createServer(), `\0${abstract}`)] : []),
-    ...(runtime ? [await listen(createServer(), runtime)] : []),
+    ...(platform() === "linux" ? [await listen(tcpServer(), `\0${abstract}`)] : []),
+    ...(runtime ? [await listen(tcpServer(), runtime)] : []),
   ].filter((x) => !!x);
   try {
     const ws = join(root, "ws");

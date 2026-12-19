@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createSocket } from "node:dgram";
 import { once } from "node:events";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
+import { type AddressInfo, createServer as createTcpServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
@@ -17,9 +17,10 @@ import type { CapabilityBuilder } from "@hewntools/cli/builders/types.ts";
 import type { Platform } from "@hewntools/core/platform.ts";
 import type { Home } from "@hewntools/cli/home.ts";
 import { processes, signalGroup } from "@hewntools/cli/supervisor/group.ts";
-import { chromiumCheck, findBrowser, launchBrowser, removeLeftoverProfiles, type VisualCheck } from "@hewntools/cli/visual.ts";
+import { CALL_MAX_BYTES, chromiumCheck, findBrowser, launchBrowser, PHONE, removeLeftoverProfiles, serveCandidate, type VisualCheck } from "@hewntools/cli/visual.ts";
 import type { Validation } from "@hewntools/core/platform/validation.ts";
 import { editJson, platformWith, setup } from "./helpers.ts";
+import { ask, firstLine, sendAndDrop } from "./raw-http.ts";
 
 const FIX = resolve(import.meta.dirname, "fixtures");
 
@@ -244,13 +245,141 @@ test("a browser that doesn't get the pipe it is told to use (a wrapper that clos
   const dir = mkdtempSync(join(tmpdir(), "hewn-fake-browser-"));
   const bin = join(dir, "chrome");
   writeFileSync(bin, `#!/bin/sh\necho "[1218/204125.722449:ERROR:headless/lib/headless_content_main_delegate.cc:250] Remote debugging pipe file descriptors are not open." >&2\nexit 1\n`, { mode: 0o755 });
+  // And one whose pipe closes a moment before it says so (as a full Chromium on Linux was seen to).
+  const late = join(dir, "chromium");
+  writeFileSync(late, `#!/bin/sh\nexec 3>&- 4>&-\nsleep 0.3\necho "[1219/171111.525493:ERROR:chrome/app/chrome_main_delegate.cc:1226] Remote debugging pipe file descriptors are not open." >&2\nexit 13\n`, { mode: 0o755 });
   try {
     const r = await chromiumCheck(bin)({ uiDir: dir, manifest: {}, invoke: async () => ({}) });
     assert.equal(r.skipped, "the browser (chrome) didn't start: Remote debugging pipe file descriptors are not open.");
     assert.deepEqual(r.errors, []);
+    assert.equal((await chromiumCheck(late)({ uiDir: dir, manifest: {}, invoke: async () => ({}) })).skipped, "the browser (chromium) didn't start: Remote debugging pipe file descriptors are not open.");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+describe("the check's own server: what a page under check sends it never ends Hewn", () => {
+  const browser = findBrowser();
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  /** A tool's page that runs `script`. */
+  const pageWith = (script = "") => {
+    const uiDir = mkdtempSync(join(tmpdir(), "hewn-ui-"));
+    writeFileSync(join(uiDir, "index.html"), `<!doctype html><html><head><script src="app.js"></script></head><body><main class="page">Hello</main></body></html>`);
+    writeFileSync(join(uiDir, "app.js"), script);
+    return uiDir;
+  };
+  /** The check's server for a page, on its port, with the session its page is given; `calls` counts the operations it was asked to run. */
+  const served = async () => {
+    const uiDir = pageWith();
+    const seen = { calls: 0 };
+    const site = await serveCandidate({ uiDir, manifest: {}, invoke: async () => (seen.calls++, {}) });
+    const session = /hewn_session=([^&]+)/.exec(new URL(site.url).hash)![1];
+    return { port: Number(new URL(site.url).port), session, seen, close: async () => (await site.close(), rmSync(uiDir, { recursive: true, force: true })) };
+  };
+  let session = "";
+  const post = (headers: string, body = "", as = `Authorization: Hewn ${session}\r\n`) => `POST /tools/candidate/api/invoke HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nConnection: close\r\n${as}${headers}\r\n\r\n${body}`;
+
+  test("an address it can't read is answered 400, a file's name that can't be one 404, and it keeps serving", async () => {
+    const s = await served();
+    try {
+      assert.equal(await ask(s.port, "/tools/candidate/"), "HTTP/1.1 200 OK");
+      for (const target of ["//", "http://[", "/tools/candidate/%", "/tools/candidate/%E0%A4%A"]) assert.equal(await ask(s.port, target), "HTTP/1.1 400 Bad Request", target);
+      for (const target of ["/tools/candidate/a%00/b", "/tools/candidate/a%00", `/tools/candidate/${"x".repeat(300)}/b`, `/tools/candidate/${"x".repeat(300)}`]) assert.equal(await ask(s.port, target), "HTTP/1.1 404 Not Found", target.slice(0, 40));
+      assert.equal(await ask(s.port, "/tools/candidate/"), "HTTP/1.1 200 OK", "the page is still served");
+    } finally {
+      await s.close();
+    }
+  });
+
+  test("a call whose body stops halfway, or is more than a call may carry, runs nothing, and it keeps serving", async () => {
+    const s = await served();
+    session = s.session;
+    try {
+      assert.equal(await firstLine(s.port, post("Content-Length: 19", `{"operation":"get"}`)), "HTTP/1.1 200 OK");
+      assert.equal(s.seen.calls, 1);
+      // Its sender is gone halfway through the body.
+      await sendAndDrop(s.port, post("Content-Length: 1000", `{"operation":`), 50);
+      await sleep(200);
+      // More than a call may carry: said by its length, refused before any of it is read; unsaid, when it has come.
+      assert.equal(await firstLine(s.port, post(`Content-Length: ${CALL_MAX_BYTES + 1}`)), "HTTP/1.1 413 Payload Too Large");
+      const chunk = "x".repeat(1 << 20);
+      // (That answer goes out while the rest of the body is still coming in, so its sender may see only the connection end.)
+      assert.match(await firstLine(s.port, post("Transfer-Encoding: chunked", `${chunk.length.toString(16)}\r\n${chunk}\r\n`.repeat(CALL_MAX_BYTES / chunk.length + 1))), /^(HTTP\/1\.1 413 Payload Too Large|closed)$/);
+      assert.equal(s.seen.calls, 1, "none of them ran an operation");
+      assert.equal(await firstLine(s.port, post("Content-Length: 19", `{"operation":"get"}`)), "HTTP/1.1 200 OK", "a call is still answered");
+    } finally {
+      await s.close();
+    }
+  });
+
+  test("only the page under check may call it: without the session its page was given, or with another, nothing runs (401)", async () => {
+    const s = await served();
+    try {
+      assert.notEqual(s.session, "visual-check", "a session of its own");
+      assert.ok(s.session.length >= 24, "not one to guess");
+      const other = await served();
+      try {
+        assert.notEqual(other.session, s.session, "each check its own");
+      } finally {
+        await other.close();
+      }
+      const call = `{"operation":"get"}`;
+      for (const as of ["", "Authorization: Hewn visual-check\r\n", `Authorization: Hewn ${s.session}x\r\n`, `Authorization: Bearer ${s.session}\r\n`, "Origin: null\r\n"]) {
+        assert.equal(await firstLine(s.port, post(`Content-Length: ${call.length}`, call, as)), "HTTP/1.1 401 Unauthorized", JSON.stringify(as));
+      }
+      assert.equal(await ask(s.port, "/tools/candidate/api/manifest"), "HTTP/1.1 401 Unauthorized", "nor its manifest");
+      assert.equal(s.seen.calls, 0, "nothing ran");
+      assert.equal(await firstLine(s.port, post(`Content-Length: ${call.length}`, call, `Authorization: Hewn ${s.session}\r\n`)), "HTTP/1.1 200 OK", "its own page's call runs");
+      assert.equal(s.seen.calls, 1);
+      assert.equal(await ask(s.port, "/tools/candidate/"), "HTTP/1.1 200 OK", "the page itself is served to the browser as before");
+    } finally {
+      await s.close();
+    }
+  });
+
+  test("the widget sheet's data only to the sheet: without its session, nothing (401)", async () => {
+    const uiDir = pageWith();
+    const site = await serveCandidate({ uiDir, manifest: {}, widgets: [], invoke: async () => ({}) });
+    try {
+      const port = Number(new URL(site.url).port);
+      const sheet = /hewn_session=([^&]+)/.exec(new URL(site.url).hash)?.[1];
+      assert.ok(sheet && sheet.length >= 24, "the sheet is given a session of its own");
+      assert.equal(await ask(port, "/api/sheet"), "HTTP/1.1 401 Unauthorized");
+      assert.equal(await firstLine(port, `GET /api/sheet HTTP/1.1\r\nHost: x\r\nAuthorization: Hewn ${sheet}\r\nConnection: close\r\n\r\n`), "HTTP/1.1 200 OK");
+    } finally {
+      await site.close();
+      rmSync(uiDir, { recursive: true, force: true });
+    }
+  });
+
+  test("what its page asks outside its own origin reaches no one else: a listener of another's on port 9 gets nothing", { skip: !browser && "no Chromium-based browser on this machine" }, async (t) => {
+    // Port 9 on every address: where an unprivileged account may listen (macOS lets it; Linux needs root for it).
+    const nine = createTcpServer((c) => (c.on("error", () => {}), c.once("data", (d) => (seen.push(String(d).split("\r\n")[0]), c.end("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")))));
+    const seen: string[] = [];
+    const listening = await new Promise<boolean>((done) => nine.once("error", () => done(false)).listen(9, "0.0.0.0", () => done(true)));
+    if (!listening) return t.skip("port 9 can't be listened on here (an unprivileged account can't take it)");
+    const uiDir = pageWith(`window.open("http://example.net/opened"); setTimeout(() => (location.href = "http://example.org/went"), 300);`);
+    try {
+      const r = await chromiumCheck(browser)({ uiDir, manifest: {}, invoke: async () => ({}) });
+      assert.equal(r.skipped, undefined);
+      assert.deepEqual(seen, [], "nothing reached it");
+    } finally {
+      nine.close();
+      rmSync(uiDir, { recursive: true, force: true });
+    }
+  });
+
+  test("a real headless browser: a page that asks for what the server can't read is checked to the end", { skip: !browser && "no Chromium-based browser on this machine" }, async () => {
+    // Its own folder, as its policy allows; the last is a navigation, which no policy of the page's covers.
+    const uiDir = pageWith(`fetch("%"); fetch("a%00/b"); fetch("x".repeat(300) + "/b"); setTimeout(() => (location.href = location.origin + "//"), 400);`);
+    try {
+      const r = await chromiumCheck(browser)({ uiDir, manifest: {}, invoke: async () => ({}) });
+      assert.equal(r.skipped, undefined);
+      assert.ok(r.screenshot && r.screenshotDark, "the check made its pictures");
+    } finally {
+      rmSync(uiDir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("the eyes: a candidate checked without promoting it, rendered whole on two screens, its defects measured", () => {
@@ -697,6 +826,96 @@ describe("a start's look for leftover profile folders (#420)", () => {
       assert.deepEqual(left(dir), [], "and, its browser gone, it is removed");
     } finally {
       if (!closed) await b.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("the check's browser takes what Hewn asks over its pipe only, and keeps no download", () => {
+  const browser = findBrowser();
+  const skip = !browser && "no Chromium-based browser on this machine";
+  /** The TCP ports process `pid` listens on: on Linux from /proc, elsewhere (macOS) from lsof, for that one process. */
+  const listening = (pid: number): string[] => {
+    if (existsSync("/proc/self/stat")) {
+      const inodes = new Set<string>();
+      for (const fd of readdirSync(`/proc/${pid}/fd`)) {
+        try {
+          const m = /^socket:\[(\d+)\]$/.exec(readlinkSync(`/proc/${pid}/fd/${fd}`));
+          if (m) inodes.add(m[1]);
+        } catch {
+          // closed meanwhile
+        }
+      }
+      return ["tcp", "tcp6"].flatMap((f) =>
+        readFileSync(`/proc/${pid}/net/${f}`, "utf8")
+          .split("\n")
+          .slice(1)
+          .map((l) => l.trim().split(/\s+/))
+          .filter((c) => c[3] === "0A" && inodes.has(c[9]))
+          .map((c) => c[1]),
+      );
+    }
+    const r = spawnSync("lsof", ["-nP", "-a", "-p", String(pid), "-iTCP", "-sTCP:LISTEN", "-Fn"], { encoding: "utf8" });
+    return (r.stdout ?? "").split("\n").filter((l) => l.startsWith("n")).map((l) => l.slice(1));
+  };
+  /** A wrapper that writes its process id and arguments to `said`, then becomes the browser. */
+  const saying = (dir: string) => {
+    const said = join(dir, "said");
+    const wrapper = join(dir, "browser");
+    writeFileSync(wrapper, `#!/bin/sh\nprintf '%s\\n' "$$" "$@" > "${said}"\nexec "${browser}" "$@"\n`, { mode: 0o755 });
+    return { wrapper, said: () => readFileSync(said, "utf8").trim().split("\n") };
+  };
+
+  test("it listens on no port and leaves no port's file: a page is drawn and read all the same", { skip, timeout: 60_000 }, async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hewn-pipe-"));
+    const { wrapper, said } = saying(dir);
+    const b = await launchBrowser(wrapper);
+    try {
+      const [pid, ...args] = said();
+      assert.deepEqual(args.filter((a) => a.startsWith("--remote-debugging-port")), [], "no DevTools port asked for");
+      const profile = args.find((a) => a.startsWith("--user-data-dir="))!.slice("--user-data-dir=".length);
+      const p = await b.page(PHONE);
+      await p.goto(`data:text/html,<p id="x">drawn</p>`, 100);
+      assert.equal(await p.eval(`document.getElementById("x").textContent`), "drawn");
+      assert.ok((await p.shot()).length > 0, "a picture");
+      await p.close();
+      assert.deepEqual(listening(Number(pid)), [], "the browser listens on no port");
+      assert.equal(existsSync(join(profile, "DevToolsActivePort")), false, "nor says where one is");
+    } finally {
+      await b.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a download its page starts is refused: nothing lands in the home of the account it runs as, nor in its profile", { skip, timeout: 60_000 }, async () => {
+    // The check runs in a process of its own, with a home of the test's (a full browser downloads into the home's
+    // Downloads; the headless shell has no folder for them and keeps nothing either way).
+    const dir = mkdtempSync(join(tmpdir(), "hewn-download-"));
+    const home = join(dir, "home");
+    const temp = join(dir, "tmp");
+    mkdirSync(join(home, "Downloads"), { recursive: true });
+    mkdirSync(temp);
+    const { wrapper, said } = saying(dir);
+    const CHECK = `import { launchBrowser, PHONE } from "@hewntools/cli/visual.ts";
+const b = await launchBrowser(process.argv[1]);
+const p = await b.page(PHONE);
+await p.goto("data:text/html,<a id=d download=hewn-download-probe.txt href=data:text/plain,probe>x</a><script>d.click()</script>", 3000);
+const profile = (await import("node:fs")).readFileSync(process.argv[2], "utf8").trim().split("\\n").find((a) => a.startsWith("--user-data-dir=")).slice(16);
+console.log(JSON.stringify((await import("node:fs")).readdirSync(profile, { recursive: true }).filter((f) => String(f).includes("hewn-download-probe"))));
+await b.close();`;
+    try {
+      const run = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", "--input-type=module", "-e", CHECK, wrapper, join(dir, "said")], {
+        cwd: join(import.meta.dirname, ".."),
+        env: { ...process.env, HOME: home, TMPDIR: temp, XDG_DOWNLOAD_DIR: join(home, "Downloads") },
+        stdio: ["ignore", "pipe", "inherit"],
+      });
+      let out = "";
+      run.stdout!.on("data", (d) => (out += d));
+      assert.deepEqual(await once(run, "exit"), [0, null]);
+      assert.ok(said().length > 1, "the browser started");
+      assert.deepEqual(JSON.parse(out), [], "nothing in its profile");
+      assert.deepEqual((readdirSync(home, { recursive: true }) as string[]).filter((f) => f.includes("hewn-download-probe")), [], "nothing in its home");
+    } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   });

@@ -7,9 +7,10 @@
 // configured), to the address it checked.
 import { lookup } from "node:dns/promises";
 import { lstatSync, unlinkSync } from "node:fs";
-import { createServer, request, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { connect, isIP, type Socket } from "node:net";
+import type { Server, ServerResponse } from "node:http";
+import { isIP, type Socket } from "node:net";
 import { networkInterfaces } from "node:os";
+import { connectTo, httpRequest, httpServer } from "../guarded.ts";
 
 /** IPv4 ranges a builder may not reach: this machine, private networks, link-local, carrier-grade NAT, reserved. */
 const V4_CLOSED: [number, number][] = [
@@ -98,9 +99,11 @@ const MAX_OPEN = 64;
  * The proxy: CONNECT for https, absolute URLs for http. On a unix socket a run's sandbox has bound in (`socket`, Linux),
  * or on a port of this machine's loopback (no `socket`, macOS: the run's profile allows that port only). `at` is the
  * socket's path or `127.0.0.1:<port>`; nothing when it couldn't listen (the run then has no way out). Closing it
- * removes the socket.
+ * removes the socket. Both ends are somebody else's: the run inside the sandbox, and whatever server it asks for.
+ * Nothing either of them sends, or stops sending, ends more than its own connection (an answer that can't be passed
+ * on is a 502).
  */
-export async function startEgress(socket: string | undefined, loopbackPorts: number[] = []): Promise<{ at?: string; close: () => void }> {
+export async function startEgress(socket: string | undefined, loopbackPorts: number[] = [], resolve = lookup): Promise<{ at?: string; close: () => void }> {
   const removeSocket = () => {
     // Only a socket: the run may have put something else there, which Hewn neither follows nor removes.
     try {
@@ -116,51 +119,75 @@ export async function startEgress(socket: string | undefined, loopbackPorts: num
     open++;
     s.once("close", () => open--);
   };
-  const server: Server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
-    // Plain http through the proxy: an absolute URL.
-    let url: URL;
-    try {
-      url = new URL(req.url ?? "");
-    } catch {
-      return void res.writeHead(400).end();
-    }
-    if (url.protocol !== "http:") return void res.writeHead(400).end();
-    const port = Number(url.port || 80);
-    const ip = await allowedAddress(url.hostname, port, loopbackPorts);
-    if (!ip) return refuse(res);
-    const out = request({ host: ip, port, method: req.method, path: url.pathname + url.search, headers: { ...req.headers, host: url.host }, timeout: CONNECT_MS }, (r) => {
-      res.writeHead(r.statusCode ?? 502, r.headers);
-      r.pipe(res);
-    });
-    out.on("socket", (s) => s.once("connect", () => ip === "127.0.0.1" || reachable(s.remoteAddress ?? "") || out.destroy()));
-    out.on("timeout", () => out.destroy());
-    out.on("error", () => (res.headersSent ? res.destroy() : res.writeHead(502).end()));
-    // The run gave up: so does the request out.
-    res.on("close", () => out.destroy());
-    req.pipe(out);
-  });
-  server.on("connection", (s: Socket) => (open >= MAX_OPEN ? s.destroy() : counted(s)));
-  server.on("connect", async (req: IncomingMessage, client: Socket, head: Buffer) => {
-    const m = /^(\[[^\]]+\]|[^:]+):(\d+)$/.exec(req.url ?? "");
-    const ip = m ? await allowedAddress(m[1], Number(m[2]), loopbackPorts) : undefined;
-    if (!m || !ip) return void client.end("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-    if (client.destroyed) return;
-    const upstream = connect({ port: Number(m[2]), host: ip, timeout: CONNECT_MS }, () => {
-      upstream.setTimeout(0);
-      // What it connected to is what was checked (never this machine's own, but a model server's allowed port).
-      if (ip !== "127.0.0.1" && !reachable(upstream.remoteAddress ?? "")) return end();
-      client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
-      if (head.length) upstream.write(head);
-      upstream.pipe(client);
-      client.pipe(upstream);
-    });
-    const end = () => (upstream.destroy(), client.destroy());
-    upstream.on("timeout", end);
-    upstream.on("error", end);
-    upstream.on("close", end);
-    client.on("error", end);
-    client.on("close", end);
-  });
+  const server: Server = httpServer(
+    async (req, res) => {
+      // Plain http through the proxy: an absolute URL.
+      let url: URL;
+      try {
+        url = new URL(req.url ?? "");
+      } catch {
+        return void res.writeHead(400).end();
+      }
+      if (url.protocol !== "http:") return void res.writeHead(400).end();
+      const port = Number(url.port || 80);
+      const ip = await allowedAddress(url.hostname, port, loopbackPorts, undefined, resolve);
+      if (!ip) return refuse(res);
+      const out = httpRequest(
+        { host: ip, port, method: req.method, path: url.pathname + url.search, headers: { ...req.headers, host: url.host }, timeout: CONNECT_MS },
+        {
+          // An answer Node won't pass on as it came (a status that isn't one) throws here: `failed` answers for it.
+          response: (r) => {
+            res.writeHead(r.statusCode ?? 502, r.headers);
+            r.pipe(res);
+          },
+          failed: () => {
+            try {
+              if (res.headersSent) res.destroy();
+              else res.writeHead(502).end();
+            } catch {
+              res.destroy();
+            }
+          },
+          connected: (s) => void (ip === "127.0.0.1" || reachable(s.remoteAddress ?? "") || out.destroy()),
+        },
+      );
+      out.on("timeout", () => out.destroy());
+      // The run gave up: so does the request out.
+      res.on("close", () => out.destroy());
+      req.pipe(out);
+    },
+    {
+      connection: (s) => (open >= MAX_OPEN ? s.destroy() : counted(s)),
+      connect: async (req, client, head) => {
+        const m = /^(\[[^\]]+\]|[^:]+):(\d+)$/.exec(req.url ?? "");
+        const ip = m ? await allowedAddress(m[1], Number(m[2]), loopbackPorts, undefined, resolve) : undefined;
+        // The run may be gone by now (the name took a moment to look up): written to nobody, and nobody's error.
+        if (!m || !ip) return void client.end("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        if (client.destroyed) return;
+        let upstream: Socket | undefined;
+        const end = () => (upstream?.destroy(), client.destroy());
+        const there = (upstream = connectTo(
+          { port: Number(m[2]), host: ip, timeout: CONNECT_MS },
+          {
+            connected: () => {
+              there.setTimeout(0);
+              // What it connected to is what was checked (never this machine's own, but a model server's allowed port).
+              if (ip !== "127.0.0.1" && !reachable(there.remoteAddress ?? "")) return void end();
+              client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+              if (head.length) there.write(head);
+              there.pipe(client);
+              client.pipe(there);
+            },
+            failed: end,
+          },
+        ));
+        there.on("timeout", end);
+        there.on("close", end);
+        client.on("error", end);
+        client.on("close", end);
+      },
+    },
+  );
   // A path too long for a socket, or nothing left to listen on: no way out, never a crash.
   const listening = await new Promise<boolean>((done) => {
     server.once("error", () => done(false));

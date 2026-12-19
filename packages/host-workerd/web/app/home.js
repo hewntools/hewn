@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Home: the first run, the grid of tools and widgets, and Edit Home; and who builds tools.
-import { api, appIcon, caps, commandBlock, enc, fail, glyphCells, h, holdRefreshes, invalidateCaps, menuFrom, menuGlyph, openMenu, refreshesHeld, resumeRefreshes, rowCells, setWallpaper, skeleton, svg, tintOf, tipFor, toast, withContextMenu } from "../kit.js";
+import { api, appIcon, caps, commandBlock, enc, fail, glyphCells, h, holdRefreshes, invalidateCaps, menuFrom, menuGlyph, openMenu, refreshesHeld, resumeRefreshes, rowCells, setWallpaper, skeleton, svg, tileOpener, tintOf, tipFor, toast, withContextMenu } from "../kit.js";
 import { agentTile, agentTileOf, buildJobs, jobPicker } from "./agents.js";
 import { connectDialog } from "./connect.js";
 import { PALETTE_GLYPHS } from "./glyphs.js";
@@ -1144,7 +1144,8 @@ function tile(c, { editHome, hide, renamed, moves, intoFolder, outOfFolder, badg
   const iconSlot = h("span", { class: "tile-icon" });
   // Not yet a tool (being built, or an agent's new tool waiting for you): it opens its build.
   const unbuilt = () => !c.version && (c.building ?? (c.held && { buildId: c.held }));
-  const el = h("div", { class: "tile", role: "button", tabindex: 0, "data-id": unbuilt() ? undefined : c.id }, iconSlot, label);
+  const el = h("div", { class: "tile", "data-id": unbuilt() ? undefined : c.id }, iconSlot, label);
+  let named = () => {};
   const render = (cap) => {
     Object.assign(c, cap);
     const paused = c.lastBuild?.paused;
@@ -1161,7 +1162,7 @@ function tile(c, { editHome, hide, renamed, moves, intoFolder, outOfFolder, badg
     badged?.();
     label.textContent = c.building ? buildingLabel(c.building) : c.name;
     label.classList.toggle("muted", !!c.building);
-    el.setAttribute("aria-label", c.building ? `${c.name}, building` : `${c.name}${failed ? ", last build failed" : paused ? ", build paused" : needsYou ? ", needs you" : ""}`);
+    named(c.building ? `${c.name}, building` : `${c.name}${failed ? ", last build failed" : paused ? ", build paused" : needsYou ? ", needs you" : ""}`);
     el.title = c.purpose ?? "";
   };
   const items = () => (unbuilt() ? [["Show build", () => go(`#/b/${unbuilt().buildId}`)]] : capabilityMenu(c, { rename: () => inlineRename(c, label, { onSaved: renamed }), editHome, ...(hide ? { onHome: true, setOnHome: (on) => !on && hide() } : {}), moves: moves?.(), intoFolder, outOfFolder }));
@@ -1174,8 +1175,7 @@ function tile(c, { editHome, hide, renamed, moves, intoFolder, outOfFolder, badg
     if (c.ready && c.requests > 0 && !c.held) await grantsSheet(c.id);
     return openCapability(c);
   };
-  el.addEventListener("click", () => open().catch(fail));
-  el.addEventListener("keydown", (e) => (e.key === "Enter" || e.key === " ") && e.target === el && (e.preventDefault(), open().catch(fail)));
+  named = tileOpener(el, () => open().catch(fail));
   withContextMenu(el, items, { title: () => menuTitle(c) });
   render(c);
   return { el, update: render };
