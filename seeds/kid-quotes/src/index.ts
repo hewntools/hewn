@@ -376,7 +376,8 @@ export const operations = {
       quote: {
         text: row.text,
         kid: row.kid_name,
-        initial: row.kid_name.trim().charAt(0).toUpperCase(),
+        // The first grapheme, so a name that starts with an emoji or an accent shows whole.
+        initial: (new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(row.kid_name.trim())[Symbol.iterator]().next().value?.segment ?? "").toUpperCase(),
         age: formatAge(row.birthdate, row.said_on),
         when: `${MONTHS[m - 1]} ${y}`,
         context: row.context,
@@ -384,7 +385,8 @@ export const operations = {
         size: row.text.length <= 48 ? "short" : row.text.length > 120 ? "long" : "",
       },
       caption,
-      more: total > 1,
+      // Another quote only when there's another that fits the widget.
+      more: fittingQuotes(db).length > 1,
       lives,
     };
   },

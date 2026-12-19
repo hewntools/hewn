@@ -4,6 +4,7 @@
   const app = document.getElementById("app");
   const toasts = document.getElementById("toasts");
   const HOUR = 3_600_000;
+  const STALE_MS = 30 * 60_000;
   const RATING_WORD = { none: "Too light", low: "Low", possible: "Possible", good: "Good" };
   const RANK = { none: 0, low: 1, possible: 2, good: 3 };
   const BROWSER_TZ = (() => {
@@ -571,7 +572,8 @@
     const t = S.tonight, d = S.dark;
     const head = `<div class="sec-head"><h2>Tonight</h2>${S.tonightDate ? `<span class="when">${esc(dayLong(S.tonightDate))}</span>` : ""}</div>`;
     let verdict;
-    // Nothing here fetches on a tap: the screen fetches once when it opens, and a schedule keeps tonight fresh.
+    // Nothing here fetches on a tap: the screen fetches when it opens (again if what's stored is older than the
+    // sources' half-hour cache), and a schedule keeps tonight fresh.
     const scheduleHint = `<p class="schedule-hint">To have tonight ready each evening, add a schedule for <b>fetch_tonight</b> on Aurora Watch's page in Hewn, say daily at 18:00.</p>`;
     if (t) {
       verdict = `<div class="verdict" data-rating="${esc(t.rating)}">
@@ -580,7 +582,7 @@
         ${scaleHTML(t.rating)}
         ${t.verdict ? `<p class="verdict-line">${esc(t.verdict)}</p>` : ""}
         <p class="reason">${esc(t.reason)}</p>
-        <div class="actions-row"><span class="fetched">Fetched ${esc(fetchedText(t.fetched_at))}</span></div>
+        <div class="actions-row"><span class="fetched">Fetched ${esc(fetchedText(t.fetched_at))}${S.fetch === "fetching" ? " · updating…" : S.fetch === "failed" ? " · couldn't update just now" : ""}</span></div>
         ${scheduleHint}
       </div>`;
     } else if (S.fetch === "fetching") {
@@ -944,7 +946,10 @@
     S.loadError = [dw, t, n].find((x) => !x.ok)?.message ?? null;
     renderMain();
 
-    if (!S.tonight && !S.autoTried && !S.loadError) {
+    // Fetch quietly on open when tonight isn't stored, or when it was fetched over half an hour ago (the sources
+    // cache that long): with no Refresh, opening the screen is how it updates between scheduled fetches.
+    const stale = !!S.tonight && !(Date.now() - Date.parse(S.tonight.fetched_at) < STALE_MS);
+    if ((!S.tonight || stale) && !S.autoTried && !S.loadError) {
       S.autoTried = true;
       S.fetch = "fetching";
       renderTonight();

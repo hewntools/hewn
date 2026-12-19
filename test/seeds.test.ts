@@ -10,7 +10,7 @@ import { USER } from "@hewntools/core/auth.ts";
 import { readSample, scanFiles } from "@hewntools/core/bundle.ts";
 import { text } from "@hewntools/core/files.ts";
 import { readShelf } from "@hewntools/cli/shelf.ts";
-import { widgetData as auroraWidget } from "../seeds/aurora-watch/src/widget.ts";
+import { BLUR_PAD, widgetData as auroraWidget } from "../seeds/aurora-watch/src/widget.ts";
 import { installFrom, setup } from "./helpers.ts";
 
 const SEEDS = resolve(import.meta.dirname, "../seeds");
@@ -129,16 +129,17 @@ describe("seeds", () => {
     const w = auroraWidget(place, f, Date.parse("2026-12-15T16:00:00Z")) as any;
     for (const key of ["x", "s", "m", "l"]) {
       const sky = w[key];
-      const free = (x0: number, y0: number, x1: number) => x1 <= sky.w - 36 || y0 >= 36;
+      // What the layout blurs paints past its shape, so it keeps that much further off.
+      const free = (x0: number, y0: number, x1: number, pad = 0) => x1 <= sky.w - 36 - pad || y0 >= 36 + pad;
       for (const s of sky.stars) assert.ok(free(s.x - s.r, s.y - s.r, s.x + s.r), `${key}: a star in the corner`);
-      for (const c of sky.clouds) assert.ok(free(c.cx - c.rx, c.cy - c.ry, c.cx + c.rx), `${key}: a cloud in the corner`);
+      for (const c of sky.clouds) assert.ok(free(c.cx - c.rx, c.cy - c.ry, c.cx + c.rx, BLUR_PAD.clouds), `${key}: a cloud's blur in the corner`);
       if (sky.moon) assert.ok(free(sky.moon.cx - sky.moon.halo, sky.moon.cy - sky.moon.halo, sky.moon.cx + sky.moon.halo), `${key}: the moon in the corner`);
       assert.ok(sky.curtains.length > 0, `${key}: Kp 9 draws curtains`);
       for (const c of sky.curtains) {
         // Each path holds rays drawn as M x top h width V bottom …; a path's box is what the check measures.
         const rays = [...c.d.matchAll(/M([\d.-]+) ([\d.-]+)h([\d.-]+)V/g)].map((m) => m.slice(1).map(Number));
         const [x0, y0, x1] = [Math.min(...rays.map((r) => r[0])), Math.min(...rays.map((r) => r[1])), Math.max(...rays.map((r) => r[0] + r[2]))];
-        assert.ok(free(x0, y0, x1), `${key}: a curtain in the corner`);
+        assert.ok(free(x0, y0, x1, BLUR_PAD.curtains), `${key}: a curtain's blur in the corner`);
       }
     }
   });
@@ -162,5 +163,17 @@ describe("seeds", () => {
     const { habitId: read } = await call("habits", "add_habit", { name: "Read twenty pages daily" });
     await call("habits", "add_habit", { name: "Meditationwithoutanyspaces" });
     assert.deepEqual((await call("habits", "widget_today")).next, { id: read, name: "Read twenty pages daily" });
+  });
+
+  test("kid quotes: the widget's avatar is the name's first grapheme; Another only when another quote fits", async () => {
+    await installFrom(t.platform, join(SEEDS, "kid-quotes"));
+    await call("kid-quotes", "add_kid", { name: "🦊 Fox" });
+    await call("kid-quotes", "add_quote", { kid: "🦊 Fox", text: "Foxes say hello with their tails.", said_on: "2025-05-01" });
+    assert.equal((await call("kid-quotes", "widget_kid_quote", { date: "2026-10-11" })).quote.initial, "🦊");
+    // A quote too long for the widget (over 280 characters) is no other quote to show.
+    await call("kid-quotes", "add_quote", { kid: "🦊 Fox", text: "And then ".repeat(40).trim() + ".", said_on: "2025-06-01" });
+    assert.equal((await call("kid-quotes", "widget_kid_quote", { date: "2026-10-11" })).more, false);
+    await call("kid-quotes", "add_quote", { kid: "🦊 Fox", text: "Clouds are sky pillows.", said_on: "2025-07-01" });
+    assert.equal((await call("kid-quotes", "widget_kid_quote", { date: "2026-10-11" })).more, true);
   });
 });

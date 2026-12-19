@@ -2,6 +2,8 @@
   { "name": "nothing yet", "operation": "widget_today", "input": {},
     "expect": { "count": 0, "total": 0, "all": false, "chain": false, "next": null, "four": [], "text": "No habits yet." } },
   { "name": "add a habit", "operation": "add_habit", "input": { "name": "Stretch" }, "expect": { "habitId": "$any" } },
+  { "name": "one habit has no chain: a chain of one link would read as an empty pill", "operation": "widget_today", "input": {},
+    "expect": { "count": 0, "total": 1, "chain": false, "four": [{ "name": "Stretch", "done": false }] } },
   { "name": "add another", "operation": "add_habit", "input": { "name": "Read 20 pages" }, "expect": { "habitId": "$any" } },
   { "name": "a day with nothing done", "operation": "get_day", "input": { "date": "2026-10-01" },
     "expect": { "date": "2026-10-01", "habits": [{ "name": "Stretch", "done": false, "streak": 0 }, { "name": "Read 20 pages", "done": false, "streak": 0 }] } },

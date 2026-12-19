@@ -10,7 +10,7 @@
 .aw { position: relative; box-sizing: border-box; height: 100%; overflow: hidden; display: flex; flex-direction: column; color: #f2f4ff;
   font: 13px/1.25 system-ui, -apple-system, "Segoe UI", sans-serif;
   --sky-top: light-dark(#141b45, #070b1f); --sky-low: light-dark(#2c3a7a, #18224f);
-  --dusk-top: light-dark(#34508f, #1f3466); --dusk-low: light-dark(#a9bedf, #5a76a6);
+  --dusk-top: light-dark(#34508f, #1f3466); --dusk-low: light-dark(#6a82b8, #5a76a6);
   --ridge: light-dark(#0b1030, #03050d); --ridge-2: light-dark(#1a2353, #0b1029);
   --aurora: #5fe0a0; --violet: light-dark(#c6b0ff, #b9a1ff); --moon: light-dark(#f7edcb, #f1e4b6); --moon-dark: light-dark(#2a325c, #1c2244);
   --cloud: light-dark(#8d95ad, #5b637c); --star: light-dark(#ffffff, #e9edff); --window: light-dark(#ffd27a, #f5c562);
@@ -65,7 +65,7 @@
 .aw.l .facts div { display: flex; flex-direction: column; gap: 1px; }
 .aw.l .facts b { font-size: 12.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .aw .word.w15 { font-size: 15px; } .aw .word.w17 { font-size: 17px; } .aw .word.w19 { font-size: 19px; } .aw .word.w22 { font-size: 22px; } .aw .word.w26 { font-size: 26px; }
-.aw .sub.wrap { white-space: normal; }
+.aw .sub.wrap, .aw .word.wrap { white-space: normal; }
 </style>
 
 <template data-size="strip">
@@ -83,7 +83,7 @@
   <div class="on">
     {{#rated}}<div class="word lvl-{{lvl}}">{{word}}</div><div class="sub">{{#line}}{{line}}{{/line}}{{^line}}{{verdict}}{{/line}}</div>{{#best}}<div class="soft">Best {{best}}</div>{{/best}}{{/rated}}
     {{#unfetched}}<div class="word w17">Not fetched yet</div><div class="sub">{{darkFrom}}</div><div class="soft">Open to fetch tonight</div>{{/unfetched}}
-    {{#noplace}}<div class="word w19">Choose your place</div><div class="soft clip2">Open to choose where you watch from</div>{{/noplace}}
+    {{#noplace}}<div class="word w19 wrap">Choose your place</div><div class="soft clip2">Open to choose where you watch from</div>{{/noplace}}
   </div>
 </div>
 </template>

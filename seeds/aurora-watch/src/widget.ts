@@ -32,6 +32,10 @@ function rng(seed: string) {
   };
 }
 
+// How far past their shapes the layout's CSS blurs paint (about twice the blur's radius): clouds 6 px, curtains 1.2 px.
+// What blurs is kept that much further from the icon corner, since the check measures shapes, not paint.
+export const BLUR_PAD = { clouds: 12, curtains: 3 };
+
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -42,7 +46,7 @@ function sky(size: Size, s: SkyIn) {
   const { w: W, h: H, hz: hzShare } = SIZES[size];
   const R = rng(`${s.seed}|${size}`);
   const hz = H * hzShare;
-  const clear = (x0: number, y0: number, x1: number, y1: number) => x1 <= W - KEEP || y0 >= KEEP;
+  const clear = (x0: number, y0: number, x1: number, y1: number, pad = 0) => x1 <= W - KEEP - pad || y0 >= KEEP + pad;
   const moonB = Math.max(0, Math.min(1, s.moon ?? 0));
   const cloud = s.known && s.cloud !== null ? Math.max(0, Math.min(100, s.cloud)) / 100 : 0;
   const need = kpNeeded(s.place.latitude, s.place.longitude);
@@ -100,9 +104,9 @@ function sky(size: Size, s: SkyIn) {
         const env = Math.sin(Math.PI * t) ** 0.6;
         const y = base - amp * Math.sin(x * freq + ph);
         const wR = step * 0.85;
-        const right = x + wR > W - KEEP ? 1 : 0;
+        const right = x + wR > W - KEEP - BLUR_PAD.curtains ? 1 : 0;
         let top = y - hMax * env * (0.5 + 0.5 * R());
-        if (right) top = Math.max(top, KEEP + 1);
+        if (right) top = Math.max(top, KEEP + 1 + BLUR_PAD.curtains);
         if (y - top < 3) continue;
         parts[right][R() < 0.5 ? 0 : 1] += `M${r1(x)} ${r1(top)}h${r1(wR)}V${r1(y)}h${r1(-wR)}Z`;
       }
@@ -122,7 +126,7 @@ function sky(size: Size, s: SkyIn) {
       const cx = R() * W * 1.1 - W * 0.05, cy = H * hzShare * (0.12 + R() * 0.7);
       const rx = W * (0.1 + R() * 0.16) * (0.6 + cloud * 0.7), ry = H * (0.05 + R() * 0.06);
       const o = (0.4 + 0.5 * R()) * cloud;
-      if (!clear(cx - rx, cy - ry, cx + rx, cy + ry)) continue;
+      if (!clear(cx - rx, cy - ry, cx + rx, cy + ry, BLUR_PAD.clouds)) continue;
       clouds.push({ cx: r1(cx), cy: r1(cy), rx: r1(rx), ry: r1(ry), o: r2(o) });
     }
   }
@@ -201,6 +205,8 @@ export function widgetData(place: Place | null, f: Forecast | null, nowMs: numbe
       text: "No place chosen yet: choose where you watch from in Aurora Watch, and it rates each night's chances there.",
       noplace: true,
       dusk: true,
+      // The hills at dusk, no stars or aurora: the words at the bottom sit on them (dusk alone is too light for them).
+      ...skies({ seed: "noplace", dark: false, known: false, kp: null, cloud: null, moon: null, place: { name: "", latitude: 65, longitude: 0, timezone: "UTC" } }),
     };
   }
   const tz = place.timezone;
