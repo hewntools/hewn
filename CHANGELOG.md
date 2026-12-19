@@ -39,6 +39,7 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 - **The browser that checks a tool's screens quits when Hewn does.** Hewn draws a new or changed tool's screens and widgets in a headless browser before they go live. When the Hewn that ran that check was killed, or ended by a timeout, the browser stayed running. Now the browser quits when the Hewn that started it is gone, however that Hewn ended. The profile folder it leaves (`hewn-browser-…`, in `tmp` in Hewn's data folder) goes at the next check, or when Hewn starts. Folders that an older Hewn left in the system's temp folder are removed by hand. See [Troubleshooting](docs/troubleshooting.md#building).
 - A new tool or connection that an agent made lost its icon while it waited for your approval: Home and Accounts showed its initials until you allowed it. It now keeps the icon its build drew.
 - While a tool was being built, or waited for your approval, an open Home read that build's whole log from the database every three seconds. It now reads only what the tile shows.
+- **A tool you hid from Home can be brought back.** **Show on Home** was only in the menu of the tool's tile on Home, and a hidden tool has no tile there. It is now a switch in the tool's ••• menu on its own page and on its Info page too, and search marks a hidden tool *not on Home*. See [Using Hewn](docs/using-hewn.md#home).
 
 ## 0.4.16 (2026-12-17)
 

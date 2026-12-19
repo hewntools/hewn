@@ -24,9 +24,10 @@ import {
 import { go, goAfter, goWith, put, routeAgain } from "./frame.js";
 import { grantsSheet } from "./grants.js";
 import { shareSheet } from "./share.js";
+import { storedEntry } from "./home.js";
 import { toolWidgetsSheet } from "./widgets.js";
 
-export { askFix, askFixLatest, capabilityMenu, changeHref, download, fixButton, inlineRename, instructionsSheet, memoryNotice, openCapability, openChange, fixSuspended, resumeSuspended, rollbackTo, suspendedText, toolActions, wideOnly };
+export { askFix, askFixLatest, capabilityMenu, changeHref, download, fixButton, homeSwitch, inlineRename, instructionsSheet, memoryNotice, openCapability, openChange, fixSuspended, resumeSuspended, rollbackTo, suspendedText, toolActions, wideOnly };
 
 // ---------- tool actions (menu, change, rename, delete, icon, versions) ----------
 
@@ -103,7 +104,7 @@ const fixButton = (onclick, cls = "sm") => h("button", { class: cls, type: "butt
 
 /** A tool's actions in a top bar (Info, a version's page): Change…, then `extra` (Share…), and •••. */
 function toolActions(c, { rename, extra } = {}) {
-  const more = h("button", { "aria-label": "More", onclick: () => menuFrom(more, capabilityMenu(c, { rename })) }, "•••");
+  const more = h("button", { "aria-label": "More", onclick: async () => menuFrom(more, capabilityMenu(c, { rename, ...(await homeSwitch(c)) })) }, "•••");
   return h("div", { class: "glass-bar" }, h("a", { href: changeHref(c) }, "Change…"), extra, more);
 }
 
@@ -111,10 +112,31 @@ function toolActions(c, { rename, extra } = {}) {
 const wideOnly = (el) => (el.classList.add("wide-only"), el);
 
 /**
+ * Whether a tool is on Home (Edit Home's × takes it off), and a way to put it back or take it off, for its menu away
+ * from Home, where its tile isn't to be seen; nothing for a connection (never on Home), or when Home can't be read.
+ */
+async function homeSwitch(c) {
+  if (c.kind === "connection") return {};
+  const { layout } = await api("/home").catch(() => ({ layout: null }));
+  const entry = layout?.find((e) => e.type === "icon" && e.id === c.id);
+  return entry ? { onHome: !entry.hidden, setOnHome: (on) => setOnHome(c, on).catch(fail) } : {};
+}
+/** The tool's icon on Home shown or hidden, the rest of Home's layout as it's stored. */
+async function setOnHome(c, on) {
+  const { layout } = await api("/home");
+  const entries = layout.map((e) => storedEntry(e.type === "icon" && e.id === c.id ? { ...e, hidden: !on } : e));
+  await api("/home/layout", { method: "PUT", body: { entries } });
+  invalidateCaps();
+  toast(on ? `${c.name} is on Home again` : `${c.name} is off Home. Search still finds it.`);
+}
+
+/**
  * The tool menu, grouped (F7): use · look closer · personalise · delete. The same on Home, Info and opened tools.
  * `change`: what Change… does where it isn't a new page (an opened tool's drawer, which keeps the tool where it is).
+ * `onHome`, `setOnHome`: "Show on Home", a switch: on while the tool is on Home; off, it has no tile there to open
+ * this menu from, so its page and Info are where it comes back.
  */
-function capabilityMenu(c, { rename, editHome, hidden, show, change, moves } = {}) {
+function capabilityMenu(c, { rename, editHome, onHome, setOnHome, change, moves } = {}) {
   const id = enc(c.id);
   const connection = c.kind === "connection";
   return [
@@ -132,7 +154,7 @@ function capabilityMenu(c, { rename, editHome, hidden, show, change, moves } = {
     ["Set icon…", () => iconDialog(c).catch(fail)],
     ["Share…", () => shareSheet(c).catch(fail)],
     ["Export data", () => download(`/api/capabilities/${id}/export`)],
-    hidden && show && ["Show on Home", show],
+    onHome !== undefined && setOnHome && ["Show on Home", () => setOnHome(!onHome), { checked: onHome }],
     // Its tile on Home, one place earlier or later (#272).
     ...(moves ?? []),
     editHome && ["Edit Home", editHome],

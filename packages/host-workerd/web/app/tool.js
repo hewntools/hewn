@@ -8,7 +8,7 @@ import { grantsSheet } from "./grants.js";
 import { askFeedbackOnOpen, intakeView } from "./intake.js";
 import { runFailure } from "./schedules.js";
 import { shareButton } from "./share.js";
-import { askFix, capabilityMenu, fixButton, inlineRename, rollbackTo, wideOnly } from "./tool-actions.js";
+import { askFix, capabilityMenu, fixButton, homeSwitch, inlineRename, rollbackTo, wideOnly } from "./tool-actions.js";
 
 export { appBar, appPage, field, runnableOps, runPage, sidePill };
 
@@ -27,7 +27,7 @@ function appBar(c, { onChange, preview, back } = {}) {
   }
   const name = h("span", {}, c.name);
   // Its Change… (the bar's, or •••'s on a phone) opens the drawer: the tool stays as it is.
-  const more = h("button", { "aria-label": "More", onclick: () => menuFrom(more, capabilityMenu(c, { rename: () => inlineRename(c, name), change: () => onChange?.() })) }, "•••");
+  const more = h("button", { "aria-label": "More", onclick: async () => menuFrom(more, capabilityMenu(c, { rename: () => inlineRename(c, name), change: () => onChange?.(), ...(await homeSwitch(c)) })) }, "•••");
   const change = h("button", { class: "wide-only", "aria-pressed": "false", onclick: () => onChange?.() }, "Change…");
   const version = h("span", { class: "pill", hidden: !c.version }, c.version ? `v${c.version}` : "");
   const el = bar({

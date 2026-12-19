@@ -3459,6 +3459,74 @@ export const operations = {
     }
   });
 
+  await step("a tool taken off Home with Edit Home's × comes back: \"Show on Home\" is a switch in its menu on its own page and on Info, where it has no tile; search marks it \"not on Home\"", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-back-"));
+    cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
+    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "back-counter", name: "Back Counter" }));
+    const installed = await sv.admin("install", { name: "Back Counter", purpose: "Show on Home", dir, wait: true });
+    rmSync(dir, { recursive: true, force: true });
+    if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    const hiddenNow = async () => (await okJson("Home", ownerApi("/home"))).layout.find((e: any) => e.type === "icon" && e.id === "back-counter")?.hidden === true;
+    // Saved: Home's stored layout says so (a toast from before may still be showing).
+    const until = async (hidden: boolean) => {
+      for (let i = 0; i < 50 && (await hiddenNow()) !== hidden; i++) await page.waitForTimeout(100);
+      if ((await hiddenNow()) !== hidden) throw new Error(hidden ? "still on Home" : "still off Home");
+    };
+    const TILE = '.home-grid > .tile[data-id="back-counter"]';
+    // The switch in an open menu: its role, whether it's on, and whether the check shows.
+    const switchIn = () => page.locator('.menu.context [role="menuitemcheckbox"]', { hasText: "Show on Home" }).evaluate((b: Element) => ({ checked: b.getAttribute("aria-checked"), check: !!b.querySelector(".menu-check") }));
+    const more = () => page.locator(".glass-bar").getByRole("button", { name: "More" }).first();
+    try {
+      // Off Home with Edit Home's ×, as the owner does it.
+      await page.goto(`${web}/#/`);
+      await page.reload();
+      await page.locator(TILE).waitFor();
+      await page.locator(".home-edit").click();
+      // The tiles wiggle in Edit Home, so the × is never still: clicked where it is.
+      await page.getByRole("button", { name: "Hide Back Counter from Home" }).click({ force: true });
+      await page.getByRole("button", { name: "Done" }).click();
+      await page.waitForFunction((sel: string) => document.querySelector(sel)?.hasAttribute("hidden"), TILE);
+      if (!(await hiddenNow())) throw new Error("the × didn't take the tool off Home");
+      // Search finds it, marked.
+      await page.getByRole("button", { name: "Search and commands" }).click();
+      await page.getByPlaceholder("Search tools, pages and actions").fill("Back Counter");
+      const found = page.locator(".palette-item").filter({ has: page.locator(".grow", { hasText: /^Back Counter$/ }) });
+      await found.waitFor();
+      if ((await found.locator(".pill").textContent()) !== "not on Home") throw new Error(`search's line for a tool off Home: ${await found.textContent()}`);
+      await page.keyboard.press("Escape");
+      // Its own page: the switch is off, and puts it back.
+      await page.goto(`${web}/#/app/back-counter`);
+      await more().click();
+      const offThere = await switchIn();
+      if (offThere.checked !== "false" || offThere.check) throw new Error(`on the tool's page, Show on Home: ${JSON.stringify(offThere)}`);
+      await page.locator('.menu.context [role="menuitemcheckbox"]', { hasText: "Show on Home" }).click();
+      await page.getByText("Back Counter is on Home again").waitFor();
+      await until(false);
+      // Info: on now, with its check; off from there, and back on.
+      await page.goto(`${web}/#/c/back-counter`);
+      await more().click();
+      const onInfo = await switchIn();
+      if (onInfo.checked !== "true" || !onInfo.check) throw new Error(`on Info, Show on Home: ${JSON.stringify(onInfo)}`);
+      await page.locator('.menu.context [role="menuitemcheckbox"]', { hasText: "Show on Home" }).click();
+      await page.getByText("Back Counter is off Home. Search still finds it.").waitFor();
+      await until(true);
+      await more().click();
+      if ((await switchIn()).checked !== "false") throw new Error("Info's switch didn't follow");
+      await page.locator('.menu.context [role="menuitemcheckbox"]', { hasText: "Show on Home" }).click();
+      await until(false);
+      // On Home its tile is back, and its own menu has the switch on.
+      await page.goto(`${web}/#/`);
+      await page.locator(`${TILE}:not([hidden])`).waitFor();
+      await page.locator(TILE).click({ button: "right" });
+      const onHome = await switchIn();
+      if (onHome.checked !== "true" || !onHome.check) throw new Error(`on Home, the tile's Show on Home: ${JSON.stringify(onHome)}`);
+      await page.keyboard.press("Escape");
+    } finally {
+      const gone = await ownerApi("/capabilities/back-counter", "DELETE", { confirm: "back-counter" });
+      if (gone.status !== 200) throw new Error(`deleting Back Counter: ${gone.status}`);
+    }
+  });
+
   await step("a widget its tool draws shows on Home at every size it offers, on a desktop and a phone, in light and dark, beside a card widget of the same tool; nothing its tool wrote runs or loads there, and markup in its data is text (#264)", async () => {
     // The fixture's hostile widget can't go live: the check fails a layout that holds what Hewn leaves out (hewn
     // #265). So the tool is installed without it, and its layout, filled as Hewn fills one, is posted straight to a
