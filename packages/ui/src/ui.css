@@ -55,7 +55,7 @@
      top) and --sheen (a light from the top, which a glass surface draws over its tint). --glass-dim is how bright
      what is behind the glass stays: all of it here, less in dark mode, so light text reads over a white page too. */
   --hl: inset 0 1px 0 oklch(1 0 0), inset 0 0 0 1px oklch(1 0 0 / 0.5);
-  --sheen: linear-gradient(oklch(1 0 0 / 0.35), oklch(1 0 0 / 0.07) 34%, transparent 56%);
+  --sheen: linear-gradient(oklch(1 0 0 / 0.26), oklch(1 0 0 / 0.05) 34%, transparent 56%);
   --glass-dim: 1;
   --wp-l: 0.88; --wp-c: 0.07; --wp-a: 0.45;
   --log-bg: oklch(0.2 0.015 260);
@@ -89,7 +89,7 @@
     --shadow-lg: inset 0 1px 0 oklch(1 0 0 / 0.06), 0 24px 60px oklch(0 0 0 / 0.5);
     --glow: 0 0 10px var(--accent); --glow-tint: color-mix(in oklch, var(--accent) 45%, transparent);
     --hl: inset 0 1px 0 oklch(1 0 0 / 0.22), inset 0 0 0 1px oklch(1 0 0 / 0.06);
-    --sheen: linear-gradient(oklch(1 0 0 / 0.06), oklch(1 0 0 / 0.014) 34%, transparent 56%); --glass-dim: 0.62;
+    --sheen: linear-gradient(oklch(1 0 0 / 0.045), oklch(1 0 0 / 0.01) 34%, transparent 56%); --glass-dim: 0.62;
     --wp-l: 0.45; --wp-c: 0.1; --wp-a: 0.2;
     --log-bg: oklch(0.13 0.01 260); --log-text: oklch(0.8 0.03 150);
     --field: oklch(0 0 0 / 0.24); --field-border: oklch(1 0 0 / 0.14); --field-inset: inset 0 1px 2px oklch(0 0 0 / 0.25);
@@ -115,7 +115,7 @@
   --shadow-lg: inset 0 1px 0 oklch(1 0 0 / 0.06), 0 24px 60px oklch(0 0 0 / 0.5);
   --glow: 0 0 10px var(--accent); --glow-tint: color-mix(in oklch, var(--accent) 45%, transparent);
     --hl: inset 0 1px 0 oklch(1 0 0 / 0.22), inset 0 0 0 1px oklch(1 0 0 / 0.06);
-    --sheen: linear-gradient(oklch(1 0 0 / 0.06), oklch(1 0 0 / 0.014) 34%, transparent 56%); --glass-dim: 0.62;
+    --sheen: linear-gradient(oklch(1 0 0 / 0.045), oklch(1 0 0 / 0.01) 34%, transparent 56%); --glass-dim: 0.62;
     --wp-l: 0.45; --wp-c: 0.1; --wp-a: 0.2;
   --log-bg: oklch(0.13 0.01 260); --log-text: oklch(0.8 0.03 150);
     --field: oklch(0 0 0 / 0.24); --field-border: oklch(1 0 0 / 0.14); --field-inset: inset 0 1px 2px oklch(0 0 0 / 0.25);
@@ -613,8 +613,8 @@ body.resizing iframe { pointer-events: none; }
 
 /* ---------- Edit Home: gentle wiggle, remove and size controls ---------- */
 @keyframes ws-wiggle { from { transform: rotate(-0.6deg); } to { transform: rotate(0.6deg); } }
-.home-grid.editing > .tile, .home-grid.editing > .tile-widget { animation: ws-wiggle .34s ease-in-out infinite alternate; }
-.home-grid.editing > :nth-child(3n+1) { animation-delay: -.11s; } .home-grid.editing > :nth-child(3n+2) { animation-delay: -.23s; }
+.home-grid.editing > .tile, .home-grid.editing > .tile-widget { animation: ws-wiggle .27s ease-in-out infinite alternate; }
+.home-grid.editing > :nth-child(3n+1) { animation-delay: -.09s; } .home-grid.editing > :nth-child(3n+2) { animation-delay: -.18s; }
 .home-grid.editing .more, .home-grid.editing .badge { display: none; }
 .edit-x { position: absolute; top: -6px; left: 14px; width: 24px; height: 24px; min-height: 0; padding: 0; border-radius: 8px; font-size: 13px; background: var(--surface-overlay); border: 1px solid var(--border-strong); box-shadow: var(--shadow); z-index: 2; }
 .tile-widget .edit-x { top: -8px; left: -8px; }

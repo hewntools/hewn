@@ -971,6 +971,10 @@ function openFolder(f, tiles, { editing = () => false, out, byTouch } = {}) {
   }
   document.body.append(dlg);
   dlg.showModal();
+  // A name on two lines in the last row runs below its tile: the panel keeps that much more room at its bottom.
+  const lastTop = Math.max(...tiles.map((t) => t.offsetTop));
+  const tall = (l) => l && l.getBoundingClientRect().height > parseFloat(getComputedStyle(l).lineHeight) * 1.5;
+  inner.classList.toggle("long-names", tiles.some((t) => t.offsetTop === lastTop && tall(t.querySelector(".tile-label"))));
   byTouch?.panel(dlg, inner, (el) => (out?.(el), dlg.close()));
   return dlg;
 }

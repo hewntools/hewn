@@ -3729,6 +3729,89 @@ export const operations = {
     }
   });
 
+  await step("the owner's first smoke round of 0.4.17: Refresh in a widget's menu shows Hewn's loader over the widget at once until the answer is in; in Edit Home a click on a widget opens nothing; an open folder whose last row has a name on two lines keeps as much room under it as under a name on one; a size's shape is one drawing with the box in its middle", async () => {
+    const before = await okJson("Home", ownerApi("/home"));
+    const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
+    for (const [id, name] of [["smoke-counter", "Smoke Counter"], ["smoke-planner", "Smoke Planner"]]) {
+      const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-smoke-"));
+      cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
+      editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id, name, widgets: m.widgets.map((w: any) => ({ ...w, sizes: ["small", "large"] })) }));
+      const installed = await sv.admin("install", { name, purpose: "Smoke round", dir, wait: true });
+      rmSync(dir, { recursive: true, force: true });
+      if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    }
+    const WIDGET = '.home-grid > .tile-widget[aria-label="Count, Smoke Counter widget"]';
+    const REFRESH = /\/api\/home\/widgets\/[^/]+\/refresh/;
+    try {
+      await okJson("placing the widget", ownerApi("/home/widgets", "POST", { id: "smoke-counter", widget: "count", size: "large" }));
+      await page.goto(`${web}/#/`);
+      await page.reload();
+      await page.locator(WIDGET).waitFor();
+      await page.emulateMedia({ reducedMotion: "reduce" });
+
+      // Refresh from the widget's menu: the loader at once, the drawing dimmed under it, both gone once the answer is in.
+      let answer = () => {};
+      await page.route(REFRESH, async (route: any) => (await new Promise<void>((done) => (answer = done)), route.continue()));
+      await page.locator(WIDGET).click({ button: "right" });
+      await page.getByRole("menuitem", { name: "Refresh" }).click();
+      await page.locator(`${WIDGET} > .wait-center > .loader`).waitFor({ timeout: 250 });
+      if (!(await page.locator(`${WIDGET}.refreshing`).count())) throw new Error("a refreshing widget isn't dimmed under the loader");
+      answer();
+      await page.locator(`${WIDGET} .loader`).waitFor({ state: "detached" });
+      if (await page.locator(`${WIDGET}.refreshing`).count()) throw new Error("the widget stays dimmed after its refresh");
+      await page.unroute(REFRESH);
+
+      // In Edit Home a click on the widget opens nothing, and Edit Home stays.
+      await page.locator(".home-edit").click();
+      await page.locator(".home-grid.editing").waitFor();
+      const box = (await page.locator(WIDGET).boundingBox())!;
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 3);
+      await page.waitForTimeout(400);
+      if (!page.url().endsWith("#/") || !(await page.locator(".home-grid.editing").count())) throw new Error(`a click on a widget in Edit Home went to ${page.url()}`);
+      // The size tag's shape: one SVG, the large box in the middle of its field.
+      const shape = await page.locator(`${WIDGET} .size-tag svg.size-shape`).evaluate((s: SVGSVGElement) => {
+        const [field, fill] = [...s.querySelectorAll("rect")].map((r) => ["x", "y", "width", "height"].map((k) => Number(r.getAttribute(k))));
+        return { side: s.viewBox.baseVal.width, field, fill };
+      });
+      const mid = (r: number[], i: number) => r[i] + r[i + 2] / 2;
+      if (mid(shape.fill, 0) !== shape.side / 2 || mid(shape.fill, 1) !== shape.side / 2 || mid(shape.field, 0) !== shape.side / 2) throw new Error(`the large size's shape isn't centred: ${JSON.stringify(shape)}`);
+      await page.locator(".topbar button", { hasText: "Done" }).click();
+      await page.locator(".home-grid:not(.editing)").waitFor();
+
+      // A folder of the two: the room under its last row, with a name on one line and on two.
+      const roomUnder = async () => {
+        await page.goto(`${web}/#/`);
+        await page.reload();
+        await page.locator(".home-grid > .tile[data-folder]").click();
+        // With motion reduced every change still runs for 0.01 ms: the room is read once that is over.
+        await page.waitForFunction(() => !document.getAnimations().length);
+        const room = await page.locator("dialog.folder[open]").evaluate((d: Element) => {
+          const labels = [...d.querySelectorAll(".tile-label")].map((l) => l.getBoundingClientRect());
+          return { under: d.getBoundingClientRect().bottom - Math.max(...labels.map((l) => l.bottom)), lines: Math.max(...labels.map((l) => Math.round(l.height))) };
+        });
+        await page.keyboard.press("Escape");
+        await page.locator("dialog.folder").waitFor({ state: "detached" });
+        return room;
+      };
+      const layout = (await okJson("Home", ownerApi("/home"))).layout.filter((e: any) => !(e.type === "icon" && (e.id === "smoke-counter" || e.id === "smoke-planner")));
+      await okJson("a folder of the two", ownerApi("/home/layout", "PUT", { entries: [...layout.map(storedEntry), { type: "folder", key: "smoke", name: "Smoke", ids: ["smoke-counter", "smoke-planner"] }] }));
+      for (const [id, name] of [["smoke-counter", "Count"], ["smoke-planner", "Plan"]]) await okJson(`${id} on one line`, ownerApi(`/capabilities/${id}/rename`, "POST", { name }));
+      const oneLine = await roomUnder();
+      await okJson("a name on two lines", ownerApi("/capabilities/smoke-planner/rename", "POST", { name: "The household's money planner" }));
+      const twoLines = await roomUnder();
+      if (twoLines.lines <= oneLine.lines || Math.abs(twoLines.under - oneLine.under) > 2) throw new Error(`the room under a folder's last row: ${oneLine.under} px under one line, ${twoLines.under} px under two (${oneLine.lines} and ${twoLines.lines} px tall)`);
+    } finally {
+      await page.unroute(REFRESH).catch(() => {});
+      await page.emulateMedia({ reducedMotion: null });
+      for (const id of ["smoke-counter", "smoke-planner"]) {
+        const gone = await ownerApi(`/capabilities/${id}`, "DELETE", { confirm: id });
+        if (gone.status !== 200) throw new Error(`deleting ${id}: ${gone.status}`);
+      }
+      await okJson("Home's layout as it was", ownerApi("/home/layout", "PUT", { entries: before.layout.map(storedEntry), sort: null }));
+      await okJson("the tools' order as it was", ownerApi("/home/order", "PUT", { ids: orderBefore }));
+    }
+  });
+
   await step("a widget's sizes are shapes, never letters or words, in a tool's Widgets… sheet and in a proposed widget's pill and opened line; a screen reader hears each size's words (#390)", async () => {
     const before = await okJson("Home", ownerApi("/home"));
     const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
