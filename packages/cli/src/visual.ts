@@ -31,7 +31,7 @@ export const FIT_TRACK = "0.6px";
 /** A probe's width at 100 px in Arial, and so in Liberation Sans and Arimo: another width means none of them is here. */
 const FIT_PROBE = { text: "Hamburgefonstiv 0123456789", width: 1339.84 };
 /** In the build's log when the fit can't be measured. */
-export const NO_FIT_FONT = "the widgets' fit isn't measured: this machine has none of Arial, Liberation Sans or Arimo (on Linux, install fonts-liberation)";
+export const NO_FIT_FONT = "the widgets' fit, tap sizes and icon corner aren't measured: this machine has none of Arial, Liberation Sans or Arimo (on Linux, install fonts-liberation)";
 
 /**
  * The widget sheet: every widget in every size it offers, at Home's sizes. A card is drawn by the platform renderer;
@@ -120,7 +120,8 @@ const sayOf = (f, part) => (line) => {
   console.error(\`widget \${f.label}\${f.shows === "dark" ? ", in dark" : ""}\${part ? \`, with "\${part}" shown\` : ""}: \${line}\`);
 };
 // What the frame said of a drawing (d), held to the rules. Where a text ends is measured only in the fit's own
-// fonts: in any other it would be the machine's verdict, so it isn't given.
+// fonts: in any other it would be the machine's verdict, so it isn't given. Whether content is cut off or scrolls,
+// how big a tap target is and what sits in the corner all follow where text ends, so none is judged without them.
 const judge = (f, d = f.drawn, part) => {
   const say = sayOf(f, part);
   if (d.dropped?.length) return say(\`a widget runs no script, takes no link, form or frame, and loads nothing from outside. Take out of \${f.layout}: \${d.dropped.join(", ")}\`);
@@ -158,10 +159,15 @@ const shownParts = async (f) => {
   for (const id of new Set((f.view.taps ?? []).filter((t) => typeof t.show === "string").map((t) => t.show))) {
     if (Date.now() >= until) break;
     const d = await toggle(f, id, until);
-    if (!d) continue;
+    // No answer (in time): the part may be shown, so the walk ends there, and no other part is judged beside it.
+    if (!d) break;
     if (d.missing) sayOf(f)(\`a tap shows "\${id}", and no part of the widget has that id at this size. Give the part id="\${id}".\`);
-    // Hidden again with a moment of its own past the walk's end, so the picture isn't taken with it shown.
-    else judge(f, d, id), await toggle(f, id, Math.max(until, Date.now() + 1500));
+    else {
+      judge(f, d, id);
+      // Hidden again with a moment of its own past the walk's end, so the picture isn't taken with it shown. A frame
+      // that doesn't answer may have it shown still: the walk ends there, so no other part is judged beside it.
+      if (!(await toggle(f, id, Math.max(until, Date.now() + 1500)))) break;
+    }
   }
   f.walked = scheme;
 };
@@ -231,6 +237,8 @@ export interface VisualRequest {
    * that's a copy.
    */
   measure?: boolean;
+  /** Tests only: one of Hewn's own files (`/_platform/NAME`), served in place of Hewn's. */
+  platformAssets?: Record<string, string>;
 }
 
 export interface VisualResult {
@@ -343,7 +351,7 @@ async function serveCandidate(req: VisualRequest) {
     const url = new URL(r.url ?? "/", web);
     const asset = /^\/_platform\/([a-z.-]+)$/.exec(url.pathname)?.[1];
     if (asset) {
-      const data = await sourceAsset(`platform-ui/${asset}`);
+      const data = req.platformAssets?.[asset] ?? (await sourceAsset(`platform-ui/${asset}`));
       if (data) return void res.writeHead(200, { "content-type": asset.endsWith(".css") ? "text/css; charset=utf-8" : "text/javascript; charset=utf-8", "access-control-allow-origin": "*" }).end(data);
     }
     if (req.widgets) {

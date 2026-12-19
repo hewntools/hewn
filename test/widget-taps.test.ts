@@ -425,6 +425,36 @@ describe("taps in a tool's own widget: the check's sheet, in a real browser", ()
     for (const [name, , , found] of cases) assert.deepEqual(about(r.errors, name), found, name);
   });
 
+  test("the walk over a widget's shown parts ends at a frame that doesn't answer, and within its time however slowly the frame answers: no part after that is judged", { skip }, async () => {
+    // Hewn's frame, changed for this test only: it never answers a show of "stuck" or the hide of "nohide", and
+    // answers each show and hide of a "slow-" part 1.4 s late (each walk has 6 s).
+    const source = readFileSync(join(import.meta.dirname, "../packages/ui/src/widget-frame.js"), "utf8");
+    const at = `  if (e.data?.type === "show") {\n`;
+    assert.equal(source.split(at).length, 2, "the frame's show handler moved: change this test with it");
+    const patched = source.replace(at, `  if (e.data?.type === "show" && e.data.id === "stuck") return;
+  if (e.data?.type === "show" && e.data.id === "nohide" && !document.getElementById("nohide")?.hidden) return;
+  if (e.data?.type === "show" && String(e.data.id).startsWith("slow-")) {
+    toggle(e.data.id);
+    const n = e.data.n;
+    return void setTimeout(() => said({ n }), 1400);
+  }
+${at}`);
+    const css = ".t { padding: 40px 0 0; font-size: 10px; } .t s { display: inline-block; width: 36px; height: 36px; } .t b { display: block; width: 10px; height: 10px; }";
+    const parts = (ids: string[]) => `<div class="t">${ids.map((id) => `<s data-show="${id}" aria-label="Show ${id}">+</s>`).join("")}${ids.map((id) => `<p id="${id}" hidden><b data-run="toggle@1" aria-label="In ${id}">x</b></p>`).join("")}</div>`;
+    const widgets = [
+      own("showless", css, parts(["first", "stuck", "after"])),
+      own("hideless", css, parts(["nohide", "after"])),
+      own("slow", css, parts(["slow-1", "slow-2", "slow-3", "slow-4"])),
+    ];
+    const r = await chromiumCheck(browser)({ uiDir: t.home.root, manifest: {}, invoke: async () => null, widgets, platformAssets: { "widget-frame.js": patched } } as any);
+    const judged = (name: string, id: string) => about(r.errors, name).some((l) => l.includes(`"In ${id}"`));
+    // Each part before the walk ended is judged (its button is too small); none after.
+    assert.deepEqual(["first", "stuck", "after"].map((id) => judged("showless", id)), [true, false, false], about(r.errors, "showless").join("\n"));
+    assert.deepEqual(["nohide", "after"].map((id) => judged("hideless", id)), [true, false], about(r.errors, "hideless").join("\n"));
+    // 1.4 s for each show and hide: two parts fit in 6 s, the third's show is cut off by the end of the walk.
+    assert.deepEqual(["slow-1", "slow-2", "slow-3", "slow-4"].map((id) => judged("slow", id)), [true, true, false, false], about(r.errors, "slow").join("\n"));
+  });
+
   test("a tap target is what shows of it: one a part cuts to under 36 px fails with what shows; one cut out of sight takes no tap, so it has nothing to fail on", { skip }, async () => {
     // Rows of 44 px in a part that clips them, from 40 px down a widget whose box is 156 px tall inside its border:
     // the third shows 28 px, the fourth nothing.

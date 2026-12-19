@@ -437,7 +437,7 @@ describe("visual validation: widgets", () => {
   });
 
   test("a fit the check couldn't measure on this machine is said in the build's log, and doesn't fail it", async () => {
-    const note = "the widgets' fit isn't measured: this machine has none of Arial, Liberation Sans or Arimo (on Linux, install fonts-liberation)";
+    const note = "the widgets' fit, tap sizes and icon corner aren't measured: this machine has none of Arial, Liberation Sans or Arimo (on Linux, install fonts-liberation)";
     const platform = platformWith(t.home, () => widgetCounter, { attempts: 1, visualCheck: async () => ({ errors: [], screenshot: Buffer.from("png"), notes: [note] }) });
     const done = await build(platform);
     assert.equal(done.status, "promoted", done.log.join("\n"));

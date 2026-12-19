@@ -488,7 +488,7 @@ The tap attributes (`data-run`, `data-input`, `data-open`, `data-show`) never re
   - what is painted without an element of its own in the corner: a `::before` or `::after`, a shadow, the bright part of a gradient;
   - whether text can be read against its background. Nothing checks contrast.
 
-The fit and the corner are measured in the same fonts on every machine (the ones the card widgets are measured in, see [Rules](#rules)), whatever fonts the CSS names. On a machine with none of them, neither is measured, and the build's log says so. The sheet's picture shows the widget in the fonts the CSS names.
+The fit (content cut off, a part that scrolls), the size of a tap target and the corner are measured in the same fonts on every machine (the ones the card widgets are measured in, see [Rules](#rules)), whatever fonts the CSS names. On a machine with none of them, none of these is measured, and the build's log says so. The sheet's picture shows the widget in the fonts the CSS names.
 
 **Taps.** A part of the widget can take a tap of its own. Mark the element in the layout; a tap anywhere else on the widget goes where `open` says. There are three kinds:
 
