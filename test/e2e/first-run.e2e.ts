@@ -11,7 +11,8 @@
 // With E2E_REAL_BUILDER=1 the starter is built by the real builder (Claude Code, signed in on this
 // machine) and the builder check is the real one: the first run as a new user has it.
 // A Chromium-based browser must be installed (see `hewn doctor`, Visual check). Screenshots go to e2e-fr-*.png in the
-// temp folder, or in SHOTS_DIR when that's set.
+// temp folder, or in SHOTS_DIR when that's set. With OPEN_REQUESTS=1 each step that passes prints what the main page
+// still waits for (a failing one always does).
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, request as httpRequest } from "node:http";
 import { createRequire } from "node:module";
@@ -119,8 +120,8 @@ await page.addInitScript(() => {
     history[k] = (...a: any[]) => (console.log(`[trail] ${k} ${a[2]} ${new Error().stack?.split("\n").slice(2, 4).map((l) => l.trim()).join(" ") ?? ""}`), orig(...(a as [any, string, string])));
   }
   addEventListener("hashchange", () => console.log(`[trail] hashchange ${location.hash}`));
-  // What the page on screen still waits for: its fetches not answered, its streamed answers not ended and its event
-  // streams open, each with when it began. A page that waits for an answer that never comes draws nothing, and a
+  // What the page on screen still waits for: its fetches whose answers haven't ended (a JSON answer or a stream) and its
+  // event streams open, each with when it began. A page that waits for an answer that never comes draws nothing, and a
   // browser opens at most six connections to one host at a time (hewn #405). This document's own: a navigation ends them.
   const open = new Map<number, string>();
   let seq = 0;
@@ -134,8 +135,9 @@ await page.addInitScript(() => {
     const done = () => void open.delete(id);
     return origFetch(input, init).then(
       (res) => {
-        // Answered; a stream (postStream) stays open until its body ends, read from a copy so the page's is untouched.
-        if (!res.headers.get("content-type")?.startsWith("text/event-stream") || !res.body) return done(), res;
+        // Open until its body ends (a JSON answer read to its end, a stream closed), read from a copy so the page's is
+        // untouched.
+        if (!res.body) return done(), res;
         const reader = res.clone().body!.getReader();
         const drain = (): Promise<void> => reader.read().then((r) => (r.done ? void done() : drain()), done);
         void drain();
@@ -189,7 +191,11 @@ const askAfresh = async () => {
       .catch((e: Error) => `failed: ${e.message.split("\n")[0]}`)
       .then((r) => `${r} after ${Date.now() - t0} ms`);
   };
-  const cookie = (await page.context().cookies(web)).map((c: any) => `${c.name}=${c.value}`).join("; ");
+  const cookie = await page
+    .context()
+    .cookies(web)
+    .then((cs: any[]) => cs.map((c) => `${c.name}=${c.value}`).join("; "))
+    .catch(() => "");
   const here = within(
     new Promise<string>((ok, no) => {
       const q = httpRequest(`${base}/api/capabilities`, { headers: { host: `hewn.localhost:${port}`, cookie, "x-hewn-ui": "1" }, timeout: 6000 }, (r) => (r.resume(), r.on("end", () => ok(`${r.statusCode}`))));
@@ -4501,8 +4507,9 @@ export const operations = {
       if ((await hiddenNow()) !== hidden) throw new Error(hidden ? "still on Home" : "still off Home");
     };
     const TILE = '.home-grid > .tile[data-id="back-counter"]';
-    // The switch in an open menu: its role, whether it's on, and whether the check shows.
-    const switchIn = () => page.locator('.menu.context [role="menuitemcheckbox"]', { hasText: "Show on Home" }).evaluate((b: Element) => ({ checked: b.getAttribute("aria-checked"), on: b.querySelector<HTMLInputElement>("input.switch[inert]")?.checked, inert: !!b.querySelector("input.switch[inert]") }));
+    // The switch in an open menu, once Home's answer has filled it in: its role, whether it's on, and whether the check
+    // shows.
+    const switchIn = () => page.locator('.menu.context [role="menuitemcheckbox"][aria-checked]', { hasText: "Show on Home" }).evaluate((b: Element) => ({ checked: b.getAttribute("aria-checked"), on: b.querySelector<HTMLInputElement>("input.switch[inert]")?.checked, inert: !!b.querySelector("input.switch[inert]") }));
     const more = () => page.locator(".glass-bar").getByRole("button", { name: "More" }).first();
     // What Home's API is asked for: the switch and search read Home's folders and hidden tools alone, never Home's whole
     // layout (it carries every widget's last view).
@@ -4537,6 +4544,101 @@ export const operations = {
       // for as that page goes, isn't opened on the next one.
       await page.goto(`${web}/#/app/back-counter`);
       await page.locator(".app-frame").waitFor();
+      // ••• opens its menu at once, Show on Home's line in it from the start, doing nothing, until Home's answer fills it
+      // in, in place: the focus on it stays, a submenu a pointer opened stays, and a phone's sheet back from Manage draws
+      // it as it stands.
+      const heldFolders: (() => void)[] = [];
+      const holdFolders = (pg: any) => pg.route("**/api/home/folders", (r: any) => heldFolders.push(() => void r.fallback().catch(() => {})));
+      const answerFolders = async (pg: any = page) => {
+        for (let i = 0; i < 100 && !heldFolders.length; i++) await pg.waitForTimeout(20);
+        const answered = pg.waitForResponse((res: any) => new URL(res.url()).pathname === "/api/home/folders");
+        heldFolders.shift()?.();
+        await answered;
+      };
+      const lineIn = (pg: any) => pg.locator(".menu.context .menu-item", { hasText: "Show on Home" });
+      const lineIs = (pg: any = page) => lineIn(pg).evaluate((b: Element) => `${b.getAttribute("role")} ${b.getAttribute("aria-disabled") ?? "-"} ${b.getAttribute("aria-checked") ?? "-"} ${!!b.querySelector("input.switch")}`);
+      const PENDING = "menuitem true - false";
+      const FILLED = "menuitemcheckbox - false true";
+      const filled = (pg: any = page) => pg.waitForFunction(() => [...document.querySelectorAll(".menu.context .menu-item")].some((b) => b.querySelector("span")?.textContent === "Show on Home" && b.hasAttribute("aria-checked")));
+      const switched: string[] = [];
+      const icons = (r: any) => new URL(r.url()).pathname.startsWith("/api/home/icons/") && switched.push(r.method());
+      page.on("request", icons);
+      await holdFolders(page);
+      const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      try {
+        await more().click();
+        await page.locator(".menu.context").getByRole("menuitem", { name: "Open" }).waitFor();
+        if ((await lineIs()) !== PENDING) throw new Error(`Show on Home before Home answered: ${await lineIs()}`);
+        // Pressed before Home answered: nothing is sent, and the menu stays.
+        await lineIn(page).click({ force: true });
+        await page.waitForTimeout(200);
+        if (switched.length || !(await page.locator(".menu.context").count())) throw new Error(`Show on Home pressed before Home answered: sent ${switched}, menu ${await page.locator(".menu.context").count()}`);
+        // The keyboard on the line itself (Delete… is last, Manage before it): it stays there as the line fills in.
+        await page.keyboard.press("End");
+        await page.keyboard.press("ArrowUp");
+        await page.keyboard.press("ArrowUp");
+        const on = await page.evaluateHandle(() => document.activeElement);
+        const label = () => on.evaluate((el: Element | null) => el?.querySelector("span")?.textContent ?? el?.textContent);
+        if ((await label()) !== "Show on Home") throw new Error(`↑ from Manage is on ${await label()}`);
+        await answerFolders();
+        await filled();
+        if ((await lineIs()) !== FILLED) throw new Error(`Show on Home once Home answered: ${await lineIs()}`);
+        if (!(await on.evaluate((el: Element | null) => !!el && el === document.activeElement && el.isConnected))) throw new Error("the line the owner was on lost the focus as it filled in");
+        await page.keyboard.press("Escape");
+        // A pointer that opened Manage: it stays open as the line fills in.
+        await more().click();
+        const manage = page.locator(".menu.context").getByRole("menuitem", { name: "Manage" });
+        await manage.hover();
+        await page.locator('.menu.context [aria-haspopup="menu"][aria-expanded="true"]').waitFor();
+        await answerFolders();
+        await filled();
+        if ((await manage.getAttribute("aria-expanded")) !== "true" || (await page.locator(".menu.context").count()) !== 2) throw new Error("Home's answer put away the submenu the pointer opened");
+        for (let i = 0; i < 3 && (await page.locator(".menu.context").count()); i++) await page.keyboard.press("Escape");
+        // A tool in a folder has no switch here: the line says so, and goes on doing nothing.
+        await page.unroute("**/api/home/folders");
+        await page.route("**/api/home/folders", (r: any) => r.fulfill({ json: { folders: [{ key: "f", name: "Folder", ids: ["back-counter"] }], hidden: [] } }));
+        await more().click();
+        await lineIn(page).locator(".menu-aside", { hasText: "In a folder" }).waitFor();
+        if ((await lineIs()) !== PENDING) throw new Error(`Show on Home for a tool in a folder: ${await lineIs()}`);
+        await lineIn(page).click({ force: true });
+        await page.waitForTimeout(200);
+        if (switched.length) throw new Error(`Show on Home for a tool in a folder sent ${switched}`);
+        await page.keyboard.press("Escape");
+        await page.unroute("**/api/home/folders");
+        await holdFolders(page);
+        // A phone's sheet: Manage, then back, with Home's answer still to come, then come while Manage shows, then once more.
+        await phone.addCookies(await page.context().cookies());
+        const p = await phone.newPage();
+        p.on("request", icons);
+        await holdFolders(p);
+        await p.goto(`${web}/#/app/back-counter`);
+        await p.locator(".app-frame").waitFor();
+        await p.locator(".glass-bar").getByRole("button", { name: "More" }).first().click();
+        const sheetManage = p.locator(".menu.context").getByRole("menuitem", { name: "Manage" });
+        const back = p.locator(".menu.context .menu-back");
+        await sheetManage.click();
+        await back.click();
+        if ((await lineIs(p)) !== PENDING) throw new Error(`on a phone, back from Manage before Home answered: ${await lineIs(p)}`);
+        await sheetManage.click();
+        await answerFolders(p);
+        await back.click();
+        if ((await lineIs(p)) !== FILLED) throw new Error(`on a phone, back from Manage once Home answered meanwhile: ${await lineIs(p)}`);
+        await sheetManage.click();
+        await back.click();
+        if ((await lineIs(p)) !== FILLED) throw new Error(`on a phone, back from Manage again: ${await lineIs(p)}`);
+        if (switched.length) throw new Error(`Show on Home was sent ${switched}`);
+        // Pressed there, it does what it shows: the tool, off Home, goes back on (and off again for what follows).
+        await lineIn(p).click();
+        await p.getByText("Back Counter is on Home again").waitFor();
+        await until(false);
+        if ((await ownerApi("/home/icons/back-counter", "PUT", { shown: false })).status !== 200) throw new Error("taking Back Counter off Home again failed");
+        await until(true);
+      } finally {
+        page.off("request", icons);
+        for (const go of heldFolders.splice(0)) go();
+        await page.unroute("**/api/home/folders");
+        await phone.close();
+      }
       asked.length = 0;
       await more().click();
       const offThere = await switchIn();
@@ -4564,7 +4666,21 @@ export const operations = {
       await page.locator(TILE).click({ button: "right" });
       const onHome = await switchIn();
       if (onHome.checked !== "true" || !onHome.on) throw new Error(`on Home, the tile's Show on Home: ${JSON.stringify(onHome)}`);
+      // Off from the tile's menu, and Home can't save it: the tile is back, and Home's next save keeps it there.
+      const LAYOUT = "**/api/home/layout";
+      await page.route(LAYOUT, (r: any) => (r.request().method() === "PUT" ? r.fulfill({ status: 500, json: { error: "Home couldn't be saved" } }) : r.fallback()));
+      const isPut = (res: any) => new URL(res.url()).pathname === "/api/home/layout" && res.request().method() === "PUT";
+      try {
+        await Promise.all([page.waitForResponse(isPut), page.locator('.menu.context [role="menuitemcheckbox"]', { hasText: "Show on Home" }).click()]);
+      } finally {
+        await page.unroute(LAYOUT);
+      }
+      await page.locator(`${TILE}:not([hidden])`).waitFor();
+      await page.locator(TILE).click({ button: "right" });
+      await Promise.all([page.waitForResponse(isPut), page.locator(".menu.context .menu-pair button:not([disabled])").first().click()]);
+      if (await hiddenNow()) throw new Error("the save after a failed one took the tool off Home");
       // Off from the tile's own menu: the tile goes, and Home saves it at once (no Edit Home, no Done).
+      await page.locator(TILE).click({ button: "right" });
       await page.locator('.menu.context [role="menuitemcheckbox"]', { hasText: "Show on Home" }).click();
       await page.locator(TILE).waitFor({ state: "hidden" });
       await until(true);
