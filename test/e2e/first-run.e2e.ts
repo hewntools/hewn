@@ -4823,8 +4823,13 @@ export const operations = {
       // Edit Home: the × and the size tag sit beside the open action too.
       await p.goto(`${web}/#/`);
       await list.locator(".jw-tap").first().waitFor({ timeout: 20_000 });
-      await p.keyboard.press("e");
-      await p.locator(".home-grid.editing .tile-widget .edit-x").first().waitFor();
+      // Back from the tool, Home may draw itself once more as it settles, which leaves Edit Home: E again then.
+      await p.locator("main.home:not([aria-busy]) .home-grid").waitFor();
+      for (let i = 0; i < 5 && !(await p.locator(".home-grid.editing").count()); i++) {
+        await p.keyboard.press("e");
+        await p.waitForTimeout(600);
+      }
+      await p.locator(".home-grid.editing .tile-widget .edit-x").first().waitFor({ timeout: 5000 });
       const editing = await nested();
       if (editing.length) throw new Error(`in Edit Home, controls inside a button: ${editing.join("; ")}`);
       await p.screenshot({ path: shot("tile-open-edit-home") });
