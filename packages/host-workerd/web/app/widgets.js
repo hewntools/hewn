@@ -211,6 +211,8 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
   tileMark.addEventListener("focus", () => (placeMarkTip(markTip), tileMark.matches(":focus-visible") && markTip.scrollIntoView({ block: "nearest", inline: "nearest" })));
   const label = `${e.title ?? e.widget}, ${c.name} widget`;
   const el = h("div", { class: `tile-widget w-${e.size}`, "data-key": e.key }, slot, staleNote, tileMark);
+  // The design pass's words (#273), the widget and the tool named; the owner can change them before Send.
+  const redrawOwn = () => openChange(c, { widget: e.widget, m: `Redraw the "${e.title ?? e.widget}" widget in ${c.name}'s own look: the tool draws it itself, in place of Hewn's card. Keep what it shows, what its buttons do and the sizes it comes in.` });
   const askFix = () => askFixLatest(c, (f) => f.caller === `widget:${c.id}/${e.widget}`, { caller: `widget:${c.id}/${e.widget}`, operation: e.widget, error: e.error, input: JSON.stringify(e.input ?? {}) }).catch(fail);
   // The tool's drawing, once this widget has one: kept between draws, so a redraw posts to the frame that's there.
   let own = null;
@@ -377,6 +379,7 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
   const menu = () => {
     const sizes = (e.sizes ?? []).length > 1 && sizeShapes(e.sizes, e.size, (s) => (closeMenu(), s !== e.size && (resize(s), resized?.(s)), el.focus()), { menu: true });
     const moved = moves?.();
+    const more = [!e.own && [`Redraw in ${c.name}'s own look…`, redrawOwn, { icon: "polish" }], e.error && ["Ask builder to fix this…", askFix, { icon: "fix" }]].filter(Boolean);
     return e.missing
       ? [["Open", open, { icon: "open" }], moved && "-", moved, "--", ["Remove widget", remove, { danger: true, icon: "remove" }]]
       : [
@@ -392,8 +395,10 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
           (sizes || moved) && "-",
           sizes,
           moved,
-          // It couldn't refresh: the error, its operation and input go to the builder.
-          ...(e.error ? ["-", { sub: "More", icon: "more", items: [["Ask builder to fix this…", askFix, { icon: "fix" }]] }] : []),
+          // Its rare lines. A card widget (Hewn's card, not a drawing of its tool's) offers to be drawn by its tool (#273):
+          // the request only fills the Change drawer's box, and nothing goes until the owner's Send. It couldn't refresh:
+          // the error, its operation and input go to the builder.
+          ...(more.length ? ["-", { sub: "More", icon: "more", items: more }] : []),
           "--",
           ["Remove widget", remove, { danger: true, icon: "remove" }],
         ];

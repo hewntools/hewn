@@ -2874,8 +2874,8 @@ export const operations = {
           });
         const onHome = await grid();
         if (onHome.columns.join(" ") !== "68px 68px 68px") throw new Error(`Home with one small widget and New has columns ${onHome.columns.join(" ")}`);
-        // Alone on Home it has no moves; told it comes in one size, it has no row of shapes either: its menu has one rule,
-        // Remove widget's own, not one more above it.
+        // Alone on Home it has no moves; told it comes in one size, it has no row of shapes either: no rule for them, only
+        // the one above More (a card widget's redraw offer, #273) and Remove widget's own.
         const homeApi = /\/api\/home(\?.*)?$/;
         await p.route(homeApi, async (route: any) => {
           const res = await route.fetch();
@@ -2890,7 +2890,7 @@ export const operations = {
           const menu = p.locator(".menu.context");
           await menu.waitFor();
           const lines = await menu.evaluate((m: Element) => [...m.children].map((el) => (el.matches(".size-shapes") ? "[sizes]" : el.matches(".menu-icons") ? `[${[...el.children].map((b) => b.textContent).join(",")}]` : el.matches(".menu-pair") ? "[moves]" : el.tagName === "HR" ? (el.classList.contains("apart") ? "--" : "-") : el.textContent)).join(" "));
-          if (!/^\[Refresh,Open,(Options,)?Change\] -- Remove widget$/.test(lines)) throw new Error(`the menu of a widget alone on Home in one size: ${lines}`);
+          if (!/^\[Refresh,Open,(Options,)?Change\] - More -- Remove widget$/.test(lines)) throw new Error(`the menu of a widget alone on Home in one size: ${lines}`);
           await p.keyboard.press("Escape");
           await menu.waitFor({ state: "detached" });
         } finally {
@@ -3576,17 +3576,18 @@ export const operations = {
       if ((await sizesOnHome()) !== "medium") throw new Error(`Done saved ${await sizesOnHome()}`);
 
       // Outside Edit Home the same row is in the widget's menu (#389: under its row of glyphs, above its moves, with
-      // Remove widget apart at the end); a pick is saved at once.
+      // More, then Remove widget apart at the end); a pick is saved at once.
       await page.locator(WIDGET).click({ button: "right" });
       const menu = page.locator(".menu.context");
       await menu.waitFor();
       const lines = await menu.evaluate((m: Element) => [...m.children].map((el) => (el.matches(".size-shapes") ? "[sizes]" : el.matches(".menu-icons") ? `[${[...el.children].map((b) => b.textContent).join(",")}]` : el.matches(".menu-pair") ? "[moves]" : el.tagName === "HR" ? (el.classList.contains("apart") ? "--" : "-") : el.textContent)).join(" "));
-      if (!/^\[Refresh,Open,(Options,)?Change\] - \[sizes\] \[moves\] -- Remove widget$/.test(lines)) throw new Error(`the widget's menu: ${lines}`);
+      if (!/^\[Refresh,Open,(Options,)?Change\] - \[sizes\] \[moves\] - More -- Remove widget$/.test(lines)) throw new Error(`the widget's menu: ${lines}`);
       // In a menu the shapes are its radio items, the one in use checked; the arrow keys walk them with the other lines.
       const items = (await menu.locator(".size-shapes button").evaluateAll((bs: Element[]) => bs.map((b) => `${b.getAttribute("role")} ${b.getAttribute("aria-label")}:${b.getAttribute("aria-checked")}${b.hasAttribute("aria-pressed") ? " pressed" : ""}`))).join(" | ");
       if (items !== "menuitemradio Small, 2 by 2:false | menuitemradio Medium, 4 by 2:true | menuitemradio Large, 4 by 4:false") throw new Error(`the menu's row of shapes: ${items}`);
-      // From Remove widget, up past its row of moves (one line) to the last shape.
+      // From Remove widget, up past More and its row of moves (one line) to the last shape.
       await page.keyboard.press("End");
+      await page.keyboard.press("ArrowUp");
       await page.keyboard.press("ArrowUp");
       await page.keyboard.press("ArrowUp");
       if ((await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))) !== "Large, 4 by 4") throw new Error("the arrow keys don't reach the menu's row of shapes");
@@ -4952,6 +4953,93 @@ export const operations = {
       } finally {
         await ctx.close();
       }
+    } finally {
+      const gone = await api("/api/capabilities/own-widget", "DELETE", { confirm: "own-widget" });
+      if (gone !== 200) throw new Error(`deleting Own Widget: ${gone}`);
+    }
+  });
+
+  await step("a card widget's menu offers a redraw in its tool's own look, under More, on a desktop and on a phone's sheet, in light and dark; a widget its tool draws has no such line; taking it opens the Change drawer with the request in the box and sends nothing; the widget stays where it was on Home (#273)", async () => {
+    const ownDir = mkdtempSync(join(tmpdir(), "hewn-e2e-redraw-offer-"));
+    cpSync(join(FIX, "own-widget"), ownDir, { recursive: true });
+    editJson(join(ownDir, "capability.json"), (m) => (m.widgets = m.widgets.filter((w: { name: string }) => w.name !== "hostile")));
+    rmSync(join(ownDir, "ui/widgets/hostile.html"));
+    const installed = await sv.admin("install", { name: "Own Widget", purpose: "Own widgets", dir: ownDir, wait: true });
+    rmSync(ownDir, { recursive: true, force: true });
+    if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    const api = (path: string, method: string, body: unknown) => page.evaluate(([path, method, body]: string[]) => fetch(path, { method, headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body }).then((r) => r.status), [path, method, JSON.stringify(body)]);
+    const same = (what: string, got: string[], want: string[]) => {
+      if (got.join(" | ") !== want.join(" | ")) throw new Error(`${what}: ${got.join(" | ")}, not ${want.join(" | ")}`);
+    };
+    const OFFER = "Redraw in Own Widget's own look…";
+    const ASKED = `Redraw the "Count" widget in Own Widget's own look: the tool draws it itself, in place of Hewn's card. Keep what it shows, what its buttons do and the sizes it comes in.`;
+    // The card widget (count) beside a widget the tool draws (notes).
+    for (const widget of ["notes", "count"]) {
+      const status = await api("/api/home/widgets", "POST", { id: "own-widget", widget, size: "small" });
+      if (status !== 200) throw new Error(`placing ${widget}: ${status}`);
+    }
+    const placed = async () => (await okJson("Home", ownerApi("/home"))).layout.filter((e: any) => e.type === "widget" && e.id === "own-widget").map((e: any) => `${e.widget}:${e.size}`);
+    const before = (await okJson("Home", ownerApi("/home"))).layout.map((e: any) => e.key ?? e.id ?? e.name).join();
+    const card = '.tile-widget[aria-label="Count, Own Widget widget"]';
+    const drawn = '.tile-widget[aria-label="Notes, Own Widget widget"]';
+    try {
+      for (const width of [1280, 390]) {
+        for (const scheme of ["light", "dark"] as const) {
+          const where = `at ${width} px, ${scheme}`;
+          const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: scheme, ...(width < 640 ? { isMobile: true, hasTouch: true } : {}) });
+          await ctx.addCookies(await page.context().cookies());
+          const p = await ctx.newPage();
+          // What goes out while the offer is taken: nothing that asks the intake, starts a build or changes Home.
+          const sent: string[] = [];
+          p.on("request", (r: any) => void (r.method() !== "GET" && /\/api\//.test(r.url()) && sent.push(`${r.method()} ${new URL(r.url()).pathname}`)));
+          try {
+            await p.goto(`${web}/#/`);
+            await p.locator(`${card} .jw .jw-value`).waitFor({ timeout: 15_000 });
+            await p.locator(`${drawn} .jw-own:not(.loading) > iframe:not([hidden])`).waitFor({ timeout: 15_000 });
+            const menu = p.locator(".menu.context").first();
+            const moreLines = async () => {
+              await menu.getByRole("menuitem", { name: "More", exact: true }).click();
+              // On a desktop More opens beside its line; on a phone the sheet shows it in the menu's place.
+              const sub = width < 640 ? menu : p.locator(".menu.context.sub");
+              await sub.locator('[role="menuitem"]').first().waitFor();
+              return sub;
+            };
+            // A widget its tool draws: no offer, and no More at all while it refreshes fine.
+            await p.locator(drawn).click({ button: "right" });
+            await menu.waitFor();
+            const own = await menu.locator('[role="menuitem"]').allInnerTexts();
+            if (own.some((t: string) => /own look|^More$/.test(t.trim()))) throw new Error(`${where}: the menu of a widget its tool draws has ${own}`);
+            await p.keyboard.press("Escape");
+            await menu.waitFor({ state: "detached" });
+            // The card widget: the offer is in More, with the tool's name.
+            await p.locator(card).click({ button: "right" });
+            await menu.waitFor();
+            if (width < 640 && !(await menu.evaluate((m: Element) => m.classList.contains("sheet")))) throw new Error(`${where}: the widget's menu isn't a sheet`);
+            const sub = await moreLines();
+            const lines = await sub.locator('[role="menuitem"]').allInnerTexts();
+            if (!lines.map((t: string) => t.trim()).includes(OFFER)) throw new Error(`${where}: the card widget's More has ${lines}`);
+            await p.waitForTimeout(250);
+            await p.screenshot({ path: shot(`redraw-offer-${width}-${scheme}`) });
+            sent.length = 0;
+            await sub.getByRole("menuitem", { name: OFFER }).click();
+            // The Change drawer, about that widget, with the request in the box; nothing is sent until Send.
+            await p.waitForFunction((asked: string) => (document.querySelector(".drawer textarea") as HTMLTextAreaElement | null)?.value === asked, ASKED, { timeout: 10_000 });
+            const at = new URL(p.url()).hash;
+            if (!/^#\/(app|run)\/own-widget\?/.test(at) || !/[?&]change=1(&|$)/.test(at) || !/[?&]widget=count(&|$)/.test(at)) throw new Error(`${where}: the offer opened ${at}`);
+            if (/own look|Redraw/.test(at)) throw new Error(`${where}: the request is in the address: ${at}`);
+            await p.waitForTimeout(1500);
+            if (await p.locator(".drawer .bubble.me").count()) throw new Error(`${where}: the drawer shows a conversation before Send`);
+            const out = sent.filter((r) => /intake|build|widgets|home/.test(r));
+            if (out.length) throw new Error(`${where}: taking the offer sent ${out.join(", ")}`);
+            if (width === 1280 && scheme === "light") await p.screenshot({ path: shot("redraw-offer-drawer") });
+          } finally {
+            await ctx.close();
+          }
+        }
+      }
+      // Home is as it was: the widgets where they were, at their sizes.
+      same("Own Widget's widgets on Home after the offers", await placed(), ["notes:small", "count:small"]);
+      same("Home's order after the offers", [(await okJson("Home", ownerApi("/home"))).layout.map((e: any) => e.key ?? e.id ?? e.name).join()], [before]);
     } finally {
       const gone = await api("/api/capabilities/own-widget", "DELETE", { confirm: "own-widget" });
       if (gone !== 200) throw new Error(`deleting Own Widget: ${gone}`);
