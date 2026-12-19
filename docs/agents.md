@@ -129,7 +129,7 @@ When your tools change (one is added, switched off for an agent, or ready at las
 
 Ask an agent to show a widget ("show my reading list"). In an app that supports MCP Apps, such as Claude or ChatGPT, the widget appears in the chat. In any other app the agent gets the widget's words as text.
 
-- **What you see:** the widget as it is on Home. A card is drawn by Hewn. A widget its tool draws shows in the tool's own look, at 4 × 2 cells unless the agent asks for another of its sizes.
+- **What you see:** the widget as it is on Home. A card is drawn by Hewn. A widget its tool draws shows in the tool's own look, at the largest of its sizes unless the agent asks for another of its sizes.
 - **What the model reads:** the widget's plain words. A tool's drawing goes to the widget's page in the chat, never to the model.
 - **A button or a tap** runs as that agent, under what you allowed it. One that deletes or can't be undone waits for you in Hewn, as any such call by an agent does. A part that opens the tool's screen on Home does nothing in a chat. When the chat app refuses a tap's call, or you stop it in Hewn, the widget says so in a line under it and stays as it was; so does one that ran and couldn't be drawn again.
 - **The same rules as on Home:** no script a tool wrote runs in the widget, and nothing in it loads from an outside address.

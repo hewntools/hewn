@@ -5675,7 +5675,7 @@ export const operations = {
     }
   });
 
-  await step("a widget its tool draws shows in an agent's chat (a stand-in chat client): 4 × 2 unless the agent names a size, in light and dark, wide and narrow; the model's side has no markup; a tap runs as the chat's agent and a destructive one waits for the owner; nothing its tool wrote runs or loads (#267)", async () => {
+  await step("a widget its tool draws shows in an agent's chat (a stand-in chat client): its largest size unless the agent names one, in light and dark, wide and narrow; the model's side has no markup; a tap runs as the chat's agent and a destructive one waits for the owner; nothing its tool wrote runs or loads (#267)", async () => {
     // The tools this step installs, deleted at its end whatever happens.
     const made: string[] = [];
     let passed = false;
@@ -5826,15 +5826,15 @@ export const operations = {
               return { w: Math.round(box.width), h: Math.round(box.height), theme: document.documentElement.dataset.theme, scheme: getComputedStyle(document.querySelector("#w .jw-own")!).colorScheme, mark: !!document.querySelector("#w .jw-own > .app-icon.jw-mark"), origin: self.origin };
             });
           try {
-            // No size named: 4 × 2. The chat client says light or dark, whatever the device prefers.
+            // No size named: its largest (Reading List offers all four). The chat client says light or dark, whatever the device prefers.
             let view = await open(shown({ capabilityId: "chat-books", widget: "nightstand" }));
             await view.locator("#w .jw-own .jw-own-drawing > hewn-theme > *").first().waitFor({ timeout: 15_000 });
             let r = await first();
-            if (r.structuredContent.size !== "medium" || r.structuredContent.own !== true) throw new Error(`${where}: with no size named, the chat got ${JSON.stringify([r.structuredContent.size, r.structuredContent.own])}`);
+            if (r.structuredContent.size !== "large" || r.structuredContent.own !== true) throw new Error(`${where}: with no size named, the chat got ${JSON.stringify([r.structuredContent.size, r.structuredContent.own])}`);
             if (MARKUP.test(JSON.stringify({ content: r.content, structuredContent: r.structuredContent }))) throw new Error(`${where}: the model's side of the result holds markup`);
             if (typeof r._meta?.["tools.hewn/widget"]?.html !== "string") throw new Error(`${where}: the drawing isn't in the result's _meta`);
             let box = await boxOf(view);
-            if (JSON.stringify(box) !== JSON.stringify({ w: 338, h: 158, theme, scheme: theme, mark: true, origin: "null" })) throw new Error(`${where}: Reading List's widget is ${JSON.stringify(box)}`);
+            if (JSON.stringify(box) !== JSON.stringify({ w: 338, h: 354, theme, scheme: theme, mark: true, origin: "null" })) throw new Error(`${where}: Reading List's widget is ${JSON.stringify(box)}`);
             await p.waitForTimeout(300);
             await p.screenshot({ path: shot(`widget-chat-${width}-${theme}`) });
             if (width === 390) {
@@ -5843,7 +5843,7 @@ export const operations = {
               await view.waitForFunction(() => innerWidth === 300);
               box = await boxOf(view);
               const scroll = await view.evaluate(() => { const s = document.scrollingElement!; return { w: s.scrollWidth, c: s.clientWidth }; });
-              if (box.w !== 338 || box.h !== 158 || scroll.w <= scroll.c) throw new Error(`${where}, in a 300 px column: the box is ${box.w} × ${box.h} and the page ${JSON.stringify(scroll)}`);
+              if (box.w !== 338 || box.h !== 354 || scroll.w <= scroll.c) throw new Error(`${where}, in a 300 px column: the box is ${box.w} × ${box.h} and the page ${JSON.stringify(scroll)}`);
               await p.screenshot({ path: shot(`widget-chat-300-${theme}`) });
               await view.evaluate(() => void (document.scrollingElement!.scrollLeft = 1e4));
               await p.waitForTimeout(200);

@@ -62,19 +62,20 @@ describe("a tool's own widget in an agent's chat", () => {
     assert.deepEqual([...drawn.html.matchAll(/data-tap="([^"]*)"/g)].map((m: string[]) => m[1]), drawn.taps.map((x: { id: string }) => x.id));
   });
 
-  test("a chat shows 4 × 2 unless the agent names a size the widget offers; one that offers no 4 × 2 shows its first size", async () => {
+  test("a chat shows a widget its tool draws at the largest size it offers, unless the agent names one the widget offers", async () => {
     // The list offers small and large.
-    assert.equal((await show()).structuredContent.size, "small");
-    assert.equal((await show({ size: "medium" })).structuredContent.size, "small");
+    assert.equal((await show()).structuredContent.size, "large");
+    assert.equal((await show({ size: "medium" })).structuredContent.size, "large");
+    assert.equal((await show({ size: "small" })).structuredContent.size, "small");
     const large = await show({ size: "large" });
     assert.equal(large.structuredContent.size, "large");
-    assert.notEqual(large._meta[WIDGET_META].html, (await show())._meta[WIDGET_META].html, "each size is its own template");
-    // Reading List offers every size: 4 × 2 it is, and a strip when the agent asks for one.
+    assert.notEqual(large._meta[WIDGET_META].html, (await show({ size: "small" }))._meta[WIDGET_META].html, "each size is its own template");
+    // Reading List offers every size: large it is, and a strip when the agent asks for one.
     await installFrom(t.platform, join(FIXTURES, "../../seeds/reading-list"));
     const night = (size?: string) => client.callTool({ name: "widgets_show", arguments: { capabilityId: "reading-list", widget: "nightstand", ...(size ? { size } : {}) } }) as Promise<any>;
-    assert.equal((await night()).structuredContent.size, "medium");
+    assert.equal((await night()).structuredContent.size, "large");
     assert.equal((await night("strip")).structuredContent.size, "strip");
-    assert.equal((await night("huge")).structuredContent.size, "medium");
+    assert.equal((await night("huge")).structuredContent.size, "large");
   });
 
   test("a card widget's result is as it was: its view for the page, and nothing in _meta", async () => {
