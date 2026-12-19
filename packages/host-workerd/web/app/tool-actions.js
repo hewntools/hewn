@@ -136,7 +136,7 @@ async function setOnHome(c, on) {
  * `onHome`, `setOnHome`: "Show on Home", a switch: on while the tool is on Home; off, it has no tile there to open
  * this menu from, so its page and Info are where it comes back.
  */
-function capabilityMenu(c, { rename, editHome, onHome, setOnHome, change, moves } = {}) {
+function capabilityMenu(c, { rename, editHome, onHome, setOnHome, change, moves, intoFolder, outOfFolder } = {}) {
   const id = enc(c.id);
   const connection = c.kind === "connection";
   return [
@@ -157,6 +157,9 @@ function capabilityMenu(c, { rename, editHome, onHome, setOnHome, change, moves 
     onHome !== undefined && setOnHome && ["Show on Home", () => setOnHome(!onHome), { checked: onHome }],
     // Its tile on Home, one place earlier or later (#272).
     ...(moves ?? []),
+    // On Home (#271): into a folder, or out of the one it is in.
+    onHome !== false && intoFolder && ["Move to folder…", intoFolder],
+    outOfFolder && ["Move out of folder", outOfFolder],
     editHome && ["Edit Home", editHome],
     "-",
     ["Delete…", () => deleteDialog(c), { danger: true }],
