@@ -744,7 +744,6 @@ export const menuFrom = (btn, items) => {
   return openMenu(items, r.left, r.bottom + 6, { returnFocus: btn });
 };
 
-/** Long-press for touch; right-click for mouse. Suppresses the click that follows a long-press. */
 /**
  * A tile's open action as an element of its own (hewn #403). A tile holds buttons of its own (a widget's, the mark of
  * a failed refresh, Edit Home's × and size tag), and an element with the button role around them would make them
@@ -771,6 +770,7 @@ export function tileOpener(el, open) {
   return (label) => (el.setAttribute("aria-label", label), btn.setAttribute("aria-label", label));
 }
 
+/** Long-press for touch; right-click for mouse. Suppresses the click that follows a long-press. */
 export function withContextMenu(el, items) {
   let timer;
   let longPressed = false;
