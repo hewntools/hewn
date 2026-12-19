@@ -215,6 +215,12 @@ describe("taps in a tool's own widget: what a filled view keeps", () => {
       assert.deepEqual(tapsPast(at, rows("one", where, "three"), ["small"]).map((line) => line.replace(/"ui#.*" once/, '"…" once')), ['at small, a tap opens "…" once filled, which is no place, so it takes no tap: a place is up to 40 letters, digits, - and _'], where);
     }
     assert.deepEqual(tapsPast(at, rows("one", "three"), ["small"]), []);
+    // A part a tap shows, whose id the data left empty: drawn, no tap, and said.
+    const shows = small(`{{#rows}}<i data-show="{{where}}">more</i>{{/rows}}<p id="x" hidden>x</p>`).layout!;
+    const blank = ownViews(shows, rows("x", " ", "x"), ["small"]).small!;
+    assert.deepEqual(blank.taps!.map(({ id, ...what }) => what), [{ show: "x" }, { show: "x" }]);
+    assert.deepEqual(tapsPast(shows, rows("x", " "), ["small"]), ["at small, a tap shows a part whose id is empty once filled, so it takes no tap: give that part an id the data always fills"]);
+    assert.deepEqual(tapsPast(shows, rows("x"), ["small"]), []);
     assert.match(small(`<i data-open="ui#item/{{id}}">open</i>`).errors.join("\n"), /data-open="ui#item\/\{\{id\}\}" is "ui" or "ui#place", the tool's screen or a place in it \(a place is up to 40 letters, digits, - and _\)/);
   });
 
@@ -429,6 +435,16 @@ describe("taps in a tool's own widget: the check's sheet, in a real browser", ()
     assert.deepEqual(about(r.errors, "peeks"), [`peeks · small: ${third}`]);
     // The fourth has no words, which would fail a target that shows.
     assert.deepEqual(about(r.errors, "sunk"), [`sunk · small: ${third}`]);
+  });
+
+  test("a tap target in the corner Hewn keeps for the tool's icon fails, though it paints nothing: Home's button over it would cover the icon", { skip }, async () => {
+    const keep = "Keep the top right 36 × 36 px free at this size: Hewn puts the tool's icon there.";
+    const cases: [name: string, css: string, html: string, found: string[]][] = [
+      ["bare", ".t { height: 100%; position: relative; } s { position: absolute; top: 0; right: 0; width: 40px; height: 40px; }", `<div class="t"><s data-show="more" aria-label="More"></s><p id="more" hidden>x</p></div>`, [`bare · small: a tap target (<s>) is under the tool's icon. ${keep}`]],
+      ["clear", ".t { height: 100%; position: relative; } s { position: absolute; top: 50px; left: 10px; width: 40px; height: 40px; }", `<div class="t"><s data-show="more" aria-label="More"></s><p id="more" hidden>x</p></div>`, []],
+    ];
+    const r = await chromiumCheck(browser)({ uiDir: t.home.root, manifest: {}, invoke: async () => null, widgets: cases.map(([name, css, html]) => own(name, css, html)) } as any);
+    for (const [name, , , found] of cases) assert.deepEqual(about(r.errors, name), found, name);
   });
 
   test("a part a tap shows is looked at with it shown: a small target in it, content that no longer fits, and a tap that shows a part the widget lacks each fail, named", { skip }, async () => {

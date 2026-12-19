@@ -525,11 +525,13 @@ const mark = (s: string) => {
  *
  * A view holds TAPS_MAX taps. A part past that keeps its place in the markup and takes no tap (`past` counts them):
  * a list that grew long on its owner's data still draws. So does a row whose data gives a place that isn't one
- * (`data-open="ui#{{id}}"` with a space in the id): that target is drawn and takes no tap (`lost` says which).
+ * (`data-open="ui#{{id}}"` with a space in the id): that target is drawn and takes no tap (`lost` says which). So does
+ * a `data-show` whose id the data left empty (`blank` counts them).
  */
-function tapsOf(html: string): { html: string; taps: OwnTap[]; past: number; lost: string[] } {
+function tapsOf(html: string): { html: string; taps: OwnTap[]; past: number; lost: string[]; blank: number } {
   const taps: OwnTap[] = [];
   const lost: string[] = [];
+  let blank = 0;
   let past = 0;
   let out = "";
   let at = 0;
@@ -554,7 +556,11 @@ function tapsOf(html: string): { html: string; taps: OwnTap[]; past: number; los
         if (OPEN_AT.test(value)) tap = { id: "", open: value };
         else lost.push(value.slice(0, 60));
       }
-      else if (kinds[0] === "data-show" && value.trim()) tap = { id: "", show: value.trim() };
+      else if (kinds[0] === "data-show") {
+        // An id the data left empty shows nothing: drawn, no tap, and the check says so.
+        if (value.trim()) tap = { id: "", show: value.trim() };
+        else blank++;
+      }
     }
     if (tap && taps.length === TAPS_MAX) (tap = undefined), past++;
     if (tap) {
@@ -568,7 +574,7 @@ function tapsOf(html: string): { html: string; taps: OwnTap[]; past: number; los
       at = a.end;
     });
   }
-  return { html: out + html.slice(at), taps, past, lost };
+  return { html: out + html.slice(at), taps, past, lost, blank };
 }
 
 /** A template's sections (`{{#…}}`, `{{^…}}`, `{{/…}}`), each taken for a space: every attribute one could keep is there. */
@@ -821,6 +827,7 @@ export function tapsPast(layout: Layout, data: unknown, offered: readonly string
     }
     if (read.past) out.push(`at ${s}, it has ${TAPS_MAX + read.past} tap targets: a size takes ${TAPS_MAX}, and the ones past that take no tap. Show fewer rows at this size`);
     for (const place of new Set(read.lost)) out.push(`at ${s}, a tap opens "${place}" once filled, which is no place, so it takes no tap: ${PLACE_IS}`);
+    if (read.blank) out.push(`at ${s}, a tap shows a part whose id is empty once filled, so it takes no tap: give that part an id the data always fills`);
   }
   return out;
 }

@@ -545,7 +545,7 @@ export class Validation extends Domain {
         if (leaked.length) softFail("data became markup in a widget the tool draws", leaked);
         if (refused.length) softFail("a widget's tap sends an input its operation doesn't take", [...new Set(refused)]);
         if (crowded.length) softFail("a widget has tap targets that take no tap", crowded);
-        if (!unfilled.length && !leaked.length && drawn.size) step(`its own widgets fill with ${filledWith}, and text in it stays text: ${[...drawn.keys()].join(", ")}`);
+        if (!unfilled.length && !leaked.length && !refused.length && !crowded.length && drawn.size) step(`its own widgets fill with ${filledWith}, and text in it stays text: ${[...drawn.keys()].join(", ")}`);
       }
       if (widgetsChanged && (cards.length || drawn.size) && sheetOf) {
         const widgets = (manifest.widgets ?? []).flatMap((w): VisualWidget[] => {
