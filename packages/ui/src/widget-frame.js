@@ -67,6 +67,9 @@ window.addEventListener("message", (e) => {
   // differs from the page around it is given an opaque background by the browser.
   document.documentElement.dataset.theme = e.data.theme === "light" ? "light" : "dark";
   dropped = drawOwn(root, style, e.data.view);
+  // Hewn's check shows each part itself, one at a time: its drawings start from none shown, so a part a walk cut
+  // short left shown isn't in the next one.
+  if (e.data.check === true) toggled.clear();
   for (const id of toggled) if (!reveal(root, id)) toggled.delete(id);
   // Hewn's check asks what stands in the corner it keeps for the tool's icon, and measures in its own fonts; Home doesn't.
   checked = e.data.check === true;

@@ -159,7 +159,8 @@ const shownParts = async (f) => {
   for (const id of new Set((f.view.taps ?? []).filter((t) => typeof t.show === "string").map((t) => t.show))) {
     if (Date.now() >= until) break;
     const d = await toggle(f, id, until);
-    if (!d) continue;
+    // No answer (in time): the part may be shown, so the walk ends there, and no other part is judged beside it.
+    if (!d) break;
     if (d.missing) sayOf(f)(\`a tap shows "\${id}", and no part of the widget has that id at this size. Give the part id="\${id}".\`);
     else {
       judge(f, d, id);
@@ -236,6 +237,8 @@ export interface VisualRequest {
    * that's a copy.
    */
   measure?: boolean;
+  /** Tests only: one of Hewn's own files (`/_platform/NAME`), served in place of Hewn's. */
+  platformAssets?: Record<string, string>;
 }
 
 export interface VisualResult {
@@ -348,7 +351,7 @@ async function serveCandidate(req: VisualRequest) {
     const url = new URL(r.url ?? "/", web);
     const asset = /^\/_platform\/([a-z.-]+)$/.exec(url.pathname)?.[1];
     if (asset) {
-      const data = await sourceAsset(`platform-ui/${asset}`);
+      const data = req.platformAssets?.[asset] ?? (await sourceAsset(`platform-ui/${asset}`));
       if (data) return void res.writeHead(200, { "content-type": asset.endsWith(".css") ? "text/css; charset=utf-8" : "text/javascript; charset=utf-8", "access-control-allow-origin": "*" }).end(data);
     }
     if (req.widgets) {
