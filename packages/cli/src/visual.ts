@@ -14,7 +14,7 @@ import { askedUrl, httpServer, listening, tcpServer } from "./guarded.ts";
 import { readInside } from "./inside.ts";
 import { whereOnPath } from "./on-path.ts";
 import { scratchDir } from "./scratch.ts";
-import { processes } from "./supervisor/group.ts";
+import { processes, processesAsync } from "./supervisor/group.ts";
 import { clickThrough, defectLines, layoutDefects, type MeasuredPage, onScreen, type ScreenDefects } from "./defects.ts";
 import { uiCsp, widgetFramePage, withShim } from "@hewntools/host-workerd/surface/ui.ts";
 
@@ -585,11 +585,12 @@ export async function launchBrowser(binary: string, opts: { flags?: string[]; lo
     // The browser's helper processes end a moment after it, and may write to the profile until then, after a removal
     // that worked too, which would leave the folder behind. So it is removed once none of them is left (each has the
     // folder in its command line, from --user-data-dir), and a removal that fails is tried again; a little later each
-    // time, for three seconds in all (#402), and the last try is made whatever still runs. The waits are made here:
-    // rmSync's own tries hold this process up, and on Node 24 they don't wait between them.
+    // time, for three seconds in all (#402), and the last try is made whatever still runs. The list is read without
+    // holding up Hewn (as a start leaves it alone, #420). The waits are made here: rmSync's own tries hold this
+    // process up, and on Node 24 they don't wait between them.
     for (let wait = 50; ; wait *= 2) {
       const last = wait > 1600;
-      if (last || !processes().some(([, command]) => command.includes(profileName))) {
+      if (last || !(await processesAsync()).some(([, command]) => command.includes(profileName))) {
         try {
           rmSync(profile, { recursive: true, force: true });
           break;
