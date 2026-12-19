@@ -16,32 +16,44 @@ Home holds your tools as icons, and the widgets you've put there, in one grid of
 
 ![Home with seven tools as icons (Running Log, Reading List, Habits, Plant Log, Kid Quotes, Aurora Watch, Gift Ideas), Aurora Watch marked as waiting for you, and four widgets below them: today's habits, the book on the nightstand at 79%, a kid quote, and a plant that needs water](images/home.png)
 
-Right-click a tool for its menu:
-- **Open**, **Change…**, **Polish…** (a tool with a screen of its own: a second look at its design, [below](#a-tools-page)) and **Info**
-- **Widgets…** (the tool's widgets, each with the sizes it comes in as shapes), **Activity** and **Versions**
-- **Rename**, **Set icon…** (draw a 5×5 glyph and pick its colour, or upload an image), **Share…** (the tool as a file or a link: [Sharing tools](sharing.md)) and **Export data**
-- **Move earlier** and **Move later**: the tile's place on Home, one place at a time (not while Home is in A–Z order, where a tool's place is its name's)
-- **Delete…**
+Right-click a tool for its menu. On a phone, press and hold it: the menu opens as a sheet from the bottom of the screen.
+- On top, the four you use most: **Open**, **Change**, **Info** and **Activity**.
+- Then what arranges Home:
+  - **← Earlier** and **Later →**: the tile's place on Home, one place at a time (not while Home is in A–Z order, where a tool's place is its name's).
+  - **Move to folder**, which lists your folders and **New folder**, or **Move out of folder** for a tool in one.
+  - **Edit Home**.
+  - **Show on Home**, a switch: turn it off to take the tool off Home. Search still finds it, marked *Hidden*, and Edit Home's **Hidden** or the same switch on the tool's own page puts it back.
+- **Manage** holds the rest, in two parts:
+  - **Build:** **Widgets…** (the tool's widgets, each with the sizes it comes in as shapes), **Polish…** (a tool with a screen of its own: a second look at its design, [below](#a-tools-page)) and **Versions**.
+  - **Name and share:** **Rename**, **Set icon…** (draw a 5×5 glyph and pick its colour, or upload an image), **Share…** (the tool as a file or a link: [Sharing tools](sharing.md)) and **Export data**.
+- **Delete…**, at the end.
 
-Right-click a widget for **Open**, **Refresh**, **Options…** (for a widget that takes options, such as which item to show: the same form as when you added it, with a preview), **Change…**, **Move earlier** and **Move later** (its place on Home, one place at a time) and **Remove widget**. A widget that comes in more than one size also has its sizes there, as a row of shapes: click one to switch.
+The tool's own page, its Info page and its versions' pages have the same menu under **•••**. Of what arranges Home it keeps **Show on Home**, which brings back a tool you took off Home (a tool in a folder has none).
+
+Right-click a widget for its menu:
+- On top: **Refresh**, **Open**, **Options** (for a widget that takes options, such as which item to show: the same form as when you added it, with a preview) and **Change**.
+- Its sizes as a row of shapes, for a widget that comes in more than one: click one to switch.
+- **← Earlier** and **Later →**: its place on Home, one place at a time.
+- **More**, when it couldn't refresh: **Ask builder to fix this…**.
+- **Remove widget**, at the end.
 
 **Folders** keep tools together on Home. A folder holds tools only, and a tool is in one place.
 
-- **Make one:** drag a tool onto the middle of another and hold it there a moment. The tool under it shows as a folder, ringed; let go, and the folder stands where that tool was, with both in it and its name ready to type. Without dragging: right-click a tool, choose **Move to folder…** and pick **New folder**.
-- **Put a tool in:** drag it onto the folder's middle, hold until the folder grows and is ringed, and let go. Or **Move to folder…** in the tool's menu.
+- **Make one:** drag a tool onto the middle of another and hold it there a moment. The tool under it shows as a folder, ringed; let go, and the folder stands where that tool was, with both in it and its name ready to type. Without dragging: right-click a tool, choose **Move to folder**, then **New folder**.
+- **Put a tool in:** drag it onto the folder's middle, hold until the folder grows and is ringed, and let go. Or **Move to folder** in the tool's menu, then the folder.
 - **Open it:** click the folder. It opens over Home; a click outside it, or Esc, closes it.
 - **Take a tool out:** drag it out of the open folder. Past the folder's edge the folder closes and the tool is on Home: let go where you want it. Or **Move out of folder** in the tool's menu.
 - **On a phone** the dragging is done in Edit Home, where a hold lifts a tile; a folder opens there with a tap. The menus work outside Edit Home.
 - A folder's tile shows its first four tools small, and carries a badge when one of its tools needs you or its last build failed.
-- Right-click the folder to **Open** it, **Rename** it, move it one place with **Move earlier** or **Move later** (in My order), or **Remove folder**, which puts its tools back on Home where the folder was. A folder left without a tool goes away by itself.
+- Right-click the folder to **Open** it, **Rename** it, move it one place with **← Earlier** or **Later →** (in My order), use **Edit Home**, or **Remove folder**, which puts its tools back on Home where the folder was. A folder left without a tool goes away by itself.
 - Search finds a folder's tools by the folder's name too, and their rows say the folder.
 
 **Edit Home:** click the faint pencil in the window's bottom right corner, or press `e`. Home leaves room under its last row for the pencil, so scrolled to the end no name is under it. A right-click on empty space (press and hold on a phone) has Edit Home too. Then:
 
-- Drag tiles to move them. On a phone, hold a tile until it lifts, then drag it: a dashed gap shows where it will land. A swipe still scrolls Home, and a lifted tile held at the top or bottom of the screen scrolls it too. Without dragging: a tile's menu has **Move earlier** and **Move later**, one place at a time. On a phone, open that menu outside Edit Home (press and hold the tile): in Edit Home a hold lifts the tile.
+- Drag tiles to move them. On a phone, hold a tile until it lifts, then drag it: a dashed gap shows where it will land. A swipe still scrolls Home, and a lifted tile held at the top or bottom of the screen scrolls it too. Without dragging: a tile's menu has **← Earlier** and **Later →**, one place at a time. On a phone, open that menu outside Edit Home (press and hold the tile): in Edit Home a hold lifts the tile.
 - **My order** or **A–Z** sets how your tools are ordered. With **A–Z** they stay in alphabetical order, and a new tool lands in its place. A folder stands among the tools by its name. Widgets stay where they are, and you can still drag a widget. A tool can't be moved to another place, but you can still drag it onto a tool or a folder to put it in a folder, and out of an open folder. **My order** keeps every tile where it is at that moment, and tools move again.
 - Drag a widget's bottom right corner to resize it: an outline snaps to the sizes the widget comes in. The tag under the widget shows its size as a shape; tap it to pick another. × removes the widget.
-- × on a tool hides it from Home. Search still finds it, marked *Hidden*. To bring it back, open the tool, its Info page or one of its versions, and turn on the **Show on Home** switch in its ••• menu. The switch is in the tool's menu on Home too, where it is on.
+- × on a tool hides it from Home. Search still finds it, marked *Hidden*. **Hidden**, with how many are hidden, opens the drawer of hidden tools at the bottom of Home: + on a tool puts it back at the end of Home (in its place with A–Z). With a mouse you can also drag it from the drawer to where you want it.
 - **+ Add widget** shows every widget your tools offer, drawn at each size it comes in, side by side. Tap the size you want, then **Add to Home**. Where the sizes don't fit side by side, as on a phone, swipe them sideways: a small bar under them shows how much more there is.
 - **Done** (or Esc) saves.
 
@@ -104,7 +116,7 @@ One thing doesn't wait in the Inbox: an agent's call to a *destructive* operatio
 
 Anything that needs you (something to authorize, a failed change, a model to set up, a paused schedule, **Resume** for a suspended tool) sits at the top with its one button. Every section shows, with a way to add one when it's empty. In a wide window the sections sit in two columns.
 
-Type into the **Change it** box to ask for a change ([Building tools](building-tools.md#changing-a-tool)); **Polish…** in the menu asks for a second look at its design ([Polishing a tool](building-tools.md#polishing-a-tool)).
+Type into the **Change it** box to ask for a change ([Building tools](building-tools.md#changing-a-tool)); **Polish…** in the menu's **Manage** asks for a second look at its design ([Polishing a tool](building-tools.md#polishing-a-tool)).
 
 **When something in a tool fails** (an operation, a widget, a schedule's run), **Ask builder to fix this** opens a change with what failed in the box (the operation, the error, its input, the last log lines). Add what you know, and send it.
 
@@ -161,7 +173,7 @@ Each step shows how long it took. You can leave: it keeps building. A failed bui
 
 ## On a phone
 
-On a narrow screen, Home is a four-column grid, the menu folds into ☰ (the Inbox stays), and tools open full screen, with **•••** alone in the top bar so the tool's name has the room (**Change…** and **Share…** are in it); a long name ends in …, there and on a version's page. The other pages work on a phone, but are laid out for a computer. Settings' sections wrap onto a second row, and **Appearance**'s choice sits under its name. To reach Hewn from your phone at all, see [Using Hewn from anywhere](remote-access.md).
+On a narrow screen, Home is a four-column grid, the menu folds into ☰ (the Inbox stays), and tools open full screen, with **•••** alone in the top bar so the tool's name has the room (**Change** and, under **Manage**, **Share…** are in it); a long name ends in …, there and on a version's page. The other pages work on a phone, but are laid out for a computer. Settings' sections wrap onto a second row, and **Appearance**'s choice sits under its name. To reach Hewn from your phone at all, see [Using Hewn from anywhere](remote-access.md).
 
 ![Home on a phone: tools in a four-column grid, the menu folded into ☰ next to the Inbox, and widgets full width below](images/phone-home.png)
 

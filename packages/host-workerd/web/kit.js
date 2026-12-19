@@ -623,14 +623,18 @@ export function confirmDialog({ title, body, confirm = "OK", danger = false, can
 
 // ---------- menus ----------
 
+// A menu is one panel, or two while a submenu is open beside it; on a phone it is a sheet over a scrim.
 let openMenuEl = null;
+let menuParts = [];
 export function closeMenu() {
-  openMenuEl?.remove();
+  for (const el of menuParts) el.remove();
+  menuParts = [];
   openMenuEl = null;
 }
-// Outside clicks close the menu, but not the click that opened it (it bubbles here right after).
+// Outside clicks close the menu, but not the click that opened it (it bubbles here right after), nor the one a finger
+// makes when it lifts after holding a tile (the menu came up under it): only a click whose press came after the menu.
 let menuArmed = false;
-document.addEventListener("click", (e) => openMenuEl && menuArmed && !openMenuEl.contains(e.target) && closeMenu());
+document.addEventListener("click", (e) => openMenuEl && menuArmed && !menuParts.some((el) => el.contains(e.target)) && closeMenu());
 
 /**
  * A control's tooltip, the design system's `.tip`: the element that goes right after the control. The control's
@@ -674,20 +678,77 @@ window.addEventListener("hashchange", closeMenu);
 window.addEventListener("resize", closeMenu);
 
 /**
- * A context menu at (x, y). items: [label, fn, { danger, checked }], "-" for a divider, or { note } for a line of words
- * that isn't a choice. `checked` (true or false) makes the item an on/off line, ending in the design system's switch. Arrow
- * keys move, Esc closes.
+ * Hewn's 5×5 glyphs for a menu's lines (#389), one for each action, drawn as Hewn's other glyphs are. "change" is the
+ * edit glyph (#383); "activity" is the log, three lines each with its dot, like the Activity page's rows.
  */
-export function openMenu(items, x, y, { returnFocus } = {}) {
+const MENU_GLYPHS = {
+  open: ["..###", "...##", "..#.#", ".#...", "#...."],
+  change: ["...##", "..###", ".###.", "##...", "#.###"],
+  info: ["..#..", ".....", ".##..", "..#..", ".###."],
+  activity: ["#.###", ".....", "#.###", ".....", "#.##."],
+  widgets: ["##.##", "##.##", ".....", "##.##", "##.##"],
+  versions: ["#####", ".....", "####.", ".....", "###.."],
+  rename: ["#####", "..#..", "..#..", "..#..", "..#.."],
+  seticon: ["#####", "#...#", "#.#.#", "#...#", "#####"],
+  share: ["..#..", ".###.", "..#..", "#...#", "#####"],
+  export: ["..#..", "..#..", ".###.", "..#..", "#####"],
+  folder: ["##...", "#####", "#...#", "#...#", "#####"],
+  home: ["#.#.#", ".....", "#.#.#", ".....", "#.#.#"],
+  polish: ["..#..", "..#..", "##.##", "..#..", "..#.."],
+  delete: ["#####", ".#.#.", ".#.#.", ".#.#.", ".###."],
+  remove: ["#...#", ".#.#.", "..#..", ".#.#.", "#...#"],
+  refresh: [".####", "#...#", "#....", "#...#", "####."],
+  options: ["...#.", "#####", ".#...", "#####", "...#."],
+  more: [".....", ".....", "#.#.#", ".....", "....."],
+  manage: ["..#..", "##.##", ".#.#.", "##.##", "..#.."],
+  fix: ["##...", "###..", ".###.", "..###", "...##"],
+  hidden: [".....", "#####", "#...#", "#.#.#", "#####"],
+};
+/** A menu line's glyph, `name` from MENU_GLYPHS: a picture beside the line's words, never read out. */
+export const menuGlyph = (name) => {
+  const g = pixelGlyph(rowCells(MENU_GLYPHS[name]));
+  g.setAttribute("class", "menu-glyph");
+  g.setAttribute("aria-hidden", "true");
+  return g;
+};
+/** A phone's menu: a sheet from the bottom of the screen, over a scrim. */
+const sheetMenus = () => matchMedia("(max-width: 640px)").matches;
+let menuIds = 0;
+
+/**
+ * A context menu at (x, y) (#389: most used first, least used in a submenu). items, each a line:
+ * - `[label, fn, { danger, icon, checked }]`: a choice. `icon` names its glyph (MENU_GLYPHS). `checked` (true or false)
+ *   makes it a switch, on or off, at the line's end.
+ * - `"-"`: a divider. `"--"`: the divider before the one line that can't be undone, which stands apart at the end.
+ * - `{ icons: [[icon, label, fn], …], label }`: the most used, a row of glyphs each with its word, at the top.
+ * - `{ pair: [[text, label, fn] or false, …], label }`: two choices as one row (Earlier, Later); `false` is one that
+ *   can't be had now, shown and not pressable.
+ * - `{ sub: label, icon, items }`: a submenu, `items` its lines. Beside its line on a desktop; on a phone the sheet
+ *   shows it in its place, with the way back on top.
+ * - `{ group: label, items }`: lines under a small heading, read out as one group by its name.
+ * - `{ note }`: a line of words above the choices, not one of them. A Node: a part of its own (a row of choices).
+ * Arrow keys move (left and right too, in a row, and into and out of a submenu), Esc closes. `title`: what the menu is
+ * for (an icon, a name): a tile's menu, a sheet on a phone with this on top, its lines 44 px high on a touch screen.
+ */
+/* Where the mouse last was. A browser sends the pointer's events again when the page moves under a still mouse (a menu
+   drawn where it rests), and a menu line under it would take them for the mouse coming in: a submenu the keyboard just
+   opened would close. A line acts on the mouse only when it has moved since. */
+let pointerAt = "";
+document.addEventListener("pointermove", (e) => (pointerAt = `${e.clientX},${e.clientY}`), { capture: true, passive: true });
+const pointerMoved = (e) => `${e.clientX},${e.clientY}` !== pointerAt;
+
+export function openMenu(items, x, y, { returnFocus, title } = {}) {
   closeMenu();
-  const buttons = [];
-  items = items.filter(Boolean);
-  const menu = h(
-    "div",
-    // The note is the menu's description: a screen reader that walks the choices would never read it otherwise.
-    { class: "menu context", role: "menu", ...(items.some((it) => it.note) ? { "aria-describedby": "menu-note" } : {}) },
-    items.map((it) => {
+  // A tile's menu, which says what it is for: a sheet on a phone. The others (the tabs' ☰, a filter) stay small.
+  const sheet = !!title && sheetMenus();
+  // The lines of a panel, and the buttons the arrow keys go through, in order.
+  const build = (list, panel) => {
+    const buttons = [];
+    const choose = (fn) => (e) => (e.stopPropagation(), closeMenu(), fn());
+    const glyph = (name) => name && menuGlyph(name);
+    const line = (it) => {
       if (it === "-") return h("hr");
+      if (it === "--") return h("hr", { class: "apart" });
       // A part of its own among the lines (a row of choices): its buttons take the arrow keys with the rest.
       if (it instanceof Node) {
         buttons.push(...it.querySelectorAll("button"));
@@ -695,65 +756,190 @@ export function openMenu(items, x, y, { returnFocus } = {}) {
       }
       // A line of words above the choices (why a widget couldn't refresh), not one of them. One menu is open at a time.
       if (it.note) return h("div", { class: "menu-note", id: "menu-note" }, it.note);
+      if (it.icons) {
+        const row = it.icons.map(([icon, label, fn]) => h("button", { type: "button", role: "menuitem", onclick: choose(fn) }, glyph(icon), label));
+        buttons.push(...row);
+        return h("div", { class: "menu-icons", role: "group", ...(it.label ? { "aria-label": it.label } : {}) }, row);
+      }
+      if (it.pair) {
+        const row = it.pair.map((p) => (p ? h("button", { type: "button", role: "menuitem", "aria-label": p[1], onclick: choose(p[2]) }, p[0]) : null));
+        buttons.push(...row.filter(Boolean));
+        // One that can't be had now keeps its place, so the other stays on its side.
+        const both = row.map((b, i) => b ?? h("button", { type: "button", role: "menuitem", disabled: true, "aria-label": i ? "Move later" : "Move earlier" }, i ? "Later →" : "← Earlier"));
+        return h("div", { class: "menu-pair", role: "group", ...(it.label ? { "aria-label": it.label } : {}) }, both);
+      }
+      if (it.group) {
+        const id = `menu-head-${++menuIds}`;
+        const inner = build(it.items.filter(Boolean), panel);
+        buttons.push(...inner.buttons);
+        return h("div", { class: "menu-group", role: "group", "aria-labelledby": id }, h("div", { class: "eyebrow menu-head", id }, it.group), inner.nodes);
+      }
+      if (it.sub) {
+        const b = h("button", { type: "button", role: "menuitem", class: "menu-item has-sub", "aria-haspopup": "menu", "aria-expanded": "false" }, glyph(it.icon), h("span", {}, it.sub));
+        b.subItems = it.items.filter(Boolean);
+        b.subLabel = it.sub;
+        // A click opens it and never closes it: a mouse opened it on the way in, and the click that follows keeps it.
+        // From the keyboard (Enter, Space: a click with no detail), the focus goes into it, to its first line.
+        b.onclick = (e) => (e.stopPropagation(), (b.getAttribute("aria-expanded") !== "true" || sheet || e.detail === 0) && openSub(b, panel, e.detail === 0));
+        // A pointer that rests on it opens it, as a desktop's menus do.
+        b.addEventListener("pointerenter", (e) => e.pointerType === "mouse" && !sheet && pointerMoved(e) && openSub(b, panel, false));
+        buttons.push(b);
+        return b;
+      }
       const [label, fn, o = {}] = it;
       const on = o.checked;
       const b = h(
         "button",
-        { role: on === undefined ? "menuitem" : "menuitemcheckbox", ...(on === undefined ? {} : { "aria-checked": String(on) }), class: o.danger ? "danger" : "", onclick: (e) => (e.stopPropagation(), closeMenu(), fn()) },
-        label,
+        { type: "button", role: on === undefined ? "menuitem" : "menuitemcheckbox", ...(on === undefined ? {} : { "aria-checked": String(on) }), class: `menu-item${o.danger ? " danger" : ""}`, onclick: choose(fn) },
+        glyph(o.icon),
+        h("span", {}, label),
         // A line that turns something on or off ends in the system's switch, showing which way it is. Inert: the line is
         // what's pressed and what a screen reader reads (menuitemcheckbox, aria-checked).
-        on !== undefined && h("input", { type: "checkbox", class: "switch", checked: on, inert: true, tabIndex: -1, "aria-hidden": "true" }),
+        on !== undefined && Object.assign(h("input", { type: "checkbox", class: "switch", tabIndex: -1, "aria-hidden": "true" }), { checked: on, inert: true }),
       );
+      // A desktop's pointer on another line puts an open submenu away.
+      if (!sheet) b.addEventListener("pointerenter", (e) => e.pointerType === "mouse" && panel === menu && pointerMoved(e) && closeSub());
       buttons.push(b);
       return b;
-    }),
+    };
+    return { nodes: list.map(line), buttons };
+  };
+
+  items = items.filter(Boolean);
+  const menu = h(
+    "div",
+    // The note is the menu's description: a screen reader that walks the choices would never read it otherwise.
+    { class: `menu context${title ? " tile-menu" : ""}${sheet ? " sheet" : ""}`, role: "menu", ...(items.some((it) => it.note) ? { "aria-describedby": "menu-note" } : {}) },
   );
-  menu.addEventListener("keydown", (e) => {
-    const i = buttons.indexOf(document.activeElement);
-    if (e.key === "ArrowDown") buttons[(i + 1) % buttons.length].focus();
-    else if (e.key === "ArrowUp") buttons[(i - 1 + buttons.length) % buttons.length].focus();
-    else if (e.key === "Home") buttons[0].focus();
-    else if (e.key === "End") buttons.at(-1).focus();
+  const head = sheet && title ? h("div", { class: "menu-title" }, title) : null;
+  let root = build(items, menu);
+  menu.append(...[head, ...root.nodes].filter(Boolean));
+  let buttons = root.buttons;
+
+  // The submenu: beside its line on a desktop, in the sheet's place on a phone.
+  let sub = null;
+  let subFrom = null;
+  const closeSub = (focus = false) => {
+    if (!sub) return;
+    sub.remove();
+    menuParts = menuParts.filter((el) => el !== sub);
+    sub = null;
+    subFrom?.setAttribute("aria-expanded", "false");
+    if (focus) subFrom?.focus();
+    subFrom = null;
+  };
+  function openSub(b, panel, focus) {
+    if (sheet) {
+      // The sheet shows the submenu's lines, with the way back to the menu on top.
+      const back = h("button", { type: "button", class: "menu-back", "aria-label": `Back from ${b.subLabel}` }, `‹ ${b.subLabel}`);
+      const inner = build(b.subItems, menu);
+      back.onclick = (e) => {
+        e.stopPropagation();
+        root = build(items, menu);
+        menu.replaceChildren(...[head, ...root.nodes].filter(Boolean));
+        menu.removeAttribute("aria-label");
+        buttons = root.buttons;
+        buttons.find((x) => x.subLabel === b.subLabel)?.focus();
+      };
+      menu.replaceChildren(...[head, back, ...inner.nodes].filter(Boolean));
+      buttons = [back, ...inner.buttons];
+      menu.setAttribute("aria-label", b.subLabel);
+      (inner.buttons[0] ?? back).focus();
+      return;
+    }
+    if (subFrom === b) return focus && sub.subButtons[0]?.focus();
+    closeSub();
+    const inner = build(b.subItems, null);
+    sub = h("div", { class: `menu context sub${title ? " tile-menu" : ""}`, role: "menu", "aria-label": b.subLabel }, inner.nodes);
+    sub.subButtons = inner.buttons;
+    sub.addEventListener("keydown", (e) => keys(e, inner.buttons, true));
+    subFrom = b;
+    b.setAttribute("aria-expanded", "true");
+    menu.after(sub);
+    menuParts.push(sub);
+    // Beside the menu, its first line level with the line it opened from; on the left when the right has no room.
+    const line = b.getBoundingClientRect();
+    const box = menu.getBoundingClientRect();
+    const r = sub.getBoundingClientRect();
+    const left = box.right + 4 + r.width <= innerWidth - 8 ? box.right + 4 : Math.max(8, box.left - 4 - r.width);
+    place(sub, left, Math.max(8, Math.min(line.top - 6, innerHeight - r.height - 8)));
+    if (focus) inner.buttons[0]?.focus();
+  }
+
+  const keys = (e, list, inSub) => {
+    const i = list.indexOf(document.activeElement);
+    const inRow = document.activeElement?.parentElement?.matches(".menu-icons, .menu-pair");
+    if (e.key === "ArrowDown") list[(i + 1) % list.length].focus();
+    else if (e.key === "ArrowUp") list[(i - 1 + list.length) % list.length].focus();
+    else if (e.key === "Home") list[0].focus();
+    else if (e.key === "End") list.at(-1).focus();
+    else if (e.key === "ArrowRight" && document.activeElement?.subItems) openSub(document.activeElement, menu, true);
+    else if (e.key === "ArrowRight" && inRow) list[Math.min(i + 1, list.length - 1)].focus();
+    else if (e.key === "ArrowLeft" && inRow && i > 0 && list[i - 1].parentElement === document.activeElement.parentElement) list[i - 1].focus();
+    else if ((e.key === "ArrowLeft" || e.key === "Escape") && inSub) closeSub(true);
+    else if (e.key === "ArrowLeft" && sheet && buttons[0]?.classList.contains("menu-back")) buttons[0].click();
     else if (e.key === "Escape" || e.key === "Tab") (closeMenu(), returnFocus?.focus());
     else return;
     e.preventDefault();
-  });
+    e.stopPropagation();
+  };
+  menu.addEventListener("keydown", (e) => keys(e, buttons, false));
+
+  // At (left, top) in the window. A dialog can be the menu's containing block (it has a backdrop filter): corrected to
+  // the window's coordinates.
+  const place = (el, left, top) => {
+    el.style.left = `${left}px`;
+    el.style.top = `${top}px`;
+    const at = el.getBoundingClientRect();
+    if (Math.round(at.left) !== Math.round(left) || Math.round(at.top) !== Math.round(top)) {
+      el.style.left = `${2 * left - at.left}px`;
+      el.style.top = `${2 * top - at.top}px`;
+    }
+  };
   // Inside a modal dialog the menu must live in the dialog (the top layer covers the body).
-  (returnFocus?.closest("dialog[open]") ?? document.body).append(menu);
-  const r = menu.getBoundingClientRect();
-  const left = Math.max(8, Math.min(x, innerWidth - r.width - 8));
-  const top = Math.max(8, Math.min(y, innerHeight - r.height - 8));
-  menu.style.left = `${left}px`;
-  menu.style.top = `${top}px`;
-  // A dialog can be the menu's containing block (it has a backdrop filter): correct to viewport coordinates.
-  const at = menu.getBoundingClientRect();
-  if (Math.round(at.left) !== Math.round(left) || Math.round(at.top) !== Math.round(top)) {
-    menu.style.left = `${2 * left - at.left}px`;
-    menu.style.top = `${2 * top - at.top}px`;
+  const home = returnFocus?.closest("dialog[open]") ?? document.body;
+  menuParts = [menu];
+  if (sheet) {
+    let down = false;
+    const scrim = h("div", { class: "menu-scrim", popover: "manual" });
+    scrim.addEventListener("pointerdown", () => (down = true));
+    scrim.addEventListener("click", (e) => (e.stopPropagation(), down && closeMenu()));
+    home.append(scrim);
+    menuParts.unshift(scrim);
+    // In the top layer, as a popover: over an open folder too, whose panel would hold it inside its own box.
+    scrim.showPopover();
+    menu.setAttribute("popover", "manual");
+  }
+  home.append(menu);
+  if (sheet) menu.showPopover();
+  if (!sheet) {
+    const r = menu.getBoundingClientRect();
+    const left = Math.max(8, Math.min(x, innerWidth - r.width - 8));
+    place(menu, left, Math.max(8, Math.min(y, innerHeight - r.height - 8)));
   }
   openMenuEl = menu;
   menuArmed = false;
-  setTimeout(() => (menuArmed = true));
+  document.addEventListener("pointerdown", () => (menuArmed = true), { once: true, capture: true });
   buttons[0]?.focus();
   return menu;
 }
 /** Open a menu under a button. */
-export const menuFrom = (btn, items) => {
+export const menuFrom = (btn, items, { title } = {}) => {
   const r = btn.getBoundingClientRect();
-  return openMenu(items, r.left, r.bottom + 6, { returnFocus: btn });
+  return openMenu(items, r.left, r.bottom + 6, { returnFocus: btn, title });
 };
 
-/** Long-press for touch; right-click for mouse. Suppresses the click that follows a long-press. */
-export function withContextMenu(el, items) {
+/** Long-press for touch; right-click for mouse. Suppresses the click that follows a long-press. `title()`: what the menu is for, on top of a phone's sheet. */
+export function withContextMenu(el, items, { title } = {}) {
   let timer;
   let longPressed = false;
-  el.addEventListener("contextmenu", (e) => (e.preventDefault(), openMenu(items(), e.clientX, e.clientY, { returnFocus: el })));
-  el.addEventListener("keydown", (e) => (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) && (e.preventDefault(), menuFrom(el, items())));
+  const at = (x, y) => openMenu(items(), x, y, { returnFocus: el, title: title?.() });
+  el.addEventListener("contextmenu", (e) => (e.preventDefault(), at(e.clientX, e.clientY)));
+  el.addEventListener("keydown", (e) => (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) && (e.preventDefault(), menuFrom(el, items(), { title: title?.() })));
   el.addEventListener("pointerdown", (e) => {
     if (e.pointerType === "mouse") return;
     longPressed = false;
-    timer = setTimeout(() => ((longPressed = true), openMenu(items(), e.clientX, e.clientY, { returnFocus: el })), 550);
+    timer = setTimeout(() => ((longPressed = true), at(e.clientX, e.clientY)), 550);
   });
   for (const ev of ["pointerup", "pointerleave", "pointercancel", "pointermove"]) el.addEventListener(ev, () => clearTimeout(timer));
   el.addEventListener("click", (e) => longPressed && (e.preventDefault(), e.stopImmediatePropagation(), (longPressed = false)), true);
