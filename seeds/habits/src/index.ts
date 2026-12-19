@@ -147,6 +147,8 @@ export const operations = {
       count,
       total,
       all: total > 0 && count === total,
+      // A chain of one link reads as an empty pill: the chain shows from two habits on.
+      chain: total > 1,
       links4: chain(4),
       links6: chain(6),
       links10: chain(10),

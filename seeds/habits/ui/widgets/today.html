@@ -63,6 +63,8 @@
 .hb.m .head .col { display: flex; flex-direction: column; gap: 5px; }
 .hb.m .pair { flex: 1; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 40px; gap: 4px 10px; align-content: end; }
 .hb.m .habit { display: flex; align-items: center; gap: 4px; margin-left: -5px; }
+/* A habit alone in its row takes the row's width. */
+.hb.m .habit:last-child:nth-child(odd) { grid-column: 1 / -1; }
 /* large */
 .hb.l { padding: 14px 14px 12px; }
 .hb.l .head { display: flex; align-items: flex-end; gap: 14px; padding-right: 30px; }
@@ -82,7 +84,7 @@
 <template data-size="strip">
 <div class="hb x {{#all}}all{{/all}}">
   {{#total}}<div class="count">{{count}}<small>/{{total}}</small></div>
-  <div class="links">{{#links4}}<i class="lk {{#on}}on{{/on}}"></i>{{/links4}}</div>{{/total}}
+  {{#chain}}<div class="links">{{#links4}}<i class="lk {{#on}}on{{/on}}"></i>{{/links4}}</div>{{/chain}}{{/total}}
   {{^total}}<div class="none">No habits yet</div>{{/total}}
 </div>
 </template>
@@ -91,7 +93,7 @@
 <div class="hb s {{#all}}all{{/all}}">
   <div class="day"><b>{{weekday}}</b> {{date}}</div>
   {{#total}}<div class="count">{{count}}<small>of {{total}}</small></div>
-  <div class="links">{{#links6}}<i class="lk {{#on}}on{{/on}}"></i>{{/links6}}</div>
+  {{#chain}}<div class="links">{{#links6}}<i class="lk {{#on}}on{{/on}}"></i>{{/links6}}</div>{{/chain}}
   {{#next}}<div class="habit"><span class="tick" data-run="check_in@1" data-input='{"habitId": {{id}}}' aria-label="Check in {{name}}"><i></i></span><span class="name">{{name}}</span></div>{{/next}}
   {{#all}}<div class="alldone">All done today</div>{{/all}}{{/total}}
   {{^total}}<div class="none">No habits yet</div>{{/total}}
@@ -101,7 +103,7 @@
 <template data-size="medium">
 <div class="hb m {{#all}}all{{/all}}">
   {{#total}}<div class="head"><div class="count">{{count}}<small>/{{total}}</small></div>
-    <div class="col"><div class="day"><b>{{weekday}}</b> {{date}}</div><div class="links">{{#links10}}<i class="lk {{#on}}on{{/on}}"></i>{{/links10}}</div></div></div>
+    <div class="col"><div class="day"><b>{{weekday}}</b> {{date}}</div>{{#chain}}<div class="links">{{#links10}}<i class="lk {{#on}}on{{/on}}"></i>{{/links10}}</div>{{/chain}}</div></div>
   <div class="pair">{{#four}}<div class="habit {{#done}}done{{/done}}">
     {{^done}}<span class="tick" data-run="check_in@1" data-input='{"habitId": {{id}}}' aria-label="Check in {{name}}"><i></i></span>{{/done}}
     {{#done}}<span class="tick on"><i><svg viewBox="0 0 14 14"><path d="M2.5 7.4l3 3 6-6.6"/></svg></i></span>{{/done}}
@@ -114,7 +116,7 @@
 <div class="hb l {{#all}}all{{/all}}">
   <div class="head"><div class="col"><div class="wd">{{weekday}}</div><div class="day">{{date}}</div></div>
     {{#total}}<div class="count">{{count}}<small>of {{total}}</small></div>{{/total}}</div>
-  {{#total}}<div class="links">{{#links16}}<i class="lk {{#on}}on{{/on}}"></i>{{/links16}}</div>
+  {{#total}}{{#chain}}<div class="links">{{#links16}}<i class="lk {{#on}}on{{/on}}"></i>{{/links16}}</div>{{/chain}}
   <div class="rows">
     <div class="axisrow"><div class="axis">{{#axis}}<span class="{{#today}}today{{/today}}">{{letter}}</span>{{/axis}}</div></div>
     {{#five}}<div class="habit {{#done}}done{{/done}}">
