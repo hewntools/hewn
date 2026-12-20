@@ -963,7 +963,8 @@ function enableReorder(grid, save, { movable = () => true, makesRoom = () => tru
   // Lifted a frame after the drag began: a drag source that changes its box as the drag starts is called off.
   const raise = (el) => {
     if (lift?.el !== el || lift.gap || !el.isConnected) return;
-    const r = el.getBoundingClientRect();
+    // Its layout box, not its drawn one: Edit Home's wiggle turns it, which makes getBoundingClientRect's larger.
+    const r = { width: el.offsetWidth, height: el.offsetHeight };
     const span = getComputedStyle(el);
     // The gap is the widget's box, where the widget stands in its cells (at Between and Spacious they are wider).
     lift.gap = h("div", { class: "tile-gap", "aria-hidden": "true", style: { "grid-column-start": span.gridColumnStart, "grid-column-end": span.gridColumnEnd, "grid-row-start": span.gridRowStart, "grid-row-end": span.gridRowEnd, width: `${r.width}px`, height: `${r.height}px`, "justify-self": span.justifySelf, "align-self": span.alignSelf } });

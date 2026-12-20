@@ -12,7 +12,7 @@ An action that ends on another page, such as a build it starts, a version restor
 
 ## Home
 
-Home holds your tools as icons, and the widgets you've put there, in one grid of cells: four columns on a phone, and eight, twelve or sixteen on a wider screen (a window too narrow for eight gets as many as fit), so a wider window gets more of them, not bigger ones. A widget is small (a square of 2 × 2 cells), medium (4 × 2) or large (4 × 4), the same size on every screen; a widget its tool draws can also be a strip (2 × 1). Click a tool to open it: its own screen if it has one, otherwise its [operations](concepts.md#tools) as forms. A tool with a dot opens what the dot is about instead: a failed build's page (with a link to the tool), or what it waits for you on. The **New** tile asks for a new tool ([Building tools](building-tools.md)), or installs one ([below](#hewns-own-tools)).
+Home holds your tools as icons, and the widgets you've put there, in one grid of columns. How many depends on Edit Home's **Spacing** (below) and the window: at **Between**, the default, three on a phone and seven, ten or thirteen on a wider screen; a window too narrow for them gets as many as fit, so a wider window gets more of them, not bigger ones. A widget is small (2 columns by 2 rows), medium (4 × 2) or large (4 × 4), and lines up with the tools around it; a widget its tool draws can also be a strip (2 × 1). On a phone a medium or large widget covers the row's three tools. Click a tool to open it: its own screen if it has one, otherwise its [operations](concepts.md#tools) as forms. A tool with a dot opens what the dot is about instead: a failed build's page (with a link to the tool), or what it waits for you on. The **New** tile asks for a new tool ([Building tools](building-tools.md)), or installs one ([below](#hewns-own-tools)).
 
 ![Home with seven tools as icons (Running Log, Reading List, Habits, Plant Log, Kid Quotes, Aurora Watch, Gift Ideas), Aurora Watch marked as waiting for you, and four widgets below them: today's habits, the book on the nightstand at 79%, a kid quote, and a plant that needs water](images/home.png)
 
@@ -179,7 +179,7 @@ Each step shows how long it took. You can leave: it keeps building. A failed bui
 
 ## On a phone
 
-On a narrow screen, Home is a four-column grid, the menu folds into ☰ (the Inbox stays), and tools open full screen, with **•••** alone in the top bar so the tool's name has the room (**Change** and, under **Manage**, **Share…** are in it); a long name ends in …, there and on a version's page. The other pages work on a phone, but are laid out for a computer. Settings' sections wrap onto a second row, and **Appearance**'s choice sits under its name. To reach Hewn from your phone at all, see [Using Hewn from anywhere](remote-access.md).
+On a narrow screen, Home has three columns (four at **Compact**), the menu folds into ☰ (the Inbox stays), and tools open full screen, with **•••** alone in the top bar so the tool's name has the room (**Change** and, under **Manage**, **Share…** are in it); a long name ends in …, there and on a version's page. The other pages work on a phone, but are laid out for a computer. Settings' sections wrap onto a second row, and **Appearance**'s choice sits under its name. To reach Hewn from your phone at all, see [Using Hewn from anywhere](remote-access.md).
 
 ![Home on a phone: tools in a three-column grid, the menu folded into ☰ next to the Inbox, and widgets below as wide as the tools' row](images/phone-home.png)
 

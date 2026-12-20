@@ -3215,8 +3215,18 @@ export const operations = {
       await page.locator(WIDGET).waitFor();
       // The gaps, the widget's box, and how far the two-line name ("Spacing Counter" breaks at Home's 84 px) ends above
       // where the next row starts.
-      // Measured once the tiles have slid to their places (a spacing moves them).
-      const seen = async () => (await settled(page), seenNow());
+      // Measured once the tiles have slid to their places (a spacing moves them): their slides are done, and two
+      // measures 100 ms apart agree (a slow machine starts a slide a frame or two after the pick).
+      const seen = async () => {
+        let last = "";
+        for (let i = 0; ; i++) {
+          await settled(page);
+          const now = await seenNow();
+          if (JSON.stringify(now) === last || i > 30) return now;
+          last = JSON.stringify(now);
+          await page.waitForTimeout(100);
+        }
+      };
       const seenNow = () =>
         page.evaluate((selector: string) => {
           const grid = document.querySelector<HTMLElement>(".home-grid")!;
@@ -3232,21 +3242,24 @@ export const operations = {
           // from the first column's, its right from the last one's, its top from its row's top.
           const cell = parseFloat(css.gridTemplateColumns);
           const step = cell + parseFloat(css.columnGap);
+          // Its layout box, from the grid's: in Edit Home it wiggles, and a turned box's getBoundingClientRect is larger.
           const g = grid.getBoundingClientRect();
           const wr = w.getBoundingClientRect();
+          const [x, y] = w.offsetParent === grid ? [w.offsetLeft, w.offsetTop] : [w.offsetLeft - grid.offsetLeft, w.offsetTop - grid.offsetTop];
           const off = (v: number, by: number) => Math.round(Math.abs(v - Math.round(v / by) * by));
-          const edges = Math.max(off(wr.left - g.left - (cell - 68) / 2, step), off(wr.right - g.left - (cell + 68) / 2, step), off(wr.top - g.top, 60 + parseFloat(css.rowGap)));
+          const offs = [off(x - (cell - 68) / 2, step), off(x + w.offsetWidth - (cell + 68) / 2, step), off(y, 60 + parseFloat(css.rowGap))];
+          const edges = Math.max(...offs);
           // Drawn at its spec box (338 × 158) scaled: the same shape at every spacing.
           const shape = Math.abs(w.offsetHeight - (w.offsetWidth * 158) / 338) <= 1;
           const inside = wr.left >= 0 && wr.right <= document.documentElement.clientWidth;
-          return { cols, n, order, cell, edges, shape, inside, at: `${Math.round(wr.left)}–${Math.round(wr.right)} of ${document.documentElement.clientWidth}, grid ${Math.round(g.left)}–${Math.round(g.right)}`, wide: w.offsetWidth, gaps: `${css.columnGap} ${css.rowGap}`, x: parseFloat(css.columnGap), y: parseFloat(css.rowGap), box: `${w.offsetWidth}×${w.offsetHeight}`, lines, under: Math.round(tile.offsetTop + tile.offsetHeight + parseFloat(css.rowGap) - (label.offsetTop + tile.offsetTop + label.offsetHeight)) };
+          return { cols, n, order, cell, edges, offs: offs.join("/"), shape, inside, at: `${Math.round(wr.left)}–${Math.round(wr.right)} of ${document.documentElement.clientWidth}, grid ${Math.round(g.left)}–${Math.round(g.right)}`, wide: w.offsetWidth, gaps: `${css.columnGap} ${css.rowGap}`, x: parseFloat(css.columnGap), y: parseFloat(css.rowGap), box: `${w.offsetWidth}×${w.offsetHeight}`, lines, under: Math.round(tile.offsetTop + tile.offsetHeight + parseFloat(css.rowGap) - (label.offsetTop + tile.offsetTop + label.offsetHeight)) };
         }, WIDGET);
       const between = await seen();
       if (between.lines !== 2) throw new Error(`"Spacing Counter" on Home is on ${between.lines} lines, not two`);
       // At 1000 px: Between's 7 columns 107 px apart (85 px and 22 between), rows 52 apart; a medium widget covers 4
       // columns from icon edge to icon edge, 3 × 107 + 68 = 389 px.
       if (between.cell !== 85 || between.x !== 22 || between.y !== 52 || between.under < 16) throw new Error(`Home at Between: columns ${between.cell} px, gaps ${between.gaps}, a two-line name ends ${between.under} px above the next row`);
-      if (between.wide !== 389 || !between.shape || between.edges > 1) throw new Error(`a medium widget at Between: ${between.box}, ${between.edges} px off the icons' edges`);
+      if (between.wide !== 389 || !between.shape || between.edges > 1) throw new Error(`a medium widget at Between: ${between.box}, ${between.edges} px off the icons' edges (left/right/top ${between.offs})`);
       await page.keyboard.press("e");
       await page.locator(".home-grid.editing").waitFor();
       const btn = page.locator(".topbar .spacing-btn");
@@ -3272,7 +3285,7 @@ export const operations = {
       await row.locator("button", { hasText: "Spacious" }).click();
       const spacious = await seen();
       // Spacious is 0.4.16's Home: at 1000 px 6 columns 124 px apart, rows 68 apart; a medium widget 3 × 124 + 68 = 440.
-      if (spacious.cell !== 102 || spacious.x !== 22 || spacious.y !== 68 || spacious.wide !== 440 || !spacious.shape || spacious.edges > 1) throw new Error(`Home at Spacious: columns ${spacious.cell} px, gaps ${spacious.gaps}, a medium widget ${spacious.box}, ${spacious.edges} px off`);
+      if (spacious.cell !== 102 || spacious.x !== 22 || spacious.y !== 68 || spacious.wide !== 440 || !spacious.shape || spacious.edges > 1) throw new Error(`Home at Spacious: columns ${spacious.cell} px, gaps ${spacious.gaps}, a medium widget ${spacious.box}, ${spacious.edges} px off (left/right/top ${spacious.offs})`);
       // Fewer, wider columns where the window has less room, as many as fit at the spacing's step; the order is the same
       // at every spacing. At 625 px (Home 578–593 px wide inside its padding, with or without a scrollbar), 5 columns
       // fit at Between (513 px) but not 6 (620), and 4 at Spacious (474) but not 5 (598). A 390 px phone has 3 at both,
@@ -3776,6 +3789,32 @@ export const operations = {
       await row.nth(2).click();
       if ((await page.locator(".size-pop").count()) !== 0) throw new Error("the row stays open after a pick");
       if ((await boxOf(page, WIDGET)) !== (await boxFor(page, "large")) || (await tag.getAttribute("aria-label")) !== "Size: Large, 4 by 4") throw new Error(`after picking Large: ${await boxOf(page, WIDGET)}, ${await tag.getAttribute("aria-label")}`);
+      // With motion on, a pick grows or shrinks the widget into its new box (a view transition, morph in motion.js):
+      // once it's done the widget is at its box, the names it gave Home's tiles are cleared and so is html.home-morph.
+      // (Clicked from the page: in Edit Home the tiles wiggle, and a click waits for a target that stands still.)
+      await page.emulateMedia({ reducedMotion: null });
+      try {
+        for (const [i, size] of [[1, "medium"], [2, "large"]] as const) {
+          await page.evaluate(() => {
+            const w = window as any;
+            w.morphed = false;
+            new MutationObserver(() => document.documentElement.classList.contains("home-morph") && (w.morphed = true)).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+          });
+          await tag.evaluate((el: HTMLElement) => el.click());
+          await row.nth(i).evaluate((el: HTMLElement) => el.click());
+          await page.waitForFunction(() => (window as any).morphed && !document.documentElement.classList.contains("home-morph"), null, { timeout: 5000 }).catch(() => {});
+          const after = await page.evaluate(() => ({
+            morphed: (window as any).morphed,
+            morphing: document.documentElement.classList.contains("home-morph"),
+            named: [...document.querySelectorAll<HTMLElement>(".home-grid > *")].filter((el) => el.style.viewTransitionName).length,
+          }));
+          // Its layout box: with motion on it wiggles, and a turned box's bounding box is larger.
+          const box = await page.locator(WIDGET).first().evaluate((el: HTMLElement) => `${el.offsetWidth}×${el.offsetHeight}`);
+          if (!after.morphed || after.morphing || after.named || box !== (await boxFor(page, size))) throw new Error(`a pick of ${size} with motion on: ${JSON.stringify({ ...after, box })}`);
+        }
+      } finally {
+        await page.emulateMedia({ reducedMotion: "reduce" });
+      }
 
       // The corner: dragged towards the medium box, an outline snaps to it; letting go sets the size.
       const grip = (await page.locator(`${WIDGET} .resize-grip`).boundingBox())!;
