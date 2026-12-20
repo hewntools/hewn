@@ -120,11 +120,12 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
     };
     // Undo on the toast that says so (the owner's smoke pass, 2026-12-19): the tool back in its place. On this drawing
     // of Home, put back and saved as Show on Home took it off (in Edit Home, Done saves); on one drawn since, Hewn
-    // shows it again, and Home is drawn anew if the owner is on it when Undo is pressed. A save that fails hides it
-    // again and draws Home as Hewn has it, as hide's does.
+    // shows it again, and Home is drawn anew if the owner is on it when Undo is pressed (on another page, a tool's,
+    // nothing is drawn: home() would draw Home over it). A save that fails hides it again and draws Home as Hewn has
+    // it, as hide's does.
     const unhide = () => {
       const back = () => toast(`${c.name} is on Home again`);
-      const again = homeAgain();
+      const again = location.hash === "" || location.hash === "#/" ? homeAgain() : () => {};
       if (!grid.isConnected) return api(`/home/icons/${enc(c.id)}`, { method: "PUT", body: { shown: true } }).then(() => (invalidateCaps(), back(), again()));
       hiddenIds.delete(c.id);
       t.el.hidden = false;

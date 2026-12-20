@@ -4442,8 +4442,12 @@ export const operations = {
       const offHere = page.locator(".toast", { hasText: "Smoke Delta is off Home" });
       await offHere.waitFor();
       await savedHidden("Show on Home off from its own page", ["smoke-delta", "smoke-gamma"]);
+      // Pressed on the tool's own page, Undo leaves the running tool as it is: its frame isn't made anew.
+      const frameBefore = await page.locator("iframe.app-frame").first().elementHandle();
       await offHere.getByRole("button", { name: "Undo" }).click();
       await page.locator(".toast", { hasText: "Smoke Delta is on Home again" }).waitFor();
+      await page.waitForTimeout(500);
+      if (!(await frameBefore!.evaluate((f: Element) => f.isConnected))) throw new Error("Undo on the tool's own page started the tool anew");
       if (await page.locator(".toast", { hasText: "Smoke Delta is on Home again" }).getByRole("button", { name: "Undo" }).count()) throw new Error("Undo's own toast has an Undo");
       await savedHidden("Undo from its own page saved", ["smoke-gamma"]);
       // Off from its own page, then Home, where Undo is pressed: the toast outlives the page, and Home is drawn again
