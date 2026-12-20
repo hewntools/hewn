@@ -6032,6 +6032,10 @@ export const operations = {
           await wide.close();
         }
       }
+      // At Compact, 4 columns: two small widgets side by side and a medium one, so one mark's tooltip ends at its tile's
+      // edge and one is pulled back in (#376), here and below. (At Between and Spacious a phone has 3, and a small widget starts its row.)
+      const spaced = async (density: string) => okJson(`Home at ${density}`, ownerApi("/home/layout", "PUT", { entries: (await okJson("Home", ownerApi("/home"))).layout.map(storedEntry), density }));
+      await spaced("compact");
       // A tooltip that Escape put away has no box to measure, so it misses the measuring as the window changes; it is
       // measured as it comes back (#376). On a phone, a mark whose tooltip is pulled in (no room either way) focused,
       // Escape, the window widened to 1280 px, then the focus gone: the tooltip is placed as a fresh measure places it.
@@ -6062,10 +6066,6 @@ export const operations = {
           await turned.close();
         }
       }
-      // At Compact, 4 columns: two small widgets side by side and a medium one, so one mark's tooltip ends at its tile's
-      // edge and one is pulled back in (#376). (At Between and Spacious a phone has 3, and a small widget starts its row.)
-      const spaced = async (density: string) => okJson(`Home at ${density}`, ownerApi("/home/layout", "PUT", { entries: (await okJson("Home", ownerApi("/home"))).layout.map(storedEntry), density }));
-      await spaced("compact");
       const ctx = await browser.newContext({ viewport: { width: 390, height: 900 }, isMobile: true, hasTouch: true });
       await ctx.addCookies(await page.context().cookies());
       const p = await ctx.newPage();
