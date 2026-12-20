@@ -105,39 +105,36 @@ code.token { overflow-wrap: anywhere; }
 @container home (max-width: 607px) { .home-grid { --fit: 6; } }
 @container home (max-width: 517px) { .home-grid { --fit: 5; } }
 @container home (max-width: 427px) { .home-grid { --fit: 4; } }
-/* Edit Home's Spacing: how far apart the tiles stand. The cell and gap above are compact's, and a widget's box is
-   worked out from them (the spec's sizes), at every spacing. Between, the default, and Spacious open the rows and the
-   columns: 30 and 40 px between columns, and where a window's columns don't fit at that, one column fewer, so tools go
-   on to the next row (#448, the maintainer's pick). Never fewer than 4, a medium widget's width: there the columns
-   come closer (on a phone, about 29 px), never closer than compact's. Home's order is the same at every spacing; the
-   rows it breaks into are the spacing's. */
-.home-grid.d-between { --fit: 16; --gap-x: max(22px, min(30px, (100cqw - var(--cols) * var(--cell-w)) / (var(--cols) - 1))); --gap-y: 54px; }
-.home-grid.d-spacious { --fit: 16; --gap-x: max(22px, min(40px, (100cqw - var(--cols) * var(--cell-w)) / (var(--cols) - 1))); --gap-y: 70px; }
-/* Between: n columns take 98n − 30 px. Spacious: 108n − 40. */
-@container home (max-width: 1537px) { .home-grid.d-between { --fit: 15; } }
-@container home (max-width: 1439px) { .home-grid.d-between { --fit: 14; } }
-@container home (max-width: 1341px) { .home-grid.d-between { --fit: 13; } }
-@container home (max-width: 1243px) { .home-grid.d-between { --fit: 12; } }
-@container home (max-width: 1145px) { .home-grid.d-between { --fit: 11; } }
-@container home (max-width: 1047px) { .home-grid.d-between { --fit: 10; } }
-@container home (max-width: 949px) { .home-grid.d-between { --fit: 9; } }
-@container home (max-width: 851px) { .home-grid.d-between { --fit: 8; } }
-@container home (max-width: 753px) { .home-grid.d-between { --fit: 7; } }
-@container home (max-width: 655px) { .home-grid.d-between { --fit: 6; } }
-@container home (max-width: 557px) { .home-grid.d-between { --fit: 5; } }
-@container home (max-width: 459px) { .home-grid.d-between { --fit: 4; } }
-@container home (max-width: 1687px) { .home-grid.d-spacious { --fit: 15; } }
-@container home (max-width: 1579px) { .home-grid.d-spacious { --fit: 14; } }
-@container home (max-width: 1471px) { .home-grid.d-spacious { --fit: 13; } }
-@container home (max-width: 1363px) { .home-grid.d-spacious { --fit: 12; } }
-@container home (max-width: 1255px) { .home-grid.d-spacious { --fit: 11; } }
-@container home (max-width: 1147px) { .home-grid.d-spacious { --fit: 10; } }
-@container home (max-width: 1039px) { .home-grid.d-spacious { --fit: 9; } }
-@container home (max-width: 931px) { .home-grid.d-spacious { --fit: 8; } }
-@container home (max-width: 823px) { .home-grid.d-spacious { --fit: 7; } }
-@container home (max-width: 715px) { .home-grid.d-spacious { --fit: 6; } }
-@container home (max-width: 607px) { .home-grid.d-spacious { --fit: 5; } }
-@container home (max-width: 499px) { .home-grid.d-spacious { --fit: 4; } }
+/* Edit Home's Spacing (the maintainer's try, #448: "8/12/16 in the widest screen, and that changes to.. 2/3/4 on
+   phone"): fewer, wider columns, Home as wide as at Compact. Compact : Between : Spacious have columns 4 : 3 : 2 —
+   from 1720 px 16 / 12 / 8, from 1280 12 / 9 / 6, under 1280 8 / 6 / 4, on a phone 4 / 3 / 2 — with 22 px between
+   them at every spacing, so a cell is 68, 98 or 158 px wide (2 Compact cells and their gap). A tool keeps its 68 px
+   tile in the middle of its cell. A widget keeps its box and takes as many columns as it needs: a small one 2, 2 and
+   1, a medium or large one 4, 3 and 2 (338 px each time). The rows open: 54 and 70 px between them. */
+.home-grid.d-between { --cell-w: 98px; --cap: 6; --fit: 12; --gap-y: 54px; }
+.home-grid.d-spacious { --cell-w: 158px; --cap: 4; --fit: 8; --gap-y: 70px; }
+@media (min-width: 1280px) { .home-grid.d-between { --cap: 9; } .home-grid.d-spacious { --cap: 6; } }
+@media (min-width: 1720px) { .home-grid.d-between { --cap: 12; } .home-grid.d-spacious { --cap: 8; } }
+/* As many as fit, never fewer than a medium widget needs: Between's n columns take 120n − 22 px, Spacious' 180n − 22. */
+@container home (max-width: 1417px) { .home-grid.d-between { --fit: 11; } }
+@container home (max-width: 1297px) { .home-grid.d-between { --fit: 10; } }
+@container home (max-width: 1177px) { .home-grid.d-between { --fit: 9; } }
+@container home (max-width: 1057px) { .home-grid.d-between { --fit: 8; } }
+@container home (max-width: 937px) { .home-grid.d-between { --fit: 7; } }
+@container home (max-width: 817px) { .home-grid.d-between { --fit: 6; } }
+@container home (max-width: 697px) { .home-grid.d-between { --fit: 5; } }
+@container home (max-width: 577px) { .home-grid.d-between { --fit: 4; } }
+@container home (max-width: 457px) { .home-grid.d-between { --fit: 3; } }
+@container home (max-width: 1417px) { .home-grid.d-spacious { --fit: 7; } }
+@container home (max-width: 1237px) { .home-grid.d-spacious { --fit: 6; } }
+@container home (max-width: 1057px) { .home-grid.d-spacious { --fit: 5; } }
+@container home (max-width: 877px) { .home-grid.d-spacious { --fit: 4; } }
+@container home (max-width: 697px) { .home-grid.d-spacious { --fit: 3; } }
+@container home (max-width: 517px) { .home-grid.d-spacious { --fit: 2; } }
+.home-grid.d-between > .tile, .home-grid.d-spacious > .tile { justify-self: center; width: 68px; }
+.home-grid.d-between > .tile-widget.w-medium, .home-grid.d-between > .tile-widget.w-large { grid-column: span 3; }
+.home-grid.d-spacious > .tile-widget.w-small, .home-grid.d-spacious > .tile-widget.w-strip { grid-column: span 1; }
+.home-grid.d-spacious > .tile-widget.w-medium, .home-grid.d-spacious > .tile-widget.w-large { grid-column: span 2; }
 /* A tool's tile: its 60 px icon fills the cell; its name hangs 6 px under it, in the row gap. */
 .home-grid .tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; height: var(--cell-h); color: var(--text); text-decoration: none; cursor: pointer; border-radius: var(--radius); touch-action: manipulation; -webkit-touch-callout: none; user-select: none; }
 .home-grid .tile:hover { color: var(--text); }
