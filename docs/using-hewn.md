@@ -16,7 +16,7 @@ Home holds your tools as icons, and the widgets you've put there, in one grid of
 
 ![Home with seven tools as icons (Running Log, Reading List, Habits, Plant Log, Kid Quotes, Aurora Watch, Gift Ideas), Aurora Watch marked as waiting for you, and four widgets below them: today's habits, the book on the nightstand at 79%, a kid quote, and a plant that needs water](images/home.png)
 
-Right-click a tool for its menu. On a phone, press and hold it: the menu opens as a sheet from the bottom of the screen.
+Right-click a tool for its menu. On a phone, press and hold it: the menu opens as a sheet from the bottom of the screen, and the hold selects no text.
 - On top, the four you use most: **Open**, **Change**, **Info** and **Activity**.
 - Then what arranges Home:
   - **← Earlier** and **Later →**: the tile's place on Home, one place at a time (not while Home is in A–Z order, where a tool's place is its name's).
@@ -32,7 +32,7 @@ The tool's own page, its Info page and its versions' pages have the same menu un
 
 With the keyboard, Shift+F10 opens the menu of the tile you're on. Up and down go from line to line, and a row (the four on top, **← Earlier** and **Later →**) counts as one line; left and right go along a row. The right arrow opens **Manage** or **Move to folder**, and the left arrow goes back.
 
-Right-click a widget for its menu:
+Right-click a widget for its menu (on a phone, press and hold it):
 - On top: **Refresh** (Hewn's loader shows over the widget until it has its answer), **Open**, **Options** (for a widget that takes options, such as which item to show: the same form as when you added it, with a preview) and **Change**.
 - Its sizes as a row of shapes, for a widget that comes in more than one: click one to switch.
 - **← Earlier** and **Later →**: its place on Home, one place at a time.
@@ -50,6 +50,7 @@ Right-click a widget for its menu:
 - **Put its tools in order:** in the open folder, drag a tool before or after another. Or use **← Earlier** and **Later →** in a tool's menu, one place at a time.
 - **On a phone** the dragging is done in Edit Home, where a hold lifts a tile; a folder opens there with a tap. The menus work outside Edit Home. To get there with a tool in hand, hold it until its menu comes up, then move your finger (**Edit Home**, below).
 - A folder's tile shows its first four tools small, in the folder's order, and carries a badge when one of its tools needs you or its last build failed.
+- An open folder shows up to four tools in a row, three on a phone. A name too long for one line takes two, and the folder keeps room under it.
 - Right-click the folder to **Open** it, **Rename** it, move it one place with **← Earlier** or **Later →** (in My order), use **Edit Home** (not there while Edit Home is open), or **Remove folder**, which puts its tools back on Home where the folder was. A folder left without a tool goes away by itself.
 - Search finds a folder's tools by the folder's name too, and their rows say the folder.
 

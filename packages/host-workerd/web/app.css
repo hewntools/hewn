@@ -134,7 +134,7 @@ code.token { overflow-wrap: anywhere; }
 @container home (max-width: 427px) { .home-grid:is(.d-between, .d-spacious) > .tile-widget:is(.w-medium, .w-large) { --k: 3; } }
 @container home (max-width: 473px) { .home-grid.d-spacious > .tile-widget:is(.w-medium, .w-large) { --k: 3; } }
 /* A tool's tile: its 60 px icon fills the cell; its name hangs 6 px under it, in the row gap. */
-.home-grid .tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; height: var(--cell-h); color: var(--text); text-decoration: none; cursor: pointer; border-radius: var(--radius); touch-action: manipulation; -webkit-touch-callout: none; user-select: none; }
+.home-grid .tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; height: var(--cell-h); color: var(--text); text-decoration: none; cursor: pointer; border-radius: var(--radius); touch-action: manipulation; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .home-grid .tile:hover { color: var(--text); }
 .tile-icon { display: inline-flex; }
 /* Two lines at most, broken between words; a word too long for the tile ends in an ellipsis. On Home it runs 8 px
@@ -142,11 +142,10 @@ code.token { overflow-wrap: anywhere; }
 .tile-label { font-size: var(--fs-sm); text-align: center; max-width: 112px; line-height: 1.3; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-overflow: ellipsis; }
 .home-grid .tile > * { flex-shrink: 0; }
 .home-grid .tile-label { font-size: var(--fs-2xs); max-width: 84px; }
-.tile input.rename { width: 116px; min-height: 28px; padding: 2px 6px; font-size: var(--fs-sm); text-align: center; }
+/* A tile selects no text, and Safari passes that on to a box in it: a rename's box selects its text again. */
+.tile input.rename { -webkit-user-select: text; user-select: text; width: 116px; min-height: 28px; padding: 2px 6px; font-size: var(--fs-sm); text-align: center; }
 /* On Home the box is as wide as a name may be (84 px), so it stays clear of the names beside it. */
 .home-grid .tile input.rename { width: 84px; }
-/* A tile is no text to select (-webkit-user-select: none, which Safari reads), and in Safari a box inside such a tile takes no typing: its name's box can be typed in (smoke round 2 of 0.4.17, #7). */
-.tile input.rename { -webkit-user-select: text; user-select: text; }
 /* A new folder's name on a touch screen: the box that holds the keyboard up until the name's box is there (home.js holdKeyboard), out of sight. At least 16 px: a phone's browser zooms in on a box with smaller letters. */
 body > input.keyboard-stand-in { position: fixed; left: 0; top: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; font-size: var(--fs-lg); pointer-events: none; }
 .tile .more { opacity: 0; cursor: pointer; transition: opacity var(--dur) var(--ease); }
@@ -159,7 +158,7 @@ body > input.keyboard-stand-in { position: fixed; left: 0; top: 0; width: 1px; h
 .tile-skeleton { width: 60px; height: 60px; margin: 0 auto; border-radius: var(--radius-lg); }
 /* Widgets share the icon grid, the same box on every screen: a card's small is 2 × 2 cells (158 × 158), medium 4 × 2
    (338 × 158), large 4 × 4 (338 × 354). Icons fill the cells around them. */
-.tile-widget { position: relative; display: flex; min-width: 0; grid-column: span 2; grid-row: span 2; cursor: pointer; border-radius: var(--radius-lg); user-select: none; -webkit-touch-callout: none; }
+.tile-widget { position: relative; display: flex; min-width: 0; grid-column: span 2; grid-row: span 2; cursor: pointer; border-radius: var(--radius-lg); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 /* Its box is its size's at every spacing: where the gaps are wider than compact's it stands at its cells' top, its top
    edge in line with the icons beside it, and in the middle across. A new size is its box at once: reduced motion's
    rule (ui.css) gives every property a moment's transition, which would draw the old box for a frame. */
@@ -478,6 +477,8 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .home-grid .tile .edit-x { left: -4px; }
 /* Edit Home's drawer of hidden tools (#389): its button in the bar, with how many are hidden beside its word. */
 .bar-break { display: none; }
+/* On a desktop the break hides, and the order's choices after it stand as far from + Add widget as each bar from the next. */
+.edit-bar > .topbar-left > .bar-break + .glass-bar { margin-left: var(--s2); }
 .hidden-btn { gap: 7px; }
 .hidden-btn .menu-glyph { width: 15px; height: 15px; fill: currentColor; }
 .hidden-btn > .count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--radius-pill); background: var(--surface-3); color: var(--text); font-size: var(--fs-2xs); font-weight: 650; line-height: 18px; text-align: center; }
@@ -632,7 +633,7 @@ html.home-morph::view-transition-old(root), html.home-morph::view-transition-new
   .edit-bar { grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--s2); align-items: start; }
   .edit-bar > .topbar-center { display: none; }
   .edit-bar > .topbar-left { flex-wrap: wrap; gap: var(--s2); }
-  .edit-bar > .topbar-left > .glass-bar + .glass-bar { margin-left: 0; }
+  .edit-bar > .topbar-left > :is(.glass-bar, .bar-break) + .glass-bar { margin-left: 0; }
   /* + Add widget on the first row, with Done; the order and the drawer's button on the second (#389, as drawn). */
   /* The break is a line of its own, of no height: no gap between the rows, then the second row's parts 8 px down. */
   .edit-bar .bar-break { display: block; flex-basis: 100%; height: 0; }

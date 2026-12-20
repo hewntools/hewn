@@ -3985,7 +3985,7 @@ export const operations = {
     }
   });
 
-  await step("the owner's first smoke round of 0.4.17: Refresh in a widget's menu shows Hewn's loader over the widget at once until the answer is in; in Edit Home a click on a widget opens nothing; an open folder whose last row has a name on two lines keeps as much room under it as under a name on one; a size's shape is one drawing with the box in its middle", async () => {
+  await step("the owner's first smoke round of 0.4.17: Refresh in a widget's menu shows Hewn's loader over the widget at once until the answer is in; in Edit Home a click on a widget opens nothing; an open folder whose last row has a name on two lines keeps as much room under it as under a name on one, once it has grown out of its tile, on a desktop and a phone; a size's shape is one drawing with the box in its middle; Edit Home's bars stand equally far apart, on a desktop and a phone, and its wiggle swings in 0.18 s (the second smoke round)", async () => {
     const before = await okJson("Home", ownerApi("/home"));
     const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
     for (const [id, name] of [["smoke-counter", "Smoke Counter"], ["smoke-planner", "Smoke Planner"]]) {
@@ -4038,23 +4038,44 @@ export const operations = {
       });
       const mid = (r: number[], i: number) => r[i] + r[i + 2] / 2;
       if (mid(shape.fill, 0) !== shape.side / 2 || mid(shape.fill, 1) !== shape.side / 2 || mid(shape.field, 0) !== shape.side / 2) throw new Error(`the large size's shape isn't centred: ${JSON.stringify(shape)}`);
+      // The bar's groups (+ Add widget, the order, Hidden, Spacing) stand as far from each other as the next; on a phone
+      // the order starts a row of its own under + Add widget (smoke 2 of 0.4.17, #3).
+      const barGaps = (p: any) =>
+        p.evaluate(() => {
+          const groups = [...document.querySelectorAll(".edit-bar > .topbar-left > .glass-bar")].map((g) => g.getBoundingClientRect());
+          return groups.slice(1).flatMap((g, i) => (Math.abs(g.top - groups[i].top) < 4 ? [Math.round(g.left - groups[i].right)] : []));
+        });
+      const desktopGaps = await barGaps(page);
+      if (desktopGaps.length !== 3 || new Set(desktopGaps).size !== 1 || desktopGaps[0] < 4) throw new Error(`Edit Home's bar on a desktop: gaps of ${desktopGaps} px between its groups`);
+      // With motion on, the tiles wiggle a swing in 0.18 s (smoke 2, #2: about half as fast again as 0.27 s).
+      await page.emulateMedia({ reducedMotion: null });
+      const swing = await page.locator(".home-grid.editing > .tile").first().evaluate((el: Element) => getComputedStyle(el).animationDuration);
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      if (swing !== "0.18s") throw new Error(`Edit Home's wiggle swings in ${swing}`);
       await page.locator(".topbar button", { hasText: "Done" }).click();
       await page.locator(".home-grid:not(.editing)").waitFor();
 
-      // A folder of the two: the room under its last row, with a name on one line and on two.
-      const roomUnder = async () => {
-        await page.goto(`${web}/#/`);
-        await page.reload();
-        await page.locator(".home-grid > .tile[data-folder]").click();
-        // With motion reduced every change still runs for 0.01 ms: the room is read once that is over.
-        await page.waitForFunction(() => !document.getAnimations().length);
-        const room = await page.locator("dialog.folder[open]").evaluate((d: Element) => {
-          const labels = [...d.querySelectorAll(".tile-label")].map((l) => l.getBoundingClientRect());
-          return { under: d.getBoundingClientRect().bottom - Math.max(...labels.map((l) => l.bottom)), lines: Math.max(...labels.map((l) => Math.round(l.height))) };
-        });
-        await page.keyboard.press("Escape");
-        await page.locator("dialog.folder").waitFor({ state: "detached" });
-        return room;
+      // A folder of the two: the room under its last row, with a name on one line and on two. With motion on: the panel
+      // grows out of its tile, from a third of its size, and the room was once worked out from that small first drawing
+      // (smoke 2 of 0.4.17, #1).
+      const roomUnder = async (p = page) => {
+        await p.emulateMedia({ reducedMotion: null });
+        try {
+          await p.goto(`${web}/#/`);
+          await p.reload();
+          await p.locator(".home-grid > .tile[data-folder]").click();
+          await p.locator("dialog.folder[open]").waitFor();
+          await p.waitForFunction(() => !document.querySelector("dialog.folder[open]")!.getAnimations().length);
+          const room = await p.locator("dialog.folder[open]").evaluate((d: Element) => {
+            const labels = [...d.querySelectorAll(".tile-label")].map((l) => l.getBoundingClientRect());
+            return { under: d.getBoundingClientRect().bottom - Math.max(...labels.map((l) => l.bottom)), lines: Math.max(...labels.map((l) => Math.round(l.height))) };
+          });
+          await p.keyboard.press("Escape");
+          await p.locator("dialog.folder").waitFor({ state: "detached" });
+          return room;
+        } finally {
+          await p.emulateMedia({ reducedMotion: "reduce" });
+        }
       };
       const layout = (await okJson("Home", ownerApi("/home"))).layout.filter((e: any) => !(e.type === "icon" && (e.id === "smoke-counter" || e.id === "smoke-planner")));
       await okJson("a folder of the two", ownerApi("/home/layout", "PUT", { entries: [...layout.map(storedEntry), { type: "folder", key: "smoke", name: "Smoke", ids: ["smoke-counter", "smoke-planner"] }] }));
@@ -4063,6 +4084,22 @@ export const operations = {
       await okJson("a name on two lines", ownerApi("/capabilities/smoke-planner/rename", "POST", { name: "The household's money planner" }));
       const twoLines = await roomUnder();
       if (twoLines.lines <= oneLine.lines || Math.abs(twoLines.under - oneLine.under) > 2) throw new Error(`the room under a folder's last row: ${oneLine.under} px under one line, ${twoLines.under} px under two (${oneLine.lines} and ${twoLines.lines} px tall)`);
+      // On a phone too, and its Edit Home bar: the order, Hidden and Spacing on the second row, as far apart as on a desktop.
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      try {
+        await ctx.addCookies(await page.context().cookies());
+        const phone = await ctx.newPage();
+        const onPhone = await roomUnder(phone);
+        if (onPhone.lines <= oneLine.lines || Math.abs(onPhone.under - oneLine.under) > 2) throw new Error(`on a phone, the room under a folder's last row: ${onPhone.under} px under two lines, ${oneLine.under} px under one on a desktop`);
+        await phone.locator(".home-edit").tap();
+        await phone.locator(".home-grid.editing").waitFor();
+        const phoneGaps = await barGaps(phone);
+        if (phoneGaps.length !== 2 || phoneGaps.some((g: number) => g !== desktopGaps[0])) throw new Error(`Edit Home's bar on a phone: gaps of ${phoneGaps} px on its second row, ${desktopGaps[0]} px on a desktop`);
+        await phone.locator(".topbar button", { hasText: "Done" }).tap();
+        await phone.locator(".home-grid:not(.editing)").waitFor();
+      } finally {
+        await ctx.close();
+      }
     } finally {
       await page.unroute(REFRESH).catch(() => {});
       await page.emulateMedia({ reducedMotion: null });
@@ -4151,6 +4188,142 @@ export const operations = {
     } finally {
       const gone = await ownerApi("/capabilities/one-size-counter", "DELETE", { confirm: "one-size-counter" });
       if (gone.status !== 200) throw new Error(`deleting one-size-counter: ${gone.status}`);
+      await okJson("Home's layout as it was", ownerApi("/home/layout", "PUT", { entries: before.layout.map(storedEntry), sort: null }));
+      await okJson("the tools' order as it was", ownerApi("/home/order", "PUT", { ids: orderBefore }));
+    }
+  });
+
+  await step("the owner's second smoke round of 0.4.17, on an iPhone: a tap that opens or closes a folder leaves no focus ring, and a keyboard's Enter and Esc keep it; a tool, a folder and a widget select no text in WebKit, and a finger held on one, outside Edit Home or in it, starts no selection; in WebKit too where it's installed", async () => {
+    const before = await okJson("Home", ownerApi("/home"));
+    const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
+    const TOOLS = [["touch-alpha", "Touch Alpha"], ["touch-beta", "Touch Beta"], ["touch-gamma", "Touch Gamma"]];
+    for (const [id, name] of TOOLS) {
+      const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-touch-"));
+      cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
+      editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id, name }));
+      const installed = await sv.admin("install", { name, purpose: "Smoke round 2", dir, wait: true });
+      rmSync(dir, { recursive: true, force: true });
+      if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    }
+    const FOLDER = '.home-grid > .tile[data-folder="touchf"]';
+    const TOOL = '.home-grid > .tile[data-id="touch-alpha"]';
+    const WIDGET = '.home-grid > .tile-widget[aria-label="Count, Touch Alpha widget"]';
+    // Whether the focus shows its ring, and where it is.
+    const ring = (p: any) => p.evaluate(() => {
+      const a = document.activeElement as HTMLElement;
+      return { ring: a.matches(":focus-visible"), inPanel: !!a.closest("dialog.folder"), folder: !!a.closest(".tile[data-folder]") };
+    });
+    const check = async (p: any, browserName: string, cdp?: any) => {
+      await p.goto(`${web}/#/`);
+      await p.reload();
+      await p.locator(FOLDER).waitFor();
+      await p.locator(WIDGET).waitFor();
+      // The folder has the keyboard's focus first, as after a key: Chromium then rings the focus a dialog moves after a
+      // tap too, as Safari on an iPhone does after any tap.
+      await p.locator(FOLDER).evaluate((el: HTMLElement) => el.focus());
+      await p.keyboard.press("Shift");
+      await p.locator(FOLDER).tap();
+      await p.locator("dialog.folder[open]").waitFor();
+      await p.waitForFunction(() => !document.getAnimations().length);
+      const opened = await ring(p);
+      if (!opened.inPanel || opened.ring) throw new Error(`${browserName}: a tap that opens a folder: ${JSON.stringify(opened)} (its first tool has the focus, without a ring)`);
+      // A tap outside the panel closes it: the focus is back on the folder, without a ring.
+      await p.touchscreen.tap(8, 836);
+      await p.locator("dialog.folder").waitFor({ state: "detached" });
+      const closed = await ring(p);
+      if (!closed.folder || closed.ring) throw new Error(`${browserName}: a tap that closes a folder: ${JSON.stringify(closed)} (the folder has the focus, without a ring)`);
+      // The keyboard's way keeps the ring: Enter on the folder, then Esc.
+      await p.locator(FOLDER).evaluate((el: HTMLElement) => el.focus());
+      await p.keyboard.press("Enter");
+      await p.locator("dialog.folder[open]").waitFor();
+      await p.waitForFunction(() => !document.getAnimations().length);
+      const keyOpened = await ring(p);
+      if (!keyOpened.inPanel || !keyOpened.ring) throw new Error(`${browserName}: Enter on a folder: ${JSON.stringify(keyOpened)} (its first tool has the focus, with a ring)`);
+      await p.keyboard.press("Escape");
+      await p.locator("dialog.folder").waitFor({ state: "detached" });
+      const keyClosed = await ring(p);
+      if (!keyClosed.folder || !keyClosed.ring) throw new Error(`${browserName}: Esc in a folder: ${JSON.stringify(keyClosed)} (the folder has the focus, with a ring)`);
+      // No text to select on a tool's tile, a folder's or a widget, nor on anything in them: Safari reads only
+      // -webkit-user-select.
+      const selectable = await p.evaluate((sels: string[]) => sels.flatMap((s) => [document.querySelector(s)!, ...document.querySelectorAll(`${s} *`)].filter((el) => !el.closest("input, textarea") && (getComputedStyle(el) as any).webkitUserSelect !== "none").map((el) => `${s} ${el.tagName}.${el.className}`)), [TOOL, FOLDER, WIDGET]);
+      if (selectable.length) throw new Error(`${browserName}: text to select on Home's tiles: ${selectable.slice(0, 5).join(", ")}`);
+      if (!cdp) return;
+      // A finger held on a tool, and on a widget, starts no selection: its name and what the widget draws are taken
+      // for a press and a hold, never for text.
+      const touch = (type: "touchStart" | "touchEnd" | "touchCancel", at?: { x: number; y: number }) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [{ x: Math.round(at.x), y: Math.round(at.y) }] : [] });
+      const middle = (sel: string) => p.locator(sel).evaluate((el: Element) => {
+        el.scrollIntoView({ block: "center" });
+        const r = el.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      });
+      // A selection asked for meanwhile on the tile's own words, and on the page's: refused while the finger is down.
+      const asked = (sel: string) => p.evaluate((sel: string) => {
+        // The first words in the tile (a tool's name, what a widget draws), and the first on the page outside Home's grid.
+        const words = (root: Node, skip?: Element | null) => {
+          const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.textContent!.trim() && !skip?.contains(n) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT) });
+          return walk.nextNode()!;
+        };
+        return [words(document.querySelector(sel)!), words(document.body, document.querySelector(".home-grid"))].map((n) => {
+          const e = new Event("selectstart", { bubbles: true, cancelable: true });
+          n.dispatchEvent(e);
+          return e.defaultPrevented;
+        });
+      }, sel);
+      for (const sel of [TOOL, WIDGET]) {
+        await touch("touchStart", await middle(sel));
+        await p.waitForTimeout(300);
+        const held = await asked(sel);
+        // The touch is taken away before the menu's moment: no menu opens, and no tap lands on the tile or on a sheet
+        // drawn under the finger.
+        await touch("touchCancel");
+        await p.waitForTimeout(700);
+        if (!p.url().endsWith("#/") || (await p.locator(".menu-scrim").count())) throw new Error(`${browserName}: a hold on ${sel} taken away opened something: ${p.url()}`);
+        if (!held[0]) throw new Error(`${browserName}: a finger held on ${sel} outside Edit Home lets its words be selected`);
+      }
+      // In Edit Home a tile held up and moved selects nothing on its way, its own words nor the page's.
+      await p.keyboard.press("e");
+      await p.locator(".home-grid.editing").waitFor();
+      const at = await middle(TOOL);
+      await touch("touchStart", at);
+      await p.waitForTimeout(400);
+      if (!(await p.locator(`${TOOL}.tile-lifted`).count())) throw new Error(`${browserName}: a finger held on a tool in Edit Home doesn't lift it`);
+      const lifted = await asked(TOOL);
+      await touch("touchEnd");
+      if (lifted.some((x: boolean) => !x)) throw new Error(`${browserName}: a tile held up in Edit Home lets text be selected: ${JSON.stringify(lifted)} (its words, the page's)`);
+      await p.waitForTimeout(400);
+      await p.locator(".topbar button", { hasText: "Done" }).click();
+      await p.locator(".home-grid:not(.editing)").waitFor();
+    };
+    try {
+      await okJson("placing the widget", ownerApi("/home/widgets", "POST", { id: "touch-alpha", widget: "count", size: "small" }));
+      const layout = (await okJson("Home", ownerApi("/home"))).layout.filter((e: any) => !(e.type === "icon" && (e.id === "touch-beta" || e.id === "touch-gamma")));
+      await okJson("a folder of two", ownerApi("/home/layout", "PUT", { entries: [...layout.map(storedEntry), { type: "folder", key: "touchf", name: "Touch", ids: ["touch-beta", "touch-gamma"] }] }));
+      const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
+      const ctx = await browser.newContext(phone);
+      try {
+        await ctx.addCookies(await page.context().cookies());
+        const p = await ctx.newPage();
+        await check(p, "Chromium", await ctx.newCDPSession(p));
+      } finally {
+        await ctx.close();
+      }
+      if (!existsSync(pw.webkit.executablePath())) console.log("- WebKit isn't installed here: its taps on a folder and its tiles' text are skipped");
+      else {
+        const other = await pw.webkit.launch();
+        try {
+          const wctx = await other.newContext(phone);
+          await wctx.addCookies(await page.context().cookies());
+          await check(await wctx.newPage(), "WebKit");
+          console.log("  WebKit: no ring after a tap on a folder, a ring for the keyboard's, no text to select on Home's tiles");
+        } finally {
+          await other.close();
+        }
+      }
+    } finally {
+      for (const [id] of TOOLS) {
+        const gone = await ownerApi(`/capabilities/${id}`, "DELETE", { confirm: id });
+        if (gone.status !== 200) throw new Error(`deleting ${id}: ${gone.status}`);
+      }
       await okJson("Home's layout as it was", ownerApi("/home/layout", "PUT", { entries: before.layout.map(storedEntry), sort: null }));
       await okJson("the tools' order as it was", ownerApi("/home/order", "PUT", { ids: orderBefore }));
     }
