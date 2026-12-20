@@ -141,6 +141,10 @@ code.token { overflow-wrap: anywhere; }
 .tile-widget.w-medium { grid-column: span 4; }
 .tile-widget.w-large { grid-column: span 4; grid-row: span 4; }
 .tile-widget .widget-slot { flex: 1; min-width: 0; display: flex; }
+/* Refreshed by the owner: the drawing dims under Hewn's loader until the answer is in. */
+.tile-widget .widget-slot { transition: opacity var(--dur) var(--ease); }
+.tile-widget.refreshing .widget-slot { opacity: .35; }
+.tile-widget > .wait-center { z-index: 2; }
 .tile-widget .jw { flex: 1; }
 .tile-widget:hover .jw { border-color: var(--border-strong); }
 .tile-widget.stale .jw-body { opacity: .7; }
@@ -460,6 +464,8 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 /* A folder, open (#271): its tools on Home's own tiles, up to four in a row (three on a phone), centred in the panel. */
 .folder-grid { --cols: 4; --gap-y: 28px; justify-content: center; padding-bottom: 20px; }
 @media (max-width: 640px) { .folder-grid { --cols: 3; } }
+/* A name on two lines in the last row: one line more at the bottom (home.js says when). */
+.folder-grid.long-names { padding-bottom: calc(20px + var(--fs-2xs) * 1.3); }
 /* A tool lifted in an open folder follows the finger as one on Home does (there Edit Home's own rule says so), and shows past the panel's edge on its way out. */
 .home-grid.folder-grid > .tile.tile-lifted { position: fixed; }
 dialog.folder.lifting { overflow: visible; }

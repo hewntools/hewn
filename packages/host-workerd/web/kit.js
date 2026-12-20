@@ -1012,7 +1012,8 @@ export function withContextMenu(el, items, { title } = {}) {
 
 // ---------- the loader ----------
 // Hewn's glyph, moving (parts.css `.loader`; design/hewn/DESIGN-SYSTEM.md, "The loader"): for a wait that shows nothing
-// else. Three places draw it: opening Hewn (boot.js), a tool's screen while its frame loads, and a button that waits.
+// else. Four places draw it: opening Hewn (boot.js), a tool's screen while its frame loads, a button that waits, and a
+// widget on Home its owner refreshed (widgets.js).
 
 /** How long a wait lasts before the loader shows: a quick one doesn't flash it. */
 export const LOADER_AFTER_MS = 300;

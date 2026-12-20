@@ -232,13 +232,19 @@ export class Widgets extends Domain {
       else if (!this.homeLayout(owner).some((e) => e.type === "widget" && e.key === key)) throw new PlatformError("not_found", `${id} has no widget ${widget}`);
       clean.push({ type: "widget", key, id, widget, size: size as WidgetSize, ...(input ? { input: input as Record<string, unknown> } : {}) });
     }
+    // Stored in the owner's own order, with A–Z on too: Home shows it in A–Z, and My order brings it back.
     this.registry.setKv(HOME_LAYOUT, clean);
     if (sort === "az") this.registry.setKv(HOME_SORT, "az");
     else if (sort === null) this.registry.deleteKv(HOME_SORT);
     const placedKeys = new Set(clean.flatMap((e) => (e.type === "widget" ? [widgetKey(e.id, e.widget, e.input ?? {})] : [])));
     for (const key of this.seen.keys()) if (!placedKeys.has(key)) this.seen.delete(key);
     // Icons keep their place in the capability order too (search, agents' lists); a folder's tools where the folder is.
-    this.registry.setHomeOrder(clean.flatMap((e) => (e.type === "icon" ? [e.id] : e.type === "folder" ? e.ids : [])));
+    // With A–Z on, the order Home shows: the tools and folders shown by name, then those hidden from Home.
+    const names = new Map(listed.map((c) => [c.id, c.name]));
+    const nameOf = (e: HomeEntry) => (e.type === "folder" ? e.name : e.type === "icon" ? (names.get(e.id) ?? "") : "");
+    const tiles = clean.filter((e) => e.type !== "widget");
+    const order = this.homeSort(owner) !== "az" ? tiles : [...tiles.filter((e) => !(e.type === "icon" && e.hidden)).sort((x, y) => nameOf(x).localeCompare(nameOf(y), undefined, { sensitivity: "base", numeric: true })), ...tiles.filter((e) => e.type === "icon" && e.hidden)];
+    this.registry.setHomeOrder(order.flatMap((e) => (e.type === "icon" ? [e.id] : e.type === "folder" ? e.ids : [])));
     return this.homeLayout(owner);
   }
 
