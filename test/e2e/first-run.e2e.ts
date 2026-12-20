@@ -5611,6 +5611,11 @@ export const operations = {
           lifted: document.querySelectorAll(".tile-lifted").length,
         }));
       const said = (s: unknown) => JSON.stringify(s);
+      /** A tap that says which, when it times out (CI's Linux Chromium has eaten taps after a touch before). */
+      const tapOn = (what: string, locator: any, options?: any) =>
+        locator.tap(options).catch((e: Error) => {
+          throw new Error(`the tap on ${what}: ${e.message.split("\n")[0]}`);
+        });
       const ours = (ids: string[]) => ids.filter((id) => id.startsWith("finger-")).join(" ");
       await phone.goto(`${web}/#/`);
       await phone.locator(T("finger-gamma")).waitFor();
@@ -5628,6 +5633,8 @@ export const operations = {
         await touch("touchMove", { x: swipe.x, y: swipe.y - i * 25 });
         await phone.waitForTimeout(40);
       }
+      // At rest before it lifts: a thrown touch is a fling on Linux, and the browser's next tap within a second gets no click.
+      await phone.waitForTimeout(200);
       const swiping = await seen();
       await touch("touchEnd");
       await phone.waitForFunction(() => scrollY > 20, undefined, { timeout: 3000 }).catch(() => {
@@ -5645,10 +5652,15 @@ export const operations = {
       await phone.waitForTimeout(800);
       if ((await seen()).menu !== 1) throw new Error(`a long press on a tool outside Edit Home: ${said(await seen())}`);
       await touch("touchEnd");
+      // The click a browser may make of that lift (Chromium on Linux does) lands on what the sheet put under the finger:
+      // it does nothing, on a line or the scrim. Made here as such a click is, with no press of its own.
+      await phone.evaluate(() => {
+        for (const sel of [".menu.context button[role=menuitem]", ".menu-scrim"]) document.querySelector(sel)?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+      });
       await phone.waitForTimeout(300);
       const stayed = await seen();
-      if (stayed.menu !== 1 || stayed.editing || stayed.lifted) throw new Error(`a long press that didn't move, lifted: ${said(stayed)}`);
-      await phone.locator(".menu-scrim").tap({ position: { x: 20, y: 20 } });
+      if (stayed.menu !== 1 || stayed.editing || stayed.lifted || !/^(#\/?)?$/.test(new URL(phone.url()).hash)) throw new Error(`a long press that didn't move, lifted: ${said(stayed)} at ${new URL(phone.url()).hash}`);
+      await tapOn("the menu's scrim", phone.locator(".menu-scrim"), { position: { x: 20, y: 20 } });
       await phone.locator(".menu.context").waitFor({ state: "detached" });
 
       // …and one that moves on after the menu came up: the menu goes, Edit Home opens and the tool follows the finger.
@@ -5670,7 +5682,7 @@ export const operations = {
       await phone.waitForTimeout(300);
       const order = () => phone.evaluate(() => [...document.querySelectorAll<HTMLElement>(".home-grid:not(.folder-grid) > .tile[data-id]")].map((el) => el.dataset.id!));
       if (ours(await order()) !== "finger-beta finger-gamma finger-alpha" || (await seen()).editing !== 1 || (await seen()).lifted) throw new Error(`a tool taken from its menu, let go past another: ${ours(await order())} ${said(await seen())}`);
-      await phone.locator(".topbar button", { hasText: "Done" }).tap();
+      await tapOn("Done", phone.locator(".topbar button", { hasText: "Done" }));
       await phone.locator(".home-grid:not(.editing)").first().waitFor();
       const layout = async () => ours((await okJson("Home", ownerApi("/home"))).layout.filter((e: any) => e.type === "icon").map((e: any) => e.id));
       for (let i = 0; i < 50 && (await layout()) !== "finger-beta finger-gamma finger-alpha"; i++) await phone.waitForTimeout(100);
@@ -5678,7 +5690,7 @@ export const operations = {
 
       // Item 7: in Edit Home a tool held over another's middle and let go makes a folder. As the finger lifts, a box has the
       // focus (a phone's keyboard comes up only for a box focused in the owner's own touch), then the folder's name's.
-      await phone.locator(".home-edit").tap();
+      await tapOn("Edit Home's pencil", phone.locator(".home-edit"));
       await phone.locator(".home-grid.editing").waitFor();
       await phone.evaluate(() => addEventListener("touchend", () => ((window as any).focusedAtLift = document.activeElement?.tagName ?? "")));
       await at(T("finger-alpha"));
@@ -5714,19 +5726,19 @@ export const operations = {
       });
       if (!(await phone.locator(F).evaluate((el: HTMLElement) => el.draggable)) || (await phone.locator(`${F} .tile-label`).textContent()) !== "Folder") throw new Error("after a swipe that started on a new folder's name");
       // Its menu's Rename puts the name in a box with the focus again (outside Edit Home, where the menu has it).
-      await phone.locator(".topbar button", { hasText: "Done" }).tap();
+      await tapOn("Done", phone.locator(".topbar button", { hasText: "Done" }));
       await phone.locator(".home-grid:not(.editing)").first().waitFor();
       const folderAt = await at(F);
       await touch("touchStart", folderAt);
       await phone.waitForTimeout(800);
       await touch("touchEnd");
-      await phone.locator(".menu.context button", { hasText: "Rename" }).tap();
+      await tapOn("Rename in the folder's menu", phone.locator(".menu.context button", { hasText: "Rename" }));
       await box.waitFor();
       if (!(await box.evaluate((i: HTMLInputElement) => document.activeElement === i))) throw new Error("Rename in a folder's menu: its box hasn't the focus");
       // A finger on the box that has the focus already: it gets the focus anew (an iPhone brings its keyboard up then), and
       // the name is still there to type.
       await box.evaluate((i: HTMLInputElement) => i.addEventListener("focus", () => ((window as any).refocused = ((window as any).refocused ?? 0) + 1)));
-      await box.tap();
+      await tapOn("the name's box", box);
       const again = await box.evaluate((i: HTMLInputElement) => ({ focused: document.activeElement === i, refocused: (window as any).refocused ?? 0 }));
       if (!again.focused || again.refocused < 1) throw new Error(`a finger on the name's box: ${said(again)}`);
       await box.evaluate((i: HTMLInputElement) => i.select());

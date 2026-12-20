@@ -635,6 +635,10 @@ export function closeMenu() {
 // makes when it lifts after holding a tile (the menu came up under it): only a click whose press came after the menu.
 let menuArmed = false;
 document.addEventListener("click", (e) => openMenuEl && menuArmed && !menuParts.some((el) => el.contains(e.target)) && closeMenu());
+// That same click, made by a finger that lifts where a phone's sheet came up under it, lands on the sheet: on a line
+// (Open, say) or the scrim. It does nothing there either: a long press leaves the menu open (smoke round 2 of 0.4.17).
+// A click from the keyboard (no detail) has no press, and goes.
+document.addEventListener("click", (e) => openMenuEl && !menuArmed && e.detail > 0 && e.target.closest?.(".menu.context, .menu-scrim") && (e.preventDefault(), e.stopImmediatePropagation()), true);
 
 /**
  * A control's tooltip, the design system's `.tip`: the element that goes right after the control. The control's
