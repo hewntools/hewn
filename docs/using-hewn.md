@@ -33,7 +33,7 @@ The tool's own page, its Info page and its versions' pages have the same menu un
 With the keyboard, Shift+F10 opens the menu of the tile you're on. Up and down go from line to line, and a row (the four on top, **← Earlier** and **Later →**) counts as one line; left and right go along a row. The right arrow opens **Manage** or **Move to folder**, and the left arrow goes back.
 
 Right-click a widget for its menu:
-- On top: **Refresh**, **Open**, **Options** (for a widget that takes options, such as which item to show: the same form as when you added it, with a preview) and **Change**.
+- On top: **Refresh** (Hewn's loader shows over the widget until it has its answer), **Open**, **Options** (for a widget that takes options, such as which item to show: the same form as when you added it, with a preview) and **Change**.
 - Its sizes as a row of shapes, for a widget that comes in more than one: click one to switch.
 - **← Earlier** and **Later →**: its place on Home, one place at a time.
 - **More**, for its rarer lines:
