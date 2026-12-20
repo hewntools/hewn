@@ -31,7 +31,7 @@ _My order and A–Z sit in Edit Home's bar._
 
 </details>
 
-- **Move tiles on a phone.** In Edit Home, hold a tool or a widget until it lifts, then drag it to its new place. Until now tiles could be moved with a mouse only. See [Using Hewn](docs/using-hewn.md#home).
+- **Move tiles on a phone.** In Edit Home, hold a tool or a widget until it lifts, then drag it to its new place. Holding and dragging select no text. Until now tiles could be moved with a mouse only. See [Using Hewn](docs/using-hewn.md#home).
 - **Folders on Home.** Drag a tool onto another and hold it there a moment: a folder forms around the two, with its name ready to type. Drag a tool onto a folder to put it in, and out of the open folder to take it out. On a phone you drag in Edit Home. See [Using Hewn](docs/using-hewn.md#home).
 
 <details><summary>Screenshots</summary>

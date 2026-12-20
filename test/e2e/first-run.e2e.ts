@@ -4156,6 +4156,144 @@ export const operations = {
     }
   });
 
+  await step("the owner's second smoke round of 0.4.17, on an iPhone: a tap that opens or closes a folder leaves no focus ring, and a keyboard's Enter and Esc keep it; a tool, a folder and a widget select no text in WebKit, and a finger held on one, outside Edit Home or in it, starts no selection; in WebKit too where it's installed", async () => {
+    const before = await okJson("Home", ownerApi("/home"));
+    const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
+    const TOOLS = [["touch-alpha", "Touch Alpha"], ["touch-beta", "Touch Beta"], ["touch-gamma", "Touch Gamma"]];
+    for (const [id, name] of TOOLS) {
+      const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-touch-"));
+      cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
+      editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id, name }));
+      const installed = await sv.admin("install", { name, purpose: "Smoke round 2", dir, wait: true });
+      rmSync(dir, { recursive: true, force: true });
+      if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    }
+    const FOLDER = '.home-grid > .tile[data-folder="touchf"]';
+    const TOOL = '.home-grid > .tile[data-id="touch-alpha"]';
+    const WIDGET = '.home-grid > .tile-widget[aria-label="Count, Touch Alpha widget"]';
+    // Whether the focus shows its ring, and where it is.
+    const ring = (p: any) => p.evaluate(() => {
+      const a = document.activeElement as HTMLElement;
+      return { ring: a.matches(":focus-visible"), inPanel: !!a.closest("dialog.folder"), folder: !!a.closest(".tile[data-folder]") };
+    });
+    const check = async (p: any, browserName: string, cdp?: any) => {
+      await p.goto(`${web}/#/`);
+      await p.reload();
+      await p.locator(FOLDER).waitFor();
+      await p.locator(WIDGET).waitFor();
+      // The folder has the keyboard's focus first, as after a key: Chromium then rings the focus a dialog moves after a
+      // tap too, as Safari on an iPhone does after any tap.
+      await p.locator(FOLDER).evaluate((el: HTMLElement) => el.focus());
+      await p.keyboard.press("Shift");
+      await p.locator(FOLDER).tap();
+      await p.locator("dialog.folder[open]").waitFor();
+      await p.waitForFunction(() => !document.getAnimations().length);
+      const opened = await ring(p);
+      if (!opened.inPanel || opened.ring) throw new Error(`${browserName}: a tap that opens a folder: ${JSON.stringify(opened)} (its first tool has the focus, without a ring)`);
+      // A tap outside the panel closes it: the focus is back on the folder, without a ring.
+      await p.touchscreen.tap(8, 836);
+      await p.locator("dialog.folder").waitFor({ state: "detached" });
+      const closed = await ring(p);
+      if (!closed.folder || closed.ring) throw new Error(`${browserName}: a tap that closes a folder: ${JSON.stringify(closed)} (the folder has the focus, without a ring)`);
+      // The keyboard's way keeps the ring: Enter on the folder, then Esc.
+      await p.locator(FOLDER).evaluate((el: HTMLElement) => el.focus());
+      await p.keyboard.press("Enter");
+      await p.locator("dialog.folder[open]").waitFor();
+      await p.waitForFunction(() => !document.getAnimations().length);
+      const keyOpened = await ring(p);
+      if (!keyOpened.inPanel || !keyOpened.ring) throw new Error(`${browserName}: Enter on a folder: ${JSON.stringify(keyOpened)} (its first tool has the focus, with a ring)`);
+      await p.keyboard.press("Escape");
+      await p.locator("dialog.folder").waitFor({ state: "detached" });
+      const keyClosed = await ring(p);
+      if (!keyClosed.folder || !keyClosed.ring) throw new Error(`${browserName}: Esc in a folder: ${JSON.stringify(keyClosed)} (the folder has the focus, with a ring)`);
+      // No text to select on a tool's tile, a folder's or a widget, nor on anything in them: Safari reads only
+      // -webkit-user-select.
+      const selectable = await p.evaluate((sels: string[]) => sels.flatMap((s) => [document.querySelector(s)!, ...document.querySelectorAll(`${s} *`)].filter((el) => !el.closest("input, textarea") && (getComputedStyle(el) as any).webkitUserSelect !== "none").map((el) => `${s} ${el.tagName}.${el.className}`)), [TOOL, FOLDER, WIDGET]);
+      if (selectable.length) throw new Error(`${browserName}: text to select on Home's tiles: ${selectable.slice(0, 5).join(", ")}`);
+      if (!cdp) return;
+      // A finger held on a tool, and on a widget, starts no selection: its name and what the widget draws are taken
+      // for a press and a hold, never for text.
+      const touch = (type: "touchStart" | "touchEnd", at?: { x: number; y: number }) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [{ x: Math.round(at.x), y: Math.round(at.y) }] : [] });
+      const middle = (sel: string) => p.locator(sel).evaluate((el: Element) => {
+        el.scrollIntoView({ block: "center" });
+        const r = el.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      });
+      // A selection asked for meanwhile on the tile's own words, and on the page's: refused while the finger is down.
+      const asked = (sel: string) => p.evaluate((sel: string) => {
+        // The first words in the tile (a tool's name, what a widget draws), and the first on the page outside Home's grid.
+        const words = (root: Node, skip?: Element | null) => {
+          const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.textContent!.trim() && !skip?.contains(n) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT) });
+          return walk.nextNode()!;
+        };
+        return [words(document.querySelector(sel)!), words(document.body, document.querySelector(".home-grid"))].map((n) => {
+          const e = new Event("selectstart", { bubbles: true, cancelable: true });
+          n.dispatchEvent(e);
+          return e.defaultPrevented;
+        });
+      }, sel);
+      for (const sel of [TOOL, WIDGET]) {
+        await touch("touchStart", await middle(sel));
+        await p.waitForTimeout(300);
+        const held = await asked(sel);
+        // Held on until the tile's menu opens, so the finger's lift opens nothing; the menu is closed again.
+        await p.waitForTimeout(500);
+        await touch("touchEnd");
+        // Its menu, a sheet on a phone, goes with a reload (Esc is a keyboard's, and the same address draws nothing new).
+        await p.reload();
+        await p.locator(TOOL).waitFor();
+        if (await p.locator(".menu-scrim").count()) throw new Error(`${browserName}: a tile's menu outlived a reload`);
+        if (!held[0]) throw new Error(`${browserName}: a finger held on ${sel} outside Edit Home lets its words be selected`);
+      }
+      // In Edit Home a tile held up and moved selects nothing on its way, its own words nor the page's.
+      await p.keyboard.press("e");
+      await p.locator(".home-grid.editing").waitFor();
+      const at = await middle(TOOL);
+      await touch("touchStart", at);
+      await p.waitForTimeout(400);
+      if (!(await p.locator(`${TOOL}.tile-lifted`).count())) throw new Error(`${browserName}: a finger held on a tool in Edit Home doesn't lift it`);
+      const lifted = await asked(TOOL);
+      await touch("touchEnd");
+      if (lifted.some((x: boolean) => !x)) throw new Error(`${browserName}: a tile held up in Edit Home lets text be selected: ${JSON.stringify(lifted)} (its words, the page's)`);
+      await p.waitForTimeout(400);
+      await p.locator(".topbar button", { hasText: "Done" }).click();
+      await p.locator(".home-grid:not(.editing)").waitFor();
+    };
+    try {
+      await okJson("placing the widget", ownerApi("/home/widgets", "POST", { id: "touch-alpha", widget: "count", size: "small" }));
+      const layout = (await okJson("Home", ownerApi("/home"))).layout.filter((e: any) => !(e.type === "icon" && (e.id === "touch-beta" || e.id === "touch-gamma")));
+      await okJson("a folder of two", ownerApi("/home/layout", "PUT", { entries: [...layout.map(storedEntry), { type: "folder", key: "touchf", name: "Touch", ids: ["touch-beta", "touch-gamma"] }] }));
+      const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
+      const ctx = await browser.newContext(phone);
+      try {
+        await ctx.addCookies(await page.context().cookies());
+        const p = await ctx.newPage();
+        await check(p, "Chromium", await ctx.newCDPSession(p));
+      } finally {
+        await ctx.close();
+      }
+      if (!existsSync(pw.webkit.executablePath())) console.log("- WebKit isn't installed here: its taps on a folder and its tiles' text are skipped");
+      else {
+        const other = await pw.webkit.launch();
+        try {
+          const wctx = await other.newContext(phone);
+          await wctx.addCookies(await page.context().cookies());
+          await check(await wctx.newPage(), "WebKit");
+          console.log("  WebKit: no ring after a tap on a folder, a ring for the keyboard's, no text to select on Home's tiles");
+        } finally {
+          await other.close();
+        }
+      }
+    } finally {
+      for (const [id] of TOOLS) {
+        const gone = await ownerApi(`/capabilities/${id}`, "DELETE", { confirm: id });
+        if (gone.status !== 200) throw new Error(`deleting ${id}: ${gone.status}`);
+      }
+      await okJson("Home's layout as it was", ownerApi("/home/layout", "PUT", { entries: before.layout.map(storedEntry), sort: null }));
+      await okJson("the tools' order as it was", ownerApi("/home/order", "PUT", { ids: orderBefore }));
+    }
+  });
+
   await step("a widget's sizes are shapes, never letters or words, in a tool's Widgets… sheet and in a proposed widget's pill and opened line; a screen reader hears each size's words (#390)", async () => {
     const before = await okJson("Home", ownerApi("/home"));
     const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);

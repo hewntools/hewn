@@ -261,6 +261,18 @@ test("Home's cell and gap are the same numbers in app.css and in the web client'
   assert.deepEqual(js.slice(1), css.slice(1));
 });
 
+test("every rule that sets user-select sets -webkit-user-select to the same: Safari reads only the prefixed one", () => {
+  // Safari, on an iPhone too, takes `user-select` as valid and does nothing with it: a tile with it alone let a long
+  // press select its name (smoke round 2 of 0.4.17).
+  const value = (declarations: string[], name: string) => declarations.find((d) => d.startsWith(`${name}:`))?.slice(name.length + 1).trim();
+  const unprefixed = [...SYSTEM_FILES, ...LAYOUT_FILES].flatMap((file) =>
+    rules(read(file))
+      .filter(({ declarations }) => value(declarations, "user-select") !== undefined && value(declarations, "user-select") !== value(declarations, "-webkit-user-select"))
+      .map(({ selector }) => `${file}: ${selector}`),
+  );
+  assert.deepEqual(unprefixed, []);
+});
+
 test("parts.css uses the system's tokens only, as the layout files do", () => {
   const own = rules(read(PARTS_CSS)).flatMap(({ selector, declarations }) => declarations.filter((d) => ownValue(d)).map((d) => `${selector} { ${d} }`));
   ratchet(`${PARTS_CSS}: declarations with their own colour, radius or font`, own, PARTS_DRIFT);

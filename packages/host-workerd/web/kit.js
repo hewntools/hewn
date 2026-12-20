@@ -742,6 +742,22 @@ let pointerAt = "";
 document.addEventListener("pointermove", (e) => (pointerAt = `${e.clientX},${e.clientY}`), { capture: true, passive: true });
 const pointerMoved = (e) => `${e.clientX},${e.clientY}` !== pointerAt;
 
+/* Whether the last thing the owner pressed was a pointer (a finger, a mouse, a pen) rather than a key. */
+let pressedByPointer = false;
+document.addEventListener("pointerdown", () => (pressedByPointer = true), { capture: true, passive: true });
+document.addEventListener("keydown", () => (pressedByPointer = false), { capture: true, passive: true });
+/**
+ * The focus Hewn moved (into an open folder, back to its tile as it closes) shows its ring to a keyboard, and to a
+ * pointer it doesn't. Safari draws the ring a dialog puts on its first control, and on what has the focus again when
+ * it closes, after a tap too (smoke round 2 of 0.4.17, on an iPhone). After a pointer's press the focus stays where it
+ * is, without its ring: taken off and put back, with `focusVisible: false`. The next key the owner presses shows it.
+ */
+export function quietFocus(el = document.activeElement) {
+  if (!pressedByPointer || !el || el === document.body || !el.matches(":focus-visible")) return;
+  el.blur();
+  el.focus({ focusVisible: false, preventScroll: true });
+}
+
 export function openMenu(items, x, y, { returnFocus, title } = {}) {
   closeMenu();
   // A tile's menu, which says what it is for: a sheet on a phone. The others (the tabs' ☰, a filter) stay small.
@@ -1001,15 +1017,20 @@ export function tileOpener(el, open) {
 export function withContextMenu(el, items, { title } = {}) {
   let timer;
   let longPressed = false;
+  // While a finger rests on it, it selects no text: a phone's browser starts a selection of its own under a long press
+  // (Safari on iPhone, smoke round 2 of 0.4.17), on top of Hewn's menu. A box to type in (a rename) keeps its own.
+  let holding = false;
+  el.addEventListener("selectstart", (e) => holding && !(e.target.nodeType === 1 ? e.target : e.target.parentElement)?.closest("input, textarea") && e.preventDefault());
   const at = (x, y) => openMenu(items(), x, y, { returnFocus: el, title: title?.() });
   el.addEventListener("contextmenu", (e) => (e.preventDefault(), at(e.clientX, e.clientY)));
   el.addEventListener("keydown", (e) => (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) && (e.preventDefault(), menuFrom(el, items(), { title: title?.() })));
   el.addEventListener("pointerdown", (e) => {
     if (e.pointerType === "mouse") return;
     longPressed = false;
+    holding = true;
     timer = setTimeout(() => ((longPressed = true), at(e.clientX, e.clientY)), 550);
   });
-  for (const ev of ["pointerup", "pointerleave", "pointercancel", "pointermove"]) el.addEventListener(ev, () => clearTimeout(timer));
+  for (const ev of ["pointerup", "pointerleave", "pointercancel", "pointermove"]) el.addEventListener(ev, () => (clearTimeout(timer), ev !== "pointermove" && (holding = false)));
   el.addEventListener("click", (e) => longPressed && (e.preventDefault(), e.stopImmediatePropagation(), (longPressed = false)), true);
   return el;
 }
