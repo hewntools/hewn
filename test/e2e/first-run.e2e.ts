@@ -3602,12 +3602,11 @@ export const operations = {
       if ((await boxOf(page, WIDGET)) !== BOX.large) throw new Error("the widget changed size before the corner was let go");
       await page.mouse.up();
       if ((await page.locator(".resize-outline").count()) || (await boxOf(page, WIDGET)) !== BOX.medium) throw new Error(`after the corner's drag: ${await boxOf(page, WIDGET)}`);
-      // In Edit Home a mouse's right-click still opens the widget's menu: a size picked in its row reaches the tag too.
-      for (const [label, size] of [["Large, 4 by 4", "large"], ["Medium, 4 by 2", "medium"]]) {
-        await page.locator(WIDGET).click({ button: "right", position: { x: 20, y: 20 } });
-        await page.locator(`.menu.context .size-shapes button[aria-label="${label}"]`).click();
-        if ((await boxOf(page, WIDGET)) !== BOX[size] || (await tag.getAttribute("aria-label")) !== `Size: ${label}`) throw new Error(`in Edit Home, after the menu's ${label}: ${await boxOf(page, WIDGET)}, the tag says ${await tag.getAttribute("aria-label")}`);
-      }
+      // In Edit Home a widget has no menu (the owner's smoke pass of 0.4.17): a right-click opens none, and its size stays
+      // the tag's and the corner's to change.
+      await page.locator(WIDGET).click({ button: "right", position: { x: 20, y: 20 } });
+      await page.waitForTimeout(250);
+      if ((await page.locator(".menu.context").count()) || !(await page.locator(".home-grid.editing").count()) || (await boxOf(page, WIDGET)) !== BOX.medium) throw new Error(`in Edit Home, a right-click on the widget: menus ${await page.locator(".menu.context").count()}, ${await boxOf(page, WIDGET)}`);
       await page.locator(".topbar button", { hasText: "Done" }).click();
       await page.locator(`.home-grid:not(.editing) > .tile-widget`).first().waitFor();
       if ((await sizesOnHome()) !== "medium") throw new Error(`Done saved ${await sizesOnHome()}`);
@@ -4338,6 +4337,263 @@ export const operations = {
       }
     } finally {
       await folders.restore(["menu-alpha", "menu-beta"], before, orderBefore);
+    }
+  });
+
+  await step("Home's menus after the owner's first smoke pass of 0.4.17: a desktop menu has room; a tool's menu in an open folder shows whole over the panel, its Manage too; in Edit Home a right-click on a tool or a widget opens no menu, on Home and in an open folder, Shift+F10 opens only its moves, and a folder's menu opens without its Edit Home line; a tool dragged onto Hidden, or into the open drawer, is hidden there, ringed on the way, by a mouse and by a finger, and a widget let go there isn't; Show on Home turned off says so with Undo, which puts the tool back in its place, from its tile and from its own page", async () => {
+    const { install, same, tilesOf } = folders;
+    const before = await okJson("Home", ownerApi("/home"));
+    const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
+    const T = (id: string) => `.home-grid:not(.folder-grid) > .tile[data-id="${id}"]`;
+    const W = '.home-grid:not(.folder-grid) > .tile-widget[data-key="smokewidget1"]';
+    const menu = page.locator(".menu.context").first();
+    const hiddenSaved = async () => (await okJson("Home", ownerApi("/home"))).layout.filter((e: any) => e.type === "icon" && e.hidden).map((e: any) => e.id).filter((id: string) => id.startsWith("smoke-")).sort();
+    const savedHidden = async (what: string, want: string[]) => {
+      for (let i = 0; i < 50 && (await hiddenSaved()).join() !== want.join(); i++) await page.waitForTimeout(100);
+      same(what, await hiddenSaved(), want);
+    };
+    const isHidden = (sel: string, pg: any = page) => pg.locator(sel).evaluate((el: HTMLElement) => el.hidden);
+    const centre = async (sel: string, pg: any = page) => {
+      const r = (await pg.locator(sel).first().boundingBox())!;
+      return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
+    };
+    // Every corner of a menu is the menu's own under the pointer: nothing (an open folder's panel) cuts it off.
+    const wholeAt = (sel: string) =>
+      page.evaluate((s: string) => {
+        const m = document.querySelector(s)!;
+        const r = m.getBoundingClientRect();
+        const d = document.querySelector("dialog.folder[open]")!.getBoundingClientRect();
+        const corners = [[r.left + 4, r.top + 4], [r.right - 4, r.top + 4], [r.left + 4, r.bottom - 4], [r.right - 4, r.bottom - 4]];
+        return { past: r.bottom > d.bottom || r.right > d.right || r.left < d.left, whole: corners.every(([x, y]) => m.contains(document.elementFromPoint(x, y))) };
+      }, sel);
+    // A mouse's drag of `from` to `to()`, read again on the way; `look()` before letting go.
+    const drag = async (from: string, to: () => Promise<{ x: number; y: number }>, look: () => Promise<unknown> = async () => {}) => {
+      const a = await centre(`${from} .tile-icon, ${from} .widget-body, ${from}`);
+      await page.mouse.move(a.x, a.y);
+      await page.mouse.down();
+      await page.mouse.move(a.x + 6, a.y + 6, { steps: 3 });
+      for (let i = 0; i < 3; i++) {
+        const at = await to();
+        await page.mouse.move(at.x, at.y, { steps: 5 });
+        await page.mouse.move(at.x + 1, at.y);
+        await page.waitForTimeout(120);
+      }
+      const seen = await look();
+      await page.mouse.up();
+      await page.waitForTimeout(200);
+      return seen;
+    };
+    const ringed = () => page.evaluate(() => [...document.querySelectorAll(".drop-hide")].map((el) => el.className.split(" ")[0]).join());
+    await install("smoke-alpha", "Smoke Alpha");
+    await install("smoke-beta", "Smoke Beta");
+    await install("smoke-gamma", "Smoke Gamma");
+    await install("smoke-delta", "Smoke Delta", "ui-counter");
+    try {
+      await okJson(
+        "Home with a folder of two and a widget",
+        ownerApi("/home/layout", "PUT", {
+          entries: [...before.layout.map(storedEntry), { type: "folder", key: "smokefolder1", name: "Smoke", ids: ["smoke-alpha", "smoke-beta"] }, { type: "icon", id: "smoke-gamma" }, { type: "icon", id: "smoke-delta" }, { type: "widget", key: "smokewidget1", id: "smoke-gamma", widget: "count", size: "small" }],
+          sort: null,
+        }),
+      );
+      await page.goto(`${web}/#/`);
+      await page.reload();
+      await page.locator(T("smoke-delta")).waitFor();
+      await page.locator(W).waitFor();
+
+      // A desktop's menu has room: 8 px around its lines, each at least 36 px high with a set line height.
+      await page.locator(T("smoke-gamma")).click({ button: "right" });
+      await menu.waitFor();
+      const room = await menu.evaluate((m: Element) => {
+        const line = m.querySelector<HTMLElement>(":scope > button.menu-item")!;
+        return { pad: getComputedStyle(m).paddingTop, line: Math.round(line.getBoundingClientRect().height), lh: getComputedStyle(line).lineHeight };
+      });
+      if (room.pad !== "8px" || room.line < 36 || room.lh === "normal") throw new Error(`a desktop menu's room: ${JSON.stringify(room)}`);
+      await page.screenshot({ path: shot("smoke1-menu-room") });
+      await page.keyboard.press("Escape");
+      await menu.waitFor({ state: "detached" });
+
+      // A tool's menu in an open folder shows whole, over the panel's edge, and so does its Manage.
+      const folderTile = page.locator(".home-grid:not(.folder-grid) > .tile[data-folder]", { hasText: "Smoke" });
+      await folderTile.click();
+      const inFolder = page.locator('dialog.folder[open] .tile[data-id="smoke-beta"]');
+      await inFolder.waitFor();
+      await inFolder.click({ button: "right" });
+      await menu.waitFor();
+      const shown = await wholeAt(".menu.context:not(.sub)");
+      if (!shown.past || !shown.whole) throw new Error(`a tool's menu in an open folder: ${JSON.stringify(shown)} (past: it reaches past the panel; whole: none of it is cut off)`);
+      await menu.getByRole("menuitem", { name: "Manage" }).hover();
+      await page.locator(".menu.context.sub").waitFor();
+      const subShown = await wholeAt(".menu.context.sub");
+      if (!subShown.whole) throw new Error(`Manage, from a tool's menu in an open folder: ${JSON.stringify(subShown)}`);
+      await page.screenshot({ path: shot("smoke1-folder-menu") });
+      // A line of the menu over the panel works: Edit Home, from the tool's menu in the open folder.
+      await page.keyboard.press("ArrowLeft");
+      await menu.getByRole("menuitem", { name: "Edit Home" }).click();
+      await menu.waitFor({ state: "detached" });
+      await page.locator(".home-grid.editing").waitFor();
+      await page.mouse.click(5, 5);
+      await page.locator("dialog.folder[open]").waitFor({ state: "detached" });
+
+      // In Edit Home: no tool's or widget's menu by a right-click; the browser's own doesn't come either.
+      const noMenu = async (what: string) => {
+        await page.waitForTimeout(250);
+        if (await page.locator(".menu.context").count()) throw new Error(`in Edit Home, ${what} opened a menu`);
+        if (!(await page.locator(".home-grid.editing").count())) throw new Error(`in Edit Home, ${what} left Edit Home`);
+      };
+      await page.locator(T("smoke-gamma")).click({ button: "right", force: true });
+      await noMenu("a right-click on a tool");
+      await page.locator(W).click({ button: "right", force: true, position: { x: 30, y: 30 } });
+      await noMenu("a right-click on a widget");
+      // Shift+F10: the tile's moves alone, a keyboard's way to move it in Edit Home; one keeps Edit Home open. The tile's
+      // own focus() puts it on its open action (locator.focus() doesn't reach it on a wiggling tile).
+      await page.locator(T("smoke-gamma")).evaluate((el: HTMLElement) => el.focus());
+      await page.keyboard.press("Shift+F10");
+      await menu.waitFor();
+      const moves = await menu.evaluate((m: Element) => [...m.children].map((el) => (el.matches(".menu-pair") ? [...el.querySelectorAll("button")].map((b) => b.getAttribute("aria-label")).join("+") : el.textContent)).join(" "));
+      same("Shift+F10 on a tool in Edit Home", [moves], ["Move earlier+Move later"]);
+      const at = (await tilesOf()).indexOf("Smoke Gamma");
+      await menu.getByRole("menuitem", { name: "Move later" }).click();
+      await menu.waitFor({ state: "detached" });
+      if ((await tilesOf()).indexOf("Smoke Gamma") !== at + 1) throw new Error(`Later → in Edit Home: ${(await tilesOf()).join(" | ")}`);
+      await noMenu("Later → from Shift+F10");
+      const prevented = await page.locator(T("smoke-gamma")).evaluate((el: Element) => {
+        const e = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 });
+        el.querySelector(".tile-open")!.dispatchEvent(e);
+        return e.defaultPrevented;
+      });
+      if (!prevented) throw new Error("in Edit Home a right-click on a tool leaves the browser's own menu to come");
+      // A folder's menu stays, without its Edit Home line.
+      await folderTile.click({ button: "right", force: true });
+      await menu.waitFor();
+      const lines = await menu.locator(":scope > button.menu-item").allInnerTexts();
+      if (lines.includes("Edit Home") || !lines.includes("Rename")) throw new Error(`a folder's menu in Edit Home: ${lines.join(", ")}`);
+      await page.keyboard.press("Escape");
+      await menu.waitFor({ state: "detached" });
+      // In the open folder, in Edit Home: none either.
+      await folderTile.click({ force: true });
+      await inFolder.waitFor();
+      await inFolder.click({ button: "right", force: true });
+      await noMenu("a right-click on a tool in an open folder");
+      // Shift+F10 there: its moves in the folder, alone; the folder stays open.
+      await inFolder.evaluate((el: HTMLElement) => el.focus());
+      await page.keyboard.press("Shift+F10");
+      await menu.waitFor();
+      const inMoves = await menu.evaluate((m: Element) => [...m.children].map((el) => (el.matches(".menu-pair") ? [...el.querySelectorAll("button")].map((b) => b.getAttribute("aria-label")).join("+") : el.textContent)).join(" "));
+      same("Shift+F10 on a tool in an open folder in Edit Home", [inMoves], ["Move earlier+Move later"]);
+      await page.keyboard.press("Escape");
+      await menu.waitFor({ state: "detached" });
+      await page.locator("dialog.folder[open]").waitFor();
+      await page.mouse.click(5, 5);
+      await page.locator("dialog.folder[open]").waitFor({ state: "detached" });
+
+      // Dragged onto Hidden in the bar: the button is ringed on the way, and the tool is hidden.
+      const btn = page.locator(".hidden-btn");
+      const was = Number((await btn.locator(".count").textContent()) || 0);
+      const onBtn = await drag(T("smoke-delta"), () => centre(".hidden-btn"), ringed);
+      if (onBtn !== "hidden-btn") throw new Error(`a tool over Hidden: ringed are ${onBtn}`);
+      if (!(await isHidden(T("smoke-delta"))) || (await btn.locator(".count").textContent()) !== String(was + 1)) throw new Error(`a tool let go on Hidden: hidden ${await isHidden(T("smoke-delta"))}, the button says ${await btn.getAttribute("aria-label")}`);
+      if (await ringed()) throw new Error(`after the drop, still ringed: ${await ringed()}`);
+      // Into the open drawer: the same.
+      await btn.click();
+      const drawer = page.locator(".hidden-drawer:not([hidden])");
+      await drawer.waitFor();
+      const onDrawer = await drag(T("smoke-gamma"), () => centre(".hidden-drawer .hidden-tools"), ringed);
+      if (onDrawer !== "hidden-drawer") throw new Error(`a tool over the drawer: ringed are ${onDrawer}`);
+      if (!(await isHidden(T("smoke-gamma")))) throw new Error("a tool let go in the drawer isn't hidden");
+      same("the drawer, with both", (await drawer.locator(".hidden-tool .tile-label").allInnerTexts()).filter((n: string) => n.startsWith("Smoke")), ["Smoke Delta", "Smoke Gamma"]);
+      // A widget isn't hidden: nothing is ringed, and it stays on Home.
+      const onWidget = await drag(W, () => centre(".hidden-drawer .hidden-tools"), ringed);
+      if (onWidget || (await isHidden(W)) || !(await page.locator(W).count())) throw new Error(`a widget let go in the drawer: ringed ${onWidget}, hidden ${await page.locator(W).count() && (await isHidden(W))}`);
+      await page.screenshot({ path: shot("smoke1-hidden-drawer") });
+      await page.keyboard.press("Escape");
+      await drawer.waitFor({ state: "detached" });
+      await page.locator(".topbar button", { hasText: "Done" }).click();
+      await page.locator(".home-grid:not(.editing)").waitFor();
+      await savedHidden("Done saves the tools dragged onto Hidden", ["smoke-delta", "smoke-gamma"]);
+
+      // By a finger, on a phone: a tool held, lifted and let go on Hidden is hidden.
+      await okJson("Smoke Delta on Home again", ownerApi("/home/icons/smoke-delta", "PUT", { shown: true }));
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+      try {
+        await ctx.addCookies(await page.context().cookies());
+        const phone = await ctx.newPage();
+        await phone.goto(`${web}/#/`);
+        await phone.locator(T("smoke-delta")).waitFor();
+        await phone.locator(".home-edit").tap();
+        await phone.locator(".home-grid.editing").waitFor();
+        await phone.locator(T("smoke-delta")).scrollIntoViewIfNeeded();
+        const cdp = await ctx.newCDPSession(phone);
+        const a = await centre(`${T("smoke-delta")} .tile-icon`, phone);
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [a] });
+        await phone.waitForTimeout(450);
+        const b = await centre(".hidden-btn", phone);
+        // At a finger's pace: Chromium on Linux takes a thrown touch for a fling.
+        for (let i = 1; i <= 8; i++) {
+          await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: Math.round(a.x + ((b.x - a.x) * i) / 8), y: Math.round(a.y + ((b.y - a.y) * i) / 8) }] });
+          await phone.waitForTimeout(40);
+        }
+        await phone.waitForTimeout(200);
+        const ring = await phone.evaluate(() => [...document.querySelectorAll(".drop-hide")].map((el) => el.className.split(" ")[0]).join());
+        await phone.screenshot({ path: shot("smoke1-hidden-phone") });
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        await phone.waitForTimeout(300);
+        if (ring !== "hidden-btn") throw new Error(`a finger's tool over Hidden: ringed are ${ring}`);
+        if (!(await isHidden(T("smoke-delta"), phone))) throw new Error("a tool a finger let go on Hidden isn't hidden");
+        await phone.locator(".topbar button", { hasText: "Done" }).tap();
+        await phone.locator(".home-grid:not(.editing)").waitFor();
+        await savedHidden("Done saves the tool a finger dragged onto Hidden", ["smoke-delta", "smoke-gamma"]);
+      } finally {
+        await ctx.close();
+      }
+
+      // Show on Home turned off from a tile: the toast has Undo, which puts the tool back where it stood.
+      await okJson("Smoke Delta on Home again", ownerApi("/home/icons/smoke-delta", "PUT", { shown: true }));
+      await page.reload();
+      await page.locator(T("smoke-delta")).waitFor();
+      const placed = await tilesOf();
+      await page.locator(T("smoke-delta")).click({ button: "right" });
+      await menu.getByRole("menuitemcheckbox", { name: "Show on Home" }).click();
+      const off = page.locator(".toast", { hasText: "Smoke Delta is off Home" });
+      await off.waitFor();
+      await page.screenshot({ path: shot("smoke1-undo-toast") });
+      await off.getByRole("button", { name: "Undo" }).click();
+      await page.locator(".toast", { hasText: "Smoke Delta is on Home again" }).waitFor();
+      if (await isHidden(T("smoke-delta"))) throw new Error("Undo didn't put the tile back");
+      same("Home after Undo: the tool back where it stood", await tilesOf(), placed);
+      await savedHidden("Undo saved", ["smoke-gamma"]);
+      // From its own page: the same.
+      await page.goto(`${web}/#/app/smoke-delta`);
+      await page.locator(".app-frame").waitFor();
+      await page.locator(".glass-bar").getByRole("button", { name: "More" }).first().click();
+      await page.waitForFunction(() => [...document.querySelectorAll(".menu.context .menu-item")].some((b) => b.querySelector("span")?.textContent === "Show on Home" && b.getAttribute("aria-checked") === "true"));
+      await page.locator(".menu.context").getByRole("menuitemcheckbox", { name: "Show on Home" }).click();
+      const offHere = page.locator(".toast", { hasText: "Smoke Delta is off Home" });
+      await offHere.waitFor();
+      await savedHidden("Show on Home off from its own page", ["smoke-delta", "smoke-gamma"]);
+      // Pressed on the tool's own page, Undo leaves the running tool as it is: its frame isn't made anew.
+      const frameBefore = await page.locator("iframe.app-frame").first().elementHandle();
+      await offHere.getByRole("button", { name: "Undo" }).click();
+      await page.locator(".toast", { hasText: "Smoke Delta is on Home again" }).waitFor();
+      await page.waitForTimeout(500);
+      if (!(await frameBefore!.evaluate((f: Element) => f.isConnected))) throw new Error("Undo on the tool's own page started the tool anew");
+      if (await page.locator(".toast", { hasText: "Smoke Delta is on Home again" }).getByRole("button", { name: "Undo" }).count()) throw new Error("Undo's own toast has an Undo");
+      await savedHidden("Undo from its own page saved", ["smoke-gamma"]);
+      // Off from its own page, then Home, where Undo is pressed: the toast outlives the page, and Home is drawn again
+      // with the tool on it (a Home drawn while it was off would hide it again at its next save).
+      await page.locator(".glass-bar").getByRole("button", { name: "More" }).first().click();
+      await page.locator(".menu.context").getByRole("menuitemcheckbox", { name: "Show on Home" }).click();
+      await offHere.waitFor();
+      await savedHidden("Show on Home off from its own page, again", ["smoke-delta", "smoke-gamma"]);
+      await page.evaluate(() => (location.hash = "#/"));
+      await page.locator(T("smoke-delta")).waitFor({ state: "attached" });
+      if (!(await isHidden(T("smoke-delta")))) throw new Error("Home drawn while Smoke Delta is off shows it");
+      await offHere.getByRole("button", { name: "Undo" }).click();
+      await page.locator(".toast", { hasText: "Smoke Delta is on Home again" }).last().waitFor();
+      await page.waitForFunction((sel: string) => { const el = document.querySelector(sel) as HTMLElement | null; return !!el && !el.hidden && el.offsetParent !== null; }, T("smoke-delta"), { timeout: 10_000 }).catch(() => { throw new Error("Undo pressed on Home leaves Smoke Delta hidden there"); });
+      await savedHidden("Undo pressed on Home saved", ["smoke-gamma"]);
+    } finally {
+      await folders.restore(["smoke-alpha", "smoke-beta", "smoke-gamma", "smoke-delta"], before, orderBefore);
     }
   });
 
@@ -5140,7 +5396,7 @@ export const operations = {
       const onInfo = await switchIn();
       if (onInfo.checked !== "true" || !onInfo.on) throw new Error(`on Info, Show on Home: ${JSON.stringify(onInfo)}`);
       await page.locator('.menu.context [role="menuitemcheckbox"]', { hasText: "Show on Home" }).click();
-      await page.getByText("Back Counter is off Home. Search still finds it.").waitFor();
+      await page.getByText("Back Counter is off Home. You can still find it by searching, and your agents can still find it as normal.").waitFor();
       await until(true);
       await more().click();
       if ((await switchIn()).checked !== "false") throw new Error("Info's switch didn't follow");
