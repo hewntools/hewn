@@ -589,7 +589,9 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
         if (!el) return;
         e.preventDefault();
         e.stopPropagation();
-        const moves = el.parentNode === grid && movesOf(el);
+        // In an open folder, its moves in the folder's order.
+        const folder = el.parentNode !== grid && [...folders.values()].find((f) => f.inside?.includes(el));
+        const moves = el.parentNode === grid ? movesOf(el) : folder && folderMovesOf(el, folder);
         if (moves) menuFrom(el, [moves]);
       },
       { capture: true, signal },

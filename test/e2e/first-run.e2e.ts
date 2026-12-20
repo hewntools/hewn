@@ -4475,6 +4475,15 @@ export const operations = {
       await inFolder.waitFor();
       await inFolder.click({ button: "right", force: true });
       await noMenu("a right-click on a tool in an open folder");
+      // Shift+F10 there: its moves in the folder, alone; the folder stays open.
+      await inFolder.evaluate((el: HTMLElement) => el.focus());
+      await page.keyboard.press("Shift+F10");
+      await menu.waitFor();
+      const inMoves = await menu.evaluate((m: Element) => [...m.children].map((el) => (el.matches(".menu-pair") ? [...el.querySelectorAll("button")].map((b) => b.getAttribute("aria-label")).join("+") : el.textContent)).join(" "));
+      same("Shift+F10 on a tool in an open folder in Edit Home", [inMoves], ["Move earlier+Move later"]);
+      await page.keyboard.press("Escape");
+      await menu.waitFor({ state: "detached" });
+      await page.locator("dialog.folder[open]").waitFor();
       await page.mouse.click(5, 5);
       await page.locator("dialog.folder[open]").waitFor({ state: "detached" });
 
