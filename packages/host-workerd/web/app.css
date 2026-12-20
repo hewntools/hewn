@@ -484,8 +484,8 @@ dialog.folder.lifting { overflow: visible; }
 dialog.folder:not([open]), dialog.folder:not([open])::backdrop { pointer-events: none; }
 /* A widget's new size (home.js, morph): it grows or shrinks into its box and the tiles around it slide, at a tile's
    pace; nothing else on the page moves. */
-::view-transition-group(*) { animation-duration: 220ms; animation-timing-function: var(--ease); }
-::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+html.home-morph::view-transition-group(*) { animation-duration: 220ms; animation-timing-function: var(--ease); }
+html.home-morph::view-transition-old(root), html.home-morph::view-transition-new(root) { animation: none; }
 /* Edit Home's Spacing: its button (its glyph, and its word on a desktop) and the row of three it opens under it. */
 .edit-bar > .topbar-left { position: relative; }
 .spacing-btn { gap: 7px; }

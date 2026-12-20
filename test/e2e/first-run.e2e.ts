@@ -3284,7 +3284,9 @@ export const operations = {
       const orderOf = (p: any): Promise<string[]> => p.evaluate((sel: string) => [...document.querySelectorAll<HTMLElement>(sel)].map((el) => el.dataset.id ?? el.dataset.key!), TILES);
       /** A point on the nth tile, `across` of its width from its left edge, in the phone's window. */
       const pointOn = async (n: number, across = 0.5) => {
-        // (Edit Home's tiles never hold still, so the page scrolls to it itself.)
+        // (Edit Home's tiles never hold still, so the page scrolls to it itself.) Where the tile stands once Home's
+        // tiles have slid to their places (A–Z, a move): a finger goes down where it sees one.
+        await settled(phone);
         return phone.evaluate(([sel, n, across]: [string, number, number]) => {
           const el = document.querySelectorAll(sel)[n];
           const box = el.getBoundingClientRect();
