@@ -3205,7 +3205,17 @@ export const operations = {
       const row = page.locator(".topbar .spacing-pop");
       const pressed = () => row.locator("button").evaluateAll((bs: Element[]) => bs.map((b) => `${b.textContent}:${b.getAttribute("aria-pressed")}`).join(" "));
       if ((await pressed()) !== "Spacious:false Between:true Compact:false") throw new Error(`Spacing's row: ${await pressed()}`);
+      // A spacing moves the tiles, so a mark's tooltip is measured again where its tile now stands: one on the first
+      // tile, marked as if it had been past the window's edge (.end), has room where it is and loses that.
+      await page.evaluate(() => {
+        const tile = document.querySelector('.home-grid > .tile[data-id="spacing-counter"]')!;
+        tile.append(Object.assign(document.createElement("i"), { className: "tile-mark e2e-mark" }), Object.assign(document.createElement("span"), { className: "tip end e2e-tip", textContent: "A mark" }));
+      });
       await row.locator("button", { hasText: "Compact" }).click();
+      await page.waitForFunction(() => !document.querySelector(".e2e-tip")!.classList.contains("end"), undefined, { timeout: 5000 }).catch(async () => {
+        throw new Error("after a spacing the marks' tooltips aren't measured again");
+      });
+      await page.evaluate(() => document.querySelectorAll(".e2e-mark, .e2e-tip").forEach((el) => el.remove()));
       const compact = await seen();
       if (compact.gaps !== "22px 38px" || compact.box !== "338×158") throw new Error(`Home at Compact: gaps ${compact.gaps}, a medium widget ${compact.box}`);
       if (compact.under >= 16) throw new Error(`at Compact a two-line name ends ${compact.under} px above the next row: no closer than at Between`);

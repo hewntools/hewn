@@ -432,6 +432,9 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
     slide(tilesOf(grid), () => {
       for (const [d] of DENSITIES) grid.classList.toggle(`d-${d}`, d === to);
     });
+    // The tiles moved, and at Spacious a column may have gone: the marks' tooltips are measured where they now stand
+    // (the grid's own class isn't one its observer watches).
+    placeMarkTips();
   });
   const editBar = bar({ left: [h("div", { class: "glass-bar" }, addWidgetBtn), h("span", { class: "bar-break", "aria-hidden": "true" }), h("div", { class: "glass-bar", role: "group", "aria-label": "Order" }, order.mine, order.az), h("div", { class: "glass-bar" }, hiddenBtn), h("div", { class: "glass-bar spacing-bar" }, spacing)], right: h("div", { class: "glass-bar" }, doneBtn) });
   // On a phone its parts may not fit on one row (a narrow screen, a wider font, larger text): app.css says where they go then.
