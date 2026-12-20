@@ -208,7 +208,7 @@ const REFRESH_SHOWN_MS = 600;
  * A placed widget (F6): the platform draws its view model (no tool code on Home). It shows the
  * cached view first; a failed refresh keeps that view and says how old it is. Tap opens the tool.
  */
-function widgetTile(e, c, { remove, options, resized, moves }) {
+function widgetTile(e, c, hooks) {
   const slot = h("div", { class: "widget-slot" });
   const staleNote = h("span", { class: "jw-stale-note", hidden: true });
   // A widget its tool draws says it under the tile (the tool's drawing has no room of Hewn's in it).
@@ -222,7 +222,7 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
   tileMark.addEventListener("pointerenter", () => placeMarkTip(markTip));
   // The keyboard's focus brings the mark into view, and the tooltip under it with it.
   tileMark.addEventListener("focus", () => (placeMarkTip(markTip), tileMark.matches(":focus-visible") && markTip.scrollIntoView({ block: "nearest", inline: "nearest" })));
-  const label = `${e.title ?? e.widget}, ${c.name} widget`;
+  let label = `${e.title ?? e.widget}, ${c.name} widget`;
   const el = h("div", { class: `tile-widget w-${e.size}`, "data-key": e.key }, slot, staleNote, tileMark);
   // The design pass's words (#273), the widget and the tool named; the owner can change them before Send.
   const redrawOwn = () => openChange(c, { widget: e.widget, m: `Redraw the "${e.title ?? e.widget}" widget in ${c.name}'s own look: the tool draws it itself, in place of Hewn's card. Keep what it shows, what its buttons do and the sizes it comes in.` });
@@ -398,28 +398,28 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
     el.classList.add(`w-${size}`);
     draw();
   };
-  const section = /^ui#(.+)$/.exec(e.open ?? "")?.[1];
   // The tool's screen, at a place in it when there is one. `screen`: a tap that opens it (the tool has a screen).
   const openAt = (place, screen = !!e.open) => (c.building && !c.version ? go(`#/b/${c.building.buildId}`) : c.ui && screen ? go(`#/app/${enc(c.id)}${place ? `?at=${enc(place)}` : ""}`) : openCapability(c).catch(fail));
-  const open = () => openAt(section);
-  tileOpener(el, open)(label);
+  const open = () => openAt(/^ui#(.+)$/.exec(e.open ?? "")?.[1]);
+  const named = tileOpener(el, open);
+  named(label);
   // Its menu (#389, way D): its own row (Refresh, Open, Options, Change), its sizes as shapes (the same row its size tag
   // opens in Edit Home), its moves on Home (#272) as one row, More for its rare lines, Remove apart at the end.
   // The menu had the keyboard's focus and is gone with a size picked: the widget's tile has it again.
   // A rule only between lines: none when no sizes and no moves follow it, so Remove's own rule stands alone.
   const menu = () => {
-    const sizes = (e.sizes ?? []).length > 1 && sizeShapes(e.sizes, e.size, (s) => (closeMenu(), s !== e.size && (resize(s), resized?.(s)), el.focus()), { menu: true });
-    const moved = moves?.();
+    const sizes = (e.sizes ?? []).length > 1 && sizeShapes(e.sizes, e.size, (s) => (closeMenu(), s !== e.size && (resize(s), hooks.resized?.(s)), el.focus()), { menu: true });
+    const moved = hooks.moves?.();
     const more = [!e.own && [`Redraw in ${c.name}'s own look…`, redrawOwn, { icon: "polish" }], e.error && ["Ask builder to fix this…", askFix, { icon: "fix" }]].filter(Boolean);
     return e.missing
-      ? [["Open", open, { icon: "open" }], moved && "-", moved, "--", ["Remove widget", remove, { danger: true, icon: "remove" }]]
+      ? [["Open", open, { icon: "open" }], moved && "-", moved, "--", ["Remove widget", hooks.remove, { danger: true, icon: "remove" }]]
       : [
           {
             label: e.title ?? c.name,
             icons: [
               ["refresh", "Refresh", refreshNow],
               ["open", "Open", open],
-              options && !el.closest(".editing") && ["options", "Options", options],
+              hooks.options && !el.closest(".editing") && ["options", "Options", hooks.options],
               ["change", "Change", () => openChange(c, { widget: e.widget })],
             ].filter(Boolean),
           },
@@ -431,7 +431,7 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
           // the error, its operation and input go to the builder.
           ...(more.length ? ["-", { sub: "More", icon: "more", items: more }] : []),
           "--",
-          ["Remove widget", remove, { danger: true, icon: "remove" }],
+          ["Remove widget", hooks.remove, { danger: true, icon: "remove" }],
         ];
   };
   const title = () => [appIcon(c, { size: 36 }), h("span", {}, e.title ?? c.name)];
@@ -440,7 +440,27 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
   // pointer to hold over it.
   tileMark.addEventListener("click", (ev) => (ev.stopPropagation(), menuFrom(tileMark, [{ note: markTip.textContent }, ...menu()], { title: title() })));
   draw().then(mark);
-  return { el, entry: e, refresh, resize };
+  /**
+   * Home drawn again (a layout saved, Done, a build ended): the same tile stays, where it stands, with what Home has now
+   * (`next`, its tool `cap`, and what its menu does, `nextHooks`). It's drawn again in place: a tool's drawing posts to
+   * the frame that's there, which never loads anew, so the widget never goes blank once drawn (smoke 0.4.17 #15).
+   */
+  const rebind = (cap, next, nextHooks) => {
+    c = cap;
+    hooks = nextHooks;
+    // What Home has now, as a new tile would have it: a field it no longer sends (missing, stale, open) goes too.
+    for (const k of Object.keys(e)) if (!(k in next)) delete e[k];
+    Object.assign(e, next);
+    el.classList.remove(...Object.keys(SIZE_BOX).map((s) => `w-${s}`));
+    el.classList.add(`w-${e.size}`);
+    label = `${e.title ?? e.widget}, ${c.name} widget`;
+    named(label);
+    own?.frame.setAttribute("title", label);
+    // The tool's mark in the drawing's corner is the tool as it is now (a build may have changed its icon or hue).
+    el.querySelector(".jw-own > .jw-mark")?.replaceWith(appIcon(c, { size: 20, cls: "jw-mark" }));
+    draw().then(mark);
+  };
+  return { el, entry: e, refresh, resize, rebind };
 }
 
 /** The tool's icon as the widget renderer draws it in the corner (the same in agent chats). */
