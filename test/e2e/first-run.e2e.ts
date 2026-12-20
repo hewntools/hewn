@@ -3101,6 +3101,11 @@ export const operations = {
           if (!bar.below) throw new Error(`${on} Home's tiles start under Edit Home's bar`);
           // A tool's × is on the corner of its 60 px icon: its 24 px box starts 8 px left of the icon and 6 px above it.
           if (bar.cross !== "8 6") throw new Error(`${on} a tool's × starts ${bar.cross} px left of and above its icon's corner, not 8 6`);
+          // Spacing's row of three opens inside the window.
+          await phone.locator(".spacing-btn").tap();
+          const pop = (await phone.locator(".spacing-pop").boundingBox())!;
+          if (pop.x < 0 || pop.x + pop.width > width) throw new Error(`${on} Spacing's row runs past the window: ${Math.round(pop.x)}–${Math.round(pop.x + pop.width)}`);
+          await phone.keyboard.press("Escape");
           await phone.screenshot({ path: shot(letters ? `home-az-phone-edit-${width}-wider` : width === 390 ? "home-az-phone-edit" : `home-az-phone-edit-${width}`), fullPage: true });
         } finally {
           await ctx.close();

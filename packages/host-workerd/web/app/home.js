@@ -850,6 +850,11 @@ function spacingPicker(get, set) {
     pop.addEventListener("keydown", (e) => e.key === "Escape" && (e.stopPropagation(), shut(), btn.focus()));
     pop.addEventListener("keydown", tabbed);
     wrap().append(pop);
+    // Inside the window, the margin a window's edge keeps (--s3): a phone's bar has Spacing near its right edge.
+    const edge = parseFloat(getComputedStyle(pop).getPropertyValue("--s3")) || 0;
+    const r = pop.getBoundingClientRect();
+    const past = Math.max(0, r.right - (document.documentElement.clientWidth - edge));
+    if (past) pop.style.translate = `${-Math.min(past, r.left - edge)}px 0`;
     btn.setAttribute("aria-expanded", "true");
     pop.querySelector('[aria-pressed="true"]')?.focus();
     document.addEventListener("pointerdown", outside, true);
@@ -1006,9 +1011,6 @@ function folderTile(f, members, { tools = [], open, items, renamed }) {
   return el;
 }
 
-/** How long an open folder takes to shrink back into its tile (app.css has the same). */
-const FOLDER_CLOSE_MS = 180;
-
 /**
  * A folder, open: a glass panel over Home with its name and its tools on Home's own tiles. A tap outside it, or Esc,
  * closes it. `editing()`: Edit Home is open, where a tool in it is dragged and never opened. A tool dragged past the
@@ -1030,8 +1032,12 @@ function openFolder(f, tiles, { editing = () => false, out, byTouch } = {}) {
   dlg.addEventListener("click", (e) => ((downOutside && outside(e)) || e.target.closest?.(".tile")) && dlg.close());
   // It never outlives the drawing of Home that opened it: its tiles belong to that drawing.
   const left = onLeave(() => dlg.open && dlg.close());
-  // It shrinks back into its tile as it closes (app.css), then goes.
-  dlg.addEventListener("close", () => (left(), setTimeout(() => dlg.remove(), still() ? 0 : FOLDER_CLOSE_MS)));
+  // It shrinks back into its tile as it closes (app.css), then goes: once its own transitions have ended.
+  dlg.addEventListener("close", () => {
+    left();
+    if (still()) return dlg.remove();
+    Promise.all(dlg.getAnimations().map((a) => a.finished.catch(() => {}))).then(() => !dlg.open && dlg.remove());
+  });
   // A mouse's drag: the tool that is dragged, and the panel's edge.
   let dragged = null;
   dlg.addEventListener("dragstart", (e) => (dragged = e.defaultPrevented ? null : e.target.closest?.(".tile")));

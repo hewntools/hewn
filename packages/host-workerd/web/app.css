@@ -469,14 +469,17 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .home-grid.folder-grid > .tile.tile-lifted { position: fixed; }
 dialog.folder.lifting { overflow: visible; }
 /* It opens out of its tile and shrinks back into it as it closes (home.js sets where the tile's middle is, and keeps
-   the closed panel 180 ms for it). Under reduced motion it comes and goes at once (ui.css). */
-dialog.folder { transition: opacity 180ms var(--ease), scale 180ms var(--ease), overlay 180ms allow-discrete, display 180ms allow-discrete; }
-dialog.folder[open] { transition-duration: 240ms; }
-dialog.folder:not([open]) { opacity: 0; scale: .3; }
-@starting-style { dialog.folder[open] { opacity: 0; scale: .3; } }
-dialog.folder::backdrop { transition: opacity 180ms var(--ease), overlay 180ms allow-discrete, display 180ms allow-discrete; }
-dialog.folder:not([open])::backdrop { opacity: 0; }
-@starting-style { dialog.folder[open]::backdrop { opacity: 0; } }
+   the closed panel until its transitions end). Under reduced motion none of this applies: it comes and goes at once,
+   with no first frame drawn small. */
+@media (prefers-reduced-motion: no-preference) {
+  dialog.folder { transition: opacity 180ms var(--ease), scale 180ms var(--ease), overlay 180ms allow-discrete, display 180ms allow-discrete; }
+  dialog.folder[open] { transition-duration: 240ms; }
+  dialog.folder:not([open]) { opacity: 0; scale: .3; }
+  @starting-style { dialog.folder[open] { opacity: 0; scale: .3; } }
+  dialog.folder::backdrop { transition: opacity 180ms var(--ease), overlay 180ms allow-discrete, display 180ms allow-discrete; }
+  dialog.folder:not([open])::backdrop { opacity: 0; }
+  @starting-style { dialog.folder[open]::backdrop { opacity: 0; } }
+}
 /* A widget's new size (home.js, morph): it grows or shrinks into its box and the tiles around it slide, at a tile's
    pace; nothing else on the page moves. */
 ::view-transition-group(*) { animation-duration: 220ms; animation-timing-function: var(--ease); }
