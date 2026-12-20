@@ -9,8 +9,9 @@ import { arrange, bar, brand, go, goAfter, goWith, hewnMachine, leaving, loadSet
 import { hubCard } from "./hub.js";
 import { inboxBtn } from "./inbox.js";
 import { modelChip } from "./intake.js";
+import { MOVE_MS, slide, sliding, still } from "./motion.js";
 import { capabilityMenu, inlineRename, menuTitle, openCapability } from "./tool-actions.js";
-import { addWidgetSheet, placeMarkTips, SIZE_BOX, sizeShape, sizeShapes, sizeWords, widgetOptionsSheet, widgetRenderer, widgetTile } from "./widgets.js";
+import { addWidgetSheet, boxPx, placeMarkTips, sizeShape, sizeShapes, sizeWords, widgetOptionsSheet, widgetRenderer, widgetTile } from "./widgets.js";
 
 export { buildingLabel, buildsChosen, handOf, home, jobModelOf, modelWords, saveBuildModel, storedEntry };
 
@@ -93,6 +94,8 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
   const widgets = [];
   // A–Z (#270): the tools in alphabetical order around the widgets. Null: the owner's own order.
   let sort = homeData.sort === "az" ? "az" : null;
+  // How far apart the tiles stand: Edit Home's Spacing, saved with Done. A Hewn that never chose has "between".
+  let density = DENSITIES.some(([d]) => d === homeData.density) ? homeData.density : "between";
   // The owner's own order (smoke 0.4.17 #9): what Hewn stores, in A–Z too, so My order brings it back. A–Z is how Home
   // shows it; a change made in A–Z is put into it (handOf).
   let hand = homeData.layout.map(storedEntry);
@@ -102,7 +105,7 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
   const save = (withSort = false) => {
     const entries = entriesNow();
     hand = entries;
-    return api("/home/layout", { method: "PUT", body: { entries, ...(withSort ? { sort } : {}) } });
+    return api("/home/layout", { method: "PUT", body: { entries, ...(withSort ? { sort, density } : {}) } });
   };
   // Each tool's tile and its name, for the A–Z order.
   const names = new Map();
@@ -120,8 +123,10 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
     const run = [...grid.querySelectorAll(TILES)].filter((t) => !t.hidden);
     const at = run.indexOf(el);
     const to = (other, before) => () => {
-      before ? other.before(el) : other.after(el);
-      if (sort) inOrder();
+      slide(tilesOf(grid), () => {
+        before ? other.before(el) : other.after(el);
+        if (sort) inOrder();
+      });
       // The menu took the keyboard's focus and is gone: the tile has it again, at its new place, so the next move
       // starts from it.
       el.focus();
@@ -276,7 +281,7 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
   const add = newTile();
   const shownOrder = [...(sort ? azOrder(items, names) : items), add];
   const grid = prev ? arrange(prev.grid, shownOrder) : h("div", { class: "home-grid" }, shownOrder);
-  grid.className = `home-grid${sort ? " az" : ""}`;
+  grid.className = `home-grid d-${density}${sort ? " az" : ""}`;
   /** The tiles on Home put in A–Z order, as they stand now. */
   const inOrder = () => {
     for (const el of azOrder([...grid.children].filter((el) => el !== add), names)) grid.insertBefore(el, add);
@@ -289,7 +294,7 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
     hand = entries;
     const editing = grid.classList.contains("editing");
     const again = routeAgain({ once: true, draw: () => home({ editing, rename }) });
-    return api("/home/layout", { method: "PUT", body: { entries, ...(editing ? { sort } : {}) } }).then(again, fail);
+    return api("/home/layout", { method: "PUT", body: { entries, ...(editing ? { sort, density } : {}) } }).then(again, fail);
   };
   const newKey = () => (crypto.randomUUID ? crypto.randomUUID().replaceAll("-", "") : `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`).slice(0, 12);
   // Into a folder by dragging: a tool let go on a tool makes a folder where that tool stands, that tool first, its name
@@ -445,10 +450,10 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
     order.mine.setAttribute("aria-pressed", String(!sort));
     order.az.setAttribute("aria-pressed", String(!!sort));
     grid.classList.toggle("az", !!sort);
-    if (sort) return inOrder();
+    if (sort) return slide(tilesOf(grid), inOrder);
     const byKey = new Map([...grid.querySelectorAll(TILES)].map((el) => [entryKey(el), el]));
     const els = own.map((e) => byKey.get(entryKey(e))).filter(Boolean);
-    arrange(grid, [...els, ...[...grid.children].filter((el) => !els.includes(el) && el !== add), add]);
+    slide(tilesOf(grid), () => arrange(grid, [...els, ...[...grid.children].filter((el) => !els.includes(el) && el !== add), add]));
   };
   // The drawer of hidden tools (#389; the maintainer, 2026-12-19: "edit home should have a hidden tools drawer"): its
   // button after the order's two choices, with how many are hidden; on glass from Home's bottom, over the grid's
@@ -470,9 +475,12 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
   const showAgain = (c) => {
     const el = tiles.get(c.id).el;
     hiddenIds.delete(c.id);
-    el.hidden = false;
-    grid.insertBefore(el, add);
-    if (sort) inOrder();
+    // Shown inside the change: the others are read where they stand, without it.
+    slide(tilesOf(grid), () => {
+      el.hidden = false;
+      grid.insertBefore(el, add);
+      if (sort) inOrder();
+    });
     hiddenChanged();
   };
   // + from the keyboard: the focus goes on to the next tool's + (the one before, at the end), or to Close when none is left.
@@ -543,7 +551,18 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
   };
   // A tap on Home's empty space closes it; one on a tile, its ×, a widget's size or Edit Home's bar doesn't.
   main.addEventListener("click", (e) => !drawer.hidden && !e.target.closest(".tile, .tile-widget, .hidden-drawer, .size-pop") && closeDrawer(), { signal });
-  const editBar = bar({ left: [h("div", { class: "glass-bar" }, addWidgetBtn), h("span", { class: "bar-break", "aria-hidden": "true" }), h("div", { class: "glass-bar", role: "group", "aria-label": "Order" }, order.mine, order.az), h("div", { class: "glass-bar" }, hiddenBtn)], right: h("div", { class: "glass-bar" }, doneBtn) });
+  // Spacing: how far apart the tiles stand, three to pick from, the one in use pressed. Home takes it at once; Done saves.
+  const spacing = spacingPicker(() => density, (to) => {
+    density = to;
+    slide(tilesOf(grid), () => {
+      for (const [d] of DENSITIES) grid.classList.toggle(`d-${d}`, d === to);
+      fitColumns();
+    });
+    // The tiles moved, and at Spacious a column may have gone: the marks' tooltips are measured where they now stand
+    // (the grid's own class isn't one its observer watches).
+    placeMarkTips();
+  });
+  const editBar = bar({ left: [h("div", { class: "glass-bar" }, addWidgetBtn), h("span", { class: "bar-break", "aria-hidden": "true" }), h("div", { class: "glass-bar", role: "group", "aria-label": "Order" }, order.mine, order.az), h("div", { class: "glass-bar" }, hiddenBtn), h("div", { class: "glass-bar spacing-bar" }, spacing)], right: h("div", { class: "glass-bar" }, doneBtn) });
   // On a phone its parts may not fit on one row (a narrow screen, a wider font, larger text): app.css says where they go then.
   editBar.classList.add("edit-bar");
   const controls = [];
@@ -770,6 +789,8 @@ const layoutOf = (grid, widgets, hiddenIds) =>
   });
 /** A Home entry as the layout stores it (without the view and other fields the server adds). */
 const storedEntry = (e) => (e.type === "folder" ? { type: "folder", key: e.key, name: e.name, ids: [...e.ids] } : e.type === "icon" ? { type: "icon", id: e.id, ...(e.hidden ? { hidden: true } : {}) } : { type: "widget", key: e.key, id: e.id, widget: e.widget, size: e.size, ...(e.input ? { input: e.input } : {}) });
+/** Home's tiles in the grid now, New's too: what slides when tiles move. */
+const tilesOf = (grid) => [...grid.children].filter((el) => !el.hidden && el.matches(".tile, .tile-widget"));
 /** A layout entry's key, or the key of the tile that stands for one: a tool, a folder, a widget. */
 const entryKey = (x) => (x instanceof Element ? (x.dataset.folder ? `f:${x.dataset.folder}` : x.dataset.id ? `i:${x.dataset.id}` : `w:${x.dataset.key}`) : x.type === "folder" ? `f:${x.key}` : x.type === "icon" ? `i:${x.id}` : `w:${x.key}`);
 
@@ -942,9 +963,11 @@ function enableReorder(grid, save, { movable = () => true, makesRoom = () => tru
   // Lifted a frame after the drag began: a drag source that changes its box as the drag starts is called off.
   const raise = (el) => {
     if (lift?.el !== el || lift.gap || !el.isConnected) return;
-    const r = el.getBoundingClientRect();
+    // Its layout box, not its drawn one: Edit Home's wiggle turns it, which makes getBoundingClientRect's larger.
+    const r = { width: el.offsetWidth, height: el.offsetHeight };
     const span = getComputedStyle(el);
-    lift.gap = h("div", { class: "tile-gap", "aria-hidden": "true", style: { "grid-column-start": span.gridColumnStart, "grid-column-end": span.gridColumnEnd, "grid-row-start": span.gridRowStart, "grid-row-end": span.gridRowEnd } });
+    // The gap is the widget's box, where the widget stands in its cells (at Between and Spacious they are wider).
+    lift.gap = h("div", { class: "tile-gap", "aria-hidden": "true", style: { "grid-column-start": span.gridColumnStart, "grid-column-end": span.gridColumnEnd, "grid-row-start": span.gridRowStart, "grid-row-end": span.gridRowEnd, width: `${r.width}px`, height: `${r.height}px`, "justify-self": span.justifySelf, "align-self": span.alignSelf } });
     lift.probe = h("i", { "aria-hidden": "true", style: { position: "fixed", left: "0", top: "0", width: "0", height: "0", outline: "none", "pointer-events": "none" } });
     el.before(lift.gap);
     grid.append(lift.probe);
@@ -1053,11 +1076,13 @@ function enableReorder(grid, save, { movable = () => true, makesRoom = () => tru
       if (into?.at(dragged, over, e.clientX, e.clientY)) return e.preventDefault();
       if (!over || over === dragged || !makesRoom(dragged)) return;
       e.preventDefault();
+      // A tile on its way to its place is passed by: under the pointer it would make room back and forth.
+      if (sliding(over)) return;
       const r = over.getBoundingClientRect();
       const ref = e.clientX < r.left + r.width / 2 ? over : over.nextSibling;
       // A lifted widget: its gap makes the room.
-      if (lift?.el === dragged) return void (lift.gap && ref !== lift.gap && grid.insertBefore(lift.gap, ref));
-      grid.insertBefore(dragged, ref);
+      if (lift?.el === dragged) return void (lift.gap && ref !== lift.gap && ref !== lift.gap.nextSibling && slide(tilesOf(grid), () => grid.insertBefore(lift.gap, ref)));
+      if (ref !== dragged && ref !== dragged.nextSibling) slide(tilesOf(grid), () => grid.insertBefore(dragged, ref));
     },
     { signal },
   );
@@ -1097,6 +1122,79 @@ function moveTile(el, gap) {
  * step is 4 px, a square 3 px, and 1 px is left between two (the design system's page, on glyphs).
  */
 const editGlyph = () => svg("svg", { viewBox: "0 0 4.75 4.75", "aria-hidden": "true" }, rowCells(PALETTE_GLYPHS.edit).map(({ x, y }) => svg("rect", { x, y, width: 0.75, height: 0.75 })));
+
+/** Edit Home's spacings, roomiest first: each one's value (saved with the layout, a class on the grid) and its word. */
+const DENSITIES = [
+  ["spacious", "Spacious"],
+  ["between", "Between"],
+  ["compact", "Compact"],
+];
+/** A spacing as Hewn's 5×5 glyph (kit.js's MENU_GLYPHS): its squares further apart the more room there is. */
+const densityGlyph = (d) => menuGlyph(d);
+
+/**
+ * Edit Home's Spacing: a button with the spacing in use as its glyph, which opens a row of the three under it. A press
+ * there gives Home that spacing at once (`set`), and the row stays open, to try another; a press outside, Esc or Tab
+ * past it shuts it. `get()`: the spacing in use.
+ */
+function spacingPicker(get, set) {
+  const wordOf = (d) => DENSITIES.find(([x]) => x === d)?.[1] ?? d;
+  const glyph = h("span", { class: "spacing-glyph" });
+  const btn = h("button", { type: "button", class: "spacing-btn", "aria-expanded": "false" }, glyph, h("span", { class: "spacing-word" }, "Spacing"));
+  const show = () => {
+    put(glyph, densityGlyph(get()));
+    btn.setAttribute("aria-label", `Spacing: ${wordOf(get())}`);
+  };
+  show();
+  // The row stands under the button's bar, outside it: a bar's glass blurs what is behind it, and one inside another
+  // would blur the outer bar only. It is placed in the bar's row of parts (`host`), which has no glass of its own.
+  const wrap = () => btn.parentElement;
+  const host = () => btn.closest(".topbar-left") ?? wrap();
+  const inside = (el) => wrap()?.contains(el) || pop?.contains(el);
+  let pop = null;
+  const shut = () => {
+    pop?.remove();
+    pop = null;
+    btn.setAttribute("aria-expanded", "false");
+    document.removeEventListener("pointerdown", outside, true);
+    removeEventListener("resize", place);
+  };
+  const outside = (e) => !inside(e.target) && shut();
+  // Under the button's bar, inside the window, the margin a window's edge keeps (--s3): a phone's bar has Spacing near
+  // its right edge. Placed again when the window changes size: the bar moves, and may wrap.
+  const place = () => {
+    // Gone with Edit Home's bar (Done, or Home drawn again): nothing to place.
+    if (!pop?.isConnected || !btn.isConnected) return void removeEventListener("resize", place);
+    const [bar, box] = [wrap().getBoundingClientRect(), host().getBoundingClientRect()];
+    pop.style.translate = "";
+    pop.style.left = `${bar.left - box.left - 4}px`;
+    pop.style.top = `${bar.bottom - box.top + 10}px`;
+    const edge = parseFloat(getComputedStyle(pop).getPropertyValue("--s3")) || 0;
+    const r = pop.getBoundingClientRect();
+    const past = Math.max(0, r.right - (document.documentElement.clientWidth - edge));
+    if (past) pop.style.translate = `${-Math.min(past, r.left - edge)}px 0`;
+  };
+  const tabbed = (e) => e.key === "Tab" && setTimeout(() => pop && !inside(document.activeElement) && shut());
+  btn.addEventListener("keydown", tabbed);
+  // Esc on the button, with the row open (Shift+Tab back from it), shuts the row, not Edit Home.
+  btn.addEventListener("keydown", (e) => e.key === "Escape" && pop && (e.stopPropagation(), shut()));
+  btn.addEventListener("click", () => {
+    if (pop) return shut();
+    const choices = DENSITIES.map(([d, word]) =>
+      h("button", { type: "button", "aria-pressed": String(d === get()), onclick: () => (set(d), show(), choices.forEach((b, i) => b.setAttribute("aria-pressed", String(DENSITIES[i][0] === d)))) }, densityGlyph(d), word),
+    );
+    pop = h("div", { class: "glass-bar spacing-pop", role: "group", "aria-label": "Spacing" }, choices);
+    pop.addEventListener("keydown", (e) => e.key === "Escape" && (e.stopPropagation(), shut(), btn.focus()));
+    pop.addEventListener("keydown", tabbed);
+    host().append(pop);
+    place();
+    addEventListener("resize", place);
+    btn.setAttribute("aria-expanded", "true");
+    pop.querySelector('[aria-pressed="true"]')?.focus();
+    document.addEventListener("pointerdown", outside, true);
+  });
+  return btn;
+}
 
 let sizePops = 0;
 /**
@@ -1151,12 +1249,18 @@ function sizeControls(grid, w) {
     document.addEventListener("pointerdown", outside, true);
   });
   const grip = h("span", { class: "resize-grip", "aria-hidden": "true" });
-  // The box of each size, in px, from Home's own cells.
+  // The box of each size, in px, as Home draws it at its spacing (app.css): the spec's box (widgets.js) scaled to cover
+  // 2 columns, or 4 for a medium or large one (never more than the row has), from icon edge to icon edge.
   const boxOf = (size) => {
+    const [w, h] = boxPx(size);
     const css = getComputedStyle(grid);
-    const px = (name) => parseFloat(css.getPropertyValue(name));
-    const [c, r] = SIZE_BOX[size];
-    return [c * px("--cell-w") + (c - 1) * px("--gap-x"), r * px("--cell-h") + (r - 1) * px("--gap-y")];
+    const step = parseFloat(css.getPropertyValue("--step")) || 90;
+    // The row's columns: the window's (--cap) or those that fit (--fit), whichever is fewer; not the tiles' count.
+    const cols = Math.min(parseFloat(css.getPropertyValue("--cap")) || 8, parseFloat(css.getPropertyValue("--fit")) || 16);
+    const k = Math.min(/^(small|strip)$/.test(size) ? 2 : 4, cols);
+    // Never under its own box: a tool's 36 px buttons stay 36 (a phone's medium is wider than its 3 icons).
+    const s = Math.max(1, ((k - 1) * step + 68) / w);
+    return [Math.round(w * s), Math.round(h * s)];
   };
   grip.addEventListener("mousedown", (e) => e.preventDefault()); // no drag of the tile itself
   grip.addEventListener("click", (e) => e.stopPropagation());
@@ -1283,7 +1387,12 @@ function openFolder(f, tiles, { editing = () => false, out, byTouch, moved } = {
   dlg.addEventListener("click", (e) => ((downOutside && outside(e)) || e.target.closest?.(".tile")) && dlg.close());
   // It never outlives the drawing of Home that opened it: its tiles belong to that drawing.
   const left = onLeave(() => dlg.open && dlg.close());
-  dlg.addEventListener("close", () => (left(), dlg.remove()));
+  // It shrinks back into its tile as it closes (app.css), then goes: once its own transitions have ended.
+  dlg.addEventListener("close", () => {
+    left();
+    if (still()) return dlg.remove();
+    Promise.all(dlg.getAnimations().map((a) => a.finished.catch(() => {}))).then(() => !dlg.open && dlg.remove());
+  });
   // A mouse's drag: the tool that is dragged, and the panel's edge. Over another of its tools, the others make room
   // as on Home, and let go there the folder's tools are in a new order (smoke 0.4.17 #14).
   let dragged = null;
@@ -1315,6 +1424,10 @@ function openFolder(f, tiles, { editing = () => false, out, byTouch, moved } = {
   }
   document.body.append(dlg);
   dlg.showModal();
+  // It opens out of its tile: it grows from the tile's middle (app.css). Its place is read without the growth, which
+  // `offset` leaves out.
+  const icon = f.el?.querySelector(".app-icon")?.getBoundingClientRect();
+  if (icon?.width) dlg.style.transformOrigin = `${Math.round(icon.left + icon.width / 2 - dlg.offsetLeft)}px ${Math.round(icon.top + icon.height / 2 - dlg.offsetTop)}px`;
   // A name on two lines in the last row runs below its tile: the panel keeps that much more room at its bottom. Worked
   // out again when the panel's width changes (a narrow window has three tools in a row, not four).
   const tall = (l) => l && l.getBoundingClientRect().height > parseFloat(getComputedStyle(l).lineHeight) * 1.5;
@@ -1336,6 +1449,8 @@ function openFolder(f, tiles, { editing = () => false, out, byTouch, moved } = {
 
 /** How long a finger rests on a tile before it lifts, how far it may stray meanwhile, and how near the screen's top or bottom edge a lifted tile scrolls Home. */
 const HOLD_MS = 250;
+/** How long a finger with a tile is over one half of another before that one makes room (a corner crossed on the way doesn't). */
+const ROOM_MS = 120;
 const SLOP_PX = 8;
 const EDGE_PX = 56;
 
@@ -1375,7 +1490,7 @@ function enableTouchMove(grid, { movable = () => true, makesRoom = () => true, i
     lifted.el.style.left = `${lifted.x - lifted.dx - o.left}px`;
     lifted.el.style.top = `${lifted.y - lifted.dy - o.top}px`;
   };
-  const follow = () => {
+  const follow = (ripe = false) => {
     place();
     if (lifted.host !== grid) {
       // In an open folder: its place stays open. Past the panel's edge the panel closes and the tool is over Home.
@@ -1403,11 +1518,37 @@ function enableTouchMove(grid, { movable = () => true, makesRoom = () => true, i
     const el = document.elementFromPoint(lifted.x, lifted.y)?.closest(TILES);
     const over = el && el !== lifted.el && !el.hidden && el.parentNode === grid ? el : null;
     // Over the middle of a tool or a folder nothing makes room: held there, a tool goes into it.
-    if (into?.at(lifted.el, over, lifted.x, lifted.y)) return;
+    if (into?.at(lifted.el, over, lifted.x, lifted.y)) return wait(null);
     // The tile under the finger makes room: the gap goes before it or after it, by the half the finger is on.
-    if (!over || !makesRoom(lifted.el)) return;
+    if (!over || !makesRoom(lifted.el) || sliding(over)) return wait(null);
     const r = over.getBoundingClientRect();
-    grid.insertBefore(lifted.gap, lifted.x < r.left + r.width / 2 ? over : over.nextSibling);
+    const next = lifted.x < r.left + r.width / 2 ? over : over.nextSibling;
+    if (next === lifted.gap || next === lifted.gap.nextSibling) return wait(null);
+    // Once the finger has been over that half a moment (ROOM_MS), or lifts there: a finger on its way to a tile's
+    // middle that cuts across a corner doesn't send that tile away.
+    if (lifted.wants?.next !== next) return wait({ next });
+    if (!ripe) return;
+    room(next);
+  };
+  /** The place the gap waits to go to (`{ next }`), or none: a new one starts the moment's wait again. */
+  const wait = (wants) => {
+    if (wants?.next === lifted.wants?.next && !wants === !lifted.wants) return;
+    clearTimeout(lifted.roomTimer);
+    lifted.wants = wants;
+    const was = lifted;
+    if (wants) lifted.roomTimer = setTimeout(() => lifted === was && follow(true), ROOM_MS);
+  };
+  /** The gap goes before `next`, and the others slide out of the way. */
+  const room = (next) => {
+    clearTimeout(lifted.roomTimer);
+    lifted.wants = null;
+    slide(tilesOf(grid).filter((t) => t !== lifted.el), () => grid.insertBefore(lifted.gap, next));
+    // A finger that rests says nothing more: once the tiles are in their places, where it is is read again (a tile
+    // may have slid under it).
+    if (still()) return;
+    const was = lifted;
+    clearTimeout(was.settle);
+    was.settle = setTimeout(() => lifted === was && follow(), MOVE_MS + 20);
   };
   const scroll = () => {
     if (!lifted) return;
@@ -1429,9 +1570,11 @@ function enableTouchMove(grid, { movable = () => true, makesRoom = () => true, i
     if (!editing() || !el.isConnected || (host !== grid && host !== folder?.host)) return;
     const r = el.getBoundingClientRect();
     const span = getComputedStyle(el);
-    // The gap takes the tile's cells: one for a tool, a widget's box for a widget (its "span 2" is the line it starts at).
+    // The gap takes the tile's cells: one for a tool, a widget's box for a widget (its "span 2" is the line it starts at),
+    // standing where the widget stands in them (at Between and Spacious its cells are larger than its box).
     const cells = { "grid-column-start": span.gridColumnStart, "grid-column-end": span.gridColumnEnd, "grid-row-start": span.gridRowStart, "grid-row-end": span.gridRowEnd };
-    const gap = h("div", { class: "tile-gap", "aria-hidden": "true", style: { ...cells, ...(el.matches(".tile-widget") ? {} : { "justify-self": "center" }) } });
+    const box = el.matches(".tile-widget") ? { width: `${el.offsetWidth}px`, height: `${el.offsetHeight}px`, "justify-self": span.justifySelf, "align-self": span.alignSelf } : { "justify-self": "center" };
+    const gap = h("div", { class: "tile-gap", "aria-hidden": "true", style: { ...cells, ...box } });
     const probe = h("i", { "aria-hidden": "true", style: { position: "fixed", left: "0", top: "0", width: "0", height: "0", outline: "none", "pointer-events": "none" } });
     host.insertBefore(gap, el);
     host.append(probe);
@@ -1446,6 +1589,9 @@ function enableTouchMove(grid, { movable = () => true, makesRoom = () => true, i
   // The tile lands where the gap is; on a tile that has taken hold, in that folder; or `back` where it stood (it never
   // left that place among the tiles, only the gap moved; a tile that had left its folder is put back in it).
   const drop = ({ back = false } = {}) => {
+    // Lifted over a tile's half before the moment passed: it lands there all the same.
+    if (!back && lifted.wants && lifted.host === grid && (lifted.wants.next?.parentNode ?? grid) === grid) room(lifted.wants.next);
+    clearTimeout(lifted.roomTimer);
     const { el, gap, probe, frame, host, x, y } = lifted;
     const bin = !back && host === grid && hidden?.over(el, x, y);
     hidden?.mark(null);

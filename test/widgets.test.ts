@@ -297,6 +297,29 @@ describe("widgets: running", () => {
     assert.throws(() => t.platform.homeSort(t.claude), /owner/);
   });
 
+  test("Home's spacing is saved with the layout: between in a Hewn that never chose, left as it is when not sent, nothing saved when it's wrong", () => {
+    const stored = [{ type: "icon", id: "widget-counter" }];
+    (t.platform as any).registry.setKv("home:layout", stored);
+    assert.equal(t.platform.homeDensity(USER), "between");
+    t.platform.setHomeLayout(USER, stored, undefined, "spacious");
+    assert.equal(t.platform.homeDensity(USER), "spacious");
+    // A save that doesn't name it (a drag, a widget added) leaves it.
+    t.platform.setHomeLayout(USER, stored, "az");
+    assert.equal(t.platform.homeDensity(USER), "spacious");
+    // Neither the spacing, the order nor the layout is saved when the spacing is wrong.
+    assert.throws(() => t.platform.setHomeLayout(USER, [], null, "roomy"), /density is "spacious", "between", "compact"/);
+    assert.equal(t.platform.homeDensity(USER), "spacious");
+    assert.equal(t.platform.homeSort(USER), "az");
+    assert.deepEqual(t.platform.homeLayout(USER), stored);
+    t.platform.setHomeLayout(USER, stored, null, "compact");
+    assert.equal(t.platform.homeDensity(USER), "compact");
+    // The default isn't stored: a later default would reach a Hewn that never chose.
+    t.platform.setHomeLayout(USER, stored, null, "between");
+    assert.equal(t.platform.homeDensity(USER), "between");
+    assert.equal((t.platform as any).registry.getKv("home:density"), undefined);
+    assert.throws(() => t.platform.homeDensity(t.claude), /owner/);
+  });
+
   test("with A–Z on, Home's layout is stored in the owner's own order, so My order brings it back; search and agents' lists have the tools by name, those off Home last (smoke 0.4.17 #9)", async () => {
     await installFrom(t.platform, join(FIXTURES, "ui-counter"));
     await installFrom(t.platform, join(FIXTURES, "running-log"));

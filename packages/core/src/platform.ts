@@ -476,8 +476,9 @@ export class Platform {
   homeFolders(owner: Agent): HomeFolder[] { return this.d.widgets.homeFolders(owner); }
   homeHidden(owner: Agent): string[] { return this.d.widgets.homeHidden(owner); }
   showOnHome(owner: Agent, id: string, shown: boolean): void { this.d.widgets.showOnHome(owner, id, shown); }
-  setHomeLayout(owner: Agent, entries: unknown, sort?: unknown): HomeEntryView[] { return this.d.widgets.setHomeLayout(owner, entries, sort); }
+  setHomeLayout(owner: Agent, entries: unknown, sort?: unknown, density?: unknown): HomeEntryView[] { return this.d.widgets.setHomeLayout(owner, entries, sort, density); }
   homeSort(owner: Agent): "az" | null { return this.d.widgets.homeSort(owner); }
+  homeDensity(owner: Agent): "spacious" | "between" | "compact" { return this.d.widgets.homeDensity(owner); }
   placeWidget(owner: Agent, entry: { id: string; widget: string; size: string; input?: Record<string, unknown> }): HomeEntryView[] { return this.d.widgets.placeWidget(owner, entry); }
   removeWidget(owner: Agent, capabilityId: string, name: string): Promise<BuildView> { return this.d.widgets.removeWidget(owner, capabilityId, name); }
   refreshHomeWidget(owner: Agent, key: string): Promise<HomeRefresh> { return this.d.widgets.refreshHomeWidget(owner, key); }
