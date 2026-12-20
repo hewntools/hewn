@@ -109,10 +109,13 @@ code.token { overflow-wrap: anywhere; }
    phone"): fewer, wider columns, Home as wide as at Compact. Compact : Between : Spacious have columns 4 : 3 : 2 —
    from 1720 px 16 / 12 / 8, from 1280 12 / 9 / 6, under 1280 8 / 6 / 4, on a phone 4 / 3 / 2 — with 22 px between
    them at every spacing, so a cell is 68, 98 or 158 px wide (2 Compact cells and their gap). A tool keeps its 68 px
-   tile in the middle of its cell. A widget keeps its box and takes as many columns as it needs: a small one 2, 2 and
-   1, a medium or large one 4, 3 and 2 (338 px each time). The rows open: 54 and 70 px between them. */
-.home-grid.d-between { --cell-w: 98px; --cap: 6; --fit: 12; --gap-y: 54px; }
-.home-grid.d-spacious { --cell-w: 158px; --cap: 4; --fit: 8; --gap-y: 70px; }
+   tile in the middle of its cell. A widget's edges are the icons' at every spacing (the maintainer: "widgets look like
+   they overlap the grid"): it is drawn scaled (below). The rows are a column's step and a little more apart, as at
+   Compact (98 to 90): 64 px between them at Between, 130 at Spacious, so a scaled widget ends in its last row's
+   names. */
+.home-grid { --step: 90; }
+.home-grid.d-between { --cell-w: 98px; --step: 120; --cap: 6; --fit: 12; --gap-y: 64px; }
+.home-grid.d-spacious { --cell-w: 158px; --step: 180; --cap: 4; --fit: 8; --gap-y: 130px; }
 @media (min-width: 1280px) { .home-grid.d-between { --cap: 9; } .home-grid.d-spacious { --cap: 6; } }
 @media (min-width: 1720px) { .home-grid.d-between { --cap: 12; } .home-grid.d-spacious { --cap: 8; } }
 /* As many as fit, never fewer than a medium widget needs: Between's n columns take 120n − 22 px, Spacious' 180n − 22. */
@@ -132,9 +135,12 @@ code.token { overflow-wrap: anywhere; }
 @container home (max-width: 697px) { .home-grid.d-spacious { --fit: 3; } }
 @container home (max-width: 517px) { .home-grid.d-spacious { --fit: 2; } }
 .home-grid.d-between > .tile, .home-grid.d-spacious > .tile { justify-self: center; width: 68px; }
-.home-grid.d-between > .tile-widget.w-medium, .home-grid.d-between > .tile-widget.w-large { grid-column: span 3; }
-.home-grid.d-spacious > .tile-widget.w-small, .home-grid.d-spacious > .tile-widget.w-strip { grid-column: span 1; }
-.home-grid.d-spacious > .tile-widget.w-medium, .home-grid.d-spacious > .tile-widget.w-large { grid-column: span 2; }
+/* A medium or large widget in a row of fewer than 4 columns covers the row. */
+@container home (max-width: 457px) { .home-grid.d-between > .tile-widget:is(.w-medium, .w-large) { --k: 3; } }
+@container home (max-width: 697px) { .home-grid.d-spacious > .tile-widget:is(.w-medium, .w-large) { --k: 3; } }
+/* At Spacious on a phone (2 columns) the icons' edges would draw it at 0.73, too small to read: there it is its own
+   box (1×) across the row, past the icons' edges. */
+@container home (max-width: 517px) { .home-grid.d-spacious > .tile-widget:is(.w-medium, .w-large) { --k: 2; --s: 1; } }
 /* A tool's tile: its 60 px icon fills the cell; its name hangs 6 px under it, in the row gap. */
 .home-grid .tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; height: var(--cell-h); color: var(--text); text-decoration: none; cursor: pointer; border-radius: var(--radius); touch-action: manipulation; -webkit-touch-callout: none; user-select: none; }
 .home-grid .tile:hover { color: var(--text); }
@@ -161,10 +167,16 @@ code.token { overflow-wrap: anywhere; }
 /* Its box is its size's at every spacing: where the gaps are wider than compact's it stands at its cells' top, its top
    edge in line with the icons beside it, and in the middle across. A new size is its box at once: reduced motion's
    rule (ui.css) gives every property a moment's transition, which would draw the old box for a frame. */
-.home-grid > .tile-widget { place-self: start center; width: 158px; height: 158px; transition-property: none; }
-.home-grid > .tile-widget.w-strip { height: 60px; }
-.home-grid > .tile-widget.w-medium { width: 338px; }
-.home-grid > .tile-widget.w-large { width: 338px; height: 354px; }
+.home-grid > .tile-widget { place-self: start center; width: calc(var(--s) * var(--spec-w) * 1px); height: calc(var(--s) * var(--spec-h) * 1px); transition-property: none; }
+/* Its edges are the icons': it covers --k columns (2, or 4 for a medium or large one, never more than the row has),
+   from the left edge of the first one's 68 px tile to the right edge of the last one's, and is drawn at its spec box
+   scaled to that width (--s: 1 at Compact, where the spec's boxes are the grid's). --step is a column and its gap. */
+.home-grid > .tile-widget { --k: 2; --spec-w: 158; --spec-h: 158; --s: calc(((var(--k) - 1) * var(--step) + 68) / var(--spec-w)); }
+.home-grid > .tile-widget:is(.w-small, .w-strip, .w-medium, .w-large) { grid-column: span var(--k); }
+.home-grid > .tile-widget.w-strip { --spec-h: 60; }
+.home-grid > .tile-widget.w-medium { --k: 4; --spec-w: 338; }
+.home-grid > .tile-widget.w-large { --k: 4; --spec-w: 338; --spec-h: 354; }
+.home-grid > .tile-widget > .widget-slot { flex: none; width: calc(var(--spec-w) * 1px); height: calc(var(--spec-h) * 1px); transform: scale(var(--s)); transform-origin: 0 0; }
 /* A strip (2 × 1, 158 × 60) is for a widget its tool draws: one row of the grid. */
 .tile-widget.w-strip { grid-row: span 1; }
 /* Hewn's own words in a strip (its widget can't be drawn, or is gone from the tool) stay on one line in any font. The

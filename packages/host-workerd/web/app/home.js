@@ -289,15 +289,7 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
   // columns than the grid has. Only tiles count: what else stands in the grid for a moment doesn't. New's column
   // counts in Edit Home too, where New isn't shown, so a short Home keeps its width, and its tiles their places, when
   // Edit Home opens and closes.
-  // A widget's columns at the spacing in use (app.css): small 2, 2, 1; medium and large 4, 3, 2.
-  const SPANS = { compact: [2, 4], between: [2, 3], spacious: [1, 2] };
-  const columnsOf = (el) => {
-    if (el === add) return 1;
-    if (el.hidden || !el.matches(".tile, .tile-widget")) return 0;
-    if (!el.classList.contains("tile-widget")) return 1;
-    const [narrow, wide] = SPANS[DENSITIES.map(([d]) => d).find((d) => grid.classList.contains(`d-${d}`)) ?? "compact"];
-    return /\bw-(small|strip)\b/.test(el.className) ? narrow : wide;
-  };
+  const columnsOf = (el) => (el === add ? 1 : el.hidden || !el.matches(".tile, .tile-widget") ? 0 : !el.classList.contains("tile-widget") ? 1 : /\bw-(small|strip)\b/.test(el.className) ? 2 : 4);
   const fitColumns = () => grid.style.setProperty("--n", String([...grid.children].reduce((n, el) => n + columnsOf(el), 0)));
   fitColumns();
   // The same changes move tiles, and with them the tooltips of their marks (widgets.js).
