@@ -2,7 +2,7 @@
   "id": "aurora-watch",
   "name": "Aurora Watch",
   "purpose": "Tell the owner each evening whether it's worth looking for the aurora where they are, combining NOAA's Kp forecast, MET Norway's cloud cover and whether it is actually dark. The owner chooses the place (a name, coordinates and its time zone).",
-  "abi": "2.7",
+  "abi": "2.8",
   "license": "Apache-2.0",
   "hue": 150,
   "ui": {
@@ -149,7 +149,7 @@
     {
       "name": "fetch_tonight",
       "version": 1,
-      "description": "Fetch NOAA's 3-hour Kp forecast and MET Norway's cloud cover for the owner's place, keep the slots inside tonight's dark window (sun below −12°), rate the aurora chances for that place's latitude and store the result. Also stores the best hour of the window (highest Kp, clearest), the moon brightness (computed locally) and a short verdict. 'Tonight' is the coming night: the evening of the current local date in the place's time zone, into the next morning; only while it is still dark in the early hours is it the night that began yesterday evening. For a night already in progress only the remaining slots from now on are used. Upstream responses are cached for at least 30 minutes. If a source fails, it errors and leaves any stored forecast untouched. When it never gets that dark (around midsummer, far north) it stores 'none' (too light) without fetching. Returns null, fetching nothing, before a place is chosen (so a schedule set up early does no harm). Optional date picks another night; optional noaa/met payloads replace the live fetch (for replays and tests). Optional quiet: true returns null instead of an error when a source fails (offline, a host not approved yet), leaving any stored forecast untouched and logging why; the screen uses it for its one fetch on open.",
+      "description": "Fetch NOAA's 3-hour Kp forecast and MET Norway's cloud cover for the owner's place, keep the slots inside tonight's dark window (sun below −12°), rate the aurora chances for that place's latitude and store the result. Also stores the best hour of the window (highest Kp, clearest), the moon brightness (computed locally) and a short verdict. 'Tonight' is the coming night: the evening of the current local date in the place's time zone, into the next morning; only while it is still dark in the early hours is it the night that began yesterday evening. For a night already in progress only the remaining slots from now on are used. Upstream responses are cached for at least 30 minutes. If a source fails, it errors and leaves any stored forecast untouched. When it never gets that dark (around midsummer, far north) it stores 'none' (too light) without fetching. Returns null, fetching nothing, before a place is chosen (so a schedule set up early does no harm). Optional date picks another night; optional noaa/met payloads replace the live fetch (for replays and tests). Optional quiet: true returns null instead of an error when a source fails (offline, a host not approved yet), leaving any stored forecast untouched and logging why; the screen uses it for its one fetch on open. Nothing runs it on a schedule by itself: the owner can add one on the tool's page (say daily at 18:00), so the widget has tonight before the screen is opened.",
       "sideEffect": "write",
       "inputSchema": {
         "type": "object",
@@ -773,7 +773,7 @@
     {
       "name": "widget_aurora",
       "version": 1,
-      "description": "Widget: the forecast fetch_tonight stored for tonight at the owner's place (the current local date's night, or last night while it is still dark in the early hours). Small shows the rating word and, when it fits, a short line (cloud cover, or the best hour); large lists the rating, Kp, cloud cover, dark window, moon brightness, verdict, best hour and when it was fetched. Before tonight is fetched it shows the dark window and moon (known offline) with Refresh; before a place is chosen it says to choose one. Reads only stored data.",
+      "description": "Widget: the forecast fetch_tonight stored for tonight at the owner's place (the current local date's night, or last night while it is still dark in the early hours), drawn by Aurora Watch in its own look: the rating word in its colour over the sky window (stars, Kp curtains, cloud banks, the moon in its phase, hills with a lit cabin). Strip and small add Kp and cloud cover; medium adds the verdict, dark window and best hour; large adds the night's 3-hour Kp bars hatched by cloud, the moon and when it was fetched. Before tonight is fetched it says so, with the dark window and moon (known offline): opening the tool fetches it, and a schedule for fetch_tonight keeps it fresh. Before a place is chosen it says to choose one. Reads only stored data; returns what its layout (ui/widgets/aurora.html) is filled with, and its plain words as text.",
       "sideEffect": "read",
       "inputSchema": {
         "type": "object",
@@ -797,13 +797,12 @@
       "version": 1,
       "title": "Aurora tonight",
       "operation": "widget_aurora@1",
-      "sizes": [
-        "small",
-        "large"
-      ],
+      "layout": "ui/widgets/aurora.html",
+      "sizes": ["strip", "small", "medium", "large"],
       "refresh": {
         "every": "30m"
-      }
+      },
+      "open": "ui"
     }
   ]
 }

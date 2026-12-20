@@ -578,7 +578,7 @@ The UI acts for the owner, with authority limited to its own tool (`caller` is `
 
 ## Example: a running log
 
-A complete tool, adapted from [`../seeds/running-log`](../seeds/running-log). It uses only ABI 2.0. Two more examples: [`reading-list`](../seeds/reading-list) (ABI 2.8: a widget the tool draws, and a `destructive` operation) and [`habits`](../seeds/habits) (ABI 2.3: a card widget with a button that runs a write operation).
+A complete tool, adapted from [`../seeds/running-log`](../seeds/running-log). It uses only ABI 2.0. Two more examples: [`reading-list`](../seeds/reading-list) (ABI 2.8: a widget the tool draws, and a `destructive` operation) and [`habits`](../seeds/habits) (ABI 2.8: a widget the tool draws, whose tick runs a write operation with `data-run`). For a card widget and its buttons, see [Views](#views).
 
 `capability.json`:
 

@@ -677,16 +677,117 @@ export const operations: Record<string, (input: any, ctx: Ctx) => any> = {
     return gift;
   }),
 
+  // The widget Gift Ideas draws itself (ui/widgets/upcoming.html): this returns what fills it, and its plain words.
   "widget_upcoming@2": (input: { today?: string }, ctx: Ctx) => {
     const today = resolveToday(input.today);
     const stored = preparedRows(ctx.db, today);
     const list = upcomingFor(ctx.db, today);
-    const items = (n: number) => list.slice(0, n).map((u) => {
-      const count = stored.find((r) => r.person_id === u.person_id && r.date === u.date)?.suggestions.length ?? 0;
-      return { title: shorten(u.person_name ? `${u.person_name} · ${u.name}` : u.name, 45),
-        detail: `${daysLabel(u.days_until)}${u.ready === "none" && u.days_until <= 21 ? ` · Nothing yet${count ? ` · ${count} ready` : ""}` : ""}`,
-        ...(u.ready !== "none" ? { value: widgetValue(u) } : {}) };
+    const empty = allPeople(ctx.db).length === 0 ? "Add the people you buy for" : "Nothing coming up";
+    // One row per occasion, and one for an occasion several people share on a day (Christmas Eve for everyone you buy for).
+    const groups: Upcoming[][] = [];
+    for (const u of list) {
+      const same = u.kind !== "birthday" && u.person_id !== null ? groups.find((g) => g[0].person_id !== null && g[0].kind === u.kind && g[0].name === u.name && g[0].date === u.date) : undefined;
+      if (same) same.push(u);
+      else groups.push([u]);
+    }
+    const statusOf = (u: Upcoming) => {
+      const ready = stored.find((r) => r.person_id === u.person_id && r.date === u.date)?.suggestions.length ?? 0;
+      return u.ready === "bought" ? (u.bought_count > 1 ? `${u.bought_count} bought` : "Bought") : u.ready === "ideas" ? (u.idea_count === 1 ? "1 idea" : `${u.idea_count} ideas`) : ready ? `Nothing yet, ${ready} ready` : "Nothing yet";
+    };
+    const rows = groups.map((g) => {
+      const u = g[0];
+      const shared = g.length > 1;
+      const names = g.map((x) => x.person_name ?? "");
+      const bought = g.filter((x) => x.ready === "bought").length;
+      // A shared one shows its least ready box: one person with nothing yet is what needs doing.
+      const worst = g.find((x) => x.ready === "none") ?? g.find((x) => x.ready === "ideas") ?? u;
+      return {
+        pid: shared ? null : u.person_id,
+        who: shared ? u.name : (u.person_name ?? u.name),
+        what: shared ? (names.length > 3 ? `${names.slice(0, 2).join(", ")} and ${names.length - 2} more` : names.join(", ")) : u.person_id === null ? "For everyone" : u.kind === "birthday" ? (u.turning ? `Turns ${u.turning}` : "Birthday") : u.name,
+        status: u.person_id === null ? formatDay(u.date) : shared ? `${bought} of ${g.length} bought` : statusOf(u),
+        when: u.days_until === 0 ? "today" : u.days_until === 1 ? "tomorrow" : u.days_until <= 30 ? `${u.days_until} d` : formatDay(u.date),
+        soon: worst.person_id !== null && worst.ready === "none" && u.days_until <= 21,
+        cls: giftState(worst),
+        days: u.days_until,
+      };
     });
-    return { medium: { template: "list", items: items(3), empty: "Add the people you buy for" }, large: { template: "list", items: items(5), empty: "Add the people you buy for" } };
+    const first = rows[0];
+    const next = first ? { ...first, unit: first.days === 1 ? "day" : "days", when: first.days === 0 ? "today" : first.days === 1 ? "tomorrow" : `in ${first.days} days` } : null;
+    const bought = list.filter((u) => u.person_id !== null && u.ready === "bought").length;
+    const text = first
+      ? `Coming up: ${rows.slice(0, 8).map((r) => `${r.who}, ${r.what}, ${r.when} (${r.status})`).join("; ")}.`.slice(0, 2000)
+      : `${empty}.`;
+    return {
+      text,
+      empty,
+      any: rows.length > 0,
+      next,
+      three: rows.slice(0, 3),
+      four: rows.slice(0, 4),
+      ...giftRing(rows, today),
+      label: `The year ahead: ${list.length === 1 ? "1 occasion" : `${list.length} occasions`}, ${bought} with a gift bought.`,
+      ribbon: rows.filter((r) => r.days <= 90 && r.cls !== "g-day").map((r) => ({ at: Math.round((r.days / 90) * 1000) / 10, cls: r.cls })),
+    };
   },
 };
+
+/** An occasion's gift box: teal when bought, rose with ideas saved, dashed when nothing yet (amber when that's close). */
+function giftState(u: Upcoming): string {
+  if (u.person_id === null) return "g-day";
+  if (u.ready === "bought") return "g-bought";
+  if (u.ready === "ideas") return "g-ideas";
+  return u.days_until <= 21 ? "g-none g-soon" : "g-none";
+}
+
+/** "24 Dec" from YYYY-MM-DD. */
+function formatDay(date: string): string {
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+}
+
+/**
+ * The gift year for the widget's ring, in a 200 × 200 box around (100, 100): today at the top, the next 90 days as an
+ * arc, a tick where each month starts, the months' names outside, and a box (or a dot, for an occasion for everyone)
+ * on each occasion's day; occasions within a week of each other stack inwards, two at most.
+ */
+function giftRing(list: { days: number; cls: string }[], today: string) {
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const C = 100, R = 76, YEAR = 366;
+  const r1 = (n: number) => Math.round(n * 10) / 10;
+  const polar = (d: number, r: number) => {
+    const a = (d / YEAR) * 2 * Math.PI - Math.PI / 2;
+    return [r1(C + r * Math.cos(a)), r1(C + r * Math.sin(a))];
+  };
+  const [w0x, w0y] = polar(0.5, R);
+  const [w1x, w1y] = polar(90, R);
+  const [y, m] = today.split("-").map(Number);
+  const t = Date.UTC(y, m - 1, Number(today.slice(8, 10)));
+  const ticks: { x1: number; y1: number; x2: number; y2: number }[] = [];
+  const months: { x: number; y: number; m: string; now: boolean }[] = [];
+  for (let k = 0; k <= 12; k++) {
+    const first = (Date.UTC(y, m - 1 + k, 1) - t) / 86400000;
+    if (k > 0 && first > 0 && first < YEAR - 1) {
+      const [x1, y1] = polar(first, R - 10);
+      const [x2, y2] = polar(first, R + 10);
+      ticks.push({ x1, y1, x2, y2 });
+    }
+    const mid = (Date.UTC(y, m - 1 + k, 15) - t) / 86400000;
+    if (mid >= 8 && mid <= YEAR - 8) {
+      const [x, yy] = polar(mid, R + 22);
+      months.push({ x, y: yy, m: MONTHS[new Date(Date.UTC(y, m - 1 + k, 15)).getUTCMonth()], now: k === 0 });
+    }
+  }
+  const boxes: { x: number; y: number; cls: string }[] = [];
+  const dots: { x: number; y: number }[] = [];
+  let cluster = { d: -99, n: 0 };
+  for (const u of list) {
+    if (u.days - cluster.d <= 7) cluster.n++;
+    else cluster = { d: u.days, n: 0 };
+    if (cluster.n > 1) continue;
+    const [x, yy] = polar(cluster.d, R - cluster.n * 17);
+    if (u.cls === "g-day") dots.push({ x, y: yy });
+    else boxes.push({ x: r1(x - 10), y: r1(yy - 11), cls: u.cls });
+  }
+  return { window: `M${w0x} ${w0y}A${R} ${R} 0 0 1 ${w1x} ${w1y}`, ticks, months, boxes, dots };
+}

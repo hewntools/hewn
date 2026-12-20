@@ -87,7 +87,7 @@ Hewn's own tools (Official, under **+ New** in the web client) are in the repo's
 
 - [Running Log](../seeds/running-log): operations, a migration, test cases, sample data and a screen
 - [Reading List](../seeds/reading-list): a widget the tool draws itself, an operation marked `destructive`, and a screen
-- [Habits](../seeds/habits): a card widget with a button that runs a write operation, and a screen
+- [Habits](../seeds/habits): a widget the tool draws itself, whose tick runs a write operation (`data-run`), and a screen. None of Hewn's own tools has a card widget now: for one, with buttons, see [Views](../spec/tools.md#views)
 
 From a checkout of the repo: `hewn install seeds/habits`.
 

@@ -19,29 +19,6 @@ const isRealDate = (date: string) => {
   return !Number.isNaN(d.getTime()) && iso(d) === date;
 };
 
-/**
- * A widget button's label: at most 24 characters (what Hewn takes). A longer one ends at a word, with an ellipsis,
- * not in the middle of one. Characters as Hewn counts them (code points), and a cut never splits what shows as one,
- * an emoji made of several (a flag, a skin tone, a family) included.
- */
-function buttonLabel(text: string, max = 24): string {
-  const chars = Array.from(text);
-  if (chars.length <= max) return text;
-  // The last space with room for the ellipsis after it, looked for in the whole text: a word that ends at the cut stays.
-  const space = chars.lastIndexOf(" ", max - 1);
-  if (space > max / 2) return `${chars.slice(0, space).join("").trimEnd()}…`;
-  // No word to end at: as many whole characters as fit before the ellipsis.
-  let fit = "";
-  let used = 0;
-  for (const { segment } of new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text)) {
-    const n = Array.from(segment).length;
-    if (used + n > max - 1) break;
-    fit += segment;
-    used += n;
-  }
-  return `${fit.trimEnd()}…`;
-}
-
 /** Longest run of consecutive days in an ascending list of dates. */
 function longestRun(dates: string[]): number {
   let best = 0;
@@ -131,22 +108,58 @@ export const operations = {
     };
   },
 
-  // Widgets get a read-only database. The button runs check_in@1, a normal (writing) call.
+  // The widget Habits draws itself (ui/widgets/today.html): this returns what fills it, and its plain words. Widgets
+  // get a read-only database; a tick on it runs check_in@1, a normal (writing) call.
   "widget_today@1"(_input: Record<string, never>, { db }: Ctx) {
-    const habits = day(db, today());
+    const date = today();
+    const habits = day(db, date);
     const count = habits.filter((h) => h.done).length;
-    const next = habits.find((h) => !h.done);
-    const buttons = next ? [{ label: buttonLabel(`Done: ${next.name}`), operation: "check_in@1", input: { habitId: next.habitId } }] : [];
-    const list = {
-      template: "list",
-      items: habits.slice(0, 5).map((h) => ({ title: `${h.done ? "✓" : "○"} ${h.name}`, value: `${h.streak} d` })),
-      empty: "No habits yet",
-      buttons,
-    };
+    const total = habits.length;
+    const week = Array.from({ length: 7 }, (_, i) => addDays(date, i - 6));
+    const added = new Map((db.prepare("SELECT id, created_at FROM habits").all() as { id: string; created_at: string }[]).map((r) => [r.id, iso(new Date(r.created_at))]));
+    const rows = habits.map((h) => {
+      const on = week.map((d) => done(db, h.habitId, d));
+      const first = db.prepare("SELECT MIN(date) AS d FROM check_ins WHERE habit_id = ?").get(h.habitId) as { d: string | null };
+      const since = first.d && first.d < (added.get(h.habitId) ?? date) ? first.d : (added.get(h.habitId) ?? date);
+      // The live run is the streak's days: up to today when it's done, else up to yesterday.
+      const liveFrom = addDays(h.done ? date : addDays(date, -1), -(h.streak - 1));
+      const days = week.map((d, i) => {
+        if (on[i]) return { c: ["on", h.streak && d >= liveFrom ? "live" : "", on[i - 1] ? "jl" : "", on[i + 1] ? "jr" : ""].filter(Boolean).join(" ") };
+        if (d === date) return { c: "now" };
+        return { c: d < since ? "pre" : "miss" };
+      });
+      return { id: h.habitId, name: h.name, done: h.done, streak: h.streak, days };
+    });
+    // Open ones first when they don't all fit, each list in the habits' own order.
+    const openFirst = [...rows.filter((r) => !r.done), ...rows.filter((r) => r.done)];
+    const shown = (n: number) => (rows.length <= n ? rows : openFirst.slice(0, n).sort((a, b) => rows.indexOf(a) - rows.indexOf(b)));
+    const next = rows.find((r) => !r.done);
+    // The day's chain, one link per habit; with more habits than a size has room for, that many links, lit in proportion:
+    // all of them only when every habit is done, and at least one when any is.
+    const lit = (n: number) => (count === total ? n : count === 0 ? 0 : Math.min(n - 1, Math.max(1, Math.round((count / total) * n))));
+    const chain = (n: number) => (total <= n ? rows.map((r) => ({ on: r.done })) : Array.from({ length: n }, (_, i) => ({ on: i < lit(n) })));
+    const weekday = new Date(`${date}T12:00:00`).toLocaleDateString("en-GB", { weekday: "long" });
+    const text = total
+      ? `${weekday}: ${count} of ${total} habits done today. ${rows.map((r) => `${r.name}: ${r.done ? "done" : "not yet"}${r.streak ? `, ${r.streak}-day streak` : ""}.`).join(" ")}`.slice(0, 2000)
+      : "No habits yet.";
     return {
-      small: { template: "progress", value: count, max: Math.max(1, habits.length), label: "Done", caption: `${count} of ${habits.length}`, buttons },
-      medium: list,
-      large: list,
+      text,
+      weekday,
+      date: new Date(`${date}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" }),
+      count,
+      total,
+      all: total > 0 && count === total,
+      // A chain of one link reads as an empty pill: the chain shows from two habits on.
+      chain: total > 1,
+      links4: chain(4),
+      links6: chain(6),
+      links10: chain(10),
+      links16: chain(16),
+      next: next ? { id: next.id, name: next.name } : null,
+      four: shown(4),
+      five: shown(5),
+      more: Math.max(0, total - 5),
+      axis: week.map((d) => ({ letter: new Date(`${d}T12:00:00`).toLocaleDateString("en-GB", { weekday: "narrow" }), today: d === date })),
     };
   },
 };

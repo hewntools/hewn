@@ -4,11 +4,7 @@
     "name": "widget with no plants asks for the first one",
     "operation": "widget_due",
     "input": {},
-    "expect": {
-      "small": { "template": "text", "text": "Add your first plant" },
-      "medium": { "template": "text", "text": "Add your first plant" },
-      "large": { "template": "text", "text": "Add your first plant" }
-    }
+    "expect": { "any": false, "text": "No plants yet: add your first plant, with its window and how often it needs water." }
   },
   { "name": "water_due with no plants", "operation": "water_due", "input": {}, "expect": { "count": 0, "names": [] } },
   { "name": "water_next with no plants", "operation": "water_next", "input": {}, "expect": { "plant": null } },
@@ -124,27 +120,13 @@
     "operation": "widget_due",
     "input": { "today": "2026-10-12" },
     "expect": {
-      "small": { "template": "stat", "value": 3, "caption": "need water" },
-      "medium": {
-        "template": "list",
-        "items": [
-          { "title": "Palm", "detail": "Living room", "value": "280 days late" },
-          { "title": "Ivy", "detail": "Bedroom north", "value": "251 days late" },
-          { "title": "Fern", "detail": "Bedroom north", "value": "today" }
-        ],
-        "buttons": [
-          { "label": "Watered all", "operation": "water_due@1" },
-          { "label": "Watered Palm", "operation": "water_next@1" }
-        ]
-      },
-      "large": {
-        "template": "list",
-        "items": [{ "title": "Palm" }, { "title": "Ivy" }, { "title": "Fern" }],
-        "buttons": [
-          { "label": "Watered all", "operation": "water_due@1" },
-          { "label": "Watered Palm", "operation": "water_next@1" }
-        ]
-      }
+      "any": true, "count": 3, "needs": "need water",
+      "three": [
+        { "name": "Palm", "due": true, "status": "overdue", "when": "280 d late", "mood": "parched", "wet": false },
+        { "name": "Ivy", "due": true, "when": "251 d late", "trailing": true },
+        { "name": "Fern", "due": true, "status": "today", "when": "today", "mood": "thirsty", "bushy": true }
+      ],
+      "five": [{ "name": "Palm" }, { "name": "Ivy" }, { "name": "Fern" }, { "name": "Monstera", "due": false, "mood": "fresh", "wet": true, "broad": true }, { "name": "Cactus", "spiky": true }]
     }
   },
 
@@ -156,11 +138,7 @@
     "name": "widget with nothing due shows the next one",
     "operation": "widget_due",
     "input": { "today": "2026-10-12" },
-    "expect": {
-      "small": { "template": "stat", "value": 0, "caption": "All watered" },
-      "medium": { "template": "list", "items": [], "empty": "Next: Ivy, in 5 days" },
-      "large": { "template": "list", "items": [], "empty": "Next: Ivy, in 5 days" }
-    }
+    "expect": { "any": true, "count": 0, "allgood": "Next: Ivy, in 5 days", "text": "All watered. Next: Ivy, in 5 days.", "three": [{ "name": "Ivy", "due": false, "when": "in 5 d" }, { "name": "Monstera" }, { "name": "Fern", "when": "in 7 d" }] }
   },
   { "name": "water_due with nothing due", "operation": "water_due", "input": { "today": "2026-10-12" }, "expect": { "count": 0, "names": [] } },
   { "name": "water_next breaks ties by location", "operation": "water_next", "input": { "today": "2026-10-18" }, "expect": { "plant": { "id": 4, "name": "Ivy", "next_water": "2026-10-23" } } },
@@ -183,33 +161,8 @@
     "operation": "widget_due",
     "input": { "today": "2027-06-01" },
     "expect": {
-      "small": { "template": "stat", "value": 7, "caption": "need water" },
-      "medium": {
-        "template": "list",
-        "items": [
-          { "title": "Philodendron…", "detail": "South-facing li…", "value": "509 days late" },
-          { "title": "Snake plant", "detail": "Hallway" },
-          { "title": "Monstera" }
-        ],
-        "buttons": [
-          { "label": "Watered all", "operation": "water_due@1" },
-          { "label": "Watered next", "operation": "water_next@1" }
-        ]
-      },
-      "large": {
-        "template": "list",
-        "items": [
-          { "title": "Philodendron…" },
-          { "title": "Snake plant" },
-          { "title": "Monstera" },
-          { "title": "Fern" },
-          { "title": "Palm" }
-        ],
-        "buttons": [
-          { "label": "Watered all", "operation": "water_due@1" },
-          { "label": "Watered next", "operation": "water_next@1" }
-        ]
-      }
+      "count": 7,
+      "five": [{ "name": "Philodendron Pink Princess", "when": "509 d late" }, { "name": "Snake plant", "spiky": true }, { "name": "Monstera", "broad": true }, { "name": "Fern" }, { "name": "Palm" }]
     }
   },
 
