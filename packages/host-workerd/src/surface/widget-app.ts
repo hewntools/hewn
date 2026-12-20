@@ -24,6 +24,9 @@ let nextId = 1;
 const pending = new Map();
 const post = (m) => window.parent.postMessage({ jsonrpc: "2.0", ...m }, "*");
 const request = (method, params) => new Promise((ok) => { const id = nextId++; pending.set(id, ok); post({ id, method, params }); });
+// The chat client's answer to a request: its result, or, when it answers with an error (it refused the call, or gave
+// up waiting), a tool result that says so, so every caller treats it as a call that didn't work.
+const answer = (m) => m.error || m.result == null ? { isError: true, content: [{ type: "text", text: JSON.stringify({ message: (m.error && typeof m.error.message === "string" && m.error.message) || "no reason given." }) }] } : m.result;
 // The root always says light or dark, as Home's frame does: a tool's CSS may tell by it. The chat client's word
 // first; until it gives one, the device's.
 const prefersDark = matchMedia("(prefers-color-scheme: dark)");
@@ -48,7 +51,7 @@ const BOX = { strip: [158, 60], small: [158, 158], medium: [338, 158], large: [3
 const toolStyle = document.getElementById("tool");
 const errorText = (r) => {
   const t = r && Array.isArray(r.content) ? r.content.find((c) => c.type === "text") : null;
-  try { return JSON.parse(t.text).message || "That didn't work."; } catch { return "That didn't work."; }
+  try { return JSON.parse(t.text).message || "no reason given."; } catch { return "no reason given."; }
 };
 // What a tap that didn't run says under the widget, in the owner's words: Hewn's answer is written for the agent.
 const tapSaid = (r, words) => {
@@ -131,6 +134,10 @@ async function tapOwn(o, tap, btn) {
   }
   if (typeof tap.run !== "string") return;
   const [operation, version] = tap.run.split("@");
+  // Where the keyboard was: on the tapped button, it is put back on that button (by its words) once the widget is drawn again.
+  const label = btn.getAttribute("aria-label") || "That";
+  const focused = document.activeElement === btn;
+  const at = [...o.box.querySelectorAll(":scope > .jw-tap")].indexOf(btn);
   o.busy = true;
   btn.setAttribute("aria-busy", "true");
   const line = setTimeout(() => o.box.classList.add("busy"), 500);
@@ -143,13 +150,25 @@ async function tapOwn(o, tap, btn) {
   const r = await request("tools/call", { name: "capabilities_invoke", arguments: { capabilityId: o.s.capabilityId, operation, operationVersion: Number(version), input: tap.input || {} } });
   if (r && r.isError) {
     done();
-    o.said.textContent = tapSaid(r, btn.getAttribute("aria-label") || "That");
+    o.said.textContent = tapSaid(r, label);
     o.note.hidden = false;
     return void setTimeout(size, 0);
   }
   const again = await showAgain(o.s);
   done();
-  if (o === own) draw(again, true);
+  if (o !== own) return;
+  // It ran, and the widget couldn't be drawn again: the drawing stays as it was, and the line under it says so. An
+  // answer with no drawing in it (the widget is a card now, or the client kept the drawing from this call) is drawn.
+  if (!again || again.isError) {
+    o.said.textContent = "\u201c" + label + "\u201d ran, and the widget couldn\u2019t refresh: " + errorText(again);
+    o.note.hidden = false;
+    return void setTimeout(size, 0);
+  }
+  draw(again, true);
+  if (!focused || !own) return;
+  const now = [...own.box.querySelectorAll(":scope > .jw-tap")];
+  const back = now.find((b) => b.getAttribute("aria-label") === label) || now[Math.min(at, now.length - 1)];
+  if (back) back.focus({ preventScroll: true });
 }
 // \`asked\`: this page asked for the result itself (after a tap, or for a drawing the chat client kept from it).
 let draws = 0;
@@ -173,23 +192,43 @@ function draw(result, asked) {
 new ResizeObserver(size).observe(root);
 // A button runs the capability's operation through the host (as the chat's agent, under its
 // grants; destructive ones wait for the owner in Hewn), then the widget is shown again, fresh.
+// What didn't work is said in a line under the card, as under a widget its tool draws: a phone has no hover for a title.
+function sayUnder(text) {
+  let note = root.querySelector(":scope > .jw-own-note");
+  if (!note) {
+    note = node("p", "jw-own-note", node("span", "dot warn"), node("span"));
+    note.setAttribute("role", "status");
+    root.append(note);
+  }
+  note.lastChild.textContent = text;
+  note.hidden = false;
+  setTimeout(size, 0);
+}
 async function press(s, b, btn) {
   const [operation, version] = b.operation.split("@");
   btn.disabled = true;
+  const said = root.querySelector(":scope > .jw-own-note");
+  if (said) said.hidden = true;
   const r = await request("tools/call", { name: "capabilities_invoke", arguments: { capabilityId: s.capabilityId, operation, operationVersion: Number(version), input: b.input || {} } });
   if (r && r.isError) {
     btn.disabled = false;
     btn.title = errorText(r);
     btn.textContent = "! " + b.label;
-    return;
+    return sayUnder(tapSaid(r, b.label));
   }
-  draw(await showAgain(s), true);
+  const again = await showAgain(s);
+  // It ran, and the card couldn't be drawn again: the card stays as it was, and the line under it says so.
+  if (!again || again.isError || !(again.structuredContent && again.structuredContent.view)) {
+    btn.disabled = false;
+    return sayUnder("\u201c" + b.label + "\u201d ran, and the widget couldn\u2019t refresh: " + errorText(again));
+  }
+  draw(again, true);
 }
 window.addEventListener("message", (e) => {
   if (e.source !== window.parent) return;
   const m = e.data;
   if (!m || m.jsonrpc !== "2.0") return;
-  if (m.id !== undefined && pending.has(m.id)) { pending.get(m.id)(m.result); pending.delete(m.id); return; }
+  if (m.id !== undefined && pending.has(m.id)) { pending.get(m.id)(answer(m)); pending.delete(m.id); return; }
   if (m.method === "ui/notifications/tool-result") draw(m.params);
   if (m.method === "ui/notifications/host-context-changed") theme(m.params);
 });

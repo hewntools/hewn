@@ -171,11 +171,25 @@ export class Widgets extends Domain {
     return this.registry.getKv<string>(HOME_SORT) === "az" ? "az" : null;
   }
 
-  /** `sort`: "az" or null (the owner's own order); left as it is when not given. Nothing is saved when either is wrong. */
-  setHomeLayout(owner: Agent, entries: unknown, sort?: unknown): HomeEntryView[] {
+  /**
+   * How far apart Home's tiles stand: "spacious", "between" or "compact". A Hewn that never chose has "between", the
+   * default since 0.4.17, roomier than the spacing every Home had before ("compact" keeps that one).
+   */
+  homeDensity(owner: Agent): HomeDensity {
+    requireOwner(owner);
+    const d = this.registry.getKv<string>(HOME_DENSITY);
+    return d === "spacious" || d === "compact" ? d : "between";
+  }
+
+  /**
+   * `sort`: "az" or null (the owner's own order); `density`: "spacious", "between" or "compact". Each is left as it is
+   * when not given. Nothing is saved when any of them is wrong.
+   */
+  setHomeLayout(owner: Agent, entries: unknown, sort?: unknown, density?: unknown): HomeEntryView[] {
     requireOwner(owner);
     if (!Array.isArray(entries) || entries.length > 200) throw new PlatformError("invalid_request", "send { entries: [...] } (at most 200)");
     if (sort !== undefined && sort !== null && sort !== "az") throw new PlatformError("invalid_request", 'sort is "az" or null');
+    if (density !== undefined && !(HOME_DENSITIES as readonly unknown[]).includes(density)) throw new PlatformError("invalid_request", `density is ${HOME_DENSITIES.map((d) => `"${d}"`).join(", ")}`);
     const listed = this.platform.list(owner);
     const visible = new Set(listed.map((c) => c.id));
     // What a folder may hold: tools, never a connection.
@@ -232,13 +246,21 @@ export class Widgets extends Domain {
       else if (!this.homeLayout(owner).some((e) => e.type === "widget" && e.key === key)) throw new PlatformError("not_found", `${id} has no widget ${widget}`);
       clean.push({ type: "widget", key, id, widget, size: size as WidgetSize, ...(input ? { input: input as Record<string, unknown> } : {}) });
     }
+    // Stored in the owner's own order, with A–Z on too: Home shows it in A–Z, and My order brings it back.
     this.registry.setKv(HOME_LAYOUT, clean);
     if (sort === "az") this.registry.setKv(HOME_SORT, "az");
     else if (sort === null) this.registry.deleteKv(HOME_SORT);
+    if (density === "between") this.registry.deleteKv(HOME_DENSITY);
+    else if (density !== undefined) this.registry.setKv(HOME_DENSITY, density);
     const placedKeys = new Set(clean.flatMap((e) => (e.type === "widget" ? [widgetKey(e.id, e.widget, e.input ?? {})] : [])));
     for (const key of this.seen.keys()) if (!placedKeys.has(key)) this.seen.delete(key);
     // Icons keep their place in the capability order too (search, agents' lists); a folder's tools where the folder is.
-    this.registry.setHomeOrder(clean.flatMap((e) => (e.type === "icon" ? [e.id] : e.type === "folder" ? e.ids : [])));
+    // With A–Z on, the order Home shows: the tools and folders shown by name, then those hidden from Home.
+    const names = new Map(listed.map((c) => [c.id, c.name]));
+    const nameOf = (e: HomeEntry) => (e.type === "folder" ? e.name : e.type === "icon" ? (names.get(e.id) ?? "") : "");
+    const tiles = clean.filter((e) => e.type !== "widget");
+    const order = this.homeSort(owner) !== "az" ? tiles : [...tiles.filter((e) => !(e.type === "icon" && e.hidden)).sort((x, y) => nameOf(x).localeCompare(nameOf(y), undefined, { sensitivity: "base", numeric: true })), ...tiles.filter((e) => e.type === "icon" && e.hidden)];
+    this.registry.setHomeOrder(order.flatMap((e) => (e.type === "icon" ? [e.id] : e.type === "folder" ? e.ids : [])));
     return this.homeLayout(owner);
   }
 
@@ -384,6 +406,10 @@ const HOME_LAYOUT = "home:layout";
 /** Home's order when it isn't the owner's own (platform_kv): "az". Absent: the owner's own order. */
 const HOME_SORT = "home:sort";
 export type HomeSort = "az";
+/** How far apart Home's tiles stand (platform_kv). Absent: "between", the default. */
+const HOME_DENSITY = "home:density";
+export const HOME_DENSITIES = ["spacious", "between", "compact"] as const;
+export type HomeDensity = (typeof HOME_DENSITIES)[number];
 
 /** A deleted widget's places on Home go, as the version without it goes live (validation's promotion). */
 export function dropFromHome(registry: Registry, capabilityId: string, widget: string): void {

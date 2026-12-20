@@ -112,6 +112,8 @@ try {
   // Folders on Home (New): the folder opened.
   await page.locator(".home-grid .tile", { hasText: "Notes" }).first().click();
   await page.locator("dialog.folder[open]").waitFor();
+  // Grown out of its tile first.
+  await page.waitForTimeout(400);
   const f = (await page.locator("dialog.folder[open]").boundingBox())!;
   await shot("folder", { ...TOP, height: Math.ceil(f.y + f.height + 40) });
   await page.keyboard.press("Escape");

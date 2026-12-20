@@ -297,6 +297,45 @@ describe("widgets: running", () => {
     assert.throws(() => t.platform.homeSort(t.claude), /owner/);
   });
 
+  test("Home's spacing is saved with the layout: between in a Hewn that never chose, left as it is when not sent, nothing saved when it's wrong", () => {
+    const stored = [{ type: "icon", id: "widget-counter" }];
+    (t.platform as any).registry.setKv("home:layout", stored);
+    assert.equal(t.platform.homeDensity(USER), "between");
+    t.platform.setHomeLayout(USER, stored, undefined, "spacious");
+    assert.equal(t.platform.homeDensity(USER), "spacious");
+    // A save that doesn't name it (a drag, a widget added) leaves it.
+    t.platform.setHomeLayout(USER, stored, "az");
+    assert.equal(t.platform.homeDensity(USER), "spacious");
+    // Neither the spacing, the order nor the layout is saved when the spacing is wrong.
+    assert.throws(() => t.platform.setHomeLayout(USER, [], null, "roomy"), /density is "spacious", "between", "compact"/);
+    assert.equal(t.platform.homeDensity(USER), "spacious");
+    assert.equal(t.platform.homeSort(USER), "az");
+    assert.deepEqual(t.platform.homeLayout(USER), stored);
+    t.platform.setHomeLayout(USER, stored, null, "compact");
+    assert.equal(t.platform.homeDensity(USER), "compact");
+    // The default isn't stored: a later default would reach a Hewn that never chose.
+    t.platform.setHomeLayout(USER, stored, null, "between");
+    assert.equal(t.platform.homeDensity(USER), "between");
+    assert.equal((t.platform as any).registry.getKv("home:density"), undefined);
+    assert.throws(() => t.platform.homeDensity(t.claude), /owner/);
+  });
+
+  test("with A–Z on, Home's layout is stored in the owner's own order, so My order brings it back; search and agents' lists have the tools by name, those off Home last (smoke 0.4.17 #9)", async () => {
+    await installFrom(t.platform, join(FIXTURES, "ui-counter"));
+    await installFrom(t.platform, join(FIXTURES, "running-log"));
+    // The owner's order: Widget Counter, UI Counter, then Running Log off Home.
+    const own = [{ type: "icon", id: "widget-counter" }, { type: "icon", id: "ui-counter" }, { type: "icon", id: "running-log", hidden: true }];
+    const order = () => ["running-log", "ui-counter", "widget-counter"].map((id) => t.platform.registry.getCapability(id)!.homeOrder);
+    t.platform.setHomeLayout(USER, own, "az");
+    assert.deepEqual(t.platform.homeLayout(USER), own, "stored as the owner had it");
+    assert.deepEqual(order(), [2, 0, 1], "by name: UI Counter, Widget Counter, then Running Log (hidden)");
+    // A save that doesn't name the order keeps A–Z's.
+    t.platform.setHomeLayout(USER, own.map((e) => ({ ...e, hidden: undefined })));
+    assert.deepEqual(order(), [0, 1, 2], "Running Log, UI Counter, Widget Counter");
+    t.platform.setHomeLayout(USER, own, null);
+    assert.deepEqual(order(), [2, 1, 0], "the owner's own order again");
+  });
+
   test("a folder on Home holds tools only, each tool in one place; a folder left without a tool is gone; a layout without folders loads as it was (#271)", async () => {
     await installFrom(t.platform, join(FIXTURES, "ui-counter"));
     // A layout stored before 0.4.17 has no folder: it loads unchanged.

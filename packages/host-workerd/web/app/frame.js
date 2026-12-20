@@ -7,6 +7,7 @@ import { commandPalette } from "./palette.js";
 import { route } from "./router.js";
 
 export {
+  arrange,
   backBar,
   bar,
   brand,
@@ -26,6 +27,7 @@ export {
   loadSettings,
   moment,
   moved,
+  moveTo,
   onKey,
   onLeave,
   page,
@@ -41,6 +43,7 @@ export {
   takeHanded,
   topBar,
   view,
+  viewKeeping,
 };
 
 const app = document.getElementById("app");
@@ -205,6 +208,40 @@ const view = (...nodes) => {
   held = null;
   put(app, ...nodes);
 };
+/**
+ * As view(), for a page drawn again in place: what it draws stands in the page as given, and a box it draws again that
+ * is on screen already stays where it is (arrange): a frame in it would load anew if it left the page.
+ */
+const viewKeeping = (...nodes) => {
+  held = null;
+  arrange(app, nodes.flat(Infinity).filter((n) => n !== null && n !== undefined && n !== false && n !== ""));
+};
+/**
+ * `parent`'s children become `wanted`, in that order, moving as little as it can: a child that holds a frame (an
+ * iframe) and is staying stays where it is, as long as those keep their order among themselves, and the others are
+ * put around it. A frame that leaves the page, even for a moment, loads anew (a widget its tool draws would go blank);
+ * where the browser can move an element and keep its state (moveBefore), what moves keeps it too. Returns `parent`.
+ */
+const arrange = (parent, wanted) => {
+  const want = new Set(wanted);
+  for (const n of [...parent.childNodes]) if (!want.has(n)) n.remove();
+  const at = new Map([...parent.childNodes].map((n, i) => [n, i]));
+  const stays = new Set();
+  let last = -1;
+  for (const n of wanted) {
+    const i = at.get(n);
+    if (i !== undefined && i > last && n.querySelector?.("iframe")) stays.add(n), (last = i);
+  }
+  let before = null;
+  for (const n of wanted) {
+    const ref = before ? before.nextSibling : parent.firstChild;
+    if (!stays.has(n) && ref !== n) moveTo(parent, n, ref);
+    before = n;
+  }
+  return parent;
+};
+/** `el` into `parent` before `ref` (null: at the end), keeping its state where the browser can (an iframe stays loaded). */
+const moveTo = (parent, el, ref) => (parent.moveBefore && el.isConnected && parent.isConnected ? parent.moveBefore(el, ref) : parent.insertBefore(el, ref));
 const holdDraws = (route) => ((holding = route), (held = null));
 const releaseHeld = (route) => {
   if (holding !== route) return;

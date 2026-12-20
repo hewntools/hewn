@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Widgets on Home: a placed widget, Add a widget, a widget's options, and a tool's widgets.
-import { ago, api, appIcon, capRef, caps, chip, closeMenu, confirmDialog, enc, fail, h, hueOf, iconUrl, menuFrom, modal, pickerSheet, sheetActions, sheetHead, tileOpener, tipFor, toast, withContextMenu } from "../kit.js";
+import { ago, api, appIcon, capRef, caps, chip, closeMenu, confirmDialog, enc, fail, h, hueOf, iconUrl, LOADER_AFTER_MS, loaderAfter, menuFrom, modal, pickerSheet, sheetActions, sheetHead, svg, tileOpener, tipFor, toast, withContextMenu } from "../kit.js";
 import { isDark } from "./appearance.js";
 import { go, goAfter, put, routeAgain } from "./frame.js";
 import { storedEntry } from "./home.js";
+import { morph, settled } from "./motion.js";
 import { askFixLatest, fixButton, openCapability, openChange } from "./tool-actions.js";
 import { field } from "./tool.js";
 
-export { addWidgetSheet, placeMarkTips, renderer as widgetRenderer, segmented, SIZE_BOX, sizeList, sizeShape, sizeShapes, sizesOf, sizeWords, TEMPLATE_LABEL, toolWidgetsSheet, widgetOptionsSheet, widgetPreview, widgetTile };
+export { addWidgetSheet, boxPx, placeMarkTips, renderer as widgetRenderer, segmented, SIZE_BOX, sizeList, sizeShape, sizeShapes, sizesOf, sizeWords, TEMPLATE_LABEL, toolWidgetsSheet, widgetOptionsSheet, widgetPreview, widgetTile };
 
 // ---------- widgets on Home ----------
 
@@ -21,8 +22,18 @@ const sizeWords = (size) => `${SIZE_LABEL[size] ?? size}, ${(SIZE_BOX[size] ?? [
 /** The sizes a widget comes in, smallest first. */
 const sizesOf = (sizes = []) => Object.keys(SIZE_BOX).filter((s) => sizes.includes(s));
 /** A size as its shape (.size-shape): its box of cells in a field of 4 × 4. `lg`: the bigger one, for a row of choices. `named`: it stands alone, so it says its size to a screen reader. */
-const sizeShape = (size, { lg = false, named = false } = {}) =>
-  h("span", { class: `size-shape${lg ? " lg" : ""}`, style: { "--c": SIZE_BOX[size]?.[0] ?? 2, "--r": SIZE_BOX[size]?.[1] ?? 2 }, ...(named ? { role: "img", "aria-label": sizeWords(size) } : { "aria-hidden": "true" }) });
+// An inline SVG (parts.css, which also rounds its corners): the field's outline, a 1 px stroke, and the box, set in
+// from it. `w`: the field's side, `u` a cell's, `g` the space between outline and box.
+const sizeShape = (size, { lg = false, named = false } = {}) => {
+  const [w, u, g] = lg ? [24, 4.5, 2] : [16, 3, 1];
+  const [c, r] = SIZE_BOX[size] ?? [2, 2];
+  return svg(
+    "svg",
+    { class: `size-shape${lg ? " lg" : ""}`, viewBox: `0 0 ${w} ${w}`, ...(named ? { role: "img", "aria-label": sizeWords(size) } : { "aria-hidden": "true" }) },
+    svg("rect", { x: 0.5, y: 0.5, width: w - 1, height: w - 1 }),
+    svg("rect", { x: 1 + g, y: 1 + g, width: c * u, height: r * u }),
+  );
+};
 /**
  * The sizes a widget comes in, to read and not to pick: their shapes side by side, smallest first, each saying its size
  * to a screen reader. `cls`: what holds them (a line of text, or a pill, which has its own gap).
@@ -186,16 +197,25 @@ function placeMarkTip(tip) {
  * where its tile was could pass the window's edge where it is now.
  */
 let placing = 0;
-const placeMarkTips = () => (placing ||= requestAnimationFrame(() => ((placing = 0), document.querySelectorAll(".tile-mark + .tip").forEach(placeMarkTip))));
+const placeMarkTips = () =>
+  (placing ||= requestAnimationFrame(async () => {
+    // Where the tiles stand once they have slid there (motion.js), not where they are on the way.
+    await settled();
+    placing = 0;
+    document.querySelectorAll(".tile-mark + .tip").forEach(placeMarkTip);
+  }));
 window.addEventListener("resize", placeMarkTips);
 // Each mark's tooltip has an id of its own, for the mark's aria-describedby.
 let markTips = 0;
+
+/** How long the loader stays over a widget the owner refreshed, however quick the answer. */
+const REFRESH_SHOWN_MS = 600;
 
 /**
  * A placed widget (F6): the platform draws its view model (no tool code on Home). It shows the
  * cached view first; a failed refresh keeps that view and says how old it is. Tap opens the tool.
  */
-function widgetTile(e, c, { remove, options, resized, moves }) {
+function widgetTile(e, c, hooks) {
   const slot = h("div", { class: "widget-slot" });
   const staleNote = h("span", { class: "jw-stale-note", hidden: true });
   // A widget its tool draws says it under the tile (the tool's drawing has no room of Hewn's in it).
@@ -209,7 +229,7 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
   tileMark.addEventListener("pointerenter", () => placeMarkTip(markTip));
   // The keyboard's focus brings the mark into view, and the tooltip under it with it.
   tileMark.addEventListener("focus", () => (placeMarkTip(markTip), tileMark.matches(":focus-visible") && markTip.scrollIntoView({ block: "nearest", inline: "nearest" })));
-  const label = `${e.title ?? e.widget}, ${c.name} widget`;
+  let label = `${e.title ?? e.widget}, ${c.name} widget`;
   const el = h("div", { class: `tile-widget w-${e.size}`, "data-key": e.key }, slot, staleNote, tileMark);
   // The design pass's words (#273), the widget and the tool named; the owner can change them before Send.
   const redrawOwn = () => openChange(c, { widget: e.widget, m: `Redraw the "${e.title ?? e.widget}" widget in ${c.name}'s own look: the tool draws it itself, in place of Hewn's card. Keep what it shows, what its buttons do and the sizes it comes in.` });
@@ -283,6 +303,24 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
     await draw();
     mark();
   };
+  // The owner's Refresh, from the widget's menu: Hewn's loader stands over the tile at once, its drawing dimmed under
+  // it, and stays a moment at least, so a quick answer shows that it went too.
+  // A second Refresh while one is on its way waits with it, under the same loader.
+  let refreshing = null;
+  const refreshNow = () =>
+    (refreshing ??= (async () => {
+      el.classList.add("refreshing");
+      const end = loaderAfter((l) => el.appendChild(h("div", { class: "wait-center" }, l)), { size: 32, since: performance.now() - LOADER_AFTER_MS });
+      const least = new Promise((done) => setTimeout(done, REFRESH_SHOWN_MS));
+      try {
+        await refresh();
+        await least;
+      } finally {
+        end();
+        el.classList.remove("refreshing");
+        refreshing = null;
+      }
+    })());
   // A widget's button runs one of the tool's own operations, as the owner, in one request that brings the widget back
   // redrawn (only a button its view shows now runs). A destructive one is confirmed first: Hewn answers `confirm`
   // without running it. The button stays disabled until the widget has redrawn; meanwhile it counts as a refresh on its
@@ -361,34 +399,38 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
       waiting--;
     }
   }
+  // The size is the widget's at once (a save reads it); on Home the widget grows or shrinks into its new box, and the
+  // tiles around it slide to their places.
   const resize = (size) => {
     e.size = size;
-    el.classList.remove(...Object.keys(SIZE_BOX).map((s) => `w-${s}`));
-    el.classList.add(`w-${size}`);
-    draw();
+    morph(el.parentElement, () => {
+      el.classList.remove(...Object.keys(SIZE_BOX).map((s) => `w-${s}`));
+      el.classList.add(`w-${size}`);
+      draw();
+    });
   };
-  const section = /^ui#(.+)$/.exec(e.open ?? "")?.[1];
   // The tool's screen, at a place in it when there is one. `screen`: a tap that opens it (the tool has a screen).
   const openAt = (place, screen = !!e.open) => (c.building && !c.version ? go(`#/b/${c.building.buildId}`) : c.ui && screen ? go(`#/app/${enc(c.id)}${place ? `?at=${enc(place)}` : ""}`) : openCapability(c).catch(fail));
-  const open = () => openAt(section);
-  tileOpener(el, open)(label);
+  const open = () => openAt(/^ui#(.+)$/.exec(e.open ?? "")?.[1]);
+  const named = tileOpener(el, open);
+  named(label);
   // Its menu (#389, way D): its own row (Refresh, Open, Options, Change), its sizes as shapes (the same row its size tag
   // opens in Edit Home), its moves on Home (#272) as one row, More for its rare lines, Remove apart at the end.
   // The menu had the keyboard's focus and is gone with a size picked: the widget's tile has it again.
   // A rule only between lines: none when no sizes and no moves follow it, so Remove's own rule stands alone.
   const menu = () => {
-    const sizes = (e.sizes ?? []).length > 1 && sizeShapes(e.sizes, e.size, (s) => (closeMenu(), s !== e.size && (resize(s), resized?.(s)), el.focus()), { menu: true });
-    const moved = moves?.();
+    const sizes = (e.sizes ?? []).length > 1 && sizeShapes(e.sizes, e.size, (s) => (closeMenu(), s !== e.size && (resize(s), hooks.resized?.(s)), el.focus()), { menu: true });
+    const moved = hooks.moves?.();
     const more = [!e.own && [`Redraw in ${c.name}'s own look…`, redrawOwn, { icon: "polish" }], e.error && ["Ask builder to fix this…", askFix, { icon: "fix" }]].filter(Boolean);
     return e.missing
-      ? [["Open", open, { icon: "open" }], moved && "-", moved, "--", ["Remove widget", remove, { danger: true, icon: "remove" }]]
+      ? [["Open", open, { icon: "open" }], moved && "-", moved, "--", ["Remove widget", hooks.remove, { danger: true, icon: "remove" }]]
       : [
           {
             label: e.title ?? c.name,
             icons: [
-              ["refresh", "Refresh", refresh],
+              ["refresh", "Refresh", refreshNow],
               ["open", "Open", open],
-              options && !el.closest(".editing") && ["options", "Options", options],
+              hooks.options && !el.closest(".editing") && ["options", "Options", hooks.options],
               ["change", "Change", () => openChange(c, { widget: e.widget })],
             ].filter(Boolean),
           },
@@ -400,7 +442,7 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
           // the error, its operation and input go to the builder.
           ...(more.length ? ["-", { sub: "More", icon: "more", items: more }] : []),
           "--",
-          ["Remove widget", remove, { danger: true, icon: "remove" }],
+          ["Remove widget", hooks.remove, { danger: true, icon: "remove" }],
         ];
   };
   const title = () => [appIcon(c, { size: 36 }), h("span", {}, e.title ?? c.name)];
@@ -409,7 +451,27 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
   // pointer to hold over it.
   tileMark.addEventListener("click", (ev) => (ev.stopPropagation(), menuFrom(tileMark, [{ note: markTip.textContent }, ...menu()], { title: title() })));
   draw().then(mark);
-  return { el, entry: e, refresh, resize };
+  /**
+   * Home drawn again (a layout saved, Done, a build ended): the same tile stays, where it stands, with what Home has now
+   * (`next`, its tool `cap`, and what its menu does, `nextHooks`). It's drawn again in place: a tool's drawing posts to
+   * the frame that's there, which never loads anew, so the widget never goes blank once drawn (smoke 0.4.17 #15).
+   */
+  const rebind = (cap, next, nextHooks) => {
+    c = cap;
+    hooks = nextHooks;
+    // What Home has now, as a new tile would have it: a field it no longer sends (missing, stale, open) goes too.
+    for (const k of Object.keys(e)) if (!(k in next)) delete e[k];
+    Object.assign(e, next);
+    el.classList.remove(...Object.keys(SIZE_BOX).map((s) => `w-${s}`));
+    el.classList.add(`w-${e.size}`);
+    label = `${e.title ?? e.widget}, ${c.name} widget`;
+    named(label);
+    own?.frame.setAttribute("title", label);
+    // The tool's mark in the drawing's corner is the tool as it is now (a build may have changed its icon or hue).
+    el.querySelector(".jw-own > .jw-mark")?.replaceWith(appIcon(c, { size: 20, cls: "jw-mark" }));
+    draw().then(mark);
+  };
+  return { el, entry: e, refresh, resize, rebind };
 }
 
 /** The tool's icon as the widget renderer draws it in the corner (the same in agent chats). */
@@ -468,7 +530,7 @@ function widgetPreview(cap, capabilityId, w, { size, input = {} }) {
   return { el: h("div", { class: "widget-preview-stage" }, preview), draw, load };
 }
 
-/** Home's cell and the space between cells, in px (app.css's .home-grid has the same, and a test holds the two together): a size's real box comes from them. */
+/** Home's cell and the space between cells at Compact, in px (app.css's .home-grid has the same, and a test holds the two together): a size's real box comes from them, at every spacing. */
 const CELL = { w: 68, h: 60, gapX: 22, gapY: 38 };
 const boxPx = (size) => {
   const [c, r] = SIZE_BOX[size];
@@ -478,7 +540,8 @@ const boxPx = (size) => {
 /**
  * Every size a widget comes in, side by side and scaled down (.size-strip, #269): each is the widget live at its real
  * box, under an empty button that picks it. The pressed one is what gets added; nothing is written under them.
- * `on(size)` when one is picked; `load(input)` draws them again with other options.
+ * `on(size)` when one is picked; `load(input)` draws them again with other options; `press(size)` presses that one
+ * (null: none, another widget's size is picked).
  */
 function sizeStrip(cap, capabilityId, w, { size, input = {}, on }) {
   let viewModel = null;
@@ -488,8 +551,7 @@ function sizeStrip(cap, capabilityId, w, { size, input = {}, on }) {
     const preview = h("div", { class: "size-preview", inert: true });
     const btn = h("button", { type: "button", "aria-pressed": String(s === size), "aria-label": sizeWords(s) });
     btn.addEventListener("click", () => {
-      size = s;
-      for (const p of picks) p.btn.setAttribute("aria-pressed", String(p.s === s));
+      press(s);
       on(s);
     });
     return { s, preview, btn, own: null, el: h("div", { class: "size-pick", style: { "--w": `${bw}px`, "--h": `${bh}px` } }, preview, btn) };
@@ -526,8 +588,13 @@ function sizeStrip(cap, capabilityId, w, { size, input = {}, on }) {
   };
   draw();
   load();
-  const el = h("div", { class: "size-strip", role: "group", "aria-label": "Size" }, picks.map((p) => p.el));
-  return { el, bar: scrollBar(el), load };
+  // Named by its widget: the add sheet shows several strips at once.
+  const el = h("div", { class: "size-strip", role: "group", "aria-label": `${w.title}, size` }, picks.map((p) => p.el));
+  const press = (s) => {
+    size = s;
+    for (const p of picks) p.btn.setAttribute("aria-pressed", String(p.s === s));
+  };
+  return { el, bar: scrollBar(el), load, press };
 }
 
 /**
@@ -565,54 +632,71 @@ function scrollBar(row) {
 }
 
 /**
- * F5 Add a widget: a Form sheet that only adds to Home. Filter by tool, see the widget live at every
- * size it comes in, pick one, add it. Making new widgets goes to the intake ("Describe a new one ›").
+ * F5 Add a widget: a Form sheet that only adds to Home. A tool's chip shows its widgets, one under another, each live
+ * at every size it comes in; a press on one of those sizes picks that widget at that size, and Add to Home adds it.
+ * Making new widgets goes to the intake ("Describe a new one ›").
  */
 async function addWidgetSheet({ capabilityId, widget, onAdded } = {}) {
   // The page again once a widget is added, while it's still shown: its own redraw (onAdded), or route().
   const again = routeAgain({ once: true, ...(onAdded ? { draw: onAdded } : {}) });
   const [{ gallery }, all] = await Promise.all([api("/home"), caps(true)]);
   const offered = gallery.flatMap((g) => g.widgets.map((w) => ({ g, w, cap: all.get(g.capabilityId) ?? { id: g.capabilityId, name: g.name } })));
-  let only = capabilityId ?? null;
-  let pick = offered.find((x) => x.g.capabilityId === capabilityId && (!widget || x.w.name === widget)) ?? offered[0];
+  const tools = [...new Set(offered.map((x) => x.g.capabilityId))];
+  // One tool's widgets at a time: the one asked for, else the first.
+  let only = tools.includes(capabilityId) ? capabilityId : (tools[0] ?? null);
+  const sizeOf = (x) => (x.w.sizes.includes("medium") ? "medium" : x.w.sizes[0]);
+  let pick = offered.find((x) => x.g.capabilityId === only && (!widget || x.w.name === widget)) ?? offered.find((x) => x.g.capabilityId === only);
+  let size = pick && sizeOf(pick);
   let added = false;
   await modal(
     (close) => {
       const body = h("div", { class: "stack-md" });
       const render = () => {
-        const shown = offered.filter((x) => !only || x.g.capabilityId === only);
-        if (!shown.includes(pick)) pick = shown[0];
+        const shown = offered.filter((x) => x.g.capabilityId === only);
+        if (!shown.includes(pick)) (pick = shown[0]), (size = pick && sizeOf(pick));
         const filters = h(
           "div",
           { class: "row tight wrap" },
-          h("button", { class: `chip plain ${only ? "" : "selected"}`, onclick: () => ((only = null), render()) }, "All"),
-          [...new Set(offered.map((x) => x.g.capabilityId))].map((id) => {
+          tools.map((id) => {
             const c = all.get(id) ?? offered.find((x) => x.g.capabilityId === id).cap;
-            return chip(c, undefined, { class: `chip ${only === id ? "selected" : ""}`, onclick: () => ((only = id), render()) });
+            return chip(c, undefined, { class: `chip ${only === id ? "selected" : ""}`, onclick: () => only !== id && ((only = id), render()) });
           }),
         );
-        if (!pick) return put(body, filters, h("p", { class: "muted" }, "None of your tools has widgets yet."), footer(null));
-        const { w, g, cap } = pick;
-        let size = w.sizes.includes("medium") ? "medium" : w.sizes[0];
-        const required = new Set(w.inputSchema?.required ?? []);
-        const fields = Object.entries(w.inputSchema?.properties ?? {}).map(([n, s]) => [n, field(n, s, required.has(n))]);
-        const readInput = () => Object.fromEntries(fields.map(([n, f]) => [n, f.read()]).filter(([, v]) => v !== undefined));
-        const strip = sizeStrip(cap, g.capabilityId, w, { size, on: (s) => (size = s) });
-        for (const [, f] of fields) f.el.addEventListener("change", () => strip.load(readInput()));
-        const which =
-          shown.length > 1 &&
-          h(
+        if (!pick) return put(body, h("p", { class: "muted" }, "None of your tools has widgets yet."), footer(null));
+        // Each of the tool's widgets: its name, its sizes live, and its options while it is the one picked.
+        const choices = shown.map((x) => {
+          const required = new Set(x.w.inputSchema?.required ?? []);
+          const fields = Object.entries(x.w.inputSchema?.properties ?? {}).map(([n, s]) => [n, field(n, s, required.has(n))]);
+          const readInput = () => Object.fromEntries(fields.map(([n, f]) => [n, f.read()]).filter(([, v]) => v !== undefined));
+          const strip = sizeStrip(x.cap, x.g.capabilityId, x.w, { size: x === pick ? size : null, on: (s) => choose(x, s) });
+          for (const [, f] of fields) f.el.addEventListener("change", () => strip.load(readInput()));
+          const options = fields.length ? h("div", { class: "fields", hidden: x !== pick }, fields.map(([, f]) => f.el)) : null;
+          const el = h(
             "div",
-            { class: "segmented widget-which" },
-            shown.map((x) => h("button", { type: "button", "aria-pressed": String(x === pick), onclick: () => ((pick = x), render()) }, x.w.title)),
+            { class: `widget-choice${x === pick ? " picked" : ""}` },
+            h("div", { class: "col" }, h("span", { class: "strong" }, x.w.title), x.w.description ? h("span", { class: "small muted" }, x.w.description) : null),
+            h("div", { class: "card size-stage" }, strip.el, strip.bar),
+            options,
           );
+          return { x, strip, el, options, readInput };
+        });
+        const choose = (x, s) => {
+          pick = x;
+          size = s;
+          for (const ch of choices) {
+            if (ch.x !== x) ch.strip.press(null);
+            ch.el.classList.toggle("picked", ch.x === x);
+            if (ch.options) ch.options.hidden = ch.x !== x;
+          }
+        };
         const addBtn = h("button", { class: "primary" }, "Add to Home");
         addBtn.addEventListener("click", async () => {
+          const { x, readInput } = choices.find((ch) => ch.x === pick);
           try {
             addBtn.disabled = true;
             const input = readInput();
-            await api("/home/widgets", { method: "POST", body: { id: g.capabilityId, widget: w.name, size, ...(Object.keys(input).length ? { input } : {}) } });
-            toast(`${w.title} is on Home`);
+            await api("/home/widgets", { method: "POST", body: { id: x.g.capabilityId, widget: x.w.name, size, ...(Object.keys(input).length ? { input } : {}) } });
+            toast(`${x.w.title} is on Home`);
             added = true;
             close();
           } catch (err) {
@@ -620,15 +704,7 @@ async function addWidgetSheet({ capabilityId, widget, onAdded } = {}) {
             fail(err);
           }
         });
-        put(
-          body,
-          filters,
-          which,
-          h("div", { class: "card size-stage" }, strip.el, strip.bar),
-          h("div", { class: "col" }, h("span", { class: "strong" }, w.title), h("span", { class: "small muted row tight" }, capRef(cap, g.capabilityId), w.description ? `· ${w.description}` : "")),
-          fields.length ? h("div", { class: "fields" }, fields.map(([, f]) => f.el)) : null,
-          footer(addBtn),
-        );
+        put(body, filters, h("div", { class: "widget-choices" }, choices.map((ch) => ch.el)), footer(addBtn));
       };
       const footer = (addBtn) =>
         h(
