@@ -43,7 +43,7 @@ _An open folder, and its tile on Home with the tools in it and a badge._
 </details>
 
 - **Folders without dragging.** A tool's menu has **Move to folder**, which lists your folders and **New folder**, and, in an open folder, **Move out of folder**. A folder's own menu renames or removes it.
-- **A folder shows what is in it.** Its tile shows its first four tools small, and carries a badge when one of them needs you. Search finds a folder's tools by its name.
+- **A folder shows what is in it.** Its tile shows its first four tools small, and carries a badge when one of them needs you. Search finds a folder's tools by its name. An open folder keeps room under a tool's name that takes two lines.
 - **Move a tile without dragging.** A tool's and a widget's menu on Home have **← Earlier** and **Later →**, one place at a time, for a keyboard or a screen reader. See [Using Hewn](docs/using-hewn.md#home).
 - **Edit Home has a drawer of hidden tools.** **Hidden** in Edit Home's bar says how many tools you took off Home, and opens a drawer of them at the bottom: + on one puts it back on Home, and with a mouse you can drag it to its place. **Close**, Esc or a tap on Home's empty space closes it. See [Using Hewn](docs/using-hewn.md#home).
 - **Hewn's H moves where a wait showed nothing.** Three waits used to show nothing, such as opening Hewn on a slow connection. Hewn's H now moves there once the wait is longer than a moment. See [Hewn's mark](docs/using-hewn.md#hewns-mark) for the three places.
