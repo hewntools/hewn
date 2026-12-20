@@ -703,6 +703,10 @@ const MENU_GLYPHS = {
   manage: ["..#..", "##.##", ".#.#.", "##.##", "..#.."],
   fix: ["##...", "###..", ".###.", "..###", "...##"],
   hidden: [".....", "#####", "#...#", "#.#.#", "#####"],
+  // Home's three spacings (Edit Home's Spacing): squares a cell apart, blocks of four a cell apart, every cell.
+  spacious: ["#.#.#", ".....", "#.#.#", ".....", "#.#.#"],
+  between: ["##.##", "##.##", ".....", "##.##", "##.##"],
+  compact: ["#####", "#####", "#####", "#####", "#####"],
 };
 /** A menu line's glyph, `name` from MENU_GLYPHS: a picture beside the line's words, never read out. */
 export const menuGlyph = (name) => {

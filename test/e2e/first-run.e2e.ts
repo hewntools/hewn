@@ -3214,6 +3214,17 @@ export const operations = {
       await page.keyboard.press("Escape");
       await row.waitFor({ state: "detached" });
       if (!(await page.locator(".home-grid.editing").count())) throw new Error("Esc in Spacing's row closed Edit Home");
+      // Shift+Tab from the row back to its button leaves it open; Esc there shuts the row too, and Edit Home stays. The
+      // row is not inside the button's bar (its glass would blur only that bar), and it is over Home's tiles.
+      await btn.click();
+      await row.waitFor();
+      const glassy = await row.evaluate((el: Element) => !el.parentElement!.closest(".glass-bar"));
+      if (!glassy) throw new Error("Spacing's row is inside another bar's glass");
+      await page.keyboard.press("Shift+Tab");
+      if (!(await btn.evaluate((b: Element) => document.activeElement === b)) || !(await row.count())) throw new Error("Shift+Tab from Spacing's row");
+      await page.keyboard.press("Escape");
+      await row.waitFor({ state: "detached" });
+      if (!(await page.locator(".home-grid.editing").count())) throw new Error("Esc on Spacing's button, its row open, closed Edit Home");
       await page.locator(".topbar button", { hasText: "Done" }).click();
       await page.locator(".home-grid:not(.editing)").waitFor();
       for (let i = 0; (await okJson("Home", ownerApi("/home"))).density !== "spacious"; i++) {
@@ -3234,6 +3245,9 @@ export const operations = {
       await choices.nth(1).locator(".size-strip .jw").first().waitFor();
       const names = await choices.evaluateAll((els: Element[]) => els.map((el) => el.querySelector(".strong")!.textContent).join(" | "));
       if (names !== "Count | Count again") throw new Error(`the add sheet's widgets: ${names}`);
+      // Each widget's row of sizes is named by the widget: a screen reader hears whose sizes they are.
+      const groups = await choices.evaluateAll((els: Element[]) => els.map((el) => el.querySelector(".size-strip")!.getAttribute("aria-label")).join(" | "));
+      if (groups !== "Count, size | Count again, size") throw new Error(`the add sheet's rows of sizes are named ${groups}`);
       const picked = () => sheet.locator('.size-pick > button[aria-pressed="true"]').evaluateAll((bs: Element[]) => bs.map((b) => `${[...b.closest(".widget-choices")!.children].indexOf(b.closest(".widget-choice")!)}:${b.getAttribute("aria-label")}`).join(" "));
       if ((await picked()) !== "0:Medium, 4 by 2") throw new Error(`the add sheet's pick at first: ${await picked()}`);
       await choices.nth(1).locator('.size-pick > button[aria-label="Small, 2 by 2"]').click();
@@ -4606,18 +4620,9 @@ export const operations = {
         await touch("touchStart", from);
         await phone.waitForTimeout(400);
         const to = await on(phone, T("drag-alpha"));
-        // By the space between the rows, then up into the middle on the side of the place it left: a finger that cuts
-        // across a tile's corner on the way makes room there (the tile moves away).
-        const above = (await phone.locator(T("drag-alpha")).boundingBox())!;
-        const left = (await phone.locator(".home-grid:not(.folder-grid) > .tile-gap").boundingBox())!;
-        const lane = (above.y + above.height + left.y) / 2;
-        await glide(from, { x: from.x, y: lane });
-        await glide({ x: from.x, y: lane }, { x: to.x + 4, y: lane });
-        const label = { x: to.x + 4, y: above.y + above.height - 6 };
-        await glide({ x: to.x + 4, y: lane }, label);
-        // (From its name, the middle in one move: the rest starts there.)
-        await touch("touchMove", to);
-        await phone.waitForTimeout(150);
+        // Straight there, at a finger's pace: on the way it crosses the tool's corner (with Between's taller rows), and
+        // the tool stays where it is (a tile makes room only once a finger has been over its half a moment).
+        await glide(from, to);
         if (await lit(phone)) throw new Error(`by touch a tile has taken hold at once: ${await lit(phone)}`);
         await phone.waitForTimeout(450);
         if ((await lit(phone)) !== "drag-alpha: 1 small, solid" || (await seen()).lifted !== 1) throw new Error(`a tool held by touch over another's middle: "${await lit(phone)}" ${said(await seen())}`);

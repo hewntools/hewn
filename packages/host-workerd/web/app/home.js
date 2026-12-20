@@ -350,8 +350,9 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
   const showAgain = (c) => {
     const el = tiles.get(c.id).el;
     hiddenIds.delete(c.id);
-    el.hidden = false;
+    // Shown inside the change: the others are read where they stand, without it.
     slide(tilesOf(grid), () => {
+      el.hidden = false;
       grid.insertBefore(el, add);
       if (sort) inOrder();
     });
@@ -805,15 +806,8 @@ const DENSITIES = [
   ["between", "Between"],
   ["compact", "Compact"],
 ];
-/**
- * A spacing as a glyph: three rows of three squares in the same 15 px box, smaller and further apart the more room
- * there is between them.
- */
-const densityGlyph = (d) => {
-  const [size, gap] = { spacious: [2, 4.5], between: [3, 3], compact: [4, 1.5] }[d];
-  const at = [0, 1, 2].map((i) => i * (size + gap));
-  return svg("svg", { class: "menu-glyph", viewBox: "0 0 15 15", "aria-hidden": "true" }, at.flatMap((y) => at.map((x) => svg("rect", { x, y, width: size, height: size }))));
-};
+/** A spacing as Hewn's 5×5 glyph (kit.js's MENU_GLYPHS): its squares further apart the more room there is. */
+const densityGlyph = (d) => menuGlyph(d);
 
 /**
  * Edit Home's Spacing: a button with the spacing in use as its glyph, which opens a row of the three under it. A press
@@ -829,8 +823,11 @@ function spacingPicker(get, set) {
     btn.setAttribute("aria-label", `Spacing: ${wordOf(get())}`);
   };
   show();
-  // The row stands in the button's own bar, under it.
+  // The row stands under the button's bar, outside it: a bar's glass blurs what is behind it, and one inside another
+  // would blur the outer bar only. It is placed in the bar's row of parts (`host`), which has no glass of its own.
   const wrap = () => btn.parentElement;
+  const host = () => btn.closest(".topbar-left") ?? wrap();
+  const inside = (el) => wrap()?.contains(el) || pop?.contains(el);
   let pop = null;
   const shut = () => {
     pop?.remove();
@@ -838,9 +835,11 @@ function spacingPicker(get, set) {
     btn.setAttribute("aria-expanded", "false");
     document.removeEventListener("pointerdown", outside, true);
   };
-  const outside = (e) => !wrap()?.contains(e.target) && shut();
-  const tabbed = (e) => e.key === "Tab" && setTimeout(() => pop && !wrap()?.contains(document.activeElement) && shut());
+  const outside = (e) => !inside(e.target) && shut();
+  const tabbed = (e) => e.key === "Tab" && setTimeout(() => pop && !inside(document.activeElement) && shut());
   btn.addEventListener("keydown", tabbed);
+  // Esc on the button, with the row open (Shift+Tab back from it), shuts the row, not Edit Home.
+  btn.addEventListener("keydown", (e) => e.key === "Escape" && pop && (e.stopPropagation(), shut()));
   btn.addEventListener("click", () => {
     if (pop) return shut();
     const choices = DENSITIES.map(([d, word]) =>
@@ -849,7 +848,10 @@ function spacingPicker(get, set) {
     pop = h("div", { class: "glass-bar spacing-pop", role: "group", "aria-label": "Spacing" }, choices);
     pop.addEventListener("keydown", (e) => e.key === "Escape" && (e.stopPropagation(), shut(), btn.focus()));
     pop.addEventListener("keydown", tabbed);
-    wrap().append(pop);
+    host().append(pop);
+    const [bar, box] = [wrap().getBoundingClientRect(), host().getBoundingClientRect()];
+    pop.style.left = `${bar.left - box.left - 4}px`;
+    pop.style.top = `${bar.bottom - box.top + 10}px`;
     // Inside the window, the margin a window's edge keeps (--s3): a phone's bar has Spacing near its right edge.
     const edge = parseFloat(getComputedStyle(pop).getPropertyValue("--s3")) || 0;
     const r = pop.getBoundingClientRect();
@@ -1063,6 +1065,8 @@ function openFolder(f, tiles, { editing = () => false, out, byTouch } = {}) {
 
 /** How long a finger rests on a tile before it lifts, how far it may stray meanwhile, and how near the screen's top or bottom edge a lifted tile scrolls Home. */
 const HOLD_MS = 250;
+/** How long a finger with a tile is over one half of another before that one makes room (a corner crossed on the way doesn't). */
+const ROOM_MS = 120;
 const SLOP_PX = 8;
 const EDGE_PX = 56;
 
@@ -1102,7 +1106,7 @@ function enableTouchMove(grid, { movable = () => true, makesRoom = () => true, i
     lifted.el.style.left = `${lifted.x - lifted.dx - o.left}px`;
     lifted.el.style.top = `${lifted.y - lifted.dy - o.top}px`;
   };
-  const follow = () => {
+  const follow = (ripe = false) => {
     place();
     if (lifted.host !== grid) {
       // In an open folder: its place stays open. Past the panel's edge the panel closes and the tool is over Home.
@@ -1118,12 +1122,30 @@ function enableTouchMove(grid, { movable = () => true, makesRoom = () => true, i
     const el = document.elementFromPoint(lifted.x, lifted.y)?.closest(TILES);
     const over = el && el !== lifted.el && !el.hidden && el.parentNode === grid ? el : null;
     // Over the middle of a tool or a folder nothing makes room: held there, a tool goes into it.
-    if (into?.at(lifted.el, over, lifted.x, lifted.y)) return;
+    if (into?.at(lifted.el, over, lifted.x, lifted.y)) return wait(null);
     // The tile under the finger makes room: the gap goes before it or after it, by the half the finger is on.
-    if (!over || !makesRoom(lifted.el) || sliding(over)) return;
+    if (!over || !makesRoom(lifted.el) || sliding(over)) return wait(null);
     const r = over.getBoundingClientRect();
     const next = lifted.x < r.left + r.width / 2 ? over : over.nextSibling;
-    if (next === lifted.gap || next === lifted.gap.nextSibling) return;
+    if (next === lifted.gap || next === lifted.gap.nextSibling) return wait(null);
+    // Once the finger has been over that half a moment (ROOM_MS), or lifts there: a finger on its way to a tile's
+    // middle that cuts across a corner doesn't send that tile away.
+    if (lifted.wants?.next !== next) return wait({ next });
+    if (!ripe) return;
+    room(next);
+  };
+  /** The place the gap waits to go to (`{ next }`), or none: a new one starts the moment's wait again. */
+  const wait = (wants) => {
+    if (wants?.next === lifted.wants?.next && !wants === !lifted.wants) return;
+    clearTimeout(lifted.roomTimer);
+    lifted.wants = wants;
+    const was = lifted;
+    if (wants) lifted.roomTimer = setTimeout(() => lifted === was && follow(true), ROOM_MS);
+  };
+  /** The gap goes before `next`, and the others slide out of the way. */
+  const room = (next) => {
+    clearTimeout(lifted.roomTimer);
+    lifted.wants = null;
     slide(tilesOf(grid).filter((t) => t !== lifted.el), () => grid.insertBefore(lifted.gap, next));
     // A finger that rests says nothing more: once the tiles are in their places, where it is is read again (a tile
     // may have slid under it).
@@ -1171,6 +1193,9 @@ function enableTouchMove(grid, { movable = () => true, makesRoom = () => true, i
   // The tile lands where the gap is; on a tile that has taken hold, in that folder; or `back` where it stood (it never
   // left that place among the tiles, only the gap moved; a tile that had left its folder is put back in it).
   const drop = ({ back = false } = {}) => {
+    // Lifted over a tile's half before the moment passed: it lands there all the same.
+    if (!back && lifted.wants && lifted.host === grid && (lifted.wants.next?.parentNode ?? grid) === grid) room(lifted.wants.next);
+    clearTimeout(lifted.roomTimer);
     const { el, gap, probe, frame } = lifted;
     lifted = null;
     cameDown = Date.now();

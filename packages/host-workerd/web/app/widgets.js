@@ -537,7 +537,8 @@ function sizeStrip(cap, capabilityId, w, { size, input = {}, on }) {
   };
   draw();
   load();
-  const el = h("div", { class: "size-strip", role: "group", "aria-label": "Size" }, picks.map((p) => p.el));
+  // Named by its widget: the add sheet shows several strips at once.
+  const el = h("div", { class: "size-strip", role: "group", "aria-label": `${w.title}, size` }, picks.map((p) => p.el));
   const press = (s) => {
     size = s;
     for (const p of picks) p.btn.setAttribute("aria-pressed", String(p.s === s));
