@@ -5743,6 +5743,197 @@ export const operations = {
     }
   });
 
+  await step("smoke round 2 of 0.4.17 on a phone: outside Edit Home a swipe that starts on a tool scrolls Home, a long press opens the tool's menu, which stays when the finger lifts, and a finger that moves on after it closes the menu, opens Edit Home and takes the tool to where it lets go (item 8); a folder made by a finger has a box focused as the finger lifts, so the keyboard comes up, then its name's box; a finger on that box gives it the focus anew, and one that swipes instead keeps the name; the box is selectable inside a tile that isn't, and no drag source meanwhile (item 7)", async () => {
+    const { install, saved } = folders;
+    const before = await okJson("Home", ownerApi("/home"));
+    const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
+    const T = (id: string) => `.home-grid:not(.folder-grid) > .tile[data-id="${id}"]`;
+    const F = ".home-grid:not(.folder-grid) > .tile[data-folder]:not([hidden])";
+    for (const [id, name] of [["finger-alpha", "Finger Alpha"], ["finger-beta", "Finger Beta"], ["finger-gamma", "Finger Gamma"]]) await install(id, name);
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+    try {
+      await ctx.addCookies(await page.context().cookies());
+      const phone = await ctx.newPage();
+      const cdp = await ctx.newCDPSession(phone);
+      const touch = (type: "touchStart" | "touchMove" | "touchEnd", at?: { x: number; y: number }) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [{ x: Math.round(at.x), y: Math.round(at.y) }] : [] });
+      // At a finger's pace, and at rest at the end (a thrown touch is a fling on Linux: see the Edit Home step).
+      const glide = async (from: { x: number; y: number }, to: { x: number; y: number }) => {
+        for (let i = 1; i <= 6; i++) {
+          await touch("touchMove", { x: from.x + ((to.x - from.x) * i) / 6, y: from.y + ((to.y - from.y) * i) / 6 });
+          await phone.waitForTimeout(40);
+        }
+        await phone.waitForTimeout(200);
+      };
+      /** A point on a tile's icon, by shares of its box, with the tile brought into view first. */
+      const at = async (selector: string, fx = 0.5, fy = 0.5) => {
+        await settled(phone);
+        return phone.evaluate(
+          ([selector, fx, fy]: [string, number, number]) => {
+            const el = document.querySelector<HTMLElement>(selector)!;
+            el.scrollIntoView({ block: "center" });
+            const r = el.querySelector(".tile-icon > .app-icon")!.getBoundingClientRect();
+            return { x: r.left + r.width * fx, y: r.top + r.height * fy };
+          },
+          [selector, fx, fy] as [string, number, number],
+        );
+      };
+      const seen = () =>
+        phone.evaluate(() => ({
+          menu: document.querySelectorAll(".menu.context").length,
+          editing: document.querySelectorAll(".home-grid.editing").length,
+          lifted: document.querySelectorAll(".tile-lifted").length,
+        }));
+      const said = (s: unknown) => JSON.stringify(s);
+      /** A tap that says which, when it times out (CI's Linux Chromium has eaten taps after a touch before). */
+      const tapOn = (what: string, locator: any, options?: any) =>
+        locator.tap(options).catch((e: Error) => {
+          throw new Error(`the tap on ${what}: ${e.message.split("\n")[0]}`);
+        });
+      const ours = (ids: string[]) => ids.filter((id) => id.startsWith("finger-")).join(" ");
+      await phone.goto(`${web}/#/`);
+      await phone.locator(T("finger-gamma")).waitFor();
+
+      // Item 8. Outside Edit Home a swipe that starts on a tool scrolls Home, as ever (Home's grid now asks before it
+      // scrolls there too): no menu, no Edit Home, nothing lifted. A short window, so Home has room to scroll.
+      await phone.setViewportSize({ width: 390, height: 300 });
+      await phone.evaluate(() => scrollTo(0, 0));
+      const swipe = await phone.evaluate(() => {
+        const icon = [...document.querySelectorAll(".home-grid:not(.folder-grid) > .tile[data-id] .tile-icon > .app-icon")].map((el) => el.getBoundingClientRect()).find((r) => r.top > 0 && r.bottom < 280)!;
+        return { x: icon.left + icon.width / 2, y: icon.top + icon.height / 2 };
+      });
+      await touch("touchStart", swipe);
+      for (let i = 1; i <= 6; i++) {
+        await touch("touchMove", { x: swipe.x, y: swipe.y - i * 25 });
+        await phone.waitForTimeout(40);
+      }
+      // At rest before it lifts: a thrown touch is a fling on Linux, and the browser's next tap within a second gets no click.
+      await phone.waitForTimeout(200);
+      const swiping = await seen();
+      await touch("touchEnd");
+      await phone.waitForFunction(() => scrollY > 20, undefined, { timeout: 3000 }).catch(() => {
+        throw new Error("outside Edit Home a swipe that starts on a tool doesn't scroll Home");
+      });
+      await phone.waitForTimeout(700);
+      const swiped = await seen();
+      if (swiping.lifted || swiping.editing || swiped.menu || swiped.editing || swiped.lifted) throw new Error(`a swipe on a tool outside Edit Home: ${said(swiping)} ${said(swiped)}`);
+      await phone.setViewportSize({ width: 390, height: 844 });
+      await phone.evaluate(() => scrollTo(0, 0));
+
+      // A long press that doesn't move opens the tool's menu, and it stays once the finger lifts; Edit Home stays shut.
+      const alpha = await at(T("finger-alpha"));
+      await touch("touchStart", alpha);
+      await phone.waitForTimeout(800);
+      if ((await seen()).menu !== 1) throw new Error(`a long press on a tool outside Edit Home: ${said(await seen())}`);
+      await touch("touchEnd");
+      // The click a browser may make of that lift (Chromium on Linux does) lands on what the sheet put under the finger:
+      // it does nothing, on a line or the scrim. Made here as such a click is, with no press of its own.
+      await phone.evaluate(() => {
+        for (const sel of [".menu.context button[role=menuitem]", ".menu-scrim"]) document.querySelector(sel)?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+      });
+      await phone.waitForTimeout(300);
+      const stayed = await seen();
+      if (stayed.menu !== 1 || stayed.editing || stayed.lifted || !/^(#\/?)?$/.test(new URL(phone.url()).hash)) throw new Error(`a long press that didn't move, lifted: ${said(stayed)} at ${new URL(phone.url()).hash}`);
+      await tapOn("the menu's scrim", phone.locator(".menu-scrim"), { position: { x: 20, y: 20 } });
+      await phone.locator(".menu.context").waitFor({ state: "detached" });
+
+      // …and one that moves on after the menu came up: the menu goes, Edit Home opens and the tool follows the finger.
+      const alphaAgain = await at(T("finger-alpha"));
+      await touch("touchStart", alphaAgain);
+      await phone.waitForTimeout(800);
+      if ((await seen()).menu !== 1) throw new Error(`a second long press on a tool: ${said(await seen())}`);
+      const nudged = { x: alphaAgain.x + 24, y: alphaAgain.y };
+      await glide(alphaAgain, nudged);
+      const moving = await seen();
+      if (moving.menu || moving.editing !== 1 || moving.lifted !== 1) throw new Error(`a long press that moved on outside Edit Home: ${said(moving)}`);
+      // Edit Home's bar is in the header's place now: where the tools are is read again, with the finger still down.
+      const pastGamma = await phone.evaluate(() => {
+        const r = document.querySelector('.home-grid:not(.folder-grid) > .tile[data-id="finger-gamma"] .tile-icon > .app-icon')!.getBoundingClientRect();
+        return { x: r.left + r.width * 0.85, y: r.top + r.height / 2 };
+      });
+      await glide(nudged, pastGamma);
+      await touch("touchEnd");
+      await phone.waitForTimeout(300);
+      const order = () => phone.evaluate(() => [...document.querySelectorAll<HTMLElement>(".home-grid:not(.folder-grid) > .tile[data-id]")].map((el) => el.dataset.id!));
+      if (ours(await order()) !== "finger-beta finger-gamma finger-alpha" || (await seen()).editing !== 1 || (await seen()).lifted) throw new Error(`a tool taken from its menu, let go past another: ${ours(await order())} ${said(await seen())}`);
+      // The long press it began with ended in a drag, not a click: the next tap on that tool is the owner's. Its × hides it
+      // at the first tap; shown again for what follows.
+      // (After the moment in which a tap is the drop's own and opens nothing: cameDown in enableTouchMove.)
+      await phone.waitForTimeout(500);
+      await tapOn("the moved tool's ×", phone.locator(`${T("finger-alpha")} .edit-x`));
+      if (!(await phone.locator(T("finger-alpha")).evaluate((el: HTMLElement) => el.hidden))) throw new Error("the first tap on the ×, after a tool was taken from its menu, didn't hide it");
+      await tapOn("Done", phone.locator(".topbar button", { hasText: "Done" }));
+      await phone.locator(".home-grid:not(.editing)").first().waitFor();
+      const layout = async () => ours((await okJson("Home", ownerApi("/home"))).layout.filter((e: any) => e.type === "icon").map((e: any) => e.id));
+      for (let i = 0; i < 50 && (await layout()) !== "finger-beta finger-gamma finger-alpha"; i++) await phone.waitForTimeout(100);
+      if ((await layout()) !== "finger-beta finger-gamma finger-alpha") throw new Error(`the order saved with Done: ${await layout()}`);
+      await okJson("Finger Alpha on Home again", ownerApi("/home/icons/finger-alpha", "PUT", { shown: true }));
+      await phone.reload();
+      await phone.locator(T("finger-alpha")).waitFor();
+
+      // Item 7: in Edit Home a tool held over another's middle and let go makes a folder. As the finger lifts, a box has the
+      // focus (a phone's keyboard comes up only for a box focused in the owner's own touch), then the folder's name's.
+      await tapOn("Edit Home's pencil", phone.locator(".home-edit"));
+      await phone.locator(".home-grid.editing").waitFor();
+      await phone.evaluate(() => addEventListener("touchend", () => ((window as any).focusedAtLift = document.activeElement?.tagName ?? "")));
+      await at(T("finger-alpha"));
+      const beta = await at(T("finger-beta"));
+      await touch("touchStart", beta);
+      await phone.waitForTimeout(400);
+      await glide(beta, await at(T("finger-alpha")));
+      await phone.waitForTimeout(450);
+      await touch("touchEnd");
+      const focusedAtLift = await phone.evaluate(() => (window as any).focusedAtLift);
+      if (focusedAtLift !== "INPUT") throw new Error(`as the finger that made a folder lifted, the focus was on ${focusedAtLift || "nothing"}, not a box`);
+      const box = phone.locator(`${F} input.rename`);
+      await box.waitFor();
+      const ready = await box.evaluate((i: HTMLInputElement) => ({
+        focused: document.activeElement === i,
+        value: i.value,
+        selectable: getComputedStyle(i).webkitUserSelect,
+        tileDrags: i.closest<HTMLElement>(".tile")!.draggable,
+        standIns: document.querySelectorAll(".keyboard-stand-in").length,
+      }));
+      if (!ready.focused || ready.value !== "Folder" || ready.selectable !== "text" || ready.tileDrags || ready.standIns) throw new Error(`a new folder's name, made by a finger: ${said(ready)}`);
+      // A finger that goes down on the box, as its first, and swipes on: the box let its focus go, and no tap gives it
+      // back. The name is kept as it is, as with a tap elsewhere, and the folder is a drag source again.
+      const onBox = await box.evaluate((i: HTMLInputElement) => {
+        const r = i.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      });
+      await touch("touchStart", onBox);
+      await glide(onBox, { x: onBox.x, y: onBox.y + 60 });
+      await touch("touchEnd");
+      await box.waitFor({ state: "detached", timeout: 3000 }).catch(() => {
+        throw new Error("a swipe that started on a new folder's name left its box there without the focus");
+      });
+      if (!(await phone.locator(F).evaluate((el: HTMLElement) => el.draggable)) || (await phone.locator(`${F} .tile-label`).textContent()) !== "Folder") throw new Error("after a swipe that started on a new folder's name");
+      // Its menu's Rename puts the name in a box with the focus again (outside Edit Home, where the menu has it).
+      await tapOn("Done", phone.locator(".topbar button", { hasText: "Done" }));
+      await phone.locator(".home-grid:not(.editing)").first().waitFor();
+      const folderAt = await at(F);
+      await touch("touchStart", folderAt);
+      await phone.waitForTimeout(800);
+      await touch("touchEnd");
+      await tapOn("Rename in the folder's menu", phone.locator(".menu.context button", { hasText: "Rename" }));
+      await box.waitFor();
+      if (!(await box.evaluate((i: HTMLInputElement) => document.activeElement === i))) throw new Error("Rename in a folder's menu: its box hasn't the focus");
+      // A finger on the box that has the focus already: it gets the focus anew (an iPhone brings its keyboard up then), and
+      // the name is still there to type.
+      await box.evaluate((i: HTMLInputElement) => i.addEventListener("focus", () => ((window as any).refocused = ((window as any).refocused ?? 0) + 1)));
+      await tapOn("the name's box", box);
+      const again = await box.evaluate((i: HTMLInputElement) => ({ focused: document.activeElement === i, refocused: (window as any).refocused ?? 0 }));
+      if (!again.focused || again.refocused < 1) throw new Error(`a finger on the name's box: ${said(again)}`);
+      await box.evaluate((i: HTMLInputElement) => i.select());
+      await phone.keyboard.type("Pair");
+      await phone.keyboard.press("Enter");
+      await saved("a folder made by a finger, named", ["Pair: finger-alpha finger-beta"]);
+      if (!(await phone.locator(F).evaluate((el: HTMLElement) => el.draggable))) throw new Error("a folder named is no drag source again");
+    } finally {
+      await ctx.close();
+      await folders.restore(["finger-alpha", "finger-beta", "finger-gamma"], before, orderBefore);
+    }
+  });
+
   await step("a tool taken off Home with Edit Home's × comes back: \"Show on Home\" is a switch in its menu on its own page and on Info, where it has no tile; search marks it \"Hidden\"", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-back-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
