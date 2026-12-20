@@ -3985,7 +3985,7 @@ export const operations = {
     }
   });
 
-  await step("the owner's first smoke round of 0.4.17: Refresh in a widget's menu shows Hewn's loader over the widget at once until the answer is in; in Edit Home a click on a widget opens nothing; an open folder whose last row has a name on two lines keeps as much room under it as under a name on one; a size's shape is one drawing with the box in its middle", async () => {
+  await step("the owner's first smoke round of 0.4.17: Refresh in a widget's menu shows Hewn's loader over the widget at once until the answer is in; in Edit Home a click on a widget opens nothing; an open folder whose last row has a name on two lines keeps as much room under it as under a name on one, once it has grown out of its tile, on a desktop and a phone; a size's shape is one drawing with the box in its middle; Edit Home's bars stand equally far apart, on a desktop and a phone, and its wiggle swings in 0.18 s (the second smoke round)", async () => {
     const before = await okJson("Home", ownerApi("/home"));
     const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
     for (const [id, name] of [["smoke-counter", "Smoke Counter"], ["smoke-planner", "Smoke Planner"]]) {
@@ -4038,23 +4038,44 @@ export const operations = {
       });
       const mid = (r: number[], i: number) => r[i] + r[i + 2] / 2;
       if (mid(shape.fill, 0) !== shape.side / 2 || mid(shape.fill, 1) !== shape.side / 2 || mid(shape.field, 0) !== shape.side / 2) throw new Error(`the large size's shape isn't centred: ${JSON.stringify(shape)}`);
+      // The bar's groups (+ Add widget, the order, Hidden, Spacing) stand as far from each other as the next; on a phone
+      // the order starts a row of its own under + Add widget (smoke 2 of 0.4.17, #3).
+      const barGaps = (p: any) =>
+        p.evaluate(() => {
+          const groups = [...document.querySelectorAll(".edit-bar > .topbar-left > .glass-bar")].map((g) => g.getBoundingClientRect());
+          return groups.slice(1).flatMap((g, i) => (Math.abs(g.top - groups[i].top) < 4 ? [Math.round(g.left - groups[i].right)] : []));
+        });
+      const desktopGaps = await barGaps(page);
+      if (desktopGaps.length !== 3 || new Set(desktopGaps).size !== 1 || desktopGaps[0] < 4) throw new Error(`Edit Home's bar on a desktop: gaps of ${desktopGaps} px between its groups`);
+      // With motion on, the tiles wiggle a swing in 0.18 s (smoke 2, #2: about half as fast again as 0.27 s).
+      await page.emulateMedia({ reducedMotion: null });
+      const swing = await page.locator(".home-grid.editing > .tile").first().evaluate((el: Element) => getComputedStyle(el).animationDuration);
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      if (swing !== "0.18s") throw new Error(`Edit Home's wiggle swings in ${swing}`);
       await page.locator(".topbar button", { hasText: "Done" }).click();
       await page.locator(".home-grid:not(.editing)").waitFor();
 
-      // A folder of the two: the room under its last row, with a name on one line and on two.
-      const roomUnder = async () => {
-        await page.goto(`${web}/#/`);
-        await page.reload();
-        await page.locator(".home-grid > .tile[data-folder]").click();
-        // With motion reduced every change still runs for 0.01 ms: the room is read once that is over.
-        await page.waitForFunction(() => !document.getAnimations().length);
-        const room = await page.locator("dialog.folder[open]").evaluate((d: Element) => {
-          const labels = [...d.querySelectorAll(".tile-label")].map((l) => l.getBoundingClientRect());
-          return { under: d.getBoundingClientRect().bottom - Math.max(...labels.map((l) => l.bottom)), lines: Math.max(...labels.map((l) => Math.round(l.height))) };
-        });
-        await page.keyboard.press("Escape");
-        await page.locator("dialog.folder").waitFor({ state: "detached" });
-        return room;
+      // A folder of the two: the room under its last row, with a name on one line and on two. With motion on: the panel
+      // grows out of its tile, from a third of its size, and the room was once worked out from that small first drawing
+      // (smoke 2 of 0.4.17, #1).
+      const roomUnder = async (p = page) => {
+        await p.emulateMedia({ reducedMotion: null });
+        try {
+          await p.goto(`${web}/#/`);
+          await p.reload();
+          await p.locator(".home-grid > .tile[data-folder]").click();
+          await p.locator("dialog.folder[open]").waitFor();
+          await p.waitForFunction(() => !document.querySelector("dialog.folder[open]")!.getAnimations().length);
+          const room = await p.locator("dialog.folder[open]").evaluate((d: Element) => {
+            const labels = [...d.querySelectorAll(".tile-label")].map((l) => l.getBoundingClientRect());
+            return { under: d.getBoundingClientRect().bottom - Math.max(...labels.map((l) => l.bottom)), lines: Math.max(...labels.map((l) => Math.round(l.height))) };
+          });
+          await p.keyboard.press("Escape");
+          await p.locator("dialog.folder").waitFor({ state: "detached" });
+          return room;
+        } finally {
+          await p.emulateMedia({ reducedMotion: "reduce" });
+        }
       };
       const layout = (await okJson("Home", ownerApi("/home"))).layout.filter((e: any) => !(e.type === "icon" && (e.id === "smoke-counter" || e.id === "smoke-planner")));
       await okJson("a folder of the two", ownerApi("/home/layout", "PUT", { entries: [...layout.map(storedEntry), { type: "folder", key: "smoke", name: "Smoke", ids: ["smoke-counter", "smoke-planner"] }] }));
@@ -4063,6 +4084,22 @@ export const operations = {
       await okJson("a name on two lines", ownerApi("/capabilities/smoke-planner/rename", "POST", { name: "The household's money planner" }));
       const twoLines = await roomUnder();
       if (twoLines.lines <= oneLine.lines || Math.abs(twoLines.under - oneLine.under) > 2) throw new Error(`the room under a folder's last row: ${oneLine.under} px under one line, ${twoLines.under} px under two (${oneLine.lines} and ${twoLines.lines} px tall)`);
+      // On a phone too, and its Edit Home bar: the order, Hidden and Spacing on the second row, as far apart as on a desktop.
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      try {
+        await ctx.addCookies(await page.context().cookies());
+        const phone = await ctx.newPage();
+        const onPhone = await roomUnder(phone);
+        if (onPhone.lines <= oneLine.lines || Math.abs(onPhone.under - oneLine.under) > 2) throw new Error(`on a phone, the room under a folder's last row: ${onPhone.under} px under two lines, ${oneLine.under} px under one on a desktop`);
+        await phone.locator(".home-edit").tap();
+        await phone.locator(".home-grid.editing").waitFor();
+        const phoneGaps = await barGaps(phone);
+        if (phoneGaps.length !== 2 || phoneGaps.some((g: number) => g !== desktopGaps[0])) throw new Error(`Edit Home's bar on a phone: gaps of ${phoneGaps} px on its second row, ${desktopGaps[0]} px on a desktop`);
+        await phone.locator(".topbar button", { hasText: "Done" }).tap();
+        await phone.locator(".home-grid:not(.editing)").waitFor();
+      } finally {
+        await ctx.close();
+      }
     } finally {
       await page.unroute(REFRESH).catch(() => {});
       await page.emulateMedia({ reducedMotion: null });
