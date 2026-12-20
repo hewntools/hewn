@@ -455,13 +455,15 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
     saveLayout(grid, widgets, hiddenIds, sort).then(open, fail);
   });
   // Taps don't open anything while editing, but a folder: its tools are dragged out of its open panel. A tap on the
-  // grid's own empty space, between tiles, closes the drawer, as one on Home's empty space around it does.
+  // grid's own empty space, between tiles, closes the drawer, as one on Home's empty space around it does. Edit Home's
+  // own controls on a tile get their taps; a widget with one size has a tag that is no control (a shape, not a button),
+  // and a tap on it is a tap on the widget: it opens nothing (smoke round 1 of 0.4.17).
   grid.addEventListener(
     "click",
     (e) => {
       if (!grid.classList.contains("editing")) return;
       if (e.target === grid) return closeDrawer();
-      if (!e.target.closest(".edit-x, .size-tag, .size-pop, .tile[data-folder]")) (e.stopPropagation(), e.preventDefault());
+      if (!e.target.closest(".edit-x, button.size-tag, .size-pop, .tile[data-folder]")) (e.stopPropagation(), e.preventDefault());
     },
     true,
   );
