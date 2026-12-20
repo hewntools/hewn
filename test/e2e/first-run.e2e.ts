@@ -3848,6 +3848,87 @@ export const operations = {
     }
   });
 
+  await step("the owner's first smoke round of 0.4.17, its sixth item: in Edit Home a click on the size tag of a widget with one size opens nothing and Edit Home stays, as with a click anywhere else on a widget; the tag is no button, and on a phone a finger held on it lifts the widget; in WebKit and Firefox too where they're installed", async () => {
+    const before = await okJson("Home", ownerApi("/home"));
+    const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
+    const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-one-size-"));
+    cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
+    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "one-size-counter", name: "One Size Counter", widgets: m.widgets.map((w: any) => ({ ...w, sizes: ["medium"] })) }));
+    const installed = await sv.admin("install", { name: "One Size Counter", purpose: "A widget with one size", dir, wait: true });
+    rmSync(dir, { recursive: true, force: true });
+    if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    const WIDGET = '.home-grid > .tile-widget[aria-label="Count, One Size Counter widget"]';
+    const check = async (p: any, browserName: string) => {
+      await p.goto(`${web}/#/`);
+      await p.reload();
+      await p.locator(WIDGET).waitFor();
+      await p.locator(".home-edit").click();
+      await p.locator(".home-grid.editing").waitFor();
+      const tag = p.locator(`${WIDGET} .size-tag`);
+      if ((await tag.evaluate((t: Element) => t.tagName)) === "BUTTON") throw new Error(`${browserName}: a widget with one size has a button for its size tag`);
+      // Edit Home's tiles wiggle, so the click goes where the tag is, as in the click on a widget above.
+      const box = (await tag.boundingBox())!;
+      await p.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await p.waitForTimeout(400);
+      if (!p.url().endsWith("#/") || !(await p.locator(".home-grid.editing").count())) throw new Error(`${browserName}: a click on a one-size widget's size tag in Edit Home went to ${p.url()}`);
+      if (await p.locator(".size-pop").count()) throw new Error(`${browserName}: a one-size widget's size tag opened a row of sizes`);
+      await p.locator(".topbar button", { hasText: "Done" }).click();
+      await p.locator(".home-grid:not(.editing)").waitFor();
+    };
+    try {
+      await okJson("placing the widget", ownerApi("/home/widgets", "POST", { id: "one-size-counter", widget: "count", size: "medium" }));
+      await check(page, "Chromium");
+      // On a phone a finger held on that tag lifts the widget, as one held anywhere else on it does.
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      try {
+        await ctx.addCookies(await page.context().cookies());
+        const phone = await ctx.newPage();
+        const cdp = await ctx.newCDPSession(phone);
+        const touch = (type: "touchStart" | "touchEnd", at?: { x: number; y: number }) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [{ x: Math.round(at.x), y: Math.round(at.y) }] : [] });
+        await phone.goto(`${web}/#/`);
+        await phone.locator(WIDGET).waitFor();
+        await phone.keyboard.press("e");
+        await phone.locator(".home-grid.editing").waitFor();
+        const at = await phone.locator(`${WIDGET} .size-tag`).evaluate((t: Element) => {
+          t.scrollIntoView({ block: "center" });
+          const r = t.getBoundingClientRect();
+          return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+        });
+        await touch("touchStart", at);
+        await phone.waitForTimeout(400);
+        const lifted = await phone.locator(`${WIDGET}.tile-lifted`).count();
+        await touch("touchEnd");
+        if (lifted !== 1) throw new Error("a finger held on a one-size widget's size tag in Edit Home doesn't lift the widget");
+        await phone.waitForTimeout(400);
+        if (!phone.url().endsWith("#/") || !(await phone.locator(".home-grid.editing").count())) throw new Error(`a hold on a one-size widget's size tag went to ${phone.url()}`);
+        await phone.locator(".topbar button", { hasText: "Done" }).click();
+        await phone.locator(".home-grid:not(.editing)").waitFor();
+      } finally {
+        await ctx.close();
+      }
+      for (const [browserName, type] of [["WebKit", pw.webkit], ["Firefox", pw.firefox]] as const) {
+        if (!existsSync(type.executablePath())) {
+          console.log(`- ${browserName} isn't installed here: its click on a one-size widget's size tag is skipped`);
+          continue;
+        }
+        const other = await type.launch();
+        try {
+          const ctx = await other.newContext({ viewport: { width: 1000, height: 900 } });
+          await ctx.addCookies(await page.context().cookies());
+          await check(await ctx.newPage(), browserName);
+          console.log(`  ${browserName}: a click on a one-size widget's size tag opened nothing`);
+        } finally {
+          await other.close();
+        }
+      }
+    } finally {
+      const gone = await ownerApi("/capabilities/one-size-counter", "DELETE", { confirm: "one-size-counter" });
+      if (gone.status !== 200) throw new Error(`deleting one-size-counter: ${gone.status}`);
+      await okJson("Home's layout as it was", ownerApi("/home/layout", "PUT", { entries: before.layout.map(storedEntry), sort: null }));
+      await okJson("the tools' order as it was", ownerApi("/home/order", "PUT", { ids: orderBefore }));
+    }
+  });
+
   await step("a widget's sizes are shapes, never letters or words, in a tool's Widgets… sheet and in a proposed widget's pill and opened line; a screen reader hears each size's words (#390)", async () => {
     const before = await okJson("Home", ownerApi("/home"));
     const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
