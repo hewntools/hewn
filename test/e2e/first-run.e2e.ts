@@ -5855,11 +5855,20 @@ export const operations = {
       await phone.waitForTimeout(300);
       const order = () => phone.evaluate(() => [...document.querySelectorAll<HTMLElement>(".home-grid:not(.folder-grid) > .tile[data-id]")].map((el) => el.dataset.id!));
       if (ours(await order()) !== "finger-beta finger-gamma finger-alpha" || (await seen()).editing !== 1 || (await seen()).lifted) throw new Error(`a tool taken from its menu, let go past another: ${ours(await order())} ${said(await seen())}`);
+      // The long press it began with ended in a drag, not a click: the next tap on that tool is the owner's. Its × hides it
+      // at the first tap; shown again for what follows.
+      // (After the moment in which a tap is the drop's own and opens nothing: cameDown in enableTouchMove.)
+      await phone.waitForTimeout(500);
+      await tapOn("the moved tool's ×", phone.locator(`${T("finger-alpha")} .edit-x`));
+      if (!(await phone.locator(T("finger-alpha")).evaluate((el: HTMLElement) => el.hidden))) throw new Error("the first tap on the ×, after a tool was taken from its menu, didn't hide it");
       await tapOn("Done", phone.locator(".topbar button", { hasText: "Done" }));
       await phone.locator(".home-grid:not(.editing)").first().waitFor();
       const layout = async () => ours((await okJson("Home", ownerApi("/home"))).layout.filter((e: any) => e.type === "icon").map((e: any) => e.id));
       for (let i = 0; i < 50 && (await layout()) !== "finger-beta finger-gamma finger-alpha"; i++) await phone.waitForTimeout(100);
       if ((await layout()) !== "finger-beta finger-gamma finger-alpha") throw new Error(`the order saved with Done: ${await layout()}`);
+      await okJson("Finger Alpha on Home again", ownerApi("/home/icons/finger-alpha", "PUT", { shown: true }));
+      await phone.reload();
+      await phone.locator(T("finger-alpha")).waitFor();
 
       // Item 7: in Edit Home a tool held over another's middle and let go makes a folder. As the finger lifts, a box has the
       // focus (a phone's keyboard comes up only for a box focused in the owner's own touch), then the folder's name's.

@@ -1483,7 +1483,8 @@ function openFolder(f, tiles, { editing = () => false, out, byTouch, moved } = {
   // The focus it moves, onto its first tool as it opens and back to its tile as it closes, has a ring for a keyboard
   // only: after a tap or a click there is none (kit.js, quietFocus).
   quietFocus();
-  dlg.addEventListener("close", () => quietFocus());
+  // Only on its own tile: closed by a tool it opened, or by Home left, the focus may be on the next page by now.
+  dlg.addEventListener("close", () => f.el?.contains(document.activeElement) && quietFocus());
   // It opens out of its tile: it grows from the tile's middle (app.css). Its place is read without the growth, which
   // `offset` leaves out.
   const icon = f.el?.querySelector(".app-icon")?.getBoundingClientRect();
@@ -1708,6 +1709,7 @@ function enableTouchMove(grid, { movable = () => true, makesRoom = () => true, i
     if (menu || !document.querySelector(".menu.context")) return;
     if (e.cancelable) e.preventDefault();
     closeMenu();
+    el.forgetLongPress?.();
     // Edit Home's bar takes the header's place, and the tile may move with it: it is held where the finger held it.
     const was = el.getBoundingClientRect();
     edit?.();

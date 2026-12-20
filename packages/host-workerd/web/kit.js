@@ -757,7 +757,8 @@ document.addEventListener("keydown", () => (pressedByPointer = false), { capture
  * is, without its ring: taken off and put back, with `focusVisible: false`. The next key the owner presses shows it.
  */
 export function quietFocus(el = document.activeElement) {
-  if (!pressedByPointer || !el || el === document.body || !el.matches(":focus-visible")) return;
+  // A box to type in keeps its focus as it is: taken off, it would save a rename or close a phone's keyboard.
+  if (!pressedByPointer || !el || el === document.body || !el.matches(":focus-visible") || el.matches("input, textarea, select, [contenteditable]")) return;
   el.blur();
   el.focus({ focusVisible: false, preventScroll: true });
 }
@@ -1036,6 +1037,9 @@ export function withContextMenu(el, items, { title } = {}) {
   });
   for (const ev of ["pointerup", "pointerleave", "pointercancel", "pointermove"]) el.addEventListener(ev, () => (clearTimeout(timer), ev !== "pointermove" && (holding = false)));
   el.addEventListener("click", (e) => longPressed && (e.preventDefault(), e.stopImmediatePropagation(), (longPressed = false)), true);
+  // The long press went on as a drag (Home's tile taken from its menu): no click of its own follows, so the next tap
+  // (Edit Home's ×, a folder opened) is the owner's, not that one.
+  el.forgetLongPress = () => (longPressed = false);
   return el;
 }
 
