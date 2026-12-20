@@ -2786,6 +2786,10 @@ export const operations = {
     const installed = await sv.admin("install", { name: "Size Counter", purpose: "Sizes", dir, wait: true });
     rmSync(dir, { recursive: true, force: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    // Compact's cells (Edit Home's Spacing): there a widget is its own box. Between and Spacious scale it to their
+    // wider columns (the Spacing step).
+    const compactly = async (density: string) => ownerApi("/home/layout", "PUT", { entries: (await okJson("Home", ownerApi("/home"))).layout.map(storedEntry), density });
+    await okJson("Home at Compact", compactly("compact"));
     try {
       for (const size of ["small", "medium", "large"]) {
         const status = await page.evaluate((size: string) => fetch("/api/home/widgets", { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ id: "size-counter", widget: "count", size }) }).then((r) => r.status), size);
@@ -2932,6 +2936,7 @@ export const operations = {
         await okJson("Home's layout as it was", ownerApi("/home/layout", "PUT", { entries: laid }));
       }
     } finally {
+      await okJson("Home at Between again", compactly("between"));
       const gone = await page.evaluate(() => fetch("/api/capabilities/size-counter", { method: "DELETE", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ confirm: "size-counter" }) }).then((r) => r.status));
       if (gone !== 200) throw new Error(`deleting Size Counter: ${gone}`);
     }
@@ -3210,7 +3215,9 @@ export const operations = {
       await page.locator(WIDGET).waitFor();
       // The gaps, the widget's box, and how far the two-line name ("Spacing Counter" breaks at Home's 84 px) ends above
       // where the next row starts.
-      const seen = () =>
+      // Measured once the tiles have slid to their places (a spacing moves them).
+      const seen = async () => (await settled(page), seenNow());
+      const seenNow = () =>
         page.evaluate((selector: string) => {
           const grid = document.querySelector<HTMLElement>(".home-grid")!;
           const css = getComputedStyle(grid);
@@ -3231,7 +3238,8 @@ export const operations = {
           const edges = Math.max(off(wr.left - g.left - (cell - 68) / 2, step), off(wr.right - g.left - (cell + 68) / 2, step), off(wr.top - g.top, 60 + parseFloat(css.rowGap)));
           // Drawn at its spec box (338 × 158) scaled: the same shape at every spacing.
           const shape = Math.abs(w.offsetHeight - (w.offsetWidth * 158) / 338) <= 1;
-          return { cols, n, order, cell, edges, shape, wide: w.offsetWidth, gaps: `${css.columnGap} ${css.rowGap}`, x: parseFloat(css.columnGap), y: parseFloat(css.rowGap), box: `${w.offsetWidth}×${w.offsetHeight}`, lines, under: Math.round(tile.offsetTop + tile.offsetHeight + parseFloat(css.rowGap) - (label.offsetTop + tile.offsetTop + label.offsetHeight)) };
+          const inside = wr.left >= 0 && wr.right <= document.documentElement.clientWidth;
+          return { cols, n, order, cell, edges, shape, inside, at: `${Math.round(wr.left)}–${Math.round(wr.right)} of ${document.documentElement.clientWidth}, grid ${Math.round(g.left)}–${Math.round(g.right)}`, wide: w.offsetWidth, gaps: `${css.columnGap} ${css.rowGap}`, x: parseFloat(css.columnGap), y: parseFloat(css.rowGap), box: `${w.offsetWidth}×${w.offsetHeight}`, lines, under: Math.round(tile.offsetTop + tile.offsetHeight + parseFloat(css.rowGap) - (label.offsetTop + tile.offsetTop + label.offsetHeight)) };
         }, WIDGET);
       const between = await seen();
       if (between.lines !== 2) throw new Error(`"Spacing Counter" on Home is on ${between.lines} lines, not two`);
@@ -3268,7 +3276,8 @@ export const operations = {
       // Fewer, wider columns where the window has less room, as many as fit at the spacing's step; the order is the same
       // at every spacing. At 625 px (Home 578–593 px wide inside its padding, with or without a scrollbar), 5 columns
       // fit at Between (513 px) but not 6 (620), and 4 at Spacious (474) but not 5 (598). A 390 px phone has 3 at both,
-      // 112 px apart, and a medium widget covers the row's 3 icons: 2 × 112 + 68 = 292.
+      // 112 px apart; a medium widget across them (2 × 112 + 68 = 292 px) is drawn no smaller than its own 338 × 158,
+      // so a tool's 36 px buttons stay 36, inside the window.
       if (spacious.order !== between.order || compact.order !== between.order) throw new Error(`Home's order changes with its spacing: ${between.order} / ${compact.order} / ${spacious.order}`);
       if (spacious.n < 6) throw new Error(`only ${spacious.n} columns of tiles on Home: too few to see a column go`);
       await page.setViewportSize({ width: 625, height: 900 });
@@ -3279,9 +3288,13 @@ export const operations = {
         const narrowBetween = await seen();
         if (narrowBetween.cols !== 5 || narrowBetween.cell !== 85 || narrowBetween.order !== between.order) throw new Error(`Between at 625 px: ${narrowBetween.cols} columns of ${narrowBetween.cell} px, not 5 of 85; order ${narrowBetween.order}`);
         await page.setViewportSize({ width: 390, height: 900 });
+        // The row, open as the window narrows, is placed again inside it: Home isn't pushed sideways.
+        await page.waitForFunction(() => { const r = document.querySelector(".spacing-pop")!.getBoundingClientRect(); return r.left >= 0 && r.right <= document.documentElement.clientWidth && scrollX === 0; }, null, { timeout: 2000 }).catch(async () => {
+          throw new Error(`Spacing's row, open as the window narrowed to 390 px: ${await page.evaluate(() => { const r = document.querySelector(".spacing-pop")!.getBoundingClientRect(); return `${Math.round(r.left)}–${Math.round(r.right)} of ${document.documentElement.clientWidth}, scrolled ${scrollX}`; })}`);
+        });
         await row.locator("button", { hasText: "Spacious" }).click();
         const phone = await seen();
-        if (phone.cols !== 3 || phone.cell !== 90 || phone.wide !== 292 || !phone.shape || phone.edges > 1) throw new Error(`Spacious at 390 px: ${phone.cols} columns of ${phone.cell} px, a medium widget ${phone.box}, ${phone.edges} px off`);
+        if (phone.cols !== 3 || phone.cell !== 90 || phone.box !== "338×158" || !phone.inside) throw new Error(`Spacious at 390 px: ${phone.cols} columns of ${phone.cell} px, a medium widget ${phone.box}${phone.inside ? "" : `, past the window's edge (${phone.at})`}`);
       } finally {
         await page.setViewportSize({ width: 1000, height: 900 });
       }
@@ -3309,7 +3322,7 @@ export const operations = {
       }
       await page.reload();
       await page.locator(WIDGET).waitFor();
-      if ((await seen()).y !== 70) throw new Error("Home after a reload isn't at Spacious");
+      if ((await seen()).cell !== 102) throw new Error("Home after a reload isn't at Spacious");
 
       // The add sheet: the tool's two widgets one under another, a size picked in either, never one in each.
       await page.keyboard.press("e");
@@ -3628,7 +3641,18 @@ export const operations = {
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
     const sizesOnHome = async () => (await okJson("Home", ownerApi("/home"))).layout.filter((e: any) => e.type === "widget" && e.id === "edit-counter").map((e: any) => e.size).join(" ");
     const WIDGET = '.home-grid > .tile-widget[aria-label="Count, Edit Counter widget"]';
-    const BOX: Record<string, string> = { small: "158×158", medium: "338×158", large: "338×354" };
+    // A size's box as Home draws it at its spacing (Between unless picked): the spec's box (158 × 158, 338 × 158,
+    // 338 × 354) scaled to cover 2 columns, or 4 for a medium or large one (3 where the row has 3), icon edge to icon edge.
+    const boxFor = (p: any, size: string) =>
+      p.evaluate((size: string) => {
+        const css = getComputedStyle(document.querySelector(".home-grid")!);
+        const [w, h] = ({ small: [158, 158], medium: [338, 158], large: [338, 354] } as Record<string, number[]>)[size];
+        const step = parseFloat(css.getPropertyValue("--step"));
+        const cols = Math.min(parseFloat(css.getPropertyValue("--cap")), parseFloat(css.getPropertyValue("--fit")));
+        const k = Math.min(size === "small" ? 2 : 4, cols);
+        const s = Math.max(1, ((k - 1) * step + 68) / w);
+        return `${Math.round(w * s)}×${Math.round(h * s)}`;
+      }, size);
     const boxOf = async (p: any, selector: string) => {
       const b = (await p.locator(selector).first().boundingBox())!;
       return `${Math.round(b.width)}×${Math.round(b.height)}`;
@@ -3751,7 +3775,7 @@ export const operations = {
       await tag.click();
       await row.nth(2).click();
       if ((await page.locator(".size-pop").count()) !== 0) throw new Error("the row stays open after a pick");
-      if ((await boxOf(page, WIDGET)) !== BOX.large || (await tag.getAttribute("aria-label")) !== "Size: Large, 4 by 4") throw new Error(`after picking Large: ${await boxOf(page, WIDGET)}, ${await tag.getAttribute("aria-label")}`);
+      if ((await boxOf(page, WIDGET)) !== (await boxFor(page, "large")) || (await tag.getAttribute("aria-label")) !== "Size: Large, 4 by 4") throw new Error(`after picking Large: ${await boxOf(page, WIDGET)}, ${await tag.getAttribute("aria-label")}`);
 
       // The corner: dragged towards the medium box, an outline snaps to it; letting go sets the size.
       const grip = (await page.locator(`${WIDGET} .resize-grip`).boundingBox())!;
@@ -3759,15 +3783,15 @@ export const operations = {
       await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
       await page.mouse.down();
       await page.mouse.move(at.x + 320, at.y + 170, { steps: 4 });
-      if ((await boxOf(page, `${WIDGET} .resize-outline`)) !== BOX.medium) throw new Error(`the outline at the medium box: ${await boxOf(page, `${WIDGET} .resize-outline`)}`);
-      if ((await boxOf(page, WIDGET)) !== BOX.large) throw new Error("the widget changed size before the corner was let go");
+      if ((await boxOf(page, `${WIDGET} .resize-outline`)) !== (await boxFor(page, "medium"))) throw new Error(`the outline at the medium box: ${await boxOf(page, `${WIDGET} .resize-outline`)}`);
+      if ((await boxOf(page, WIDGET)) !== (await boxFor(page, "large"))) throw new Error("the widget changed size before the corner was let go");
       await page.mouse.up();
-      if ((await page.locator(".resize-outline").count()) || (await boxOf(page, WIDGET)) !== BOX.medium) throw new Error(`after the corner's drag: ${await boxOf(page, WIDGET)}`);
+      if ((await page.locator(".resize-outline").count()) || (await boxOf(page, WIDGET)) !== (await boxFor(page, "medium"))) throw new Error(`after the corner's drag: ${await boxOf(page, WIDGET)}`);
       // In Edit Home a widget has no menu (the owner's smoke pass of 0.4.17): a right-click opens none, and its size stays
       // the tag's and the corner's to change.
       await page.locator(WIDGET).click({ button: "right", position: { x: 20, y: 20 } });
       await page.waitForTimeout(250);
-      if ((await page.locator(".menu.context").count()) || !(await page.locator(".home-grid.editing").count()) || (await boxOf(page, WIDGET)) !== BOX.medium) throw new Error(`in Edit Home, a right-click on the widget: menus ${await page.locator(".menu.context").count()}, ${await boxOf(page, WIDGET)}`);
+      if ((await page.locator(".menu.context").count()) || !(await page.locator(".home-grid.editing").count()) || (await boxOf(page, WIDGET)) !== (await boxFor(page, "medium"))) throw new Error(`in Edit Home, a right-click on the widget: menus ${await page.locator(".menu.context").count()}, ${await boxOf(page, WIDGET)}`);
       await page.locator(".topbar button", { hasText: "Done" }).click();
       await page.locator(`.home-grid:not(.editing) > .tile-widget`).first().waitFor();
       if ((await sizesOnHome()) !== "medium") throw new Error(`Done saved ${await sizesOnHome()}`);
@@ -3791,14 +3815,14 @@ export const operations = {
       // Picked from the keyboard: the menu goes, and the focus is on the widget's tile again, not on nothing.
       await page.keyboard.press("Enter");
       await menu.waitFor({ state: "detached" });
-      if ((await boxOf(page, WIDGET)) !== BOX.large) throw new Error(`after the menu's Large, from the keyboard: ${await boxOf(page, WIDGET)}`);
+      if ((await boxOf(page, WIDGET)) !== (await boxFor(page, "large"))) throw new Error(`after the menu's Large, from the keyboard: ${await boxOf(page, WIDGET)}`);
       const focused = await page.evaluate(() => `${document.activeElement?.tagName}.${document.activeElement?.className} in ${document.activeElement?.parentElement?.className}`);
       if (!/^BUTTON\.tile-open in tile-widget w-large/.test(focused)) throw new Error(`after a size picked in the menu from the keyboard the focus is on ${focused}`);
       await page.locator(WIDGET).click({ button: "right" });
       await menu.waitFor();
       await menu.locator('.size-shapes button[aria-label="Small, 2 by 2"]').click();
       if (await menu.count()) throw new Error("the menu stays open after a size is picked");
-      if ((await boxOf(page, WIDGET)) !== BOX.small) throw new Error(`after the menu's Small: ${await boxOf(page, WIDGET)}`);
+      if ((await boxOf(page, WIDGET)) !== (await boxFor(page, "small"))) throw new Error(`after the menu's Small: ${await boxOf(page, WIDGET)}`);
       for (let i = 0; (await sizesOnHome()) !== "small"; i++) {
         if (i > 20) throw new Error(`the menu's size isn't saved: ${await sizesOnHome()}`);
         await page.waitForTimeout(100);
@@ -3869,7 +3893,7 @@ export const operations = {
         await phone.locator(".home-grid.editing").waitFor();
         await phone.locator(`${WIDGET} .size-tag`).first().tap();
         await phone.locator(`${WIDGET} .size-pop .size-shapes button[aria-label="Medium, 4 by 2"]`).tap();
-        if ((await boxOf(phone, WIDGET)) !== BOX.medium) throw new Error(`on a phone, after the row's Medium: ${await boxOf(phone, WIDGET)}`);
+        if ((await boxOf(phone, WIDGET)) !== (await boxFor(phone, "medium"))) throw new Error(`on a phone, after the row's Medium: ${await boxOf(phone, WIDGET)}`);
         if (await phone.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error("on a phone Edit Home scrolls sideways");
         await phone.screenshot({ path: shot("edit-home-sizes-phone"), fullPage: true });
         // A finger drags the corner too: the outline snaps to the small box, and letting go sets it. The tile isn't lifted.
@@ -3887,9 +3911,9 @@ export const operations = {
           await phone.waitForTimeout(40);
         }
         await phone.waitForTimeout(200);
-        if ((await phone.locator(".resize-outline").count()) !== 1 || (await boxOf(phone, `${WIDGET} .resize-outline`)) !== BOX.small || (await phone.locator(".tile-lifted").count())) throw new Error(`a finger on the corner: ${await phone.locator(".resize-outline").count()} outline, ${await phone.locator(".tile-lifted").count()} lifted`);
+        if ((await phone.locator(".resize-outline").count()) !== 1 || (await boxOf(phone, `${WIDGET} .resize-outline`)) !== (await boxFor(phone, "small")) || (await phone.locator(".tile-lifted").count())) throw new Error(`a finger on the corner: ${await phone.locator(".resize-outline").count()} outline, ${await phone.locator(".tile-lifted").count()} lifted`);
         await touch("touchEnd");
-        if ((await phone.locator(".resize-outline").count()) || (await boxOf(phone, WIDGET)) !== BOX.small) throw new Error(`on a phone, after the corner's drag: ${await boxOf(phone, WIDGET)}`);
+        if ((await phone.locator(".resize-outline").count()) || (await boxOf(phone, WIDGET)) !== (await boxFor(phone, "small"))) throw new Error(`on a phone, after the corner's drag: ${await boxOf(phone, WIDGET)}`);
         // The add sheet on a phone: the sizes don't fit side by side, so a small bar under them shows how much is in
         // view, and follows the row as it scrolls.
         await phone.locator(".topbar button", { hasText: "+ Add widget" }).tap();
@@ -5422,6 +5446,7 @@ export const operations = {
       // Outside Edit Home: Sort Gamma dragged before Sort Alpha, inside the panel.
       await page.locator(F).click();
       await page.locator(PANEL).waitFor();
+      await settled(page); // the panel grows out of its tile first
       await drag(await on(IN("sort-gamma")), await on(IN("sort-alpha"), 0.1));
       if ((await panelOrder()) !== "sort-gamma sort-alpha sort-beta") throw new Error(`the panel after a drag: ${await panelOrder()}`);
       if ((await page.locator(PANEL).count()) !== 1) throw new Error("the folder closed on a drag inside it");
@@ -5433,6 +5458,7 @@ export const operations = {
       // Earlier and Later in a tool's menu, in the open panel: the last one has Earlier only.
       await page.locator(F).click();
       await page.locator(PANEL).waitFor();
+      await settled(page); // the panel grows out of its tile first
       await page.locator(IN("sort-beta")).click({ button: "right" });
       await page.locator(".menu.context").waitFor();
       const can = await page.locator(".menu.context .menu-pair button:not([disabled])").evaluateAll((bs: Element[]) => bs.map((b) => b.getAttribute("aria-label")).join());
@@ -5452,6 +5478,7 @@ export const operations = {
       await page.locator(".home-grid.editing").waitFor();
       await page.locator(F).click();
       await page.locator(PANEL).waitFor();
+      await settled(page); // the panel grows out of its tile first
       await drag(await on(IN("sort-alpha")), await on(IN("sort-beta"), 0.1));
       if ((await panelOrder()) !== "sort-alpha sort-beta sort-gamma") throw new Error(`the panel after a drag in Edit Home: ${await panelOrder()}`);
       await page.keyboard.press("Escape");
@@ -5474,6 +5501,7 @@ export const operations = {
         await phone.locator(".home-grid.editing").waitFor();
         await phone.locator(F).tap();
         await phone.locator(PANEL).waitFor();
+        await settled(phone);
         const centre = async (sel: string, fx = 0.5) => {
           const b = (await phone.locator(`${sel} .tile-icon > .app-icon`).first().boundingBox())!;
           return { x: b.x + b.width * fx, y: b.y + b.height / 2 };
@@ -5722,7 +5750,16 @@ export const operations = {
         const status = await api("/api/home/widgets", "POST", { id: "own-widget", widget, size });
         if (status !== 200) throw new Error(`placing ${widget} at ${size}: ${status}`);
       }
-      const BOX: Record<string, [number, number]> = { strip: [158, 60], small: [158, 158], medium: [338, 158], large: [338, 354] };
+      // A size's box (strip 158 × 60, small 158 × 158, medium 338 × 158, large 338 × 354) as Home draws it at its
+      // spacing (Between): scaled to cover 2 columns, or 4 for a medium or large one (3 where the row has 3).
+      const boxOn = (p: any, size: string) =>
+        p.evaluate((size: string) => {
+          const css = getComputedStyle(document.querySelector(".home-grid")!);
+          const [w, h] = ({ strip: [158, 60], small: [158, 158], medium: [338, 158], large: [338, 354] } as Record<string, number[]>)[size];
+          const k = Math.min(size === "strip" || size === "small" ? 2 : 4, parseFloat(css.getPropertyValue("--cap")), parseFloat(css.getPropertyValue("--fit")));
+          const s = Math.max(1, ((k - 1) * parseFloat(css.getPropertyValue("--step")) + 68) / w);
+          return [Math.round(w * s), Math.round(h * s)];
+        }, size);
       for (const width of [1280, 390]) {
         for (const scheme of ["light", "dark"] as const) {
           const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: scheme, ...(width < 640 ? { isMobile: true, hasTouch: true } : {}) });
@@ -5739,7 +5776,8 @@ export const operations = {
             const boxes = await tiles.evaluateAll((all: Element[]) => all.map((w) => [w.className.match(/w-(\w+)/)![1], Math.round(w.getBoundingClientRect().width), Math.round(w.getBoundingClientRect().height), !!w.querySelector(".jw-own > .app-icon.jw-mark")]));
             if (boxes.map((b: unknown[]) => b[0]).join() !== "strip,small,medium,large") throw new Error(`${where}: the sizes on Home are ${boxes.map((b: unknown[]) => b[0])}`);
             for (const [size, w, h, icon] of boxes as [string, number, number, boolean][]) {
-              if (w !== BOX[size][0] || h !== BOX[size][1]) throw new Error(`${where}: a ${size} widget is ${w} × ${h}, not ${BOX[size].join(" × ")}`);
+              const box = await boxOn(p, size);
+              if (Math.abs(w - box[0]) > 1 || Math.abs(h - box[1]) > 1) throw new Error(`${where}: a ${size} widget is ${w} × ${h}, not ${box.join(" × ")}`);
               if (!icon) throw new Error(`${where}: the ${size} widget has no icon of its tool in the corner`);
             }
             // Inside each frame: the layout for that size, filled, in the page's light or dark, on a clear background.
@@ -5898,9 +5936,10 @@ export const operations = {
               // The page's policy has no inline styles: the rule goes into one of its own sheets.
               const sheet = [...document.styleSheets].at(-1)!;
               if (wide) sheet.insertRule(`.jw-strip > .jw-empty { letter-spacing: ${(wide - own) / words.textContent!.length}px; }`, sheet.cssRules.length);
-              // A line that ends in "…" has two boxes, side by side: lines are counted by where they start.
+              // A line that ends in "…" has two boxes, side by side: lines are counted by where they start. Its width is
+              // in the strip's own px: Home draws the strip scaled to its columns (Edit Home's Spacing).
               const lines = new Set([...text.getClientRects()].map((box) => Math.round(box.top))).size;
-              return { text: el.textContent, lines, cut: el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1, whole: words.scrollWidth <= words.clientWidth, width: text.getBoundingClientRect().width };
+              return { text: el.textContent, lines, cut: el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1, whole: words.scrollWidth <= words.clientWidth, width: text.getBoundingClientRect().width / (el.getBoundingClientRect().width / (el as HTMLElement).offsetWidth) };
             }, [wide, own]);
             own ||= said.width;
             const { width, ...shows } = said;
@@ -5984,6 +6023,10 @@ export const operations = {
           await turned.close();
         }
       }
+      // At Compact, 4 columns: two small widgets side by side and a medium one, so one mark's tooltip ends at its tile's
+      // edge and one is pulled back in (#376). (At Between and Spacious a phone has 3, and a small widget starts its row.)
+      const spaced = async (density: string) => okJson(`Home at ${density}`, ownerApi("/home/layout", "PUT", { entries: (await okJson("Home", ownerApi("/home"))).layout.map(storedEntry), density }));
+      await spaced("compact");
       const ctx = await browser.newContext({ viewport: { width: 390, height: 900 }, isMobile: true, hasTouch: true });
       await ctx.addCookies(await page.context().cookies());
       const p = await ctx.newPage();
@@ -6078,6 +6121,7 @@ export const operations = {
         if (moved.sideways || moved.tips.some((t) => !t.inside)) throw new Error(`after Move later, the marks' tooltips: ${JSON.stringify(moved)}`);
       } finally {
         await ctx.close();
+        await spaced("between");
       }
     } finally {
       const gone = await api("/api/capabilities/own-widget", "DELETE", { confirm: "own-widget" });
@@ -6370,7 +6414,11 @@ export const operations = {
             await press("Tick Post the letter");
             await p.waitForFunction(() => (window as any).heldDrawn.length > 0, null, { timeout: 10_000 });
             // The tile resized meanwhile: the frame says "drawn" for its new size, with no number, which answers no draw.
-            await big.evaluate((el: HTMLElement) => (el.style.width = `${el.offsetWidth - 24}px`));
+            // (Its frame is in the tile's .widget-slot, drawn at the size's box and scaled to Home's columns: the slot is what resizes it.)
+            await big.evaluate((el: HTMLElement) => {
+              const slot = el.querySelector<HTMLElement>(".widget-slot") ?? el;
+              slot.style.width = `${slot.offsetWidth - 24}px`;
+            });
             await p.waitForFunction(() => (window as any).unnumbered > 0, null, { timeout: 5000 });
             await press("Tick Water the fern");
             await p.waitForTimeout(400);

@@ -181,7 +181,7 @@ Each step shows how long it took. You can leave: it keeps building. A failed bui
 
 On a narrow screen, Home is a four-column grid, the menu folds into ☰ (the Inbox stays), and tools open full screen, with **•••** alone in the top bar so the tool's name has the room (**Change** and, under **Manage**, **Share…** are in it); a long name ends in …, there and on a version's page. The other pages work on a phone, but are laid out for a computer. Settings' sections wrap onto a second row, and **Appearance**'s choice sits under its name. To reach Hewn from your phone at all, see [Using Hewn from anywhere](remote-access.md).
 
-![Home on a phone: tools in a four-column grid, the menu folded into ☰ next to the Inbox, and widgets full width below](images/phone-home.png)
+![Home on a phone: tools in a three-column grid, the menu folded into ☰ next to the Inbox, and widgets below as wide as the tools' row](images/phone-home.png)
 
 On a narrow screen, a tool's Info page and a connection's page stack their head: the icon and the name, then the rest at full width (the purpose and **Open**; a connection's status and **Set up**).
 

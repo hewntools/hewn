@@ -162,8 +162,10 @@ code.token { overflow-wrap: anywhere; }
 .home-grid > .tile-widget { place-self: start center; width: calc(var(--s) * var(--spec-w) * 1px); height: calc(var(--s) * var(--spec-h) * 1px); transition-property: none; }
 /* Its edges are the icons': it covers --k columns (2, or 4 for a medium or large one, never more than the row has),
    from the left edge of the first one's 68 px tile to the right edge of the last one's, and is drawn at its spec box
-   scaled to that width (--s: 1 at Compact, where the spec's boxes are the grid's). --step is a column and its gap. */
-.home-grid > .tile-widget { --k: 2; --spec-w: 158; --spec-h: 158; --s: calc(((var(--k) - 1) * var(--step) + 68) / var(--spec-w)); }
+   scaled to that width (--s: 1 at Compact, where the spec's boxes are the grid's). --step is a column and its gap.
+   Never under 1: a tool's 36 px buttons stay 36, so a phone's medium or large is its own 338 px, a little wider than
+   its row's 3 icons (292 px from edge to edge), centred across them. */
+.home-grid > .tile-widget { --k: 2; --spec-w: 158; --spec-h: 158; --s: max(1, ((var(--k) - 1) * var(--step) + 68) / var(--spec-w)); }
 .home-grid > .tile-widget:is(.w-small, .w-strip, .w-medium, .w-large) { grid-column: span var(--k); }
 .home-grid > .tile-widget.w-strip { --spec-h: 60; }
 .home-grid > .tile-widget.w-medium { --k: 4; --spec-w: 338; }

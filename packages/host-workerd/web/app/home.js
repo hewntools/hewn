@@ -1156,8 +1156,23 @@ function spacingPicker(get, set) {
     pop = null;
     btn.setAttribute("aria-expanded", "false");
     document.removeEventListener("pointerdown", outside, true);
+    removeEventListener("resize", place);
   };
   const outside = (e) => !inside(e.target) && shut();
+  // Under the button's bar, inside the window, the margin a window's edge keeps (--s3): a phone's bar has Spacing near
+  // its right edge. Placed again when the window changes size: the bar moves, and may wrap.
+  const place = () => {
+    // Gone with Edit Home's bar (Done, or Home drawn again): nothing to place.
+    if (!pop?.isConnected || !btn.isConnected) return void removeEventListener("resize", place);
+    const [bar, box] = [wrap().getBoundingClientRect(), host().getBoundingClientRect()];
+    pop.style.translate = "";
+    pop.style.left = `${bar.left - box.left - 4}px`;
+    pop.style.top = `${bar.bottom - box.top + 10}px`;
+    const edge = parseFloat(getComputedStyle(pop).getPropertyValue("--s3")) || 0;
+    const r = pop.getBoundingClientRect();
+    const past = Math.max(0, r.right - (document.documentElement.clientWidth - edge));
+    if (past) pop.style.translate = `${-Math.min(past, r.left - edge)}px 0`;
+  };
   const tabbed = (e) => e.key === "Tab" && setTimeout(() => pop && !inside(document.activeElement) && shut());
   btn.addEventListener("keydown", tabbed);
   // Esc on the button, with the row open (Shift+Tab back from it), shuts the row, not Edit Home.
@@ -1171,14 +1186,8 @@ function spacingPicker(get, set) {
     pop.addEventListener("keydown", (e) => e.key === "Escape" && (e.stopPropagation(), shut(), btn.focus()));
     pop.addEventListener("keydown", tabbed);
     host().append(pop);
-    const [bar, box] = [wrap().getBoundingClientRect(), host().getBoundingClientRect()];
-    pop.style.left = `${bar.left - box.left - 4}px`;
-    pop.style.top = `${bar.bottom - box.top + 10}px`;
-    // Inside the window, the margin a window's edge keeps (--s3): a phone's bar has Spacing near its right edge.
-    const edge = parseFloat(getComputedStyle(pop).getPropertyValue("--s3")) || 0;
-    const r = pop.getBoundingClientRect();
-    const past = Math.max(0, r.right - (document.documentElement.clientWidth - edge));
-    if (past) pop.style.translate = `${-Math.min(past, r.left - edge)}px 0`;
+    place();
+    addEventListener("resize", place);
     btn.setAttribute("aria-expanded", "true");
     pop.querySelector('[aria-pressed="true"]')?.focus();
     document.addEventListener("pointerdown", outside, true);
@@ -1248,7 +1257,8 @@ function sizeControls(grid, w) {
     // The row's columns: the window's (--cap) or those that fit (--fit), whichever is fewer; not the tiles' count.
     const cols = Math.min(parseFloat(css.getPropertyValue("--cap")) || 8, parseFloat(css.getPropertyValue("--fit")) || 16);
     const k = Math.min(/^(small|strip)$/.test(size) ? 2 : 4, cols);
-    const s = ((k - 1) * step + 68) / w;
+    // Never under its own box: a tool's 36 px buttons stay 36 (a phone's medium is wider than its 3 icons).
+    const s = Math.max(1, ((k - 1) * step + 68) / w);
     return [Math.round(w * s), Math.round(h * s)];
   };
   grip.addEventListener("mousedown", (e) => e.preventDefault()); // no drag of the tile itself
