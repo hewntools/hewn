@@ -147,6 +147,8 @@ code.token { overflow-wrap: anywhere; }
 .home-grid .tile input.rename { width: 84px; }
 /* A tile is no text to select (-webkit-user-select: none, which Safari reads), and in Safari a box inside such a tile takes no typing: its name's box can be typed in (smoke round 2 of 0.4.17, #7). */
 .tile input.rename { -webkit-user-select: text; user-select: text; }
+/* A new folder's name on a touch screen: the box that holds the keyboard up until the name's box is there (home.js holdKeyboard), out of sight. At least 16 px: a phone's browser zooms in on a box with smaller letters. */
+body > input.keyboard-stand-in { position: fixed; left: 0; top: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; font-size: var(--fs-lg); pointer-events: none; }
 .tile .more { opacity: 0; cursor: pointer; transition: opacity var(--dur) var(--ease); }
 .tile:hover .more, .tile:has(> .tile-open:focus-visible) .more { opacity: 1; }
 /* A tile's open action (kit.js, tileOpener): over the whole tile, for the keyboard and a screen reader, with the

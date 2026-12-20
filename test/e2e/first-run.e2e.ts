@@ -5570,7 +5570,7 @@ export const operations = {
     }
   });
 
-  await step("smoke round 2 of 0.4.17 on a phone: outside Edit Home a long press opens a tool's menu, which stays when the finger lifts, and a finger that moves on after it closes the menu, opens Edit Home and takes the tool to where it lets go (#8); a folder made by a finger has a box focused as the finger lifts, so the keyboard comes up, then its name's box, and a finger on that box gives it the focus anew, the box selectable inside a tile that isn't, and no drag source meanwhile (#7) (#267)", async () => {
+  await step("smoke round 2 of 0.4.17 on a phone: outside Edit Home a swipe that starts on a tool scrolls Home, a long press opens the tool's menu, which stays when the finger lifts, and a finger that moves on after it closes the menu, opens Edit Home and takes the tool to where it lets go (item 8); a folder made by a finger has a box focused as the finger lifts, so the keyboard comes up, then its name's box; a finger on that box gives it the focus anew, and one that swipes instead keeps the name; the box is selectable inside a tile that isn't, and no drag source meanwhile (item 7)", async () => {
     const { install, saved } = folders;
     const before = await okJson("Home", ownerApi("/home"));
     const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
@@ -5615,7 +5615,31 @@ export const operations = {
       await phone.goto(`${web}/#/`);
       await phone.locator(T("finger-gamma")).waitFor();
 
-      // #8: a long press that doesn't move opens the tool's menu, and it stays once the finger lifts; Edit Home stays shut.
+      // Item 8. Outside Edit Home a swipe that starts on a tool scrolls Home, as ever (Home's grid now asks before it
+      // scrolls there too): no menu, no Edit Home, nothing lifted. A short window, so Home has room to scroll.
+      await phone.setViewportSize({ width: 390, height: 300 });
+      await phone.evaluate(() => scrollTo(0, 0));
+      const swipe = await phone.evaluate(() => {
+        const icon = [...document.querySelectorAll(".home-grid:not(.folder-grid) > .tile[data-id] .tile-icon > .app-icon")].map((el) => el.getBoundingClientRect()).find((r) => r.top > 0 && r.bottom < 280)!;
+        return { x: icon.left + icon.width / 2, y: icon.top + icon.height / 2 };
+      });
+      await touch("touchStart", swipe);
+      for (let i = 1; i <= 6; i++) {
+        await touch("touchMove", { x: swipe.x, y: swipe.y - i * 25 });
+        await phone.waitForTimeout(40);
+      }
+      const swiping = await seen();
+      await touch("touchEnd");
+      await phone.waitForFunction(() => scrollY > 20, undefined, { timeout: 3000 }).catch(() => {
+        throw new Error("outside Edit Home a swipe that starts on a tool doesn't scroll Home");
+      });
+      await phone.waitForTimeout(700);
+      const swiped = await seen();
+      if (swiping.lifted || swiping.editing || swiped.menu || swiped.editing || swiped.lifted) throw new Error(`a swipe on a tool outside Edit Home: ${said(swiping)} ${said(swiped)}`);
+      await phone.setViewportSize({ width: 390, height: 844 });
+      await phone.evaluate(() => scrollTo(0, 0));
+
+      // A long press that doesn't move opens the tool's menu, and it stays once the finger lifts; Edit Home stays shut.
       const alpha = await at(T("finger-alpha"));
       await touch("touchStart", alpha);
       await phone.waitForTimeout(800);
@@ -5652,7 +5676,7 @@ export const operations = {
       for (let i = 0; i < 50 && (await layout()) !== "finger-beta finger-gamma finger-alpha"; i++) await phone.waitForTimeout(100);
       if ((await layout()) !== "finger-beta finger-gamma finger-alpha") throw new Error(`the order saved with Done: ${await layout()}`);
 
-      // #7: in Edit Home a tool held over another's middle and let go makes a folder. As the finger lifts, a box has the
+      // Item 7: in Edit Home a tool held over another's middle and let go makes a folder. As the finger lifts, a box has the
       // focus (a phone's keyboard comes up only for a box focused in the owner's own touch), then the folder's name's.
       await phone.locator(".home-edit").tap();
       await phone.locator(".home-grid.editing").waitFor();
@@ -5676,6 +5700,29 @@ export const operations = {
         standIns: document.querySelectorAll(".keyboard-stand-in").length,
       }));
       if (!ready.focused || ready.value !== "Folder" || ready.selectable !== "text" || ready.tileDrags || ready.standIns) throw new Error(`a new folder's name, made by a finger: ${said(ready)}`);
+      // A finger that goes down on the box, as its first, and swipes on: the box let its focus go, and no tap gives it
+      // back. The name is kept as it is, as with a tap elsewhere, and the folder is a drag source again.
+      const onBox = await box.evaluate((i: HTMLInputElement) => {
+        const r = i.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      });
+      await touch("touchStart", onBox);
+      await glide(onBox, { x: onBox.x, y: onBox.y + 60 });
+      await touch("touchEnd");
+      await box.waitFor({ state: "detached", timeout: 3000 }).catch(() => {
+        throw new Error("a swipe that started on a new folder's name left its box there without the focus");
+      });
+      if (!(await phone.locator(F).evaluate((el: HTMLElement) => el.draggable)) || (await phone.locator(`${F} .tile-label`).textContent()) !== "Folder") throw new Error("after a swipe that started on a new folder's name");
+      // Its menu's Rename puts the name in a box with the focus again (outside Edit Home, where the menu has it).
+      await phone.locator(".topbar button", { hasText: "Done" }).tap();
+      await phone.locator(".home-grid:not(.editing)").first().waitFor();
+      const folderAt = await at(F);
+      await touch("touchStart", folderAt);
+      await phone.waitForTimeout(800);
+      await touch("touchEnd");
+      await phone.locator(".menu.context button", { hasText: "Rename" }).tap();
+      await box.waitFor();
+      if (!(await box.evaluate((i: HTMLInputElement) => document.activeElement === i))) throw new Error("Rename in a folder's menu: its box hasn't the focus");
       // A finger on the box that has the focus already: it gets the focus anew (an iPhone brings its keyboard up then), and
       // the name is still there to type.
       await box.evaluate((i: HTMLInputElement) => i.addEventListener("focus", () => ((window as any).refocused = ((window as any).refocused ?? 0) + 1)));
@@ -5687,8 +5734,6 @@ export const operations = {
       await phone.keyboard.press("Enter");
       await saved("a folder made by a finger, named", ["Pair: finger-alpha finger-beta"]);
       if (!(await phone.locator(F).evaluate((el: HTMLElement) => el.draggable))) throw new Error("a folder named is no drag source again");
-      await phone.locator(".topbar button", { hasText: "Done" }).tap();
-      await phone.locator(".home-grid:not(.editing)").first().waitFor();
     } finally {
       await ctx.close();
       await folders.restore(["finger-alpha", "finger-beta", "finger-gamma"], before, orderBefore);

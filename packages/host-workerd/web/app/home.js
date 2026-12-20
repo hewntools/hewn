@@ -681,7 +681,7 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
   drawn = { main, grid, widgets, stop: () => drawing.abort() };
   // A folder just made: its name ready to type.
   if (rename && folders.has(rename)) folders.get(rename).el.rename();
-  letKeyboardGo();
+  if (rename) letKeyboardGo();
   if (editing) enterEdit();
 
   // Home asks what changed since it last asked (Hewn's one number, core platform/changes.ts): a page's own refresh, so
@@ -1310,19 +1310,20 @@ const NEW_FOLDER = Symbol("new folder");
  * name is ready to type only once Home is drawn again, after the save (smoke round 2 of 0.4.17, #7). So on a touch
  * screen a stand-in box, out of sight, takes the focus in the gesture that makes the folder, and the keyboard comes up
  * for it; the name's box takes the focus from it once it is there, and the keyboard stays. Gone once it has, when the
- * save fails, and after a few seconds in any case.
+ * save fails, when the owner leaves Home, and after a few seconds in any case.
  */
 let standIn = null;
 function holdKeyboard() {
   if (!matchMedia("(pointer: coarse)").matches) return;
   letKeyboardGo();
   const box = h("input", { type: "text", class: "keyboard-stand-in", tabindex: -1, autocomplete: "off", "aria-label": "Folder name" });
-  // 16 px: a phone's browser zooms in on a box with smaller letters.
-  Object.assign(box.style, { position: "fixed", left: "0", top: "0", width: "1px", height: "1px", padding: "0", border: "0", opacity: "0", fontSize: "16px", pointerEvents: "none" });
   document.body.append(box);
   box.focus({ preventScroll: true });
   standIn = box;
-  setTimeout(() => standIn === box && letKeyboardGo(), 5000);
+  const gone = () => standIn === box && letKeyboardGo();
+  setTimeout(gone, 5000);
+  // The owner left Home meanwhile: the name's box never comes, and the stand-in takes no typing.
+  addEventListener("hashchange", gone, { once: true });
 }
 function letKeyboardGo() {
   standIn?.remove();
@@ -1391,16 +1392,25 @@ function folderTile(f, members, { tools = [], open, items, renamed }) {
     // An iPhone brings its keyboard up for a box a finger gives the focus to, not for one that has it already: the box
     // gets it from Hewn, below, and if no keyboard came with it, a tap on it did nothing (smoke round 2 of 0.4.17, #7).
     // So the first finger on the box lets the focus go, and its tap gives it back, keyboard and all.
+    // A touch that turns out no tap (a swipe, or one the system took away) gives nothing back: the name is kept as it
+    // is then, as a tap elsewhere would.
     let byHewn = true;
     let refocus = false;
     input.addEventListener(
       "touchstart",
-      () => {
+      (e) => {
         if (!byHewn || document.activeElement !== input) return;
         byHewn = false;
         refocus = true;
         input.blur();
         refocus = false;
+        const id = e.changedTouches[0]?.identifier;
+        const ended = (ev) => {
+          if (![...ev.changedTouches].some((t) => t.identifier === id)) return;
+          for (const kind of ["touchend", "touchcancel"]) input.removeEventListener(kind, ended);
+          setTimeout(() => document.activeElement !== input && finish(true), 400);
+        };
+        for (const kind of ["touchend", "touchcancel"]) input.addEventListener(kind, ended);
       },
       { passive: true },
     );
@@ -1527,10 +1537,11 @@ function enableTouchMove(grid, { movable = () => true, makesRoom = () => true, i
     if (held) clearTimeout(held.timer);
     held = null;
   };
-  // The finger is up, or another went down: its listeners go, and the tile may be dragged with a mouse again.
+  // The finger is up, or another went down: its listeners go, and the tile may be dragged with a mouse again, as it
+  // could before (not while its name is typed).
   const done = () => {
     finger?.stop.abort();
-    if (finger) finger.el.draggable = true;
+    if (finger) finger.el.draggable = finger.draggable;
     finger = null;
   };
   // The tile is fixed in the box it is in (Home's own, a container, or the folder's panel), so its place is counted
@@ -1691,9 +1702,12 @@ function enableTouchMove(grid, { movable = () => true, makesRoom = () => true, i
     if (menu || !document.querySelector(".menu.context")) return;
     if (e.cancelable) e.preventDefault();
     closeMenu();
+    // Edit Home's bar takes the header's place, and the tile may move with it: it is held where the finger held it.
+    const was = el.getBoundingClientRect();
     edit?.();
     if (!editing() || !el.isConnected || el.parentNode !== grid || !movable(el)) return;
-    held = { el, id, x, y, timer: 0 };
+    const now = el.getBoundingClientRect();
+    held = { el, id, x: x + now.left - was.left, y: y + now.top - was.top, timer: 0 };
     lift();
     if (!lifted) return;
     Object.assign(lifted, { x: t.clientX, y: t.clientY });
@@ -1732,7 +1746,7 @@ function enableTouchMove(grid, { movable = () => true, makesRoom = () => true, i
         // open folder). And while the finger is on it the tile is no drag source: a phone's browser that starts a
         // drag of its own after a long press would move it a second time.
         done();
-        finger = { stop: new AbortController(), el };
+        finger = { stop: new AbortController(), el, draggable: el.draggable };
         el.draggable = false;
         const lost = (fn) => (ev) => !grid.contains(ev.currentTarget) && !folder?.host.contains(ev.currentTarget) && fn(ev);
         e.target.addEventListener("touchmove", lost(onMove), { passive: false, signal: finger.stop.signal });
