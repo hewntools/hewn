@@ -114,7 +114,7 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
       if (grid.classList.contains("editing")) return;
       const again = homeAgain();
       saveLayout(grid, widgets, hiddenIds).then(
-        () => (invalidateCaps(), toast(`${c.name} is off Home. Search still finds it.`, { undo: unhide })),
+        () => (invalidateCaps(), toast(`${c.name} is off Home. You can still find it by searching, and your agents can still find it as normal.`, { undo: unhide })),
         (e) => (hiddenIds.delete(c.id), (t.el.hidden = false), hiddenChanged(), fail(e), again()),
       );
     };

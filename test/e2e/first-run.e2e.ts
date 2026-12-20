@@ -4965,7 +4965,7 @@ export const operations = {
       const onInfo = await switchIn();
       if (onInfo.checked !== "true" || !onInfo.on) throw new Error(`on Info, Show on Home: ${JSON.stringify(onInfo)}`);
       await page.locator('.menu.context [role="menuitemcheckbox"]', { hasText: "Show on Home" }).click();
-      await page.getByText("Back Counter is off Home. Search still finds it.").waitFor();
+      await page.getByText("Back Counter is off Home. You can still find it by searching, and your agents can still find it as normal.").waitFor();
       await until(true);
       await more().click();
       if ((await switchIn()).checked !== "false") throw new Error("Info's switch didn't follow");
