@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Widgets on Home: a placed widget, Add a widget, a widget's options, and a tool's widgets.
-import { ago, api, appIcon, capRef, caps, chip, closeMenu, confirmDialog, enc, fail, h, hueOf, iconUrl, menuFrom, modal, pickerSheet, sheetActions, sheetHead, tileOpener, tipFor, toast, withContextMenu } from "../kit.js";
+import { ago, api, appIcon, capRef, caps, chip, closeMenu, confirmDialog, enc, fail, h, hueOf, iconUrl, LOADER_AFTER_MS, loaderAfter, menuFrom, modal, pickerSheet, sheetActions, sheetHead, svg, tileOpener, tipFor, toast, withContextMenu } from "../kit.js";
 import { isDark } from "./appearance.js";
 import { go, goAfter, put, routeAgain } from "./frame.js";
 import { storedEntry } from "./home.js";
@@ -21,8 +21,18 @@ const sizeWords = (size) => `${SIZE_LABEL[size] ?? size}, ${(SIZE_BOX[size] ?? [
 /** The sizes a widget comes in, smallest first. */
 const sizesOf = (sizes = []) => Object.keys(SIZE_BOX).filter((s) => sizes.includes(s));
 /** A size as its shape (.size-shape): its box of cells in a field of 4 × 4. `lg`: the bigger one, for a row of choices. `named`: it stands alone, so it says its size to a screen reader. */
-const sizeShape = (size, { lg = false, named = false } = {}) =>
-  h("span", { class: `size-shape${lg ? " lg" : ""}`, style: { "--c": SIZE_BOX[size]?.[0] ?? 2, "--r": SIZE_BOX[size]?.[1] ?? 2 }, ...(named ? { role: "img", "aria-label": sizeWords(size) } : { "aria-hidden": "true" }) });
+// An inline SVG (parts.css, which also rounds its corners): the field's outline, a 1 px stroke, and the box, set in
+// from it. `w`: the field's side, `u` a cell's, `g` the space between outline and box.
+const sizeShape = (size, { lg = false, named = false } = {}) => {
+  const [w, u, g] = lg ? [24, 4.5, 2] : [16, 3, 1];
+  const [c, r] = SIZE_BOX[size] ?? [2, 2];
+  return svg(
+    "svg",
+    { class: `size-shape${lg ? " lg" : ""}`, viewBox: `0 0 ${w} ${w}`, ...(named ? { role: "img", "aria-label": sizeWords(size) } : { "aria-hidden": "true" }) },
+    svg("rect", { x: 0.5, y: 0.5, width: w - 1, height: w - 1 }),
+    svg("rect", { x: 1 + g, y: 1 + g, width: c * u, height: r * u }),
+  );
+};
 /**
  * The sizes a widget comes in, to read and not to pick: their shapes side by side, smallest first, each saying its size
  * to a screen reader. `cls`: what holds them (a line of text, or a pill, which has its own gap).
@@ -191,6 +201,9 @@ window.addEventListener("resize", placeMarkTips);
 // Each mark's tooltip has an id of its own, for the mark's aria-describedby.
 let markTips = 0;
 
+/** How long the loader stays over a widget the owner refreshed, however quick the answer. */
+const REFRESH_SHOWN_MS = 600;
+
 /**
  * A placed widget (F6): the platform draws its view model (no tool code on Home). It shows the
  * cached view first; a failed refresh keeps that view and says how old it is. Tap opens the tool.
@@ -283,6 +296,24 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
     await draw();
     mark();
   };
+  // The owner's Refresh, from the widget's menu: Hewn's loader stands over the tile at once, its drawing dimmed under
+  // it, and stays a moment at least, so a quick answer shows that it went too.
+  // A second Refresh while one is on its way waits with it, under the same loader.
+  let refreshing = null;
+  const refreshNow = () =>
+    (refreshing ??= (async () => {
+      el.classList.add("refreshing");
+      const end = loaderAfter((l) => el.appendChild(h("div", { class: "wait-center" }, l)), { size: 32, since: performance.now() - LOADER_AFTER_MS });
+      const least = new Promise((done) => setTimeout(done, REFRESH_SHOWN_MS));
+      try {
+        await refresh();
+        await least;
+      } finally {
+        end();
+        el.classList.remove("refreshing");
+        refreshing = null;
+      }
+    })());
   // A widget's button runs one of the tool's own operations, as the owner, in one request that brings the widget back
   // redrawn (only a button its view shows now runs). A destructive one is confirmed first: Hewn answers `confirm`
   // without running it. The button stays disabled until the widget has redrawn; meanwhile it counts as a refresh on its
@@ -386,7 +417,7 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
           {
             label: e.title ?? c.name,
             icons: [
-              ["refresh", "Refresh", refresh],
+              ["refresh", "Refresh", refreshNow],
               ["open", "Open", open],
               options && !el.closest(".editing") && ["options", "Options", options],
               ["change", "Change", () => openChange(c, { widget: e.widget })],
