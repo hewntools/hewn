@@ -4213,7 +4213,7 @@ export const operations = {
       if (!cdp) return;
       // A finger held on a tool, and on a widget, starts no selection: its name and what the widget draws are taken
       // for a press and a hold, never for text.
-      const touch = (type: "touchStart" | "touchEnd", at?: { x: number; y: number }) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [{ x: Math.round(at.x), y: Math.round(at.y) }] : [] });
+      const touch = (type: "touchStart" | "touchEnd" | "touchCancel", at?: { x: number; y: number }) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [{ x: Math.round(at.x), y: Math.round(at.y) }] : [] });
       const middle = (sel: string) => p.locator(sel).evaluate((el: Element) => {
         el.scrollIntoView({ block: "center" });
         const r = el.getBoundingClientRect();
@@ -4236,13 +4236,11 @@ export const operations = {
         await touch("touchStart", await middle(sel));
         await p.waitForTimeout(300);
         const held = await asked(sel);
-        // Held on until the tile's menu opens, so the finger's lift opens nothing; the menu is closed again.
-        await p.waitForTimeout(500);
-        await touch("touchEnd");
-        // Its menu, a sheet on a phone, goes with a reload (Esc is a keyboard's, and the same address draws nothing new).
-        await p.reload();
-        await p.locator(TOOL).waitFor();
-        if (await p.locator(".menu-scrim").count()) throw new Error(`${browserName}: a tile's menu outlived a reload`);
+        // The touch is taken away before the menu's moment: no menu opens, and no tap lands on the tile or on a sheet
+        // drawn under the finger.
+        await touch("touchCancel");
+        await p.waitForTimeout(700);
+        if (!p.url().endsWith("#/") || (await p.locator(".menu-scrim").count())) throw new Error(`${browserName}: a hold on ${sel} taken away opened something: ${p.url()}`);
         if (!held[0]) throw new Error(`${browserName}: a finger held on ${sel} outside Edit Home lets its words be selected`);
       }
       // In Edit Home a tile held up and moved selects nothing on its way, its own words nor the page's.

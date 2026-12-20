@@ -31,7 +31,7 @@ _My order and A–Z sit in Edit Home's bar._
 
 </details>
 
-- **Move tiles on a phone.** In Edit Home, hold a tool or a widget until it lifts, then drag it to its new place. Holding and dragging select no text. Until now tiles could be moved with a mouse only. See [Using Hewn](docs/using-hewn.md#home).
+- **Move tiles on a phone.** In Edit Home, hold a tool or a widget until it lifts, then drag it to its new place. Until now tiles could be moved with a mouse only. See [Using Hewn](docs/using-hewn.md#home).
 - **Folders on Home.** Drag a tool onto another and hold it there a moment: a folder forms around the two, with its name ready to type. Drag a tool onto a folder to put it in, and out of the open folder to take it out. On a phone you drag in Edit Home. See [Using Hewn](docs/using-hewn.md#home).
 
 <details><summary>Screenshots</summary>
@@ -43,7 +43,7 @@ _An open folder, and its tile on Home with the tools in it and a badge._
 </details>
 
 - **Folders without dragging.** A tool's menu has **Move to folder**, which lists your folders and **New folder**, and, in an open folder, **Move out of folder**. A folder's own menu renames or removes it.
-- **A folder shows what is in it.** Its tile shows its first four tools small, and carries a badge when one of them needs you. Search finds a folder's tools by its name.
+- **A folder shows what is in it.** Its tile shows its first four tools small, and carries a badge when one of them needs you. Search finds a folder's tools by its name. An open folder keeps room under a tool's name that takes two lines.
 - **Move a tile without dragging.** A tool's and a widget's menu on Home have **← Earlier** and **Later →**, one place at a time, for a keyboard or a screen reader. See [Using Hewn](docs/using-hewn.md#home).
 - **Edit Home has a drawer of hidden tools.** **Hidden** in Edit Home's bar says how many tools you took off Home, and opens a drawer of them at the bottom: + on one puts it back on Home, and with a mouse you can drag it to its place. **Close**, Esc or a tap on Home's empty space closes it. See [Using Hewn](docs/using-hewn.md#home).
 - **Hewn's H moves where a wait showed nothing.** Three waits used to show nothing, such as opening Hewn on a slow connection. Hewn's H now moves there once the wait is longer than a moment. See [Hewn's mark](docs/using-hewn.md#hewns-mark) for the three places.
