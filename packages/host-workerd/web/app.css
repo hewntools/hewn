@@ -480,6 +480,8 @@ dialog.folder.lifting { overflow: visible; }
   dialog.folder:not([open])::backdrop { opacity: 0; }
   @starting-style { dialog.folder[open]::backdrop { opacity: 0; } }
 }
+/* A folder on its way out takes no taps: they go to Home under it (a tile there, or Home's empty space). */
+dialog.folder:not([open]), dialog.folder:not([open])::backdrop { pointer-events: none; }
 /* A widget's new size (home.js, morph): it grows or shrinks into its box and the tiles around it slide, at a tile's
    pace; nothing else on the page moves. */
 ::view-transition-group(*) { animation-duration: 220ms; animation-timing-function: var(--ease); }
@@ -612,6 +614,8 @@ dialog.folder.lifting { overflow: visible; }
   /* The drawer's button: its glyph and number only (its name is read out); the drawer, a sheet with a handle. */
   .hidden-word, .spacing-word { display: none; }
   .edit-bar .glass-bar > .hidden-btn, .edit-bar .spacing-btn { padding: 0 10px; }
+  /* Spacing's row of three fits a 360 px window, with room for wider letters. */
+  .spacing-pop > button { padding: 0 8px; gap: 4px; }
   .hidden-drawer { left: var(--s2); right: var(--s2); bottom: calc(var(--s2) + env(safe-area-inset-bottom, 0px)); padding: 8px 12px 16px; }
   .hidden-drawer::before { content: ""; display: block; width: 36px; height: 4px; margin: 0 auto 8px; border-radius: var(--radius-xs); background: var(--border-strong); }
   .hidden-head button { min-height: 44px; }

@@ -41,6 +41,9 @@ function slide(els, change) {
   return out;
 }
 
+/** How many resizes have been drawn: each names the tiles for its own (morph). */
+let morphs = 0;
+
 /**
  * A widget's new size (#269): `change()` gives it, and the browser draws the way between the two Homes: the widget
  * grows or shrinks into its new box, and the tiles around it slide to their new places (a view transition). The tiles
@@ -51,7 +54,12 @@ function slide(els, change) {
 function morph(grid, change) {
   if (still() || !document.startViewTransition || !grid?.isConnected) return void change();
   const tiles = [...grid.children].filter((el) => !el.hidden && el.matches(".tile, .tile-widget"));
-  tiles.forEach((el, i) => (el.style.viewTransitionName = `home-tile-${i}`));
+  const names = tiles.map((el, i) => (el.style.viewTransitionName = `home-tile-${i}-${++morphs}`));
   const t = document.startViewTransition(change);
-  t.finished.finally(() => tiles.forEach((el) => (el.style.viewTransitionName = "")));
+  // Only the names this one gave, still its own: a second resize started meanwhile has named the tiles anew.
+  const clear = () => tiles.forEach((el, i) => el.style.viewTransitionName === names[i] && (el.style.viewTransitionName = ""));
+  t.finished.then(clear, clear);
+  // A transition skipped (another one started) rejects these: nothing to report.
+  t.ready.catch(() => {});
+  t.updateCallbackDone.catch(() => {});
 }

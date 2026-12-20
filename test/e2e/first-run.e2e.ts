@@ -4067,6 +4067,22 @@ export const operations = {
       await panel.waitFor();
       await page.mouse.click(6, 6);
       await panel.waitFor({ state: "detached" });
+      // On its way out it takes no taps: right after Esc, what a tap where its tool was would hit is Home under it,
+      // not the folder (the panel is still drawn, shrinking, for 180 ms).
+      await folder.click();
+      await panel.waitFor();
+      await settled(page);
+      const inside = (await panel.locator(".tile").filter({ has: page.getByText("Fold Alpha", { exact: true }) }).boundingBox())!;
+      const tap = { x: inside.x + inside.width / 2, y: inside.y + 30 };
+      await page.keyboard.press("Escape");
+      const hit = await page.evaluate(({ x, y }: { x: number; y: number }) => {
+        const d = document.querySelector("dialog.folder");
+        const el = document.elementFromPoint(x, y);
+        return { closing: !!d && !(d as HTMLDialogElement).open, folders: !!d && (el === d || d.contains(el)) };
+      }, tap);
+      if (!hit.closing) throw new Error("the folder was gone at once after Esc: it doesn't shrink back into its tile");
+      if (hit.folders) throw new Error("a closing folder still takes a tap where its tools were");
+      await page.locator("dialog.folder").waitFor({ state: "detached" });
 
       // Out again, from the tool's menu in the open folder: back on Home right after the folder.
       await folder.click();
