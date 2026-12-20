@@ -3188,11 +3188,14 @@ export const operations = {
           const label = tile.querySelector<HTMLElement>(".tile-label")!;
           const w = document.querySelector<HTMLElement>(selector)!;
           const lines = Math.round(label.offsetHeight / parseFloat(getComputedStyle(label).lineHeight));
-          return { gaps: `${css.columnGap} ${css.rowGap}`, x: parseFloat(css.columnGap), y: parseFloat(css.rowGap), box: `${w.offsetWidth}×${w.offsetHeight}`, lines, under: Math.round(tile.offsetTop + tile.offsetHeight + parseFloat(css.rowGap) - (label.offsetTop + tile.offsetTop + label.offsetHeight)) };
+          const cols = css.gridTemplateColumns.split(" ").length;
+          const n = Number(grid.style.getPropertyValue("--n"));
+          const order = [...grid.querySelectorAll<HTMLElement>(":scope > .tile[data-id], :scope > .tile-widget[data-key]")].map((el) => el.dataset.key ?? el.dataset.id).join(" ");
+          return { cols, n, order, gaps: `${css.columnGap} ${css.rowGap}`, x: parseFloat(css.columnGap), y: parseFloat(css.rowGap), box: `${w.offsetWidth}×${w.offsetHeight}`, lines, under: Math.round(tile.offsetTop + tile.offsetHeight + parseFloat(css.rowGap) - (label.offsetTop + tile.offsetTop + label.offsetHeight)) };
         }, WIDGET);
       const between = await seen();
       if (between.lines !== 2) throw new Error(`"Spacing Counter" on Home is on ${between.lines} lines, not two`);
-      if (between.y !== 54 || between.x < 22 || between.under < 16) throw new Error(`Home at Between: gaps ${between.gaps}, a two-line name ends ${between.under} px above the next row`);
+      if (between.y !== 54 || between.x !== 30 || between.under < 16) throw new Error(`Home at Between: gaps ${between.gaps}, a two-line name ends ${between.under} px above the next row`);
       if (between.box !== "338×158") throw new Error(`a medium widget at Between is ${between.box}`);
       await page.keyboard.press("e");
       await page.locator(".home-grid.editing").waitFor();
@@ -3208,7 +3211,27 @@ export const operations = {
       if (compact.under >= 16) throw new Error(`at Compact a two-line name ends ${compact.under} px above the next row: no closer than at Between`);
       await row.locator("button", { hasText: "Spacious" }).click();
       const spacious = await seen();
-      if (spacious.y !== 70 || spacious.x < between.x || spacious.box !== "338×158") throw new Error(`Home at Spacious: gaps ${spacious.gaps}, a medium widget ${spacious.box}`);
+      if (spacious.y !== 70 || spacious.x !== 40 || spacious.box !== "338×158") throw new Error(`Home at Spacious: gaps ${spacious.gaps}, a medium widget ${spacious.box}`);
+      // A roomier spacing keeps its gap and has a column fewer where the window's columns don't fit at it, so tools go
+      // on to the next row; the order is the same at every spacing. At 625 px (Home 578–593 px wide inside its padding,
+      // with or without a scrollbar), 6 columns fit at Between (558 px) but not at Spacious (608): 5. Never fewer than
+      // 4: a 390 px phone has 4, closer than 40 px.
+      if (spacious.order !== between.order || compact.order !== between.order) throw new Error(`Home's order changes with its spacing: ${between.order} / ${compact.order} / ${spacious.order}`);
+      if (spacious.n < 6) throw new Error(`only ${spacious.n} columns of tiles on Home: too few to see a column go`);
+      await page.setViewportSize({ width: 625, height: 900 });
+      try {
+        const narrow = await seen();
+        if (narrow.cols !== 5 || narrow.x !== 40) throw new Error(`Spacious at 625 px: ${narrow.cols} columns ${narrow.x} px apart, not 5 at 40`);
+        await row.locator("button", { hasText: "Between" }).click();
+        const narrowBetween = await seen();
+        if (narrowBetween.cols !== 6 || narrowBetween.x !== 30 || narrowBetween.order !== between.order) throw new Error(`Between at 625 px: ${narrowBetween.cols} columns ${narrowBetween.x} px apart, not 6 at 30; order ${narrowBetween.order}`);
+        await page.setViewportSize({ width: 390, height: 900 });
+        await row.locator("button", { hasText: "Spacious" }).click();
+        const phone = await seen();
+        if (phone.cols !== Math.min(phone.n, 4) || phone.x < 22 || phone.x >= 40) throw new Error(`Spacious at 390 px: ${phone.cols} columns ${phone.x} px apart, not 4, closer`);
+      } finally {
+        await page.setViewportSize({ width: 1000, height: 900 });
+      }
       // The row stays open to try another; Esc shuts it, and Edit Home stays.
       if ((await pressed()) !== "Spacious:true Between:false Compact:false" || (await btn.getAttribute("aria-label")) !== "Spacing: Spacious") throw new Error(`after Spacious: ${await pressed()}, ${await btn.getAttribute("aria-label")}`);
       await page.keyboard.press("Escape");

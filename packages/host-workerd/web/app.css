@@ -94,21 +94,50 @@ code.token { overflow-wrap: anywhere; }
 /* One cell on every screen, as an iPhone's home screen: 68 × 60 px, 22 px between columns, 38 between rows (#250).
    A wider window gets more columns, not bigger ones: 4 on a phone, as many as fit in a window too narrow for 8,
    then 8, 12 from 1280 px, 16 from 1720, so Home keeps its wide margins (a home screen, not a wall of icons). The
-   grid is only as wide as its tiles (--n columns, set by the page), so a short row stays centred. */
-.home-grid { --cols: 8; --cell-w: 68px; --cell-h: 60px; --gap-x: 22px; --gap-y: 38px; display: grid; grid-template-columns: repeat(min(var(--n, var(--cols)), var(--cols)), var(--cell-w)); grid-auto-rows: var(--cell-h); column-gap: var(--gap-x); row-gap: var(--gap-y); grid-auto-flow: row dense; }
-@media (min-width: 1280px) { .home-grid { --cols: 12; } }
-@media (min-width: 1720px) { .home-grid { --cols: 16; } }
+   grid is only as wide as its tiles (--n columns, set by the page), so a short row stays centred. --cap is the
+   window's columns and --fit those its spacing's gap leaves room for: Home has the fewer. */
+.home-grid { --cap: 8; --fit: 16; --cols: min(var(--cap), var(--fit)); --cell-w: 68px; --cell-h: 60px; --gap-x: 22px; --gap-y: 38px; display: grid; grid-template-columns: repeat(min(var(--n, var(--cols)), var(--cols)), var(--cell-w)); grid-auto-rows: var(--cell-h); column-gap: var(--gap-x); row-gap: var(--gap-y); grid-auto-flow: row dense; }
+@media (min-width: 1280px) { .home-grid { --cap: 12; } }
+@media (min-width: 1720px) { .home-grid { --cap: 16; } }
 /* Too narrow for 8 columns (698 px inside Home's padding, whatever a scrollbar takes): as many as fit, never fewer
    than 4 (n columns take 90n − 22 px). */
-@container home (max-width: 697px) { .home-grid { --cols: 7; } }
-@container home (max-width: 607px) { .home-grid { --cols: 6; } }
-@container home (max-width: 517px) { .home-grid { --cols: 5; } }
-@container home (max-width: 427px) { .home-grid { --cols: 4; } }
+@container home (max-width: 697px) { .home-grid { --fit: 7; } }
+@container home (max-width: 607px) { .home-grid { --fit: 6; } }
+@container home (max-width: 517px) { .home-grid { --fit: 5; } }
+@container home (max-width: 427px) { .home-grid { --fit: 4; } }
 /* Edit Home's Spacing: how far apart the tiles stand. The cell and gap above are compact's, and a widget's box is
    worked out from them (the spec's sizes), at every spacing. Between, the default, and Spacious open the rows and the
-   columns: columns as far as the window's columns still fit, never closer than compact's (on a phone, about as far). */
-.home-grid.d-between { --gap-x: max(22px, min(30px, (100cqw - var(--cols) * var(--cell-w)) / (var(--cols) - 1))); --gap-y: 54px; }
-.home-grid.d-spacious { --gap-x: max(22px, min(40px, (100cqw - var(--cols) * var(--cell-w)) / (var(--cols) - 1))); --gap-y: 70px; }
+   columns: 30 and 40 px between columns, and where a window's columns don't fit at that, one column fewer, so tools go
+   on to the next row (#448, the maintainer's pick). Never fewer than 4, a medium widget's width: there the columns
+   come closer (on a phone, about 29 px), never closer than compact's. Home's order is the same at every spacing; the
+   rows it breaks into are the spacing's. */
+.home-grid.d-between { --fit: 16; --gap-x: max(22px, min(30px, (100cqw - var(--cols) * var(--cell-w)) / (var(--cols) - 1))); --gap-y: 54px; }
+.home-grid.d-spacious { --fit: 16; --gap-x: max(22px, min(40px, (100cqw - var(--cols) * var(--cell-w)) / (var(--cols) - 1))); --gap-y: 70px; }
+/* Between: n columns take 98n − 30 px. Spacious: 108n − 40. */
+@container home (max-width: 1537px) { .home-grid.d-between { --fit: 15; } }
+@container home (max-width: 1439px) { .home-grid.d-between { --fit: 14; } }
+@container home (max-width: 1341px) { .home-grid.d-between { --fit: 13; } }
+@container home (max-width: 1243px) { .home-grid.d-between { --fit: 12; } }
+@container home (max-width: 1145px) { .home-grid.d-between { --fit: 11; } }
+@container home (max-width: 1047px) { .home-grid.d-between { --fit: 10; } }
+@container home (max-width: 949px) { .home-grid.d-between { --fit: 9; } }
+@container home (max-width: 851px) { .home-grid.d-between { --fit: 8; } }
+@container home (max-width: 753px) { .home-grid.d-between { --fit: 7; } }
+@container home (max-width: 655px) { .home-grid.d-between { --fit: 6; } }
+@container home (max-width: 557px) { .home-grid.d-between { --fit: 5; } }
+@container home (max-width: 459px) { .home-grid.d-between { --fit: 4; } }
+@container home (max-width: 1687px) { .home-grid.d-spacious { --fit: 15; } }
+@container home (max-width: 1579px) { .home-grid.d-spacious { --fit: 14; } }
+@container home (max-width: 1471px) { .home-grid.d-spacious { --fit: 13; } }
+@container home (max-width: 1363px) { .home-grid.d-spacious { --fit: 12; } }
+@container home (max-width: 1255px) { .home-grid.d-spacious { --fit: 11; } }
+@container home (max-width: 1147px) { .home-grid.d-spacious { --fit: 10; } }
+@container home (max-width: 1039px) { .home-grid.d-spacious { --fit: 9; } }
+@container home (max-width: 931px) { .home-grid.d-spacious { --fit: 8; } }
+@container home (max-width: 823px) { .home-grid.d-spacious { --fit: 7; } }
+@container home (max-width: 715px) { .home-grid.d-spacious { --fit: 6; } }
+@container home (max-width: 607px) { .home-grid.d-spacious { --fit: 5; } }
+@container home (max-width: 499px) { .home-grid.d-spacious { --fit: 4; } }
 /* A tool's tile: its 60 px icon fills the cell; its name hangs 6 px under it, in the row gap. */
 .home-grid .tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; height: var(--cell-h); color: var(--text); text-decoration: none; cursor: pointer; border-radius: var(--radius); touch-action: manipulation; -webkit-touch-callout: none; user-select: none; }
 .home-grid .tile:hover { color: var(--text); }
@@ -468,20 +497,6 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 /* A tool lifted in an open folder follows the finger as one on Home does (there Edit Home's own rule says so), and shows past the panel's edge on its way out. */
 .home-grid.folder-grid > .tile.tile-lifted { position: fixed; }
 dialog.folder.lifting { overflow: visible; }
-/* It opens out of its tile and shrinks back into it as it closes (home.js sets where the tile's middle is, and keeps
-   the closed panel until its transitions end). Under reduced motion none of this applies: it comes and goes at once,
-   with no first frame drawn small. */
-@media (prefers-reduced-motion: no-preference) {
-  dialog.folder { transition: opacity 180ms var(--ease), scale 180ms var(--ease), overlay 180ms allow-discrete, display 180ms allow-discrete; }
-  dialog.folder[open] { transition-duration: 240ms; }
-  dialog.folder:not([open]) { opacity: 0; scale: .3; }
-  @starting-style { dialog.folder[open] { opacity: 0; scale: .3; } }
-  dialog.folder::backdrop { transition: opacity 180ms var(--ease), overlay 180ms allow-discrete, display 180ms allow-discrete; }
-  dialog.folder:not([open])::backdrop { opacity: 0; }
-  @starting-style { dialog.folder[open]::backdrop { opacity: 0; } }
-}
-/* A folder on its way out takes no taps: they go to Home under it (a tile there, or Home's empty space). */
-dialog.folder:not([open]), dialog.folder:not([open])::backdrop { pointer-events: none; }
 /* A widget's new size (home.js, morph): it grows or shrinks into its box and the tiles around it slide, at a tile's
    pace; nothing else on the page moves. */
 html.home-morph::view-transition-group(*) { animation-duration: 220ms; animation-timing-function: var(--ease); }
