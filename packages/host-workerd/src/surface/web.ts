@@ -123,7 +123,7 @@ const hostedLine = (hosted: Hosted) => (hosted.signInUrl ? "Sign in from your ac
  */
 export const WEB_CODE = [
   ...["index.html", "boot.js", "app.js", "kit.js", "passkey.js", "app.css"],
-  ...["accounts", "activity", "add-passkey", "agents", "appearance", "brief", "build", "connect", "files", "frame", "glyphs", "grants", "highlight", "home", "hosts", "hub", "inbox", "info", "install", "intake", "links", "models", "palette", "review", "router", "schedules", "settings", "share", "tool", "tool-actions", "tool-model", "versions", "widgets"].map((m) => `app/${m}.js`),
+  ...["accounts", "activity", "add-passkey", "agents", "appearance", "brief", "build", "connect", "files", "frame", "glyphs", "grants", "highlight", "home", "hosts", "hub", "inbox", "info", "install", "intake", "links", "models", "motion", "palette", "review", "router", "schedules", "settings", "share", "tool", "tool-actions", "tool-model", "versions", "widgets"].map((m) => `app/${m}.js`),
 ];
 let webBuild: Promise<string> | undefined;
 
@@ -723,15 +723,16 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
 
   // Home: a layout of icons and widgets. Widgets draw their cached view first, then refresh one by one. `changes`: where
   // Home's question for what changed since starts.
-  if (resource === "home" && !id && method === "GET") return { layout: platform.homeLayout(owner), sort: platform.homeSort(owner), gallery: platform.widgetGallery(owner), changes: platform.homeChanges(owner, null).at };
+  if (resource === "home" && !id && method === "GET") return { layout: platform.homeLayout(owner), sort: platform.homeSort(owner), density: platform.homeDensity(owner), gallery: platform.widgetGallery(owner), changes: platform.homeChanges(owner, null).at };
   // Home's folders alone: search finds a tool by its folder's name, and asks for no more than that.
   if (resource === "home" && id === "folders" && method === "GET") return { folders: platform.homeFolders(owner), hidden: platform.homeHidden(owner) };
   // An open Home's question, every few seconds: what changed since it last asked.
   if (resource === "home" && id === "changes" && method === "GET") return platform.homeChanges(owner, url.searchParams.get("since"));
-  // `sort` ("az", or null for the owner's own order) is saved with the layout when it's sent.
+  // `sort` ("az", or null for the owner's own order) and `density` (how far apart the tiles stand) are saved with the
+  // layout when they're sent.
   if (resource === "home" && id === "layout" && method === "PUT") {
     const b = await readJson(req);
-    return { layout: platform.setHomeLayout(owner, b.entries, b.sort), sort: platform.homeSort(owner) };
+    return { layout: platform.setHomeLayout(owner, b.entries, b.sort, b.density), sort: platform.homeSort(owner), density: platform.homeDensity(owner) };
   }
   if (resource === "home" && id === "widgets" && sub && arg === "refresh" && method === "POST") return platform.refreshHomeWidget(owner, sub);
   // A press on a widget's button: the call and the redraw in one step.

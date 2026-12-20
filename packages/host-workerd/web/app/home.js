@@ -9,8 +9,9 @@ import { bar, brand, go, goAfter, goWith, hewnMachine, leaving, loadSettings, mo
 import { hubCard } from "./hub.js";
 import { inboxBtn } from "./inbox.js";
 import { modelChip } from "./intake.js";
+import { MOVE_MS, slide, sliding, still } from "./motion.js";
 import { capabilityMenu, inlineRename, menuTitle, openCapability } from "./tool-actions.js";
-import { addWidgetSheet, placeMarkTips, SIZE_BOX, sizeShape, sizeShapes, sizeWords, widgetOptionsSheet, widgetRenderer, widgetTile } from "./widgets.js";
+import { addWidgetSheet, boxPx, placeMarkTips, sizeShape, sizeShapes, sizeWords, widgetOptionsSheet, widgetRenderer, widgetTile } from "./widgets.js";
 
 export { buildingLabel, buildsChosen, home, jobModelOf, modelWords, saveBuildModel, storedEntry };
 
@@ -76,6 +77,8 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
   const widgets = [];
   // A–Z (#270): the tools in alphabetical order around the widgets. Null: the owner's own order.
   let sort = homeData.sort === "az" ? "az" : null;
+  // How far apart the tiles stand: Edit Home's Spacing, saved with Done. A Hewn that never chose has "between".
+  let density = DENSITIES.some(([d]) => d === homeData.density) ? homeData.density : "between";
   // Each tool's tile and its name, for the A–Z order.
   const names = new Map();
   const hiddenIds = new Set(homeData.layout.filter((e) => e.type === "icon" && e.hidden).map((e) => e.id));
@@ -92,8 +95,10 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
     const run = [...grid.querySelectorAll(TILES)].filter((t) => !t.hidden);
     const at = run.indexOf(el);
     const to = (other, before) => () => {
-      before ? other.before(el) : other.after(el);
-      if (sort) inOrder();
+      slide(tilesOf(grid), () => {
+        before ? other.before(el) : other.after(el);
+        if (sort) inOrder();
+      });
       // The menu took the keyboard's focus and is gone: the tile has it again, at its new place, so the next move
       // starts from it.
       el.focus();
@@ -186,7 +191,7 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
   }
   for (const c of list) if (!tiles.has(c.id)) addTile(c);
   const add = newTile();
-  const grid = h("div", { class: `home-grid${sort ? " az" : ""}` }, sort ? azOrder(items, names) : items, add);
+  const grid = h("div", { class: `home-grid d-${density}${sort ? " az" : ""}` }, sort ? azOrder(items, names) : items, add);
   /** The tiles on Home put in A–Z order, as they stand now. */
   const inOrder = () => {
     for (const el of azOrder([...grid.children].filter((el) => el !== add), names)) grid.insertBefore(el, add);
@@ -198,7 +203,7 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
   const saveEntries = (entries, rename = null) => {
     const editing = grid.classList.contains("editing");
     const again = routeAgain({ once: true, draw: () => home({ editing, rename }) });
-    return api("/home/layout", { method: "PUT", body: { entries, ...(editing ? { sort } : {}) } }).then(again, fail);
+    return api("/home/layout", { method: "PUT", body: { entries, ...(editing ? { sort, density } : {}) } }).then(again, fail);
   };
   const newKey = () => (crypto.randomUUID ? crypto.randomUUID().replaceAll("-", "") : `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`).slice(0, 12);
   // Into a folder by dragging: a tool let go on a tool makes a folder where that tool stands, that tool first, its name
@@ -323,7 +328,7 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
     order.mine.setAttribute("aria-pressed", String(!sort));
     order.az.setAttribute("aria-pressed", String(!!sort));
     grid.classList.toggle("az", !!sort);
-    if (sort) inOrder();
+    if (sort) slide(tilesOf(grid), inOrder);
   };
   // The drawer of hidden tools (#389; the maintainer, 2026-12-19: "edit home should have a hidden tools drawer"): its
   // button after the order's two choices, with how many are hidden; on glass from Home's bottom, over the grid's
@@ -346,8 +351,10 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
     const el = tiles.get(c.id).el;
     hiddenIds.delete(c.id);
     el.hidden = false;
-    grid.insertBefore(el, add);
-    if (sort) inOrder();
+    slide(tilesOf(grid), () => {
+      grid.insertBefore(el, add);
+      if (sort) inOrder();
+    });
     hiddenChanged();
   };
   // + from the keyboard: the focus goes on to the next tool's + (the one before, at the end), or to Close when none is left.
@@ -418,7 +425,14 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
   };
   // A tap on Home's empty space closes it; one on a tile, its ×, a widget's size or Edit Home's bar doesn't.
   main.addEventListener("click", (e) => !drawer.hidden && !e.target.closest(".tile, .tile-widget, .hidden-drawer, .size-pop") && closeDrawer());
-  const editBar = bar({ left: [h("div", { class: "glass-bar" }, addWidgetBtn), h("span", { class: "bar-break", "aria-hidden": "true" }), h("div", { class: "glass-bar", role: "group", "aria-label": "Order" }, order.mine, order.az), h("div", { class: "glass-bar" }, hiddenBtn)], right: h("div", { class: "glass-bar" }, doneBtn) });
+  // Spacing: how far apart the tiles stand, three to pick from, the one in use pressed. Home takes it at once; Done saves.
+  const spacing = spacingPicker(() => density, (to) => {
+    density = to;
+    slide(tilesOf(grid), () => {
+      for (const [d] of DENSITIES) grid.classList.toggle(`d-${d}`, d === to);
+    });
+  });
+  const editBar = bar({ left: [h("div", { class: "glass-bar" }, addWidgetBtn), h("span", { class: "bar-break", "aria-hidden": "true" }), h("div", { class: "glass-bar", role: "group", "aria-label": "Order" }, order.mine, order.az), h("div", { class: "glass-bar" }, hiddenBtn), h("div", { class: "glass-bar spacing-bar" }, spacing)], right: h("div", { class: "glass-bar" }, doneBtn) });
   // On a phone its parts may not fit on one row (a narrow screen, a wider font, larger text): app.css says where they go then.
   editBar.classList.add("edit-bar");
   const controls = [];
@@ -446,13 +460,13 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
   }
   const exitEdit = () => {
     const again = homeAgain();
-    saveLayout(grid, widgets, hiddenIds, sort).then(again, fail);
+    saveLayout(grid, widgets, hiddenIds, sort, density).then(again, fail);
   };
   doneBtn.addEventListener("click", exitEdit);
   addWidgetBtn.addEventListener("click", () => {
     // The sheet opens once the layout is saved, only while Home is still shown.
     const open = routeAgain({ once: true, draw: () => addWidgetSheet({ onAdded: () => home({ editing: true }) }) });
-    saveLayout(grid, widgets, hiddenIds, sort).then(open, fail);
+    saveLayout(grid, widgets, hiddenIds, sort, density).then(open, fail);
   });
   // Taps don't open anything while editing, but a folder: its tools are dragged out of its open panel. A tap on the
   // grid's own empty space, between tiles, closes the drawer, as one on Home's empty space around it does.
@@ -587,8 +601,10 @@ const layoutOf = (grid, widgets, hiddenIds) =>
   });
 /** A Home entry as the layout stores it (without the view and other fields the server adds). */
 const storedEntry = (e) => (e.type === "folder" ? { type: "folder", key: e.key, name: e.name, ids: [...e.ids] } : e.type === "icon" ? { type: "icon", id: e.id, ...(e.hidden ? { hidden: true } : {}) } : { type: "widget", key: e.key, id: e.id, widget: e.widget, size: e.size, ...(e.input ? { input: e.input } : {}) });
-/** `sort` ("az", or null for the owner's own order) is saved with it when given: Edit Home's choice. */
-const saveLayout = (grid, widgets, hiddenIds = new Set(), sort) => api("/home/layout", { method: "PUT", body: { entries: layoutOf(grid, widgets, hiddenIds), ...(sort !== undefined ? { sort } : {}) } });
+/** `sort` ("az", or null for the owner's own order) and `density` (Spacing) are saved with it when given: Edit Home's choices. */
+const saveLayout = (grid, widgets, hiddenIds = new Set(), sort, density) => api("/home/layout", { method: "PUT", body: { entries: layoutOf(grid, widgets, hiddenIds), ...(sort !== undefined ? { sort } : {}), ...(density ? { density } : {}) } });
+/** Home's tiles in the grid now, New's too: what slides when tiles move. */
+const tilesOf = (grid) => [...grid.children].filter((el) => !el.hidden && el.matches(".tile, .tile-widget"));
 
 /**
  * A–Z (#270): Home's tiles with the tools in alphabetical order and every widget where it was, by its number in the
@@ -763,8 +779,11 @@ function enableReorder(grid, save, { movable = () => true, makesRoom = () => tru
     if (into?.at(dragged, over, e.clientX, e.clientY)) return e.preventDefault();
     if (!over || over === dragged || !makesRoom(dragged)) return;
     e.preventDefault();
+    // A tile on its way to its place is passed by: under the pointer it would make room back and forth.
+    if (sliding(over)) return;
     const r = over.getBoundingClientRect();
-    grid.insertBefore(dragged, e.clientX < r.left + r.width / 2 ? over : over.nextSibling);
+    const next = e.clientX < r.left + r.width / 2 ? over : over.nextSibling;
+    if (next !== dragged && next !== dragged.nextSibling) slide(tilesOf(grid), () => grid.insertBefore(dragged, next));
   });
   // Out of the grid: no tile has hold. By where the pointer is: a browser's relatedTarget isn't always there.
   grid.addEventListener("dragleave", (e) => {
@@ -779,6 +798,64 @@ function enableReorder(grid, save, { movable = () => true, makesRoom = () => tru
  * step is 4 px, a square 3 px, and 1 px is left between two (the design system's page, on glyphs).
  */
 const editGlyph = () => svg("svg", { viewBox: "0 0 4.75 4.75", "aria-hidden": "true" }, rowCells(PALETTE_GLYPHS.edit).map(({ x, y }) => svg("rect", { x, y, width: 0.75, height: 0.75 })));
+
+/** Edit Home's spacings, roomiest first: each one's value (saved with the layout, a class on the grid) and its word. */
+const DENSITIES = [
+  ["spacious", "Spacious"],
+  ["between", "Between"],
+  ["compact", "Compact"],
+];
+/**
+ * A spacing as a glyph: three rows of three squares in the same 15 px box, smaller and further apart the more room
+ * there is between them.
+ */
+const densityGlyph = (d) => {
+  const [size, gap] = { spacious: [2, 4.5], between: [3, 3], compact: [4, 1.5] }[d];
+  const at = [0, 1, 2].map((i) => i * (size + gap));
+  return svg("svg", { class: "menu-glyph", viewBox: "0 0 15 15", "aria-hidden": "true" }, at.flatMap((y) => at.map((x) => svg("rect", { x, y, width: size, height: size }))));
+};
+
+/**
+ * Edit Home's Spacing: a button with the spacing in use as its glyph, which opens a row of the three under it. A press
+ * there gives Home that spacing at once (`set`), and the row stays open, to try another; a press outside, Esc or Tab
+ * past it shuts it. `get()`: the spacing in use.
+ */
+function spacingPicker(get, set) {
+  const wordOf = (d) => DENSITIES.find(([x]) => x === d)?.[1] ?? d;
+  const glyph = h("span", { class: "spacing-glyph" });
+  const btn = h("button", { type: "button", class: "spacing-btn", "aria-expanded": "false" }, glyph, h("span", { class: "spacing-word" }, "Spacing"));
+  const show = () => {
+    put(glyph, densityGlyph(get()));
+    btn.setAttribute("aria-label", `Spacing: ${wordOf(get())}`);
+  };
+  show();
+  // The row stands in the button's own bar, under it.
+  const wrap = () => btn.parentElement;
+  let pop = null;
+  const shut = () => {
+    pop?.remove();
+    pop = null;
+    btn.setAttribute("aria-expanded", "false");
+    document.removeEventListener("pointerdown", outside, true);
+  };
+  const outside = (e) => !wrap()?.contains(e.target) && shut();
+  const tabbed = (e) => e.key === "Tab" && setTimeout(() => pop && !wrap()?.contains(document.activeElement) && shut());
+  btn.addEventListener("keydown", tabbed);
+  btn.addEventListener("click", () => {
+    if (pop) return shut();
+    const choices = DENSITIES.map(([d, word]) =>
+      h("button", { type: "button", "aria-pressed": String(d === get()), onclick: () => (set(d), show(), choices.forEach((b, i) => b.setAttribute("aria-pressed", String(DENSITIES[i][0] === d)))) }, densityGlyph(d), word),
+    );
+    pop = h("div", { class: "glass-bar spacing-pop", role: "group", "aria-label": "Spacing" }, choices);
+    pop.addEventListener("keydown", (e) => e.key === "Escape" && (e.stopPropagation(), shut(), btn.focus()));
+    pop.addEventListener("keydown", tabbed);
+    wrap().append(pop);
+    btn.setAttribute("aria-expanded", "true");
+    pop.querySelector('[aria-pressed="true"]')?.focus();
+    document.addEventListener("pointerdown", outside, true);
+  });
+  return btn;
+}
 
 let sizePops = 0;
 /**
@@ -832,13 +909,8 @@ function sizeControls(grid, w) {
     document.addEventListener("pointerdown", outside, true);
   });
   const grip = h("span", { class: "resize-grip", "aria-hidden": "true" });
-  // The box of each size, in px, from Home's own cells.
-  const boxOf = (size) => {
-    const css = getComputedStyle(grid);
-    const px = (name) => parseFloat(css.getPropertyValue(name));
-    const [c, r] = SIZE_BOX[size];
-    return [c * px("--cell-w") + (c - 1) * px("--gap-x"), r * px("--cell-h") + (r - 1) * px("--gap-y")];
-  };
+  // The box of each size, in px: its own at every spacing (widgets.js).
+  const boxOf = boxPx;
   grip.addEventListener("mousedown", (e) => e.preventDefault()); // no drag of the tile itself
   grip.addEventListener("click", (e) => e.stopPropagation());
   grip.addEventListener("pointerdown", (e) => {
@@ -934,6 +1006,9 @@ function folderTile(f, members, { tools = [], open, items, renamed }) {
   return el;
 }
 
+/** How long an open folder takes to shrink back into its tile (app.css has the same). */
+const FOLDER_CLOSE_MS = 180;
+
 /**
  * A folder, open: a glass panel over Home with its name and its tools on Home's own tiles. A tap outside it, or Esc,
  * closes it. `editing()`: Edit Home is open, where a tool in it is dragged and never opened. A tool dragged past the
@@ -955,7 +1030,8 @@ function openFolder(f, tiles, { editing = () => false, out, byTouch } = {}) {
   dlg.addEventListener("click", (e) => ((downOutside && outside(e)) || e.target.closest?.(".tile")) && dlg.close());
   // It never outlives the drawing of Home that opened it: its tiles belong to that drawing.
   const left = onLeave(() => dlg.open && dlg.close());
-  dlg.addEventListener("close", () => (left(), dlg.remove()));
+  // It shrinks back into its tile as it closes (app.css), then goes.
+  dlg.addEventListener("close", () => (left(), setTimeout(() => dlg.remove(), still() ? 0 : FOLDER_CLOSE_MS)));
   // A mouse's drag: the tool that is dragged, and the panel's edge.
   let dragged = null;
   dlg.addEventListener("dragstart", (e) => (dragged = e.defaultPrevented ? null : e.target.closest?.(".tile")));
@@ -971,6 +1047,10 @@ function openFolder(f, tiles, { editing = () => false, out, byTouch } = {}) {
   }
   document.body.append(dlg);
   dlg.showModal();
+  // It opens out of its tile: it grows from the tile's middle (app.css). Its place is read without the growth, which
+  // `offset` leaves out.
+  const icon = f.el?.querySelector(".app-icon")?.getBoundingClientRect();
+  if (icon?.width) dlg.style.transformOrigin = `${Math.round(icon.left + icon.width / 2 - dlg.offsetLeft)}px ${Math.round(icon.top + icon.height / 2 - dlg.offsetTop)}px`;
   byTouch?.panel(dlg, inner, (el) => (out?.(el), dlg.close()));
   return dlg;
 }
@@ -1034,9 +1114,17 @@ function enableTouchMove(grid, { movable = () => true, makesRoom = () => true, i
     // Over the middle of a tool or a folder nothing makes room: held there, a tool goes into it.
     if (into?.at(lifted.el, over, lifted.x, lifted.y)) return;
     // The tile under the finger makes room: the gap goes before it or after it, by the half the finger is on.
-    if (!over || !makesRoom(lifted.el)) return;
+    if (!over || !makesRoom(lifted.el) || sliding(over)) return;
     const r = over.getBoundingClientRect();
-    grid.insertBefore(lifted.gap, lifted.x < r.left + r.width / 2 ? over : over.nextSibling);
+    const next = lifted.x < r.left + r.width / 2 ? over : over.nextSibling;
+    if (next === lifted.gap || next === lifted.gap.nextSibling) return;
+    slide(tilesOf(grid).filter((t) => t !== lifted.el), () => grid.insertBefore(lifted.gap, next));
+    // A finger that rests says nothing more: once the tiles are in their places, where it is is read again (a tile
+    // may have slid under it).
+    if (still()) return;
+    const was = lifted;
+    clearTimeout(was.settle);
+    was.settle = setTimeout(() => lifted === was && follow(), MOVE_MS + 20);
   };
   const scroll = () => {
     if (!lifted) return;
@@ -1058,9 +1146,11 @@ function enableTouchMove(grid, { movable = () => true, makesRoom = () => true, i
     if (!editing() || !el.isConnected || (host !== grid && host !== folder?.host)) return;
     const r = el.getBoundingClientRect();
     const span = getComputedStyle(el);
-    // The gap takes the tile's cells: one for a tool, a widget's box for a widget (its "span 2" is the line it starts at).
+    // The gap takes the tile's cells: one for a tool, a widget's box for a widget (its "span 2" is the line it starts at),
+    // standing where the widget stands in them (at Between and Spacious its cells are larger than its box).
     const cells = { "grid-column-start": span.gridColumnStart, "grid-column-end": span.gridColumnEnd, "grid-row-start": span.gridRowStart, "grid-row-end": span.gridRowEnd };
-    const gap = h("div", { class: "tile-gap", "aria-hidden": "true", style: { ...cells, ...(el.matches(".tile-widget") ? {} : { "justify-self": "center" }) } });
+    const box = el.matches(".tile-widget") ? { width: `${el.offsetWidth}px`, height: `${el.offsetHeight}px`, "justify-self": span.justifySelf, "align-self": span.alignSelf } : { "justify-self": "center" };
+    const gap = h("div", { class: "tile-gap", "aria-hidden": "true", style: { ...cells, ...box } });
     const probe = h("i", { "aria-hidden": "true", style: { position: "fixed", left: "0", top: "0", width: "0", height: "0", outline: "none", "pointer-events": "none" } });
     host.insertBefore(gap, el);
     host.append(probe);

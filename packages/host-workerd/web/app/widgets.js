@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Widgets on Home: a placed widget, Add a widget, a widget's options, and a tool's widgets.
-import { ago, api, appIcon, capRef, caps, chip, closeMenu, confirmDialog, enc, fail, h, hueOf, iconUrl, menuFrom, modal, pickerSheet, sheetActions, sheetHead, tileOpener, tipFor, toast, withContextMenu } from "../kit.js";
+import { ago, api, appIcon, caps, chip, closeMenu, confirmDialog, enc, fail, h, hueOf, iconUrl, menuFrom, modal, pickerSheet, sheetActions, sheetHead, tileOpener, tipFor, toast, withContextMenu } from "../kit.js";
 import { isDark } from "./appearance.js";
 import { go, goAfter, put, routeAgain } from "./frame.js";
 import { storedEntry } from "./home.js";
+import { morph, settled } from "./motion.js";
 import { askFixLatest, fixButton, openCapability, openChange } from "./tool-actions.js";
 import { field } from "./tool.js";
 
-export { addWidgetSheet, placeMarkTips, renderer as widgetRenderer, segmented, SIZE_BOX, sizeList, sizeShape, sizeShapes, sizesOf, sizeWords, TEMPLATE_LABEL, toolWidgetsSheet, widgetOptionsSheet, widgetPreview, widgetTile };
+export { addWidgetSheet, boxPx, placeMarkTips, renderer as widgetRenderer, segmented, SIZE_BOX, sizeList, sizeShape, sizeShapes, sizesOf, sizeWords, TEMPLATE_LABEL, toolWidgetsSheet, widgetOptionsSheet, widgetPreview, widgetTile };
 
 // ---------- widgets on Home ----------
 
@@ -186,7 +187,13 @@ function placeMarkTip(tip) {
  * where its tile was could pass the window's edge where it is now.
  */
 let placing = 0;
-const placeMarkTips = () => (placing ||= requestAnimationFrame(() => ((placing = 0), document.querySelectorAll(".tile-mark + .tip").forEach(placeMarkTip))));
+const placeMarkTips = () =>
+  (placing ||= requestAnimationFrame(async () => {
+    // Where the tiles stand once they have slid there (motion.js), not where they are on the way.
+    await settled();
+    placing = 0;
+    document.querySelectorAll(".tile-mark + .tip").forEach(placeMarkTip);
+  }));
 window.addEventListener("resize", placeMarkTips);
 // Each mark's tooltip has an id of its own, for the mark's aria-describedby.
 let markTips = 0;
@@ -361,11 +368,15 @@ function widgetTile(e, c, { remove, options, resized, moves }) {
       waiting--;
     }
   }
+  // The size is the widget's at once (a save reads it); on Home the widget grows or shrinks into its new box, and the
+  // tiles around it slide to their places.
   const resize = (size) => {
     e.size = size;
-    el.classList.remove(...Object.keys(SIZE_BOX).map((s) => `w-${s}`));
-    el.classList.add(`w-${size}`);
-    draw();
+    morph(el.parentElement, () => {
+      el.classList.remove(...Object.keys(SIZE_BOX).map((s) => `w-${s}`));
+      el.classList.add(`w-${size}`);
+      draw();
+    });
   };
   const section = /^ui#(.+)$/.exec(e.open ?? "")?.[1];
   // The tool's screen, at a place in it when there is one. `screen`: a tap that opens it (the tool has a screen).
@@ -468,7 +479,7 @@ function widgetPreview(cap, capabilityId, w, { size, input = {} }) {
   return { el: h("div", { class: "widget-preview-stage" }, preview), draw, load };
 }
 
-/** Home's cell and the space between cells, in px (app.css's .home-grid has the same, and a test holds the two together): a size's real box comes from them. */
+/** Home's cell and the space between cells at Compact, in px (app.css's .home-grid has the same, and a test holds the two together): a size's real box comes from them, at every spacing. */
 const CELL = { w: 68, h: 60, gapX: 22, gapY: 38 };
 const boxPx = (size) => {
   const [c, r] = SIZE_BOX[size];
@@ -478,7 +489,8 @@ const boxPx = (size) => {
 /**
  * Every size a widget comes in, side by side and scaled down (.size-strip, #269): each is the widget live at its real
  * box, under an empty button that picks it. The pressed one is what gets added; nothing is written under them.
- * `on(size)` when one is picked; `load(input)` draws them again with other options.
+ * `on(size)` when one is picked; `load(input)` draws them again with other options; `press(size)` presses that one
+ * (null: none, another widget's size is picked).
  */
 function sizeStrip(cap, capabilityId, w, { size, input = {}, on }) {
   let viewModel = null;
@@ -488,8 +500,7 @@ function sizeStrip(cap, capabilityId, w, { size, input = {}, on }) {
     const preview = h("div", { class: "size-preview", inert: true });
     const btn = h("button", { type: "button", "aria-pressed": String(s === size), "aria-label": sizeWords(s) });
     btn.addEventListener("click", () => {
-      size = s;
-      for (const p of picks) p.btn.setAttribute("aria-pressed", String(p.s === s));
+      press(s);
       on(s);
     });
     return { s, preview, btn, own: null, el: h("div", { class: "size-pick", style: { "--w": `${bw}px`, "--h": `${bh}px` } }, preview, btn) };
@@ -527,7 +538,11 @@ function sizeStrip(cap, capabilityId, w, { size, input = {}, on }) {
   draw();
   load();
   const el = h("div", { class: "size-strip", role: "group", "aria-label": "Size" }, picks.map((p) => p.el));
-  return { el, bar: scrollBar(el), load };
+  const press = (s) => {
+    size = s;
+    for (const p of picks) p.btn.setAttribute("aria-pressed", String(p.s === s));
+  };
+  return { el, bar: scrollBar(el), load, press };
 }
 
 /**
@@ -565,54 +580,71 @@ function scrollBar(row) {
 }
 
 /**
- * F5 Add a widget: a Form sheet that only adds to Home. Filter by tool, see the widget live at every
- * size it comes in, pick one, add it. Making new widgets goes to the intake ("Describe a new one ›").
+ * F5 Add a widget: a Form sheet that only adds to Home. A tool's chip shows its widgets, one under another, each live
+ * at every size it comes in; a press on one of those sizes picks that widget at that size, and Add to Home adds it.
+ * Making new widgets goes to the intake ("Describe a new one ›").
  */
 async function addWidgetSheet({ capabilityId, widget, onAdded } = {}) {
   // The page again once a widget is added, while it's still shown: its own redraw (onAdded), or route().
   const again = routeAgain({ once: true, ...(onAdded ? { draw: onAdded } : {}) });
   const [{ gallery }, all] = await Promise.all([api("/home"), caps(true)]);
   const offered = gallery.flatMap((g) => g.widgets.map((w) => ({ g, w, cap: all.get(g.capabilityId) ?? { id: g.capabilityId, name: g.name } })));
-  let only = capabilityId ?? null;
-  let pick = offered.find((x) => x.g.capabilityId === capabilityId && (!widget || x.w.name === widget)) ?? offered[0];
+  const tools = [...new Set(offered.map((x) => x.g.capabilityId))];
+  // One tool's widgets at a time: the one asked for, else the first.
+  let only = tools.includes(capabilityId) ? capabilityId : (tools[0] ?? null);
+  const sizeOf = (x) => (x.w.sizes.includes("medium") ? "medium" : x.w.sizes[0]);
+  let pick = offered.find((x) => x.g.capabilityId === only && (!widget || x.w.name === widget)) ?? offered.find((x) => x.g.capabilityId === only);
+  let size = pick && sizeOf(pick);
   let added = false;
   await modal(
     (close) => {
       const body = h("div", { class: "stack-md" });
       const render = () => {
-        const shown = offered.filter((x) => !only || x.g.capabilityId === only);
-        if (!shown.includes(pick)) pick = shown[0];
+        const shown = offered.filter((x) => x.g.capabilityId === only);
+        if (!shown.includes(pick)) (pick = shown[0]), (size = pick && sizeOf(pick));
         const filters = h(
           "div",
           { class: "row tight wrap" },
-          h("button", { class: `chip plain ${only ? "" : "selected"}`, onclick: () => ((only = null), render()) }, "All"),
-          [...new Set(offered.map((x) => x.g.capabilityId))].map((id) => {
+          tools.map((id) => {
             const c = all.get(id) ?? offered.find((x) => x.g.capabilityId === id).cap;
-            return chip(c, undefined, { class: `chip ${only === id ? "selected" : ""}`, onclick: () => ((only = id), render()) });
+            return chip(c, undefined, { class: `chip ${only === id ? "selected" : ""}`, onclick: () => only !== id && ((only = id), render()) });
           }),
         );
-        if (!pick) return put(body, filters, h("p", { class: "muted" }, "None of your tools has widgets yet."), footer(null));
-        const { w, g, cap } = pick;
-        let size = w.sizes.includes("medium") ? "medium" : w.sizes[0];
-        const required = new Set(w.inputSchema?.required ?? []);
-        const fields = Object.entries(w.inputSchema?.properties ?? {}).map(([n, s]) => [n, field(n, s, required.has(n))]);
-        const readInput = () => Object.fromEntries(fields.map(([n, f]) => [n, f.read()]).filter(([, v]) => v !== undefined));
-        const strip = sizeStrip(cap, g.capabilityId, w, { size, on: (s) => (size = s) });
-        for (const [, f] of fields) f.el.addEventListener("change", () => strip.load(readInput()));
-        const which =
-          shown.length > 1 &&
-          h(
+        if (!pick) return put(body, h("p", { class: "muted" }, "None of your tools has widgets yet."), footer(null));
+        // Each of the tool's widgets: its name, its sizes live, and its options while it is the one picked.
+        const choices = shown.map((x) => {
+          const required = new Set(x.w.inputSchema?.required ?? []);
+          const fields = Object.entries(x.w.inputSchema?.properties ?? {}).map(([n, s]) => [n, field(n, s, required.has(n))]);
+          const readInput = () => Object.fromEntries(fields.map(([n, f]) => [n, f.read()]).filter(([, v]) => v !== undefined));
+          const strip = sizeStrip(x.cap, x.g.capabilityId, x.w, { size: x === pick ? size : null, on: (s) => choose(x, s) });
+          for (const [, f] of fields) f.el.addEventListener("change", () => strip.load(readInput()));
+          const options = fields.length ? h("div", { class: "fields", hidden: x !== pick }, fields.map(([, f]) => f.el)) : null;
+          const el = h(
             "div",
-            { class: "segmented widget-which" },
-            shown.map((x) => h("button", { type: "button", "aria-pressed": String(x === pick), onclick: () => ((pick = x), render()) }, x.w.title)),
+            { class: `widget-choice${x === pick ? " picked" : ""}` },
+            h("div", { class: "col" }, h("span", { class: "strong" }, x.w.title), x.w.description ? h("span", { class: "small muted" }, x.w.description) : null),
+            h("div", { class: "card size-stage" }, strip.el, strip.bar),
+            options,
           );
+          return { x, strip, el, options, readInput };
+        });
+        const choose = (x, s) => {
+          pick = x;
+          size = s;
+          for (const ch of choices) {
+            if (ch.x !== x) ch.strip.press(null);
+            ch.el.classList.toggle("picked", ch.x === x);
+            if (ch.options) ch.options.hidden = ch.x !== x;
+          }
+        };
         const addBtn = h("button", { class: "primary" }, "Add to Home");
         addBtn.addEventListener("click", async () => {
+          const { x, readInput } = choices.find((ch) => ch.x === pick);
           try {
             addBtn.disabled = true;
             const input = readInput();
-            await api("/home/widgets", { method: "POST", body: { id: g.capabilityId, widget: w.name, size, ...(Object.keys(input).length ? { input } : {}) } });
-            toast(`${w.title} is on Home`);
+            await api("/home/widgets", { method: "POST", body: { id: x.g.capabilityId, widget: x.w.name, size, ...(Object.keys(input).length ? { input } : {}) } });
+            toast(`${x.w.title} is on Home`);
             added = true;
             close();
           } catch (err) {
@@ -620,15 +652,7 @@ async function addWidgetSheet({ capabilityId, widget, onAdded } = {}) {
             fail(err);
           }
         });
-        put(
-          body,
-          filters,
-          which,
-          h("div", { class: "card size-stage" }, strip.el, strip.bar),
-          h("div", { class: "col" }, h("span", { class: "strong" }, w.title), h("span", { class: "small muted row tight" }, capRef(cap, g.capabilityId), w.description ? `· ${w.description}` : "")),
-          fields.length ? h("div", { class: "fields" }, fields.map(([, f]) => f.el)) : null,
-          footer(addBtn),
-        );
+        put(body, filters, h("div", { class: "widget-choices" }, choices.map((ch) => ch.el)), footer(addBtn));
       };
       const footer = (addBtn) =>
         h(

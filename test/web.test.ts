@@ -1017,6 +1017,12 @@ describe("web client (owner surface)", () => {
       assert.equal((await api("/home")).json.sort, "az");
       assert.equal((await api("/home/layout", { method: "PUT", body: { entries, sort: "za" } })).status, 400);
       assert.equal((await api("/home/layout", { method: "PUT", body: { entries, sort: null } })).json.sort, null);
+      // So does the spacing between tiles: between until the owner picks another.
+      assert.equal(home.density, "between");
+      assert.equal((await api("/home/layout", { method: "PUT", body: { entries, density: "spacious" } })).json.density, "spacious");
+      assert.equal((await api("/home")).json.density, "spacious");
+      assert.equal((await api("/home/layout", { method: "PUT", body: { entries, density: "tight" } })).status, 400);
+      assert.equal((await api("/home/layout", { method: "PUT", body: { entries, density: "between" } })).json.density, "between");
       const r = (await api("/home/widgets/w1/refresh", { method: "POST" })).json;
       assert.equal(r.view.template, "stat");
       assert.equal(r.error, null);

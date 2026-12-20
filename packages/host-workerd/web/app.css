@@ -104,6 +104,11 @@ code.token { overflow-wrap: anywhere; }
 @container home (max-width: 607px) { .home-grid { --cols: 6; } }
 @container home (max-width: 517px) { .home-grid { --cols: 5; } }
 @container home (max-width: 427px) { .home-grid { --cols: 4; } }
+/* Edit Home's Spacing: how far apart the tiles stand. The cell and gap above are compact's, and a widget's box is
+   worked out from them (the spec's sizes), at every spacing. Between, the default, and Spacious open the rows and the
+   columns: columns as far as the window's columns still fit, never closer than compact's (on a phone, about as far). */
+.home-grid.d-between { --gap-x: max(22px, min(30px, (100cqw - var(--cols) * var(--cell-w)) / (var(--cols) - 1))); --gap-y: 54px; }
+.home-grid.d-spacious { --gap-x: max(22px, min(40px, (100cqw - var(--cols) * var(--cell-w)) / (var(--cols) - 1))); --gap-y: 70px; }
 /* A tool's tile: its 60 px icon fills the cell; its name hangs 6 px under it, in the row gap. */
 .home-grid .tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; height: var(--cell-h); color: var(--text); text-decoration: none; cursor: pointer; border-radius: var(--radius); touch-action: manipulation; -webkit-touch-callout: none; user-select: none; }
 .home-grid .tile:hover { color: var(--text); }
@@ -127,6 +132,13 @@ code.token { overflow-wrap: anywhere; }
 /* Widgets share the icon grid, the same box on every screen: a card's small is 2 × 2 cells (158 × 158), medium 4 × 2
    (338 × 158), large 4 × 4 (338 × 354). Icons fill the cells around them. */
 .tile-widget { position: relative; display: flex; min-width: 0; grid-column: span 2; grid-row: span 2; cursor: pointer; border-radius: var(--radius-lg); user-select: none; -webkit-touch-callout: none; }
+/* Its box is its size's at every spacing: where the gaps are wider than compact's it stands at its cells' top, its top
+   edge in line with the icons beside it, and in the middle across. A new size is its box at once: reduced motion's
+   rule (ui.css) gives every property a moment's transition, which would draw the old box for a frame. */
+.home-grid > .tile-widget { place-self: start center; width: 158px; height: 158px; transition-property: none; }
+.home-grid > .tile-widget.w-strip { height: 60px; }
+.home-grid > .tile-widget.w-medium { width: 338px; }
+.home-grid > .tile-widget.w-large { width: 338px; height: 354px; }
 /* A strip (2 × 1, 158 × 60) is for a widget its tool draws: one row of the grid. */
 .tile-widget.w-strip { grid-row: span 1; }
 /* Hewn's own words in a strip (its widget can't be drawn, or is gone from the tool) stay on one line in any font. The
@@ -456,12 +468,34 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 /* A tool lifted in an open folder follows the finger as one on Home does (there Edit Home's own rule says so), and shows past the panel's edge on its way out. */
 .home-grid.folder-grid > .tile.tile-lifted { position: fixed; }
 dialog.folder.lifting { overflow: visible; }
+/* It opens out of its tile and shrinks back into it as it closes (home.js sets where the tile's middle is, and keeps
+   the closed panel 180 ms for it). Under reduced motion it comes and goes at once (ui.css). */
+dialog.folder { transition: opacity 180ms var(--ease), scale 180ms var(--ease), overlay 180ms allow-discrete, display 180ms allow-discrete; }
+dialog.folder[open] { transition-duration: 240ms; }
+dialog.folder:not([open]) { opacity: 0; scale: .3; }
+@starting-style { dialog.folder[open] { opacity: 0; scale: .3; } }
+dialog.folder::backdrop { transition: opacity 180ms var(--ease), overlay 180ms allow-discrete, display 180ms allow-discrete; }
+dialog.folder:not([open])::backdrop { opacity: 0; }
+@starting-style { dialog.folder[open]::backdrop { opacity: 0; } }
+/* A widget's new size (home.js, morph): it grows or shrinks into its box and the tiles around it slide, at a tile's
+   pace; nothing else on the page moves. */
+::view-transition-group(*) { animation-duration: 220ms; animation-timing-function: var(--ease); }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+/* Edit Home's Spacing: its button (its glyph, and its word on a desktop) and the row of three it opens under it. */
+.spacing-bar { position: relative; }
+.spacing-btn { gap: 7px; }
+.spacing-btn .menu-glyph, .spacing-pop .menu-glyph { width: 15px; height: 15px; fill: currentColor; }
+.glass-bar .spacing-btn[aria-expanded="true"] { background: var(--surface-3); }
+.spacing-pop { position: absolute; z-index: 25; top: calc(100% + 10px); left: -4px; }
+.spacing-pop > button { gap: 7px; }
 /* Edit Home (#269): the row of shapes a widget's size tag opens, under the widget. */
 .tile-widget > .size-pop { position: absolute; z-index: 3; top: calc(100% + 22px); left: 0; }
 .tile-widget .jw-stale-note { pointer-events: none; }
 
-/* F5 Add a widget */
-.widget-which { max-width: 100%; overflow-x: auto; align-self: flex-start; }
+/* F5 Add a widget: the tool's widgets one under another, each its name over its sizes (and its options, once picked). */
+.widget-choices { display: flex; flex-direction: column; gap: var(--s5); }
+.widget-choice { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
+.widget-choice > .fields { margin-top: var(--s2); }
 .widget-sizes { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: flex-start; }
 .widget-sizes .widget-preview-stage { min-height: 0; max-width: 100%; padding: var(--s3); }
 
@@ -568,8 +602,8 @@ dialog.folder.lifting { overflow: visible; }
   .edit-bar > .topbar-left:has(> .bar-break) { row-gap: 0; }
   .edit-bar .bar-break ~ .glass-bar { margin-top: var(--s2); }
   /* The drawer's button: its glyph and number only (its name is read out); the drawer, a sheet with a handle. */
-  .hidden-word { display: none; }
-  .edit-bar .glass-bar > .hidden-btn { padding: 0 10px; }
+  .hidden-word, .spacing-word { display: none; }
+  .edit-bar .glass-bar > .hidden-btn, .edit-bar .spacing-btn { padding: 0 10px; }
   .hidden-drawer { left: var(--s2); right: var(--s2); bottom: calc(var(--s2) + env(safe-area-inset-bottom, 0px)); padding: 8px 12px 16px; }
   .hidden-drawer::before { content: ""; display: block; width: 36px; height: 4px; margin: 0 auto 8px; border-radius: var(--radius-xs); background: var(--border-strong); }
   .hidden-head button { min-height: 44px; }
