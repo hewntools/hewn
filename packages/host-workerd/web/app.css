@@ -105,42 +105,30 @@ code.token { overflow-wrap: anywhere; }
 @container home (max-width: 607px) { .home-grid { --fit: 6; } }
 @container home (max-width: 517px) { .home-grid { --fit: 5; } }
 @container home (max-width: 427px) { .home-grid { --fit: 4; } }
-/* Edit Home's Spacing (the maintainer's try, #448: "8/12/16 in the widest screen, and that changes to.. 2/3/4 on
-   phone"): fewer, wider columns, Home as wide as at Compact. Compact : Between : Spacious have columns 4 : 3 : 2 —
-   from 1720 px 16 / 12 / 8, from 1280 12 / 9 / 6, under 1280 8 / 6 / 4, on a phone 4 / 3 / 2 — with 22 px between
-   them at every spacing, so a cell is 68, 98 or 158 px wide (2 Compact cells and their gap). A tool keeps its 68 px
-   tile in the middle of its cell. A widget's edges are the icons' at every spacing (the maintainer: "widgets look like
-   they overlap the grid"): it is drawn scaled (below). The rows are a column's step and a little more apart, as at
-   Compact (98 to 90): 64 px between them at Between, 130 at Spacious, so a scaled widget ends in its last row's
-   names. */
-.home-grid { --step: 90; }
-.home-grid.d-between { --cell-w: 98px; --step: 120; --cap: 6; --fit: 12; --gap-y: 64px; }
-.home-grid.d-spacious { --cell-w: 158px; --step: 180; --cap: 4; --fit: 8; --gap-y: 130px; }
-@media (min-width: 1280px) { .home-grid.d-between { --cap: 9; } .home-grid.d-spacious { --cap: 6; } }
-@media (min-width: 1720px) { .home-grid.d-between { --cap: 12; } .home-grid.d-spacious { --cap: 8; } }
-/* As many as fit, never fewer than a medium widget needs: Between's n columns take 120n − 22 px, Spacious' 180n − 22. */
-@container home (max-width: 1417px) { .home-grid.d-between { --fit: 11; } }
-@container home (max-width: 1297px) { .home-grid.d-between { --fit: 10; } }
-@container home (max-width: 1177px) { .home-grid.d-between { --fit: 9; } }
-@container home (max-width: 1057px) { .home-grid.d-between { --fit: 8; } }
-@container home (max-width: 937px) { .home-grid.d-between { --fit: 7; } }
-@container home (max-width: 817px) { .home-grid.d-between { --fit: 6; } }
-@container home (max-width: 697px) { .home-grid.d-between { --fit: 5; } }
-@container home (max-width: 577px) { .home-grid.d-between { --fit: 4; } }
-@container home (max-width: 457px) { .home-grid.d-between { --fit: 3; } }
-@container home (max-width: 1417px) { .home-grid.d-spacious { --fit: 7; } }
-@container home (max-width: 1237px) { .home-grid.d-spacious { --fit: 6; } }
-@container home (max-width: 1057px) { .home-grid.d-spacious { --fit: 5; } }
-@container home (max-width: 877px) { .home-grid.d-spacious { --fit: 4; } }
-@container home (max-width: 697px) { .home-grid.d-spacious { --fit: 3; } }
-@container home (max-width: 517px) { .home-grid.d-spacious { --fit: 2; } }
+/* Edit Home's Spacing (#448). Compact is Home's cell, 68 px tiles 90 px apart: 16 columns from 1720 px, 12 from 1280,
+   8 under it, 4 on a phone. Spacious is 0.4.16's Home (the maintainer: "match .16"): 10 columns 140 px apart from
+   1720 px, 8 at 132 from 1280, 6 at 124 under it, 3 at 112 on a phone. Between is halfway: 13 at 115, 10 at 111,
+   7 at 107, and on a phone Spacious' 3 at 112. --step is a column and its 22 px gap; a tool keeps its 68 px tile in
+   the middle of its cell. The rows are a column's step and a little more apart (Compact: 98 to 90), so a widget,
+   scaled to the icons' edges (below), ends in its last row's names. */
+.home-grid { --step: 90; --cell-w: calc(var(--step) * 1px - 22px); }
+.home-grid.d-between { --step: 107; --cap: 7; --fit: 16; --gap-y: 52px; }
+.home-grid.d-spacious { --step: 124; --cap: 6; --fit: 16; --gap-y: 68px; }
+@media (min-width: 1280px) { .home-grid.d-between { --step: 111; --cap: 10; --gap-y: 56px; } .home-grid.d-spacious { --step: 132; --cap: 8; --gap-y: 80px; } }
+@media (min-width: 1720px) { .home-grid.d-between { --step: 115; --cap: 13; --gap-y: 60px; } .home-grid.d-spacious { --step: 140; --cap: 10; --gap-y: 88px; } }
+/* A window too narrow for them: as many as fit (n columns take n × step − 22 px), never fewer than 3. */
+@container home (max-width: 726px) { .home-grid.d-between { --fit: 6; } }
+@container home (max-width: 619px) { .home-grid.d-between { --fit: 5; } }
+@container home (max-width: 512px) { .home-grid.d-between { --fit: 4; } }
+@container home (max-width: 405px) { .home-grid.d-between { --fit: 3; } }
+@container home (max-width: 721px) { .home-grid.d-spacious { --fit: 5; } }
+@container home (max-width: 597px) { .home-grid.d-spacious { --fit: 4; } }
+@container home (max-width: 473px) { .home-grid.d-spacious { --fit: 3; } }
+@container home (max-width: 427px) { .home-grid:is(.d-between, .d-spacious) { --step: 112; --fit: 3; --gap-y: 56px; } }
 .home-grid.d-between > .tile, .home-grid.d-spacious > .tile { justify-self: center; width: 68px; }
-/* A medium or large widget in a row of fewer than 4 columns covers the row. */
-@container home (max-width: 457px) { .home-grid.d-between > .tile-widget:is(.w-medium, .w-large) { --k: 3; } }
-@container home (max-width: 697px) { .home-grid.d-spacious > .tile-widget:is(.w-medium, .w-large) { --k: 3; } }
-/* At Spacious on a phone (2 columns) the icons' edges would draw it at 0.73, too small to read: there it is its own
-   box (1×) across the row, past the icons' edges. */
-@container home (max-width: 517px) { .home-grid.d-spacious > .tile-widget:is(.w-medium, .w-large) { --k: 2; --s: 1; } }
+/* A medium or large widget in a row of 3 columns covers the row, from its first icon's edge to its last one's. */
+@container home (max-width: 427px) { .home-grid:is(.d-between, .d-spacious) > .tile-widget:is(.w-medium, .w-large) { --k: 3; } }
+@container home (max-width: 473px) { .home-grid.d-spacious > .tile-widget:is(.w-medium, .w-large) { --k: 3; } }
 /* A tool's tile: its 60 px icon fills the cell; its name hangs 6 px under it, in the row gap. */
 .home-grid .tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; height: var(--cell-h); color: var(--text); text-decoration: none; cursor: pointer; border-radius: var(--radius); touch-action: manipulation; -webkit-touch-callout: none; user-select: none; }
 .home-grid .tile:hover { color: var(--text); }
