@@ -3819,7 +3819,7 @@ export const operations = {
     }
   });
 
-  await step("the owner's first smoke round of 0.4.17, its sixth item: in Edit Home a click on the size tag of a widget with one size opens nothing and Edit Home stays, as with a click anywhere else on a widget; the tag is no button; in WebKit and Firefox too where they're installed", async () => {
+  await step("the owner's first smoke round of 0.4.17, its sixth item: in Edit Home a click on the size tag of a widget with one size opens nothing and Edit Home stays, as with a click anywhere else on a widget; the tag is no button, and on a phone a finger held on it lifts the widget; in WebKit and Firefox too where they're installed", async () => {
     const before = await okJson("Home", ownerApi("/home"));
     const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-one-size-"));
@@ -3849,6 +3849,34 @@ export const operations = {
     try {
       await okJson("placing the widget", ownerApi("/home/widgets", "POST", { id: "one-size-counter", widget: "count", size: "medium" }));
       await check(page, "Chromium");
+      // On a phone a finger held on that tag lifts the widget, as one held anywhere else on it does.
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      try {
+        await ctx.addCookies(await page.context().cookies());
+        const phone = await ctx.newPage();
+        const cdp = await ctx.newCDPSession(phone);
+        const touch = (type: "touchStart" | "touchEnd", at?: { x: number; y: number }) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [{ x: Math.round(at.x), y: Math.round(at.y) }] : [] });
+        await phone.goto(`${web}/#/`);
+        await phone.locator(WIDGET).waitFor();
+        await phone.keyboard.press("e");
+        await phone.locator(".home-grid.editing").waitFor();
+        const at = await phone.locator(`${WIDGET} .size-tag`).evaluate((t: Element) => {
+          t.scrollIntoView({ block: "center" });
+          const r = t.getBoundingClientRect();
+          return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+        });
+        await touch("touchStart", at);
+        await phone.waitForTimeout(400);
+        const lifted = await phone.locator(`${WIDGET}.tile-lifted`).count();
+        await touch("touchEnd");
+        if (lifted !== 1) throw new Error("a finger held on a one-size widget's size tag in Edit Home doesn't lift the widget");
+        await phone.waitForTimeout(400);
+        if (!phone.url().endsWith("#/") || !(await phone.locator(".home-grid.editing").count())) throw new Error(`a hold on a one-size widget's size tag went to ${phone.url()}`);
+        await phone.locator(".topbar button", { hasText: "Done" }).click();
+        await phone.locator(".home-grid:not(.editing)").waitFor();
+      } finally {
+        await ctx.close();
+      }
       for (const [browserName, type] of [["WebKit", pw.webkit], ["Firefox", pw.firefox]] as const) {
         if (!existsSync(type.executablePath())) {
           console.log(`- ${browserName} isn't installed here: its click on a one-size widget's size tag is skipped`);

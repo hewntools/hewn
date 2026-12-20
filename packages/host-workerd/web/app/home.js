@@ -1131,7 +1131,7 @@ function enableTouchMove(grid, { movable = () => true, makesRoom = () => true, i
         const el = e.target.closest?.(TILES);
         if (!editing() || lifted || e.touches.length !== 1 || !el || el.parentNode !== host) return;
         touched = Date.now();
-        if (e.target.closest(".edit-x, .size-tag, .size-pop, .resize-grip, input") || !movable(el)) return;
+        if (e.target.closest(".edit-x, button.size-tag, .size-pop, .resize-grip, input") || !movable(el)) return;
         const t = e.touches[0];
         held = { el, id: t.identifier, x: t.clientX, y: t.clientY, timer: setTimeout(lift, HOLD_MS) };
         // A touch's events go to the node the finger went down on for as long as it is down, also once a widget's
