@@ -469,7 +469,7 @@ input[type=checkbox].switch.danger:not(:checked) { background: var(--danger); }
 .code-body { max-height: 72vh; overflow: auto; padding: 6px 0; font: 12.5px/1.75 var(--mono); background: var(--log-bg); color: var(--code-text); }
 .code-line { display: grid; grid-template-columns: 44px 44px minmax(0, 1fr); }
 .code-body.source .code-line { grid-template-columns: 48px minmax(0, 1fr); }
-.code-line > .no { text-align: right; padding-right: 10px; color: oklch(from var(--code-text) l c h / 0.45); user-select: none; }
+.code-line > .no { text-align: right; padding-right: 10px; color: oklch(from var(--code-text) l c h / 0.45); -webkit-user-select: none; user-select: none; }
 .code-line > .t { padding: 0 12px 0 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .code-line.add { background: oklch(from var(--ok) l c h / 0.18); }
 .code-line.del { background: oklch(from var(--danger) l c h / 0.18); }
@@ -601,7 +601,7 @@ input[type=range].hue-range { width: 100%; accent-color: var(--accent-ink); }
 .drawer-grip::after { content: ""; position: absolute; left: 4px; top: 50%; width: 4px; height: 44px; margin-top: -22px; border-radius: 2px; background: var(--border-strong); transition: background var(--dur) var(--ease), height var(--dur) var(--ease); }
 .drawer-grip:hover::after, .drawer-grip:focus-visible::after, body.resizing .drawer-grip::after { background: var(--accent); height: 64px; margin-top: -32px; }
 .drawer-grip:focus-visible { outline: none; }
-body.resizing { cursor: col-resize; user-select: none; }
+body.resizing { cursor: col-resize; -webkit-user-select: none; user-select: none; }
 body.resizing iframe { pointer-events: none; }
 .drawer-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); padding: var(--s4) 20px; }
 .drawer-body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--s3); padding: 0 20px 20px; }

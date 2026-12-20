@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Home: the first run, the grid of tools and widgets, and Edit Home; and who builds tools.
-import { api, appIcon, caps, commandBlock, enc, fail, glyphCells, h, holdRefreshes, invalidateCaps, menuFrom, menuGlyph, openMenu, refreshesHeld, resumeRefreshes, rowCells, setWallpaper, skeleton, svg, tileOpener, tintOf, tipFor, toast, withContextMenu } from "../kit.js";
+import { api, appIcon, caps, commandBlock, enc, fail, glyphCells, h, holdRefreshes, invalidateCaps, menuFrom, menuGlyph, openMenu, quietFocus, refreshesHeld, resumeRefreshes, rowCells, setWallpaper, skeleton, svg, tileOpener, tintOf, tipFor, toast, withContextMenu } from "../kit.js";
 import { agentTile, agentTileOf, buildJobs, jobPicker } from "./agents.js";
 import { connectDialog } from "./connect.js";
 import { PALETTE_GLYPHS } from "./glyphs.js";
@@ -1424,6 +1424,10 @@ function openFolder(f, tiles, { editing = () => false, out, byTouch, moved } = {
   }
   document.body.append(dlg);
   dlg.showModal();
+  // The focus it moves, onto its first tool as it opens and back to its tile as it closes, has a ring for a keyboard
+  // only: after a tap or a click there is none (kit.js, quietFocus).
+  quietFocus();
+  dlg.addEventListener("close", () => quietFocus());
   // It opens out of its tile: it grows from the tile's middle (app.css). Its place is read without the growth, which
   // `offset` leaves out.
   const icon = f.el?.querySelector(".app-icon")?.getBoundingClientRect();
@@ -1684,6 +1688,9 @@ function enableTouchMove(grid, { movable = () => true, makesRoom = () => true, i
     return watch;
   };
   listen(grid);
+  // A finger that holds a tile, or moves one, selects no text on its way: not the tile's name, and nothing on the page
+  // it passes over (Safari on an iPhone did both, smoke round 2 of 0.4.17).
+  document.addEventListener("selectstart", (e) => (held || lifted) && e.preventDefault(), { capture: true, signal });
   return {
     panel(dlg, host, out, moved) {
       folder = { dlg, host, out, moved };
