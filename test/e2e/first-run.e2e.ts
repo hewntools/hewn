@@ -2932,6 +2932,30 @@ export const operations = {
     }
   });
 
+  await step("with A–Z on, a change is put into the owner's own order: a folder made since takes its first tool's place, a tool taken out of a folder comes after it, a new tool comes last, a widget keeps its place among the tiles shown (handOf; smoke 0.4.17 #9)", async () => {
+    const got = await page.evaluate(() => {
+      const at = "/app/home.js";
+      return import(at).then(({ handOf }) => {
+        const i = (id: string, hidden = false) => ({ type: "icon", id, ...(hidden ? { hidden: true } : {}) });
+        const f = (key: string, ids: string[]) => ({ type: "folder", key, name: key, ids });
+        const w = { type: "widget", key: "k", id: "t", widget: "w", size: "small" };
+        const keys = (es: any[]) => es.map((e) => (e.type === "folder" ? `{${e.key}: ${e.ids.join(" ")}}` : e.type === "widget" ? "widget" : `${e.id}${e.hidden ? " (hidden)" : ""}`)).join(" | ");
+        return {
+          // Hand: a b c d. In A–Z, d and b made a folder: it takes b's place, the first of its tools.
+          folderMade: keys(handOf([i("a"), f("F", ["d", "b"]), i("c")], [i("a"), i("b"), i("c"), i("d")])),
+          // Hand: a {F: b c} d. In A–Z, c taken out of F: right after F.
+          takenOut: keys(handOf([i("a"), i("c"), f("F", ["b"]), i("d")], [i("a"), f("F", ["b", "c"]), i("d")])),
+          // Hand: b a. In A–Z, n is new: last.
+          newTool: keys(handOf([i("a"), i("b"), i("n")], [i("b"), i("a")])),
+          // Hand: h (hidden) b a widget. In A–Z the widget is the second tile shown: so it is in the owner's order too.
+          widget: keys(handOf([i("a"), w, i("b"), i("h", true)], [i("h", true), i("b"), i("a"), w])),
+        };
+      });
+    });
+    const want = { folderMade: "a | {F: d b} | c", takenOut: "a | {F: b} | c | d", newTool: "b | a | n", widget: "h (hidden) | b | widget | a" };
+    for (const [k, v] of Object.entries(want)) if ((got as any)[k] !== v) throw new Error(`${k}: ${(got as any)[k]}, not ${v}`);
+  });
+
   await step("Edit Home's A–Z: off until chosen; on, the tools go alphabetical at once around the widgets, a tool no longer drags and a widget does; saved with Done; a new tool lands in its place and the tools after it move on past the widget; a renamed tool moves to its new place, saved at once; on a phone (360 and 390 px, and with wider letters) no part of Edit Home's bar is over another: one row where they fit, else the order under + Add widget and Done top right; My order puts the owner's own order back, as it was before A–Z, the new tool last; Hewn keeps that order while A–Z is on (#270, smoke 0.4.17 #9)", async () => {
     const install = async (id: string, name: string) => {
       const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-az-"));

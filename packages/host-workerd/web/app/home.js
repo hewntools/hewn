@@ -12,7 +12,7 @@ import { modelChip } from "./intake.js";
 import { capabilityMenu, inlineRename, menuTitle, openCapability } from "./tool-actions.js";
 import { addWidgetSheet, placeMarkTips, SIZE_BOX, sizeShape, sizeShapes, sizeWords, widgetOptionsSheet, widgetRenderer, widgetTile } from "./widgets.js";
 
-export { buildingLabel, buildsChosen, home, jobModelOf, modelWords, saveBuildModel, storedEntry };
+export { buildingLabel, buildsChosen, handOf, home, jobModelOf, modelWords, saveBuildModel, storedEntry };
 
 // ---------- F1 first run / F2 Home / F4 Edit Home ----------
 
@@ -239,6 +239,9 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
       const kept = prev?.widgets.find((x) => x.entry.key === e.key && x.entry.id === e.id && x.entry.widget === e.widget && JSON.stringify(x.entry.input ?? {}) === JSON.stringify(e.input ?? {}));
       if (kept) {
         kept.want = undefined;
+        // An open row of sizes shuts as its tag would shut it, letting go of what it listens to.
+        kept.shutSize?.();
+        kept.shutSize = undefined;
         for (const extra of kept.el.querySelectorAll(":scope > .edit-x, :scope > .size-tag, :scope > .size-pop, :scope > .resize-grip, :scope > .resize-outline")) extra.remove();
         kept.el.classList.remove("dragging", "tile-lifted");
         for (const k of ["left", "top", "width", "height"]) kept.el.style[k] = "";
@@ -1033,6 +1036,7 @@ function sizeControls(grid, w) {
     tag.removeAttribute("aria-controls");
     document.removeEventListener("pointerdown", outside, true);
   };
+  w.shutSize = shut;
   const outside = (e) => !e.target.closest?.(".size-pop") && e.target !== tag && !tag.contains(e.target) && shut();
   // Tab takes the focus on: once it is in neither the row nor its tag, the row shuts. Read after the key has moved
   // the focus, since past the page's last control no next one is named.

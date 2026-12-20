@@ -425,6 +425,8 @@ function widgetTile(e, c, hooks) {
     label = `${e.title ?? e.widget}, ${c.name} widget`;
     named(label);
     own?.frame.setAttribute("title", label);
+    // The tool's mark in the drawing's corner is the tool as it is now (a build may have changed its icon or hue).
+    el.querySelector(".jw-own > .jw-mark")?.replaceWith(appIcon(c, { size: 20, cls: "jw-mark" }));
     draw().then(mark);
   };
   return { el, entry: e, refresh, resize, rebind };
