@@ -1429,8 +1429,10 @@ function openFolder(f, tiles, { editing = () => false, out, byTouch, moved } = {
   const icon = f.el?.querySelector(".app-icon")?.getBoundingClientRect();
   if (icon?.width) dlg.style.transformOrigin = `${Math.round(icon.left + icon.width / 2 - dlg.offsetLeft)}px ${Math.round(icon.top + icon.height / 2 - dlg.offsetTop)}px`;
   // A name on two lines in the last row runs below its tile: the panel keeps that much more room at its bottom. Worked
-  // out again when the panel's width changes (a narrow window has three tools in a row, not four).
-  const tall = (l) => l && l.getBoundingClientRect().height > parseFloat(getComputedStyle(l).lineHeight) * 1.5;
+  // out again when the panel's width changes (a narrow window has three tools in a row, not four). Read from the name's
+  // layout box, not its drawn one: the panel opens out of its tile drawn at a third of its size, and a drawn two-line
+  // name is then shorter than one line (smoke 2 of 0.4.17).
+  const tall = (l) => l && l.offsetHeight > parseFloat(getComputedStyle(l).lineHeight) * 1.5;
   const roomUnder = () => {
     const shown = [...inner.children];
     const lastTop = Math.max(...shown.map((t) => t.offsetTop));

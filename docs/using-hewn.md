@@ -50,6 +50,7 @@ Right-click a widget for its menu:
 - **Put its tools in order:** in the open folder, drag a tool before or after another. Or use **← Earlier** and **Later →** in a tool's menu, one place at a time.
 - **On a phone** the dragging is done in Edit Home, where a hold lifts a tile; a folder opens there with a tap. The menus work outside Edit Home.
 - A folder's tile shows its first four tools small, in the folder's order, and carries a badge when one of its tools needs you or its last build failed.
+- An open folder shows up to four tools in a row, three on a phone. A name too long for one line takes two, and the folder keeps room under it.
 - Right-click the folder to **Open** it, **Rename** it, move it one place with **← Earlier** or **Later →** (in My order), use **Edit Home** (not there while Edit Home is open), or **Remove folder**, which puts its tools back on Home where the folder was. A folder left without a tool goes away by itself.
 - Search finds a folder's tools by the folder's name too, and their rows say the folder.
 

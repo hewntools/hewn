@@ -474,6 +474,8 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .home-grid .tile .edit-x { left: -4px; }
 /* Edit Home's drawer of hidden tools (#389): its button in the bar, with how many are hidden beside its word. */
 .bar-break { display: none; }
+/* On a desktop the break hides, and the order's choices after it stand as far from + Add widget as each bar from the next. */
+.edit-bar > .topbar-left > .bar-break + .glass-bar { margin-left: var(--s2); }
 .hidden-btn { gap: 7px; }
 .hidden-btn .menu-glyph { width: 15px; height: 15px; fill: currentColor; }
 .hidden-btn > .count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--radius-pill); background: var(--surface-3); color: var(--text); font-size: var(--fs-2xs); font-weight: 650; line-height: 18px; text-align: center; }
@@ -628,7 +630,7 @@ html.home-morph::view-transition-old(root), html.home-morph::view-transition-new
   .edit-bar { grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--s2); align-items: start; }
   .edit-bar > .topbar-center { display: none; }
   .edit-bar > .topbar-left { flex-wrap: wrap; gap: var(--s2); }
-  .edit-bar > .topbar-left > .glass-bar + .glass-bar { margin-left: 0; }
+  .edit-bar > .topbar-left > :is(.glass-bar, .bar-break) + .glass-bar { margin-left: 0; }
   /* + Add widget on the first row, with Done; the order and the drawer's button on the second (#389, as drawn). */
   /* The break is a line of its own, of no height: no gap between the rows, then the second row's parts 8 px down. */
   .edit-bar .bar-break { display: block; flex-basis: 100%; height: 0; }
