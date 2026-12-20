@@ -518,6 +518,8 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
       if (!hideDrop.over(el, e.clientX, e.clientY)) return hideDrop.mark(null);
       e.preventDefault();
       e.dataTransfer.dropEffect = "move";
+      // Over Hidden a hold on a tile's middle is let go, as a finger's is: the tool isn't also put into a folder at dragend.
+      into.clear();
       hideDrop.mark(t);
     });
     t.addEventListener("dragleave", (e) => !t.contains(e.relatedTarget) && hideDrop.mark(null));
@@ -526,6 +528,7 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
       hideDrop.mark(null);
       if (!hideDrop.over(el, e.clientX, e.clientY)) return;
       e.preventDefault();
+      into.clear();
       hideDrop.hide(el);
     });
   }
@@ -1239,7 +1242,7 @@ function enableTouchMove(grid, { movable = () => true, makesRoom = () => true, i
     heard();
     for (const kind of ["touchend", "touchcancel"]) host.addEventListener(kind, onEnd);
     // In Edit Home a finger's hold lifts the tile: it doesn't also open the tile's menu (the long press's, or the
-    // one a phone's browser asks for after a hold). A mouse's right-click still does. And the tap a browser makes of
+    // one a phone's browser asks for after a hold). A mouse's right-click opens only a folder's (noMenus). And the tap a browser makes of
     // a hold that ended where it began opens nothing (a folder opens with a tap in Edit Home).
     // The grip at a widget's corner is dragged by a finger too: its own pointerdown is let through.
     host.addEventListener("pointerdown", (e) => editing() && e.pointerType !== "mouse" && e.target.closest?.(TILES) && !e.target.closest(".resize-grip") && e.stopPropagation(), true);

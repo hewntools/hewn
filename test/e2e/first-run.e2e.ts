@@ -4446,6 +4446,19 @@ export const operations = {
       await page.locator(".toast", { hasText: "Smoke Delta is on Home again" }).waitFor();
       if (await page.locator(".toast", { hasText: "Smoke Delta is on Home again" }).getByRole("button", { name: "Undo" }).count()) throw new Error("Undo's own toast has an Undo");
       await savedHidden("Undo from its own page saved", ["smoke-gamma"]);
+      // Off from its own page, then Home, where Undo is pressed: the toast outlives the page, and Home is drawn again
+      // with the tool on it (a Home drawn while it was off would hide it again at its next save).
+      await page.locator(".glass-bar").getByRole("button", { name: "More" }).first().click();
+      await page.locator(".menu.context").getByRole("menuitemcheckbox", { name: "Show on Home" }).click();
+      await offHere.waitFor();
+      await savedHidden("Show on Home off from its own page, again", ["smoke-delta", "smoke-gamma"]);
+      await page.evaluate(() => (location.hash = "#/"));
+      await page.locator(T("smoke-delta")).waitFor({ state: "attached" });
+      if (!(await isHidden(T("smoke-delta")))) throw new Error("Home drawn while Smoke Delta is off shows it");
+      await offHere.getByRole("button", { name: "Undo" }).click();
+      await page.locator(".toast", { hasText: "Smoke Delta is on Home again" }).last().waitFor();
+      await page.waitForFunction((sel: string) => { const el = document.querySelector(sel) as HTMLElement | null; return !!el && !el.hidden && el.offsetParent !== null; }, T("smoke-delta"), { timeout: 10_000 }).catch(() => { throw new Error("Undo pressed on Home leaves Smoke Delta hidden there"); });
+      await savedHidden("Undo pressed on Home saved", ["smoke-gamma"]);
     } finally {
       await folders.restore(["smoke-alpha", "smoke-beta", "smoke-gamma", "smoke-delta"], before, orderBefore);
     }

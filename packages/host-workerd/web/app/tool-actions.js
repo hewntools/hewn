@@ -163,12 +163,18 @@ async function homeSwitch(c) {
 }
 /**
  * The tool's icon on Home shown or hidden; Hewn keeps the rest of Home, every tool in its place (`showOnHome`). Its
- * toast, when it is taken off, has Undo (the owner's smoke pass, 2026-12-19), which puts it back and says so.
+ * toast, when it is taken off, has Undo (the owner's smoke pass, 2026-12-19), which puts it back and says so. The
+ * toast outlives the page: the page shown when Undo is pressed is drawn again once it's done, if the owner is still
+ * there, so a Home drawn while the tool was off shows it, and its next save doesn't take it off again.
  */
 async function setOnHome(c, on, undo = true) {
   await api(`/home/icons/${enc(c.id)}`, { method: "PUT", body: { shown: on } });
   invalidateCaps();
-  toast(on ? `${c.name} is on Home again` : `${c.name} is off Home. Search still finds it.`, undo && !on ? { undo: () => setOnHome(c, true, false) } : {});
+  const back = () => {
+    const again = routeAgain({ once: true, ignoreQuery: true });
+    return setOnHome(c, true, false).then(() => again());
+  };
+  toast(on ? `${c.name} is on Home again` : `${c.name} is off Home. Search still finds it.`, undo && !on ? { undo: back } : {});
 }
 
 /**
