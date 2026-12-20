@@ -145,6 +145,8 @@ code.token { overflow-wrap: anywhere; }
 .tile input.rename { width: 116px; min-height: 28px; padding: 2px 6px; font-size: var(--fs-sm); text-align: center; }
 /* On Home the box is as wide as a name may be (84 px), so it stays clear of the names beside it. */
 .home-grid .tile input.rename { width: 84px; }
+/* A tile is no text to select (-webkit-user-select: none, which Safari reads), and in Safari a box inside such a tile takes no typing: its name's box can be typed in (smoke round 2 of 0.4.17, #7). */
+.tile input.rename { -webkit-user-select: text; user-select: text; }
 .tile .more { opacity: 0; cursor: pointer; transition: opacity var(--dur) var(--ease); }
 .tile:hover .more, .tile:has(> .tile-open:focus-visible) .more { opacity: 1; }
 /* A tile's open action (kit.js, tileOpener): over the whole tile, for the keyboard and a screen reader, with the
