@@ -161,11 +161,21 @@ async function homeSwitch(c) {
   if (read.folders.some((f) => f.ids.includes(c.id))) return { aside: "In a folder" };
   return { onHome: !read.hidden.includes(c.id), setOnHome: (on) => setOnHome(c, on).catch(fail) };
 }
-/** The tool's icon on Home shown or hidden; Hewn keeps the rest of Home, every tool in its place (`showOnHome`). */
-async function setOnHome(c, on) {
+/**
+ * The tool's icon on Home shown or hidden; Hewn keeps the rest of Home, every tool in its place (`showOnHome`). Its
+ * toast, when it is taken off, has Undo (the owner's smoke pass, 2026-12-19), which puts it back and says so. The
+ * toast outlives the page: if Home is shown when Undo is pressed, it is drawn again once it's done, if the owner is
+ * still there, so a Home drawn while the tool was off shows it, and its next save doesn't take it off again. Another
+ * page isn't drawn again: a tool's own page would start the running tool anew.
+ */
+async function setOnHome(c, on, undo = true) {
   await api(`/home/icons/${enc(c.id)}`, { method: "PUT", body: { shown: on } });
   invalidateCaps();
-  toast(on ? `${c.name} is on Home again` : `${c.name} is off Home. Search still finds it.`);
+  const back = () => {
+    const again = location.hash === "" || location.hash === "#/" ? routeAgain({ once: true }) : () => {};
+    return setOnHome(c, true, false).then(() => again());
+  };
+  toast(on ? `${c.name} is on Home again` : `${c.name} is off Home. You can still find it by searching, and your agents can still find it as normal.`, undo && !on ? { undo: back } : {});
 }
 
 /**

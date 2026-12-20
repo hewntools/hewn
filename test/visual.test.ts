@@ -1123,6 +1123,34 @@ exec "${browser}" "$@"
     }
   });
 
+  test("close() waits for the browser's helpers before it removes the profile folder: one that writes to it after the browser is gone leaves nothing (#402)", { skip, timeout: 60_000 }, async () => {
+    const dir = scratch();
+    // Like a helper process of the browser, which ends a moment after it and may write to the profile until then: a
+    // process with the folder in its command line (a fork of the wrapper keeps the wrapper's) that writes to it half a
+    // second after the browser is gone, then ends. Removed at once, the folder would be made again.
+    const wrapper = join(dir, "browser");
+    writeFileSync(
+      wrapper,
+      `#!/bin/sh
+for a in "$@"; do case "$a" in --user-data-dir=*) profile="\${a#--user-data-dir=}" ;; esac; done
+( while kill -0 $$ 2>/dev/null; do sleep 0.05; done; sleep 0.5; mkdir -p "$profile/late" && : > "$profile/late/x"; : > "${join(dir, "wrote")}" ) </dev/null >/dev/null 2>&1 3>&- 4>&- &
+exec "${browser}" "$@"
+`,
+      { mode: 0o755 },
+    );
+    const starter = start(dir, { close: true, browser: wrapper });
+    try {
+      assert.deepEqual(await starter.ended, [0, null]);
+      // The helper's write, however late it comes after close().
+      for (const until = Date.now() + 10_000; !existsSync(join(dir, "wrote")) && Date.now() < until; ) await sleep(50);
+      assert.ok(existsSync(join(dir, "wrote")), "the helper wrote to the profile");
+      assert.deepEqual(profiles(dir), [], "close() removed the folder after the helper's write");
+      assert.equal(await gone(dir), true, "no browser is left");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test("close() gives up on a folder it can't remove: it returns in a bounded time and leaves the folder to the next start (#402)", { skip: skip || held, timeout: 60_000 }, async () => {
     const dir = scratch();
     // A folder in the profile that can't be emptied (no write permission on it): every try fails, as with something

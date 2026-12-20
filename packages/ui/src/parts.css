@@ -319,6 +319,19 @@ button .loader svg, .btn .loader svg { filter: none; }
 .menu.sheet { position: fixed; z-index: 60; width: auto; height: auto; margin: 0; color: inherit; left: 8px; right: 8px; top: auto; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); max-height: calc(100dvh - 16px); overflow-y: auto; padding: 8px; border-radius: var(--radius-lg); }
 .menu.sheet::before { content: ""; flex: none; align-self: center; width: 36px; height: 4px; margin: 0 0 6px; border-radius: var(--radius-xs); background: var(--border-strong); }
 .menu-title { display: flex; align-items: center; gap: 12px; padding: 4px 8px 10px; font-weight: 650; font-size: var(--fs-lg); }
+/* A desktop's menu, with room (the owner's smoke pass, 2026-12-19: "kinda cramped"): taller lines, more padding and
+   line height. A touch screen's lines are 44 px already (below), and a phone's menu is a sheet. */
+@media (pointer: fine) {
+  .menu.context:not(.sheet) { min-width: 208px; padding: 8px; gap: 2px; }
+  .menu.context:not(.sheet) > button, .menu.context:not(.sheet) .menu-group > button { min-height: 36px; padding: 0 12px; gap: 12px; line-height: 1.4; }
+  .menu.context:not(.sheet) > .menu-icons { gap: 4px; padding: 2px 0 6px; }
+  .menu.context:not(.sheet) .menu-icons > button { min-height: 62px; padding: 10px 4px 8px; gap: 7px; line-height: 1.3; }
+  .menu.context:not(.sheet) > .menu-pair { gap: 6px; padding: 4px; }
+  .menu.context:not(.sheet) .menu-pair > button { min-height: 34px; }
+  .menu.context:not(.sheet) > hr { margin: 6px 8px; }
+  .menu.context:not(.sheet) > hr.apart { margin: 10px 8px 6px; }
+  .menu.context:not(.sheet) .menu-head { padding: 10px 12px 4px; }
+}
 /* A tile's menu on a touch screen: its lines 44 px high (the maintainer, 2026-12-19). */
 @media (pointer: coarse) {
   .tile-menu > button, .tile-menu .menu-group > button { min-height: 44px; font-size: var(--fs); }
@@ -327,10 +340,13 @@ button .loader svg, .btn .loader svg { filter: none; }
 }
 
 /* ---------- Home's widgets and Edit Home (the design pass of 2026-12) ---------- */
-/* A size as its shape: a filled box of --c by --r cells in a field of 4 by 4. Never a word on screen. */
-.size-shape { --c: 2; --r: 2; --u: 3px; --g: 1px; position: relative; display: inline-block; flex: none; box-sizing: border-box; width: calc(var(--u) * 4 + var(--g) * 2 + 2px); height: calc(var(--u) * 4 + var(--g) * 2 + 2px); border: 1px solid currentColor; border-radius: var(--radius-xs); opacity: .85; vertical-align: middle; }
-.size-shape::before { content: ""; position: absolute; left: var(--g); top: var(--g); width: calc(var(--c) * var(--u)); height: calc(var(--r) * var(--u)); border-radius: var(--radius-xs); background: currentColor; }
-.size-shape.lg { --u: 4.5px; --g: 2px; }
+/* A size as its shape: a filled box of columns by rows of cells in a field of 4 by 4. Never a word on screen. An inline
+   SVG, the field's outline its first rect and the box its second: in one drawing the box stays in the middle at any zoom. */
+.size-shape { display: inline-block; flex: none; width: 16px; height: 16px; opacity: .85; vertical-align: middle; fill: currentColor; }
+.size-shape > rect { rx: var(--radius-xs); }
+/* The outline's stroke is drawn on its middle: half a pixel in, so its outer corner has the token's rounding. */
+.size-shape > rect:first-child { fill: none; stroke: currentColor; rx: calc(var(--radius-xs) - .5px); }
+.size-shape.lg { width: 24px; height: 24px; }
 .size-tag > .size-shape { display: block; }
 /* The shapes a widget comes in, one to pick: in a .glass-bar under the size tag, and in the widget's menu. */
 .size-shapes { display: inline-flex; gap: var(--s1); }

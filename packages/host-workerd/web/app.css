@@ -63,8 +63,12 @@ body > .wallpaper { position: fixed; }
 .column { width: min(var(--w, 760px), 100% - var(--s6)); margin: 0 auto; padding: var(--s4) 0 var(--s7); display: flex; flex-direction: column; gap: var(--s4); }
 .actions.between { justify-content: space-between; }
 .menu.context { position: fixed; z-index: 60; }
+/* One lifted into the top layer from inside a dialog (an open folder's panel): placed by its left and top alone. */
+.menu.context[popover]:not(.sheet) { inset: auto; width: auto; height: auto; margin: 0; overflow: visible; color: inherit; }
 /* A line of words on top of a menu's choices, wrapped where it's long. */
 .menu > .menu-note { max-width: 260px; padding: var(--s1) 10px; font-size: var(--fs-sm); color: var(--text-2); overflow-wrap: anywhere; }
+/* On a desktop, with the room its menu's lines have (parts.css). */
+@media (pointer: fine) { .menu.context:not(.sheet) > .menu-note { padding: 6px 12px; line-height: 1.45; } }
 .dialog { display: flex; flex-direction: column; gap: var(--s4); padding: 28px; }
 .dialog:not([open]) { display: none; }
 .dialog > .actions { margin-top: 0; }
@@ -175,6 +179,10 @@ code.token { overflow-wrap: anywhere; }
 .tile-widget.w-medium { grid-column: span 4; }
 .tile-widget.w-large { grid-column: span 4; grid-row: span 4; }
 .tile-widget .widget-slot { flex: 1; min-width: 0; display: flex; }
+/* Refreshed by the owner: the drawing dims under Hewn's loader until the answer is in. */
+.tile-widget .widget-slot { transition: opacity var(--dur) var(--ease); }
+.tile-widget.refreshing .widget-slot { opacity: .35; }
+.tile-widget > .wait-center { z-index: 2; }
 .tile-widget .jw { flex: 1; }
 .tile-widget:hover .jw { border-color: var(--border-strong); }
 .tile-widget.stale .jw-body { opacity: .7; }
@@ -471,6 +479,9 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 /* The drawer: glass, from Home's bottom, over the grid's lower part; Home's end leaves room for it (--drawer, its height). */
 .hidden-drawer { position: fixed; z-index: 20; left: var(--s3); right: var(--s3); bottom: var(--s3); max-height: 45dvh; overflow-y: auto; padding: 12px 16px 14px; border-radius: var(--radius-lg); background: var(--sheen), var(--surface-overlay); border: 1px solid var(--border); box-shadow: var(--hl), var(--shadow-lg); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
 .hidden-drawer[hidden] { display: none; }
+/* A tool dragged over Hidden, the button or the open drawer: let go, it is hidden there. */
+.glass-bar > .hidden-btn.drop-hide { background: var(--surface-3); outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+.hidden-drawer.drop-hide { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
 .home.drawer-open { padding-bottom: calc(var(--drawer, 0px) + var(--s3) + var(--s5)); }
 .hidden-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .hidden-head b { font-weight: 650; font-size: var(--fs); }
@@ -491,6 +502,8 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 /* A folder, open (#271): its tools on Home's own tiles, up to four in a row (three on a phone), centred in the panel. */
 .folder-grid { --cols: 4; --gap-y: 28px; justify-content: center; padding-bottom: 20px; }
 @media (max-width: 640px) { .folder-grid { --cols: 3; } }
+/* A name on two lines in the last row: one line more at the bottom (home.js says when). */
+.folder-grid.long-names { padding-bottom: calc(20px + var(--fs-2xs) * 1.3); }
 /* A tool lifted in an open folder follows the finger as one on Home does (there Edit Home's own rule says so), and shows past the panel's edge on its way out. */
 .home-grid.folder-grid > .tile.tile-lifted { position: fixed; }
 dialog.folder.lifting { overflow: visible; }
