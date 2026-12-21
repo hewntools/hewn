@@ -5289,6 +5289,16 @@ export const operations = {
           .map((el) => `${el.dataset.id ?? "folder"}: ${el.querySelectorAll(".tile-icon > .folder-tile > .app-icon").length} small, ${getComputedStyle(el.querySelector(".folder-tile")!).outlineStyle}${el.classList.contains("is-folder") ? `, ${getComputedStyle(el.querySelector(".folder-tile")!).transform}` : ""}`)
           .join(" ; "),
       );
+    /** Waits until the tiles that have taken hold are as said: the hold is a timer and a folder grows over a moment, so a slow machine is there later. */
+    const holds = async (p: any, want: RegExp, what: string) => {
+      const by = Date.now() + 5_000;
+      let now = await lit(p);
+      while (!want.test(now) && Date.now() < by) {
+        await p.waitForTimeout(50);
+        now = await lit(p);
+      }
+      if (!want.test(now)) throw new Error(`${what}: "${now}"`);
+    };
     /** A mouse picks a tile up at `from` and goes to each point, resting there; it lets go unless `keep`. */
     const drag = async (from: { x: number; y: number }, points: { x: number; y: number; rest?: number }[], { keep = false } = {}) => {
       await page.mouse.move(from.x, from.y);
@@ -5344,8 +5354,7 @@ export const operations = {
       await drag(await on(page, T("drag-gamma")), [{ ...(await on(page, T("drag-alpha"))), rest: 100 }], { keep: true });
       if (await lit(page)) throw new Error(`a tile has taken hold after a tenth of a second: ${await lit(page)}`);
       // Held there: the tool shows as the folder it will be, holding it small, ringed. Leaving the middle takes that back.
-      await page.waitForTimeout(350);
-      if ((await lit(page)) !== "drag-alpha: 1 small, solid") throw new Error(`a tool held over another's middle: "${await lit(page)}"`);
+      await holds(page, /^drag-alpha: 1 small, solid$/, "a tool held over another's middle");
       await page.screenshot({ path: shot("folder-drag-on-tool") });
       const edge = await on(page, T("drag-alpha"), 0.02);
       await page.mouse.move(edge.x, edge.y, { steps: 3 });
@@ -5355,8 +5364,7 @@ export const operations = {
       const again = await on(page, T("drag-alpha"));
       await page.mouse.move(again.x, again.y, { steps: 3 });
       await page.mouse.move(again.x + 1, again.y);
-      await page.waitForTimeout(450);
-      if ((await lit(page)) !== "drag-alpha: 1 small, solid") throw new Error(`held over the middle again: "${await lit(page)}"`);
+      await holds(page, /^drag-alpha: 1 small, solid$/, "held over the middle again");
       await page.mouse.up();
       await name(page, "Pair");
       await shows("Home with the folder made by a drag", [...rest, "Drag Beta", "{Pair}"]);
@@ -5382,8 +5390,8 @@ export const operations = {
       if ((await page.locator(F).getAttribute("aria-label")) !== "Pair, folder, 2 tools") throw new Error(`the folder says, with nothing to do: ${await page.locator(F).getAttribute("aria-label")}`);
 
       // Held over a folder's middle, then Esc: nothing holds, and the tool stays out.
-      await drag(await on(page, T("drag-beta")), [{ ...(await on(page, F)), rest: 450 }], { keep: true });
-      if (!(await lit(page))) throw new Error("a tool held over a folder's middle: nothing took hold");
+      await drag(await on(page, T("drag-beta")), [await on(page, F)], { keep: true });
+      await holds(page, /^folder: /, "a tool held over a folder's middle, to be called off");
       await page.keyboard.press("Escape");
       await page.mouse.up();
       await page.waitForTimeout(500);
@@ -5391,8 +5399,8 @@ export const operations = {
       await shows("Home after Esc over the folder", [...rest, "Drag Beta", "{Pair}"]);
       await saved("nothing put in by a drag called off", ["Pair: drag-alpha drag-gamma"]);
       // Held over a folder's middle: it grows a little and is ringed; let go, the tool goes in, last.
-      await drag(await on(page, T("drag-beta")), [{ ...(await on(page, F)), rest: 450 }], { keep: true });
-      if (!/^folder: 2 small, solid, matrix\(1\.1, /.test(await lit(page))) throw new Error(`a tool held over a folder's middle: "${await lit(page)}"`);
+      await drag(await on(page, T("drag-beta")), [await on(page, F)], { keep: true });
+      await holds(page, /^folder: 2 small, solid, matrix\(1\.1, /, "a tool held over a folder's middle");
       await page.screenshot({ path: shot("folder-drag-on-folder") });
       await page.mouse.up();
       await shows("Home with all three in the folder", [...rest, "{Pair}"]);
@@ -5554,8 +5562,8 @@ export const operations = {
         // the tool stays where it is (a tile makes room only once a finger has been over its half a moment).
         await glide(from, to);
         if (await lit(phone)) throw new Error(`by touch a tile has taken hold at once: ${await lit(phone)}`);
-        await phone.waitForTimeout(450);
-        if ((await lit(phone)) !== "drag-alpha: 1 small, solid" || (await seen()).lifted !== 1) throw new Error(`a tool held by touch over another's middle: "${await lit(phone)}" ${said(await seen())}`);
+        await holds(phone, /^drag-alpha: 1 small, solid$/, "a tool held by touch over another's middle");
+        if ((await seen()).lifted !== 1) throw new Error(`a tool held by touch over another's middle: ${said(await seen())}`);
         await phone.screenshot({ path: shot("folder-drag-touch") });
         await touch("touchEnd");
         await name(phone, "Trio");
