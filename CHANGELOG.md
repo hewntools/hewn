@@ -30,7 +30,7 @@ _Plant Log, Gift Ideas, Kid Quotes and Habits, with two strips on the right._
 - **The same widgets in your agent's chat.** Ask for a widget in Claude, ChatGPT or another app that supports MCP Apps, and you get the tool's own design there too. The model reads only the words in it, and taps follow what you allow that agent. See [Widgets in a chat](docs/agents.md#widgets-in-a-chat).
 - **Redesign the widgets you have.** Choose **Redraw in Reading List's own look…** (with your tool's name) under **More** in a card widget's menu. You can edit the request before you send it, and the widget keeps its place on Home. See [Home](docs/using-hewn.md#home).
 - **A new widget size, the strip.** One line on Home, for a glance in the least space. See [Home](docs/using-hewn.md#home).
-- **For tool builders: ABI 2.8.** Give a widget a layout of its own in HTML and CSS, with parts that take a tap and the new strip size. It is checked at every size before it goes live, and tools made for an earlier 2.x keep working. The types and schemas are published as `@hewntools/spec` 2.8.0. See [Widgets](docs/capabilities.md#widgets).
+- **For tool builders: ABI 2.8.** Give a widget a layout of its own in HTML and CSS, with parts that take a tap and the new strip size. It is checked at every size before it goes live, and tools made for an earlier 2.x keep working. The types and schemas are published as [`@hewntools/spec` 2.8.0](https://www.npmjs.com/package/@hewntools/spec). See [Widgets](docs/capabilities.md#widgets).
 - **Folders on Home.** Group your tools by dragging one onto another, or with **Move to folder** in a tool's menu. Arrange them as you like inside, and search by the folder's name to find them. See [Home](docs/using-hewn.md#home).
 
 <details><summary>Screenshots</summary>
@@ -165,7 +165,6 @@ _After, in 0.4.17._
 - Lists in the release notes in Settings › About are shown as lists.
 - Browsers used to check tools are closed when Hewn quits, and their folders are cleaned up. For folders left by an older Hewn, see [Troubleshooting](docs/troubleshooting.md#building).
 - Hewn stays responsive while tools are being built and checked.
-- With reduced motion on, positions measured right after a move are correct in tool screens that use Hewn's styles. Until now the old ones came back.
 
 ## 0.4.16 (2026-12-17)
 
