@@ -5934,6 +5934,149 @@ export const operations = {
     }
   });
 
+  await step("smoke round 3 of 0.4.17 on a phone: a long press on a tool opens its menu with its first line focused and no ring, and Shift+F10 keeps the ring (item 3); a long press on Home's empty space opens the menu a right-click gives there, with Edit Home, no ring and no text selected meanwhile, and Home's empty space selects no text; in WebKit too where it's installed (item 4)", async () => {
+    const TOOL = ".home-grid:not(.folder-grid) > .tile[data-id]";
+    const said = (s: unknown) => JSON.stringify(s);
+    // The menu that is open, its lines, and whether its focused line shows a ring.
+    const menu = (p: any) =>
+      p.evaluate(() => {
+        const a = document.activeElement as HTMLElement;
+        return {
+          open: document.querySelectorAll(".menu.context").length,
+          lines: [...document.querySelectorAll(".menu.context [role^=menuitem]")].map((b) => b.textContent!.trim()),
+          focused: !!a?.closest(".menu.context"),
+          ring: !!a?.matches(":focus-visible"),
+        };
+      });
+    // A point on Home's empty space: Home itself, its inner box or the grid between tiles, and not Edit Home's pencil.
+    const emptySpace = (p: any) =>
+      p.evaluate(() => {
+        const main = document.querySelector("main.home")!;
+        const grid = main.querySelector(".home-grid")!;
+        const r = main.getBoundingClientRect();
+        for (let y = Math.max(r.top, 0) + 4; y < Math.min(r.bottom, innerHeight) - 4; y += 8)
+          for (let x = 12; x < innerWidth / 2; x += 8) {
+            const el = document.elementFromPoint(x, y);
+            if (el === main || el === grid || el?.classList.contains("home-inner")) return { x, y };
+          }
+        throw new Error("no empty space on Home");
+      });
+    // The keyboard's focus on a tool, ringed, as after a key: Chromium then rings the focus a script moves next, as
+    // Safari on an iPhone does after a tap or a hold too.
+    const ringedTool = async (p: any) => {
+      await p.locator(TOOL).first().evaluate((el: HTMLElement) => el.focus());
+      await p.keyboard.press("Shift");
+    };
+    // A text on the page asks to be selected: whether that was refused.
+    const selectRefused = (p: any) =>
+      p.evaluate(() => {
+        const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.textContent!.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT) });
+        const e = new Event("selectstart", { bubbles: true, cancelable: true });
+        walk.nextNode()!.dispatchEvent(e);
+        return e.defaultPrevented;
+      });
+    const closeMenu = async (p: any) => {
+      await p.keyboard.press("Escape");
+      await p.locator(".menu.context").waitFor({ state: "detached" });
+    };
+    const check = async (p: any, browserName: string, cdp?: any) => {
+      await p.goto(`${web}/#/`);
+      await p.reload();
+      await p.locator(TOOL).first().waitFor();
+      await settled(p);
+      // Home's empty space and grid select no text (Safari reads only -webkit-user-select).
+      const selectable = await p.evaluate(() => ["main.home", ".home-inner", "main.home > .home-inner > .home-grid"].filter((s) => (getComputedStyle(document.querySelector(s)!) as any).webkitUserSelect !== "none"));
+      if (selectable.length) throw new Error(`${browserName}: Home's empty space selects text: ${selectable.join(", ")}`);
+      // A finger held down: by CDP's touches in Chromium; in WebKit, which has no such way, by the pointer's events a
+      // finger sends.
+      const hold = async (at: { x: number; y: number }) => {
+        if (cdp) return cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: Math.round(at.x), y: Math.round(at.y) }] });
+        await p.evaluate(({ x, y }: { x: number; y: number }) => document.elementFromPoint(x, y)!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, pointerType: "touch", isPrimary: true, clientX: x, clientY: y })), at);
+      };
+      // Taken away, never lifted: a lift could land on the menu drawn under the finger.
+      const away = async () => {
+        if (cdp) return cdp.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+        await p.evaluate(() => document.dispatchEvent(new PointerEvent("pointercancel", { bubbles: true, pointerType: "touch", isPrimary: true })));
+      };
+
+      // Item 3: a long press on a tool opens its menu, its first line focused without a ring.
+      await ringedTool(p);
+      const tool = await p.locator(TOOL).first().evaluate((el: Element) => {
+        el.scrollIntoView({ block: "center" });
+        const r = el.querySelector(".tile-icon")!.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      });
+      await hold(tool);
+      await p.waitForTimeout(800);
+      const held = await menu(p);
+      await away();
+      if (held.open !== 1 || !held.focused || held.ring) throw new Error(`${browserName}: a long press on a tool: ${said(held)} (its menu, the first line focused without a ring)`);
+      await closeMenu(p);
+      // Shift+F10 on it: the first line has the ring.
+      await p.locator(TOOL).first().evaluate((el: HTMLElement) => el.focus());
+      await p.keyboard.press("Shift+F10");
+      const keyed = await menu(p);
+      if (keyed.open !== 1 || !keyed.focused || !keyed.ring) throw new Error(`${browserName}: Shift+F10 on a tool: ${said(keyed)} (its menu, the first line focused with a ring)`);
+      await closeMenu(p);
+
+      // Item 4: a long press on Home's empty space: no selection while the finger rests, then Home's own menu, Edit
+      // Home, as a right-click there gives, its line without a ring.
+      await p.evaluate(() => scrollTo(0, 0));
+      await ringedTool(p);
+      const empty = await emptySpace(p);
+      await hold(empty);
+      await p.waitForTimeout(300);
+      const refusedEarly = await selectRefused(p);
+      await p.waitForTimeout(500);
+      const refusedLate = await selectRefused(p);
+      const bg = await menu(p);
+      await away();
+      if (!refusedEarly || !refusedLate) throw new Error(`${browserName}: a finger held on Home's empty space lets text be selected: ${said([refusedEarly, refusedLate])} (before the menu, after it)`);
+      if (bg.open !== 1 || said(bg.lines) !== said(["Edit Home"]) || !bg.focused || bg.ring) throw new Error(`${browserName}: a long press on Home's empty space: ${said(bg)} (Edit Home, focused without a ring)`);
+      await closeMenu(p);
+      await p.mouse.click(empty.x, empty.y, { button: "right" });
+      const right = await menu(p);
+      if (said(right.lines) !== said(bg.lines)) throw new Error(`${browserName}: a right-click on Home's empty space: ${said(right.lines)}, a long press: ${said(bg.lines)}`);
+      await closeMenu(p);
+      // A selection that starts once the finger has lifted is the page's own again.
+      if (await selectRefused(p)) throw new Error(`${browserName}: after a long press on Home's empty space, text is still refused its selection`);
+      // Its Edit Home opens Edit Home; in Edit Home a held finger there opens no menu.
+      await hold(empty);
+      await p.waitForTimeout(800);
+      await away();
+      await p.locator(".menu.context [role=menuitem]", { hasText: "Edit Home" }).click();
+      await p.locator(".home-grid.editing").waitFor();
+      await hold(await emptySpace(p));
+      await p.waitForTimeout(800);
+      const editing = await menu(p);
+      await away();
+      if (editing.open) throw new Error(`${browserName}: a long press on Home's empty space in Edit Home opened a menu: ${said(editing)}`);
+      await p.locator(".topbar button", { hasText: "Done" }).click();
+      await p.locator(".home-grid:not(.editing)").first().waitFor();
+    };
+    const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" as const };
+    const ctx = await browser.newContext(phone);
+    try {
+      await ctx.addCookies(await page.context().cookies());
+      const p = await ctx.newPage();
+      await check(p, "Chromium", await ctx.newCDPSession(p));
+    } finally {
+      await ctx.close();
+    }
+    if (!existsSync(pw.webkit.executablePath())) console.log("- WebKit isn't installed here: its long presses on a tool and on Home's empty space are skipped");
+    else {
+      const other = await pw.webkit.launch();
+      try {
+        const wctx = await other.newContext(phone);
+        await wctx.addCookies(await page.context().cookies());
+        await check(await wctx.newPage(), "WebKit");
+        console.log("  WebKit: no ring on a long press's menu, a ring for Shift+F10's, Edit Home from a long press on Home's empty space");
+      } finally {
+        await other.close();
+      }
+    }
+  });
+
   await step("a tool taken off Home with Edit Home's × comes back: \"Show on Home\" is a switch in its menu on its own page and on Info, where it has no tile; search marks it \"Hidden\"", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-back-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });

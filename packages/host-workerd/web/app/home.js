@@ -656,17 +656,33 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
     },
     { capture: true, signal },
   );
+  // Home's own menu, on its empty space: a right-click there, or a finger held there (Safari on an iPhone sends no
+  // contextmenu for a long press, and selected text instead: smoke round 3 of 0.4.17). None in Edit Home.
+  const homeMenu = (x, y) => !grid.classList.contains("editing") && openMenu([["Edit Home", enterEdit]], x, y);
   grid.addEventListener("contextmenu", (e) => {
     if (e.target.closest(".tile, .tile-widget") || grid.classList.contains("editing")) return;
     e.preventDefault();
-    openMenu([["Edit Home", enterEdit]], e.clientX, e.clientY);
+    homeMenu(e.clientX, e.clientY);
   }, { signal });
   noMenus(grid);
+  const emptySpace = (t) => t === main || t === grid || t.classList?.contains("home-inner");
   main.addEventListener("contextmenu", (e) => {
-    if (e.target !== main && !e.target.classList.contains("home-inner")) return;
+    if (!emptySpace(e.target) || e.target === grid) return;
     e.preventDefault();
-    if (!grid.classList.contains("editing")) openMenu([["Edit Home", enterEdit]], e.clientX, e.clientY);
+    homeMenu(e.clientX, e.clientY);
   }, { signal });
+  // A finger held still there for the moment a tile's menu takes (kit.js, withContextMenu); one that moves scrolls Home.
+  // Until it lifts nothing on the page is selected: Safari starts a selection on the words nearest to it.
+  let holdTimer;
+  let holding = false;
+  main.addEventListener("pointerdown", (e) => {
+    clearTimeout(holdTimer);
+    holding = e.pointerType !== "mouse" && emptySpace(e.target) && !grid.classList.contains("editing");
+    if (holding) holdTimer = setTimeout(() => homeMenu(e.clientX, e.clientY), 550);
+  }, { signal });
+  main.addEventListener("pointermove", () => clearTimeout(holdTimer), { signal });
+  for (const ev of ["pointerup", "pointercancel"]) document.addEventListener(ev, () => (clearTimeout(holdTimer), (holding = false)), { capture: true, signal });
+  document.addEventListener("selectstart", (e) => holding && e.preventDefault(), { capture: true, signal });
   // The way in that shows (#269): Hewn's edit glyph, faint in the window's bottom right corner, at full strength
   // under the pointer or the keyboard's focus, where its tooltip names it and its key. Gone while Edit Home is open:
   // Done is the way out.
