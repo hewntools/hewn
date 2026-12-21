@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /*!
  * Hewn UI v2, "Signal". Shared by the web client and every capability UI.
- * Served at /_platform/ui.css. Plain CSS, no build step, no external resources.
+ * Served at /_platform/ui.css.
  *
  * Dark-first; light via prefers-color-scheme. Force a theme on any subtree with
  * data-theme="dark" | "light". Use the tokens, never raw colours.
