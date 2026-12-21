@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import type { IncomingMessage } from "node:http";
-import type { AddressInfo } from "node:net";
+import type { AddressInfo, Socket } from "node:net";
 import { homedir, platform } from "node:os";
 import { basename, extname, join } from "node:path";
 import type { Readable, Writable } from "node:stream";
@@ -464,8 +464,13 @@ export async function serveCandidate(req: VisualRequest) {
   });
   await listening(server, 0, "127.0.0.1");
   web = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  // The browser's proxy: a port held here for the check's length, where nothing is answered (`onlyOrigin`).
-  const refuse = tcpServer((c) => c.destroy());
+  // The browser's proxy: a port held here for the check's length, where nothing is answered (`onlyOrigin`). A connection
+  // is closed once its request has come, not before: dropped at once, it could stall Chrome's next picture on macOS.
+  const open = new Set<Socket>();
+  const refuse = tcpServer((c) => {
+    open.add(c);
+    c.once("close", () => open.delete(c)).once("data", () => c.end());
+  });
   try {
     await listening(refuse, 0, "127.0.0.1");
   } catch (e) {
@@ -474,7 +479,7 @@ export async function serveCandidate(req: VisualRequest) {
   }
   const entry = req.widgets ? `${web}/#hewn_session=${session}` : `${web}/tools/${CANDIDATE}/#hewn_session=${session}`;
   const closed = (s: { close(cb: () => void): unknown }) => new Promise<void>((r) => s.close(() => r()));
-  return { url: entry, proxyPort: (refuse.address() as AddressInfo).port, close: async () => void (await Promise.all([closed(server), closed(refuse)])) };
+  return { url: entry, proxyPort: (refuse.address() as AddressInfo).port, close: async () => void (open.forEach((c) => c.destroy()), await Promise.all([closed(server), closed(refuse)])) };
 }
 
 /** A browser's profile folder, in the scratch folder: `hewn-browser-` and six characters of its own. */

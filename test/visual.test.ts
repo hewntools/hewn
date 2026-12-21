@@ -5,7 +5,7 @@ import { createSocket } from "node:dgram";
 import { once } from "node:events";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { type AddressInfo, createServer as createTcpServer } from "node:net";
+import { type AddressInfo, connect, createServer as createTcpServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
@@ -335,6 +335,31 @@ describe("the check's own server: what a page under check sends it never ends He
     } finally {
       await s.close();
     }
+  });
+
+  test("its browser's proxy port answers nothing and closes a connection once its request has come, not before; one left open doesn't keep the check from ending", async () => {
+    const uiDir = pageWith();
+    const site = await serveCandidate({ uiDir, manifest: {}, invoke: async () => ({}) });
+    const got: string[] = [];
+    const opened = async () => {
+      const c = connect(site.proxyPort, "127.0.0.1").on("error", (e) => got.push(e.message)).on("data", (d) => got.push(String(d)));
+      await once(c, "connect");
+      return c;
+    };
+    const [asks, idle] = [await opened(), await opened()];
+    const [asksClosed, idleClosed] = [once(asks, "close"), once(idle, "close")];
+    try {
+      await new Promise((r) => setTimeout(r, 200));
+      assert.deepEqual([asks.readyState, idle.readyState], ["open", "open"], "not dropped before it has asked");
+      asks.write("GET http://example.org/went HTTP/1.1\r\nHost: example.org\r\n\r\n");
+      await asksClosed;
+      assert.equal(idle.readyState, "open");
+    } finally {
+      await site.close();
+      await idleClosed;
+      rmSync(uiDir, { recursive: true, force: true });
+    }
+    assert.deepEqual(got, [], "no answer, no reset");
   });
 
   test("the widget sheet's data only to the sheet: without its session, nothing (401)", async () => {

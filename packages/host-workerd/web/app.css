@@ -163,9 +163,8 @@ body > input.keyboard-stand-in { position: fixed; left: 0; top: 0; width: 1px; h
    (338 × 158), large 4 × 4 (338 × 354). Icons fill the cells around them. */
 .tile-widget { position: relative; display: flex; min-width: 0; grid-column: span 2; grid-row: span 2; cursor: pointer; border-radius: var(--radius-lg); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 /* Its box is its size's at every spacing: where the gaps are wider than compact's it stands at its cells' top, its top
-   edge in line with the icons beside it, and in the middle across. A new size is its box at once: reduced motion's
-   rule (ui.css) gives every property a moment's transition, which would draw the old box for a frame. */
-.home-grid > .tile-widget { place-self: start center; width: calc(var(--s) * var(--spec-w) * 1px); height: calc(var(--s) * var(--spec-h) * 1px); transition-property: none; }
+   edge in line with the icons beside it, and in the middle across. */
+.home-grid > .tile-widget { place-self: start center; width: calc(var(--s) * var(--spec-w) * 1px); height: calc(var(--s) * var(--spec-h) * 1px); }
 /* Its edges are the icons': it covers --k columns (2, or 4 for a medium or large one, never more than the row has),
    from the left edge of the first one's 68 px tile to the right edge of the last one's, and is drawn at its spec box
    scaled to that width (--s: 1 at Compact, where the spec's boxes are the grid's). --step is a column and its gap.
