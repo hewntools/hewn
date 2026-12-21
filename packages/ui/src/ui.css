@@ -392,8 +392,9 @@ dialog h2, .dialog h2 { margin-top: 0; }
 @keyframes ws-pulse { 50% { opacity: .45; } }
 @keyframes ws-shimmer { to { background-position: -150% 0; } }
 /* 0.01ms, not 0s: transitionend and animationend still fire for a page that waits on them.
-   Once, so an infinite animation (ws-pulse, ws-shimmer) doesn't flicker at a new phase each frame. */
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; } }
+   Once, so an infinite animation (ws-pulse, ws-shimmer) doesn't flicker at a new phase each frame.
+   No property of its own (the default is all): one with no transition changes at once, and a box measured right after isn't the old one. */
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-property: none; transition-duration: 0.01ms !important; } }
 
 /* ======================= list rows (grants, operations, permissions) ======================= */
 .list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
