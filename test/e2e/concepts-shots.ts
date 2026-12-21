@@ -29,8 +29,8 @@ const pw = createRequire(process.env.PLAYWRIGHT_NODE_MODULES ?? import.meta.url)
 // widget is left off: offline it has nothing fetched to show. Its host isn't authorized: that's the Inbox's grant.
 const TOOLS = ["running-log", "reading-list", "habits", "plant-log", "kid-quotes", "aurora-watch", "gift-ideas"];
 const WIDGETS = ["habits", "reading-list", "kid-quotes", "plant-log"];
-// Home is cut below its widgets.
-const HOME = { width: 1280, height: 680 };
+// Home is cut 32 px below its widgets.
+const HOME_WIDTH = 1280;
 // A test host whose model provider answers key checks offline: tools that use a model are ready to draw.
 // While `answering` holds a usage, a model call is answered with it (Settings › AI › Models' spend); while `catalog` is
 // set, the price list is that.
@@ -81,11 +81,21 @@ try {
     if (!onHome.has(`${id}/${w.name}`)) await api("/home/widgets", "POST", { id, widget: w.name, size: w.sizes.includes("medium") ? "medium" : w.sizes[0] });
   }
 
+  // Home at Spacious: at 1280 px its 8 columns take the seven tools and New in one row and the medium widgets two to a row,
+  // with no empty band at the right. The other shots keep the default spacing.
+  const stored = (e: { type: string; [k: string]: unknown }) =>
+    e.type === "folder" ? { type: "folder", key: e.key, name: e.name, ids: e.ids } : e.type === "icon" ? { type: "icon", id: e.id } : { type: "widget", key: e.key, id: e.id, widget: e.widget, size: e.size };
+  const spacing = async (density: string) => api("/home/layout", "PUT", { entries: (await api("/home")).layout.map(stored), density });
+  await spacing("spacious");
+  await page.setViewportSize({ width: HOME_WIDTH, height: 1000 });
   await page.goto(`${web}/#/`);
   await page.waitForTimeout(2500);
   await hideFeedback(page);
-  await page.screenshot({ path: join(OUT, "home.png"), clip: { x: 0, y: 0, ...HOME } });
-  console.log("✔ home.png");
+  const below = await page.evaluate(() => Math.ceil(Math.max(...[...document.querySelectorAll(".home-grid > *")].map((e) => e.getBoundingClientRect().bottom))));
+  await page.screenshot({ path: join(OUT, "home.png"), clip: { x: 0, y: 0, width: HOME_WIDTH, height: below + 32 } });
+  console.log(`✔ home.png (${HOME_WIDTH}×${below + 32})`);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await spacing("between");
 
   // Cards shown at the docs column's full width are taken at 2×, so they stay sharp there.
   const sharp = await browser.newContext({ viewport: { width: 1280, height: 1000 }, deviceScaleFactor: 2, colorScheme: "dark", storageState: await page.context().storageState() });
