@@ -3,7 +3,7 @@
 // motion nothing moves: each change is made at once, as it always was. Only the look waits: what changed is in the
 // page at once, so a save that reads Home right after a change reads the new Home.
 
-export { morph, MOVE_MS, settled, slide, sliding, still };
+export { EASE, morph, MOVE_MS, settled, slide, sliding, still };
 
 /** How long a tile takes to reach its new place, and how it gets there (ui.css's --ease). */
 const MOVE_MS = 220;

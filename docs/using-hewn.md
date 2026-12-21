@@ -45,7 +45,7 @@ Right-click a widget for its menu (on a phone, press and hold it):
 
 - **Make one:** drag a tool onto the middle of another and hold it there a moment. The tool under it shows as a folder, ringed; let go, and the folder stands where that tool was, with both in it and its name ready to type. Without dragging: right-click a tool, choose **Move to folder**, then **New folder**.
 - **Put a tool in:** drag it onto the folder's middle, hold until the folder grows and is ringed, and let go. Or **Move to folder** in the tool's menu, then the folder.
-- **Open it:** click the folder. It opens over Home; a click outside it, or Esc, closes it.
+- **Open it:** click the folder. It grows out of its tile over Home; a click outside it, or Esc, closes it, and it shrinks back into its tile. With your system set to reduce motion, it opens and closes at once.
 - **Take a tool out:** drag it out of the open folder. Past the folder's edge the folder closes and the tool is on Home: let go where you want it. Or **Move out of folder** in the tool's menu.
 - **Put its tools in order:** in the open folder, drag a tool before or after another. Or use **← Earlier** and **Later →** in a tool's menu, one place at a time.
 - **On a phone** the dragging is done in Edit Home, where a hold lifts a tile; a folder opens there with a tap. The menus work outside Edit Home. To get there with a tool in hand, hold it until its menu comes up, then move your finger (**Edit Home**, below). Typing a folder's name leaves Home as it is: the page doesn't zoom in, here or in any of Hewn's boxes.

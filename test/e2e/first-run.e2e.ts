@@ -4329,6 +4329,111 @@ export const operations = {
     }
   });
 
+  await step("the owner's third smoke round of 0.4.17, on an iPhone: a closing folder shrinks back into its tile in WebKit too, as in Chromium, and takes no taps on its way; under reduced motion it goes at once", async () => {
+    const before = await okJson("Home", ownerApi("/home"));
+    const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
+    const TOOLS = [["shut-alpha", "Shut Alpha"], ["shut-beta", "Shut Beta"]];
+    for (const [id, name] of TOOLS) {
+      const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-shut-"));
+      cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
+      editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id, name }));
+      const installed = await sv.admin("install", { name, purpose: "Smoke round 3", dir, wait: true });
+      rmSync(dir, { recursive: true, force: true });
+      if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    }
+    const FOLDER = '.home-grid > .tile[data-folder="shutf"]';
+    const check = async (p: any, browserName: string) => {
+      await p.goto(`${web}/#/`);
+      await p.reload();
+      await p.locator(FOLDER).waitFor();
+      for (const how of ["a tap outside", "Esc"]) {
+        await p.locator(FOLDER).tap();
+        await p.locator("dialog.folder[open]").waitFor();
+        await settled(p);
+        const open = await p.locator("dialog.folder").evaluate((d: Element) => d.getBoundingClientRect().width);
+        const tool = (await p.locator("dialog.folder .tile").first().boundingBox())!;
+        if (how === "Esc") await p.keyboard.press("Escape");
+        else await p.touchscreen.tap(8, 836);
+        // Frame by frame until it's gone: how wide it's drawn, how opaque, and what a tap where its first tool was hits.
+        const frames: { w: number; o: number; hit: boolean }[] = await p.evaluate(
+          ({ x, y }: { x: number; y: number }) =>
+            new Promise((done) => {
+              const out: { w: number; o: number; hit: boolean }[] = [];
+              const t0 = performance.now();
+              const frame = () => {
+                const d = document.querySelector("dialog.folder");
+                if (!d || performance.now() - t0 > 2000) return done(out);
+                const el = document.elementFromPoint(x, y);
+                const cs = getComputedStyle(d);
+                out.push({ w: cs.display === "none" || cs.visibility === "hidden" ? 0 : d.getBoundingClientRect().width, o: +cs.opacity, hit: el === d || d.contains(el) });
+                requestAnimationFrame(frame);
+              };
+              frame();
+            }),
+          { x: tool.x + tool.width / 2, y: tool.y + tool.height / 2 },
+        );
+        await p.locator("dialog.folder").waitFor({ state: "detached" });
+        // Drawn smaller than open and not yet gone: the frames between a full panel and none.
+        const shrinking = frames.filter((f) => f.w > 0 && f.w < open * 0.95 && f.o > 0.02);
+        // Drawn in every frame till it's gone: no frame shows Home without it and then it again.
+        const blank = frames.findIndex((f) => !f.w);
+        if (blank >= 0) throw new Error(`${browserName}: after ${how} the closing folder isn't drawn in frame ${blank + 1} of ${frames.length}: ${JSON.stringify(frames.slice(0, 12))}`);
+        if (shrinking.length < 2) throw new Error(`${browserName}: after ${how} the folder isn't seen shrinking back into its tile: ${JSON.stringify(frames.slice(0, 12))} (open, ${Math.round(open)} px wide)`);
+        if (frames.some((f) => f.hit)) throw new Error(`${browserName}: a closing folder takes a tap where its tools were, after ${how}`);
+        // The focus is back on the folder: with a ring after Esc (a key keeps it), without one after a tap (#451).
+        const focus = await p.evaluate(() => ({ folder: !!document.activeElement?.closest(".tile[data-folder]"), ring: !!document.activeElement?.matches(":focus-visible") }));
+        if (!focus.folder) throw new Error(`${browserName}: after ${how} the focus isn't back on the folder`);
+        if (focus.ring !== (how === "Esc")) throw new Error(`${browserName}: after ${how} the folder ${focus.ring ? "has" : "has no"} focus ring`);
+      }
+      // Under reduced motion it goes at once, drawn small in no frame.
+      await p.emulateMedia({ reducedMotion: "reduce" });
+      try {
+        await p.locator(FOLDER).tap();
+        await p.locator("dialog.folder[open]").waitFor();
+        await p.keyboard.press("Escape");
+        const left = await p.evaluate(() => {
+          const d = document.querySelector("dialog.folder");
+          return !d ? "gone" : getComputedStyle(d).display === "none" ? "hidden" : `drawn, ${d.getBoundingClientRect().width} px wide`;
+        });
+        if (left.startsWith("drawn")) throw new Error(`${browserName}: under reduced motion a closed folder is still ${left}`);
+        await p.locator("dialog.folder").waitFor({ state: "detached" });
+      } finally {
+        await p.emulateMedia({ reducedMotion: null });
+      }
+    };
+    try {
+      const layout = (await okJson("Home", ownerApi("/home"))).layout.filter((e: any) => !(e.type === "icon" && TOOLS.some(([id]) => id === e.id)));
+      await okJson("a folder of two", ownerApi("/home/layout", "PUT", { entries: [...layout.map(storedEntry), { type: "folder", key: "shutf", name: "Shut", ids: TOOLS.map(([id]) => id) }] }));
+      const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
+      const ctx = await browser.newContext(phone);
+      try {
+        await ctx.addCookies(await page.context().cookies());
+        await check(await ctx.newPage(), "Chromium");
+      } finally {
+        await ctx.close();
+      }
+      if (!existsSync(pw.webkit.executablePath())) console.log("- WebKit isn't installed here: its closing folder is skipped");
+      else {
+        const other = await pw.webkit.launch();
+        try {
+          const wctx = await other.newContext(phone);
+          await wctx.addCookies(await page.context().cookies());
+          await check(await wctx.newPage(), "WebKit");
+          console.log("  WebKit: a closing folder shrinks back into its tile");
+        } finally {
+          await other.close();
+        }
+      }
+    } finally {
+      for (const [id] of TOOLS) {
+        const gone = await ownerApi(`/capabilities/${id}`, "DELETE", { confirm: id });
+        if (gone.status !== 200) throw new Error(`deleting ${id}: ${gone.status}`);
+      }
+      await okJson("Home's layout as it was", ownerApi("/home/layout", "PUT", { entries: before.layout.map(storedEntry), sort: null }));
+      await okJson("the tools' order as it was", ownerApi("/home/order", "PUT", { ids: orderBefore }));
+    }
+  });
+
   await step("a widget's sizes are shapes, never letters or words, in a tool's Widgets… sheet and in a proposed widget's pill and opened line; a screen reader hears each size's words (#390)", async () => {
     const before = await okJson("Home", ownerApi("/home"));
     const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
