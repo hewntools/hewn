@@ -1076,7 +1076,7 @@ export const operations = {
     const still = await measure(opening, null);
     if (still.moves || still.size !== 80 || still.off > 1) throw new Error(`opening Hewn with motion reduced: ${JSON.stringify(still)}`);
     if ((await wordBox()).width < 20) throw new Error(`no word under the still H: ${JSON.stringify(await wordBox())}`);
-    await page.emulateMedia({ reducedMotion: null });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
     held.go();
     await page.locator("#app main.home").waitFor();
     await held.off();
@@ -3317,7 +3317,7 @@ export const operations = {
           }
           await rowInside(", with reduced motion");
         } finally {
-          await page.emulateMedia({ reducedMotion: null });
+          await page.emulateMedia({ reducedMotion: "no-preference" });
         }
         await row.locator("button", { hasText: "Spacious" }).click();
         const phone = await seen();
@@ -3806,7 +3806,7 @@ export const operations = {
       // With motion on, a pick grows or shrinks the widget into its new box (a view transition, morph in motion.js):
       // once it's done the widget is at its box, the names it gave Home's tiles are cleared and so is html.home-morph.
       // (Clicked from the page: in Edit Home the tiles wiggle, and a click waits for a target that stands still.)
-      await page.emulateMedia({ reducedMotion: null });
+      await page.emulateMedia({ reducedMotion: "no-preference" });
       try {
         for (const [i, size] of [[1, "medium"], [2, "large"]] as const) {
           await page.evaluate(() => {
@@ -3991,7 +3991,7 @@ export const operations = {
         await ctx.close();
       }
     } finally {
-      await page.emulateMedia({ reducedMotion: null });
+      await page.emulateMedia({ reducedMotion: "no-preference" });
       const gone = await ownerApi("/capabilities/edit-counter", "DELETE", { confirm: "edit-counter" });
       if (gone.status !== 200) throw new Error(`deleting Edit Counter: ${gone.status}`);
       await okJson("Home's layout as it was", ownerApi("/home/layout", "PUT", { entries: before.layout.map(storedEntry), sort: null }));
@@ -4062,7 +4062,7 @@ export const operations = {
       const desktopGaps = await barGaps(page);
       if (desktopGaps.length !== 3 || new Set(desktopGaps).size !== 1 || desktopGaps[0] < 4) throw new Error(`Edit Home's bar on a desktop: gaps of ${desktopGaps} px between its groups`);
       // With motion on, the tiles wiggle a swing in 0.18 s (smoke 2, #2: about half as fast again as 0.27 s).
-      await page.emulateMedia({ reducedMotion: null });
+      await page.emulateMedia({ reducedMotion: "no-preference" });
       const swing = await page.locator(".home-grid.editing > .tile").first().evaluate((el: Element) => getComputedStyle(el).animationDuration);
       await page.emulateMedia({ reducedMotion: "reduce" });
       if (swing !== "0.18s") throw new Error(`Edit Home's wiggle swings in ${swing}`);
@@ -4073,7 +4073,7 @@ export const operations = {
       // grows out of its tile, from a third of its size, and the room was once worked out from that small first drawing
       // (smoke 2 of 0.4.17, #1).
       const roomUnder = async (p = page) => {
-        await p.emulateMedia({ reducedMotion: null });
+        await p.emulateMedia({ reducedMotion: "no-preference" });
         try {
           await p.goto(`${web}/#/`);
           await p.reload();
@@ -4116,7 +4116,7 @@ export const operations = {
       }
     } finally {
       await page.unroute(REFRESH).catch(() => {});
-      await page.emulateMedia({ reducedMotion: null });
+      await page.emulateMedia({ reducedMotion: "no-preference" });
       for (const id of ["smoke-counter", "smoke-planner"]) {
         const gone = await ownerApi(`/capabilities/${id}`, "DELETE", { confirm: id });
         if (gone.status !== 200) throw new Error(`deleting ${id}: ${gone.status}`);
@@ -4466,7 +4466,7 @@ export const operations = {
         if (left.startsWith("drawn")) throw new Error(`${browserName}: under reduced motion a closed folder is still ${left}`);
         await p.locator("dialog.folder").waitFor({ state: "detached" });
       } finally {
-        await p.emulateMedia({ reducedMotion: null });
+        await p.emulateMedia({ reducedMotion: "no-preference" });
       }
     };
     try {
@@ -5605,7 +5605,7 @@ export const operations = {
         await ctx.close();
       }
     } finally {
-      await page.emulateMedia({ reducedMotion: null });
+      await page.emulateMedia({ reducedMotion: "no-preference" });
       await folders.restore(["drag-alpha", "drag-beta", "drag-gamma"], before, orderBefore);
     }
   });
@@ -5789,7 +5789,7 @@ export const operations = {
     } finally {
       await moveBefore(true);
       await page.evaluate(() => (window as any).keptWatch?.disconnect());
-      await page.emulateMedia({ reducedMotion: null });
+      await page.emulateMedia({ reducedMotion: "no-preference" });
       await folders.restore(["kept-widget", "keep-alpha", "keep-beta"], before, orderBefore);
     }
   });
@@ -5871,7 +5871,7 @@ export const operations = {
       await page.locator(".topbar button", { hasText: "Done" }).click();
       await page.locator(".home-grid:not(.editing)").first().waitFor();
       await saved("the folder's order after Done", ["Sorted: sort-alpha sort-beta sort-gamma"]);
-      await page.emulateMedia({ reducedMotion: null });
+      await page.emulateMedia({ reducedMotion: "no-preference" });
 
       // A finger in Edit Home on a phone: held, Sort Gamma lifts, goes before Sort Alpha, and lands there.
       const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
@@ -5911,7 +5911,7 @@ export const operations = {
         await ctx.close();
       }
     } finally {
-      await page.emulateMedia({ reducedMotion: null });
+      await page.emulateMedia({ reducedMotion: "no-preference" });
       await folders.restore(["sort-alpha", "sort-beta", "sort-gamma"], before, orderBefore);
     }
   });
