@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /*!
  * Hewn UI v2, "Signal". Shared by the web client and every capability UI.
- * Served at /_platform/ui.css. Plain CSS, no build step, no external resources.
+ * Served at /_platform/ui.css.
  *
  * Dark-first; light via prefers-color-scheme. Force a theme on any subtree with
  * data-theme="dark" | "light". Use the tokens, never raw colours.
@@ -21,8 +21,8 @@
   color-scheme: light;
   --bg: oklch(0.975 0.004 260);
   --bg-2: oklch(0.955 0.005 260);
-  --surface: oklch(1 0 0 / 0.5);
-  --surface-overlay: oklch(0.99 0.003 260 / 0.72);
+  --surface: oklch(1 0 0 / 0.3);
+  --surface-overlay: oklch(0.99 0.003 260 / 0.53);
   --surface-solid: oklch(1 0 0);
   --surface-2: oklch(0.2 0.02 260 / 0.05);
   --surface-3: oklch(0.2 0.02 260 / 0.09);
@@ -30,10 +30,10 @@
   --border-strong: oklch(0.2 0.02 260 / 0.18);
   --text: oklch(0.2 0.015 260);
   --text-2: oklch(0.45 0.015 260);
-  --text-3: oklch(0.56 0.012 260);
+  --text-3: oklch(0.5 0.012 260);
   --accent: oklch(0.8 0.17 130);
   --accent-text: oklch(0.2 0.04 130);
-  --accent-ink: oklch(0.5 0.13 136);
+  --accent-ink: oklch(0.465 0.13 136);
   --accent-soft: oklch(0.8 0.17 130 / 0.22);
   /* The brand tile (the mark, .app-icon.brand): light at the top left, deeper at the bottom right. */
   --accent-grad: linear-gradient(135deg, oklch(0.86 0.16 122), oklch(0.79 0.17 131), oklch(0.71 0.16 142));
@@ -48,7 +48,15 @@
   --shadow: 0 1px 2px oklch(0.2 0.02 260 / 0.05), 0 8px 24px oklch(0.2 0.02 260 / 0.06);
   --shadow-lg: 0 2px 6px oklch(0.2 0.02 260 / 0.06), 0 24px 60px oklch(0.2 0.02 260 / 0.14);
   --glow: none;
-  --hl: inset 0 1px 0 oklch(1 0 0 / 0.9);
+  /* A glow's colour, for a shape that is not a box (the loader's pixels). Dark mode only: here it is unset, so a
+     declaration that uses it falls away whole, and nothing is filtered or drawn. */
+  --glow-tint: initial;
+  /* Glass: a clear tint that blurs what is behind it only a little, --hl (a light rim all round, brightest along the
+     top) and --sheen (a light from the top, which a glass surface draws over its tint). --glass-dim is how bright
+     what is behind the glass stays: all of it here, less in dark mode, so light text reads over a white page too. */
+  --hl: inset 0 1px 0 oklch(1 0 0), inset 0 0 0 1px oklch(1 0 0 / 0.5);
+  --sheen: linear-gradient(oklch(1 0 0 / 0.26), oklch(1 0 0 / 0.05) 34%, transparent 56%);
+  --glass-dim: 1;
   --wp-l: 0.88; --wp-c: 0.07; --wp-a: 0.45;
   --log-bg: oklch(0.2 0.015 260);
   --field: oklch(1 0 0 / 0.78); --field-border: oklch(0.2 0.02 260 / 0.16); --field-inset: inset 0 1px 2px oklch(0.2 0.02 260 / 0.06);
@@ -64,10 +72,10 @@
   :root:not([data-theme="light"]) {
     color-scheme: dark;
     --bg: oklch(0.17 0.012 260); --bg-2: oklch(0.2 0.013 260);
-    --surface: oklch(1 0 0 / 0.07); --surface-solid: oklch(0.22 0.014 260); --surface-overlay: oklch(0.23 0.015 260 / 0.7);
+    --surface: oklch(1 0 0 / 0.05); --surface-solid: oklch(0.22 0.014 260); --surface-overlay: oklch(0.23 0.015 260 / 0.5);
     --surface-2: oklch(1 0 0 / 0.08); --surface-3: oklch(1 0 0 / 0.13);
     --border: oklch(1 0 0 / 0.1); --border-strong: oklch(1 0 0 / 0.18);
-    --text: oklch(0.95 0.005 260); --text-2: oklch(0.74 0.012 260); --text-3: oklch(0.62 0.012 260);
+    --text: oklch(0.95 0.005 260); --text-2: oklch(0.76 0.012 260); --text-3: oklch(0.715 0.012 260);
     --accent: oklch(0.8 0.17 130); --accent-text: oklch(0.2 0.04 130); --accent-ink: oklch(0.8 0.17 130); --accent-soft: oklch(0.8 0.17 130 / 0.14);
     --ok: oklch(0.8 0.15 155); --ok-soft: oklch(0.8 0.15 155 / 0.13);
     --warn: oklch(0.84 0.13 75); --warn-soft: oklch(0.84 0.13 75 / 0.13);
@@ -79,8 +87,9 @@
     --scrim: oklch(0.1 0.01 260 / 0.6);
     --shadow: inset 0 1px 0 oklch(1 0 0 / 0.04), 0 8px 24px oklch(0 0 0 / 0.25);
     --shadow-lg: inset 0 1px 0 oklch(1 0 0 / 0.06), 0 24px 60px oklch(0 0 0 / 0.5);
-    --glow: 0 0 10px var(--accent);
-    --hl: inset 0 1px 0 oklch(1 0 0 / 0.1);
+    --glow: 0 0 10px var(--accent); --glow-tint: color-mix(in oklch, var(--accent) 45%, transparent);
+    --hl: inset 0 1px 0 oklch(1 0 0 / 0.22), inset 0 0 0 1px oklch(1 0 0 / 0.06);
+    --sheen: linear-gradient(oklch(1 0 0 / 0.045), oklch(1 0 0 / 0.01) 34%, transparent 56%); --glass-dim: 0.62;
     --wp-l: 0.45; --wp-c: 0.1; --wp-a: 0.2;
     --log-bg: oklch(0.13 0.01 260); --log-text: oklch(0.8 0.03 150);
     --field: oklch(0 0 0 / 0.24); --field-border: oklch(1 0 0 / 0.14); --field-inset: inset 0 1px 2px oklch(0 0 0 / 0.25);
@@ -89,10 +98,10 @@
 [data-theme="dark"] {
   color-scheme: dark;
   --bg: oklch(0.17 0.012 260); --bg-2: oklch(0.2 0.013 260);
-  --surface: oklch(1 0 0 / 0.07); --surface-solid: oklch(0.22 0.014 260); --surface-overlay: oklch(0.23 0.015 260 / 0.7);
+  --surface: oklch(1 0 0 / 0.05); --surface-solid: oklch(0.22 0.014 260); --surface-overlay: oklch(0.23 0.015 260 / 0.5);
   --surface-2: oklch(1 0 0 / 0.08); --surface-3: oklch(1 0 0 / 0.13);
   --border: oklch(1 0 0 / 0.1); --border-strong: oklch(1 0 0 / 0.18);
-  --text: oklch(0.95 0.005 260); --text-2: oklch(0.74 0.012 260); --text-3: oklch(0.62 0.012 260);
+  --text: oklch(0.95 0.005 260); --text-2: oklch(0.76 0.012 260); --text-3: oklch(0.715 0.012 260);
   --accent: oklch(0.8 0.17 130); --accent-text: oklch(0.2 0.04 130); --accent-ink: oklch(0.8 0.17 130); --accent-soft: oklch(0.8 0.17 130 / 0.14);
   --ok: oklch(0.8 0.15 155); --ok-soft: oklch(0.8 0.15 155 / 0.13);
   --warn: oklch(0.84 0.13 75); --warn-soft: oklch(0.84 0.13 75 / 0.13);
@@ -104,8 +113,9 @@
   --scrim: oklch(0.1 0.01 260 / 0.6);
   --shadow: inset 0 1px 0 oklch(1 0 0 / 0.04), 0 8px 24px oklch(0 0 0 / 0.25);
   --shadow-lg: inset 0 1px 0 oklch(1 0 0 / 0.06), 0 24px 60px oklch(0 0 0 / 0.5);
-  --glow: 0 0 10px var(--accent);
-    --hl: inset 0 1px 0 oklch(1 0 0 / 0.1);
+  --glow: 0 0 10px var(--accent); --glow-tint: color-mix(in oklch, var(--accent) 45%, transparent);
+    --hl: inset 0 1px 0 oklch(1 0 0 / 0.22), inset 0 0 0 1px oklch(1 0 0 / 0.06);
+    --sheen: linear-gradient(oklch(1 0 0 / 0.045), oklch(1 0 0 / 0.01) 34%, transparent 56%); --glass-dim: 0.62;
     --wp-l: 0.45; --wp-c: 0.1; --wp-a: 0.2;
   --log-bg: oklch(0.13 0.01 260); --log-text: oklch(0.8 0.03 150);
     --field: oklch(0 0 0 / 0.24); --field-border: oklch(1 0 0 / 0.14); --field-inset: inset 0 1px 2px oklch(0 0 0 / 0.25);
@@ -120,12 +130,17 @@
   --track-tight: -0.02em; --track-caps: 0.06em;
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px; --s8: 64px;
   --radius-xs: 2px; --radius-sm: 8px; --radius: 12px; --radius-lg: 18px; --radius-xl: 24px; --radius-pill: 999px;
-  --blur: blur(24px) saturate(1.5);
-  --blur-strong: blur(40px) saturate(1.8);
   --ease: cubic-bezier(.2, .7, .2, 1);
   --dur: 160ms; --dur-slow: 320ms;
   --pixel: 6px; --pixel-gap: 2px;
+  /* The smallest a text box's text gets: none on a mouse's screen; 16 px where a finger is the pointer, as an iPhone
+     zooms into a box under 16 px when it takes the focus. A box's size is max(var(--fs-field-min), its own). */
+  --fs-field-min: 0px;
 }
+@media (pointer: coarse) { :root { --fs-field-min: 16px; } }
+/* The glass's two blurs, the stronger one for overlays. They read --glass-dim, which a theme sets, so they are set
+   wherever a theme is: on the page and on any subtree with data-theme. */
+:root, [data-theme] { --blur: blur(6px) saturate(1.3) brightness(var(--glass-dim)); --blur-strong: blur(10px) saturate(1.3) brightness(var(--glass-dim)); }
 
 /* ======================= base ======================= */
 *, *::before, *::after { box-sizing: border-box; }
@@ -157,16 +172,24 @@ small, .muted { color: var(--text-2); }
 .spacer { flex: 1; }
 
 /* ======================= surfaces ======================= */
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--s4); box-shadow: var(--hl), var(--shadow); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
+.card { background: var(--sheen), var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--s4); box-shadow: var(--hl), var(--shadow); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
 .card + .card { margin-top: var(--s3); }
-.card.flat { box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
-.glass { background: var(--surface); border: 1px solid var(--border); box-shadow: var(--hl); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
-.glass-bar { display: inline-flex; gap: 2px; padding: 4px; border-radius: var(--radius-pill); background: var(--surface); border: 1px solid var(--border); box-shadow: var(--hl), var(--shadow); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
+.card.flat { background-image: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.glass { background: var(--sheen), var(--surface); border: 1px solid var(--border); box-shadow: var(--hl); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
+.glass-bar { display: inline-flex; gap: 2px; padding: 4px; border-radius: var(--radius-pill); background: var(--sheen), var(--surface); border: 1px solid var(--border); box-shadow: var(--hl), var(--shadow); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
 .glass-bar > button, .glass-bar > a { min-height: 30px; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--text-2); padding: 0 14px; }
 .glass-bar > [aria-current], .glass-bar > [aria-pressed="true"] { background: var(--surface-3); color: var(--text); }
 /*! Wallpaper: big soft pixels behind glass. <div class="wallpaper"><i style="--h:250;--x:10%;--y:20%;--w:380px"></i>…</div> */
 .wallpaper { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
-.wallpaper i { position: absolute; left: var(--x, 0); top: var(--y, 0); width: var(--w, 360px); aspect-ratio: 1; border-radius: 32px; background: oklch(var(--wp-l) calc(var(--wp-c) * var(--s, 1)) var(--h, 130)); opacity: var(--wp-a); filter: blur(80px); }
+/* A pixel's soft edge is a gradient, not filter: blur(80px): the stops are that blur's falloff, fitted to the sizes the web
+   client draws (--w 380 to 520 px), and reach 220 px past the pixel's edge. The blur held up the wallpaper's first frame in
+   Safari, so the loader stood still as Hewn opened: about a second on an iPhone (smoke rounds 3 and 4 of 0.4.17), where
+   giving each blur a layer of its own did not help. */
+.wallpaper i {
+  --k: var(--wp-l) calc(var(--wp-c) * var(--s, 1)) var(--h, 130);
+  position: absolute; left: var(--x, 0); top: var(--y, 0); width: calc(var(--w, 360px) + 440px); margin: -220px; aspect-ratio: 1; opacity: var(--wp-a);
+  background: radial-gradient(closest-side, oklch(var(--k)) 9%, oklch(var(--k) / .86) 32%, oklch(var(--k) / .57) 50%, oklch(var(--k) / .22) 68%, #0000 92%);
+}
 .wallpaper.dim i { opacity: calc(var(--wp-a) * 0.5); }
 [data-wallpaper="off"] .wallpaper { display: none; }
 
@@ -195,7 +218,7 @@ button, .btn {
   background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm);
   transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), transform var(--dur) var(--ease);
 }
-button:hover, .btn:hover { background: var(--surface-3); color: var(--text); }
+button:hover, .btn:hover { background-color: var(--surface-3); color: var(--text); }
 button:active, .btn:active { transform: scale(0.98); }
 button:disabled, .btn[aria-disabled="true"] { opacity: .45; cursor: default; transform: none; }
 button.primary, .btn.primary { background: var(--accent); border-color: transparent; color: var(--accent-text); }
@@ -220,7 +243,7 @@ label.field > .label, .field-label { display: block; font-size: var(--fs-sm); fo
 label.field > .hint, .field-hint { display: block; font-size: var(--fs-xs); color: var(--text-2); margin-top: 6px; }
 /*! Fields: text inputs, selects and textareas share one look. .sm for compact rows. */
 input[type=text], input[type=number], input[type=date], input[type=datetime-local], input[type=time], input[type=password], input[type=search], input[type=email], input[type=url], select, textarea {
-  width: 100%; min-height: 40px; padding: 9px 12px; font: inherit; font-size: var(--fs); line-height: 1.35; color: var(--text);
+  width: 100%; min-height: 40px; padding: 9px 12px; font: inherit; font-size: max(var(--fs-field-min), var(--fs)); line-height: 1.35; color: var(--text);
   background-color: var(--field); border: 1px solid var(--field-border); border-radius: 10px; box-shadow: var(--field-inset);
   transition: border-color var(--dur) var(--ease), background-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
 }
@@ -229,7 +252,7 @@ input:hover, select:hover, textarea:hover { border-color: var(--border-strong); 
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent-ink); background-color: var(--surface-solid); box-shadow: 0 0 0 3px var(--accent-soft); }
 input:disabled, select:disabled, textarea:disabled { opacity: .55; cursor: not-allowed; }
 input[aria-invalid="true"], textarea[aria-invalid="true"], form.tried :invalid { border-color: var(--danger); }
-input.sm, select.sm { min-height: 32px; padding: 5px 10px; font-size: var(--fs-sm); border-radius: 8px; }
+input.sm, select.sm { min-height: 32px; padding: 5px 10px; font-size: max(var(--fs-field-min), var(--fs-sm)); border-radius: 8px; }
 /*! Select: no native chrome; a drawn chevron that follows the theme. */
 select {
   -webkit-appearance: none; appearance: none; padding-right: 36px; cursor: pointer; text-overflow: ellipsis;
@@ -239,7 +262,7 @@ select {
 select.sm { padding-right: 30px; background-position: calc(100% - 16px) 52%, calc(100% - 11px) 52%; }
 select option { background: var(--surface-solid); color: var(--text); }
 textarea { min-height: 96px; resize: vertical; line-height: var(--lh); }
-textarea.code, input.code { font-family: var(--mono); font-size: var(--fs-sm); }
+textarea.code, input.code { font-family: var(--mono); font-size: max(var(--fs-field-min), var(--fs-sm)); }
 input[type=checkbox], input[type=radio] { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); vertical-align: -3px; }
 label.check { display: inline-flex; align-items: center; gap: var(--s2); font-size: var(--fs-sm); cursor: pointer; }
 
@@ -278,18 +301,18 @@ pre.code { background: var(--surface-2); border: 1px solid var(--border); paddin
 .skeleton { display: block; min-height: 1em; border-radius: 6px; background: linear-gradient(90deg, var(--surface-2) 0 40%, var(--surface-3) 50%, var(--surface-2) 60% 100%) 0 0 / 300% 100%; animation: ws-shimmer 1.4s linear infinite; }
 
 /* ======================= overlays ======================= */
-dialog, .dialog { border: 1px solid var(--border); border-radius: var(--radius-xl); padding: var(--s5); background: var(--surface-overlay); color: var(--text); width: min(440px, 92vw); box-shadow: var(--hl), var(--shadow-lg); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
+dialog, .dialog { border: 1px solid var(--border); border-radius: var(--radius-xl); padding: var(--s5); background: var(--sheen), var(--surface-overlay); color: var(--text); width: min(440px, 92vw); box-shadow: var(--hl), var(--shadow-lg); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
 dialog::backdrop, .dialog::backdrop { background: var(--scrim); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 dialog h2, .dialog h2 { margin-top: 0; }
 .actions { display: flex; gap: var(--s2); justify-content: flex-end; flex-wrap: wrap; margin-top: var(--s5); }
 
-.menu { min-width: 180px; padding: 5px; display: flex; flex-direction: column; gap: 1px; background: var(--surface-overlay); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--hl), var(--shadow-lg); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
+.menu { min-width: 180px; padding: 5px; display: flex; flex-direction: column; gap: 1px; background: var(--sheen), var(--surface-overlay); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--hl), var(--shadow-lg); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
 .menu-item, .menu > button { justify-content: flex-start; min-height: 32px; width: 100%; padding: 0 10px; border: 0; border-radius: 7px; background: none; font-weight: 450; font-size: var(--fs-sm); }
 .menu-item:hover, .menu > button:hover { background: var(--surface-2); }
 .menu-item.danger, .menu > button.danger { color: var(--danger); }
 .menu hr { border: 0; border-top: 1px solid var(--border); margin: 4px 6px; }
 
-.toast { display: inline-flex; align-items: center; gap: var(--s3); padding: 10px 12px 10px 14px; font-size: var(--fs-sm); background: var(--surface-overlay); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--hl), var(--shadow-lg); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
+.toast { display: inline-flex; align-items: center; gap: var(--s3); padding: 10px 12px 10px 14px; font-size: var(--fs-sm); background: var(--sheen), var(--surface-overlay); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--hl), var(--shadow-lg); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
 .toast-region { position: fixed; bottom: var(--s5); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: var(--s2); z-index: 50; }
 
 /* ======================= app icon (pixel glyph on tinted tile) ======================= */
@@ -372,9 +395,10 @@ dialog h2, .dialog h2 { margin-top: 0; }
 /* ======================= motion ======================= */
 @keyframes ws-pulse { 50% { opacity: .45; } }
 @keyframes ws-shimmer { to { background-position: -150% 0; } }
-/* 0.01ms, not 0s: transitionend and animationend still fire for a page that waits on them.
-   Once, so an infinite animation (ws-pulse, ws-shimmer) doesn't flicker at a new phase each frame. */
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; } }
+/* 0.01ms, not 0s: animationend still fires for a page that waits on it, and transitionend where the transition names its property.
+   Once, so an infinite animation (ws-pulse, ws-shimmer) doesn't flicker at a new phase each frame.
+   transition-property: none, as the default is all: a property no rule names changes at once, and a box measured right after isn't the old one. */
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-property: none; transition-duration: 0.01ms !important; } }
 
 /* ======================= list rows (grants, operations, permissions) ======================= */
 .list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
@@ -390,13 +414,13 @@ dialog h2, .dialog h2 { margin-top: 0; }
 .chip {
   display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 3px 12px 3px 4px; border-radius: var(--radius-pill);
   font: inherit; font-size: var(--fs-sm); font-weight: 500; color: var(--text); text-decoration: none; cursor: pointer; white-space: nowrap;
-  background: var(--surface); border: 1px solid var(--border); box-shadow: var(--hl); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+  background: var(--sheen), var(--surface); border: 1px solid var(--border); box-shadow: var(--hl); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
   transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease);
 }
-.chip:hover { background: var(--surface-3); border-color: var(--border-strong); color: var(--text); }
+.chip:hover { background-color: var(--surface-3); border-color: var(--border-strong); color: var(--text); }
 .chip:active { transform: scale(0.98); }
 .chip.plain { padding: 3px 12px; }
-.chip[aria-pressed="true"], .chip.selected { background: var(--accent-soft); border-color: var(--accent-ink); }
+.chip[aria-pressed="true"], .chip.selected { background-color: var(--accent-soft); border-color: var(--accent-ink); }
 .chip .caret { width: 0; height: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 5px solid var(--text-2); margin-left: 2px; }
 .chip .x { color: var(--text-3); margin-left: 2px; }
 
@@ -458,7 +482,7 @@ input[type=checkbox].switch.danger:not(:checked) { background: var(--danger); }
 .code-body { max-height: 72vh; overflow: auto; padding: 6px 0; font: 12.5px/1.75 var(--mono); background: var(--log-bg); color: var(--code-text); }
 .code-line { display: grid; grid-template-columns: 44px 44px minmax(0, 1fr); }
 .code-body.source .code-line { grid-template-columns: 48px minmax(0, 1fr); }
-.code-line > .no { text-align: right; padding-right: 10px; color: oklch(from var(--code-text) l c h / 0.45); user-select: none; }
+.code-line > .no { text-align: right; padding-right: 10px; color: oklch(from var(--code-text) l c h / 0.45); -webkit-user-select: none; user-select: none; }
 .code-line > .t { padding: 0 12px 0 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .code-line.add { background: oklch(from var(--ok) l c h / 0.18); }
 .code-line.del { background: oklch(from var(--danger) l c h / 0.18); }
@@ -513,7 +537,7 @@ input[type=range].hue-range { width: 100%; accent-color: var(--accent-ink); }
 
 /* ======================= widgets (see /_platform/widgets.js) ======================= */
 /* A widget is a card drawn from a view model: the same on Home and in agent chats. */
-.jw { display: flex; flex-direction: column; gap: var(--s2); height: 100%; min-width: 0; padding: var(--s3) var(--s4); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--hl), var(--shadow); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); overflow: hidden; text-align: left; }
+.jw { display: flex; flex-direction: column; gap: var(--s2); height: 100%; min-width: 0; padding: var(--s3) var(--s4); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--sheen), var(--surface); box-shadow: var(--hl), var(--shadow); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); overflow: hidden; text-align: left; }
 .jw { position: relative; }
 .jw-mark { position: absolute; top: 12px; right: 14px; pointer-events: none; box-shadow: none; }
 .jw-marked .jw-title { padding-right: 22px; }
@@ -544,7 +568,7 @@ input[type=range].hue-range { width: 100%; accent-color: var(--accent-ink); }
 .jw:not(.jw-large) .jw-chart .legend { display: none; }
 .jw-button { align-self: flex-start; min-height: 30px; padding: 0 var(--s3); font-size: var(--fs-sm); border-radius: var(--radius-pill); }
 .jw-buttons { display: flex; gap: 4px; flex-shrink: 0; overflow: hidden; }
-.jw-buttons .jw-button { flex: 1 1 0; min-width: 0; min-height: 26px; padding: 0 6px; font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jw-buttons .jw-button { display: block; flex: 1 1 0; min-width: 0; min-height: 26px; padding: 0 6px; font-size: var(--fs-xs); line-height: 24px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .jw-large .jw-buttons .jw-button { flex: none; padding: 0 10px; }
 .jw-large .jw-buttons { flex-wrap: wrap; }
 .jw-reveal { font-size: var(--fs-sm); line-height: 1.4; color: var(--text); padding: 6px var(--s2); border-radius: var(--radius-sm); background: var(--surface-2); overflow-wrap: anywhere; }
@@ -565,13 +589,13 @@ input[type=range].hue-range { width: 100%; accent-color: var(--accent-ink); }
    Tokens only; same conventions as the rest of the file. Pairs with design/hewn/handoff-v2/README.md. */
 
 /* ---------- Inbox: one button for "needs you" + activity (replaces the builds chip and the Agents dot) ---------- */
-.inbox-btn { position: relative; width: 40px; min-height: 40px; padding: 0; border-radius: var(--radius-pill); background: var(--surface); border: 1px solid var(--border); box-shadow: var(--hl), var(--shadow); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
-.inbox-btn[aria-expanded="true"] { background: var(--surface-3); }
+.inbox-btn { position: relative; width: 40px; min-height: 40px; padding: 0; border-radius: var(--radius-pill); background: var(--sheen), var(--surface); border: 1px solid var(--border); box-shadow: var(--hl), var(--shadow); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
+.inbox-btn[aria-expanded="true"] { background-color: var(--surface-3); }
 .inbox-btn svg.glyph { width: 18px; height: 18px; }
 .inbox-count { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 5px; background: var(--warn); color: var(--bg); font: 700 10px/14px var(--mono); text-align: center; border: 2px solid var(--bg); }
 .inbox-count.danger { background: var(--danger); }
-/* The panel is a .menu, but solid: it sits over a busy Home. */
-.inbox-panel { position: fixed; top: 76px; right: var(--s6); width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 100px); overflow: auto; padding: 10px; gap: 2px; background: var(--surface-solid); z-index: 40; }
+/* The panel is a .menu and takes its glass. */
+.inbox-panel { position: fixed; top: 76px; right: var(--s6); width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 100px); overflow: auto; padding: 10px; gap: 2px; z-index: 40; }
 .inbox-panel .inbox-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 8px; }
 .inbox-row { display: flex; align-items: center; gap: var(--s3); padding: 8px 10px; border-radius: 10px; }
 .inbox-row:hover { background: var(--surface-2); }
@@ -583,14 +607,14 @@ input[type=range].hue-range { width: 100%; accent-color: var(--accent-ink); }
 /* ---------- Change drawer: Change… keeps the tool visible ---------- */
 .with-drawer { display: flex; min-height: 0; flex: 1; }
 .with-drawer > .drawer-main { flex: 1; min-width: 0; }
-.drawer { width: 420px; flex: none; display: flex; flex-direction: column; border-left: 1px solid var(--border); background: var(--surface-overlay); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
+.drawer { width: 420px; flex: none; display: flex; flex-direction: column; border-left: 1px solid var(--border); background: var(--sheen), var(--surface-overlay); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
 .drawer { position: relative; }
 .drawer-grip { position: absolute; left: -6px; top: 0; bottom: 0; width: 12px; cursor: col-resize; z-index: 2; touch-action: none; }
 /* A handle on the edge, always there, so it's clear the edge drags. */
 .drawer-grip::after { content: ""; position: absolute; left: 4px; top: 50%; width: 4px; height: 44px; margin-top: -22px; border-radius: 2px; background: var(--border-strong); transition: background var(--dur) var(--ease), height var(--dur) var(--ease); }
 .drawer-grip:hover::after, .drawer-grip:focus-visible::after, body.resizing .drawer-grip::after { background: var(--accent); height: 64px; margin-top: -32px; }
 .drawer-grip:focus-visible { outline: none; }
-body.resizing { cursor: col-resize; user-select: none; }
+body.resizing { cursor: col-resize; -webkit-user-select: none; user-select: none; }
 body.resizing iframe { pointer-events: none; }
 .drawer-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); padding: var(--s4) 20px; }
 .drawer-body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--s3); padding: 0 20px 20px; }
@@ -602,8 +626,8 @@ body.resizing iframe { pointer-events: none; }
 
 /* ---------- Edit Home: gentle wiggle, remove and size controls ---------- */
 @keyframes ws-wiggle { from { transform: rotate(-0.6deg); } to { transform: rotate(0.6deg); } }
-.home-grid.editing > .tile, .home-grid.editing > .tile-widget { animation: ws-wiggle .34s ease-in-out infinite alternate; }
-.home-grid.editing > :nth-child(3n+1) { animation-delay: -.11s; } .home-grid.editing > :nth-child(3n+2) { animation-delay: -.23s; }
+.home-grid.editing > .tile, .home-grid.editing > .tile-widget { animation: ws-wiggle .18s ease-in-out infinite alternate; }
+.home-grid.editing > :nth-child(3n+1) { animation-delay: -.06s; } .home-grid.editing > :nth-child(3n+2) { animation-delay: -.12s; }
 .home-grid.editing .more, .home-grid.editing .badge { display: none; }
 .edit-x { position: absolute; top: -6px; left: 14px; width: 24px; height: 24px; min-height: 0; padding: 0; border-radius: 8px; font-size: 13px; background: var(--surface-overlay); border: 1px solid var(--border-strong); box-shadow: var(--shadow); z-index: 2; }
 .tile-widget .edit-x { top: -8px; left: -8px; }

@@ -12,6 +12,8 @@ Mention the service when you ask for a tool:
 
 The proposal says it **needs a new connection**, and Hewn builds the connection first, then the tool that uses it. Or start from the connection: **Accounts → Add a connection**, name the service, and describe what you want from it.
 
+An agent you let make new tools can make a connection too. While it waits for [your approval](building-tools.md#your-approval), it's on Accounts with the icon its build drew and the words **waits for your approval**, and in the [Inbox](using-hewn.md#the-inbox). Click it to open its build page, where you allow it or not.
+
 When it's built, the connection asks you for what it needs (its [grants](concepts.md#grants)):
 - **hosts** it may reach, such as `api.todoist.com`
 - **a key** (API token), with where to find it in the service

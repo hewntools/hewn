@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // An opened tool (its own UI, or the Run view) and the change drawer beside it.
-import { api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, menuFrom, offerReload, setWallpaper, skeleton, tintOf, toast } from "../kit.js";
+import { api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, loaderAfter, offerReload, setWallpaper, skeleton, tintOf, toast } from "../kit.js";
 import { themeNow, withTheme } from "./appearance.js";
 import { buildPanel } from "./build.js";
-import { bar, glassBack, hues, onLeave, put, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
+import { bar, glassBack, hues, onLeave, put, rewriter, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
 import { grantsSheet } from "./grants.js";
 import { askFeedbackOnOpen, intakeView } from "./intake.js";
 import { runFailure } from "./schedules.js";
 import { shareButton } from "./share.js";
-import { askFix, capabilityMenu, fixButton, inlineRename, rollbackTo, wideOnly } from "./tool-actions.js";
+import { askFix, fixButton, inlineRename, moreMenu, rollbackTo, wideOnly } from "./tool-actions.js";
 
 export { appBar, appPage, field, runnableOps, runPage, sidePill };
 
@@ -27,7 +27,7 @@ function appBar(c, { onChange, preview, back } = {}) {
   }
   const name = h("span", {}, c.name);
   // Its Change… (the bar's, or •••'s on a phone) opens the drawer: the tool stays as it is.
-  const more = h("button", { "aria-label": "More", onclick: () => menuFrom(more, capabilityMenu(c, { rename: () => inlineRename(c, name), change: () => onChange?.() })) }, "•••");
+  const more = h("button", { "aria-label": "More", onclick: () => moreMenu(more, c, { rename: () => inlineRename(c, name), change: () => onChange?.() }) }, "•••");
   const change = h("button", { class: "wide-only", "aria-pressed": "false", onclick: () => onChange?.() }, "Change…");
   const version = h("span", { class: "pill", hidden: !c.version }, c.version ? `v${c.version}` : "");
   const el = bar({
@@ -40,7 +40,7 @@ function appBar(c, { onChange, preview, back } = {}) {
 }
 
 const DRAWER_WIDTH = "hewn.drawer.width";
-// Narrower than this and the box's tools (Attach, the model, Send) no longer fit on a line.
+// The drawer's usual width is its narrowest. The box's tools (Attach, Draft now, the model, Send) take two lines there.
 const DRAWER_MIN = 420;
 const drawerWidth = (w) => Math.round(Math.max(DRAWER_MIN, Math.min(w, window.innerWidth * 0.7, 960)));
 /**
@@ -174,7 +174,7 @@ function readyNote(c, { setVersion, reload, drawerSays }) {
 }
 
 /** Opened tool or Run view with the drawer when ?change=1. Toggling it keeps the tool where it is. */
-function withDrawer(c, q, main, { reload, noUi = false, api: drawerApi = {} }) {
+function withDrawer(c, q, main, { reload, rewrite, noUi = false, api: drawerApi = {} }) {
   const { el: barEl, change, setVersion } = appBar(c, { onChange: () => toggle() });
   const note = readyNote(c, { setVersion, reload, drawerSays: () => shown() && !!drawer?.following() });
   const layout = h("div", { class: "with-drawer" }, h("div", { class: "drawer-main" }, main));
@@ -183,7 +183,7 @@ function withDrawer(c, q, main, { reload, noUi = false, api: drawerApi = {} }) {
     const p = new URLSearchParams(q);
     if (open) (p.set("change", "1"), ["m", "send", "fix"].forEach((k) => p.delete(k)));
     else for (const k of ["change", "m", "send", "widget", "from", "fix", "polish", "held", "failed"]) p.delete(k);
-    history.replaceState(null, "", `#/${noUi ? "run" : "app"}/${enc(c.id)}${[...p].length ? `?${p}` : ""}`);
+    rewrite(`#/${noUi ? "run" : "app"}/${enc(c.id)}${[...p].length ? `?${p}` : ""}`);
   };
   // Closing the drawer hides it: the conversation (and a build in progress) is there again on Change.
   const shown = () => !!drawer && drawer.el.style.display !== "none";
@@ -244,9 +244,15 @@ function openFromTool(m, frame) {
 
 /** The least time between two renewals of a tool screen's session (one page, one frame). */
 const RENEW_GAP_MS = 3000;
+/**
+ * How long a tool's page has to come once its way in has answered, before the loader over its screen goes. The way
+ * in's own page sends the frame on at once, so nothing more for this long is a way in that failed.
+ */
+const TOOL_PAGE_MS = 10000;
 
 async function appPage(id, q) {
   const here = stillHere();
+  const rewrite = rewriter();
   document.body.classList.add("app-mode");
   // ?at=<section>: a widget's tap opens the UI there ("open": "ui#today").
   const at = q?.get("at");
@@ -259,15 +265,44 @@ async function appPage(id, q) {
   const frame = h("iframe", { class: "app-frame loading", src: withTheme(url), title: c.name, sandbox: "allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals", allow: "clipboard-write" });
   const scrollKey = `hewn.scroll.${id}`;
   const subtitle = h("span", { class: "app-subtitle muted" });
+  // The frame shows nothing while it loads: when that takes longer than the loader waits, the loader stands in the
+  // middle of where the screen will be. It goes when the tool's screen is there: the tool says so ("ready"), or its
+  // page has loaded, for a tool that doesn't say. The way in answers a page of its own that sends the frame on to the
+  // tool's, so the tool's page is the frame's second load. A way in that failed has no second (its error, or the
+  // browser's own, is all that comes): the loader doesn't keep moving over it. Once the way in's page is there, the
+  // tool's has TOOL_PAGE_MS to come.
+  let waited = null;
+  let loads = 0;
+  let givenUp = 0;
+  const loading = (on) => {
+    frame.classList.toggle("loading", on);
+    waited?.();
+    clearTimeout(givenUp);
+    waited = on ? loaderAfter((el) => frame.parentNode?.appendChild(h("div", { class: "wait-center" }, el)) ?? false, { size: 44 }) : null;
+    if (on) loads = 0;
+  };
+  frame.addEventListener("load", () => {
+    if (!waited) return;
+    if (++loads === 2) return loading(false);
+    givenUp = setTimeout(() => loading(false), TOOL_PAGE_MS);
+  });
+  loading(true);
+  onLeave(() => (waited?.(), clearTimeout(givenUp)));
   const reload = async () => {
     invalidateCaps();
-    frame.classList.add("loading");
-    frame.src = withTheme(await openUrl());
+    loading(true);
+    try {
+      frame.src = withTheme(await openUrl());
+    } catch (e) {
+      // No new way in (Hewn can't be reached, the tool is gone): the screen that is there stays, without the loader.
+      loading(false);
+      throw e;
+    }
     // The bar's version follows (v1 → v2), and the screen now shows it.
     await refreshVersion({ reloaded: true });
   };
   const drawerApi = {};
-  const [barEl, layout, refreshVersion] = withDrawer(c, q, frame, { reload, api: drawerApi });
+  const [barEl, layout, refreshVersion] = withDrawer(c, q, frame, { reload, rewrite, api: drawerApi });
   barEl.querySelector(".app-title")?.append(subtitle);
   const feedbackSlot = h("div", { class: "feedback-slot" });
   askFeedbackOnOpen(c, drawerApi, feedbackSlot);
@@ -321,7 +356,7 @@ async function appPage(id, q) {
     // Its session ran out (session.js asks, on a call): a new ticket for the page that's open.
     if (m.type === "session") renewSession();
     if (m.type === "ready") {
-      frame.classList.remove("loading");
+      loading(false);
       // A page the tool loaded itself had no fragment: tell it again.
       postTheme();
       const y = Number(sessionStorage.getItem(scrollKey) ?? 0);
@@ -334,7 +369,7 @@ async function appPage(id, q) {
   const postTheme = () => frame.contentWindow?.postMessage({ hewn: 1, type: "theme", theme: themeNow() }, "*");
   window.addEventListener("hewn:theme", postTheme);
   onLeave(() => window.removeEventListener("hewn:theme", postTheme));
-  // Older apps (or a slow first paint): don't stay invisible.
+  // Older apps (or a slow first paint): don't stay invisible. The loader stays over it until the screen is there.
   const reveal = setInterval(() => frame.classList.remove("loading"), 1500);
   onLeave(() => clearInterval(reveal));
   view(barEl, fixSlot, layout, feedbackSlot);
@@ -464,6 +499,7 @@ const sidePill = (sideEffect) => h("span", { class: `pill ${sideEffect === "read
 
 async function runPage(id, q) {
   const here = stillHere();
+  const rewrite = rewriter();
   document.body.classList.add("app-mode");
   const [cap, all] = await Promise.all([api(`/capabilities/${enc(id)}`), caps(true)]);
   if (!here()) return;
@@ -480,7 +516,7 @@ async function runPage(id, q) {
     for (const [name, b] of rows) b.setAttribute("aria-pressed", String(name === op.name));
     const p = new URLSearchParams(location.hash.split("?")[1] ?? "");
     p.set("op", op.name);
-    history.replaceState(null, "", `#/run/${enc(id)}?${p}`);
+    rewrite(`#/run/${enc(id)}?${p}`);
     put(right, ...runForm(id, cap, op).filter(Boolean));
   };
   const list = h(
@@ -501,7 +537,7 @@ async function runPage(id, q) {
   // Reload (and the drawer's Undo, after its call) draws this page again only while it's shown: its path, as picking an
   // operation rewrites the query (replaceState).
   const reload = routeAgain({ ignoreQuery: true });
-  const [barEl, layout] = withDrawer(c, q, main, { reload, noUi: true, api: drawerApi });
+  const [barEl, layout] = withDrawer(c, q, main, { reload, rewrite, noUi: true, api: drawerApi });
   const feedbackSlot = h("div", { class: "feedback-slot" });
   view(barEl, sandboxNotice(), layout, feedbackSlot);
   if (selected) select(selected);

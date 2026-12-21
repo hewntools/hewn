@@ -2,11 +2,9 @@
 import {
   CLOUD_SLOT_MS,
   KP_SLOT_MS,
-  RATING_WORD,
   bestHour,
   darkWindow,
   fmtKp,
-  fmtWhen,
   geomagneticLatitude,
   isTimeZone,
   isoMinute,
@@ -25,6 +23,7 @@ import {
   type KpSlot,
   type Place,
 } from "./aurora.ts";
+import { widgetData } from "./widget.ts";
 import { forgetPlace, listNights, readNight, readPlace, writeNight, writePlace, type Db, type Forecast } from "./store.ts";
 
 type Ctx = { db: Db };
@@ -118,93 +117,6 @@ async function fetchJson(db: Db, url: string, label: string): Promise<unknown> {
   return json;
 }
 
-// ---------- widget ----------
-
-// Small (about 86 px inside) holds the rating word, a one-line caption of a few characters
-// under a short word, and the button row.
-const SMALL_CAPTION_MAX = 10;
-
-function smallCaption(word: string, options: string[]): string | undefined {
-  if (word.length > 4) return undefined;
-  return options.find((c) => c.length <= SMALL_CAPTION_MAX);
-}
-
-/** "crescent moon (18%)", "full moon (98%)". */
-function moonText(brightness: number | null, label: string | null): string | null {
-  const pct = brightness !== null ? Math.round(brightness * 100) : null;
-  if (label) return `${label.endsWith("moon") ? label : `${label} moon`}${pct !== null ? ` (${pct}%)` : ""}`;
-  return pct !== null ? `${pct}% moon` : null;
-}
-
-export function widgetView(place: Place | null, f: Forecast | null, nowMs: number, date?: string) {
-  if (!place) {
-    return {
-      small: { template: "text", text: "Choose your place" },
-      large: { template: "text", text: "Choose where you watch from in Aurora Watch, and it rates each night's chances there." },
-    };
-  }
-  const tz = place.timezone;
-  const buttons = [{ label: "Refresh", operation: "fetch_tonight@1", input: date ? { date } : {} }];
-  if (!f) {
-    // Nothing fetched for the night yet: what is known without the network (darkness, moon).
-    const night = date ?? resolveNight(nowMs, place);
-    const win = darkWindow(night, place);
-    const moon = nightMoon(night, place);
-    return {
-      small: { template: "text", text: "Not fetched yet", buttons },
-      large: {
-        template: "list",
-        items: [
-          { title: "Tonight", value: "Not fetched", detail: "Refresh for Kp and cloud" },
-          { title: "Dark", value: win ? `${localHHMM(Date.parse(win.start), tz)}–${localHHMM(Date.parse(win.end), tz)}` : "Too light" },
-          { title: "Moon", value: moonText(moon.brightness, moon.label)! },
-          { title: "Place", value: place.name },
-        ],
-        buttons,
-      },
-    };
-  }
-
-  const fetchedMs = Date.parse(f.fetched_at);
-  const known = Number.isFinite(fetchedMs);
-  const fetchedRow = { title: "Fetched", value: known ? fmtWhen(fetchedMs, nowMs, tz) : "unknown", detail: place.name };
-
-  if (!f.dark_start || !f.dark_end) {
-    return {
-      small: { template: "stat", value: RATING_WORD.none, buttons },
-      large: { template: "list", items: [{ title: RATING_WORD.none, detail: "No dark window tonight" }, fetchedRow], buttons },
-    };
-  }
-
-  const word = RATING_WORD[f.rating];
-  const cloud = f.cloud_avg_pct !== null ? `${Math.round(f.cloud_avg_pct)}%` : "–";
-  const hhmm = known ? localHHMM(fetchedMs, tz) : null;
-  const best = f.best_hour;
-  const bestLine = best ? `best ${best.start_local}` : null;
-  // The compact caption (cloud, then fetched time); the best hour only when there is no cloud number.
-  const options = [
-    ...(f.cloud_avg_pct !== null ? [...(hhmm ? [`${cloud} cloud · fetched ${hhmm}`, `${cloud} · fetched ${hhmm}`] : []), `${cloud} cloud`] : []),
-    ...(bestLine ? [bestLine] : []),
-  ];
-  const caption = smallCaption(word, options);
-  const small = { template: "stat", value: word, ...(caption ? { caption } : {}), buttons };
-
-  // The large card fits five rows. The rating and its verdict share the first row;
-  // moon and the best hour are carried as row details so every fact fits.
-  const moon = moonText(f.moon_brightness, f.moon_label);
-  const bestDetail = best
-    ? `best ${best.start_local}–${best.end_local}` + (best.kp !== null && best.cloud_pct !== null ? ` · Kp ${fmtKp(best.kp)}, ${Math.round(best.cloud_pct)}% cloud` : "")
-    : undefined;
-  const items = [
-    { title: "Tonight", value: word, ...(f.verdict ? { detail: f.verdict } : {}) },
-    { title: "Kp max", value: f.kp_max !== null ? fmtKp(f.kp_max) : "–" },
-    { title: "Cloud", value: cloud, ...(moon ? { detail: moon } : {}) },
-    { title: "Dark", value: `${localHHMM(Date.parse(f.dark_start), tz)}–${localHHMM(Date.parse(f.dark_end), tz)}`, ...(bestDetail ? { detail: bestDetail } : {}) },
-    fetchedRow,
-  ];
-  return { small, large: { template: "list", items, buttons } };
-}
-
 // ---------- operations ----------
 
 type NightInput = { date?: string; now?: string };
@@ -280,8 +192,8 @@ export const operations = {
     input = input ?? {};
     const place = readPlace(ctx.db);
     const now = Date.now();
-    if (!place) return widgetView(null, null, now, input.date);
-    return widgetView(place, readNight(ctx.db, input.date ?? resolveNight(now, place)), now, input.date);
+    if (!place) return widgetData(null, null, now, input.date);
+    return widgetData(place, readNight(ctx.db, input.date ?? resolveNight(now, place)), now, input.date);
   },
 };
 

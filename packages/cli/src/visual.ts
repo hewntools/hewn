@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
+import { randomBytes, timingSafeEqual } from "node:crypto";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import type { IncomingMessage } from "node:http";
+import type { AddressInfo, Socket } from "node:net";
 import { homedir, platform } from "node:os";
-import { extname, join } from "node:path";
+import { basename, extname, join } from "node:path";
+import type { Readable, Writable } from "node:stream";
 import type { VisualShot, VisualWidget } from "@hewntools/core/ports.ts";
 import { partName } from "@hewntools/core/passes.ts";
 import { sourceAsset } from "./assets.ts";
+import { askedUrl, httpServer, listening, tcpServer } from "./guarded.ts";
 import { readInside } from "./inside.ts";
 import { whereOnPath } from "./on-path.ts";
 import { scratchDir } from "./scratch.ts";
+import { processes, processesAsync } from "./supervisor/group.ts";
 import { clickThrough, defectLines, layoutDefects, type MeasuredPage, onScreen, type ScreenDefects } from "./defects.ts";
-import { uiCsp, withShim } from "@hewntools/host-workerd/surface/ui.ts";
+import { uiCsp, widgetFramePage, withShim } from "@hewntools/host-workerd/surface/ui.ts";
 
 /**
  * The fit is measured in fonts whose glyphs are the same width wherever the check runs: Arial (macOS, Windows), or
@@ -30,39 +34,209 @@ export const FIT_TRACK = "0.6px";
 /** A probe's width at 100 px in Arial, and so in Liberation Sans and Arimo: another width means none of them is here. */
 const FIT_PROBE = { text: "Hamburgefonstiv 0123456789", width: 1339.84 };
 /** In the build's log when the fit can't be measured. */
-export const NO_FIT_FONT = "the widgets' fit isn't measured: this machine has none of Arial, Liberation Sans or Arimo (on Linux, install fonts-liberation)";
+export const NO_FIT_FONT = "the widgets' fit, tap sizes and icon corner aren't measured: this machine has none of Arial, Liberation Sans or Arimo (on Linux, install fonts-liberation)";
 
-/** The widget sheet: every widget in every size it offers, at Home's sizes, drawn by the platform renderer. */
-const SHEET_HTML = `<!doctype html><html><head><meta charset="utf-8"><title>Widgets</title><link rel="stylesheet" href="/_platform/ui.css"><link rel="stylesheet" href="/sheet.css"></head><body><main id="sheet"></main><script type="module" src="/sheet.js"></script></body></html>`;
+// The sheet's times: its frames have DRAW_MS to draw; a walk over a drawing's shown parts looks at them within WALK_MS,
+// and the last one's hide and a drawing made again after a cut walk take at most WALK_END_MS more. The sheet waits
+// for each picture past all three.
+const DRAW_MS = 8000;
+const WALK_MS = 6000;
+const WALK_END_MS = 3000;
+
+/**
+ * The widget sheet: every widget in every size it offers, at Home's sizes. A card is drawn by the platform renderer;
+ * a widget its tool draws, in the frame it has on Home (/widget-frame, the same page and policy), which reports what
+ * Hewn's copying left out of it and whether its content is cut off.
+ */
+const SHEET_HTML = `<!doctype html><html><head><meta charset="utf-8"><title>Widgets</title><link rel="stylesheet" href="/_platform/ui.css"><link rel="stylesheet" href="/_platform/parts.css"><link rel="stylesheet" href="/sheet.css"></head><body><main id="sheet"></main><script type="module" src="/sheet.js"></script></body></html>`;
 const SHEET_CSS = `body { padding: 24px; } #sheet { display: flex; flex-wrap: wrap; gap: 28px 20px; align-items: flex-start; }
 figure { margin: 0; display: flex; flex-direction: column; gap: 6px; } figcaption { font: 11px var(--mono); color: var(--text-3); }
 .cell { display: flex; --font: ${FIT_FONT}; font-family: var(--font); letter-spacing: ${FIT_TRACK}; }
 .cell .jw-value { letter-spacing: calc(-0.03em + ${FIT_TRACK}); } .cell .jw .jw-value.jw-value-sm { letter-spacing: calc(-0.01em + ${FIT_TRACK}); } .cell .jw-unit { letter-spacing: ${FIT_TRACK}; }
-.cell button { letter-spacing: ${FIT_TRACK}; } .cell .chart { letter-spacing: normal; } .cell > .jw { flex: 1; } .small { width: 112px; height: 116px; } .medium { width: 236px; height: 116px; } .large { width: 236px; height: 268px; }`;
-const SHEET_JS = `import { renderWidget } from "/_platform/widgets.js";
+.cell button { letter-spacing: ${FIT_TRACK}; } .cell .chart { letter-spacing: normal; } .cell > .jw { flex: 1; } .strip { width: 158px; height: 60px; } .small { width: 158px; height: 158px; } .medium { width: 338px; height: 158px; } .large { width: 338px; height: 354px; }`;
+/**
+ * In the check, the frame measures in the fit's fonts, whatever fonts the tool's CSS names (it can name only the
+ * machine's own, which differ from one machine to the next). Off until the frame's script measures, so the sheet's
+ * picture shows the widget in the tool's fonts.
+ *
+ * The rule has to win over an \`!important\` of the tool's, wherever that stands:
+ * - In the tool's CSS: the rule is in a cascade layer, the page's first (FRAME_FIT goes in before ui.css), and of
+ *   two \`!important\`s the one in the earlier layer wins. The layer has no name, so the tool's CSS can't add to it,
+ *   and none it opens or joins (\`@layer fit\`, \`@layer hewn\`) comes before it.
+ * - On text the CSS writes itself (\`::before\`): the rule names those too.
+ * - In a \`style\` attribute of the layout, which wins over every rule of a stylesheet: the frame's script sets the
+ *   font on such an element itself while it measures (\`inFit\` in widget-frame.js, from \`data-font\` here).
+ */
+const FIT_PARTS = ["", "::before", "::after", "::first-line", "::first-letter", "::marker"].flatMap((part) => [`#w${part}`, `#w *${part}`]).join(", ");
+const FRAME_FIT = `<style id="fit" media="not all" data-font='${FIT_FONT}'>@layer { ${FIT_PARTS} { font-family: ${FIT_FONT} !important; } } body { letter-spacing: ${FIT_TRACK}; }</style>`;
+/** The frame's page with the fit's style as its first: before ui.css, whose layer the tool's CSS could join. */
+const withFit = (html: string) => {
+  const first = '<link rel="stylesheet"';
+  if (!html.includes(first)) throw new Error("the widget frame's page has no stylesheet link to put the fit's style before");
+  return html.replace(first, `${FRAME_FIT}${first}`);
+};
+const SHEET_JS = `import { renderWidget, viewFor } from "/_platform/widgets.js";
 // First, so a widget that fails to render can't leave it unanswered: whether the fit's fonts are here.
 const probe = document.createElement("canvas").getContext("2d");
 probe.font = "100px " + ${JSON.stringify(FIT_FONT)};
 window.fitFont = Math.abs(probe.measureText(${JSON.stringify(FIT_PROBE.text)}).width - ${FIT_PROBE.width}) < 1;
-const widgets = await (await fetch("/api/sheet")).json();
+// The frames of the widgets their tools draw. For the check's pictures: every one has drawn itself in this scheme,
+// and been judged in it, its hidden parts too (set before anything is awaited, so the check never asks too early).
+const frames = [];
+let measured = false;
+window.sheetIn = (scheme) => new Promise((done) => {
+  const look = () => (measured && frames.every((f) => !f.drawn || (f.shows === scheme && f.walked === scheme)) ? done(true) : setTimeout(look, 30));
+  look();
+});
+const session = /(?:^#|&)hewn_session=([^&]+)/.exec(location.hash)?.[1] ?? "";
+const widgets = await (await fetch("/api/sheet", { headers: { authorization: "Hewn " + session } })).json();
 const sheet = document.getElementById("sheet");
+// A widget its tool draws: its filled layout per size, shown in Hewn's frame.
+const isOwn = (v) => !!v && typeof v === "object" && !("template" in v) && Object.values(v).some((x) => x && x.template === "own");
 for (const w of widgets) for (const size of w.sizes) {
   const cell = document.createElement("div");
   cell.className = "cell " + size;
-  renderWidget(cell, w.view, { size, title: w.title, onButton: () => {} });
+  if (isOwn(w.view)) {
+    const box = document.createElement("div");
+    box.className = "jw-own";
+    const frame = document.createElement("iframe");
+    frame.setAttribute("sandbox", "allow-scripts");
+    frame.title = w.name + " · " + size;
+    frame.src = "/widget-frame";
+    box.append(frame);
+    cell.append(box);
+    frames.push({ frame, view: viewFor(w.view, size), label: w.name + " · " + size, layout: w.layout || "its layout" });
+  } else renderWidget(cell, w.view, { size, title: w.title, onButton: () => {} });
   const fig = document.createElement("figure");
   const cap = document.createElement("figcaption");
   cap.textContent = w.name + " · " + size;
   fig.append(cell, cap);
   sheet.append(fig);
 }
+// The frames draw when they're ready, and again when the page turns light or dark. Each says what Hewn's copying left
+// out of the tool's markup (a script, a handler, a link, an outside address: none of it runs or loads, and a version
+// that has any fails here, in words for its builder), whether its content is cut off, and what it drew in the corner
+// Hewn keeps for the tool's icon. Each drawing is judged, so a widget is held to all of it in light and in dark.
+const theme = () => (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+const draw = (f) => f.frame.contentWindow.postMessage({ type: "draw", theme: (f.asked = theme()), check: true, view: { html: f.view.html, css: f.view.css } }, "*");
+// A frame is judged in light first, then in dark. What light said of it isn't said again, and a line that only the
+// dark drawing gives says so, or its builder would look for it in light. The same for a line that shows only with a
+// hidden part shown (below). A line is kept with where it was found: said of the drawing as it first shows, it covers
+// every later look at that drawing; said with a part shown, it covers that part only, so it doesn't hide the same
+// line from the drawing itself in dark, or from another part.
+const sayOf = (f, part) => (line) => {
+  const said = (f.said ??= new Set());
+  if (said.has(line + " @ ") || said.has(line + " @ " + (part ?? ""))) return;
+  said.add(line + " @ " + (part ?? ""));
+  console.error(\`widget \${f.label}\${f.shows === "dark" ? ", in dark" : ""}\${part ? \`, with "\${part}" shown\` : ""}: \${line}\`);
+};
+// What the frame said of a drawing (d), held to the rules. Where a text ends is measured only in the fit's own
+// fonts: in any other it would be the machine's verdict, so it isn't given. Whether content is cut off or scrolls,
+// how big a tap target is and what sits in the corner all follow where text ends, so none is judged without them.
+const judge = (f, d = f.drawn, part) => {
+  const say = sayOf(f, part);
+  // A CSS rule for the page around the layout is its own line: the frame applies it, an agent's chat doesn't.
+  const pageRules = (d.dropped ?? []).filter((x) => x.startsWith("the CSS's rule for "));
+  const leftOut = (d.dropped ?? []).filter((x) => !pageRules.includes(x));
+  if (pageRules.length) say(\`a widget's CSS styles the layout's own elements, not html, body or :root. Take out of \${f.layout}: \${pageRules.join(", ")}\`);
+  if (leftOut.length) say(\`a widget runs no script, takes no link, form or frame, and loads nothing from outside. Take out of \${f.layout}: \${leftOut.join(", ")}\`);
+  if (pageRules.length || leftOut.length) return;
+  // A tap target has words: Home names its button by them, and one without them gets no button. No font decides it.
+  if ((d.taps ?? []).some((t) => !t.words)) say("a tap target has no words. Give it text, an aria-label or a title: Home names its button by them.");
+  if (!window.fitFont) return;
+  if (d.cut) say("the content doesn't fit. Show less at this size, or don't offer it.");
+  if (d.scrolls) say(\`\${d.scrolls} holds more than it shows, and a widget doesn't scroll. Show less at this size.\`);
+  if (d.corner?.length) say(\`\${d.corner.join(", ")} \${d.corner.length > 1 ? "are" : "is"} under the tool's icon. Keep the top right 36 × 36 px free at this size: Hewn puts the tool's icon there.\`);
+  // A tap target is big enough for a finger: what shows of it, where a part around it or the widget's edge cuts it.
+  for (const t of d.taps ?? []) {
+    if (t.w >= 35.5 && t.h >= 35.5) continue;
+    const named = t.words ? \`the tap target "\${t.words.slice(0, 24)}"\` : "a tap target";
+    const size = \`\${Math.round(t.w)} × \${Math.round(t.h)} px\`;
+    say(t.cut ? \`\${named} shows only \${size} of itself: the rest is cut off. Let at least 36 × 36 px of it show.\` : \`\${named} is \${size}. Make it at least 36 × 36 px.\`);
+  }
+};
+// A part a tap shows (data-show) is looked at too: each one shown by itself and judged as the drawing is, then hidden
+// again, so the sheet's picture is the widget as it first shows. The frame is asked with a number, which its answer
+// carries; a frame that doesn't answer is passed by. A walk looks at its parts within WALK_MS, however many it has and
+// however slowly the frame answers, and ends within WALK_END_MS after that; the sheet's wait for its picture is
+// longer than the frames' drawing and the whole walk: the sheet never turns to dark with a walk in light still going.
+const WALK_MS = ${WALK_MS};
+const WALK_END_MS = ${WALK_END_MS};
+let asked = 0;
+const answers = new Map();
+const toggle = (f, id, until) => new Promise((done) => {
+  const n = ++asked;
+  answers.set(n, done);
+  setTimeout(() => answers.delete(n) && done(null), Math.max(0, Math.min(3000, until - Date.now())));
+  f.frame.contentWindow.postMessage({ type: "show", id, n }, "*");
+});
+// A walk cut short may leave a part shown: the drawing is made again with none shown (a drawing for the check starts
+// so), and the sheet's picture is taken of that one. Asked with a number, so its answer is no new drawing to judge.
+const fresh = (f, end) => new Promise((done) => {
+  const n = ++asked;
+  answers.set(n, done);
+  setTimeout(() => answers.delete(n) && done(null), Math.max(0, Math.min(1500, end - Date.now())));
+  f.frame.contentWindow.postMessage({ type: "draw", theme: f.shows, check: true, n, view: { html: f.view.html, css: f.view.css } }, "*");
+});
+const shownParts = async (f) => {
+  const scheme = f.shows;
+  const until = Date.now() + WALK_MS;
+  const end = until + WALK_END_MS;
+  let cut = false;
+  for (const id of new Set((f.view.taps ?? []).filter((t) => typeof t.show === "string").map((t) => t.show))) {
+    if (Date.now() >= until) break;
+    const d = await toggle(f, id, until);
+    // No answer (in time): the part may be shown, so the walk ends there, and no other part is judged beside it.
+    if (!d) {
+      cut = true;
+      break;
+    }
+    if (d.missing) sayOf(f)(\`a tap shows "\${id}", and no part of the widget has that id at this size. Give the part id="\${id}".\`);
+    else {
+      judge(f, d, id);
+      // Hidden again with a moment of its own past the walk's end (leaving the drawing made again its own), so the
+      // picture isn't taken with it shown. A frame that doesn't answer may have it shown still: the walk ends there,
+      // so no other part is judged beside it.
+      if (!(await toggle(f, id, Math.min(end - 1500, Math.max(until, Date.now() + 1500))))) {
+        cut = true;
+        break;
+      }
+    }
+  }
+  if (cut) await fresh(f, end);
+  f.walked = scheme;
+};
+// One drawing's parts at a time: a drawing that comes while the last one's are looked at waits its turn.
+const look = (f) => (judge(f), (f.looking = (f.looking ?? Promise.resolve()).then(() => shownParts(f))));
+let allDrawn = () => {};
+addEventListener("message", (e) => {
+  const f = frames.find((x) => x.frame.contentWindow === e.source);
+  if (!f) return;
+  if (e.data?.type === "ready") draw(f);
+  if (e.data?.type !== "drawn") return;
+  if (typeof e.data.n === "number") {
+    const done = answers.get(e.data.n);
+    answers.delete(e.data.n);
+    return void done?.(e.data);
+  }
+  f.drawn = e.data;
+  f.shows = f.asked;
+  if (measured) look(f);
+  else if (frames.every((x) => x.drawn)) allDrawn();
+});
+
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => frames.forEach(draw));
 // Content cut off at a size fails the check: the widget should drop that size or show less there.
 // Revealed text counts too (it replaces the body when "Show" is tapped). Only in the fit's own fonts: in any other
 // the verdict would be the machine's, so it isn't given (the check says so).
 await document.fonts.ready;
 await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+if (frames.some((f) => !f.drawn)) await Promise.race([new Promise((r) => (allDrawn = r)), new Promise((r) => setTimeout(r, ${DRAW_MS}))]);
+measured = true;
+for (const f of frames) f.drawn ? look(f) : console.error(\`widget \${f.label}: it wasn't drawn.\`);
 const clipped = (el) => el && el.scrollHeight > el.clientHeight + 2;
 if (window.fitFont) for (const fig of sheet.children) {
+  if (fig.querySelector("iframe")) continue;
   const label = fig.querySelector("figcaption").textContent;
   const body = () => fig.querySelector(".jw-body");
   if (clipped(body()) || clipped(fig.querySelector(".jw-text"))) console.error(\`widget \${label}: the content doesn't fit. Show less at this size, or don't offer it.\`);
@@ -78,7 +252,7 @@ if (window.fitFont) for (const fig of sheet.children) {
  * desktop and a phone screen, collect page errors and console errors, and take screenshots. The UI
  * is served from the build workspace by a throwaway server whose API runs the candidate against the
  * state the caller gives it (a fresh, empty one checks the "empty data" case). Talks to the browser
- * over the DevTools protocol (Node's built-in WebSocket); no dependencies.
+ * over the DevTools protocol on its pipe, never a port; no dependencies.
  */
 
 export interface VisualRequest {
@@ -98,6 +272,8 @@ export interface VisualRequest {
    * that's a copy.
    */
   measure?: boolean;
+  /** Tests only: one of Hewn's own files (`/_platform/NAME`), served in place of Hewn's. */
+  platformAssets?: Record<string, string>;
 }
 
 export interface VisualResult {
@@ -171,16 +347,17 @@ const QUIET = [
 /**
  * Keep a browser to one origin (`http://127.0.0.1:<port>`, the candidate's): the page being checked
  * is a tool's own code, run on this machine before anything is granted it, and its CSP doesn't stop
- * it navigating or opening a window, nor WebRTC. Every other request goes to a proxy that isn't
- * there (loopback too, which Chromium otherwise never proxies: `<-loopback>` comes first), no other
+ * it navigating or opening a window, nor WebRTC. Every other request goes to `proxyPort`, a port the check holds
+ * itself and that answers nothing (loopback too, which Chromium otherwise never proxies: `<-loopback>` comes first;
+ * a port nobody holds could be taken by another account's listener, which would then get them), no other
  * name is looked up (the rules apply to an address too, so the origin's own is left out), and
  * WebRTC sends no UDP of its own. The headless shell takes that from its flag; Chrome, Edge, Brave and
  * Chromium ignore the flag, so `launchBrowser` also sets it as a preference of the profile, and the
  * check makes sure it holds before the tool's page runs. QUIC is off: no UDP at all.
  */
-export function onlyOrigin(origin: string): string[] {
+export function onlyOrigin(origin: string, proxyPort: number): string[] {
   const { host, hostname } = new URL(origin);
-  return ["--proxy-server=http://127.0.0.1:9", `--proxy-bypass-list=<-loopback>;${host}`, `--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE ${hostname}`, "--force-webrtc-ip-handling-policy=disable_non_proxied_udp", "--disable-quic"];
+  return [`--proxy-server=http://127.0.0.1:${proxyPort}`, `--proxy-bypass-list=<-loopback>;${host}`, `--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE ${hostname}`, "--force-webrtc-ip-handling-policy=disable_non_proxied_udp", "--disable-quic"];
 }
 
 /** A screen to render on: its size in CSS px, whether it's a touch screen, and its pixels per CSS px. */
@@ -199,18 +376,42 @@ const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".j
 // The widget sheet is the platform's own page (widget views are data, rendered by widgets.js).
 const SHEET_CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'";
 const CANDIDATE = "candidate";
+/** The most a call from the page under check may carry: as much as an MCP request. */
+export const CALL_MAX_BYTES = 8 << 20;
+
+/** A call's body. Nothing when it is more than a call may carry, said by its length or found as it comes. */
+async function callBody(r: IncomingMessage): Promise<Buffer | undefined> {
+  if (Number(r.headers["content-length"] ?? 0) > CALL_MAX_BYTES) return undefined;
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const c of r as AsyncIterable<Buffer>) {
+    if ((size += c.length) > CALL_MAX_BYTES) return undefined;
+    chunks.push(c);
+  }
+  return Buffer.concat(chunks);
+}
 
 /**
  * The candidate UI on a random local port, at /tools/candidate/ with the same sandbox, CSP and
- * session shim as a real UI (ui.ts), so what breaks there breaks here first.
+ * session shim as a real UI (ui.ts), so what breaks there breaks here first. What it is asked is the page's to
+ * choose (a tool's own code, before anything is granted it): an address or a file's name that can't be read is
+ * refused, a call carries at most `CALL_MAX_BYTES`, and nothing it is sent ends more than its own request.
  */
-async function serveCandidate(req: VisualRequest) {
+export async function serveCandidate(req: VisualRequest) {
   let web = "";
-  const server = createServer(async (r, res) => {
-    const url = new URL(r.url ?? "/", web);
-    const asset = /^\/_platform\/([a-z.]+)$/.exec(url.pathname)?.[1];
+  // The page's session, its own for this check: its API answers only that (any local process can reach the port).
+  const session = randomBytes(24).toString("base64url");
+  const expected = Buffer.from(`Hewn ${session}`);
+  const fromPage = (r: IncomingMessage) => {
+    const said = Buffer.from(String(r.headers.authorization ?? ""));
+    return said.length === expected.length && timingSafeEqual(said, expected);
+  };
+  const server = httpServer(async (r, res) => {
+    const url = askedUrl(r, web);
+    if (!url) return void res.writeHead(400).end();
+    const asset = /^\/_platform\/([a-z.-]+)$/.exec(url.pathname)?.[1];
     if (asset) {
-      const data = await sourceAsset(`platform-ui/${asset}`);
+      const data = req.platformAssets?.[asset] ?? (await sourceAsset(`platform-ui/${asset}`));
       if (data) return void res.writeHead(200, { "content-type": asset.endsWith(".css") ? "text/css; charset=utf-8" : "text/javascript; charset=utf-8", "access-control-allow-origin": "*" }).end(data);
     }
     if (req.widgets) {
@@ -219,7 +420,12 @@ async function serveCandidate(req: VisualRequest) {
       // In ui.css's cascade layer ("hewn"), as app.css is on Home, so widgets cascade as they do there.
       if (url.pathname === "/sheet.css") return page("text/css; charset=utf-8", `@layer hewn {${SHEET_CSS}}`);
       if (url.pathname === "/sheet.js") return page(TYPES[".js"], SHEET_JS);
-      if (url.pathname === "/api/sheet") return page("application/json", JSON.stringify(req.widgets));
+      if (url.pathname === "/api/sheet") return fromPage(r) ? page("application/json", JSON.stringify(req.widgets)) : void res.writeHead(401).end();
+      // The frame a tool's own widget has on Home: the same page under the same policy, so what is refused there is refused here.
+      if (url.pathname === "/widget-frame") {
+        const frame = widgetFramePage(web);
+        return void res.writeHead(200, { ...frame.headers, "cache-control": "no-store" }).end(withFit(frame.html));
+      }
       return void res.writeHead(404).end();
     }
     const csp = uiCsp(web, CANDIDATE);
@@ -230,18 +436,25 @@ async function serveCandidate(req: VisualRequest) {
     if (path.startsWith("/api/") && r.method === "OPTIONS") {
       return void res.writeHead(204, { "access-control-allow-origin": "null", "access-control-allow-methods": "GET, POST", "access-control-allow-headers": "authorization, content-type, x-hewn-ui" }).end();
     }
+    if (path.startsWith("/api/") && !fromPage(r)) return json(401, { error: "unauthorized" });
     if (path === "/api/manifest") return json(200, req.manifest);
     if (path === "/api/invoke" && r.method === "POST") {
-      const chunks: Buffer[] = [];
-      for await (const c of r) chunks.push(c as Buffer);
+      const body = await callBody(r);
+      // The rest of it isn't read: the connection goes with the answer.
+      if (!body) return void res.writeHead(413, { "content-security-policy": csp, "access-control-allow-origin": "null", connection: "close" }).end();
       try {
-        return json(200, await req.invoke(JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}")));
+        return json(200, await req.invoke(JSON.parse(body.toString("utf8") || "{}")));
       } catch (e) {
         return json(400, { error: "operation_failed", message: (e as Error).message });
       }
     }
     if (path.startsWith("/api/")) return json(404, { error: "not found" });
-    const rel = path === "/" ? "index.html" : decodeURIComponent(path.slice(1));
+    let rel = "index.html";
+    try {
+      if (path !== "/") rel = decodeURIComponent(path.slice(1));
+    } catch {
+      return json(400, { error: "bad request" });
+    }
     // The builder's own files only: no link anywhere on the way, a regular file (Hewn reads it as itself).
     const body = readInside(req.uiDir, rel);
     if (!body) return json(404, { error: "not found" });
@@ -249,24 +462,59 @@ async function serveCandidate(req: VisualRequest) {
     res.writeHead(200, { "content-type": type, "content-security-policy": csp, "cache-control": "no-store", "access-control-allow-origin": "*" });
     res.end(type.startsWith("text/html") ? withShim(body.toString("utf8")) : body);
   });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  await listening(server, 0, "127.0.0.1");
   web = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const entry = req.widgets ? `${web}/` : `${web}/tools/${CANDIDATE}/#hewn_session=visual-check`;
-  return { url: entry, close: () => new Promise<void>((r) => server.close(() => r())) };
+  // The browser's proxy: a port held here for the check's length, where nothing is answered (`onlyOrigin`). A connection
+  // is closed once its request has come, not before: dropped at once, it could stall Chrome's next picture on macOS.
+  const open = new Set<Socket>();
+  const refuse = tcpServer((c) => {
+    open.add(c);
+    c.once("close", () => open.delete(c)).once("data", () => c.end());
+  });
+  try {
+    await listening(refuse, 0, "127.0.0.1");
+  } catch (e) {
+    server.close();
+    throw e;
+  }
+  const entry = req.widgets ? `${web}/#hewn_session=${session}` : `${web}/tools/${CANDIDATE}/#hewn_session=${session}`;
+  const closed = (s: { close(cb: () => void): unknown }) => new Promise<void>((r) => s.close(() => r()));
+  return { url: entry, proxyPort: (refuse.address() as AddressInfo).port, close: async () => void (open.forEach((c) => c.destroy()), await Promise.all([closed(server), closed(refuse)])) };
 }
 
-/** Wait for Chromium to write its DevTools port (it picks a free one with --remote-debugging-port=0). */
-async function devtoolsUrl(profile: string, timeoutMs: number, exited: () => boolean = () => false): Promise<string> {
-  const file = join(profile, "DevToolsActivePort");
-  const until = Date.now() + timeoutMs;
-  while (Date.now() < until && !exited()) {
-    if (existsSync(file)) {
-      const [port, path] = readFileSync(file, "utf8").split("\n");
-      if (port && path) return `ws://127.0.0.1:${port.trim()}${path.trim()}`;
-    }
-    await new Promise((r) => setTimeout(r, 50));
+/** A browser's profile folder, in the scratch folder: `hewn-browser-` and six characters of its own. */
+const PROFILE = "hewn-browser-";
+/** A profile folder nothing was added to for this long isn't one made a moment ago, for a browser about to start. */
+const PROFILE_SETTLED_MS = 60_000;
+
+/** The names of the profile folders this process's browsers have open: added when one starts, taken out by its close(). */
+const openProfiles = new Set<string>();
+
+/**
+ * The profile folders that browsers before this one left in the scratch folder: the process that started one was
+ * killed or ended by a timeout, so its `close` never ran. A folder is removed when its browser is gone (no running
+ * process has the folder's name in its command line, as a browser and its helpers do in `--user-data-dir`) and
+ * nothing was added to it in the last minute. A folder a browser of this process has open (`open`) is left out before
+ * that: the processes are listed only when another folder is left (#420). Only this user's own folders: the system's
+ * temp folder can be one that others write to, and a folder of someone else's is left alone, with whatever it links
+ * to. When the processes can't be listed, nothing is removed. It never fails the start it runs before. The folder,
+ * the open set and the listing are parameters for the tests.
+ */
+export function removeLeftoverProfiles(dir = scratchDir(), open: ReadonlySet<string> = openProfiles, list: () => [number, string][] = processes): void {
+  try {
+    const settled = readdirSync(dir).filter((name) => {
+      if (!name.startsWith(PROFILE) || open.has(name)) return false;
+      const at = lstatSync(join(dir, name), { throwIfNoEntry: false });
+      return !!at?.isDirectory() && at.uid === process.getuid?.() && Date.now() - at.mtimeMs > PROFILE_SETTLED_MS;
+    });
+    if (!settled.length) return;
+    // This process is always among them: an empty list is one that couldn't be read (no `ps`).
+    const running = list();
+    if (!running.length) return;
+    for (const name of settled) if (!running.some(([, command]) => command.includes(name))) rmSync(join(dir, name), { recursive: true, force: true });
+  } catch {
+    // a temp dir
   }
-  throw new Error("the browser didn't start");
 }
 
 /** The tallest part of a whole-page render, in image px, and the most pixels in one (see `wholePageParts`). */
@@ -281,6 +529,8 @@ export interface Page extends MeasuredPage {
   scheme(value: "light" | "dark"): Promise<void>;
   /** What's on screen, as PNG. */
   shot(): Promise<Buffer>;
+  /** Make the screen as tall as the page, up to `maxHeight` CSS px, so `shot` takes all of it with every frame in it painted. */
+  grow(maxHeight?: number): Promise<void>;
   /** The whole page, down to `maxHeight` CSS px, as PNG. */
   wholePage(maxHeight?: number): Promise<Buffer>;
   /**
@@ -297,68 +547,114 @@ export interface Browser {
 }
 
 /**
- * A headless Chromium driven over the DevTools protocol (Node's built-in WebSocket, no
- * dependencies): the visual check's, and the build-quality bench's. A browser that won't start
+ * A headless Chromium driven over the DevTools protocol on its pipe (`--remote-debugging-pipe`: file descriptors 3
+ * and 4, each message ended by a NUL; no dependencies): the visual check's, and the build-quality bench's. It
+ * listens on no port: only the process that started it can ask it anything. Downloads are refused. A browser that won't start
  * throws, saying why ("the browser (chrome) didn't start: …"). Nothing waits forever: a page that
  * blocks (an endless loop) fails the call after `callTimeoutMs`, and alert/confirm/prompt are
- * dismissed.
+ * dismissed. The browser ends with the process that started it, however that ends: Chromium quits when its DevTools
+ * pipe closes, and the system closes the pipe when this process is gone. The profile folder such a browser leaves is
+ * removed at the next start (`removeLeftoverProfiles`).
  */
 export async function launchBrowser(binary: string, opts: { flags?: string[]; loadTimeoutMs?: number; callTimeoutMs?: number } = {}): Promise<Browser> {
   const loadTimeoutMs = opts.loadTimeoutMs ?? 30_000;
   const callTimeoutMs = opts.callTimeoutMs ?? 60_000;
-  const profile = mkdtempSync(join(scratchDir(), "hewn-browser-"));
+  removeLeftoverProfiles();
+  const profile = mkdtempSync(join(scratchDir(), PROFILE));
   // WebRTC sends no UDP of its own: Chrome, Edge, Brave and Chromium ignore
   // --force-webrtc-ip-handling-policy and read the preference only, which a fresh profile doesn't have.
   mkdirSync(join(profile, "Default"), { recursive: true });
   writeFileSync(join(profile, "Default", "Preferences"), JSON.stringify({ webrtc: { ip_handling_policy: "disable_non_proxied_udp" } }));
-  const child = spawn(binary, ["--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--disable-extensions", ...QUIET, ...(opts.flags ?? []), "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+  const child = spawn(binary, ["--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--disable-extensions", ...QUIET, ...(opts.flags ?? []), "--remote-debugging-pipe", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"] });
+  // A browser that goes first resets the pipe: that isn't an error of its own (its calls fail, below).
+  for (const end of child.stdio.slice(3)) end?.on("error", () => {});
+  const toBrowser = child.stdio[3] as Writable;
+  const fromBrowser = child.stdio[4] as Readable;
   let stderr = "";
   let exited = false;
   child.stderr!.on("data", (d) => (stderr = (stderr + d).slice(-4000)));
   child.on("exit", () => (exited = true));
   child.on("error", (e) => ((exited = true), (stderr += `\nerror: ${e.message}`)));
+  // Taken out by close(): a start that throws before this line leaves its folder to the next start, as before.
+  const profileName = basename(profile);
+  openProfiles.add(profileName);
   const close = async () => {
     // Cleanup never fails anything: wait for the browser to be gone before removing its profile
-    // (it may still be writing to it), and leave leftovers to the OS temp cleaner.
+    // (it may still be writing to it), and leave what can't be removed to the next start (`removeLeftoverProfiles`).
     const gone = exited ? Promise.resolve() : new Promise<void>((r) => child.once("exit", () => r()));
+    // The pipe too: a browser that a wrapper started as its own child, without `exec`, isn't the process killed here,
+    // and quits when its pipe closes. Left open, the pipe would also keep this process from ending by itself.
+    for (const end of child.stdio.slice(3)) end?.destroy();
     child.kill("SIGKILL");
     await Promise.race([gone, sleep(3000)]);
-    try {
-      rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-    } catch {
-      // a temp dir
+    // The browser's helper processes end a moment after it, and may write to the profile until then, after a removal
+    // that worked too, which would leave the folder behind. So it is removed once none of them is left (each has the
+    // folder in its command line, from --user-data-dir), and a removal that fails is tried again; a little later each
+    // time, for three seconds in all (#402), and the last try is made whatever still runs. The list is read without
+    // holding up Hewn (as a start leaves it alone, #420). The waits are made here: rmSync's own tries hold this
+    // process up, and on Node 24 they don't wait between them.
+    for (let wait = 50; ; wait *= 2) {
+      const last = wait > 1600;
+      if (last || !(await processesAsync()).some(([, command]) => command.includes(profileName))) {
+        try {
+          rmSync(profile, { recursive: true, force: true });
+          break;
+        } catch {
+          // a temp dir: after the last try it stays for the next start
+        }
+      }
+      if (last) break;
+      await sleep(wait);
     }
+    openProfiles.delete(profileName);
   };
-  let ws: WebSocket;
-  try {
-    ws = new WebSocket(await devtoolsUrl(profile, 30_000, () => exited));
-    await new Promise<void>((resolve, reject) => {
-      ws.addEventListener("open", () => resolve());
-      ws.addEventListener("error", () => reject(new Error("could not connect to the browser")));
-    });
-  } catch {
-    await close();
-    const why = stderr.split("\n").map((l) => l.replace(/^\[[^\]]*\]\s*/, "").trim()).find((l) => /error|fail|denied|cannot|missing/i.test(l));
-    throw new Error(`the browser (${binary.split("/").pop()}) didn't start${why ? `: ${why.slice(0, 200)}` : ""}`);
-  }
   let next = 0;
   const pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
   const listeners = new Set<(m: Msg) => void>();
-  ws.addEventListener("message", (e) => {
-    const m: Msg = JSON.parse(String(e.data));
-    if (m.id !== undefined && pending.has(m.id)) {
-      const p = pending.get(m.id)!;
-      pending.delete(m.id);
-      m.error ? p.reject(new Error(m.error.message)) : p.resolve(m.result);
-    } else for (const l of listeners) l(m);
+  // What the browser says, a message at a time (each ends in a NUL). Part of it is the page's own words (its console,
+  // its errors): a message that can't be read, or that a listener can't take, is dropped; it never ends more than itself.
+  let heard = Buffer.alloc(0);
+  fromBrowser.on("data", (d: Buffer) => {
+    heard = Buffer.concat([heard, d]);
+    for (let end = heard.indexOf(0); end >= 0; end = heard.indexOf(0)) {
+      const line = heard.subarray(0, end).toString("utf8");
+      heard = heard.subarray(end + 1);
+      try {
+        const m: Msg = JSON.parse(line);
+        if (m.id !== undefined && pending.has(m.id)) {
+          const p = pending.get(m.id)!;
+          pending.delete(m.id);
+          m.error ? p.reject(new Error(m.error.message)) : p.resolve(m.result);
+        } else for (const l of listeners) l(m);
+      } catch {
+        // dropped
+      }
+    }
+  });
+  // The browser gone: what waits on it fails now, not at its timeout.
+  fromBrowser.on("close", () => {
+    for (const [id, p] of pending) (pending.delete(id), p.reject(new Error("the browser quit")));
   });
   const send = (method: string, params: Record<string, unknown> = {}, sessionId?: string) =>
     new Promise<any>((resolve, reject) => {
       const id = ++next;
       const timer = setTimeout(() => (pending.delete(id), reject(new Error(`the page stopped responding (${method} took over ${callTimeoutMs / 1000}s)`))), callTimeoutMs);
       pending.set(id, { resolve: (v) => (clearTimeout(timer), resolve(v)), reject: (e) => (clearTimeout(timer), reject(e)) });
-      ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
+      toBrowser.write(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }) + "\0");
     });
+  // Its first answer says it started. Then downloads are refused: a full browser would keep a page's download in the
+  // Downloads of the account Hewn runs as.
+  try {
+    await Promise.race([send("Browser.getVersion"), new Promise((_r, reject) => setTimeout(() => reject(new Error("no answer")), 30_000).unref())]);
+    await send("Browser.setDownloadBehavior", { behavior: "deny" });
+  } catch (e) {
+    // What it says on its way out can come after its pipe has closed: read to its end (a second at most) first.
+    await Promise.race([new Promise<void>((r) => child.stderr!.once("close", () => r())), sleep(1000)]);
+    await close();
+    const why = stderr.split("\n").map((l) => l.replace(/^\[[^\]]*\]\s*/, "").trim()).find((l) => /error|fail|denied|cannot|missing|not open/i.test(l));
+    const asked = (e as Error).message;
+    throw new Error(`the browser (${binary.split("/").pop()}) didn't start${why ? `: ${why.slice(0, 200)}` : asked === "no answer" || asked === "the browser quit" ? "" : `: ${asked.slice(0, 200)}`}`);
+  }
 
   return {
     async page(screen) {
@@ -421,6 +717,13 @@ export async function launchBrowser(binary: string, opts: { flags?: string[]; lo
         async shot() {
           return Buffer.from((await s("Page.captureScreenshot", { format: "png" })).data, "base64");
         },
+        async grow(maxHeight = 5000) {
+          const { cssContentSize } = await s("Page.getLayoutMetrics");
+          const height = Math.min(Math.ceil(cssContentSize.height), maxHeight);
+          if (height <= screen.height) return;
+          await s("Emulation.setDeviceMetricsOverride", { width: screen.width, height, deviceScaleFactor: screen.scale, mobile: screen.mobile });
+          await sleep(300);
+        },
         async wholePage(maxHeight = 5000) {
           const { cssContentSize } = await s("Page.getLayoutMetrics");
           const height = Math.min(Math.max(Math.ceil(cssContentSize.height), screen.height), maxHeight);
@@ -448,7 +751,6 @@ export async function launchBrowser(binary: string, opts: { flags?: string[]; lo
       };
     },
     async close() {
-      ws.close();
       await close();
     },
   };
@@ -476,10 +778,16 @@ export function chromiumCheck(browser: string | undefined = findBrowser()): Visu
   return async (req) => {
     if (!browser) return { skipped: "no Chromium-based browser found (Chrome, Edge, Brave or Chromium)", errors: [] };
     const desktop: Screen = { name: "desktop", width: req.width ?? 1280, height: req.height ?? 800, mobile: false, scale: 1 };
-    const site = await serveCandidate(req);
+    let site: Awaited<ReturnType<typeof serveCandidate>>;
+    try {
+      site = await serveCandidate(req);
+    } catch (e) {
+      // The machine's problem (nothing left to listen on): skipped, like a browser that won't start.
+      return { skipped: `the check's own server didn't start: ${(e as Error).message}`, errors: [] };
+    }
     let b: Browser;
     try {
-      b = await launchBrowser(browser, { flags: [`--window-size=${desktop.width},${desktop.height}`, ...onlyOrigin(site.url)], loadTimeoutMs: req.timeoutMs });
+      b = await launchBrowser(browser, { flags: [`--window-size=${desktop.width},${desktop.height}`, ...onlyOrigin(site.url, site.proxyPort)], loadTimeoutMs: req.timeoutMs });
     } catch (e) {
       await site.close().catch(() => {});
       // The machine's problem, not the candidate's: skip the check (and say why) rather than fail the build.
@@ -498,13 +806,23 @@ export function chromiumCheck(browser: string | undefined = findBrowser()): Visu
       // The widget sheet: on the desktop screen, light and dark.
       if (req.widgets) {
         const sheet = await b.page(desktop);
-        await sheet.goto(site.url);
+        // Light first, whatever the machine's own scheme is: a line the sheet gives "in dark" is one light didn't give.
         await sheet.scheme("light");
+        await sheet.goto(site.url);
+        // A frame of another origin below the first screen isn't painted: the sheet's picture is the whole sheet.
+        const frames = req.widgets.some((w) => w.layout);
+        if (frames) await sheet.grow();
+        // A widget its tool draws is in a frame, which draws itself again when the scheme turns: each picture waits for that.
+        const drawnIn = (scheme: "light" | "dark") => (frames ? Promise.race([sheet.eval(`window.sheetIn?.("${scheme}")`).catch(() => undefined), sleep(DRAW_MS + WALK_MS + WALK_END_MS + 1000)]) : undefined);
+        await drawnIn("light");
         const light = await sheet.shot();
         await sheet.scheme("dark");
+        await drawnIn("dark");
         const dark = await sheet.shot();
         const fit = await sheet.eval<boolean>("window.fitFont !== false").catch(() => true);
-        return { errors: [...new Set(sheet.errors)], screenshot: light, screenshotDark: dark, ...(fit ? {} : { notes: [NO_FIT_FONT] }) };
+        // The frame's policy also logs each handler it refused, from Hewn's own script: the sheet's line names them for the builder.
+        const errors = [...new Set(sheet.errors)].filter((e) => !/^security: .*Content Security Policy.*\(\/_platform\/widget-own\.js\)$/.test(e));
+        return { errors, screenshot: light, screenshotDark: dark, ...(fit ? {} : { notes: [NO_FIT_FONT] }) };
       }
 
       // The UI: on the desktop screen (what's on screen is the build page's screenshot, light and

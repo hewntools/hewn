@@ -2,12 +2,12 @@
 // The intake (a page, or in the change drawer), its proposal card, and kept conversations.
 import { actorLabel, ago, api, appIcon, builderLabel, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, kindTag, markdown, postStream, setWallpaper, toast } from "../kit.js";
 import { briefParts } from "./brief.js";
-import { brandTile, goAfter, goWith, HEWNS_TOOLS, hues, moment, onLeave, put, settings, stillHere, takeHanded, topBar, view } from "./frame.js";
+import { brandTile, goAfter, goWith, HEWNS_TOOLS, hues, moment, onLeave, put, rewriter, settings, stillHere, takeHanded, topBar, view } from "./frame.js";
 import { installFromFileOrLink } from "./install.js";
 import { jobModelOf, saveBuildModel } from "./home.js";
 import { cadenceText } from "./schedules.js";
 import { memoryNotice } from "./tool-actions.js";
-import { SIZE_LABEL, SIZE_LETTER, TEMPLATE_LABEL } from "./widgets.js";
+import { sizeList, TEMPLATE_LABEL } from "./widgets.js";
 
 export { askFeedbackOnOpen, conversationThread, intakePage, intakeView, modelChip, plural };
 
@@ -66,7 +66,7 @@ const turnOf = (reply) => ({
     : reply.kind === "answer"
       ? reply.message
     : reply.kind === "widgets"
-      ? [reply.message, ...reply.proposals.map((p, i) => `${i + 1}. ${p.title} (${p.template}; ${p.sizes.join(", ")}${p.replaces ? `; replaces ${p.replaces}` : ""}): ${p.shows}`)].filter(Boolean).join("\n")
+      ? [reply.message, ...reply.proposals.map((p, i) => `${i + 1}. ${p.title} (${p.template ?? "own"}; ${p.sizes.join(", ")}${p.replaces ? `; replaces ${p.replaces}` : ""}): ${p.shows}`)].filter(Boolean).join("\n")
     : reply.kind === "ideas"
       ? [reply.message, `IDEAS\n${reply.ideas.map((d, i) => `${i + 1}. ${draftText(d)}`).join("\n\n")}`].filter(Boolean).join("\n\n")
     : reply.kind === "schedules"
@@ -98,6 +98,9 @@ const newSession = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now(
  * proposal collapses to a line when a revised one arrives (G3). `onBuilt(build)` after a build starts.
  */
 function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt }) {
+  // The page's address is this view's to rewrite on the visit it's made on: a build that ends after the owner has gone
+  // on leaves the next page's address alone.
+  const rewrite = rewriter();
   const capId = cap?.id;
   let all = new Map();
   caps().then((m) => (all = m)).catch(() => {});
@@ -287,7 +290,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     const p = new URLSearchParams(query);
     if (!p.has("held") && !p.has("fix") && !p.has("failed")) return;
     for (const k of ["held", "fix", "failed"]) p.delete(k);
-    history.replaceState(null, "", `${path}${[...p].length ? `?${p}` : ""}`);
+    rewrite(`${path}${[...p].length ? `?${p}` : ""}`);
   };
   // Q1 New: or install one: one of Hewn's tools, or a file or link someone shared (gone once you're talking).
   const option = (glyph, title, sub, props) => h(props.href ? "a" : "button", { class: "card start-option", ...props }, glyph, h("span", { class: "grow col" }, h("span", { class: "strong" }, title), h("span", { class: "small muted" }, sub)), h("span", { class: "faint" }, "›"));
@@ -581,7 +584,7 @@ const buildWidgets = (cap, request, conversation, ask = {}) => api(`/capabilitie
  * (so another tab's pick in between doesn't change it); looked at again, it shows what's set now.
  */
 function modelChip() {
-  const name = h("span", {}, "Model");
+  const name = h("span", { class: "model-name" }, "Model");
   const effortEl = h("span", { class: "faint" });
   const chip = h("button", { type: "button", class: "ghost sm model-chip", "aria-haspopup": "menu", title: "Model for building (Settings › AI)" }, name, effortEl, h("span", { class: "caret", "aria-hidden": "true" }));
   let ctx = null;
@@ -1104,7 +1107,7 @@ function proposalCard(kind, list, ctx) {
   };
   const details = (r) => {
     const d = r.d;
-    if (kind === "widgets") return [h("div", { class: "small muted" }, `${TEMPLATE_LABEL[d.template] ?? d.template} · ${d.sizes.map((s) => SIZE_LABEL[s] ?? s).join(", ")}`), d.replaces && h("div", { class: "small muted" }, `Replaces the current “${d.replaces}” widget`), h("div", { class: "small faint" }, "The tool itself stays as it is.")];
+    if (kind === "widgets") return [h("div", { class: "small muted row tight" }, d.template && (TEMPLATE_LABEL[d.template] ?? d.template), sizeList(d.sizes)), d.replaces && h("div", { class: "small muted" }, `Replaces the current “${d.replaces}” widget`), h("div", { class: "small faint" }, "The tool itself stays as it is.")];
     if (kind === "schedules") return [h("div", { class: "small muted" }, d.why), h("div", { class: "small faint" }, "Nothing gets built. Pause or change it under Info › Schedules.")];
     if (kind === "polish") return polishDetails(r);
     const spec = d.spec ?? { operations: [], uses: [], hosts: [], secrets: [] };
@@ -1136,7 +1139,8 @@ function proposalCard(kind, list, ctx) {
     const name = kind === "widgets" ? d.title : kind === "schedules" ? d.operation : mode === "modify" ? `${cap.name} · v${ctx.nextVersion ?? (cap.version ?? 0) + 1}` : d.name;
     // A change's brief says what it changes in the block below, not raw here.
     const purpose = kind === "widgets" ? d.shows : kind === "schedules" ? cadenceText(d.cadence) : kind === "polish" ? "A second look at its design" : mode === "modify" ? !briefOf(d).CHANGES && d.request : d.purpose;
-    const pills = kind === "widgets" ? [kindTag(TEMPLATE_LABEL[d.template] ?? d.template), kindTag(d.sizes.map((s) => SIZE_LETTER[s]).join(" "))] : kind === "schedules" ? [kindTag("schedule", "accent")] : kind === "polish" ? [kindTag("polish", "accent")] : toolPills(d);
+    // A plain card names its template; a widget the tool draws has its sizes only.
+    const pills = kind === "widgets" ? [...(d.template ? [kindTag(TEMPLATE_LABEL[d.template] ?? d.template)] : []), sizeList(d.sizes, "pill")] : kind === "schedules" ? [kindTag("schedule", "accent")] : kind === "polish" ? [kindTag("polish", "accent")] : toolPills(d);
     return h(
       "li",
       { class: "proposal-row" },
@@ -1158,7 +1162,7 @@ function proposalCard(kind, list, ctx) {
       if (kind === "widgets") {
         const picked = chosen().map((r) => r.d);
         // A replacement keeps its widget's name, so it stays where it is on Home.
-        const b = await buildWidgets(cap, `Build exactly ${picked.length === 1 ? "this widget" : "these widgets"}:\n${picked.map((p, i) => `${i + 1}. ${p.replaces ? `Change the existing widget "${p.replaces}" (keep its name, give it a new operation version) into ` : ""}"${p.title}" (${p.template}; ${p.sizes.join(", ")}): ${p.shows}`).join("\n")}`, messages, ask);
+        const b = await buildWidgets(cap, `Build exactly ${picked.length === 1 ? "this widget" : "these widgets"}:\n${picked.map((p, i) => `${i + 1}. ${p.replaces ? `Change the existing widget "${p.replaces}" (keep its name, give it a new operation version) into ` : ""}"${p.title}" (${p.template ? `a plain ${p.template} card` : "drawn in the tool's own look"}; ${p.sizes.join(", ")}): ${p.shows}`).join("\n")}`, messages, ask);
         return onBuilt(b);
       }
       if (kind === "polish") {

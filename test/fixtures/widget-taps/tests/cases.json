@@ -1,0 +1,8 @@
+[
+  {"name": "add", "operation": "add", "input": {"name": "Water the fern"}, "expect": {"id": 1}},
+  {"name": "add another", "operation": "add", "input": {"name": "Call the plumber"}, "expect": {"id": 2}},
+  {"name": "tick", "operation": "toggle", "input": {"id": 1}, "expect": {"done": true}},
+  {"name": "the widget's data", "operation": "widget_list", "input": {}, "expect": {"text": "1 of 2 left", "left": 1, "count": 2, "items": [{"id": 1, "name": "Water the fern", "done": true}, {"id": 2, "name": "Call the plumber", "done": false}]}},
+  {"name": "clear", "operation": "clear_done", "input": {}, "expect": {"removed": 1}},
+  {"name": "after the clear", "operation": "widget_list", "input": {}, "expect": {"text": "1 of 1 left", "count": 1}}
+]

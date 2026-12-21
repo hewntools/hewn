@@ -101,7 +101,7 @@ In the web client: the **New** tile on Home, or press `n`. Describe it:
 
 Paste or drop a screenshot, a sketch, a script to port or data to import, or use **Attach**: up to 5 images and text files up to 256 KB each, per message. They go to the intake and the builder, and stay with the build.
 
-The agent that [builds your tools](concepts.md#hewns-two-jobs) (Settings › AI) first talks it through. Each question comes with the default it would assume, so "ok" answers them all; **Draft now** skips ahead with those assumptions.
+The agent that [builds your tools](concepts.md#hewns-two-jobs) (Settings › AI) first talks it through. Each question comes with the default it would assume, so "ok" answers them all; **Draft now** skips ahead with those assumptions. Where the row under the box (**Attach**, **Draft now**, the model, **Send**) doesn't fit on one line, as in a tool's change panel or on a phone, it goes on to a second.
 
 Then it proposes a **spec**: a short brief of what the tool is for, what it keeps, what you decided, what it needs (its [grants](concepts.md#grants)) and how it should feel, plus any [widgets](using-hewn.md#home) or [schedules](concepts.md#schedules). The builder designs the operations and the screen from it and from your words; **Show brief** has the whole brief.
 
@@ -125,7 +125,7 @@ The screen gets the most care. The builder works out when you'll open the tool a
 
 A new screen gets a look of its own: a palette from its subject (green for plants, purple for sleep) on a neutral page, its own type and layout, and your data drawn as a picture (a timeline, a ring) rather than a form. It records the look in `ui/look.json`; a change keeps it unless you ask.
 
-It also gets your other tools' colours and looks, so the new one looks clearly different, and a tool whose subject has no colour gets a hue well away from the others on Home. It draws the tool's icon first, so Home shows it while it builds. And it gets each tool's operations, so it can build on them (a Weekly Review reading Running Log's runs) instead of keeping copies.
+It also gets your other tools' colours and looks, so the new one looks clearly different, and a tool whose subject has no colour gets a hue well away from the others on Home. It draws the tool's icon first, so Home shows it while it builds, and while a tool an agent made waits for your approval. And it gets each tool's operations, so it can build on them (a Weekly Review reading Running Log's runs) instead of keeping copies.
 
 As it works, its `check` tool runs Hewn's checks without making anything live, and shows it its screen on a desktop and a phone, light and dark, with problems measured on it (overflow, cut-off text, overlaps). It fixes them and checks again, up to 10 times an attempt; the build's log shows each check.
 

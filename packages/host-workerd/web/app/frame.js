@@ -7,6 +7,7 @@ import { commandPalette } from "./palette.js";
 import { route } from "./router.js";
 
 export {
+  arrange,
   backBar,
   bar,
   brand,
@@ -26,11 +27,13 @@ export {
   loadSettings,
   moment,
   moved,
+  moveTo,
   onKey,
   onLeave,
   page,
   put,
   releaseHeld,
+  rewriter,
   routeAgain,
   sandboxNotice,
   setSettings,
@@ -40,6 +43,7 @@ export {
   takeHanded,
   topBar,
   view,
+  viewKeeping,
 };
 
 const app = document.getElementById("app");
@@ -132,7 +136,27 @@ const stillHere = () => {
  * draws, so a guard the new page takes as it's drawn counts from the new visit.
  */
 let visits = 0;
-const moved = () => visits++;
+/** The address of the page on screen: where the router last went, as that page has rewritten it since (rewriter()). */
+let shown = location.hash;
+const moved = () => (visits++, (shown = location.hash));
+/**
+ * For a page that rewrites its own address as it's used (a query, a tab), with replaceState and so no hashchange: call
+ * it as the page starts (or as a part of it is made, on that visit), and rewrite the address through what it returns.
+ * That rewrites it only while the address is still this page's:
+ * - not once the owner has gone on (a hashchange since): a page still waiting for an answer then would put its own
+ *   address over the next page's;
+ * - nor in the moment before that, when the address has changed and its hashchange is on its way. A page whose answer
+ *   lands then hasn't been left as far as it knows (stillHere()): by putting its own address back, it had the router
+ *   draw it again when the hashchange came, in place of the page they went to (hewn #257).
+ */
+const rewriter = () => {
+  const visit = visits;
+  return (hash) => {
+    if (visits !== visit || location.hash !== shown) return;
+    history.replaceState(null, "", hash);
+    shown = location.hash;
+  };
+};
 /**
  * For an action that ends by drawing its page again (a sheet saved, a call made): call it as the action starts, and call
  * what it returns where it ends. That draws the page again only if the owner is still where the action started: no
@@ -184,6 +208,40 @@ const view = (...nodes) => {
   held = null;
   put(app, ...nodes);
 };
+/**
+ * As view(), for a page drawn again in place: what it draws stands in the page as given, and a box it draws again that
+ * is on screen already stays where it is (arrange): a frame in it would load anew if it left the page.
+ */
+const viewKeeping = (...nodes) => {
+  held = null;
+  arrange(app, nodes.flat(Infinity).filter((n) => n !== null && n !== undefined && n !== false && n !== ""));
+};
+/**
+ * `parent`'s children become `wanted`, in that order, moving as little as it can: a child that holds a frame (an
+ * iframe) and is staying stays where it is, as long as those keep their order among themselves, and the others are
+ * put around it. A frame that leaves the page, even for a moment, loads anew (a widget its tool draws would go blank);
+ * where the browser can move an element and keep its state (moveBefore), what moves keeps it too. Returns `parent`.
+ */
+const arrange = (parent, wanted) => {
+  const want = new Set(wanted);
+  for (const n of [...parent.childNodes]) if (!want.has(n)) n.remove();
+  const at = new Map([...parent.childNodes].map((n, i) => [n, i]));
+  const stays = new Set();
+  let last = -1;
+  for (const n of wanted) {
+    const i = at.get(n);
+    if (i !== undefined && i > last && n.querySelector?.("iframe")) stays.add(n), (last = i);
+  }
+  let before = null;
+  for (const n of wanted) {
+    const ref = before ? before.nextSibling : parent.firstChild;
+    if (!stays.has(n) && ref !== n) moveTo(parent, n, ref);
+    before = n;
+  }
+  return parent;
+};
+/** `el` into `parent` before `ref` (null: at the end), keeping its state where the browser can (an iframe stays loaded). */
+const moveTo = (parent, el, ref) => (parent.moveBefore && el.isConnected && parent.isConnected ? parent.moveBefore(el, ref) : parent.insertBefore(el, ref));
 const holdDraws = (route) => ((holding = route), (held = null));
 const releaseHeld = (route) => {
   if (holding !== route) return;

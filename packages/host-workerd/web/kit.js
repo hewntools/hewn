@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Hewn web client toolkit: DOM helpers and the shared pieces every screen uses (icons, dialogs,
-// toasts, menus, wallpaper). Plain DOM, no innerHTML anywhere: capability output is untrusted
+// toasts, menus, wallpaper, the loader). Plain DOM, no innerHTML anywhere: capability output is untrusted
 // and is only ever inserted as text.
 
 /** Every user-visible product name and command goes through these (the name isn't final). */
@@ -623,81 +623,505 @@ export function confirmDialog({ title, body, confirm = "OK", danger = false, can
 
 // ---------- menus ----------
 
+// A menu is one panel, or two while a submenu is open beside it; on a phone it is a sheet over a scrim.
 let openMenuEl = null;
+let menuParts = [];
 export function closeMenu() {
-  openMenuEl?.remove();
+  for (const el of menuParts) el.remove();
+  menuParts = [];
   openMenuEl = null;
 }
-// Outside clicks close the menu, but not the click that opened it (it bubbles here right after).
+// Outside clicks close the menu, but not the click that opened it (it bubbles here right after), nor the one a finger
+// makes when it lifts after holding a tile (the menu came up under it): only a click whose press came after the menu.
 let menuArmed = false;
-document.addEventListener("click", (e) => openMenuEl && menuArmed && !openMenuEl.contains(e.target) && closeMenu());
+document.addEventListener("click", (e) => openMenuEl && menuArmed && !menuParts.some((el) => el.contains(e.target)) && closeMenu());
+// That same click, made by a finger that lifts where a phone's sheet came up under it, lands on the sheet: on a line
+// (Open, say) or the scrim. It does nothing there either: a long press leaves the menu open (smoke round 2 of 0.4.17).
+// A click from the keyboard (no detail) has no press, and goes.
+document.addEventListener("click", (e) => openMenuEl && !menuArmed && e.detail > 0 && e.target.closest?.(".menu.context, .menu-scrim") && (e.preventDefault(), e.stopImmediatePropagation()), true);
+
+/**
+ * A control's tooltip, the design system's `.tip`: the element that goes right after the control. The control's
+ * aria-describedby names it, so a screen reader hears the words as the control's description, and the control gets
+ * no `title`. The part's styles show it under the pointer and on the keyboard's focus.
+ */
+export function tipFor(control, id, words) {
+  control.setAttribute("aria-describedby", id);
+  return h("span", { class: "tip", role: "tooltip", id }, words);
+}
+// Escape puts away a tooltip that shows: hidden until the pointer and the keyboard's focus have left its control.
+// Not an Escape something else took first (a menu that closed and gave the focus back to the tooltip's control).
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || e.defaultPrevented) return;
+  for (const tip of document.querySelectorAll(":hover + .tip, :focus-visible + .tip, .tip:hover")) {
+    // Put away already, and waiting: one set of listeners for each tooltip, however often the key is pressed.
+    if (tip.hidden) continue;
+    const control = tip.previousElementSibling;
+    // Where the tooltip stood, with the strip above and below it that keeps it under the pointer (the part's ::before).
+    const stood = tip.getBoundingClientRect();
+    tip.hidden = true;
+    const left = () =>
+      setTimeout(() => {
+        if (control.matches(":hover, :focus-visible")) return;
+        tip.hidden = false;
+        control.removeEventListener("pointerleave", left);
+        control.removeEventListener("blur", left);
+        document.removeEventListener("pointermove", away);
+      });
+    // The pointer on the tooltip itself has left the control already, so the control has nothing more to say: the
+    // pointer does, once it is off both the control and where the tooltip stood. Back sooner, the tooltip would show
+    // again under a pointer that has hardly moved.
+    const off = (e, r, pad = 0) => e.clientX < r.left || e.clientX > r.right || e.clientY < r.top - pad || e.clientY > r.bottom + pad;
+    const away = (e) => off(e, stood, 7) && off(e, control.getBoundingClientRect()) && left();
+    control.addEventListener("pointerleave", left);
+    control.addEventListener("blur", left);
+    if (!control.matches(":hover, :focus-visible")) document.addEventListener("pointermove", away);
+  }
+});
 window.addEventListener("hashchange", closeMenu);
 window.addEventListener("resize", closeMenu);
 
-/** A context menu at (x, y). items: [label, fn, { danger }] or "-" for a divider. Arrow keys move, Esc closes. */
-export function openMenu(items, x, y, { returnFocus } = {}) {
+/**
+ * Hewn's 5×5 glyphs for a menu's lines (#389), one for each action, drawn as Hewn's other glyphs are. "change" is the
+ * edit glyph (#383); "activity" is the log, three lines each with its dot, like the Activity page's rows.
+ */
+const MENU_GLYPHS = {
+  open: ["..###", "...##", "..#.#", ".#...", "#...."],
+  change: ["...##", "..###", ".###.", "##...", "#.###"],
+  info: ["..#..", ".....", ".##..", "..#..", ".###."],
+  activity: ["#.###", ".....", "#.###", ".....", "#.##."],
+  widgets: ["##.##", "##.##", ".....", "##.##", "##.##"],
+  versions: ["#####", ".....", "####.", ".....", "###.."],
+  rename: ["#####", "..#..", "..#..", "..#..", "..#.."],
+  seticon: ["#####", "#...#", "#.#.#", "#...#", "#####"],
+  share: ["..#..", ".###.", "..#..", "#...#", "#####"],
+  export: ["..#..", "..#..", ".###.", "..#..", "#####"],
+  folder: ["##...", "#####", "#...#", "#...#", "#####"],
+  home: ["#.#.#", ".....", "#.#.#", ".....", "#.#.#"],
+  polish: ["..#..", "..#..", "##.##", "..#..", "..#.."],
+  delete: ["#####", ".#.#.", ".#.#.", ".#.#.", ".###."],
+  remove: ["#...#", ".#.#.", "..#..", ".#.#.", "#...#"],
+  refresh: [".####", "#...#", "#....", "#...#", "####."],
+  options: ["...#.", "#####", ".#...", "#####", "...#."],
+  more: [".....", ".....", "#.#.#", ".....", "....."],
+  manage: ["..#..", "##.##", ".#.#.", "##.##", "..#.."],
+  fix: ["##...", "###..", ".###.", "..###", "...##"],
+  hidden: [".....", "#####", "#...#", "#.#.#", "#####"],
+  // Home's three spacings (Edit Home's Spacing): squares a cell apart, blocks of four a cell apart, every cell.
+  spacious: ["#.#.#", ".....", "#.#.#", ".....", "#.#.#"],
+  between: ["##.##", "##.##", ".....", "##.##", "##.##"],
+  compact: ["#####", "#####", "#####", "#####", "#####"],
+};
+/** A menu line's glyph, `name` from MENU_GLYPHS: a picture beside the line's words, never read out. */
+export const menuGlyph = (name) => {
+  const g = pixelGlyph(rowCells(MENU_GLYPHS[name]));
+  g.setAttribute("class", "menu-glyph");
+  g.setAttribute("aria-hidden", "true");
+  return g;
+};
+/** A phone's menu: a sheet from the bottom of the screen, over a scrim. */
+const sheetMenus = () => matchMedia("(max-width: 640px)").matches;
+let menuIds = 0;
+
+/**
+ * A context menu at (x, y) (#389: most used first, least used in a submenu). items, each a line:
+ * - `[label, fn, { danger, icon, checked }]`: a choice. `icon` names its glyph (MENU_GLYPHS). `checked` (true or false)
+ *   makes it a switch, on or off, at the line's end.
+ * - `"-"`: a divider. `"--"`: the divider before the one line that can't be undone, which stands apart at the end.
+ * - `{ icons: [[icon, label, fn], …], label }`: the most used, a row of glyphs each with its word, at the top; `label`
+ *   names the row for a screen reader (the tool's name), "Most used" without one.
+ * - `{ pair: [[text, label, fn] or false, …], label }`: two choices as one row (Earlier, Later); `false` is one that
+ *   can't be had now, shown and not pressable.
+ * - `{ sub: label, icon, items }`: a submenu, `items` its lines. Beside its line on a desktop; on a phone the sheet
+ *   shows it in its place, with the way back on top.
+ * - `{ group: label, items }`: lines under a small heading, read out as one group by its name.
+ * - `{ note }`: a line of words above the choices, not one of them. A Node: a part of its own (a row of choices).
+ * Arrow keys move (left and right too, in a row, and into and out of a submenu), Esc closes. `title`: what the menu is
+ * for (an icon, a name): a tile's menu, a sheet on a phone with this on top, its lines 44 px high on a touch screen.
+ */
+/* Where the mouse last was. A browser sends the pointer's events again when the page moves under a still mouse (a menu
+   drawn where it rests), and a menu line under it would take them for the mouse coming in: a submenu the keyboard just
+   opened would close. A line acts on the mouse only when it has moved since. */
+let pointerAt = "";
+document.addEventListener("pointermove", (e) => (pointerAt = `${e.clientX},${e.clientY}`), { capture: true, passive: true });
+const pointerMoved = (e) => `${e.clientX},${e.clientY}` !== pointerAt;
+
+/* Whether the last thing the owner pressed was a pointer (a finger, a mouse, a pen) rather than a key. */
+let pressedByPointer = false;
+document.addEventListener("pointerdown", () => (pressedByPointer = true), { capture: true, passive: true });
+document.addEventListener("keydown", () => (pressedByPointer = false), { capture: true, passive: true });
+/**
+ * The focus Hewn moved (into an open folder, back to its tile as it closes) shows its ring to a keyboard, and to a
+ * pointer it doesn't. Safari draws the ring a dialog puts on its first control, and on what has the focus again when
+ * it closes, after a tap too (smoke round 2 of 0.4.17, on an iPhone). After a pointer's press the focus stays where it
+ * is, without its ring: taken off and put back, with `focusVisible: false`. The next key the owner presses shows it.
+ */
+export function quietFocus(el = document.activeElement) {
+  // A box to type in keeps its focus as it is: taken off, it would save a rename or close a phone's keyboard.
+  if (!pressedByPointer || !el || el === document.body || !el.matches(":focus-visible") || el.matches("input, textarea, select, [contenteditable]")) return;
+  el.blur();
+  el.focus({ focusVisible: false, preventScroll: true });
+}
+/**
+ * Focus put on `el` as the last press would show it: with its ring after a key, without it after a pointer's press. A
+ * menu a finger's long press opened has its first line focused, and Safari ringed it (smoke round 3 of 0.4.17).
+ */
+const focusAsPressed = (el) => el?.focus(pressedByPointer ? { focusVisible: false } : undefined);
+
+export function openMenu(items, x, y, { returnFocus, title } = {}) {
   closeMenu();
-  const buttons = [];
-  const menu = h(
-    "div",
-    { class: "menu context", role: "menu" },
-    items.filter(Boolean).map((it) => {
+  // A tile's menu, which says what it is for: a sheet on a phone. The others (the tabs' ☰, a filter) stay small.
+  const sheet = !!title && sheetMenus();
+  // The lines of a panel, and the buttons the arrow keys go through, in order.
+  const build = (list, panel) => {
+    const buttons = [];
+    const choose = (fn) => (e) => (e.stopPropagation(), closeMenu(), fn());
+    const glyph = (name) => name && menuGlyph(name);
+    const line = (it) => {
       if (it === "-") return h("hr");
+      if (it === "--") return h("hr", { class: "apart" });
+      // A part of its own among the lines (a row of choices): its buttons take the arrow keys with the rest.
+      if (it instanceof Node) {
+        const row = [...it.querySelectorAll("button")];
+        row.forEach(closesSub);
+        buttons.push(...row);
+        return it;
+      }
+      // A line of words above the choices (why a widget couldn't refresh), not one of them. One menu is open at a time.
+      if (it.note) return h("div", { class: "menu-note", id: "menu-note" }, it.note);
+      if (it.icons) {
+        const row = it.icons.map(([icon, label, fn]) => h("button", { type: "button", role: "menuitem", onclick: choose(fn) }, glyph(icon), label));
+        row.forEach(closesSub);
+        buttons.push(...row);
+        return h("div", { class: "menu-icons", role: "group", "aria-label": it.label ?? "Most used" }, row);
+      }
+      if (it.pair) {
+        const row = it.pair.map((p) => (p ? h("button", { type: "button", role: "menuitem", "aria-label": p[1], onclick: choose(p[2]) }, p[0]) : null));
+        row.filter(Boolean).forEach(closesSub);
+        buttons.push(...row.filter(Boolean));
+        // One that can't be had now keeps its place, so the other stays on its side.
+        const both = row.map((b, i) => b ?? h("button", { type: "button", role: "menuitem", disabled: true, "aria-label": i ? "Move later" : "Move earlier" }, i ? "Later →" : "← Earlier"));
+        return h("div", { class: "menu-pair", role: "group", ...(it.label ? { "aria-label": it.label } : {}) }, both);
+      }
+      if (it.group) {
+        const id = `menu-head-${++menuIds}`;
+        const inner = build(it.items.filter(Boolean), panel);
+        buttons.push(...inner.buttons);
+        return h("div", { class: "menu-group", role: "group", "aria-labelledby": id }, h("div", { class: "eyebrow menu-head", id }, it.group), inner.nodes);
+      }
+      if (it.sub) {
+        const b = h("button", { type: "button", role: "menuitem", class: "menu-item has-sub", "aria-haspopup": "menu", "aria-expanded": "false" }, glyph(it.icon), h("span", {}, it.sub));
+        b.subItems = it.items.filter(Boolean);
+        b.subLabel = it.sub;
+        // A click opens it and never closes it: a mouse opened it on the way in, and the click that follows keeps it.
+        // From the keyboard (Enter, Space: a click with no detail), the focus goes into it, to its first line.
+        b.onclick = (e) => (e.stopPropagation(), (b.getAttribute("aria-expanded") !== "true" || sheet || e.detail === 0) && openSub(b, panel, e.detail === 0));
+        // A pointer that rests on it opens it, as a desktop's menus do.
+        b.addEventListener("pointerenter", (e) => e.pointerType === "mouse" && !sheet && pointerMoved(e) && openSub(b, panel, false));
+        buttons.push(b);
+        return b;
+      }
       const [label, fn, o = {}] = it;
-      const b = h("button", { role: "menuitem", class: o.danger ? "danger" : "", onclick: (e) => (e.stopPropagation(), closeMenu(), fn()) }, label);
+      const b = h(
+        "button",
+        // `disabled`: a line that can't be had yet (what it is waits on an answer): it keeps its place and does nothing.
+        { type: "button", role: "menuitem", class: `menu-item${o.danger ? " danger" : ""}`, ...(o.disabled ? { "aria-disabled": "true" } : {}), onclick: (e) => (o.disabled ? e.stopPropagation() : choose(fn)(e)) },
+        glyph(o.icon),
+        h("span", {}, label),
+      );
+      if (o.checked !== undefined) switchLine(b, o.checked);
+      if (o.aside) lineAside(b, o.aside);
+      closesSub(b);
       buttons.push(b);
       return b;
-    }),
+    };
+    // A desktop's pointer on another line, or on a row's button, puts an open submenu away.
+    function closesSub(b) {
+      if (!sheet) b.addEventListener("pointerenter", (e) => e.pointerType === "mouse" && panel === menu && pointerMoved(e) && closeSub());
+    }
+    return { nodes: list.map(line), buttons };
+  };
+
+  items = items.filter(Boolean);
+  const menu = h(
+    "div",
+    // The note is the menu's description: a screen reader that walks the choices would never read it otherwise.
+    { class: `menu context${title ? " tile-menu" : ""}${sheet ? " sheet" : ""}`, role: "menu", ...(items.some((it) => it.note) ? { "aria-describedby": "menu-note" } : {}) },
   );
-  menu.addEventListener("keydown", (e) => {
-    const i = buttons.indexOf(document.activeElement);
-    if (e.key === "ArrowDown") buttons[(i + 1) % buttons.length].focus();
-    else if (e.key === "ArrowUp") buttons[(i - 1 + buttons.length) % buttons.length].focus();
-    else if (e.key === "Home") buttons[0].focus();
-    else if (e.key === "End") buttons.at(-1).focus();
+  const head = sheet && title ? h("div", { class: "menu-title" }, title) : null;
+  let root = build(items, menu);
+  menu.append(...[head, ...root.nodes].filter(Boolean));
+  let buttons = root.buttons;
+
+  // The submenu: beside its line on a desktop, in the sheet's place on a phone.
+  let sub = null;
+  let subFrom = null;
+  const closeSub = (focus = false) => {
+    if (!sub) return;
+    sub.remove();
+    menuParts = menuParts.filter((el) => el !== sub);
+    sub = null;
+    subFrom?.setAttribute("aria-expanded", "false");
+    if (focus) subFrom?.focus();
+    subFrom = null;
+  };
+  function openSub(b, panel, focus) {
+    if (sheet) {
+      // The sheet shows the submenu's lines, with the way back to the menu on top.
+      const back = h("button", { type: "button", class: "menu-back", "aria-label": `Back from ${b.subLabel}` }, `‹ ${b.subLabel}`);
+      const inner = build(b.subItems, menu);
+      back.onclick = (e) => {
+        e.stopPropagation();
+        root = build(items, menu);
+        menu.replaceChildren(...[head, ...root.nodes].filter(Boolean));
+        menu.removeAttribute("aria-label");
+        buttons = root.buttons;
+        focusAsPressed(buttons.find((x) => x.subLabel === b.subLabel));
+      };
+      menu.replaceChildren(...[head, back, ...inner.nodes].filter(Boolean));
+      buttons = [back, ...inner.buttons];
+      menu.setAttribute("aria-label", b.subLabel);
+      focusAsPressed(inner.buttons[0] ?? back);
+      return;
+    }
+    if (subFrom === b) return focus && sub.subButtons[0]?.focus();
+    closeSub();
+    const inner = build(b.subItems, null);
+    sub = h("div", { class: `menu context sub${title ? " tile-menu" : ""}`, role: "menu", "aria-label": b.subLabel }, inner.nodes);
+    sub.subButtons = inner.buttons;
+    sub.addEventListener("keydown", (e) => keys(e, inner.buttons, true));
+    subFrom = b;
+    b.setAttribute("aria-expanded", "true");
+    menu.after(sub);
+    menuParts.push(sub);
+    if (lifted) (sub.setAttribute("popover", "manual"), sub.showPopover());
+    // Beside the menu, its first line level with the line it opened from; on the left when the right has no room.
+    const line = b.getBoundingClientRect();
+    const box = menu.getBoundingClientRect();
+    const r = sub.getBoundingClientRect();
+    const left = box.right + 4 + r.width <= innerWidth - 8 ? box.right + 4 : Math.max(8, box.left - 4 - r.width);
+    place(sub, left, Math.max(8, Math.min(line.top - 6, innerHeight - r.height - 8)));
+    if (focus) inner.buttons[0]?.focus();
+  }
+
+  // The line a button is on: a row of buttons (.menu-icons, .menu-pair) is one line.
+  const lineOf = (b) => (b?.parentElement?.matches(".menu-icons, .menu-pair") ? b.parentElement : b);
+  // Up and down go from line to line, onto the first button of a row.
+  const step = (list, i, by) => {
+    const from = lineOf(list[i]);
+    let j = i;
+    do j = (j + by + list.length) % list.length;
+    while (j !== i && lineOf(list[j]) === from);
+    const to = lineOf(list[j]);
+    return list.find((b) => lineOf(b) === to);
+  };
+  const keys = (e, list, inSub) => {
+    const i = list.indexOf(document.activeElement);
+    const inRow = document.activeElement?.parentElement?.matches(".menu-icons, .menu-pair");
+    if (e.key === "ArrowDown") step(list, i, 1).focus();
+    else if (e.key === "ArrowUp") step(list, i, -1).focus();
+    else if (e.key === "Home") list[0].focus();
+    else if (e.key === "End") list.at(-1).focus();
+    else if (e.key === "ArrowRight" && document.activeElement?.subItems) openSub(document.activeElement, menu, true);
+    // Left and right stay in the row: up and down leave it.
+    else if (e.key === "ArrowRight" && inRow && list[i + 1]?.parentElement === document.activeElement.parentElement) list[i + 1].focus();
+    else if (e.key === "ArrowLeft" && inRow && i > 0 && list[i - 1].parentElement === document.activeElement.parentElement) list[i - 1].focus();
+    else if ((e.key === "ArrowLeft" || e.key === "Escape") && inSub) closeSub(true);
+    else if (e.key === "ArrowLeft" && sheet && buttons[0]?.classList.contains("menu-back")) buttons[0].click();
     else if (e.key === "Escape" || e.key === "Tab") (closeMenu(), returnFocus?.focus());
     else return;
     e.preventDefault();
-  });
-  // Inside a modal dialog the menu must live in the dialog (the top layer covers the body).
-  (returnFocus?.closest("dialog[open]") ?? document.body).append(menu);
-  const r = menu.getBoundingClientRect();
-  const left = Math.max(8, Math.min(x, innerWidth - r.width - 8));
-  const top = Math.max(8, Math.min(y, innerHeight - r.height - 8));
-  menu.style.left = `${left}px`;
-  menu.style.top = `${top}px`;
-  // A dialog can be the menu's containing block (it has a backdrop filter): correct to viewport coordinates.
-  const at = menu.getBoundingClientRect();
-  if (Math.round(at.left) !== Math.round(left) || Math.round(at.top) !== Math.round(top)) {
-    menu.style.left = `${2 * left - at.left}px`;
-    menu.style.top = `${2 * top - at.top}px`;
+    e.stopPropagation();
+  };
+  menu.addEventListener("keydown", (e) => keys(e, buttons, false));
+
+  // At (left, top) in the window. A dialog can be the menu's containing block (it has a backdrop filter): corrected to
+  // the window's coordinates.
+  const place = (el, left, top) => {
+    el.style.left = `${left}px`;
+    el.style.top = `${top}px`;
+    const at = el.getBoundingClientRect();
+    if (Math.round(at.left) !== Math.round(left) || Math.round(at.top) !== Math.round(top)) {
+      el.style.left = `${2 * left - at.left}px`;
+      el.style.top = `${2 * top - at.top}px`;
+    }
+  };
+  // Inside a modal dialog the menu must live in the dialog (the top layer covers the body). There it is lifted into the
+  // top layer too, as a popover, its submenu with it: the dialog's box (an open folder's panel) would clip it otherwise.
+  const home = returnFocus?.closest("dialog[open]") ?? document.body;
+  const lifted = !sheet && home !== document.body;
+  menuParts = [menu];
+  if (sheet) {
+    let down = false;
+    const scrim = h("div", { class: "menu-scrim", popover: "manual" });
+    scrim.addEventListener("pointerdown", () => (down = true));
+    scrim.addEventListener("click", (e) => (e.stopPropagation(), down && closeMenu()));
+    home.append(scrim);
+    menuParts.unshift(scrim);
+    // In the top layer, as a popover: over an open folder too, whose panel would hold it inside its own box.
+    scrim.showPopover();
+  }
+  home.append(menu);
+  if (sheet || lifted) (menu.setAttribute("popover", "manual"), menu.showPopover());
+  if (!sheet) {
+    const r = menu.getBoundingClientRect();
+    const left = Math.max(8, Math.min(x, innerWidth - r.width - 8));
+    place(menu, left, Math.max(8, Math.min(y, innerHeight - r.height - 8)));
   }
   openMenuEl = menu;
   menuArmed = false;
-  setTimeout(() => (menuArmed = true));
-  buttons[0]?.focus();
+  document.addEventListener("pointerdown", () => (menuArmed = true), { once: true, capture: true });
+  focusAsPressed(buttons[0]);
   return menu;
 }
+/**
+ * A menu's line made one that turns something on or off, in place (`openMenu` draws a line given `checked` so): it ends
+ * in the system's switch, showing which way it is. Inert: the line is what's pressed and what a screen reader reads
+ * (menuitemcheckbox, aria-checked).
+ */
+export function switchLine(b, on) {
+  b.setAttribute("role", "menuitemcheckbox");
+  b.setAttribute("aria-checked", String(on));
+  b.removeAttribute("aria-disabled");
+  const toggle = b.querySelector("input.switch") ?? b.appendChild(h("input", { type: "checkbox", class: "switch", tabIndex: -1, "aria-hidden": "true" }));
+  Object.assign(toggle, { checked: on, inert: true });
+}
+/** A few words at a menu line's end, where its switch would be: why it does nothing (`openMenu` draws `aside` so). */
+export function lineAside(b, text) {
+  const words = b.querySelector(".menu-aside") ?? b.appendChild(h("span", { class: "menu-aside faint small", style: { "margin-left": "auto" } }));
+  words.textContent = text;
+}
 /** Open a menu under a button. */
-export const menuFrom = (btn, items) => {
+export const menuFrom = (btn, items, { title } = {}) => {
   const r = btn.getBoundingClientRect();
-  return openMenu(items, r.left, r.bottom + 6, { returnFocus: btn });
+  return openMenu(items, r.left, r.bottom + 6, { returnFocus: btn, title });
 };
 
-/** Long-press for touch; right-click for mouse. Suppresses the click that follows a long-press. */
-export function withContextMenu(el, items) {
+/**
+ * A tile's open action as an element of its own (hewn #403). A tile holds buttons of its own (a widget's, the mark of
+ * a failed refresh, Edit Home's × and size tag), and an element with the button role around them would make them
+ * presentational: a screen reader could read the tile as one button and never offer them. So the tile is a group
+ * that carries its name, and a button that opens it covers the tile as its first child: Tab reaches it before the
+ * tile's other buttons, which sit beside it, and its focus ring is the tile's. A pointer's press goes through it to
+ * what is under it, and the tile opens from there, unless the press was on another control of the tile.
+ * `focus()` on the tile focuses its open action. Returns `named(label)`, which names the tile and its open action.
+ */
+export function tileOpener(el, open) {
+  const btn = h("button", { type: "button", class: "tile-open" });
+  el.prepend(btn);
+  el.setAttribute("role", "group");
+  el.removeAttribute("tabindex");
+  el.focus = (options) => btn.focus(options);
+  el.addEventListener("click", (ev) => {
+    const at = ev.target.closest?.("button, a[href], input, select, textarea, [role=button]");
+    if (at && at !== btn && el.contains(at)) return;
+    // Nor from a tooltip in the tile (a mark's): its words aren't a way into the tool. The click goes on, so an open
+    // menu still closes on it.
+    if (ev.target.closest?.(".tip")) return;
+    open();
+  });
+  return (label) => (el.setAttribute("aria-label", label), btn.setAttribute("aria-label", label));
+}
+
+/** Long-press for touch; right-click for mouse. Suppresses the click that follows a long-press. `title()`: what the menu is for, on top of a phone's sheet. */
+export function withContextMenu(el, items, { title } = {}) {
   let timer;
   let longPressed = false;
-  el.addEventListener("contextmenu", (e) => (e.preventDefault(), openMenu(items(), e.clientX, e.clientY, { returnFocus: el })));
-  el.addEventListener("keydown", (e) => (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) && (e.preventDefault(), menuFrom(el, items())));
+  // While a finger rests on it, it selects no text: a phone's browser starts a selection of its own under a long press
+  // (Safari on iPhone, smoke round 2 of 0.4.17), on top of Hewn's menu. A box to type in (a rename) keeps its own.
+  let holding = false;
+  el.addEventListener("selectstart", (e) => holding && !(e.target.nodeType === 1 ? e.target : e.target.parentElement)?.closest("input, textarea") && e.preventDefault());
+  const at = (x, y) => openMenu(items(), x, y, { returnFocus: el, title: title?.() });
+  el.addEventListener("contextmenu", (e) => (e.preventDefault(), at(e.clientX, e.clientY)));
+  el.addEventListener("keydown", (e) => (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) && (e.preventDefault(), menuFrom(el, items(), { title: title?.() })));
   el.addEventListener("pointerdown", (e) => {
     if (e.pointerType === "mouse") return;
     longPressed = false;
-    timer = setTimeout(() => ((longPressed = true), openMenu(items(), e.clientX, e.clientY, { returnFocus: el })), 550);
+    holding = true;
+    timer = setTimeout(() => ((longPressed = true), at(e.clientX, e.clientY)), 550);
   });
-  for (const ev of ["pointerup", "pointerleave", "pointercancel", "pointermove"]) el.addEventListener(ev, () => clearTimeout(timer));
+  for (const ev of ["pointerup", "pointerleave", "pointercancel", "pointermove"]) el.addEventListener(ev, () => (clearTimeout(timer), ev !== "pointermove" && (holding = false)));
   el.addEventListener("click", (e) => longPressed && (e.preventDefault(), e.stopImmediatePropagation(), (longPressed = false)), true);
+  // The long press went on as a drag (Home's tile taken from its menu): no click of its own follows, so the next tap
+  // (Edit Home's ×, a folder opened) is the owner's, not that one.
+  el.forgetLongPress = () => (longPressed = false);
   return el;
+}
+
+// ---------- the loader ----------
+// Hewn's glyph, moving (parts.css `.loader`; design/hewn/DESIGN-SYSTEM.md, "The loader"): for a wait that shows nothing
+// else. Four places draw it: opening Hewn (boot.js), a tool's screen while its frame loads, a button that waits, and a
+// widget on Home its owner refreshed (widgets.js).
+
+/** How long a wait lasts before the loader shows: a quick one doesn't flash it. */
+export const LOADER_AFTER_MS = 300;
+/** The H's thirteen pixels in the order a pen draws it: the part reads a pixel's place from its position among the rects. */
+const LOADER_PIXELS = [[0, 0], [1, 0], [1, 1], [1, 2], [1, 3], [1, 4], [2, 2], [3, 2], [4, 0], [4, 1], [4, 2], [4, 3], [4, 4]];
+const loaderGlyph = () => svg("svg", { viewBox: "-0.2 -0.2 5.2 5.2", "aria-hidden": "true" }, LOADER_PIXELS.map(([x, y]) => svg("rect", { x, y, width: 0.8, height: 0.8, rx: 0.08 })));
+/** Words for a screen reader go into a status a frame after it's in the page: one that arrives with its text is often not read out. */
+const sayLater = (el, words, still) => requestAnimationFrame(() => still() && (el.textContent = words));
+
+/**
+ * A wait that shows nothing: once it has lasted LOADER_AFTER_MS (from `since`, a performance.now() time; from now when
+ * not given), the loader stands where `place(loader)` puts it, `size` px (the part's own 44 when not given). `place`
+ * returns what to take away when the wait ends (a wrapper it made; nothing: the loader itself), or false for a wait
+ * that is over. Reduced motion is the part's own: the still H, with its word under it. Returns what ends the wait.
+ */
+export function loaderAfter(place, { size, since = performance.now() } = {}) {
+  let shown = null;
+  let over = false;
+  const timer = setTimeout(() => {
+    const word = h("span", { class: "loader-word" });
+    const el = h("span", { class: "loader", role: "status", "aria-label": "Loading", style: { "--size": size ? `${size}px` : null } }, loaderGlyph(), word);
+    const placed = place(el);
+    if (placed === false) return;
+    shown = placed ?? el;
+    sayLater(word, "Loading…", () => !over);
+  }, Math.max(0, LOADER_AFTER_MS - (performance.now() - since)));
+  return () => {
+    over = true;
+    clearTimeout(timer);
+    shown?.remove();
+    shown = null;
+  };
+}
+
+/**
+ * A button that waits: disabled and `aria-busy` at once. Once the wait has lasted LOADER_AFTER_MS the loader stands
+ * before its words (16 px, the button's own colour: parts.css), in place of a glyph it had there, and the button says
+ * `words` ("Installing…"; its own when not given). Neither is read out when it changes, so the words also go into a
+ * status of the sheet or page the button is in (`.wait-status`, out of sight; a page's goes when the next is drawn),
+ * there before they do and emptied when the wait ends. Returns what ends the wait:
+ * - called plainly, the button is itself again (a wait that failed);
+ * - with `false` it stays as it waits, for what takes its place (the sheet closes, the page is drawn again).
+ * A button that already waits keeps that wait: a second one on it changes nothing, and neither does what ends it.
+ */
+export function buttonWaits(btn, words) {
+  if (btn.getAttribute("aria-busy") === "true") return () => {};
+  const was = { disabled: btn.disabled, children: null };
+  let status = null;
+  let said = "";
+  let over = false;
+  btn.disabled = true;
+  btn.setAttribute("aria-busy", "true");
+  const timer = setTimeout(() => {
+    if (!btn.isConnected) return;
+    was.children = [...btn.childNodes];
+    said = words ?? btn.textContent.trim();
+    btn.replaceChildren(h("span", { class: "loader", "aria-hidden": "true" }, loaderGlyph()), ...(words ? [words] : was.children.filter((n) => !(n instanceof Element && n.matches(".btn-glyph")))));
+    const root = btn.closest("dialog, #app") ?? document.body;
+    status = root.querySelector(":scope > .wait-status") ?? root.appendChild(h("div", { class: "wait-status", role: "status" }));
+    sayLater(status, said, () => !over);
+  }, LOADER_AFTER_MS);
+  return (itself = true) => {
+    over = true;
+    clearTimeout(timer);
+    if (status?.textContent === said) status.textContent = "";
+    if (!itself) return;
+    if (was.children) btn.replaceChildren(...was.children);
+    btn.removeAttribute("aria-busy");
+    btn.disabled = was.disabled;
+  };
 }
 
 // ---------- progress blocks and steps ----------

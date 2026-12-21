@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A build: its page, or the panel in the change drawer.
-import { actorLabel, api, appIcon, builderLabel, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, kindTag, pixelGlyph, rowCells, setWallpaper, shown, skeleton, stepRow, tintOf, toast, withCommand } from "../kit.js";
+import { actorLabel, api, appIcon, builderLabel, buttonWaits, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, kindTag, pixelGlyph, rowCells, setWallpaper, shown, skeleton, stepRow, tintOf, toast, withCommand } from "../kit.js";
 import { AGENT_CATALOG, agentTile, catalogOf } from "./agents.js";
 import { isDark, shotUrl, withTheme } from "./appearance.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
-import { goAfter, goWith, hues, moment, onLeave, put, sandboxNotice, settings, topBar, view } from "./frame.js";
+import { goAfter, goWith, hues, moment, onLeave, put, rewriter, sandboxNotice, settings, stillHere, topBar, view } from "./frame.js";
 import { grantsSheet, signInDialog, wontRun } from "./grants.js";
 import { sourceSheet } from "./install.js";
 import { modelWords } from "./home.js";
@@ -124,17 +124,22 @@ async function buildPage(id) {
  * tab goes on with the open one and never starts another. Ended, it says so and nothing else: the tab can be closed.
  */
 async function tryPage(id, q) {
+  const here = stillHere();
+  const rewrite = rewriter();
   document.body.classList.add("app-mode");
   const start = q?.get("start") === "1";
   let t;
   try {
     t = await api(`/builds/${enc(id)}/try`, { method: "POST", ...(start ? {} : { body: { reopen: true } }) });
   } catch (e) {
+    if (!here()) return;
     if (!start) return view(topBar(""), h("main", { class: "try-layout" }, errorBox(e)));
     t = { open: false };
   }
-  if (start) history.replaceState(null, "", `#/b/${enc(id)}/try`);
+  if (!here()) return;
+  if (start) rewrite(`#/b/${enc(id)}/try`);
   const [b, all] = await Promise.all([api(`/builds/${enc(id)}`).catch(() => null), caps().catch(() => new Map())]);
+  if (!here()) return;
   const capId = b?.capabilityId ?? id;
   const c = all.get(capId) ?? { id: capId, name: b?.request?.name ?? capId };
   // The version it previews, kept in this tab: once decided, a held build has none to be (allowed: the one it made).
@@ -217,7 +222,11 @@ const reader = () => (settings?.builder && settings.builder !== "remote" ? build
 const readingBlock = (id, { fix, onRead, ...opts } = {}) => {
   const block = h("div", {});
   let read;
+  // The wait a reading's button shows (kit.js buttonWaits), ended when the panel is drawn again.
+  let waited = null;
   const draw = (busy = false) => {
+    waited?.(false);
+    waited = null;
     const warns = (read?.summary?.findings ?? []).filter((f) => f.kind === "warn");
     const open = readingsOpen.has(id);
     // Drawn again: Show or Hide keeps the keyboard's focus.
@@ -227,7 +236,7 @@ const readingBlock = (id, { fix, onRead, ...opts } = {}) => {
       draw();
       if (focused) block.querySelector(".look-toggle")?.focus();
     };
-    put(block, reviewReading(read, { ...opts, busy, who: reader(), read: () => readNow(), open, onToggle, ...(fix && warns.length ? { fix: fix(warns) } : {}) }));
+    put(block, reviewReading(read, { ...opts, busy, onBusy: (b) => (waited = buttonWaits(b)), who: reader(), read: () => readNow(), open, onToggle, ...(fix && warns.length ? { fix: fix(warns) } : {}) }));
     if (!busy) onRead?.(read, open);
   };
   // Asked for, the reading comes in open.

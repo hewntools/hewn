@@ -16,11 +16,11 @@ import { type CapabilityRow, STORE_CREATED, STORE_MADE_BY } from "@hewntools/cor
 import { SKILL_URL } from "@hewntools/core/skill.ts";
 import type { IntakeProgress, IntakeReply, IntakeRequest } from "./intake-types.ts";
 import { agentModels, HOSTED_HOME_IDLE_MINUTES, intakeJob, jobModel, type Hosted, type SurfaceHost, type TunnelStatus } from "./host.ts";
-import { body, cookieValue, errorBody, esc, json, readJson, sse, STATUS, typeOf } from "./http.ts";
+import { body, cookieValue, errorBody, esc, hexDigest, json, readJson, sse, STATUS, typeOf, validated } from "./http.ts";
 import { fetchLink } from "./fetch-link.ts";
 import { SHARE_PREFIX } from "./public.ts";
 import { dnsRecords, localSite, type Site } from "./site.ts";
-import { platformAsset, sameOrigin, signedIn } from "./ui.ts";
+import { platformAsset, sameOrigin, signedIn, widgetFrame } from "./ui.ts";
 
 /** Served without a session: branding and install metadata only (browsers fetch manifests without cookies). */
 export const PUBLIC_FILES = new Set(["app.css", "passkey.js", "hewn-mark.svg", "hewn-glyph.svg", "manifest.webmanifest", "icons/hewn-180.png", "icons/hewn-192.png", "icons/hewn-512.png"]);
@@ -40,7 +40,7 @@ const sessionCookie = (site: Site, session: string, maxAge = SESSION_MAX_AGE) =>
 
 // No inline scripts: the owner surface holds owner authority, so XSS must have nowhere to run.
 const webCsp = (site: Site) =>
-  `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src ${site.web}/tools/ ${site.web}/try/; frame-ancestors 'none'; form-action 'self'; base-uri 'none'`;
+  `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src ${site.web}/tools/ ${site.web}/try/ ${site.web}/widget-frame; frame-ancestors 'none'; form-action 'self'; base-uri 'none'`;
 export const WEB_CSP = webCsp(localSite(0));
 /**
  * The web client and the signed-out page keep no window handle for the page that opened them: an opener can't move
@@ -122,12 +122,10 @@ const hostedLine = (hosted: Hosted) => (hosted.signInUrl ? "Sign in from your ac
  * checks none is missing).
  */
 export const WEB_CODE = [
-  ...["index.html", "app.js", "kit.js", "passkey.js", "app.css"],
-  ...["accounts", "activity", "add-passkey", "agents", "appearance", "brief", "build", "connect", "files", "frame", "glyphs", "grants", "highlight", "home", "hosts", "hub", "inbox", "info", "install", "intake", "links", "models", "palette", "review", "router", "schedules", "settings", "share", "tool", "tool-actions", "tool-model", "versions", "widgets"].map((m) => `app/${m}.js`),
+  ...["index.html", "boot.js", "app.js", "kit.js", "passkey.js", "app.css"],
+  ...["accounts", "activity", "add-passkey", "agents", "appearance", "brief", "build", "connect", "files", "frame", "glyphs", "grants", "highlight", "home", "hosts", "hub", "inbox", "info", "install", "intake", "links", "models", "motion", "palette", "review", "router", "schedules", "settings", "share", "tool", "tool-actions", "tool-model", "versions", "widgets"].map((m) => `app/${m}.js`),
 ];
 let webBuild: Promise<string> | undefined;
-/** The first `bytes` bytes of data's SHA-256, in hex. */
-const hexDigest = async (data: Uint8Array, bytes: number) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", data as BufferSource)).slice(0, bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
 
 function webBuildOf(host: SurfaceHost): Promise<string> {
   return (webBuild ??= (async () => {
@@ -143,14 +141,20 @@ function webBuildOf(host: SurfaceHost): Promise<string> {
   })());
 }
 
-async function serveStatic(host: SurfaceHost, site: Site, path: string, setCookie?: string): Promise<Response> {
+/**
+ * The web client's files. The page itself (`/`) is never kept: it carries the session's cookie. Every other file (its
+ * modules, style sheets, icons) has an ETag and `no-cache` (hewn #381): the browser keeps it, asks before each use
+ * whether it changed, and gets a 304 with no body until an upgrade changes its bytes. A file served only past the
+ * session check is `private` too, as the API's kept answers are: no cache between the browser and Hewn holds it.
+ */
+async function serveStatic(req: Request, host: SurfaceHost, site: Site, path: string, signedIn: boolean, setCookie?: string): Promise<Response> {
   const name = path === "/" ? "index.html" : path.slice(1);
   const data = name.includes("..") ? undefined : await host.asset(`web/${name}`);
   if (!data) return new Response("not found", { status: 404, headers: { "content-security-policy": webCsp(site), ...COOP } });
-  return new Response(body(data), {
-    status: 200,
-    headers: { "content-type": typeOf(name), "content-security-policy": webCsp(site), "x-content-type-options": "nosniff", "cache-control": "no-store", ...COOP, ...(setCookie ? { "set-cookie": setCookie } : {}) },
-  });
+  const headers = { "content-type": typeOf(name), "content-security-policy": webCsp(site), "x-content-type-options": "nosniff", ...COOP };
+  // The page by either name: `/index.html` is kept no more than `/` (only `/` renews the cookie).
+  if (name === "index.html") return new Response(body(data), { status: 200, headers: { ...headers, "cache-control": "no-store", ...(setCookie ? { "set-cookie": setCookie } : {}) } });
+  return validated(req, data, { ...headers, "cache-control": signedIn ? "private, no-cache" : "no-cache" });
 }
 
 /** The newest calls in the call logs (one tool's, with `only`), from their header lines; `logId` opens one to its lines. */
@@ -171,8 +175,10 @@ export const skillResponse = (platform: Platform) =>
 export async function handleWeb(platform: Platform, host: SurfaceHost, site: Site, req: Request): Promise<Response> {
   const url = new URL(req.url);
   const path = url.pathname;
-  const asset = await platformAsset(host, path);
+  const asset = await platformAsset(host, path, req);
   if (asset) return asset;
+  // The frame a tool's own widget is drawn in: no data in it, so no session is asked for.
+  if (path === "/widget-frame" && req.method === "GET") return widgetFrame(site.web, req);
   if (path === SKILL_URL && req.method === "GET") return skillResponse(platform);
   const command = site.kind === "public" ? "hewn open --print" : "hewn open";
   /** Signed out: the command to run, or (hosted) the host's sign-in, after `hostedLead`. */
@@ -189,7 +195,7 @@ export async function handleWeb(platform: Platform, host: SurfaceHost, site: Sit
     // On the public URL a link is how a device gets in the first time: offer it a passkey (then the tool's page).
     return signedIn(sessionCookie(site, session), site.kind === "public" ? `/#/passkey${tool ? `?then=${tool}` : ""}` : `/${tool ? `#/${tool}` : ""}`);
   }
-  if (PUBLIC_FILES.has(path.slice(1))) return serveStatic(host, site, path);
+  if (PUBLIC_FILES.has(path.slice(1))) return serveStatic(req, host, site, path, false);
 
   // Passkey sign-in (public URL only): options, then the device's signed answer.
   if (path.startsWith("/passkey/")) {
@@ -235,7 +241,7 @@ export async function handleWeb(platform: Platform, host: SurfaceHost, site: Sit
   }
 
   // Loading the app renews the cookie, matching the session's sliding 30 days.
-  if (!path.startsWith("/api/")) return serveStatic(host, site, path, path === "/" ? sessionCookie(site, current!) : undefined);
+  if (!path.startsWith("/api/")) return serveStatic(req, host, site, path, true, path === "/" ? sessionCookie(site, current!) : undefined);
 
   // Defence in depth: capability UIs run on opaque origins (no cookies), and anything not
   // same-origin is refused: Origin (sent cross-origin), Sec-Fetch-Site, and a custom header on
@@ -617,8 +623,9 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       return new Response(body(png), { status: 200, headers: { "content-type": "image/png", "x-content-type-options": "nosniff", "cache-control": "no-store" } });
     }
     if (sub === "icon") {
-      platform.getBuild(owner, id);
-      const g = await platform.buildGlyph(id);
+      const b = platform.getBuild(owner, id);
+      // One that waits for approval has its glyph in its frozen candidate.
+      const g = await platform.buildGlyph(id, b.status === "review" ? b.review?.contentHash : undefined);
       if (!g) throw new PlatformError("not_found", "no icon yet");
       return new Response(g.svg, { status: 200, headers: { "content-type": "image/svg+xml", "content-security-policy": "default-src 'none'; sandbox", "x-content-type-options": "nosniff", "cache-control": "no-store" } });
     }
@@ -716,20 +723,34 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
 
   // Home: a layout of icons and widgets. Widgets draw their cached view first, then refresh one by one. `changes`: where
   // Home's question for what changed since starts.
-  if (resource === "home" && !id && method === "GET") return { layout: platform.homeLayout(owner), gallery: platform.widgetGallery(owner), changes: platform.homeChanges(owner, null).at };
+  if (resource === "home" && !id && method === "GET") return { layout: platform.homeLayout(owner), sort: platform.homeSort(owner), density: platform.homeDensity(owner), gallery: platform.widgetGallery(owner), changes: platform.homeChanges(owner, null).at };
+  // Home's folders alone: search finds a tool by its folder's name, and asks for no more than that.
+  if (resource === "home" && id === "folders" && method === "GET") return { folders: platform.homeFolders(owner), hidden: platform.homeHidden(owner) };
   // An open Home's question, every few seconds: what changed since it last asked.
   if (resource === "home" && id === "changes" && method === "GET") return platform.homeChanges(owner, url.searchParams.get("since"));
-  if (resource === "home" && id === "layout" && method === "PUT") return { layout: platform.setHomeLayout(owner, (await readJson(req)).entries) };
+  // `sort` ("az", or null for the owner's own order) and `density` (how far apart the tiles stand) are saved with the
+  // layout when they're sent.
+  if (resource === "home" && id === "layout" && method === "PUT") {
+    const b = await readJson(req);
+    return { layout: platform.setHomeLayout(owner, b.entries, b.sort, b.density), sort: platform.homeSort(owner), density: platform.homeDensity(owner) };
+  }
   if (resource === "home" && id === "widgets" && sub && arg === "refresh" && method === "POST") return platform.refreshHomeWidget(owner, sub);
   // A press on a widget's button: the call and the redraw in one step.
   if (resource === "home" && id === "widgets" && sub && arg === "press" && method === "POST") {
     const b = await readJson(req);
-    return platform.pressHomeWidget(owner, sub, { operation: String(b.operation ?? ""), input: b.input }, b.confirmed === true);
+    return platform.pressHomeWidget(owner, sub, typeof b.tap === "string" ? { tap: b.tap } : { operation: String(b.operation ?? ""), input: b.input }, b.confirmed === true);
   }
   // A widget's current view without placing it (the Widgets dialog's preview).
   if (resource === "home" && id === "preview" && method === "POST") {
     const b = await readJson(req);
     return platform.widget(owner, String(b.id ?? ""), String(b.widget ?? ""), b.input && typeof b.input === "object" ? b.input : {});
+  }
+  // Show on Home, from a tool's menu: one icon shown or hidden, the rest of the layout as it is (not read whole here).
+  if (resource === "home" && id === "icons" && sub && !arg && method === "PUT") {
+    const { shown } = await readJson(req);
+    if (typeof shown !== "boolean") throw new PlatformError("invalid_request", "send { shown: true } or { shown: false }");
+    platform.showOnHome(owner, sub, shown);
+    return { ok: true };
   }
   if (resource === "home" && id === "widgets" && !sub && method === "POST") return { layout: platform.placeWidget(owner, pick(await readJson(req), ["id", "widget", "size", "input"]) as any) };
 
@@ -1013,7 +1034,9 @@ async function capabilityList(platform: Platform, owner: Agent) {
     return b ? { buildId: b.buildId, progress: b.state.progress, step: b.state.step, tests: b.state.tests ?? null } : null;
   };
   // A build held for the owner, per tool (the newest): opening the tool shows it, whatever was built since.
-  const held = new Map(platform.registry.buildsInReview().map((b) => [b.capabilityId, b.id]));
+  // Read once per answer, and without their logs (hewn #404).
+  const inReview = platform.registry.heldBuildHeads();
+  const held = new Map(inReview.map((b) => [b.capabilityId, b.id]));
   // Each tool's row, read once (the sort below would read it at every comparison).
   const listed = platform.list(owner).map((c) => ({ c, row: platform.registry.getCapability(c.id) }));
   const order = (row: CapabilityRow | undefined) => row?.homeOrder ?? Number.MAX_SAFE_INTEGER;
@@ -1072,10 +1095,11 @@ async function capabilityList(platform: Platform, owner: Agent) {
     // The builder writes the icon first, so a new capability has its own tile while it builds.
     pending.push(unbuilt({ id: b.capabilityId, name: b.name, purpose: b.purpose, buildId: b.buildId, status: "building", glyph: await platform.buildGlyph(b.buildId), connection: b.connection }));
   }
-  for (const b of platform.registry.buildsInReview().filter((b) => b.kind === "create" && !caps.some((c) => c.id === b.capabilityId))) {
+  for (const b of inReview.filter((b) => b.kind === "create" && !caps.some((c) => c.id === b.capabilityId))) {
     const req = b.request as { name?: string; purpose?: string; kind?: string };
     const name = platform.registry.getCapability(b.capabilityId)?.name ?? req.name ?? b.capabilityId;
-    pending.push(unbuilt({ id: b.capabilityId, name, purpose: req.purpose ?? "", buildId: b.id, status: "review", connection: !!b.review?.connection || req.kind === "connection" }));
+    // The glyph its build drew stays on its tile while it waits (from the frozen candidate: its workspace is gone).
+    pending.push(unbuilt({ id: b.capabilityId, name, purpose: req.purpose ?? "", buildId: b.id, status: "review", glyph: await platform.buildGlyph(b.id, b.contentHash ?? undefined), connection: b.connection || req.kind === "connection" }));
   }
   return [...caps, ...pending];
 }
@@ -1084,15 +1108,8 @@ async function capabilityList(platform: Platform, owner: Agent) {
  * A list a page polls (Home's tools), with an ETag of what it says: the browser asks again with If-None-Match, and an
  * unchanged list is a 304 it answers from its own cache.
  */
-async function withEtag(req: Request, value: unknown): Promise<Response> {
-  const text = JSON.stringify(value);
-  // WebCrypto's digest: the core's sync sha256 makes several times the body in garbage, at every poll.
-  const etag = `"${await hexDigest(new TextEncoder().encode(text), 16)}"`;
-  const headers = { "content-security-policy": WEB_CSP, "cache-control": "private, no-cache", etag };
-  // Weak comparison (RFC 9110): a proxy that compresses the answer may hand the browser W/"…".
-  if (req.headers.get("if-none-match")?.split(",").some((t) => t.trim().replace(/^W\//, "") === etag)) return new Response(null, { status: 304, headers });
-  return new Response(text, { status: 200, headers: { "content-type": "application/json", ...headers } });
-}
+const withEtag = (req: Request, value: unknown): Promise<Response> =>
+  validated(req, new TextEncoder().encode(JSON.stringify(value)), { "content-type": "application/json", "content-security-policy": WEB_CSP, "cache-control": "private, no-cache" });
 
 const LIVE = new Set(["waiting", "open", "building", "validating"]);
 

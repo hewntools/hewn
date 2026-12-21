@@ -20,12 +20,19 @@ export const LOGIN_MAX_BYTES = 1 << 20;
 /**
  * A file inside `root` (`rel`, relative), read without following a link: `root` and every folder on the way must be
  * real folders and the file a regular file (never a link, a pipe or a device), at most `max` bytes. Undefined when
- * it isn't one, or isn't there.
+ * it isn't one, or isn't there, or `rel` can't be a file's name at all (a NUL in it, a part longer than a name may be).
  */
 export function readInside(root: string, rel: string, max = INSIDE_MAX_BYTES): Buffer | undefined {
   const parts = rel.split(/[\\/]+/).filter((p) => p && p !== ".");
   if (!parts.length || parts.includes("..")) return undefined;
-  const folder = (d: string) => lstatSync(d, { throwIfNoEntry: false })?.isDirectory() === true;
+  const folder = (d: string) => {
+    try {
+      return lstatSync(d, { throwIfNoEntry: false })?.isDirectory() === true;
+    } catch {
+      // Not a name the system takes.
+      return false;
+    }
+  };
   let dir = root;
   if (!folder(dir)) return undefined;
   for (const p of parts.slice(0, -1)) if (!folder((dir = join(dir, p)))) return undefined;

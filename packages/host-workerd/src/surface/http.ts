@@ -71,3 +71,21 @@ export const cookieValue = (req: Request, name: string) => new RegExp(`(?:^|;\\s
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 export const body = (b: Uint8Array | string): BodyInit => b as unknown as BodyInit;
+
+/** The first `bytes` bytes of data's SHA-256, in hex. */
+export const hexDigest = async (data: Uint8Array, bytes: number) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", data as BufferSource)).slice(0, bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
+
+/**
+ * An answer a browser can ask about again: it carries an ETag of its bytes, and a request that names that ETag
+ * (If-None-Match) is answered 304, with the same headers and no body, which the browser fills in from its own copy.
+ * How long the copy may be used unasked is the caller's `cache-control`: with `no-cache` the browser asks every
+ * time, so what changed shows on the next load.
+ */
+export async function validated(req: Request, data: Uint8Array, headers: Record<string, string>): Promise<Response> {
+  // WebCrypto's digest: the core's sync sha256 makes several times the body in garbage, at every request.
+  const etag = `"${await hexDigest(data, 16)}"`;
+  // Weak comparison (RFC 9110): a proxy that compresses the answer may hand the browser W/"…".
+  if (!req.headers.get("if-none-match")?.split(",").some((t) => t.trim().replace(/^W\//, "") === etag)) return new Response(body(data), { status: 200, headers: { ...headers, etag } });
+  const { "content-type": _, ...same } = headers;
+  return new Response(null, { status: 304, headers: { ...same, etag } });
+}

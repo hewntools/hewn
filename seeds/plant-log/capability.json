@@ -2,7 +2,7 @@
   "id": "plant-log",
   "name": "Plant Log",
   "purpose": "Keep track of your houseplants: when each one was last watered, fed and repotted, and which ones need water today, so nothing dries out or gets drowned.",
-  "abi": "2.7",
+  "abi": "2.8",
   "license": "Apache-2.0",
   "hue": 130,
   "tags": ["plants", "home", "care"],
@@ -14,7 +14,8 @@
       "version": 1,
       "title": "Needs water",
       "operation": "widget_due@1",
-      "sizes": ["small", "medium", "large"],
+      "layout": "ui/widgets/due.html",
+      "sizes": ["strip", "small", "medium", "large"],
       "refresh": { "every": "30m" },
       "open": "ui"
     }
@@ -412,7 +413,7 @@
     {
       "name": "widget_due",
       "version": 1,
-      "description": "Widget: which plants need water today, from stored data only. Small: how many need water. Medium/large: the first 3/5 due plants (name, window, 'today' or 'N days late') with 'Watered all' and 'Watered <first>' buttons; when nothing is due, the next plant coming up. With no plants: a prompt to add the first one.",
+      "description": "Widget: which plants need water today, from stored data only, drawn by Plant Log in its own look: the plants as pots on a shelf, thirsty ones first (a pot's blue is how much of its watering interval is left, its leaves droop when due), how many need water, a tap on a thirsty pot to water it and Water all (water_due), and on the large size the next two weeks with a drop on each day a plant is due. Returns what its layout (ui/widgets/due.html) is filled with, and its plain words as text.",
       "sideEffect": "read",
       "inputSchema": {
         "type": "object",

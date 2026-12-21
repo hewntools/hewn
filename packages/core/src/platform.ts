@@ -28,7 +28,7 @@ import { Builds, BUILDS_PER_HOUR, type BuildView, type BuildStepState, MAX_RUNNI
 import { CHECKS_PER_HOUR, type ClientCheck, type Pack, PACK_LINK_MS, PACK_PAGE_BYTES, Submissions } from "./platform/submissions.ts";
 import type { CodeFile, CodeText } from "./code.ts";
 import { Validation } from "./platform/validation.ts";
-import { Widgets, type HomeEntryView, type HomeRefresh, type WidgetResult } from "./platform/widgets.ts";
+import { Widgets, type HomeEntryView, type HomeFolder, type HomeRefresh, type WidgetResult } from "./platform/widgets.ts";
 import { Housekeeping, LOG_RETENTION_DAYS } from "./platform/housekeeping.ts";
 import { Activity, type ActivityView } from "./platform/activity.ts";
 import { Changes, type ChangesView } from "./platform/changes.ts";
@@ -46,7 +46,7 @@ export { WEB_SESSION_MS, normalizePublicUrl } from "./platform/sessions.ts";
 export { MODEL_KEYS } from "./platform/models.ts";
 export { type ConnectionHealth, HEALTH_DEADLINE_MS, HEALTH_CACHE_MS } from "./platform/connections.ts";
 export { type InvokeRequest, maskInput, CALL_DEADLINE_MS, MAX_CALL_DEPTH, type CallLogEntry } from "./platform/invocation.ts";
-export { WIDGET_DEADLINE_MS, type HomeEntry, type HomeEntryView, type WidgetResult } from "./platform/widgets.ts";
+export { WIDGET_DEADLINE_MS, type HomeEntry, type HomeEntryView, type HomeFolder, type WidgetResult } from "./platform/widgets.ts";
 export { LOG_RETENTION_DAYS } from "./platform/housekeeping.ts";
 export { type ApprovedSchedule } from "./platform/schedules.ts";
 export { type Suspension, STALL_MS, STALLS_TO_SUSPEND, STALL_WINDOW_MS } from "./platform/stalls.ts";
@@ -473,11 +473,16 @@ export class Platform {
   cachedWidget(owner: Agent, capabilityId: string, name: string, input?: Record<string, unknown>) { return this.d.widgets.cachedWidget(owner, capabilityId, name, input); }
   widgetGallery(agent: Agent): { capabilityId: string; name: string; widgets: (WidgetManifest & { inputSchema: Record<string, unknown> })[] }[] { return this.d.widgets.widgetGallery(agent); }
   homeLayout(owner: Agent): HomeEntryView[] { return this.d.widgets.homeLayout(owner); }
-  setHomeLayout(owner: Agent, entries: unknown): HomeEntryView[] { return this.d.widgets.setHomeLayout(owner, entries); }
+  homeFolders(owner: Agent): HomeFolder[] { return this.d.widgets.homeFolders(owner); }
+  homeHidden(owner: Agent): string[] { return this.d.widgets.homeHidden(owner); }
+  showOnHome(owner: Agent, id: string, shown: boolean): void { this.d.widgets.showOnHome(owner, id, shown); }
+  setHomeLayout(owner: Agent, entries: unknown, sort?: unknown, density?: unknown): HomeEntryView[] { return this.d.widgets.setHomeLayout(owner, entries, sort, density); }
+  homeSort(owner: Agent): "az" | null { return this.d.widgets.homeSort(owner); }
+  homeDensity(owner: Agent): "spacious" | "between" | "compact" { return this.d.widgets.homeDensity(owner); }
   placeWidget(owner: Agent, entry: { id: string; widget: string; size: string; input?: Record<string, unknown> }): HomeEntryView[] { return this.d.widgets.placeWidget(owner, entry); }
   removeWidget(owner: Agent, capabilityId: string, name: string): Promise<BuildView> { return this.d.widgets.removeWidget(owner, capabilityId, name); }
   refreshHomeWidget(owner: Agent, key: string): Promise<HomeRefresh> { return this.d.widgets.refreshHomeWidget(owner, key); }
-  pressHomeWidget(owner: Agent, key: string, press: { operation: string; input?: unknown }, confirmed?: boolean): Promise<HomeRefresh | { confirm: true }> { return this.d.widgets.pressHomeWidget(owner, key, press, confirmed); }
+  pressHomeWidget(owner: Agent, key: string, press: { operation?: string; input?: unknown; tap?: string }, confirmed?: boolean): Promise<HomeRefresh | { confirm: true }> { return this.d.widgets.pressHomeWidget(owner, key, press, confirmed); }
   homeChanges(owner: Agent, since: string | null): ChangesView { return this.d.widgets.homeChanges(owner, since); }
 
   // ---------- housekeeping (platform/housekeeping.ts) ----------
@@ -506,7 +511,7 @@ export class Platform {
   settle(buildId: string): Promise<BuildView> { return this.d.builds.settle(buildId); }
   isRunning(buildId: string): boolean { return this.d.builds.isRunning(buildId); }
   stepState(buildId: string): BuildStepState | undefined { return this.d.builds.stepState(buildId); }
-  buildGlyph(buildId: string): Promise<{ svg: string; hue: number | null; saturation: number | null } | undefined> { return this.d.builds.buildGlyph(buildId); }
+  buildGlyph(buildId: string, held?: string): Promise<{ svg: string; hue: number | null; saturation: number | null } | undefined> { return this.d.builds.buildGlyph(buildId, held); }
   activeBuilds(): { buildId: string; capabilityId: string; kind: BuildKind; name: string; purpose: string; connection: boolean; state: BuildStepState }[] { return this.d.builds.activeBuilds(); }
   create(agent: Agent, req: { name: string; purpose: string; requirements: string; kind?: "capability" | "connection"; after?: string; widgets?: boolean; schedules?: ApprovedSchedule[]; conversation?: BuildTurn[]; held?: string; failed?: string } & ModelAsk): Promise<BuildView & { widgetsBuildId?: string }> { return this.d.builds.create(agent, req); }
   agentModelChoices(builder?: string): string[] { return this.d.builds.agentModelChoices(builder); }

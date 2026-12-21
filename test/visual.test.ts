@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
 import { createSocket } from "node:dgram";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { once } from "node:events";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
+import { type AddressInfo, connect, createServer as createTcpServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
@@ -14,9 +16,11 @@ import { widgetAppHtml } from "@hewntools/host-workerd/surface/widget-app.ts";
 import type { CapabilityBuilder } from "@hewntools/cli/builders/types.ts";
 import type { Platform } from "@hewntools/core/platform.ts";
 import type { Home } from "@hewntools/cli/home.ts";
-import { chromiumCheck, findBrowser, launchBrowser, type VisualCheck } from "@hewntools/cli/visual.ts";
+import { processes, signalGroup } from "@hewntools/cli/supervisor/group.ts";
+import { CALL_MAX_BYTES, chromiumCheck, findBrowser, launchBrowser, PHONE, removeLeftoverProfiles, serveCandidate, type VisualCheck } from "@hewntools/cli/visual.ts";
 import type { Validation } from "@hewntools/core/platform/validation.ts";
 import { editJson, platformWith, setup } from "./helpers.ts";
+import { ask, firstLine, sendAndDrop } from "./raw-http.ts";
 
 const FIX = resolve(import.meta.dirname, "fixtures");
 
@@ -236,6 +240,173 @@ test("the browser's fresh profile keeps WebRTC from sending UDP, as a preference
   }
 });
 
+test("a browser that doesn't get the pipe it is told to use (a wrapper that closes it) skips the check with the browser's own reason", async () => {
+  // A stand-in browser that says what Chromium says when file descriptors 3 and 4 are closed, and won't start.
+  const dir = mkdtempSync(join(tmpdir(), "hewn-fake-browser-"));
+  const bin = join(dir, "chrome");
+  writeFileSync(bin, `#!/bin/sh\necho "[1218/204125.722449:ERROR:headless/lib/headless_content_main_delegate.cc:250] Remote debugging pipe file descriptors are not open." >&2\nexit 1\n`, { mode: 0o755 });
+  // And one whose pipe closes a moment before it says so (as a full Chromium on Linux was seen to).
+  const late = join(dir, "chromium");
+  writeFileSync(late, `#!/bin/sh\nexec 3>&- 4>&-\nsleep 0.3\necho "[1219/171111.525493:ERROR:chrome/app/chrome_main_delegate.cc:1226] Remote debugging pipe file descriptors are not open." >&2\nexit 13\n`, { mode: 0o755 });
+  try {
+    const r = await chromiumCheck(bin)({ uiDir: dir, manifest: {}, invoke: async () => ({}) });
+    assert.equal(r.skipped, "the browser (chrome) didn't start: Remote debugging pipe file descriptors are not open.");
+    assert.deepEqual(r.errors, []);
+    assert.equal((await chromiumCheck(late)({ uiDir: dir, manifest: {}, invoke: async () => ({}) })).skipped, "the browser (chromium) didn't start: Remote debugging pipe file descriptors are not open.");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+describe("the check's own server: what a page under check sends it never ends Hewn", () => {
+  const browser = findBrowser();
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  /** A tool's page that runs `script`. */
+  const pageWith = (script = "") => {
+    const uiDir = mkdtempSync(join(tmpdir(), "hewn-ui-"));
+    writeFileSync(join(uiDir, "index.html"), `<!doctype html><html><head><script src="app.js"></script></head><body><main class="page">Hello</main></body></html>`);
+    writeFileSync(join(uiDir, "app.js"), script);
+    return uiDir;
+  };
+  /** The check's server for a page, on its port, with the session its page is given; `calls` counts the operations it was asked to run. */
+  const served = async () => {
+    const uiDir = pageWith();
+    const seen = { calls: 0 };
+    const site = await serveCandidate({ uiDir, manifest: {}, invoke: async () => (seen.calls++, {}) });
+    const session = /hewn_session=([^&]+)/.exec(new URL(site.url).hash)![1];
+    return { port: Number(new URL(site.url).port), session, seen, close: async () => (await site.close(), rmSync(uiDir, { recursive: true, force: true })) };
+  };
+  let session = "";
+  const post = (headers: string, body = "", as = `Authorization: Hewn ${session}\r\n`) => `POST /tools/candidate/api/invoke HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nConnection: close\r\n${as}${headers}\r\n\r\n${body}`;
+
+  test("an address it can't read is answered 400, a file's name that can't be one 404, and it keeps serving", async () => {
+    const s = await served();
+    try {
+      assert.equal(await ask(s.port, "/tools/candidate/"), "HTTP/1.1 200 OK");
+      for (const target of ["//", "http://[", "/tools/candidate/%", "/tools/candidate/%E0%A4%A"]) assert.equal(await ask(s.port, target), "HTTP/1.1 400 Bad Request", target);
+      for (const target of ["/tools/candidate/a%00/b", "/tools/candidate/a%00", `/tools/candidate/${"x".repeat(300)}/b`, `/tools/candidate/${"x".repeat(300)}`]) assert.equal(await ask(s.port, target), "HTTP/1.1 404 Not Found", target.slice(0, 40));
+      assert.equal(await ask(s.port, "/tools/candidate/"), "HTTP/1.1 200 OK", "the page is still served");
+    } finally {
+      await s.close();
+    }
+  });
+
+  test("a call whose body stops halfway, or is more than a call may carry, runs nothing, and it keeps serving", async () => {
+    const s = await served();
+    session = s.session;
+    try {
+      assert.equal(await firstLine(s.port, post("Content-Length: 19", `{"operation":"get"}`)), "HTTP/1.1 200 OK");
+      assert.equal(s.seen.calls, 1);
+      // Its sender is gone halfway through the body.
+      await sendAndDrop(s.port, post("Content-Length: 1000", `{"operation":`), 50);
+      await sleep(200);
+      // More than a call may carry: said by its length, refused before any of it is read; unsaid, when it has come.
+      assert.equal(await firstLine(s.port, post(`Content-Length: ${CALL_MAX_BYTES + 1}`)), "HTTP/1.1 413 Payload Too Large");
+      const chunk = "x".repeat(1 << 20);
+      // (That answer goes out while the rest of the body is still coming in, so its sender may see only the connection end.)
+      assert.match(await firstLine(s.port, post("Transfer-Encoding: chunked", `${chunk.length.toString(16)}\r\n${chunk}\r\n`.repeat(CALL_MAX_BYTES / chunk.length + 1))), /^(HTTP\/1\.1 413 Payload Too Large|closed)$/);
+      assert.equal(s.seen.calls, 1, "none of them ran an operation");
+      assert.equal(await firstLine(s.port, post("Content-Length: 19", `{"operation":"get"}`)), "HTTP/1.1 200 OK", "a call is still answered");
+    } finally {
+      await s.close();
+    }
+  });
+
+  test("only the page under check may call it: without the session its page was given, or with another, nothing runs (401)", async () => {
+    const s = await served();
+    try {
+      assert.notEqual(s.session, "visual-check", "a session of its own");
+      assert.ok(s.session.length >= 24, "not one to guess");
+      const other = await served();
+      try {
+        assert.notEqual(other.session, s.session, "each check its own");
+      } finally {
+        await other.close();
+      }
+      const call = `{"operation":"get"}`;
+      for (const as of ["", "Authorization: Hewn visual-check\r\n", `Authorization: Hewn ${s.session}x\r\n`, `Authorization: Bearer ${s.session}\r\n`, "Origin: null\r\n"]) {
+        assert.equal(await firstLine(s.port, post(`Content-Length: ${call.length}`, call, as)), "HTTP/1.1 401 Unauthorized", JSON.stringify(as));
+      }
+      assert.equal(await ask(s.port, "/tools/candidate/api/manifest"), "HTTP/1.1 401 Unauthorized", "nor its manifest");
+      assert.equal(s.seen.calls, 0, "nothing ran");
+      assert.equal(await firstLine(s.port, post(`Content-Length: ${call.length}`, call, `Authorization: Hewn ${s.session}\r\n`)), "HTTP/1.1 200 OK", "its own page's call runs");
+      assert.equal(s.seen.calls, 1);
+      assert.equal(await ask(s.port, "/tools/candidate/"), "HTTP/1.1 200 OK", "the page itself is served to the browser as before");
+    } finally {
+      await s.close();
+    }
+  });
+
+  test("its browser's proxy port answers nothing and closes a connection once its request has come, not before; one left open doesn't keep the check from ending", async () => {
+    const uiDir = pageWith();
+    const site = await serveCandidate({ uiDir, manifest: {}, invoke: async () => ({}) });
+    const got: string[] = [];
+    const opened = async () => {
+      const c = connect(site.proxyPort, "127.0.0.1").on("error", (e) => got.push(e.message)).on("data", (d) => got.push(String(d)));
+      await once(c, "connect");
+      return c;
+    };
+    const [asks, idle] = [await opened(), await opened()];
+    const [asksClosed, idleClosed] = [once(asks, "close"), once(idle, "close")];
+    try {
+      await new Promise((r) => setTimeout(r, 200));
+      assert.deepEqual([asks.readyState, idle.readyState], ["open", "open"], "not dropped before it has asked");
+      asks.write("GET http://example.org/went HTTP/1.1\r\nHost: example.org\r\n\r\n");
+      await asksClosed;
+      assert.equal(idle.readyState, "open");
+    } finally {
+      await site.close();
+      await idleClosed;
+      rmSync(uiDir, { recursive: true, force: true });
+    }
+    assert.deepEqual(got, [], "no answer, no reset");
+  });
+
+  test("the widget sheet's data only to the sheet: without its session, nothing (401)", async () => {
+    const uiDir = pageWith();
+    const site = await serveCandidate({ uiDir, manifest: {}, widgets: [], invoke: async () => ({}) });
+    try {
+      const port = Number(new URL(site.url).port);
+      const sheet = /hewn_session=([^&]+)/.exec(new URL(site.url).hash)?.[1];
+      assert.ok(sheet && sheet.length >= 24, "the sheet is given a session of its own");
+      assert.equal(await ask(port, "/api/sheet"), "HTTP/1.1 401 Unauthorized");
+      assert.equal(await firstLine(port, `GET /api/sheet HTTP/1.1\r\nHost: x\r\nAuthorization: Hewn ${sheet}\r\nConnection: close\r\n\r\n`), "HTTP/1.1 200 OK");
+    } finally {
+      await site.close();
+      rmSync(uiDir, { recursive: true, force: true });
+    }
+  });
+
+  test("what its page asks outside its own origin reaches no one else: a listener of another's on port 9 gets nothing", { skip: !browser && "no Chromium-based browser on this machine" }, async (t) => {
+    // Port 9 on every address: where an unprivileged account may listen (macOS lets it; Linux needs root for it).
+    const nine = createTcpServer((c) => (c.on("error", () => {}), c.once("data", (d) => (seen.push(String(d).split("\r\n")[0]), c.end("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")))));
+    const seen: string[] = [];
+    const listening = await new Promise<boolean>((done) => nine.once("error", () => done(false)).listen(9, "0.0.0.0", () => done(true)));
+    if (!listening) return t.skip("port 9 can't be listened on here (an unprivileged account can't take it)");
+    const uiDir = pageWith(`window.open("http://example.net/opened"); setTimeout(() => (location.href = "http://example.org/went"), 300);`);
+    try {
+      const r = await chromiumCheck(browser)({ uiDir, manifest: {}, invoke: async () => ({}) });
+      assert.equal(r.skipped, undefined);
+      assert.deepEqual(seen, [], "nothing reached it");
+    } finally {
+      nine.close();
+      rmSync(uiDir, { recursive: true, force: true });
+    }
+  });
+
+  test("a real headless browser: a page that asks for what the server can't read is checked to the end", { skip: !browser && "no Chromium-based browser on this machine" }, async () => {
+    // Its own folder, as its policy allows; the last is a navigation, which no policy of the page's covers.
+    const uiDir = pageWith(`fetch("%"); fetch("a%00/b"); fetch("x".repeat(300) + "/b"); setTimeout(() => (location.href = location.origin + "//"), 400);`);
+    try {
+      const r = await chromiumCheck(browser)({ uiDir, manifest: {}, invoke: async () => ({}) });
+      assert.equal(r.skipped, undefined);
+      assert.ok(r.screenshot && r.screenshotDark, "the check made its pictures");
+    } finally {
+      rmSync(uiDir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("the eyes: a candidate checked without promoting it, rendered whole on two screens, its defects measured", () => {
   let t: ReturnType<typeof setup>;
   beforeEach(() => (t = setup()));
@@ -420,7 +591,7 @@ describe("visual validation: widgets", () => {
   });
 
   test("a fit the check couldn't measure on this machine is said in the build's log, and doesn't fail it", async () => {
-    const note = "the widgets' fit isn't measured: this machine has none of Arial, Liberation Sans or Arimo (on Linux, install fonts-liberation)";
+    const note = "the widgets' fit, tap sizes and icon corner aren't measured: this machine has none of Arial, Liberation Sans or Arimo (on Linux, install fonts-liberation)";
     const platform = platformWith(t.home, () => widgetCounter, { attempts: 1, visualCheck: async () => ({ errors: [], screenshot: Buffer.from("png"), notes: [note] }) });
     const done = await build(platform);
     assert.equal(done.status, "promoted", done.log.join("\n"));
@@ -516,19 +687,535 @@ describe("visual validation: widgets", () => {
       assert.deepEqual(r.errors.filter((e) => !/doesn't fit/.test(e)), [], "nothing else went wrong");
       return !r.errors.some((e) => /doesn't fit/.test(e));
     };
-    // SF fits a bold "Done today" here with a pixel or two to spare: too close, it's cut. A wider system-ui (Liberation
-    // Mono on a Linux machine with only the Liberation fonts) would cut it too, but also text that fits everywhere else.
-    const progress = (label: string) => ({ template: "progress", value: 0, max: 4, label, caption: "0 of 4", buttons: [{ label: "Done: Stretch for ten mi", operation: "check_in@1" }] });
-    assert.equal(await fits(progress("Done today")), false, "at the edge of SF: cut");
-    assert.equal(await fits(progress("Done")), true);
-    // Six of these fit, here and on Linux with Liberation Sans; seven don't. Measured in Liberation Mono, three would.
+    // At Home's boxes (#263: small 158 × 158, large 338 × 354), in fonts as wide as SF on every machine (#324): twelve
+    // of these fit a small widget, thirteen don't; seventy fit a large one above its buttons, seventy-one don't.
     const text = (n: number) => ({ template: "text", text: "notion ".repeat(n).trim() });
-    assert.equal(await fits(text(6)), true, "6 fit");
-    assert.equal(await fits(text(7)), false, "7 don't");
-    // A large widget's buttons wrap to a second row when they don't fit one, and buttons don't inherit letter-spacing:
-    // measured as wide as SF, two "Mark it done" take two rows, and forty "notion" no longer fit above them.
-    const withButtons = (label: string) => ({ ...text(40), buttons: [label, label].map((l) => ({ label: l, operation: "x@1" })) });
-    assert.equal(await fits(withButtons("Done"), "large"), true, "one row of buttons");
-    assert.equal(await fits(withButtons("Mark it done"), "large"), false, "two rows of buttons");
+    assert.equal(await fits(text(12)), true, "12 fit");
+    assert.equal(await fits(text(13)), false, "13 don't");
+    const progress = { template: "progress", value: 0, max: 4, label: "Done", caption: "0 of 4", buttons: [{ label: "Done: Stretch for ten mi", operation: "check_in@1" }] };
+    assert.equal(await fits(progress), true);
+    const withButtons = (n: number) => ({ ...text(n), buttons: ["Done", "Done"].map((l) => ({ label: l, operation: "x@1" })) });
+    assert.equal(await fits(withButtons(70), "large"), true, "70 fit above the buttons");
+    assert.equal(await fits(withButtons(71), "large"), false, "71 don't");
+  });
+
+  test("a list shows the rows its box holds and counts the rest; in a chat, where the card grows with its rows, its size says how many; a large widget's buttons wrap to a second row (#263); a box that grows gets its rows back (#378)", { skip: !anyBrowser && "no Chromium-based browser on this machine" }, async () => {
+    // The chat's page styles its card as tall as its content (#w .jw { height: auto }): its own CSS, with Home's boxes beside it.
+    const chat = /<style>([\s\S]*)<\/style>/.exec(await widgetAppHtml(sourceAsset))![1];
+    const html = `<!doctype html><meta charset="utf-8"><style>${chat}</style><style>.box { margin: 8px; } .box.small { width: 158px; height: 158px; } .box.medium { width: 338px; height: 158px; } .box.large { width: 338px; height: 354px; } .grows { transition: width .2s ease, height .2s ease; }</style>
+<div id="home"></div><div id="w"></div><div id="buttons"></div><div id="shown" class="box small"></div><div id="kept" class="box small grows"></div>
+<script type="module">
+import { renderWidget } from "/platform-ui/widgets.js";
+const view = { template: "list", items: ["One", "Two", "Three", "Four", "Five"].map((title) => ({ title, detail: "A line under it" })) };
+for (const size of ["small", "medium", "large"]) {
+  const box = document.getElementById("home").appendChild(Object.assign(document.createElement("div"), { className: "box " + size }));
+  renderWidget(box, view, { size, title: "List" });
+  renderWidget(document.getElementById("w").appendChild(document.createElement("div")), view, { size, title: "List" });
+}
+const long = { template: "text", text: "A note.", buttons: [1, 2].map((n) => ({ label: "Mark the whole thing as done today", operation: "done@" + n })) };
+for (const size of ["medium", "large"]) renderWidget(document.getElementById("buttons").appendChild(Object.assign(document.createElement("div"), { className: "box " + size })), long, { size, title: "Note", onButton: () => {} });
+renderWidget(document.getElementById("shown"), { ...view, reveal: "A long answer. ".repeat(30) }, { size: "small", title: "List" });
+// A box that changes size over a moment and keeps the widget it has.
+renderWidget(document.getElementById("kept"), view, { size: "small", title: "List" });
+</script>`;
+    // A widget's preview as Info and the add sheet draw it (widgetPreview, web/app/widgets.js), with the web client's
+    // own styles: a size switch sets the box's class, which animates its width and height, and draws the widget anew.
+    const [ui, app] = [text((await sourceAsset("platform-ui/ui.css"))!), text((await sourceAsset("web/app.css"))!)];
+    const previewHtml = `<!doctype html><meta charset="utf-8"><style>${ui}</style><style>${app}</style>
+<div class="widget-preview-stage"><div id="preview" class="widget-preview w-small"><div class="widget-slot"></div></div></div>
+<script type="module">
+import { renderWidget } from "/platform-ui/widgets.js";
+const view = { template: "list", items: ["One", "Two", "Three", "Four", "Five"].map((title) => ({ title, detail: "A line under it" })) };
+window.draw = (size) => {
+  const preview = document.getElementById("preview");
+  preview.className = "widget-preview w-" + size;
+  renderWidget(preview.firstElementChild, view, { size, title: "List" });
+};
+draw("small");
+</script>`;
+    const server = createServer(async (req, res) => {
+      const own = req.url === "/" ? html : req.url === "/preview" ? previewHtml : undefined;
+      const asset = own ? undefined : await sourceAsset(req.url!.slice(1));
+      if (!own && !asset) return void res.writeHead(404).end();
+      res.writeHead(200, { "content-type": own ? "text/html" : "text/javascript" }).end(asset ? text(asset) : own);
+    }).listen(0, "127.0.0.1");
+    const b = await launchBrowser(anyBrowser!);
+    try {
+      const page = await b.page({ name: "lists", width: 800, height: 1400, mobile: false, scale: 1 });
+      await page.goto(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`, 500);
+      const shown = (within: string) => page.eval<string[]>(`[...document.querySelectorAll(${JSON.stringify(`${within} .jw`)})].map((w) => w.querySelectorAll(".jw-item").length + " " + (w.querySelector(".jw-more")?.textContent ?? "all"))`);
+      assert.deepEqual(page.errors, []);
+      // Home's boxes, small, medium, large: a small and a medium one are as tall, and hold two of these two-line rows above the count.
+      assert.deepEqual(await shown("#home"), ["2 +3 more", "2 +3 more", "5 all"]);
+      // A chat: two rows, three, all five, as before the boxes.
+      assert.deepEqual(await shown("#w"), ["2 +3 more", "3 +2 more", "5 all"]);
+      // Two buttons too long for one row of a 338 px card: a medium one keeps them on a row and cuts their labels, a
+      // large one puts the second under the first, each label whole.
+      const rows = await page.eval<[rows: number, cut: boolean][]>(`[...document.querySelectorAll("#buttons .jw")].map((w) => { const all = [...w.querySelectorAll(".jw-buttons .jw-button")]; return [new Set(all.map((b) => b.offsetTop)).size, all.some((b) => b.scrollWidth > b.clientWidth)]; })`);
+      assert.deepEqual(rows, [[1, true], [2, false]]);
+      // "Show" swaps a list for its hidden text: the fit leaves that text alone, however long, and counts no "+N more"
+      // under it.
+      await page.eval(`document.querySelector("#shown .jw-show").click()`);
+      await new Promise((r) => setTimeout(r, 400));
+      assert.deepEqual(await page.eval(`[!!document.querySelector("#shown .jw-reveal"), document.querySelector("#shown .jw-more")?.textContent ?? null]`), [true, null]);
+      // A box that grows over a moment (hewn #378): the list is first fitted while the box is still small; grown, it
+      // has every row. Small again, two rows and the count, as before.
+      const grow = async (size: string) => {
+        await page.eval(`document.getElementById("kept").className = "box grows ${size}"`);
+        await new Promise((r) => setTimeout(r, 700));
+        return shown("#kept");
+      };
+      assert.deepEqual(await shown("#kept"), ["2 +3 more"]);
+      assert.deepEqual(await grow("large"), ["5 all"]);
+      assert.deepEqual(await grow("small"), ["2 +3 more"]);
+      // The same in a widget's preview, where the switch draws the widget anew: small to large shows all five rows,
+      // back to small two and the count, medium (as tall as small) the same, large all five again.
+      const preview = await b.page({ name: "preview", width: 800, height: 600, mobile: false, scale: 1 });
+      await preview.goto(`http://127.0.0.1:${(server.address() as AddressInfo).port}/preview`, 700);
+      assert.deepEqual(preview.errors, []);
+      const at = async (size?: string) => {
+        if (size) await preview.eval(`draw(${JSON.stringify(size)})`), await new Promise((r) => setTimeout(r, 700));
+        return preview.eval<string>(`(() => { const w = document.querySelector("#preview .jw"); return w.querySelectorAll(".jw-item").length + " " + (w.querySelector(".jw-more")?.textContent ?? "all") + " in " + w.offsetWidth + "×" + w.offsetHeight; })()`);
+      };
+      assert.equal(await at(), "2 +3 more in 158×158");
+      assert.equal(await at("large"), "5 all in 338×354");
+      assert.equal(await at("small"), "2 +3 more in 158×158");
+      assert.equal(await at("medium"), "2 +3 more in 338×158");
+      assert.equal(await at("large"), "5 all in 338×354");
+    } finally {
+      await b.close();
+      server.close();
+    }
+  });
+});
+
+describe("a start's look for leftover profile folders (#420)", () => {
+  /** A profile folder nothing was added to for five minutes, in `dir`. */
+  const old = (dir: string, name: string) => {
+    const before = new Date(Date.now() - 5 * 60_000);
+    mkdirSync(join(dir, name));
+    utimesSync(join(dir, name), before, before);
+  };
+  const left = (dir: string) => readdirSync(dir).sort();
+
+  test("the only old folder is one this process has open: the processes aren't listed, and it stays", () => {
+    const dir = mkdtempSync(join(tmpdir(), "hewn-leftover-"));
+    try {
+      old(dir, "hewn-browser-mine00");
+      let listed = 0;
+      removeLeftoverProfiles(dir, new Set(["hewn-browser-mine00"]), () => (listed++, [[1, "init"]]));
+      assert.equal(listed, 0, "no listing");
+      assert.deepEqual(left(dir), ["hewn-browser-mine00"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a folder whose browser is gone is still removed, one whose browser runs stays, and with no list nothing is removed", () => {
+    const dir = mkdtempSync(join(tmpdir(), "hewn-leftover-"));
+    try {
+      for (const name of ["hewn-browser-mine00", "hewn-browser-gone00", "hewn-browser-runs00"]) old(dir, name);
+      const open = new Set(["hewn-browser-mine00"]);
+      removeLeftoverProfiles(dir, open, () => []);
+      assert.deepEqual(left(dir), ["hewn-browser-gone00", "hewn-browser-mine00", "hewn-browser-runs00"], "processes that can't be listed: nothing is removed");
+      removeLeftoverProfiles(dir, open, () => [[1, "init"], [2, `chrome --user-data-dir=${join(dir, "hewn-browser-runs00")}`]]);
+      assert.deepEqual(left(dir), ["hewn-browser-mine00", "hewn-browser-runs00"], "only the folder whose browser is gone");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a real start: its own folder is left out while its browser is open, and is let go by its close()", { skip: !findBrowser() && "no Chromium-based browser on this machine", timeout: 60_000 }, async () => {
+    // The browser's folder is in the system's temp folder (no Hewn home here); a folder of the same name, old, in a
+    // folder of the test's own stands for it, so other old folders in the temp folder play no part. Other test files
+    // start browsers there at the same time: this one's folder is read from the command line of the browser that
+    // has this start's own flag, a switch Chromium doesn't know and leaves alone.
+    const marker = `--hewn-test-start=${process.pid}-${Date.now()}`;
+    const dir = mkdtempSync(join(tmpdir(), "hewn-leftover-"));
+    const b = await launchBrowser(findBrowser()!, { flags: [marker] });
+    let closed = false;
+    try {
+      const command = processes().find(([, line]) => line.includes(marker))?.[1] ?? "";
+      const mine = /--user-data-dir=\S*?(hewn-browser-[^\s/]+)/.exec(command)?.[1] ?? "";
+      assert.ok(mine, "the start made its profile folder");
+      old(dir, mine);
+      let listed = 0;
+      const list = (): [number, string][] => (listed++, [[1, "init"]]);
+      removeLeftoverProfiles(dir, undefined, list);
+      assert.equal(listed, 0, "no listing while its browser is open");
+      assert.deepEqual(left(dir), [mine]);
+      await b.close();
+      closed = true;
+      removeLeftoverProfiles(dir, undefined, list);
+      assert.equal(listed, 1, "after close() the folder counts again");
+      assert.deepEqual(left(dir), [], "and, its browser gone, it is removed");
+    } finally {
+      if (!closed) await b.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("the check's browser takes what Hewn asks over its pipe only, and keeps no download", () => {
+  const browser = findBrowser();
+  const skip = !browser && "no Chromium-based browser on this machine";
+  /** The TCP ports process `pid` listens on: on Linux from /proc, elsewhere (macOS) from lsof, for that one process. */
+  const listening = (pid: number): string[] => {
+    if (existsSync("/proc/self/stat")) {
+      const inodes = new Set<string>();
+      for (const fd of readdirSync(`/proc/${pid}/fd`)) {
+        try {
+          const m = /^socket:\[(\d+)\]$/.exec(readlinkSync(`/proc/${pid}/fd/${fd}`));
+          if (m) inodes.add(m[1]);
+        } catch {
+          // closed meanwhile
+        }
+      }
+      return ["tcp", "tcp6"].flatMap((f) =>
+        readFileSync(`/proc/${pid}/net/${f}`, "utf8")
+          .split("\n")
+          .slice(1)
+          .map((l) => l.trim().split(/\s+/))
+          .filter((c) => c[3] === "0A" && inodes.has(c[9]))
+          .map((c) => c[1]),
+      );
+    }
+    const r = spawnSync("lsof", ["-nP", "-a", "-p", String(pid), "-iTCP", "-sTCP:LISTEN", "-Fn"], { encoding: "utf8" });
+    return (r.stdout ?? "").split("\n").filter((l) => l.startsWith("n")).map((l) => l.slice(1));
+  };
+  /** A wrapper that writes its process id and arguments to `said`, then becomes the browser. */
+  const saying = (dir: string) => {
+    const said = join(dir, "said");
+    const wrapper = join(dir, "browser");
+    writeFileSync(wrapper, `#!/bin/sh\nprintf '%s\\n' "$$" "$@" > "${said}"\nexec "${browser}" "$@"\n`, { mode: 0o755 });
+    return { wrapper, said: () => readFileSync(said, "utf8").trim().split("\n") };
+  };
+
+  test("it listens on no port and leaves no port's file: a page is drawn and read all the same", { skip, timeout: 60_000 }, async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hewn-pipe-"));
+    const { wrapper, said } = saying(dir);
+    const b = await launchBrowser(wrapper);
+    try {
+      const [pid, ...args] = said();
+      assert.deepEqual(args.filter((a) => a.startsWith("--remote-debugging-port")), [], "no DevTools port asked for");
+      const profile = args.find((a) => a.startsWith("--user-data-dir="))!.slice("--user-data-dir=".length);
+      const p = await b.page(PHONE);
+      await p.goto(`data:text/html,<p id="x">drawn</p>`, 100);
+      assert.equal(await p.eval(`document.getElementById("x").textContent`), "drawn");
+      assert.ok((await p.shot()).length > 0, "a picture");
+      await p.close();
+      assert.deepEqual(listening(Number(pid)), [], "the browser listens on no port");
+      assert.equal(existsSync(join(profile, "DevToolsActivePort")), false, "nor says where one is");
+    } finally {
+      await b.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a download its page starts is refused: nothing lands in the home of the account it runs as, nor in its profile", { skip, timeout: 60_000 }, async () => {
+    // The check runs in a process of its own, with a home of the test's (a full browser downloads into the home's
+    // Downloads; the headless shell has no folder for them and keeps nothing either way).
+    const dir = mkdtempSync(join(tmpdir(), "hewn-download-"));
+    const home = join(dir, "home");
+    const temp = join(dir, "tmp");
+    mkdirSync(join(home, "Downloads"), { recursive: true });
+    mkdirSync(temp);
+    const { wrapper, said } = saying(dir);
+    const CHECK = `import { launchBrowser, PHONE } from "@hewntools/cli/visual.ts";
+const b = await launchBrowser(process.argv[1]);
+const p = await b.page(PHONE);
+await p.goto("data:text/html,<a id=d download=hewn-download-probe.txt href=data:text/plain,probe>x</a><script>d.click()</script>", 3000);
+const profile = (await import("node:fs")).readFileSync(process.argv[2], "utf8").trim().split("\\n").find((a) => a.startsWith("--user-data-dir=")).slice(16);
+console.log(JSON.stringify((await import("node:fs")).readdirSync(profile, { recursive: true }).filter((f) => String(f).includes("hewn-download-probe"))));
+await b.close();`;
+    try {
+      const run = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", "--input-type=module", "-e", CHECK, wrapper, join(dir, "said")], {
+        cwd: join(import.meta.dirname, ".."),
+        env: { ...process.env, HOME: home, TMPDIR: temp, XDG_DOWNLOAD_DIR: join(home, "Downloads") },
+        stdio: ["ignore", "pipe", "inherit"],
+      });
+      let out = "";
+      run.stdout!.on("data", (d) => (out += d));
+      assert.deepEqual(await once(run, "exit"), [0, null]);
+      assert.ok(said().length > 1, "the browser started");
+      assert.deepEqual(JSON.parse(out), [], "nothing in its profile");
+      assert.deepEqual((readdirSync(home, { recursive: true }) as string[]).filter((f) => f.includes("hewn-download-probe")), [], "nothing in its home");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("the browser ends with the process that started it (#388)", () => {
+  // On every machine with a browser: the system closes the browser's pipe on macOS and on Linux alike.
+  const browser = findBrowser();
+  const skip = !browser && "no Chromium-based browser on this machine";
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  /**
+   * What a process of its own runs: it starts the browser, as a check does. With "close" it says "closing", closes the
+   * browser and ends by itself. Otherwise it says "started" and never closes it. Either way it ends after a minute at the latest,
+   * so that a test run that is itself killed leaves nothing for long. With "another", it runs as if it were another
+   * user.
+   */
+  const STARTER = `import { launchBrowser } from "@hewntools/cli/visual.ts";
+const [, browser, how, user] = process.argv;
+const limit = setTimeout(() => process.exit(1), 60_000);
+if (how === "close") limit.unref();
+const uid = process.getuid();
+if (user === "another") process.getuid = () => uid + 1;
+const b = await launchBrowser(browser);
+if (how === "close") (console.log("closing"), await b.close());
+else console.log("started");`;
+  /**
+   * Start that process with `dir` as its temp folder: a process with no Hewn home (these tests, the bench) has the
+   * browser's profile there. It leads a process group of its own, which is stopped after each test: a failing run
+   * leaves no browser. `timeout` is spawn's own.
+   */
+  const groups: number[] = [];
+  afterEach(() => {
+    for (const group of groups.splice(0)) signalGroup(group, "SIGKILL", true);
+  });
+  const start = (dir: string, opts: { close?: boolean; timeout?: number; user?: "another"; path?: string; browser?: string } = {}) => {
+    const proc = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", "--input-type=module", "-e", STARTER, opts.browser ?? browser!, opts.close ? "close" : "hold", opts.user ?? "this"], {
+      cwd: join(import.meta.dirname, ".."),
+      env: { ...process.env, TMPDIR: dir, ...(opts.path ? { PATH: opts.path } : {}) },
+      stdio: ["ignore", "pipe", "inherit"],
+      detached: true,
+      ...(opts.timeout ? { timeout: opts.timeout } : {}),
+    });
+    groups.push(proc.pid!);
+    const exit = once(proc, "exit") as Promise<[number | null, NodeJS.Signals | null]>;
+    const started = Promise.race([once(proc.stdout!, "data").then(() => true), exit.then(() => false)]);
+    // How it ended, or that it hasn't after half a minute: a test never waits for good on a process that hangs.
+    const ended = Promise.race([exit, new Promise<"still running">((r) => setTimeout(r, 30_000, "still running").unref())]);
+    return { proc, exit, started, ended };
+  };
+  const scratch = () => mkdtempSync(join(tmpdir(), "hewn-starter-"));
+  /**
+   * The profile folders in `dir`. A start's close() removes its own, trying for three seconds while something still
+   * writes to it (#402); one it couldn't remove by then stays for the next start. So a test of something else names
+   * the folders it means.
+   */
+  const profiles = (dir: string) => readdirSync(dir).filter((name) => name.startsWith("hewn-browser-")).sort();
+  /** A profile folder from before, in `dir`: nothing was added to it for five minutes. */
+  const settled = (dir: string, name: string) => {
+    const before = new Date(Date.now() - 5 * 60_000);
+    mkdirSync(join(dir, name), { recursive: true });
+    utimesSync(join(dir, name), before, before);
+  };
+  /** How many running processes have `name` in their command line: a browser and its helpers have their profile folder's. */
+  const running = (name: string) => processes().filter(([, command]) => command.includes(name)).length;
+  /** Whether no process has `name` in its command line any more, a few seconds on (a full browser takes five to quit). */
+  const gone = async (name: string) => {
+    for (const until = Date.now() + 20_000; running(name) && Date.now() < until; ) await sleep(200);
+    return running(name) === 0;
+  };
+
+  test("a SIGKILL to the process: no browser is left a few seconds later, and the next start removes the profile folder it left", { skip, timeout: 120_000 }, async () => {
+    const dir = scratch();
+    const first = start(dir);
+    try {
+      assert.equal(await first.started, true, "the browser started");
+      const [profile] = profiles(dir);
+      assert.ok(running(profile) > 0, "the browser runs");
+      first.proc.kill("SIGKILL");
+      await first.exit;
+      assert.equal(await gone(profile), true, "no browser is left");
+      assert.deepEqual(profiles(dir), [profile], "its profile folder stays: nothing was there to remove it");
+      settled(dir, profile);
+      assert.deepEqual(await start(dir, { close: true }).ended, [0, null], "the next start, and its close()");
+      assert.equal(profiles(dir).includes(profile), false, "the next start removed it");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("the same when a timeout ends the process (spawn's `timeout`, a SIGTERM: no close() runs)", { skip, timeout: 180_000 }, async () => {
+    // The timeout must end a browser that is up: on a machine too busy to start one in 5 s, a longer one is tried.
+    for (let timeout = 5_000; ; timeout *= 2) {
+      const dir = scratch();
+      const starter = start(dir, { timeout });
+      try {
+        const started = await starter.started;
+        const [, signal] = await starter.exit;
+        if (!started && timeout < 40_000) continue;
+        assert.equal(started, true, "the browser started before the timeout");
+        assert.equal(signal, "SIGTERM");
+        const [profile] = profiles(dir);
+        assert.equal(await gone(profile), true, "no browser is left");
+        return;
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+  });
+
+  test("a start removes only a profile folder whose browser is gone: not one a browser still runs on, one made a moment ago, or another user's", { skip, timeout: 120_000 }, async () => {
+    const dir = scratch();
+    const [left, inUse, fresh] = ["hewn-browser-left00", "hewn-browser-inuse0", "hewn-browser-fresh0"];
+    /** Which of the three are still there. */
+    const kept = () => profiles(dir).filter((name) => [left, inUse, fresh].includes(name));
+    // A stand-in for a browser that still runs on its profile folder: a process with the folder in its command line.
+    const other = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60_000)", "--", `--user-data-dir=${join(dir, inUse)}`], { stdio: "ignore" });
+    try {
+      settled(dir, left);
+      settled(dir, inUse);
+      mkdirSync(join(dir, fresh));
+      assert.deepEqual(await start(dir, { close: true, user: "another" }).ended, [0, null]);
+      assert.deepEqual(kept(), [fresh, inUse, left], "another user's start removes none of them");
+      // Where the processes are read from `ps` (macOS): a `ps` that prints a line and fails gives no list, and with no
+      // list nothing is removed. Linux reads /proc, which is always there.
+      if (!existsSync("/proc/self/stat")) {
+        const bin = join(dir, "bin");
+        mkdirSync(bin);
+        writeFileSync(join(bin, "ps"), "#!/bin/sh\necho '    1 /sbin/launchd'\nexit 1\n", { mode: 0o755 });
+        assert.deepEqual(await start(dir, { close: true, path: bin }).ended, [0, null]);
+        assert.deepEqual(kept(), [fresh, inUse, left], "a start that can't list the processes removes none of them");
+      }
+      assert.deepEqual(await start(dir, { close: true }).ended, [0, null]);
+      assert.deepEqual(kept(), [fresh, inUse]);
+    } finally {
+      other.kill("SIGKILL");
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a wrapper that starts the browser as its own child, not with exec: close() still ends the browser, and the process ends by itself", { skip, timeout: 60_000 }, async () => {
+    const dir = scratch();
+    const wrapper = join(dir, "browser");
+    writeFileSync(wrapper, `#!/bin/sh\n"${browser}" "$@"\n`, { mode: 0o755 });
+    const starter = start(dir, { close: true, browser: wrapper });
+    try {
+      assert.deepEqual(await starter.ended, [0, null]);
+      assert.equal(await gone(dir), true, "no browser is left");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  /**
+   * Whether a folder without write permission can't be emptied here: not as root, nor on a file system that ignores
+   * modes. Where it can, the tests that hold a folder by its mode would pass without what they test.
+   */
+  const modesHold = (() => {
+    const probe = mkdtempSync(join(tmpdir(), "hewn-mode-"));
+    try {
+      mkdirSync(join(probe, "held"));
+      writeFileSync(join(probe, "held", "x"), "");
+      chmodSync(join(probe, "held"), 0o555);
+      try {
+        rmSync(join(probe, "held"), { recursive: true });
+        return false;
+      } catch {
+        return true;
+      }
+    } finally {
+      if (existsSync(join(probe, "held"))) chmodSync(join(probe, "held"), 0o755);
+      rmSync(probe, { recursive: true, force: true });
+    }
+  })();
+  const held = !modesHold && "a folder without write permission can still be emptied here (root, or a file system that ignores modes)";
+
+  test("close() removes the profile folder also when it can't be removed for a moment after the browser is gone (#402)", { skip: skip || held, timeout: 60_000 }, async () => {
+    const dir = scratch();
+    // Like a helper process of the browser that ends a moment after it: a folder in the profile that can't be emptied
+    // (no write permission on it) until a second after the browser is gone. Every try in that second fails, on every
+    // system; a try after it succeeds.
+    const wrapper = join(dir, "browser");
+    writeFileSync(
+      wrapper,
+      `#!/bin/sh
+set -e
+for a in "$@"; do case "$a" in --user-data-dir=*) profile="\${a#--user-data-dir=}" ;; esac; done
+mkdir -p "$profile/held" && : > "$profile/held/x" && chmod 555 "$profile/held"
+: > "${join(dir, "holding")}"
+( while kill -0 $$ 2>/dev/null; do sleep 0.05; done; sleep 1; chmod 755 "$profile/held" ) </dev/null >/dev/null 2>&1 3>&- 4>&- &
+exec "${browser}" "$@"
+`,
+      { mode: 0o755 },
+    );
+    const starter = start(dir, { close: true, browser: wrapper });
+    try {
+      assert.deepEqual(await starter.ended, [0, null]);
+      assert.ok(existsSync(join(dir, "holding")), "the wrapper held the folder");
+      assert.deepEqual(profiles(dir), [], "close() removed the folder");
+      assert.equal(await gone(dir), true, "no browser is left");
+    } finally {
+      // A failure above can leave the folder held: it is let go, so the failure is what's said.
+      for (const name of profiles(dir)) if (existsSync(join(dir, name, "held"))) chmodSync(join(dir, name, "held"), 0o755);
+      signalGroup(starter.proc.pid!, "SIGKILL", true);
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("close() waits for the browser's helpers before it removes the profile folder: one that writes to it after the browser is gone leaves nothing (#402)", { skip, timeout: 60_000 }, async () => {
+    const dir = scratch();
+    // Like a helper process of the browser, which ends a moment after it and may write to the profile until then: a
+    // process with the folder in its command line (a fork of the wrapper keeps the wrapper's) that writes to it half a
+    // second after the browser is gone, then ends. Removed at once, the folder would be made again.
+    const wrapper = join(dir, "browser");
+    writeFileSync(
+      wrapper,
+      `#!/bin/sh
+for a in "$@"; do case "$a" in --user-data-dir=*) profile="\${a#--user-data-dir=}" ;; esac; done
+( while kill -0 $$ 2>/dev/null; do sleep 0.05; done; sleep 0.5; mkdir -p "$profile/late" && : > "$profile/late/x"; : > "${join(dir, "wrote")}" ) </dev/null >/dev/null 2>&1 3>&- 4>&- &
+exec "${browser}" "$@"
+`,
+      { mode: 0o755 },
+    );
+    const starter = start(dir, { close: true, browser: wrapper });
+    try {
+      assert.deepEqual(await starter.ended, [0, null]);
+      // The helper's write, however late it comes after close().
+      for (const until = Date.now() + 10_000; !existsSync(join(dir, "wrote")) && Date.now() < until; ) await sleep(50);
+      assert.ok(existsSync(join(dir, "wrote")), "the helper wrote to the profile");
+      assert.deepEqual(profiles(dir), [], "close() removed the folder after the helper's write");
+      assert.equal(await gone(dir), true, "no browser is left");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("close() gives up on a folder it can't remove: it returns in a bounded time and leaves the folder to the next start (#402)", { skip: skip || held, timeout: 60_000 }, async () => {
+    const dir = scratch();
+    // A folder in the profile that can't be emptied (no write permission on it): every try fails, as with something
+    // that never stops writing.
+    const wrapper = join(dir, "browser");
+    writeFileSync(
+      wrapper,
+      `#!/bin/sh
+for a in "$@"; do case "$a" in --user-data-dir=*) profile="\${a#--user-data-dir=}" ;; esac; done
+mkdir -p "$profile/kept" && : > "$profile/kept/x" && chmod 555 "$profile/kept"
+exec "${browser}" "$@"
+`,
+      { mode: 0o755 },
+    );
+    const starter = start(dir, { close: true, browser: wrapper });
+    try {
+      // From "closing" on, close() alone: at most 3 s for the browser to go and 3.15 s of tries, with room for a slow machine.
+      // ("closing" is its first line; a starter that ends before it says nothing, and the test fails here, not later.)
+      assert.equal(await starter.started, true, "it got as far as close()");
+      const closing = Date.now();
+      assert.deepEqual(await starter.ended, [0, null]);
+      const took = Date.now() - closing;
+      assert.ok(took < 3000 + 3150 + 4000, `close() returned after ${took} ms`);
+      assert.equal(profiles(dir).length, 1, "the folder is left for the next start");
+      assert.equal(await gone(dir), true, "no browser is left");
+    } finally {
+      for (const name of profiles(dir)) if (existsSync(join(dir, name, "kept"))) chmodSync(join(dir, name, "kept"), 0o755);
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a normal close() works as before: the browser is gone, its profile folder too, and the process ends by itself", { skip, timeout: 60_000 }, async () => {
+    const dir = scratch();
+    const starter = start(dir, { close: true });
+    try {
+      assert.deepEqual(await starter.ended, [0, null]);
+      assert.deepEqual(profiles(dir), []);
+      assert.equal(await gone(dir), true, "no browser is left");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

@@ -13,6 +13,8 @@ body > .wallpaper { position: fixed; }
 /* Top bar: brand lock-up left, glass nav right. Moment screens put a back button there instead. */
 .topbar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: var(--s4); min-height: 80px; padding: 20px var(--s6); }
 .topbar-left { justify-self: start; display: flex; align-items: center; min-width: 0; }
+/* Edit Home's bar: the order's two choices beside + Add widget. */
+.topbar-left > .glass-bar + .glass-bar { margin-left: var(--s2); }
 .topbar-center { justify-self: center; min-width: 0; }
 .topbar-right { justify-self: end; display: flex; align-items: center; gap: var(--s2); }
 .topbar-left:empty, .topbar-center:empty, .topbar-right:empty { display: block; }
@@ -21,7 +23,8 @@ body > .wallpaper { position: fixed; }
 .brand-link:hover { color: var(--text); }
 .brand-name { font-size: 17px; font-weight: 650; letter-spacing: var(--track-tight); }
 .glass-bar > a { display: inline-flex; align-items: center; text-decoration: none; font-size: var(--fs-sm); font-weight: 550; }
-.glass-bar > a:hover, .glass-bar > button:hover { color: var(--text); }
+/* Not a .primary button (Edit Home's Done): it keeps its own text colour on its green. */
+.glass-bar > a:hover, .glass-bar > button:not(.primary):hover { color: var(--text); }
 .notice > span { min-width: 0; overflow-wrap: anywhere; }
 /* The tool a change needs, named in its note's sentence: inline text, so its name sits on the line with the words around
    it and a long one wraps like them; its icon on the line's middle. */
@@ -60,6 +63,12 @@ body > .wallpaper { position: fixed; }
 .column { width: min(var(--w, 760px), 100% - var(--s6)); margin: 0 auto; padding: var(--s4) 0 var(--s7); display: flex; flex-direction: column; gap: var(--s4); }
 .actions.between { justify-content: space-between; }
 .menu.context { position: fixed; z-index: 60; }
+/* One lifted into the top layer from inside a dialog (an open folder's panel): placed by its left and top alone. */
+.menu.context[popover]:not(.sheet) { inset: auto; width: auto; height: auto; margin: 0; overflow: visible; color: inherit; }
+/* A line of words on top of a menu's choices, wrapped where it's long. */
+.menu > .menu-note { max-width: 260px; padding: var(--s1) 10px; font-size: var(--fs-sm); color: var(--text-2); overflow-wrap: anywhere; }
+/* On a desktop, with the room its menu's lines have (parts.css). */
+@media (pointer: fine) { .menu.context:not(.sheet) > .menu-note { padding: 6px 12px; line-height: 1.45; } }
 .dialog { display: flex; flex-direction: column; gap: var(--s4); padding: 28px; }
 .dialog:not([open]) { display: none; }
 .dialog > .actions { margin-top: 0; }
@@ -78,48 +87,140 @@ code.token { overflow-wrap: anywhere; }
 .first-make input { flex: 1; }
 @media (max-width: 720px) { .first-run { padding: 0 var(--s5) var(--s7); } .first-run .first-display { font-size: var(--fs-3xl); } }
 
-/* A2 Home: a 6-column grid of 124px cells, centred */
+/* A2 Home: a grid of 68 × 60 px cells, centred */
 /* Grid starts just under the top bar (a band of empty wallpaper above it reads as a gap). */
-.home { flex: 1; display: flex; align-items: flex-start; justify-content: center; padding: var(--s6) var(--s4) var(--s7); }
-/* Up to 6 columns; big screens get 8 or 10, still with wide margins (an iPad home screen, not a wall
-   of icons). The grid is only as wide as its tiles (--n, set by the page), so a short row stays centred. */
-.home-grid { --col: 124px; display: grid; grid-template-columns: repeat(auto-fill, var(--col)); width: min(calc(var(--n, 6) * var(--col)), calc(6 * var(--col))); max-width: 100%; row-gap: 36px; }
-@media (min-width: 1280px) { .home-grid { --col: 132px; width: min(calc(var(--n, 8) * var(--col)), calc(8 * var(--col))); max-width: 100%; row-gap: 40px; } }
-@media (min-width: 1720px) { .home-grid { --col: 140px; width: min(calc(var(--n, 10) * var(--col)), calc(10 * var(--col))); max-width: 100%; row-gap: 44px; } }
-@media (max-width: 860px) { .home-grid { grid-template-columns: repeat(auto-fill, 112px); justify-content: center; width: 100%; } }
-.home-grid .tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: var(--s1); color: var(--text); text-decoration: none; cursor: pointer; border-radius: var(--radius); touch-action: manipulation; -webkit-touch-callout: none; user-select: none; }
+/* Home's end leaves room for the way into Edit Home, pinned in the window's corner (parts.css: its place and size):
+   scrolled to the end, the grid ends --s5 above the button. Its last row's last place, the one under the button, is
+   New's (it is last, and the grid fills gaps with the tiles before it), whose name is one line: it ends above it. New
+   is hidden only in Edit Home, which hides the button too (home.js); hidden anywhere else, a tool's two-line name
+   could take its place, and this would need one line of a name more. */
+.home { flex: 1; display: flex; align-items: flex-start; justify-content: center; padding: var(--s6) var(--s4) calc(var(--home-edit-bottom) + var(--home-edit-size) + var(--s5)); container: home / inline-size; }
+/* Home's empty space and its grid select no text: a finger held there opens Home's menu (home.js). Its tiles and widgets
+   select none either (below); a rename's box selects its text again. */
+.home { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* One cell on every screen, as an iPhone's home screen: 68 × 60 px, 22 px between columns, 38 between rows (#250).
+   A wider window gets more columns, not bigger ones: 4 on a phone, as many as fit in a window too narrow for 8,
+   then 8, 12 from 1280 px, 16 from 1720, so Home keeps its wide margins (a home screen, not a wall of icons). The
+   grid is only as wide as its tiles (--n columns, set by the page), so a short row stays centred. --cap is the
+   window's columns and --fit those its spacing's gap leaves room for: Home has the fewer. */
+.home-grid { --cap: 8; --fit: 16; --cols: min(var(--cap), var(--fit)); --cell-w: 68px; --cell-h: 60px; --gap-x: 22px; --gap-y: 38px; display: grid; grid-template-columns: repeat(min(var(--n, var(--cols)), var(--cols)), var(--cell-w)); grid-auto-rows: var(--cell-h); column-gap: var(--gap-x); row-gap: var(--gap-y); grid-auto-flow: row dense; }
+@media (min-width: 1280px) { .home-grid { --cap: 12; } }
+@media (min-width: 1720px) { .home-grid { --cap: 16; } }
+/* Too narrow for 8 columns (698 px inside Home's padding, whatever a scrollbar takes): as many as fit, never fewer
+   than 4 (n columns take 90n − 22 px). */
+@container home (max-width: 697px) { .home-grid { --fit: 7; } }
+@container home (max-width: 607px) { .home-grid { --fit: 6; } }
+@container home (max-width: 517px) { .home-grid { --fit: 5; } }
+@container home (max-width: 427px) { .home-grid { --fit: 4; } }
+/* Edit Home's Spacing (#448). Compact is Home's cell, 68 px tiles 90 px apart: 16 columns from 1720 px, 12 from 1280,
+   8 under it, 4 on a phone. Spacious is 0.4.16's Home (the maintainer: "match .16"): 10 columns 140 px apart from
+   1720 px, 8 at 132 from 1280, 6 at 124 under it, 3 at 112 on a phone. Between is halfway: 13 at 115, 10 at 111,
+   7 at 107, and on a phone Spacious' 3 at 112. --step is a column and its 22 px gap; a tool keeps its 68 px tile in
+   the middle of its cell. The rows are a column's step and a little more apart (Compact: 98 to 90), so a widget,
+   scaled to the icons' edges (below), ends in its last row's names. */
+.home-grid { --step: 90; --cell-w: calc(var(--step) * 1px - 22px); }
+.home-grid.d-between { --step: 107; --cap: 7; --fit: 16; --gap-y: 52px; }
+.home-grid.d-spacious { --step: 124; --cap: 6; --fit: 16; --gap-y: 68px; }
+@media (min-width: 1280px) { .home-grid.d-between { --step: 111; --cap: 10; --gap-y: 56px; } .home-grid.d-spacious { --step: 132; --cap: 8; --gap-y: 80px; } }
+@media (min-width: 1720px) { .home-grid.d-between { --step: 115; --cap: 13; --gap-y: 60px; } .home-grid.d-spacious { --step: 140; --cap: 10; --gap-y: 88px; } }
+/* A window too narrow for them: as many as fit (n columns take n × step − 22 px), never fewer than 3. */
+@container home (max-width: 726px) { .home-grid.d-between { --fit: 6; } }
+@container home (max-width: 619px) { .home-grid.d-between { --fit: 5; } }
+@container home (max-width: 512px) { .home-grid.d-between { --fit: 4; } }
+@container home (max-width: 405px) { .home-grid.d-between { --fit: 3; } }
+@container home (max-width: 721px) { .home-grid.d-spacious { --fit: 5; } }
+@container home (max-width: 597px) { .home-grid.d-spacious { --fit: 4; } }
+@container home (max-width: 473px) { .home-grid.d-spacious { --fit: 3; } }
+@container home (max-width: 427px) { .home-grid:is(.d-between, .d-spacious) { --step: 112; --fit: 3; --gap-y: 56px; } }
+.home-grid.d-between > .tile, .home-grid.d-spacious > .tile { justify-self: center; width: 68px; }
+/* A medium or large widget in a row of 3 columns covers the row, from its first icon's edge to its last one's. */
+@container home (max-width: 427px) { .home-grid:is(.d-between, .d-spacious) > .tile-widget:is(.w-medium, .w-large) { --k: 3; } }
+@container home (max-width: 473px) { .home-grid.d-spacious > .tile-widget:is(.w-medium, .w-large) { --k: 3; } }
+/* A tool's tile: its 60 px icon fills the cell; its name hangs 6 px under it, in the row gap. */
+.home-grid .tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; height: var(--cell-h); color: var(--text); text-decoration: none; cursor: pointer; border-radius: var(--radius); touch-action: manipulation; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .home-grid .tile:hover { color: var(--text); }
 .tile-icon { display: inline-flex; }
-/* Two lines at most, broken between words; a word too long for the tile ends in an ellipsis. */
+/* Two lines at most, broken between words; a word too long for the tile ends in an ellipsis. On Home it runs 8 px
+   into the gap on each side, so two neighbours' names stay 6 px apart. */
 .tile-label { font-size: var(--fs-sm); text-align: center; max-width: 112px; line-height: 1.3; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-overflow: ellipsis; }
-.tile input.rename { width: 116px; min-height: 28px; padding: 2px 6px; font-size: var(--fs-sm); text-align: center; }
+.home-grid .tile > * { flex-shrink: 0; }
+.home-grid .tile-label { font-size: var(--fs-2xs); max-width: 84px; }
+/* A tile selects no text, and Safari passes that on to a box in it: a rename's box selects its text again. */
+.tile input.rename { -webkit-user-select: text; user-select: text; width: 116px; min-height: 28px; padding: 2px 6px; font-size: max(var(--fs-field-min), var(--fs-sm)); text-align: center; }
+/* On Home the box is as wide as a name may be (84 px), so it stays clear of the names beside it. */
+.home-grid .tile input.rename { width: 84px; }
+/* A new folder's name on a touch screen: the box that holds the keyboard up until the name's box is there (home.js holdKeyboard), out of sight. At least 16 px: a phone's browser zooms in on a box with smaller letters. */
+body > input.keyboard-stand-in { position: fixed; left: 0; top: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; font-size: var(--fs-lg); pointer-events: none; }
 .tile .more { opacity: 0; cursor: pointer; transition: opacity var(--dur) var(--ease); }
-.tile:hover .more, .tile:focus-visible .more { opacity: 1; }
+.tile:hover .more, .tile:has(> .tile-open:focus-visible) .more { opacity: 1; }
+/* A tile's open action (kit.js, tileOpener): over the whole tile, for the keyboard and a screen reader, with the
+   tile's focus ring. A pointer's press goes through it; the tile opens from what is under it. */
+.home-grid .tile-open { position: absolute; inset: 0; min-height: 0; padding: 0; border: 0; border-radius: inherit; background: none; pointer-events: none; }
+.home-grid .tile-open:active { transform: none; }
 @media (hover: none) { .tile .more { display: none; } }
-.tile-skeleton { width: 80px; height: 80px; margin: 0 auto; border-radius: 22px; }
-/* Widgets share the icon grid: small 1×1, medium 2×1, large 2×2 cells; icons fill the gaps around them.
-   Icons (with labels) and widgets sit centred on their row, so a widget lines up with the icons beside it. */
-.home-grid { grid-auto-flow: row dense; grid-auto-rows: minmax(116px, auto); align-items: center; }
-/* Icons line up at the top: a two-line label grows down, it doesn't lift its tile. */
-.home-grid > .tile { align-self: start; }
-.tile-widget { position: relative; display: flex; height: 116px; min-width: 0; margin: 0 6px; cursor: pointer; border-radius: var(--radius-lg); user-select: none; -webkit-touch-callout: none; }
-.tile-widget.w-medium { grid-column: span 2; }
-.tile-widget.w-large { grid-column: span 2; grid-row: span 2; height: auto; align-self: stretch; }
+.tile-skeleton { width: 60px; height: 60px; margin: 0 auto; border-radius: var(--radius-lg); }
+/* Widgets share the icon grid, the same box on every screen: a card's small is 2 × 2 cells (158 × 158), medium 4 × 2
+   (338 × 158), large 4 × 4 (338 × 354). Icons fill the cells around them. */
+.tile-widget { position: relative; display: flex; min-width: 0; grid-column: span 2; grid-row: span 2; cursor: pointer; border-radius: var(--radius-lg); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* Its box is its size's at every spacing: where the gaps are wider than compact's it stands at its cells' top, its top
+   edge in line with the icons beside it, and in the middle across. */
+.home-grid > .tile-widget { place-self: start center; width: calc(var(--s) * var(--spec-w) * 1px); height: calc(var(--s) * var(--spec-h) * 1px); }
+/* Its edges are the icons': it covers --k columns (2, or 4 for a medium or large one, never more than the row has),
+   from the left edge of the first one's 68 px tile to the right edge of the last one's, and is drawn at its spec box
+   scaled to that width (--s: 1 at Compact, where the spec's boxes are the grid's). --step is a column and its gap.
+   Never under 1: a tool's 36 px buttons stay 36, so a phone's medium or large is its own 338 px, a little wider than
+   its row's 3 icons (292 px from edge to edge), centred across them. */
+.home-grid > .tile-widget { --k: 2; --spec-w: 158; --spec-h: 158; --s: max(1, ((var(--k) - 1) * var(--step) + 68) / var(--spec-w)); }
+.home-grid > .tile-widget:is(.w-small, .w-strip, .w-medium, .w-large) { grid-column: span var(--k); }
+.home-grid > .tile-widget.w-strip { --spec-h: 60; }
+.home-grid > .tile-widget.w-medium { --k: 4; --spec-w: 338; }
+.home-grid > .tile-widget.w-large { --k: 4; --spec-w: 338; --spec-h: 354; }
+.home-grid > .tile-widget > .widget-slot { flex: none; width: calc(var(--spec-w) * 1px); height: calc(var(--spec-h) * 1px); transform: scale(var(--s)); transform-origin: 0 0; }
+/* A strip (2 × 1, 158 × 60) is for a widget its tool draws: one row of the grid. */
+.tile-widget.w-strip { grid-row: span 1; }
+/* Hewn's own words in a strip (its widget can't be drawn, or is gone from the tool) stay on one line in any font. The
+   sides leave the room a wide font needs (DejaVu Sans draws "Gone from the tool." 127 px wide, a Mac's font 117), and
+   in a wider one still the line ends in "…". */
+.jw-strip { padding-inline: var(--s3); }
+.jw-strip > .jw-empty { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tile-widget.w-medium { grid-column: span 4; }
+.tile-widget.w-large { grid-column: span 4; grid-row: span 4; }
 .tile-widget .widget-slot { flex: 1; min-width: 0; display: flex; }
+/* Refreshed by the owner: the drawing dims under Hewn's loader until the answer is in. */
+.tile-widget .widget-slot { transition: opacity var(--dur) var(--ease); }
+.tile-widget.refreshing .widget-slot { opacity: .35; }
+.tile-widget > .wait-center { z-index: 2; }
 .tile-widget .jw { flex: 1; }
 .tile-widget:hover .jw { border-color: var(--border-strong); }
 .tile-widget.stale .jw-body { opacity: .7; }
 .tile-widget.dragging { opacity: .4; }
+/* A tool's drawing takes no clicks: the tile does (open, its menu, a drag in Edit Home). */
+.tile-widget .jw-own > iframe, .widget-preview .jw-own > iframe { pointer-events: none; }
+/* A tap target of a tool's drawing: Hewn's own see-through button over it (the frame takes no tap). No hover look;
+   the focus ring sits inside the box, since the tile cuts off what is outside it. The tapped one dims at once. */
+.jw-own > .jw-tap { position: absolute; min-height: 0; padding: 0; border: 0; border-radius: var(--r, var(--radius-sm)); background: none; }
+.jw-own > .jw-tap:hover { background: none; }
+.jw-own > .jw-tap:focus-visible { outline-offset: -2px; }
+.jw-own > .jw-tap[aria-busy="true"] { background: color-mix(in oklch, var(--bg) 45%, transparent); }
+/* In Edit Home the tile is being moved: its taps take no tap and no tab stop. */
+.home-grid.editing .jw-own > .jw-tap { display: none; }
 .widget-preview { position: relative; }
 .widget-preview > .widget-slot { flex: 1; min-width: 0; display: flex; }
 .widget-preview .widget-slot > .jw { flex: 1; }
 .widget-skeleton { display: block; width: 60%; height: 28px; margin-top: var(--s2); border-radius: var(--radius-sm); }
-/* The preview stands on a soft stage at Home's cell sizes, so small / medium / large read as they will on Home. */
-.widget-preview-stage { display: flex; justify-content: center; align-items: center; min-height: 148px; padding: var(--s4); border-radius: var(--radius); background: var(--surface-2); }
-.widget-preview { display: flex; transition: width var(--dur) var(--ease), height var(--dur) var(--ease); }
-.widget-preview.w-small { width: 112px; height: 116px; }
-.widget-preview.w-medium { width: 236px; height: 116px; }
-.widget-preview.w-large { width: 236px; height: 268px; }
+/* The preview stands on a soft stage at Home's cell sizes, so small / medium / large read as they will on Home.
+   In a sheet, and on a build's page (.widget-sizes), it keeps its box where the stage is narrower (a medium or large
+   one on a phone): the stage scrolls sideways there, and the preview is never squeezed (auto margins centre it, and
+   leave its left edge in reach). Only there: what scrolls cuts its children's shadow at its edge, which is the
+   stage's own edge in those places; on Info the stage has no surface or padding, and the card's shadow would be gone. */
+.widget-preview-stage { display: flex; min-height: 148px; padding: var(--s4); border-radius: var(--radius); background: var(--surface-2); }
+.widget-preview { display: flex; margin: auto; transition: width var(--dur) var(--ease), height var(--dur) var(--ease); }
+dialog .widget-preview-stage, .widget-sizes .widget-preview-stage { overflow-x: auto; }
+dialog .widget-preview, .widget-sizes .widget-preview { flex: none; }
+.widget-preview.w-strip { width: 158px; height: 60px; }
+.widget-preview.w-small { width: 158px; height: 158px; }
+.widget-preview.w-medium { width: 338px; height: 158px; }
+.widget-preview.w-large { width: 338px; height: 354px; }
 
 /* Moment screens: the ASCII H behind a bottom-anchored 640px column */
 /* New: the H at the right, under the top bar. On a phone intake.js moves it down to just below the small "New tool"
@@ -190,8 +291,7 @@ body.app-mode #app { height: 100vh; }
 .info-section .list > li > .pill { flex: none; }
 .info-widgets { display: flex; flex-wrap: wrap; gap: 16px 12px; padding: 10px 0 8px; }
 .info-widget-foot { width: 100%; padding: 0 2px; }
-.info-widget-foot .segmented { flex: none; padding: 2px; }
-.info-widget-foot .segmented button { min-height: 22px; padding: 0 8px; font-size: var(--fs-xs); }
+.info-widget-foot .size-shapes { flex: none; }
 .list > li.list-more { min-height: 40px; }
 .model-cap-row .model-cap { width: 84px; }
 .schedule-fixes { gap: var(--s3); flex-wrap: wrap; }
@@ -282,6 +382,13 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 /* Opened app: fades in once it has loaded; its theme colour tints the bar's edge. */
 .app-frame { transition: opacity var(--dur-slow) var(--ease); }
 .app-frame.loading { opacity: 0; }
+/* The loader's two standing places (kit.js loaderAfter): the middle of the window while Hewn opens, and the middle of
+   a tool's screen while its frame loads. The loader is the design system's (parts.css): here it is only placed. */
+.wait-center { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+#app > .wait-center { position: fixed; }
+.drawer-main:has(> .app-frame) { position: relative; }
+/* What a waiting button says, for a screen reader (kit.js buttonWaits): a status out of sight, as the loader's word is. */
+.wait-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .app-subtitle { font-weight: 450; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .topbar.themed { box-shadow: inset 0 -2px 0 var(--app-theme); }
 #app:has(.app-frame) > .topbar { padding-bottom: 14px; }
@@ -300,7 +407,6 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
   .tool-actions > .wide-only { display: none; }
   .home { padding-top: var(--s5); }
   .home-inner { width: 100%; }
-  .home-grid { grid-template-columns: repeat(3, 1fr); row-gap: var(--s5); width: 100%; }
   .column { width: calc(100% - var(--s5)); }
   .sandbox-off { margin: 0 var(--s4) var(--s3); }
 }
@@ -366,14 +472,76 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .blocking-banner .dot { flex: none; }
 
 /* F4 Edit Home */
-.edit-hint { white-space: nowrap; }
 .home-grid.editing .tile, .home-grid.editing .tile-widget { cursor: grab; }
+/* Edit Home's × on a tool: on the corner of the 60 px icon, which stands 4 px in from the 68 px tile, so its 24 px box
+   starts 8 px left of the icon and 6 px above it. Placed here: the part's own place (ui.css) is what a tool's own
+   .edit-x keeps. */
+.home-grid .tile .edit-x { left: -4px; }
+/* Edit Home's drawer of hidden tools (#389): its button in the bar, with how many are hidden beside its word. */
+.bar-break { display: none; }
+/* On a desktop the break hides, and the order's choices after it stand as far from + Add widget as each bar from the next. */
+.edit-bar > .topbar-left > .bar-break + .glass-bar { margin-left: var(--s2); }
+.hidden-btn { gap: 7px; }
+.hidden-btn .menu-glyph { width: 15px; height: 15px; fill: currentColor; }
+.hidden-btn > .count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--radius-pill); background: var(--surface-3); color: var(--text); font-size: var(--fs-2xs); font-weight: 650; line-height: 18px; text-align: center; }
+.glass-bar > .hidden-btn[aria-expanded="true"] { background: var(--surface-3); }
+/* The drawer: glass, from Home's bottom, over the grid's lower part; Home's end leaves room for it (--drawer, its height). */
+.hidden-drawer { position: fixed; z-index: 20; left: var(--s3); right: var(--s3); bottom: var(--s3); max-height: 45dvh; overflow-y: auto; padding: 12px 16px 14px; border-radius: var(--radius-lg); background: var(--sheen), var(--surface-overlay); border: 1px solid var(--border); box-shadow: var(--hl), var(--shadow-lg); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
+.hidden-drawer[hidden] { display: none; }
+/* A tool dragged over Hidden, the button or the open drawer: let go, it is hidden there. */
+.glass-bar > .hidden-btn.drop-hide { background: var(--surface-3); outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+.hidden-drawer.drop-hide { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
+.home.drawer-open { padding-bottom: calc(var(--drawer, 0px) + var(--s3) + var(--s5)); }
+.hidden-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.hidden-head b { font-weight: 650; font-size: var(--fs); }
+.hidden-head button { min-height: 30px; padding: 0 12px; font-size: var(--fs-sm); }
+.hidden-tools { display: flex; flex-wrap: wrap; gap: 12px 6px; }
+/* A hidden tool: Home's tile, with a + in the accent's ink where the × was. */
+.hidden-tool { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; width: 80px; text-align: center; }
+.hidden-tool > .edit-x { left: 6px; }
+.hidden-tool > .tile-label { font-size: var(--fs-2xs); max-width: 84px; }
+.edit-x.put-back { color: var(--accent-ink); font-size: var(--fs); font-weight: 650; }
+.hidden-empty { margin: 0; padding: 14px 4px 6px; color: var(--text-2); font-size: var(--fs-sm); }
+/* In A–Z order a folder doesn't drag; a widget does, and a tool does to go into a folder. */
+.home-grid.editing.az .tile[data-folder] { cursor: default; }
+/* The add sheet's sizes, side by side (.size-strip), on a card with no padding of its own; the small bar under them
+   (.scroll-bar, a part) stands in from the card's sides. */
+.card.size-stage { padding: 0; }
+.size-stage > .scroll-bar { margin: 0 var(--s4) var(--s2); }
+/* A folder, open (#271): its tools on Home's own tiles, up to four in a row (three on a phone), centred in the panel. */
+.folder-grid { --cols: 4; --gap-y: 28px; justify-content: center; padding-bottom: 20px; }
+@media (max-width: 640px) { .folder-grid { --cols: 3; } }
+/* A name on two lines in the last row: one line more at the bottom (home.js says when). */
+.folder-grid.long-names { padding-bottom: calc(20px + var(--fs-2xs) * 1.3); }
+/* A tool lifted in an open folder follows the finger as one on Home does (there Edit Home's own rule says so), and shows past the panel's edge on its way out. */
+.home-grid.folder-grid > .tile.tile-lifted { position: fixed; }
+dialog.folder.lifting { overflow: visible; }
+/* A folder closing (home.js, openFolder): it has left the top layer and its backdrop at once, so it is held where it
+   was as a modal, over Home, and a shade of its own, as dark as the backdrop (parts.css), stands in for it while both fade. Neither takes a tap. */
+dialog.folder.closing { display: block; position: fixed; inset: 0; z-index: 55; margin: auto; max-height: calc(100% - 6px - 2em); overflow: hidden; pointer-events: none; }
+.folder-shade { position: fixed; inset: 0; z-index: 54; background: color-mix(in oklch, var(--scrim) 60%, transparent); pointer-events: none; }
+/* A widget's new size (home.js, morph): it grows or shrinks into its box and the tiles around it slide, at a tile's
+   pace; nothing else on the page moves. */
+html.home-morph::view-transition-group(*) { animation-duration: 220ms; animation-timing-function: var(--ease); }
+html.home-morph::view-transition-old(root), html.home-morph::view-transition-new(root) { animation: none; }
+/* Edit Home's Spacing: its button (its glyph, and its word on a desktop) and the row of three it opens under it. */
+.edit-bar > .topbar-left { position: relative; }
+.spacing-btn { gap: 7px; }
+.spacing-btn .menu-glyph, .spacing-pop .menu-glyph { width: 15px; height: 15px; fill: currentColor; }
+.glass-bar .spacing-btn[aria-expanded="true"] { background: var(--surface-3); }
+/* Under Spacing's bar, beside it in the row of parts (home.js places it). */
+.spacing-pop { position: absolute; z-index: 25; }
+.spacing-pop > button { gap: 7px; }
+/* Edit Home (#269): the row of shapes a widget's size tag opens, under the widget. */
+.tile-widget > .size-pop { position: absolute; z-index: 3; top: calc(100% + 22px); left: 0; }
 .tile-widget .jw-stale-note { pointer-events: none; }
 
-/* F5 Add a widget */
-.widget-which { max-width: 100%; overflow-x: auto; align-self: flex-start; }
+/* F5 Add a widget: the tool's widgets one under another, each its name over its sizes (and its options, once picked). */
+.widget-choices { display: flex; flex-direction: column; gap: var(--s5); }
+.widget-choice { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
+.widget-choice > .fields { margin-top: var(--s2); }
 .widget-sizes { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: flex-start; }
-.widget-sizes .widget-preview-stage { min-height: 0; padding: var(--s3); }
+.widget-sizes .widget-preview-stage { min-height: 0; max-width: 100%; padding: var(--s3); }
 
 /* P: the change drawer beside an opened tool */
 .with-drawer { min-height: 0; }
@@ -460,17 +628,37 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 @media (max-width: 380px) { .signin-art pre { font-size: 11px; line-height: 11px; } }
 .signin-spot { --h: 125; --x: -20%; --y: -10%; --w: 420px; }
 
-/* M4 Home on a phone: 4 columns of 60px icons; widgets span the row */
+/* M4 Home on a phone: the same cells and boxes as a desktop, 4 columns (#250) */
 @media (max-width: 640px) {
   .main-nav { display: none; }
   .nav-menu { display: inline-flex; }
-  .home-grid, .home-grid.editing { grid-template-columns: repeat(4, 1fr); row-gap: 18px; justify-items: center; }
-  .home-grid .tile .app-icon { --size: 60px !important; }
-  .home-grid .tile-label { font-size: var(--fs-2xs); max-width: 84px; }
-  .home-grid .tile-widget { grid-column: 1 / -1; width: 100%; margin: 0; }
-  .home-grid .tile-widget.w-large { grid-row: span 2; }
   .settings-layout { width: calc(100% - var(--s5)); }
-  .edit-hint { display: none; }
+  /* Edit Home's bar on a phone: + Add widget and Done on the first row, Done top right; the order's two choices and the
+     drawer's button under + Add widget, at their own width from the bar's left edge (.bar-break, below). The bar has no
+     hint, so its middle cell's space goes to the parts. */
+  .edit-bar { grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--s2); align-items: start; }
+  .edit-bar > .topbar-center { display: none; }
+  .edit-bar > .topbar-left { flex-wrap: wrap; gap: var(--s2); }
+  .edit-bar > .topbar-left > :is(.glass-bar, .bar-break) + .glass-bar { margin-left: 0; }
+  /* + Add widget on the first row, with Done; the order and the drawer's button on the second (#389, as drawn). */
+  /* The break is a line of its own, of no height: no gap between the rows, then the second row's parts 8 px down. */
+  .edit-bar .bar-break { display: block; flex-basis: 100%; height: 0; }
+  .edit-bar > .topbar-left:has(> .bar-break) { row-gap: 0; }
+  .edit-bar .bar-break ~ .glass-bar { margin-top: var(--s2); }
+  /* The second row has the bar's whole width (nothing stands under Done): the parts spread over both cells, and Done
+     stays in its own, on the first row. */
+  .edit-bar > .topbar-left:has(> .bar-break) { grid-column: 1 / -1; grid-row: 1; }
+  .edit-bar:has(> .topbar-left > .bar-break) > .topbar-right { grid-column: 2; grid-row: 1; }
+  /* The drawer's button: its glyph and number only (its name is read out); the drawer, a sheet with a handle. */
+  .hidden-word, .spacing-word { display: none; }
+  .edit-bar .glass-bar > .hidden-btn, .edit-bar .spacing-btn { padding: 0 10px; }
+  /* Spacing's row of three fits a 360 px window, with room for wider letters. */
+  .spacing-pop > button { padding: 0 8px; gap: 4px; }
+  .hidden-drawer { left: var(--s2); right: var(--s2); bottom: calc(var(--s2) + env(safe-area-inset-bottom, 0px)); padding: 8px 12px 16px; }
+  .hidden-drawer::before { content: ""; display: block; width: 36px; height: 4px; margin: 0 auto 8px; border-radius: var(--radius-xs); background: var(--border-strong); }
+  .hidden-head button { min-height: 44px; }
+  .hidden-tool { width: 76px; }
+  .hidden-tool > .edit-x.put-back { width: 30px; height: 30px; top: -9px; left: 4px; }
 }
 .glass-bar > button[aria-pressed="true"] { background: var(--surface-3); color: var(--text); }
 
@@ -478,12 +666,12 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .dialog:focus { outline: none; }
 /* Brand logos on agent and provider tiles (masks, in the tile's glyph colour). */
 .app-icon .icon-mask.logo { width: 54%; height: 54%; }
-/* Someone is typing: three dots bouncing in turn. */
+/* Someone is typing: three dots bouncing in turn, each the accent green at the top of its bounce and grey as it falls. */
 .bubble.typing { display: inline-flex; gap: 5px; align-items: center; animation: none; padding: 14px 16px; }
 .bubble.typing > i { width: 6px; height: 6px; border-radius: 1px; background: var(--text-3); animation: typing-bounce 1.2s ease-in-out infinite; }
 .bubble.typing > i:nth-child(2) { animation-delay: .15s; }
 .bubble.typing > i:nth-child(3) { animation-delay: .3s; }
-@keyframes typing-bounce { 0%, 60%, 100% { transform: translateY(0); opacity: .45; } 30% { transform: translateY(-5px); opacity: 1; } }
+@keyframes typing-bounce { 0%, 60%, 100% { transform: translateY(0); opacity: .45; background: var(--text-3); } 30% { transform: translateY(-5px); opacity: 1; background: var(--accent-ink); } }
 @media (prefers-reduced-motion: reduce) { .bubble.typing > i { animation: ws-pulse 1.4s var(--ease) infinite; } }
 .budget-row { align-items: center; }
 .budget-row input.model-cap { width: 96px; flex: none; }
@@ -491,8 +679,9 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .ref-end { display: inline-flex; align-items: center; }
 
 
-/* About's upgrade card: the new version's notes from the changelog. */
+/* About's upgrade card: the new version's notes from the changelog. A bullet's own list sits under it, spaced like the rest. */
 .release-notes ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.release-notes li > ul { margin-top: var(--s1); }
 
 /* An Inbox row that is a link as a whole (a build): looks like the other rows. */
 a.inbox-row, .inbox-row.link { color: inherit; text-decoration: none; cursor: pointer; }

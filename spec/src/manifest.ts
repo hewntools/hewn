@@ -108,7 +108,11 @@ export interface CapabilityManifest {
   widgets?: WidgetManifest[];
 }
 
-export const WIDGET_SIZES = ["small", "medium", "large"] as const;
+/**
+ * A widget's sizes, smallest first. On Home's grid (columns × rows): strip 2 × 1, small 2 × 2, medium 4 × 2, large 4 × 4.
+ * "strip" (ABI 2.8) is only for a widget the tool draws itself (`layout`).
+ */
+export const WIDGET_SIZES = ["strip", "small", "medium", "large"] as const;
 export type WidgetSize = (typeof WIDGET_SIZES)[number];
 
 export interface WidgetManifest {
@@ -124,6 +128,13 @@ export interface WidgetManifest {
   refresh?: { every?: string };
   /** Where a tap goes: "ui" or "ui#section" (the capability's UI). Default: its page in Hewn. */
   open?: string;
+  /**
+   * A widget the tool draws itself (ABI 2.8): a file of the tool's, "ui/widgets/<name>.html", with a `<style>` and a
+   * `<template data-size="…">` for each size it offers. Hewn fills it with what `operation` returns (see widgets.ts) and
+   * shows it in a frame where no script of the tool's runs. Without it, the operation returns a card's view model.
+   * A part of the layout can take a tap (ABI 2.8): `data-run` with `data-input`, `data-open` or `data-show` on an element.
+   */
+  layout?: string;
 }
 
 export const MODEL_TIERS = ["light", "standard", "strong", "max"] as const;

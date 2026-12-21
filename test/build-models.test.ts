@@ -395,6 +395,102 @@ describe("release notes for About", () => {
     assert.deepEqual(notes, [{ version: "0.4.2", date: "2026-10-21", items: ["**One choice for building.** Talking it through and building are one job now.", "Smaller fix."] }]);
     assert.deepEqual(notesSince(changelog, "0.4.2"), []);
   });
+
+  test("a bullet's sub-bullets are items of their own under it; a continuation line joins what it follows", () => {
+    const nested = `# Changelog
+
+## 0.4.2 (2026-10-21)
+
+### Fixes
+
+- **Lists read as lists.** A bullet
+  can carry one:
+  - **First.** One \`thing\`, see [the docs](docs/using-hewn.md).
+  - Second, which runs
+    over two lines.
+    - A list under a sub-bullet stays with the same bullet.
+- Smaller fix.
+- A bullet with one sub-bullet.
+  - Only one.
+- **After its list,** a bullet can go on:
+  - One, which without a blank line
+  keeps the line after it.
+  - Two.
+
+    More of two, indented as far as its text.
+
+  More of the bullet's own, after a blank line,
+  and the line after it.
+
+    This too, though indented: the list is left.
+- A list under a list:
+  - One.
+    - Under one.
+    - Also under one.
+
+    More of one, after its list.
+
+  More of the bullet.
+`;
+    assert.deepEqual(notesSince(nested, "0.4.1"), [
+      {
+        version: "0.4.2",
+        date: "2026-10-21",
+        items: [
+          { text: "**Lists read as lists.** A bullet can carry one:", sub: ["**First.** One `thing`, see [the docs](docs/using-hewn.md).", "Second, which runs over two lines.", "A list under a sub-bullet stays with the same bullet."] },
+          "Smaller fix.",
+          { text: "A bullet with one sub-bullet.", sub: ["Only one."] },
+          { text: "**After its list,** a bullet can go on: More of the bullet's own, after a blank line, and the line after it. This too, though indented: the list is left.", sub: ["One, which without a blank line keeps the line after it.", "Two. More of two, indented as far as its text."] },
+          { text: "A list under a list: More of the bullet.", sub: ["One. More of one, after its list.", "Under one.", "Also under one."] },
+        ],
+      },
+    ]);
+  });
+
+  test("a screenshots block under an entry, caption lines and all, is left out; the entries around it stay whole", () => {
+    // The block starts at the first column, so a released Hewn skips it too (CONTRIBUTING.md, "The changelog").
+    const shots = `# Changelog
+
+## 0.4.2 (2026-10-21)
+
+### New
+
+- **Folders on Home.** Drag a tool onto another
+  to make a folder.
+
+<details><summary>Screenshots</summary>
+
+![Two tools dragged into a folder on Home](docs/images/changelog/0.4.2/folders.png)
+
+_Drop one tool on another to make a folder._
+
+![An open folder](docs/images/changelog/0.4.2/folder-open.png)
+
+_An open folder shows its tools._
+
+</details>
+
+- **A list after the block.**
+  - Its own item.
+
+<details><summary>Screenshots</summary>
+
+![The list](docs/images/changelog/0.4.2/list.png)
+
+</details>
+
+### Fixes
+
+- Smaller fix.
+`;
+    assert.deepEqual(notesSince(shots, "0.4.1"), [
+      {
+        version: "0.4.2",
+        date: "2026-10-21",
+        items: ["**Folders on Home.** Drag a tool onto another to make a folder.", { text: "**A list after the block.**", sub: ["Its own item."] }, "Smaller fix."],
+      },
+    ]);
+  });
 });
 
 describe("web: models for building", () => {

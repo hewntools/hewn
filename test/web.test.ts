@@ -258,6 +258,10 @@ describe("web client (owner surface)", () => {
         assert.doesNotMatch(js, /innerHTML|outerHTML|insertAdjacentHTML|document\.write/, file);
         // Dialogs, inline edits and toasts instead of browser built-ins.
         assert.doesNotMatch(js, /(?<![\w.])(alert|confirm|prompt)\(/, file);
+        // A page rewrites its address through frame.js's rewriter() only: a rewrite past it leaves the router's record of
+        // the address on screen behind, and every page's rewrites then stop until the next hashchange (hewn #257).
+        // passkey.js has its two: before the first route, keeping the hash, and on the signed-out page.
+        if (file !== "app/frame.js" && file !== "passkey.js") assert.doesNotMatch(js, /\.(replaceState|pushState)\(/, file);
         // The Hub tab folded into + New (0.4.11): no page answers to it, and the word isn't shown.
         assert.doesNotMatch(js.replace(/^\s*\*.*$/gm, ""), /["'`][^"'`\n]*\bHub\b|#\/hub\b/, file);
       }
@@ -1007,6 +1011,18 @@ describe("web client (owner surface)", () => {
       assert.equal(put.status, 200);
       assert.deepEqual(put.json.layout.map((e: any) => e.key ?? e.id), ["w1", "ui-counter"]);
       assert.equal((await api("/home/layout", { method: "PUT", body: { entries: [{ ...entries[0], size: "large" }] } })).status, 400);
+      // The A–Z order comes with Home and is saved with the layout (#270).
+      assert.equal(home.sort, null);
+      assert.equal((await api("/home/layout", { method: "PUT", body: { entries, sort: "az" } })).json.sort, "az");
+      assert.equal((await api("/home")).json.sort, "az");
+      assert.equal((await api("/home/layout", { method: "PUT", body: { entries, sort: "za" } })).status, 400);
+      assert.equal((await api("/home/layout", { method: "PUT", body: { entries, sort: null } })).json.sort, null);
+      // So does the spacing between tiles: between until the owner picks another.
+      assert.equal(home.density, "between");
+      assert.equal((await api("/home/layout", { method: "PUT", body: { entries, density: "spacious" } })).json.density, "spacious");
+      assert.equal((await api("/home")).json.density, "spacious");
+      assert.equal((await api("/home/layout", { method: "PUT", body: { entries, density: "tight" } })).status, 400);
+      assert.equal((await api("/home/layout", { method: "PUT", body: { entries, density: "between" } })).json.density, "between");
       const r = (await api("/home/widgets/w1/refresh", { method: "POST" })).json;
       assert.equal(r.view.template, "stat");
       assert.equal(r.error, null);
@@ -1016,6 +1032,40 @@ describe("web client (owner surface)", () => {
       assert.equal(js.status, 200);
       assert.match(js.body, /export function renderWidget/);
       assert.doesNotMatch(js.body, /\.(innerHTML|outerHTML)\s*=|insertAdjacentHTML/);
+      await api("/home/layout", { method: "PUT", body: { entries: [] } });
+    });
+
+    test("Home's folders alone, for search: the folders as Home shows them, without the layout's widgets and views or the gallery", async () => {
+      // widget-counter: installed by the widgets test above.
+      assert.deepEqual((await api("/home/folders")).json, { folders: [], hidden: [] });
+      const entries = [
+        { type: "folder", key: "f1", name: "Counters", ids: ["ui-counter", "widget-counter"] },
+        { type: "widget", key: "w1", id: "widget-counter", widget: "count", size: "medium" },
+      ];
+      assert.equal((await api("/home/layout", { method: "PUT", body: { entries } })).status, 200);
+      await api("/home/widgets/w1/refresh", { method: "POST" });
+      const json = (await api("/home/folders")).json;
+      const body = JSON.stringify(json);
+      assert.deepEqual(json, { folders: [{ type: "folder", key: "f1", name: "Counters", ids: ["ui-counter", "widget-counter"] }], hidden: [] });
+      assert.deepEqual(json.folders, (await api("/home")).json.layout.filter((e: any) => e.type === "folder"), "the same folders Home has");
+      assert.doesNotMatch(body, /"view"|"gallery"|"stat"/, "no widget's view, no gallery");
+      await api("/home/layout", { method: "PUT", body: { entries: [] } });
+    });
+
+    test("Home's hidden tools come with the folders, by id, for search and a tool's menu away from Home", async () => {
+      // widget-counter: installed by the widgets test above.
+      const entries = [
+        { type: "icon", id: "ui-counter", hidden: true },
+        { type: "folder", key: "f1", name: "Counters", ids: ["widget-counter"] },
+        { type: "widget", key: "w1", id: "widget-counter", widget: "count", size: "medium" },
+      ];
+      assert.equal((await api("/home/layout", { method: "PUT", body: { entries } })).status, 200);
+      assert.deepEqual((await api("/home/folders")).json, { folders: [{ type: "folder", key: "f1", name: "Counters", ids: ["widget-counter"] }], hidden: ["ui-counter"] }, "nothing else: no widget's view, no gallery");
+      // Show on Home, from a tool's menu: the one icon, by id.
+      assert.equal((await api("/home/icons/ui-counter", { method: "PUT", body: { shown: true } })).status, 200);
+      assert.deepEqual((await api("/home/folders")).json.hidden, []);
+      assert.equal((await api("/home/icons/ui-counter", { method: "PUT", body: { shown: "no" } })).status, 400);
+      assert.equal((await api("/home/icons/widget-counter", { method: "PUT", body: { shown: false } })).status, 400, "a tool in a folder stays");
       await api("/home/layout", { method: "PUT", body: { entries: [] } });
     });
 

@@ -13,12 +13,14 @@ import {
   h,
   hueOf,
   invalidateCaps,
+  lineAside,
   menuFrom,
   modal,
   pixelGlyph,
   rowCells,
   sheetActions,
   sheetHead,
+  switchLine,
   toast,
 } from "../kit.js";
 import { go, goAfter, goWith, put, routeAgain } from "./frame.js";
@@ -26,7 +28,7 @@ import { grantsSheet } from "./grants.js";
 import { shareSheet } from "./share.js";
 import { toolWidgetsSheet } from "./widgets.js";
 
-export { askFix, askFixLatest, capabilityMenu, changeHref, download, fixButton, inlineRename, instructionsSheet, memoryNotice, openCapability, openChange, fixSuspended, resumeSuspended, rollbackTo, suspendedText, toolActions, wideOnly };
+export { askFix, askFixLatest, capabilityMenu, changeHref, download, fixButton, inlineRename, instructionsSheet, memoryNotice, menuTitle, moreMenu, openCapability, openChange, fixSuspended, resumeSuspended, rollbackTo, suspendedText, toolActions, wideOnly };
 
 // ---------- tool actions (menu, change, rename, delete, icon, versions) ----------
 
@@ -103,41 +105,130 @@ const fixButton = (onclick, cls = "sm") => h("button", { class: cls, type: "butt
 
 /** A tool's actions in a top bar (Info, a version's page): Change…, then `extra` (Share…), and •••. */
 function toolActions(c, { rename, extra } = {}) {
-  const more = h("button", { "aria-label": "More", onclick: () => menuFrom(more, capabilityMenu(c, { rename })) }, "•••");
+  const more = h("button", { "aria-label": "More", onclick: () => moreMenu(more, c, { rename }) }, "•••");
   return h("div", { class: "glass-bar" }, h("a", { href: changeHref(c) }, "Change…"), extra, more);
+}
+
+/** A menu beside its button that its new words made wider, back inside the window (a phone's sheet is the window's width). */
+const inView = (menu) => {
+  const over = menu.getBoundingClientRect().right - (innerWidth - 8);
+  if (over > 0 && !menu.classList.contains("sheet")) menu.style.left = `${Math.max(8, parseFloat(menu.style.left) - over)}px`;
+};
+
+/**
+ * A tool's ••• menu away from Home, opened at once. Show on Home has its line from the start, doing nothing until Home's
+ * answer comes; then it is filled in where it is, so nothing in the menu moves or is drawn again under a pointer, a
+ * thumb or a screen reader. Its state is kept on the line's own entry, so the menu drawn again (a phone's sheet back from
+ * Manage) draws it as it stands. A tool Home has no switch for (one in a folder), or Home not read, leaves the line doing
+ * nothing, saying why.
+ */
+function moreMenu(btn, c, opts) {
+  const title = menuTitle(c);
+  if (c.kind === "connection") return void menuFrom(btn, capabilityMenu(c, opts), { title });
+  let known = null;
+  const items = capabilityMenu(c, { ...opts, onHome: false, setOnHome: () => known?.setOnHome(!known.onHome) });
+  const entry = items.find((it) => Array.isArray(it) && it[0] === "Show on Home");
+  if (!entry) return void menuFrom(btn, items, { title });
+  // Changed in place: the line drawn from it reads it when pressed, and a menu drawn again draws it as it now stands.
+  const state = entry[2];
+  delete state.checked;
+  state.disabled = true;
+  const menu = menuFrom(btn, items, { title });
+  void homeSwitch(c).then((onHome) => {
+    const drawn = [...menu.querySelectorAll(".menu-item")].find((b) => b.querySelector("span")?.textContent === "Show on Home");
+    // No switch for it (a tool in a folder, or Home not read): the line says why, and goes on doing nothing.
+    if (!onHome.setOnHome) return void ((state.aside = onHome.aside), drawn && (lineAside(drawn, onHome.aside), inView(menu)));
+    known = onHome;
+    delete state.disabled;
+    state.checked = onHome.onHome;
+    if (drawn) switchLine(drawn, onHome.onHome);
+  });
 }
 
 /** `el`, shown only where a tool's bar has room for it (not on a phone, where ••• holds it). */
 const wideOnly = (el) => (el.classList.add("wide-only"), el);
 
 /**
- * The tool menu, grouped (F7): use · look closer · personalise · delete. The same on Home, Info and opened tools.
- * `change`: what Change… does where it isn't a new page (an opened tool's drawer, which keeps the tool where it is).
+ * Whether a tool is on Home (Edit Home's × takes it off), and a way to put it back or take it off, for its menu away
+ * from Home, where its tile isn't to be seen. Read from Home's folders and hidden tools alone (GET /home carries
+ * every widget's last view). Nothing for a connection (never on Home); for a tool in a folder (Edit Home has no × for
+ * it), or when Home can't be read, no switch but the words that say so (`aside`).
  */
-function capabilityMenu(c, { rename, editHome, hidden, show, change } = {}) {
+async function homeSwitch(c) {
+  if (c.kind === "connection") return {};
+  const read = await api("/home/folders").catch(() => null);
+  if (!read?.hidden) return { aside: "Home couldn't be read" };
+  if (read.folders.some((f) => f.ids.includes(c.id))) return { aside: "In a folder" };
+  return { onHome: !read.hidden.includes(c.id), setOnHome: (on) => setOnHome(c, on).catch(fail) };
+}
+/**
+ * The tool's icon on Home shown or hidden; Hewn keeps the rest of Home, every tool in its place (`showOnHome`). Its
+ * toast, when it is taken off, has Undo (the owner's smoke pass, 2026-12-19), which puts it back and says so. The
+ * toast outlives the page: if Home is shown when Undo is pressed, it is drawn again once it's done, if the owner is
+ * still there, so a Home drawn while the tool was off shows it, and its next save doesn't take it off again. Another
+ * page isn't drawn again: a tool's own page would start the running tool anew.
+ */
+async function setOnHome(c, on, undo = true) {
+  await api(`/home/icons/${enc(c.id)}`, { method: "PUT", body: { shown: on } });
+  invalidateCaps();
+  const back = () => {
+    const again = location.hash === "" || location.hash === "#/" ? routeAgain({ once: true }) : () => {};
+    return setOnHome(c, true, false).then(() => again());
+  };
+  toast(on ? `${c.name} is on Home again` : `${c.name} is off Home. You can still find it by searching, and your agents can still find it as normal.`, undo && !on ? { undo: back } : {});
+}
+
+/**
+ * The tool menu (#389, way D), the same on Home, Info and opened tools: the four most used as a row of glyphs; then
+ * what arranges Home, where the menu opens on Home; then the least used in one submenu, Manage, in two headed
+ * sections; Delete… apart at the end.
+ * `change`: what Change does where it isn't a new page (an opened tool's drawer, which keeps the tool where it is).
+ * On Home: `moves`, its Earlier and Later (a pair, or nothing); `intoFolder()`, the lines of its Move to folder
+ * submenu; `outOfFolder`; `editHome`. `onHome` and `setOnHome`: Show on Home, a switch, with what arranges Home: on
+ * while the tool is on Home; away from Home (its page, Info) it is how a hidden tool comes back, as it has no tile there.
+ */
+function capabilityMenu(c, { rename, editHome, onHome, setOnHome, change, moves, intoFolder, outOfFolder } = {}) {
   const id = enc(c.id);
   const connection = c.kind === "connection";
+  const home = [
+    moves,
+    intoFolder && { sub: "Move to folder", icon: "folder", items: intoFolder() },
+    outOfFolder && ["Move out of folder", outOfFolder, { icon: "folder" }],
+    editHome && ["Edit Home", editHome, { icon: "home" }],
+    onHome !== undefined && setOnHome && ["Show on Home", () => setOnHome(!onHome), { icon: "home", checked: onHome }],
+  ].filter(Boolean);
+  const build = [
+    !connection && ["Widgets…", () => toolWidgetsSheet(c).catch(fail), { icon: "widgets" }],
+    // A tool with a screen: a second look at its design, in the Change drawer (the owner's, 2026-11-02).
+    c.ui && !connection && ["Polish…", () => openChange(c, { polish: true }), { icon: "polish" }],
+    ["Versions", () => go(`#/c/${id}/versions`), { icon: "versions" }],
+  ];
+  const nameAndShare = [
+    rename && ["Rename", rename, { icon: "rename" }],
+    ["Set icon…", () => iconDialog(c).catch(fail), { icon: "seticon" }],
+    ["Share…", () => shareSheet(c).catch(fail), { icon: "share" }],
+    ["Export data", () => download(`/api/capabilities/${id}/export`), { icon: "export" }],
+  ];
   return [
-    ["Open", () => openCapability(c).catch(fail)],
-    ["Change…", change ?? (() => openChange(c))],
-    // A tool with a screen: a second look at its design, in the Change drawer (the owner's, 2026-11-02: in this menu, under Change…).
-    c.ui && !connection && ["Polish…", () => openChange(c, { polish: true })],
-    ["Info", () => go(`#/c/${id}`)],
+    {
+      label: c.name,
+      icons: [
+        ["open", "Open", () => openCapability(c).catch(fail)],
+        ["change", "Change", change ?? (() => openChange(c))],
+        ["info", "Info", () => go(`#/c/${id}`)],
+        ["activity", "Activity", () => go(`#/activity?capability=${id}`)],
+      ],
+    },
+    ...(home.length ? ["-", ...home] : []),
     "-",
-    !connection && ["Widgets…", () => toolWidgetsSheet(c).catch(fail)],
-    ["Activity", () => go(`#/activity?capability=${id}`)],
-    ["Versions", () => go(`#/c/${id}/versions`)],
-    "-",
-    rename && ["Rename", rename],
-    ["Set icon…", () => iconDialog(c).catch(fail)],
-    ["Share…", () => shareSheet(c).catch(fail)],
-    ["Export data", () => download(`/api/capabilities/${id}/export`)],
-    hidden && show && ["Show on Home", show],
-    editHome && ["Edit Home", editHome],
-    "-",
-    ["Delete…", () => deleteDialog(c), { danger: true }],
+    { sub: "Manage", icon: "manage", items: [{ group: "Build", items: build }, { group: "Name and share", items: nameAndShare }] },
+    "--",
+    ["Delete…", () => deleteDialog(c), { danger: true, icon: "delete" }],
   ];
 }
+
+/** What a tool's menu is for, on top of a phone's sheet: its icon and its name. */
+const menuTitle = (c) => [appIcon(c, { size: 36 }), h("span", {}, c.name)];
 
 /** Download a file from the API (the session cookie goes along; nothing is opened). */
 const download = (href) => {

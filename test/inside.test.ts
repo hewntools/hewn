@@ -36,6 +36,20 @@ test("a builder's file is read only when it's a regular file with no link on the
   }
 });
 
+test("a name that can't be a file's is nothing, never a throw: a NUL in it, a part longer than a name may be", () => {
+  const root = mkdtempSync(join(tmpdir(), "hewn-inside-"));
+  try {
+    mkdirSync(join(root, "img"));
+    writeFileSync(join(root, "img", "a.txt"), "a");
+    assert.equal(readInside(root, "img/a.txt")?.toString(), "a");
+    for (const rel of ["a\0/b", "a\0", "img/a\0.txt", `${"x".repeat(300)}/b`, "x".repeat(300), `img/${"x".repeat(300)}`, `${"x/".repeat(3000)}b`]) assert.equal(readInside(root, rel), undefined, JSON.stringify(rel.slice(0, 12)));
+    // And a root that can't be one.
+    assert.equal(readInside(`${root}\0`, "img/a.txt"), undefined);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("the workbench reads a build's file only when it is a regular file in its workspace: a pipe doesn't block it, a link isn't followed", async () => {
   const { localWorkbench } = await import("@hewntools/cli/workbench.ts");
   const root = mkdtempSync(join(tmpdir(), "hewn-wb-file-"));

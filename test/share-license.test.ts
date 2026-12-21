@@ -203,7 +203,7 @@ describe("the license texts and the field", () => {
     for (const id of readdirSync(seeds, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)) {
       const m = JSON.parse(readFileSync(join(seeds, id, "capability.json"), "utf8"));
       assert.equal(m.license, "Apache-2.0", id);
-      assert.equal(m.abi, "2.7", id);
+      assert.match(m.abi, /^2\.([7-9]|\d\d)$/, `${id}: \`license\` needs ABI 2.7 or later`);
     }
   });
 });

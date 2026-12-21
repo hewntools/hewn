@@ -3,8 +3,9 @@
 // on Linux its sandbox is two bwrap processes, and a signal to the outer one alone left the inner one, and the
 // workerd in it, running under init (one more for every SIGKILL restart, until a reboot). The group is everything the
 // command started, in the sandbox's PID namespace too (bwrap keeps the group unless told to start a new session).
-import { spawnSync, type ChildProcess } from "node:child_process";
+import { execFile, spawnSync, type ChildProcess } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readdir, readFile } from "node:fs/promises";
 
 /**
  * Signal the process group `pid` leads; when there's no such group, the process alone, unless `groupOnly` (after the
@@ -31,28 +32,61 @@ export function signalChild(child: ChildProcess | undefined, signal: NodeJS.Sign
 
 /**
  * The processes running, as [process group, command line]. On Linux from /proc, so it needs no `ps` (a Linux without
- * procps has none); a process gone between the listing and its reads is left out. Elsewhere (macOS) from `ps`. What
- * can't be read is nothing found, never an error.
+ * procps has none); a process gone between the listing and its reads is left out. Elsewhere (macOS) from `ps`: the
+ * whole list, however long (Node keeps 1 MB of a command's output unless told otherwise, and a Mac's command lines
+ * can be more), or nothing. What can't be read is nothing found, never an error.
  */
-function processes(): [number, string][] {
+export function processes(): [number, string][] {
   if (existsSync("/proc/self/stat")) {
     const out: [number, string][] = [];
     for (const d of readdirSync("/proc")) {
       if (!/^\d+$/.test(d)) continue;
       try {
-        // "pid (comm) state ppid pgrp …": comm may hold spaces and parentheses, so count from its last ")".
-        const stat = readFileSync(`/proc/${d}/stat`, "utf8");
-        const pgrp = Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[2]);
-        const command = readFileSync(`/proc/${d}/cmdline`, "utf8").split("\0").filter(Boolean).join(" ");
-        if (Number.isInteger(pgrp)) out.push([pgrp, command]);
+        const entry = procEntry(readFileSync(`/proc/${d}/stat`, "utf8"), readFileSync(`/proc/${d}/cmdline`, "utf8"));
+        if (entry) out.push(entry);
       } catch {
         // gone meanwhile
       }
     }
     return out;
   }
-  const r = spawnSync("ps", ["-A", "-o", "pgid=,command="], { encoding: "utf8" });
-  return (r.stdout ?? "").split("\n").flatMap((l): [number, string][] => {
+  const r = spawnSync("ps", PS_ARGS, { encoding: "utf8", maxBuffer: PS_MAX });
+  // A list cut short would leave processes out: none of it then.
+  if (r.error || r.status !== 0) return [];
+  return psList(r.stdout ?? "");
+}
+
+/** `processes()`, without holding up this process while the list is read: for a wait that repeats it (#445). */
+export async function processesAsync(): Promise<[number, string][]> {
+  if (existsSync("/proc/self/stat")) {
+    const out: [number, string][] = [];
+    for (const d of await readdir("/proc").catch(() => [] as string[])) {
+      if (!/^\d+$/.test(d)) continue;
+      try {
+        const entry = procEntry(await readFile(`/proc/${d}/stat`, "utf8"), await readFile(`/proc/${d}/cmdline`, "utf8"));
+        if (entry) out.push(entry);
+      } catch {
+        // gone meanwhile
+      }
+    }
+    return out;
+  }
+  // A list cut short would leave processes out: none of it then.
+  return new Promise((done) => execFile("ps", PS_ARGS, { encoding: "utf8", maxBuffer: PS_MAX }, (err, stdout) => done(err ? [] : psList(stdout))));
+}
+
+const PS_ARGS = ["-A", "-o", "pgid=,command="];
+const PS_MAX = 64 << 20;
+
+/** One process from /proc: "pid (comm) state ppid pgrp …" (comm may hold spaces and parentheses, so count from its last ")"), and its command line. */
+function procEntry(stat: string, cmdline: string): [number, string] | undefined {
+  const pgrp = Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[2]);
+  return Number.isInteger(pgrp) ? [pgrp, cmdline.split("\0").filter(Boolean).join(" ")] : undefined;
+}
+
+/** `ps -o pgid=,command=`'s lines, as [process group, command line]. */
+function psList(stdout: string): [number, string][] {
+  return stdout.split("\n").flatMap((l): [number, string][] => {
     const m = /^\s*(\d+)\s+(.*)$/.exec(l);
     return m ? [[Number(m[1]), m[2]]] : [];
   });

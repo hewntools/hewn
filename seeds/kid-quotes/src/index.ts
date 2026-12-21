@@ -20,8 +20,6 @@ type QuoteRow = {
 
 const TZ: string | undefined = undefined; // the runtime's own zone: tools don't get the owner's time zone yet
 const WIDGET_MAX = 280;
-// A medium widget has room for about two lines next to its button.
-const MEDIUM_MAX = 56;
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 // ---------- dates ----------
@@ -170,21 +168,6 @@ export function widgetText(r: QuoteRow): string {
 
 export function fitsWidget(r: QuoteRow): boolean {
   return widgetText(r).length <= WIDGET_MAX;
-}
-
-function shorten(text: string, max: number): string {
-  if (text.length <= max) return text;
-  const cut = text.slice(0, max - 1);
-  const space = cut.lastIndexOf(" ");
-  return (space > max / 2 ? cut.slice(0, space) : cut).replace(/[\s,.;:!?-]+$/, "") + "…";
-}
-
-/** The medium widget: the full line when it fits, otherwise the quote (shortened if need be) and the name. */
-function mediumText(r: QuoteRow): string {
-  const full = widgetText(r);
-  if (full.length <= MEDIUM_MAX) return full;
-  const tail = `" — ${r.kid_name}`;
-  return `"${shorten(r.text, Math.max(12, MEDIUM_MAX - tail.length - 1))}${tail}`;
 }
 
 function fittingQuotes(db: Db): QuoteRow[] {
@@ -354,6 +337,7 @@ export const operations = {
     });
   },
 
+  // The widget Kid Quotes draws itself (ui/widgets/kid_quote.html): this returns what fills it, and its plain words.
   "widget_kid_quote@1": (input: { date?: string }, ctx: Ctx) => {
     const { db } = ctx;
     const date = input.date && isDate(input.date) ? input.date : today();
@@ -361,20 +345,47 @@ export const operations = {
     let row = current !== null ? getQuoteRow(db, current) : undefined;
     if (row && !fitsWidget(row)) row = undefined;
     if (!row) row = fittingQuotes(db)[0];
-    if (!row) {
-      const empty = { template: "text", text: "Add the first quote" };
-      return { medium: empty, large: empty };
-    }
-    const buttons = [{ label: "Another", operation: "next_widget_quote@1" }];
+    if (!row) return { text: "Add the first quote", quote: null };
     const years = yearsAgoOnThisDay(row.said_on, date);
     const total = db.prepare("SELECT COUNT(*) AS n FROM quotes").get().n;
     const caption =
       years !== null
         ? `On this day, ${years} ${years === 1 ? "year" : "years"} ago`
         : `${total} ${total === 1 ? "quote" : "quotes"} saved`;
+    const [y, m] = parts(row.said_on);
+    // A kid's colour is its slot on the screen: the same five, in the order the kids were added.
+    const slot = (id: number) => (((id - 1) % 5) + 5) % 5;
+    // Growing up, in their words: each kid's line runs from their birth (or first quote) to today, a dot per quote.
+    const kids = db.prepare("SELECT id, name, birthdate FROM kids ORDER BY id").all() as KidRow[];
+    const quotes = db.prepare("SELECT id, kid_id, said_on FROM quotes ORDER BY said_on").all() as { id: number; kid_id: number; said_on: string }[];
+    const day = (s: string) => dayNumber(...parts(s));
+    const lives = kids
+      .map((k) => {
+        const own = quotes.filter((q) => q.kid_id === k.id && q.said_on <= date);
+        const from = k.birthdate ?? own[0]?.said_on;
+        if (!from) return null;
+        const span = Math.max(1, day(date) - day(from));
+        return { slot: slot(k.id), name: k.name, dots: own.map((q) => ({ at: Math.round(Math.min(100, Math.max(0, ((day(q.said_on) - day(from)) / span) * 100)) * 10) / 10, cur: q.id === row.id })) };
+      })
+      .filter((l) => l !== null && l.dots.length)
+      .slice(0, 4);
     return {
-      medium: { template: "text", text: mediumText(row), buttons },
-      large: { template: "text", text: widgetText(row), caption, buttons },
+      text: widgetText(row),
+      quote: {
+        text: row.text,
+        kid: row.kid_name,
+        // The first grapheme, so a name that starts with an emoji or an accent shows whole.
+        initial: (new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(row.kid_name.trim())[Symbol.iterator]().next().value?.segment ?? "").toUpperCase(),
+        age: formatAge(row.birthdate, row.said_on),
+        when: `${MONTHS[m - 1]} ${y}`,
+        context: row.context,
+        slot: slot(row.kid_id),
+        size: row.text.length <= 48 ? "short" : row.text.length > 120 ? "long" : "",
+      },
+      caption,
+      // Another quote only when there's another that fits the widget.
+      more: fittingQuotes(db).length > 1,
+      lives,
     };
   },
 };

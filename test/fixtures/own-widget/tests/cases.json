@@ -1,0 +1,6 @@
+[
+  { "name": "no notes", "operation": "widget_notes", "input": {}, "expect": { "text": "No notes yet", "count": 0, "notes": [] } },
+  { "name": "add", "operation": "add", "input": { "text": "Water the fern" }, "expect": { "count": 1 } },
+  { "name": "the widget's data", "operation": "widget_notes", "input": {}, "expect": { "count": 1, "latest": "Water the fern", "notes": [{ "text": "Water the fern" }] } },
+  { "name": "the card", "operation": "widget_count", "input": {}, "expect": { "template": "stat", "value": 1 } }
+]

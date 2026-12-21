@@ -4,6 +4,7 @@
   const app = document.getElementById("app");
   const toasts = document.getElementById("toasts");
   const HOUR = 3_600_000;
+  const STALE_MS = 30 * 60_000;
   const RATING_WORD = { none: "Too light", low: "Low", possible: "Possible", good: "Good" };
   const RANK = { none: 0, low: 1, possible: 2, good: 3 };
   const BROWSER_TZ = (() => {
@@ -27,8 +28,6 @@
     limit: 14,
     fetch: "idle", // the one fetch on open: idle | fetching | failed | done
     autoTried: false,
-    refreshing: false,
-    refreshError: null,
     loadError: null,
     formOpen: false,
     selected: null,
@@ -143,7 +142,6 @@
   }
 
   const ICON = {
-    refresh: `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13.2 6.2A5.4 5.4 0 0 0 3.1 5"/><path d="M2.8 9.8A5.4 5.4 0 0 0 12.9 11"/><path d="M13.4 2.6v3.6H9.8"/><path d="M2.6 13.4V9.8h3.6"/></svg>`,
     pin: `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M8 14.5s4.6-4.3 4.6-8a4.6 4.6 0 0 0-9.2 0c0 3.7 4.6 8 4.6 8Z"/><circle cx="8" cy="6.5" r="1.7"/></svg>`,
   };
 
@@ -574,8 +572,9 @@
     const t = S.tonight, d = S.dark;
     const head = `<div class="sec-head"><h2>Tonight</h2>${S.tonightDate ? `<span class="when">${esc(dayLong(S.tonightDate))}</span>` : ""}</div>`;
     let verdict;
-    const busy = S.refreshing || S.fetch === "fetching";
-    const refreshBtn = `<button type="button" class="primary refresh ${S.refreshing ? "spinning" : ""}" data-act="refresh" ${busy ? "disabled" : ""}>${ICON.refresh}${S.refreshing ? "Refreshing…" : "Refresh"}</button>`;
+    // Nothing here fetches on a tap: the screen fetches when it opens (again if what's stored is older than the
+    // sources' half-hour cache), and a schedule keeps tonight fresh.
+    const scheduleHint = `<p class="schedule-hint">To have tonight ready each evening, add a schedule for <b>fetch_tonight</b> on Aurora Watch's page in Hewn, say daily at 18:00.</p>`;
     if (t) {
       verdict = `<div class="verdict" data-rating="${esc(t.rating)}">
         ${head}
@@ -583,25 +582,23 @@
         ${scaleHTML(t.rating)}
         ${t.verdict ? `<p class="verdict-line">${esc(t.verdict)}</p>` : ""}
         <p class="reason">${esc(t.reason)}</p>
-        <div class="actions-row">${refreshBtn}<span class="fetched">Fetched ${esc(fetchedText(t.fetched_at))}</span></div>
-        ${S.refreshError ? `<div class="notice danger" role="alert">${esc(S.refreshError)}</div>` : ""}
+        <div class="actions-row"><span class="fetched">Fetched ${esc(fetchedText(t.fetched_at))}${S.fetch === "fetching" ? " · updating…" : S.fetch === "failed" ? " · couldn't update just now" : ""}</span></div>
+        ${scheduleHint}
       </div>`;
     } else if (S.fetch === "fetching") {
       verdict = `<div class="verdict" data-rating="unknown">
         ${head}
         <div class="word muted-word">Checking the forecast…</div>
         <p class="reason"><span class="checking"><span class="dot"></span>Asking NOAA for Kp and MET Norway for cloud</span></p>
-        <div class="actions-row">${refreshBtn}</div>
       </div>`;
     } else {
       const failed = S.fetch === "failed";
       verdict = `<div class="verdict" data-rating="unknown">
         ${head}
         <div class="word muted-word">No forecast yet</div>
-        <p class="reason">${failed ? "What's known without the network is shown here." : "Refresh to rate tonight."}</p>
-        <div class="actions-row">${refreshBtn}</div>
-        ${failed && !S.refreshError ? `<div class="notice info">Couldn't get tonight's forecast: you may be offline, or the forecast sources (NOAA and MET Norway) aren't approved yet.</div>` : ""}
-        ${S.refreshError ? `<div class="notice danger" role="alert">${esc(S.refreshError)}</div>` : ""}
+        <p class="reason">${failed ? "What's known without the network is shown here." : "Tonight is fetched when this screen opens."}</p>
+        ${failed ? `<div class="notice info">Couldn't get tonight's forecast: you may be offline, or the forecast sources (NOAA and MET Norway) aren't approved yet. It's tried again the next time this screen opens.</div>` : ""}
+        ${scheduleHint}
       </div>`;
     }
 
@@ -918,7 +915,6 @@
       S.dark = null;
       S.fetch = "idle";
       S.autoTried = false;
-      S.refreshError = null;
       S.selected = null;
       Object.keys(ribbons).forEach((k) => delete ribbons[k]);
       Object.keys(skies).forEach((k) => delete skies[k]);
@@ -950,7 +946,10 @@
     S.loadError = [dw, t, n].find((x) => !x.ok)?.message ?? null;
     renderMain();
 
-    if (!S.tonight && !S.autoTried && !S.loadError) {
+    // Fetch quietly on open when tonight isn't stored, or when it was fetched over half an hour ago (the sources
+    // cache that long): with no Refresh, opening the screen is how it updates between scheduled fetches.
+    const stale = !!S.tonight && !(Date.now() - Date.parse(S.tonight.fetched_at) < STALE_MS);
+    if ((!S.tonight || stale) && !S.autoTried && !S.loadError) {
       S.autoTried = true;
       S.fetch = "fetching";
       renderTonight();
@@ -969,30 +968,6 @@
     }
   }
 
-  async function refresh() {
-    if (S.refreshing) return;
-    S.refreshing = true;
-    S.refreshError = null;
-    renderTonight();
-    const dw = await call("dark_window");
-    if (dw.ok && dw.value) { S.dark = dw.value; S.tonightDate = dw.value.date; }
-    const r = await call("fetch_tonight", S.tonightDate ? { date: S.tonightDate } : {});
-    S.refreshing = false;
-    if (!r.ok) {
-      S.refreshError = r.message;
-    } else if (r.value) {
-      S.tonight = r.value;
-      S.fetch = "done";
-      S.loadError = null;
-      await reloadNights();
-      toast("Tonight's forecast is up to date");
-    }
-    renderTonight();
-    renderLatest();
-    renderHistory();
-    region("r-tonight")?.querySelector("[data-act=refresh]")?.focus();
-  }
-
   // ---------- events ----------
 
   app.addEventListener("click", async (e) => {
@@ -1008,8 +983,6 @@
       renderForm();
       renderBar();
       region("r-bar")?.querySelector("[data-act=change-place]")?.focus();
-    } else if (act === "refresh") {
-      refresh();
     } else if (act === "night") {
       S.selected = S.selected === b.dataset.night ? null : b.dataset.night;
       const scroll = region("r-history").querySelector(".strip-wrap")?.scrollLeft;

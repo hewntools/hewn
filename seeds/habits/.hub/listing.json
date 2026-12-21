@@ -18,7 +18,7 @@
     }
   ],
   "summary": {
-    "message": "A short list of daily habits, each checked off once a day, with streaks, your best runs and five weeks of each habit on its screen, and a widget for today with a Done button.",
+    "message": "A short list of daily habits, each checked off once a day, with streaks, your best runs and five weeks of each habit on its screen, and a widget for today: the day's chain with a tick for each habit still open.",
     "keeps": "Your habits, when each was added, and the days you checked each one off.",
     "reaches": "",
     "findings": [

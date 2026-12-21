@@ -6,18 +6,13 @@
   "expect": null
  },
  {
-  "name": "no place yet: the widget asks for one, on both sizes, with no button",
+  "name": "no place yet: the widget asks for one",
   "operation": "widget_aurora",
   "version": 1,
   "expect": {
-   "small": {
-    "template": "text",
-    "text": "Choose your place"
-   },
-   "large": {
-    "template": "text",
-    "text": "$any"
-   }
+   "noplace": true,
+   "dusk": true,
+   "text": "$any"
   }
  },
  {
@@ -2194,77 +2189,37 @@
   }
  },
  {
-  "name": "nothing fetched yet: the widget shows what's known offline, with Refresh",
+  "name": "nothing fetched yet: the widget says so, with what's known offline",
   "operation": "widget_aurora",
   "version": 1,
   "input": {
    "date": "2026-12-15"
   },
   "expect": {
-   "small": {
-    "template": "text",
-    "text": "Not fetched yet",
-    "buttons": [
-     {
-      "label": "Refresh",
-      "operation": "fetch_tonight@1",
-      "input": {
-       "date": "2026-12-15"
-      }
-     }
-    ]
-   },
-   "large": {
-    "template": "list",
-    "items": [
-     {
-      "title": "Tonight",
-      "value": "Not fetched"
-     },
-     {
-      "title": "Dark",
-      "value": "15:37–07:43"
-     },
-     {
-      "title": "Moon",
-      "value": "$any"
-     },
-     {
-      "title": "Place",
-      "value": "Tromsø"
-     }
-    ],
-    "buttons": [
-     {
-      "label": "Refresh",
-      "operation": "fetch_tonight@1",
-      "input": {
-       "date": "2026-12-15"
-      }
-     }
-    ]
+   "unfetched": true,
+   "place": "Tromsø",
+   "dark": "15:37–07:43",
+   "darkFrom": "Dark from 15:37",
+   "moon": "$any",
+   "text": "$any",
+   "s": {
+    "w": 158,
+    "h": 158,
+    "curtains": [],
+    "clouds": []
    }
   }
  },
  {
-  "name": "a placed widget's date goes to Refresh",
+  "name": "a placed widget's date picks the night",
   "operation": "widget_aurora",
   "version": 1,
   "input": {
    "date": "2027-01-05"
   },
   "expect": {
-   "small": {
-    "buttons": [
-     {
-      "label": "Refresh",
-      "operation": "fetch_tonight@1",
-      "input": {
-       "date": "2027-01-05"
-      }
-     }
-    ]
-   }
+   "unfetched": true,
+   "place": "Tromsø"
   }
  },
  {
@@ -2577,54 +2532,28 @@
   }
  },
  {
-  "name": "the widget shows the rating word and a caption",
+  "name": "the widget shows the rating word over tonight's sky",
   "operation": "widget_aurora",
   "version": 1,
   "input": {
    "date": "2026-12-15"
   },
   "expect": {
-   "small": {
-    "template": "stat",
-    "value": "Good",
-    "caption": "17% cloud",
-    "buttons": [
-     {
-      "label": "Refresh",
-      "operation": "fetch_tonight@1",
-      "input": {
-       "date": "2026-12-15"
-      }
-     }
-    ]
+   "rated": true,
+   "lvl": "good",
+   "word": "Good",
+   "line": "Kp 3.67 · 17% cloud",
+   "dark": "15:37–07:43",
+   "best": "21:00–22:00",
+   "moon": "half moon (41%)",
+   "fetched": "$any",
+   "s": {
+    "w": 158,
+    "h": 158
    },
-   "large": {
-    "template": "list",
-    "items": [
-     {
-      "title": "Tonight",
-      "value": "Good"
-     },
-     {
-      "title": "Kp max",
-      "value": "3.67"
-     },
-     {
-      "title": "Cloud",
-      "value": "17%",
-      "detail": "half moon (41%)"
-     },
-     {
-      "title": "Dark",
-      "value": "15:37–07:43",
-      "detail": "best 21:00–22:00 · Kp 3.67, 10% cloud"
-     },
-     {
-      "title": "Fetched",
-      "value": "$any",
-      "detail": "Tromsø"
-     }
-    ]
+   "l": {
+    "w": 338,
+    "h": 354
    }
   }
  },
@@ -2919,18 +2848,16 @@
   }
  },
  {
-  "name": "the small widget drops the caption under a long word",
+  "name": "a possible night shows its colour",
   "operation": "widget_aurora",
   "version": 1,
   "input": {
    "date": "2026-12-16"
   },
   "expect": {
-   "small": {
-    "template": "stat",
-    "value": "Possible",
-    "buttons": "$any"
-   }
+   "rated": true,
+   "lvl": "possible",
+   "word": "Possible"
   }
  },
  {
@@ -3199,22 +3126,12 @@
    "date": "2026-06-21"
   },
   "expect": {
-   "small": {
-    "template": "stat",
-    "value": "Too light"
-   },
-   "large": {
-    "template": "list",
-    "items": [
-     {
-      "title": "Too light"
-     },
-     {
-      "title": "Fetched",
-      "value": "$any"
-     }
-    ]
-   }
+   "rated": true,
+   "light": true,
+   "dusk": true,
+   "word": "Too light",
+   "lvl": "none",
+   "fetched": "$any"
   }
  },
  {
