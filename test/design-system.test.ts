@@ -198,12 +198,16 @@ const NAMED_COLOURS = new Set(
 /** A value with each `var(--name, fallback)` reduced to its fallback, so only what the value brings itself is left. */
 const ownPart = (value: string) => value.replace(/var\(\s*--[\w-]+\s*,?/g, "(");
 
+/** A text box's size with the touch screens' floor around it, `max(var(--fs-field-min), size)`, read as the size alone. */
+const FIELD_FLOOR = /max\(\s*var\(--fs-field-min\)\s*,\s*((?:[^()]|\([^()]*\))+?)\s*\)/g;
+const withoutFloor = (value: string) => value.replace(FIELD_FLOOR, "$1");
+
 /** A declaration's own colour, radius or font: what a layout file must take from ui.css's tokens instead. */
 function ownValue(declaration: string): "colour" | "radius" | "font" | undefined {
   const i = declaration.indexOf(":");
   if (i < 0) return undefined;
   const property = declaration.slice(0, i).trim().toLowerCase();
-  const value = declaration.slice(i + 1).trim();
+  const value = withoutFloor(declaration.slice(i + 1).trim());
   if (property.startsWith("--")) return undefined;
   const own = ownPart(value);
   const words = own.toLowerCase().match(/(?<![\w-])[a-z]+(?![\w-])/g) ?? [];
@@ -231,14 +235,16 @@ test("a declaration is caught when it brings its own colour, radius or font", ()
     "background: var(--x, rgb(1 2 3))", "border-radius: 10px", "border-top-left-radius: 50%",
     "border-radius: var(--r, 6px)", "font-family: Inter", "font-family: var(--mono), Menlo", "font-size: 13px",
     "font-size: 0.9em", "font: 600 15px/1 ui-monospace, monospace", "font: 600 15px/1 var(--mono)",
-    "font: 600 var(--fs-sm)/1 var(--mono), monospace",
+    "font: 600 var(--fs-sm)/1 var(--mono), monospace", "font-size: max(var(--fs-field-min), 13px)",
+    "font: max(var(--fs-field-min), 12.5px)/1.75 var(--mono)",
   ];
   for (const d of own) assert.ok(ownValue(d), d);
   const tokens = [
     "color: var(--text)", "background: color-mix(in oklch, var(--accent) 20%, transparent)", "color: currentColor",
     "border-radius: var(--radius)", "border-radius: 0", "font: 600 var(--fs-sm)/1 var(--mono)",
     "font: 500 var(--fs-2xs)/1.4 var(--mono)", "font-family: inherit", "font-family: var(--mono)",
-    "font-size: var(--fs-lg)", "--col: 124px", "padding: 10px", "display: inline-block", "grid-template-columns: 1fr auto",
+    "font-size: var(--fs-lg)", "font-size: max(var(--fs-field-min), var(--fs-sm))",
+    "font: max(var(--fs-field-min), var(--fs-sm))/1.75 var(--mono)", "--col: 124px", "padding: 10px", "display: inline-block", "grid-template-columns: 1fr auto",
   ];
   for (const d of tokens) assert.equal(ownValue(d), undefined, d);
 });
@@ -271,6 +277,125 @@ test("every rule that sets user-select sets -webkit-user-select to the same: Saf
       .map(({ selector }) => `${file}: ${selector}`),
   );
   assert.deepEqual(unprefixed, []);
+});
+
+// ---------- A text box's text on a touch screen (smoke round 3 of 0.4.17, #267) ----------
+
+/** The web client's scripts: what they make, and the classes they give it. */
+const CLIENT_SCRIPTS = ["packages/host-workerd/web", "packages/host-workerd/web/app"].flatMap((dir) =>
+  readdirSync(join(ROOT, dir))
+    .filter((f) => f.endsWith(".js"))
+    .map((f) => read(join(dir, f))),
+);
+
+/**
+ * The classes the web client gives text boxes (an `input` other than a checkbox, radio, range, file or colour; a
+ * `textarea`; a `select`) and nothing else, from its `h("input", { class: … })` calls: a rule that names one of
+ * them alone styles a text box.
+ */
+function fieldClasses(scripts: string[]): Set<string> {
+  const field = new Set<string>();
+  const other = new Set<string>();
+  const words = (s: string) => [...s.matchAll(/["'`]([^"'`]*)["'`]/g)].flatMap((m) => m[1].split(/\s+/)).filter((w) => /^[a-z][\w-]*$/.test(w));
+  for (const js of scripts) {
+    for (const [, tag, attrs] of js.matchAll(/\bh\(\s*"([a-z][\w-]*)"\s*,\s*\{((?:[^{}]|\$\{[^{}]*\})*)\}/g)) {
+      const given = /\bclass:\s*((?:[^,"'`]|"[^"]*"|'[^']*'|`[^`]*`)*)/.exec(attrs);
+      if (!given) continue;
+      const isField = /^(?:input|textarea|select)$/.test(tag) && !/\btype:\s*"(?:checkbox|radio|range|file|color|hidden)"/.test(attrs);
+      for (const w of words(given[1])) (isField ? field : other).add(w);
+    }
+    for (const m of js.matchAll(/className\s*=\s*["'`]([^"'`]*)["'`]|class="([^"]*)"|classList\.(?:add|toggle)\(\s*["'`]([^"'`]*)["'`]/g)) {
+      for (const w of (m[1] ?? m[2] ?? m[3]).split(/\s+/)) other.add(w);
+    }
+  }
+  return new Set([...field].filter((c) => !other.has(c)));
+}
+
+/** The type scale's sizes in px on a touch screen, `--fs-field-min` at its touch value. */
+function touchSizes(): Record<string, number> {
+  const ui = read(UI_CSS);
+  const sizes: Record<string, number> = {};
+  for (const { selector, declarations } of rules(ui)) {
+    if (selector !== ":root") continue;
+    for (const d of declarations) {
+      const m = /^(--fs[\w-]*):\s*([\d.]+)px$/.exec(d);
+      if (m) sizes[m[1]] = Number(m[2]);
+    }
+  }
+  const touch = /@media \(any-pointer: coarse\) \{ :root \{ --fs-field-min: ([\d.]+)px; \} \}/.exec(ui);
+  assert.ok(touch, "ui.css sets --fs-field-min for touch screens");
+  sizes["--fs-field-min"] = Number(touch[1]);
+  return sizes;
+}
+
+/** A font size in px on a touch screen; undefined when it isn't one this check can read (it fails then). */
+function touchPx(size: string, sizes: Record<string, number>): number | undefined {
+  const floor = /^max\(\s*var\(--fs-field-min\)\s*,\s*(.+)\)$/.exec(size);
+  if (floor) return Math.max(sizes["--fs-field-min"], touchPx(floor[1], sizes) ?? 0);
+  const token = /^var\((--[\w-]+)\)$/.exec(size);
+  if (token) return sizes[token[1]];
+  const px = /^([\d.]+)px$/.exec(size);
+  return px ? Number(px[1]) : undefined;
+}
+
+/**
+ * The rules of a stylesheet that make a text box's text smaller than 16 px on a touch screen, as `selector { declaration }`.
+ * A rule styles a text box when one of its selectors ends on `input` (not a checkbox, radio, range, file or colour),
+ * `textarea` or `select`, or on one of `classes` with no element named.
+ */
+function smallFields(css: string, classes: Set<string>, sizes: Record<string, number>): string[] {
+  const styles = (part: string) => {
+    if (part.includes("::")) return false;
+    const subject = part.trim().split(/\s*[>+~]\s*|\s+/).at(-1)!;
+    const tag = /^[a-z][\w-]*/.exec(subject)?.[0];
+    if (tag) return /^(?:input|textarea|select)$/.test(tag) && !/\[type=["']?(?:checkbox|radio|range|file|color|hidden)\b/.test(subject);
+    return [...subject.replace(/\[[^\]]*\]/g, "").matchAll(/\.([\w-]+)/g)].some((m) => classes.has(m[1]));
+  };
+  const small: string[] = [];
+  for (const { selector, declarations } of rules(css)) {
+    if (selector.startsWith("@") || !selector.split(",").some(styles)) continue;
+    for (const d of declarations) {
+      const [property, value] = [d.slice(0, d.indexOf(":")).trim(), d.slice(d.indexOf(":") + 1).trim()];
+      let size: string | undefined;
+      if (property === "font-size") size = value;
+      else if (property === "font" && !/^(?:inherit|initial|unset)$/.test(value)) {
+        size = /(max\((?:[^()]|\([^()]*\))*\)|var\(--[\w-]+\)|[\d.]+px)(?=\s*\/|\s+\S)/.exec(value)?.[1];
+      }
+      if (size === undefined || /^(?:inherit|initial|unset)$/.test(size)) continue;
+      const px = touchPx(size, sizes);
+      if (px === undefined || px < 16) small.push(`${selector} { ${d} }`);
+    }
+  }
+  return small;
+}
+
+test("a text box's styles are read for its size on a touch screen", () => {
+  const sizes = { "--fs-sm": 13, "--fs": 15, "--fs-lg": 18, "--fs-field-min": 16 };
+  const css = `input[type=text], select { font-size: var(--fs) }
+    input.sm { font-size: max(var(--fs-field-min), var(--fs-sm)) }
+    .tile input.rename { font: 600 var(--fs-sm)/1 var(--font) }
+    .tile > textarea.big { font: max(var(--fs-field-min), 12.5px)/1.75 var(--mono) }
+    .palette-input { font-size: var(--fs-lg) } .note-box { font-size: 0.9em }
+    input[type=checkbox], .label input::placeholder, button.sm { font-size: 11px }
+    .not-a-box { font-size: 11px }`;
+  assert.deepEqual(smallFields(css, new Set(["palette-input", "note-box"]), sizes), [
+    "input[type=text], select { font-size: var(--fs) }",
+    ".tile input.rename { font: 600 var(--fs-sm)/1 var(--font) }",
+    ".note-box { font-size: 0.9em }",
+  ]);
+  const classes = fieldClasses([`h("input", { type: "text", class: "rename", "aria-label": \`Rename \${name}\` }); h("input", { type: "checkbox", class: "switch" }); h("textarea", { class: "mono big" }); h("span", { class: "mono" });`]);
+  assert.deepEqual([...classes].sort(), ["big", "rename"]);
+});
+
+test("a text box's text is 16 px at least on a touch screen: an iPhone zooms into a smaller one when it takes the focus", () => {
+  // Smoke round 3 of 0.4.17: the folder's name box (13 px) zoomed Home in on an iPhone when it took the focus.
+  // `maximum-scale` would stop it too, and pinch zoom with it.
+  const classes = fieldClasses(CLIENT_SCRIPTS);
+  for (const c of ["rename", "code-edit", "composer-input", "palette-input"]) assert.ok(classes.has(c), `the web client's text boxes include .${c}`);
+  const sizes = touchSizes();
+  assert.equal(sizes["--fs-field-min"], 16);
+  const small = [...SYSTEM_FILES, ...LAYOUT_FILES].flatMap((file) => smallFields(read(file), classes, sizes).map((r) => `${file}: ${r}`));
+  assert.deepEqual(small, [], "wrap a text box's size in max(var(--fs-field-min), …)");
 });
 
 test("parts.css uses the system's tokens only, as the layout files do", () => {
@@ -318,7 +443,7 @@ const LAYOUT_DRIFT: Readonly<Record<string, readonly string[]>> = {
 /** Declarations in parts.css that bring their own colour, radius or font (no token matches the value). */
 const PARTS_DRIFT: readonly string[] = [
   ".look { border-radius: 14px }",
-  ".code-edit { font: 12.5px/1.75 var(--mono) }",
+  ".code-edit { font: max(var(--fs-field-min), 12.5px)/1.75 var(--mono) }",
   ".user-code { font: 600 var(--fs)/1 ui-monospace, monospace }",
   ".pointer { font-family: ui-monospace, monospace }",
   ".inset-block { border-radius: 14px }",

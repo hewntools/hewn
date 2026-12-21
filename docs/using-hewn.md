@@ -48,7 +48,7 @@ Right-click a widget for its menu (on a phone, press and hold it):
 - **Open it:** click the folder. It opens over Home; a click outside it, or Esc, closes it.
 - **Take a tool out:** drag it out of the open folder. Past the folder's edge the folder closes and the tool is on Home: let go where you want it. Or **Move out of folder** in the tool's menu.
 - **Put its tools in order:** in the open folder, drag a tool before or after another. Or use **← Earlier** and **Later →** in a tool's menu, one place at a time.
-- **On a phone** the dragging is done in Edit Home, where a hold lifts a tile; a folder opens there with a tap. The menus work outside Edit Home. To get there with a tool in hand, hold it until its menu comes up, then move your finger (**Edit Home**, below).
+- **On a phone** the dragging is done in Edit Home, where a hold lifts a tile; a folder opens there with a tap. The menus work outside Edit Home. To get there with a tool in hand, hold it until its menu comes up, then move your finger (**Edit Home**, below). Typing a folder's name leaves Home as it is: the page doesn't zoom in, here or in any of Hewn's boxes.
 - A folder's tile shows its first four tools small, in the folder's order, and carries a badge when one of its tools needs you or its last build failed.
 - An open folder shows up to four tools in a row, three on a phone. A name too long for one line takes two, and the folder keeps room under it.
 - Right-click the folder to **Open** it, **Rename** it, move it one place with **← Earlier** or **Later →** (in My order), use **Edit Home** (not there while Edit Home is open), or **Remove folder**, which puts its tools back on Home where the folder was. A folder left without a tool goes away by itself.

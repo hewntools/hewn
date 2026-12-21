@@ -5934,6 +5934,78 @@ export const operations = {
     }
   });
 
+  await step("smoke round 3 of 0.4.17 on a phone (item 5): a text box's text is 16 px at least where a finger may type in it, or an iPhone zooms in as it takes the focus: a folder's name on Home, + New's box and search, Settings; in WebKit too, on the Mac; with a mouse a box keeps its own size", async () => {
+    const { install } = folders;
+    const before = await okJson("Home", ownerApi("/home"));
+    const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
+    for (const [id, name] of [["zoom-alpha", "Zoom Alpha"], ["zoom-beta", "Zoom Beta"]]) await install(id, name);
+    const ZOOM = '.home-grid:not(.folder-grid) > .tile[data-folder="zoomf"]';
+    // Every text box the page shows, and its text's size in px.
+    const boxes = (p: any): Promise<{ box: string; px: number }[]> =>
+      p.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>("input, textarea, select")]
+          .filter((el) => !el.matches("[type=checkbox], [type=radio], [type=range], [type=file], [type=color], [type=hidden]") && el.getClientRects().length)
+          .map((el) => ({ box: `${el.tagName.toLowerCase()}${[...el.classList].map((c) => `.${c}`).join("")}${el.getAttribute("aria-label") ? ` "${el.getAttribute("aria-label")}"` : ""}`, px: parseFloat(getComputedStyle(el).fontSize) })),
+      );
+    const check = async (p: any, browserName: string) => {
+      const seen: string[] = [];
+      const small: string[] = [];
+      const note = (where: string, found: { box: string; px: number }[]) => {
+        for (const { box, px } of found) (px < 16 ? small : seen).push(`${where}: ${box} ${px}px`);
+      };
+      // Each page with the box it is known by, waited for: the rest it shows are read with it.
+      for (const [route, box] of [["#/new", "textarea.composer-input"], ["#/new/tools", "input[type=search]"], ["#/settings/general", "select"]]) {
+        await p.goto(`${web}/${route}`);
+        await p.locator(box).first().waitFor();
+        await p.waitForTimeout(300);
+        note(route, await boxes(p));
+      }
+      // The folder's name, from its menu's Rename: the box of smoke round 3.
+      await p.goto(`${web}/#/`);
+      await p.locator(ZOOM).click({ button: "right" });
+      await p.locator(".menu.context button", { hasText: "Rename" }).click();
+      const name = p.locator(`${ZOOM} input.rename`);
+      await name.waitFor();
+      const named = await name.evaluate((i: HTMLInputElement) => ({ focused: document.activeElement === i, px: parseFloat(getComputedStyle(i).fontSize) }));
+      if (!named.focused) throw new Error(`${browserName}: Rename in a folder's menu left its box without the focus`);
+      note("a folder's name", [{ box: "input.rename", px: named.px }]);
+      await p.keyboard.press("Escape");
+      if (small.length) throw new Error(`${browserName}: on a phone, text boxes under 16 px (an iPhone zooms into them): ${small.join("; ")}`);
+      // Enough boxes were seen for the check to mean something: + New's box and search, Settings', the folder's name.
+      if (seen.length < 4) throw new Error(`${browserName}: too few text boxes seen: ${seen.join("; ")}`);
+    };
+    try {
+      const layout = (await okJson("Home", ownerApi("/home"))).layout.filter((e: any) => !(e.type === "icon" && (e.id === "zoom-alpha" || e.id === "zoom-beta")));
+      await okJson("a folder of two", ownerApi("/home/layout", "PUT", { entries: [...layout.map(storedEntry), { type: "folder", key: "zoomf", name: "Zoom", ids: ["zoom-alpha", "zoom-beta"] }] }));
+      const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
+      const ctx = await browser.newContext(phone);
+      try {
+        await ctx.addCookies(await page.context().cookies());
+        await check(await ctx.newPage(), "Chromium");
+      } finally {
+        await ctx.close();
+      }
+      if (!existsSync(pw.webkit.executablePath())) console.log("- WebKit isn't installed here: its text boxes' sizes on a phone are skipped");
+      else {
+        const other = await pw.webkit.launch();
+        try {
+          const wctx = await other.newContext(phone);
+          await wctx.addCookies(await page.context().cookies());
+          await check(await wctx.newPage(), "WebKit");
+          console.log("  WebKit: every text box seen on a phone is 16 px at least");
+        } finally {
+          await other.close();
+        }
+      }
+      // With a mouse a box keeps the type scale's size: + New's box is 15 px.
+      await page.goto(`${web}/#/new`);
+      const desk = await page.locator("textarea.composer-input").evaluate((t: HTMLElement) => parseFloat(getComputedStyle(t).fontSize));
+      if (desk !== 15) throw new Error(`with a mouse, + New's box is ${desk}px, not 15`);
+    } finally {
+      await folders.restore(["zoom-alpha", "zoom-beta"], before, orderBefore);
+    }
+  });
+
   await step("a tool taken off Home with Edit Home's × comes back: \"Show on Home\" is a switch in its menu on its own page and on Info, where it has no tile; search marks it \"Hidden\"", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-back-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
