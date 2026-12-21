@@ -181,11 +181,15 @@ small, .muted { color: var(--text-2); }
 .glass-bar > [aria-current], .glass-bar > [aria-pressed="true"] { background: var(--surface-3); color: var(--text); }
 /*! Wallpaper: big soft pixels behind glass. <div class="wallpaper"><i style="--h:250;--x:10%;--y:20%;--w:380px"></i>…</div> */
 .wallpaper { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
-.wallpaper i { position: absolute; left: var(--x, 0); top: var(--y, 0); width: var(--w, 360px); aspect-ratio: 1; border-radius: 32px; background: oklch(var(--wp-l) calc(var(--wp-c) * var(--s, 1)) var(--h, 130)); opacity: var(--wp-a); filter: blur(80px); }
-/* Safari only (the font is Apple's): each pixel a layer of its own, blurred on the GPU. Painted with the page, the blur took
-   the frame Home was first drawn in: on an iPhone the loader stood still for about a second (smoke round 3 of 0.4.17).
-   Other browsers had no such stop, and one without a GPU would blur the layers again in every frame of a motion. */
-@supports (font: -apple-system-body) { .wallpaper i { will-change: transform; } }
+/* A pixel's soft edge is a gradient, not filter: blur(80px): the stops are that blur's falloff, fitted to the sizes the web
+   client draws (--w 380 to 520 px), and reach 220 px past the pixel's edge. The blur held up the wallpaper's first frame in
+   Safari, so the loader stood still as Hewn opened: about a second on an iPhone (smoke rounds 3 and 4 of 0.4.17), where
+   giving each blur a layer of its own did not help. */
+.wallpaper i {
+  --k: var(--wp-l) calc(var(--wp-c) * var(--s, 1)) var(--h, 130);
+  position: absolute; left: var(--x, 0); top: var(--y, 0); width: calc(var(--w, 360px) + 440px); margin: -220px; aspect-ratio: 1; opacity: var(--wp-a);
+  background: radial-gradient(closest-side, oklch(var(--k)) 9%, oklch(var(--k) / .86) 32%, oklch(var(--k) / .57) 50%, oklch(var(--k) / .22) 68%, #0000 92%);
+}
 .wallpaper.dim i { opacity: calc(var(--wp-a) * 0.5); }
 [data-wallpaper="off"] .wallpaper { display: none; }
 

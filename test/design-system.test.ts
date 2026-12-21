@@ -746,11 +746,10 @@ test("the small scroll bar and the resize outline are parts: parts.css draws the
   assert.ok(!/cycles a widget's sizes|have no size items/.test(pattern), "the pattern no longer describes the tag that cycled sizes");
 });
 
-test("in Safari only, each of the wallpaper's blurred pixels is a layer of its own: painted with the page, the blur held up Home's first frame", () => {
-  const css = rules(read(UI_CSS));
-  const blobs = css.filter((r) => r.selector === ".wallpaper i");
-  assert.ok(blobs[0]?.declarations.some((d) => d.startsWith("filter: blur(")), "the pixels are blurred");
-  assert.ok(!blobs[0].declarations.some((d) => d.startsWith("will-change:")), "no layers in other browsers: one without a GPU blurs them again in every frame of a motion");
-  const safari = css.findIndex((r) => r.selector === "@supports (font: -apple-system-body)");
-  assert.deepEqual(css[safari + 1], { selector: ".wallpaper i", declarations: ["will-change: transform"] });
+test("the wallpaper's soft pixels are gradients, not blurred: in Safari the blur held up the frame they were first drawn in", () => {
+  const blobs = rules(read(UI_CSS)).filter((r) => r.selector.includes(".wallpaper"));
+  const drawn = blobs.filter((r) => r.selector === ".wallpaper i");
+  assert.equal(drawn.length, 1, "one rule draws them, in every browser");
+  assert.ok(drawn[0].declarations.some((d) => d.startsWith("background: radial-gradient(")), "each is a gradient");
+  assert.deepEqual(blobs.flatMap((r) => r.declarations.filter((d) => /^(-webkit-)?(backdrop-)?filter:|^will-change:/.test(d))), [], "no blur, and no layers for one");
 });
