@@ -182,6 +182,10 @@ small, .muted { color: var(--text-2); }
 /*! Wallpaper: big soft pixels behind glass. <div class="wallpaper"><i style="--h:250;--x:10%;--y:20%;--w:380px"></i>…</div> */
 .wallpaper { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
 .wallpaper i { position: absolute; left: var(--x, 0); top: var(--y, 0); width: var(--w, 360px); aspect-ratio: 1; border-radius: 32px; background: oklch(var(--wp-l) calc(var(--wp-c) * var(--s, 1)) var(--h, 130)); opacity: var(--wp-a); filter: blur(80px); }
+/* Safari only (the font is Apple's): each pixel a layer of its own, blurred on the GPU. Painted with the page, the blur took
+   the frame Home was first drawn in: on an iPhone the loader stood still for about a second (smoke round 3 of 0.4.17).
+   Other browsers had no such stop, and one without a GPU would blur the layers again in every frame of a motion. */
+@supports (font: -apple-system-body) { .wallpaper i { will-change: transform; } }
 .wallpaper.dim i { opacity: calc(var(--wp-a) * 0.5); }
 [data-wallpaper="off"] .wallpaper { display: none; }
 

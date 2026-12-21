@@ -4329,6 +4329,58 @@ export const operations = {
     }
   });
 
+  await step("opening Hewn on a phone: no frame stands still between the loader and Home, in Safari the wallpaper's soft pixels are blurred each in a layer of its own (smoke round 3 of 0.4.17)", async () => {
+    // Painted with the page, the wallpaper's blur took the frame Home was first drawn in: on an iPhone the loader stood
+    // still for about a second, and in WebKit here for 190–440 ms at the phone's scale. Each pixel a layer of its own
+    // (will-change), Safari blurs it on the GPU. Chromium had no such stop and keeps none of those layers: without a GPU
+    // it would blur them again in every frame of a motion.
+    const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true };
+    // From the page's start: each frame longer than 50 ms (when it began, how long), and when Home's grid was put in.
+    const watchFrames = () => {
+      const w = window as any;
+      w.__frames = { long: [] as number[][], homeAt: 0 };
+      let last = performance.now();
+      const tick = (now: number) => {
+        if (now - last > 50) w.__frames.long.push([last, now - last]);
+        last = now;
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+      new MutationObserver((_, o) => document.querySelector("#app > main.home:not([aria-busy]) .home-grid") && ((w.__frames.homeAt = performance.now()), o.disconnect())).observe(document, { childList: true, subtree: true });
+    };
+    /** The longest frame that was still on from just before Home's grid went in until half a second after, in ms. */
+    const coldStart = async (b: any, label: string, layer: string) => {
+      // A context of its own: an empty cache, as a phone opening Hewn has.
+      const ctx = await b.newContext(phone);
+      try {
+        await ctx.addCookies(await page.context().cookies());
+        await ctx.addInitScript(watchFrames);
+        const p = await ctx.newPage();
+        await p.goto(`${web}/#/`);
+        await p.locator("#app > main.home:not([aria-busy]) .home-grid > .tile").first().waitFor();
+        await p.waitForTimeout(800);
+        const blobs: { filter: string; layer: string }[] = await p.evaluate(() => [...document.querySelectorAll(".wallpaper i")].map((el) => ({ filter: getComputedStyle(el).filter, layer: getComputedStyle(el).willChange })));
+        if (!blobs.length || blobs.some((b) => !b.filter.includes("blur") || b.layer !== layer)) throw new Error(`${label}: the wallpaper's blurred pixels should each have will-change ${layer}: ${JSON.stringify(blobs)}`);
+        const { long, homeAt } = await p.evaluate(() => (window as any).__frames);
+        if (!homeAt) throw new Error(`${label}: Home's grid never went in`);
+        return Math.round(Math.max(0, ...long.filter(([at, ms]: number[]) => at + ms >= homeAt - 100 && at <= homeAt + 500).map(([, ms]: number[]) => ms)));
+      } finally {
+        await ctx.close();
+      }
+    };
+    console.log(`  Chromium: longest frame at Home's first draw ${await coldStart(browser, "Chromium", "auto")} ms`);
+    // CI has Chromium only; WebKit is where the frame stood still. There design-system.test.ts reads the rule.
+    if (!existsSync(pw.webkit.executablePath())) return void console.log("- WebKit isn't installed here: its frames as Home is first drawn are skipped");
+    const webkit = await pw.webkit.launch();
+    try {
+      const longest = await coldStart(webkit, "WebKit", "transform");
+      if (longest > 150) throw new Error(`WebKit: a frame stood still ${longest} ms as Home was first drawn`);
+      console.log(`  WebKit: longest frame at Home's first draw ${longest} ms`);
+    } finally {
+      await webkit.close();
+    }
+  });
+
   await step("the owner's third smoke round of 0.4.17, on an iPhone: a closing folder shrinks back into its tile in WebKit too, as in Chromium, and takes no taps on its way; under reduced motion it goes at once", async () => {
     const before = await okJson("Home", ownerApi("/home"));
     const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
