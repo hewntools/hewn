@@ -80,7 +80,7 @@ label.field.flush { margin: 0; }
 .drop-zone { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 140px; border: 1.5px dashed var(--border-strong); border-radius: var(--radius-lg); background: var(--surface-2); }
 .drop-zone.over { border-color: var(--accent); background: var(--accent-soft); }
 /* Code to edit, on the log surface (in a .code-pane, or on its own). */
-.code-edit { display: block; width: 100%; min-height: 360px; margin: 0; padding: 10px 14px; border: 0; border-radius: 0; resize: vertical; font: 12.5px/1.75 var(--mono); background: var(--log-bg); color: var(--log-text); }
+.code-edit { display: block; width: 100%; min-height: 360px; margin: 0; padding: 10px 14px; border: 0; border-radius: 0; resize: vertical; font: max(var(--fs-field-min), 12.5px)/1.75 var(--mono); background: var(--log-bg); color: var(--log-text); }
 .code-pane > textarea.code-edit { background: var(--log-bg); color: var(--log-text); border: 0; box-shadow: none; }
 /* A one-time code to type somewhere else. */
 .user-code { font: 600 var(--fs)/1 ui-monospace, monospace; letter-spacing: 0.08em; padding: 6px 10px; border-radius: var(--radius-xs); background: var(--warn-soft); }
@@ -430,19 +430,16 @@ dialog.folder { width: fit-content; max-width: 92vw; padding: var(--s5) var(--s5
 dialog.folder::backdrop { background: color-mix(in oklch, var(--scrim) 60%, transparent); -webkit-backdrop-filter: none; backdrop-filter: none; }
 dialog.folder > h2 { margin: 0 0 var(--s4); font-size: var(--fs-lg); text-align: center; }
 @media (max-width: 640px) { dialog.folder { width: 92vw; } }
-/* It opens out of its tile and shrinks back into it as it closes (the page sets where the tile's middle is, its
-   transform-origin, and keeps the closed panel until its transitions end). Under reduced motion none of this
-   applies: it comes and goes at once, with no first frame drawn small. */
+/* It opens out of its tile: it grows from the tile's middle (the page sets that point, its transform-origin). Under
+   reduced motion it comes at once, with no first frame drawn small. */
 @media (prefers-reduced-motion: no-preference) {
-  dialog.folder { transition: opacity 180ms var(--ease), scale 180ms var(--ease), overlay 180ms allow-discrete, display 180ms allow-discrete; }
-  dialog.folder[open] { transition-duration: 240ms; }
-  dialog.folder:not([open]) { opacity: 0; scale: .3; }
+  dialog.folder[open] { transition: opacity 240ms var(--ease), scale 240ms var(--ease); }
   @starting-style { dialog.folder[open] { opacity: 0; scale: .3; } }
-  dialog.folder::backdrop { transition: opacity 180ms var(--ease), overlay 180ms allow-discrete, display 180ms allow-discrete; }
-  dialog.folder:not([open])::backdrop { opacity: 0; }
+  dialog.folder[open]::backdrop { transition: opacity 180ms var(--ease); }
   @starting-style { dialog.folder[open]::backdrop { opacity: 0; } }
 }
-/* A folder on its way out takes no taps: they go to Home under it (a tile there, or Home's empty space). */
+/* It shrinks back into its tile as it closes: the page's animation (app.css, home.js). A folder on its way out takes no
+   taps: they go to Home under it (a tile there, or Home's empty space). */
 dialog.folder:not([open]), dialog.folder:not([open])::backdrop { pointer-events: none; }
 
 } /* @layer hewn */

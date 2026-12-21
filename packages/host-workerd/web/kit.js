@@ -762,6 +762,11 @@ export function quietFocus(el = document.activeElement) {
   el.blur();
   el.focus({ focusVisible: false, preventScroll: true });
 }
+/**
+ * Focus put on `el` as the last press would show it: with its ring after a key, without it after a pointer's press. A
+ * menu a finger's long press opened has its first line focused, and Safari ringed it (smoke round 3 of 0.4.17).
+ */
+const focusAsPressed = (el) => el?.focus(pressedByPointer ? { focusVisible: false } : undefined);
 
 export function openMenu(items, x, y, { returnFocus, title } = {}) {
   closeMenu();
@@ -871,12 +876,12 @@ export function openMenu(items, x, y, { returnFocus, title } = {}) {
         menu.replaceChildren(...[head, ...root.nodes].filter(Boolean));
         menu.removeAttribute("aria-label");
         buttons = root.buttons;
-        buttons.find((x) => x.subLabel === b.subLabel)?.focus();
+        focusAsPressed(buttons.find((x) => x.subLabel === b.subLabel));
       };
       menu.replaceChildren(...[head, back, ...inner.nodes].filter(Boolean));
       buttons = [back, ...inner.buttons];
       menu.setAttribute("aria-label", b.subLabel);
-      (inner.buttons[0] ?? back).focus();
+      focusAsPressed(inner.buttons[0] ?? back);
       return;
     }
     if (subFrom === b) return focus && sub.subButtons[0]?.focus();
@@ -966,7 +971,7 @@ export function openMenu(items, x, y, { returnFocus, title } = {}) {
   openMenuEl = menu;
   menuArmed = false;
   document.addEventListener("pointerdown", () => (menuArmed = true), { once: true, capture: true });
-  buttons[0]?.focus();
+  focusAsPressed(buttons[0]);
   return menu;
 }
 /**

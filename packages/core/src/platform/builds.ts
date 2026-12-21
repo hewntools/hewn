@@ -3176,11 +3176,13 @@ const schemaText = (schema: unknown) => {
 /**
  * CSS without its comments and the blank lines they leave, but for those marked to keep (`/*! … *\/`:
  * in ui.css, its header and how to use a component); every rule as it is. A comment becomes a space,
- * as it parts what's either side of it. No string in ui.css holds a comment's marks.
+ * as it parts what's either side of it. A line's indent goes too, outside a kept comment: the copy has to
+ * stay under 48 KB for a builder to read it whole. No string in ui.css holds a comment's marks.
  */
 export function cssWithoutComments(css: string): string {
   return css
     .replace(/\/\*(?!!)[^]*?\*\//g, " ")
+    .replace(/(\/\*![^]*?\*\/)|^[ \t]+/gm, (_, kept?: string) => kept ?? "")
     .replace(/[ \t]+$/gm, "")
     .replace(/\n{3,}/g, "\n\n")
     .replace(/^\n+/, "");

@@ -9,7 +9,7 @@ import { arrange, bar, brand, go, goAfter, goWith, hewnMachine, leaving, loadSet
 import { hubCard } from "./hub.js";
 import { inboxBtn } from "./inbox.js";
 import { modelChip } from "./intake.js";
-import { MOVE_MS, slide, sliding, still } from "./motion.js";
+import { EASE, MOVE_MS, slide, sliding, still } from "./motion.js";
 import { capabilityMenu, inlineRename, menuTitle, openCapability } from "./tool-actions.js";
 import { addWidgetSheet, boxPx, placeMarkTips, sizeShape, sizeShapes, sizeWords, widgetOptionsSheet, widgetRenderer, widgetTile } from "./widgets.js";
 
@@ -656,17 +656,33 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
     },
     { capture: true, signal },
   );
+  // Home's own menu, on its empty space: a right-click there, or a finger held there (Safari on an iPhone sends no
+  // contextmenu for a long press, and selected text instead: smoke round 3 of 0.4.17). None in Edit Home.
+  const homeMenu = (x, y) => !grid.classList.contains("editing") && openMenu([["Edit Home", enterEdit]], x, y);
   grid.addEventListener("contextmenu", (e) => {
     if (e.target.closest(".tile, .tile-widget") || grid.classList.contains("editing")) return;
     e.preventDefault();
-    openMenu([["Edit Home", enterEdit]], e.clientX, e.clientY);
+    homeMenu(e.clientX, e.clientY);
   }, { signal });
   noMenus(grid);
+  const emptySpace = (t) => t === main || t === grid || t.classList?.contains("home-inner");
   main.addEventListener("contextmenu", (e) => {
-    if (e.target !== main && !e.target.classList.contains("home-inner")) return;
+    if (!emptySpace(e.target) || e.target === grid) return;
     e.preventDefault();
-    if (!grid.classList.contains("editing")) openMenu([["Edit Home", enterEdit]], e.clientX, e.clientY);
+    homeMenu(e.clientX, e.clientY);
   }, { signal });
+  // A finger held still there for the moment a tile's menu takes (kit.js, withContextMenu); one that moves scrolls Home.
+  // Until it lifts nothing on the page is selected: Safari starts a selection on the words nearest to it.
+  let holdTimer;
+  let holding = false;
+  main.addEventListener("pointerdown", (e) => {
+    clearTimeout(holdTimer);
+    holding = e.pointerType !== "mouse" && emptySpace(e.target) && !grid.classList.contains("editing");
+    if (holding) holdTimer = setTimeout(() => homeMenu(e.clientX, e.clientY), 550);
+  }, { signal });
+  main.addEventListener("pointermove", () => clearTimeout(holdTimer), { signal });
+  for (const ev of ["pointerup", "pointercancel"]) document.addEventListener(ev, () => (clearTimeout(holdTimer), (holding = false)), { capture: true, signal });
+  document.addEventListener("selectstart", (e) => holding && e.preventDefault(), { capture: true, signal });
   // The way in that shows (#269): Hewn's edit glyph, faint in the window's bottom right corner, at full strength
   // under the pointer or the keyboard's focus, where its tooltip names it and its key. Gone while Edit Home is open:
   // Done is the way out.
@@ -1443,11 +1459,26 @@ function openFolder(f, tiles, { editing = () => false, out, byTouch, moved } = {
   dlg.addEventListener("click", (e) => ((downOutside && outside(e)) || e.target.closest?.(".tile")) && dlg.close());
   // It never outlives the drawing of Home that opened it: its tiles belong to that drawing.
   const left = onLeave(() => dlg.open && dlg.close());
-  // It shrinks back into its tile as it closes (app.css), then goes: once its own transitions have ended.
+  // It shrinks back into its tile as it closes, then goes. Closed, it is out of the top layer at once and its shade
+  // with it, in every browser: the panel is held where it was (.closing, app.css) and a shade of its own stands in
+  // for its backdrop while both fade. Safari runs no transition out of the top layer, so this is the page's own
+  // animation, not a CSS one (smoke round 3 of 0.4.17). It starts as `open` goes, before the page is drawn again (the
+  // close event comes a task later): no frame shows Home without it. Under reduced motion it goes at once.
+  const shrink = new MutationObserver(() => {
+    if (dlg.open || still()) return;
+    shrink.disconnect();
+    const shade = h("div", { class: "folder-shade", "aria-hidden": "true" });
+    dlg.before(shade);
+    dlg.classList.add("closing");
+    dlg.inert = true; // nor does a key or a screen reader find its tools on its way out
+    const timing = { duration: SHUT_MS, easing: EASE, fill: "forwards" };
+    const going = [dlg.animate({ opacity: 0, scale: 0.3 }, timing), shade.animate({ opacity: 0 }, timing)];
+    Promise.all(going.map((a) => a.finished.catch(() => {}))).then(() => (shade.remove(), dlg.remove()));
+  });
+  shrink.observe(dlg, { attributes: true, attributeFilter: ["open"] });
   dlg.addEventListener("close", () => {
     left();
-    if (still()) return dlg.remove();
-    Promise.all(dlg.getAnimations().map((a) => a.finished.catch(() => {}))).then(() => !dlg.open && dlg.remove());
+    if (!dlg.classList.contains("closing")) dlg.remove();
   });
   // A mouse's drag: the tool that is dragged, and the panel's edge. Over another of its tools, the others make room
   // as on Home, and let go there the folder's tools are in a new order (smoke 0.4.17 #14).
@@ -1510,6 +1541,8 @@ function openFolder(f, tiles, { editing = () => false, out, byTouch, moved } = {
   return dlg;
 }
 
+/** How long a closing folder takes to shrink back into its tile. */
+const SHUT_MS = 180;
 /** How long a finger rests on a tile before it lifts, how far it may stray meanwhile, and how near the screen's top or bottom edge a lifted tile scrolls Home. */
 const HOLD_MS = 250;
 /** How long a finger with a tile is over one half of another before that one makes room (a corner crossed on the way doesn't). */

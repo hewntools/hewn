@@ -107,7 +107,7 @@ describe("dependent builds", () => {
     });
     const done = await t.platform.settle((await t.platform.create(USER, connReq)).buildId);
     assert.match(css, /--field/, "the real ui.css");
-    // Without its comments but the header and how to use a component (marked /*! … */), so a builder reads all of it; every rule kept.
+    // Without its comments but the header and how to use a component (marked /*! … */), and without indents, so a builder reads all of it; every rule kept.
     const ui = readFileSync(join(import.meta.dirname, "..", "packages", "ui", "src", "ui.css"), "utf8");
     assert.doesNotMatch(ui, /"[^"\n]*\/\*|'[^'\n]*\/\*/, "no string in ui.css holds a comment's marks");
     const rules = (s: string) => s.replace(/\/\*[^]*?\*\//g, " ").replace(/\s+/g, " ").trim();
@@ -123,6 +123,8 @@ describe("dependent builds", () => {
   test("cssWithoutComments: every comment goes, each as a space, and the blank lines it leaves; one marked /*! … */ stays", () => {
     assert.equal(cssWithoutComments("/*\n * Header\n */\n.a { color: red; } /* why */\n\n\n/* B */\n.b { margin: 1px/**/2px; }\n"), ".a { color: red; }\n\n.b { margin: 1px 2px; }\n");
     assert.equal(cssWithoutComments("/*! How to use .c */\n.c { gap: 0; } /* x */\n"), "/*! How to use .c */\n.c { gap: 0; }\n");
+    // A line's indent goes, but inside a kept comment.
+    assert.equal(cssWithoutComments(":root {\n  --a: 1px;\n\t--b: 2px;\n}\n/*!\n * Keep\n *   this\n */\n  .d { gap: 0; }\n"), ":root {\n--a: 1px;\n--b: 2px;\n}\n/*!\n * Keep\n *   this\n */\n.d { gap: 0; }\n");
   });
 
   test("the connection's skeleton is a connection", async () => {

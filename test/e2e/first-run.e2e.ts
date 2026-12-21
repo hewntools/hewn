@@ -4380,6 +4380,111 @@ export const operations = {
     }
   });
 
+  await step("the owner's third smoke round of 0.4.17, on an iPhone: a closing folder shrinks back into its tile in WebKit too, as in Chromium, and takes no taps on its way; under reduced motion it goes at once", async () => {
+    const before = await okJson("Home", ownerApi("/home"));
+    const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
+    const TOOLS = [["shut-alpha", "Shut Alpha"], ["shut-beta", "Shut Beta"]];
+    for (const [id, name] of TOOLS) {
+      const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-shut-"));
+      cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
+      editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id, name }));
+      const installed = await sv.admin("install", { name, purpose: "Smoke round 3", dir, wait: true });
+      rmSync(dir, { recursive: true, force: true });
+      if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    }
+    const FOLDER = '.home-grid > .tile[data-folder="shutf"]';
+    const check = async (p: any, browserName: string) => {
+      await p.goto(`${web}/#/`);
+      await p.reload();
+      await p.locator(FOLDER).waitFor();
+      for (const how of ["a tap outside", "Esc"]) {
+        await p.locator(FOLDER).tap();
+        await p.locator("dialog.folder[open]").waitFor();
+        await settled(p);
+        const open = await p.locator("dialog.folder").evaluate((d: Element) => d.getBoundingClientRect().width);
+        const tool = (await p.locator("dialog.folder .tile").first().boundingBox())!;
+        if (how === "Esc") await p.keyboard.press("Escape");
+        else await p.touchscreen.tap(8, 836);
+        // Frame by frame until it's gone: how wide it's drawn, how opaque, and what a tap where its first tool was hits.
+        const frames: { w: number; o: number; hit: boolean }[] = await p.evaluate(
+          ({ x, y }: { x: number; y: number }) =>
+            new Promise((done) => {
+              const out: { w: number; o: number; hit: boolean }[] = [];
+              const t0 = performance.now();
+              const frame = () => {
+                const d = document.querySelector("dialog.folder");
+                if (!d || performance.now() - t0 > 2000) return done(out);
+                const el = document.elementFromPoint(x, y);
+                const cs = getComputedStyle(d);
+                out.push({ w: cs.display === "none" || cs.visibility === "hidden" ? 0 : d.getBoundingClientRect().width, o: +cs.opacity, hit: el === d || d.contains(el) });
+                requestAnimationFrame(frame);
+              };
+              frame();
+            }),
+          { x: tool.x + tool.width / 2, y: tool.y + tool.height / 2 },
+        );
+        await p.locator("dialog.folder").waitFor({ state: "detached" });
+        // Drawn smaller than open and not yet gone: the frames between a full panel and none.
+        const shrinking = frames.filter((f) => f.w > 0 && f.w < open * 0.95 && f.o > 0.02);
+        // Drawn in every frame till it's gone: no frame shows Home without it and then it again.
+        const blank = frames.findIndex((f) => !f.w);
+        if (blank >= 0) throw new Error(`${browserName}: after ${how} the closing folder isn't drawn in frame ${blank + 1} of ${frames.length}: ${JSON.stringify(frames.slice(0, 12))}`);
+        if (shrinking.length < 2) throw new Error(`${browserName}: after ${how} the folder isn't seen shrinking back into its tile: ${JSON.stringify(frames.slice(0, 12))} (open, ${Math.round(open)} px wide)`);
+        if (frames.some((f) => f.hit)) throw new Error(`${browserName}: a closing folder takes a tap where its tools were, after ${how}`);
+        // The focus is back on the folder: with a ring after Esc (a key keeps it), without one after a tap (#451).
+        const focus = await p.evaluate(() => ({ folder: !!document.activeElement?.closest(".tile[data-folder]"), ring: !!document.activeElement?.matches(":focus-visible") }));
+        if (!focus.folder) throw new Error(`${browserName}: after ${how} the focus isn't back on the folder`);
+        if (focus.ring !== (how === "Esc")) throw new Error(`${browserName}: after ${how} the folder ${focus.ring ? "has" : "has no"} focus ring`);
+      }
+      // Under reduced motion it goes at once, drawn small in no frame.
+      await p.emulateMedia({ reducedMotion: "reduce" });
+      try {
+        await p.locator(FOLDER).tap();
+        await p.locator("dialog.folder[open]").waitFor();
+        await p.keyboard.press("Escape");
+        const left = await p.evaluate(() => {
+          const d = document.querySelector("dialog.folder");
+          return !d ? "gone" : getComputedStyle(d).display === "none" ? "hidden" : `drawn, ${d.getBoundingClientRect().width} px wide`;
+        });
+        if (left.startsWith("drawn")) throw new Error(`${browserName}: under reduced motion a closed folder is still ${left}`);
+        await p.locator("dialog.folder").waitFor({ state: "detached" });
+      } finally {
+        await p.emulateMedia({ reducedMotion: null });
+      }
+    };
+    try {
+      const layout = (await okJson("Home", ownerApi("/home"))).layout.filter((e: any) => !(e.type === "icon" && TOOLS.some(([id]) => id === e.id)));
+      await okJson("a folder of two", ownerApi("/home/layout", "PUT", { entries: [...layout.map(storedEntry), { type: "folder", key: "shutf", name: "Shut", ids: TOOLS.map(([id]) => id) }] }));
+      const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
+      const ctx = await browser.newContext(phone);
+      try {
+        await ctx.addCookies(await page.context().cookies());
+        await check(await ctx.newPage(), "Chromium");
+      } finally {
+        await ctx.close();
+      }
+      if (!existsSync(pw.webkit.executablePath())) console.log("- WebKit isn't installed here: its closing folder is skipped");
+      else {
+        const other = await pw.webkit.launch();
+        try {
+          const wctx = await other.newContext(phone);
+          await wctx.addCookies(await page.context().cookies());
+          await check(await wctx.newPage(), "WebKit");
+          console.log("  WebKit: a closing folder shrinks back into its tile");
+        } finally {
+          await other.close();
+        }
+      }
+    } finally {
+      for (const [id] of TOOLS) {
+        const gone = await ownerApi(`/capabilities/${id}`, "DELETE", { confirm: id });
+        if (gone.status !== 200) throw new Error(`deleting ${id}: ${gone.status}`);
+      }
+      await okJson("Home's layout as it was", ownerApi("/home/layout", "PUT", { entries: before.layout.map(storedEntry), sort: null }));
+      await okJson("the tools' order as it was", ownerApi("/home/order", "PUT", { ids: orderBefore }));
+    }
+  });
+
   await step("a widget's sizes are shapes, never letters or words, in a tool's Widgets… sheet and in a proposed widget's pill and opened line; a screen reader hears each size's words (#390)", async () => {
     const before = await okJson("Home", ownerApi("/home"));
     const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
@@ -5982,6 +6087,221 @@ export const operations = {
     } finally {
       await ctx.close();
       await folders.restore(["finger-alpha", "finger-beta", "finger-gamma"], before, orderBefore);
+    }
+  });
+
+  await step("smoke round 3 of 0.4.17 on a phone (item 5): a text box's text is 16 px at least where a finger may type in it, or an iPhone zooms in as it takes the focus: a folder's name on Home, + New's box and search, Settings; in WebKit too, on the Mac; with a mouse a box keeps its own size", async () => {
+    const { install } = folders;
+    const before = await okJson("Home", ownerApi("/home"));
+    const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
+    for (const [id, name] of [["zoom-alpha", "Zoom Alpha"], ["zoom-beta", "Zoom Beta"]]) await install(id, name);
+    const ZOOM = '.home-grid:not(.folder-grid) > .tile[data-folder="zoomf"]';
+    // Every text box the page shows, and its text's size in px.
+    const boxes = (p: any): Promise<{ box: string; px: number }[]> =>
+      p.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>("input, textarea, select")]
+          .filter((el) => !el.matches("[type=checkbox], [type=radio], [type=range], [type=file], [type=color], [type=hidden]") && el.getClientRects().length)
+          .map((el) => ({ box: `${el.tagName.toLowerCase()}${[...el.classList].map((c) => `.${c}`).join("")}${el.getAttribute("aria-label") ? ` "${el.getAttribute("aria-label")}"` : ""}`, px: parseFloat(getComputedStyle(el).fontSize) })),
+      );
+    const check = async (p: any, browserName: string) => {
+      const seen: string[] = [];
+      const small: string[] = [];
+      const note = (where: string, found: { box: string; px: number }[]) => {
+        for (const { box, px } of found) (px < 16 ? small : seen).push(`${where}: ${box} ${px}px`);
+      };
+      // Each page with the box it is known by, waited for: the rest it shows are read with it.
+      for (const [route, box] of [["#/new", "textarea.composer-input"], ["#/new/tools", "input[type=search]"], ["#/settings/general", "select"]]) {
+        await p.goto(`${web}/${route}`);
+        await p.locator(box).first().waitFor();
+        await p.waitForTimeout(300);
+        note(route, await boxes(p));
+      }
+      // The folder's name, from its menu's Rename: the box of smoke round 3.
+      await p.goto(`${web}/#/`);
+      await p.locator(ZOOM).click({ button: "right" });
+      await p.locator(".menu.context button", { hasText: "Rename" }).click();
+      const name = p.locator(`${ZOOM} input.rename`);
+      await name.waitFor();
+      const named = await name.evaluate((i: HTMLInputElement) => ({ focused: document.activeElement === i, px: parseFloat(getComputedStyle(i).fontSize) }));
+      if (!named.focused) throw new Error(`${browserName}: Rename in a folder's menu left its box without the focus`);
+      note("a folder's name", [{ box: "input.rename", px: named.px }]);
+      await p.keyboard.press("Escape");
+      if (small.length) throw new Error(`${browserName}: on a phone, text boxes under 16 px (an iPhone zooms into them): ${small.join("; ")}`);
+      // Enough boxes were seen for the check to mean something: + New's box and search, Settings', the folder's name.
+      if (seen.length < 4) throw new Error(`${browserName}: too few text boxes seen: ${seen.join("; ")}`);
+    };
+    try {
+      const layout = (await okJson("Home", ownerApi("/home"))).layout.filter((e: any) => !(e.type === "icon" && (e.id === "zoom-alpha" || e.id === "zoom-beta")));
+      await okJson("a folder of two", ownerApi("/home/layout", "PUT", { entries: [...layout.map(storedEntry), { type: "folder", key: "zoomf", name: "Zoom", ids: ["zoom-alpha", "zoom-beta"] }] }));
+      const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
+      const ctx = await browser.newContext(phone);
+      try {
+        await ctx.addCookies(await page.context().cookies());
+        await check(await ctx.newPage(), "Chromium");
+      } finally {
+        await ctx.close();
+      }
+      if (!existsSync(pw.webkit.executablePath())) console.log("- WebKit isn't installed here: its text boxes' sizes on a phone are skipped");
+      else {
+        const other = await pw.webkit.launch();
+        try {
+          const wctx = await other.newContext(phone);
+          await wctx.addCookies(await page.context().cookies());
+          await check(await wctx.newPage(), "WebKit");
+          console.log("  WebKit: every text box seen on a phone is 16 px at least");
+        } finally {
+          await other.close();
+        }
+      }
+      // With a mouse a box keeps the type scale's size: + New's box is 15 px.
+      await page.goto(`${web}/#/new`);
+      const desk = await page.locator("textarea.composer-input").evaluate((t: HTMLElement) => parseFloat(getComputedStyle(t).fontSize));
+      if (desk !== 15) throw new Error(`with a mouse, + New's box is ${desk}px, not 15`);
+    } finally {
+      await folders.restore(["zoom-alpha", "zoom-beta"], before, orderBefore);
+    }
+  });
+
+  await step("smoke round 3 of 0.4.17 on a phone: a long press on a tool opens its menu with its first line focused and no ring, and Shift+F10 keeps the ring (item 3); a long press on Home's empty space opens the menu a right-click gives there, with Edit Home, no ring and no text selected meanwhile, and Home's empty space selects no text; in WebKit too where it's installed (item 4)", async () => {
+    const TOOL = ".home-grid:not(.folder-grid) > .tile[data-id]";
+    const said = (s: unknown) => JSON.stringify(s);
+    // The menu that is open, its lines, and whether its focused line shows a ring.
+    const menu = (p: any) =>
+      p.evaluate(() => {
+        const a = document.activeElement as HTMLElement;
+        return {
+          open: document.querySelectorAll(".menu.context").length,
+          lines: [...document.querySelectorAll(".menu.context [role^=menuitem]")].map((b) => b.textContent!.trim()),
+          focused: !!a?.closest(".menu.context"),
+          ring: !!a?.matches(":focus-visible"),
+        };
+      });
+    // A point on Home's empty space: Home itself, its inner box or the grid between tiles, and not Edit Home's pencil.
+    const emptySpace = (p: any) =>
+      p.evaluate(() => {
+        const main = document.querySelector("main.home")!;
+        const grid = main.querySelector(".home-grid")!;
+        const r = main.getBoundingClientRect();
+        for (let y = Math.max(r.top, 0) + 4; y < Math.min(r.bottom, innerHeight) - 4; y += 8)
+          for (let x = 12; x < innerWidth / 2; x += 8) {
+            const el = document.elementFromPoint(x, y);
+            if (el === main || el === grid || el?.classList.contains("home-inner")) return { x, y };
+          }
+        throw new Error("no empty space on Home");
+      });
+    // The keyboard's focus on a tool, ringed, as after a key: Chromium then rings the focus a script moves next, as
+    // Safari on an iPhone does after a tap or a hold too.
+    const ringedTool = async (p: any) => {
+      await p.locator(TOOL).first().evaluate((el: HTMLElement) => el.focus());
+      await p.keyboard.press("Shift");
+    };
+    // A text on the page asks to be selected: whether that was refused.
+    const selectRefused = (p: any) =>
+      p.evaluate(() => {
+        const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.textContent!.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT) });
+        const e = new Event("selectstart", { bubbles: true, cancelable: true });
+        walk.nextNode()!.dispatchEvent(e);
+        return e.defaultPrevented;
+      });
+    const closeMenu = async (p: any) => {
+      await p.keyboard.press("Escape");
+      await p.locator(".menu.context").waitFor({ state: "detached" });
+    };
+    const check = async (p: any, browserName: string, cdp?: any) => {
+      await p.goto(`${web}/#/`);
+      await p.reload();
+      await p.locator(TOOL).first().waitFor();
+      await settled(p);
+      // Home's empty space and grid select no text (Safari reads only -webkit-user-select).
+      const selectable = await p.evaluate(() => ["main.home", ".home-inner", "main.home > .home-inner > .home-grid"].filter((s) => (getComputedStyle(document.querySelector(s)!) as any).webkitUserSelect !== "none"));
+      if (selectable.length) throw new Error(`${browserName}: Home's empty space selects text: ${selectable.join(", ")}`);
+      // A finger held down: by CDP's touches in Chromium; in WebKit, which has no such way, by the pointer's events a
+      // finger sends.
+      const hold = async (at: { x: number; y: number }) => {
+        if (cdp) return cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: Math.round(at.x), y: Math.round(at.y) }] });
+        await p.evaluate(({ x, y }: { x: number; y: number }) => document.elementFromPoint(x, y)!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, pointerType: "touch", isPrimary: true, clientX: x, clientY: y })), at);
+      };
+      // Taken away, never lifted: a lift could land on the menu drawn under the finger.
+      const away = async () => {
+        if (cdp) return cdp.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+        await p.evaluate(() => document.dispatchEvent(new PointerEvent("pointercancel", { bubbles: true, pointerType: "touch", isPrimary: true })));
+      };
+
+      // Item 3: a long press on a tool opens its menu, its first line focused without a ring.
+      await ringedTool(p);
+      const tool = await p.locator(TOOL).first().evaluate((el: Element) => {
+        el.scrollIntoView({ block: "center" });
+        const r = el.querySelector(".tile-icon")!.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      });
+      await hold(tool);
+      await p.waitForTimeout(800);
+      const held = await menu(p);
+      await away();
+      if (held.open !== 1 || !held.focused || held.ring) throw new Error(`${browserName}: a long press on a tool: ${said(held)} (its menu, the first line focused without a ring)`);
+      await closeMenu(p);
+      // Shift+F10 on it: the first line has the ring.
+      await p.locator(TOOL).first().evaluate((el: HTMLElement) => el.focus());
+      await p.keyboard.press("Shift+F10");
+      const keyed = await menu(p);
+      if (keyed.open !== 1 || !keyed.focused || !keyed.ring) throw new Error(`${browserName}: Shift+F10 on a tool: ${said(keyed)} (its menu, the first line focused with a ring)`);
+      await closeMenu(p);
+
+      // Item 4: a long press on Home's empty space: no selection while the finger rests, then Home's own menu, Edit
+      // Home, as a right-click there gives, its line without a ring.
+      await p.evaluate(() => scrollTo(0, 0));
+      await ringedTool(p);
+      const empty = await emptySpace(p);
+      await hold(empty);
+      await p.waitForTimeout(300);
+      const refusedEarly = await selectRefused(p);
+      await p.waitForTimeout(500);
+      const refusedLate = await selectRefused(p);
+      const bg = await menu(p);
+      await away();
+      if (!refusedEarly || !refusedLate) throw new Error(`${browserName}: a finger held on Home's empty space lets text be selected: ${said([refusedEarly, refusedLate])} (before the menu, after it)`);
+      if (bg.open !== 1 || said(bg.lines) !== said(["Edit Home"]) || !bg.focused || bg.ring) throw new Error(`${browserName}: a long press on Home's empty space: ${said(bg)} (Edit Home, focused without a ring)`);
+      await closeMenu(p);
+      await p.mouse.click(empty.x, empty.y, { button: "right" });
+      const right = await menu(p);
+      if (said(right.lines) !== said(bg.lines)) throw new Error(`${browserName}: a right-click on Home's empty space: ${said(right.lines)}, a long press: ${said(bg.lines)}`);
+      await closeMenu(p);
+      // A selection that starts once the finger has lifted is the page's own again.
+      if (await selectRefused(p)) throw new Error(`${browserName}: after a long press on Home's empty space, text is still refused its selection`);
+      // Its Edit Home opens Edit Home; in Edit Home a held finger there opens no menu.
+      await hold(empty);
+      await p.waitForTimeout(800);
+      await away();
+      await p.locator(".menu.context [role=menuitem]", { hasText: "Edit Home" }).click();
+      await p.locator(".home-grid.editing").waitFor();
+      await hold(await emptySpace(p));
+      await p.waitForTimeout(800);
+      const editing = await menu(p);
+      await away();
+      if (editing.open) throw new Error(`${browserName}: a long press on Home's empty space in Edit Home opened a menu: ${said(editing)}`);
+      await p.locator(".topbar button", { hasText: "Done" }).click();
+      await p.locator(".home-grid:not(.editing)").first().waitFor();
+    };
+    const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" as const };
+    const ctx = await browser.newContext(phone);
+    try {
+      await ctx.addCookies(await page.context().cookies());
+      const p = await ctx.newPage();
+      await check(p, "Chromium", await ctx.newCDPSession(p));
+    } finally {
+      await ctx.close();
+    }
+    if (!existsSync(pw.webkit.executablePath())) console.log("- WebKit isn't installed here: its long presses on a tool and on Home's empty space are skipped");
+    else {
+      const other = await pw.webkit.launch();
+      try {
+        const wctx = await other.newContext(phone);
+        await wctx.addCookies(await page.context().cookies());
+        await check(await wctx.newPage(), "WebKit");
+        console.log("  WebKit: no ring on a long press's menu, a ring for Shift+F10's, Edit Home from a long press on Home's empty space");
+      } finally {
+        await other.close();
+      }
     }
   });
 

@@ -98,6 +98,9 @@ code.token { overflow-wrap: anywhere; }
    is hidden only in Edit Home, which hides the button too (home.js); hidden anywhere else, a tool's two-line name
    could take its place, and this would need one line of a name more. */
 .home { flex: 1; display: flex; align-items: flex-start; justify-content: center; padding: var(--s6) var(--s4) calc(var(--home-edit-bottom) + var(--home-edit-size) + var(--s5)); container: home / inline-size; }
+/* Home's empty space and its grid select no text: a finger held there opens Home's menu (home.js). Its tiles and widgets
+   select none either (below); a rename's box selects its text again. */
+.home { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 /* One cell on every screen, as an iPhone's home screen: 68 × 60 px, 22 px between columns, 38 between rows (#250).
    A wider window gets more columns, not bigger ones: 4 on a phone, as many as fit in a window too narrow for 8,
    then 8, 12 from 1280 px, 16 from 1720, so Home keeps its wide margins (a home screen, not a wall of icons). The
@@ -146,7 +149,7 @@ code.token { overflow-wrap: anywhere; }
 .home-grid .tile > * { flex-shrink: 0; }
 .home-grid .tile-label { font-size: var(--fs-2xs); max-width: 84px; }
 /* A tile selects no text, and Safari passes that on to a box in it: a rename's box selects its text again. */
-.tile input.rename { -webkit-user-select: text; user-select: text; width: 116px; min-height: 28px; padding: 2px 6px; font-size: var(--fs-sm); text-align: center; }
+.tile input.rename { -webkit-user-select: text; user-select: text; width: 116px; min-height: 28px; padding: 2px 6px; font-size: max(var(--fs-field-min), var(--fs-sm)); text-align: center; }
 /* On Home the box is as wide as a name may be (84 px), so it stays clear of the names beside it. */
 .home-grid .tile input.rename { width: 84px; }
 /* A new folder's name on a touch screen: the box that holds the keyboard up until the name's box is there (home.js holdKeyboard), out of sight. At least 16 px: a phone's browser zooms in on a box with smaller letters. */
@@ -517,6 +520,10 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 /* A tool lifted in an open folder follows the finger as one on Home does (there Edit Home's own rule says so), and shows past the panel's edge on its way out. */
 .home-grid.folder-grid > .tile.tile-lifted { position: fixed; }
 dialog.folder.lifting { overflow: visible; }
+/* A folder closing (home.js, openFolder): it has left the top layer and its backdrop at once, so it is held where it
+   was as a modal, over Home, and a shade of its own, as dark as the backdrop (parts.css), stands in for it while both fade. Neither takes a tap. */
+dialog.folder.closing { display: block; position: fixed; inset: 0; z-index: 55; margin: auto; max-height: calc(100% - 6px - 2em); overflow: hidden; pointer-events: none; }
+.folder-shade { position: fixed; inset: 0; z-index: 54; background: color-mix(in oklch, var(--scrim) 60%, transparent); pointer-events: none; }
 /* A widget's new size (home.js, morph): it grows or shrinks into its box and the tiles around it slide, at a tile's
    pace; nothing else on the page moves. */
 html.home-morph::view-transition-group(*) { animation-duration: 220ms; animation-timing-function: var(--ease); }
