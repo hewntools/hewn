@@ -2897,7 +2897,7 @@ export const operations = {
         // the one above More (a card widget's redraw offer, #273) and Remove widget's own.
         const homeApi = /\/api\/home(\?.*)?$/;
         await p.route(homeApi, async (route: any) => {
-          const res = await route.fetch();
+          const res = await sendOn(route);
           const body = await res.json();
           for (const e of body.layout ?? []) if (e.type === "widget" && e.id === "size-counter") e.sizes = ["small"];
           await route.fulfill({ response: res, json: body });
