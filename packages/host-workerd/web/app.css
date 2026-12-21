@@ -8,9 +8,6 @@
 [hidden] { display: none !important; }
 body { min-height: 100vh; }
 body > .wallpaper { position: fixed; }
-/* Each blurred pixel a layer of its own, so Safari blurs it on the GPU. Painted with the page, the blur took the frame
-   Home was first drawn in: on an iPhone the loader stood still for about a second (smoke round 3 of 0.4.17). */
-body > .wallpaper i { will-change: transform; }
 #app { position: relative; z-index: 1; min-height: 100vh; display: flex; flex-direction: column; }
 
 /* Top bar: brand lock-up left, glass nav right. Moment screens put a back button there instead. */

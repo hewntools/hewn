@@ -745,3 +745,12 @@ test("the small scroll bar and the resize outline are parts: parts.css draws the
   for (const name of [".home-edit", ".tip", ".size-tag", ".size-pop", ".size-shapes", ".resize-grip", ".resize-outline", "menuitemradio"]) assert.ok(pattern.includes(name), `the Edit Home pattern names ${name}`);
   assert.ok(!/cycles a widget's sizes|have no size items/.test(pattern), "the pattern no longer describes the tag that cycled sizes");
 });
+
+test("in Safari only, each of the wallpaper's blurred pixels is a layer of its own: painted with the page, the blur held up Home's first frame", () => {
+  const css = rules(read(UI_CSS));
+  const blobs = css.filter((r) => r.selector === ".wallpaper i");
+  assert.ok(blobs[0]?.declarations.some((d) => d.startsWith("filter: blur(")), "the pixels are blurred");
+  assert.ok(!blobs[0].declarations.some((d) => d.startsWith("will-change:")), "no layers in other browsers: one without a GPU blurs them again in every frame of a motion");
+  const safari = css.findIndex((r) => r.selector === "@supports (font: -apple-system-body)");
+  assert.deepEqual(css[safari + 1], { selector: ".wallpaper i", declarations: ["will-change: transform"] });
+});
