@@ -165,6 +165,7 @@ _After, in 0.4.17._
 - Lists in the release notes in Settings › About are shown as lists.
 - Browsers used to check tools are closed when Hewn quits, and their folders are cleaned up. For folders left by an older Hewn, see [Troubleshooting](docs/troubleshooting.md#building).
 - Hewn stays responsive while tools are being built and checked.
+- With reduced motion on, positions measured right after a move are correct in tool screens that use Hewn's styles. Until now the old ones came back.
 
 ## 0.4.16 (2026-12-17)
 
