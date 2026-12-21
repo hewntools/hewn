@@ -310,7 +310,7 @@ Record the result in `ui/look.json`: `{"hue": â€¦, "palette": {"name": "#hex", â
 
 #### The design system is your base, not your limit
 
-**Read `PLATFORM_UI.css` before UI code.** Link `/_platform/ui.css` (don't copy it) for reset, controls, tokens and themes, then build the concept on it: your palette, a type scale with real hierarchy, and gradients, shadows, textures or illustration where they serve. Your CSS outside its `hewn` cascade layer overrides base selectors. System font stacks only (`system-ui`, `ui-serif`, `ui-rounded`, `ui-monospace`); external fonts can't load.
+**Read `PLATFORM_UI.css` before UI code.** Link `/_platform/ui.css` (don't copy it) for reset, controls, tokens and themes, then build the concept on it: your palette, a type scale with real hierarchy, and gradients, shadows, textures or illustration where they serve. Your CSS outside its `hewn` cascade layer overrides base selectors. A text box of your own is 16 px at least on a touch screen, or an iPhone zooms in as it takes the focus: size it `max(var(--fs-field-min), <size>)`. System font stacks only (`system-ui`, `ui-serif`, `ui-rounded`, `ui-monospace`); external fonts can't load.
 
 - Base classes: `.page` (centred, max 960 px), `.stack`, `.row`, `.grid`, `.card`, `.stats`, `.pill`, `.chip`, `.segmented`, `.switch`, `.stepper`, `.field`, `.table-wrap`, `.empty`, `.skeleton`, `.toast-region`/`.toast`. Use those that fit the plan, and widen the layout when the data needs room.
 - The base accent is Hewn's own acid green: set `--accent` (primary fill), `--accent-text`, `--accent-ink` (links and focus) and `--accent-soft` from your palette.
