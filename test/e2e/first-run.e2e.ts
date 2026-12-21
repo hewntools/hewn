@@ -4380,8 +4380,10 @@ export const operations = {
         if (blank >= 0) throw new Error(`${browserName}: after ${how} the closing folder isn't drawn in frame ${blank + 1} of ${frames.length}: ${JSON.stringify(frames.slice(0, 12))}`);
         if (shrinking.length < 2) throw new Error(`${browserName}: after ${how} the folder isn't seen shrinking back into its tile: ${JSON.stringify(frames.slice(0, 12))} (open, ${Math.round(open)} px wide)`);
         if (frames.some((f) => f.hit)) throw new Error(`${browserName}: a closing folder takes a tap where its tools were, after ${how}`);
-        const focus = await p.evaluate(() => !!document.activeElement?.closest(".tile[data-folder]"));
-        if (!focus) throw new Error(`${browserName}: after ${how} the focus isn't back on the folder`);
+        // The focus is back on the folder: with a ring after Esc (a key keeps it), without one after a tap (#451).
+        const focus = await p.evaluate(() => ({ folder: !!document.activeElement?.closest(".tile[data-folder]"), ring: !!document.activeElement?.matches(":focus-visible") }));
+        if (!focus.folder) throw new Error(`${browserName}: after ${how} the focus isn't back on the folder`);
+        if (focus.ring !== (how === "Esc")) throw new Error(`${browserName}: after ${how} the folder ${focus.ring ? "has" : "has no"} focus ring`);
       }
       // Under reduced motion it goes at once, drawn small in no frame.
       await p.emulateMedia({ reducedMotion: "reduce" });

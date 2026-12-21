@@ -515,7 +515,7 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .home-grid.folder-grid > .tile.tile-lifted { position: fixed; }
 dialog.folder.lifting { overflow: visible; }
 /* A folder closing (home.js, openFolder): it has left the top layer and its backdrop at once, so it is held where it
-   was as a modal, over Home, and a shade of its own stands in for the backdrop while both fade. Neither takes a tap. */
+   was as a modal, over Home, and a shade of its own, as dark as the backdrop (parts.css), stands in for it while both fade. Neither takes a tap. */
 dialog.folder.closing { display: block; position: fixed; inset: 0; z-index: 55; margin: auto; max-height: calc(100% - 6px - 2em); overflow: hidden; pointer-events: none; }
 .folder-shade { position: fixed; inset: 0; z-index: 54; background: color-mix(in oklch, var(--scrim) 60%, transparent); pointer-events: none; }
 /* A widget's new size (home.js, morph): it grows or shrinks into its box and the tiles around it slide, at a tile's

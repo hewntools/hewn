@@ -1454,6 +1454,7 @@ function openFolder(f, tiles, { editing = () => false, out, byTouch, moved } = {
     const shade = h("div", { class: "folder-shade", "aria-hidden": "true" });
     dlg.before(shade);
     dlg.classList.add("closing");
+    dlg.inert = true; // nor does a key or a screen reader find its tools on its way out
     const timing = { duration: SHUT_MS, easing: EASE, fill: "forwards" };
     const going = [dlg.animate({ opacity: 0, scale: 0.3 }, timing), shade.animate({ opacity: 0 }, timing)];
     Promise.all(going.map((a) => a.finished.catch(() => {}))).then(() => (shade.remove(), dlg.remove()));
