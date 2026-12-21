@@ -133,11 +133,11 @@
   --ease: cubic-bezier(.2, .7, .2, 1);
   --dur: 160ms; --dur-slow: 320ms;
   --pixel: 6px; --pixel-gap: 2px;
-  /* The smallest a text box's text gets: none on a mouse's screen; 16 px where a finger may tap it, as an iPhone
+  /* The smallest a text box's text gets: none on a mouse's screen; 16 px where a finger is the pointer, as an iPhone
      zooms into a box under 16 px when it takes the focus. A box's size is max(var(--fs-field-min), its own). */
   --fs-field-min: 0px;
 }
-@media (any-pointer: coarse) { :root { --fs-field-min: 16px; } }
+@media (pointer: coarse) { :root { --fs-field-min: 16px; } }
 /* The glass's two blurs, the stronger one for overlays. They read --glass-dim, which a theme sets, so they are set
    wherever a theme is: on the page and on any subtree with data-theme. */
 :root, [data-theme] { --blur: blur(6px) saturate(1.3) brightness(var(--glass-dim)); --blur-strong: blur(10px) saturate(1.3) brightness(var(--glass-dim)); }

@@ -279,7 +279,7 @@ test("every rule that sets user-select sets -webkit-user-select to the same: Saf
   assert.deepEqual(unprefixed, []);
 });
 
-// ---------- A text box's text on a touch screen (smoke round 3 of 0.4.17, #267) ----------
+// ---------- A text box's text on a touch screen (smoke round 3 of 0.4.17) ----------
 
 /** The web client's scripts: what they make, and the classes they give it. */
 const CLIENT_SCRIPTS = ["packages/host-workerd/web", "packages/host-workerd/web/app"].flatMap((dir) =>
@@ -322,7 +322,7 @@ function touchSizes(): Record<string, number> {
       if (m) sizes[m[1]] = Number(m[2]);
     }
   }
-  const touch = /@media \(any-pointer: coarse\) \{ :root \{ --fs-field-min: ([\d.]+)px; \} \}/.exec(ui);
+  const touch = /@media \(pointer: coarse\) \{ :root \{ --fs-field-min: ([\d.]+)px; \} \}/.exec(ui);
   assert.ok(touch, "ui.css sets --fs-field-min for touch screens");
   sizes["--fs-field-min"] = Number(touch[1]);
   return sizes;
