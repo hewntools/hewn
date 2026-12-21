@@ -207,6 +207,16 @@ try {
   await shot("add-widget", { x: r.x - 16, y: r.y - 16, width: r.width + 32, height: r.height + 32 });
   await page.keyboard.press("Escape");
 
+  // A clearer glass style (Changes): search open over a row of tools. glass-before.png is this scene in a checkout of
+  // v0.4.16, whose Home and tools this script doesn't fit.
+  await layout(["reading-list", "habits", "running-log", "idea-tracker", "kid-quotes", "plant-log", "gift-ideas"].map(icon));
+  await page.reload();
+  await home();
+  await page.keyboard.press("Meta+k");
+  await page.locator("dialog[open]").waitFor();
+  await shot("glass-after", { x: 300, y: 70, width: 680, height: 340 });
+  await page.keyboard.press("Escape");
+
   // On a phone: Home (Changes), and a tool on its way to a new place (New).
   await layout([widget("reading-list", "nightstand", "medium"), icon("reading-list"), icon("running-log"), folder, widget("habits", "today", "medium"), icon("habits"), icon("idea-tracker")]);
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, colorScheme: "light", hasTouch: true, isMobile: true });
