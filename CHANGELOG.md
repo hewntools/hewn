@@ -2,107 +2,171 @@
 
 Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x line, and a new line (0.4 → 0.5) is a deliberate move. Settings › About and `hewn upgrade` tell you when a new line is out, with the command to move. The tool contract (the ABI, [`spec/`](spec/README.md#versions)) is versioned separately as `major.minor`: minor versions only add, and a tool declares the lowest one it needs.
 
-## 0.4.17 (unreleased)
+## 0.4.17 (2026-12-21)
 
 ### New
 
-- **A tool can draw its own widget.** A widget can now be the tool's own drawing, in its own look, instead of one of Hewn's five cards: the tool writes a layout, and Hewn fills it with the tool's data and shows it on Home. No script a tool wrote runs in a widget, and nothing in it loads from an outside address. New in ABI 2.8; card widgets work as before. See [Writing a tool](spec/tools.md#a-widget-the-tool-draws-since-28).
+- **Widgets can follow a tool's own design.** A widget on Home can now have the same colours, type and pictures as its tool, instead of the look of a standard card. The card widgets you have keep working as before. See [Widgets](docs/capabilities.md#widgets).
 
 <details><summary>Screenshots</summary>
 
-![Home with Reading List's own widget, showing the book's cover and how far you are, beside a card widget, three tools, a folder and a strip](docs/images/changelog/0.4.17/own-widget.png)
+![Home with a Reading List widget that shows a book's cover and how much is read, and a Habits widget with two of four habits ticked, beside four tools, a folder and New](docs/images/changelog/0.4.17/own-widget.png)
 
-_Reading List draws its own widget, here at medium size and as a strip._
+_Widgets for Reading List and Habits, each in its tool's design._
 
 </details>
 
-- **A strip, the smallest widget.** A widget its tool draws can be a strip of 2 × 1 cells: one line on Home. See [Using Hewn](docs/using-hewn.md#home).
-- **Reading List draws its own widget.** On the nightstand shows the book as its cover, in the same cloth colour as on the tool's screen, with how far you are, in four sizes. A Reading List installed earlier keeps its card widget: Hewn's tools are yours once installed and don't update themselves. See [Examples](docs/capabilities.md#examples).
-- **A widget that couldn't refresh says when it last did.** Under a widget its tool draws, a mark shows how old the view is; a click on it opens the widget's menu with the reason at the top, and **Ask builder to fix this** under **More**. See [Using Hewn](docs/using-hewn.md#home).
-- **A widget its tool draws is checked before it goes live.** Hewn draws it at every size it offers, in light and in dark, with the tool's sample data, and the build's widget sheet shows it. A layout that holds something Hewn leaves out, such as a script or an outside address, fails with what to take out, and so does a size whose content is cut off. A change to the widget alone still goes live without waiting when the agent is on Full auto. See [Writing a tool](spec/tools.md#a-widget-the-tool-draws-since-28).
-- **The corner for a tool's icon stays free.** Hewn puts the tool's icon in the top right 36 × 36 px of a widget its tool draws. A version that shows text, a picture or a box of its own there fails the check, which names what is in the way. See [Writing a tool](spec/tools.md#a-widget-the-tool-draws-since-28).
-- **Keep Home's tools in A–Z order.** Edit Home's bar has two choices, **My order** and **A–Z**. With A–Z your tools stay in alphabetical order and a new tool lands in its place, while widgets stay where they are. See [Using Hewn](docs/using-hewn.md#home).
+- **New widgets for the official tools.** They have all been redesigned this way. Tools you installed earlier keep the widgets they have. See [Hewn's own tools](docs/using-hewn.md#hewns-own-tools).
 
 <details><summary>Screenshots</summary>
 
-![Edit Home, with + Add widget, the choice of My order or A–Z, and Done in its bar](docs/images/changelog/0.4.17/a-z.png)
+![Home with medium widgets for Plant Log, Gift Ideas, Kid Quotes and Habits, and small strips for Reading List and Plant Log](docs/images/changelog/0.4.17/hewns-widgets.png)
 
-_My order and A–Z sit in Edit Home's bar._
+_Plant Log, Gift Ideas, Kid Quotes and Habits, with two strips on the right._
 
 </details>
 
-- **Move tiles on a phone.** In Edit Home, hold a tool or a widget until it lifts, then drag it to its new place. Until now tiles could be moved with a mouse only. See [Using Hewn](docs/using-hewn.md#home).
-- **Folders on Home.** Drag a tool onto another and hold it there a moment: a folder forms around the two, with its name ready to type. Drag a tool onto a folder to put it in, and out of the open folder to take it out. On a phone you drag in Edit Home. See [Using Hewn](docs/using-hewn.md#home).
+- **Get more done in a widget.** Check off a habit, open a book or read more with a tap right where you see it. Until now a widget could only have a few buttons. See [Home](docs/using-hewn.md#home).
+- **The same widgets in your agent's chat.** Ask for a widget in Claude, ChatGPT or another app that supports MCP Apps, and you get the tool's own design there too. The model reads only the words in it, and taps follow what you allow that agent. See [Widgets in a chat](docs/agents.md#widgets-in-a-chat).
+- **Redesign the widgets you have.** Choose **Redraw in Reading List's own look…** (with your tool's name) under **More** in a card widget's menu. You can edit the request before you send it, and the widget keeps its place on Home. See [Home](docs/using-hewn.md#home).
+- **A new widget size, the strip.** One line on Home, for a glance in the least space. See [Home](docs/using-hewn.md#home).
+- **For tool builders: ABI 2.8.** Give a widget a layout of its own in HTML and CSS, with parts that take a tap and the new strip size. It is checked at every size before it goes live, and tools made for an earlier 2.x keep working. The types and schemas are published as [`@hewntools/spec` 2.8.0](https://www.npmjs.com/package/@hewntools/spec). See [Widgets](docs/capabilities.md#widgets).
+- **Folders on Home.** Group your tools by dragging one onto another, or with **Move to folder** in a tool's menu. Arrange them as you like inside, and search by the folder's name to find them. See [Home](docs/using-hewn.md#home).
 
 <details><summary>Screenshots</summary>
 
-![A folder called Notes open over Home, with four tools in it; on Home its tile shows the four small, with a badge](docs/images/changelog/0.4.17/folder.png)
+![A folder called Family open over Home, with Gift Ideas, Kid Quotes and Plant Log in it](docs/images/changelog/0.4.17/folder.png)
 
-_An open folder, and its tile on Home with the tools in it and a badge._
+_An open folder._
 
 </details>
 
-- **Folders without dragging.** A tool's menu has **Move to folder**, which lists your folders and **New folder**, and, in an open folder, **Move out of folder**. A folder's own menu renames or removes it.
-- **A folder shows what is in it.** Its tile shows its first four tools small, and carries a badge when one of them needs you. Search finds a folder's tools by its name. An open folder keeps room under a tool's name that takes two lines.
-- **Move a tile without dragging.** A tool's and a widget's menu on Home have **← Earlier** and **Later →**, one place at a time, for a keyboard or a screen reader. See [Using Hewn](docs/using-hewn.md#home).
-- **Edit Home has a drawer of hidden tools.** **Hidden** in Edit Home's bar says how many tools you took off Home, and opens a drawer of them at the bottom: + on one puts it back on Home, and with a mouse you can drag it to its place. **Close**, Esc or a tap on Home's empty space closes it. See [Using Hewn](docs/using-hewn.md#home).
-- **Hewn's H moves where a wait showed nothing.** Three waits used to show nothing, such as opening Hewn on a slow connection. Hewn's H now moves there once the wait is longer than a moment. See [Hewn's mark](docs/using-hewn.md#hewns-mark) for the three places.
-- **A widget's own parts take a tap.** A part of a widget its tool draws can run one of the tool's operations (a tick on a habit's row), open the tool's screen at that place, or show a line that was hidden. The tapped part dims while it runs, the widget takes no other tap meanwhile, and an operation that can't be undone asks first. See [Using Hewn](docs/using-hewn.md#home) and [Writing a tool](spec/tools.md#a-widget-the-tool-draws-since-28).
-- **A widget's taps are checked before it goes live.** A version fails when a tap runs an operation the tool lacks, sends an input the operation doesn't take, or has a target that shows under 36 × 36 px of itself or has no words. A part of a widget that would scroll fails too: a widget doesn't scroll. A part a tap shows is checked with it shown. See [Capabilities](docs/capabilities.md#widgets).
+- **Sort your tools from A to Z.** New tools land in their place, and your own order is kept for when you want it back. Choose **A–Z** or **My order** in Edit Home. See [Home](docs/using-hewn.md#home).
+
+<details><summary>Screenshots</summary>
+
+![Edit Home, with + Add widget, My order and A–Z, Hidden, Spacing and Done at the top, an × on each tool and widget, and a grip at each widget's corner](docs/images/changelog/0.4.17/edit-home.png)
+
+_Edit Home, with the new choices at the top._
+
+</details>
+
+- **Choose how roomy Home is.** Pick **Spacious**, **Between** or **Compact** under **Spacing** in Edit Home, and see the result right away. Between is the new default, and Spacious is closest to 0.4.16. See [Home](docs/using-hewn.md#home).
+
+<details><summary>Screenshots</summary>
+
+![Edit Home with Spacing open and Spacious picked: two medium widgets side by side, with four tools and a folder in a row under them](docs/images/changelog/0.4.17/spacing-spacious.png)
+
+_Spacious._
+
+![The same Home with Compact picked: smaller widgets, with the tools beside them](docs/images/changelog/0.4.17/spacing-compact.png)
+
+_Compact._
+
+</details>
+
+- **Hide tools, and bring them back.** Turn off **Show on Home** in a tool's menu to keep Home tidy. Your hidden tools are under **Hidden** in Edit Home and in search, ready to put back. Until now a hidden tool had no way back to Home. See [Home](docs/using-hewn.md#home).
+
+<details><summary>Screenshots</summary>
+
+![Edit Home with the drawer of hidden tools open at the bottom, holding Idea Tracker and Running Log, each with a +](docs/images/changelog/0.4.17/hidden.png)
+
+_Two hidden tools, one tap from being back on Home._
+
+</details>
+
+- **Rearrange Home on your phone.** Press and hold a tool or a widget, then drag it where you want it. Until now this took a mouse. See [Home](docs/using-hewn.md#home).
+
+<details><summary>Screenshots</summary>
+
+![Edit Home on a phone, with Running Log lifted under a finger and a dashed gap where it will land](docs/images/changelog/0.4.17/phone-move.png)
+
+_A tool on its way to a new place._
+
+</details>
+
+- **Rearrange Home without dragging.** Use **← Earlier** and **Later →** in a tool's or a widget's menu, also with a keyboard or a screen reader. See [Home](docs/using-hewn.md#home).
+- **A loading animation for every wait.** You now see it when Hewn or a tool takes a moment to open, when a button is working and when a widget refreshes. See [Hewn's mark](docs/using-hewn.md#hewns-mark).
 
 ### Changes
 
-- **A tile's menu is shorter.** The four you use most are a row at the top: **Open**, **Change**, **Info** and **Activity**. What arranges Home comes next, with **Show on Home** as a switch, and the rest are under **Manage**. On a phone the menu is a sheet from the bottom of the screen. With the keyboard, up and down go from line to line, a row counting as one, and left and right along a row. See [Using Hewn](docs/using-hewn.md#home).
-- **Edit Home has a way in you can see.** A faint pencil sits in the window's bottom right corner: click it to edit Home. Home leaves room under its last row, so the pencil covers no tool's name. A right-click, press and hold on a phone, the `e` key and search still open it too. See [Using Hewn](docs/using-hewn.md#home).
-- **Resize a widget by dragging its corner.** In Edit Home, drag a widget's bottom right corner and an outline snaps to the sizes it comes in. The tag under the widget now shows its size as a shape: tap it to pick another, and the same row of shapes is in the widget's menu. A widget that comes in one size has the tag alone, and a tap on it does nothing. See [Using Hewn](docs/using-hewn.md#home).
-- **Adding a widget shows every size side by side.** The add sheet draws the widget at each size it comes in. Tap the one you want and press **Add to Home**. See [Using Hewn](docs/using-hewn.md#home).
+- **Better-looking widgets from the builder.** Ask for a tool with a widget, and the widget now comes in the tool's own design. You can still ask for a plain card. See [Widgets](docs/capabilities.md#widgets).
+- **Stricter checks for widgets.** Every design is checked at each size, in light and in dark, before it goes live. Cut-off text and taps that wouldn't work fail the build, with what to fix in its log. See [Widgets](docs/capabilities.md#widgets).
+- **The same grid on every screen.** Tools and widgets now keep their proportions from phone to desktop, and a wider window fits more of them. See [Home](docs/using-hewn.md#home).
 
 <details><summary>Screenshots</summary>
 
-![The add sheet with Reading List's widget drawn at its four sizes in a row, medium picked](docs/images/changelog/0.4.17/add-widget.png)
+![Home on a phone: a Reading List widget, a row of two tools and a folder, a Habits widget, then two more tools and New](docs/images/changelog/0.4.17/phone-home.png)
 
-_Every size of a widget, side by side, in the add sheet._
+_Home on a phone._
 
 </details>
 
-- **A widget's sizes are shapes everywhere.** A tool's **Widgets…** and a widget the builder proposes show its sizes as shapes, as Home does, not as letters (S, M, L) or words.
-- **Home's grid has the same cells on every screen.** Each tool and widget takes the same cells on a phone and on a desktop, as on a phone's home screen. A wider window gets more columns, not bigger ones: four on a phone, then eight, twelve or sixteen, and a window too narrow for eight gets as many as fit. A tool's icon is a little smaller on a desktop, and its name sits under it. A widget is small (2 × 2 cells), medium (4 × 2) or large (4 × 4), the same box everywhere, so on a phone a small widget no longer takes the whole row. A list widget shows as many rows as fit its box. See [Using Hewn](docs/using-hewn.md#home).
+- **Clearer menus on Home.** The actions you use most are in a row at the top, and the rest are grouped below. On a phone the menu is a sheet at the bottom of the screen, within reach of your thumb. See [Home](docs/using-hewn.md#home).
 
 <details><summary>Screenshots</summary>
 
-![Home on a phone: two medium widgets across the screen, a row of three tools and a folder, then a strip and New](docs/images/changelog/0.4.17/phone-home.png)
+![A tool's menu: Open, Change, Info and Activity on top, then Earlier and Later, Move to folder, Edit Home and Show on Home, then Manage and Delete](docs/images/changelog/0.4.17/menu.png)
 
-_Home on a phone, four cells across._
+_A tool's menu on Home._
 
 </details>
 
-- The command palette's **Edit Home** row has a new icon: a pencil drawing a stroke.
-- The three dots that show a reply is on its way turn green at the top of their bounce.
-- **Hewn's glass is clearer.** Cards, widgets, the bars, menus, sheets, toasts and the change panel are more see-through and blur what is behind them much less, so it keeps its shape. Each has a light rim and a soft light from the top. In dark mode the glass also darkens what is behind it, so its text stays readable over a bright page. The Inbox's panel is glass too, and its smaller lines are in the main text colour, so they read over Home and Hewn's other pages. Over a tool's own screen the panel is solid, so whatever the tool shows never shows through. So that quiet text reads on the clearer glass, faint text and links are a little darker in light mode, and faint and secondary text a little lighter in dark mode, everywhere. A tool that uses Hewn's styles gets the same glass and the same text colours. See [Tool UIs](spec/tools.md#tool-uis).
-- The mark under a widget that couldn't refresh says why in a tooltip, under the pointer and when you reach it with Tab, as the pencil that opens Edit Home does. See [Using Hewn](docs/using-hewn.md#home).
-- **Hewn's files aren't downloaded again on every load.** Hewn's web pages, every tool's screen and every widget its tool draws load the same files of Hewn's (its scripts, its design system, its icons). Until now a browser fetched them in full on every load. Now it asks whether they changed and gets nothing back when they haven't. After an upgrade the next load gets the new files, as before.
+- **Edit Home is easier to find.** Click the pencil in the bottom right corner to open it. A right-click, the `e` key and search still work too. See [Home](docs/using-hewn.md#home).
+- **Resize a widget by dragging its corner.** Try the sizes right on Home, in Edit Home. See [Home](docs/using-hewn.md#home).
+- **Preview every size before you add a widget.** Compare them side by side in **+ Add widget**, and tap the one you like. See [Home](docs/using-hewn.md#home).
+
+<details><summary>Screenshots</summary>
+
+![The Add a widget sheet with Habits picked, and its widget at four sizes in a row](docs/images/changelog/0.4.17/add-widget.png)
+
+_The Habits widget at its four sizes._
+
+</details>
+
+- **Smooth animations on Home.** Opening a folder, moving a tool and resizing a widget are now animated. They are off when your system is set to reduce motion. See [Home](docs/using-hewn.md#home).
+- **A clearer glass style.** Menus, cards and sheets are more see-through, with a bright rim, and faint text on them is easier to read. Tools that use Hewn's styles get the new look too.
+
+<details><summary>Screenshots</summary>
+
+![Search open over Home in 0.4.16, with the tools behind it hidden by frosted glass](docs/images/changelog/0.4.17/glass-before.png)
+
+_Before, in 0.4.16._
+
+![Search open over Home in 0.4.17, with the colours of the tools behind it showing through the glass](docs/images/changelog/0.4.17/glass-after.png)
+
+_After, in 0.4.17._
+
+</details>
+
+- **See why a widget couldn't refresh.** Point at the mark under it for the reason, and choose **Ask builder to fix this** in its menu. See [Home](docs/using-hewn.md#home).
+- **Less to download.** Files that haven't changed are no longer downloaded again each time you open Hewn, a tool or a widget.
+- **Aurora Watch is up to date when you open it.** The Refresh button is gone, as a forecast over half an hour old is replaced when you open the tool. For a fresh one on Home every evening, add a schedule for `fetch_tonight`. One you installed earlier keeps its button. See [Schedules](docs/using-hewn.md#schedules).
 
 ### Safety and limits
 
-- **What a widget's tap does comes from its layout, never from its data.** Hewn keeps each drawing's taps on its own side and the page sends only which one was pressed. A tap runs only on the tool's own operations, and only while the widget's current drawing has it. See [the threat model](docs/threat-model.md#what-isnt-protected).
+- **[GHSA-jffg-mv5v-cprq](https://github.com/hewntools/hewn/security/advisories/GHSA-jffg-mv5v-cprq): input that one of Hewn's local servers couldn't read could stop Hewn.** Upgrade to 0.4.17.
+- **[GHSA-jgwh-w6jc-qggf](https://github.com/hewntools/hewn/security/advisories/GHSA-jgwh-w6jc-qggf): another local account could use the browser that checks a tool's screens.** Upgrade to 0.4.17.
+- **Firm limits on widgets.** No script from a tool can run in a widget, and nothing it shows can be sent elsewhere. A tap can only use that tool's own operations. See [What isn't protected](docs/threat-model.md#what-isnt-protected).
+- **Tool checks are closed to other programs.** A tool's screens are checked in a browser on your machine before they go live. Other programs can no longer connect to that browser or call the tool during a check, and a tool's page can't leave files in your Downloads.
+- **Unreadable requests no longer stop Hewn.** They are now refused. Until now, one sent to a server that Hewn runs on your machine for its own parts could shut Hewn down.
 
 ### Fixes
 
-- In a tool's change panel and on a phone, the row under the message box no longer runs off the box's left edge and cuts **Attach**. Where its controls don't fit on one line, they go on to a second. See [Asking Hewn's builder](docs/building-tools.md#asking-hewns-builder).
-- Leaving a page that was still loading could put you back on it a moment later: going Home from a tool that was just opening sometimes showed the tool again. Now you stay where you went.
-- Home could draw itself over the page you had just gone to. If a tool was added, removed or finished building elsewhere in the moment you left Home, the page you went to (Settings, say) was replaced by Home while it was still loading. Home now leaves that page alone.
-- Settings › About's upgrade card shows a list under a changelog entry as items of their own, one under the other. Until now they ran together in one line with a stray " - " between them. See [Upgrade](docs/quickstart.md#upgrade).
-- **A connection an agent made shows on Accounts while it waits for you.** A new connection that an agent submitted, and that waited for your approval, was listed only in the Inbox. Accounts now has a row for it that says it waits for your approval, and a click opens its build page, where you allow it or not. See [Connections](docs/connections.md#getting-one).
-- The preview that **Try it** opens on a held change could draw over another page, if you went there in the same tab while the preview was still loading. It now draws only while you're still on it.
-- **A list widget's preview gets its rows back at a larger size.** On a tool's page and in the add sheet, switching a list widget's preview from a small size to a larger one left it with the small size's rows and **+3 more**, with room for all of them. A list now fits its rows again whenever its box changes size. See [Using Hewn](docs/using-hewn.md#home).
-- **The browser that checks a tool's screens quits when Hewn does.** Hewn draws a new or changed tool's screens and widgets in a headless browser before they go live. When the Hewn that ran that check was killed, or ended by a timeout, the browser stayed running. Now the browser quits when the Hewn that started it is gone, however that Hewn ended. The profile folder it leaves (`hewn-browser-…`, in `tmp` in Hewn's data folder) goes at the next check, or when Hewn starts. Folders that an older Hewn left in the system's temp folder are removed by hand. See [Troubleshooting](docs/troubleshooting.md#building).
-- A check that ended normally could leave its browser's profile folder (`hewn-browser-…`) in `tmp` in Hewn's data folder until the next check. The browser's helper processes end a moment after it and were sometimes still writing to the folder: the check's removal failed and it gave up at once, or the folder came back after it was removed. The check now removes the folder once they are gone, trying for up to three seconds.
-- A check whose browser started while another check's browser had run for over a minute listed every running process first, to see whether that browser was gone, which held Hewn up for tens of milliseconds on a Mac. A check now leaves out the folders of the browsers its own Hewn has open, and lists the processes only when another old folder is there. See [Troubleshooting](docs/troubleshooting.md#building).
-- A new tool or connection that an agent made lost its icon while it waited for your approval: Home and Accounts showed its initials until you allowed it. It now keeps the icon its build drew.
-- **Done on Edit Home's bar stays readable under the pointer in dark mode.** With the pointer over it, the green button's label turned near-white, which could hardly be read on the green. It keeps its dark label now.
-- While a tool was being built, or waited for your approval, an open Home read that build's whole log from the database every three seconds. It now reads only what the tile shows.
-- **A tool you hid from Home can be brought back.** **Show on Home** was only in the menu of the tool's tile on Home, and a hidden tool has no tile there. It is now an on/off switch in the tool's ••• menu on its own page, on its Info page and on its versions' pages too, and search marks a hidden tool *Hidden*. See [Using Hewn](docs/using-hewn.md#home).
-- **A widget button's long label ends in an ellipsis.** A label too long for its button was cut with no sign of it, and at small size a centred one was cut at both ends (Habits' *Done: Stretch for ten mi*). It now starts at the button's edge and ends in …, at every size. Habits ends a long name at a word, with the ellipsis.
+- Leaving a page while it loads no longer takes you back to it, or covers the next page with Home or a **Try it** preview.
+- Typing on an iPhone no longer zooms the page in.
+- Pressing and holding a tool or a widget on an iPhone no longer selects its text, and holding Home's empty space opens the menu with **Edit Home**.
+- Opening Hewn on an iPhone no longer stops for a moment before Home shows.
+- Buttons in widgets can be reached with a screen reader. See [Home](docs/using-hewn.md#home).
+- Long labels on widget buttons end in … instead of being cut at both ends.
+- List widgets fill their preview again when you go from a small size to a larger one.
+- The **Done** button in Edit Home stays readable under the pointer in dark mode.
+- The **Attach** button is no longer cut off in a tool's **Change** panel and on a phone. See [Asking Hewn's builder](docs/building-tools.md#asking-hewns-builder).
+- Connections made by an agent are listed on **Accounts** while they wait for your approval, not only in the Inbox. See [Connections](docs/connections.md#getting-one).
+- Tools and connections made by an agent keep their icon while they wait for your approval.
+- Lists in the release notes in Settings › About are shown as lists.
+- Browsers used to check tools are closed when Hewn quits, and their folders are cleaned up. For folders left by an older Hewn, see [Troubleshooting](docs/troubleshooting.md#building).
+- Hewn stays responsive while tools are being built and checked.
 
 ## 0.4.16 (2026-12-17)
 
