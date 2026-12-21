@@ -31,11 +31,15 @@ Your working directory is the base branch: the code as it was before the change.
 
 ## The review
 
-Do three passes. Keep them apart in the report.
+Do five passes. Keep them apart in the report.
 
 1. **Bugs:** what breaks, crashes, leaks, races or does the wrong thing. Check edge cases, error paths and what the tests do not cover. A fix without a test that fails before it is a finding.
 2. **Spec:** what the spec asked for that is missing or partial, what the change does that nobody asked for, and what looks done but is wrong. Quote the spec line for each.
 3. **Standards:** where the change breaks a documented rule (name the file and the rule), and where a steward's standard applies, what it finds.
+4. **Product: is this what the user wanted?** Read the spec for the need behind it: who it is for, and what they were trying to do. Then judge the change as that person would meet it. A change that matches the spec's words but misses the need, leaves the user a step they should not need, or makes their everyday path longer, is a finding. Argue from [`VISION.md`](../VISION.md), the issue's thread and the docs. Here the user is whoever the change is for: a person running Hewn, or a maintainer for the repo's own tooling.
+5. **Docs: will the user understand how to use it?** Read the change as someone who never saw the issue: the words on screen, the page in [`docs/`](../docs/) and the changelog entry in [`changelog.d/`](../changelog.d/). Can they find it, tell what it does, and use it? A change users meet with nothing that tells them about it where the repository's rules ask for it, a page the change makes wrong, or words only its builders would follow, is a finding.
+
+For a change no user meets (tests, CI, internal code), the last two passes have nothing to say: leave them out.
 
 Rate each finding on one scale:
 
@@ -77,6 +81,12 @@ End with the structured output:
 
 ### Standards
 ...
+
+### Product
+...
+
+### Docs
+...
 ```
 
-Leave out a section with no findings. Write "Nothing found." when all three are empty.
+Leave out a section with no findings. Write "Nothing found." when all five are empty.
