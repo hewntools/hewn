@@ -145,6 +145,8 @@ _After, in 0.4.17._
 
 ### Safety and limits
 
+- **[GHSA-jffg-mv5v-cprq](https://github.com/hewntools/hewn/security/advisories/GHSA-jffg-mv5v-cprq): input that one of Hewn's local servers couldn't read could stop Hewn.** Upgrade to 0.4.17.
+- **[GHSA-jgwh-w6jc-qggf](https://github.com/hewntools/hewn/security/advisories/GHSA-jgwh-w6jc-qggf): another local account could use the browser that checks a tool's screens.** Upgrade to 0.4.17.
 - **Firm limits on widgets.** No script from a tool can run in a widget, and nothing it shows can be sent elsewhere. A tap can only use that tool's own operations. See [What isn't protected](docs/threat-model.md#what-isnt-protected).
 - **Tool checks are closed to other programs.** A tool's screens are checked in a browser on your machine before they go live. Other programs can no longer connect to that browser or call the tool during a check, and a tool's page can't leave files in your Downloads.
 - **Unreadable requests no longer stop Hewn.** They are now refused. Until now, one sent to a server that Hewn runs on your machine for its own parts could shut Hewn down.
