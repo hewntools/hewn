@@ -3301,10 +3301,24 @@ export const operations = {
         const narrowBetween = await seen();
         if (narrowBetween.cols !== 5 || narrowBetween.cell !== 85 || narrowBetween.order !== between.order) throw new Error(`Between at 625 px: ${narrowBetween.cols} columns of ${narrowBetween.cell} px, not 5 of 85; order ${narrowBetween.order}`);
         await page.setViewportSize({ width: 390, height: 900 });
-        // The row, open as the window narrows, is placed again inside it: Home isn't pushed sideways.
-        await page.waitForFunction(() => { const r = document.querySelector(".spacing-pop")!.getBoundingClientRect(); return r.left >= 0 && r.right <= document.documentElement.clientWidth && scrollX === 0; }, null, { timeout: 2000 }).catch(async () => {
-          throw new Error(`Spacing's row, open as the window narrowed to 390 px: ${await page.evaluate(() => { const r = document.querySelector(".spacing-pop")!.getBoundingClientRect(); return `${Math.round(r.left)}–${Math.round(r.right)} of ${document.documentElement.clientWidth}, scrolled ${scrollX}`; })}`);
-        });
+        // The row, open as the window narrows, is placed again inside it: Home isn't pushed sideways. With reduced
+        // motion too (GitHub's macOS machines have it on): there a move is measured where it ends, not where it began.
+        const rowInside = (how: string) =>
+          page.waitForFunction(() => { const r = document.querySelector(".spacing-pop")!.getBoundingClientRect(); return r.left >= 0 && r.right <= document.documentElement.clientWidth && scrollX === 0; }, null, { timeout: 2000 }).catch(async () => {
+            throw new Error(`Spacing's row, open as the window narrowed to 390 px${how}: ${await page.evaluate(() => { const r = document.querySelector(".spacing-pop")!.getBoundingClientRect(); return `${Math.round(r.left)}–${Math.round(r.right)} of ${document.documentElement.clientWidth}, scrolled ${scrollX}`; })}`);
+          });
+        await rowInside("");
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        try {
+          for (const width of [1000, 625, 390]) {
+            await page.setViewportSize({ width, height: 900 });
+            // The window's resize event has run by its second frame.
+            await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+          }
+          await rowInside(", with reduced motion");
+        } finally {
+          await page.emulateMedia({ reducedMotion: null });
+        }
         await row.locator("button", { hasText: "Spacious" }).click();
         const phone = await seen();
         if (phone.cols !== 3 || phone.cell !== 90 || phone.box !== "338×158" || !phone.inside) throw new Error(`Spacious at 390 px: ${phone.cols} columns of ${phone.cell} px, a medium widget ${phone.box}${phone.inside ? "" : `, past the window's edge (${phone.at})`}`);

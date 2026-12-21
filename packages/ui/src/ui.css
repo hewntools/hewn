@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /*!
  * Hewn UI v2, "Signal". Shared by the web client and every capability UI.
- * Served at /_platform/ui.css. Plain CSS, no build step, no external resources.
+ * Served at /_platform/ui.css.
  *
  * Dark-first; light via prefers-color-scheme. Force a theme on any subtree with
  * data-theme="dark" | "light". Use the tokens, never raw colours.
@@ -395,9 +395,10 @@ dialog h2, .dialog h2 { margin-top: 0; }
 /* ======================= motion ======================= */
 @keyframes ws-pulse { 50% { opacity: .45; } }
 @keyframes ws-shimmer { to { background-position: -150% 0; } }
-/* 0.01ms, not 0s: transitionend and animationend still fire for a page that waits on them.
-   Once, so an infinite animation (ws-pulse, ws-shimmer) doesn't flicker at a new phase each frame. */
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; } }
+/* 0.01ms, not 0s: animationend still fires for a page that waits on it, and transitionend where the transition names its property.
+   Once, so an infinite animation (ws-pulse, ws-shimmer) doesn't flicker at a new phase each frame.
+   transition-property: none, as the default is all: a property no rule names changes at once, and a box measured right after isn't the old one. */
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-property: none; transition-duration: 0.01ms !important; } }
 
 /* ======================= list rows (grants, operations, permissions) ======================= */
 .list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
