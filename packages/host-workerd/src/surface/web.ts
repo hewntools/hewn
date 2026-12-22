@@ -712,6 +712,11 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     // /api/tools/sign-in-command: the command that signs Claude Code in for this Hewn, as Hewn makes it. The web shows a
     // command to copy only when an error's words end with exactly this one, never one it found in the words.
     if (id === "sign-in-command" && !sub) return host.hosted || !host.signInCommand ? {} : { command: await host.signInCommand() };
+    // /api/tools/<agent>/fetch: Hewn's Docker image downloads that builder (the owner picked it, or asked again).
+    if (id && sub === "fetch" && req.method === "POST") {
+      if (host.hosted || !host.fetchBuilder) throw new PlatformError("invalid_request", "Hewn downloads a builder only in its Docker image");
+      return host.fetchBuilder(id);
+    }
     return host.tools ? host.tools() : [];
   }
 

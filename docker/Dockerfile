@@ -29,16 +29,19 @@ RUN cd /tmp \
  && rm -rf /tmp/node_modules /tmp/package*.json /var/lib/apt/lists/* /root/.npm
 COPY --from=build /out/ /tmp/hewn/
 RUN npm install -g --no-audit --no-fund --allow-scripts=esbuild,workerd /tmp/hewn/*.tgz && rm -rf /tmp/hewn /root/.npm
-# Hewn runs as this user, never as root. A named volume takes its folder's owner from here.
-RUN useradd --uid 10001 --user-group --create-home --home-dir /home/hewn --shell /usr/sbin/nologin hewn \
- && mkdir -p /hewn/home /hewn/home-backups /hewn/builders \
- && chown hewn:hewn /hewn/home /hewn/home-backups /hewn/builders \
- && chmod 700 /hewn/home /hewn/home-backups /hewn/builders
+# Hewn runs as this user, never as root. A named volume takes its folder's owner from here. Its home is in the
+# builders' volume: the builder Hewn downloads and the logins it keeps there outlive the container.
+RUN useradd --uid 10001 --user-group --no-create-home --home-dir /hewn/builders/home --shell /usr/sbin/nologin hewn \
+ && mkdir -p /hewn/home /hewn/home-backups /hewn/builders/home \
+ && chown hewn:hewn /hewn/home /hewn/home-backups /hewn/builders /hewn/builders/home \
+ && chmod 700 /hewn/home /hewn/home-backups /hewn/builders /hewn/builders/home
 COPY --chmod=755 docker/hewn docker/hewn-health /usr/local/sbin/
 # The AppArmor profile an Ubuntu or Debian host loads for it (docs/docker.md), at this image's version.
 COPY --chmod=644 docker/apparmor/hewn /usr/local/share/hewn/apparmor
-# The backups' default folder is beside the home (<home>-backups): its own volume.
-ENV HEWN_CONTAINER=docker \
+# The backups' default folder is beside the home (<home>-backups): its own volume. The builder Hewn downloads
+# (builders/fetch.ts) is first on PATH.
+ENV PATH=/hewn/builders/cli/bin:$PATH \
+    HEWN_CONTAINER=docker \
     HEWN_HOME=/hewn/home \
     HEWN_BUILDER_HOME=/hewn/builders \
     HEWN_PUBLIC_LISTEN=0.0.0.0 \

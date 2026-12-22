@@ -3,6 +3,7 @@
 // own flow, that every Claude Code run Hewn starts (builds, talks with the builder) uses. Hewn never reads, copies or
 // writes the login in it: whether Claude Code is signed in is asked of Claude Code. Codex and OpenCode run on a copy of
 // your own login (cli.ts), as before.
+import { DOCKER_SIGN_IN, inImage } from "./fetch.ts";
 import { execFile, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { accessSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, rmdirSync, type Stats, readdirSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
@@ -43,6 +44,8 @@ const realOr = (p: string) => {
  * that's elsewhere too. The web, the terminal and `hewn doctor` all show this one.
  */
 export const claudeSignInCommand = (platformHome: string) => {
+  // Hewn's Docker image: from the machine that runs Docker, into Hewn's container.
+  if (inImage()) return DOCKER_SIGN_IN.claude;
   const env = [
     ...(realOr(platformHome) === realOr(DEFAULT_HOME) ? [] : [`HEWN_HOME=${shArg(resolve(platformHome))}`]),
     ...(process.env.HEWN_BUILDER_HOME ? [`HEWN_BUILDER_HOME=${shArg(resolve(process.env.HEWN_BUILDER_HOME))}`] : []),

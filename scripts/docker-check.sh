@@ -7,6 +7,7 @@
 #     the container runs as root, its health check included;
 #   - the browser for the visual check renders, with its own sandbox;
 #   - /proc/sys and /proc/sysrq-trigger stay unwritable (for root too, where Hewn's AppArmor profile applies);
+#   - a builder Hewn downloads lands in the builders' volume, runs, and outlives a container made again;
 #   - after a start, a backup and a restart, no file on any volume holds the key;
 #   - a second Hewn on the same home is refused;
 #   - a backup restored into a new container starts there, and its backups land on its own volume.
@@ -109,6 +110,17 @@ for who in 10001 0; do
   done
 done
 ok "/proc/sys and /proc/sysrq-trigger: not writable${profile:+ (profile: $profile)}"
+
+# The builder Hewn downloads (Codex: the smallest risk, no install script): into the builders' volume, on PATH for the
+# hewn user, and still there in a container made again.
+fetched=$(dc "$P" exec -T hewn hewn builder fetch codex 2>&1) || fail "hewn builder fetch codex failed: $fetched"
+grep -qF "Sign it in: docker compose exec -u hewn hewn codex login --device-auth" <<<"$fetched" || fail "the fetch said: $fetched"
+[ "$(dc "$P" exec -T -u 10001 hewn sh -c 'command -v codex')" = /hewn/builders/cli/bin/codex ] || fail "codex isn't the one in the builders' volume"
+dc "$P" exec -T -u 10001 hewn codex --version >/dev/null 2>&1 || fail "the downloaded codex doesn't run"
+dc "$P" up -d --force-recreate >/dev/null 2>&1 || fail "the container wasn't made again"
+healthy "$P"
+dc "$P" exec -T -u 10001 hewn codex --version >/dev/null 2>&1 || fail "the downloaded codex is gone in a container made again"
+ok "a builder Hewn downloads: on PATH from the builders' volume, and still there in a container made again"
 
 # No file on any volume holds the key, after a backup and a restart.
 dc "$P" exec -T hewn hewn backup now >/dev/null || fail "hewn backup now failed"

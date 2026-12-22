@@ -88,7 +88,9 @@ if [ "$(id -u)" = 0 ]; then
   # The container's first process (not a docker exec): tini, as the hewn user, runs the rest.
   init=""
   [ "$$" != 1 ] || init="/usr/bin/tini --"
-  exec env HOME=/home/hewn USER=hewn LOGNAME=hewn HEWN_IMAGE_DROPPED=1 setpriv --reuid="$ID" --regid="$ID" --init-groups --bounding-set=-all --no-new-privs -- $init "$SELF" "$@"
+  # Its home, in the builders' volume (a folder of the host there may not have it yet).
+  as_hewn mkdir -p "$HEWN_BUILDER_HOME/home" 2>/dev/null || :
+  exec env HOME="$HEWN_BUILDER_HOME/home" USER=hewn LOGNAME=hewn HEWN_IMAGE_DROPPED=1 setpriv --reuid="$ID" --regid="$ID" --init-groups --bounding-set=-all --no-new-privs -- $init "$SELF" "$@"
 fi
 
 # As the hewn user from here (or the user the container was started as).

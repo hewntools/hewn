@@ -87,3 +87,12 @@ test("hewn url's proxy steps: a Caddy block to copy as it is; in Docker the publ
   assert.match(lan, /reverse_proxy 192\.168\.1\.50:7718\n/);
   assert.match(proxySteps("https://hewn.example.com", 7717, { docker: false }), /Caddy on another machine\? hewn url --listen/);
 });
+
+test("the builder Hewn downloads lives in the builders' volume: first on PATH, and the hewn user's home (its logins) is there too", () => {
+  const image = read("docker/Dockerfile");
+  const script = read("docker/hewn");
+  assert.match(image, /ENV PATH=\/hewn\/builders\/cli\/bin:\$PATH \\/);
+  assert.match(image, /useradd --uid 10001 [^\n]*--home-dir \/hewn\/builders\/home /);
+  assert.match(script, /exec env HOME="\$HEWN_BUILDER_HOME\/home" /);
+  assert.doesNotMatch(image + script + read("docker/hewn-health"), /\/home\/hewn\b/);
+});
