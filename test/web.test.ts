@@ -111,7 +111,7 @@ describe("web client (owner surface)", () => {
         const last = req.messages.at(-1)?.content ?? "";
         const memory = /always Swedish/.test(last) ? { remember: [{ scope: "global" as const, text: "Swedish copy in every screen" }, { scope: "tool" as const, text: "One screen only" }] } : /drop the Swedish rule/.test(last) ? { forget: [{ scope: "global" as const, text: "Swedish copy in every screen" }] } : {};
         // One of Hewn's own tools covers it, while it isn't installed: named (an id it made up too), not drafted.
-        if (/overdue Todoist tasks/.test(last) && req.official?.some((c) => c.id === "todoist")) return { kind: "answer", message: "Hewn's Todoist connection covers this: install it, then ask again.", official: ["todoist", "made-up-tool"] };
+        if (/overdue Todoist tasks/.test(last) && req.official?.some((c) => c.id === "todoist")) return { kind: "answer", message: "The Official Todoist connection covers this: install it, then ask again.", official: ["todoist", "made-up-tool"] };
         // A question about Hewn itself is answered: nothing to build.
         if (/^how .*\?$/i.test(last)) return { kind: "answer", message: "Through a connection: it holds the sign-in." };
         if (req.mode === "modify") return { kind: "widgets", message: "", proposals: [{ title: "Runs this week", shows: "How far you ran.", template: "stat", sizes: ["small"] }], ...memory };
@@ -446,7 +446,7 @@ describe("web client (owner surface)", () => {
       const ask = { mode: "create", messages: [{ role: "user", content: "Put my overdue Todoist tasks on Home" }] };
       const r = await api("/intake", { method: "POST", body: ask });
       assert.equal(r.status, 200, JSON.stringify(r.json));
-      assert.deepEqual(r.json, { kind: "answer", message: "Hewn's Todoist connection covers this: install it, then ask again.", official: ["todoist"] });
+      assert.deepEqual(r.json, { kind: "answer", message: "The Official Todoist connection covers this: install it, then ask again.", official: ["todoist"] });
       // Told of the shelf's tools you don't have, with what they're for and their operations; not of those you have.
       const offered = intakeCalls.at(-1)!.official!;
       assert.deepEqual(offered.find((c) => c.id === "todoist"), { ...offered.find((c) => c.id === "todoist")!, name: "Todoist", kind: "connection" });

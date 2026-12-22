@@ -583,7 +583,7 @@ function officialNote(ids) {
       if (!cards.length) return;
       const named = (c) => h("a", { href: `#/new/tools/${enc(c.id)}` }, toolRef(c.id, { shelf: r.tools }), c.kind === "connection" ? " connection" : "");
       const list = cards.map(named).flatMap((w, i) => (i === 0 ? [w] : [i === cards.length - 1 ? " and " : ", ", w]));
-      put(box, h("span", { class: "grow" }, "In Official Tools: ", list, cards.length === 1 ? ". Open its page to install it." : ". Open their pages to install them."));
+      put(box, h("span", { class: "grow" }, "In Official Tools: ", list, "."));
       box.hidden = false;
     },
     () => {},

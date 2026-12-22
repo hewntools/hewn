@@ -424,7 +424,7 @@ function officialTools(req: IntakeRequest): string {
   return `
 Official Tools the owner hasn't installed (Hewn's own, shipped with it; the owner installs one from its page in Official Tools):
 ${list}
-- When one of these covers what the request needs (a connection to the service it needs, or the whole tool the owner describes), don't draft it again, and don't draft a connection of your own to that service: reply kind "answer". In "message", say in a line or two which of the Official Tools covers it (call them that) and that once the owner has installed it, they can ask again and you draft what uses it. Put its id in "official" (only ids from this list, at most three); Hewn shows each as a link to its page, so never write a link or a path yourself.
+- When one of these covers what the request needs (a connection to the service it needs, or the whole tool the owner describes), don't draft it again, and don't draft a connection of your own to that service: reply kind "answer". In "message", say in a line or two which one covers it, named as "the Official <its name> connection" for a connection and "the Official <its name> tool" otherwise (e.g. "the Official Todoist connection", "the Official Issue Tracker tool"), and that once the owner has installed it, they can ask again and you draft what uses it. Put its id in "official" (only ids from this list, at most three); Hewn shows each as a link to its page, so never write a link or a path yourself.
 - Only when the owner asks to build their own (their own connection to that service, their own version of that tool) do you draft it as usual.
 `;
 }
