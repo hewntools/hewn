@@ -27,7 +27,14 @@ If you say yes, once a day it sends this, and only this:
 | `personCalls24h`, `personCalls7d` | Tool calls you made, in the last 24 hours and the last 7 days. |
 | `agentCalls24h`, `agentCalls7d` | Tool calls your agents made, in the last 24 hours and the last 7 days. |
 
-Every field is a number or one fixed word. Never a name, an email, text, a tool's code or data, a build's feedback or anything you typed.
+Every field is a number or one fixed word. The following are _never_ sent:
+
+- a name
+- an email
+- text
+- a tool's code or data
+- a build's feedback
+- anything you typed
 
 **What counts as a call by you:** a call from a tool's form, from the terminal or from a tool's own screen. A schedule's run, a widget reading its data on Home and one tool calling another aren't counted as calls by anyone.
 
