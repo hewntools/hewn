@@ -613,20 +613,20 @@ try {
     await page.keyboard.press("Escape");
   });
 
-  await step("a connection that asks for a key shows it: a chip on its card, and on its page \"The key it asks for\" above \"What it needs\", with what the key may do and where to make one (follow-up to #392)", async () => {
+  await step("a connection that asks for a secret shows it: a chip on its card, and on its page \"Secret\" above \"What it needs\", with what the secret may do, where to paste it and where to make one (follow-up to #392)", async () => {
     await page.goto(`${web}/#/new/tools`);
-    const card = page.locator(".hub-card", { hasText: "GitHub" }).filter({ has: page.locator(".key-chip") });
-    await card.locator(".key-chip", { hasText: "Your GitHub token · read-only" }).waitFor();
-    if (await page.locator(".hub-card", { hasText: "Habits" }).locator(".key-chip").count()) throw new Error("Habits asks for no key, yet its card has a chip");
+    const card = page.locator(".hub-card", { hasText: "GitHub" }).filter({ has: page.locator(".secret-chip") });
+    await card.locator(".secret-chip", { hasText: "Your GitHub token · read-only" }).waitFor();
+    if (await page.locator(".hub-card", { hasText: "Habits" }).locator(".secret-chip").count()) throw new Error("Habits asks for no secret, yet its card has a chip");
     await page.goto(`${web}/#/new/tools/github`);
-    const key = page.locator(".key-card");
+    const key = page.locator(".secret-card");
     await key.getByText("A GitHub token", { exact: true }).waitFor();
-    await key.getByText("You paste it in the connection's Set up on Connections, once it's installed. Only this connection can use it.", { exact: true }).waitFor();
+    await key.getByText("Paste it under Connections › GitHub › Set up once it's installed. Only this connection can use it.", { exact: true }).waitFor();
     const where = await key.getByRole("link", { name: "Where to make one ›" }).getAttribute("href");
     if (where !== "https://github.com/settings/personal-access-tokens/new") throw new Error(`Where to make one: ${where}`);
     // Above What it needs, in the same column.
     const order = await page.evaluate(() => [...document.querySelectorAll(".hub-cols .info-section .eyebrow")].map((e) => e.textContent));
-    if (order.indexOf("The key it asks for") !== order.indexOf("What it needs") - 1) throw new Error(`the page's cards: ${order.join(", ")}`);
+    if (order.indexOf("Secret") !== order.indexOf("What it needs") - 1) throw new Error(`the page's cards: ${order.join(", ")}`);
     // Pictures for the owner's look: the card and the page, light and dark, desktop and phone.
     for (const [form, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 860 }]] as const) {
       for (const scheme of ["light", "dark"] as const) {
@@ -635,11 +635,11 @@ try {
           await ctx.addCookies(await page.context().cookies());
           const p = await ctx.newPage();
           await p.goto(`${web}/#/new/tools`);
-          await p.locator(".key-chip").first().evaluate((e: Element) => e.closest(".hub-card")!.scrollIntoView({ block: "center" }));
-          await p.screenshot({ path: shot(`key-card-${form}-${scheme}`) });
+          await p.locator(".secret-chip").first().evaluate((e: Element) => e.closest(".hub-card")!.scrollIntoView({ block: "center" }));
+          await p.screenshot({ path: shot(`secret-card-${form}-${scheme}`) });
           await p.goto(`${web}/#/new/tools/github`);
-          await p.locator(".key-card").evaluate((e: Element, block: string) => e.scrollIntoView({ block: block as ScrollLogicalPosition }), form === "phone" ? "start" : "center");
-          await p.screenshot({ path: shot(`key-page-${form}-${scheme}`) });
+          await p.locator(".secret-card").evaluate((e: Element, block: string) => e.scrollIntoView({ block: block as ScrollLogicalPosition }), form === "phone" ? "start" : "center");
+          await p.screenshot({ path: shot(`secret-page-${form}-${scheme}`) });
         } finally {
           await ctx.close();
         }

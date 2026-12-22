@@ -7,7 +7,7 @@
 // install or Start over, and written by the owner as a new version. Owner only, but for what a
 // link serves (the token is the authority there).
 import { type Agent, requireOwner } from "../auth.ts";
-import { BUNDLE_FORMAT, BundleError, type BundleSummary, dependencyProblems, type Finding, type HubListing, type ListingKey, LONG_RANDOM, type OwnValue, packBundle, readSample, readSummary, SAMPLE_FILE, type SampleCall, sampleOrNull, scanFiles, type ShelfTool, type Sidecar, type SuggestedSchedule, suggestedSchedules, unpackBundle } from "../bundle.ts";
+import { BUNDLE_FORMAT, BundleError, type BundleSummary, dependencyProblems, type Finding, type HubListing, type ListingSecret, LONG_RANDOM, type OwnValue, packBundle, readSample, readSummary, SAMPLE_FILE, type SampleCall, sampleOrNull, scanFiles, type ShelfTool, type Sidecar, type SuggestedSchedule, suggestedSchedules, unpackBundle } from "../bundle.ts";
 import { PlatformError } from "../errors.ts";
 import { type Cells, cellsFromSvg } from "../glyph.ts";
 import { bytes, contentHash, text } from "../files.ts";
@@ -93,8 +93,8 @@ export interface HubCard {
   needs: { hosts: string[]; model: string | null; tools: string[] };
   /** Other tools it works with but doesn't need (marked optional, ABI 2.9): it runs without them. */
   worksWith: string[];
-  /** A connection that asks for a key: its chip ("Your GitHub token · read-only"); the page has the whole key. */
-  key: { chip: string } | null;
+  /** A connection that asks for a secret: its chip ("Your GitHub token · read-only"); the page has the whole secret. */
+  secret: { chip: string } | null;
   /** The tools it needs (not those it works with) that you don't have yet, or not with the operations it calls: installed first, or its build fails. */
   missing: string[];
   installed: boolean;
@@ -110,8 +110,8 @@ export interface HubDetail extends HubCard {
   summary: BundleSummary;
   operations: { name: string; description: string; sideEffect: string }[];
   versions: HubListing["versions"];
-  /** A connection that asks for a key: the key, in Hewn's words ("The key it asks for"). */
-  keyCard: ListingKey | null;
+  /** A connection that asks for a secret: the secret, in Hewn's words (its page's Secret card). */
+  secretCard: ListingSecret | null;
   /** Your tool that it is (installed from Hewn's tools, under any name, or one of the same id): Open opens it. */
   installedAs: string | null;
 }
@@ -576,7 +576,7 @@ export class Sharing extends Domain {
     requireOwner(owner);
     const t = shelfTool(shelf, id);
     const m = manifestOf(t.files);
-    return { ...this.card(t), purpose: m.purpose, summary: t.listing.summary, operations: newestOperations(m), versions: t.listing.versions, keyCard: t.listing.key ?? null, installedAs: this.installedAs(t) };
+    return { ...this.card(t), purpose: m.purpose, summary: t.listing.summary, operations: newestOperations(m), versions: t.listing.versions, secretCard: t.listing.secret ?? null, installedAs: this.installedAs(t) };
   }
 
   /** The code browser on an Official tool: its files as they ship (nothing to compare with). */
@@ -634,7 +634,7 @@ export class Sharing extends Domain {
       official: true,
       needs: { hosts: (m.requires?.hosts ?? []).filter((x) => !x.startsWith("config:")), model: m.requires?.model ? (m.requires.model.tier ?? "model") : null, tools: (m.requires?.capabilities ?? []).filter((c) => !c.optional).map((c) => c.id) },
       worksWith: (m.requires?.capabilities ?? []).filter((c) => c.optional).map((c) => c.id),
-      key: t.listing.key ? { chip: t.listing.key.chip } : null,
+      secret: t.listing.secret ? { chip: t.listing.secret.chip } : null,
       missing: (m.requires?.capabilities ?? []).filter((c) => !c.optional && !this.offersAll(c)).map((c) => c.id),
       installed: this.installedAs(t) !== null,
       icon: { hue: m.hue ?? null, saturation: m.saturation ?? null, glyph: t.files["ui/icon.svg"] ? (cellsFromSvg(text(t.files["ui/icon.svg"])) ?? null) : null },

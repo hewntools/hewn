@@ -35,7 +35,7 @@
       }
     ]
   },
-  "key": {
+  "secret": {
     "chip": "Your Notion token · what you share with it",
     "title": "A Notion token",
     "kind": "An internal connection token (recommended) or a personal access token",
@@ -52,7 +52,7 @@
       },
       {
         "what": "Edit or delete",
-        "word": "never",
+        "word": "none",
         "tone": "no"
       }
     ],

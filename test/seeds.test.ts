@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { type Agent, SCOPES, USER } from "@hewntools/core/auth.ts";
-import { listingKeyProblems, packBundle, readSample, scanFiles, suggestedScheduleProblems, unpackBundle } from "@hewntools/core/bundle.ts";
+import { listingSecretProblems, packBundle, readSample, scanFiles, suggestedScheduleProblems, unpackBundle } from "@hewntools/core/bundle.ts";
 import { text } from "@hewntools/core/files.ts";
 import { readShelf } from "@hewntools/cli/shelf.ts";
 import { BLUR_PAD, widgetData as auroraWidget } from "../seeds/aurora-watch/src/widget.ts";
@@ -115,32 +115,32 @@ describe("seeds", () => {
     await assert.rejects(t.platform.installBundle(USER, sheet.token, { name: "Aurora Watch", schedules: ["fetch_tonight"] }), /suggests no schedules/);
   });
 
-  test("the Official shelf: every connection that asks for a key shows it, in its listing's words, on its card and its page; nothing else has one", () => {
+  test("Official Tools: every connection that asks for a secret shows it, in its listing's words, on its card and its page; nothing else has one", () => {
     const shelf = readShelf(SEEDS).tools;
-    for (const x of shelf) assert.deepEqual(listingKeyProblems(x.listing.key, JSON.parse(text(x.files["capability.json"]))), [], x.id);
-    const keyed = shelf.filter((x) => x.listing.key).map((x) => x.id).sort();
+    for (const x of shelf) assert.deepEqual(listingSecretProblems(x.listing.secret, JSON.parse(text(x.files["capability.json"]))), [], x.id);
+    const keyed = shelf.filter((x) => x.listing.secret).map((x) => x.id).sort();
     assert.ok(["garmin", "github", "notion", "telegram", "todoist"].every((id) => keyed.includes(id)), keyed.join());
     const card = t.platform.hubCards(USER, shelf).find((c) => c.id === "github")!;
-    assert.deepEqual(card.key, { chip: "Your GitHub token · read-only" });
-    assert.equal(t.platform.hubCards(USER, shelf).find((c) => c.id === "habits")!.key, null);
+    assert.deepEqual(card.secret, { chip: "Your GitHub token · read-only" });
+    assert.equal(t.platform.hubCards(USER, shelf).find((c) => c.id === "habits")!.secret, null);
     const page = t.platform.hubDetail(USER, shelf, "github");
-    assert.equal(page.keyCard?.title, "A GitHub token");
-    assert.ok(page.keyCard?.can.some((r) => r.what === "Write anything" && r.tone === "no"));
-    assert.equal(t.platform.hubDetail(USER, shelf, "habits").keyCard, null);
+    assert.equal(page.secretCard?.title, "A GitHub token");
+    assert.ok(page.secretCard?.can.some((r) => r.what === "Write anything" && r.word === "none" && r.tone === "no"));
+    assert.equal(t.platform.hubDetail(USER, shelf, "habits").secretCard, null);
   });
 
-  test("the shelf's own check refuses a key on a tool that asks for none, a connection that asks for a key with none, and a key with a field missing or a link that isn't https", () => {
+  test("Official Tools' own check refuses a secret on a tool that asks for none, a connection that asks for a secret with none, and a secret with a field missing or a link that isn't https", () => {
     const github = JSON.parse(readFileSync(join(SEEDS, "github", "capability.json"), "utf8"));
     const habits = JSON.parse(readFileSync(join(SEEDS, "habits", "capability.json"), "utf8"));
     const key = { chip: "Your token", title: "A token", kind: "Yours", can: [{ what: "Read", word: "read", tone: "yes" }], where: "https://example.com/new" };
-    assert.deepEqual(listingKeyProblems(key, github), []);
-    assert.match(listingKeyProblems(undefined, github).join(), /has no key in its listing/);
-    assert.match(listingKeyProblems(key, habits).join(), /only a connection that asks for a secret/);
-    assert.match(listingKeyProblems({ ...key, chip: " " }, github).join(), /key\.chip/);
-    assert.match(listingKeyProblems({ ...key, where: "http://example.com" }, github).join(), /an https link/);
-    assert.match(listingKeyProblems({ ...key, can: [] }, github).join(), /a row each/);
-    assert.match(listingKeyProblems({ ...key, can: [{ what: "Read", word: "read", tone: "maybe" }] }, github).join(), /a tone/);
-    assert.deepEqual(listingKeyProblems(undefined, habits), []);
+    assert.deepEqual(listingSecretProblems(key, github), []);
+    assert.match(listingSecretProblems(undefined, github).join(), /has no secret in its listing/);
+    assert.match(listingSecretProblems(key, habits).join(), /only a connection that asks for a secret/);
+    assert.match(listingSecretProblems({ ...key, chip: " " }, github).join(), /secret\.chip/);
+    assert.match(listingSecretProblems({ ...key, where: "http://example.com" }, github).join(), /an https link/);
+    assert.match(listingSecretProblems({ ...key, can: [] }, github).join(), /a row each/);
+    assert.match(listingSecretProblems({ ...key, can: [{ what: "Read", word: "read", tone: "maybe" }] }, github).join(), /a tone/);
+    assert.deepEqual(listingSecretProblems(undefined, habits), []);
   });
 
   test("macOS metadata files (._*, .DS_Store) are ignored, not refused", async () => {

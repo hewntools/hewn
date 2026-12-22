@@ -35,7 +35,7 @@
       }
     ]
   },
-  "key": {
+  "secret": {
     "chip": "Your Garmin key · read-only",
     "title": "A Garmin Personal API key",
     "kind": "You make it in Garmin Connect · lasts a year at most",
@@ -47,7 +47,7 @@
       },
       {
         "what": "Change anything",
-        "word": "never",
+        "word": "none",
         "tone": "no"
       }
     ],

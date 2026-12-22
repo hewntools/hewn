@@ -446,15 +446,15 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .hub-card-body { padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
 .hub-needs { min-height: 1.5em; color: var(--text-2); }
 .hub-needs.warn-text { color: var(--warn); }
-/* A connection's key: its chip on the card, its card on the page ("The key it asks for"). */
-.key-chip { display: inline-flex; align-items: center; gap: var(--s2); align-self: flex-start; padding: 3px 10px 3px 4px; border-radius: var(--radius-pill); background: var(--warn-soft); font-size: var(--fs-xs); color: var(--text); }
-.key-card > * + * { margin-top: var(--s3); }
-.key-grid { display: grid; grid-template-columns: 1fr auto; gap: var(--s2) var(--s4); font-size: var(--fs-sm); }
-.key-card .key-grid { margin-top: var(--s4); }
-.key-word { font: var(--fs-xs)/1.6 var(--mono); padding: 0 8px; border-radius: var(--radius-xs); text-align: center; }
-.key-word.yes { background: var(--ok-soft); color: var(--text); }
-.key-word.warn { background: var(--warn-soft); color: var(--text); }
-.key-word.no { background: var(--surface-3); color: var(--text-2); }
+/* A connection's secret: its chip on the card, its card on the page (Secret). */
+.secret-chip { display: inline-flex; align-items: center; gap: var(--s2); align-self: flex-start; padding: 3px 10px 3px 4px; border-radius: var(--radius-pill); background: var(--warn-soft); font-size: var(--fs-xs); color: var(--text); }
+.secret-card > * + * { margin-top: var(--s3); }
+.secret-grid { display: grid; grid-template-columns: 1fr auto; gap: var(--s2) var(--s4); font-size: var(--fs-sm); }
+.secret-card .secret-grid { margin-top: var(--s4); }
+.secret-word { font: var(--fs-xs)/1.6 var(--mono); padding: 0 8px; border-radius: var(--radius-xs); text-align: center; }
+.secret-word.yes { background: var(--ok-soft); color: var(--text); }
+.secret-word.warn { background: var(--warn-soft); color: var(--text); }
+.secret-word.no { background: var(--surface-3); color: var(--text-2); }
 .hub-card-foot { display: flex; align-items: center; gap: 6px; padding-top: 8px; border-top: 1px solid var(--border); }
 .hub-official > .small { font-weight: 600; color: var(--accent-ink); }
 .hub-paging:empty { display: none; }

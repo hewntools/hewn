@@ -40,7 +40,7 @@
       }
     ]
   },
-  "key": {
+  "secret": {
     "chip": "Your Todoist token · the whole account",
     "title": "Your Todoist API token",
     "kind": "One per account · you copy it in Todoist",
@@ -57,11 +57,11 @@
       },
       {
         "what": "Edit or delete",
-        "word": "never",
+        "word": "none",
         "tone": "no"
       }
     ],
-    "note": "Todoist's token can do anything in your Todoist. This connection's operations are what limit it.",
+    "note": "The token can do anything in your Todoist: only this connection's operations limit what it does.",
     "where": "https://app.todoist.com/app/settings/integrations/developer"
   }
 }

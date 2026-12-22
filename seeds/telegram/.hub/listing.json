@@ -44,7 +44,7 @@
       }
     ]
   },
-  "key": {
+  "secret": {
     "chip": "Your bot's token · sends as your bot",
     "title": "Your bot's token",
     "kind": "From @BotFather · you make the bot in Telegram",
@@ -60,7 +60,7 @@
         "tone": "no"
       }
     ],
-    "note": "It sends only to the chat you pair with a code, once the connection is installed.",
+    "note": "Messages go only to the chat you pair with a code, once the connection is installed.",
     "where": "https://t.me/BotFather"
   }
 }

@@ -35,7 +35,7 @@
       }
     ]
   },
-  "key": {
+  "secret": {
     "chip": "Your GitHub token · read-only",
     "title": "A GitHub token",
     "kind": "Fine-grained · you make it on GitHub",
@@ -52,7 +52,7 @@
       },
       {
         "what": "Write anything",
-        "word": "never",
+        "word": "none",
         "tone": "no"
       }
     ],
