@@ -421,6 +421,9 @@ async function main() {
         service: () => service.status(),
         control: ctl ? () => ctl("/control/status") as any : undefined,
         tunnel: ctl ? () => ctl("/control/tunnel") as any : undefined,
+        publicUrl: info
+          ? async () => ((await tokenFetch(`${info.url}/_admin/call`, "x-hewn-admin", info.adminToken, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ method: "publicUrl" }) }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${r.status}`))))) as { result: string | null }).result
+          : undefined,
         pendingAgents: info
           ? async () => ((await tokenFetch(`${info.url}/_admin/call`, "x-hewn-admin", info.adminToken, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ method: "pendingAgents" }) }).then((r) => r.json())) as { result: unknown[] }).result.length
           : undefined,
