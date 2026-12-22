@@ -709,6 +709,10 @@ try {
     const info = page.locator(".info-section", { hasText: "Schedules" }).locator("li", { hasText: "fetch_tonight" });
     await info.getByText(/Daily 18:00 · next /).waitFor();
     if (!(await info.getByRole("checkbox", { name: "On" }).isChecked())) throw new Error("Info › Schedules: its switch isn't on");
+    // Gone again, schedule and all: later steps count what Home shows (a widget its tool draws, its marks), as before.
+    await sv.admin("call", { method: "archive", args: ["aurora-watch"] });
+    await sv.admin("call", { method: "purge", args: ["aurora-watch", "aurora-watch"] });
+    if (((await sv.admin("call", { method: "listSchedules", args: [] })).result ?? []).some((x: any) => x.capabilityId === "aurora-watch")) throw new Error("Aurora Watch's schedule outlived it");
     // Leave a page with no Schedules section: the next step's hash change to another tool's Info would find this one's first.
     await page.goto(`${web}/#/new`);
     await page.locator(".start-options").waitFor();
