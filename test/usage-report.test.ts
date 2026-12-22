@@ -67,12 +67,15 @@ describe("the report", () => {
 describe("sending it", () => {
   let dir: string;
   let posted: { url: string; body: Record<string, unknown> }[];
+  /** Each body exactly as it went out. */
+  let sentRaw: string[];
   let status: number;
   let yes: boolean;
   let clock: number;
   let logs: string[];
   const fakeFetch = (async (url: string, init: RequestInit) => {
     posted.push({ url, body: JSON.parse(String(init.body)) });
+    sentRaw.push(String(init.body));
     return new Response(status === 204 ? null : "id: a UUID v4, lower case", { status });
   }) as typeof fetch;
   const start = () =>
@@ -91,6 +94,7 @@ describe("sending it", () => {
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), "hewn-usage-"));
     posted = [];
+    sentRaw = [];
     status = 204;
     yes = false;
     clock = Date.parse("2026-12-22T10:00:00Z");
@@ -151,6 +155,28 @@ describe("sending it", () => {
     r.stop();
   });
 
+  test("each report sent is one line in Hewn's log: the text that went out, exactly", async () => {
+    yes = true;
+    const r = start();
+    assert.equal(await r.tick(), "sent");
+    clock = Date.parse("2026-12-23T09:00:00Z");
+    assert.equal(await r.tick(), "sent");
+    r.stop();
+    assert.equal(sentRaw.length, 2);
+    assert.deepEqual(logs, sentRaw.map((b) => `usage counts: sent ${b}`));
+    assert.deepEqual(JSON.parse(logs[0].slice("usage counts: sent ".length)), posted[0].body);
+  });
+
+  test("not sent, not in the log as sent: off, or refused", async () => {
+    const r = start();
+    assert.equal(await r.tick(), "off");
+    yes = true;
+    status = 400;
+    assert.equal(await r.tick(), "failed");
+    r.stop();
+    assert.ok(!logs.some((l) => l.startsWith("usage counts: sent")), logs.join("\n"));
+  });
+
   test("a refused or failed report is tried again an hour later, said once in the log", async () => {
     yes = true;
     status = 400;
@@ -164,7 +190,7 @@ describe("sending it", () => {
     clock += 3_600_000;
     assert.equal(await r.tick(), "sent");
     assert.equal(posted.length, 3);
-    assert.match(logs[1], /sent again/);
+    assert.equal(logs[1], `usage counts: sent ${sentRaw[2]}`, "the one that went out is in the log");
     r.stop();
   });
 });

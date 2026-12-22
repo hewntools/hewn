@@ -55,6 +55,8 @@ A report looks like this:
 }
 ```
 
+Each report your Hewn sends is also written to its log, `~/.hewn/logs/hewn.log`, as one line starting with `usage counts: sent` and the report exactly as it went out, so you can check it against this list.
+
 **What counts as a call by you:** a call from a tool's form, from the terminal or from a tool's own screen. A schedule's run, a widget reading its data on Home and one tool calling another aren't counted as calls by anyone.
 
 **What hewn.tools does with it:** it doesn't keep the IP address a report comes from, and it never connects the ID to an email, the waitlist or an account. Each report is deleted after 31 days. Before that, the reports are added up per day into counts, which are kept, and for each ID the site keeps the day of its first report and of its first report with a tool. The numbers are read only by Hewn's maintainer; there is no public page of them. The [privacy page](https://hewn.tools/privacy#usage-counts) says the same.
