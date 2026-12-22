@@ -3,19 +3,18 @@
 # Start Hewn's Docker image as the docs' compose file does, and check what docs/docker.md promises:
 #   - without the two security options, or without the key, or with a key file others can read, it doesn't start,
 #     and says what's missing;
-#   - with them, Hewn runs as uid 10001 with no capabilities and its sandbox on (hewn doctor says so);
+#   - with them, Hewn runs as uid 10001 with no capabilities and its sandbox on (hewn doctor says so), and nothing in
+#     the container runs as root, its health check included;
+#   - the browser for the visual check renders, with its own sandbox;
+#   - /proc/sys and /proc/sysrq-trigger stay unwritable (for root too, where Hewn's AppArmor profile applies);
 #   - after a start, a backup and a restart, no file on any volume holds the key;
 #   - a second Hewn on the same home is refused;
 #   - a backup restored into a new container starts there, and its backups land on its own volume.
-# Run: scripts/docker-check.sh <image>   (CI's docker job, after building it; a Mac with Docker too)
-# HEWN_CHECK_SECURITY_OPT adds one security option to every container it starts, beyond the compose file's (CI's
-# Ubuntu runner, until #505 is ruled).
+# Run: scripts/docker-check.sh <image>   (CI's docker job, after building it; a Mac with Docker too). On a host with
+# AppArmor, Hewn's profile is loaded first (docs/docker.md; CI's job does it).
 # It leaves nothing behind: its containers, volumes and networks go at the end, failed or not.
 set -euo pipefail
 IMAGE=${1:?usage: scripts/docker-check.sh <image>}
-EXTRA=${HEWN_CHECK_SECURITY_OPT:-}
-extra=()
-[ -z "$EXTRA" ] || extra=(--security-opt "$EXTRA")
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 WORK=$(mktemp -d)
 P=hewncheck$$
@@ -36,10 +35,6 @@ project() {
   mkdir -p "$WORK/$1"
   sed "s|image: ghcr.io/hewntools/hewn:latest|image: $IMAGE|" "$ROOT/docker/compose.yaml" >"$WORK/$1/compose.yaml"
   grep -q "image: $IMAGE" "$WORK/$1/compose.yaml" || fail "the compose file names no image to replace"
-  if [ -n "$EXTRA" ]; then
-    sed -i.bak "s|      - systempaths=unconfined|      - systempaths=unconfined\n      - $EXTRA|" "$WORK/$1/compose.yaml" && rm -f "$WORK/$1/compose.yaml.bak"
-    grep -q -- "- $EXTRA" "$WORK/$1/compose.yaml" || fail "can't add $EXTRA to the compose file"
-  fi
   (umask 077 && head -c 32 /dev/urandom | base64 >"$WORK/$1/hewn.key")
 }
 dc() {
@@ -56,18 +51,17 @@ healthy() {
 }
 
 # Refused: no security options; then the options but no key.
-out=$(docker run --rm ${extra[@]+"${extra[@]}"} "$IMAGE" 2>&1) && fail "it started without the security options: $out"
+out=$(docker run --rm "$IMAGE" 2>&1) && fail "it started without the security options: $out"
 grep -q "missing security_opt: seccomp=unconfined, systempaths=unconfined" <<<"$out" || fail "without the options it said: $out"
 ok "without the security options: refused, naming both"
-out=$(docker run --rm --security-opt seccomp=unconfined --security-opt systempaths=unconfined ${extra[@]+"${extra[@]}"} "$IMAGE" 2>&1) && fail "it started without the key: $out"
-# A host whose Docker confines containers with AppArmor (Ubuntu, Debian): whether the sandbox runs with it unconfined too.
-# Said only, for the record: the compose file doesn't carry that option (docs/docker.md).
-if grep -q "apparmor=unconfined" <<<"$out"; then
-  echo "! AppArmor: $out" >&2
-  probe=$(docker run --rm --security-opt seccomp=unconfined --security-opt systempaths=unconfined --security-opt apparmor=unconfined --entrypoint setpriv "$IMAGE" \
-    --reuid=10001 --regid=10001 --init-groups -- bwrap --ro-bind / / --dev /dev --proc /proc --unshare-user-try --unshare-pid true 2>&1) && probe="bubblewrap runs" || true
-  echo "! AppArmor: with apparmor=unconfined as well: ${probe:-no output}" >&2
+# A host whose Docker confines containers with AppArmor (Ubuntu, Debian): without apparmor=hewn, refused, naming the
+# one step that loads Hewn's profile.
+if grep -q "missing security_opt: [^;]*apparmor=hewn" <<<"$out"; then
+  grep -qF "sudo apparmor_parser -r -W /etc/apparmor.d/hewn" <<<"$out" || fail "under Docker's AppArmor profile it said: $out"
+  ok "under Docker's own AppArmor profile: refused, naming the step that loads Hewn's"
+  apparmor=1
 fi
+out=$(docker run --rm --security-opt seccomp=unconfined --security-opt systempaths=unconfined ${apparmor:+--security-opt apparmor=hewn} "$IMAGE" 2>&1) && fail "it started without the key: $out"
 grep -qF "no secrets key is handed in: make one next to the compose file with (umask 077; head -c 32 /dev/urandom | base64 > hewn.key)" <<<"$out" || fail "without the key it said: $out"
 ok "without the key: refused, naming the command that makes one"
 
@@ -86,9 +80,35 @@ for line in "âœ” Docker        Hewn runs as uid 10001, with no capabilities" "âœ
 $doctor"
 done
 ok "started: hewn doctor says uid 10001, no capabilities, the sandbox on, the key handed in"
-root=$(dc "$P" top 2>/dev/null | awk 'NR > 1 && $4 == "root" && $0 !~ /tini/' || true)
-[ -z "$root" ] || fail "something but tini runs as root: $root"
-ok "nothing but tini runs as root"
+# The visual check's browser renders in the container, as the hewn user, with its own sandbox on (no --no-sandbox).
+page=$(dc "$P" exec -T -u 10001 hewn sh -c 'd=$(mktemp -d) && HOME=$d timeout 90 hewn-browser --headless=new --disable-gpu --no-first-run --user-data-dir="$d/p" --dump-dom "data:text/html,<p>rendered-here</p>" 2>&1; rm -rf "$d"' || true)
+grep -q "<p>rendered-here</p>" <<<"$page" || fail "the browser didn't render: $(grep -E "FATAL|denied|not permitted" <<<"$page" | head -3)"
+ok "the browser for the visual check renders, with its own sandbox"
+# Every process in the container, by its real and effective uid (read as the hewn user, which adds none of root's).
+root=$(dc "$P" exec -T -u 10001 hewn sh -c 'for s in /proc/[0-9]*/status; do awk -v f="$s" '"'"'/^Name:/ { n = $2 } /^Uid:/ { if ($2 == 0 || $3 == 0) print f, n }'"'"' "$s" 2>/dev/null; done' || true)
+[ -z "$root" ] || fail "something runs as root: $root"
+[ "$(dc "$P" exec -T -u 10001 hewn awk '/^Name:/ { n = $2 } /^Uid:/ { print n, $2 }' /proc/1/status)" = "tini 10001" ] || fail "the container's first process isn't tini as the hewn user"
+# The health check, as Docker runs it (as root): it asks as the hewn user, with no capabilities.
+[[ "$(docker inspect -f '{{json .Config.Healthcheck.Test}}' "$(dc "$P" ps -q hewn)")" == *'"/usr/local/sbin/hewn-health"'* ]] || fail "the health check isn't hewn-health"
+asked=$(dc "$P" exec -T -u 0 hewn sh -c 'mkdir -p /tmp/hc && printf "#!/bin/sh\nid -u; grep ^CapEff /proc/self/status\n" >/tmp/hc/node && chmod 755 /tmp/hc/node && PATH=/tmp/hc:$PATH /usr/local/sbin/hewn-health; rm -rf /tmp/hc' 2>&1 | tr -s ' \t\n' ' ')
+[ "$asked" = "10001 CapEff: 0000000000000000 " ] || fail "the health check asks as: $asked"
+ok "nothing runs as root: tini and the health check are the hewn user's"
+
+# The kernel's switches stay unwritable, whatever systempaths=unconfined shows: for Hewn's user always, and for root in
+# the container too where Hewn's AppArmor profile applies (where AppArmor is off, root there could: nothing runs as
+# root, above; docs/docker.md). Each write puts back what's there.
+profile=$(dc "$P" exec -T hewn cat /proc/1/attr/current 2>/dev/null || true)
+for who in 10001 0; do
+  for f in /proc/sys/vm/swappiness /proc/sys/kernel/sysrq /proc/sys/kernel/shmmax /proc/sysrq-trigger; do
+    w="cat $f > $f"
+    [ "$f" != /proc/sysrq-trigger ] || w="printf '' > $f"
+    if dc "$P" exec -T -u "$who" hewn sh -c "$w" 2>/dev/null; then
+      if [ "$who" = 10001 ] || [[ "$profile" == hewn* ]]; then fail "uid $who wrote $f (profile: ${profile:-none})"; fi
+      echo "! uid 0 in the container can write $f: AppArmor is off here" >&2
+    fi
+  done
+done
+ok "/proc/sys and /proc/sysrq-trigger: not writable${profile:+ (profile: $profile)}"
 
 # No file on any volume holds the key, after a backup and a restart.
 dc "$P" exec -T hewn hewn backup now >/dev/null || fail "hewn backup now failed"

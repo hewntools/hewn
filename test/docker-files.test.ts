@@ -31,7 +31,13 @@ test("the compose file, the image and its hewn script agree: volumes, the key's 
   assert.match(compose, /- \/run\/hewn:mode=0700,uid=10001,gid=10001\n/);
   assert.match(script, /^SOURCE=\/run\/secrets\/hewn_key /m);
   assert.match(compose, /secrets:\n {6}- hewn_key\n/);
-  assert.match(compose, /- seccomp=unconfined\n {6}- systempaths=unconfined\n/);
+  assert.match(compose, /- seccomp=unconfined\n {6}- systempaths=unconfined\n {6}- apparmor=hewn\n/);
+  // Nothing stays root: the script starts tini as the hewn user, and the health check asks as that user.
+  assert.match(image, /^ENTRYPOINT \["\/usr\/local\/sbin\/hewn"\]$/m);
+  assert.match(image, /^HEALTHCHECK .*CMD \["\/usr\/local\/sbin\/hewn-health"\]$/m);
+  assert.match(script, /\[ "\$\$" != 1 \] \|\| init="\/usr\/bin\/tini --"/);
+  assert.match(script, /--bounding-set=-all --no-new-privs -- \$init "\$SELF" "\$@"/);
+  assert.match(read("docker/hewn-health"), /--bounding-set=-all --no-new-privs -- node /);
   assert.doesNotMatch(compose, /cap_add|privileged|user:/, "no capability, no root, no other user");
   // The playwright-core CI fetches its browser with (ci.yml), so the image's visual check renders as CI's does.
   const ci = /playwright-core@([\d.]+)/.exec(read(".github/workflows/ci.yml"))?.[1];
@@ -44,9 +50,22 @@ test("doctor reads who the running Hewn is from its process: a pid that isn't th
   if (process.platform === "linux") assert.deepEqual(processUser(process.pid)?.uid, process.getuid!());
 });
 
-test("the image's hewn script is sh that parses", () => {
-  const r = spawnSync("sh", ["-n", join(ROOT, "docker", "hewn")], { encoding: "utf8" });
-  assert.equal(r.status, 0, r.stderr);
+test("the image's hewn and hewn-health scripts are sh that parses", () => {
+  for (const f of ["hewn", "hewn-health"]) {
+    const r = spawnSync("sh", ["-n", join(ROOT, "docker", f)], { encoding: "utf8" });
+    assert.equal(r.status, 0, `${f}: ${r.stderr}`);
+  }
+});
+
+test("Hewn's AppArmor profile: the image carries it where the docs and the script load it from; /proc/sys out of reach", () => {
+  const profile = read("docker/apparmor/hewn");
+  assert.match(profile, /^profile hewn flags=/m);
+  for (const rule of ["userns,", "mount,", "pivot_root,", "deny @{PROC}/sys/** wklx,", "deny @{PROC}/sysrq-trigger rwklx,", "deny @{PROC}/* w,"]) assert.ok(profile.includes(`  ${rule}\n`), rule);
+  const where = "/usr/local/share/hewn/apparmor";
+  assert.ok(read("docker/Dockerfile").includes(`COPY --chmod=644 docker/apparmor/hewn ${where}\n`));
+  const load = `docker run --rm --entrypoint cat ghcr.io/hewntools/hewn ${where} | sudo tee /etc/apparmor.d/hewn >/dev/null`;
+  assert.ok(read("docs/docker.md").includes(`${load}\nsudo apparmor_parser -r -W /etc/apparmor.d/hewn\n`), "the page loads it");
+  assert.ok(read("docker/hewn").includes("docker run --rm --entrypoint cat $IMAGE /usr/local/share/hewn/apparmor | sudo tee /etc/apparmor.d/hewn >/dev/null && sudo apparmor_parser -r -W /etc/apparmor.d/hewn"), "the refusal names it");
 });
 
 test("HEWN_PUBLIC_LISTEN: the public listener's address from the environment, an IPv4 address or nothing", async () => {

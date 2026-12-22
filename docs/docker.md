@@ -1,6 +1,6 @@
 # Hewn in Docker
 
-Hewn as a container, on a machine that stays on: a Linux server, a NAS, a VM. The image, `ghcr.io/hewntools/hewn`, is built for amd64 and arm64 with each release. It carries Hewn, its sandbox and the browser for the [visual check](building-tools.md). Hewn runs as a normal user in the container (uid 10001), with no capabilities, and with its sandbox on. `hewn doctor` says so.
+Hewn as a container, on a machine that stays on: a Linux server, a NAS, a VM. The image, `ghcr.io/hewntools/hewn`, is built for amd64 and arm64 with each release. It carries Hewn, its sandbox and the browser for the [visual check](building-tools.md). Hewn runs as a normal user in the container (uid 10001), with no capabilities, and with its sandbox on. `hewn doctor` says so. Once it has started, nothing in the container runs as root.
 
 **It has no builder yet.** So, in a container:
 - **What works:** an agent you run elsewhere ([Claude Code, Codex, claude.ai and others](agents.md)) connects through your public URL's `/mcp`, [writes tools itself](building-tools.md#tools-an-agent-writes-itself), and uses them; you approve them in the web client.
@@ -8,6 +8,15 @@ Hewn as a container, on a machine that stays on: a Linux server, a NAS, a VM. Th
 - **The `builders` volume** is where a builder's sign-ins will be kept, so they live through upgrades.
 
 ## Start it
+
+**On Ubuntu or Debian,** load Hewn's AppArmor profile on the machine first, once. Docker's own profile there stops Hewn's sandbox; Hewn's lets it run in this container only, and changes nothing else on the machine. It loads again at each boot:
+
+```sh
+docker run --rm --entrypoint cat ghcr.io/hewntools/hewn /usr/local/share/hewn/apparmor | sudo tee /etc/apparmor.d/hewn >/dev/null
+sudo apparmor_parser -r -W /etc/apparmor.d/hewn
+```
+
+On a machine without AppArmor (Docker Desktop, OrbStack, Fedora), skip this.
 
 In a folder of its own, put the compose file below in `compose.yaml`, then make the secrets key and start Hewn:
 
@@ -37,10 +46,13 @@ services:
   hewn:
     image: ghcr.io/hewntools/hewn:latest
     restart: unless-stopped
-    # The sandbox Hewn runs tools and builders in needs these two, for this container only (docs/docker.md).
+    # The sandbox Hewn runs tools and builders in needs these, for this container only (docs/docker.md). On a host
+    # with AppArmor (Ubuntu, Debian), load Hewn's profile once first, as the docs say; where AppArmor is off, Docker
+    # leaves the third one aside.
     security_opt:
       - seccomp=unconfined
       - systempaths=unconfined
+      - apparmor=hewn
     secrets:
       - hewn_key
     # The key and workerd's secret files, in memory only.
@@ -64,15 +76,16 @@ volumes:
   builders:
 ```
 
-To stay on one version, name it in place of `latest`, as in `ghcr.io/hewntools/hewn:0.5.0`. To upgrade: `docker compose pull`, then `docker compose up -d`.
+To stay on one version, name it in place of `latest`, as in `ghcr.io/hewntools/hewn:0.5.0`. To upgrade: `docker compose pull`, then `docker compose up -d`. On Ubuntu or Debian, load the profile again from the new image first (above), naming the same version.
 
 ## What the compose file sets
 
-- **The two security options.** Hewn runs your tools and its builders in a sandbox (bubblewrap), which makes namespaces and mounts `/proc` inside the container. Docker's defaults stop both, so the compose file turns them off for this one container:
+- **The three security options.** Hewn runs your tools and its builders in a sandbox (bubblewrap), which makes namespaces and mounts `/proc` inside the container. Docker's defaults stop both, so the compose file changes them for this one container:
   - `seccomp=unconfined` drops Docker's filter of system calls. The kernel's own checks stay, and Hewn runs without root or capabilities.
-  - `systempaths=unconfined` stops Docker hiding parts of `/proc` and `/sys`. Their own permissions still apply, and a normal user can't change them.
+  - `systempaths=unconfined` stops Docker hiding parts of `/proc` and `/sys`, and making `/proc/sys` read-only. Their own permissions still apply: a normal user can't change them, but root in the container could change some of the kernel's settings (`/proc/sys`). So nothing in the container runs as root once Hewn has started, its health check included.
+  - `apparmor=hewn`, on a machine with AppArmor: Docker's own profile, with what the sandbox needs, and with all of `/proc/sys` out of reach, for root in the container too. Where AppArmor is off, Docker leaves it aside.
 
-  Hewn's sandbox then puts its own, narrower limits on what runs in it.
+  Hewn's sandbox then puts its own, narrower limits on what runs in it. On Docker Desktop and OrbStack, the kernel's settings are those of the Linux VM they run, not the Mac's or Windows's.
 - **The key,** as a Docker secret: the file is never copied into a volume. At start the image hands it to Hewn in `/run/hewn`, which is in memory.
 - **Three volumes:**
   - `home`: Hewn's data;
@@ -90,6 +103,8 @@ docker compose exec hewn hewn backup now
 ```
 
 While it's stopped, run one in a container of its own: `docker compose run --rm hewn <command>`. While Hewn runs, a command from another container (or a second Hewn) is refused, so two never share a home.
+
+A command run this way starts as root and runs as the hewn user. `docker compose exec hewn sh` gives a root shell in the container, as with any image: whoever can run Docker commands on this machine has its root anyway.
 
 ## The key
 
@@ -134,7 +149,8 @@ With the key of the Hewn that made the backup, its secrets work. With a new key,
 
 `docker compose logs hewn` says why:
 
-- **"Hewn's sandbox can't run in this container":** the security options are missing; it names which.
+- **Docker says "unable to apply apparmor profile"** before Hewn starts: Hewn's AppArmor profile isn't loaded on this machine. Load it as in [Start it](#start-it).
+- **"Hewn's sandbox can't run in this container":** the security options are missing; it names which. On Ubuntu or Debian, it names the step that loads Hewn's AppArmor profile, too (above).
 - **"no secrets key is handed in":** make `hewn.key` beside the compose file (above).
 - **"others can read the secrets key's file on the host":** `chmod 600 hewn.key`. On Windows, keep the compose folder on WSL's own disk, where that works.
 - **"the secrets key handed in isn't this home's":** see [The key](#the-key).
