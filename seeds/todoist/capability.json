@@ -6,7 +6,7 @@
   "abi": "2.8",
   "license": "Apache-2.0",
   "kind": "connection",
-  "hue": 5,
+  "hue": 310,
   "tags": [
     "todoist",
     "tasks",
@@ -391,7 +391,7 @@
     },
     {
       "name": "complete_task",
-      "description": "Completes a task, as ticking it off in Todoist does. A recurring task moves on to its next date instead. Todoist can reopen it.",
+      "description": "Completes a task, as ticking it off in Todoist does. A recurring task moves on to its next date and stays open: `completed` then means ticked off for this time. Read it again with get_task to see its next date. Todoist can reopen a completed task.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {

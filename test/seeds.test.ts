@@ -405,7 +405,7 @@ describe("seeds", () => {
         answer = () => Response.json({ error: "Too many requests", error_extra: { retry_after: 12 } }, { status: 429 });
         await assert.rejects(call("todoist", "add_task", { content: "x" }), /Todoist's rate limit for this token is used up; try again in 12 seconds\./);
         answer = () => Response.json({ error: "Invalid argument value", error_code: 20 }, { status: 400 });
-        await assert.rejects(call("todoist", "list_tasks", { filter: "((" }), /Todoist answered 400 for The filter \(\(: Invalid argument value\./);
+        await assert.rejects(call("todoist", "list_tasks", { filter: "((" }), /Todoist answered 400 for the filter "\(\(": Invalid argument value\./);
       } finally {
         fake.restore();
       }
@@ -425,7 +425,7 @@ describe("seeds", () => {
         assert.match(manifest().requires.secrets[0].description, /Settings › Integrations › Developer.*app\.todoist\.com\/app\/settings\/integrations\/developer/);
         assert.equal(fake.seen.length, 0, "no token: nothing is sent");
         t.platform.setSecret(USER, "todoist", "TODOIST_TOKEN", TOKEN);
-        assert.deepEqual(await health(), { status: "connected", detail: "Reads as Ada Lovelace." });
+        assert.deepEqual(await health(), { status: "connected", detail: "Connected as Ada Lovelace." });
         assert.deepEqual(fake.seen.map((s) => `${s.method} ${s.url.pathname}`), ["GET /api/v1/user"]);
         status = 401;
         const refused = await health();

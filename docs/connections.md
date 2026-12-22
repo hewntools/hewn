@@ -48,7 +48,9 @@ Hewn's own Todoist connection reads your tasks, and changes them only by complet
 - **complete_task:** ticks a task off (a recurring one moves on to its next date)
 - **add_task:** adds a task, with a due date in words (`tomorrow`, `every friday`), a project, a priority and labels if you like
 
-It has no operation that edits or deletes a task or a project. It asks to reach `api.todoist.com` and for your API token: in Todoist, **Settings › Integrations › Developer**, then **Copy API token**. Todoist's token can do anything in your account, so the connection's operations are what limit it. Paste it in the connection's **Set up** on Accounts. A token Todoist refuses (wrong, or reset) shows as **expired** there, with where to find it.
+It has no operation that edits or deletes a task or a project. It asks to reach `api.todoist.com` and for your API token: in Todoist, **Settings › Integrations › Developer**, then **Copy API token**. Todoist's token can do anything in your account, so the connection's operations are what limit it. Paste it in the connection's **Set up** on Accounts. A token Todoist refuses later (wrong, or reset) shows as **expired** there, with where to find it: paste the new one with **Replace** on the connection's page.
+
+On its own it shows nothing on Home. Ask for a tool that uses it ("Put my overdue Todoist tasks on Home"), or let an agent call it.
 
 ## Health
 

@@ -40,7 +40,7 @@ async function request(ctx: Ctx, method: "GET" | "POST", path: string, what: str
     const wait = Number(r.headers.get("retry-after") ?? parsed?.error_extra?.retry_after);
     throw new TodoistError(429, `Todoist's rate limit for this token is used up${Number.isFinite(wait) && wait > 0 ? `; try again in ${Math.ceil(wait)} seconds` : ""}.`);
   }
-  if (r.status === 404) throw new TodoistError(404, `${what} isn't there, or this token can't reach it.`);
+  if (r.status === 404) throw new TodoistError(404, `${what[0]!.toUpperCase()}${what.slice(1)} isn't there, or this token can't reach it.`);
   throw new TodoistError(r.status, `Todoist answered ${r.status} for ${what}${message ? `: ${message}` : ""}.`);
 }
 
@@ -87,7 +87,7 @@ export const operations = {
     if (!ctx.secrets.TODOIST_TOKEN) return { status: "broken", detail: `No token yet. ${NEW_TOKEN}` };
     try {
       const u = (await (await request(ctx, "GET", "/user", "the token's account")).json()) as { full_name?: string | null };
-      return { status: "connected", detail: u.full_name ? `Reads as ${u.full_name}.` : "Connected." };
+      return { status: "connected", detail: u.full_name ? `Connected as ${u.full_name}.` : "Connected." };
     } catch (e) {
       if (e instanceof TodoistError && e.status === 401) return { status: "expired", detail: e.message };
       return { status: "broken", detail: (e as Error).message };
@@ -98,16 +98,16 @@ export const operations = {
     const filter = input.filter ?? "today | overdue";
     const q = page(input);
     q.set("query", filter);
-    const r = (await (await request(ctx, "GET", `/tasks/filter?${q}`, `The filter ${filter}`)).json()) as Page<Task>;
+    const r = (await (await request(ctx, "GET", `/tasks/filter?${q}`, `the filter "${filter}"`)).json()) as Page<Task>;
     return { filter, tasks: r.results.map(task), next_cursor: r.next_cursor ?? null };
   },
 
   async "get_task@1"(input: { id: string }, ctx: Ctx) {
-    return task((await (await request(ctx, "GET", `/tasks/${encodeURIComponent(input.id)}`, `The task ${input.id}`)).json()) as Task);
+    return task((await (await request(ctx, "GET", `/tasks/${encodeURIComponent(input.id)}`, `the task ${input.id}`)).json()) as Task);
   },
 
   async "list_projects@1"(input: { cursor?: string; limit?: number }, ctx: Ctx) {
-    const r = (await (await request(ctx, "GET", `/projects?${page(input)}`, "Your projects")).json()) as Page<Project>;
+    const r = (await (await request(ctx, "GET", `/projects?${page(input)}`, "your projects")).json()) as Page<Project>;
     const projects = r.results.map((p) => ({
       id: p.id,
       name: p.name,
@@ -121,13 +121,13 @@ export const operations = {
 
   // The two writes: a POST to close one task, and a POST to add one. Nothing edits or deletes.
   async "complete_task@1"(input: { id: string }, ctx: Ctx) {
-    await request(ctx, "POST", `/tasks/${encodeURIComponent(input.id)}/close`, `The task ${input.id}`);
+    await request(ctx, "POST", `/tasks/${encodeURIComponent(input.id)}/close`, `the task ${input.id}`);
     return { id: input.id, completed: true };
   },
 
   async "add_task@1"(input: { content: string; description?: string; project_id?: string; due_string?: string; priority?: number; labels?: string[] }, ctx: Ctx) {
     const { content, description, project_id, due_string, priority, labels } = input;
     const body = Object.fromEntries(Object.entries({ content, description, project_id, due_string, priority, labels }).filter(([, v]) => v !== undefined));
-    return task((await (await request(ctx, "POST", "/tasks", "A new task", body)).json()) as Task);
+    return task((await (await request(ctx, "POST", "/tasks", "a new task", body)).json()) as Task);
   },
 };
