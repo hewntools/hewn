@@ -6,7 +6,7 @@ They have a page of their own: **Connections** in the top bar.
 
 ## Getting one
 
-Mention the service when you ask for a tool:
+To let a tool use your account with a service, mention the service when you ask for the tool:
 
 > Put my overdue Todoist tasks on Home.
 
