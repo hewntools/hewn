@@ -168,7 +168,7 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
   add(
     key === "file"
       ? { name: "Secrets key", state: "warn", detail: "kept in a file (master.key) in the Hewn home: anyone who can read the home as you can decrypt secrets", fix: "keep the Hewn home private to you (chmod 700). On a Linux desktop with a keyring (GNOME Keyring, KWallet), a new Hewn home keeps its key there if libsecret-tools is installed before its first start; not on WSL or a server" }
-      : { name: "Secrets key", state: "ok", detail: key === "keychain" ? "in the macOS Keychain" : "in the desktop keyring (libsecret)" },
+      : { name: "Secrets key", state: "ok", detail: key === "keychain" ? "in the macOS Keychain" : key === "given" ? "handed in at start, held in memory only (its file is the only copy: keep it safe)" : "in the desktop keyring (libsecret)" },
   );
   add(secretFiles(d.home.root, supervisor?.secrets));
   const lost = up ? await d.unreadableSecrets?.().catch(() => []) : [];

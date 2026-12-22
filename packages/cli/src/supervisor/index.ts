@@ -100,7 +100,7 @@ export interface SupervisorOptions {
    * Tests only: `wall`, `mono` (the monotonic clock, for the log line) and `busy` (the event loop's busy ms so far).
    */
   resume?: { intervalMs?: number; jumpMs?: number; recheckMs?: number; wall?: () => number; mono?: () => number; busy?: () => number } | false;
-  /** Where the secrets master key lives (default: Keychain on macOS, libsecret or a file on Linux). */
+  /** Where the secrets master key lives (default: handed in when HEWN_SECRETS_KEY_FILE or HEWN_SECRETS_KEY is set, else the Keychain on macOS, libsecret or a file on Linux). */
   keySource?: KeySource;
   /**
    * The platform's and the tools' processes reach each other over loopback ports, not Unix sockets in the data dir:
@@ -662,7 +662,7 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
   /** Where they're kept outside the data dir (or would be: a start may fall back), for the workerd sandboxes. */
   const secretsPlace = ownFolder ?? secretsAt;
   const adminToken = randomBytes(24).toString("hex");
-  const secretsKey = masterKey(o.home.root, o.keySource);
+  const secretsKey = masterKey(o.home.root, o.keySource, { log });
   log(`secrets key: ${secretsKey.source}`);
   const supervisorToken = randomBytes(24).toString("hex");
   // Never logged: only whether it's on.

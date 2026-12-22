@@ -2,7 +2,7 @@
 // Secrets, rollback, export and purge on the real workerd host, and what Hewn keeps of a tool's calls.
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, before, describe, test } from "node:test";
@@ -164,6 +164,48 @@ describe("trust on the workerd host", () => {
     const again = await h.sv.admin("install", { name: "Secret Echo", purpose: "x", dir: join(FIX, "secret-echo"), wait: true });
     assert.equal(again.status, "promoted", again.log.join("\n"));
     assert.deepEqual((await h.sv.admin("readiness", { capabilityId: "secret-echo" })).missingSecrets, ["API_TOKEN"], "secrets were purged");
+  });
+});
+
+describe("the secrets key handed in at start (HEWN_SECRETS_KEY_FILE)", () => {
+  test("a home moved from its key file keeps its secrets, holds no key file, and won't start with its key gone", async () => {
+    const root = mkdtempSync(join(tmpdir(), "hewn-given-"));
+    const outside = mkdtempSync(join(tmpdir(), "hewn-given-key-"));
+    const handed = join(outside, "hewn.key");
+    const start = async (keySource: "file" | "given") => startSupervisor({ home: openHome(root), port: await freePort(), publicPort: await freePort(), builders: {}, log: () => {}, keySource });
+    let sv = await start("file");
+    try {
+      const b = await sv.admin("install", { name: "Secret Echo", purpose: "x", dir: join(FIX, "secret-echo"), wait: true });
+      assert.equal(b.status, "promoted", b.log.join("\n"));
+      await sv.admin("secret", { capabilityId: "secret-echo", name: "API_TOKEN", value: "kept-across" });
+      await sv.admin("approve", { capabilityId: "secret-echo" });
+      await sv.stop();
+      const key = readFileSync(join(root, "master.key"), "utf8").trim();
+      writeFileSync(handed, key + "\n", { mode: 0o600 });
+      process.env.HEWN_SECRETS_KEY_FILE = handed;
+      try {
+        sv = await start("given");
+        assert.ok(!existsSync(join(root, "master.key")), "the move removes the key file");
+        assert.equal((await sv.admin("invoke", { capabilityId: "secret-echo", operation: "whoami", input: {} })).result.tokenLength, "kept-across".length);
+        await sv.restart();
+        assert.equal((await sv.admin("invoke", { capabilityId: "secret-echo", operation: "whoami", input: {} })).result.tokenLength, "kept-across".length, "read after a restart");
+        assert.ok(!allBytes(root).includes(Buffer.from(key)), "no file in the home holds the key while Hewn runs");
+        await sv.stop();
+        sv = await start("given");
+        assert.equal((await sv.admin("invoke", { capabilityId: "secret-echo", operation: "whoami", input: {} })).result.tokenLength, "kept-across".length, "read after a new start");
+        await sv.stop();
+        assert.ok(!allBytes(root).includes(Buffer.from(key)), "nor once it has stopped");
+      } finally {
+        delete process.env.HEWN_SECRETS_KEY_FILE;
+      }
+      // The same home with no key handed in, on the key file it no longer has: it doesn't start, and no new key is made.
+      await assert.rejects(start("file"), /holds 1 stored secret but its secrets key isn't in master\.key.*hewn secrets-key new --yes/);
+      assert.ok(!existsSync(join(root, "master.key")), "no new key over the secrets");
+    } finally {
+      await sv.stop();
+      rmSync(root, { recursive: true, force: true });
+      rmSync(outside, { recursive: true, force: true });
+    }
   });
 });
 

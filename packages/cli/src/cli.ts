@@ -46,6 +46,10 @@ Run Hewn
   service install [--force]|uninstall|start|stop|restart|status
                       run Hewn in the background (launchd on macOS, systemd user unit on Linux)
   doctor              check Hewn, the sandboxes, builders, agents, the secrets key and backups
+  secrets-key new <file>
+                      make a secrets key in a new file, yours alone, to hand Hewn at start (HEWN_SECRETS_KEY_FILE)
+  secrets-key new --yes
+                      a new key for a home whose key is lost: its stored secrets stay unreadable, tools ask again
   builder sign-in claude [--yes] [claude auth login's own options]
                       sign Claude Code in for this Hewn, once, by Anthropic's own sign-in, in a home of its own
                       (your own Claude Code stays as it is; asks once for Anthropic's Commercial Terms, --yes
@@ -388,6 +392,18 @@ async function main() {
     case "version":
     case "--version":
       return console.log((await import("./upgrade.ts")).appVersion());
+
+    case "secrets-key": {
+      const { newKeyFile, replaceLostKey } = await import("./supervisor/master-key.ts");
+      const [sub, file] = positional();
+      if (sub !== "new" || (!file && !flag("yes"))) throw new Error("usage: hewn secrets-key new <file> | hewn secrets-key new --yes");
+      if (file) {
+        newKeyFile(resolve(file));
+        return console.log(`✔ a new secrets key in ${resolve(file)} (yours alone). Hand it to Hewn with HEWN_SECRETS_KEY_FILE. It's the only copy: without it your stored secrets can't be read.`);
+      }
+      const r = replaceLostKey(home.root);
+      return console.log(`✔ a new secrets key for this home (${r.source}).${r.held ? ` The ${r.held} secret${r.held === 1 ? "" : "s"} it holds can't be read: each tool asks for its keys again.` : ""} Start Hewn now.`);
+    }
 
     case "doctor": {
       const info = supervisorInfo(home);
