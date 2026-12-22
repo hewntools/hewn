@@ -4,7 +4,7 @@
 // a time; an update never runs while a build or an intake does, and one that starts meanwhile waits for it. Outside
 // the image nothing here runs.
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CliAgentName } from "./cli-agents.ts";
@@ -43,39 +43,68 @@ export interface RunResult {
 
 export const FETCH_TIMEOUT_MS = 15 * 60_000;
 
-/** npm, as the builders' downloads run it: global layout under `prefix`, a cache of its own, removed after. */
-export function npmRun(args: string[], timeoutMs = FETCH_TIMEOUT_MS): Promise<RunResult> {
-  const cache = mkdtempSync(join(tmpdir(), "hewn-npm-"));
-  return new Promise((resolve) => {
-    const child = spawn("npm", [...args, "--cache", cache], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, npm_config_update_notifier: "false", npm_config_fund: "false", npm_config_audit: "false" } });
-    let out = "";
-    const keep = (d: Buffer) => {
-      out = (out + d.toString()).slice(-8000);
-    };
-    child.stdout.on("data", keep);
-    child.stderr.on("data", keep);
-    let timedOut = false;
-    const timer = setTimeout(() => {
-      timedOut = true;
-      child.kill("SIGTERM");
-    }, timeoutMs);
-    const done = (code: number | null) => {
-      clearTimeout(timer);
-      rmSync(cache, { recursive: true, force: true });
-      resolve({ code, out, ...(timedOut ? { timedOut } : {}) });
-    };
-    child.on("error", (e) => {
-      out += `\n${e.message}`;
-      done(null);
+/**
+ * npm, as the builders' downloads run it: each step in turn, until one fails. npm reads no settings file of the volume's
+ * (its user's ~/.npmrc, the prefix's etc/npmrc: empty ones of its own instead) and keeps a cache of its own, removed
+ * after. The container's environment (npm_config_registry) still applies.
+ */
+export function npmRun(steps: string[][], timeoutMs = FETCH_TIMEOUT_MS): Promise<RunResult> {
+  const dir = mkdtempSync(join(tmpdir(), "hewn-npm-"));
+  const own = ["--userconfig", join(dir, "user-npmrc"), "--globalconfig", join(dir, "global-npmrc"), "--cache", join(dir, "cache")];
+  writeFileSync(join(dir, "user-npmrc"), "");
+  writeFileSync(join(dir, "global-npmrc"), "");
+  const deadline = Date.now() + timeoutMs;
+  const one = (args: string[], out: string): Promise<RunResult> =>
+    new Promise((resolve) => {
+      const child = spawn("npm", [...args, ...own], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, npm_config_update_notifier: "false", npm_config_fund: "false", npm_config_audit: "false" } });
+      const keep = (d: Buffer) => {
+        out = (out + d.toString()).slice(-8000);
+      };
+      child.stdout.on("data", keep);
+      child.stderr.on("data", keep);
+      let timedOut = false;
+      const timer = setTimeout(
+        () => {
+          timedOut = true;
+          child.kill("SIGTERM");
+        },
+        Math.max(0, deadline - Date.now()),
+      );
+      let settled = false;
+      const done = (code: number | null) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve({ code, out, ...(timedOut ? { timedOut } : {}) });
+      };
+      child.on("error", (e) => {
+        out += `\n${e.message}`;
+        done(null);
+      });
+      child.on("close", done);
     });
-    child.on("close", done);
-  });
+  return (async () => {
+    let r: RunResult = { code: 0, out: "" };
+    try {
+      for (const args of steps) {
+        r = await one(args, r.out);
+        if (r.code !== 0) break;
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    return r;
+  })();
 }
 
-/** The arguments that download (or update) a builder into `prefix`. */
-export function installArgs(name: CliAgentName, prefix: string): string[] {
+/**
+ * The steps that download (or update) a builder into `prefix`: the package and what it needs, with no install script
+ * run (npm 11 runs a dependency's even outside --allow-scripts, with a warning); then, for Claude Code and OpenCode,
+ * that one package's own (it fetches the binary for this machine), and no other's.
+ */
+export function installSteps(name: CliAgentName, prefix: string): string[][] {
   const { pkg, scripts } = PACKAGES[name];
-  return ["install", "--global", "--prefix", prefix, scripts ? `--allow-scripts=${pkg}` : "--ignore-scripts", `${pkg}@latest`];
+  return [["install", "--global", "--prefix", prefix, "--ignore-scripts", `${pkg}@latest`], ...(scripts ? [["rebuild", "--global", "--prefix", prefix, `--allow-scripts=${pkg}`, pkg]] : [])];
 }
 
 /** The npm registry downloads come from: npm's default, or the one set for the container (npm_config_registry). */
@@ -121,8 +150,8 @@ export interface BuilderFetcher {
   settled(): Promise<void>;
 }
 
-export function builderFetcher(o: { prefix: string; log: (line: string) => void; run?: (args: string[]) => Promise<RunResult> }): BuilderFetcher {
-  const run = o.run ?? ((args) => npmRun(args));
+export function builderFetcher(o: { prefix: string; log: (line: string) => void; run?: (steps: string[][]) => Promise<RunResult> }): BuilderFetcher {
+  const run = o.run ?? ((steps) => npmRun(steps));
   const states = new Map<CliAgentName, FetchState>();
   let chain: Promise<unknown> = Promise.resolve();
   const queue = <T>(job: () => Promise<T>): Promise<T> => {
@@ -133,7 +162,7 @@ export function builderFetcher(o: { prefix: string; log: (line: string) => void;
   const install = async (name: CliAgentName, why: "fetch" | "update"): Promise<FetchState> => {
     const before = installedVersion(o.prefix, name);
     if (why === "fetch") states.set(name, { state: "fetching" });
-    const r = await run(installArgs(name, o.prefix));
+    const r = await run(installSteps(name, o.prefix));
     const version = installedVersion(o.prefix, name);
     if (r.code === 0 && version) {
       if (why === "fetch") o.log(`builder: downloaded ${PACKAGES[name].pkg} ${version}`);

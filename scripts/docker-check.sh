@@ -7,7 +7,8 @@
 #     the container runs as root, its health check included;
 #   - the browser for the visual check renders, with its own sandbox;
 #   - /proc/sys and /proc/sysrq-trigger stay unwritable (for root too, where Hewn's AppArmor profile applies);
-#   - a builder Hewn downloads lands in the builders' volume, runs, and outlives a container made again;
+#   - a builder Hewn downloads lands in the builders' volume, runs, and outlives a container made again, and a build
+#     can't write it, nor the hewn user's home beside it;
 #   - after a start, a backup and a restart, no file on any volume holds the key;
 #   - a second Hewn on the same home is refused;
 #   - a backup restored into a new container starts there, and its backups land on its own volume.
@@ -21,11 +22,11 @@ WORK=$(mktemp -d)
 P=hewncheck$$
 fail() {
   echo "✖ $*" >&2
-  for p in "$P" "${P}b"; do docker compose -p "$p" -f "$WORK/$p/compose.yaml" logs --no-log-prefix 2>/dev/null | tail -40 >&2 || true; done
+  for p in "$P" "${P}b" "${P}r"; do docker compose -p "$p" -f "$WORK/$p/compose.yaml" logs --no-log-prefix 2>/dev/null | tail -40 >&2 || true; done
   exit 1
 }
 cleanup() {
-  for p in "$P" "${P}b"; do [ -f "$WORK/$p/compose.yaml" ] && docker compose -p "$p" -f "$WORK/$p/compose.yaml" down -v --remove-orphans >/dev/null 2>&1 || true; done
+  for p in "$P" "${P}b" "${P}r"; do [ -f "$WORK/$p/compose.yaml" ] && docker compose -p "$p" -f "$WORK/$p/compose.yaml" down -v --remove-orphans >/dev/null 2>&1 || true; done
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -66,13 +67,14 @@ out=$(docker run --rm --security-opt seccomp=unconfined --security-opt systempat
 grep -qF "no secrets key is handed in: make one next to the compose file with (umask 077; head -c 32 /dev/urandom | base64 > hewn.key)" <<<"$out" || fail "without the key it said: $out"
 ok "without the key: refused, naming the command that makes one"
 
-# Started as the docs say; first, with a key file others can read: refused.
-project "$P"
-chmod 644 "$WORK/$P/hewn.key"
-out=$(dc "$P" run --rm -T hewn 2>&1) && fail "it started with a key file others can read"
+# Started as the docs say; first, with a key file others can read: refused. In a project of its own: a file sharing
+# that caches a file's mode by its path (OrbStack's) would still show the next start this key as others' to read.
+project "${P}r"
+chmod 644 "$WORK/${P}r/hewn.key"
+out=$(dc "${P}r" run --rm -T hewn 2>&1) && fail "it started with a key file others can read"
 grep -q "others can read the secrets key's file on the host: chmod 600 hewn.key" <<<"$out" || fail "with a key file others can read it said: $out"
-chmod 600 "$WORK/$P/hewn.key"
 ok "a key file others can read: refused, naming chmod 600"
+project "$P"
 dc "$P" up -d --quiet-pull >/dev/null 2>&1 || fail "docker compose up failed"
 healthy "$P"
 doctor=$(dc "$P" exec -T hewn hewn doctor 2>&1 || true)
@@ -121,6 +123,12 @@ dc "$P" up -d --force-recreate >/dev/null 2>&1 || fail "the container wasn't mad
 healthy "$P"
 dc "$P" exec -T -u 10001 hewn codex --version >/dev/null 2>&1 || fail "the downloaded codex is gone in a container made again"
 ok "a builder Hewn downloads: on PATH from the builders' volume, and still there in a container made again"
+# A build can't change what runs outside its sandbox later: the downloaded builders, the hewn user's home and npm's
+# settings in that volume (scripts/docker-sandbox-probe.ts, in the builder sandbox as a build starts it).
+probe=$(docker run --rm --security-opt seccomp=unconfined --security-opt systempaths=unconfined ${apparmor:+--security-opt apparmor=hewn} -u 10001:10001 -e HOME=/hewn/builders/home \
+  -v "${P}_builders:/hewn/builders" -v "${P}_home:/hewn/home" -v "$ROOT/packages:/src/packages:ro" -v "$ROOT/scripts:/src/scripts:ro" \
+  --entrypoint node "$IMAGE" /src/scripts/docker-sandbox-probe.ts 2>&1) || fail "a build could change what runs outside its sandbox: $probe"
+ok "in the builder sandbox, a build can't write the downloaded builders, the hewn user's home or npm's settings"
 
 # No file on any volume holds the key, after a backup and a restart.
 dc "$P" exec -T hewn hewn backup now >/dev/null || fail "hewn backup now failed"

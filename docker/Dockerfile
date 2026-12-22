@@ -22,13 +22,20 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/hewn-browser
 RUN cd /tmp \
- && npm i --no-audit --no-fund --no-save playwright-core@${PLAYWRIGHT_CORE} \
+ && npm i --no-audit --no-fund --no-save --ignore-scripts playwright-core@${PLAYWRIGHT_CORE} \
  && npx playwright-core install --with-deps chromium-headless-shell \
  && shell="$(find /opt/hewn-browser -type f \( -name chrome-headless-shell -o -name headless_shell \) | head -1)" \
  && test -n "$shell" && ln -s "$shell" /usr/local/bin/hewn-browser \
  && rm -rf /tmp/node_modules /tmp/package*.json /var/lib/apt/lists/* /root/.npm
 COPY --from=build /out/ /tmp/hewn/
-RUN npm install -g --no-audit --no-fund --allow-scripts=esbuild,workerd /tmp/hewn/*.tgz && rm -rf /tmp/hewn /root/.npm
+# No install script runs (npm 11 runs one outside --allow-scripts too, with a warning), then only esbuild's and
+# workerd's own, which place their binaries for this machine; both are tried.
+RUN npm install -g --no-audit --no-fund --ignore-scripts /tmp/hewn/*.tgz \
+ && npm rebuild -g --allow-scripts=esbuild,workerd esbuild workerd \
+ && cd /usr/local/lib/node_modules/@hewntools/cli \
+ && node -e "require('esbuild').transformSync('let a = 1')" \
+ && node -e "const { spawnSync } = require('node:child_process'); const r = spawnSync(require('workerd').default ?? require('workerd'), ['--version']); if (r.status !== 0) process.exit(1)" \
+ && rm -rf /tmp/hewn /root/.npm
 # Hewn runs as this user, never as root. A named volume takes its folder's owner from here. Its home is in the
 # builders' volume: the builder Hewn downloads and the logins it keeps there outlive the container.
 RUN useradd --uid 10001 --user-group --no-create-home --home-dir /hewn/builders/home --shell /usr/sbin/nologin hewn \

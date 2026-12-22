@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Hewn's Docker image downloads the builder the owner picks and keeps it current (builders/fetch.ts).
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { builderFetcher, failedWhy, installArgs, inImage, type RunResult } from "@hewntools/cli/builders/fetch.ts";
+import { builderFetcher, failedWhy, inImage, installSteps, npmRun, type RunResult } from "@hewntools/cli/builders/fetch.ts";
 
 /** npm, pretend: puts `version` of the package the arguments name under the prefix, or fails with `fail`. */
 function fakeNpm(prefix: string) {
   const calls: string[][] = [];
   const next: { version?: string; fail?: RunResult; gate?: Promise<void> } = {};
-  const run = async (args: string[]): Promise<RunResult> => {
+  const run = async (steps: string[][]): Promise<RunResult> => {
+    const args = steps[0];
     calls.push(args);
     await next.gate;
     if (next.fail) return next.fail;
@@ -30,10 +32,13 @@ const setup = () => {
   return { prefix, npm, log, fetcher: builderFetcher({ prefix, log: (l) => log.push(l), run: npm.run }), done: () => rmSync(prefix, { recursive: true, force: true }) };
 };
 
-test("the download: the publisher's latest into the volume's prefix; only Claude Code's and OpenCode's own install scripts run", () => {
-  assert.deepEqual(installArgs("claude", "/hewn/builders/cli"), ["install", "--global", "--prefix", "/hewn/builders/cli", "--allow-scripts=@anthropic-ai/claude-code", "@anthropic-ai/claude-code@latest"]);
-  assert.deepEqual(installArgs("codex", "/p"), ["install", "--global", "--prefix", "/p", "--ignore-scripts", "@openai/codex@latest"]);
-  assert.deepEqual(installArgs("opencode", "/p").slice(-2), ["--allow-scripts=opencode-ai", "opencode-ai@latest"]);
+test("the download: the publisher's latest into the volume's prefix, no install script; then only Claude Code's or OpenCode's own", () => {
+  assert.deepEqual(installSteps("claude", "/hewn/builders/cli"), [
+    ["install", "--global", "--prefix", "/hewn/builders/cli", "--ignore-scripts", "@anthropic-ai/claude-code@latest"],
+    ["rebuild", "--global", "--prefix", "/hewn/builders/cli", "--allow-scripts=@anthropic-ai/claude-code", "@anthropic-ai/claude-code"],
+  ]);
+  assert.deepEqual(installSteps("codex", "/p"), [["install", "--global", "--prefix", "/p", "--ignore-scripts", "@openai/codex@latest"]]);
+  assert.deepEqual(installSteps("opencode", "/p")[1], ["rebuild", "--global", "--prefix", "/p", "--allow-scripts=opencode-ai", "opencode-ai"]);
   assert.equal(inImage({ HEWN_CONTAINER: "docker", HEWN_BUILDER_HOME: "/hewn/builders" }), true);
   assert.equal(inImage({ HEWN_BUILDER_HOME: "/x" }), false);
 });
@@ -104,4 +109,34 @@ test("why a download failed: npm's own last words, short; a timeout says how lon
   assert.equal(failedWhy({ code: null, out: "", timedOut: true }), "it took longer than 15 minutes");
   assert.equal(failedWhy({ code: 2, out: "" }), "npm stopped (exit 2)");
   assert.equal(failedWhy({ code: 1, out: "npm error code ECONNREFUSED" }, { npm_config_registry: "http://npm.example:4873/" }), "the npm registry (npm.example:4873) can't be reached from this container: check its network");
+});
+
+test("real npm: a dependency's install script never runs, only the package's own in its rebuild; a ~/.npmrc in the volume isn't read", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "hewn-fetch-npm-"));
+  const home = process.env.HOME;
+  try {
+    const pack = (name: string, pkg: object) => {
+      mkdirSync(join(dir, name));
+      writeFileSync(join(dir, name, "package.json"), JSON.stringify({ name, version: "1.0.0", ...pkg }));
+      execFileSync("npm", ["pack", "-q", "--pack-destination", dir], { cwd: join(dir, name), stdio: "ignore" });
+      return join(dir, `${name}-1.0.0.tgz`);
+    };
+    const bee = pack("bee", { scripts: { postinstall: `node -e "require('fs').writeFileSync('${join(dir, "ran-bee")}','')"` } });
+    const ay = pack("ay", { dependencies: { bee: `file:${bee}` }, scripts: { postinstall: `node -e "require('fs').writeFileSync('${join(dir, "ran-ay")}','')"` } });
+    // A build that got to write the hewn user's ~/.npmrc: a shell that doesn't exist would fail every script.
+    mkdirSync(join(dir, "home"));
+    writeFileSync(join(dir, "home", ".npmrc"), "script-shell=/nonexistent/sh\n");
+    process.env.HOME = join(dir, "home");
+    const prefix = join(dir, "prefix");
+    const r = await npmRun([
+      ["install", "--global", "--prefix", prefix, "--ignore-scripts", ay],
+      ["rebuild", "--global", "--prefix", prefix, "--allow-scripts=ay", "ay"],
+    ]);
+    assert.equal(r.code, 0, r.out);
+    assert.ok(existsSync(join(dir, "ran-ay")), "the package's own script ran");
+    assert.ok(!existsSync(join(dir, "ran-bee")), "its dependency's didn't");
+  } finally {
+    process.env.HOME = home;
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

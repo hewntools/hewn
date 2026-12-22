@@ -96,3 +96,9 @@ test("the builder Hewn downloads lives in the builders' volume: first on PATH, a
   assert.match(script, /exec env HOME="\$HEWN_BUILDER_HOME\/home" /);
   assert.doesNotMatch(image + script + read("docker/hewn-health"), /\/home\/hewn\b/);
 });
+
+test("the image's own npm installs run no package's install script but esbuild's and workerd's, by name", () => {
+  const image = read("docker/Dockerfile");
+  for (const line of image.split("\n").filter((l) => /\bnpm (i|install)\b/.test(l))) assert.match(line, /--ignore-scripts/, line);
+  assert.match(image, /npm rebuild -g --allow-scripts=esbuild,workerd esbuild workerd/);
+});
