@@ -55,6 +55,7 @@ body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
 .block h2 { margin: 0 0 var(--s2); font: 700 var(--fs-lg)/1.2 var(--round); }
 .hint { margin: 0 0 var(--s3); color: var(--text-2); font-size: var(--fs-sm); }
 .hint b { color: var(--text); font-weight: 600; }
+.hint.own { margin-top: var(--s4); }
 
 .group { margin-top: var(--s4); }
 .group-name { margin: 0 0 var(--s1); font-size: var(--fs-xs); font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink); }

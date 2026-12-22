@@ -52,9 +52,7 @@
   // ---------- The brief, as a message on the dawn band ----------
   function renderBubble() {
     const p = state.preview;
-    const on = p.lines.filter((l) => l.on).length;
-    const date = fmtDay.format(new Date(`${p.date}T12:00:00`));
-    $("dawn-sub").textContent = on ? `${date} · ${plural(on, "line")} from your tools, as it would go now` : `${date} · as it would go now`;
+    $("dawn-sub").textContent = fmtDay.format(new Date(`${p.date}T12:00:00`));
     const b = $("bubble");
     b.replaceChildren();
     const [head, , ...rest] = p.text.split("\n");

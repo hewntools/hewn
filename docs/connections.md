@@ -76,7 +76,7 @@ Daily Brief, among Hewn's tools, sends you one short message a day through this 
 - **Its screen:** the brief as it would go now, **Send now**, a switch for each line, and every brief it sent, with why when one didn't go.
 - **Each morning:** the brief goes only when you press **Send now** or a schedule runs it. On its page, under **Schedules**, press **+ Add schedule** and pick `send_brief`, daily at the time you want it.
 
-Tools you build yourself aren't in the brief. A tool gives lines through an operation `brief_lines@1`, which takes no input and returns up to five lines, each `{ "id", "label", "text" }`: ask your builder to add one to your tool and to name it in Daily Brief's `requires.capabilities` as optional.
+Tools you build yourself aren't in the brief. To add your own tools to it, open **Change…** on Daily Brief and describe what you'd like. A tool gives lines through an operation `brief_lines@1`, which takes no input and returns up to five lines, each `{ "id", "label", "text" }`, and Daily Brief names it in its `requires.capabilities` as optional.
 
 ## Hewn's Todoist connection
 
