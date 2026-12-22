@@ -358,7 +358,7 @@ export class Platform {
 
   // ---------- grants, secrets, config, agents, confirmations (platform/grants.ts) ----------
 
-  readiness(capabilityId: string): Readiness { return this.d.grants.readiness(capabilityId); }
+  readiness(capabilityId: string, viewer?: Agent): Readiness { return this.d.grants.readiness(capabilityId, viewer); }
   usedBy(capabilityId: string): { id: string; name: string; operations: string[] }[] { return this.d.grants.usedBy(capabilityId); }
   authorization(capabilityId: string) { return this.d.grants.authorization(capabilityId); }
   requestAccess(agent: Agent, capabilityId: string, note: string) { return this.d.grants.requestAccess(agent, capabilityId, note); }
