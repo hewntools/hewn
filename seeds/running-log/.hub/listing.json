@@ -8,7 +8,7 @@
   "versions": [
     {
       "version": 1,
-      "line": "On the shelf",
+      "line": "The first version",
       "date": "2026-10-26"
     },
     {
@@ -18,14 +18,14 @@
     }
   ],
   "summary": {
-    "message": "A history of your runs that you and your agents record into: distance, time, date and a note, with totals and pace for any range of dates, and on its screen your week, your month against the last one and your runs over time.",
-    "keeps": "Runs: date, distance, duration and a note.",
+    "message": "Record your runs, or have your agents record them: distance, time, date and a note, with totals and pace for any range of dates. Its screen has your week, your month against the last one and your runs over time.",
+    "keeps": "Your runs, each with its date, distance, duration and a note, are kept in the tool.",
     "reaches": "",
     "findings": [
       {
         "kind": "ok",
-        "title": "Keeps your data inside the tool",
-        "detail": "It reaches nothing outside itself."
+        "title": "Your data stays inside the tool",
+        "detail": "Nothing is sent outside the tool."
       }
     ]
   }

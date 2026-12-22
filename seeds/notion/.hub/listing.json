@@ -8,30 +8,30 @@
   "versions": [
     {
       "version": 1,
-      "line": "On the shelf: reads databases, marks done, adds",
+      "line": "Reads databases, marks items done, adds items",
       "date": "2026-12-22"
     }
   ],
   "summary": {
-    "message": "A connection to Notion, under Connections once installed. It lists the databases it can see and a database's items with their properties, marks an item done (its checkbox or its status) and adds an item. Your tools and agents reach Notion through it. It asks for an internal connection token, which sees only the databases you share with it, or a personal access token, which sees what you see and runs out within a year.",
-    "keeps": "Nothing of its own: its key is in Hewn's secret store, never in the tool.",
-    "reaches": "Notion's API (api.notion.com) with your key, to read databases and items, mark items done and add items.",
+    "message": "A connection to Notion, under Connections once it's installed. Your tools and agents reach Notion through it: the databases the token can see and a database's items with their properties. An item can be marked done (its checkbox or its status) or added. Make an internal connection token, which sees only the databases you share with it, or a personal access token, which sees what you see and runs out within a year.",
+    "keeps": "The token is kept in Hewn's secret store, not in the tool.",
+    "reaches": "Requests go to Notion's API (api.notion.com) with your token, to read databases and items, mark items done and add items.",
     "findings": [
       {
         "kind": "warn",
-        "title": "Passes on what is in your Notion",
-        "detail": "The text of the databases and items it can see goes as it is to the tools and agents that call this connection. With a personal access token that is everything you can see in Notion."
+        "title": "What is in your Notion is passed on as it is",
+        "detail": "The text of the databases and items the token can see goes as it is to the tools and agents that call this connection. With a personal access token that is everything you can see in Notion."
       },
       {
         "kind": "ok",
-        "title": "Changes one property, and deletes nothing",
+        "title": "One property is changed, and nothing is deleted",
         "detail": "Marking done sends only the checkbox or status it sets, and no request archives or deletes a page.",
         "file": "src/index.ts",
         "line": 225
       },
       {
         "kind": "ok",
-        "title": "Reaches only api.notion.com, the one host it asks for"
+        "title": "Requests go only to api.notion.com, the one host it asks for"
       }
     ]
   }

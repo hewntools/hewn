@@ -26,7 +26,7 @@
   "operations": [
     {
       "name": "health",
-      "description": "Whether Telegram takes the token, and which chat it sends to. Until a chat is set, it shows the owner the pairing code and the link to send it with (an agent or another tool gets no code). When it finds a message with the code, it sets that chat, marks the bot's messages read at Telegram and tells that chat once that it sends there: the one time this read changes anything. Once the chat is set it makes one request and changes nothing.",
+      "description": "Whether the token works, and which chat messages go to. Until a chat is set, it shows the owner the pairing code and the link to send it with (an agent or another tool gets no code). When it finds a message with the code, it sets that chat, marks the bot's messages read at Telegram and tells that chat once that it sends there: the one time this read changes anything. Once the chat is set it makes one request and changes nothing.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
@@ -56,7 +56,7 @@
     },
     {
       "name": "send_message",
-      "description": "Send a message to your own chat with the bot, as plain text (no formatting, no link previews). It takes no destination: it can only reach your chat. `silent` sends it without a sound.",
+      "description": "Send a message to your own chat with the bot, as plain text (no formatting, no link previews). There is no destination to give: messages only reach your chat. `silent` sends it without a sound.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {

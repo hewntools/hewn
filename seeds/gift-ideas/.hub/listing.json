@@ -7,7 +7,7 @@
   "versions": [
     {
       "version": 1,
-      "line": "On the shelf",
+      "line": "The first version",
       "date": "2026-10-26"
     },
     {
@@ -17,9 +17,9 @@
     }
   ],
   "summary": {
-    "message": "Jot down gift ideas for family and friends as they come up, see whose birthday is next and what's lined up for them, and remember what was given before so nothing repeats. It can suggest ideas with the model.",
-    "keeps": "People with relation, birthday and notes; gift ideas, what was bought and given; dated wishes; occasions.",
-    "reaches": "The model, when it suggests gifts: the person's notes, their wishes and past gifts.",
+    "message": "Jot down gift ideas for family and friends as they come up, see whose birthday is next and what's lined up for them, and remember what was given before so nothing repeats. Ask for suggestions, and the model proposes ideas.",
+    "keeps": "The people you buy for (relation, birthday and notes), gift ideas, what was bought and given, dated wishes and occasions are kept in the tool.",
+    "reaches": "When you ask for suggestions, the person's notes, wishes and past gifts go to the model.",
     "findings": [
       {
         "kind": "warn",
@@ -30,7 +30,7 @@
       },
       {
         "kind": "ok",
-        "title": "Nothing leaves it unless you ask for suggestions"
+        "title": "Nothing leaves the tool unless you ask for suggestions"
       }
     ]
   }

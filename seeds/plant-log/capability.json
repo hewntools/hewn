@@ -413,7 +413,7 @@
     {
       "name": "widget_due",
       "version": 1,
-      "description": "Widget: which plants need water today, from stored data only, drawn by Plant Log in its own look: the plants as pots on a shelf, thirsty ones first (a pot's blue is how much of its watering interval is left, its leaves droop when due), how many need water, a tap on a thirsty pot to water it and Water all (water_due), and on the large size the next two weeks with a drop on each day a plant is due. Returns what its layout (ui/widgets/due.html) is filled with, and its plain words as text.",
+      "description": "Widget: which plants need water today, from stored data only, in Plant Log's own look: the plants as pots on a shelf, thirsty ones first (a pot's blue is how much of its watering interval is left, its leaves droop when due), how many need water, a tap on a thirsty pot to water it and Water all (water_due), and on the large size the next two weeks with a drop on each day a plant is due. Returns what its layout (ui/widgets/due.html) is filled with, and its plain words as text.",
       "sideEffect": "read",
       "inputSchema": {
         "type": "object",

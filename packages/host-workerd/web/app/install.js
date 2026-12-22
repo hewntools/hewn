@@ -223,7 +223,7 @@ function asksRows(a, names) {
     ...a.secrets.map((x) => row("key", x)),
     ...a.config.map((x) => row("setting", x)),
   ].filter(Boolean);
-  return rows.length ? rows : [h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Nothing outside itself"))];
+  return rows.length ? rows : [h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Nothing outside the tool is needed."))];
 }
 
 /**
