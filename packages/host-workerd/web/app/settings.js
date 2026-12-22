@@ -531,7 +531,7 @@ async function aboutSection() {
       // Hosted: the host moves this Hewn to new releases.
       !s.hosted && setting("Check for new versions", "Asks npm and GitHub at most twice a day.", releaseCheck),
       // Hosted: never asked, never sent.
-      !s.hosted && setting("Send anonymous usage counts", ["Helps decide what to build and fix. Once a day, numbers only: never your name, your tools' names, your data or what you ask for. ", h("a", { href: SENDS_URL, target: "_blank", rel: "noopener" }, "What Hewn sends ›")], usageCounts),
+      !s.hosted && setting("Send anonymous usage counts", ["Helps decide what to build and fix. Once a day, numbers only. ", h("a", { href: SENDS_URL, target: "_blank", rel: "noopener" }, "What Hewn sends ›")], usageCounts),
       setting("Licence", "AGPL-3.0-or-later · spec and UI kit Apache-2.0"),
     ),
   );
