@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Daily Brief</title>
+  <link rel="stylesheet" href="/_platform/ui.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <main class="page">
+    <section class="dawn" aria-labelledby="day">
+      <i class="sun" aria-hidden="true"></i>
+      <div class="dawn-head">
+        <h1 id="day">Today's brief</h1>
+        <p class="dawn-sub" id="dawn-sub">As it would go now</p>
+      </div>
+      <div class="bubble" id="bubble" aria-live="polite">
+        <p class="skeleton bubble-skeleton"></p>
+      </div>
+      <div class="send-row">
+        <button type="button" class="primary" id="send" disabled>Send now</button>
+        <p class="where" id="where">To your own chat on Telegram</p>
+      </div>
+    </section>
+
+    <div class="notice danger" id="load-error" role="alert" hidden>
+      <p id="load-error-text"></p>
+      <button type="button" class="sm" id="retry">Try again</button>
+    </div>
+
+    <section class="block" aria-labelledby="lines-h">
+      <h2 id="lines-h">What goes in</h2>
+      <p class="hint">Lines come from the Official Tools you have, once you allow Daily Brief to read them on its page. Turn off any line you don't want.</p>
+      <div id="groups"></div>
+    </section>
+
+    <section class="block" aria-labelledby="morning-h">
+      <h2 id="morning-h">Each morning</h2>
+      <p class="hint">The brief goes only when you press Send now, or when a schedule runs it. To get it each morning, open Daily Brief's page in Hewn, press <b>+ Add schedule</b> under Schedules, and pick <b>send_brief</b>, daily at the time you want it.</p>
+    </section>
+
+    <section class="block" aria-labelledby="sent-h">
+      <h2 id="sent-h">Sent</h2>
+      <ol class="sent" id="sent"></ol>
+      <p class="hint" id="sent-none" hidden>Nothing sent yet.</p>
+    </section>
+  </main>
+  <div class="toast-region" id="toasts" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>

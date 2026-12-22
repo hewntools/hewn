@@ -24,8 +24,8 @@ describe("seeds", () => {
 
   for (const id of readdirSync(SEEDS, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)) {
     test(`${id} installs and passes its own tests`, async () => {
-      // The tools it calls are installed first, as on the shelf.
-      const needs = (JSON.parse(readFileSync(join(SEEDS, id, "capability.json"), "utf8")).requires?.capabilities ?? []) as { id: string }[];
+      // The tools it needs are installed first, as on the shelf; one it can do without (optional) isn't.
+      const needs = ((JSON.parse(readFileSync(join(SEEDS, id, "capability.json"), "utf8")).requires?.capabilities ?? []) as { id: string; optional?: boolean }[]).filter((d) => !d.optional);
       for (const d of needs) assert.equal((await installFrom(t.platform, join(SEEDS, d.id))).status, "promoted", d.id);
       const r = await installFrom(t.platform, join(SEEDS, id));
       assert.equal(r.status, "promoted");
@@ -582,6 +582,116 @@ describe("seeds", () => {
       } finally {
         fake.restore();
       }
+    });
+
+    describe("daily brief", () => {
+      const day = (n: number) => {
+        const d = new Date();
+        d.setDate(d.getDate() + n);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      };
+      const heading = () => `Your brief for ${new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}.`;
+      /** The Telegram connection, set up and paired with Ada's chat; `blocked` makes Telegram refuse to deliver. */
+      const paired = async () => {
+        await setUp();
+        let code = "";
+        const state = { blocked: false };
+        const fake = fakeTelegram((method, body) => {
+          if (method === "getMe") return { username: "hewn_test_bot" };
+          if (method === "getUpdates") return body.offset || !code ? [] : [{ update_id: 1, message: { chat: ada, text: `/start ${code}` } }];
+          if (method === "sendMessage" && state.blocked) return new Response(JSON.stringify({ ok: false, error_code: 403, description: "Forbidden: bot was blocked by the user" }), { status: 403 });
+          return { message_id: 90 + fake.seen.length, chat: { id: body.chat_id } };
+        });
+        code = (await call("telegram", "pairing_code")).code;
+        assert.equal((await health()).status, "connected");
+        const from = fake.seen.length;
+        return { fake, state, briefs: () => fake.seen.slice(from).filter((s) => s.method === "sendMessage").map((s) => s.body) };
+      };
+
+      test("with only the Telegram connection it is ready, and Send now delivers a brief; it keeps what it sent", async () => {
+        const { fake, briefs } = await paired();
+        try {
+          const shelf = readShelf(SEEDS).tools;
+          assert.deepEqual(t.platform.hubCards(USER, shelf).find((c) => c.id === "daily-brief")!.missing, [], "the tools it reads lines from are optional");
+          await installFrom(t.platform, join(SEEDS, "daily-brief"));
+          t.platform.approveGrants(USER, "daily-brief");
+          const preview = await call("daily-brief", "preview");
+          assert.deepEqual(preview.tools, [
+            { id: "habits", name: "Habits", answered: false },
+            { id: "issue-tracker", name: "Issue Tracker", answered: false },
+          ]);
+          const sent = await call("daily-brief", "send_brief");
+          assert.deepEqual([sent.sent, sent.lines, sent.to], [true, 0, "Ada Lovelace (@ada)"]);
+          assert.deepEqual(briefs(), [{ chat_id: 4242, text: `${heading()}\n\nNothing from your tools today.`, link_preview_options: { is_disabled: true } }]);
+          const kept = (await call("daily-brief", "list_sent")).sent;
+          assert.deepEqual(kept.map((s: { by: string; to: string; error: null; lines: number }) => [s.by, s.to, s.error, s.lines]), [["you", "Ada Lovelace (@ada)", null, 0]]);
+          assert.match((await call("daily-brief", "widget_brief")).text, /^Brief sent Today \d\d:\d\d to Ada Lovelace \(@ada\): nothing from your tools\.$/);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("Habits and Issue Tracker add their lines once the owner allows them; a line turned off is left out", async () => {
+        const { fake, briefs } = await paired();
+        try {
+          await installFrom(t.platform, join(SEEDS, "daily-brief"));
+          t.platform.approveGrants(USER, "daily-brief");
+          // Installed after the brief: not allowed yet, so not read, and no error.
+          await installFrom(t.platform, join(SEEDS, "habits"));
+          const read = (await call("habits", "add_habit", { name: "Read" })).habitId;
+          const walk = (await call("habits", "add_habit", { name: "Walk" })).habitId;
+          for (const n of [-3, -2, -1]) await call("habits", "check_in", { habitId: read, date: day(n) });
+          await call("habits", "check_in", { habitId: walk, date: day(-2) });
+          assert.deepEqual((await call("daily-brief", "preview")).tools.map((x: { answered: boolean }) => x.answered), [false, false]);
+          t.platform.approveGrants(USER, "daily-brief");
+          await installFrom(t.platform, join(SEEDS, "github"));
+          await installFrom(t.platform, join(SEEDS, "issue-tracker"));
+          t.platform.approveGrants(USER, "issue-tracker");
+          await call("issue-tracker", "save_issues", { repo: "o/r", issues: [{ number: 7, title: "Crash on start", state: "open", labels: [] }] });
+          await call("issue-tracker", "set_note", { repo: "o/r", number: 7, priority: "urgent" });
+          t.platform.approveGrants(USER, "daily-brief");
+
+          const preview = await call("daily-brief", "preview");
+          assert.deepEqual(
+            preview.lines.map((l: { tool: string; id: string; text: string; on: boolean }) => [l.tool, l.id, l.text, l.on]),
+            [
+              ["habits", "yesterday", "Habits yesterday: 1 of 2 done. Missed: Walk.", true],
+              ["habits", "streaks", "Streaks: Read, 3 days.", true],
+              ["issue-tracker", "attention", "Issues: 1 needs you. First: r#7 Crash on start (urgent).", true],
+            ],
+          );
+          await call("daily-brief", "set_line", { tool: "habits", line: "streaks", on: false });
+          const sent = await call("daily-brief", "send_brief");
+          assert.equal(sent.lines, 2);
+          assert.equal(briefs()[0].text, `${heading()}\n\n• Habits yesterday: 1 of 2 done. Missed: Walk.\n• Issues: 1 needs you. First: r#7 Crash on start (urgent).`);
+          assert.equal((await call("daily-brief", "preview")).lines[1].on, false, "still listed, marked off");
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("a schedule sends it; a send Telegram refuses fails the run and is kept with why", async () => {
+        const { fake, state, briefs } = await paired();
+        try {
+          await installFrom(t.platform, join(SEEDS, "daily-brief"));
+          t.platform.approveGrants(USER, "daily-brief");
+          const s = t.platform.createSchedule(USER, { capabilityId: "daily-brief", operation: "send_brief", cadence: "daily 07:00" });
+          assert.deepEqual(await t.platform.runDueSchedules(s.nextRunAt!), [{ id: s.id, ok: true, what: "daily-brief/send_brief" }]);
+          assert.equal(briefs().length, 1);
+          state.blocked = true;
+          const next = t.platform.listSchedules(USER, "daily-brief").find((x) => x.id === s.id)!;
+          const [run] = await t.platform.runDueSchedules(next.nextRunAt!);
+          assert.equal(run.ok, false);
+          const kept = (await call("daily-brief", "list_sent")).sent;
+          assert.deepEqual(kept.map((x: { by: string; error: string | null }) => [x.by, x.error === null]), [["schedule", false], ["schedule", true]]);
+          assert.match(kept[0].error, /you blocked the bot or deleted its chat/);
+          const w = await call("daily-brief", "widget_brief");
+          assert.equal(w.failed, true);
+          assert.equal(w.sent.to, "Ada Lovelace (@ada)", "the last brief that went is still shown");
+        } finally {
+          fake.restore();
+        }
+      });
     });
   });
 

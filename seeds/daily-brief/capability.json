@@ -1,0 +1,340 @@
+{
+  "id": "daily-brief",
+  "name": "Daily Brief",
+  "purpose": "Send you one short message a day on Telegram, with a line or two from Hewn's own tools you have: your habits, the issues that need you. You pick the lines, see the brief before it goes, send it now or on a schedule, and it keeps a record of what it sent.",
+  "description": "Builds a brief from the lines Hewn's own tools give through their brief_lines operation (Habits, Issue Tracker), each one optional: a tool you don't have, or haven't allowed it to read yet, is left out without an error. It sends through the Telegram connection's send_message, so it reaches only your own chat. Tools you built yourself are not in it, unless a builder changes it. Nothing sends it until you do: press Send now, or add a schedule for send_brief on its page (each morning, say).",
+  "abi": "2.9",
+  "license": "Apache-2.0",
+  "hue": 42,
+  "tags": [
+    "telegram",
+    "brief",
+    "morning"
+  ],
+  "ui": {
+    "available": true
+  },
+  "requires": {
+    "capabilities": [
+      {
+        "id": "telegram",
+        "operations": [
+          "send_message@1"
+        ]
+      },
+      {
+        "id": "habits",
+        "operations": [
+          "brief_lines@1"
+        ],
+        "optional": true
+      },
+      {
+        "id": "issue-tracker",
+        "operations": [
+          "brief_lines@1"
+        ],
+        "optional": true
+      }
+    ]
+  },
+  "operations": [
+    {
+      "name": "preview",
+      "description": "The brief as it would be sent now: its text, and every line Hewn's tools give for it today, each marked on or off. A tool you don't have, or haven't allowed the brief to read, gives no lines. Sends nothing.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "date",
+          "text",
+          "lines",
+          "tools"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "description": "Today, YYYY-MM-DD."
+          },
+          "text": {
+            "type": "string",
+            "description": "The message, as it would go."
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "tool",
+                "tool_name",
+                "id",
+                "label",
+                "text",
+                "on"
+              ],
+              "properties": {
+                "tool": {
+                  "type": "string",
+                  "description": "The tool the line comes from."
+                },
+                "tool_name": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string",
+                  "description": "The line's id in that tool."
+                },
+                "label": {
+                  "type": "string",
+                  "description": "What the line is, for turning it on or off."
+                },
+                "text": {
+                  "type": "string"
+                },
+                "on": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "tools": {
+            "type": "array",
+            "description": "Each tool the brief reads lines from, and whether it gave any.",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name",
+                "answered"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "answered": {
+                  "type": "boolean",
+                  "description": "It gave its lines. False when you don't have it, haven't allowed the brief to read it, or it failed: the brief can't tell which."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "send_brief",
+      "description": "Build the brief and send it to your own Telegram chat now, through the Telegram connection. It keeps a record of it, and of a send that failed with why. Lines you turned off are left out. With nothing from your tools it still goes, with the date and a line that says so.",
+      "version": 1,
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "silent": {
+            "type": "boolean",
+            "description": "Send it without a sound."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "sent",
+          "at",
+          "text",
+          "lines",
+          "to"
+        ],
+        "properties": {
+          "sent": {
+            "type": "boolean"
+          },
+          "at": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "integer"
+          },
+          "to": {
+            "type": "string",
+            "description": "Whose chat it went to."
+          }
+        }
+      }
+    },
+    {
+      "name": "set_line",
+      "description": "Turn one line of the brief on or off, by the tool that gives it and the line's id there (as preview lists them). Off, it is left out of every brief until it is turned on again.",
+      "version": 1,
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "tool",
+          "line",
+          "on"
+        ],
+        "properties": {
+          "tool": {
+            "type": "string",
+            "enum": [
+              "habits",
+              "issue-tracker"
+            ]
+          },
+          "line": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,39}$"
+          },
+          "on": {
+            "type": "boolean"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "tool",
+          "line",
+          "on"
+        ],
+        "properties": {
+          "tool": {
+            "type": "string"
+          },
+          "line": {
+            "type": "string"
+          },
+          "on": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "list_sent",
+      "description": "The briefs it sent, newest first, and the sends that failed with why.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "How many, default 30."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "sent"
+        ],
+        "properties": {
+          "sent": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "at",
+                "text",
+                "lines",
+                "by",
+                "to",
+                "error"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "at": {
+                  "type": "string",
+                  "description": "When, as an ISO time."
+                },
+                "text": {
+                  "type": "string"
+                },
+                "lines": {
+                  "type": "integer",
+                  "description": "How many lines from other tools it had."
+                },
+                "by": {
+                  "type": "string",
+                  "enum": [
+                    "you",
+                    "schedule",
+                    "agent",
+                    "tool"
+                  ],
+                  "description": "Who sent it: you (on the screen or the tool's page), a schedule, an agent or another tool."
+                },
+                "to": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Whose chat it went to, as the Telegram connection names it; null when it wasn't sent."
+                },
+                "error": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Why it wasn't sent; null when it was."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "widget_brief",
+      "description": "Widget: the last brief, drawn by Daily Brief in its own look: when it went and its lines, or why it didn't go. Before the first one it says how to send it. Reads only what it stored; returns what its layout (ui/widgets/brief.html) is filled with, and its plain words as text.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object"
+      }
+    }
+  ],
+  "widgets": [
+    {
+      "name": "brief",
+      "version": 1,
+      "title": "Brief",
+      "operation": "widget_brief@1",
+      "layout": "ui/widgets/brief.html",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "refresh": {
+        "every": "1h"
+      }
+    }
+  ]
+}

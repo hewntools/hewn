@@ -11,7 +11,8 @@
     "github",
     "telegram",
     "todoist",
-    "issue-tracker"
+    "issue-tracker",
+    "daily-brief"
   ],
   "firstRun": [
     "habits",

@@ -17,6 +17,13 @@
   }
  },
  {
+  "name": "the daily brief's line: none while nothing is followed",
+  "operation": "brief_lines",
+  "expect": {
+   "lines": []
+  }
+ },
+ {
   "name": "following a repository fetches its open issues; none of them is new",
   "operation": "follow_repo",
   "input": {
@@ -283,6 +290,19 @@
     }
    ],
    "text": "$any"
+  }
+ },
+ {
+  "name": "the daily brief's line: how many need you, and the first with why",
+  "operation": "brief_lines",
+  "expect": {
+   "lines": [
+    {
+     "id": "attention",
+     "label": "Issues that need you",
+     "text": "Issues: 2 need you. First: r#2 Second (urgent)."
+    }
+   ]
   }
  },
  {

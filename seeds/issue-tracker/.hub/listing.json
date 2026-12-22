@@ -4,11 +4,16 @@
     "Code",
     "Work"
   ],
-  "version": 1,
+  "version": 2,
   "versions": [
     {
       "version": 1,
       "line": "On the shelf",
+      "date": "2026-12-22"
+    },
+    {
+      "version": 2,
+      "line": "A line for the daily brief: what needs you",
       "date": "2026-12-22"
     }
   ],
