@@ -1109,6 +1109,21 @@ describe("web client (owner surface)", () => {
       });
     }
 
+    test("Hewn's tools: the Notion connection installs from + New under Accounts and asks for its host and its key, nothing granted by the file", async () => {
+      const card = (await api("/hub")).json.tools.find((t: any) => t.id === "notion");
+      assert.deepEqual([card.official, card.needs.hosts, card.images], [true, ["api.notion.com"], []], "no screen: its card shows its icon");
+      const preview = (await api("/hub/notion/stage", { method: "POST" })).json;
+      assert.deepEqual([preview.kind, preview.asks.hosts, preview.asks.secrets, preview.sample], ["connection", ["api.notion.com"], ["NOTION_TOKEN"], null], "no sample data to offer");
+      const done = await platform.settle((await api(`/bundles/${preview.token}/install`, { method: "POST", body: { name: "Notion" } })).json.buildId);
+      assert.equal(done.status, "promoted", done.log.join("\n"));
+      const notion = async () => (await api("/accounts")).json.connections.find((c: any) => c.id === "notion");
+      assert.deepEqual((await notion()).health.detail, "waiting for your approval");
+      assert.deepEqual((await notion()).status.pendingGrants.sort(), ["host:api.notion.com", "secret:NOTION_TOKEN"]);
+      await api("/capabilities/notion/grants/approve", { method: "POST" });
+      assert.deepEqual((await notion()).health.detail, "needs NOTION_TOKEN", "approved: the key is still the owner's to paste");
+      assert.equal((await notion()).secrets[0].set, false);
+    });
+
     test("Settings → Models: keys are write-only; one active provider; tiers and the cap round-trip", async () => {
       // No network here: the key can't be checked, so it's kept with that reason (only a refused key isn't).
       const set = await api("/models/keys/anthropic", { method: "PUT", body: { key: "sk-ant-web-test-1" } });

@@ -34,7 +34,7 @@ describe("seeds", () => {
 
   test("the Official shelf: each tool on it has sample data, Hewn's reading and a screen (a connection has neither); .hub/ never enters a version", () => {
     const shelf = readShelf(SEEDS);
-    assert.ok(shelf.tools.length >= 12, shelf.tools.map((t) => t.id).join());
+    assert.ok(shelf.tools.length >= 14, shelf.tools.map((t) => t.id).join());
     assert.equal(shelf.firstRun.length, 3);
     for (const t of shelf.tools) {
       // A connection has no screen and no data of its own: it shares without sample data, and its card shows its icon.
@@ -856,6 +856,181 @@ describe("seeds", () => {
       try {
         await assert.rejects(call("garmin", "get_steps"), /Hewn didn't send the request: personal\.connectapi\.garmin\.com is not in this capability's approved hosts\.$/);
         assert.equal((await t.platform.connectionHealth(USER, "garmin")).status, "broken");
+      } finally {
+        fake.restore();
+      }
+    });
+  });
+
+  describe("notion", () => {
+    const TOKEN = "ntn_1234567890test0token0only0abcdef";
+    const DB = "11111111-1111-1111-1111-111111111111";
+    const ITEM = "22222222-2222-2222-2222-222222222222";
+    type Seen = { method: string; url: URL; auth: string | null; version: string | null; body: any };
+    /** A fake api.notion.com: `answer` gives each request's response; every request is recorded. */
+    const fakeNotion = (answer: (method: string, url: URL, body: any) => Response) => {
+      const seen: Seen[] = [];
+      const real = globalThis.fetch;
+      globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+        const req = new Request(input, init);
+        const url = new URL(req.url);
+        const raw = await req.text();
+        const body = raw ? JSON.parse(raw) : undefined;
+        seen.push({ method: req.method, url, auth: req.headers.get("authorization"), version: req.headers.get("notion-version"), body });
+        return answer(req.method, url, body);
+      }) as typeof fetch;
+      return { seen, restore: () => (globalThis.fetch = real) };
+    };
+    const rich = (s: string) => [{ type: "text", plain_text: s, text: { content: s } }];
+    const database = (properties: Record<string, unknown>) => ({ object: "database", id: DB, title: rich("Groceries"), url: "https://www.notion.so/groceries", properties });
+    const NAME = { id: "title", name: "Name", type: "title", title: {} };
+    const STATUS = {
+      id: "st",
+      name: "Status",
+      type: "status",
+      status: {
+        options: [{ id: "o1", name: "Not started" }, { id: "o2", name: "In progress" }, { id: "o3", name: "Bought" }, { id: "o4", name: "Skipped" }],
+        groups: [{ name: "To-do", option_ids: ["o1"] }, { name: "In progress", option_ids: ["o2"] }, { name: "Complete", option_ids: ["o3", "o4"] }],
+      },
+    };
+    const page = {
+      object: "page", id: ITEM, url: "https://www.notion.so/milk", created_time: "2026-12-01T10:00:00.000Z", last_edited_time: "2026-12-02T10:00:00.000Z",
+      parent: { type: "database_id", database_id: DB },
+      properties: {
+        Name: { id: "title", type: "title", title: rich("Milk") },
+        Status: { id: "st", type: "status", status: { id: "o1", name: "Not started" } },
+        Tags: { id: "tg", type: "multi_select", multi_select: [{ id: "t1", name: "dairy" }] },
+        Due: { id: "du", type: "date", date: { start: "2026-12-24", end: "2026-12-26" } },
+        Count: { id: "co", type: "number", number: 2 },
+        Note: { id: "no", type: "rich_text", rich_text: rich("Oat") },
+        Next: { id: "nx", type: "formula", formula: { type: "date", date: { start: "2026-12-25", end: null, time_zone: null } } },
+      },
+    };
+    const connect = async () => {
+      await installFrom(t.platform, join(SEEDS, "notion"));
+      t.platform.setSecret(USER, "notion", "NOTION_TOKEN", TOKEN);
+      t.platform.approveGrants(USER, "notion");
+    };
+
+    test("a connection that reads and writes two things: it reaches api.notion.com alone, and has nothing that deletes, archives or sets other properties", () => {
+      const m = JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "notion")!.files["capability.json"]));
+      assert.equal(m.kind, "connection");
+      assert.deepEqual(m.requires.hosts, ["api.notion.com"]);
+      assert.deepEqual(m.operations.filter((o: { sideEffect: string }) => o.sideEffect !== "read").map((o: { name: string; sideEffect: string }) => `${o.name}:${o.sideEffect}`), ["mark_done:write", "add_item:write"]);
+      const src = text(readShelf(SEEDS).tools.find((x) => x.id === "notion")!.files["src/index.ts"]);
+      assert.doesNotMatch(src, /"DELETE"|archived:|in_trash:/);
+    });
+
+    test("lists the databases it sees with their properties, and a database's items with plain values, a page at a time", async () => {
+      await connect();
+      const fake = fakeNotion((method, url) => {
+        if (method === "POST" && url.pathname === "/v1/search") return Response.json({ object: "list", results: [database({ Name: NAME, Status: STATUS, Tags: { id: "tg", name: "Tags", type: "multi_select", multi_select: { options: [{ id: "t1", name: "dairy" }] } } })], has_more: true, next_cursor: "c2" });
+        if (method === "POST" && url.pathname === `/v1/databases/${DB}/query`) return Response.json({ object: "list", results: [page], has_more: false, next_cursor: null });
+        return Response.json({ object: "error", status: 404, code: "object_not_found", message: "Could not find database" }, { status: 404 });
+      });
+      try {
+        const dbs = await call("notion", "list_databases", { page_size: 10 });
+        assert.deepEqual(dbs, {
+          databases: [{ id: DB, title: "Groceries", url: "https://www.notion.so/groceries", properties: [{ name: "Name", type: "title" }, { name: "Status", type: "status", options: ["Not started", "In progress", "Bought", "Skipped"] }, { name: "Tags", type: "multi_select", options: ["dairy"] }] }],
+          next_cursor: "c2",
+          hint: null,
+        });
+        assert.deepEqual(fake.seen[0].body, { filter: { property: "object", value: "database" }, page_size: 10 });
+        const items = await call("notion", "list_items", { database_id: DB, cursor: "abc" });
+        assert.deepEqual(items.items, [{ id: ITEM, title: "Milk", url: "https://www.notion.so/milk", properties: { Name: "Milk", Status: "Not started", Tags: ["dairy"], Due: "2026-12-24", "Due end": "2026-12-26", Count: 2, Note: "Oat", Next: "2026-12-25" }, created_time: "2026-12-01T10:00:00.000Z", last_edited_time: "2026-12-02T10:00:00.000Z" }]);
+        assert.equal(items.next_cursor, null);
+        assert.deepEqual(fake.seen[1].body, { page_size: 30, start_cursor: "abc" });
+        await assert.rejects(call("notion", "list_items", { database_id: "33333333333333333333333333333333" }), /isn't there, or isn't shared with this connection\. With an internal connection token .*••• › Connections/);
+        for (const s of fake.seen) assert.deepEqual([s.url.host, s.auth, s.version], ["api.notion.com", `Bearer ${TOKEN}`, "2022-06-28"]);
+      } finally {
+        fake.restore();
+      }
+    });
+
+    test("marks an item done: its status to the first Complete option, or its checkbox, and sends no other property", async () => {
+      await connect();
+      let schema: Record<string, unknown> = { Name: NAME, Status: STATUS, Urgent: { id: "ur", name: "Urgent", type: "checkbox", checkbox: {} } };
+      let current: any = page;
+      const fake = fakeNotion((method, url) => {
+        if (method === "GET" && url.pathname === `/v1/pages/${ITEM}`) return Response.json(current);
+        if (method === "GET" && url.pathname === `/v1/databases/${DB}`) return Response.json(database(schema));
+        if (method === "PATCH" && url.pathname === `/v1/pages/${ITEM}`) return Response.json(page);
+        return Response.json({ message: "no" }, { status: 400 });
+      });
+      const patches = () => fake.seen.filter((s) => s.method === "PATCH").map((s) => s.body);
+      try {
+        assert.deepEqual(await call("notion", "mark_done", { item_id: ITEM }), { id: ITEM, property: "Status", value: "Bought" });
+        assert.deepEqual(await call("notion", "mark_done", { item_id: ITEM, property: "Urgent" }), { id: ITEM, property: "Urgent", value: true });
+        assert.deepEqual(patches(), [{ properties: { st: { status: { name: "Bought" } } } }, { properties: { ur: { checkbox: true } } }]);
+        await assert.rejects(call("notion", "mark_done", { item_id: ITEM, property: "Name" }), /Name isn't a status or checkbox property of its database: it has Status, Urgent\./);
+        await assert.rejects(call("notion", "mark_done", { item_id: ITEM, property: "__proto__" }), /isn't a status or checkbox property/);
+        schema = { Name: NAME, Done: { id: "dn", name: "Done", type: "checkbox", checkbox: {} } };
+        assert.deepEqual(await call("notion", "mark_done", { item_id: ITEM }), { id: ITEM, property: "Done", value: true });
+        schema = { Name: NAME, Done: { id: "dn", name: "Done", type: "checkbox", checkbox: {} }, Bought: { id: "bt", name: "Bought", type: "checkbox", checkbox: {} } };
+        await assert.rejects(call("notion", "mark_done", { item_id: ITEM }), /more than one way to mark done \(Done, Bought\): name one as property/);
+        assert.equal(patches().length, 3);
+        // Done already: an item Skipped (in the Complete group) or ticked is left as it is, with nothing sent.
+        schema = { Name: NAME, Status: STATUS, Done: { id: "dn", name: "Done", type: "checkbox", checkbox: {} } };
+        current = { ...page, properties: { ...page.properties, Status: { id: "st", type: "status", status: { id: "o4", name: "Skipped" } }, Done: { id: "dn", type: "checkbox", checkbox: true } } };
+        assert.deepEqual(await call("notion", "mark_done", { item_id: ITEM }), { id: ITEM, property: "Status", value: "Skipped" });
+        assert.deepEqual(await call("notion", "mark_done", { item_id: ITEM, property: "Done" }), { id: ITEM, property: "Done", value: true });
+        assert.equal(patches().length, 3);
+        for (const s of fake.seen) assert.ok(!JSON.stringify(s.body ?? {}).match(/archived|in_trash/), "nothing archives");
+      } finally {
+        fake.restore();
+      }
+    });
+
+    test("adds an item with its title and plain property values; refuses a property it doesn't know or can't set", async () => {
+      await connect();
+      const fake = fakeNotion((method, url) => {
+        if (method === "GET" && url.pathname === `/v1/databases/${DB}`) return Response.json(database({ Name: NAME, Status: STATUS, Count: { id: "co", name: "Count", type: "number", number: {} }, Due: { id: "du", name: "Due", type: "date", date: {} }, Who: { id: "wh", name: "Who", type: "people", people: {} }, Tags: { id: "tg", name: "Tags", type: "multi_select", multi_select: { options: [{ id: "t1", name: "Dairy" }] } } }));
+        if (method === "POST" && url.pathname === "/v1/pages") return Response.json({ ...page, id: ITEM });
+        return Response.json({ message: "no" }, { status: 400 });
+      });
+      try {
+        assert.deepEqual(await call("notion", "add_item", { database_id: DB, title: "Bread", properties: { Count: 1, Due: "2026-12-24", Status: "In progress", Tags: ["Dairy"] } }), { id: ITEM, url: "https://www.notion.so/milk" });
+        const sent = fake.seen.find((s) => s.method === "POST")!.body;
+        assert.deepEqual(sent, { parent: { database_id: DB }, properties: { title: { title: [{ type: "text", text: { content: "Bread" } }] }, co: { number: 1 }, du: { date: { start: "2026-12-24" } }, st: { status: { name: "In progress" } }, tg: { multi_select: [{ name: "Dairy" }] } } });
+        await assert.rejects(call("notion", "add_item", { database_id: DB, title: "Bread", properties: { Price: 3 } }), /no property Price: it has Name, Status, Count, Due, Who, Tags/);
+        await assert.rejects(call("notion", "add_item", { database_id: DB, title: "Bread", properties: { Tags: ["Diary"] } }), /Tags has no option Diary: it has Dairy\. add_item doesn't add options\./);
+        await assert.rejects(call("notion", "add_item", { database_id: DB, title: "Bread", properties: { Due: "12/24/2026" } }), /Due is a date property: give it an ISO date/);
+        await assert.rejects(call("notion", "add_item", { database_id: DB, title: "Bread", properties: { Who: "Ann" } }), /Who is a people property, which add_item can't set/);
+        await assert.rejects(call("notion", "add_item", { database_id: DB, title: "Bread", properties: { Count: "one" } }), /Count is a number property: give it a number/);
+        assert.equal(fake.seen.filter((s) => s.method === "POST").length, 1, "nothing is sent for a refused item");
+      } finally {
+        fake.restore();
+      }
+    });
+
+    test("health on Accounts: no key needs setup; nothing shared says so and how to share; a key Notion refuses is expired", async () => {
+      await installFrom(t.platform, join(SEEDS, "notion"));
+      t.platform.approveGrants(USER, "notion");
+      let answer = (): Response => Response.json({ object: "list", results: [], has_more: false, next_cursor: null });
+      const fake = fakeNotion(() => answer());
+      const health = async () => {
+        const { status, detail } = await t.platform.connectionHealth(USER, "notion");
+        return { status, detail };
+      };
+      try {
+        assert.deepEqual(await health(), { status: "needs_setup", detail: "needs NOTION_TOKEN" });
+        const asked = JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "notion")!.files["capability.json"])).requires.secrets[0].description;
+        assert.match(asked, /^An internal connection token \(recommended\).*••• › Connections.*Or, the quick way, a personal access token/);
+        assert.equal(fake.seen.length, 0, "no key: nothing is sent");
+        t.platform.setSecret(USER, "notion", "NOTION_TOKEN", TOKEN);
+        const empty = await health();
+        assert.equal(empty.status, "connected", "an empty answer isn't a broken connection");
+        assert.match(empty.detail!, /no database is shared with it yet\. .*open the database, then ••• › Connections, and add this connection/);
+        assert.match((await call("notion", "list_databases")).hint, /It sees no database yet\. .*••• › Connections/);
+        answer = () => Response.json({ object: "list", results: [database({ Name: NAME })], has_more: false, next_cursor: null });
+        assert.deepEqual(await health(), { status: "connected", detail: "Sees one database, such as Groceries." });
+        answer = () => Response.json({ object: "error", status: 401, code: "unauthorized", message: "API token is invalid." }, { status: 401 });
+        const refused = await health();
+        assert.equal(refused.status, "expired");
+        assert.match(refused.detail!, /has run out \(a personal access token lasts at most a year\)/);
+        await assert.rejects(call("notion", "list_databases"), /Notion refused the key/);
+        answer = () => new Response("egress denied: api.notion.com is not in this capability's approved hosts", { status: 403 });
+        await assert.rejects(call("notion", "list_databases"), /Hewn didn't send the request: api\.notion\.com is not in this capability's approved hosts\.$/);
       } finally {
         fake.restore();
       }
