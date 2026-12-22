@@ -12,7 +12,7 @@ To let a tool use your account with a service, mention the service when you ask 
 
 The proposal says it **needs a new connection**, and Hewn builds the connection first, then the tool that uses it. Or start from the connection: **Connections → Add a connection**, name the service, and describe what you want from it.
 
-One ships with Hewn: [GitHub](#hewns-github-connection), under **+ New** › **Or install** › **One of Hewn's tools**.
+Two ship with Hewn, under **+ New** › **Or install** › **One of Hewn's tools**: [GitHub](#hewns-github-connection) and [Telegram](#hewns-telegram-connection).
 
 An agent you let make new tools can make a connection too. While it waits for [your approval](building-tools.md#your-approval), it's on Connections with the icon its build drew and the words **waits for your approval**, and in the [Inbox](using-hewn.md#the-inbox). Click it to open its build page, where you allow it or not.
 
@@ -38,6 +38,21 @@ Hewn's own GitHub connection reads issues and writes nothing to GitHub:
 It asks to reach `api.github.com` and for a fine-grained token. Make one at [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new): under **Repository access** choose **Public repositories**, and leave every permission off. GitHub then lets it read every public repository, and nothing else. Paste it in the connection's **Set up** on Connections. A token GitHub refuses (wrong, expired or revoked) shows as **expired** there, with where to make a new one.
 
 On its own it shows nothing on Home. Ask for a tool that uses it ("Show the open issues of hewntools/hewn on Home"), or let an agent call it.
+
+## Hewn's Telegram connection
+
+Hewn's own Telegram connection sends messages to you, and does nothing else:
+- **send_message:** a message, as plain text, to your own chat with your bot. It takes no destination, so it can't reach any other chat. `silent` sends it without a sound.
+- **forget_chat:** forgets your chat, for when the one it learned isn't yours. The next message you write to the bot sets it again.
+
+It asks to reach `api.telegram.org` and for a bot's token. To set it up:
+1. In Telegram, write `/newbot` to [@BotFather](https://t.me/BotFather), and pick a name and a username for your bot.
+2. Paste the token BotFather gives you in the connection's **Set up** on Accounts.
+3. Open your new bot in Telegram and write it any message.
+
+A bot can only message someone who wrote to it first. The connection reads that one message to learn your chat, and keeps it. Until then its health says to write to the bot. Once it knows your chat, its health names it ("Sends to Ada (@ada)"), and it reads no more messages. Write to your bot before anyone else can: whoever writes first is the chat it learns.
+
+Ask for a tool that uses it ("Message me on Telegram when a build fails"), or let an agent call it.
 
 ## Health
 

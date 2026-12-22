@@ -1,0 +1,127 @@
+{
+  "id": "telegram",
+  "name": "Telegram",
+  "purpose": "Send messages to you on Telegram, from your own bot to your own chat. It sends to that one chat and nowhere else, and reads no messages once it knows the chat.",
+  "description": "A connection to Telegram's Bot API through a bot you make with BotFather. A bot can only message someone who wrote to it first, so you write to your bot once, and the connection reads that one message to learn your chat and keeps it. From then on it sends to that chat: its send operation takes no destination. It reads no messages after that.",
+  "abi": "2.8",
+  "license": "Apache-2.0",
+  "kind": "connection",
+  "hue": 200,
+  "tags": [
+    "telegram",
+    "messages",
+    "notifications"
+  ],
+  "requires": {
+    "hosts": [
+      "api.telegram.org"
+    ],
+    "secrets": [
+      {
+        "name": "TELEGRAM_BOT_TOKEN",
+        "description": "Your bot's token. In Telegram, write /newbot to @BotFather, pick a name and a username for the bot, and paste the token it gives you (it looks like 123456789:AA…). Then open your new bot and write it any message once: that is the chat it sends to."
+      }
+    ]
+  },
+  "operations": [
+    {
+      "name": "health",
+      "description": "Whether Telegram takes the token, and which chat it sends to. Until you have written to your bot, it says so. The first time it finds your message, it keeps your chat.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "connected",
+              "expired",
+              "broken"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "send_message",
+      "description": "Send a message to your own chat with the bot, as plain text (no formatting, no link previews). It takes no destination: it can only reach your chat. `silent` sends it without a sound.",
+      "version": 1,
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "silent": {
+            "type": "boolean"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "sent",
+          "message_id",
+          "to"
+        ],
+        "properties": {
+          "sent": {
+            "type": "boolean"
+          },
+          "message_id": {
+            "type": "integer"
+          },
+          "to": {
+            "type": "string",
+            "description": "Whose chat it went to."
+          }
+        }
+      }
+    },
+    {
+      "name": "forget_chat",
+      "description": "Forget the chat it sends to. The next message you write to the bot sets it again: use it when the chat it learned isn't yours.",
+      "version": 1,
+      "sideEffect": "destructive",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "forgot"
+        ],
+        "properties": {
+          "forgot": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The chat it forgot; null when it knew none."
+          }
+        }
+      }
+    }
+  ]
+}
