@@ -18,11 +18,16 @@
     "reaches": "GitHub's API (api.github.com) with your token, to read issues and the token's own account.",
     "findings": [
       {
+        "kind": "warn",
+        "title": "Passes on what anyone wrote on GitHub",
+        "detail": "Issue and comment text is written by whoever opened or commented on it, and goes as it is to the tools and agents that call this connection."
+      },
+      {
         "kind": "ok",
         "title": "Writes nothing to GitHub",
         "detail": "Every request it makes is a GET, and it has no operation that creates, changes or deletes.",
         "file": "src/index.ts",
-        "line": 2
+        "line": 23
       },
       {
         "kind": "ok",

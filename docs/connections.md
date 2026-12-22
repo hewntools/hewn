@@ -31,11 +31,13 @@ Hewn hides a key where a connection hands it out in a result, an error or a log 
 ## Hewn's GitHub connection
 
 Hewn's own GitHub connection reads issues and writes nothing to GitHub:
-- **list_issues:** a repository's issues, all of them or those one person opened (pull requests are left out)
+- **list_issues:** a repository's issues, open, closed or all of them, and only those one person opened if you name them (pull requests are left out)
 - **get_issue:** one issue with its state, labels, milestone and comments
 - **get_account:** whose token it holds
 
-It asks to reach `api.github.com` and for a fine-grained token. Make one at [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new): under **Repository access** choose **Public repositories**, and leave every permission off. GitHub then lets it read every public repository, and nothing else. A token it refuses (wrong, expired or revoked) shows as **expired** on Accounts, with where to make a new one.
+It asks to reach `api.github.com` and for a fine-grained token. Make one at [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new): under **Repository access** choose **Public repositories**, and leave every permission off. GitHub then lets it read every public repository, and nothing else. Paste it in the connection's **Set up** on Accounts. A token GitHub refuses (wrong, expired or revoked) shows as **expired** there, with where to make a new one.
+
+On its own it shows nothing on Home. Ask for a tool that uses it ("Show the open issues of hewntools/hewn on Home"), or let an agent call it.
 
 ## Health
 

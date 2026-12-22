@@ -243,6 +243,47 @@ describe("seeds", () => {
       }
     });
 
+    test("an issue's comments come a hundred at a time, up to three pages; comment_count says how many it has", async () => {
+      await connect();
+      const fake = fakeGitHub((url) => {
+        const [, , , , , number, comments] = url.pathname.split("/");
+        const total = Number(number);
+        if (!comments) return Response.json(issue(total, { comments: total }));
+        const page = Number(url.searchParams.get("page"));
+        const count = Math.max(0, Math.min(100, total - (page - 1) * 100));
+        const more = page * 100 < total;
+        const body = Array.from({ length: count }, (_, i) => ({ user: { login: "c" }, body: `Comment ${(page - 1) * 100 + i + 1}`, created_at: "2026-12-02T10:00:00Z", html_url: "https://github.com/o/r/issues/1#c" }));
+        return Response.json(body, { headers: more ? { link: `<https://api.github.com/repositories/1/issues/${total}/comments?per_page=100&page=${page + 1}>; rel="next"` } : {} });
+      });
+      try {
+        const pages = () => fake.seen.filter((s) => s.url.pathname.endsWith("/comments")).map((s) => s.url.searchParams.get("page"));
+        const some = await call("github", "get_issue", { repo: "o/r", number: 250 });
+        assert.deepEqual([some.comment_count, some.comments.length, some.comments.at(-1).body], [250, 250, "Comment 250"]);
+        assert.deepEqual(pages(), ["1", "2", "3"], "the last page has no next");
+        fake.seen.length = 0;
+        const many = await call("github", "get_issue", { repo: "o/r", number: 450 });
+        assert.deepEqual([many.comment_count, many.comments.length, many.comments.at(-1).body], [450, 300, "Comment 300"]);
+        assert.deepEqual(pages(), ["1", "2", "3"], "it stops after three pages");
+      } finally {
+        fake.restore();
+      }
+    });
+
+    test("Hewn's own refusal and GitHub's rate limit each say so", async () => {
+      await connect();
+      let answer = () => new Response("egress denied: api.github.com is not in this capability's approved hosts", { status: 403 });
+      const fake = fakeGitHub(() => answer());
+      try {
+        await assert.rejects(call("github", "list_issues", { repo: "o/r" }), /failed: Hewn didn't send the request: api\.github\.com is not in this capability's approved hosts\.$/);
+        answer = () => Response.json({ message: "API rate limit exceeded" }, { status: 403, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(Date.parse("2026-12-22T15:30:00Z") / 1000) } });
+        await assert.rejects(call("github", "list_issues", { repo: "o/r" }), /GitHub's rate limit for this token is used up until 2026-12-22 15:30 UTC\./);
+        answer = () => Response.json({ message: "Resource not accessible by personal access token" }, { status: 403 });
+        await assert.rejects(call("github", "list_issues", { repo: "o/r" }), /GitHub answered 403 for The repository o\/r: Resource not accessible by personal access token\./);
+      } finally {
+        fake.restore();
+      }
+    });
+
     test("health on Accounts: no token needs setup, with the token's description saying where to make one; connected names the account; a token GitHub refuses is expired, saying what to do", async () => {
       await installFrom(t.platform, join(SEEDS, "github"));
       t.platform.approveGrants(USER, "github");
