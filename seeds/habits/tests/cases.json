@@ -1,4 +1,5 @@
 [
+  { "name": "the daily brief's lines: none while there are no habits", "operation": "brief_lines", "input": {}, "expect": { "lines": [] } },
   { "name": "nothing yet", "operation": "widget_today", "input": {},
     "expect": { "count": 0, "total": 0, "all": false, "chain": false, "next": null, "four": [], "text": "No habits yet." } },
   { "name": "add a habit", "operation": "add_habit", "input": { "name": "Stretch" }, "expect": { "habitId": "$any" } },
@@ -21,5 +22,6 @@
   { "name": "unknown habit", "operation": "check_in", "input": { "habitId": "nope" }, "expectError": true },
   { "name": "rejects a bad date", "operation": "get_day", "input": { "date": "1 October" }, "expectError": true },
   { "name": "rejects an empty name", "operation": "add_habit", "input": { "name": "" }, "expectError": true },
+  { "name": "the daily brief's lines: none for habits added today, with no check-ins before it", "operation": "brief_lines", "input": {}, "expect": { "lines": [] } },
   { "name": "undo of nothing", "operation": "undo_check_in", "input": { "habitId": "nope" }, "expect": { "undone": false } }
 ]

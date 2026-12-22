@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { type Agent, SCOPES, USER } from "@hewntools/core/auth.ts";
-import { readSample, scanFiles } from "@hewntools/core/bundle.ts";
+import { packBundle, readSample, scanFiles, suggestedScheduleProblems, unpackBundle } from "@hewntools/core/bundle.ts";
 import { text } from "@hewntools/core/files.ts";
 import { readShelf } from "@hewntools/cli/shelf.ts";
 import { BLUR_PAD, widgetData as auroraWidget } from "../seeds/aurora-watch/src/widget.ts";
@@ -24,8 +24,8 @@ describe("seeds", () => {
 
   for (const id of readdirSync(SEEDS, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)) {
     test(`${id} installs and passes its own tests`, async () => {
-      // The tools it calls are installed first, as on the shelf.
-      const needs = (JSON.parse(readFileSync(join(SEEDS, id, "capability.json"), "utf8")).requires?.capabilities ?? []) as { id: string }[];
+      // The tools it needs are installed first, as on the shelf; one it can do without (optional) isn't.
+      const needs = ((JSON.parse(readFileSync(join(SEEDS, id, "capability.json"), "utf8")).requires?.capabilities ?? []) as { id: string; optional?: boolean }[]).filter((d) => !d.optional);
       for (const d of needs) assert.equal((await installFrom(t.platform, join(SEEDS, d.id))).status, "promoted", d.id);
       const r = await installFrom(t.platform, join(SEEDS, id));
       assert.equal(r.status, "promoted");
@@ -58,6 +58,61 @@ describe("seeds", () => {
     await installFrom(t.platform, join(SEEDS, "github"));
     assert.deepEqual(card("issue-tracker").missing, []);
     assert.equal((await t.platform.hubStage(USER, shelf, "issue-tracker")).asks.tools[0].installed, true);
+  });
+
+  test("the Official shelf: a listing's suggested schedules pass the shelf's own check", () => {
+    for (const x of readShelf(SEEDS).tools) assert.deepEqual(suggestedScheduleProblems(x.listing.schedules, JSON.parse(text(x.files["capability.json"]))), [], x.id);
+    const aurora = readShelf(SEEDS).tools.find((x) => x.id === "aurora-watch")!;
+    assert.deepEqual(aurora.listing.schedules, [{ operation: "fetch_tonight", cadence: "daily 18:00", why: "so tonight is ready when you look" }]);
+    assert.doesNotMatch(aurora.listing.summary.message, /add a schedule/, "the listing no longer says to add it by hand");
+  });
+
+  test("the shelf's own check refuses a suggested schedule for a destructive operation, one the tool doesn't have, a connection's sign-in, one that needs input, a bad or too frequent cadence, no reason, or an operation twice", () => {
+    const m = JSON.parse(readFileSync(join(SEEDS, "aurora-watch", "capability.json"), "utf8"));
+    const s = (x: object) => ({ operation: "fetch_tonight", cadence: "daily 18:00", why: "so tonight is ready", ...x });
+    const one = (x: object) => suggestedScheduleProblems([s(x)], m);
+    assert.match(one({ operation: "set_place" }).join(), /set_place is destructive/);
+    assert.match(one({ operation: "fetch_tomorrow" }).join(), /no such operation/);
+    assert.match(one({ cadence: "now and then" }).join(), /cadence must be/);
+    assert.match(one({ cadence: "* * * * *" }).join(), /at most every/);
+    assert.match(one({ why: " " }).join(), /say why/);
+    assert.match(suggestedScheduleProblems([s({}), s({ cadence: "daily 06:00" })], m).join(), /suggested twice/);
+    assert.match(suggestedScheduleProblems(Array.from({ length: 6 }, () => s({})), m).join(), /at most 5/);
+    assert.match(suggestedScheduleProblems([s({ operation: "connect" })], { kind: "connection", operations: [{ name: "connect", version: 1, sideEffect: "write" }] } as never).join(), /sign-in/);
+    // It runs with {}: a write operation whose newest version needs a field can't be suggested.
+    const add = (version: number, required: string[]) => ({ name: "add_note", version, sideEffect: "write", inputSchema: { type: "object", properties: { text: { type: "string" } }, required } });
+    assert.match(suggestedScheduleProblems([s({ operation: "add_note" })], { operations: [add(1, []), add(2, ["text"])] } as never).join(), /add_note needs input/);
+    assert.deepEqual(suggestedScheduleProblems([s({ operation: "add_note" })], { operations: [add(1, ["text"]), add(2, [])] } as never), []);
+    assert.deepEqual(suggestedScheduleProblems(undefined, m), []);
+  });
+
+  test("Aurora Watch from the shelf: the install sheet offers its evening fetch; left on, it's set up once live and runs; turned off, no schedule exists", async () => {
+    const shelf = readShelf(SEEDS).tools;
+    const sheet = await t.platform.hubStage(USER, shelf, "aurora-watch");
+    assert.deepEqual(sheet.schedules, [{ operation: "fetch_tonight", cadence: "daily 18:00", why: "so tonight is ready when you look" }]);
+    // Only one the sheet showed is set up.
+    await assert.rejects(t.platform.installBundle(USER, sheet.token, { name: "Aurora Watch", schedules: ["set_place"] }), /isn't one of the schedules it suggests/);
+    const off = await t.platform.settle((await t.platform.installBundle(USER, sheet.token, { name: "Aurora Watch", schedules: [] })).buildId);
+    assert.equal(off.status, "promoted", off.log.join("\n"));
+    assert.deepEqual(t.platform.listSchedules(USER, "aurora-watch"), [], "turned off: none");
+
+    const on = await t.platform.hubStage(USER, shelf, "aurora-watch");
+    const done = await t.platform.settle((await t.platform.installBundle(USER, on.token, { name: "Aurora Watch 2", schedules: ["fetch_tonight"] })).buildId);
+    assert.equal(done.status, "promoted", done.log.join("\n"));
+    const [s, ...more] = t.platform.listSchedules(USER, "aurora-watch-2");
+    assert.deepEqual([s.operation, s.cadence, s.status, s.createdBy, more.length], ["fetch_tonight", "daily 18:00", "active", USER.id, 0], "on Info › Schedules, as one the owner added");
+    t.platform.approveGrants(USER, "aurora-watch-2");
+    assert.deepEqual(await t.platform.runScheduleNow(USER, s.id), { ok: true, outcome: "ok" }, "it runs (no place yet: it fetches nothing)");
+  });
+
+  test("a file or a link suggests no schedules: its own sidecar can't, and none is set up", async () => {
+    // Hewn's own file of it, schedules and all, handed in as a file.
+    const hub = await t.platform.hubStage(USER, readShelf(SEEDS).tools, "aurora-watch");
+    const { files, sidecar } = unpackBundle((await t.platform.blobs.get(`bundles/${hub.token}.zip`))!);
+    assert.equal(sidecar.schedules?.length, 1);
+    const sheet = await t.platform.stageBundle(USER, packBundle(files, sidecar), { from: "file" });
+    assert.deepEqual(sheet.schedules, []);
+    await assert.rejects(t.platform.installBundle(USER, sheet.token, { name: "Aurora Watch", schedules: ["fetch_tonight"] }), /suggests no schedules/);
   });
 
   test("macOS metadata files (._*, .DS_Store) are ignored, not refused", async () => {
@@ -632,6 +687,116 @@ describe("seeds", () => {
         fake.restore();
       }
     });
+
+    describe("daily brief", () => {
+      const day = (n: number) => {
+        const d = new Date();
+        d.setDate(d.getDate() + n);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      };
+      const heading = () => `Your brief for ${new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}.`;
+      /** The Telegram connection, set up and paired with Ada's chat; `blocked` makes Telegram refuse to deliver. */
+      const paired = async () => {
+        await setUp();
+        let code = "";
+        const state = { blocked: false };
+        const fake = fakeTelegram((method, body) => {
+          if (method === "getMe") return { username: "hewn_test_bot" };
+          if (method === "getUpdates") return body.offset || !code ? [] : [{ update_id: 1, message: { chat: ada, text: `/start ${code}` } }];
+          if (method === "sendMessage" && state.blocked) return new Response(JSON.stringify({ ok: false, error_code: 403, description: "Forbidden: bot was blocked by the user" }), { status: 403 });
+          return { message_id: 90 + fake.seen.length, chat: { id: body.chat_id } };
+        });
+        code = (await call("telegram", "pairing_code")).code;
+        assert.equal((await health()).status, "connected");
+        const from = fake.seen.length;
+        return { fake, state, briefs: () => fake.seen.slice(from).filter((s) => s.method === "sendMessage").map((s) => s.body) };
+      };
+
+      test("with only the Telegram connection it is ready, and Send now delivers a brief; it keeps what it sent", async () => {
+        const { fake, briefs } = await paired();
+        try {
+          const shelf = readShelf(SEEDS).tools;
+          assert.deepEqual(t.platform.hubCards(USER, shelf).find((c) => c.id === "daily-brief")!.missing, [], "the tools it reads lines from are optional");
+          await installFrom(t.platform, join(SEEDS, "daily-brief"));
+          t.platform.approveGrants(USER, "daily-brief");
+          const preview = await call("daily-brief", "preview");
+          assert.deepEqual(preview.tools, [
+            { id: "habits", name: "Habits", answered: false },
+            { id: "issue-tracker", name: "Issue Tracker", answered: false },
+          ]);
+          const sent = await call("daily-brief", "send_brief");
+          assert.deepEqual([sent.sent, sent.lines, sent.to], [true, 0, "Ada Lovelace (@ada)"]);
+          assert.deepEqual(briefs(), [{ chat_id: 4242, text: `${heading()}\n\nNothing from your tools today.`, link_preview_options: { is_disabled: true } }]);
+          const kept = (await call("daily-brief", "list_sent")).sent;
+          assert.deepEqual(kept.map((s: { by: string; to: string; error: null; lines: number }) => [s.by, s.to, s.error, s.lines]), [["you", "Ada Lovelace (@ada)", null, 0]]);
+          assert.match((await call("daily-brief", "widget_brief")).text, /^Brief sent Today \d\d:\d\d to Ada Lovelace \(@ada\): nothing from your tools\.$/);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("Habits and Issue Tracker add their lines once the owner allows them; a line turned off is left out", async () => {
+        const { fake, briefs } = await paired();
+        try {
+          await installFrom(t.platform, join(SEEDS, "daily-brief"));
+          t.platform.approveGrants(USER, "daily-brief");
+          // Installed after the brief: not allowed yet, so not read, and no error.
+          await installFrom(t.platform, join(SEEDS, "habits"));
+          const read = (await call("habits", "add_habit", { name: "Read" })).habitId;
+          const walk = (await call("habits", "add_habit", { name: "Walk" })).habitId;
+          for (const n of [-3, -2, -1]) await call("habits", "check_in", { habitId: read, date: day(n) });
+          await call("habits", "check_in", { habitId: walk, date: day(-2) });
+          assert.deepEqual((await call("daily-brief", "preview")).tools.map((x: { answered: boolean }) => x.answered), [false, false]);
+          t.platform.approveGrants(USER, "daily-brief");
+          await installFrom(t.platform, join(SEEDS, "github"));
+          await installFrom(t.platform, join(SEEDS, "issue-tracker"));
+          t.platform.approveGrants(USER, "issue-tracker");
+          await call("issue-tracker", "save_issues", { repo: "o/r", issues: [{ number: 7, title: "Crash on start", state: "open", labels: [] }] });
+          await call("issue-tracker", "set_note", { repo: "o/r", number: 7, priority: "urgent" });
+          t.platform.approveGrants(USER, "daily-brief");
+
+          const preview = await call("daily-brief", "preview");
+          assert.deepEqual(
+            preview.lines.map((l: { tool: string; id: string; text: string; on: boolean }) => [l.tool, l.id, l.text, l.on]),
+            [
+              ["habits", "yesterday", "Habits yesterday: 1 of 2 done. Missed: Walk.", true],
+              ["habits", "streaks", "Streaks: Read, 3 days.", true],
+              ["issue-tracker", "attention", "Issues: 1 needs you. First: r#7 Crash on start (urgent).", true],
+            ],
+          );
+          await call("daily-brief", "set_line", { tool: "habits", line: "streaks", on: false });
+          const sent = await call("daily-brief", "send_brief");
+          assert.equal(sent.lines, 2);
+          assert.equal(briefs()[0].text, `${heading()}\n\n• Habits yesterday: 1 of 2 done. Missed: Walk.\n• Issues: 1 needs you. First: r#7 Crash on start (urgent).`);
+          assert.equal((await call("daily-brief", "preview")).lines[1].on, false, "still listed, marked off");
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("a schedule sends it; a send Telegram refuses fails the run and is kept with why", async () => {
+        const { fake, state, briefs } = await paired();
+        try {
+          await installFrom(t.platform, join(SEEDS, "daily-brief"));
+          t.platform.approveGrants(USER, "daily-brief");
+          const s = t.platform.createSchedule(USER, { capabilityId: "daily-brief", operation: "send_brief", cadence: "daily 07:00" });
+          assert.deepEqual(await t.platform.runDueSchedules(s.nextRunAt!), [{ id: s.id, ok: true, what: "daily-brief/send_brief" }]);
+          assert.equal(briefs().length, 1);
+          state.blocked = true;
+          const next = t.platform.listSchedules(USER, "daily-brief").find((x) => x.id === s.id)!;
+          const [run] = await t.platform.runDueSchedules(next.nextRunAt!);
+          assert.equal(run.ok, false);
+          const kept = (await call("daily-brief", "list_sent")).sent;
+          assert.deepEqual(kept.map((x: { by: string; error: string | null }) => [x.by, x.error === null]), [["schedule", false], ["schedule", true]]);
+          assert.match(kept[0].error, /^Telegram won.t deliver to your chat: you blocked the bot or deleted its chat/, "the connection's own words");
+          const w = await call("daily-brief", "widget_brief");
+          assert.equal(w.failed, true);
+          assert.equal(w.sent.to, "Ada Lovelace (@ada)", "the last brief that went is still shown");
+        } finally {
+          fake.restore();
+        }
+      });
+    });
   });
 
   describe("todoist", () => {
@@ -779,6 +944,9 @@ describe("seeds", () => {
     };
     const TOKEN_PATH = "/personalapitoken-service/personal-api/personal-api-key/token";
     const shelfManifest = () => JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "garmin")!.files["capability.json"]));
+    const NO_NIGHT = { date: null, sleep_s: null, nap_s: null, deep_s: null, light_s: null, rem_s: null, awake_s: null, score: null, start_gmt: null, end_gmt: null, start_local: null, end_local: null, avg_hr: null, avg_respiration: null, avg_stress: null, awake_count: null };
+    /** Garmin's answers in the shape they came when probed, with made-up values (test/fixtures/garmin). */
+    const recorded = (name: string) => JSON.parse(readFileSync(resolve(import.meta.dirname, "fixtures/garmin", name), "utf8"));
 
     test("a connection that only reads: every operation reads, and it reaches the Personal API alone", () => {
       const m = shelfManifest();
@@ -795,7 +963,7 @@ describe("seeds", () => {
       const token = jwt(1);
       const fake = fakeGarmin((url) => {
         if (url.pathname === TOKEN_PATH) return new Response(`${token}\n`, { headers: { "content-type": "text/plain" } });
-        if (url.pathname === "/sleep-service/sleep/dailySleepSummariesByDate") return Response.json([{ calendarDate: "2026-12-21", sleepTimeSeconds: 27000 }]);
+        if (url.pathname === "/sleep-service/sleep/dailySleepSummariesByDate") return Response.json([{ id: 5, userProfilePK: 7, calendarDate: "2026-12-21", sleepTimeSeconds: 27000 }]);
         if (url.pathname === "/activitylist-service/activities/search/activities")
           return Response.json([{ activityId: 9, activityName: "Morning run", activityType: { typeKey: "running" }, startTimeLocal: "2026-12-21 07:00:00", duration: 1800.5, distance: 5000, calories: 400, averageHR: 150, maxHR: 170, steps: 5200, extra: 1 }]);
         if (url.pathname.startsWith("/usersummary-service/stats/steps/daily/")) return Response.json([{ calendarDate: "2026-12-21", totalSteps: 9000, stepGoal: 8000, totalDistance: 7000 }]);
@@ -805,7 +973,7 @@ describe("seeds", () => {
       });
       try {
         const sleep = await call("garmin", "get_sleep", { start: "2026-12-15", end: "2026-12-21" });
-        assert.deepEqual(sleep, { start: "2026-12-15", end: "2026-12-21", nights: [{ calendarDate: "2026-12-21", sleepTimeSeconds: 27000 }] });
+        assert.deepEqual(sleep, { start: "2026-12-15", end: "2026-12-21", nights: [{ ...NO_NIGHT, date: "2026-12-21", sleep_s: 27000 }] }, "by name, without Garmin's ids; null where Garmin said nothing");
         const asked = fake.seen.find((s) => s.url.pathname.startsWith("/sleep"))!.url.searchParams;
         assert.deepEqual([asked.get("startDate"), asked.get("endDate")], ["2026-12-15", "2026-12-21"]);
         const acts = await call("garmin", "list_activities", { start: "2026-12-15", end: "2026-12-21", limit: 1 });
@@ -817,8 +985,8 @@ describe("seeds", () => {
         assert.equal(steps.end, new Date(Date.now() + 86_400_000).toISOString().slice(0, 10), "up to tomorrow in UTC: today wherever you are, so last night is in it east of UTC too");
         assert.ok(fake.seen.find((s) => s.url.pathname.startsWith("/usersummary"))!.url.pathname.endsWith(`/${steps.start}/${steps.end}`));
         const recovery = await call("garmin", "get_recovery", { start: "2026-12-15", end: "2026-12-21" });
-        assert.deepEqual(recovery.hrv, [{ calendarDate: "2026-12-21", lastNightAvg: 52 }]);
-        assert.deepEqual(recovery.body_battery, [{ calendarDate: "2026-12-21", charged: 60, drained: 55 }], "without the intraday curve");
+        assert.deepEqual(recovery.hrv, [{ date: "2026-12-21", last_night_avg_ms: 52, weekly_avg_ms: null, last_night_5min_high_ms: null, status: null }]);
+        assert.deepEqual(recovery.body_battery, [{ date: "2026-12-21", charged: 60, drained: 55 }], "without the intraday curve");
         // One trade for the key; then every read is a GET with the token, to the Personal API alone.
         const trades = fake.seen.filter((s) => s.url.pathname === TOKEN_PATH);
         assert.deepEqual(trades.map((s) => [s.method, s.auth]), [["POST", `ApiKey ${KEY}`]]);
@@ -835,6 +1003,64 @@ describe("seeds", () => {
         await assert.rejects(call("garmin", "get_sleep"), /Garmin's answer for sleep from .* wasn't the list this connection reads: it sent an object with dailySleepDTOs, user\./);
         await assert.rejects(call("garmin", "get_recovery"), /\(under hrvSummaries\): it sent an object with dailySleepDTOs, user\./);
         assert.equal(fake.seen.length, before);
+      } finally {
+        fake.restore();
+      }
+    });
+
+    test("sleep and recovery in Garmin's recorded shapes come out by name and type, as their output schemas say; Garmin's ids, profile and device numbers stay out (follow-up to #474)", async () => {
+      await installFrom(t.platform, join(SEEDS, "garmin"));
+      t.platform.setSecret(USER, "garmin", "GARMIN_API_KEY", KEY);
+      t.platform.approveGrants(USER, "garmin");
+      const fake = fakeGarmin((url) => {
+        if (url.pathname === TOKEN_PATH) return new Response(jwt(2));
+        if (url.pathname === "/sleep-service/sleep/dailySleepSummariesByDate") return Response.json(recorded("sleep.json"));
+        if (url.pathname.startsWith("/hrv-service/hrv/daily/")) return Response.json(recorded("hrv.json"));
+        if (url.pathname === "/wellness-service/wellness/bodyBattery/reports/daily") return Response.json(recorded("body-battery.json"));
+        return Response.json({ message: "Not Found" }, { status: 404 });
+      });
+      try {
+        const sleep = await call("garmin", "get_sleep", { start: "2026-12-16", end: "2026-12-22" });
+        assert.deepEqual(sleep.nights, [
+          {
+            date: "2026-12-21",
+            sleep_s: 26460,
+            nap_s: 1200,
+            deep_s: 5400,
+            light_s: 14760,
+            rem_s: 6300,
+            awake_s: 1800,
+            score: 84,
+            start_gmt: "2026-12-20T23:00:00.000Z",
+            end_gmt: "2026-12-21T06:51:00.000Z",
+            start_local: "2026-12-21 00:00:00",
+            end_local: "2026-12-21 07:51:00",
+            avg_hr: 52,
+            avg_respiration: 14.5,
+            avg_stress: 17.25,
+            awake_count: 2,
+          },
+          { ...NO_NIGHT, date: "2026-12-22", sleep_s: 21000, deep_s: 3600, light_s: 13200, rem_s: 4200, awake_s: 1200, start_gmt: "2026-12-22T00:00:00.000Z", end_gmt: "2026-12-22T06:10:00.000Z", start_local: "2026-12-22 01:00:00", end_local: "2026-12-22 07:10:00", awake_count: 1 },
+        ]);
+        const recovery = await call("garmin", "get_recovery", { start: "2026-12-16", end: "2026-12-22" });
+        assert.deepEqual(recovery.hrv, [
+          { date: "2026-12-21", last_night_avg_ms: 52, weekly_avg_ms: 48, last_night_5min_high_ms: 71, status: "BALANCED" },
+          { date: "2026-12-22", last_night_avg_ms: null, weekly_avg_ms: 47, last_night_5min_high_ms: null, status: "NONE" },
+        ]);
+        assert.deepEqual(recovery.body_battery, [{ date: "2026-12-21", charged: 61, drained: 55 }]);
+        // Nothing of Garmin's own numbering comes out: not the summary's id, the profile or the device.
+        const out = JSON.stringify([sleep, recovery]);
+        for (const id of ["90000001", "3300000001", "1797829200000", "1797915600000"]) assert.ok(!out.includes(id), `${id} came out`);
+        // What came out is what the output schemas say, field for field.
+        const ops = Object.fromEntries(shelfManifest().operations.map((o: { name: string; outputSchema: unknown }) => [o.name, o.outputSchema]));
+        const items = (op: string, field: string) => ops[op].properties[field].items;
+        for (const [op, field, rows] of [["get_sleep", "nights", sleep.nights], ["get_recovery", "hrv", recovery.hrv], ["get_recovery", "body_battery", recovery.body_battery]] as const) {
+          const schema = items(op, field);
+          for (const row of rows as Record<string, unknown>[]) {
+            assert.deepEqual(Object.keys(row), schema.required, `${op} ${field}: the fields the schema names, in its order`);
+            for (const [k, v] of Object.entries(row)) assert.ok(v === null || schema.properties[k].type.includes(typeof v), `${op} ${field}.${k} is a ${typeof v}`);
+          }
+        }
       } finally {
         fake.restore();
       }
@@ -974,23 +1200,91 @@ describe("seeds", () => {
       await connect();
       const fake = fakeNotion((method, url) => {
         if (method === "POST" && url.pathname === "/v1/search") return Response.json({ object: "list", results: [database({ Name: NAME, Status: STATUS, Tags: { id: "tg", name: "Tags", type: "multi_select", multi_select: { options: [{ id: "t1", name: "dairy" }] } } })], has_more: true, next_cursor: "c2" });
+        if (method === "GET" && url.pathname === `/v1/databases/${DB}`) return Response.json(database({ Name: NAME, Status: STATUS }));
         if (method === "POST" && url.pathname === `/v1/databases/${DB}/query`) return Response.json({ object: "list", results: [page], has_more: false, next_cursor: null });
         return Response.json({ object: "error", status: 404, code: "object_not_found", message: "Could not find database" }, { status: 404 });
       });
       try {
         const dbs = await call("notion", "list_databases", { page_size: 10 });
         assert.deepEqual(dbs, {
-          databases: [{ id: DB, title: "Groceries", url: "https://www.notion.so/groceries", properties: [{ name: "Name", type: "title" }, { name: "Status", type: "status", options: ["Not started", "In progress", "Bought", "Skipped"] }, { name: "Tags", type: "multi_select", options: ["dairy"] }] }],
+          databases: [{ id: DB, title: "Groceries", url: "https://www.notion.so/groceries", properties: [
+                { name: "Name", type: "title" },
+                {
+                  name: "Status",
+                  type: "status",
+                  options: ["Not started", "In progress", "Bought", "Skipped"],
+                  groups: [{ name: "To-do", options: ["Not started"] }, { name: "In progress", options: ["In progress"] }, { name: "Complete", options: ["Bought", "Skipped"] }],
+                },
+                { name: "Tags", type: "multi_select", options: ["dairy"] },
+              ],
+            },
+          ],
           next_cursor: "c2",
           hint: null,
         });
         assert.deepEqual(fake.seen[0].body, { filter: { property: "object", value: "database" }, page_size: 10 });
         const items = await call("notion", "list_items", { database_id: DB, cursor: "abc" });
-        assert.deepEqual(items.items, [{ id: ITEM, title: "Milk", url: "https://www.notion.so/milk", properties: { Name: "Milk", Status: "Not started", Tags: ["dairy"], Due: "2026-12-24", "Due end": "2026-12-26", Count: 2, Note: "Oat", Next: "2026-12-25" }, created_time: "2026-12-01T10:00:00.000Z", last_edited_time: "2026-12-02T10:00:00.000Z" }]);
+        assert.deepEqual(items.items, [{ id: ITEM, title: "Milk", url: "https://www.notion.so/milk", properties: { Name: "Milk", Status: "Not started", Tags: ["dairy"], Due: "2026-12-24", "Due end": "2026-12-26", Count: 2, Note: "Oat", Next: "2026-12-25" }, created_time: "2026-12-01T10:00:00.000Z", last_edited_time: "2026-12-02T10:00:00.000Z", done: false }]);
+        assert.equal(items.done_property, "Status");
         assert.equal(items.next_cursor, null);
-        assert.deepEqual(fake.seen[1].body, { page_size: 30, start_cursor: "abc" });
+        assert.deepEqual(fake.seen.at(-1)!.body, { page_size: 30, start_cursor: "abc" });
         await assert.rejects(call("notion", "list_items", { database_id: "33333333333333333333333333333333" }), /isn't there, or isn't shared with this connection\. With an internal connection token .*••• › Connections/);
         for (const s of fake.seen) assert.deepEqual([s.url.host, s.auth, s.version], ["api.notion.com", `Bearer ${TOKEN}`, "2022-06-28"]);
+      } finally {
+        fake.restore();
+      }
+    });
+
+    test("says whether each item is done by mark_done's rule, and lists only the items not done (or done) when asked", async () => {
+      await connect();
+      let schema: Record<string, unknown> = { Name: NAME, Status: STATUS };
+      const at = (status: { id: string; name: string } | null, extra: Record<string, unknown> = {}) => ({ ...page, properties: { ...page.properties, Status: { id: "st", type: "status", status }, ...extra } });
+      let results: unknown[] = [];
+      const fake = fakeNotion((method, url) => {
+        if (method === "GET" && url.pathname === `/v1/databases/${DB}`) return Response.json(database(schema));
+        if (method === "POST" && url.pathname === `/v1/databases/${DB}/query`) return Response.json({ object: "list", results, has_more: false, next_cursor: null });
+        return Response.json({ message: "no" }, { status: 400 });
+      });
+      const queries = () => fake.seen.filter((s) => s.method === "POST").map((s) => s.body);
+      const done = async (input: Record<string, unknown> = {}) => (await call("notion", "list_items", { database_id: DB, ...input })).items.map((i: { done: boolean | null }) => i.done);
+      try {
+        // A status: done for any option in its Complete group (Bought, Skipped), not for the others.
+        results = [at({ id: "o1", name: "Not started" }), at({ id: "o2", name: "In progress" }), at({ id: "o3", name: "Bought" }), at({ id: "o4", name: "Skipped" })];
+        assert.deepEqual(await done(), [false, false, true, true]);
+        assert.equal(queries().at(-1).filter, undefined, "no filter asked for, none sent");
+        // Not done: Notion leaves out every Complete option, so the cursor pages through open items only.
+        results = [];
+        await done({ done: false });
+        assert.deepEqual(queries().at(-1), { page_size: 30, filter: { and: [{ property: "st", status: { does_not_equal: "Bought" } }, { property: "st", status: { does_not_equal: "Skipped" } }] } });
+        await done({ done: true, page_size: 5 });
+        assert.deepEqual(queries().at(-1), { page_size: 5, filter: { or: [{ property: "st", status: { equals: "Bought" } }, { property: "st", status: { equals: "Skipped" } }] } });
+        // One checkbox and no status: the checkbox decides, as for mark_done.
+        schema = { Name: NAME, Got: { id: "gt", name: "Got", type: "checkbox", checkbox: {} } };
+        results = [at(null, { Got: { id: "gt", type: "checkbox", checkbox: true } }), at(null, { Got: { id: "gt", type: "checkbox", checkbox: false } })];
+        assert.deepEqual(await done(), [true, false]);
+        await done({ done: false });
+        assert.deepEqual(queries().at(-1).filter, { property: "gt", checkbox: { equals: false } });
+        // Two ways to mark done: null until one is named, and a filter on neither is refused with which there are.
+        schema = { Name: NAME, Status: STATUS, Got: { id: "gt", name: "Got", type: "checkbox", checkbox: {} } };
+        results = [at({ id: "o3", name: "Bought" }, { Got: { id: "gt", type: "checkbox", checkbox: false } })];
+        const both = await call("notion", "list_items", { database_id: DB });
+        assert.equal(both.done_property, "Status", "one status decides, a checkbox beside it doesn't count");
+        schema = { Name: NAME, Got: { id: "gt", name: "Got", type: "checkbox", checkbox: {} }, Paid: { id: "pd", name: "Paid", type: "checkbox", checkbox: {} } };
+        results = [at(null, { Got: { id: "gt", type: "checkbox", checkbox: true }, Paid: { id: "pd", type: "checkbox", checkbox: false } })];
+        const two = await call("notion", "list_items", { database_id: DB });
+        assert.deepEqual([two.done_property, two.items[0].done], [null, null]);
+        const sent = queries().length;
+        await assert.rejects(call("notion", "list_items", { database_id: DB, done: false }), /more than one way to mark done \(Got, Paid\): name one as property/);
+        assert.equal(queries().length, sent, "nothing is queried for a filter it can't apply");
+        assert.deepEqual(await done({ property: "Paid" }), [false]);
+        await assert.rejects(call("notion", "list_items", { database_id: DB, property: "Name" }), /Name isn't a status or checkbox property of its database: it has Got, Paid\./);
+        // A status with no Complete option: nothing is done, and only-done asks Notion nothing.
+        schema = { Name: NAME, Status: { ...STATUS, status: { ...STATUS.status, groups: STATUS.status.groups.slice(0, 2) } } };
+        results = [at({ id: "o3", name: "Bought" })];
+        assert.deepEqual(await done(), [false]);
+        const none = queries().length;
+        assert.deepEqual(await call("notion", "list_items", { database_id: DB, done: true }), { database_id: DB, done_property: "Status", items: [], next_cursor: null });
+        assert.equal(queries().length, none);
       } finally {
         fake.restore();
       }

@@ -310,6 +310,18 @@ export const operations = {
     return { count: issues.length, issues };
   },
 
+  // A line for the daily brief (seeds/daily-brief): the same list as needs_attention, told in one line.
+  "brief_lines@1"(_input: unknown, { db }: Ctx) {
+    const following = Number((db.prepare("SELECT COUNT(*) AS n FROM follows").get() as { n: number }).n);
+    if (following === 0) return { lines: [] };
+    const all = attention(db);
+    const top = all[0];
+    const text = top
+      ? `Issues: ${plural(all.length, "needs you", "need you")}. First: ${top.repo.split("/")[1]}#${top.number} ${top.title} (${top.reasons[0].toLowerCase()}).`
+      : "Issues: nothing needs you.";
+    return { lines: [{ id: "attention", label: "Issues that need you", text: text.slice(0, 300) }] };
+  },
+
   "widget_attention@1"(_input: unknown, { db }: Ctx) {
     const all = attention(db);
     const following = Number((db.prepare("SELECT COUNT(*) AS n FROM follows").get() as { n: number }).n);

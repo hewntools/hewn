@@ -13,7 +13,8 @@
     "garmin",
     "todoist",
     "issue-tracker",
-    "notion"
+    "notion",
+    "daily-brief"
   ],
   "firstRun": [
     "habits",

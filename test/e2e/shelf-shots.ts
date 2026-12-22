@@ -92,6 +92,46 @@ const LIVED: Record<string, () => Promise<void>> = {
     for (const [i, p] of plants.entries()) await call("plant-log", "water", { plant_ids: [p.id], date: day(-(ago[i % ago.length])) });
   },
 };
+/** Install a shelf tool with its sample data, its grants allowed, as the loop below does; one already installed is left. */
+async function installShelf(id: string) {
+  if (t.platform.list(USER).some((c) => c.id === id)) return;
+  const preview = await api(`/hub/${id}/stage`, "POST");
+  const b = await settle((await api(`/bundles/${preview.token}/install`, "POST", { name: preview.name, sample: true })).buildId);
+  if (b.status !== "promoted") throw new Error(`${id}: ${b.log.join("\n")}`);
+  await api(`/capabilities/${id}/grants/approve`, "POST");
+  if (id === "github") t.platform.setSecret(USER, "github", "GITHUB_TOKEN", "github_pat_placeholder_for_screenshots");
+  await LIVED[id]?.();
+}
+/**
+ * Before a tool that reads others: those others, in use. Daily Brief reads Habits and Issue Tracker, and sends through
+ * the Telegram connection, paired here with a made-up chat on a fake api.telegram.org; one brief is sent, so its widget
+ * has one to show.
+ */
+const BEFORE: Record<string, () => Promise<void>> = {
+  "daily-brief": async () => {
+    const real = globalThis.fetch;
+    let code = "";
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const req = new Request(input, init);
+      const url = new URL(req.url);
+      if (url.host !== "api.telegram.org") return real(input, init);
+      const method = url.pathname.split("/").at(-1);
+      const body = JSON.parse((await req.text()) || "{}");
+      const chat = { id: 4242, type: "private", first_name: "Ada", last_name: "Lovelace", username: "ada" };
+      const result = method === "getMe" ? { username: "morning_bot" } : method === "getUpdates" ? (body.offset || !code ? [] : [{ update_id: 1, message: { chat, text: `/start ${code}` } }]) : { message_id: 1, chat };
+      return Response.json({ ok: true, result });
+    }) as typeof fetch;
+    for (const id of ["telegram", "habits", "github", "issue-tracker"]) await installShelf(id);
+    t.platform.setSecret(USER, "telegram", "TELEGRAM_BOT_TOKEN", "123456789:AAshots0only");
+    code = (await call("telegram", "pairing_code")).code;
+    await t.platform.connectionHealth(USER, "telegram");
+  },
+};
+const AFTER: Record<string, () => Promise<void>> = {
+  "daily-brief": async () => {
+    await call("daily-brief", "send_brief", {});
+  },
+};
 try {
   await page.goto(`${web}/auth?ticket=${t.platform.createWebTicket(USER)}`);
   await page.waitForTimeout(500);
@@ -102,12 +142,9 @@ try {
   await api("/models", "PUT", { tiers: { anthropic: tiers }, prices: Object.fromEntries(Object.values(tiers).map((id) => [`anthropic/${id}`, { input: 1, output: 5 }])) });
   const { tools } = JSON.parse(readFileSync(join(SEEDS, "shelf.json"), "utf8")) as { tools: string[] };
   for (const id of tools.filter((x) => !only.length || only.includes(x))) {
-    const preview = await api(`/hub/${id}/stage`, "POST");
-    const b = await settle((await api(`/bundles/${preview.token}/install`, "POST", { name: preview.name, sample: true })).buildId);
-    if (b.status !== "promoted") throw new Error(`${id}: ${b.log.join("\n")}`);
-    await api(`/capabilities/${id}/grants/approve`, "POST");
-    if (id === "github") t.platform.setSecret(USER, "github", "GITHUB_TOKEN", "github_pat_placeholder_for_screenshots");
-    await LIVED[id]?.();
+    await BEFORE[id]?.();
+    await installShelf(id);
+    await AFTER[id]?.();
     const status = (await api(`/capabilities/${id}`)).status;
     if (!status.ready) console.log(`  ${id} isn't ready:`, JSON.stringify(status));
     const manifest = JSON.parse(readFileSync(join(SEEDS, id, "capability.json"), "utf8"));

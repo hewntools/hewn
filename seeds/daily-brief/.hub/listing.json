@@ -1,0 +1,46 @@
+{
+  "line": "One message a day on Telegram, from your tools",
+  "tags": [
+    "Messages",
+    "Daily"
+  ],
+  "version": 1,
+  "versions": [
+    {
+      "version": 1,
+      "line": "On the shelf",
+      "date": "2026-12-22"
+    }
+  ],
+  "summary": {
+    "message": "Sends you one short message a day on Telegram, through the Telegram connection: a line or two from Hewn's own tools you have, how yesterday's habits went and the issues that need you. On its screen you turn single lines off, see the brief as it would go, and send it now. Add a schedule on its page and it comes each morning. It keeps a record of what it sent.",
+    "keeps": "Which lines you turned off, and every brief it sent or tried to send: its text, when, and to whose chat. The lines themselves stay in the tools they come from.",
+    "reaches": "",
+    "findings": [
+      {
+        "kind": "ok",
+        "title": "Sends only to your own chat",
+        "detail": "It sends through the Telegram connection's send_message, which takes no destination.",
+        "file": "capability.json",
+        "line": 17
+      },
+      {
+        "kind": "ok",
+        "title": "Reads only the tools it names, and only their brief lines",
+        "detail": "Habits and Issue Tracker, each optional: one you don't have, or haven't allowed it to read, is left out with no error. Tools you built yourself are not in the brief.",
+        "file": "src/index.ts",
+        "line": 17
+      },
+      {
+        "kind": "ok",
+        "title": "Reaches nothing itself",
+        "detail": "Everything it sends goes through the connection, which holds the bot's token."
+      },
+      {
+        "kind": "warn",
+        "title": "Your tools' lines leave Hewn",
+        "detail": "What the brief says (habit names, issue titles) goes to Telegram's servers, as any message to your chat does."
+      }
+    ]
+  }
+}

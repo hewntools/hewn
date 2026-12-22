@@ -54,7 +54,8 @@ describe("inbox_list: what waits for the owner, over MCP", () => {
     const client = store.register({ client_name: "Asking Agent", redirect_uris: ["http://127.0.0.1:5000/callback"], token_endpoint_auth_method: "none" }) as { client_id: string };
     store.startAuthorization({ client_id: client.client_id, response_type: "code", code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", code_challenge_method: "S256", redirect_uri: "http://127.0.0.1:5000/callback", state: "s" }, { via: "local", issuer: "http://127.0.0.1:1" });
     // An agent locked out over two of the owner's stored keys in its work.
-    t.platform.registry.setKv("keylocks", { [t.claude.id]: { buildId: "b-failed", capabilityId: "running-log", at: new Date().toISOString(), keys: ["STRAVA_TOKEN", "OPENAI_KEY"] } });
+    // Its build is no row of the Inbox (gone from the recent ones, say): which tool and when, nothing else here says.
+    t.platform.registry.setKv("keylocks", { [t.claude.id]: { buildId: "b-gone", capabilityId: "running-log", at: new Date().toISOString(), keys: ["STRAVA_TOKEN", "OPENAI_KEY"] } });
   });
   after(async () => {
     await new Promise((r) => server.close(r));
@@ -103,6 +104,31 @@ describe("inbox_list: what waits for the owner, over MCP", () => {
     assert.deepEqual(await webNeeds(), before);
     assert.deepEqual((await agent.callTool({ name: "inbox_list", arguments: {} })).structuredContent, got);
     await agent.close();
+  });
+
+  test("a key lock whose build is a row of its own says what that row says already: its tool, that build's time and link, where the owner's Inbox has it; never which keys (follow-up to #483)", async () => {
+    const locks = t.platform.registry.getKv("keylocks");
+    // A second agent, locked over the failed build that is a row of the Inbox.
+    t.platform.registry.setKv("keylocks", { ...(locks as object), [t.codex.id]: { buildId: "b-failed", capabilityId: "running-log", at: new Date(Date.now() + 1000).toISOString(), keys: ["STRAVA_TOKEN"] } });
+    try {
+      const agent = await connect(url, reader);
+      const got = (await agent.callTool({ name: "inbox_list", arguments: {} })).structuredContent as { items: Record<string, any>[] };
+      await agent.close();
+      const before = await webNeeds();
+      const owners = before.find((n) => n.kind === "key-lock" && n.buildId === "b-failed")!;
+      const build = got.items.find((n) => n.kind === "build")!;
+      const whole = got.items.find((n) => n.kind === "key-lock" && n.title !== "claude-code")!;
+      assert.deepEqual(whole, { kind: "key-lock", title: "Running Log", detail: `${owners.agentName} can't build until you look at the Inbox`, severity: "danger", at: build.at, link: `${url.replace(/\/mcp$/, "")}/#/b/b-failed` });
+      assert.match(owners.detail, /STRAVA_TOKEN/, "the owner's Inbox names the key");
+      assert.doesNotMatch(JSON.stringify(whole), /STRAVA|OPENAI|stored keys?/i, "the agent's never does, nor that it was a key");
+      // In the owner's Inbox's order: the whole lock is where the owner's is, among the other rows.
+      const order = (rows: Record<string, any>[]) => rows.filter((n) => !(n.kind === "key-lock" && (n.title === "claude-code" || n.agentName === "claude-code"))).map((n) => n.kind);
+      assert.deepEqual(order(got.items), order(before));
+      // The other lock, whose build is no row, is cut as before.
+      assert.deepEqual(got.items.find((n) => n.title === "claude-code"), { kind: "key-lock", title: "claude-code", detail: "can't build until you look at the Inbox", severity: "danger", link: `${url.replace(/\/mcp$/, "")}/#/` });
+    } finally {
+      t.platform.registry.setKv("keylocks", locks);
+    }
   });
 
   test("an agent without the scope is refused", async () => {

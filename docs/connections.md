@@ -37,6 +37,8 @@ Hewn's own GitHub connection reads issues and writes nothing to GitHub:
 
 It asks to reach `api.github.com` and for a fine-grained token. Make one at [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new): under **Repository access** choose **Public repositories**, and leave every permission off. GitHub then lets it read every public repository, and nothing else. Paste it in the connection's **Set up** on Connections. A token GitHub refuses (wrong, expired or revoked) shows as **expired** there, with where to make a new one.
 
+Every value has its own name and type, and one Garmin didn't record is null. Garmin's own numbering (its ids for your profile, your device and each summary) stays out.
+
 On its own it shows nothing on Home. Install [Issue Tracker](#issue-tracker), ask for a tool that uses it ("Show the open issues of hewntools/hewn on Home"), or let an agent call it.
 
 ### Issue Tracker
@@ -69,15 +71,24 @@ The health check is what finds the code: it reads the bot's messages, and when o
 
 If you paste the token of another bot, the connection shows **expired** and names both bots: paste the token of the bot your chat is with, or use **forget_chat** and pair your chat with the new bot.
 
-Ask for a tool that uses it ("Message me on Telegram when a build fails"), or let an agent call it.
+Install [Daily Brief](#daily-brief), ask for a tool that uses it ("Message me on Telegram when a build fails"), or let an agent call it.
+
+### Daily Brief
+
+Daily Brief, among Hewn's tools, sends you one short message a day through this connection, with a line or two from Hewn's own tools you have. Install the connection first: its **Install** waits until you have it.
+- **Its lines:** how yesterday's habits went and your streaks, from [Habits](sharing.md#hewns-own-tools), and how many issues need you, from [Issue Tracker](#issue-tracker). Each is optional: a tool you don't have, or haven't allowed it to read yet, is left out with no error. Once you install one, allow Daily Brief to read it on Daily Brief's page, under **Allowed to**.
+- **Its screen:** the brief as it would go now, **Send now**, a switch for each line, and every brief it sent, with why when one didn't go.
+- **Each morning:** the brief goes only when you press **Send now** or a schedule runs it. On its page, under **Schedules**, press **+ Add schedule** and pick `send_brief`, daily at the time you want it.
+
+Tools you build yourself aren't in the brief. To add your own tools to it, open **Change…** on Daily Brief and describe what you'd like. A tool gives lines through an operation `brief_lines@1`, which takes no input and returns up to five lines, each `{ "id", "label", "text" }`, and Daily Brief names it in its `requires.capabilities` as optional.
 
 ## Hewn's Garmin connection
 
 Hewn's own Garmin connection reads your own Garmin Connect data through Garmin's Personal API, and writes nothing to Garmin. Each operation takes a range of days, by default the last week up to today wherever you are:
-- **get_sleep:** sleep per night, up to 31 nights at a time
+- **get_sleep:** sleep per night, up to 31 nights at a time. Each night has its seconds asleep, napping, in deep, light and REM sleep and awake, the sleep score, when it started and ended (in UTC and by the clock where you slept), and the night's average heart rate, breathing rate and stress
 - **list_activities:** your activities, newest first, with their kind, start, duration, distance, calories and heart rate
 - **get_steps:** steps per day, with the day's goal and distance, up to 28 days at a time
-- **get_recovery:** overnight heart rate variability and the daily Body Battery report, up to 31 days at a time
+- **get_recovery:** overnight heart rate variability (last night's average and highest 5 minutes, the weekly average and Garmin's status), and how much the Body Battery charged and drained each day, up to 31 days at a time
 
 It asks to reach `personal.connectapi.garmin.com` and for a Personal API key. Make one in Garmin Connect on the web, at [connect.garmin.com/app/settings/personalApiToken](https://connect.garmin.com/app/settings/personalApiToken), and paste it in the connection's **Set up** on Connections: Garmin shows it only once. No password is typed into Hewn. The connection trades the key for a short-lived token by itself and makes a new one when it runs out; that token stays in memory and is never stored.
 
@@ -103,8 +114,8 @@ On its own it shows nothing on Home. Ask for a tool that uses it ("Put my overdu
 ## Hewn's Notion connection
 
 Hewn's own Notion connection reads your databases, ticks items off and adds items:
-- **list_databases:** the databases it can see, with their properties
-- **list_items:** a database's items, with their properties as plain values
+- **list_databases:** the databases it can see, with their properties; a status has its groups too (To-do, In progress, Complete)
+- **list_items:** a database's items, with their properties as plain values and whether each is done, by the same rule as **mark_done**; it can list only the items not done, or only those done
 - **mark_done:** marks an item done, by its checkbox or its status (the first option in the status's **Complete** group), and changes nothing else on it; an item already done is left as it is
 - **add_item:** adds an item with its title and, if you give them, other properties; a select takes one of its options, and adds none
 
