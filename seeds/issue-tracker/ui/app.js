@@ -85,12 +85,14 @@
         : "<span>Nothing changed since you last looked.</span>"
       : "<span>Follow a repository or an issue to begin.</span>";
     $("all-seen").hidden = !state.attention.some((i) => i.changes.length);
-    $("refresh").hidden = state.follows.length === 0;
-    const times = state.follows.map((f) => f.refreshed_at).filter(Boolean).sort();
-    const failed = state.follows.filter((f) => f.error).length;
+    // Sample data's follows are never fetched: only real ones have a fetch to tell of.
+    const real = state.follows.filter((f) => !f.sample);
+    $("refresh").hidden = real.length === 0;
+    const times = real.map((f) => f.refreshed_at).filter(Boolean).sort();
+    const failed = real.filter((f) => f.error).length;
     $("fetched").hidden = !state.follows.length;
     $("fetched").textContent = [
-      times.length ? `Fetched from GitHub ${fmtWhen.format(new Date(times[0]))}` : "Not fetched from GitHub yet",
+      !real.length ? "Sample data: never fetched from GitHub" : times.length ? `Fetched from GitHub ${fmtWhen.format(new Date(times[0]))}` : "Not fetched from GitHub yet",
       failed ? `${plural(failed, "follow")} couldn't be fetched: see Following` : "",
     ]
       .filter(Boolean)
