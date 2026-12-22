@@ -7,9 +7,14 @@
 #   - a second Hewn on the same home is refused;
 #   - a backup restored into a new container starts there, and its backups land on its own volume.
 # Run: scripts/docker-check.sh <image>   (CI's docker job, after building it; a Mac with Docker too)
+# HEWN_CHECK_SECURITY_OPT adds one security option to every container it starts, beyond the compose file's (CI's
+# Ubuntu runner, until #505 is ruled).
 # It leaves nothing behind: its containers, volumes and networks go at the end, failed or not.
 set -euo pipefail
 IMAGE=${1:?usage: scripts/docker-check.sh <image>}
+EXTRA=${HEWN_CHECK_SECURITY_OPT:-}
+extra=()
+[ -z "$EXTRA" ] || extra=(--security-opt "$EXTRA")
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 WORK=$(mktemp -d)
 P=hewncheck$$
@@ -30,6 +35,10 @@ project() {
   mkdir -p "$WORK/$1"
   sed "s|image: ghcr.io/hewntools/hewn:latest|image: $IMAGE|" "$ROOT/docker/compose.yaml" >"$WORK/$1/compose.yaml"
   grep -q "image: $IMAGE" "$WORK/$1/compose.yaml" || fail "the compose file names no image to replace"
+  if [ -n "$EXTRA" ]; then
+    sed -i.bak "s|      - systempaths=unconfined|      - systempaths=unconfined\n      - $EXTRA|" "$WORK/$1/compose.yaml" && rm -f "$WORK/$1/compose.yaml.bak"
+    grep -q -- "- $EXTRA" "$WORK/$1/compose.yaml" || fail "can't add $EXTRA to the compose file"
+  fi
   (umask 077 && head -c 32 /dev/urandom | base64 >"$WORK/$1/hewn.key")
 }
 dc() {
@@ -46,10 +55,10 @@ healthy() {
 }
 
 # Refused: no security options; then the options but no key.
-out=$(docker run --rm "$IMAGE" 2>&1) && fail "it started without the security options: $out"
+out=$(docker run --rm ${extra[@]+"${extra[@]}"} "$IMAGE" 2>&1) && fail "it started without the security options: $out"
 grep -q "missing security_opt: seccomp=unconfined, systempaths=unconfined" <<<"$out" || fail "without the options it said: $out"
 ok "without the security options: refused, naming both"
-out=$(docker run --rm --security-opt seccomp=unconfined --security-opt systempaths=unconfined "$IMAGE" 2>&1) && fail "it started without the key: $out"
+out=$(docker run --rm --security-opt seccomp=unconfined --security-opt systempaths=unconfined ${extra[@]+"${extra[@]}"} "$IMAGE" 2>&1) && fail "it started without the key: $out"
 # A host whose Docker confines containers with AppArmor (Ubuntu, Debian): whether the sandbox runs with it unconfined too.
 # Said only, for the record: the compose file doesn't carry that option (docs/docker.md).
 if grep -q "apparmor=unconfined" <<<"$out"; then
