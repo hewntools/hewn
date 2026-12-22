@@ -42,12 +42,13 @@ describe("the report", () => {
 
   test("how it runs is one of three words: docker when the image says so, else the system; nothing guessed", () => {
     assert.deepEqual([...RUNS], ["macos", "linux", "docker"]);
-    assert.equal(runsFromEnv({}, "darwin"), "macos");
-    assert.equal(runsFromEnv({}, "linux"), "linux");
-    assert.equal(runsFromEnv({ HEWN_CONTAINER: "docker" }, "linux"), "docker");
-    assert.equal(runsFromEnv({ HEWN_CONTAINER: "" }, "linux"), "linux");
-    assert.throws(() => runsFromEnv({ HEWN_CONTAINER: "podman" }, "linux"), /HEWN_CONTAINER must be docker/);
-    assert.equal(runsFromEnv({}, "win32"), undefined, "another system sends nothing");
+    assert.deepEqual(runsFromEnv({}, "darwin"), { runs: "macos" });
+    assert.deepEqual(runsFromEnv({}, "linux"), { runs: "linux" });
+    assert.deepEqual(runsFromEnv({ HEWN_CONTAINER: "docker" }, "linux"), { runs: "docker" });
+    assert.deepEqual(runsFromEnv({ HEWN_CONTAINER: "" }, "linux"), { runs: "linux" });
+    // Anything else sends no report, rather than a word that may be wrong; Hewn starts as usual.
+    assert.match((runsFromEnv({ HEWN_CONTAINER: "podman" }, "linux") as { why: string }).why, /HEWN_CONTAINER is "podman", and only docker is known/);
+    assert.match((runsFromEnv({}, "win32") as { why: string }).why, /isn't macOS or Linux/);
   });
 
   test("it goes to hewn.tools only", () => {
@@ -121,6 +122,25 @@ describe("sending it", () => {
     assert.equal(await r.tick(), "off");
     r.stop();
     assert.equal(posted.length, 2);
+  });
+
+  test("a day that can't be noted (a full disk, a home it can't write) is said, and Hewn keeps running", async () => {
+    yes = true;
+    const r = startUsageReport({
+      file: join(dir, "gone", "usage-report.json"),
+      counts: async () => ({ send: true, counts: COUNTS }),
+      version: "0.5.0",
+      runs: "linux",
+      url: "http://127.0.0.1:9/stub",
+      log: (m) => logs.push(m),
+      fetch: fakeFetch,
+      now: () => clock,
+      firstAfterMs: 3_600_000,
+      everyMs: 3_600_000,
+    });
+    assert.equal(await r.tick(), "sent", "no rejection out of the look");
+    assert.match(logs.join("\n"), /usage counts: sent, but couldn't note it/);
+    r.stop();
   });
 
   test("a refused or failed report is tried again an hour later, said once in the log", async () => {

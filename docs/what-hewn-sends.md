@@ -37,7 +37,7 @@ Every field is a number or one fixed word. Never a name, an email, text, a tool'
 
 ## Changing your answer
 
-Change it at any time in Settings › About › **Send usage counts**. Off stops the sending.
+Change it at any time in Settings › About › **Send anonymous usage counts**. Off stops the sending.
 
 The ID stays with your Hewn's data: a Hewn restored from a backup keeps it. A copy of your Hewn started with `HEWN_NETWORK=off` (or `get`), as in [trying a restore](data.md), never sends a report. A Hewn a host runs for you is never asked and never sends.
 

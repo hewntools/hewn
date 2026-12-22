@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The usage counts' daily report (docs/what-hewn-sends.md): only after the owner's yes (Settings › About › Send usage
 // counts), once a UTC day, to hewn.tools only. Numbers and fixed words, never a name or a text. A hosted Hewn and a copy
-// started with HEWN_NETWORK never start it (startSupervisor); the platform answers "don't send" without the yes.
+// started with HEWN_NETWORK never start it, nor read HEWN_CONTAINER (startSupervisor); the platform answers "don't send"
+// without the yes.
 import { existsSync, readFileSync } from "node:fs";
 import type { UsageCounts } from "@hewntools/core/platform.ts";
 import { writeFileAtomic } from "../home.ts";
@@ -19,14 +20,14 @@ export type Report = { id: string; version: string; runs: Runs } & Omit<UsageCou
 
 /**
  * How this Hewn runs: `docker` when Hewn's Docker image says so (HEWN_CONTAINER=docker), else the machine's system.
- * Nothing is guessed from inside a container. Any other HEWN_CONTAINER is refused, so that a typo doesn't pass for a
- * choice. Undefined on a system that isn't one of the three: then no report is sent.
+ * Nothing is guessed from inside a container: any other HEWN_CONTAINER, or a system that isn't one of the three,
+ * sends no report (`why` says so for the log) rather than a word that may be wrong.
  */
-export function runsFromEnv(env: NodeJS.ProcessEnv = process.env, system: NodeJS.Platform = process.platform): Runs | undefined {
+export function runsFromEnv(env: NodeJS.ProcessEnv = process.env, system: NodeJS.Platform = process.platform): { runs: Runs } | { why: string } {
   const c = env.HEWN_CONTAINER ?? "";
-  if (c !== "" && c !== "docker") throw new Error("HEWN_CONTAINER must be docker, or unset");
-  if (c === "docker") return "docker";
-  return system === "darwin" ? "macos" : system === "linux" ? "linux" : undefined;
+  if (c === "docker") return { runs: "docker" };
+  if (c !== "") return { why: `HEWN_CONTAINER is ${JSON.stringify(c.slice(0, 40))}, and only docker is known` };
+  return system === "darwin" ? { runs: "macos" } : system === "linux" ? { runs: "linux" } : { why: `this system (${system}) isn't macOS or Linux` };
 }
 
 const COUNTS = REPORT_FIELDS.filter((k) => k !== "id" && k !== "version" && k !== "runs") as Exclude<(typeof REPORT_FIELDS)[number], "id" | "version" | "runs">[];
@@ -111,15 +112,22 @@ export function startUsageReport(o: {
       const why = (await res.text().catch(() => "")).slice(0, 200);
       return failed(`HTTP ${res.status}${why ? `: ${why}` : ""}`);
     }
-    writeFileAtomic(o.file, JSON.stringify({ sentDay: today }) + "\n");
+    try {
+      writeFileAtomic(o.file, JSON.stringify({ sentDay: today }) + "\n");
+    } catch (e) {
+      // Sent, but not noted: the next look may send today's again, which hewn.tools takes in place of this one.
+      o.log(`usage counts: sent, but couldn't note it (${(e as Error).message})`);
+    }
     if (failing) o.log("usage counts: sent again");
     failing = false;
     return "sent";
   };
   /** One look now (a second one while the first is still out waits for it). */
   const tick = (): Promise<UsageTick> => (running ??= once().finally(() => (running = undefined)));
-  const first = setTimeout(() => void tick(), o.firstAfterMs ?? 60_000);
-  const every = setInterval(() => void tick(), o.everyMs ?? 3600_000);
+  // Nothing a look does may end Hewn: whatever it didn't catch is said, and the next look tries again.
+  const look = () => void tick().catch((e) => o.log(`usage counts: ${(e as Error).message}`));
+  const first = setTimeout(look, o.firstAfterMs ?? 60_000);
+  const every = setInterval(look, o.everyMs ?? 3600_000);
   first.unref();
   every.unref();
   return {

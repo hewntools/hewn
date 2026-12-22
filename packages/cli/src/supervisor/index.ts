@@ -604,10 +604,8 @@ export async function startSupervisor(o: SupervisorOptions): Promise<Supervisor>
   // left holding `hewn serve` (or a test) open.
   const undo: (() => unknown)[] = [];
   if (o.sandbox) requireSandbox();
-  // How this Hewn runs, for the usage counts: read before anything starts, so a bad HEWN_CONTAINER stops the start.
-  const usageRuns = o.usageReport === false ? undefined : (o.usageReport?.runs ?? runsFromEnv());
   try {
-    return await startSupervisorWith({ ...o, usageReport: o.usageReport === false || !usageRuns ? false : { ...o.usageReport, runs: usageRuns } }, undo);
+    return await startSupervisorWith(o, undo);
   } catch (e) {
     for (const f of undo.reverse()) await f();
     throw e;
@@ -1332,18 +1330,21 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
   for (const t of backupTimers) t.unref();
 
   // The usage counts, once a day after the owner's yes (the platform says whether there is one). Never from a hosted
-  // Hewn, which isn't asked, nor from a copy whose network is off or GET-only (HEWN_NETWORK).
+  // Hewn, which isn't asked, nor from a copy whose network is off or GET-only (HEWN_NETWORK): neither reads how it runs.
+  const report = o.usageReport === false || o.hosted || o.network ? undefined : (o.usageReport ?? {});
+  const how = report ? (report.runs ? { runs: report.runs } : runsFromEnv()) : undefined;
+  if (how && "why" in how) log(`usage counts: never sent from this Hewn, since ${how.why}`);
   const usage =
-    o.usageReport && o.usageReport.runs && !o.hosted && !o.network
+    report && how && "runs" in how
       ? startUsageReport({
           file: join(o.home.root, "usage-report.json"),
           counts: () => admin("usage", {}, 10_000),
           version: VERSION,
-          runs: o.usageReport.runs,
-          url: o.usageReport.url ?? REPORT_URL,
+          runs: how.runs,
+          url: report.url ?? REPORT_URL,
           log,
-          ...(o.usageReport.firstAfterMs !== undefined ? { firstAfterMs: o.usageReport.firstAfterMs } : {}),
-          ...(o.usageReport.everyMs !== undefined ? { everyMs: o.usageReport.everyMs } : {}),
+          ...(report.firstAfterMs !== undefined ? { firstAfterMs: report.firstAfterMs } : {}),
+          ...(report.everyMs !== undefined ? { everyMs: report.everyMs } : {}),
         })
       : undefined;
 

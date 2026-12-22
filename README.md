@@ -51,7 +51,7 @@ Rather not install it, or keep a machine running? [Hewn Cloud](https://hewn.tool
 
 An agent can also write a tool itself and hand it to Hewn to check: `npx skills add hewntools/hewn` installs the Skill that shows it how, for any agent that reads Agent Skills. See [Tools an agent writes itself](docs/building-tools.md#tools-an-agent-writes-itself).
 
-**What Hewn sends:** nothing about you, your tools or how you use them. On its own, Hewn only checks for a newer release, at most twice a day: it asks npm (or a git checkout's remote) which versions are out, and reads the changelog on GitHub once a newer one is. You can turn that off in Settings › About. If you turn on **Send usage counts** there, it also sends a few usage counts once a day, numbers only; every field is listed in [What Hewn sends](docs/what-hewn-sends.md). Builds and model calls go to the providers you set up.
+**What Hewn sends:** nothing about you, your tools or how you use them. On its own, Hewn only checks for a newer release, at most twice a day: it asks npm (or a git checkout's remote) which versions are out, and reads the changelog on GitHub once a newer one is. You can turn that off in Settings › About. If you turn on **Send anonymous usage counts** there, it also sends a few usage counts once a day, numbers only; every field is listed in [What Hewn sends](docs/what-hewn-sends.md). Builds and model calls go to the providers you set up.
 
 ### Documentation
 

@@ -481,8 +481,8 @@ async function aboutSection() {
   const releaseCheck = h("input", { type: "checkbox", class: "switch", checked: checking, "aria-label": "Check for new versions" });
   releaseCheck.addEventListener("change", () => saveSettings({ releaseCheck: releaseCheck.checked }, releaseCheck.checked ? "Hewn checks for new versions" : "Hewn won't check for new versions"));
   // Off until the owner says yes: not answered sends nothing either.
-  const usageCounts = h("input", { type: "checkbox", class: "switch", checked: s.usageCounts === true, "aria-label": "Send usage counts" });
-  usageCounts.addEventListener("change", () => saveSettings({ usageCounts: usageCounts.checked }, usageCounts.checked ? "Hewn sends its usage counts once a day" : "Hewn won't send usage counts"));
+  const usageCounts = h("input", { type: "checkbox", class: "switch", checked: s.usageCounts === true, "aria-label": "Send anonymous usage counts" });
+  usageCounts.addEventListener("change", () => saveSettings({ usageCounts: usageCounts.checked }, usageCounts.checked ? "Hewn sends anonymous usage counts once a day" : "Hewn won't send usage counts"));
   if (!here()) return;
   settingsFrame(
     "about",
@@ -531,7 +531,7 @@ async function aboutSection() {
       // Hosted: the host moves this Hewn to new releases.
       !s.hosted && setting("Check for new versions", "Asks npm and GitHub at most twice a day.", releaseCheck),
       // Hosted: never asked, never sent.
-      !s.hosted && setting("Send usage counts", ["Numbers only, once a day, to hewn.tools. ", h("a", { href: SENDS_URL, target: "_blank", rel: "noopener" }, "What Hewn sends ›")], usageCounts),
+      !s.hosted && setting("Send anonymous usage counts", ["Helps decide what to build and fix. Once a day, numbers only: never your name, your tools' names, your data or what you ask for. ", h("a", { href: SENDS_URL, target: "_blank", rel: "noopener" }, "What Hewn sends ›")], usageCounts),
       setting("Licence", "AGPL-3.0-or-later · spec and UI kit Apache-2.0"),
     ),
   );
