@@ -13,7 +13,7 @@
     }
   ],
   "summary": {
-    "message": "Tells you each evening whether it's worth looking for the aurora from the place you choose: NOAA's Kp forecast and MET Norway's cloud cover, with the darkness and the moon worked out on its own. Tonight and the recent nights on its screen, and a widget with tonight's sky. Opening the screen fetches tonight; to have it ready each evening, add a schedule for fetch_tonight on the tool's page, say daily at 18:00.",
+    "message": "Tells you each evening whether it's worth looking for the aurora from the place you choose: NOAA's Kp forecast and MET Norway's cloud cover, with the darkness and the moon worked out on its own. Tonight and the recent nights on its screen, and a widget with tonight's sky. Opening the screen fetches tonight.",
     "keeps": "Your place (a name, coordinates and its time zone), one rated forecast per night, and the last answers from NOAA and MET Norway.",
     "reaches": "NOAA for the Kp forecast, with nothing about you in it, and MET Norway with your place's coordinates rounded to two decimals (about a kilometre).",
     "findings": [
@@ -33,5 +33,12 @@
         "title": "The darkness, the moon and the ratings are worked out inside the tool"
       }
     ]
-  }
+  },
+  "schedules": [
+    {
+      "operation": "fetch_tonight",
+      "cadence": "daily 18:00",
+      "why": "so tonight is ready when you look"
+    }
+  ]
 }

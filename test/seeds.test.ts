@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { type Agent, SCOPES, USER } from "@hewntools/core/auth.ts";
-import { readSample, scanFiles } from "@hewntools/core/bundle.ts";
+import { packBundle, readSample, scanFiles, suggestedScheduleProblems, unpackBundle } from "@hewntools/core/bundle.ts";
 import { text } from "@hewntools/core/files.ts";
 import { readShelf } from "@hewntools/cli/shelf.ts";
 import { BLUR_PAD, widgetData as auroraWidget } from "../seeds/aurora-watch/src/widget.ts";
@@ -58,6 +58,61 @@ describe("seeds", () => {
     await installFrom(t.platform, join(SEEDS, "github"));
     assert.deepEqual(card("issue-tracker").missing, []);
     assert.equal((await t.platform.hubStage(USER, shelf, "issue-tracker")).asks.tools[0].installed, true);
+  });
+
+  test("the Official shelf: a listing's suggested schedules pass the shelf's own check", () => {
+    for (const x of readShelf(SEEDS).tools) assert.deepEqual(suggestedScheduleProblems(x.listing.schedules, JSON.parse(text(x.files["capability.json"]))), [], x.id);
+    const aurora = readShelf(SEEDS).tools.find((x) => x.id === "aurora-watch")!;
+    assert.deepEqual(aurora.listing.schedules, [{ operation: "fetch_tonight", cadence: "daily 18:00", why: "so tonight is ready when you look" }]);
+    assert.doesNotMatch(aurora.listing.summary.message, /add a schedule/, "the listing no longer says to add it by hand");
+  });
+
+  test("the shelf's own check refuses a suggested schedule for a destructive operation, one the tool doesn't have, a connection's sign-in, one that needs input, a bad or too frequent cadence, no reason, or an operation twice", () => {
+    const m = JSON.parse(readFileSync(join(SEEDS, "aurora-watch", "capability.json"), "utf8"));
+    const s = (x: object) => ({ operation: "fetch_tonight", cadence: "daily 18:00", why: "so tonight is ready", ...x });
+    const one = (x: object) => suggestedScheduleProblems([s(x)], m);
+    assert.match(one({ operation: "set_place" }).join(), /set_place is destructive/);
+    assert.match(one({ operation: "fetch_tomorrow" }).join(), /no such operation/);
+    assert.match(one({ cadence: "now and then" }).join(), /cadence must be/);
+    assert.match(one({ cadence: "* * * * *" }).join(), /at most every/);
+    assert.match(one({ why: " " }).join(), /say why/);
+    assert.match(suggestedScheduleProblems([s({}), s({ cadence: "daily 06:00" })], m).join(), /suggested twice/);
+    assert.match(suggestedScheduleProblems(Array.from({ length: 6 }, () => s({})), m).join(), /at most 5/);
+    assert.match(suggestedScheduleProblems([s({ operation: "connect" })], { kind: "connection", operations: [{ name: "connect", version: 1, sideEffect: "write" }] } as never).join(), /sign-in/);
+    // It runs with {}: a write operation whose newest version needs a field can't be suggested.
+    const add = (version: number, required: string[]) => ({ name: "add_note", version, sideEffect: "write", inputSchema: { type: "object", properties: { text: { type: "string" } }, required } });
+    assert.match(suggestedScheduleProblems([s({ operation: "add_note" })], { operations: [add(1, []), add(2, ["text"])] } as never).join(), /add_note needs input/);
+    assert.deepEqual(suggestedScheduleProblems([s({ operation: "add_note" })], { operations: [add(1, ["text"]), add(2, [])] } as never), []);
+    assert.deepEqual(suggestedScheduleProblems(undefined, m), []);
+  });
+
+  test("Aurora Watch from the shelf: the install sheet offers its evening fetch; left on, it's set up once live and runs; turned off, no schedule exists", async () => {
+    const shelf = readShelf(SEEDS).tools;
+    const sheet = await t.platform.hubStage(USER, shelf, "aurora-watch");
+    assert.deepEqual(sheet.schedules, [{ operation: "fetch_tonight", cadence: "daily 18:00", why: "so tonight is ready when you look" }]);
+    // Only one the sheet showed is set up.
+    await assert.rejects(t.platform.installBundle(USER, sheet.token, { name: "Aurora Watch", schedules: ["set_place"] }), /isn't one of the schedules it suggests/);
+    const off = await t.platform.settle((await t.platform.installBundle(USER, sheet.token, { name: "Aurora Watch", schedules: [] })).buildId);
+    assert.equal(off.status, "promoted", off.log.join("\n"));
+    assert.deepEqual(t.platform.listSchedules(USER, "aurora-watch"), [], "turned off: none");
+
+    const on = await t.platform.hubStage(USER, shelf, "aurora-watch");
+    const done = await t.platform.settle((await t.platform.installBundle(USER, on.token, { name: "Aurora Watch 2", schedules: ["fetch_tonight"] })).buildId);
+    assert.equal(done.status, "promoted", done.log.join("\n"));
+    const [s, ...more] = t.platform.listSchedules(USER, "aurora-watch-2");
+    assert.deepEqual([s.operation, s.cadence, s.status, s.createdBy, more.length], ["fetch_tonight", "daily 18:00", "active", USER.id, 0], "on Info › Schedules, as one the owner added");
+    t.platform.approveGrants(USER, "aurora-watch-2");
+    assert.deepEqual(await t.platform.runScheduleNow(USER, s.id), { ok: true, outcome: "ok" }, "it runs (no place yet: it fetches nothing)");
+  });
+
+  test("a file or a link suggests no schedules: its own sidecar can't, and none is set up", async () => {
+    // Hewn's own file of it, schedules and all, handed in as a file.
+    const hub = await t.platform.hubStage(USER, readShelf(SEEDS).tools, "aurora-watch");
+    const { files, sidecar } = unpackBundle((await t.platform.blobs.get(`bundles/${hub.token}.zip`))!);
+    assert.equal(sidecar.schedules?.length, 1);
+    const sheet = await t.platform.stageBundle(USER, packBundle(files, sidecar), { from: "file" });
+    assert.deepEqual(sheet.schedules, []);
+    await assert.rejects(t.platform.installBundle(USER, sheet.token, { name: "Aurora Watch", schedules: ["fetch_tonight"] }), /suggests no schedules/);
   });
 
   test("macOS metadata files (._*, .DS_Store) are ignored, not refused", async () => {

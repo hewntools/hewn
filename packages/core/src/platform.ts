@@ -311,7 +311,7 @@ export class Platform {
   dropStaged(owner: Agent, token: string) { return this.d.sharing.dropStaged(owner, token); }
   summaryInput(owner: Agent, token: string) { return this.d.sharing.summaryInput(owner, token); }
   keepSummary(owner: Agent, token: string, summary: BundleSummary) { return this.d.sharing.keepSummary(owner, token, summary); }
-  installBundle(owner: Agent, token: string, req: { name: string; sample?: boolean }): Promise<BuildView> { return this.d.sharing.installBundle(owner, token, req); }
+  installBundle(owner: Agent, token: string, req: { name: string; sample?: boolean; schedules?: string[] }): Promise<BuildView> { return this.d.sharing.installBundle(owner, token, req); }
   setSample(owner: Agent, capabilityId: string, json: string): Promise<BuildView> { return this.d.sharing.setSample(owner, capabilityId, json); }
   hubCards(owner: Agent, shelf: ShelfTool[]): HubCard[] { return this.d.sharing.hubCards(owner, shelf); }
   hubDetail(owner: Agent, shelf: ShelfTool[], id: string): HubDetail { return this.d.sharing.hubDetail(owner, shelf, id); }
