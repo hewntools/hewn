@@ -1090,23 +1090,91 @@ describe("seeds", () => {
       await connect();
       const fake = fakeNotion((method, url) => {
         if (method === "POST" && url.pathname === "/v1/search") return Response.json({ object: "list", results: [database({ Name: NAME, Status: STATUS, Tags: { id: "tg", name: "Tags", type: "multi_select", multi_select: { options: [{ id: "t1", name: "dairy" }] } } })], has_more: true, next_cursor: "c2" });
+        if (method === "GET" && url.pathname === `/v1/databases/${DB}`) return Response.json(database({ Name: NAME, Status: STATUS }));
         if (method === "POST" && url.pathname === `/v1/databases/${DB}/query`) return Response.json({ object: "list", results: [page], has_more: false, next_cursor: null });
         return Response.json({ object: "error", status: 404, code: "object_not_found", message: "Could not find database" }, { status: 404 });
       });
       try {
         const dbs = await call("notion", "list_databases", { page_size: 10 });
         assert.deepEqual(dbs, {
-          databases: [{ id: DB, title: "Groceries", url: "https://www.notion.so/groceries", properties: [{ name: "Name", type: "title" }, { name: "Status", type: "status", options: ["Not started", "In progress", "Bought", "Skipped"] }, { name: "Tags", type: "multi_select", options: ["dairy"] }] }],
+          databases: [{ id: DB, title: "Groceries", url: "https://www.notion.so/groceries", properties: [
+                { name: "Name", type: "title" },
+                {
+                  name: "Status",
+                  type: "status",
+                  options: ["Not started", "In progress", "Bought", "Skipped"],
+                  groups: [{ name: "To-do", options: ["Not started"] }, { name: "In progress", options: ["In progress"] }, { name: "Complete", options: ["Bought", "Skipped"] }],
+                },
+                { name: "Tags", type: "multi_select", options: ["dairy"] },
+              ],
+            },
+          ],
           next_cursor: "c2",
           hint: null,
         });
         assert.deepEqual(fake.seen[0].body, { filter: { property: "object", value: "database" }, page_size: 10 });
         const items = await call("notion", "list_items", { database_id: DB, cursor: "abc" });
-        assert.deepEqual(items.items, [{ id: ITEM, title: "Milk", url: "https://www.notion.so/milk", properties: { Name: "Milk", Status: "Not started", Tags: ["dairy"], Due: "2026-12-24", "Due end": "2026-12-26", Count: 2, Note: "Oat", Next: "2026-12-25" }, created_time: "2026-12-01T10:00:00.000Z", last_edited_time: "2026-12-02T10:00:00.000Z" }]);
+        assert.deepEqual(items.items, [{ id: ITEM, title: "Milk", url: "https://www.notion.so/milk", properties: { Name: "Milk", Status: "Not started", Tags: ["dairy"], Due: "2026-12-24", "Due end": "2026-12-26", Count: 2, Note: "Oat", Next: "2026-12-25" }, created_time: "2026-12-01T10:00:00.000Z", last_edited_time: "2026-12-02T10:00:00.000Z", done: false }]);
+        assert.equal(items.done_property, "Status");
         assert.equal(items.next_cursor, null);
-        assert.deepEqual(fake.seen[1].body, { page_size: 30, start_cursor: "abc" });
+        assert.deepEqual(fake.seen.at(-1)!.body, { page_size: 30, start_cursor: "abc" });
         await assert.rejects(call("notion", "list_items", { database_id: "33333333333333333333333333333333" }), /isn't there, or isn't shared with this connection\. With an internal connection token .*••• › Connections/);
         for (const s of fake.seen) assert.deepEqual([s.url.host, s.auth, s.version], ["api.notion.com", `Bearer ${TOKEN}`, "2022-06-28"]);
+      } finally {
+        fake.restore();
+      }
+    });
+
+    test("says whether each item is done by mark_done's rule, and lists only the items not done (or done) when asked", async () => {
+      await connect();
+      let schema: Record<string, unknown> = { Name: NAME, Status: STATUS };
+      const at = (status: { id: string; name: string } | null, extra: Record<string, unknown> = {}) => ({ ...page, properties: { ...page.properties, Status: { id: "st", type: "status", status }, ...extra } });
+      let results: unknown[] = [];
+      const fake = fakeNotion((method, url) => {
+        if (method === "GET" && url.pathname === `/v1/databases/${DB}`) return Response.json(database(schema));
+        if (method === "POST" && url.pathname === `/v1/databases/${DB}/query`) return Response.json({ object: "list", results, has_more: false, next_cursor: null });
+        return Response.json({ message: "no" }, { status: 400 });
+      });
+      const queries = () => fake.seen.filter((s) => s.method === "POST").map((s) => s.body);
+      const done = async (input: Record<string, unknown> = {}) => (await call("notion", "list_items", { database_id: DB, ...input })).items.map((i: { done: boolean | null }) => i.done);
+      try {
+        // A status: done for any option in its Complete group (Bought, Skipped), not for the others.
+        results = [at({ id: "o1", name: "Not started" }), at({ id: "o2", name: "In progress" }), at({ id: "o3", name: "Bought" }), at({ id: "o4", name: "Skipped" })];
+        assert.deepEqual(await done(), [false, false, true, true]);
+        assert.equal(queries().at(-1).filter, undefined, "no filter asked for, none sent");
+        // Not done: Notion leaves out every Complete option, so the cursor pages through open items only.
+        results = [];
+        await done({ done: false });
+        assert.deepEqual(queries().at(-1), { page_size: 30, filter: { and: [{ property: "st", status: { does_not_equal: "Bought" } }, { property: "st", status: { does_not_equal: "Skipped" } }] } });
+        await done({ done: true, page_size: 5 });
+        assert.deepEqual(queries().at(-1), { page_size: 5, filter: { or: [{ property: "st", status: { equals: "Bought" } }, { property: "st", status: { equals: "Skipped" } }] } });
+        // One checkbox and no status: the checkbox decides, as for mark_done.
+        schema = { Name: NAME, Got: { id: "gt", name: "Got", type: "checkbox", checkbox: {} } };
+        results = [at(null, { Got: { id: "gt", type: "checkbox", checkbox: true } }), at(null, { Got: { id: "gt", type: "checkbox", checkbox: false } })];
+        assert.deepEqual(await done(), [true, false]);
+        await done({ done: false });
+        assert.deepEqual(queries().at(-1).filter, { property: "gt", checkbox: { equals: false } });
+        // Two ways to mark done: null until one is named, and a filter on neither is refused with which there are.
+        schema = { Name: NAME, Status: STATUS, Got: { id: "gt", name: "Got", type: "checkbox", checkbox: {} } };
+        results = [at({ id: "o3", name: "Bought" }, { Got: { id: "gt", type: "checkbox", checkbox: false } })];
+        const both = await call("notion", "list_items", { database_id: DB });
+        assert.equal(both.done_property, "Status", "one status decides, a checkbox beside it doesn't count");
+        schema = { Name: NAME, Got: { id: "gt", name: "Got", type: "checkbox", checkbox: {} }, Paid: { id: "pd", name: "Paid", type: "checkbox", checkbox: {} } };
+        results = [at(null, { Got: { id: "gt", type: "checkbox", checkbox: true }, Paid: { id: "pd", type: "checkbox", checkbox: false } })];
+        const two = await call("notion", "list_items", { database_id: DB });
+        assert.deepEqual([two.done_property, two.items[0].done], [null, null]);
+        const sent = queries().length;
+        await assert.rejects(call("notion", "list_items", { database_id: DB, done: false }), /more than one way to mark done \(Got, Paid\): name one as property/);
+        assert.equal(queries().length, sent, "nothing is queried for a filter it can't apply");
+        assert.deepEqual(await done({ property: "Paid" }), [false]);
+        await assert.rejects(call("notion", "list_items", { database_id: DB, property: "Name" }), /Name isn't a status or checkbox property of its database: it has Got, Paid\./);
+        // A status with no Complete option: nothing is done, and only-done asks Notion nothing.
+        schema = { Name: NAME, Status: { ...STATUS, status: { ...STATUS.status, groups: STATUS.status.groups.slice(0, 2) } } };
+        results = [at({ id: "o3", name: "Bought" })];
+        assert.deepEqual(await done(), [false]);
+        const none = queries().length;
+        assert.deepEqual(await call("notion", "list_items", { database_id: DB, done: true }), { database_id: DB, done_property: "Status", items: [], next_cursor: null });
+        assert.equal(queries().length, none);
       } finally {
         fake.restore();
       }

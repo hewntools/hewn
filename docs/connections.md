@@ -110,8 +110,8 @@ On its own it shows nothing on Home. Ask for a tool that uses it ("Put my overdu
 ## Hewn's Notion connection
 
 Hewn's own Notion connection reads your databases, ticks items off and adds items:
-- **list_databases:** the databases it can see, with their properties
-- **list_items:** a database's items, with their properties as plain values
+- **list_databases:** the databases it can see, with their properties; a status has its groups too (To-do, In progress, Complete)
+- **list_items:** a database's items, with their properties as plain values and whether each is done, by the same rule as **mark_done**; it can list only the items not done, or only those done
 - **mark_done:** marks an item done, by its checkbox or its status (the first option in the status's **Complete** group), and changes nothing else on it; an item already done is left as it is
 - **add_item:** adds an item with its title and, if you give them, other properties; a select takes one of its options, and adds none
 
