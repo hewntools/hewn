@@ -54,8 +54,8 @@ export const MAX_SUGGESTED_SCHEDULES = 5;
 
 /**
  * What is wrong with one suggested schedule of a tool (`m`), or null: an operation it doesn't have, a destructive
- * one or a connection's sign-in (only read and write operations run on a schedule), a cadence that isn't one or
- * runs too often, no reason.
+ * one or a connection's sign-in (only read and write operations run on a schedule), one whose newest version needs
+ * input (a suggested schedule runs with `{}`), a cadence that isn't one or runs too often, no reason.
  */
 export function suggestionProblem(s: unknown, m: Pick<CapabilityManifest, "kind" | "operations">): string | null {
   const x = s && typeof s === "object" ? (s as Record<string, unknown>) : {};
@@ -64,6 +64,10 @@ export function suggestionProblem(s: unknown, m: Pick<CapabilityManifest, "kind"
   if (!ops.length) return `${x.operation}: the tool has no such operation`;
   if (ops.some((o) => o.sideEffect === "destructive")) return `${x.operation} is destructive: only read and write operations can be scheduled`;
   if (x.operation === "connect" && m.kind === "connection") return "connect is the owner's sign-in step: it can't be scheduled";
+  // It runs with no input, as its newest version (what a schedule set by name runs): one that needs some would be skipped once installed.
+  const newest = ops.reduce((a, b) => (b.version > a.version ? b : a));
+  const takesNothing = compileSchema(newest.inputSchema ?? {});
+  if (!takesNothing({})) return `${x.operation} needs input (${schemaErrors(takesNothing).join("; ")}): a suggested schedule runs with none`;
   if (typeof x.why !== "string" || !x.why.trim()) return `${x.operation}: say why, in plain words`;
   if (typeof x.cadence !== "string") return `${x.operation}: a cadence`;
   try {

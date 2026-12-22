@@ -67,7 +67,7 @@ describe("seeds", () => {
     assert.doesNotMatch(aurora.listing.summary.message, /add a schedule/, "the listing no longer says to add it by hand");
   });
 
-  test("the shelf's own check refuses a suggested schedule for a destructive operation, one the tool doesn't have, a connection's sign-in, a bad or too frequent cadence, no reason, or an operation twice", () => {
+  test("the shelf's own check refuses a suggested schedule for a destructive operation, one the tool doesn't have, a connection's sign-in, one that needs input, a bad or too frequent cadence, no reason, or an operation twice", () => {
     const m = JSON.parse(readFileSync(join(SEEDS, "aurora-watch", "capability.json"), "utf8"));
     const s = (x: object) => ({ operation: "fetch_tonight", cadence: "daily 18:00", why: "so tonight is ready", ...x });
     const one = (x: object) => suggestedScheduleProblems([s(x)], m);
@@ -79,6 +79,10 @@ describe("seeds", () => {
     assert.match(suggestedScheduleProblems([s({}), s({ cadence: "daily 06:00" })], m).join(), /suggested twice/);
     assert.match(suggestedScheduleProblems(Array.from({ length: 6 }, () => s({})), m).join(), /at most 5/);
     assert.match(suggestedScheduleProblems([s({ operation: "connect" })], { kind: "connection", operations: [{ name: "connect", version: 1, sideEffect: "write" }] } as never).join(), /sign-in/);
+    // It runs with {}: a write operation whose newest version needs a field can't be suggested.
+    const add = (version: number, required: string[]) => ({ name: "add_note", version, sideEffect: "write", inputSchema: { type: "object", properties: { text: { type: "string" } }, required } });
+    assert.match(suggestedScheduleProblems([s({ operation: "add_note" })], { operations: [add(1, []), add(2, ["text"])] } as never).join(), /add_note needs input/);
+    assert.deepEqual(suggestedScheduleProblems([s({ operation: "add_note" })], { operations: [add(1, ["text"]), add(2, [])] } as never), []);
     assert.deepEqual(suggestedScheduleProblems(undefined, m), []);
   });
 

@@ -6,7 +6,7 @@
 // each), Name, Start with sample data; R4 the
 // build page; R7 one reason and one way forward when it can't be installed.
 import { api, appIcon, builderLabel, buttonWaits, capRef, caps, commandBlock, enc, fail, h, hueOf, kindTag, modal, pixelGlyph, postStream, satOf, sheetActions, sheetHead } from "../kit.js";
-import { goAfter, put, settings } from "./frame.js";
+import { browserZone, goAfter, put, settings } from "./frame.js";
 import { codeBrowser } from "./files.js";
 import { reachText } from "./grants.js";
 import { titleCase } from "./models.js";
@@ -287,7 +287,12 @@ async function installSheet(p, { from }) {
       const name = h("input", { type: "text", value: p.suggestedName, "aria-label": "Name", maxLength: 60 });
       const sample = h("input", { type: "checkbox", checked: !!p.sample });
       // The schedules one of Hewn's tools suggests: a switch each, on until the owner turns it off.
+      // Each runs in Hewn's time zone, named on its row as the Add schedule form names it.
+      const zone = settings?.timeZone ?? browserZone();
       const suggested = (p.schedules ?? []).map((x) => ({ ...x, on: h("input", { type: "checkbox", class: "switch", checked: true, "aria-label": `Run ${x.operation} ${cadenceText(x.cadence)}` }) }));
+      // What happens to them follows the switches: said while one is on, gone once all are off (then nothing runs).
+      const willRun = h("div", { class: "small faint" }, "The above operations will run at the suggested time once the tool is installed. Turn them off in Info › Schedules.");
+      for (const x of suggested) x.on.addEventListener("change", () => (willRun.hidden = !suggested.some((y) => y.on.checked)));
       const status = h("div", { class: "small error" });
       // A tool it calls that you don't have: installed first, so Install waits.
       // Only a tool it needs holds Install; one it works with (optional) doesn't.
@@ -329,8 +334,8 @@ async function installSheet(p, { from }) {
             "div",
             { class: "install-schedules" },
             h("div", { class: "eyebrow share-eyebrow" }, "Schedules"),
-            h("ul", { class: "list" }, suggested.map((x) => h("li", {}, h("div", { class: "grow" }, h("span", { class: "mono" }, x.operation), h("span", { class: "sub" }, `${cadenceText(x.cadence)} · ${x.why}`)), x.on))),
-            h("div", { class: "small faint" }, "The above operations will run at the suggested time once the tool is installed. Turn it off in Info › Schedules."),
+            h("ul", { class: "list" }, suggested.map((x) => h("li", {}, h("div", { class: "grow" }, h("span", { class: "mono" }, x.operation), h("span", { class: "sub" }, `${cadenceText(x.cadence)}${zone ? ` (${zone})` : ""} · ${x.why}`)), x.on))),
+            willRun,
           ),
         // The license it comes with (its LICENSE file says the rest).
         h("div", { class: "small faint" }, p.license ? `License: ${licenseWords(p.license)}` : "No license: all rights reserved by its authors"),

@@ -670,7 +670,9 @@ try {
       await p.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
       const sheet = p.locator("dialog[open]", { hasText: "Install Aurora Watch" });
       const row = sheet.locator(".install-schedules li", { hasText: "fetch_tonight" });
-      await row.getByText("Daily 18:00 · so tonight is ready when you look").waitFor();
+      // In Hewn's time zone, named as the Add schedule form names it.
+      const zone = await p.evaluate(() => fetch("/api/settings", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()).then((s) => s.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone));
+      await row.getByText(`Daily 18:00 (${zone}) · so tonight is ready when you look`, { exact: true }).waitFor();
       return { sheet, row };
     };
     // Pictures for the owner's look: a phone and a desktop, light and dark, the section and its line in view.
@@ -690,7 +692,13 @@ try {
     }
     const { sheet, row } = await open(page);
     if ((await row.getByRole("checkbox").count()) !== 1 || !(await row.getByRole("checkbox").isChecked())) throw new Error("the suggested schedule isn't a switch that's on");
-    await sheet.getByText("The above operations will run at the suggested time once the tool is installed. Turn it off in Info › Schedules.", { exact: true }).waitFor();
+    const willRun = sheet.getByText("The above operations will run at the suggested time once the tool is installed. Turn them off in Info › Schedules.", { exact: true });
+    await willRun.waitFor();
+    // The line follows the switch: turned off, nothing will run and it isn't said; on again, it is.
+    await row.getByRole("checkbox").uncheck();
+    await willRun.waitFor({ state: "hidden" });
+    await row.getByRole("checkbox").check();
+    await willRun.waitFor();
     await sheet.getByRole("button", { name: "Install", exact: true }).click();
     await page.waitForURL(/#\/b\//);
     const until = Date.now() + 120_000;
@@ -701,6 +709,9 @@ try {
     const info = page.locator(".info-section", { hasText: "Schedules" }).locator("li", { hasText: "fetch_tonight" });
     await info.getByText(/Daily 18:00 · next /).waitFor();
     if (!(await info.getByRole("checkbox", { name: "On" }).isChecked())) throw new Error("Info › Schedules: its switch isn't on");
+    // Leave a page with no Schedules section: the next step's hash change to another tool's Info would find this one's first.
+    await page.goto(`${web}/#/new`);
+    await page.locator(".start-options").waitFor();
   });
 
   await step("schedules: Info › Schedules › + Add schedule, add one daily, see the next run, pause it", async () => {
