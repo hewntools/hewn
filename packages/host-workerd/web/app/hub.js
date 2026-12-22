@@ -28,6 +28,30 @@ function needsLine(c, modelReady, names) {
   return h("div", { class: `small hub-needs ${c.needs.model && !modelReady ? "warn-text" : ""}` }, parts.flatMap((x, i) => [i > 0 && " · ", x]));
 }
 
+/** A key's tile: amber, with a key's 5×5 glyph (the chip's at 18 px, the page's card's at 40). */
+const KEY_GLYPH = [[2, 0], [3, 0], [4, 0], [2, 1], [4, 1], [2, 2], [3, 2], [4, 2], [1, 3], [0, 4]];
+const keyTile = (size) => bundleTile({ id: "key", name: "key", icon: { hue: 75, saturation: 100, glyph: KEY_GLYPH } }, size);
+
+/** A connection's key on its card: "Your GitHub token · read-only". */
+const keyChip = (k) => h("div", { class: "key-chip" }, keyTile(18), h("span", {}, k.chip));
+
+/**
+ * "The key it asks for" on a connection's page: what it is, what it lets the connection do and not, a line more
+ * when it needs one, where to make one, and where it's pasted (in Hewn, never in a tool).
+ */
+function keyCard(k) {
+  return h(
+    "div",
+    { class: "card info-section key-card" },
+    h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, "The key it asks for")),
+    h("div", { class: "row tight" }, keyTile(40), h("div", { class: "grow col" }, h("span", { class: "strong" }, k.title), h("span", { class: "small muted" }, k.kind))),
+    h("div", { class: "key-grid" }, k.can.flatMap((r) => [h("span", {}, r.what), h("span", { class: `key-word ${r.tone}` }, r.word)])),
+    k.note && h("div", { class: "small muted" }, k.note),
+    h("div", { class: "small muted" }, "You paste it in the connection's Set up on Connections, once it's installed. Only this connection can use it."),
+    h("a", { class: "link sm self-start", href: k.where, target: "_blank", rel: "noopener noreferrer" }, "Where to make one ›"),
+  );
+}
+
 /** The Official mark: Hewn's 16px tile and the word, in the accent's ink. */
 const official = () => h("span", { class: "row tight hub-official" }, brandTile(16), h("span", { class: "small" }, "Official"));
 
@@ -45,6 +69,7 @@ function hubCard(c, { modelReady = true, names } = {}) {
       h("div", { class: "row tight" }, bundleTile(c, 28), h("span", { class: "strong grow clip-1" }, c.name), c.installed && h("span", { class: "pill ok" }, "Installed")),
       h("div", { class: "small muted" }, c.line),
       needsLine(c, modelReady, names),
+      c.key && keyChip(c.key),
       h("div", { class: "grow" }),
       h("div", { class: "hub-card-foot" }, official()),
     ),
@@ -171,6 +196,7 @@ async function hubToolPage(id) {
         h(
           "div",
           { class: "stack-md" },
+          t.keyCard && keyCard(t.keyCard),
           h("div", { class: "card info-section" }, h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, "What it needs")), h("ul", { class: "list" }, needs.length ? needs : h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Nothing outside itself")))),
           // A version opens its code, as a version does in Info.
           h(

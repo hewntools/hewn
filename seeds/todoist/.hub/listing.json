@@ -39,5 +39,29 @@
         "title": "Reaches only api.todoist.com, the one host it asks for"
       }
     ]
+  },
+  "key": {
+    "chip": "Your Todoist token · the whole account",
+    "title": "Your Todoist API token",
+    "kind": "One per account · you copy it in Todoist",
+    "can": [
+      {
+        "what": "Tasks and projects",
+        "word": "everything",
+        "tone": "warn"
+      },
+      {
+        "what": "What this connection does",
+        "word": "read, tick off, add",
+        "tone": "yes"
+      },
+      {
+        "what": "Edit or delete",
+        "word": "never",
+        "tone": "no"
+      }
+    ],
+    "note": "Todoist's token can do anything in your Todoist. This connection's operations are what limit it.",
+    "where": "https://app.todoist.com/app/settings/integrations/developer"
   }
 }

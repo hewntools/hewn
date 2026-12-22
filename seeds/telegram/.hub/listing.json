@@ -43,5 +43,24 @@
         "title": "Reaches only api.telegram.org, the one host it asks for"
       }
     ]
+  },
+  "key": {
+    "chip": "Your bot's token · sends as your bot",
+    "title": "Your bot's token",
+    "kind": "From @BotFather · you make the bot in Telegram",
+    "can": [
+      {
+        "what": "Send as your bot",
+        "word": "yes",
+        "tone": "yes"
+      },
+      {
+        "what": "Your own Telegram account",
+        "word": "none",
+        "tone": "no"
+      }
+    ],
+    "note": "It sends only to the chat you pair with a code, once the connection is installed.",
+    "where": "https://t.me/BotFather"
   }
 }
