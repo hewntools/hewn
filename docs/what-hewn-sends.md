@@ -55,7 +55,7 @@ A report looks like this:
 }
 ```
 
-Each report your Hewn sends is also written to its log, `~/.hewn/logs/hewn.log`, as one line starting with `usage counts: sent` and the report exactly as it went out, so you can check it against this list.
+Each report your Hewn sends is also written to its log as one line: `usage counts: sent` and the report exactly as it went out, so you can check it against this list. The log is `~/.hewn/logs/hewn.log` (`<home>/logs/hewn.log` if you set `HEWN_HOME`), the terminal when you run `hewn serve` yourself, and `docker compose logs hewn` in [Docker](docker.md). The line holds your ID: leave it out when you share your log.
 
 **What counts as a call by you:** a call from a tool's form, from the terminal or from a tool's own screen. A schedule's run, a widget reading its data on Home and one tool calling another aren't counted as calls by anyone.
 

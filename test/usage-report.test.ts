@@ -177,6 +177,19 @@ describe("sending it", () => {
     assert.ok(!logs.some((l) => l.startsWith("usage counts: sent")), logs.join("\n"));
   });
 
+  test("a failure before the yes doesn't hush the first failure after it", async () => {
+    yes = true;
+    status = 400;
+    const r = start();
+    assert.equal(await r.tick(), "failed");
+    yes = false;
+    assert.equal(await r.tick(), "off");
+    yes = true;
+    assert.equal(await r.tick(), "failed");
+    r.stop();
+    assert.equal(logs.filter((l) => l.includes("not sent")).length, 2, logs.join("\n"));
+  });
+
   test("a refused or failed report is tried again an hour later, said once in the log", async () => {
     yes = true;
     status = 400;

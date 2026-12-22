@@ -95,7 +95,8 @@ export function startUsageReport(o: {
     } catch (e) {
       return failed(`Hewn didn't answer: ${(e as Error).message}`);
     }
-    if (!answer.send) return "off";
+    // Off is no failure: a look that failed before the yes mustn't hush the first real one after it.
+    if (!answer.send) return (failing = false), "off";
     let report: Report;
     try {
       report = makeReport(answer.counts, o.version, o.runs);
