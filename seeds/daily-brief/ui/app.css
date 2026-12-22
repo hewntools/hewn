@@ -47,7 +47,8 @@ body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
 .send-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2) var(--s4); margin-top: var(--s4); }
 .where { margin: 0; color: var(--text-2); font-size: var(--fs-sm); min-width: 0; overflow-wrap: anywhere; }
 
-#load-error { margin-top: var(--s4); }
+#load-error, #last-failed { margin-top: var(--s4); }
+#last-failed p { margin: 0; overflow-wrap: anywhere; }
 
 /* ---------- Sections ---------- */
 .block { margin-top: var(--s6); }

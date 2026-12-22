@@ -103,7 +103,8 @@ export const operations = {
       out = (await ctx.call("telegram", "send_message@1", { text: brief.text, ...(input.silent ? { silent: true } : {}) })) as typeof out;
     } catch (e) {
       // Kept, so the screen and the widget can say why this morning's didn't come; then the call fails, so a schedule's run does too.
-      const why = oneLine(e instanceof Error ? e.message : e, 500) || "The Telegram connection didn't send it.";
+      // The connection's own words, without the call's name in front ("send_message@1 failed: …").
+      const why = oneLine(e instanceof Error ? e.message : e, 500).replace(/^[\w-]+(?:\/[\w-]+)?@\d+ failed: /, "") || "The Telegram connection didn't send it.";
       record(ctx.db, { at, text: brief.text, lines: brief.count, by, to_name: null, message_id: null, error: why });
       throw new Error(`The brief wasn't sent: ${why}`);
     }

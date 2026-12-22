@@ -684,7 +684,7 @@ describe("seeds", () => {
           assert.equal(run.ok, false);
           const kept = (await call("daily-brief", "list_sent")).sent;
           assert.deepEqual(kept.map((x: { by: string; error: string | null }) => [x.by, x.error === null]), [["schedule", false], ["schedule", true]]);
-          assert.match(kept[0].error, /you blocked the bot or deleted its chat/);
+          assert.match(kept[0].error, /^Telegram won.t deliver to your chat: you blocked the bot or deleted its chat/, "the connection's own words");
           const w = await call("daily-brief", "widget_brief");
           assert.equal(w.failed, true);
           assert.equal(w.sent.to, "Ada Lovelace (@ada)", "the last brief that went is still shown");

@@ -52,9 +52,9 @@
   // ---------- The brief, as a message on the dawn band ----------
   function renderBubble() {
     const p = state.preview;
-    $("day").textContent = `${fmtDay.format(new Date(`${p.date}T12:00:00`))}`;
     const on = p.lines.filter((l) => l.on).length;
-    $("dawn-sub").textContent = on ? `${plural(on, "line")} from your tools, as it would go now` : "As it would go now";
+    const date = fmtDay.format(new Date(`${p.date}T12:00:00`));
+    $("dawn-sub").textContent = on ? `${date} · ${plural(on, "line")} from your tools, as it would go now` : `${date} · as it would go now`;
     const b = $("bubble");
     b.replaceChildren();
     const [head, , ...rest] = p.text.split("\n");
@@ -62,6 +62,9 @@
     const list = el("ul", "bubble-lines");
     for (const r of rest) list.append(el("li", r.startsWith("• ") ? "" : "quiet", r.replace(/^• /, "")));
     b.append(list);
+    const tried = state.sent[0];
+    $("last-failed").hidden = !(tried && tried.error);
+    if (tried && tried.error) $("last-failed-text").textContent = `The brief of ${fmtWhen.format(new Date(tried.at))} wasn't sent: ${tried.error}`;
     const last = state.sent.find((s) => !s.error);
     $("where").textContent = last && last.to ? `To ${last.to} on Telegram` : "To your own chat on Telegram";
     $("send").disabled = state.busy;
