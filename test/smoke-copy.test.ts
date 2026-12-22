@@ -11,6 +11,7 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { backupNow, restoreBackup } from "@hewntools/cli/backup.ts";
 import { openHome } from "@hewntools/cli/home.ts";
+import { secretsHeld } from "@hewntools/cli/supervisor/master-key.ts";
 import { databases, hewnDatabases, makeCopy, makeSafe } from "../scripts/smoke-copy/copy.ts";
 import { assertSpare, copyPorts, LIVE_PORTS } from "../scripts/smoke-copy/ports.ts";
 import { TOOL_DELETED } from "@hewntools/core/schedules.ts";
@@ -89,6 +90,8 @@ describe("a copy for a smoke run", () => {
     assert.equal(count(owner, "SELECT COUNT(*) AS n FROM schedules WHERE paused_reason = 'paused in a copy'"), 1, "none a Restore would resume");
     for (const t of ["secrets_enc", "oauth_tokens", "web_sessions"]) assert.equal(count(owner, `SELECT COUNT(*) AS n FROM ${t}`), 0, t);
     assert.ok(!existsSync(join(facts.home, "master.key")), "the copy gets a key of its own at start, never the source's");
+    assert.equal(secretsHeld(source), 2);
+    assert.equal(secretsHeld(facts.home), 0, "so it may get a new one: no secret is left for a new key to make unreadable");
     assert.ok(!existsSync(join(facts.home, "tunnel.json")));
     assert.deepEqual(JSON.parse(readFileSync(join(facts.home, "platform.json"), "utf8")), { backupDir: join(work, "backups") });
     assert.equal(readdirSync(join(work, "backups")).filter((f) => f.endsWith(".zip")).length, 1, "today's backup is there: the nightly one doesn't run");

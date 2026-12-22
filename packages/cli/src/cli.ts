@@ -204,6 +204,8 @@ async function main() {
   switch (cmd) {
     case "serve": {
       // The workerd host: isolated capabilities, run by the supervisor. Foreground; Ctrl-C stops it.
+      // A secrets key handed in through the environment is taken out of it before anything is started that would inherit it.
+      (await import("./supervisor/master-key.ts")).takeHandedInKey();
       const log = (m: string) => console.error(`[${new Date().toISOString()}] ${m}`);
       if (process.env.HEWN_LOG_FILE) service.logToFile(process.env.HEWN_LOG_FILE);
       const format = checkFormat(home);
@@ -750,7 +752,11 @@ async function main() {
       if (sub === "restore") {
         if (!args[1]) throw new Error("usage: hewn backup restore <date|file>");
         const file = findBackup(dir, args[1]);
-        // A running Hewn stops, restores and starts again; otherwise restore in place.
+        // A running Hewn stops, restores and starts again; otherwise restore in place. There the home's secrets key is
+        // found, or made while the home holds no secrets yet: a Hewn then starts on the restored ones (any stored with
+        // another key count as not set), as one that was running does. A home that holds secrets and has lost its key
+        // is refused here as it is at start.
+        if (!running) (await import("./supervisor/master-key.ts")).masterKey(home.root);
         const r = running ? await ctl("/control/restore", { file }) : restoreBackup(home, file);
         console.log(`✔ restored ${file}\n  what it replaced is kept at ${r.aside}`);
         if (running) {

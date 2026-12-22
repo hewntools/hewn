@@ -256,7 +256,7 @@ describe("service and doctor", () => {
       assert.ok(!/codex/i.test(JSON.stringify(running)));
       // A running Hewn says where its key came from: handed in at start, never in a file of the home.
       const given = await runDoctor({ ...common, health: async () => true, control: async () => ({ restarts: 0, keySource: "given", sandbox: true }), settings: async () => ({ builder: "claude", intake: "claude" }) });
-      assert.deepEqual(given.find((c) => c.name === "Secrets key"), { name: "Secrets key", state: "ok", detail: "handed in at start, held in memory only (its file is the only copy: keep it safe)" });
+      assert.deepEqual(given.find((c) => c.name === "Secrets key"), { name: "Secrets key", state: "ok", detail: "handed in at start; Hewn keeps no copy (its file is the only one: keep it safe)" });
 
       // A builder or intake Hewn doesn't know is read as no answer, and nothing named in it runs (PATH as it is).
       const ran = join(t.home.root, "ran");

@@ -3,14 +3,15 @@
 // session bus but no Secret Service), and a home with a master.key file keeps it. A key handed in at start
 // (HEWN_SECRETS_KEY_FILE) is never written; no source makes a new key for a home that holds secrets.
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { STORAGE_KEYS } from "@hewntools/cli/supervisor/format.ts";
-import { defaultKeySource, keyringAnswers, masterKey, newKeyFile, replaceLostKey, secretsHeld } from "@hewntools/cli/supervisor/master-key.ts";
+import { defaultKeySource, keyringAnswers, masterKey, newKeyFile, replaceLostKey, type Run, secretsHeld, takeHandedInKey } from "@hewntools/cli/supervisor/master-key.ts";
 
 const withEnv = <T>(env: Record<string, string | undefined>, fn: () => T): T => {
   const old = Object.fromEntries(Object.keys(env).map((k) => [k, process.env[k]]));
@@ -122,7 +123,10 @@ test("a home moving from its key file to a handed-in key: the same key removes t
     assert.throws(() => masterKey(root, "given", { env: { HEWN_SECRETS_KEY_FILE: join(root, "master.key") } }), /this home's own master\.key/);
     writeFileSync(f, key + "\n", { mode: 0o600 });
     const said: string[] = [];
-    assert.deepEqual(masterKey(root, "given", { env: { HEWN_SECRETS_KEY_FILE: f }, log: (l) => said.push(l) }), { key, source: "given" });
+    const moved = masterKey(root, "given", { env: { HEWN_SECRETS_KEY_FILE: f }, log: (l) => said.push(l) });
+    assert.deepEqual([moved.key, moved.source], [key, "given"]);
+    assert.ok(existsSync(join(root, "master.key")), "kept until the start has passed its checks");
+    moved.retire!();
     assert.ok(!existsSync(join(root, "master.key")), "the move removes the file");
     assert.match(said.join("\n"), /master\.key is removed/);
   } finally {
@@ -166,6 +170,91 @@ test("hewn secrets-key new: a key file to hand in, or a new key for a home whose
     assert.ok(masterKey(root, "file", { env: {} }).key, "Hewn starts on it");
     assert.throws(() => replaceLostKey(root, "file"), /has its secrets key in master\.key already/);
     assert.throws(() => replaceLostKey(root, "given"), /handed in at start.*hewn secrets-key new <file>/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+/** The Keychain's or the keyring's answers, by the place asked: what `security` or `secret-tool` would say. */
+const answers = (lookup: { status: number | null; stdout?: string; stderr?: string }) => {
+  const stored: string[] = [];
+  const run: Run = (command, args, input) => {
+    if (args[0] === "-i" || args[0] === "store") {
+      stored.push(command);
+      return { status: 0, stdout: "", stderr: "", error: undefined };
+    }
+    return { stdout: "", stderr: "", error: undefined, ...lookup };
+  };
+  return { run, stored };
+};
+
+test("the Keychain or the keyring: a lookup that fails is no answer, never no key; nothing is made over it", () => {
+  const root = home();
+  try {
+    withSecrets(root, 1);
+    const k = aKey();
+    for (const [source, found, none, fails] of [
+      ["keychain", { status: 0, stdout: k + "\n" }, { status: 44, stderr: "security: SecKeychainSearchCopyNext: The specified item could not be found in the keychain." }, { status: 36, stderr: "security: SecKeychainSearchCopyNext: User interaction is not allowed." }],
+      ["libsecret", { status: 0, stdout: k }, { status: 1 }, { status: 1, stderr: "secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY" }],
+    ] as const) {
+      assert.equal(masterKey(root, source, { env: {}, run: answers(found).run }).key, k, source);
+      const failing = answers(fails);
+      assert.throws(() => masterKey(root, source, { env: {}, run: failing.run }), /can't read the secrets key from the (Keychain|desktop keyring): .*Hewn doesn't start until it can/, source);
+      assert.throws(() => replaceLostKey(root, source, { run: failing.run }), /can't read the secrets key/, `${source}: no new key while it can't tell`);
+      const missing = answers(none);
+      assert.throws(() => masterKey(root, source, { env: {}, run: missing.run }), /holds 1 stored secret but its secrets key isn't in the (macOS Keychain|desktop keyring) for /, `${source}: none there, and the home holds secrets`);
+      assert.deepEqual(failing.stored.concat(missing.stored), [], `${source}: nothing stored`);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("hewn secrets-key new --yes makes no key file while the keyring or the Keychain still has this home's key", () => {
+  const root = home();
+  try {
+    withSecrets(root, 1);
+    const there = answers({ status: 0, stdout: aKey() });
+    assert.throws(() => replaceLostKey(root, "file", { run: there.run, os: "linux", keyring: () => true }), /secrets key is in the desktop keyring: start Hewn with HEWN_KEY_SOURCE=libsecret/);
+    assert.throws(() => replaceLostKey(root, "file", { run: there.run, os: "darwin" }), /in the macOS Keychain: start Hewn with HEWN_KEY_SOURCE=keychain/);
+    assert.ok(!existsSync(join(root, "master.key")));
+    assert.throws(() => masterKey(root, "file", { env: {}, os: "linux" }), /isn't in master\.key \(or a desktop keyring that hasn't started yet/);
+    assert.deepEqual(replaceLostKey(root, "file", { run: answers({ status: 1 }).run, os: "linux", keyring: () => true }), { source: "file", held: 1 });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("HEWN_SECRETS_KEY is taken out of the environment before Hewn starts anything, and still read", () => {
+  const root = home();
+  const key = aKey();
+  process.env.HEWN_SECRETS_KEY = key;
+  try {
+    takeHandedInKey();
+    assert.equal(process.env.HEWN_SECRETS_KEY, undefined);
+    assert.equal(defaultKeySource(root), "given");
+    assert.deepEqual(masterKey(root), { key, source: "given" });
+  } finally {
+    delete process.env.HEWN_SECRETS_KEY;
+    takeHandedInKey();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("the command: hewn secrets-key new <file>, and --yes for a home whose key is lost", () => {
+  const root = home();
+  const cli = (...a: string[]) => spawnSync(process.execPath, ["--disable-warning=ExperimentalWarning", resolve(import.meta.dirname, "../packages/cli/src/cli.ts"), "secrets-key", ...a], { encoding: "utf8", env: { ...process.env, HEWN_HOME: join(root, "home"), HEWN_KEY_SOURCE: "file" } });
+  try {
+    const made = cli("new", join(root, "hewn.key"));
+    assert.equal(made.status, 0, made.stderr);
+    assert.match(made.stdout, /a new secrets key in .*hewn\.key \(yours alone\)\. Hand it to Hewn with HEWN_SECRETS_KEY_FILE/);
+    assert.equal(statSync(join(root, "hewn.key")).mode & 0o777, 0o600);
+    assert.match(cli("new").stderr, /usage: hewn secrets-key new <file> \| hewn secrets-key new --yes/);
+    withSecrets(join(root, "home"), 2);
+    const lost = cli("new", "--yes");
+    assert.equal(lost.status, 0, lost.stderr);
+    assert.match(lost.stdout, /a new secrets key for this home \(file\)\. The 2 secrets it holds can't be read: each tool asks for its keys again/);
+    assert.match(cli("new", "--yes").stderr, /has its secrets key in master\.key already/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

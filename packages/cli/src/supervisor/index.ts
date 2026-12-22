@@ -613,6 +613,12 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
   for (const d of ["blobs", "do"]) mkdirSync(join(data, d), { recursive: true });
   // The sandbox profiles a Hewn before 0.4.16 wrote here: none is read now (sandboxed).
   for (const f of ["workerd.sb", "workerd-tools.sb"]) rmSync(join(data, f), { force: true });
+  // The secrets key, before anything is built or started: a home that holds secrets and has lost its key stops here.
+  const secretsKey = masterKey(o.home.root, o.keySource, { log });
+  log(`secrets key: ${secretsKey.source}`);
+  /** A key handed in is never written to the data folder, not even for a moment: its folder must be one off the disk. */
+  const handedIn = secretsKey.source === "given";
+  const offDisk = "a secrets key handed in never goes to the data folder: set HEWN_SECRETS_DIR to a folder in memory (tmpfs) outside the Hewn home";
   await buildHost(data);
   // workerd's secret files (the secrets key among them), written before each start and gone once it answers: in the
   // runtime folder on Linux (in memory) or HEWN_SECRETS_DIR, so they never reach the data disk; else in the data dir.
@@ -638,9 +644,13 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
    */
   let fellBack = "";
   const secretsHome = (): string => {
-    if (!secretsAt) return data;
+    if (!secretsAt) {
+      if (handedIn) throw new Error(offDisk);
+      return data;
+    }
     const runtime = dirname(secretsAt);
     const fallBack = (why: string) => {
+      if (handedIn) throw new Error(`${why}, and ${offDisk}`);
       // Said once, not at each process's start.
       if (fellBack !== why) log(`workerd's secret files are in the data folder this time: ${why}; set HEWN_SECRETS_DIR to keep them off the disk`);
       fellBack = why;
@@ -659,11 +669,11 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
     return ownFolder;
   };
   secretsHome();
+  // A home moving from master.key to the same key handed in: the file goes once this start has passed its checks.
+  secretsKey.retire?.();
   /** Where they're kept outside the data dir (or would be: a start may fall back), for the workerd sandboxes. */
   const secretsPlace = ownFolder ?? secretsAt;
   const adminToken = randomBytes(24).toString("hex");
-  const secretsKey = masterKey(o.home.root, o.keySource, { log });
-  log(`secrets key: ${secretsKey.source}`);
   const supervisorToken = randomBytes(24).toString("hex");
   // Never logged: only whether it's on.
   // From a file (HEWN_PROXY_SECRET_FILE) when it's given: a process's environment can be read by other programs.
