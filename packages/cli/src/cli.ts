@@ -927,7 +927,7 @@ async function askHidden(rl: ReturnType<typeof createInterface>, prompt: string)
   }
 }
 
-const SCOPE_WORDS: Record<string, string> = { discover: "see your tools", invoke: "use them", create: "make new ones", modify: "change existing ones", manage: "manage", delete: "delete" };
+const SCOPE_WORDS: Record<string, string> = { discover: "see your tools", invoke: "use them", create: "make new ones", modify: "change existing ones", inbox: "read your inbox", manage: "manage", delete: "delete" };
 
 async function agentsCommand(c: PlatformClient) {
   const [sub, target, extra] = positional();
@@ -952,6 +952,8 @@ async function agentsCommand(c: PlatformClient) {
       for (const p of pending) {
         console.log(`${p.userCode}  ${p.clientName} (${p.via}, returns to ${p.redirectHost})${p.reconnects ? ` · reconnects ${p.reconnects}` : ""}`);
         console.log(`           asks to: ${p.requested.map((s) => SCOPE_WORDS[s] ?? s).join(", ")}`);
+        // Off unless you give it.
+        if (p.requested.includes("inbox") && !p.suggested.includes("inbox")) console.log(`           Read your inbox starts off. To give it: --scopes ${[...p.suggested, "inbox"].join(",")}`);
       }
       console.log(`\nApprove: hewn agents approve <code> [--scopes ${pending[0].suggested.join(",")}] [--only <tool ids>]   Decline: hewn agents deny <code>`);
       return;

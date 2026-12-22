@@ -27,35 +27,36 @@ The host is its own OAuth 2.1 authorization server, following the MCP authorizat
 7. **Refresh.** Access tokens last an hour, refresh tokens 30 days. `grant_type=refresh_token` returns a new pair and spends the old refresh token (rotation). When a refresh fails with `invalid_grant`, the client runs the authorization flow again.
 8. **Revocation.** `POST /revoke` with either token ends that client's access (both tokens).
 
-Unknown scopes in the request (`openid`, for example) are ignored; a request with no known scope asks for all four.
+Unknown scopes in the request (`openid`, for example) are ignored; a request with no known scope asks for all five, and the `WWW-Authenticate` challenge names all five. On the owner's approval, `inbox` starts off, unless the agent reconnects with it on: the owner switches it on (`hewn agents approve` without `--scopes` leaves it off). An agent approved before `inbox` was a scope, for the four there were then, has it among what the owner may turn on, off; one approved for fewer hasn't.
 
 The owner stays in control after approval. They can turn scopes off and on again (up to what they approved), change which tools the agent sees, or disconnect it. Changes apply to open sessions at once: the next request sees the new scopes, and a disconnected agent's tokens and sessions end. To get more than it was approved for, an agent has to connect again and be approved again.
 
 ## Scopes and MCP tools
 
-There are four scopes. The web client shows them as See, Use, Make and Change. An MCP tool is offered if the agent holds any of the scopes listed for it (from `AGENT_TOOLS`). Each has a title, which apps show in place of its name, and some carry annotations, promises an app may act on (it may skip its confirmation for a read-only tool): `readOnlyHint` when no call of the tool changes any of the owner's tools, data, builds or schedules (Hewn's own bookkeeping aside: a log line, a cached widget view, a scratch folder it removes), `destructiveHint` when a call can undo work. For `widgets_show` the promise rests on the widget's operation being declared `read`, which the platform holds every operation in the call to; it isn't an isolation guarantee. Whether `capabilities_invoke` changes anything depends on the operation, its `sideEffect`, so it makes no promise.
+There are five scopes. The web client shows them as See, Use, Make, Change and Read your inbox (`inbox`), the last apart from the rest: what waits for the owner names other agents and what they asked for. An MCP tool is offered if the agent holds any of the scopes listed for it (from `AGENT_TOOLS`). Each has a title, which apps show in place of its name, and some carry annotations, promises an app may act on (it may skip its confirmation for a read-only tool): `readOnlyHint` when no call of the tool changes any of the owner's tools, data, builds or schedules (Hewn's own bookkeeping aside: a log line, a cached widget view, a scratch folder it removes), `destructiveHint` when a call can undo work. For `widgets_show` the promise rests on the widget's operation being declared `read`, which the platform holds every operation in the call to; it isn't an isolation guarantee. Whether `capabilities_invoke` changes anything depends on the operation, its `sideEffect`, so it makes no promise.
 
-| MCP tool | Title | `discover` | `invoke` | `create` | `modify` | Annotations |
-| --- | --- | :-: | :-: | :-: | :-: | --- |
-| `capabilities_list` | List your tools | yes | | | | `readOnlyHint` |
-| `capabilities_get` | Get a tool's details | yes | | | | `readOnlyHint` |
-| `schedules_list` | List schedules | yes | | | | `readOnlyHint` |
-| `capabilities_invoke` | Run a tool's operation | | yes | | | |
-| `widgets_show` | Show a widget | | yes | | | `readOnlyHint` |
-| `schedules_propose` | Propose a schedule | | yes | | | |
-| `capabilities_request_access` | Ask the owner for access | | yes | yes | yes | |
-| `capabilities_logs` | Read a tool's call log | | yes | yes | yes | `readOnlyHint` |
-| `capabilities_create` | Build a new tool | | | yes | | |
-| `capabilities_modify` | Change a tool | | | | yes | |
-| `capabilities_add_widgets` | Add widgets to a tool | | | | yes | |
-| `capabilities_pack` | Get the pack for writing a tool | | | yes | yes | |
-| `capabilities_check` | Check a tool you wrote | | | yes | yes | `readOnlyHint` |
-| `capabilities_submit` | Hand over a tool you wrote | | | yes | yes | |
-| `builds_get` | Get a build | | | yes | yes | `readOnlyHint` |
-| `builds_wait` | Wait for a build | | | yes | yes | `readOnlyHint` |
-| `builds_retry` | Retry a build | | | yes | yes | |
-| `builds_cancel` | Cancel a build | | | yes | yes | `destructiveHint` |
-| `hewn_docs` | Read Hewn's docs | yes | yes | yes | yes | `readOnlyHint` |
+| MCP tool | Title | `discover` | `invoke` | `create` | `modify` | `inbox` | Annotations |
+| --- | --- | :-: | :-: | :-: | :-: | :-: | --- |
+| `capabilities_list` | List your tools | yes | | | | | `readOnlyHint` |
+| `capabilities_get` | Get a tool's details | yes | | | | | `readOnlyHint` |
+| `schedules_list` | List schedules | yes | | | | | `readOnlyHint` |
+| `capabilities_invoke` | Run a tool's operation | | yes | | | | |
+| `widgets_show` | Show a widget | | yes | | | | `readOnlyHint` |
+| `schedules_propose` | Propose a schedule | | yes | | | | |
+| `capabilities_request_access` | Ask the owner for access | | yes | yes | yes | | |
+| `capabilities_logs` | Read a tool's call log | | yes | yes | yes | | `readOnlyHint` |
+| `capabilities_create` | Build a new tool | | | yes | | | |
+| `capabilities_modify` | Change a tool | | | | yes | | |
+| `capabilities_add_widgets` | Add widgets to a tool | | | | yes | | |
+| `capabilities_pack` | Get the pack for writing a tool | | | yes | yes | | |
+| `capabilities_check` | Check a tool you wrote | | | yes | yes | | `readOnlyHint` |
+| `capabilities_submit` | Hand over a tool you wrote | | | yes | yes | | |
+| `builds_get` | Get a build | | | yes | yes | | `readOnlyHint` |
+| `builds_wait` | Wait for a build | | | yes | yes | | `readOnlyHint` |
+| `builds_retry` | Retry a build | | | yes | yes | | |
+| `builds_cancel` | Cancel a build | | | yes | yes | | `destructiveHint` |
+| `inbox_list` | List what waits for the owner | | | | | yes | `readOnlyHint` |
+| `hewn_docs` | Read Hewn's docs | yes | yes | yes | yes | yes | `readOnlyHint` |
 
 **What they return.** Each MCP tool whose result has a fixed shape declares it as its `outputSchema`, and a successful call carries the result as `structuredContent`, with the same JSON as its text for apps that read only text: every one in the table but `hewn_docs`, whose result is plain text, and `widgets_show`, which declares no `outputSchema` since its result depends on the tool's widgets, though it still carries `structuredContent` ([Widgets in the chat](#widgets-in-the-chat)). `schedules_list`'s structured content is `{ schedules }`, since structured content is an object; its text stays the list. `capabilities_check`'s text is its report, and its structured content what the check found, with the same report as `report`: some apps (Claude Code) show their model the structured content in place of the text. A schema requires only what every result has, and a result may carry more, so an app that checks results against them keeps working as Hewn adds to them. A failed call (`isError`) carries no structured content.
 
@@ -158,6 +159,12 @@ An agent with `invoke` can propose running an operation on a timetable: `schedul
 
 `capabilities_get` lists a tool's widgets; a widget's input is its operation's `inputSchema`.
 
+## What waits for the owner
+
+`inbox_list` `{}` (scope `inbox`) returns `{ items, counts, total }`: what waits for the owner, the same rows as the Inbox in the web client shows under Needs you, in the same order (an agent's call waiting for confirmation first, then by severity, newest first), but for a `key-lock` item, which comes last among the `danger` items. Each item has `kind` (`confirmation`, `key-lock`, `agent`, `review`, `build`, `schedule`, `suspended`, `grant`, `connection`, `model`, `model-key`, `spend`, `builder-model`, `builder-sign-in` or `release`; more may come), `title` (what it is about, as the Inbox names it: a tool's, an agent's or a connection's name, written by whoever made it), `detail` (what waits, in the Inbox's words), `severity` (`danger`: something is stopped or refused until the owner acts; `warn`: it waits for the owner; `info`: it only tells), `at` where Hewn knows when it began, and `link`: where the owner deals with it in the web client, on the address the agent reached Hewn at (a build's page, a tool's page, Agents, Settings › AI, or Home, where the Inbox is and where a confirmation or a key lock is dealt with). `counts` is how many items there are of each kind, and `total` all of them.
+
+It reads the owner's whole Inbox, whatever tools the agent may see, which is why it has a scope of its own. One kind is cut: a `key-lock` item (an agent locked out of building after one of the owner's stored keys turned up in its work) has the agent's name as its title, `can't build until you look at the Inbox` as its detail, no `at`, and Home as its link. It never says which keys, which tool or when (its place in the list doesn't say when either: last among the `danger` items, key locks in their agents' names' order), since the locked agent may read it too. Nothing in it acts: approving, declining and the rest stay with the owner, in the web client.
+
 ## Hewn's docs
 
 `hewn_docs` `{ query?, page? }` reads Hewn's own documentation, so an agent asked how Hewn works answers from it instead of guessing (the server instructions say so). Every agent has it, whatever its scopes. The pages are the user docs (`docs/*.md`) and this spec (`spec/*.md`), named by their paths in the repo (`docs/concepts.md`), as the links between them are written. The result is plain text:
@@ -172,4 +179,4 @@ One more page is listed and read by name, but left out of the search (its text i
 
 ## For host implementers
 
-A host that wants existing agents to work offers the same surface: one Streamable HTTP endpoint at `/mcp`, OAuth 2.1 with discovery metadata, dynamic client registration and PKCE, the four scopes, exactly the MCP tools in `AGENT_TOOLS` (names, scopes, descriptions, input schemas, and output schemas with the result as structured content), the catalog in the server instructions and in the descriptions of the tools marked `catalog`, `tools/list_changed` when an agent's tool list changes (a host with no standing stream, as a Hewn that may be suspended, announces `tools` without `listChanged` and sends nothing), and the `ui://hewn/widget` resource for tools marked `widgetApp`. How the owner approves agents, destructive calls and schedules is up to the host, as long as only the owner can.
+A host that wants existing agents to work offers the same surface: one Streamable HTTP endpoint at `/mcp`, OAuth 2.1 with discovery metadata, dynamic client registration and PKCE, the five scopes, exactly the MCP tools in `AGENT_TOOLS` (names, scopes, descriptions, input schemas, and output schemas with the result as structured content), the catalog in the server instructions and in the descriptions of the tools marked `catalog`, `tools/list_changed` when an agent's tool list changes (a host with no standing stream, as a Hewn that may be suspended, announces `tools` without `listChanged` and sends nothing), and the `ui://hewn/widget` resource for tools marked `widgetApp`. How the owner approves agents, destructive calls and schedules is up to the host, as long as only the owner can.

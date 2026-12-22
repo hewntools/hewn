@@ -12,7 +12,7 @@ import { MAX_BUNDLE_BYTES } from "@hewntools/core/bundle.ts";
 import { type DocPage, docsReader } from "@hewntools/core/docs.ts";
 import type { Platform } from "@hewntools/core/platform.ts";
 import { randomToken } from "@hewntools/core/sha256.ts";
-import { createMcpServer, toolSignature } from "../mcp.ts";
+import { createMcpServer, type InboxReader, toolSignature } from "../mcp.ts";
 import { json } from "./http.ts";
 import { widgetAppHtml } from "./widget-app.ts";
 
@@ -46,10 +46,13 @@ export class McpSessions {
   private widgetHtml?: () => Promise<string>;
   /** Hewn's docs (hewn_docs), read once from the platform assets (again next time if some were missing). */
   private docs?: () => Promise<DocPage[]>;
+  /** What waits for the owner (inbox_list), from the web surface's Inbox. */
+  private inbox?: InboxReader;
 
-  constructor(platform: Platform, log: (line: string) => void, asset?: (path: string) => Promise<Uint8Array | undefined>) {
+  constructor(platform: Platform, log: (line: string) => void, asset?: (path: string) => Promise<Uint8Array | undefined>, inbox?: InboxReader) {
     this.platform = platform;
     this.log = log;
+    this.inbox = inbox;
     if (asset) {
       let html: Promise<string> | undefined;
       this.widgetHtml = () => (html ??= widgetAppHtml(asset).catch((e) => ((html = undefined), Promise.reject(e))));
@@ -129,7 +132,7 @@ export class McpSessions {
         this.sessions.set(sid, session);
       },
     });
-    const server = createMcpServer(this.platform, () => session.agent, this.log, { widgetHtml: this.widgetHtml, docs: this.docs, origin: () => session.origin, listChanged: offersStream });
+    const server = createMcpServer(this.platform, () => session.agent, this.log, { widgetHtml: this.widgetHtml, docs: this.docs, origin: () => session.origin, listChanged: offersStream, inbox: this.inbox });
     session.server = server;
     session.transport = transport;
     transport.onclose = () => session.id && this.sessions.delete(session.id);
