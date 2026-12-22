@@ -12,6 +12,8 @@ Mention the service when you ask for a tool:
 
 The proposal says it **needs a new connection**, and Hewn builds the connection first, then the tool that uses it. Or start from the connection: **Accounts → Add a connection**, name the service, and describe what you want from it.
 
+One ships with Hewn: [GitHub](#hewns-github-connection), under **+ New** › **Or install** › **One of Hewn's tools**.
+
 An agent you let make new tools can make a connection too. While it waits for [your approval](building-tools.md#your-approval), it's on Accounts with the icon its build drew and the words **waits for your approval**, and in the [Inbox](using-hewn.md#the-inbox). Click it to open its build page, where you allow it or not.
 
 When it's built, the connection asks you for what it needs (its [grants](concepts.md#grants)):
@@ -25,6 +27,15 @@ Not yet: services that only let other apps in through their own **Sign in with�
 Keys are stored encrypted, with the secrets key in your Keychain (macOS) or keyring (Linux), and passed to the connection per call. No tool or agent ever sees them, and a result that contains one is withheld.
 
 Hewn hides a key where a connection hands it out in a result, an error or a log line, within [limits](threat-model.md#what-isnt-protected): a key of 8 characters or more whole, and in one written as JSON (such as a key file), each of its fields of 16 characters or more other than an email address alone (a connection string with a password in it is looked for) or a field that holds something public and looks so (a token set's scopes, a Google key file's addresses). A shorter one isn't looked for: it would match ordinary text by accident. A key is at most 64 KB, a connection's keys at most 256 KB together, and at most 16 of the values Hewn hides. For a certificate bundle, store only the certificate the service needs. Keys stored before these limits keep working.
+
+## Hewn's GitHub connection
+
+Hewn's own GitHub connection reads issues and writes nothing to GitHub:
+- **list_issues:** a repository's issues, all of them or those one person opened (pull requests are left out)
+- **get_issue:** one issue with its state, labels, milestone and comments
+- **get_account:** whose token it holds
+
+It asks to reach `api.github.com` and for a fine-grained token. Make one at [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new): under **Repository access** choose **Public repositories**, and leave every permission off. GitHub then lets it read every public repository, and nothing else. A token it refuses (wrong, expired or revoked) shows as **expired** on Accounts, with where to make a new one.
 
 ## Health
 

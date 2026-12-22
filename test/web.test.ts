@@ -1092,6 +1092,21 @@ describe("web client (owner surface)", () => {
       assert.deepEqual(accounts.connections.find((c: any) => c.id === "site-connection").config[0].value, "https://example.com");
     });
 
+    test("Hewn's tools: the GitHub connection installs from + New under Accounts and asks for its host and its key, nothing granted by the file", async () => {
+      const card = (await api("/hub")).json.tools.find((t: any) => t.id === "github");
+      assert.deepEqual([card.official, card.needs.hosts, card.images], [true, ["api.github.com"], []], "no screen: its card shows its icon");
+      const preview = (await api("/hub/github/stage", { method: "POST" })).json;
+      assert.deepEqual([preview.kind, preview.asks.hosts, preview.asks.secrets, preview.sample], ["connection", ["api.github.com"], ["GITHUB_TOKEN"], null], "no sample data to offer");
+      const done = await platform.settle((await api(`/bundles/${preview.token}/install`, { method: "POST", body: { name: "GitHub" } })).json.buildId);
+      assert.equal(done.status, "promoted", done.log.join("\n"));
+      const github = async () => (await api("/accounts")).json.connections.find((c: any) => c.id === "github");
+      assert.deepEqual((await github()).health.detail, "waiting for your approval");
+      assert.deepEqual((await github()).status.pendingGrants.sort(), ["host:api.github.com", "secret:GITHUB_TOKEN"]);
+      await api("/capabilities/github/grants/approve", { method: "POST" });
+      assert.deepEqual((await github()).health.detail, "needs GITHUB_TOKEN", "approved: the key is still the owner's to paste");
+      assert.equal((await github()).secrets[0].set, false);
+    });
+
     test("Settings → Models: keys are write-only; one active provider; tiers and the cap round-trip", async () => {
       // No network here: the key can't be checked, so it's kept with that reason (only a refused key isn't).
       const set = await api("/models/keys/anthropic", { method: "PUT", body: { key: "sk-ant-web-test-1" } });
