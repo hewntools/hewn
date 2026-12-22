@@ -78,6 +78,15 @@ Home keeps itself up to date while it's open: a tool being built fills in as it 
 
 ![Official Tools: search, Install from a file or link, the Official and tag filters, and eight Official Tools, each with a screenshot, what it needs and the Official mark (Running Log is Installed)](images/hewns-tools.png)
 
+### Updates
+
+A newer Hewn can bring a later version of an Official tool you have. When you installed it from Official Tools and haven't changed it since, its page says so ("v2 is available", with what the new version brings) and offers **Update**, and the Inbox has one **Updates** row for every tool that has one. That row opens a list of them, each with **Update**, and one button that updates them all.
+
+- **Update** makes the tool's next version, through the same checks as any new version. Its data, keys, settings, grants, schedules and place on Home stay. A connection keeps its key.
+- A new version that asks for more (another host, another tool) waits for you to allow it, as any new version does.
+- A tool you changed, through your builder, an agent or a quick change such as its model's tier, is yours: it gets no update. Rolled back to the version Official Tools made, it gets the update again.
+- Nothing updates until you press **Update**.
+
 ## Search and commands
 
 Press `⌘K` (or `Ctrl K`, or `/`), or click Search. Type to find a tool, a page (Activity, Models, Backups…) or an action (New tool, Edit Home, Back up now…); Enter opens it. Official Tools you don't have yet come last.

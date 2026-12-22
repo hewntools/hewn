@@ -513,6 +513,13 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     if (id && sub === "stage" && method === "POST") return platform.hubStage(owner, shelf.tools, id);
   }
 
+  // Updates from Official Tools: which of your tools have one, and Update (one tool's next version, its data kept).
+  if (resource === "hub-updates") {
+    const shelf = host.shelf ? (await host.shelf.tools()).tools : [];
+    if (!id && method === "GET") return platform.hubUpdates(owner, shelf);
+    if (id && !sub && method === "POST") return platform.hubUpdate(owner, shelf, id);
+  }
+
   // Install from a file or a link: upload or fetch (staged, read before anything is installed), its code, install, or drop it.
   if (resource === "bundles") {
     if (!id && method === "POST") {
@@ -1137,9 +1144,10 @@ export interface InboxItem {
   /**
    * "builder-model": the model the owner picked for building has a successor. "model-key": a provider's key the owner
    * said expires. "builder-sign-in": Claude Code builds or talks requests through here and isn't signed in on this Hewn.
-   * "release": Hewn was updated (asks for nothing: gone once the owner opens it or puts it away).
+   * "release": Hewn was updated (asks for nothing: gone once the owner opens it or puts it away). "updates": Official
+   * Tools have a later version of tools the owner installed from them and hasn't changed (one row for all of them).
    */
-  kind: "grant" | "build" | "review" | "agent" | "confirmation" | "schedule" | "model" | "model-key" | "spend" | "connection" | "builder-model" | "builder-sign-in" | "suspended" | "key-lock" | "release";
+  kind: "grant" | "build" | "review" | "agent" | "confirmation" | "schedule" | "model" | "model-key" | "spend" | "connection" | "builder-model" | "builder-sign-in" | "suspended" | "key-lock" | "release" | "updates";
   id: string;
   capabilityId?: string;
   agentId?: string;
@@ -1154,6 +1162,8 @@ export interface InboxItem {
   at?: string;
   /** "builder-sign-in": the command that signs it in, in a terminal on the machine that runs Hewn (shown to copy). */
   command?: string;
+  /** "updates": the tools that have one, for the row's icons. */
+  capabilityIds?: string[];
 }
 
 /** The version of Hewn the owner was last told about (the Inbox's notice after an upgrade), in platform_kv. */
@@ -1398,6 +1408,7 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
   needs.push(...(await signInNotices(platform, host)));
   needs.push(...(await allowanceNotices(platform, host)));
   needs.push(...(await releaseNotice(platform, host)));
+  needs.push(...(await updatesNotice(platform, host, owner)));
 
   // Nothing about a deleted tool itself (its builds, schedules, settings, suspension, spend): its page is gone, so such a
   // notice couldn't be dealt with (a restore brings them back). Never one about an agent (a key lock): that's still so.
@@ -1406,6 +1417,18 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
   const order = { danger: 0, warn: 1, info: 2 };
   needs.sort((a, b) => (a.kind === "confirmation" ? -1 : b.kind === "confirmation" ? 1 : 0) || order[a.severity] - order[b.severity] || (b.at ?? "").localeCompare(a.at ?? ""));
   return needs;
+}
+
+/**
+ * One row for every tool Official Tools have a later version of (installed from them, unchanged since): it opens the
+ * sheet that lists them, each with Update. It tells, as the notice after an upgrade does: nothing updates until the
+ * owner presses Update.
+ */
+async function updatesNotice(platform: Platform, host: SurfaceHost, owner: Agent): Promise<InboxItem[]> {
+  if (!host.shelf) return [];
+  const updates = platform.hubUpdates(owner, (await host.shelf.tools()).tools);
+  if (!updates.length) return [];
+  return [{ kind: "updates", id: "updates", title: `Updates · ${updates.length}`, detail: andList(updates.map((u) => u.name)), severity: "info", action: "Review", capabilityIds: updates.map((u) => u.capabilityId) }];
 }
 
 /** The model the owner picked for a job, when its CLI names a successor. Gone once the owner picks another. */

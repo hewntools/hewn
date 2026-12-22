@@ -733,3 +733,14 @@ body.routing::before { content: ""; position: fixed; z-index: 1000; top: 0; left
 @keyframes route-bar { from { background-position: -40% 0; } to { background-position: 140% 0; } }
 
 } /* @layer hewn */
+
+/* #472 Updates from Official Tools: the band on a tool's page (A), the Inbox's row of stacked icons and its sheet (C). */
+.upd-band { align-items: center; gap: var(--s3); flex-wrap: wrap; }
+.upd-band::before { align-self: flex-start; }
+.upd-band > .grow { min-width: 14em; }
+.upd-band .upd-line { display: block; }
+.upd-band .upd-sub { display: block; color: var(--text-2); font-size: var(--fs-sm); }
+.upd-band > .row { margin-left: auto; }
+.stack-icons { display: inline-flex; flex: none; }
+.stack-icons .app-icon + .app-icon { margin-left: -14px; }
+.upd-sheet .list .grow { min-width: 0; display: flex; flex-direction: column; }
