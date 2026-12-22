@@ -1282,9 +1282,16 @@ export async function inboxList(platform: Platform, host: SurfaceHost, origin?: 
           link: `${origin ?? ""}${inboxLink(n)}`,
         },
   );
+  // A key-lock row sits at a fixed place, last among the "danger" rows and in its agent's name's order, so that its place
+  // says nothing of when the lock began either.
+  const locks = items.filter((n) => n.kind === "key-lock").sort((a, b) => a.title.localeCompare(b.title));
+  const rest: typeof items = items.filter((n) => n.kind !== "key-lock");
+  let at = 0;
+  rest.forEach((n, i) => n.severity === "danger" && (at = i + 1));
+  rest.splice(at, 0, ...locks);
   const counts: Record<string, number> = {};
-  for (const n of items) counts[n.kind] = (counts[n.kind] ?? 0) + 1;
-  return { items, counts, total: items.length };
+  for (const n of rest) counts[n.kind] = (counts[n.kind] ?? 0) + 1;
+  return { items: rest, counts, total: rest.length };
 }
 
 /** The Inbox's "Needs you": everything that waits for the owner, most urgent first. */

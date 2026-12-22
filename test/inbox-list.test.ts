@@ -2,10 +2,15 @@
 import assert from "node:assert/strict";
 import { request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { AgentStore } from "@hewntools/core/agents.ts";
 import { USER } from "@hewntools/core/auth.ts";
+import { nodeSql } from "@hewntools/test-host/sql.ts";
 import { serverUrl } from "@hewntools/test-host/server.ts";
 import { installSeed, serve, setup, TOKENS } from "./helpers.ts";
 
@@ -74,8 +79,13 @@ describe("inbox_list: what waits for the owner, over MCP", () => {
     // Rows for tools the agent can't see too: the Inbox is the owner's whole one. A key lock's, only who and that it
     // waits: never which keys, which tool or when (an agent, the locked one too, reads this).
     const plain = ({ kind, title, detail, severity, at }: Record<string, any>) => ({ kind, title, detail, severity, ...(at ? { at } : {}) });
-    assert.deepEqual(got.items.map((n) => n.kind), before.map((n) => n.kind), "the same rows, in the same order");
-    assert.deepEqual(got.items.filter((n) => n.kind !== "key-lock").map(plain), before.filter((n) => n.kind !== "key-lock").map(plain));
+    assert.deepEqual(got.items.map((n) => n.kind).sort(), before.map((n) => n.kind).sort(), "the same rows");
+    assert.deepEqual(got.items.filter((n) => n.kind !== "key-lock").map(plain), before.filter((n) => n.kind !== "key-lock").map(plain), "in the same order");
+    // A key lock sits last among the "danger" rows, wherever its time put it in the owner's Inbox: its place says no when.
+    const lockAt = got.items.findIndex((n) => n.kind === "key-lock");
+    assert.ok(got.items.slice(0, lockAt).every((n) => n.severity === "danger") && got.items.slice(lockAt + 1).every((n) => n.severity !== "danger"));
+    assert.ok(before.findIndex((n) => n.kind === "key-lock") < before.findIndex((n) => n.kind === "build"), "the owner's Inbox puts it by its time, before the older failed build");
+    assert.ok(lockAt > got.items.findIndex((n) => n.kind === "build"), "the agent's list doesn't");
     const lock = got.items.find((n) => n.kind === "key-lock")!;
     assert.match(before.find((n) => n.kind === "key-lock")!.detail, /STRAVA_TOKEN/, "the owner's Inbox names them");
     assert.deepEqual(lock, { kind: "key-lock", title: "claude-code", detail: "can't build until you look at the Inbox", severity: "danger", link: `${url.replace(/\/mcp$/, "")}/#/` });
@@ -113,14 +123,17 @@ describe("inbox_list: what waits for the owner, over MCP", () => {
     await narrowed.close();
   });
 
-  test("the owner switches it on: an agent that doesn't name it doesn't ask for it, and one that does starts with it off", () => {
+  test("every agent is offered it, and the owner switches it on: it starts off", () => {
     const store = t.platform.agentStore;
     const ask = (scope?: string) => {
       const c = store.register({ client_name: `Asks ${scope ?? "nothing"}`, redirect_uris: ["http://127.0.0.1:5000/callback"], token_endpoint_auth_method: "none" }) as { client_id: string };
       store.startAuthorization({ client_id: c.client_id, response_type: "code", code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", code_challenge_method: "S256", redirect_uri: "http://127.0.0.1:5000/callback", state: "s", ...(scope ? { scope } : {}) }, { via: "local", issuer: "http://127.0.0.1:1" });
       return t.platform.pendingAgents(USER).find((p) => p.clientName === `Asks ${scope ?? "nothing"}`)!;
     };
-    assert.deepEqual(ask().requested, ["discover", "invoke", "create", "modify"]);
+    // An agent that names no scope (as the WWW-Authenticate challenge's, which names every one) asks for it too.
+    const unnamed = ask();
+    assert.deepEqual(unnamed.requested, ["discover", "invoke", "create", "modify", "inbox"]);
+    assert.deepEqual(unnamed.suggested, ["discover", "invoke", "create", "modify"], "off until the owner switches it on");
     const named = ask("discover inbox");
     assert.deepEqual(named.requested, ["discover", "inbox"]);
     assert.deepEqual(named.suggested, ["discover"], "off until the owner switches it on");
@@ -130,5 +143,34 @@ describe("inbox_list: what waits for the owner, over MCP", () => {
     // The owner may still give it: it asked.
     t.platform.updateAgent(USER, agentId!, { scopes: ["discover", "inbox"] });
     assert.deepEqual([...store.get(agentId!)!.scopes], ["discover", "inbox"]);
+  });
+});
+
+describe("inbox: agents approved before it was a scope", () => {
+  test("one that asked for the four scopes there were is offered it, off; one that asked for fewer isn't; nothing is granted", () => {
+    const dir = mkdtempSync(join(tmpdir(), "hewn-inbox-offer-"));
+    try {
+      const sql = nodeSql(join(dir, "hewn.db"));
+      new AgentStore(sql);
+      // As a Hewn from before left them: the step not run yet, two agents approved then.
+      sql.exec("DELETE FROM agent_steps");
+      const add = (id: string, scopes: string[], max: string[]) =>
+        sql.prepare("INSERT INTO agents (id, name, client_id, scopes, max_scopes, capabilities, via, created_at) VALUES (?, ?, NULL, ?, ?, '\"*\"', 'local', ?)").run(id, id, JSON.stringify(scopes), JSON.stringify(max), new Date().toISOString());
+      add("default-four", ["discover", "invoke"], ["discover", "invoke", "create", "modify"]);
+      add("asked-fewer", ["discover"], ["discover", "invoke"]);
+      const store = new AgentStore(sql);
+      const byId = (id: string) => store.list().find((a) => a.id === id)!;
+      assert.deepEqual(byId("default-four").maxScopes, ["discover", "invoke", "create", "modify", "inbox"], "its switch shows");
+      assert.deepEqual([...store.get("default-four")!.scopes], ["discover", "invoke"], "and is off");
+      assert.deepEqual(byId("asked-fewer").maxScopes, ["discover", "invoke"]);
+      assert.deepEqual([...store.get("asked-fewer")!.scopes], ["discover"]);
+      // Once: an agent that asks for just those four later, by name, isn't widened at the next start.
+      add("named-four", ["discover"], ["discover", "invoke", "create", "modify"]);
+      const again = new AgentStore(sql);
+      assert.deepEqual(again.list().find((a) => a.id === "named-four")!.maxScopes, ["discover", "invoke", "create", "modify"]);
+      assert.deepEqual(again.list().find((a) => a.id === "default-four")!.maxScopes, ["discover", "invoke", "create", "modify", "inbox"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

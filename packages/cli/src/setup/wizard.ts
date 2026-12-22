@@ -62,6 +62,7 @@ async function signIn(o: SetupOptions, h: Harness): Promise<boolean> {
       if (fresh) {
         seen.add(fresh.id);
         io.print(`\n  ${fresh.clientName} asks to: ${fresh.requested.map((s) => WORDS[s] ?? s).join(", ")}. Code ${fresh.userCode} (check the browser shows the same).`);
+        if (fresh.requested.includes("inbox") && !fresh.suggested.includes("inbox")) io.print("  See what waits for you starts off: switch it on for it under Agents in Hewn.");
         const ok = o.yes || (await askUnlessDecided(o, fresh.id, () => done, `  Approve (${fresh.suggested.join(", ")})?`));
         if (ok === "elsewhere") io.print("\n  Decided in Hewn.");
         else {

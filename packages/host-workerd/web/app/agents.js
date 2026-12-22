@@ -63,6 +63,8 @@ const SCOPES = [
   // Apart from the rest: the Inbox names other agents and what they asked for.
   ["inbox", "See what waits for you", "see what waits for you"],
 ];
+/** Under "See what waits for you": what it reads, whatever tools the agent may see. */
+const INBOX_SUB = "Every tool's items, and your other agents by name, whatever tools it may see";
 /** What happens to an agent's new tools and changes once they pass the checks (its approval mode): its name, and a line under it. */
 const APPROVAL = [
   ["wait", "Checking required", ["Everything waits for your approval."]],
@@ -349,7 +351,7 @@ function agentSheet(a, all) {
               const scopes = sw.checked ? [...new Set([...before, scope])] : before.filter((x) => x !== scope);
               save({ scopes }, sw.checked ? `${a.name} can now ${verb}` : `${a.name} can no longer ${verb}`, () => save({ scopes: before }, `Undone: ${a.name} settings restored`)).catch((e) => ((sw.checked = !sw.checked), fail(e)));
             });
-            return h("label", { class: "setting compact" }, h("div", { class: "grow" }, h("span", {}, text)), sw);
+            return h("label", { class: "setting compact" }, h("div", { class: "grow" }, h("span", {}, text), scope === "inbox" ? h("span", { class: "sub" }, INBOX_SUB) : null), sw);
           }),
           (() => {
             const some = a.capabilities !== "*";
@@ -446,7 +448,7 @@ async function agentRequestSheet(p, { inline } = {}) {
     const added = p.current && !p.current.scopes.includes(scope);
     // "Change existing ones" stays amber on purpose: an agent that can change tools can change what
     // the code behind your data does (owner, 2026-10-19).
-    return { pill: kindTag(scope === "discover" || scope === "invoke" || scope === "inbox" ? "use" : "make", scope === "modify" ? "warn" : ""), main: h("span", {}, text), sub: added ? "New: it doesn't have this now" : null, control: sw };
+    return { pill: kindTag(scope === "discover" || scope === "invoke" || scope === "inbox" ? "use" : "make", scope === "modify" ? "warn" : ""), main: h("span", {}, text), sub: [scope === "inbox" && INBOX_SUB, added && "New: it doesn't have this now"].filter(Boolean).join(" · ") || null, control: sw };
   });
   const extra = h(
     "div",

@@ -8,13 +8,16 @@ import { PlatformError } from "./errors.ts";
 import type { Sql } from "./ports.ts";
 import { randomToken, sha256 } from "./sha256.ts";
 
-/** What an agent asks for when it doesn't say: all but `inbox`, which an agent asks for by name. */
-export const AGENT_SCOPES: Scope[] = SCOPES.filter((s) => s !== "inbox");
+/** What an agent asks for when it doesn't say: every scope. `inbox` among them starts off (`suggestedScopes`). */
+export const AGENT_SCOPES: Scope[] = [...SCOPES];
+
+/** What an agent asked for by default before `inbox` was a scope (0.5.0). */
+const BEFORE_INBOX: Scope[] = ["discover", "invoke", "create", "modify"];
 
 /**
  * What an approval gives unless the owner says otherwise: what it asked for (on a reconnect, only what it has now),
- * never `inbox` unless it has it now. The owner switches that on themselves, a permission apart (the setup wizard's
- * --yes and `hewn agents approve` without --scopes leave it off).
+ * never `inbox` unless it has it now. Every agent is offered it, and the owner switches it on themselves, a permission
+ * apart (the setup wizard's --yes and `hewn agents approve` without --scopes leave it off).
  */
 const suggestedScopes = (requested: Scope[], current: { scopes: Scope[] } | null) =>
   current ? requested.filter((s) => current.scopes.includes(s)) : requested.filter((s) => s !== "inbox");
@@ -194,6 +197,19 @@ export class AgentStore {
       CREATE INDEX IF NOT EXISTS oauth_tokens_agent ON oauth_tokens (agent_id);`);
     // Added after the table first shipped (0.4.11): every agent, existing ones included, starts at "wait".
     if (!sql.prepare("PRAGMA table_info(agents)").all().some((c) => c.name === "approval_mode")) sql.exec("ALTER TABLE agents ADD COLUMN approval_mode TEXT NOT NULL DEFAULT 'wait'");
+    // Steps run once on the agents already there (0.5.0 on).
+    sql.exec("CREATE TABLE IF NOT EXISTS agent_steps (step TEXT PRIMARY KEY, at TEXT NOT NULL)");
+    if (!sql.prepare("SELECT 1 FROM agent_steps WHERE step = 'offer-inbox'").get())
+      sql.transaction(() => {
+        // 0.5.0: every agent is offered `inbox`. One approved before, that asked for what was then the default (all four
+        // scopes), has it among what the owner may switch on for it, off: nothing is granted. One that asked for fewer
+        // isn't offered it.
+        for (const r of sql.prepare("SELECT id, max_scopes FROM agents").all()) {
+          const max = json<Scope[]>(r.max_scopes);
+          if (max.length === BEFORE_INBOX.length && BEFORE_INBOX.every((s) => max.includes(s))) sql.prepare("UPDATE agents SET max_scopes = ? WHERE id = ?").run(JSON.stringify([...max, "inbox"]), r.id);
+        }
+        sql.prepare("INSERT INTO agent_steps (step, at) VALUES ('offer-inbox', ?)").run(iso(now()));
+      });
   }
 
   // ---------- resource server ----------
@@ -549,7 +565,7 @@ export class AgentStore {
     const id = slug(name);
     this.sql
       .prepare("INSERT OR REPLACE INTO agents (id, name, client_id, scopes, max_scopes, capabilities, via, created_at) VALUES (?, ?, NULL, ?, ?, ?, 'test', ?)")
-      .run(id, name, JSON.stringify(validScopes(scopes)), JSON.stringify([...SCOPES]), JSON.stringify(capabilities), iso(now()));
+      .run(id, name, JSON.stringify(validScopes(scopes)), JSON.stringify(AGENT_SCOPES), JSON.stringify(capabilities), iso(now()));
     return id;
   }
 

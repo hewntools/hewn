@@ -99,7 +99,7 @@ When you approve an agent, you choose its scopes. You can narrow what it asked f
 | Change | change existing ones, the same two ways |
 | See what waits for you | read your Inbox: what waits for you, with a link to each item in Hewn. It can't approve or change anything there |
 
-**See what waits for you** is apart from the others: your Inbox names your other agents and what they asked for, and every tool, whatever tools the agent may see. With it, an agent can tell you "3 things wait for you" and where; approving stays with you. An agent gets it only if it asks for it by name, and its switch starts off: you turn it on. `hewn agents approve` without `--scopes`, and `hewn setup --yes`, leave it off. An agent connected before Hewn had it asks for it by connecting again.
+**See what waits for you** is apart from the others: your Inbox names your other agents and what they asked for, and every tool, whatever tools the agent may see. With it, an agent can tell you "3 things wait for you" and where; approving stays with you. Every agent is offered it, and its switch starts off: you turn it on, when you approve the agent or later on its sheet under **Agents**. `hewn agents approve` without `--scopes`, and `hewn setup --yes`, leave it off. Agents you connected before Hewn had it are offered it too, off.
 
 You can also limit it to **some tools**. Later, click the agent on **Agents** to turn scopes off and back on, within what you approved, or to disconnect it. Each switch there takes effect at once; **Done** closes the sheet, and **Agents** shows what you changed. To give it a scope it didn't ask for, disconnect it and let it ask again.
 

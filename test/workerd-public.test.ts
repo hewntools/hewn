@@ -80,6 +80,24 @@ describe("workerd: the public socket", () => {
     assert.equal((await get("/_platform/pack/~nope")).status, 404);
   });
 
+  test("inbox_list through the owner's DO: what waits, linked on the address the agent reached Hewn at; the challenge offers the scope", async () => {
+    const challenge = (await fetch(`${h.sv.publicUrl}/mcp`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).headers.get("www-authenticate") ?? "";
+    assert.match(challenge, /scope="discover invoke create modify inbox"/);
+    const token = await oauthToken(h.sv.url, h.sv.admin, "inbox-reader", ["inbox"]);
+    // Something waits: an agent asking to connect.
+    const reg = await (await fetch(`${h.sv.url}/register`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ client_name: "Asking Agent", redirect_uris: ["http://127.0.0.1:59998/callback"], token_endpoint_auth_method: "none" }) })).json();
+    const q = new URLSearchParams({ client_id: reg.client_id, response_type: "code", redirect_uri: "http://127.0.0.1:59998/callback", code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", code_challenge_method: "S256", state: "s" });
+    await (await fetch(`${h.sv.url}/authorize?${q}`)).text();
+    const client = new Client({ name: "inbox-reader", version: "0" });
+    await client.connect(new StreamableHTTPClientTransport(new URL(`${h.sv.publicUrl}/mcp`), { requestInit: { headers: { authorization: `Bearer ${token}`, "x-forwarded-host": "hewn.example.com" } } }));
+    const got = parse(await client.callTool({ name: "inbox_list", arguments: {} }));
+    await client.close();
+    const asking = got.items.find((n: { kind: string; title: string }) => n.kind === "agent" && n.title === "Asking Agent");
+    assert.deepEqual({ ...asking, at: undefined }, { kind: "agent", title: "Asking Agent", detail: "wants to connect", severity: "warn", at: undefined, link: "https://hewn.example.com/#/agents" });
+    assert.equal(got.counts.agent, 1);
+    assert.equal(got.total, got.items.length);
+  });
+
   test("the Agent Skill answers there too, as the design system does", async () => {
     const r = await get(SKILL_URL);
     assert.equal(r.status, 200);
