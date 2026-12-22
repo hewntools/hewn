@@ -4,7 +4,7 @@
 // and runs every minor up to its own. Minor versions only add; anything else is a new major.
 
 /** The ABI this spec describes. */
-export const ABI = "2.8";
+export const ABI = "2.9";
 
 /** What a manifest without `abi` needs. */
 export const DEFAULT_ABI = "2.0";
@@ -34,4 +34,5 @@ export const ABI_HISTORY: { version: string; added: string[] }[] = [
       "taps in a widget's layout: `data-run` with `data-input` (run one of the tool's own operations), `data-open` (open the tool's screen, at a place) and `data-show` (show a hidden part of the widget)",
     ],
   },
+  { version: "2.9", added: ["`requires.capabilities[]` `optional`: another tool this one works with but doesn't need; it is ready without it, and a call to it fails, naming it, until it is installed and allowed"] },
 ];

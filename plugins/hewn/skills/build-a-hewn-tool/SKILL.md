@@ -44,7 +44,7 @@ Call chains have 30 seconds, with up to 120 seconds of model waiting excluded; w
 
 ### capability.json
 
-Set `"abi"` to the lowest Hewn ABI (`major.minor`) whose features you use; this Hewn implements 2.8. Features after 2.0 are marked "(ABI 2.x)"; if you use none, write `"abi": "2.0"`. Using a feature newer than you declare fails validation.
+Set `"abi"` to the lowest Hewn ABI (`major.minor`) whose features you use; this Hewn implements 2.9. Features after 2.0 are marked "(ABI 2.x)"; if you use none, write `"abi": "2.0"`. Using a feature newer than you declare fails validation.
 
 Keep `id` equal to the tool's id: for a change, the `capabilityId` you packed; for a new tool, its name in lowercase letters, digits and dashes ("Plant Care" → `plant-care`). Each operation has `name` (snake_case), `description`, `version` (contract major, integer ≥1), `inputSchema` and `outputSchema` (JSON Schema 2020-12; input must be `type: object`), and `sideEffect`:
 
@@ -132,7 +132,7 @@ A capability that needs the network declares its hosts:
 - `fetch` reaches declared, owner-approved `hosts` only; anything else gets `403`.
 - Builders never see production credentials. At runtime a connection reads its secrets as `ctx.secrets.API_TOKEN` and saves a refreshed one with `ctx.updateSecret(name, value)`. Test cases pass fakes: `"secrets": { "API_TOKEN": "fake" }`. Never write anything shaped like a key into a tool's files, fakes included (`sk-…`, `ghp_…`, `AKIA…`, `xoxb-…`, a JWT, a private key block): validation fails it, naming the file and line. A long random string is a warning the owner sees on the build (a hash or an id can stay).
 - Operations that don't need the network work offline; network operations fail with a clear error when offline or missing secrets. Put pure logic (parsing, aggregation) in functions test cases can exercise.
-- **Readiness:** until every declared grant (hosts, other operations, model), secret and config value is in place, ordinary calls fail with `not_ready`, even for operations that don't use them. The owner approves new authority after promotion, so request the minimum and prefer other capabilities' read operations.
+- **Readiness:** until every declared grant (hosts, other operations, model), secret and config value is in place, ordinary calls fail with `not_ready`, even for operations that don't use them (an optional capability's operations aside, see below). The owner approves new authority after promotion, so request the minimum and prefer other capabilities' read operations.
 
 ### Calling other capabilities (composition)
 
@@ -151,6 +151,14 @@ Use another capability's public operations instead of duplicating its data (reco
    ```
 4. `ctx.caller` (`{ kind, id }`, e.g. `{ kind: "capability", id: "reading-stats" }`) says who called:
    use it for provenance (e.g. store `source`), not authorization.
+5. **A capability it can do without (ABI 2.9).** A capability you name is one yours needs: it isn't ready
+   until that one is installed and every operation allowed. When the other one only adds a part yours can
+   leave out (a weekly review that also lists books, if the owner keeps a reading list), mark the entry
+   `"optional": true`. Yours is then ready without it; a call to it fails, naming it, until it is installed
+   and the owner has allowed it, so catch that and go on without the part. The owner is asked for its
+   operations once it's installed, and the calls then work with no new version. Test the part both ways:
+   a case with the call mocked, and one whose mock is missing (the call fails). Don't mark a capability
+   optional that yours can't do its job without.
 
 ### Using a model (ABI 2.2)
 

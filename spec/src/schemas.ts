@@ -78,6 +78,7 @@ export const MANIFEST_SCHEMA: JSONSchema = {
               operations: { type: "array", minItems: 1, items: { type: "string", pattern: "^[a-z][a-z0-9_]*@[0-9]+$" } },
               hub: { type: "string", pattern: "^[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*$" },
               minVersion: { type: "integer", minimum: 1 },
+              optional: { type: "boolean" },
             },
           },
         },

@@ -91,9 +91,11 @@ export interface CapabilityManifest {
     /**
      * Other capabilities' operations this one calls, pinned "name@version". `hub` and `minVersion`
      * (ABI 2.5): the tool it builds on is "<publisher>/<slug>" on the hub, at least that version;
-     * the host fills them in when the tool is published.
+     * the host fills them in when the tool is published. `optional` (ABI 2.9): the tool works without
+     * this one. It is ready while this one is missing or not allowed yet, and a call to it then fails
+     * with an error that names it, for the calling code to catch and go on without it.
      */
-    capabilities?: { id: string; operations: string[]; hub?: string; minVersion?: number }[];
+    capabilities?: { id: string; operations: string[]; hub?: string; minVersion?: number; optional?: boolean }[];
     /**
      * A model the platform runs for it (ABI 2.2): `ctx.model.generate`. A portable tier (the
      * owner maps tiers to models) or one pinned "<provider>/<model-id>". `input` lists what the
