@@ -1537,24 +1537,36 @@ export const operations = {
     // The model's grant said yes to: what's left is the optional ask, a model to set up and a setting.
     const modelGrant = before.pendingGrants.find((g: string) => g.startsWith("model:"));
     await okJson("approve the model", ownerApi("/capabilities/maybe-counter/grants/approve", "POST", { grant: modelGrant }));
-    await page.goto(`${web}/#/c/maybe-counter`);
-    await page.locator(".info-notice", { hasText: before.missingModel }).getByRole("button", { name: "Set a model" }).waitFor();
-    const need = await inboxNeed("maybe-counter");
-    if (!need || /optional/.test(need.detail)) throw new Error(`the Inbox headlines the optional ask: ${JSON.stringify(need)}`);
+    // A provider key set (the page is told so): without one the model is still among what it needs, so its notice is
+    // the grants sheet's. With one and a model problem left, the notice is the model's own.
+    const MODELS = /\/api\/models(\?.*)?$/;
+    await page.route(MODELS, async (route: any) => {
+      const m = await (await route.fetch()).json();
+      const provider = m.provider ?? "anthropic";
+      await route.fulfill({ json: { ...m, provider, providers: m.providers.map((p: any) => (p.id === provider ? { ...p, keySet: true } : p)) } });
+    });
+    try {
+      await page.goto(`${web}/#/c/maybe-counter`);
+      await page.locator(".info-notice", { hasText: before.missingModel }).getByRole("button", { name: "Set a model" }).waitFor();
+      const need = await inboxNeed("maybe-counter");
+      if (!need || /optional/.test(need.detail)) throw new Error(`the Inbox headlines the optional ask: ${JSON.stringify(need)}`);
 
-    // Its only switch, the optional ask, off: a Deny, and the setting is still named.
-    await page.getByRole("button", { name: "Give it what it needs" }).click();
-    const sheet = page.locator("dialog");
-    await sheet.locator("input.switch").first().waitFor();
-    for (const sw of await sheet.locator("input.switch").all()) await sw.uncheck();
-    const deny = sheet.getByRole("button", { name: "Deny" });
-    await deny.waitFor();
-    await sheet.getByText("Set GREETING before it runs.").waitFor();
-    await deny.click();
-    const said = page.locator(".toast", { hasText: "Said no to it." });
-    await said.waitFor();
-    const text = await said.innerText();
-    if (!text.includes("Set GREETING before it runs.") || text.includes("won't run")) throw new Error(`the toast says: ${text}`);
+      // Its only switch, the optional ask, off: a Deny, and the setting is still named.
+      await page.getByRole("button", { name: "Give it what it needs" }).click();
+      const sheet = page.locator("dialog");
+      await sheet.locator("input.switch").first().waitFor();
+      for (const sw of await sheet.locator("input.switch").all()) await sw.uncheck();
+      const deny = sheet.getByRole("button", { name: "Deny" });
+      await deny.waitFor();
+      await sheet.getByText("Set GREETING before it runs.").waitFor();
+      await deny.click();
+      const said = page.locator(".toast", { hasText: "Said no to it." });
+      await said.waitFor();
+      const text = await said.innerText();
+      if (!text.includes("Set GREETING before it runs.") || text.includes("won't run")) throw new Error(`the toast says: ${text}`);
+    } finally {
+      await page.unroute(MODELS);
+    }
   });
 
   await step("a held change with a warning: the reading folds to its row, opens and stays open while the page does; a file and line, and the files it changes, open in the Source code sheet; Ask builder to fix opens the Change drawer with it in the box, says what it continues and sends nothing; closed unsent, the next Change is an ordinary one", async () => {
