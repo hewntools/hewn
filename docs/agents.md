@@ -99,7 +99,7 @@ When you approve an agent, you choose its scopes. You can narrow what it asked f
 | Change | change existing ones, the same two ways |
 | See what waits for you | read your Inbox: what waits for you, with a link to each item in Hewn. It can't approve or change anything there |
 
-**See what waits for you** is apart from the others: your Inbox names your other agents and what they asked for, and every tool, whatever tools the agent may see. With it, an agent can tell you "3 things wait for you" and where; approving stays with you. An agent connected before Hewn had it asks for it by connecting again.
+**See what waits for you** is apart from the others: your Inbox names your other agents and what they asked for, and every tool, whatever tools the agent may see. With it, an agent can tell you "3 things wait for you" and where; approving stays with you. An agent gets it only if it asks for it by name, and its switch starts off: you turn it on. `hewn agents approve` without `--scopes`, and `hewn setup --yes`, leave it off. An agent connected before Hewn had it asks for it by connecting again.
 
 You can also limit it to **some tools**. Later, click the agent on **Agents** to turn scopes off and back on, within what you approved, or to disconnect it. Each switch there takes effect at once; **Done** closes the sheet, and **Agents** shows what you changed. To give it a scope it didn't ask for, disconnect it and let it ask again.
 
@@ -122,6 +122,7 @@ Agents get a small set of MCP tools, to:
 - propose a schedule
 - ask for access
 - read what a tool printed during its last calls ([below](#a-tools-log))
+- tell you what waits for you in your Inbox (with **See what waits for you**)
 - show a tool's [widget](using-hewn.md#home) right in the chat ([below](#widgets-in-a-chat))
 
 Every agent can also read Hewn's own docs (`hewn_docs`): ask one how something in Hewn works, and it answers from these pages instead of guessing. The full list is in [the agent spec](../spec/agents.md).
@@ -168,3 +169,5 @@ hewn agents revoke <agent>
 hewn tunnel [status|start …|stop]
 hewn mcp --inspect              Hewn's tool list over stdio, for MCP directories (runs no Hewn)
 ```
+
+The scopes by name: `discover` (See), `invoke` (Use), `create` (Make), `modify` (Change) and `inbox` (See what waits for you).

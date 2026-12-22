@@ -48,6 +48,8 @@ describe("inbox_list: what waits for the owner, over MCP", () => {
     t.platform.registry.updateBuild("b-failed", { status: "failed", log: ["FAILED: 1 of 3 tests didn't pass"] });
     const client = store.register({ client_name: "Asking Agent", redirect_uris: ["http://127.0.0.1:5000/callback"], token_endpoint_auth_method: "none" }) as { client_id: string };
     store.startAuthorization({ client_id: client.client_id, response_type: "code", code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", code_challenge_method: "S256", redirect_uri: "http://127.0.0.1:5000/callback", state: "s" }, { via: "local", issuer: "http://127.0.0.1:1" });
+    // An agent locked out over two of the owner's stored keys in its work.
+    t.platform.registry.setKv("keylocks", { [t.claude.id]: { buildId: "b-failed", capabilityId: "running-log", at: new Date().toISOString(), keys: ["STRAVA_TOKEN", "OPENAI_KEY"] } });
   });
   after(async () => {
     await new Promise((r) => server.close(r));
@@ -64,16 +66,20 @@ describe("inbox_list: what waits for the owner, over MCP", () => {
 
     const before = await webNeeds();
     // The machine's own notices (Claude Code's sign-in here) come along, whatever they are.
-    for (const kind of ["schedule", "build", "agent"]) assert.equal(before.filter((n) => n.kind === kind).length, 1, kind);
+    for (const kind of ["schedule", "build", "agent", "key-lock"]) assert.equal(before.filter((n) => n.kind === kind).length, 1, kind);
     const r = await agent.callTool({ name: "inbox_list", arguments: {} });
     assert.equal(r.isError, undefined);
     const got = r.structuredContent as { items: Record<string, any>[]; counts: Record<string, number>; total: number };
     assert.deepEqual(JSON.parse((r.content as { text: string }[])[0].text), got, "the same as text");
-    // Rows for tools the agent can't see too: the Inbox is the owner's whole one.
-    assert.deepEqual(
-      got.items.map(({ kind, title, detail, severity, at }) => ({ kind, title, detail, severity, ...(at ? { at } : {}) })),
-      before.map(({ kind, title, detail, severity, at }) => ({ kind, title, detail, severity, ...(at ? { at } : {}) })),
-    );
+    // Rows for tools the agent can't see too: the Inbox is the owner's whole one. A key lock's, only who and that it
+    // waits: never which keys, which tool or when (an agent, the locked one too, reads this).
+    const plain = ({ kind, title, detail, severity, at }: Record<string, any>) => ({ kind, title, detail, severity, ...(at ? { at } : {}) });
+    assert.deepEqual(got.items.map((n) => n.kind), before.map((n) => n.kind), "the same rows, in the same order");
+    assert.deepEqual(got.items.filter((n) => n.kind !== "key-lock").map(plain), before.filter((n) => n.kind !== "key-lock").map(plain));
+    const lock = got.items.find((n) => n.kind === "key-lock")!;
+    assert.match(before.find((n) => n.kind === "key-lock")!.detail, /STRAVA_TOKEN/, "the owner's Inbox names them");
+    assert.deepEqual(lock, { kind: "key-lock", title: "claude-code", detail: "can't build until you look at the Inbox", severity: "danger", link: `${url.replace(/\/mcp$/, "")}/#/` });
+    assert.doesNotMatch(JSON.stringify({ ...lock, kind: "" }), /STRAVA|OPENAI|\bkeys?\b|running-log|Running Log/i);
     const origin = url.replace(/\/mcp$/, "");
     assert.equal(got.items.find((n) => n.kind === "build")!.link, `${origin}/#/b/b-failed`);
     assert.equal(got.items.find((n) => n.kind === "schedule")!.link, `${origin}/#/c/running-log`);
@@ -105,5 +111,24 @@ describe("inbox_list: what waits for the owner, over MCP", () => {
     t.platform.updateAgent(USER, id, { scopes: ["discover"] });
     assert.equal((await narrowed.callTool({ name: "inbox_list", arguments: {} })).isError, true);
     await narrowed.close();
+  });
+
+  test("the owner switches it on: an agent that doesn't name it doesn't ask for it, and one that does starts with it off", () => {
+    const store = t.platform.agentStore;
+    const ask = (scope?: string) => {
+      const c = store.register({ client_name: `Asks ${scope ?? "nothing"}`, redirect_uris: ["http://127.0.0.1:5000/callback"], token_endpoint_auth_method: "none" }) as { client_id: string };
+      store.startAuthorization({ client_id: c.client_id, response_type: "code", code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", code_challenge_method: "S256", redirect_uri: "http://127.0.0.1:5000/callback", state: "s", ...(scope ? { scope } : {}) }, { via: "local", issuer: "http://127.0.0.1:1" });
+      return t.platform.pendingAgents(USER).find((p) => p.clientName === `Asks ${scope ?? "nothing"}`)!;
+    };
+    assert.deepEqual(ask().requested, ["discover", "invoke", "create", "modify"]);
+    const named = ask("discover inbox");
+    assert.deepEqual(named.requested, ["discover", "inbox"]);
+    assert.deepEqual(named.suggested, ["discover"], "off until the owner switches it on");
+    // Approved as suggested (the setup wizard's --yes, `hewn agents approve` without --scopes): without it.
+    const { agentId } = t.platform.decideAgent(USER, named.id, { approve: true, name: "Named It" });
+    assert.deepEqual([...store.get(agentId!)!.scopes], ["discover"]);
+    // The owner may still give it: it asked.
+    t.platform.updateAgent(USER, agentId!, { scopes: ["discover", "inbox"] });
+    assert.deepEqual([...store.get(agentId!)!.scopes], ["discover", "inbox"]);
   });
 });

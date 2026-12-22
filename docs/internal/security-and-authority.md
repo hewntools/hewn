@@ -57,7 +57,9 @@ Codex
   invoke
 ```
 
-In Hewn the owner sets an agent's scopes when approving it, and may narrow them later; Hewn implements `discover`, `invoke`, `create` and `modify` ([Connecting an agent](../../spec/agents.md#scopes-and-mcp-tools)).
+In Hewn the owner sets an agent's scopes when approving it, and may narrow them later; Hewn implements `discover`, `invoke`, `create`, `modify` and `inbox` ([Connecting an agent](../../spec/agents.md#scopes-and-mcp-tools)).
+
+**`inbox`** gives one read-only tool, `inbox_list`: the owner's Inbox ("Needs you"), whatever tools the Agent may see. Its rows name other Agents and their requests, so it is a permission apart: a client gets it only by asking for it by name, and the owner's approval starts with it off (`suggestedScopes`, `core/agents.ts`), so neither `hewn setup --yes` nor `hewn agents approve` without `--scopes` grants it. The surface makes the authority decision, not core: `inbox_list` checks the scope (`mcp.ts`), then `inboxList` (`surface/web.ts`) reads the Inbox as the owner and hands on only each row's kind, title, detail, severity, time and a link, never an action. A key-lock row is cut to the Agent's name and that it waits ("can't build until you look at the Inbox": no keys, no tool, no time), so it adds nothing to what `KEY_LOCKED` tells the locked Agent (see "Keys in a tool's files, and who learns of them" below).
 
 The important invariant is:
 

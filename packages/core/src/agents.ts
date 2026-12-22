@@ -8,8 +8,16 @@ import { PlatformError } from "./errors.ts";
 import type { Sql } from "./ports.ts";
 import { randomToken, sha256 } from "./sha256.ts";
 
-/** What an agent asks for when it doesn't say. */
-export const AGENT_SCOPES: Scope[] = [...SCOPES];
+/** What an agent asks for when it doesn't say: all but `inbox`, which an agent asks for by name. */
+export const AGENT_SCOPES: Scope[] = SCOPES.filter((s) => s !== "inbox");
+
+/**
+ * What an approval gives unless the owner says otherwise: what it asked for (on a reconnect, only what it has now),
+ * never `inbox` unless it has it now. The owner switches that on themselves, a permission apart (the setup wizard's
+ * --yes and `hewn agents approve` without --scopes leave it off).
+ */
+const suggestedScopes = (requested: Scope[], current: { scopes: Scope[] } | null) =>
+  current ? requested.filter((s) => current.scopes.includes(s)) : requested.filter((s) => s !== "inbox");
 
 const ACCESS_TTL = 60 * 60 * 1000;
 const REFRESH_TTL = 30 * 24 * 60 * 60 * 1000;
@@ -382,7 +390,7 @@ export class AgentStore {
           clientName: r.client_name,
           redirectHost: new URL(r.redirect_uri).host,
           requested,
-          suggested: current ? requested.filter((s) => current.scopes.includes(s)) : requested,
+          suggested: suggestedScopes(requested, current),
           current,
           userCode: r.user_code,
           via: r.via,
@@ -435,7 +443,7 @@ export class AgentStore {
     const agentId = slug(name);
     if (agentId === "user" || agentId === "web") throw new PlatformError("invalid_request", `'${agentId}' is reserved`);
     const current = this.currentGrant(agentId);
-    const scopes = validScopes(d.scopes ?? (current ? requested.filter((s) => current.scopes.includes(s)) : requested));
+    const scopes = validScopes(d.scopes ?? suggestedScopes(requested, current));
     const wider = scopes.filter((s) => !requested.includes(s));
     if (wider.length) throw new PlatformError("forbidden", `the agent didn't ask for ${wider.join(", ")}; approval can only narrow what it asked for`);
     const caps = d.capabilities ?? current?.capabilities ?? "*";
@@ -541,7 +549,7 @@ export class AgentStore {
     const id = slug(name);
     this.sql
       .prepare("INSERT OR REPLACE INTO agents (id, name, client_id, scopes, max_scopes, capabilities, via, created_at) VALUES (?, ?, NULL, ?, ?, ?, 'test', ?)")
-      .run(id, name, JSON.stringify(validScopes(scopes)), JSON.stringify(AGENT_SCOPES), JSON.stringify(capabilities), iso(now()));
+      .run(id, name, JSON.stringify(validScopes(scopes)), JSON.stringify([...SCOPES]), JSON.stringify(capabilities), iso(now()));
     return id;
   }
 

@@ -1248,14 +1248,17 @@ async function inbox(platform: Platform, host: SurfaceHost, owner: Agent, recent
 /** The builds the Inbox looks at: the last 60. */
 const recentBuilds = (platform: Platform, owner: Agent) => platform.registry.recentBuilds(60).map((id) => platform.getBuild(owner, id));
 
+/** A key-lock row as an agent reads it (`inbox_list`): it can't build until the owner looks, and nothing of why. */
+export const KEY_LOCK_WORDS = "can't build until you look at the Inbox";
+
 /** Where the owner deals with an Inbox item in the web client: the page its row leads to, else Home, where the Inbox is. */
 export function inboxLink(n: InboxItem): string {
   const enc = encodeURIComponent;
   if ((n.kind === "build" || n.kind === "review") && n.buildId) return `/#/b/${enc(n.buildId)}`;
-  if (n.kind === "agent" || n.kind === "key-lock") return "/#/agents";
+  if (n.kind === "agent") return "/#/agents";
   if (n.kind === "builder-model" || n.kind === "builder-sign-in") return "/#/settings/ai";
   if (n.kind === "model-key" || (n.kind === "spend" && !n.capabilityId)) return "/#/settings/ai/models";
-  if (n.kind !== "confirmation" && n.capabilityId) return `/#/c/${enc(n.capabilityId)}`;
+  if (n.kind !== "confirmation" && n.kind !== "key-lock" && n.capabilityId) return `/#/c/${enc(n.capabilityId)}`;
   return "/#/";
 }
 
@@ -1265,14 +1268,20 @@ export function inboxLink(n: InboxItem): string {
  * where there is one), and counts by kind. Read-only: nothing in it approves or changes anything.
  */
 export async function inboxList(platform: Platform, host: SurfaceHost, origin?: string) {
-  const items = (await needsOf(platform, host, WEB_USER, recentBuilds(platform, WEB_USER))).map((n) => ({
-    kind: n.kind,
-    title: n.title,
-    detail: n.detail,
-    severity: n.severity,
-    ...(n.at ? { at: n.at } : {}),
-    link: `${origin ?? ""}${inboxLink(n)}`,
-  }));
+  const items = (await needsOf(platform, host, WEB_USER, recentBuilds(platform, WEB_USER))).map((n) =>
+    // An agent locked out over a stored key: who, and nothing of which keys, which tool or when. An agent reads this,
+    // the locked one too, and the scan must never be an oracle on the owner's keys (security-and-authority.md).
+    n.kind === "key-lock"
+      ? { kind: n.kind, title: n.agentName ?? "An agent", detail: KEY_LOCK_WORDS, severity: n.severity, link: `${origin ?? ""}${inboxLink(n)}` }
+      : {
+          kind: n.kind,
+          title: n.title,
+          detail: n.detail,
+          severity: n.severity,
+          ...(n.at ? { at: n.at } : {}),
+          link: `${origin ?? ""}${inboxLink(n)}`,
+        },
+  );
   const counts: Record<string, number> = {};
   for (const n of items) counts[n.kind] = (counts[n.kind] ?? 0) + 1;
   return { items, counts, total: items.length };
