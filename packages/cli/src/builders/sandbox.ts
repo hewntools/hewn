@@ -2,7 +2,7 @@
 import { type ChildProcess, spawn, type SpawnOptions } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readlinkSync, realpathSync, rmSync, statSync } from "node:fs";
 import { homedir, networkInterfaces, platform, tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { FORWARDER, proxyEnv, startEgress } from "./egress.ts";
 import { httpServer, tcpServer } from "../guarded.ts";
 import { opencodeUserDirs } from "./opencode-dirs.ts";
@@ -178,14 +178,18 @@ const developerDir = (): string | undefined => {
   return d.startsWith("/Applications/") && d.endsWith(".app/Contents/Developer") ? dirname(dirname(d)) : undefined;
 };
 
-/** Hewn's folder for workerd's secret files (the secrets key) when it's outside Hewn's home (`secretsFolder`): closed too. */
-const secretFiles = (platformRoot?: string): string[] => {
+/**
+ * Hewn's folder for workerd's secret files (the secrets key) when it's outside Hewn's home (`secretsFolder`), and the
+ * file a secrets key is handed in by (HEWN_SECRETS_KEY_FILE), wherever it is: closed too.
+ */
+const secretFiles = (platformRoot?: string, env: NodeJS.ProcessEnv = process.env): string[] => {
+  const keyFile = env.HEWN_SECRETS_KEY_FILE && existsSync(resolve(env.HEWN_SECRETS_KEY_FILE)) ? [real(resolve(env.HEWN_SECRETS_KEY_FILE))] : [];
   try {
     const d = platformRoot ? secretsFolder(platformRoot) : undefined;
-    return d ? [real(d)] : [];
+    return [...(d ? [real(d)] : []), ...keyFile];
   } catch {
     // HEWN_SECRETS_DIR that isn't absolute: Hewn doesn't start with it.
-    return [];
+    return keyFile;
   }
 };
 /** A folder that is `p` or holds it. */

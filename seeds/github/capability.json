@@ -1,0 +1,156 @@
+{
+  "id": "github",
+  "name": "GitHub",
+  "purpose": "Read issues on GitHub: list a repository's issues, all of them or those one person opened, and read one issue with its labels, milestone and comments. It writes nothing to GitHub.",
+  "description": "A connection to GitHub's API with a fine-grained token that can only read, which GitHub lets read every public repository. It lists issues (pull requests are left out) and reads one issue with its comments, and says whose token it holds. It has no operation that creates, changes or deletes anything on GitHub.",
+  "abi": "2.8",
+  "license": "Apache-2.0",
+  "kind": "connection",
+  "hue": 215,
+  "tags": ["github", "issues", "code"],
+  "requires": {
+    "hosts": ["api.github.com"],
+    "secrets": [
+      {
+        "name": "GITHUB_TOKEN",
+        "description": "A fine-grained token that can only read. On GitHub: Settings › Developer settings › Personal access tokens › Fine-grained tokens › Generate new token (github.com/settings/personal-access-tokens/new). Under Repository access choose Public repositories, and leave every permission off: it then reads public repositories and nothing else."
+      }
+    ]
+  },
+  "operations": [
+    {
+      "name": "health",
+      "description": "Whether GitHub takes the token, and whose it is.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
+      "outputSchema": {
+        "type": "object",
+        "required": ["status"],
+        "properties": {
+          "status": { "type": "string", "enum": ["connected", "expired", "broken"] },
+          "detail": { "type": "string" }
+        }
+      }
+    },
+    {
+      "name": "get_account",
+      "description": "The GitHub account the token belongs to: its login, its name and its page, and when the token expires if GitHub says.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
+      "outputSchema": {
+        "type": "object",
+        "required": ["login", "name", "url", "expires"],
+        "properties": {
+          "login": { "type": "string" },
+          "name": { "type": ["string", "null"] },
+          "url": { "type": "string" },
+          "expires": { "type": ["string", "null"], "description": "When the token expires, as GitHub gives it; null when it doesn't say." }
+        }
+      }
+    },
+    {
+      "name": "list_issues",
+      "description": "A repository's issues, newest first, a page at a time: open ones by default, or closed or all, and only those one person opened when `creator` names their login. Pull requests are left out, so a page can hold fewer than `per_page`. `next_page` is the page to ask for next, or null on the last.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["repo"],
+        "properties": {
+          "repo": { "type": "string", "pattern": "^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$", "description": "owner/name, e.g. hewntools/hewn" },
+          "state": { "type": "string", "enum": ["open", "closed", "all"], "description": "Default open." },
+          "creator": { "type": "string", "pattern": "^[A-Za-z0-9-]{1,39}$", "description": "Only issues this login opened." },
+          "page": { "type": "integer", "minimum": 1, "maximum": 1000 },
+          "per_page": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Default 30." }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["repo", "issues", "next_page"],
+        "properties": {
+          "repo": { "type": "string" },
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["number", "title", "state", "author", "labels", "milestone", "comments", "created_at", "updated_at", "url"],
+              "properties": {
+                "number": { "type": "integer" },
+                "title": { "type": "string" },
+                "state": { "type": "string" },
+                "author": { "type": ["string", "null"] },
+                "labels": { "type": "array", "items": { "type": "string" } },
+                "milestone": { "type": ["string", "null"] },
+                "comments": { "type": "integer" },
+                "created_at": { "type": "string" },
+                "updated_at": { "type": "string" },
+                "url": { "type": "string" }
+              }
+            }
+          },
+          "next_page": { "type": ["integer", "null"] }
+        }
+      }
+    },
+    {
+      "name": "get_issue",
+      "description": "One issue: its title, text, state (and why it was closed), labels, milestone and comments, oldest first. At most the first 300 comments come back; `comment_count` is how many it has.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["repo", "number"],
+        "properties": {
+          "repo": { "type": "string", "pattern": "^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$", "description": "owner/name, e.g. hewntools/hewn" },
+          "number": { "type": "integer", "minimum": 1 }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["repo", "number", "title", "state", "state_reason", "author", "body", "labels", "milestone", "comment_count", "comments", "created_at", "updated_at", "closed_at", "url"],
+        "properties": {
+          "repo": { "type": "string" },
+          "number": { "type": "integer" },
+          "title": { "type": "string" },
+          "state": { "type": "string" },
+          "state_reason": { "type": ["string", "null"] },
+          "author": { "type": ["string", "null"] },
+          "body": { "type": "string" },
+          "labels": { "type": "array", "items": { "type": "string" } },
+          "milestone": {
+            "type": ["object", "null"],
+            "required": ["number", "title", "state", "due_on"],
+            "properties": {
+              "number": { "type": "integer" },
+              "title": { "type": "string" },
+              "state": { "type": "string" },
+              "due_on": { "type": ["string", "null"] }
+            }
+          },
+          "comment_count": { "type": "integer" },
+          "comments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["author", "body", "created_at", "url"],
+              "properties": {
+                "author": { "type": ["string", "null"] },
+                "body": { "type": "string" },
+                "created_at": { "type": "string" },
+                "url": { "type": "string" }
+              }
+            }
+          },
+          "created_at": { "type": "string" },
+          "updated_at": { "type": "string" },
+          "closed_at": { "type": ["string", "null"] },
+          "url": { "type": "string" }
+        }
+      }
+    }
+  ]
+}

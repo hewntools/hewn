@@ -46,6 +46,10 @@ Run Hewn
   service install [--force]|uninstall|start|stop|restart|status
                       run Hewn in the background (launchd on macOS, systemd user unit on Linux)
   doctor              check Hewn, the sandboxes, builders, agents, the secrets key and backups
+  secrets-key new <file>
+                      make a secrets key in a new file, yours alone, to hand Hewn at start (HEWN_SECRETS_KEY_FILE)
+  secrets-key new --yes
+                      a new key for a home whose key is lost: its stored secrets stay unreadable, tools ask again
   builder sign-in claude [--yes] [claude auth login's own options]
                       sign Claude Code in for this Hewn, once, by Anthropic's own sign-in, in a home of its own
                       (your own Claude Code stays as it is; asks once for Anthropic's Commercial Terms, --yes
@@ -72,7 +76,7 @@ Use it (as the owner; talks to the running Hewn)
                       refused if it holds one of your own keys or has no sample data
   connect <id>        give a tool what it needs: config, secrets (hidden prompt or --from <path>) + approval;
                       a connection with a sign-in step asks you to sign in (--again to sign in anew)
-  accounts            connections to external services: health and what uses them
+  connections         connections to external services: health and what uses them
   models              the model provider, tiers, budget and this month's spend
                       models key <provider> [--from <path>|--remove] [--expires <date>] | use <provider> | list
                       | tier <tier> <model-id>|--suggested | cap [<tool>] <usd>|none
@@ -191,7 +195,7 @@ async function wontRun(c: { call: (method: string, ...args: unknown[]) => Promis
     r.missingDependencies?.length ? `${id} won't run until the operations it uses are there again: ${andWords(r.missingDependencies)}.` : "",
     words.length ? `${id} won't run until you allow it to ${andWords(words)}, on its Info page.` : "",
     unset.length ? `${id} won't run until ${andWords(unset)} ${unset.length === 1 ? "is" : "are"} filled in.` : "",
-    signIn && r.missingSecrets.length ? `${id} won't run until you sign in to it (Accounts in Hewn's web client).` : "",
+    signIn && r.missingSecrets.length ? `${id} won't run until you sign in to it (Connections in Hewn's web client).` : "",
     r.missingModel ? `${id} won't run until a model is set up (Settings › AI › Models).` : "",
   ].filter(Boolean);
 }
@@ -200,6 +204,8 @@ async function main() {
   switch (cmd) {
     case "serve": {
       // The workerd host: isolated capabilities, run by the supervisor. Foreground; Ctrl-C stops it.
+      // A secrets key handed in through the environment is taken out of it before anything is started that would inherit it.
+      (await import("./supervisor/master-key.ts")).takeHandedInKey();
       const log = (m: string) => console.error(`[${new Date().toISOString()}] ${m}`);
       if (process.env.HEWN_LOG_FILE) service.logToFile(process.env.HEWN_LOG_FILE);
       const format = checkFormat(home);
@@ -389,6 +395,18 @@ async function main() {
     case "--version":
       return console.log((await import("./upgrade.ts")).appVersion());
 
+    case "secrets-key": {
+      const { newKeyFile, replaceLostKey } = await import("./supervisor/master-key.ts");
+      const [sub, file] = positional();
+      if (sub !== "new" || (!file && !flag("yes"))) throw new Error("usage: hewn secrets-key new <file> | hewn secrets-key new --yes");
+      if (file) {
+        newKeyFile(resolve(file));
+        return console.log(`✔ a new secrets key in ${resolve(file)} (yours alone). Hand it to Hewn with HEWN_SECRETS_KEY_FILE. It's the only copy: without it your stored secrets can't be read.`);
+      }
+      const r = replaceLostKey(home.root);
+      return console.log(`✔ a new secrets key for this home (${r.source}).${r.held ? ` The ${r.held} secret${r.held === 1 ? "" : "s"} it holds can't be read: each tool asks for its keys again.` : ""} Start Hewn now.`);
+    }
+
     case "doctor": {
       const info = supervisorInfo(home);
       const ctl = info ? (path: string) => tokenFetch(`${info.control.url}${path}`, "x-hewn-control", info.control.token, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }).then((r) => (r.ok ? r.json() : undefined)) : undefined;
@@ -403,6 +421,9 @@ async function main() {
         service: () => service.status(),
         control: ctl ? () => ctl("/control/status") as any : undefined,
         tunnel: ctl ? () => ctl("/control/tunnel") as any : undefined,
+        publicUrl: info
+          ? async () => ((await tokenFetch(`${info.url}/_admin/call`, "x-hewn-admin", info.adminToken, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ method: "publicUrl" }) }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${r.status}`))))) as { result: string | null }).result
+          : undefined,
         pendingAgents: info
           ? async () => ((await tokenFetch(`${info.url}/_admin/call`, "x-hewn-admin", info.adminToken, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ method: "pendingAgents" }) }).then((r) => r.json())) as { result: unknown[] }).result.length
           : undefined,
@@ -503,6 +524,8 @@ async function main() {
       });
       return;
 
+    case "connections":
+    // Called accounts until 0.5.0: still works, unlisted.
     case "accounts":
       await owner(async (c) => {
         const { connections } = await c.call("accounts");
@@ -734,9 +757,15 @@ async function main() {
       if (sub === "restore") {
         if (!args[1]) throw new Error("usage: hewn backup restore <date|file>");
         const file = findBackup(dir, args[1]);
-        // A running Hewn stops, restores and starts again; otherwise restore in place.
+        // A running Hewn stops, restores and starts again; otherwise restore in place. There the home's secrets key is
+        // found, or made while the home holds no secrets yet: a Hewn then starts on the restored ones (any stored with
+        // another key count as not set), as one that was running does. A home that holds secrets and has lost its key
+        // is refused here as it is at start.
+        const key = running ? undefined : (await import("./supervisor/master-key.ts")).keyBeforeRestore(home.root);
         const r = running ? await ctl("/control/restore", { file }) : restoreBackup(home, file);
         console.log(`✔ restored ${file}\n  what it replaced is kept at ${r.aside}`);
+        const held = key?.made ? (await import("./supervisor/master-key.ts")).secretsHeld(home.root) : 0;
+        if (held) console.log(`! This home got a new secrets key, so the backup's ${held} secret${held === 1 ? "" : "s"} (stored with the key of the Hewn that made it) count as not set. To keep them, bring that key (docs/data.md, "Moving to a new machine").`);
         if (running) {
           const lost = ((await owner((c) => c.call("unreadableSecrets"))) ?? []) as { capabilityId: string; name: string }[];
           if (lost.length) console.log(`! ${lost.length} secret(s) were stored with another secrets key (another machine or home) and count as not set: ${lost.map((s) => `${s.capabilityId} ${s.name}`).join(", ")}\n  Set them again (open each tool), or see docs/data.md to bring the old key.`);

@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Start with `hewn doctor`. It checks Hewn, the service, the install, the sandbox, the secrets key, [the agent that builds your tools](concepts.md#hewns-two-jobs), the browser for visual checks, your agents, approvals waiting, the tunnel and backups. Each problem comes with the fix. Which agent builds your tools is in Hewn's own settings (Settings › AI), so with Hewn not running doctor says it can't tell and checks that agent once Hewn runs.
+Start with `hewn doctor`. It checks Hewn, the service, the install, the sandbox, the secrets key, [the agent that builds your tools](concepts.md#hewns-two-jobs), the browser for visual checks, your agents, approvals waiting, the tunnel, whether agents in the cloud can reach your public address, and backups. Each problem comes with the fix. Which agent builds your tools is in Hewn's own settings (Settings › AI), so with Hewn not running doctor says it can't tell and checks that agent once Hewn runs.
 
 For example, with Claude Code missing from `PATH` (trimmed):
 
@@ -64,6 +64,9 @@ The sockets are safer: their folder is open to you alone, and a port can be reac
 
 **Port 7717 is in use**
 Another Hewn is probably running (`hewn doctor` says "something answers on port 7717, but not as this home's Hewn"; right after a restart, run it again first; or that this home's `supervisor.json` is left from a Hewn that stopped). Choose another port: `HEWN_PORT=7727 hewn service install`. If doctor says instead that this home's workerd from a stopped run still answers, it isn't another Hewn: `hewn service start` (or `hewn serve` in a terminal, if you don't run Hewn as a service) stops it and starts again. The tunnel listener uses the next port (7728). If something else holds the tunnel port, `hewn serve` stops with "workerd did not start" instead of staying up without it: free the port or choose another.
+
+**Hewn won't start: "this Hewn home holds … stored secrets but its secrets key isn't …"**
+The home holds secrets, and their key isn't where Hewn keeps it: the home was moved to another folder, restored on another machine, or its key file is gone. Hewn won't make a new key over them, as that would leave them unreadable. Bring the old key back ([Moving to a new machine](data.md#moving-to-a-new-machine)) and start Hewn again. If the key is lost for good, `hewn secrets-key new --yes` makes a new one, and each tool asks for its keys again.
 
 **Hewn keeps restarting: "can't store the secrets key with secret-tool: … Could not connect"** (WSL, a server)
 Hewn 0.4.0 used `secret-tool` (from `libsecret-tools`) even with no keyring to talk to. Upgrade, or remove it or tell Hewn to use its key file, then restart:
@@ -243,6 +246,9 @@ Add the Hewn pointer to its instructions (see [Connecting agents](agents.md)).
 
 **claude.ai stopped working after a restart**
 A quick tunnel gets a new address when it starts. Check `hewn tunnel status`, and update the connector. Use a named tunnel for a stable address.
+
+**The public address doesn't answer** (`hewn doctor`: "Cloud agents: … doesn't answer from this machine")
+Doctor asks your public address for MCP's sign-in metadata (`/.well-known/oauth-protected-resource/mcp`), from the server itself. Check that the proxy or tunnel is running (`hewn tunnel status`), that the name's DNS points at it (`hewn url` shows the record), and, with `HEWN_PROXY_SECRET`, that the proxy sends the secret. If the address works from another network, this machine may just not reach itself by that name (a router without NAT loopback). See [Using Hewn from anywhere](remote-access.md).
 
 **OpenCode doesn't offer the model you expect**
 Hewn lists what `opencode models` lists: the providers you're signed in to (`opencode auth list`), those in `~/.config/opencode/opencode.json`, and its free tier. A model from your own `opencode.json` under a project folder isn't there: Hewn runs OpenCode with your global config only.

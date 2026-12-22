@@ -29,16 +29,18 @@ describe("seeds", () => {
     });
   }
 
-  test("the Official shelf: each tool on it has sample data, Hewn's reading and a screen; .hub/ never enters a version", () => {
+  test("the Official shelf: each tool on it has sample data, Hewn's reading and a screen (a connection has neither); .hub/ never enters a version", () => {
     const shelf = readShelf(SEEDS);
-    assert.ok(shelf.tools.length >= 8, shelf.tools.map((t) => t.id).join());
+    assert.ok(shelf.tools.length >= 9, shelf.tools.map((t) => t.id).join());
     assert.equal(shelf.firstRun.length, 3);
     for (const t of shelf.tools) {
-      assert.ok(readSample(t.files)?.length, `${t.id}: sample data`);
+      // A connection has no screen and no data of its own: it shares without sample data, and its card shows its icon.
+      const connection = JSON.parse(text(t.files["capability.json"])).kind === "connection";
+      assert.equal(!!readSample(t.files)?.length, !connection, `${t.id}: sample data`);
       assert.ok(t.listing.line && t.listing.summary.message && t.listing.versions.length, `${t.id}: listing`);
       // Show opens the code at a finding's line: the file is the tool's, and the line is in it.
       for (const f of (t.listing.summary.findings ?? []).filter((f) => f.file)) assert.ok(t.files[f.file!] && text(t.files[f.file!]).split("\n").length >= (f.line ?? 1), `${t.id}: ${f.file}:${f.line}`);
-      assert.ok(t.images.includes("screen"), `${t.id}: a screen`);
+      assert.equal(t.images.includes("screen"), !connection, `${t.id}: a screen`);
       assert.ok(!Object.keys(t.files).some((p) => p.startsWith(".hub/")), `${t.id}: .hub/ isn't the tool's`);
       assert.equal(scanFiles(t.files).filter((f) => f.kind !== "key").length, 0, `${t.id}: nothing personal-looking in it`);
     }
@@ -176,6 +178,138 @@ describe("seeds", () => {
     assert.equal(await lit(), 3, "8 of 9 done leaves a link dark");
     await call("habits", "check_in", { habitId: ids[8] });
     assert.equal(await lit(), 4);
+  });
+
+  describe("github", () => {
+    const TOKEN = "github_pat_11AAAAAAA0test0token0only";
+    type Seen = { method: string; url: URL; auth: string | null };
+    /** A fake api.github.com: `answer` gives each request's response; every request is recorded. */
+    const fakeGitHub = (answer: (url: URL) => Response) => {
+      const seen: Seen[] = [];
+      const real = globalThis.fetch;
+      globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+        const req = new Request(input, init);
+        const url = new URL(req.url);
+        seen.push({ method: req.method, url, auth: req.headers.get("authorization") });
+        return answer(url);
+      }) as typeof fetch;
+      return { seen, restore: () => (globalThis.fetch = real) };
+    };
+    const issue = (number: number, extra: Record<string, unknown> = {}) => ({
+      number, title: `Issue ${number}`, state: "open", state_reason: null, user: { login: "octo" }, body: "Text", labels: [{ name: "bug" }], milestone: { number: 3, title: "0.5.0", state: "open", due_on: null },
+      comments: 0, created_at: "2026-12-01T10:00:00Z", updated_at: "2026-12-02T10:00:00Z", closed_at: null, html_url: `https://github.com/o/r/issues/${number}`, ...extra,
+    });
+    const connect = async () => {
+      await installFrom(t.platform, join(SEEDS, "github"));
+      t.platform.setSecret(USER, "github", "GITHUB_TOKEN", TOKEN);
+      t.platform.approveGrants(USER, "github");
+    };
+
+    test("a connection that only reads: every operation reads, and it reaches api.github.com alone", async () => {
+      const m = JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "github")!.files["capability.json"]));
+      assert.equal(m.kind, "connection");
+      assert.deepEqual(m.requires.hosts, ["api.github.com"]);
+      assert.deepEqual(m.operations.filter((o: { sideEffect: string }) => o.sideEffect !== "read").map((o: { name: string }) => o.name), []);
+    });
+
+    test("lists issues (pull requests left out), only one person's, a page at a time; reads one with labels, milestone and comments; names the token's account", async () => {
+      await connect();
+      const fake = fakeGitHub((url) => {
+        if (url.pathname === "/user") return Response.json({ login: "octo", name: "Octo Cat", html_url: "https://github.com/octo" }, { headers: { "github-authentication-token-expiration": "2027-03-01 00:00:00 UTC" } });
+        if (url.pathname === "/repos/o/r/issues") return Response.json([issue(7), issue(6, { pull_request: {} }), issue(5)], { headers: { link: '<https://api.github.com/repositories/1/issues?state=all&page=3>; rel="next", <https://api.github.com/repositories/1/issues?page=9>; rel="last"' } });
+        if (url.pathname === "/repos/o/r/issues/7") return Response.json(issue(7, { comments: 2, state: "closed", state_reason: "completed", closed_at: "2026-12-03T10:00:00Z" }));
+        if (url.pathname === "/repos/o/r/issues/7/comments") return Response.json([1, 2].map((n) => ({ user: { login: `c${n}` }, body: `Comment ${n}`, created_at: "2026-12-02T10:00:00Z", html_url: `https://github.com/o/r/issues/7#c${n}` })));
+        if (url.pathname === "/repos/o/r/issues/6") return Response.json(issue(6, { pull_request: {} }));
+        return Response.json({ message: "Not Found" }, { status: 404 });
+      });
+      try {
+        assert.deepEqual(await call("github", "get_account"), { login: "octo", name: "Octo Cat", url: "https://github.com/octo", expires: "2027-03-01 00:00:00 UTC" });
+        const list = await call("github", "list_issues", { repo: "o/r", state: "all", creator: "octo", page: 2 });
+        assert.deepEqual(list.issues.map((i: { number: number }) => i.number), [7, 5]);
+        assert.deepEqual(list.issues[0], { number: 7, title: "Issue 7", state: "open", author: "octo", labels: ["bug"], milestone: "0.5.0", comments: 0, created_at: "2026-12-01T10:00:00Z", updated_at: "2026-12-02T10:00:00Z", url: "https://github.com/o/r/issues/7" });
+        assert.equal(list.next_page, 3);
+        const asked = fake.seen.find((s) => s.url.pathname === "/repos/o/r/issues")!.url.searchParams;
+        assert.deepEqual([asked.get("state"), asked.get("creator"), asked.get("page")], ["all", "octo", "2"]);
+        const one = await call("github", "get_issue", { repo: "o/r", number: 7 });
+        assert.deepEqual([one.state, one.state_reason, one.labels, one.milestone, one.comment_count], ["closed", "completed", ["bug"], { number: 3, title: "0.5.0", state: "open", due_on: null }, 2]);
+        assert.deepEqual(one.comments.map((c: { author: string; body: string }) => `${c.author}: ${c.body}`), ["c1: Comment 1", "c2: Comment 2"]);
+        await assert.rejects(call("github", "get_issue", { repo: "o/r", number: 6 }), /is a pull request, not an issue/);
+        await assert.rejects(call("github", "list_issues", { repo: "o/private" }), /isn't there, or this token can't read it/);
+        // Reading only: every request a GET to api.github.com, with the token.
+        assert.ok(fake.seen.length >= 6);
+        for (const s of fake.seen) assert.deepEqual([s.method, s.url.host, s.auth], ["GET", "api.github.com", `Bearer ${TOKEN}`]);
+      } finally {
+        fake.restore();
+      }
+    });
+
+    test("an issue's comments come a hundred at a time, up to three pages; comment_count says how many it has", async () => {
+      await connect();
+      const fake = fakeGitHub((url) => {
+        const [, , , , , number, comments] = url.pathname.split("/");
+        const total = Number(number);
+        if (!comments) return Response.json(issue(total, { comments: total }));
+        const page = Number(url.searchParams.get("page"));
+        const count = Math.max(0, Math.min(100, total - (page - 1) * 100));
+        const more = page * 100 < total;
+        const body = Array.from({ length: count }, (_, i) => ({ user: { login: "c" }, body: `Comment ${(page - 1) * 100 + i + 1}`, created_at: "2026-12-02T10:00:00Z", html_url: "https://github.com/o/r/issues/1#c" }));
+        return Response.json(body, { headers: more ? { link: `<https://api.github.com/repositories/1/issues/${total}/comments?per_page=100&page=${page + 1}>; rel="next"` } : {} });
+      });
+      try {
+        const pages = () => fake.seen.filter((s) => s.url.pathname.endsWith("/comments")).map((s) => s.url.searchParams.get("page"));
+        const some = await call("github", "get_issue", { repo: "o/r", number: 250 });
+        assert.deepEqual([some.comment_count, some.comments.length, some.comments.at(-1).body], [250, 250, "Comment 250"]);
+        assert.deepEqual(pages(), ["1", "2", "3"], "the last page has no next");
+        fake.seen.length = 0;
+        const many = await call("github", "get_issue", { repo: "o/r", number: 450 });
+        assert.deepEqual([many.comment_count, many.comments.length, many.comments.at(-1).body], [450, 300, "Comment 300"]);
+        assert.deepEqual(pages(), ["1", "2", "3"], "it stops after three pages");
+      } finally {
+        fake.restore();
+      }
+    });
+
+    test("Hewn's own refusal and GitHub's rate limit each say so", async () => {
+      await connect();
+      let answer = () => new Response("egress denied: api.github.com is not in this capability's approved hosts", { status: 403 });
+      const fake = fakeGitHub(() => answer());
+      try {
+        await assert.rejects(call("github", "list_issues", { repo: "o/r" }), /failed: Hewn didn't send the request: api\.github\.com is not in this capability's approved hosts\.$/);
+        answer = () => Response.json({ message: "API rate limit exceeded" }, { status: 403, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(Date.parse("2026-12-22T15:30:00Z") / 1000) } });
+        await assert.rejects(call("github", "list_issues", { repo: "o/r" }), /GitHub's rate limit for this token is used up until 2026-12-22 15:30 UTC\./);
+        answer = () => Response.json({ message: "Resource not accessible by personal access token" }, { status: 403 });
+        await assert.rejects(call("github", "list_issues", { repo: "o/r" }), /GitHub answered 403 for The repository o\/r: Resource not accessible by personal access token\./);
+      } finally {
+        fake.restore();
+      }
+    });
+
+    test("health on Connections: no token needs setup, with the token's description saying where to make one; connected names the account; a token GitHub refuses is expired, saying what to do", async () => {
+      await installFrom(t.platform, join(SEEDS, "github"));
+      t.platform.approveGrants(USER, "github");
+      let status = 200;
+      const fake = fakeGitHub(() => (status === 200 ? Response.json({ login: "octo" }) : Response.json({ message: "Bad credentials" }, { status })));
+      const health = async () => {
+        const { status, detail } = await t.platform.connectionHealth(USER, "github");
+        return { status, detail };
+      };
+      try {
+        assert.deepEqual(await health(), { status: "needs_setup", detail: "needs GITHUB_TOKEN" });
+        const asked = JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "github")!.files["capability.json"])).requires.secrets[0].description;
+        assert.match(asked, /github\.com\/settings\/personal-access-tokens\/new/);
+        assert.match(asked, /Public repositories, and leave every permission off/);
+        assert.equal(fake.seen.length, 0, "no token: nothing is sent");
+        t.platform.setSecret(USER, "github", "GITHUB_TOKEN", TOKEN);
+        assert.deepEqual(await health(), { status: "connected", detail: "Reads as octo." });
+        status = 401;
+        const refused = await health();
+        assert.equal(refused.status, "expired");
+        assert.match(refused.detail!, /wrong, expired or revoked\. Make a fine-grained token at github\.com\/settings\/personal-access-tokens\/new/);
+        await assert.rejects(call("github", "list_issues", { repo: "o/r" }), /GitHub refused the token/);
+      } finally {
+        fake.restore();
+      }
+    });
   });
 
   test("kid quotes: the widget's avatar is the name's first grapheme; Another only when another quote fits", async () => {

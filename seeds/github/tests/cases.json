@@ -1,0 +1,7 @@
+[
+  { "name": "no token yet: broken, and says where to make one", "operation": "health", "expect": { "status": "broken", "detail": "$any" } },
+  { "name": "no token yet: reading issues fails", "operation": "list_issues", "input": { "repo": "hewntools/hewn" }, "expectError": true },
+  { "name": "no token yet: whose token fails", "operation": "get_account", "expectError": true },
+  { "name": "a repository is owner/name", "operation": "list_issues", "input": { "repo": "hewn" }, "secrets": { "GITHUB_TOKEN": "github_pat_test" }, "expectError": true },
+  { "name": "an issue's number is positive", "operation": "get_issue", "input": { "repo": "hewntools/hewn", "number": 0 }, "secrets": { "GITHUB_TOKEN": "github_pat_test" }, "expectError": true }
+]

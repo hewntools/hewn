@@ -64,6 +64,26 @@ test("the platform's sandbox writes its storage, the blobs and the sockets' fold
   }
 });
 
+test("the tools' sandbox never reads the file a secrets key is handed in by, even in a folder it may read", { skip: !sandbox && "no OS sandbox here" }, () => {
+  const data = dataFolder();
+  const bin = outsideTemp(".hewn-sb-bin-");
+  try {
+    writeFileSync(join(bin, "readable"), "TOOL");
+    writeFileSync(join(bin, "hewn.key"), "HANDED-IN-KEY", { mode: 0o600 });
+    const read = (rules: ReturnType<typeof toolsSandbox>, file: string) => {
+      const cmd = sandboxed(["/bin/cat", file], rules);
+      return spawnSync(cmd[0], cmd.slice(1), { cwd: data, env: withSystemPath(), encoding: "utf8" }).stdout;
+    };
+    assert.equal(read(toolsSandbox(data, data, bin), join(bin, "hewn.key")), "HANDED-IN-KEY", "readable without it: the test reaches it");
+    const rules = toolsSandbox(data, data, bin, undefined, join(bin, "hewn.key"));
+    assert.equal(read(rules, join(bin, "readable")), "TOOL", "the folder stays readable");
+    assert.ok(!read(rules, join(bin, "hewn.key")).includes("HANDED-IN-KEY"), "the key file isn't");
+  } finally {
+    rmSync(data, { recursive: true, force: true });
+    rmSync(bin, { recursive: true, force: true });
+  }
+});
+
 test("the tools aren't started in their sandbox through a link in the data folder", () => {
   const data = dataFolder();
   const elsewhere = outsideTemp(".hewn-sb-elsewhere-");
