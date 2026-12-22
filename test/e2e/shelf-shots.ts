@@ -16,13 +16,18 @@ const pw = createRequire(process.env.PLAYWRIGHT_NODE_MODULES ?? import.meta.url)
 // A test host whose model provider answers key checks offline: tools that use a model are ready to draw (nothing here calls the model).
 const t = setup({ modelFetch: async () => new Response(JSON.stringify({ data: [] }), { status: 200, headers: { "content-type": "application/json" } }) });
 const server = await serve(t.platform, t.home);
-// GitHub answers with nothing open, under a placeholder token: Issue Tracker's sample follows real public repositories,
-// and its picture shows them fetched, with none of anyone's issues in it.
+// GitHub, read without anyone's token: Issue Tracker's sample follows three real public repositories, and its picture
+// shows their real open issues. The connection's placeholder token never leaves this process (the request goes without
+// it, as an anonymous one: public repositories only, 60 an hour); only "who is this token" is answered here.
 const realFetch = globalThis.fetch;
 globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
-  const url = new URL(input instanceof Request ? input.url : String(input));
+  const req = new Request(input, init);
+  const url = new URL(req.url);
   if (url.host !== "api.github.com") return realFetch(input, init);
-  return Response.json(url.pathname === "/user" ? { login: "you" } : []);
+  if (url.pathname === "/user") return Response.json({ login: "you" });
+  if (req.method !== "GET") return new Response("[]", { status: 405 });
+  const headers = { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "hewn-shelf-shots" };
+  return realFetch(url, { headers });
 }) as typeof fetch;
 const web = `http://hewn.localhost:${(server.address() as AddressInfo).port}`;
 const browser = await pw.chromium.launch({ executablePath: findBrowser() });
@@ -66,14 +71,21 @@ const day = (n: number) => {
  * A few days of use on top of the sample, for a tool whose sample can't hold them: Habits' check-ins name a habit by
  * the id it gets when it's added, and Plant Log's waterings are days before today, whichever day the shots are taken.
  */
+/** The tab its screen is shown on, when not the first. */
+const TAB: Record<string, RegExp> = { "issue-tracker": /^Open/ };
 const LIVED: Record<string, () => Promise<void>> = {
   habits: async () => {
     const { habits } = await call("habits", "get_day", {});
     const done = [[-9, -8, -7, -6, -5, -4, -3, -2, -1, 0], [-6, -5, -3, -2, -1], [-4, -3, -2, -1, 0], [-8, -2]];
     for (const [i, days] of done.entries()) for (const n of days) if (habits[i]) await call("habits", "check_in", { habitId: habits[i].habitId, date: day(n) });
   },
-  // Its sample follows are fetched on its first Refresh, once it may call the GitHub connection.
-  "issue-tracker": async () => void (await call("issue-tracker", "refresh", {})),
+  // Its sample follows are fetched on its first Refresh, once it may call the GitHub connection; then one issue gets a
+  // priority, as an owner would, so something needs you.
+  "issue-tracker": async () => {
+    await call("issue-tracker", "refresh", {});
+    const [first] = (await call("issue-tracker", "list_issues", { repo: "hewntools/hewn" })).issues;
+    if (first) await call("issue-tracker", "set_note", { repo: "hewntools/hewn", number: first.number, priority: "high" });
+  },
   "plant-log": async () => {
     const { plants } = await call("plant-log", "list_plants", {});
     const ago = [9, 3, 2, 1, 5, 4];
@@ -111,6 +123,11 @@ try {
       await page.waitForTimeout(2000);
       // Not "Got what you asked for?": that's for the owner after a build, not the tool.
       await page.evaluate(() => document.querySelectorAll<HTMLElement>(".feedback-slot").forEach((e) => (e.style.display = "none")));
+      // A tab that shows more than the first one does, after a first fetch (Issue Tracker: its open issues).
+      if (TAB[id]) {
+        await page.frameLocator(".app-frame").getByRole("tab", { name: TAB[id] }).click();
+        await page.waitForTimeout(800);
+      }
       const top = (await frame.boundingBox())!.y + 1;
       await page.setViewportSize({ width: PHONE.width, height: Math.ceil(top + PHONE.height) });
       await page.waitForTimeout(800);
