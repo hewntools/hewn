@@ -106,7 +106,7 @@ describe("web client (owner surface)", () => {
           // An agent that finishes anyway, after the request closed.
           if (reading === "late") await new Promise((r) => signal?.addEventListener("abort", r, { once: true }));
           setImmediate(() => lateEnded());
-          return { kind: "summary", message: "Log your runs and see them summed up.", keeps: "Your runs (date, distance, time, notes) are kept in the tool.", reaches: "", findings: [{ kind: "ok", title: "Keeps your data inside the tool" }, { kind: "warn", title: "Agents can delete runs", file: "src/index.ts", line: 3 }] };
+          return { kind: "summary", message: "Log your runs and see them summed up.", keeps: "Your runs (date, distance, time, notes) are kept in the tool.", reaches: "", findings: [{ kind: "ok", title: "Your data stays inside the tool" }, { kind: "warn", title: "Agents can delete runs", file: "src/index.ts", line: 3 }] };
         }
         // A rule stated in passing is remembered (global, or for the tool when modifying); "forget" drops one.
         const last = req.messages.at(-1)?.content ?? "";

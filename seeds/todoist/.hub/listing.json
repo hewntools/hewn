@@ -36,7 +36,7 @@
       },
       {
         "kind": "ok",
-        "title": "Requests go only to api.todoist.com, the one host it asks for"
+        "title": "Requests go only to api.todoist.com, the one host allowed"
       }
     ]
   }

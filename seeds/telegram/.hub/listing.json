@@ -40,7 +40,7 @@
       },
       {
         "kind": "ok",
-        "title": "Requests go only to api.telegram.org, the one host it asks for"
+        "title": "Requests go only to api.telegram.org, the one host allowed"
       }
     ]
   }

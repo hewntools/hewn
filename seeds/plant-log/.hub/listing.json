@@ -23,7 +23,7 @@
     "findings": [
       {
         "kind": "warn",
-        "title": "Sends a photo to the model when you ask it to name a plant",
+        "title": "A photo goes to the model when you ask for a plant's name",
         "detail": "Only that photo, and only then.",
         "file": "src/index.ts",
         "line": 651

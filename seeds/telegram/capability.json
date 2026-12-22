@@ -26,7 +26,7 @@
   "operations": [
     {
       "name": "health",
-      "description": "Whether the token works, and which chat messages go to. Until a chat is set, it shows the owner the pairing code and the link to send it with (an agent or another tool gets no code). When it finds a message with the code, it sets that chat, marks the bot's messages read at Telegram and tells that chat once that it sends there: the one time this read changes anything. Once the chat is set it makes one request and changes nothing.",
+      "description": "Whether the token works, and which chat messages go to. Until a chat is set, the owner sees the pairing code and the link to send it with (an agent or another tool gets no code). Once a message with the code is found, that chat is set, the bot's messages are marked read at Telegram, and that chat is told once that messages go there: the one time this read changes anything. Once the chat is set, one request is made and nothing changes.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {

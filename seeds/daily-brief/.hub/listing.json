@@ -26,7 +26,7 @@
       },
       {
         "kind": "ok",
-        "title": "Only the tools it names are read, and only their brief lines",
+        "title": "Only Habits' and Issue Tracker's brief lines are read",
         "detail": "Habits and Issue Tracker, each optional: one you don't have, or haven't allowed the brief to read, is left out with no error. Tools you built yourself are not in the brief.",
         "file": "src/index.ts",
         "line": 17

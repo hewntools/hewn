@@ -31,7 +31,7 @@
       },
       {
         "kind": "ok",
-        "title": "Requests go only to api.notion.com, the one host it asks for"
+        "title": "Requests go only to api.notion.com, the one host allowed"
       }
     ]
   }
