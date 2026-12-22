@@ -38,7 +38,7 @@ export class Discovery extends Domain {
     requireScope(agent, "discover");
     const cap = this.visibleActive(agent, capabilityId);
     const m = this.activeManifest(capabilityId);
-    return { ...m, name: cap.displayName ?? m.name, status: this.platform.readiness(capabilityId) };
+    return { ...m, name: cap.displayName ?? m.name, status: this.platform.readiness(capabilityId, agent) };
   }
 
   private summary(m: CapabilityManifest): CapabilitySummary {

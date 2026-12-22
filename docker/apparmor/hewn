@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# AppArmor profile for Hewn's container, on a host whose Docker confines containers with AppArmor (Ubuntu, Debian).
+# Docker's own profile (docker-default) stops Hewn's sandbox (bubblewrap); this is docker-default with what bubblewrap
+# needs inside the container, and only there: a user namespace (userns), mounts in it, and the switch to its new root.
+# It's in the image, at /usr/local/share/hewn/apparmor; docs/docker.md loads it on the host once:
+#   docker run --rm --entrypoint cat ghcr.io/hewntools/hewn /usr/local/share/hewn/apparmor | sudo tee /etc/apparmor.d/hewn >/dev/null
+#   sudo apparmor_parser -r -W /etc/apparmor.d/hewn
+# and the compose file names it: apparmor=hewn.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile hewn flags=(attach_disconnected,mediate_deleted) {
+  include <abstractions/base>
+
+  network,
+  capability,
+  file,
+  umount,
+  # bubblewrap: a user namespace of its own, the mounts of its sandbox, and the switch to its new root.
+  userns,
+  mount,
+  pivot_root,
+
+  signal (receive) peer=unconfined,
+  signal (send,receive) peer=hewn,
+  ptrace (trace,read,tracedby,readby) peer=hewn,
+
+  # As docker-default: the kernel's switches stay out of reach, with systempaths=unconfined too. Nothing in /proc is
+  # writable but a process's own /proc/<pid> (bubblewrap's uid and gid maps: /proc/self is its pid).
+  deny @{PROC}/* w,
+  deny @{PROC}/{[^1-9],[^1-9][^0-9],[^1-9s][^0-9y][^0-9s],[^1-9][^0-9][^0-9][^0-9/]*}/** w,
+  deny @{PROC}/sysrq-trigger rwklx,
+  deny @{PROC}/kcore rwklx,
+  # All of /proc/sys, where docker-default leaves names starting with s in /proc/sys/kernel writable (sysrq, sem,
+  # shm*): Docker's read-only /proc/sys covers them, which systempaths=unconfined lifts. bubblewrap writes none.
+  deny @{PROC}/sys/** wklx,
+  deny /sys/[^f]*/** wklx,
+  deny /sys/f[^s]*/** wklx,
+  deny /sys/fs/[^c]*/** wklx,
+  deny /sys/fs/c[^g]*/** wklx,
+  deny /sys/fs/cg[^r]*/** wklx,
+  deny /sys/firmware/** rwklx,
+  deny /sys/devices/virtual/powercap/** rwklx,
+  deny /sys/kernel/security/** rwklx,
+}

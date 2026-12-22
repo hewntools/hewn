@@ -74,8 +74,8 @@ export interface DoctorDeps {
   sandbox?: () => { ok: boolean; how: string; detail?: string };
   /** Hewn's environment (HEWN_CONTAINER). */
   env?: NodeJS.ProcessEnv;
-  /** Who Hewn runs as in its container, and its effective capabilities. */
-  container?: () => { uid: number; capabilities: bigint };
+  /** Who the running Hewn runs as in its container, and its effective capabilities; undefined when it doesn't run. */
+  container?: () => { uid: number; capabilities: bigint } | undefined;
   /** The OS, for what depends on it (a run's socket path, Linux's). */
   platform?: NodeJS.Platform;
   keySource?: () => KeySource;
@@ -120,16 +120,19 @@ function sandboxWorks(): { ok: boolean; how: string; detail?: string } {
 }
 
 
-/** Who Hewn runs as here, and its effective capabilities (Linux; none known elsewhere). */
-function containerUser(): { uid: number; capabilities: bigint } {
-  let capabilities = 0n;
+/**
+ * Who the running Hewn (its supervisor, `pid`) runs as, and its effective capabilities, from /proc: not this command's,
+ * which the image's script always runs as its own user. Unknown (not Linux, or gone): undefined.
+ */
+export function processUser(pid: number): { uid: number; capabilities: bigint } | undefined {
   try {
-    const m = /^CapEff:\s*([0-9a-f]+)$/m.exec(readFileSync("/proc/self/status", "utf8"));
-    if (m) capabilities = BigInt(`0x${m[1]}`);
+    const status = readFileSync(`/proc/${pid}/status`, "utf8");
+    const uid = /^Uid:\s*(\d+)\s+(\d+)/m.exec(status);
+    const cap = /^CapEff:\s*([0-9a-f]+)$/m.exec(status);
+    return uid && cap ? { uid: Number(uid[2]), capabilities: BigInt(`0x${cap[1]}`) } : undefined;
   } catch {
-    // Not Linux.
+    return undefined;
   }
-  return { uid: process.getuid?.() ?? -1, capabilities };
 }
 
 export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
@@ -167,7 +170,7 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
       : { name: "Hewn", state: "fail", detail: "not running", fix: "hewn service install (or hewn serve in a terminal)" },
   );
   // In Hewn's Docker image, Docker keeps it running (the compose file's restart policy): no service of its own.
-  if ((d.env ?? process.env).HEWN_CONTAINER === "docker") add({ name: "Service", state: "ok", detail: "Docker keeps it running (the compose file's restart: unless-stopped)" });
+  if ((d.env ?? process.env).HEWN_CONTAINER === "docker") add({ name: "Service", state: "ok", detail: "run by Docker: the docs' compose file restarts it unless you stop it" });
   else if (d.service) {
     const s = d.service();
     add(
@@ -198,9 +201,9 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
         : { name: "Sandbox", state: "fail", detail: sb.detail ?? `${sb.how} isn't available`, fix: sb.how === "Seatbelt" ? "sandbox-exec is part of macOS; check this Mac's security settings" : "install bubblewrap (sudo apt install bubblewrap); on Ubuntu 24.04, also allow it in AppArmor (docs/troubleshooting.md → Sandbox)" },
     );
 
-  // Hewn's Docker image: as a normal user, with no capabilities.
-  if ((d.env ?? process.env).HEWN_CONTAINER === "docker") {
-    const c = (d.container ?? containerUser)();
+  // Hewn's Docker image: the running Hewn as a normal user, with no capabilities (said once it runs).
+  const c = (d.env ?? process.env).HEWN_CONTAINER === "docker" ? d.container?.() : undefined;
+  if (c) {
     add(
       c.uid !== 0 && c.capabilities === 0n
         ? { name: "Docker", state: "ok", detail: `Hewn runs as uid ${c.uid}, with no capabilities` }

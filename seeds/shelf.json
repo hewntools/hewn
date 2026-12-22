@@ -10,6 +10,7 @@
     "aurora-watch",
     "github",
     "telegram",
+    "issue-tracker",
     "notion"
   ],
   "firstRun": [

@@ -5,7 +5,7 @@
 // (The file keeps the name of the Hub tab it was until 0.4.11.)
 import { api, caps, enc, fail, h, modal, setWallpaper, sheetActions, skeleton } from "../kit.js";
 import { brandTile, HEWNS_TOOLS, hues, page, put, settings, stillHere, topBar, view } from "./frame.js";
-import { bundleTile, installFromFileOrLink, installSheet, sourceSheet, toolRef } from "./install.js";
+import { bundleTile, firstNotice, installFromFileOrLink, installSheet, sourceSheet, toolRef } from "./install.js";
 import { titleCase } from "./models.js";
 import { openCapability } from "./tool-actions.js";
 
@@ -154,8 +154,10 @@ async function hubToolPage(id) {
         { class: "info-head" },
         bundleTile(t, 64),
         h("div", { class: "grow col" }, h("h1", { class: "title-xl" }, t.name), h("div", { class: "row tight wrap" }, h("span", { class: "pill accent" }, "Official"), h("span", { class: "pill" }, `v${t.version}`), mine && h("span", { class: "pill ok" }, "Installed"))),
-        mine ? h("span", { class: "row tight" }, h("button", { onclick: install }, "Install a copy"), h("button", { class: "primary lg", onclick: () => openCapability(mine).catch(fail) }, "Open")) : h("button", { class: "primary lg", onclick: install }, "Install"),
+        mine ? h("span", { class: "row tight" }, h("button", { onclick: install }, "Install a copy"), h("button", { class: "primary lg", onclick: () => openCapability(mine).catch(fail) }, "Open")) : h("button", { class: "primary lg", onclick: install, disabled: t.missing.length > 0 }, "Install"),
       ),
+      // A tool it calls that you don't have: installed first, so Install waits.
+      !mine && t.missing.length > 0 && firstNotice(t.missing),
       h(
         "div",
         { class: "hub-cols" },

@@ -303,7 +303,7 @@ test("a handed-in key that isn't the home's doesn't start; secrets-key new --yes
     sealedSecret(root, old, "tool", "OTHER");
     const env = (key: string) => (writeFileSync(join(outside, "hewn.key"), key + "\n", { mode: 0o600 }), { HEWN_SECRETS_KEY_FILE: join(outside, "hewn.key") });
     // A backup tried in a new container: its secrets were stored with another key.
-    assert.throws(() => masterKey(root, "given", { env: env(fresh) }), /the secrets key handed in isn't this home's: it opens none of the 2 secrets the home holds\. Hand in the key they were stored with, or, to make this key the home's new one .*: hewn secrets-key new --yes/);
+    assert.throws(() => masterKey(root, "given", { env: env(fresh) }), /the secrets key handed in isn't this home's: it opens none of the 2 secrets the home holds\. Hand in the home's key, or, to make this key the home's new one .*: hewn secrets-key new --yes/);
     const ok = masterKey(root, "given", { env: env(old) });
     assert.equal(ok.key, old, "the key they were stored with starts");
     // The way on: this key is the home's new one.
@@ -311,7 +311,10 @@ test("a handed-in key that isn't the home's doesn't start; secrets-key new --yes
     assert.deepEqual(replaceLostKey(root, "given", { env: env(fresh) }), { source: "given", held: 2 });
     assert.throws(() => replaceLostKey(root, "given", { env: env(fresh) }), /is this home's already: nothing to do/, "nor, once it is, the new one");
     assert.equal(masterKey(root, "given", { env: env(fresh) }).key, fresh, "it starts now; the old secrets count as not set");
-    assert.throws(() => masterKey(root, "given", { env: env(old) }), /isn't this home's: it opens none of the 2/, "the home's key is the new one now, by its check value");
+    // The old key handed back: it opens the secrets, but the home started on the new one since. Said as that, and made
+    // the home's again, nothing counts as not set.
+    assert.throws(() => masterKey(root, "given", { env: env(old) }), /isn't this home's: the home was started with another\. Hand in the home's key, or, to make this key the home's new one \(the secrets it can't open then count/);
+    assert.throws(() => masterKey(root, "given", { env: env(aKey()) }), /isn't this home's: it opens none of the 2 secrets the home holds/, "a key that opens nothing: said so");
     // Its record says so to a command run without the key, and in a container the way on is named as compose runs it.
     assert.equal(defaultKeySource(root, {}), "given");
     assert.throws(() => masterKey(root, defaultKeySource(root, {}), { env: {} }), /no secrets key is handed in, and this Hewn takes it at start: set HEWN_SECRETS_KEY_FILE/);
@@ -323,6 +326,11 @@ test("a handed-in key that isn't the home's doesn't start; secrets-key new --yes
     }
     const record = readFileSync(join(root, "secrets-key.json"), "utf8");
     assert.ok(!record.includes(fresh) && !record.includes(old), "the record holds a check value, never the key");
+    assert.deepEqual(replaceLostKey(root, "given", { env: env(old) }), { source: "given", held: 0 }, "the old key back: it opens all it sealed");
+    assert.equal(masterKey(root, "given", { env: env(old) }).key, old);
+    // A record that isn't one (cut short, or edited): not taken as no record, where any key would do.
+    writeFileSync(join(root, "secrets-key.json"), '{"source": "giv');
+    assert.throws(() => masterKey(root, "given", { env: env(old) }), /secrets-key\.json isn't what Hewn wrote there: move it away/);
   } finally {
     rmSync(root, { recursive: true, force: true });
     rmSync(outside, { recursive: true, force: true });
@@ -331,10 +339,18 @@ test("a handed-in key that isn't the home's doesn't start; secrets-key new --yes
 
 test("a key file in the Hewn home, or one Hewn's user can't read, is refused by name", () => {
   const root = home();
+  const outside = home();
   try {
     writeFileSync(join(root, "hewn.key"), aKey() + "\n", { mode: 0o600 });
     assert.throws(() => masterKey(root, "given", { env: { HEWN_SECRETS_KEY_FILE: join(root, "hewn.key") } }), /is in the Hewn home, where its data \(and a volume, in a container\) would hold the key: keep it outside/);
+    // Mode 000 passes the "only yours" check, and reading it fails: said with whose it is (root reads anything).
+    if (process.getuid?.() !== 0) {
+      writeFileSync(join(outside, "hewn.key"), aKey() + "\n", { mode: 0o600 });
+      chmodSync(join(outside, "hewn.key"), 0o000);
+      assert.throws(() => masterKey(root, "given", { env: { HEWN_SECRETS_KEY_FILE: join(outside, "hewn.key") } }), new RegExp(`can't be read by this user \\(uid ${process.getuid!()}; the file is uid ${process.getuid!()}'s, mode 0\\): make it this user's, mode 600`));
+    }
   } finally {
     rmSync(root, { recursive: true, force: true });
+    rmSync(outside, { recursive: true, force: true });
   }
 });

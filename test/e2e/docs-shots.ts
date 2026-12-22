@@ -93,6 +93,8 @@ const REMOTE = { url: "http://127.0.0.1:9/", token: "t", label: "Remote builder"
 const harness = (agentId: string, label: string) => ({ agentId, label, pointerRequired: false, pointerNote: "", detect: () => true, registered: () => false, steps: () => [], login: () => [], loginFix: () => "" });
 const sv = await startSupervisor({
   home: openHome(root),
+  // Never to hewn.tools from a test or a picture run.
+  usageReport: false,
   setup: { harnesses: () => [harness("claude-code", "Claude Code"), harness("codex", "Codex")] as any, userHome: root, appInstalled: () => false },
   port,
   publicPort: await freePort(),
