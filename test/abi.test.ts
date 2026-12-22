@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, test } from "node:test";
 import { capEntries, capLines, consoleLines, ISOLATE_CHARS } from "@hewntools/core/abi.ts";
 import { USER } from "@hewntools/core/auth.ts";
 import { ABI, type AbiFeature, abiErrors, abiUnsupported, type CapabilityManifest, validateManifest } from "@hewntools/core/manifest.ts";
+import { askedGrants, optionalGrants } from "@hewntools/core/platform/grants.ts";
 import { nodePlatform } from "@hewntools/test-host/index.ts";
 import { abiDb, sqlParams } from "@hewntools/test-host/runtime.ts";
 import { editJson, installFrom, SEED, setup } from "./helpers.ts";
@@ -62,6 +63,13 @@ describe("ABI versions", () => {
     const requires = { capabilities: [{ id: "sky-log", operations: ["get_night@1"], hub: "hewn/sky-log", minVersion: 2 }] };
     assert.match(validateManifest(manifest({ abi: "2.4", requires }), "x").join(), /"hub" and "minVersion" in requires\.capabilities needs ABI 2\.5/);
     assert.deepEqual(validateManifest(manifest({ abi: "2.5", requires }), "x"), []);
+  });
+
+  test("an entry named both optional and required counts as required; an optional one is asked for only once its tool offers it", () => {
+    const m = manifest({ abi: "2.9", requires: { capabilities: [{ id: "a", operations: ["x@1", "y@1"], optional: true }, { id: "a", operations: ["x@1"] }, { id: "b", operations: ["z@1"] }] } });
+    assert.deepEqual([...optionalGrants(m)], ["capability:a/y@1"]);
+    assert.deepEqual(askedGrants(m, () => false), ["capability:a/x@1", "capability:b/z@1"]);
+    assert.deepEqual(askedGrants(m, () => true), ["capability:a/x@1", "capability:a/y@1", "capability:b/z@1"]);
   });
 
   test("an optional tool needs 2.9", () => {

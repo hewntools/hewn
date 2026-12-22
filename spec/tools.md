@@ -277,7 +277,7 @@ When the other tool only adds something (a weekly review that also shows your re
 ```
 
 - The tool is ready without it, and a version that names it passes validation whether it is installed or not.
-- Until it is installed, and the owner has allowed the operation, a call to it fails with an error that names the tool: `not_found` while it isn't installed (or doesn't offer that operation), `forbidden` while the owner hasn't allowed it. Catch it and leave that part out:
+- Until it is installed, and the owner has allowed the operation, a call to it fails with `forbidden` and an error that names the tool. It is the same error whether or not the tool is installed, so your tool can't learn which tools the owner keeps. Once the owner has allowed it, a call fails with `not_found` if the tool has since gone. Catch either and leave that part out:
 
   ```ts
   let books: Book[] = [];

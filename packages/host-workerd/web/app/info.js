@@ -154,7 +154,9 @@ async function infoPage(id) {
   const ops = runnableOps(cap);
   const items = cap.authorization?.items ?? [];
   const config = cap.authorization?.config ?? [];
-  const uses = (cap.requires?.capabilities ?? []).map((u) => u.id);
+  // The tools it needs, and those it works with but doesn't need (optional): "works with", as Hewn's tools say.
+  const uses = (cap.requires?.capabilities ?? []).filter((u) => !u.optional).map((u) => u.id);
+  const worksWith = [...new Set((cap.requires?.capabilities ?? []).filter((u) => u.optional).map((u) => u.id))].filter((x) => !uses.includes(x));
   const usedBy = (cap.usedBy ?? []).map((u) => u.id);
   const version = c.version ?? cap.versions[0]?.version;
   const mine = scheds.filter((x) => x.capabilityId === id);
@@ -200,15 +202,20 @@ async function infoPage(id) {
     notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, suspendedText(cap.status.suspended.reason)), h("button", { class: "sm", onclick: fix }, "Ask builder to fix"), h("button", { class: "sm primary", onclick: resume }, "Resume")));
   }
   const shownPending = pending.filter((i) => !denied(i));
+  // An optional tool's operation (it runs without it) is asked for, but isn't among what it needs before it can run.
+  const shownNeeded = shownPending.filter((i) => !i.optional);
   if (shownPending.length === 1 && oneTap(shownPending[0]) && !missingConfig.length) {
     const i = shownPending[0];
     notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow row tight wrap" }, "Wants to ", grantText(i, all), i.kind === "capability" && h("span", { class: "mono faint" }, `(${i.grant.split("/").at(-1).split("@")[0]})`)), h("button", { class: "sm", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Authorize")));
-  } else if (shownPending.length || missingConfig.length) {
-    const n = shownPending.length + missingConfig.length;
+  } else if (shownNeeded.length || missingConfig.length) {
+    const n = shownNeeded.length + missingConfig.length;
     notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, `Needs ${plural(n, "thing")} from you before it can run`), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Give it what it needs")));
+  } else if (shownPending.length) {
+    notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, `Asks for ${plural(shownPending.length, "thing")} it can run without`), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Review")));
   }
   // What the owner said no to: the tool can't run without it, so the way on is allowing it or a change that works without it.
-  const saidNo = pending.filter(denied);
+  // A no to an optional tool's operation isn't: it runs without it.
+  const saidNo = pending.filter((i) => denied(i) && !i.optional);
   if (saidNo.length === 1)
     notices.push(h("div", { class: "notice info-notice" }, h("span", { class: "grow" }, `You said no to letting it ${saidNo[0].label}. It won't run until you allow it or it changes.`), h("button", { class: "sm", onclick: () => withoutIt(saidNo) }, "Ask builder to work without it"), h("button", { class: "sm primary", onclick: () => authorize(saidNo[0]) }, "Authorize")));
   else if (saidNo.length > 1)
@@ -257,7 +264,7 @@ async function infoPage(id) {
     else if (isPending) actions = h("button", { class: "sm primary", onclick: giveWhatItNeeds }, i.kind === "secret" ? "Set…" : "Authorize…");
     else if (i.kind === "secret") actions = h("button", { class: "sm ghost", onclick: (e) => replaceSecret(i, e.currentTarget) }, "Replace");
     else actions = h("button", { class: "sm ghost", onclick: () => revoke(i) }, "Revoke");
-    const sub = isPending ? (denied(i) ? "You said no" : "Asked for, not allowed yet") : i.kind === "capability" ? i.grant.split("/").at(-1).split("@")[0] : i.kind === "secret" ? i.description : null;
+    const sub = isPending && i.optional ? (denied(i) ? "You said no · runs without it" : "Optional · runs without it") : isPending ? (denied(i) ? "You said no" : "Asked for, not allowed yet") : i.kind === "capability" ? i.grant.split("/").at(-1).split("@")[0] : i.kind === "secret" ? i.description : null;
     return h("li", {}, isPending && !denied(i) && h("span", { class: "dot warn" }), kindPill(i), h("div", { class: "grow" }, grantText(i, all), sub && h("span", { class: "sub" }, sub)), actions);
   };
   const revoke = async (i) => {
@@ -506,7 +513,7 @@ async function infoPage(id) {
           "div",
           { class: "grow col" },
           h("h1", { class: "title-xl" }, name),
-          h("div", { class: "muted row tight wrap" }, richText(cap.purpose, all, id), connected.length > 0 && [h("span", { class: "faint" }, "·"), uses.length ? "uses" : "used by", connected.map((x) => capRef(all.get(x), x))]),
+          h("div", { class: "muted row tight wrap" }, richText(cap.purpose, all, id), connected.length > 0 && [h("span", { class: "faint" }, "·"), uses.length ? "uses" : "used by", connected.map((x) => capRef(all.get(x), x))], worksWith.length > 0 && [h("span", { class: "faint" }, "·"), "works with", worksWith.map((x) => capRef(all.get(x), x))]),
         ),
         h("button", { class: "lg", onclick: () => openCapability(c).catch(fail) }, "Open"),
       ),

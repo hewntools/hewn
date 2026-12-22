@@ -334,7 +334,9 @@ describe("capability ↔ capability interop", () => {
     const summary = async () => (await t.platform.invoke(t.codex, { capabilityId: "run-reader", operation: "summary" })).result as any;
     let out = await summary();
     assert.equal(out.books, null);
-    assert.match(out.why, /reading-list isn't installed/);
+    // Not allowed: the same words whether or not it's installed, so a tool can't learn which tools the owner keeps.
+    const notAllowed = "reading-list/list_books@1 isn't installed, or run-reader isn't allowed to call it yet";
+    assert.match(out.why, new RegExp(notAllowed.replace(/[/.]/g, "\\$&")));
 
     // Installed: asked for, but it doesn't hold the tool back; the call fails until it's allowed.
     await installFrom(t.platform, join(import.meta.dirname, "..", "seeds", "reading-list"));
@@ -343,9 +345,10 @@ describe("capability ↔ capability interop", () => {
     assert.deepEqual(st.pendingGrants, ["capability:reading-list/list_books@1"]);
     assert.deepEqual(st.optionalGrants, ["capability:reading-list/list_books@1"]);
     assert.equal(t.platform.authorization("run-reader").items.find((i) => i.grant === "capability:reading-list/list_books@1")?.optional, true);
+    const before = out.why;
     out = await summary();
     assert.equal(out.books, null);
-    assert.match(out.why, /isn't allowed to call reading-list\/list_books@1 yet/);
+    assert.equal(out.why, before);
 
     // Allowed: the same version's calls work.
     t.platform.approveGrant(USER, "run-reader", "capability:reading-list/list_books@1");
@@ -353,8 +356,21 @@ describe("capability ↔ capability interop", () => {
     assert.equal(out.books, 0);
     assert.deepEqual(t.platform.readiness("run-reader").pendingGrants, []);
 
-    // Said no: still ready, and not asked again.
+    // Allowed, then gone: now it may hear that it's gone.
+    t.platform.archive(USER, "reading-list");
+    assert.equal(t.platform.readiness("run-reader").ready, true);
+    assert.match((await summary()).why, /reading-list isn't installed any more/);
+    t.platform.restore(USER, "reading-list");
+
+    // Agents' requests are answered once only an optional ask is left.
     t.platform.revokeGrant(USER, "run-reader", "capability:reading-list/list_books@1");
+    t.platform.revokeGrant(USER, "run-reader", "capability:running-log/list_runs@1");
+    t.platform.requestAccess(t.codex, "run-reader", "please");
+    t.platform.approveGrant(USER, "run-reader", "capability:running-log/list_runs@1");
+    assert.deepEqual(t.platform.authorization("run-reader").requests, [], "answered once only an optional ask is left");
+    assert.deepEqual(t.platform.readiness("run-reader").optionalGrants, ["capability:reading-list/list_books@1"]);
+
+    // Said no: still ready, and not asked again.
     t.platform.declineGrant(USER, "run-reader", "capability:reading-list/list_books@1");
     st = t.platform.readiness("run-reader");
     assert.equal(st.ready, true);

@@ -180,7 +180,9 @@ async function wontRun(c: { call: (method: string, ...args: unknown[]) => Promis
     if (i.kind === "capability") return `${i.sideEffect === "read" ? "read" : "write to"} ${i.target}`;
     return i.kind === "model" ? "use a model" : null;
   };
-  const words = (r.pendingGrants as string[]).map(does).filter((x): x is string => !!x);
+  // An optional tool's operations aren't among what it can't run without.
+  const optional = new Set((r.optionalGrants ?? []) as string[]);
+  const words = (r.pendingGrants as string[]).filter((g) => !optional.has(g)).map(does).filter((x): x is string => !!x);
   // A connection that signs in gets its keys by signing in, not by filling them in.
   const detail = await c.call("get", id).catch(() => null);
   const signIn = detail?.kind === "connection" && (detail.operations ?? []).some((o: { name: string }) => o.name === "connect");

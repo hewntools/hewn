@@ -103,14 +103,15 @@ export class Invocation extends Domain {
     const onCall = async (c: { capabilityId: string; operation: string; input: unknown }) => {
       const deps = declaredCalls.filter((d) => d.id === c.capabilityId && d.operations.includes(c.operation));
       if (!deps.length) throw new PlatformError("forbidden", `${cap.id} did not declare ${c.capabilityId}/${c.operation} in requires.capabilities`);
-      // A tool it works with but doesn't need (optional, ABI 2.9): missing, or not allowed yet, the call fails naming it,
-      // and the calling code can catch that and go on without it.
+      // A tool it works with but doesn't need (optional, ABI 2.9): the call fails naming it, and the calling code can
+      // catch that and go on without it. The grant comes first: without it, a missing tool and an installed one fail
+      // alike, so a tool can't learn which tools the owner keeps; only once allowed can it see one go missing.
       const optional = deps.every((d) => d.optional);
-      if (optional && !this.d.grants.offers(c.capabilityId, c.operation)) {
-        throw new PlatformError("not_found", `${c.capabilityId} isn't installed, or doesn't offer ${c.operation}: ${cap.id} works with it but doesn't need it`);
-      }
       if (!this.registry.grants(cap.id).has(`capability:${c.capabilityId}/${c.operation}`)) {
-        throw new PlatformError("forbidden", optional ? `${cap.id} isn't allowed to call ${c.capabilityId}/${c.operation} yet: the owner allows it in Hewn` : `${cap.id} is not granted ${c.capabilityId}/${c.operation}`);
+        throw new PlatformError("forbidden", optional ? `${c.capabilityId}/${c.operation} isn't installed, or ${cap.id} isn't allowed to call it yet` : `${cap.id} is not granted ${c.capabilityId}/${c.operation}`);
+      }
+      if (optional && !this.d.grants.offers(c.capabilityId, c.operation)) {
+        throw new PlatformError("not_found", `${c.capabilityId} isn't installed any more, or doesn't offer ${c.operation}: ${cap.id} works with it but doesn't need it`);
       }
       const [name, v] = c.operation.split("@");
       const principal: Agent = { id: `capability:${cap.id}`, kind: "capability", scopes: new Set(["invoke"]), capabilities: new Set([c.capabilityId]) };

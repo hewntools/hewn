@@ -323,3 +323,30 @@ describe("review fixes", () => {
     }
   });
 });
+
+describe("a connection that works with a tool it doesn't need (optional, ABI 2.9)", () => {
+  let t: ReturnType<typeof setup>;
+  let copy: ReturnType<typeof fixtureCopy>;
+  beforeEach(async () => {
+    t = setup();
+    await installSeed(t.platform);
+    copy = fixtureCopy("login-connection");
+    copy.edit((m) => {
+      m.abi = "2.9";
+      m.requires.capabilities = [{ id: "running-log", operations: ["list_runs@1"], optional: true }];
+    });
+    await installFrom(t.platform, copy.dir);
+  });
+  afterEach(() => (t.cleanup(), copy.remove()));
+
+  test("its optional ask, still pending, neither stops the sign-in step nor reads as waiting for approval", async () => {
+    t.platform.approveGrant(USER, "login-connection", "host:login.example.com");
+    t.platform.approveGrant(USER, "login-connection", "secret:TOKENS");
+    const st = t.platform.readiness("login-connection");
+    assert.deepEqual(st.optionalGrants, ["capability:running-log/list_runs@1"]);
+    assert.deepEqual(st.pendingGrants, ["capability:running-log/list_runs@1"]);
+    assert.equal((await t.platform.connectionHealth(USER, "login-connection")).detail, "not signed in");
+    assert.deepEqual(await t.platform.connect(USER, "login-connection", { email: "a@example.com", password: "hunter2" }), { status: "connected" });
+    assert.equal(t.platform.readiness("login-connection").ready, true);
+  });
+});

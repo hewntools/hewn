@@ -53,10 +53,9 @@ export class Grants extends Domain {
     const manifest = this.activeManifest(capabilityId);
     const req = manifest.requires ?? {};
     const granted = this.registry.grants(capabilityId);
-    const wanted = wantedGrants(manifest);
     // Another tool's operation the manifest marks optional is asked for only once that tool offers it, and never holds it back.
     const optional = optionalGrants(manifest);
-    const pendingGrants = wanted.filter((g) => !granted.has(g) && (!optional.has(g) || this.offers(...calleeOf(g))));
+    const pendingGrants = askedGrants(manifest, (id, op) => this.offers(id, op)).filter((g) => !granted.has(g));
     const optionalPending = pendingGrants.filter((g) => optional.has(g));
     const required = pendingGrants.filter((g) => !optional.has(g));
     const declined = pendingGrants.length ? this.registry.declinedGrants(capabilityId, this.registry.getCapability(capabilityId)!.activeVersion!) : new Set<string>();
@@ -220,7 +219,8 @@ export class Grants extends Domain {
     this.registry.addGrantEvent(capabilityId, "approve", grant, owner.id);
     this.logger(`grant ${grant} approved for ${capabilityId} by ${owner.id}`);
     const after = this.readiness(capabilityId);
-    if (!after.pendingGrants.length || after.onlySaidNo) this.registry.clearAccessRequests(capabilityId);
+    // What's left is only optional (it runs without it), or only what the owner said no to: agents' requests are answered.
+    if (after.pendingGrants.length === (after.optionalGrants?.length ?? 0) || after.onlySaidNo) this.registry.clearAccessRequests(capabilityId);
   }
 
   /**
@@ -542,6 +542,12 @@ export function optionalGrants(manifest: CapabilityManifest): Set<string> {
   // One also declared without "optional" is needed.
   const needed = new Set(grants(false));
   return new Set(grants(true).filter((g) => !needed.has(g)));
+}
+
+/** What a manifest asks the owner for now: every grant it wants, but an optional tool's operation only once that tool offers it. */
+export function askedGrants(manifest: CapabilityManifest, offers: (capabilityId: string, op: string) => boolean): string[] {
+  const optional = optionalGrants(manifest);
+  return [...new Set(wantedGrants(manifest))].filter((g) => !optional.has(g) || offers(...calleeOf(g)));
 }
 
 /** The tool and its operation in a grant "capability:id/op@v". */

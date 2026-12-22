@@ -588,6 +588,22 @@ describe("sharing: a tool as a file", () => {
     assert.equal(sidecar.summary?.message, shelf.find((x) => x.id === "plant-log")!.listing.summary.message);
   });
 
+  test("Hewn's tools: a tool it works with but doesn't need (optional) is on the card under worksWith, and optional in the install sheet's asks", async () => {
+    const shelf = readShelf(resolve(import.meta.dirname, "../seeds")).tools.map((x) => {
+      if (x.id !== "plant-log") return x;
+      const m = JSON.parse(new TextDecoder().decode(x.files["capability.json"]));
+      m.abi = "2.9";
+      m.requires = { ...m.requires, capabilities: [{ id: "running-log", operations: ["list_runs@1"] }, { id: "reading-list", operations: ["list_books@1"], optional: true }] };
+      return { ...x, files: { ...x.files, "capability.json": new TextEncoder().encode(JSON.stringify(m)) } };
+    });
+    const card = t.platform.hubCards(USER, shelf).find((c) => c.id === "plant-log")!;
+    assert.deepEqual(card.needs.tools, ["running-log"]);
+    assert.deepEqual(card.worksWith, ["reading-list"]);
+    assert.deepEqual(t.platform.hubCards(USER, readShelf(resolve(import.meta.dirname, "../seeds")).tools).find((c) => c.id === "plant-log")!.worksWith, []);
+    const preview = await t.platform.hubStage(USER, shelf, "plant-log");
+    assert.deepEqual(preview.asks.tools, [{ id: "running-log", operations: ["list_runs@1"] }, { id: "reading-list", operations: ["list_books@1"], optional: true }]);
+  });
+
   test("sample data that doesn't replay fails the version, and says which call", async () => {
     const bad = JSON.stringify([{ operation: "record_run", input: { distanceKm: 5, durationSeconds: 100 } }, { operation: "record_run", input: { distanceKm: -1, durationSeconds: 1 } }]);
     const done = await t.platform.settle((await t.platform.setSample(USER, "running-log", bad)).buildId);
