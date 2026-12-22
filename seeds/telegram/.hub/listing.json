@@ -22,21 +22,21 @@
         "title": "Sends only to your chat",
         "detail": "Its send operation takes no destination: every message goes to the chat that sent the pairing code.",
         "file": "src/index.ts",
-        "line": 132
+        "line": 148
       },
       {
         "kind": "ok",
         "title": "Only the pairing code sets the chat",
         "detail": "Anyone can find a bot by its name and write to it. A message without the code is ignored and not kept.",
         "file": "src/index.ts",
-        "line": 87
+        "line": 94
       },
       {
         "kind": "ok",
         "title": "Reads no messages once it knows your chat",
         "detail": "It reads the bot's messages only while no chat is set, to find the code.",
         "file": "src/index.ts",
-        "line": 85
+        "line": 87
       },
       {
         "kind": "ok",

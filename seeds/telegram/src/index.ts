@@ -43,7 +43,9 @@ async function api<T>(ctx: Ctx, method: string, body: Record<string, unknown> = 
   // A token Telegram doesn't know is 401; one that isn't a token at all is 404.
   if (r.status === 401 || r.status === 404) throw new TelegramError(401, `Telegram refused the token: it's wrong, or the bot's token was changed. ${NEW_TOKEN}`);
   if (r.status === 403) throw new TelegramError(403, "Telegram won't deliver to your chat: you blocked the bot or deleted its chat. Open the bot in Telegram and press Start (or unblock it).");
-  if (r.status === 409) throw new TelegramError(409, "This bot gets its messages somewhere else (a webhook, or another program reading them): make a bot of its own for Hewn with /newbot.");
+  // A webhook holds the bot's messages; or another reader was at them at the same moment.
+  if (r.status === 409 && /webhook/i.test(description)) throw new TelegramError(409, "This bot gets its messages somewhere else (a webhook): make a bot of its own for Hewn with /newbot.");
+  if (r.status === 409) throw new TelegramError(409, "Another reader was looking at the bot's messages at the same moment: try again in a moment. If it keeps saying so, another program reads them: make a bot of its own for Hewn with /newbot.");
   if (r.status === 429) throw new TelegramError(429, `Telegram asks to slow down${out.parameters?.retry_after ? `: try again in ${out.parameters.retry_after} s` : ""}.`);
   throw new TelegramError(r.status, `Telegram answered ${r.status} to ${method}${description ? `: ${description}` : ""}.`);
 }
@@ -92,8 +94,10 @@ async function chat(ctx: Ctx): Promise<{ chat: Chat | null; bot: string; code: s
     const sender = updates.find((u) => u.message?.chat.type === "private" && carries(u.message.text, code))?.message!.chat;
     // The chat is kept before the messages are marked read: a call cut off in between leaves the code's message to the next.
     let bound: Chat | null = null;
+    let fresh = false;
     if (sender) {
-      ctx.db.prepare("INSERT OR IGNORE INTO chat (id, chat_id, name, bot, learned_at) VALUES (1, ?, ?, ?, ?)").run(sender.id, nameOf(sender), bot, new Date().toISOString());
+      // Only the call that stores it tells the chat: two at once don't send the confirmation twice.
+      fresh = Number(ctx.db.prepare("INSERT OR IGNORE INTO chat (id, chat_id, name, bot, learned_at) VALUES (1, ?, ?, ?, ?)").run(sender.id, nameOf(sender), bot, new Date().toISOString()).changes) === 1;
       ctx.db.prepare("DELETE FROM pairing").run();
       bound = kept(ctx.db);
     }
@@ -101,7 +105,7 @@ async function chat(ctx: Ctx): Promise<{ chat: Chat | null; bot: string; code: s
     await api(ctx, "getUpdates", { offset: Math.max(...updates.map((u) => u.update_id)) + 1, limit: 1, timeout: 0 });
     if (bound) {
       // Feedback where the owner pressed Start. It goes to the chat just bound, so it's still only to that chat.
-      if (bound.chat_id === sender!.id) await api(ctx, "sendMessage", { chat_id: bound.chat_id, text: `Hewn sends your messages here now, as ${bot}. If that isn't you, use forget_chat on this connection's page in Hewn.` }).catch(() => {});
+      if (fresh) await api(ctx, "sendMessage", { chat_id: bound.chat_id, text: `Hewn sends your messages here now, as ${bot}. If that isn't you, use forget_chat on this connection's page in Hewn.` }).catch(() => {});
       return { chat: bound, bot, code: null };
     }
     if (updates.length < 100) break;

@@ -54,7 +54,7 @@ It asks to reach `api.telegram.org` and for a bot's token. To set it up:
 
 Anyone can find a bot by its name and write to it, so only a message with the code sets your chat: any other is ignored and not kept. Only you see the code: an agent or another tool that asks for it gets none, and no error carries it. The name after **Sends to** is who it sends to.
 
-The health check is what finds the code: it reads the bot's messages, and when one carries the code it keeps that chat. It is the one time this check writes, to the connection's own record, and makes more than one request. Once your chat is set it makes one, and reads no more messages. Telegram keeps a message for a day, so open the connection's page within a day of pressing **Start**.
+The health check is what finds the code: it reads the bot's messages, and when one carries the code it keeps that chat. It is the one time this check changes anything: it keeps your chat, marks the bot's messages read at Telegram and sends your chat one message saying it sends there. It also makes more than one request then. Once your chat is set it makes one, reads no more messages and changes nothing. Telegram keeps a message for a day, so open the connection's page within a day of pressing **Start**.
 
 Ask for a tool that uses it ("Message me on Telegram when a build fails"), or let an agent call it.
 

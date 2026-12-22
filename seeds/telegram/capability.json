@@ -26,7 +26,7 @@
   "operations": [
     {
       "name": "health",
-      "description": "Whether Telegram takes the token, and which chat it sends to. Until a chat is set, it shows the owner the pairing code and the link to send it with (an agent or another tool gets no code). When it finds a message with the code, it sets that chat: the one time this read writes, to its own record.",
+      "description": "Whether Telegram takes the token, and which chat it sends to. Until a chat is set, it shows the owner the pairing code and the link to send it with (an agent or another tool gets no code). When it finds a message with the code, it sets that chat, marks the bot's messages read at Telegram and tells that chat once that it sends there: the one time this read changes anything. Once the chat is set it makes one request and changes nothing.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {

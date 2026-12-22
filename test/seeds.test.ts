@@ -431,7 +431,7 @@ describe("seeds", () => {
       }
     });
 
-    test("a refused token is expired; a blocked bot, a webhook and a rate limit say what to do", async () => {
+    test("a refused token is expired; a blocked bot, a webhook, another reader, Hewn's refusal and a rate limit say what to do", async () => {
       await setUp();
       let fail: Response | null = null;
       let code = "";
@@ -453,6 +453,15 @@ describe("seeds", () => {
         // A webhook makes getUpdates answer 409; getMe answers it here too.
         fail = new Response(JSON.stringify({ ok: false, error_code: 409, description: "Conflict: can't use getUpdates method while webhook is active" }), { status: 409 });
         assert.match((await health()).detail!, /gets its messages somewhere else/);
+        // Another reader at the same moment: not a webhook, so no new bot for it.
+        fail = new Response(JSON.stringify({ ok: false, error_code: 409, description: "Conflict: terminated by other getUpdates request; make sure that only one bot instance is running" }), { status: 409 });
+        assert.match((await health()).detail!, /Another reader was looking at the bot's messages at the same moment: try again/);
+        // Not a token at all: 404, read as expired too.
+        fail = new Response(JSON.stringify({ ok: false, error_code: 404, description: "Not Found" }), { status: 404 });
+        assert.equal((await health()).status, "expired");
+        // Hewn's own refusal isn't Telegram's answer.
+        fail = new Response("egress denied: api.telegram.org is not in this capability's approved hosts", { status: 403 });
+        assert.match((await health()).detail!, /^Hewn didn't send the request: api\.telegram\.org is not in this capability's approved hosts\.$/);
         fail = new Response(JSON.stringify({ ok: false, error_code: 429, description: "Too Many Requests", parameters: { retry_after: 7 } }), { status: 429 });
         assert.match((await health()).detail!, /try again in 7 s/);
       } finally {
