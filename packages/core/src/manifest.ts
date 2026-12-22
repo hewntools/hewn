@@ -242,7 +242,7 @@ export function callableOperations(m: CapabilityManifest, calls: string[] = []):
 function widgetErrors(m: CapabilityManifest): string[] {
   const errors: string[] = [];
   const widgets = m.widgets ?? [];
-  if (widgets.length && isConnection(m)) errors.push("a connection has no widgets (it is listed under Accounts, not on Home)");
+  if (widgets.length && isConnection(m)) errors.push("a connection has no widgets (it is listed under Connections, not on Home)");
   const seen = new Set<string>();
   for (const w of widgets) {
     if (seen.has(w.name)) errors.push(`duplicate widget ${w.name}`);
@@ -271,7 +271,7 @@ function kindErrors(m: CapabilityManifest): string[] {
     if (secrets.length) errors.push(`only connections hold credentials: ${secrets.map((s) => s.name).join(", ")} must live in a connection (a capability with "kind": "connection") that wraps the service; call its operations instead`);
     return errors;
   }
-  if (m.ui?.available) errors.push("a connection has no UI (it is listed under Accounts, not on Home)");
+  if (m.ui?.available) errors.push("a connection has no UI (it is listed under Connections, not on Home)");
   const health = m.operations.find((o) => o.name === "health" && o.version === 1);
   if (!health) errors.push('a connection must have a "health@1" operation (read, no required input) returning { "status": "connected" | "expired" | "broken" }');
   else {

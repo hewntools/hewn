@@ -97,7 +97,7 @@ export class Grants extends Domain {
               : missingDependencies.length
               ? `It depends on operations that no longer exist (${missingDependencies.join(", ")}); it needs a change.`
               : connectOperation(manifest) && !required.length && !missingConfig.length
-                ? `Needs the owner to sign in to the service (never in an agent): Accounts in the Hewn web client.`
+                ? `Needs the owner to sign in to the service (never in an agent): Connections in the Hewn web client.`
                 : onlySaidNo
                 ? `The owner said no to ${requiredDeclined.join(", ")} for this version. It won't run until they allow it in the Hewn web client, or a change makes it work without it. Don't request access again.`
                 : `Needs authorization by the owner (never paste secrets into an agent): open it in the Hewn web client. You can file a request with capabilities_request_access.`,

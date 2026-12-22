@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, test } from "node:test";
@@ -230,6 +232,7 @@ describe("service and doctor", () => {
         pendingAgents: async () => (asked.push("pendingAgents"), 0),
         unreadableSecrets: async () => (asked.push("unreadableSecrets"), []),
         claudeOnKey: async () => (asked.push("claudeOnKey"), false),
+        publicUrl: async () => (asked.push("publicUrl"), null),
       });
       const takenLine = takenOver.find((c) => c.name === "Hewn")!;
       // A warning that asks to run again first: the service restarting this Hewn looks the same for a moment.
@@ -254,6 +257,9 @@ describe("service and doctor", () => {
       const running = await runDoctor({ ...common, health: async () => true, control: async () => ({ restarts: 0, keySource: "keychain", sandbox: true }), settings: async () => ({ builder: "claude", intake: "claude" }) });
       assert.match(running.find((c) => c.name === "Builds tools")!.detail, /^Claude Code found, signed in on this Hewn/, "the one Hewn uses, not platform.json's");
       assert.ok(!/codex/i.test(JSON.stringify(running)));
+      // A running Hewn says where its key came from: handed in at start, never in a file of the home.
+      const given = await runDoctor({ ...common, health: async () => true, control: async () => ({ restarts: 0, keySource: "given", sandbox: true }), settings: async () => ({ builder: "claude", intake: "claude" }) });
+      assert.deepEqual(given.find((c) => c.name === "Secrets key"), { name: "Secrets key", state: "ok", detail: "handed in at start; Hewn keeps no copy (its file is the only one: keep it safe)" });
 
       // A builder or intake Hewn doesn't know is read as no answer, and nothing named in it runs (PATH as it is).
       const ran = join(t.home.root, "ran");
@@ -262,6 +268,52 @@ describe("service and doctor", () => {
         assert.equal(odd.find((c) => c.name === "Builds tools")!.detail, muteLine.detail, JSON.stringify(settings));
       }
       assert.equal(existsSync(ran), false);
+      // Agents in the cloud: the public address asked for Hewn's own health (#481).
+      const now = new Date("2026-12-22T14:13:05Z");
+      const up = { ...common, now, health: async () => true, control: async () => ({ restarts: 0, keySource: "keychain" as const, sandbox: true }), settings: async () => ({ builder: "claude", intake: "claude" }) };
+      const cloud = async (o: Partial<Parameters<typeof runDoctor>[0]>) => (await runDoctor({ ...up, ...o })).find((c) => c.name === "Cloud agents");
+      const probed: string[] = [];
+      const reach = await cloud({ publicUrl: async () => "https://hewn.example.com", publicHealth: async (a) => (probed.push(a), true) });
+      assert.deepEqual(reach, { name: "Cloud agents", state: "ok", detail: "https://hewn.example.com answers from this machine (checked 2026-12-22 14:13 UTC): agents in the cloud connect at https://hewn.example.com/mcp" });
+      // No URL of the owner's: the tunnel's, when it's up.
+      const viaTunnel = await cloud({ publicUrl: async () => null, tunnel: async () => ({ kind: "quick", state: "up", url: "https://abc.trycloudflare.com" }), publicHealth: async (a) => (probed.push(a), true) });
+      assert.equal(viaTunnel?.detail, "https://abc.trycloudflare.com answers from this machine (checked 2026-12-22 14:13 UTC): agents in the cloud connect at https://abc.trycloudflare.com/mcp");
+      assert.deepEqual(probed, ["https://hewn.example.com", "https://abc.trycloudflare.com"]);
+      for (const publicHealth of [async () => false, async () => Promise.reject(new Error("fetch failed"))]) {
+        const silent = await cloud({ publicUrl: async () => "https://hewn.example.com", publicHealth });
+        assert.equal(silent?.state, "warn", "a warning: doctor doesn't fail for it");
+        assert.equal(silent?.detail, "https://hewn.example.com doesn't answer from this machine (checked 2026-12-22 14:13 UTC): agents in the cloud likely can't reach this Hewn");
+        assert.equal(silent?.fix, 'docs/troubleshooting.md, Agents: "The public address doesn\'t answer"');
+      }
+      // None set (a tunnel that isn't up is none): this machine only, never a problem, and nothing is asked.
+      for (const tunnel of [async () => undefined, async () => ({ kind: "quick", state: "starting", url: null })]) {
+        const none = await runDoctor({ ...up, tunnel, publicUrl: async () => null, publicHealth: async () => assert.fail("asked") });
+        assert.deepEqual(none.find((c) => c.name === "Cloud agents"), { name: "Cloud agents", state: "ok", detail: "no public address: this Hewn is reachable from this machine only (docs/remote-access.md)" });
+      }
+      // The real probe: Hewn's MCP metadata at the address, not just any 200 (an access page, another server).
+      const answers: Record<string, [number, string]> = {
+        "/hewn/.well-known/oauth-protected-resource/mcp": [200, JSON.stringify({ resource: "https://hewn.example.com/mcp", resource_name: "Hewn" })],
+        "/page/.well-known/oauth-protected-resource/mcp": [200, "<html>sign in to your proxy</html>"],
+        "/other/.well-known/oauth-protected-resource/mcp": [200, JSON.stringify({ resource: "https://x.example/api", resource_name: "Other" })],
+      };
+      const srv = createServer((req, res) => {
+        const [code, body] = answers[req.url!] ?? [404, "{}"];
+        res.writeHead(code).end(body);
+      });
+      await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
+      try {
+        const at = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
+        for (const [path, state] of [["/hewn", "ok"], ["/page", "warn"], ["/other", "warn"], ["/gone", "warn"]] as const) {
+          assert.equal((await cloud({ publicUrl: async () => `${at}${path}` }))?.state, state, path);
+        }
+      } finally {
+        srv.close();
+      }
+
+      // Hewn not running, or not answering with its address: no line.
+      assert.equal(await cloud({ health: async () => false, publicUrl: async () => null }), undefined);
+      assert.equal(await cloud({ publicUrl: async () => Promise.reject(new Error("401")) }), undefined);
+
       // What it prints holds no control characters, whatever answered.
       assert.equal(formatChecks([{ name: "Hewn", state: "ok", detail: "a\u001b]0;b\u0007c\u009bd\u202ee\u2066f" }]).split("\n")[0], `✔ ${"Hewn".padEnd(13)} a]0;bcdef`);
     } finally {

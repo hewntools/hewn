@@ -88,7 +88,9 @@ export function uninstallPlan(o: {
       ? `the secrets key: security delete-generic-password -s hewn-master -a ${q(home)}`
       : o.keySource === "libsecret"
         ? `the secrets key: secret-tool clear service hewn-master home ${q(home)}`
-        : "the secrets key (master.key) goes with the data folder",
+        : o.keySource === "given"
+          ? "the secrets key: Hewn kept no copy; delete the file you hand it in, once you no longer need your backups"
+          : "the secrets key (master.key) goes with the data folder",
     ...(o.linux ? ["lingering (keeps your user services running after logout): loginctl disable-linger, if nothing else needs it"] : []),
   ];
   return { steps, leftovers };

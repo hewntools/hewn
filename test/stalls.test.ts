@@ -222,7 +222,7 @@ describe("stalls", () => {
     assert.equal(p.suspension("runaway"), undefined);
   });
 
-  test("a suspended connection says so under Accounts", async () => {
+  test("a suspended connection says so under Connections", async () => {
     await installFrom(t.platform, join(FIXTURES, "site-connection"));
     t.platform.setConfig(USER, "site-connection", "SITE_URL", "https://example.com");
     t.platform.setSecret(USER, "site-connection", "API_KEY", "k");

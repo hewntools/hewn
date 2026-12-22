@@ -13,7 +13,7 @@
     }
   ],
   "summary": {
-    "message": "A connection to GitHub, under Accounts once installed. It lists a repository's issues, all of them or those one person opened, reads one issue with its labels, milestone and comments, and says whose token it holds. Your tools and agents read GitHub through it. It asks for a fine-grained token that can only read: with Public repositories chosen and every permission off, GitHub lets it read every public repository and nothing else.",
+    "message": "A connection to GitHub, under Connections once installed. It lists a repository's issues, all of them or those one person opened, reads one issue with its labels, milestone and comments, and says whose token it holds. Your tools and agents read GitHub through it. It asks for a fine-grained token that can only read: with Public repositories chosen and every permission off, GitHub lets it read every public repository and nothing else.",
     "keeps": "Nothing of its own: its token is in Hewn's secret store, never in the tool.",
     "reaches": "GitHub's API (api.github.com) with your token, to read issues and the token's own account.",
     "findings": [
