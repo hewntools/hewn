@@ -4,9 +4,9 @@
 // a time; an update never runs while a build or an intake does, and one that starts meanwhile waits for it. Outside
 // the image nothing here runs.
 import { spawn } from "node:child_process";
-import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 import type { CliAgentName } from "./cli-agents.ts";
 
 /** In Hewn's Docker image, which sets both. */
@@ -19,11 +19,43 @@ export const fetchPrefix = (env: NodeJS.ProcessEnv = process.env) => join(env.HE
  * Each builder's package on npm, as its publisher ships it, and whether its own install script runs: Claude Code's and
  * OpenCode's fetch their binary for this machine there. Only that package's script, never a dependency's.
  */
-export const PACKAGES: Record<CliAgentName, { pkg: string; scripts: boolean }> = {
-  claude: { pkg: "@anthropic-ai/claude-code", scripts: true },
-  codex: { pkg: "@openai/codex", scripts: false },
-  opencode: { pkg: "opencode-ai", scripts: true },
+export const PACKAGES: Record<CliAgentName, { pkg: string; scripts: boolean; bin: string }> = {
+  claude: { pkg: "@anthropic-ai/claude-code", scripts: true, bin: "claude" },
+  codex: { pkg: "@openai/codex", scripts: false, bin: "codex" },
+  opencode: { pkg: "opencode-ai", scripts: true, bin: "opencode" },
 };
+
+/**
+ * The builders' bin folder, first on Hewn's PATH, holds the three builders' commands and nothing else: npm links no
+ * name of a package's (`--bin-links=false`), so none can stand in for one Hewn runs by name (bwrap, npm, node). Each
+ * downloaded builder's own command is linked here to the file its package names, inside its package; anything else
+ * found here is removed.
+ */
+export function linkBuilders(prefix: string): void {
+  const bin = join(prefix, "bin");
+  mkdirSync(bin, { recursive: true });
+  const want = new Map<string, string>();
+  for (const { pkg, bin: name } of Object.values(PACKAGES)) {
+    const dir = join(prefix, "lib", "node_modules", pkg);
+    try {
+      const b = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).bin;
+      const rel = typeof b === "string" ? b : b?.[name];
+      const target = typeof rel === "string" ? resolve(dir, rel) : undefined;
+      if (target?.startsWith(dir + sep) && lstatSync(target).isFile()) want.set(name, target);
+    } catch {
+      // Not downloaded (or not whole): no command for it.
+    }
+  }
+  for (const e of readdirSync(bin)) if (!want.has(e) || !lstatSync(join(bin, e)).isSymbolicLink() || resolve(bin, readlinkSync(join(bin, e))) !== want.get(e)) rmSync(join(bin, e), { recursive: true, force: true });
+  for (const [name, target] of want) {
+    chmodSync(target, 0o755);
+    try {
+      symlinkSync(relative(bin, target), join(bin, name));
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+    }
+  }
+}
 
 /**
  * The commands that sign a downloaded builder in, run on the machine that runs Docker (the web shows them to copy). By
@@ -106,7 +138,8 @@ export function npmRun(steps: string[][], o: { timeoutMs?: number; jail?: Jail; 
       const jailed = o.jail?.([...args, ...own], dir);
       const child = jailed
         ? spawn(jailed.cmd, jailed.args, { stdio: ["ignore", "pipe", "pipe"], env: jailed.env, signal: o.signal })
-        : spawn("npm", [...args, ...own], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, npm_config_update_notifier: "false", npm_config_fund: "false", npm_config_audit: "false" }, signal: o.signal });
+        : // In the image, npm from the system's folders only, never the builders' (linkBuilders).
+          spawn("npm", [...args, ...own], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ...(inImage() ? { PATH: "/usr/local/bin:/usr/bin:/bin" } : {}), npm_config_update_notifier: "false", npm_config_fund: "false", npm_config_audit: "false" }, signal: o.signal });
       const keep = (d: Buffer) => {
         out = (out + d.toString()).slice(-8000);
       };
@@ -155,7 +188,7 @@ export function npmRun(steps: string[][], o: { timeoutMs?: number; jail?: Jail; 
  */
 export function installSteps(name: CliAgentName, prefix: string): string[][] {
   const { pkg, scripts } = PACKAGES[name];
-  return [["install", "--global", "--prefix", prefix, "--ignore-scripts", `${pkg}@latest`], ...(scripts ? [["rebuild", "--global", "--prefix", prefix, "--bin-links=false", `--allow-scripts=${pkg}`, pkg]] : [])];
+  return [["install", "--global", "--prefix", prefix, "--ignore-scripts", "--bin-links=false", `${pkg}@latest`], ...(scripts ? [["rebuild", "--global", "--prefix", prefix, "--bin-links=false", `--allow-scripts=${pkg}`, pkg]] : [])];
 }
 
 /** The npm registry downloads come from: npm's default, or the one set for the container (npm_config_registry). */
@@ -205,6 +238,12 @@ export interface BuilderFetcher {
 
 export function builderFetcher(o: { prefix: string; log: (line: string) => void; run?: (steps: string[][], signal: AbortSignal) => Promise<RunResult> }): BuilderFetcher {
   const stopped = new AbortController();
+  // A volume from before (or one something wrote to): its bin folder back to the builders' commands alone.
+  try {
+    linkBuilders(o.prefix);
+  } catch (e) {
+    o.log(`builder: linking the builders' commands failed: ${(e as Error).message}`);
+  }
   const run = o.run ?? ((steps, signal) => npmRun(steps, { signal }));
   const states = new Map<CliAgentName, FetchState>();
   let chain: Promise<unknown> = Promise.resolve();
@@ -218,6 +257,11 @@ export function builderFetcher(o: { prefix: string; log: (line: string) => void;
     if (why === "fetch") states.set(name, { state: "fetching" });
     // npm that can't even start (no room for its folder in /tmp) is a failed download too, never an unhandled error.
     const r = await run(installSteps(name, o.prefix), stopped.signal).catch((e): RunResult => ({ code: null, out: (e as Error).message }));
+    try {
+      linkBuilders(o.prefix);
+    } catch (e) {
+      o.log(`builder: linking the builders' commands failed: ${(e as Error).message}`);
+    }
     const version = installedVersion(o.prefix, name);
     if (r.code === 0 && version) {
       if (why === "fetch") o.log(`builder: downloaded ${PACKAGES[name].pkg} ${version}`);

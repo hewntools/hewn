@@ -34,6 +34,12 @@ test("in Hewn's Docker image: a builder that isn't there is downloaded when pick
   );
   // The web looks again while it waits for the sign-in in the terminal; only here, never outside the image.
   assert.ok(there.every((t) => t.fix === "Not signed in · sign it in from the terminal on the machine that runs Docker" && !t.fetchable && t.signInWaits));
+  // OpenCode never says "no", only that it holds a credential: in the image, none shows its sign-in until it has one.
+  const open = await toolStatus("/nowhere", () => true, (name) => (name === "opencode" ? undefined : true), { status: () => undefined }, true);
+  assert.deepEqual(
+    open.map((t) => [t.name, t.loggedIn, !!t.signInWaits]),
+    [["claude", true, false], ["codex", true, false], ["opencode", false, true]],
+  );
   const outside = await toolStatus("/nowhere", () => true, () => false, undefined, false);
   assert.ok(outside.every((t) => !t.signInWaits));
 });

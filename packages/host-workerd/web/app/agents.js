@@ -45,6 +45,7 @@ export {
   agentTileOf,
   ALL_JOBS,
   buildJobs,
+  builderFetchButton,
   catalogOf,
   fetchBuilder,
   confirmationSheet,
@@ -52,6 +53,7 @@ export {
   modelSheet,
   providerTile,
   setJobs,
+  watchBuilder,
 };
 
 // ---------- L: Agents (agents that use your tools), O: who works for Hewn ----------
@@ -154,6 +156,28 @@ async function fetchBuilder(t) {
   if (!t?.fetchable || t.fetching) return;
   await api(`/tools/${enc(t.name)}/fetch`, { method: "POST" });
   toast(`Downloading ${t.label}…`);
+}
+
+/**
+ * Hewn's Docker image: the button that downloads the chosen builder when it isn't there, or after a download that
+ * failed ("Download", "Try again"), then calls `then` (a redraw); null otherwise. Settings › AI, Home's first run and
+ * Get started's builder step show it.
+ */
+function builderFetchButton(t, then) {
+  return t?.fetchable && !t.fetching ? h("button", { class: "sm", onclick: () => fetchBuilder(t).then(then) }, t.fetchFailed ? "Try again" : "Download") : null;
+}
+
+/** The look-again timers of the views that show a builder's row, by view: one each. */
+const builderWatches = new Map();
+
+/**
+ * Hewn's Docker image: while the builder `t` downloads, or waits for its sign-in in the terminal, call `redraw` again in
+ * a few seconds, so the row changes once it's done. One timer per view (`key`): a redraw for another reason replaces it.
+ */
+function watchBuilder(key, t, redraw) {
+  clearTimeout(builderWatches.get(key));
+  builderWatches.delete(key);
+  if (t && (t.fetching || t.signInWaits)) builderWatches.set(key, setTimeout(redraw, t.fetching ? 3000 : 5000));
 }
 
 /** Save who does these jobs (and that the owner chose them). */
@@ -585,7 +609,7 @@ function hewnAgentsSheet() {
               h("div", { class: "grow" }, h("span", {}, t.label), h("span", { class: "sub" }, t.fetchable ? t.fix : !t.found ? "Not installed" : ready(t) ? ["Installed · signed in", ...does(t)].join(" · ") : "Installed · not signed in")),
               // Hewn's Docker image: Use downloads it (or tries again); nothing to do while it downloads.
               ready(t) || (t.fetchable && !t.fetching)
-                ? h("button", { class: "primary sm", onclick: () => pickJob(t) }, t.fetchFailed ? "Try again" : "Use")
+                ? h("button", { class: "primary sm", onclick: () => pickJob(t) }, t.fetchFailed ? "Try again" : t.fetchable ? "Download" : "Use")
                 : t.fetching
                 ? null
                 : h("button", { class: "sm", onclick: () => put(detail, h("div", { class: "stack-sm" }, h("div", { class: "small" }, `${t.label}, in a terminal on ${machine.word}:`), commandBlock(t.command ?? t.fix?.replace(/^(Install it|Sign in): (run )?/, "") ?? t.name)) ) }, "How"),

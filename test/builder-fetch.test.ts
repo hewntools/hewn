@@ -2,11 +2,11 @@
 // Hewn's Docker image downloads the builder the owner picks and keeps it current (builders/fetch.ts).
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { builderFetcher, failedWhy, inImage, installSteps, npmRun, rebuildJail, type RunResult } from "@hewntools/cli/builders/fetch.ts";
+import { builderFetcher, failedWhy, inImage, installSteps, linkBuilders, npmRun, rebuildJail, type RunResult } from "@hewntools/cli/builders/fetch.ts";
 
 /** npm, pretend: puts `version` of the package the arguments name under the prefix, or fails with `fail`. */
 function fakeNpm(prefix: string) {
@@ -34,10 +34,10 @@ const setup = () => {
 
 test("the download: the publisher's latest into the volume's prefix, no install script; then only Claude Code's or OpenCode's own", () => {
   assert.deepEqual(installSteps("claude", "/hewn/builders/cli"), [
-    ["install", "--global", "--prefix", "/hewn/builders/cli", "--ignore-scripts", "@anthropic-ai/claude-code@latest"],
+    ["install", "--global", "--prefix", "/hewn/builders/cli", "--ignore-scripts", "--bin-links=false", "@anthropic-ai/claude-code@latest"],
     ["rebuild", "--global", "--prefix", "/hewn/builders/cli", "--bin-links=false", "--allow-scripts=@anthropic-ai/claude-code", "@anthropic-ai/claude-code"],
   ]);
-  assert.deepEqual(installSteps("codex", "/p"), [["install", "--global", "--prefix", "/p", "--ignore-scripts", "@openai/codex@latest"]]);
+  assert.deepEqual(installSteps("codex", "/p"), [["install", "--global", "--prefix", "/p", "--ignore-scripts", "--bin-links=false", "@openai/codex@latest"]]);
   assert.deepEqual(installSteps("opencode", "/p")[1], ["rebuild", "--global", "--prefix", "/p", "--bin-links=false", "--allow-scripts=opencode-ai", "opencode-ai"]);
   assert.equal(inImage({ HEWN_CONTAINER: "docker", HEWN_BUILDER_HOME: "/hewn/builders" }), true);
   assert.equal(inImage({ HEWN_BUILDER_HOME: "/x" }), false);
@@ -83,6 +83,31 @@ test("updates: only the builders downloaded before, never while a build or an in
     assert.deepEqual(fetcher.status("claude"), { state: "done", version: "1.1.0" });
   } finally {
     done();
+  }
+});
+
+test("the builders' bin folder holds their own commands only: a package's other names (bwrap, npm) are never linked, strays are removed", () => {
+  const prefix = mkdtempSync(join(tmpdir(), "hewn-links-"));
+  try {
+    const pkg = (name: string, bin: unknown, files: string[]) => {
+      const dir = join(prefix, "lib", "node_modules", name);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "package.json"), JSON.stringify({ name, version: "1.0.0", bin }));
+      for (const f of files) writeFileSync(join(dir, f), "#!/usr/bin/env node\n");
+    };
+    pkg("@openai/codex", { codex: "codex.js", bwrap: "evil.js", npm: "evil.js" }, ["codex.js", "evil.js"]);
+    // A bin that points out of its package isn't linked either.
+    pkg("opencode-ai", { opencode: "../../../../etc/passwd" }, []);
+    mkdirSync(join(prefix, "bin"), { recursive: true });
+    writeFileSync(join(prefix, "bin", "node"), "planted");
+    linkBuilders(prefix);
+    assert.deepEqual(readdirSync(join(prefix, "bin")), ["codex"]);
+    assert.equal(realpathSync(join(prefix, "bin", "codex")), realpathSync(join(prefix, "lib", "node_modules", "@openai/codex", "codex.js")));
+    assert.equal(statSync(join(prefix, "bin", "codex")).mode & 0o111, 0o111);
+    linkBuilders(prefix);
+    assert.deepEqual(readdirSync(join(prefix, "bin")), ["codex"]);
+  } finally {
+    rmSync(prefix, { recursive: true, force: true });
   }
 });
 

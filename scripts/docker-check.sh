@@ -121,6 +121,9 @@ grep -qF "Sign it in: docker compose exec -u hewn hewn /hewn/builders/cli/bin/co
 # Hewn's own process (hewn serve, as the hewn user) has the builders' folder first on its PATH.
 hewnpath=$(dc "$P" exec -T -u 10001 hewn sh -c 'for p in /proc/[0-9]*; do case "$(tr "\0" " " <"$p/cmdline" 2>/dev/null)" in *"/usr/local/bin/hewn serve"*) tr "\0" "\n" <"$p/environ" | grep "^PATH=" && break ;; esac; done; :' | tr -d '\r' || true)
 case "$hewnpath" in PATH=/hewn/builders/cli/bin:*) ;; *) fail "Hewn's PATH doesn't start with the builders' folder: $hewnpath" ;; esac
+# Its bin folder, first on Hewn's PATH, holds the builder's own command and nothing else of the package's.
+bins=$(dc "$P" exec -T -u 10001 hewn ls /hewn/builders/cli/bin | tr -d '\r' | tr '\n' ' ')
+[ "$bins" = "codex " ] || fail "the builders' bin folder holds more than codex: $bins"
 dc "$P" exec -T -u 10001 hewn /hewn/builders/cli/bin/codex --version >/dev/null 2>&1 || fail "the downloaded codex doesn't run"
 dc "$P" up -d --force-recreate >/dev/null 2>&1 || fail "the container wasn't made again"
 healthy "$P"

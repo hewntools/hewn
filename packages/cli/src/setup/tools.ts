@@ -44,8 +44,11 @@ export async function toolStatus(platformHome: string, which = onPath, signedIn:
       const a = CLI_AGENTS[name];
       const fetch = image ? fetcher?.status(name) : undefined;
       const found = fetch?.state !== "fetching" && which(a.bin);
-      const li = found ? await signedIn(name) : undefined;
+      let li = found ? await signedIn(name) : undefined;
       if (image) {
+        // OpenCode says only that it holds a credential, never that it doesn't: in the image, none is "not signed in", so
+        // its sign-in shows until it has one.
+        if (name === "opencode" && found && li === undefined) li = false;
         const fix = !found ? (fetch?.state === "fetching" ? "Downloading…" : fetch?.state === "failed" ? `Couldn't download: ${fetch.why}` : "Hewn downloads it when you pick it") : li === false ? "Not signed in · sign it in from the terminal on the machine that runs Docker" : undefined;
         const command = found && li === false ? DOCKER_SIGN_IN[name] : undefined;
         const state = found ? {} : fetch?.state === "fetching" ? { fetching: true as const } : fetch?.state === "failed" ? { fetchFailed: fetch.why } : {};

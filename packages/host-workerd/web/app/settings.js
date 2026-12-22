@@ -4,7 +4,7 @@ import { ago, api, appIcon, BRAND, CHANGELOG_URL, capRef, changelogAt, CLI, comm
 import { installFromFileOrLink } from "./install.js";
 import { addPasskey, knownPasskeys, passkeyError, passkeysSupported } from "../passkey.js";
 import { deviceName } from "./add-passkey.js";
-import { addSheet, agentModelsSheet, agentTileOf, buildJobs, fetchBuilder, jobPicker, modelSheet, providerTile } from "./agents.js";
+import { addSheet, agentModelsSheet, agentTileOf, buildJobs, builderFetchButton, jobPicker, modelSheet, providerTile, watchBuilder } from "./agents.js";
 import { applyTheme, THEME_KEY } from "./appearance.js";
 import { brandTile, browserZone, hewnMachine, hues, routeAgain, sandboxNotice, setSettings, settings, shortcutsDialog, stillHere, topBar, view } from "./frame.js";
 import { buildsChosen, jobModelOf, modelWords } from "./home.js";
@@ -170,7 +170,7 @@ async function aiSection() {
         h("span", { class: "sub row tight" }, chosen && builder ? [tile(builder), `${agentWords(builder)} · ${modelWords(jobModelOf(s, "builder"), catalogs.get(builder.name))}`] : "Not chosen"),
       ),
       // Hewn's Docker image: download it (again) when it isn't there and isn't downloading.
-      chosen && builder?.fetchable && !builder.fetching && h("button", { class: "sm", onclick: () => fetchBuilder(builder).then(again) }, builder.fetchFailed ? "Try again" : "Download"),
+      chosen && builderFetchButton(builder, again),
       chosen && builder && !builder.fetchable && h("button", { class: "sm", onclick: () => modelSheet(builder).then((saved) => saved && again()) }, "Model…"),
       // Hosted: the host builds; only the model and effort are the owner's.
       !s.hosted && h("button", { class: "sm", onclick: () => jobPicker({ thenModel: true }).then(again) }, chosen ? "Change" : "Choose…"),
@@ -241,7 +241,7 @@ async function aiSection() {
   );
   if (!here()) return;
   // Hewn's Docker image, downloading, or waiting for the sign-in in the terminal: look again, so the row changes once it's done.
-  if (buildsChosen(s) && builder && (builder.fetching || builder.signInWaits)) setTimeout(() => here() && again(), builder.fetching ? 3000 : 5000);
+  watchBuilder("settings-ai", buildsChosen(s) ? builder : undefined, () => here() && again());
   settingsFrame(
     "ai",
     h("div", { class: "row between" }, h("h1", { class: "flush" }, "AI"), h("button", { onclick: () => addSheet().then(again) }, "Add…")),

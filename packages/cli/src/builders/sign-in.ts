@@ -394,7 +394,8 @@ const SAID_MS = 30_000;
 export function claudeSignedIn(platformHome: string, ask: AskCli = askCli, fresh = ask !== askCli): Promise<boolean | undefined> {
   const home = claudeSignInHome(platformHome);
   const kept = said.get(home);
-  if (!fresh && kept && Date.now() - kept.at < SAID_MS) return kept.signedIn;
+  // In Hewn's Docker image the sign-in runs in another process (docker compose exec) while the web waits for it: asked again sooner.
+  if (!fresh && kept && Date.now() - kept.at < (inImage() ? 4_000 : SAID_MS)) return kept.signedIn;
   // Nothing tidied here: this may be the terminal's process (`hewn doctor`, `hewn builder status`), which can't see the
   // service's live runs. What could answer for it (its settings) is Hewn's, put back before every run.
   const signedIn = askSignedIn(platformHome, ask);
