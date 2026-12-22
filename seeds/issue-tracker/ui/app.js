@@ -172,7 +172,9 @@
     $("follows").innerHTML = state.follows
       .map((f) => {
         const what = f.number ? `${f.repo}#${f.number}` : f.repo;
-        const how = f.error
+        const how = f.sample
+          ? `<span class="state">Sample data: never fetched from GitHub. Unfollow it, or follow it again yourself to fetch it.</span>`
+          : f.error
           ? `<span class="state bad">Couldn't fetch: ${esc(f.error)}</span>`
           : `<span class="state">${f.number ? "One issue" : plural(f.issues, "open issue")}${f.refreshed_at ? ` · fetched ${fmtWhen.format(new Date(f.refreshed_at))}` : ""}</span>`;
         return `<li><span class="what">${esc(what)}</span>${how}<button type="button" class="sm" data-unfollow="${esc(f.repo)}"${f.number ? ` data-number="${f.number}"` : ""}>Unfollow</button></li>`;

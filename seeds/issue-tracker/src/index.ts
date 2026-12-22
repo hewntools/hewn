@@ -113,7 +113,7 @@ function issueRow(db: DatabaseSync, repo: string, number: number): Row {
  * Keep an issue as GitHub gave it. `baseline`: the first fetch of what was just followed, so it
  * counts as seen (following a repository doesn't make every issue in it new).
  */
-function upsert(db: DatabaseSync, repo: string, i: GitHubIssue, baseline: boolean) {
+function upsert(db: DatabaseSync, repo: string, i: GitHubIssue, baseline: boolean, reseen = false) {
   const milestone = typeof i.milestone === "string" ? i.milestone : (i.milestone?.title ?? null);
   const labels = JSON.stringify(i.labels ?? []);
   const comments = i.comment_count ?? i.comments ?? 0;
@@ -126,6 +126,8 @@ function upsert(db: DatabaseSync, repo: string, i: GitHubIssue, baseline: boolea
     db.prepare(
       "UPDATE issues SET title = ?, state = ?, state_reason = ?, author = ?, labels = ?, milestone = ?, comments = ?, created_at = COALESCE(?, created_at), updated_at = ?, closed_at = ?, url = COALESCE(?, url), fetched_at = ? WHERE repo = ? AND number = ?",
     ).run(i.title, state, reason, i.author ?? null, labels, milestone, comments, i.created_at ?? null, i.updated_at ?? null, i.closed_at ?? null, i.url ?? null, at, repo, i.number);
+    // Sample data's issue, now read from GitHub for real: what the sample said isn't what the owner last saw.
+    if (reseen) db.prepare("UPDATE issues SET seen_state = state, seen_title = title, seen_labels = labels, seen_comments = comments, seen_at = ? WHERE repo = ? AND number = ?").run(at, repo, i.number);
     return;
   }
   db.prepare(
@@ -142,8 +144,23 @@ function upsert(db: DatabaseSync, repo: string, i: GitHubIssue, baseline: boolea
 const firstFetch = (db: DatabaseSync, repo: string, number: number) =>
   ((db.prepare("SELECT refreshed_at FROM follows WHERE repo = ? AND number = ?").get(repo, number) as { refreshed_at: string | null } | undefined)?.refreshed_at ?? null) === null;
 
-const follow = (db: DatabaseSync, repo: string, number: number) =>
-  db.prepare("INSERT INTO follows (repo, number, added_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING").run(repo, number, now());
+/**
+ * Follow a repository (number 0) or an issue. `sample`: 0 a real follow; 1 sample data's, which a refresh never asks
+ * GitHub for (made-up names someone may own); 2 sample data's that the owner then followed for real, until its first
+ * fetch, which counts nothing as new, the sample's issues included. Once real, a follow stays real.
+ */
+const follow = (db: DatabaseSync, repo: string, number: number, sample = false) =>
+  db
+    .prepare(
+      "INSERT INTO follows (repo, number, added_at, sample) VALUES (?, ?, ?, ?) ON CONFLICT (repo, number) DO UPDATE SET sample = 2, refreshed_at = NULL WHERE follows.sample = 1 AND excluded.sample = 0",
+    )
+    .run(repo, number, now(), sample ? 1 : 0);
+/** Every issue kept for a repository, as seen now: what sample data said changed is no news. */
+const seenAll = (db: DatabaseSync, repo: string) =>
+  db.prepare("UPDATE issues SET seen_state = state, seen_title = title, seen_labels = labels, seen_comments = comments, seen_at = ? WHERE repo = ?").run(now(), repo);
+/** Sample data's follow that has just become real: its first fetch marks every issue it reads as seen. */
+const becameReal = (db: DatabaseSync, repo: string, number: number) =>
+  (db.prepare("SELECT sample FROM follows WHERE repo = ? AND number = ?").get(repo, number) as { sample: number } | undefined)?.sample === 2;
 
 /** Why a call to the GitHub connection failed: as it said, but for the connection not being set up yet. */
 const why = (e: unknown) => {
@@ -155,10 +172,12 @@ const why = (e: unknown) => {
 async function fetchFollow(ctx: Ctx, repo: string, number: number): Promise<{ repo: string; number: number | null; issues: number; error: string | null }> {
   const { db } = ctx;
   const baseline = firstFetch(db, repo, number);
+  const reseen = becameReal(db, repo, number);
+  if (reseen) seenAll(db, repo);
   try {
     let count = 0;
     if (number) {
-      upsert(db, repo, (await ctx.call(GITHUB, "get_issue@1", { repo, number })) as GitHubIssue, baseline);
+      upsert(db, repo, (await ctx.call(GITHUB, "get_issue@1", { repo, number })) as GitHubIssue, baseline, reseen);
       count = 1;
     } else {
       const seen = new Set<number>();
@@ -166,7 +185,7 @@ async function fetchFollow(ctx: Ctx, repo: string, number: number): Promise<{ re
       let cut = false;
       for (let page = 1; page <= PAGES; page++) {
         const r = (await ctx.call(GITHUB, "list_issues@1", { repo, state: "open", per_page: 100, page })) as { issues: GitHubIssue[]; next_page: number | null };
-        for (const i of r.issues) (upsert(db, repo, i, baseline), seen.add(i.number));
+        for (const i of r.issues) (upsert(db, repo, i, baseline, reseen), seen.add(i.number));
         if (r.next_page === null) break;
         if (page === PAGES) cut = true;
       }
@@ -176,7 +195,7 @@ async function fetchFollow(ctx: Ctx, repo: string, number: number): Promise<{ re
       const gone = cut ? [] : (db.prepare("SELECT number FROM issues WHERE repo = ? AND state = 'open' ORDER BY updated_at DESC").all(repo) as { number: number }[]).filter((x) => !seen.has(x.number)).slice(0, RECHECK);
       for (const { number: n } of gone) {
         try {
-          upsert(db, repo, (await ctx.call(GITHUB, "get_issue@1", { repo, number: n })) as GitHubIssue, false);
+          upsert(db, repo, (await ctx.call(GITHUB, "get_issue@1", { repo, number: n })) as GitHubIssue, false, reseen);
         } catch (e) {
           // Deleted (404) or gone (410): it goes, unless it's followed on its own. Anything else: the next refresh reads it again.
           if (!/isn't there|answered 410/.test(why(e))) break;
@@ -184,7 +203,7 @@ async function fetchFollow(ctx: Ctx, repo: string, number: number): Promise<{ re
         }
       }
     }
-    db.prepare("UPDATE follows SET refreshed_at = ?, error = NULL WHERE repo = ? AND number = ?").run(now(), repo, number);
+    db.prepare("UPDATE follows SET refreshed_at = ?, error = NULL, sample = 0 WHERE repo = ? AND number = ?").run(now(), repo, number);
     return { repo, number: number || null, issues: count, error: null };
   } catch (e) {
     const error = why(e);
@@ -235,7 +254,8 @@ export const operations = {
     const repo = input.repo ? repoKey(input.repo) : null;
     // The stalest first, and none started once the time is mostly spent: a call has 30 s, and the ones not reached
     // are the first the next refresh reads.
-    const all = ctx.db.prepare("SELECT repo, number FROM follows ORDER BY refreshed_at IS NOT NULL, refreshed_at, number = 0 DESC, repo, number").all() as { repo: string; number: number }[];
+    // Sample data's follows are made up: GitHub is never asked for them (someone may own those names).
+    const all = ctx.db.prepare("SELECT repo, number FROM follows WHERE sample != 1 ORDER BY refreshed_at IS NOT NULL, refreshed_at, number = 0 DESC, repo, number").all() as { repo: string; number: number }[];
     const wholes = new Set(all.filter((f) => f.number === 0).map((f) => f.repo));
     const out = [];
     const started = Date.now();
@@ -253,12 +273,14 @@ export const operations = {
     return { follows: out, left, changed: changedCount(ctx.db) };
   },
 
-  "save_issues@1"(input: { repo: string; issues: GitHubIssue[] }, { db }: Ctx) {
+  "save_issues@1"(input: { repo: string; issues: GitHubIssue[]; sample?: boolean }, { db }: Ctx) {
     const repo = repoKey(input.repo);
-    follow(db, repo, 0);
+    follow(db, repo, 0, input.sample === true);
     const baseline = firstFetch(db, repo, 0);
-    for (const i of input.issues) upsert(db, repo, i, baseline);
-    db.prepare("UPDATE follows SET refreshed_at = ?, error = NULL WHERE repo = ? AND number = 0").run(now(), repo);
+    const reseen = becameReal(db, repo, 0);
+    if (reseen) seenAll(db, repo);
+    for (const i of input.issues) upsert(db, repo, i, baseline, reseen);
+    db.prepare(`UPDATE follows SET refreshed_at = ?, error = NULL${reseen ? ", sample = 0" : ""} WHERE repo = ? AND number = 0`).run(now(), repo);
     return { saved: input.issues.length, changed: changedCount(db) };
   },
 
@@ -283,10 +305,11 @@ export const operations = {
   },
 
   "list_follows@1"(_input: unknown, { db }: Ctx) {
-    const follows = db.prepare("SELECT repo, number, added_at, refreshed_at, error FROM follows ORDER BY repo, number").all() as { repo: string; number: number; added_at: string; refreshed_at: string | null; error: string | null }[];
+    const follows = db.prepare("SELECT repo, number, added_at, refreshed_at, error, sample FROM follows ORDER BY repo, number").all() as { repo: string; number: number; added_at: string; refreshed_at: string | null; error: string | null; sample: number }[];
     return {
       follows: follows.map((f) => ({
         ...f,
+        sample: f.sample === 1,
         number: f.number || null,
         issues: Number((db.prepare(`SELECT COUNT(*) AS n FROM issues WHERE repo = ? AND state = 'open'${f.number ? " AND number = ?" : ""}`).get(...(f.number ? [f.repo, f.number] : [f.repo])) as { n: number }).n),
       })),

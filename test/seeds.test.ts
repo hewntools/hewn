@@ -402,6 +402,32 @@ describe("seeds", () => {
         }
       });
 
+      test("sample data's made-up repositories are never asked of GitHub; following one yourself makes it real, with nothing new at first", async () => {
+        await connect();
+        await tracker();
+        for (const c of JSON.parse(readFileSync(join(SEEDS, "issue-tracker", "sample", "calls.json"), "utf8"))) await call("issue-tracker", c.operation, c.input);
+        const fake = fakeGitHub((url) => (url.pathname === "/repos/acme/kitchen-timer/issues" ? Response.json([issue(41, { title: "Someone else's issue" })]) : new Response("[]", { status: 404 })));
+        try {
+          const sampled = (await call("issue-tracker", "list_follows")).follows;
+          assert.deepEqual(sampled.map((f: { repo: string; sample: boolean }) => [f.repo, f.sample]), [["acme/garden-sensors", true], ["acme/kitchen-timer", true]]);
+          for (const input of [{}, { repo: "acme/kitchen-timer" }]) assert.deepEqual(({ ...(await call("issue-tracker", "refresh", input)), changed: 0 }), { follows: [], left: 0, changed: 0 });
+          assert.equal(fake.seen.length, 0, "nothing asked of GitHub");
+
+          const [real] = (await call("issue-tracker", "follow_repo", { repo: "acme/kitchen-timer" })).follows;
+          assert.deepEqual([real.error, fake.seen[0]?.url.pathname], [null, "/repos/acme/kitchen-timer/issues"]);
+          const after = (await call("issue-tracker", "list_follows")).follows;
+          assert.deepEqual(after.map((f: { repo: string; sample: boolean }) => [f.repo, f.sample]), [["acme/garden-sensors", true], ["acme/kitchen-timer", false]]);
+          const got = (await call("issue-tracker", "list_issues", { repo: "acme/kitchen-timer" })).issues.find((i: { number: number }) => i.number === 41);
+          assert.deepEqual([got.title, got.changes], ["Someone else's issue", []], "its first real fetch counts nothing as new");
+          assert.deepEqual((await call("issue-tracker", "needs_attention")).issues.filter((i: { repo: string; changes: unknown[] }) => i.repo === "acme/kitchen-timer" && i.changes.length), [], "nor what the sample said changed");
+          // A sample saved again over a real follow leaves it real.
+          await call("issue-tracker", "save_issues", { repo: "acme/kitchen-timer", sample: true, issues: [{ number: 1, title: "x", state: "open" }] });
+          assert.equal((await call("issue-tracker", "list_follows")).follows.find((f: { repo: string }) => f.repo === "acme/kitchen-timer").sample, false);
+        } finally {
+          fake.restore();
+        }
+      });
+
       test("before the connection has its token, a follow is kept and says why; a refresh once it has one brings the issues", async () => {
         await installFrom(t.platform, join(SEEDS, "github"));
         t.platform.approveGrants(USER, "github");
@@ -541,6 +567,31 @@ describe("seeds", () => {
         assert.deepEqual(await asAgent("pairing_code"), { bound: null, code: null, link: null, how: notYet });
         await assert.rejects(t.platform.invoke(agent, { capabilityId: "telegram", operation: "send_message", input: { text: "Hi" } }), (e: Error) => e.message.includes(notYet) && !e.message.includes(code));
         assert.match((await health()).detail!, new RegExp(`start=${code}`), "the owner's page still shows it");
+      } finally {
+        fake.restore();
+      }
+    });
+
+    test("a token for another bot than the chat was set with is expired, and says which token to paste", async () => {
+      await setUp();
+      let username = "hewn_test_bot";
+      let code = "";
+      const fake = fakeTelegram((method, body) => {
+        if (method === "getMe") return { username };
+        if (method === "getUpdates") return body.offset || !code ? [] : [{ update_id: 1, message: { chat: ada, text: `/start ${code}` } }];
+        if (method === "sendMessage" && username !== "hewn_test_bot") return new Response(JSON.stringify({ ok: false, error_code: 403, description: "Forbidden: bot can't initiate conversation with a user" }), { status: 403 });
+        return { message_id: 5, chat: { id: body.chat_id } };
+      });
+      try {
+        code = (await call("telegram", "pairing_code")).code;
+        assert.equal((await health()).status, "connected");
+        // The owner pastes the token of another bot of theirs.
+        username = "other_bot";
+        assert.deepEqual(await health(), { status: "expired", detail: "The token is for @other_bot, but your chat is with @hewn_test_bot. Paste @hewn_test_bot's token, or use forget_chat and pair your chat with @other_bot." });
+        // Pairing again with the new bot sets it right.
+        await call("telegram", "forget_chat");
+        code = (await call("telegram", "pairing_code")).code;
+        assert.deepEqual(await health(), { status: "connected", detail: "Sends to Ada Lovelace (@ada), as @other_bot." });
       } finally {
         fake.restore();
       }

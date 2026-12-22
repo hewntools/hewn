@@ -43,7 +43,7 @@ On its own it shows nothing on Home. Install [Issue Tracker](#issue-tracker), as
 
 Issue Tracker, among Hewn's tools, follows issues on GitHub through this connection. Install the connection first: Issue Tracker's page among Hewn's tools says so, with a link to it, and its **Install** waits until you have it.
 - **Follow:** a repository (`owner/name`, its open issues) or one issue (`owner/name#12`), or paste its GitHub link. What is there when you start following doesn't count as new.
-- **Refresh:** fetches what you follow again. Schedule `refresh` on its Info page (say hourly) to keep its widget up to date.
+- **Refresh:** fetches what you follow again. Schedule `refresh` on its Info page (say hourly) to keep its widget up to date. The repositories its sample data follows are made up, and Refresh never asks GitHub for them: Following marks them **Sample data**. Unfollow them, or follow one yourself to fetch it.
 - **Since you last looked:** each issue says what changed: new, closed, reopened, new comments, labels, a new title. **Looked at** clears it, for one issue or all.
 - **Yours:** a priority (urgent, high, normal, low) and a note on each issue. They stay in the tool: GitHub never sees them.
 - **Needs you:** every issue with something new since you looked, and every open one you marked urgent or high. The screen, the widget and your agents (`needs_attention`) get the same list.
@@ -66,6 +66,8 @@ It asks to reach `api.telegram.org` and for a bot's token. To set it up:
 Anyone can find a bot by its name and write to it, so only a message with the code sets your chat: any other is ignored and not kept. Only you see the code: an agent or another tool that asks for it gets none, and no error carries it. The name after **Sends to** is who it sends to.
 
 The health check is what finds the code: it reads the bot's messages, and when one carries the code it keeps that chat. It is the one time this check changes anything: it keeps your chat, marks the bot's messages read at Telegram and sends your chat one message saying it sends there. It also makes more than one request then. Once your chat is set it makes one, reads no more messages and changes nothing. Telegram keeps a message for a day, so open the connection's page within a day of pressing **Start**.
+
+If you paste the token of another bot, the connection shows **expired** and names both bots: paste the token of the bot your chat is with, or use **forget_chat** and pair your chat with the new bot.
 
 Ask for a tool that uses it ("Message me on Telegram when a build fails"), or let an agent call it.
 
