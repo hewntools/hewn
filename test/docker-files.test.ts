@@ -61,7 +61,10 @@ test("the image's hewn and hewn-health scripts are sh that parses", () => {
 test("Hewn's AppArmor profile: the image carries it where the docs and the script load it from; /proc/sys out of reach", () => {
   const profile = read("docker/apparmor/hewn");
   assert.match(profile, /^profile hewn flags=/m);
-  for (const rule of ["userns,", "mount,", "pivot_root,", "deny @{PROC}/sys/** wklx,", "deny @{PROC}/sysrq-trigger rwklx,", "deny @{PROC}/* w,"]) assert.ok(profile.includes(`  ${rule}\n`), rule);
+  // ABI 3.0, as Docker's own template: AppArmor 3 (Ubuntu 22.04, Debian 12) can't load 4.0. runc and crun send docker stop's signal.
+  assert.match(profile, /\nabi <abi\/3\.0>,\n/);
+  assert.doesNotMatch(profile, /userns/);
+  for (const rule of ["signal (receive) peer=runc,", "signal (receive) peer=crun,", 'signal (send,receive) peer="unconfined//&hewn",', "mount,", "pivot_root,", "deny @{PROC}/sys/** wklx,", "deny @{PROC}/sysrq-trigger rwklx,", "deny @{PROC}/* w,"]) assert.ok(profile.includes(`  ${rule}\n`), rule);
   const where = "/usr/local/share/hewn/apparmor";
   assert.ok(read("docker/Dockerfile").includes(`COPY --chmod=644 docker/apparmor/hewn ${where}\n`));
   const load = `docker run --rm --entrypoint cat ghcr.io/hewntools/hewn ${where} | sudo tee /etc/apparmor.d/hewn >/dev/null`;

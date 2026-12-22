@@ -9,6 +9,8 @@ Hewn as a container, on a machine that stays on: a Linux server, a NAS, a VM. Th
 
 ## Start it
 
+It needs Docker with Compose v2 (`docker compose`). Debian 12's own `docker.io` package comes with Compose v1 only: install [Docker's packages](https://docs.docker.com/engine/install/debian/) there.
+
 **On Ubuntu or Debian,** load Hewn's AppArmor profile on the machine first, once. Docker's own profile there stops Hewn's sandbox; Hewn's lets it run in this container only, and changes nothing else on the machine. It loads again at each boot:
 
 ```sh
