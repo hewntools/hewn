@@ -48,6 +48,10 @@ export interface DoctorDeps {
   /** Secrets this home's key can't read (a backup restored from another machine). */
   unreadableSecrets?: () => Promise<{ capabilityId: string; name: string }[]>;
   tunnel?: () => Promise<{ kind: string | null; state: string; url: string | null; error?: string } | undefined>;
+  /** The public URL the owner set (hewn url), or null: from the running Hewn. */
+  publicUrl?: () => Promise<string | null | undefined>;
+  /** Whether Hewn answers its own /health at that public address (through the tunnel or the proxy). */
+  publicHealth?: (address: string) => Promise<boolean>;
   /** Whether a command is on PATH. */
   which?: (bin: string) => boolean;
   /** Hewn answering on its port. */
@@ -84,6 +88,13 @@ export interface DoctorDeps {
   now?: Date;
 }
 
+/** Hewn's own /health at its public address: what an agent in the cloud would reach. No token goes with it. */
+const publicHealth = (address: string) =>
+  fetch(`${address}/health`, { signal: AbortSignal.timeout(10_000) }).then(
+    async (r) => r.ok && ((await r.json()) as { ok?: unknown })?.ok === true,
+    () => false,
+  );
+
 /** `claude --help`, without a synchronous wait. */
 const claudeHelp = () => new Promise<string | undefined>((done) => execFile("claude", ["--help"], { encoding: "utf8", timeout: 20_000 }, (e, out) => done(e ? undefined : out)));
 
@@ -103,7 +114,7 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
   // A supervisor.json left by a Hewn that died: nothing in it is this Hewn now, and its tokens go to no one else (#334).
   const dead = deps.deadSupervisor?.();
   const leftover = dead === undefined ? undefined : deps.leftoverWorkerd?.();
-  const d: DoctorDeps = dead === undefined ? deps : { ...deps, control: undefined, tunnel: undefined, settings: undefined, pendingAgents: undefined, unreadableSecrets: undefined, claudeOnKey: undefined };
+  const d: DoctorDeps = dead === undefined ? deps : { ...deps, control: undefined, tunnel: undefined, publicUrl: undefined, settings: undefined, pendingAgents: undefined, unreadableSecrets: undefined, claudeOnKey: undefined };
   const which = d.which ?? onPath;
   const checks: Check[] = [];
   const add = (c: Check) => checks.push(c);
@@ -276,6 +287,24 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
         ? { name: "Tunnel", state: "ok", detail: `${tunnel.kind}: ${tunnel.url}/mcp (only MCP and sign-in are reachable)` }
         : { name: "Tunnel", state: "fail", detail: `${tunnel.kind}: ${tunnel.state}${tunnel.error ? ` (${tunnel.error})` : ""}`, fix: "hewn tunnel status; hewn tunnel start again" },
     );
+  }
+
+  // Agents in the cloud: they reach this Hewn only at a public address, the owner's URL or the tunnel's (as agents are given it).
+  // Read from the running Hewn; with none, a line that says so, never a problem.
+  const publicUrl = up && d.publicUrl ? await d.publicUrl().then((u) => u ?? null, () => undefined) : undefined;
+  if (publicUrl !== undefined) {
+    const address = publicUrl ?? (tunnel?.state === "up" && tunnel.url ? tunnel.url : null);
+    const name = "Cloud agents";
+    if (!address) add({ name, state: "ok", detail: "no public address: this Hewn is reachable from this machine only (docs/remote-access.md)" });
+    else {
+      const at = (d.now ?? new Date()).toISOString().slice(0, 16).replace("T", " ");
+      const answers = await (d.publicHealth ?? publicHealth)(address).catch(() => false);
+      add(
+        answers
+          ? { name, state: "ok", detail: `reach this Hewn at ${address}/mcp (checked ${at} UTC)` }
+          : { name, state: "warn", detail: `${address} doesn't answer (checked ${at} UTC): agents in the cloud can't reach this Hewn`, fix: "see docs/remote-access.md" },
+      );
+    }
   }
 
   // Backups

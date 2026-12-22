@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Start with `hewn doctor`. It checks Hewn, the service, the install, the sandbox, the secrets key, [the agent that builds your tools](concepts.md#hewns-two-jobs), the browser for visual checks, your agents, approvals waiting, the tunnel and backups. Each problem comes with the fix. Which agent builds your tools is in Hewn's own settings (Settings › AI), so with Hewn not running doctor says it can't tell and checks that agent once Hewn runs.
+Start with `hewn doctor`. It checks Hewn, the service, the install, the sandbox, the secrets key, [the agent that builds your tools](concepts.md#hewns-two-jobs), the browser for visual checks, your agents, approvals waiting, the tunnel, whether agents in the cloud can reach your public address, and backups. Each problem comes with the fix. Which agent builds your tools is in Hewn's own settings (Settings › AI), so with Hewn not running doctor says it can't tell and checks that agent once Hewn runs.
 
 For example, with Claude Code missing from `PATH` (trimmed):
 

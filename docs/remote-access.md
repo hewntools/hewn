@@ -214,7 +214,9 @@ New device, or lost the passkey? `hewn open --print` again.
 
 ## What the public address exposes
 
-On the public URL itself: the web client, tool apps, passkey sign-in, MCP and the OAuth sign-in agents use. On any other name that reaches the public listener (a tunnel's, say), only MCP, OAuth, the [Agent Skill](building-tools.md#tools-an-agent-writes-itself), a pack's download link, share links and `robots.txt`. Admin never answers there. Everything is rate limited per address, and logged.
+On the public URL itself: the web client, tool apps, passkey sign-in, MCP and the OAuth sign-in agents use. On any other name that reaches the public listener (a tunnel's, say), only MCP, OAuth, the [Agent Skill](building-tools.md#tools-an-agent-writes-itself), a pack's download link, share links, `robots.txt` and `/health`. Admin never answers there. Everything is rate limited per address, and logged.
+
+`/health` answers only that Hewn is up, on every name. `hewn doctor` asks it at your public address (your URL, or the tunnel's when it's up) to say whether agents in the cloud can reach this Hewn, and when it checked. With no public address set, it says this Hewn is reachable from this machine only.
 
 Two things there serve something of yours without a sign-in:
 

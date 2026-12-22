@@ -230,6 +230,7 @@ describe("service and doctor", () => {
         pendingAgents: async () => (asked.push("pendingAgents"), 0),
         unreadableSecrets: async () => (asked.push("unreadableSecrets"), []),
         claudeOnKey: async () => (asked.push("claudeOnKey"), false),
+        publicUrl: async () => (asked.push("publicUrl"), null),
       });
       const takenLine = takenOver.find((c) => c.name === "Hewn")!;
       // A warning that asks to run again first: the service restarting this Hewn looks the same for a moment.
@@ -262,6 +263,32 @@ describe("service and doctor", () => {
         assert.equal(odd.find((c) => c.name === "Builds tools")!.detail, muteLine.detail, JSON.stringify(settings));
       }
       assert.equal(existsSync(ran), false);
+      // Agents in the cloud: the public address asked for Hewn's own health (#481).
+      const now = new Date("2026-12-22T14:13:05Z");
+      const up = { ...common, now, health: async () => true, control: async () => ({ restarts: 0, keySource: "keychain" as const, sandbox: true }), settings: async () => ({ builder: "claude", intake: "claude" }) };
+      const cloud = async (o: Partial<Parameters<typeof runDoctor>[0]>) => (await runDoctor({ ...up, ...o })).find((c) => c.name === "Cloud agents");
+      const probed: string[] = [];
+      const reach = await cloud({ publicUrl: async () => "https://hewn.example.com", publicHealth: async (a) => (probed.push(a), true) });
+      assert.deepEqual(reach, { name: "Cloud agents", state: "ok", detail: "reach this Hewn at https://hewn.example.com/mcp (checked 2026-12-22 14:13 UTC)" });
+      // No URL of the owner's: the tunnel's, when it's up.
+      const viaTunnel = await cloud({ publicUrl: async () => null, tunnel: async () => ({ kind: "quick", state: "up", url: "https://abc.trycloudflare.com" }), publicHealth: async (a) => (probed.push(a), true) });
+      assert.equal(viaTunnel?.detail, "reach this Hewn at https://abc.trycloudflare.com/mcp (checked 2026-12-22 14:13 UTC)");
+      assert.deepEqual(probed, ["https://hewn.example.com", "https://abc.trycloudflare.com"]);
+      for (const publicHealth of [async () => false, async () => Promise.reject(new Error("fetch failed"))]) {
+        const silent = await cloud({ publicUrl: async () => "https://hewn.example.com", publicHealth });
+        assert.equal(silent?.state, "warn", "a warning: doctor doesn't fail for it");
+        assert.equal(silent?.detail, "https://hewn.example.com doesn't answer (checked 2026-12-22 14:13 UTC): agents in the cloud can't reach this Hewn");
+        assert.equal(silent?.fix, "see docs/remote-access.md");
+      }
+      // None set (a tunnel that isn't up is none): this machine only, never a problem, and nothing is asked.
+      for (const tunnel of [async () => undefined, async () => ({ kind: "quick", state: "starting", url: null })]) {
+        const none = await runDoctor({ ...up, tunnel, publicUrl: async () => null, publicHealth: async () => assert.fail("asked") });
+        assert.deepEqual(none.find((c) => c.name === "Cloud agents"), { name: "Cloud agents", state: "ok", detail: "no public address: this Hewn is reachable from this machine only (docs/remote-access.md)" });
+      }
+      // Hewn not running, or not answering with its address: no line.
+      assert.equal(await cloud({ health: async () => false, publicUrl: async () => null }), undefined);
+      assert.equal(await cloud({ publicUrl: async () => Promise.reject(new Error("401")) }), undefined);
+
       // What it prints holds no control characters, whatever answered.
       assert.equal(formatChecks([{ name: "Hewn", state: "ok", detail: "a\u001b]0;b\u0007c\u009bd\u202ee\u2066f" }]).split("\n")[0], `✔ ${"Hewn".padEnd(13)} a]0;bcdef`);
     } finally {

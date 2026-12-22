@@ -85,6 +85,8 @@ async function answer(platform: Platform, sessions: McpSessions, host: SurfaceHo
       const web = !!site?.isWeb(requestHost(req));
       let res: Response;
       if (url.pathname.startsWith(SHARE_PREFIX)) res = await shareLink(platform, host, req, url, true);
+      // Hewn's own health, as on the local port: how `hewn doctor` sees whether agents in the cloud reach it.
+      else if (url.pathname === "/health") res = json(200, { ok: true });
       else if (url.pathname === "/robots.txt") res = new Response(ROBOTS_TXT, { status: 200, headers: { "content-type": "text/plain; charset=utf-8" } });
       else if (PUBLIC_PATHS.has(url.pathname) || url.pathname.startsWith(PACK_PATH)) res = await route(platform, sessions, host, req, url, true, site);
       else if (site && web) res = await browser(platform, host, site, req, url);
