@@ -12,7 +12,7 @@ Mention the service when you ask for a tool:
 
 The proposal says it **needs a new connection**, and Hewn builds the connection first, then the tool that uses it. Or start from the connection: **Accounts → Add a connection**, name the service, and describe what you want from it.
 
-One ships with Hewn: [GitHub](#hewns-github-connection), under **+ New** › **Or install** › **One of Hewn's tools**.
+Two ship with Hewn, [GitHub](#hewns-github-connection) and [Notion](#hewns-notion-connection), under **+ New** › **Or install** › **One of Hewn's tools**.
 
 An agent you let make new tools can make a connection too. While it waits for [your approval](building-tools.md#your-approval), it's on Accounts with the icon its build drew and the words **waits for your approval**, and in the [Inbox](using-hewn.md#the-inbox). Click it to open its build page, where you allow it or not.
 
@@ -38,6 +38,22 @@ Hewn's own GitHub connection reads issues and writes nothing to GitHub:
 It asks to reach `api.github.com` and for a fine-grained token. Make one at [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new): under **Repository access** choose **Public repositories**, and leave every permission off. GitHub then lets it read every public repository, and nothing else. Paste it in the connection's **Set up** on Accounts. A token GitHub refuses (wrong, expired or revoked) shows as **expired** there, with where to make a new one.
 
 On its own it shows nothing on Home. Ask for a tool that uses it ("Show the open issues of hewntools/hewn on Home"), or let an agent call it.
+
+## Hewn's Notion connection
+
+Hewn's own Notion connection reads your databases, ticks items off and adds items:
+- **list_databases:** the databases it can see, with their properties
+- **list_items:** a database's items, with their properties as plain values
+- **mark_done:** marks an item done, by its checkbox or its status (the first option in the status's **Complete** group), and changes nothing else on it
+- **add_item:** adds an item with its title and, if you give them, other properties
+
+It has no operation that deletes or archives, and none that changes an item's other properties.
+
+It asks to reach `api.notion.com` and for a key, of either kind:
+- **An internal connection token (recommended).** Make an internal connection for your workspace at [notion.so/profile/integrations](https://www.notion.so/profile/integrations) and copy its token. It sees only what you share with it: in Notion, open a database, then **•••** › **Connections**, and add the connection.
+- **A personal access token, the quick way.** Make one in Notion's settings. It sees what you see, with no sharing step, and runs out within a year.
+
+Paste it in the connection's **Set up** on Accounts. While nothing is shared with an internal connection token, the connection shows as **connected** with how to share, and so does its list of databases: an empty answer isn't a broken connection. A key Notion refuses (wrong, revoked or run out) shows as **expired**, with where to make a new one.
 
 ## Health
 
