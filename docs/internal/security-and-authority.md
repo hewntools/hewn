@@ -57,7 +57,9 @@ Codex
   invoke
 ```
 
-In Hewn the owner sets an agent's scopes when approving it, and may narrow them later; Hewn implements `discover`, `invoke`, `create` and `modify` ([Connecting an agent](../../spec/agents.md#scopes-and-mcp-tools)).
+In Hewn the owner sets an agent's scopes when approving it, and may narrow them later; Hewn implements `discover`, `invoke`, `create`, `modify` and `inbox` ([Connecting an agent](../../spec/agents.md#scopes-and-mcp-tools)).
+
+**`inbox`** gives one read-only tool, `inbox_list`: the owner's Inbox ("Needs you"), whatever tools the Agent may see. Its rows name other Agents and their requests, so it is a permission apart: every client is offered it (a request that names no scope, and the `WWW-Authenticate` challenge, ask for it), and the owner's approval starts with it off (`suggestedScopes`, `core/agents.ts`), so neither `hewn setup --yes` nor `hewn agents approve` without `--scopes` grants it. Agents approved before it was a scope, for the four there were then, had it added once to what the owner may switch on (`max_scopes`), off (the `offer-inbox` step in `AgentStore`). The surface makes the authority decision, not core: `inbox_list` checks the scope (`mcp.ts`), then `inboxList` (`surface/web.ts`) reads the Inbox as the owner and hands on only each row's kind, title, detail, severity, time and a link, never an action. A key-lock row is cut to the Agent's name and that it waits ("can't build until you look at the Inbox": no keys, no tool, no time, and last among the danger rows, so its place doesn't tell the time either), so it adds nothing to what `KEY_LOCKED` tells the locked Agent (see "Keys in a tool's files, and who learns of them" below).
 
 The important invariant is:
 
@@ -66,7 +68,7 @@ The important invariant is:
 **Approval mode.** What an Agent with `create` or `modify` makes goes live by the mode the owner chose for it (`agents.approval_mode`; `validation.ts` `promote`):
 
 - **Checking required** (`wait`, the default): every new tool and change it makes is held for the owner.
-- **Full auto** (`live`): it goes live once it passes validation, with warnings too, a new or changed screen, an added operation or a change to a connection. Held for the owner: a candidate that asks for what the version it replaces doesn't (a new tool: anything it asks for), new access (a host, a key, another tool's operations, a model: `wantedGrants`) or a new setting (`asksOf`, `review.asks`). Anything new a connection reaches is a new host, and held.
+- **Full auto** (`live`): it goes live once it passes validation, with warnings too, a new or changed screen, an added operation or a change to a connection. Held for the owner: a candidate that asks for what the version it replaces doesn't (a new tool: anything it asks for), new access (a host, a key, another tool's operations, a model: `askedGrants`) or a new setting (`asksOf`, `review.asks`). Another tool's operations it marks optional (ABI 2.9) count only while that tool offers them: a change that names an optional tool that isn't installed goes live, and its grants are asked for once the tool is installed (readiness), and a no to them holds nothing back. Anything new a connection reaches is a new host, and held.
 
 In both, a failing check fails the build, the reader's findings never hold one, and every grant still waits for the owner (readiness), so the invariant above holds in both. The owner's retry of an Agent's build counts as that Agent's, as does the owner's change that carries an Agent's words: every path that carries an Agent's request, code or input into a build the owner starts carries a mark, and `approvalOf` follows the marks to the Agents' modes, the strictest of them (an Agent Hewn no longer knows: Checking required):
 

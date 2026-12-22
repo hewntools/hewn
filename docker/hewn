@@ -67,6 +67,24 @@ if [ "$(id -u)" = 0 ]; then
       [ ! -e "$d" ] || [ "$(stat -c %u "$d")" = "$ID" ] || refuse "$d isn't the hewn user's (uid $ID): a named volume is; for a folder of the host, sudo chown -R $ID:$ID it"
     done
   fi
+  # A backup handed in from the host (a file bind-mounted on its own, as docs/docker.md does) is often the host user's
+  # alone, mode 600: read here, it's restored from a copy of the hewn user's own in the container's /tmp, which goes
+  # with the container. Only such a file: a mount point of its own (the hewn user can't make or move one), named by
+  # its real path (no link on the way), a regular file, and outside Docker's and the system's own (/run, /etc, /proc,
+  # /sys, /dev, where Docker mounts the key, the hosts file and the like). Anything else the hewn user can't read is
+  # refused, never read as root: a link in a volume (the hewn user's doing) is one.
+  if [ "$cmd" = backup ] && [ "${2:-}" = restore ] && [ -e "${3:-}" ] && ! as_hewn -- test -r "$3"; then
+    case "$3" in
+      /run/* | /etc/* | /proc/* | /sys/* | /dev/*) handed=no ;;
+      /*) [ ! -L "$3" ] && [ -f "$3" ] && [ "$(realpath -e -- "$3" 2>/dev/null)" = "$3" ] && on "$3" && handed=yes || handed=no ;;
+      *) handed=no ;;
+    esac
+    [ "$handed" = yes ] || refuse "$3 can't be read by Hewn's user (uid $ID), and only a backup file handed in from the host on its own (docker compose run --rm -v \"\$PWD/<backup>.zip:/in/backup.zip:ro\" hewn backup restore /in/backup.zip) is read for it: docs/docker.md"
+    copy=$(as_hewn -- mktemp --suffix=.zip /tmp/hewn-restore.XXXXXX)
+    as_hewn -- sh -c 'cat >"$1"' sh "$copy" <"$3"
+    shift 3
+    set -- backup restore "$copy" "$@"
+  fi
   # The container's first process (not a docker exec): tini, as the hewn user, runs the rest.
   init=""
   [ "$$" != 1 ] || init="/usr/bin/tini --"

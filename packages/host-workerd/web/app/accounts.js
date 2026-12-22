@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Accounts: the connections, and adding one.
-import { api, appIcon, capRef, caps, enc, formSheet, h, setWallpaper, sheetActions, skeleton } from "../kit.js";
+import { api, appIcon, capRef, caps, enc, formSheet, h, requiredGrants, setWallpaper, sheetActions, skeleton } from "../kit.js";
 import { go, goWith, hues, onLeave, page, routeAgain, stillHere } from "./frame.js";
 import { grantsSheet, signInDialog } from "./grants.js";
 import { buildingLabel } from "./home.js";
@@ -34,7 +34,7 @@ async function accountsPage({ auto = false } = {}) {
     // An agent's new connection, built and held: its build page is where it's allowed or denied.
     const held = !b && !c.version && c.held;
     const [dot, word] = b ? ["live", `building · ${buildingLabel(b).toLowerCase()}`] : held ? ["warn", "waits for your approval"] : (HEALTH[x.health?.status] ?? ["warn", x.health?.status ?? "needs setup"]);
-    const needsGrants = !b && !held && (x.status?.pendingGrants.length > 0 || x.status?.missingConfig.length > 0);
+    const needsGrants = !b && !held && (requiredGrants(x.status).length > 0 || x.status?.missingConfig.length > 0);
     const action = b || held
       ? null
       : needsGrants

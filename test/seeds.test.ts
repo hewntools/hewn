@@ -34,7 +34,7 @@ describe("seeds", () => {
 
   test("the Official shelf: each tool on it has sample data, Hewn's reading and a screen (a connection has neither); .hub/ never enters a version", () => {
     const shelf = readShelf(SEEDS);
-    assert.ok(shelf.tools.length >= 10, shelf.tools.map((t) => t.id).join());
+    assert.ok(shelf.tools.length >= 13, shelf.tools.map((t) => t.id).join());
     assert.equal(shelf.firstRun.length, 3);
     for (const t of shelf.tools) {
       // A connection has no screen and no data of its own: it shares without sample data, and its card shows its icon.
@@ -579,6 +579,132 @@ describe("seeds", () => {
         assert.match((await health()).detail!, /^Hewn didn't send the request: api\.telegram\.org is not in this capability's approved hosts\.$/);
         fail = new Response(JSON.stringify({ ok: false, error_code: 429, description: "Too Many Requests", parameters: { retry_after: 7 } }), { status: 429 });
         assert.match((await health()).detail!, /try again in 7 s/);
+      } finally {
+        fake.restore();
+      }
+    });
+  });
+
+  describe("todoist", () => {
+    const TOKEN = "todoist0test0token0only";
+    type Seen = { method: string; url: URL; auth: string | null; body: unknown };
+    /** A fake api.todoist.com: `answer` gives each request's response; every request is recorded. */
+    const fakeTodoist = (answer: (method: string, url: URL) => Response) => {
+      const seen: Seen[] = [];
+      const real = globalThis.fetch;
+      globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+        const req = new Request(input, init);
+        const url = new URL(req.url);
+        const body = req.method === "POST" ? await req.text() : "";
+        seen.push({ method: req.method, url, auth: req.headers.get("authorization"), body: body ? JSON.parse(body) : undefined });
+        return answer(req.method, url);
+      }) as typeof fetch;
+      return { seen, restore: () => (globalThis.fetch = real) };
+    };
+    const task = (id: string, extra: Record<string, unknown> = {}) => ({
+      id, user_id: "u1", project_id: "p1", section_id: null, parent_id: null, content: `Task ${id}`, description: "", labels: ["home"], priority: 1, checked: false, is_deleted: false,
+      due: { date: "2026-12-22", string: "today", lang: "en", is_recurring: false, timezone: null }, added_at: "2026-12-20T10:00:00Z", ...extra,
+    });
+    const manifest = () => JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "todoist")!.files["capability.json"]));
+    const connect = async () => {
+      await installFrom(t.platform, join(SEEDS, "todoist"));
+      t.platform.setSecret(USER, "todoist", "TODOIST_TOKEN", TOKEN);
+      t.platform.approveGrants(USER, "todoist");
+    };
+
+    test("a connection that reads, completes and adds: no operation edits or deletes, and it reaches api.todoist.com alone", () => {
+      const m = manifest();
+      assert.equal(m.kind, "connection");
+      assert.deepEqual(m.requires.hosts, ["api.todoist.com"]);
+      const ops = m.operations.map((o: { name: string; sideEffect: string }) => `${o.name}:${o.sideEffect}`).sort();
+      assert.deepEqual(ops, ["add_task:write", "complete_task:write", "get_task:read", "health:read", "list_projects:read", "list_tasks:read"]);
+    });
+
+    test("lists today's and overdue tasks by a filter, a page at a time; reads one task and the projects; completes one and adds one", async () => {
+      await connect();
+      const fake = fakeTodoist((method, url) => {
+        if (method === "GET" && url.pathname === "/api/v1/tasks/filter") return Response.json({ results: [task("a1"), task("b2", { priority: 4, due: { date: "2026-12-20", string: "every sat", is_recurring: true, timezone: "Europe/Stockholm" } })], next_cursor: "c2" });
+        if (method === "GET" && url.pathname === "/api/v1/tasks/a1") return Response.json(task("a1", { checked: true, description: "Two litres" }));
+        if (method === "GET" && url.pathname === "/api/v1/projects") return Response.json({ results: [{ id: "p1", name: "Inbox", parent_id: null, inbox_project: true, is_favorite: false }, { id: "p2", name: "Home", parent_id: "p1", is_favorite: true }], next_cursor: null });
+        if (method === "POST" && url.pathname === "/api/v1/tasks/a1/close") return new Response(null, { status: 204 });
+        if (method === "POST" && url.pathname === "/api/v1/tasks") return Response.json(task("n3", { content: "Buy milk", priority: 4, labels: [] }));
+        return Response.json({ error: "Not found" }, { status: 404 });
+      });
+      try {
+        const today = await call("todoist", "list_tasks");
+        assert.equal(today.filter, "today | overdue");
+        assert.deepEqual(today.tasks.map((x: { id: string }) => x.id), ["a1", "b2"]);
+        assert.deepEqual(today.tasks[0], {
+          id: "a1", content: "Task a1", description: "", project_id: "p1", section_id: null, parent_id: null, labels: ["home"], priority: 1,
+          due: { date: "2026-12-22", string: "today", is_recurring: false, timezone: null }, completed: false, added_at: "2026-12-20T10:00:00Z", url: "https://app.todoist.com/app/task/a1",
+        });
+        assert.deepEqual([today.tasks[1].priority, today.tasks[1].due.is_recurring, today.next_cursor], [4, true, "c2"]);
+        const filterAsked = (n: number) => fake.seen.filter((s) => s.url.pathname === "/api/v1/tasks/filter")[n]!.url.searchParams;
+        assert.deepEqual([filterAsked(0).get("query"), filterAsked(0).get("limit"), filterAsked(0).get("cursor")], ["today | overdue", "50", null]);
+        await call("todoist", "list_tasks", { filter: "overdue", cursor: "c2", limit: 10 });
+        assert.deepEqual([filterAsked(1).get("query"), filterAsked(1).get("limit"), filterAsked(1).get("cursor")], ["overdue", "10", "c2"]);
+
+        const one = await call("todoist", "get_task", { id: "a1" });
+        assert.deepEqual([one.completed, one.description], [true, "Two litres"]);
+        const projects = await call("todoist", "list_projects");
+        assert.deepEqual(projects, {
+          projects: [
+            { id: "p1", name: "Inbox", parent_id: null, is_inbox: true, is_favorite: false, url: "https://app.todoist.com/app/project/p1" },
+            { id: "p2", name: "Home", parent_id: "p1", is_inbox: false, is_favorite: true, url: "https://app.todoist.com/app/project/p2" },
+          ],
+          next_cursor: null,
+        });
+
+        assert.deepEqual(await call("todoist", "complete_task", { id: "a1" }), { id: "a1", completed: true });
+        const added = await call("todoist", "add_task", { content: "Buy milk", due_string: "tomorrow", priority: 4 });
+        assert.deepEqual([added.id, added.content, added.priority], ["n3", "Buy milk", 4]);
+        assert.deepEqual(fake.seen.find((s) => s.method === "POST" && s.url.pathname === "/api/v1/tasks")!.body, { content: "Buy milk", due_string: "tomorrow", priority: 4 }, "only what was given is sent");
+        await assert.rejects(call("todoist", "get_task", { id: "gone" }), /The task gone isn't there, or this token can't reach it\./);
+
+        // Every request to api.todoist.com with the token; the only POSTs close a task or add one.
+        for (const s of fake.seen) assert.deepEqual([s.url.host, s.auth], ["api.todoist.com", `Bearer ${TOKEN}`]);
+        assert.deepEqual(fake.seen.filter((s) => s.method !== "GET").map((s) => `${s.method} ${s.url.pathname}`), ["POST /api/v1/tasks/a1/close", "POST /api/v1/tasks"]);
+      } finally {
+        fake.restore();
+      }
+    });
+
+    test("Hewn's own refusal and Todoist's rate limit each say so", async () => {
+      await connect();
+      let answer = () => new Response("egress denied: api.todoist.com is not in this capability's approved hosts", { status: 403 });
+      const fake = fakeTodoist(() => answer());
+      try {
+        await assert.rejects(call("todoist", "list_tasks"), /failed: Hewn didn't send the request: api\.todoist\.com is not in this capability's approved hosts\.$/);
+        answer = () => Response.json({ error: "Too many requests", error_extra: { retry_after: 12 } }, { status: 429 });
+        await assert.rejects(call("todoist", "add_task", { content: "x" }), /Todoist's rate limit for this token is used up; try again in 12 seconds\./);
+        answer = () => Response.json({ error: "Invalid argument value", error_code: 20 }, { status: 400 });
+        await assert.rejects(call("todoist", "list_tasks", { filter: "((" }), /Todoist answered 400 for the filter "\(\(": Invalid argument value\./);
+      } finally {
+        fake.restore();
+      }
+    });
+
+    test("health on Connections: no token needs setup, with the token's description saying where to find it; connected names the account; a token Todoist refuses is expired, saying what to do", async () => {
+      await installFrom(t.platform, join(SEEDS, "todoist"));
+      t.platform.approveGrants(USER, "todoist");
+      let status = 200;
+      const fake = fakeTodoist(() => (status === 200 ? Response.json({ id: "u1", full_name: "Ada Lovelace" }) : Response.json({ error: "Unauthorized" }, { status })));
+      const health = async () => {
+        const { status, detail } = await t.platform.connectionHealth(USER, "todoist");
+        return { status, detail };
+      };
+      try {
+        assert.deepEqual(await health(), { status: "needs_setup", detail: "needs TODOIST_TOKEN" });
+        assert.match(manifest().requires.secrets[0].description, /Settings › Integrations › Developer.*app\.todoist\.com\/app\/settings\/integrations\/developer/);
+        assert.equal(fake.seen.length, 0, "no token: nothing is sent");
+        t.platform.setSecret(USER, "todoist", "TODOIST_TOKEN", TOKEN);
+        assert.deepEqual(await health(), { status: "connected", detail: "Connected as Ada Lovelace." });
+        assert.deepEqual(fake.seen.map((s) => `${s.method} ${s.url.pathname}`), ["GET /api/v1/user"]);
+        status = 401;
+        const refused = await health();
+        assert.equal(refused.status, "expired");
+        assert.match(refused.detail!, /wrong, or it was reset\. Copy your API token from Todoist \(Settings › Integrations › Developer/);
+        await assert.rejects(call("todoist", "list_tasks"), /Todoist refused the token/);
       } finally {
         fake.restore();
       }

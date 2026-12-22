@@ -245,7 +245,7 @@ const hasSecretsTable = (db: DatabaseSync) => !!db.prepare("SELECT 1 FROM sqlite
 
 /**
  * How many of the home's stored secrets `key` can't open, every row tried (a home given a new key keeps the rows the
- * old one sealed); with `firstOpens`, only whether one opens, stopping there.
+ * old one sealed).
  */
 function unopened(root: string, key: string): number {
   return ownerDatabases(

@@ -5,6 +5,7 @@ import { Readable } from "node:stream";
 import type { Platform } from "@hewntools/core/platform.ts";
 import { handle, McpSessions, type SurfaceHost } from "@hewntools/host-workerd/surface/index.ts";
 import { gatePublic, RateLimiter } from "@hewntools/host-workerd/surface/public.ts";
+import { inboxList } from "@hewntools/host-workerd/surface/web.ts";
 
 /** Node http ↔ the web-standard surface handler. */
 export async function bridge(req: IncomingMessage, res: ServerResponse, handler: (r: Request) => Promise<Response>) {
@@ -55,7 +56,7 @@ export function startServer(platform: Platform, port: number, host: (actualPort:
   let sessions: McpSessions | undefined;
   const server: Server & { surface?: SurfaceHost } = createServer((req, res) => {
     surface ??= server.surface = host((server.address() as AddressInfo).port);
-    sessions ??= new McpSessions(platform, surface.log, (p) => surface!.asset(p));
+    sessions ??= new McpSessions(platform, surface.log, (p) => surface!.asset(p), (origin) => inboxList(platform, surface!, origin));
     bridge(req, res, (r) => handle(platform, sessions!, surface!, r)).catch((e) => {
       console.error(e);
       if (!res.headersSent) res.writeHead(500).end();

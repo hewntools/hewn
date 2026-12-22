@@ -23,8 +23,9 @@ const imageUrl = (c, name) => `/api/hub/${enc(c.id)}/image/${name}?v=${enc(c.rel
  */
 function needsLine(c, modelReady, names) {
   const tools = (verb, ids) => ids?.length && [`${verb} `, ids.flatMap((id, i) => [i > 0 && ", ", toolRef(id, names)])];
-  const parts = [c.needs.hosts.length && `reaches ${c.needs.hosts.length > 2 ? `${c.needs.hosts.length} hosts` : c.needs.hosts.join(", ")}`, c.needs.model && (modelReady ? "uses a model" : "uses a model · set up after install"), tools("uses", c.needs.tools), tools("works with", c.worksWith)].filter(Boolean);
-  return h("div", { class: `small mono hub-needs ${c.needs.model && !modelReady ? "warn-text" : ""}` }, parts.flatMap((x, i) => [i > 0 && " · ", x]));
+  // Human words and tools' names in sans; a host is a machine name, in mono.
+  const parts = [c.needs.hosts.length && ["reaches ", c.needs.hosts.length > 2 ? `${c.needs.hosts.length} hosts` : h("span", { class: "mono" }, c.needs.hosts.join(", "))], c.needs.model && (modelReady ? "uses a model" : "uses a model · set up after install"), tools("uses", c.needs.tools), tools("works with", c.worksWith)].filter(Boolean);
+  return h("div", { class: `small hub-needs ${c.needs.model && !modelReady ? "warn-text" : ""}` }, parts.flatMap((x, i) => [i > 0 && " · ", x]));
 }
 
 /** The Official mark: Hewn's 16px tile and the word, in the accent's ink. */
