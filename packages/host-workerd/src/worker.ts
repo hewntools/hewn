@@ -858,11 +858,12 @@ export class HewnDO extends DurableObject<Env> {
   /** Validate the whole result, store only what changed: settings left alone keep following their defaults. */
   private writeSettings(change: Record<string, unknown>): Settings {
     if (this.env.HOSTED === "1" && [change.builder, change.intake].some((a) => a !== undefined && a !== "remote")) throw new PlatformError("invalid_request", "the host builds tools here");
+    if (this.env.HOSTED === "1" && change.usageCounts !== undefined) throw new PlatformError("invalid_request", "a hosted Hewn doesn't send usage counts");
     if (this.env.HOSTED === "1" && change.homeIdleMinutes !== undefined) throw new PlatformError("invalid_request", `the host sets how long an untouched Home keeps asking for changes (${HOSTED_HOME_IDLE_MINUTES} minutes)`);
     const next = { ...this.settings(), ...change } as Settings;
     const bad = settingsProblems(next as unknown as Record<string, unknown>, { remote: this.env.REMOTE_JOBS === "1", changed: Object.keys(change) });
     if (bad.length) throw new PlatformError("invalid_request", bad.join("; "));
-    for (const k of ["builder", "intake", "maxBuildAttempts", "sandbox", "firstRunDone", "logRetentionDays", "timeZone", "jobsChosen", "jobModels", "agentModels", "buildPasses", "toolDataLimitMB", "toolDataLimitsMB", "codeReading", "releaseCheck", "claudeRunsOn", "homeIdleMinutes"] as const)
+    for (const k of ["builder", "intake", "maxBuildAttempts", "sandbox", "firstRunDone", "logRetentionDays", "timeZone", "jobsChosen", "jobModels", "agentModels", "buildPasses", "toolDataLimitMB", "toolDataLimitsMB", "codeReading", "releaseCheck", "usageCounts", "claudeRunsOn", "homeIdleMinutes"] as const)
       if (k in change && next[k] !== undefined) this.sql.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)").run(k, JSON.stringify(next[k]));
     return next;
   }
@@ -1115,6 +1116,11 @@ export class HewnDO extends DurableObject<Env> {
           return Response.json({ ok: true });
         case "/_admin/settings":
           return Response.json(request.method === "POST" ? this.writeSettings(body) : this.settings());
+        // The daily usage report's counts (docs/what-hewn-sends.md), for the supervisor that sends it: only after the
+        // owner's yes, and never on a hosted Hewn.
+        case "/_admin/usage":
+          if (this.env.HOSTED === "1" || this.settings().usageCounts !== true) return Response.json({ send: false });
+          return Response.json({ send: true, counts: this.platform.usageCounts(USER) });
       }
       return Response.json({ error: "not_found" }, { status: 404 });
     } catch (e) {
@@ -1125,7 +1131,7 @@ export class HewnDO extends DurableObject<Env> {
 }
 
 /** Admin routes that change nothing a backup keeps (`/_admin/invoke` counts its own writes). */
-const ADMIN_READS = new Set(["/_admin/visual-invoke", "/_admin/web-ticket", "/_admin/status", "/_admin/invoke", "/_admin/readiness", "/_admin/logs", "/_admin/export", "/_admin/data", "/_admin/share", "/_admin/resumed", "/_admin/disk", "/_admin/tools-gone", "/_admin/tools-back", "/_admin/idle-gc"]);
+const ADMIN_READS = new Set(["/_admin/visual-invoke", "/_admin/web-ticket", "/_admin/status", "/_admin/invoke", "/_admin/readiness", "/_admin/logs", "/_admin/export", "/_admin/data", "/_admin/share", "/_admin/resumed", "/_admin/disk", "/_admin/tools-gone", "/_admin/tools-back", "/_admin/idle-gc", "/_admin/usage"]);
 
 /** Whether an admin request changes what a backup keeps (the idle report's backup reason). */
 function adminChanges(path: string, body: any): boolean {

@@ -24,6 +24,7 @@ New to Hewn? Read the [quickstart](quickstart.md), then [concepts](concepts.md).
 - [The tool spec](../spec/tools.md) and [the builder brief](../spec/builder-brief.md): the full contract
 - [Agents and MCP](../spec/agents.md): the MCP tools Hewn offers agents, OAuth and scopes
 - [Threat model](threat-model.md): what Hewn protects, and what it doesn't
+- [What Hewn sends](what-hewn-sends.md): the release check, and usage counts only after a yes
 - [Troubleshooting](troubleshooting.md)
 
 ## Working on Hewn

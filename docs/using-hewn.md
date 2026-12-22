@@ -174,7 +174,7 @@ Each step shows how long it took. You can leave: it keeps building. A failed bui
 - **AI:** who does [Hewn's two jobs](concepts.md#hewns-two-jobs) (builds tools, on which model, and thinks inside tools), which models agents may ask for, your [instructions for building](building-tools.md#instructions), and the Models page ([Models](models.md)).
 - **Remote access:** the public URL, your [passkeys](remote-access.md#4-sign-in-then-add-a-passkey) and signed-in browsers ([Using Hewn from anywhere](remote-access.md)).
 - **Data:** backups and their folder, how long [call logs](data.md#call-logs) are kept, how big each tool's data can get, and deleted tools ([Your data](data.md)).
-- **About:** the version, whether a newer one is out (with the command to upgrade), and shortcuts.
+- **About:** the version, whether a newer one is out (with the command to upgrade), shortcuts, **Check for new versions**, and **Send usage counts**, off until you turn it on ([What Hewn sends](what-hewn-sends.md)).
 
 ![Settings › AI: Builds tools set to Claude Code on the default model, the models agents may ask for, Instructions for building (none yet), and Thinks inside tools with no provider yet](images/settings-ai.png)
 

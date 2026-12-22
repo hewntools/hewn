@@ -467,6 +467,8 @@ async function dataSection() {
 /** N5 About: version, data format and ABI; up to date or the upgrade command; shortcuts, docs, licence. */
 /** The public docs and changelog, on GitHub. */
 const DOCS_URL = "https://github.com/hewntools/hewn/tree/main/docs#readme";
+/** Every field the usage counts send, and the release check's requests. */
+const SENDS_URL = "https://github.com/hewntools/hewn/blob/main/docs/what-hewn-sends.md";
 
 async function aboutSection() {
   const here = stillHere();
@@ -478,6 +480,9 @@ async function aboutSection() {
   const checking = s.releaseCheck !== false;
   const releaseCheck = h("input", { type: "checkbox", class: "switch", checked: checking, "aria-label": "Check for new versions" });
   releaseCheck.addEventListener("change", () => saveSettings({ releaseCheck: releaseCheck.checked }, releaseCheck.checked ? "Hewn checks for new versions" : "Hewn won't check for new versions"));
+  // Off until the owner says yes: not answered sends nothing either.
+  const usageCounts = h("input", { type: "checkbox", class: "switch", checked: s.usageCounts === true, "aria-label": "Send usage counts" });
+  usageCounts.addEventListener("change", () => saveSettings({ usageCounts: usageCounts.checked }, usageCounts.checked ? "Hewn sends its usage counts once a day" : "Hewn won't send usage counts"));
   if (!here()) return;
   settingsFrame(
     "about",
@@ -525,6 +530,8 @@ async function aboutSection() {
       setting("Keyboard shortcuts", null, h("button", { class: "sm", onclick: shortcutsDialog }, "Show")),
       // Hosted: the host moves this Hewn to new releases.
       !s.hosted && setting("Check for new versions", "Asks npm and GitHub at most twice a day.", releaseCheck),
+      // Hosted: never asked, never sent.
+      !s.hosted && setting("Send usage counts", ["Numbers only, once a day, to hewn.tools. ", h("a", { href: SENDS_URL, target: "_blank", rel: "noopener" }, "What Hewn sends ›")], usageCounts),
       setting("Licence", "AGPL-3.0-or-later · spec and UI kit Apache-2.0"),
     ),
   );

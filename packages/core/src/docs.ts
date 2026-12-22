@@ -19,6 +19,7 @@ export const DOC_PAGES = [
   "docs/remote-access.md",
   "docs/capabilities.md",
   "docs/threat-model.md",
+  "docs/what-hewn-sends.md",
   "docs/troubleshooting.md",
   "spec/README.md",
   "spec/tools.md",

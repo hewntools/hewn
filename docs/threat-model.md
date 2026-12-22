@@ -65,6 +65,8 @@ With a tunnel or a public URL ([remote access](remote-access.md)):
 - **Limits:** requests are rate limited per address (as your proxy reports it) and logged.
 - **Connecting:** anyone can *ask* to connect an agent, but nothing is granted without your approval. Pending requests are capped, separately from your local ones, and expire after 15 minutes.
 
+Out the other way, Hewn sends nothing on its own but the release check, and its usage counts only after your yes: numbers, never a name or a text ([What Hewn sends](what-hewn-sends.md)).
+
 ### Other websites in your browser
 
 - **Its own names only:** Hewn's local port answers only `127.0.0.1`, `localhost` and `hewn.localhost`, so a page can't reach it by pointing its own name at your machine (DNS rebinding). MCP refuses other sites' requests.
