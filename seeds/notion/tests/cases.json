@@ -1,0 +1,8 @@
+[
+  { "name": "no key yet: broken, and says where to make one", "operation": "health", "expect": { "status": "broken", "detail": "$any" } },
+  { "name": "no key yet: listing databases fails", "operation": "list_databases", "expectError": true },
+  { "name": "no key yet: adding an item fails", "operation": "add_item", "input": { "database_id": "0123456789abcdef0123456789abcdef", "title": "Milk" }, "expectError": true },
+  { "name": "a database's id is Notion's", "operation": "list_items", "input": { "database_id": "groceries" }, "secrets": { "NOTION_TOKEN": "ntn_test" }, "expectError": true },
+  { "name": "an item's id is Notion's", "operation": "mark_done", "input": { "item_id": "milk" }, "secrets": { "NOTION_TOKEN": "ntn_test" }, "expectError": true },
+  { "name": "an item has a title", "operation": "add_item", "input": { "database_id": "0123456789abcdef0123456789abcdef", "title": "" }, "secrets": { "NOTION_TOKEN": "ntn_test" }, "expectError": true }
+]

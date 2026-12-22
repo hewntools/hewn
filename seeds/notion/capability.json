@@ -1,0 +1,338 @@
+{
+  "id": "notion",
+  "name": "Notion",
+  "purpose": "Read and add to Notion databases: list the databases it can see and a database's items with their properties, mark an item done and add an item. It changes nothing else on an item, and deletes or archives nothing.",
+  "description": "A connection to Notion's API with an internal connection token, which sees only the pages and databases shared with it, or a personal access token, which sees what you see. It reads databases and their items, ticks an item off (its checkbox or its status) and adds items. It has no operation that deletes, archives or changes an item's other properties.",
+  "abi": "2.8",
+  "license": "Apache-2.0",
+  "kind": "connection",
+  "hue": 30,
+  "tags": [
+    "notion",
+    "tasks",
+    "notes"
+  ],
+  "requires": {
+    "hosts": [
+      "api.notion.com"
+    ],
+    "secrets": [
+      {
+        "name": "NOTION_TOKEN",
+        "description": "An internal connection token (recommended): make an internal connection for your workspace at notion.so/profile/integrations and copy its token. It sees only what you share with it: in Notion, open a database, then ••• › Connections, and add the connection. Or, the quick way, a personal access token from Notion's settings: it sees what you see, with no sharing step, and runs out within a year."
+      }
+    ]
+  },
+  "operations": [
+    {
+      "name": "health",
+      "description": "Whether Notion takes the key, and whether anything is shared with it yet.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "connected",
+              "expired",
+              "broken"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "list_databases",
+      "description": "The databases the key can see, a page at a time, each with its properties and their types (and the options of a select or status). When it sees none, `hint` says how to share a database with it. `next_cursor` is the cursor to ask for next, or null on the last page.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "Default 30."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "databases",
+          "next_cursor",
+          "hint"
+        ],
+        "properties": {
+          "databases": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "url",
+                "properties"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "properties": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "name",
+                      "type"
+                    ],
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "type": "string"
+                      },
+                      "options": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hint": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "list_items",
+      "description": "A database's items, a page at a time, as Notion orders them, each with its title and its properties as plain values: text as a string, a checkbox as true or false, a select or status as its name, a multi-select as a list of names, a date as its start (and `end` in `<name> end` when it has one), people as names. `next_cursor` is the cursor to ask for next, or null on the last page.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "database_id"
+        ],
+        "properties": {
+          "database_id": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}$",
+            "description": "From list_databases."
+          },
+          "cursor": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "Default 30."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "database_id",
+          "items",
+          "next_cursor"
+        ],
+        "properties": {
+          "database_id": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "url",
+                "properties",
+                "created_time",
+                "last_edited_time"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "properties": {
+                  "type": "object"
+                },
+                "created_time": {
+                  "type": "string"
+                },
+                "last_edited_time": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "mark_done",
+      "description": "Marks an item done, and changes nothing else on it: it ticks its checkbox, or sets its status to the first option in the status's Complete group. An item already done (its checkbox ticked, or its status any option in the Complete group) is left as it is. `property` names which, and can be left out when the item's database has one status or, with none, one checkbox.",
+      "version": 1,
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "item_id"
+        ],
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}$",
+            "description": "From list_items."
+          },
+          "property": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "The checkbox or status property to set."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "id",
+          "property",
+          "value"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "property": {
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "boolean",
+              "string"
+            ],
+            "description": "true for a checkbox; the status's name for a status."
+          }
+        }
+      }
+    },
+    {
+      "name": "add_item",
+      "description": "Adds an item to a database, with its title and, if you give them, other properties as plain values by name: text as a string, a number, a checkbox as true or false, a select or status as one of its options' names, a multi-select as a list of them (a name that isn't an option is refused: it adds no options to the database), a date as an ISO date, a URL, email or phone number as a string. Other kinds of property can't be set here.",
+      "version": 1,
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "database_id",
+          "title"
+        ],
+        "properties": {
+          "database_id": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}$",
+            "description": "From list_databases."
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "properties": {
+            "type": "object",
+            "maxProperties": 50,
+            "additionalProperties": {
+              "type": [
+                "string",
+                "number",
+                "boolean",
+                "array"
+              ],
+              "items": {
+                "type": "string",
+                "maxLength": 100
+              }
+            }
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "id",
+          "url"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  ]
+}

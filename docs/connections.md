@@ -12,7 +12,7 @@ To let a tool use your account with a service, mention the service when you ask 
 
 The proposal says it **needs a new connection**, and Hewn builds the connection first, then the tool that uses it. Or start from the connection: **Connections → Add a connection**, name the service, and describe what you want from it.
 
-Four ship with Hewn, under **+ New** › **Or install** › **One of Hewn's tools**: [GitHub](#hewns-github-connection), [Telegram](#hewns-telegram-connection), [Todoist](#hewns-todoist-connection) and [Garmin](#hewns-garmin-connection).
+Five ship with Hewn, under **+ New** › **Or install** › **One of Hewn's tools**: [GitHub](#hewns-github-connection), [Telegram](#hewns-telegram-connection), [Todoist](#hewns-todoist-connection), [Garmin](#hewns-garmin-connection) and [Notion](#hewns-notion-connection).
 
 An agent you let make new tools can make a connection too. While it waits for [your approval](building-tools.md#your-approval), it's on Connections with the icon its build drew and the words **waits for your approval**, and in the [Inbox](using-hewn.md#the-inbox). Click it to open its build page, where you allow it or not.
 
@@ -106,6 +106,24 @@ Hewn's own Todoist connection reads your tasks, and changes them only by complet
 It has no operation that edits or deletes a task or a project. It asks to reach `api.todoist.com` and for your API token: in Todoist, **Settings › Integrations › Developer**, then **Copy API token**. Todoist's token can do anything in your account, so the connection's operations are what limit it. Paste it in the connection's **Set up** on Connections. A token Todoist refuses later (wrong, or reset) shows as **expired** there, with where to find it: paste the new one with **Replace** on the connection's page.
 
 On its own it shows nothing on Home. Ask for a tool that uses it ("Put my overdue Todoist tasks on Home"), or let an agent call it.
+
+## Hewn's Notion connection
+
+Hewn's own Notion connection reads your databases, ticks items off and adds items:
+- **list_databases:** the databases it can see, with their properties
+- **list_items:** a database's items, with their properties as plain values
+- **mark_done:** marks an item done, by its checkbox or its status (the first option in the status's **Complete** group), and changes nothing else on it; an item already done is left as it is
+- **add_item:** adds an item with its title and, if you give them, other properties; a select takes one of its options, and adds none
+
+It has no operation that deletes or archives, and none that changes an item's other properties.
+
+It asks to reach `api.notion.com` and for a key, of either kind:
+- **An internal connection token (recommended).** Make an internal connection for your workspace at [notion.so/profile/integrations](https://www.notion.so/profile/integrations) and copy its token. It sees only what you share with it: in Notion, open a database, then **•••** › **Connections**, and add the connection.
+- **A personal access token, the quick way.** Make one in Notion's settings. It sees what you see, with no sharing step, and runs out within a year.
+
+Paste it in the connection's **Set up** on Connections. While nothing is shared with an internal connection token, the connection shows as **connected** with how to share, and so does its list of databases: an empty answer isn't a broken connection. A key Notion refuses (wrong, revoked or run out) shows as **expired**, with where to make a new one.
+
+On its own it shows nothing on Home. Ask for a tool that uses it ("Show my open Notion tasks on Home"), or let an agent call it.
 
 ## Health
 
