@@ -383,7 +383,7 @@ async function deleteDialog(c) {
         again();
       },
     });
-    goOn(c.kind === "connection" ? "#/accounts" : "#/");
+    goOn(c.kind === "connection" ? "#/connections" : "#/");
   } catch (e) {
     fail(e);
   }

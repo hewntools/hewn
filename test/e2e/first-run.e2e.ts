@@ -1297,7 +1297,10 @@ export const operations = {
     const row = page.locator("li.account-row", { hasText: "Secret Echo" });
     try {
       const first = await submit();
+      // The page was called Accounts until 0.5.0: an old address opens Connections under its new one (#511).
       await page.goto(`${web}/#/accounts`);
+      await page.waitForURL(/#\/connections$/);
+      await page.getByRole("heading", { name: "Connections" }).waitFor();
       await row.getByText("waits for your approval").waitFor();
       if (!(await row.locator(".app-icon").count())) throw new Error("the row has no icon");
       if (await row.getByRole("button").count()) throw new Error("the row has a button");

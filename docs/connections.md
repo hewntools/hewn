@@ -2,7 +2,7 @@
 
 A **connection** is a [tool](concepts.md#tools) that wraps one service you have an account with: Todoist, GitHub, Notion, YNAB, a server at home. It's the only kind of tool that holds credentials. Other tools reach the service through the connection's [operations](concepts.md#tools), so a tool can do exactly what those operations allow: a GitHub connection without `delete_repo` can't delete a repository.
 
-Connections are on **Accounts**.
+They have a page of their own: **Connections** in the top bar.
 
 ## Getting one
 
@@ -10,11 +10,11 @@ Mention the service when you ask for a tool:
 
 > Put my overdue Todoist tasks on Home.
 
-The proposal says it **needs a new connection**, and Hewn builds the connection first, then the tool that uses it. Or start from the connection: **Accounts → Add a connection**, name the service, and describe what you want from it.
+The proposal says it **needs a new connection**, and Hewn builds the connection first, then the tool that uses it. Or start from the connection: **Connections → Add a connection**, name the service, and describe what you want from it.
 
 One ships with Hewn: [GitHub](#hewns-github-connection), under **+ New** › **Or install** › **One of Hewn's tools**.
 
-An agent you let make new tools can make a connection too. While it waits for [your approval](building-tools.md#your-approval), it's on Accounts with the icon its build drew and the words **waits for your approval**, and in the [Inbox](using-hewn.md#the-inbox). Click it to open its build page, where you allow it or not.
+An agent you let make new tools can make a connection too. While it waits for [your approval](building-tools.md#your-approval), it's on Connections with the icon its build drew and the words **waits for your approval**, and in the [Inbox](using-hewn.md#the-inbox). Click it to open its build page, where you allow it or not.
 
 When it's built, the connection asks you for what it needs (its [grants](concepts.md#grants)):
 - **hosts** it may reach, such as `api.todoist.com`
@@ -35,19 +35,19 @@ Hewn's own GitHub connection reads issues and writes nothing to GitHub:
 - **get_issue:** one issue with its state, labels, milestone and comments
 - **get_account:** whose token it holds
 
-It asks to reach `api.github.com` and for a fine-grained token. Make one at [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new): under **Repository access** choose **Public repositories**, and leave every permission off. GitHub then lets it read every public repository, and nothing else. Paste it in the connection's **Set up** on Accounts. A token GitHub refuses (wrong, expired or revoked) shows as **expired** there, with where to make a new one.
+It asks to reach `api.github.com` and for a fine-grained token. Make one at [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new): under **Repository access** choose **Public repositories**, and leave every permission off. GitHub then lets it read every public repository, and nothing else. Paste it in the connection's **Set up** on Connections. A token GitHub refuses (wrong, expired or revoked) shows as **expired** there, with where to make a new one.
 
 On its own it shows nothing on Home. Ask for a tool that uses it ("Show the open issues of hewntools/hewn on Home"), or let an agent call it.
 
 ## Health
 
-Each connection reports its health: **connected**, **expired** (sign in again) or **broken**. Accounts shows it for each, with the tools that use the connection. When one needs you, it's in the [Inbox](using-hewn.md#the-inbox) too.
+Each connection reports its health: **connected**, **expired** (sign in again) or **broken**. The **Connections** page shows it for each, with the tools that use the connection. When one needs you, it's in the [Inbox](using-hewn.md#the-inbox) too.
 
-![Accounts with two connections: Photo Library, expired and used by nothing yet, and Todo Service, connected and used by Tasks Today](images/accounts.png)
+![The Connections page with two connections: Photo Library, expired and used by nothing yet, and Todo Service, connected and used by Tasks Today](images/connections.png)
 
 ## A connection's page
 
-Click a connection on Accounts:
+Click a connection on the **Connections** page:
 - **Operations:** run any of them from a form, including `health`
 - **Used by:** the tools that call it
 - **Settings**, when it has any: sign in again, and its settings, with one Save
@@ -61,7 +61,7 @@ The page's head shows the connection's health and what it still needs (a key, a 
 ## From the terminal
 
 ```
-hewn accounts                  connections, their health, and what uses them
+hewn connections               connections, their health, and what uses them
 hewn connect <id>              give a tool its settings, keys and approval; sign in if it needs to
 hewn connect <id> --again      sign in anew
 hewn secrets list|set|rm <id> [NAME] [--from <path>]

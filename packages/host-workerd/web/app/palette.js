@@ -62,7 +62,7 @@ async function paletteItems() {
     place("Activity", "#/activity", "log calls history", "activity"),
     place("Builds", "#/activity?view=builds", "", "hammer"),
     place("Agents", "#/agents", "", "agent"),
-    place("Accounts", "#/accounts", "connections", "key"),
+    place("Connections", "#/connections", "accounts", "key"),
     ...SECTIONS.map(([k, label]) => place(`Settings › ${label}`, `#/settings/${k}`)),
     place("Settings › AI › Models", "#/settings/ai/models", "provider key budget spend tier", "chip"),
     // Hewn's tools come last: the ones you don't have yet, each with Install (to its page; nothing installs at once).

@@ -76,7 +76,7 @@ const forgetHanded = (drawn = false) => {
 
 /**
  * Keyboard shortcuts (desktop): single keys when you're not typing. Screens add their own with
- * onKey(); global ones: n new, h home, i inbox, a activity, b builds, g agents, u accounts,
+ * onKey(); global ones: n new, h home, i inbox, a activity, b builds, g agents, u connections,
  * , settings, ? this list.
  */
 const keyHandlers = new Map();
@@ -89,7 +89,7 @@ const SHORTCUTS = [
   ["a", "Activity", () => go("#/activity")],
   ["b", "Builds", () => go("#/activity?view=builds")],
   ["g", "Agents", () => go("#/agents")],
-  ["u", "Accounts", () => go("#/accounts")],
+  ["u", "Connections", () => go("#/connections")],
   [",", "Settings", () => go("#/settings")],
   ["/", "Search and commands (⌘K)", () => commandPalette()],
   ["?", "Shortcuts", () => shortcutsDialog()],
@@ -280,7 +280,7 @@ const HEWNS_TOOLS = "#/new/tools";
 const NAV = [
   ["Home", "#/", "home"],
   ["Agents", "#/agents", "agents"],
-  ["Accounts", "#/accounts", "accounts"],
+  ["Connections", "#/connections", "accounts"],
   ["Settings", "#/settings", "settings"],
 ];
 /**

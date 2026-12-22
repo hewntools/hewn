@@ -146,7 +146,7 @@ export interface ModelRequirement {
   model?: string;
   input?: ("text" | "image")[];
 }
-/** What a connection's required `health@1` reports. The platform calls it for Accounts. */
+/** What a connection's required `health@1` reports. The platform calls it for the Connections page. */
 export const HEALTH_STATUSES = ["connected", "expired", "broken"] as const;
 /**
  * A connection's optional `connect` operation: the owner's sign-in step (e.g. email + password,
