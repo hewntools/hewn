@@ -38,7 +38,7 @@ export function originOf(req: Request, isPublic: boolean): Origin {
 /** The 401 an unauthenticated MCP request gets: where to find the authorization server. */
 export function challenge(origin: Origin): Response {
   return json(401, { error: "unauthenticated", message: "Connect to Hewn with OAuth: the owner approves the agent in Hewn" }, {
-    "www-authenticate": `Bearer resource_metadata="${origin.url}/.well-known/oauth-protected-resource/mcp", scope="discover invoke create modify"`,
+    "www-authenticate": `Bearer resource_metadata="${origin.url}/.well-known/oauth-protected-resource/mcp", scope="${SCOPES.join(" ")}"`,
   });
 }
 

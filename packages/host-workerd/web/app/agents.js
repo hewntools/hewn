@@ -60,6 +60,8 @@ const SCOPES = [
   ["invoke", "Use them", "use tools"],
   ["create", "Make new ones", "make tools"],
   ["modify", "Change existing ones", "change tools"],
+  // Apart from the rest: the Inbox names other agents and what they asked for.
+  ["inbox", "See what waits for you", "see what waits for you"],
 ];
 /** What happens to an agent's new tools and changes once they pass the checks (its approval mode): its name, and a line under it. */
 const APPROVAL = [
@@ -69,7 +71,7 @@ const APPROVAL = [
 /** Scopes in words: "see, use, make". */
 const scopeWords = (scopes) => {
   const s = new Set(scopes);
-  const parts = [s.has("discover") && "see", s.has("invoke") && "use", s.has("create") && "make", s.has("modify") && "change"].filter(Boolean);
+  const parts = [s.has("discover") && "see", s.has("invoke") && "use", s.has("create") && "make", s.has("modify") && "change", s.has("inbox") && "read the Inbox"].filter(Boolean);
   return parts.length ? parts.join(", ") : "no access";
 };
 /** Its tools in words: "every tool except Aurora Watch, Gift Ideas", "only Running Log", or "" for every tool. Deleted tools aren't named. */
@@ -444,7 +446,7 @@ async function agentRequestSheet(p, { inline } = {}) {
     const added = p.current && !p.current.scopes.includes(scope);
     // "Change existing ones" stays amber on purpose: an agent that can change tools can change what
     // the code behind your data does (owner, 2026-10-19).
-    return { pill: kindTag(scope === "discover" || scope === "invoke" ? "use" : "make", scope === "modify" ? "warn" : ""), main: h("span", {}, text), sub: added ? "New: it doesn't have this now" : null, control: sw };
+    return { pill: kindTag(scope === "discover" || scope === "invoke" || scope === "inbox" ? "use" : "make", scope === "modify" ? "warn" : ""), main: h("span", {}, text), sub: added ? "New: it doesn't have this now" : null, control: sw };
   });
   const extra = h(
     "div",

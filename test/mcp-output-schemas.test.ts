@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { Validator } from "@cfworker/json-schema";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { AGENT_TOOLS } from "@hewntools/spec/agents.ts";
+import { AGENT_TOOLS, SCOPES } from "@hewntools/spec/agents.ts";
 import { serverUrl } from "@hewntools/test-host/server.ts";
 import { join } from "node:path";
 import { FIXTURES, installFrom, installSeed, serve, setup, TOKENS } from "./helpers.ts";
@@ -24,7 +24,9 @@ test("each one's results match it, as structured content and the same as text", 
   // The SDK's client checks each result against its tool's outputSchema once it has listed the tools, as apps do.
   const c = new Client({ name: "agent", version: "0" });
   try {
-    await c.connect(new StreamableHTTPClientTransport(new URL(serverUrl(server)), { requestInit: { headers: { Authorization: `Bearer ${TOKENS.claude}` } } }));
+    // Every scope, so every tool is listed.
+    const token = t.platform.agentStore.issue(t.platform.agentStore.approveDirect("every-scope", [...SCOPES])).access_token;
+    await c.connect(new StreamableHTTPClientTransport(new URL(serverUrl(server)), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }));
     const tools = (await c.listTools()).tools;
     for (const s of AGENT_TOOLS) assert.deepEqual(tools.find((x) => x.name === s.name)!.outputSchema, s.outputSchema, `${s.name}: listed as the spec has it`);
 
@@ -54,6 +56,7 @@ test("each one's results match it, as structured content and the same as text", 
     await call("schedules_propose", { capabilityId: "running-log", operation: "get_summary", cadence: "daily 07:00" });
     await call("schedules_list", {});
     await call("capabilities_request_access", { capabilityId: "running-log", note: "to test" });
+    assert.ok((await call("inbox_list", {})).total >= 1, "the schedule proposed waits");
 
     const pack = await call("capabilities_pack", { kind: "modify", capabilityId: "running-log" });
     const files = pack.files.filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|owner-instructions\/)/.test(f.path));

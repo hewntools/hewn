@@ -28,7 +28,7 @@ import { defaultPasses } from "@hewntools/core/passes.ts";
 import { agentModels, HOSTED_HOME_IDLE_MINUTES, intakeJob, jobModel, type ModelCatalog, type Settings, settingsProblems, type SurfaceHost, TOOL_DATA_LIMIT_MB, toolDataLimitMB } from "./surface/host.ts";
 import { CLIENT_IP_HEADER, gatePublic, PROXY_CLIENT_IP_HEADER, PROXY_SECRET_HEADER, PUBLIC_HEADER, RateLimiter } from "./surface/public.ts";
 import { fetchLink } from "./surface/fetch-link.ts";
-import { NO_READER } from "./surface/web.ts";
+import { inboxList, NO_READER } from "./surface/web.ts";
 // Text modules, embedded by the supervisor's config.
 // @ts-expect-error text module
 import BRIEF from "./builder-brief.md";
@@ -710,7 +710,7 @@ export class HewnDO extends DurableObject<Env> {
             }
           : {}),
       });
-      this.sessions = new McpSessions(this.platform, (m) => console.log(`[${new Date().toISOString()}] ${m}`), (p) => this.surfaceHost().asset(p));
+      this.sessions = new McpSessions(this.platform, (m) => console.log(`[${new Date().toISOString()}] ${m}`), (p) => this.surfaceHost().asset(p), (origin) => inboxList(this.platform, this.surfaceHost(), origin));
       await this.armAlarm();
       // What was written down as running when this process ended goes: tool code runs in the tools process, so
       // none of it made this one stop (a stall there is told as it happens, /_admin/tools-stalled).

@@ -3,7 +3,7 @@
 // URL is set (see site.ts; passkey sign-in exists only there). Principal = the owner (kind "user"), so
 // owner actions (secrets, grants, agents, settings, connecting local agent harnesses) are
 // available here, unlike for agents. Install and service management stay CLI-only.
-import type { Agent, Scope } from "@hewntools/core/auth.ts";
+import { type Agent, type Scope, WEB_USER } from "@hewntools/core/auth.ts";
 import { AGENT_POINTER } from "../pointer.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
 import { readSummary } from "@hewntools/core/bundle.ts";
@@ -1234,11 +1234,56 @@ const usdText = (n: number) => `$${n >= 10 ? Math.round(n) : n.toFixed(2).replac
  * and (with `recent`) the last few Activity rows. Each "needs" row opens its own sheet.
  */
 async function inbox(platform: Platform, host: SurfaceHost, owner: Agent, recent: boolean) {
+  const builds = recentBuilds(platform, owner);
+  const needs = await needsOf(platform, host, owner, builds);
+  // A tool in its first build isn't listed yet: its reserved name, not its id.
+  const caps = platform.list(owner);
+  const nameOf = (id: string) => platform.registry.getCapability(id)?.displayName ?? caps.find((c) => c.id === id)?.name ?? platform.registry.getCapability(id)?.name ?? id;
+  const building = builds
+    .filter((b) => LIVE.has(b.status))
+    .map((b) => ({ buildId: b.buildId, capabilityId: b.capabilityId, name: platform.registry.getCapability(b.capabilityId) ? nameOf(b.capabilityId) : String(b.request?.name ?? b.capabilityId), kind: b.kind, status: b.status, step: b.step ?? null, tests: b.tests ?? b.step?.tests ?? null, dependsOn: b.dependsOn ?? null, queued: !!b.queued }));
+  return { needs, building, ...(recent ? { recent: (await activity(platform, owner, { limit: 6 })).items } : {}) };
+}
+
+/** The builds the Inbox looks at: the last 60. */
+const recentBuilds = (platform: Platform, owner: Agent) => platform.registry.recentBuilds(60).map((id) => platform.getBuild(owner, id));
+
+/** Where the owner deals with an Inbox item in the web client: the page its row leads to, else Home, where the Inbox is. */
+export function inboxLink(n: InboxItem): string {
+  const enc = encodeURIComponent;
+  if ((n.kind === "build" || n.kind === "review") && n.buildId) return `/#/b/${enc(n.buildId)}`;
+  if (n.kind === "agent" || n.kind === "key-lock") return "/#/agents";
+  if (n.kind === "builder-model" || n.kind === "builder-sign-in") return "/#/settings/ai";
+  if (n.kind === "model-key" || (n.kind === "spend" && !n.capabilityId)) return "/#/settings/ai/models";
+  if (n.kind !== "confirmation" && n.capabilityId) return `/#/c/${enc(n.capabilityId)}`;
+  return "/#/";
+}
+
+/**
+ * What waits for the owner, for an agent with the `inbox` scope (`inbox_list`): the Inbox's rows ("Needs you"), the same
+ * ones in the same order, each with a link into the web client (on `origin`, the address the agent reached Hewn at,
+ * where there is one), and counts by kind. Read-only: nothing in it approves or changes anything.
+ */
+export async function inboxList(platform: Platform, host: SurfaceHost, origin?: string) {
+  const items = (await needsOf(platform, host, WEB_USER, recentBuilds(platform, WEB_USER))).map((n) => ({
+    kind: n.kind,
+    title: n.title,
+    detail: n.detail,
+    severity: n.severity,
+    ...(n.at ? { at: n.at } : {}),
+    link: `${origin ?? ""}${inboxLink(n)}`,
+  }));
+  const counts: Record<string, number> = {};
+  for (const n of items) counts[n.kind] = (counts[n.kind] ?? 0) + 1;
+  return { items, counts, total: items.length };
+}
+
+/** The Inbox's "Needs you": everything that waits for the owner, most urgent first. */
+async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, builds: ReturnType<typeof recentBuilds>): Promise<InboxItem[]> {
   const needs: InboxItem[] = [];
   const caps = platform.list(owner);
   // A tool in its first build isn't listed yet: its reserved name, not its id.
   const nameOf = (id: string) => platform.registry.getCapability(id)?.displayName ?? caps.find((c) => c.id === id)?.name ?? platform.registry.getCapability(id)?.name ?? id;
-  const builds = platform.registry.recentBuilds(60).map((id) => platform.getBuild(owner, id));
   const live = new Set(builds.filter((b) => LIVE.has(b.status)).map((b) => b.capabilityId));
   const agents = new Map(platform.agents(owner).map((a) => [a.id, a.name]));
   const who = (id: string) => (id === "web" || id === "user" || id.startsWith("ui:") ? "You" : agents.get(id) ?? id);
@@ -1344,11 +1389,7 @@ async function inbox(platform: Platform, host: SurfaceHost, owner: Agent, recent
   for (let i = needs.length - 1; i >= 0; i--) if (ABOUT_THE_TOOL.has(needs[i].kind) && needs[i].capabilityId && platform.registry.getCapability(needs[i].capabilityId!)?.archivedAt) needs.splice(i, 1);
   const order = { danger: 0, warn: 1, info: 2 };
   needs.sort((a, b) => (a.kind === "confirmation" ? -1 : b.kind === "confirmation" ? 1 : 0) || order[a.severity] - order[b.severity] || (b.at ?? "").localeCompare(a.at ?? ""));
-
-  const building = builds
-    .filter((b) => LIVE.has(b.status))
-    .map((b) => ({ buildId: b.buildId, capabilityId: b.capabilityId, name: platform.registry.getCapability(b.capabilityId) ? nameOf(b.capabilityId) : String(b.request?.name ?? b.capabilityId), kind: b.kind, status: b.status, step: b.step ?? null, tests: b.tests ?? b.step?.tests ?? null, dependsOn: b.dependsOn ?? null, queued: !!b.queued }));
-  return { needs, building, ...(recent ? { recent: (await activity(platform, owner, { limit: 6 })).items } : {}) };
+  return needs;
 }
 
 /** The model the owner picked for a job, when its CLI names a successor. Gone once the owner picks another. */

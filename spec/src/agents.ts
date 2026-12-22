@@ -4,8 +4,11 @@
 // resource for widgets. A host offers an agent only the tools its granted scopes allow. See agents.md.
 import type { JSONSchema } from "./manifest.ts";
 
-/** What an agent may do, granted by the owner when it connects (and narrowable later). */
-export const SCOPES = ["discover", "invoke", "create", "modify"] as const;
+/**
+ * What an agent may do, granted by the owner when it connects (and narrowable later). `inbox`: read what waits for the
+ * owner (`inbox_list`), apart from the rest, since its rows name other agents and their requests.
+ */
+export const SCOPES = ["discover", "invoke", "create", "modify", "inbox"] as const;
 export type Scope = (typeof SCOPES)[number];
 
 /** The server's instructions; the host appends the agent's visible tools (as in `catalog` below). */
@@ -237,6 +240,27 @@ const OUT = {
   ),
   access: result({ ...readiness, requested: { type: "boolean" } }, ["ready", "requested"]),
   schedules: result({ schedules: list(schedule) }, ["schedules"]),
+  inbox: result(
+    {
+      items: list(
+        result(
+          {
+            kind: text("What it is about: confirmation, key-lock, agent, review, build, schedule, suspended, grant, connection, model, model-key, spend, builder-model, builder-sign-in or release (more may come)"),
+            title: text("What it is about, as the Inbox names it: a tool's, an agent's or a connection's name, written by whoever made it"),
+            detail: text("What waits, in the Inbox's words"),
+            severity: { type: "string", enum: ["danger", "warn", "info"], description: "danger: something is stopped or refused until the owner acts; warn: it waits for the owner; info: it only tells" },
+            at: text("When it began, where Hewn knows (ISO 8601)"),
+            link: text("Where the owner deals with it in Hewn's web client"),
+          },
+          ["kind", "title", "detail", "severity", "link"],
+        ),
+        "As the Inbox orders them: an agent's call waiting for confirmation first, then by severity, newest first",
+      ),
+      counts: { type: "object", additionalProperties: integer, description: "How many items of each kind" },
+      total: integer,
+    },
+    ["items", "counts", "total"],
+  ),
 };
 
 export const AGENT_TOOLS: AgentTool[] = [
@@ -524,10 +548,20 @@ export const AGENT_TOOLS: AgentTool[] = [
     inputSchema: obj({ buildId }, ["buildId"]),
   },
   {
+    name: "inbox_list",
+    title: "List what waits for the owner",
+    outputSchema: OUT.inbox,
+    annotations: { readOnlyHint: true },
+    scopes: ["inbox"],
+    description:
+      "List what waits for the owner in Hewn's Inbox: agents' calls and connections to approve, tools to review, failed builds, tools that need access, settings or a model, schedules, spend caps and notices, with counts by kind. Use it to tell the owner what needs them. Read-only: nothing here approves or changes anything, and each item's link is where the owner deals with it, in Hewn's web client.",
+    inputSchema: obj({}),
+  },
+  {
     name: "hewn_docs",
     title: "Read Hewn's docs",
     annotations: { readOnlyHint: true },
-    scopes: ["discover", "invoke", "create", "modify"],
+    scopes: ["discover", "invoke", "create", "modify", "inbox"],
     description:
       "Read Hewn's own documentation: what Hewn is and how it works (tools, connections, grants, building and changing tools, agents and scopes, models, schedules, widgets, data and backups, remote access, troubleshooting), and the spec for tools and agents (the manifest, operations, ctx, the ABI, these MCP tools). Use it when the user asks how Hewn works or what it can do, instead of guessing. No input: the pages and their sections. query: the sections that best match. page: one page's markdown, or one section of it. Read-only.",
     inputSchema: obj({
