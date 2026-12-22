@@ -625,7 +625,7 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
   log(`secrets key: ${secretsKey.source}`);
   /** A key handed in is never written to the data folder, not even for a moment: its folder must be one off the disk. */
   const handedIn = secretsKey.source === "given";
-  const offDisk = "a secrets key handed in never goes to the data folder: set HEWN_SECRETS_DIR to a folder in memory (tmpfs) outside the Hewn home";
+  const offDisk = `a secrets key handed in never goes to the data folder: set HEWN_SECRETS_DIR to a folder outside the Hewn home${osPlatform() === "linux" ? ", in memory (tmpfs)" : " (macOS has no folder in memory Hewn can use)"}`;
   await buildHost(data);
   // workerd's secret files (the secrets key among them), written before each start and gone once it answers: in the
   // runtime folder on Linux (in memory) or HEWN_SECRETS_DIR, so they never reach the data disk; else in the data dir.
@@ -676,8 +676,8 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
     return ownFolder;
   };
   secretsHome();
-  // A home moving from master.key to the same key handed in: the file goes once this start has passed its checks.
-  secretsKey.retire?.();
+  // A key handed in is noted in the home (and a master.key it moved from goes) once this start has passed its checks.
+  secretsKey.settle?.();
   /** Where they're kept outside the data dir (or would be: a start may fall back), for the workerd sandboxes. */
   const secretsPlace = ownFolder ?? secretsAt;
   const adminToken = randomBytes(24).toString("hex");

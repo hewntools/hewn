@@ -40,7 +40,7 @@ npm install -g @openai/codex && codex login --device-auth
 
 `hewn doctor` checks it.
 
-Each time workerd starts, it reads the secrets key and its tokens from short-lived files, removed once it answers. On Linux they're written to your runtime folder (`$XDG_RUNTIME_DIR`, usually `/run/user/<uid>`, kept in memory) when it's there and only you can open it; otherwise (and on macOS) to Hewn's data folder. If the runtime folder is gone by a later start (Linux removes it when you log out, unless lingering is on: `sudo loginctl enable-linger $USER`), that start uses the data folder and `hewn.log` says so; the same if the runtime folder doesn't pass the checks below. `hewn doctor` shows where they go, and why a start failed if one did. To choose where (on macOS too), set `HEWN_SECRETS_DIR` in `hewn serve`'s environment to an absolute path: on Linux, a folder of yours in memory (tmpfs) is a good choice. (macOS has no tmpfs, and a RAM disk there usually ignores ownership, so Hewn won't use one.) Hewn writes into a folder of its own inside it, which only you can open, and the builders can't read it. It won't start if others can open that folder, or change one above it (a folder others can write in needs the sticky bit, as `/tmp` has).
+Each time workerd starts, it reads the secrets key and its tokens from short-lived files, removed once it answers. On Linux they're written to your runtime folder (`$XDG_RUNTIME_DIR`, usually `/run/user/<uid>`, kept in memory) when it's there and only you can open it; otherwise (and on macOS) to Hewn's data folder, unless the secrets key is [handed in at start](data.md#the-secrets-key): then they never go there, and Hewn doesn't start until `HEWN_SECRETS_DIR` names a folder for them. If the runtime folder is gone by a later start (Linux removes it when you log out, unless lingering is on: `sudo loginctl enable-linger $USER`), that start uses the data folder and `hewn.log` says so; the same if the runtime folder doesn't pass the checks below. `hewn doctor` shows where they go, and why a start failed if one did. To choose where (on macOS too), set `HEWN_SECRETS_DIR` in `hewn serve`'s environment to an absolute path: on Linux, a folder of yours in memory (tmpfs) is a good choice. (macOS has no tmpfs, and a RAM disk there usually ignores ownership, so Hewn won't use one.) Hewn writes into a folder of its own inside it, which only you can open, and the builders can't read it. It won't start if others can open that folder, or change one above it (a folder others can write in needs the sticky bit, as `/tmp` has).
 
 ## 1. Set the public URL
 
@@ -96,6 +96,9 @@ For a public listener that others can reach, or a Hewn you run for someone else.
 | Variable | What it does |
 | --- | --- |
 | `HEWN_PUBLIC_PORT` | the public listener's port (default: the local port + 1) |
+| `HEWN_PUBLIC_LISTEN` | where the public listener answers too, as `hewn url --listen` sets, and over it ([Hewn in Docker](docker.md) sets `0.0.0.0`) |
+| [`HEWN_SECRETS_KEY_FILE`](data.md#the-secrets-key) | the file Hewn's secrets key is handed in by, at each start |
+| [`HEWN_SECRETS_DIR`](#0-hewn-and-a-builder-on-the-server) | where workerd's short-lived secret files go |
 | [`HEWN_PROXY_SECRET_FILE`](#only-through-your-proxy-hewn_proxy_secret) (or `HEWN_PROXY_SECRET`) | refuses requests that didn't come through your proxy |
 | [`HEWN_PROXY_CLIENT_IP=1`](#only-through-your-proxy-hewn_proxy_secret) | rate limits per visitor, from the address your proxy sends |
 | [`HEWN_HOSTED=1`](#running-hewn-for-someone-else-hewn_hosted) | runs Hewn for an owner with no terminal on the machine |

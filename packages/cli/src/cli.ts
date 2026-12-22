@@ -12,7 +12,7 @@ import { BUILDERS, cliIntake, isCliAgent } from "./builders/cli-agents.ts";
 import { startMetrics } from "./supervisor/metrics.ts";
 import { idleLine } from "./supervisor/idle.ts";
 import { connect, type PlatformClient, supervisorInfo } from "./cli-client.ts";
-import { initConfig, readConfig, unreadJobsLine, writeConfig } from "./config.ts";
+import { initConfig, publicListenFromEnv, readConfig, unreadJobsLine, writeConfig } from "./config.ts";
 import { leftoverWorkerd, staleSupervisor, startMark } from "./pids.ts";
 import { CLAUDE_TERMS_ASK, CLAUDE_TERMS_URL, claudeSignedIn, claudeSignIn, claudeSignInCommand, claudeSignInUnclear } from "./builders/sign-in.ts";
 import { formatChecks, runDoctor } from "./doctor.ts";
@@ -232,7 +232,7 @@ async function main() {
         home,
         port,
         publicPort: process.env.HEWN_PUBLIC_PORT ? Number(process.env.HEWN_PUBLIC_PORT) : undefined,
-        publicListen: readConfig(home).publicListen,
+        publicListen: publicListenFromEnv() ?? readConfig(home).publicListen,
         builders: remote ? { ...BUILDERS, remote: remoteBuilder(remote) } : BUILDERS,
         intake: (which, run, apiKey) => {
           if (which === "remote") {
@@ -1005,7 +1005,8 @@ async function urlCommand(c: PlatformClient) {
     const before = readConfig(home).publicListen;
     const after = writeConfig(home, { publicListen: listen === "off" ? null : listen }).publicListen;
     console.log(after ? `The public listener will also answer on ${after}:${port + 1}, for a reverse proxy on another machine.` : "The public listener will answer on this machine only (127.0.0.1).");
-    if (after !== before) console.log("Restart Hewn to apply it: hewn service restart\n");
+    if (publicListenFromEnv()) console.log(`HEWN_PUBLIC_LISTEN (${publicListenFromEnv()}) is set in Hewn's environment, and it wins while set.\n`);
+    else if (after !== before) console.log("Restart Hewn to apply it: hewn service restart\n");
   }
   if (value || flag("clear")) {
     const r = await c.call("setPublicUrl", flag("clear") ? null : value);
@@ -1017,15 +1018,17 @@ async function urlCommand(c: PlatformClient) {
     console.log("No public URL: Hewn's web client is only on this machine (hewn open).\nTo use Hewn from your phone or another computer, give it an address you own:\n  hewn url https://hewn.example.com");
     return;
   }
-  const network = readConfig(home).publicListen;
-  const listener = network ? `${network}:${port + 1}` : `127.0.0.1:${port + 1}`;
+  // In Hewn's Docker image the proxy reaches the port the compose file publishes on the machine Docker runs on.
+  const docker = process.env.HEWN_CONTAINER === "docker";
+  const network = docker ? undefined : (publicListenFromEnv() ?? readConfig(home).publicListen);
+  const listener = network ? `${network}:${port + 1}` : `127.0.0.1:${port + 1}${docker ? " (the port the compose file publishes)" : ""}`;
   const host = new URL(url).host;
   const [record] = dnsRecords(url);
   console.log(`Public URL: ${url}  (sign another device in to Hewn as you: hewn open --print, or hewn open <id> --print at a tool's page)\n`);
   console.log(`1. DNS: ${record.name} → ${record.value} (an A record at your DNS provider).\n`);
   console.log(`2. HTTPS: a reverse proxy for ${host}, forwarding to ${listener} (keep the Host header). Caddy:\n`);
   console.log(`     ${host} {\n       reverse_proxy ${listener}\n     }\n`);
-  if (!network) console.log("   Caddy on another machine? hewn url --listen <this machine's LAN address>, then restart Hewn.\n");
+  if (!network && !docker) console.log("   Caddy on another machine? hewn url --listen <this machine's LAN address>, then restart Hewn.\n");
   console.log("   (Or a named cloudflared tunnel for this name. See docs/remote-access.md.)\n");
   console.log("3. Sign in from your phone or laptop: hewn open --print (here, over SSH), then add a passkey there.");
 }

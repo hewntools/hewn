@@ -1,0 +1,88 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# `hewn` in Hewn's Docker image (docs/docker.md): the container's command, and what `docker compose exec hewn hewn …`
+# runs. Started as root, it hands the secrets key to the hewn user in memory and runs Hewn as that user, with no
+# capabilities; Hewn itself never runs as root. `serve` doesn't start without the key or the sandbox.
+set -eu
+HEWN=/usr/local/bin/hewn
+ID=10001
+SOURCE=/run/secrets/hewn_key # the compose file's secret
+RUN=/run/hewn                # the compose file's tmpfs: the key and workerd's secret files, in memory only
+
+refuse() {
+  printf 'hewn: %s\n' "$*" >&2
+  exit 78
+}
+here=$(cat /proc/sys/kernel/hostname)
+on() { awk -v p="$1" '$2 == p { found = 1 } END { exit !found }' /proc/mounts; }
+as_hewn() {
+  if [ "$(id -u)" = 0 ]; then
+    exec env HOME=/home/hewn USER=hewn LOGNAME=hewn setpriv --reuid="$ID" --regid="$ID" --init-groups --bounding-set=-all --no-new-privs -- "$@"
+  fi
+  exec "$@"
+}
+
+# The sandbox Hewn runs tools and builders in: bubblewrap, which Docker's defaults stop. Tried as the hewn user.
+sandbox() {
+  probe="bwrap --ro-bind / / --dev /dev --proc /proc --unshare-user-try --unshare-pid true"
+  if [ "$(id -u)" = 0 ]; then
+    out=$(setpriv --reuid="$ID" --regid="$ID" --init-groups -- $probe 2>&1) && return 0
+  else
+    out=$($probe 2>&1) && return 0
+  fi
+  missing=""
+  grep -Eq '^Seccomp:[[:space:]]*2' /proc/self/status && missing="seccomp=unconfined"
+  if on /proc/kcore || awk '$2 == "/proc/sys" && $4 ~ /(^|,)ro(,|$)/ { f = 1 } END { exit !f }' /proc/mounts; then
+    missing="${missing:+$missing, }systempaths=unconfined"
+  fi
+  if cat /proc/self/attr/apparmor/current /proc/self/attr/current 2>/dev/null | grep -q docker-default; then
+    missing="${missing:+$missing, }apparmor=unconfined"
+  fi
+  why="${missing:+missing security_opt: $missing}"
+  refuse "Hewn's sandbox can't run in this container (${why:-bwrap: $(echo "$out" | head -1)}): the compose file sets seccomp=unconfined and systempaths=unconfined, for this container only; docs/docker.md says what they switch off"
+}
+
+if [ "${1:-serve}" = serve ]; then
+  sandbox
+fi
+
+# One Hewn per home. A Hewn in another container (docker compose run) can't see this one's process or reach its port,
+# so it would start beside it, or restore under it: `serve` holds a lock on the home while it runs (an open file, kept
+# by Hewn), and a command from another container doesn't run while it's held.
+LOCK="$HEWN_HOME/.serve-lock"
+if [ -d "$HEWN_HOME" ]; then
+  if [ "${1:-serve}" = serve ]; then
+    [ -e "$LOCK" ] || { : >"$LOCK" && chmod 644 "$LOCK"; }
+    [ "$(id -u)" != 0 ] || chown "$ID:$ID" "$LOCK"
+    exec 9<"$LOCK"
+    flock -n 9 || refuse "another Hewn runs on this home (container $(cat "$LOCK")): stop it first (docker compose stop), or run your command in it: docker compose exec hewn hewn <command>"
+    printf '%s\n' "$here" >"$LOCK"
+  elif [ -e "$LOCK" ] && ! flock -n "$LOCK" true && [ "$(cat "$LOCK")" != "$here" ]; then
+    refuse "Hewn runs on this home in another container: run this in it (docker compose exec hewn hewn $*), or stop it first (docker compose stop)"
+  fi
+fi
+
+if [ "$(id -u)" = 0 ]; then
+  if [ -e "$SOURCE" ]; then
+    on "$RUN" || refuse "no tmpfs at $RUN, where the secrets key is kept in memory: the compose file's tmpfs line makes it (docs/docker.md)"
+    case "$(stat -L -c %a "$SOURCE")" in
+      *00) ;;
+      *) refuse "others can read the secrets key's file on the host: chmod 600 hewn.key" ;;
+    esac
+    chown "$ID:$ID" "$RUN" && chmod 700 "$RUN"
+    install -m 0400 -o "$ID" -g "$ID" "$SOURCE" "$RUN/key"
+  elif [ "${1:-serve}" = serve ]; then
+    refuse "no secrets key is handed in: make one next to the compose file with (umask 077; head -c 32 /dev/urandom | base64 > hewn.key), keep it safe (Hewn keeps no copy), and start again. docs/docker.md"
+  fi
+  # A command run beside a started Hewn (docker compose exec) takes the key it was handed.
+  if [ -f "$RUN/key" ]; then
+    export HEWN_SECRETS_KEY_FILE="$RUN/key" HEWN_SECRETS_DIR="$RUN"
+  fi
+  if [ "${1:-serve}" = serve ]; then
+    for d in "$HEWN_HOME" "$HEWN_HOME-backups" "$HEWN_BUILDER_HOME"; do
+      [ ! -e "$d" ] || [ "$(stat -c %u "$d")" = "$ID" ] || refuse "$d isn't the hewn user's (uid $ID): a named volume is; for a folder of the host, sudo chown -R $ID:$ID it"
+    done
+  fi
+fi
+
+as_hewn "$HEWN" "$@"

@@ -1,0 +1,9 @@
+# What docker/Dockerfile's build doesn't need (docs/docker.md).
+.git
+.worktrees
+node_modules
+build
+data
+backups
+.smoke-home
+test-results

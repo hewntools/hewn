@@ -9,9 +9,11 @@
 // A home keeps the place its key is in: one with a master.key file goes on using it, even if a
 // keyring turns up later (a new key there couldn't decrypt the secrets the old one encrypted).
 // A new key is made only for a home that holds no secrets yet: one that holds some and has no key
-// doesn't start, so they are never made unreadable without the owner's word.
+// doesn't start, so they are never made unreadable without the owner's word. A handed-in key is checked
+// the same way: one that isn't the home's (it opens none of its secrets, or not the check value the
+// home keeps of it in secrets-key.json) doesn't start until the owner says it's the home's new key.
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { chmodSync, existsSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { platform } from "node:os";
 import { join } from "node:path";
@@ -108,7 +110,7 @@ let taken: string | undefined;
  * that would inherit it; `masterKey` reads it from here.
  */
 export function takeHandedInKey(env: NodeJS.ProcessEnv = process.env) {
-  if (env.HEWN_SECRETS_KEY) taken = env.HEWN_SECRETS_KEY;
+  taken = env.HEWN_SECRETS_KEY || undefined;
   delete env.HEWN_SECRETS_KEY;
 }
 const inEnv = (env: NodeJS.ProcessEnv) => env.HEWN_SECRETS_KEY ?? (env === process.env ? taken : undefined);
@@ -140,14 +142,102 @@ function handedIn(root: string, env: NodeJS.ProcessEnv): string {
     if (existsSync(keyFile(root)) && realpathSync(keyFile(root)) === realpathSync(path)) {
       throw new Error(`HEWN_SECRETS_KEY_FILE (${path}) is this home's own master.key: copy it outside the Hewn home and hand in that copy`);
     }
-    key = checked(readFileSync(path, "utf8"), `in HEWN_SECRETS_KEY_FILE (${path})`);
+    const home = realpathSync(root);
+    if (realpathSync(path).startsWith(`${home}/`)) throw new Error(`HEWN_SECRETS_KEY_FILE (${path}) is in the Hewn home, where its data (and a volume, in a container) would hold the key: keep it outside`);
+    let text: string;
+    try {
+      text = readFileSync(path, "utf8");
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      throw new Error(`HEWN_SECRETS_KEY_FILE (${path}) can't be read${code === "EACCES" ? ` by this user (uid ${process.getuid?.()}; the file is uid ${st.uid}'s, mode ${(st.mode & 0o777).toString(8)})` : `: ${(e as Error).message}`}: make it this user's, mode 600`);
+    }
+    key = checked(text, `in HEWN_SECRETS_KEY_FILE (${path})`);
   } else if (inEnv(env)) {
     key = checked(inEnv(env)!, "in HEWN_SECRETS_KEY");
   } else {
-    throw new Error("no secrets key is handed in (HEWN_KEY_SOURCE=given): set HEWN_SECRETS_KEY_FILE to a file that holds it (hewn secrets-key new <file> makes one)");
+    throw new Error(`no secrets key is handed in, and this Hewn takes it at start: set HEWN_SECRETS_KEY_FILE to the file that holds it (${inContainer() ? "the compose file's secret hewn_key; docs/docker.md" : "hewn secrets-key new <file> makes one"})`);
   }
   delete env.HEWN_SECRETS_KEY;
   return key;
+}
+
+/** In Hewn's Docker image (it sets HEWN_CONTAINER): commands are named as `docker compose` runs them. */
+const inContainer = () => process.env.HEWN_CONTAINER === "docker";
+/** The one way on when a key is lost, or a new key is to be this home's. */
+const newKeyCommand = () => (inContainer() ? "docker compose run --rm hewn secrets-key new --yes" : "hewn secrets-key new --yes");
+
+/**
+ * What a home that takes its key handed in keeps of it (secrets-key.json): that it does, and a check value, the
+ * constant below encrypted with the key (never the key), so a start on another key is told apart. Not in backups.
+ */
+const RECORD = "secrets-key.json";
+const CHECK = "hewn secrets key check";
+interface KeyRecord {
+  source: "given";
+  check: string;
+}
+function readRecord(root: string): KeyRecord | undefined {
+  try {
+    const r = JSON.parse(readFileSync(join(root, RECORD), "utf8"));
+    return r?.source === "given" && typeof r.check === "string" ? r : undefined;
+  } catch {
+    return undefined;
+  }
+}
+function writeRecord(root: string, key: string) {
+  const iv = randomBytes(12);
+  const c = createCipheriv("aes-256-gcm", Buffer.from(key, "base64"), iv);
+  const sealed = Buffer.concat([iv, c.update(CHECK, "utf8"), c.final(), c.getAuthTag()]);
+  writeFileSync(join(root, RECORD), JSON.stringify({ source: "given", check: sealed.toString("base64") } satisfies KeyRecord, null, 2) + "\n", { mode: 0o600 });
+}
+/** AES-256-GCM as workerd's secret store seals (the tag after the ciphertext): whether `key` opens it. */
+function opens(key: string, iv: Buffer, sealed: Buffer, aad?: string): string | undefined {
+  try {
+    const d = createDecipheriv("aes-256-gcm", Buffer.from(key, "base64"), iv);
+    if (aad !== undefined) d.setAAD(Buffer.from(aad, "utf8"));
+    d.setAuthTag(sealed.subarray(sealed.length - 16));
+    return Buffer.concat([d.update(sealed.subarray(0, sealed.length - 16)), d.final()]).toString("utf8");
+  } catch {
+    return undefined;
+  }
+}
+const opensCheck = (key: string, check: string) => {
+  const b = Buffer.from(check, "base64");
+  return b.length > 28 && opens(key, b.subarray(0, 12), b.subarray(12)) === CHECK;
+};
+
+/** Each owner database of this home (Hewn's own, where workerd keeps the secrets), open read-only. */
+function ownerDatabases<T>(root: string, each: (db: DatabaseSync) => T, what: string): T[] {
+  const dir = join(root, "workerd", "do", STORAGE_KEYS.owner);
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((f) => f.endsWith(".sqlite"))
+    .map((f) => {
+      try {
+        const db = new DatabaseSync(join(dir, f), { readOnly: true });
+        try {
+          return each(db);
+        } finally {
+          db.close();
+        }
+      } catch (e) {
+        throw new Error(`can't tell ${what} (${join(dir, f)}: ${(e as Error).message})`);
+      }
+    });
+}
+const hasSecretsTable = (db: DatabaseSync) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'secrets_enc'").get();
+
+/** Whether `key` opens at least one of the home's stored secrets (any of the first 50 it holds). */
+function opensASecret(root: string, key: string): boolean {
+  return ownerDatabases(
+    root,
+    (db) =>
+      hasSecretsTable(db) &&
+      (db.prepare("SELECT capability_id, name, iv, data FROM secrets_enc LIMIT 50").all() as { capability_id: string; name: string; iv: string; data: string }[]).some(
+        (r) => opens(key, Buffer.from(r.iv, "base64"), Buffer.from(r.data, "base64"), `${r.capability_id}/${r.name}`) !== undefined,
+      ),
+    "whether the secrets key handed in is this home's",
+  ).some(Boolean);
 }
 
 /**
@@ -155,24 +245,7 @@ function handedIn(root: string, env: NodeJS.ProcessEnv): string {
  * workerd starts. Throws when it can't tell: a new key is made only for a home known to hold none.
  */
 export function secretsHeld(root: string): number {
-  const dir = join(root, "workerd", "do", STORAGE_KEYS.owner);
-  if (!existsSync(dir)) return 0;
-  let n = 0;
-  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sqlite"))) {
-    try {
-      const db = new DatabaseSync(join(dir, f), { readOnly: true });
-      try {
-        if (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'secrets_enc'").get()) {
-          n += Number((db.prepare("SELECT COUNT(*) AS n FROM secrets_enc").get() as { n: number }).n);
-        }
-      } finally {
-        db.close();
-      }
-    } catch (e) {
-      throw new Error(`can't tell whether this Hewn home holds secrets (${join(dir, f)}: ${(e as Error).message}), so no new secrets key is made`);
-    }
-  }
-  return n;
+  return ownerDatabases(root, (db) => (hasSecretsTable(db) ? Number((db.prepare("SELECT COUNT(*) AS n FROM secrets_enc").get() as { n: number }).n) : 0), "whether this Hewn home holds secrets, so no new secrets key is made").reduce((a, b) => a + b, 0);
 }
 
 /**
@@ -190,6 +263,8 @@ export function defaultKeySource(root?: string, env: NodeJS.ProcessEnv = process
   const forced = env.HEWN_KEY_SOURCE;
   if (forced === "keychain" || forced === "libsecret" || forced === "file" || forced === "given") return forced;
   if (keyHandedIn(env)) return "given";
+  // A home that takes its key handed in says so, also to a command run without it.
+  if (root && readRecord(root)) return "given";
   if (platform() === "darwin") return "keychain";
   if (root && existsSync(join(root, "master.key"))) return "file";
   return keyringAnswers() ? "libsecret" : "file";
@@ -197,31 +272,43 @@ export function defaultKeySource(root?: string, env: NodeJS.ProcessEnv = process
 
 /**
  * The base64 AES-256 key for this Hewn home. Throws, so Hewn doesn't start, when the home holds secrets and its key
- * isn't where it's kept. A home moving to a handed-in key gets `retire`: it removes master.key (`log` hears of it), to be
- * called once the start has passed its checks.
+ * isn't where it's kept, or a key handed in isn't the home's. A handed-in key comes with `settle`, to be called once the
+ * start has passed its checks: it notes the key in the home (secrets-key.json) and removes a master.key it moved from
+ * (`log` hears of that).
  */
 export function masterKey(
   root: string,
   source: KeySource = defaultKeySource(root),
   o: { env?: NodeJS.ProcessEnv; log?: (line: string) => void; run?: Run; os?: NodeJS.Platform } = {},
-): { key: string; source: KeySource; retire?: () => void } {
+): { key: string; source: KeySource; settle?: () => void } {
   const env = o.env ?? process.env;
   const os = o.os ?? platform();
   if (source === "given") {
     const key = handedIn(root, env);
     // A home moving here from its key file: the same key, and the file goes. Another key would leave its secrets unread.
     const was = file(root).read();
-    if (was !== undefined) {
-      if (was !== key) {
-        throw new Error("this Hewn home's master.key holds another secrets key than the one handed in: hand in the key from master.key (Hewn then removes the file), or move master.key away if this home's secrets don't matter");
+    if (was !== undefined && was !== key) {
+      throw new Error("this Hewn home's master.key holds another secrets key than the one handed in: hand in the key from master.key (Hewn then removes the file), or move master.key away if this home's secrets don't matter");
+    }
+    // Another key than the home's: refused until the owner says it's the home's new one.
+    const record = readRecord(root);
+    const known = record ? opensCheck(key, record.check) : was !== undefined;
+    if (!known) {
+      const held = secretsHeld(root);
+      if (record || (held && !opensASecret(root, key))) {
+        throw new Error(
+          `the secrets key handed in isn't this home's: ${held ? `it opens none of the ${held} secret${held === 1 ? "" : "s"} the home holds` : "the home was started with another"}. Hand in the key they were stored with, or, to make this key the home's new one (its stored secrets then count as not set, and each tool asks for its keys again): ${newKeyCommand()}`,
+        );
       }
-      const retire = () => {
+    }
+    const settle = () => {
+      if (!record || !known) writeRecord(root, key);
+      if (was !== undefined) {
         rmSync(keyFile(root), { force: true });
         o.log?.("secrets key: the one handed in is master.key's, so master.key is removed");
-      };
-      return { key, source, retire };
-    }
-    return { key, source };
+      }
+    };
+    return { key, source, settle };
   }
   if (keyHandedIn(env)) throw new Error(`a secrets key is handed in (HEWN_SECRETS_KEY_FILE or HEWN_SECRETS_KEY) but HEWN_KEY_SOURCE is ${source}: unset one of them`);
   const store = storeOf(root, source, o.run ?? spawned);
@@ -232,7 +319,7 @@ export function masterKey(
     // On Linux a home that keeps its key in the keyring falls to the file when the keyring isn't up yet.
     const keyring = os === "linux" && source === "file" && !env.HEWN_KEY_SOURCE ? " (or a desktop keyring that hasn't started yet: start Hewn again once it has)" : "";
     throw new Error(
-      `this Hewn home holds ${held} stored secret${held === 1 ? "" : "s"} but its secrets key isn't ${WHERE[source]}${source === "file" ? "" : ` for ${realpathSync(root)}`}${keyring}, and a new key couldn't read them. Bring the old key back (docs/data.md, "Moving to a new machine"), or start without them: hewn secrets-key new --yes`,
+      `this Hewn home holds ${held} stored secret${held === 1 ? "" : "s"} but its secrets key isn't ${WHERE[source]}${source === "file" ? "" : ` for ${realpathSync(root)}`}${keyring}, and a new key couldn't read them. Bring the old key back (docs/data.md, "Moving to a new machine"), or start without them: ${newKeyCommand()}`,
     );
   }
   const key = fresh();
@@ -248,9 +335,18 @@ export function masterKey(
 export function replaceLostKey(
   root: string,
   source: KeySource = defaultKeySource(root),
-  o: { run?: Run; os?: NodeJS.Platform; keyring?: () => boolean } = {},
+  o: { run?: Run; os?: NodeJS.Platform; keyring?: () => boolean; env?: NodeJS.ProcessEnv } = {},
 ): { source: KeySource; held: number } {
-  if (source === "given") throw new Error("this Hewn's secrets key is handed in at start: make a new one with hewn secrets-key new <file>");
+  if (source === "given") {
+    // The handed-in key becomes the home's: its stored secrets count as not set from then on.
+    if (!keyHandedIn(o.env ?? process.env)) throw new Error(`this Hewn takes its secrets key handed in: hand in the new key (HEWN_SECRETS_KEY_FILE) and run this again${inContainer() ? "" : "; hewn secrets-key new <file> makes one"}`);
+    const key = handedIn(root, o.env ?? process.env);
+    const was = file(root).read();
+    if (was !== undefined && was !== key) throw new Error("this Hewn home's master.key holds another secrets key: move master.key away first if this home's secrets don't matter");
+    const held = secretsHeld(root);
+    writeRecord(root, key);
+    return { source, held };
+  }
   const run = o.run ?? spawned;
   const store = storeOf(root, source, run);
   if (store.read() !== undefined) throw new Error(`this Hewn home has its secrets key ${WHERE[source]} already: nothing to do`);
