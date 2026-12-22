@@ -186,6 +186,8 @@ On a narrow screen, Home has three columns (four at **Compact**), the menu folds
 
 On a narrow screen, a tool's Info page and a connection's page stack their head: the icon and the name, then the rest at full width (the purpose and **Open**; a connection's status and **Set up**).
 
+A tool's page among [Hewn's tools](#hewns-own-tools) is one column.
+
 In Settings › AI, the choices for **Reading code** and **Second look for new tools** go under their words.
 
 ## Hewn's mark

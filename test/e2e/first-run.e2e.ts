@@ -611,6 +611,28 @@ try {
     await page.keyboard.press("Escape");
   });
 
+  await step("a tool's page among Hewn's tools fits a phone's screen, with or without the phone's own viewport; its operations' lines are cut, not widening it (#514)", async () => {
+    for (const mobile of [true, false]) {
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: mobile, hasTouch: mobile, reducedMotion: "reduce" });
+      try {
+        await ctx.addCookies(await page.context().cookies());
+        const phone = await ctx.newPage();
+        for (const id of ["idea-tracker", "plant-log", "github"]) {
+          await phone.goto(`${web}/#/new/tools/${id}`);
+          await phone.locator(".hub-cols .list > li").first().waitFor();
+          const m = await phone.evaluate(() => ({
+            inner: innerWidth,
+            scroll: document.documentElement.scrollWidth,
+            wide: [...document.querySelectorAll("main *")].filter((e) => e.getBoundingClientRect().right > innerWidth + 0.5).map((e) => `${e.tagName.toLowerCase()}.${[...e.classList].join(".")}`).slice(0, 4),
+          }));
+          if (m.inner !== 390 || m.scroll !== 390 || m.wide.length) throw new Error(`${id} at 390 px${mobile ? " (a phone's viewport)" : ""}: ${m.inner} px wide, ${m.scroll} px to scroll, past the edge: ${m.wide.join(", ")}`);
+        }
+      } finally {
+        await ctx.close();
+      }
+    }
+  });
+
   await step("one of Hewn's tools installs from + New with its sample data", async () => {
     await page.goto(`${web}/#/new`);
     await page.locator(".start-options").getByText("One of Hewn's tools").click();
