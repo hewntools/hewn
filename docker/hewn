@@ -3,13 +3,15 @@
 # `hewn` in Hewn's Docker image (docs/docker.md): the container's command, and what `docker compose exec hewn hewn …`
 # runs. Started as root, it does only what needs root (read the key's secret, give the tmpfs to the hewn user), writes
 # nothing there that the hewn user could redirect, and runs itself again as that user, with no capabilities: the rest
-# (the key's copy, the lock on the home) is the hewn user's, and Hewn never runs as root. `serve` doesn't start without
-# the key or the sandbox, nor beside another Hewn on the same home.
+# (the key's copy, the lock on the home) is the hewn user's, and Hewn never runs as root. As the container's first
+# process it starts tini (which reaps and passes signals on) as that user too, so nothing in the container stays root.
+# `serve` doesn't start without the key or the sandbox, nor beside another Hewn on the same home.
 set -eu
 HEWN=/usr/local/bin/hewn
 SELF=/usr/local/sbin/hewn
 ID=10001
 SOURCE=/run/secrets/hewn_key # the compose file's secret
+IMAGE=ghcr.io/hewntools/hewn  # where the docs pull it from
 RUN=/run/hewn                # the compose file's tmpfs: the key and workerd's secret files, in memory only
 LOCK="$HEWN_HOME/.serve-lock"
 TOKEN="$RUN/serve-token" # what this container's `serve` wrote in the lock
@@ -36,10 +38,13 @@ sandbox() {
   if on /proc/kcore || awk '$2 == "/proc/sys" && $4 ~ /(^|,)ro(,|$)/ { f = 1 } END { exit !f }' /proc/mounts; then
     missing="${missing:+$missing, }systempaths=unconfined"
   fi
+  # A host that confines Docker with AppArmor (Ubuntu, Debian): Docker's own profile stops bubblewrap, Hewn's doesn't.
+  step=""
   if cat /proc/self/attr/apparmor/current /proc/self/attr/current 2>/dev/null | grep -q docker-default; then
-    missing="${missing:+$missing, }apparmor=unconfined"
+    missing="${missing:+$missing, }apparmor=hewn"
+    step=". Hewn's AppArmor profile is loaded on the host once: docker run --rm --entrypoint cat $IMAGE /usr/local/share/hewn/apparmor | sudo tee /etc/apparmor.d/hewn >/dev/null && sudo apparmor_parser -r -W /etc/apparmor.d/hewn"
   fi
-  refuse "Hewn's sandbox can't run in this container (${missing:+missing security_opt: $missing; }$(echo "$out" | head -1)): the compose file sets seccomp=unconfined and systempaths=unconfined, for this container only; docs/docker.md says what they switch off"
+  refuse "Hewn's sandbox can't run in this container (${missing:+missing security_opt: $missing; }$(echo "$out" | head -1)): the compose file sets seccomp=unconfined, systempaths=unconfined and apparmor=hewn, for this container only; docs/docker.md says what they switch off$step"
 }
 
 if [ "$(id -u)" = 0 ]; then
@@ -62,7 +67,10 @@ if [ "$(id -u)" = 0 ]; then
       [ ! -e "$d" ] || [ "$(stat -c %u "$d")" = "$ID" ] || refuse "$d isn't the hewn user's (uid $ID): a named volume is; for a folder of the host, sudo chown -R $ID:$ID it"
     done
   fi
-  exec env HOME=/home/hewn USER=hewn LOGNAME=hewn HEWN_IMAGE_DROPPED=1 setpriv --reuid="$ID" --regid="$ID" --init-groups --bounding-set=-all --no-new-privs -- "$SELF" "$@"
+  # The container's first process (not a docker exec): tini, as the hewn user, runs the rest.
+  init=""
+  [ "$$" != 1 ] || init="/usr/bin/tini --"
+  exec env HOME=/home/hewn USER=hewn LOGNAME=hewn HEWN_IMAGE_DROPPED=1 setpriv --reuid="$ID" --regid="$ID" --init-groups --bounding-set=-all --no-new-privs -- $init "$SELF" "$@"
 fi
 
 # As the hewn user from here (or the user the container was started as).

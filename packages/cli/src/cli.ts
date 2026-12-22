@@ -16,7 +16,7 @@ import { proxySteps } from "./url-steps.ts";
 import { initConfig, publicListenFromEnv, readConfig, unreadJobsLine, writeConfig } from "./config.ts";
 import { leftoverWorkerd, staleSupervisor, startMark } from "./pids.ts";
 import { CLAUDE_TERMS_ASK, CLAUDE_TERMS_URL, claudeSignedIn, claudeSignIn, claudeSignInCommand, claudeSignInUnclear } from "./builders/sign-in.ts";
-import { formatChecks, runDoctor } from "./doctor.ts";
+import { formatChecks, processUser, runDoctor } from "./doctor.ts";
 import { openHome, writeFileAtomic } from "./home.ts";
 import { openUrl as openInBrowser } from "./open-url.ts";
 import { realSetupHooks } from "./setup/hooks.ts";
@@ -50,7 +50,8 @@ Run Hewn
   secrets-key new <file>
                       make a secrets key in a new file, yours alone, to hand Hewn at start (HEWN_SECRETS_KEY_FILE)
   secrets-key new --yes
-                      a new key for a home whose key is lost: its stored secrets stay unreadable, tools ask again
+                      a new key for a home whose key is lost, or the key handed in made the home's (a backup tried
+                      somewhere new): the secrets it can't open count as not set, and their tools ask again
   builder sign-in claude [--yes] [claude auth login's own options]
                       sign Claude Code in for this Hewn, once, by Anthropic's own sign-in, in a home of its own
                       (your own Claude Code stays as it is; asks once for Anthropic's Commercial Terms, --yes
@@ -418,6 +419,7 @@ async function main() {
         port: info ? Number(new URL(info.url).port) : port,
         // Its pid gone or used again since, the file is left from a Hewn that died; a workerd of that run may still answer.
         deadSupervisor: info ? () => staleSupervisor(info.pid, info.start) : undefined,
+        container: info ? () => processUser(info.pid) : undefined,
         leftoverWorkerd: () => leftoverWorkerd(home.root),
         userHome: defaultHome(),
         harnesses: harnesses(),

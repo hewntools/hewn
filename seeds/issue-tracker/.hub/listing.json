@@ -1,0 +1,44 @@
+{
+  "line": "Follow GitHub issues, see what needs you",
+  "tags": [
+    "Code",
+    "Work"
+  ],
+  "version": 1,
+  "versions": [
+    {
+      "version": 1,
+      "line": "On the shelf",
+      "date": "2026-12-22"
+    }
+  ],
+  "summary": {
+    "message": "Follows repositories and single issues on GitHub through the GitHub connection: each issue's state and labels, what changed since you last looked, your own priority and note on each, and what needs your attention by one rule, on its screen, in a widget and for your agents.",
+    "keeps": "What you follow, each issue as GitHub last gave it and as you last saw it, and your priority and note on each. GitHub never sees your notes.",
+    "reaches": "",
+    "findings": [
+      {
+        "kind": "warn",
+        "title": "Shows what anyone wrote on GitHub",
+        "detail": "Issue titles and labels are written by whoever opened or labelled the issue, and go as they are to the agents that read this tool."
+      },
+      {
+        "kind": "ok",
+        "title": "Writes nothing to GitHub",
+        "detail": "It calls only the GitHub connection's list_issues and get_issue, which read.",
+        "file": "capability.json",
+        "line": 17
+      },
+      {
+        "kind": "ok",
+        "title": "Reaches nothing itself",
+        "detail": "Everything from GitHub comes through the connection, which holds the token."
+      },
+      {
+        "kind": "ok",
+        "title": "Nothing for an agent to delete but a follow",
+        "detail": "Unfollowing lets a repository's issues go; your notes and priorities on them stay."
+      }
+    ]
+  }
+}

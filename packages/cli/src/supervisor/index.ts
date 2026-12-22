@@ -43,6 +43,7 @@ import type { Hosted, JobModel, ModelCatalog } from "@hewntools/host-workerd/sur
 import { networkMode, type NetworkMode } from "@hewntools/host-workerd/egress.ts";
 import { readShelf, shelfImage } from "../shelf.ts";
 import { DATA_FORMAT, STORAGE_KEYS, VERSION } from "./format.ts";
+import { REPORT_URL, type Runs, runsFromEnv, startUsageReport } from "./usage-report.ts";
 import { afterParam, idleStatus, type IdleStatus } from "./idle.ts";
 import { watchHealth } from "./watch.ts";
 import type { ActivityView } from "@hewntools/core/platform/activity.ts";
@@ -132,6 +133,12 @@ export interface SupervisorOptions {
    */
   schedulesOff?: boolean;
   network?: NetworkMode;
+  /**
+   * The usage counts' daily report (docs/what-hewn-sends.md), sent only after the owner's yes and never from a hosted
+   * Hewn or a copy (`network`): `url`, where to (default hewn.tools; tests give a stub, never hewn.tools);
+   * `firstAfterMs` and `everyMs`, when it looks; `runs`, how this Hewn runs (default `runsFromEnv`). false: off.
+   */
+  usageReport?: { url?: string; firstAfterMs?: number; everyMs?: number; runs?: Runs } | false;
   /** Each agent's model list (default: read from its CLI, or the remote service). Tests stub it. */
   models?: (agent: string) => Promise<ModelCatalog>;
   /** The owner's allowance as the host's builder states it (tests; default: read from `remote`). */
@@ -1322,6 +1329,25 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
   const backupTimers = [setTimeout(nightly, 60_000), setInterval(nightly, 3600_000)];
   for (const t of backupTimers) t.unref();
 
+  // The usage counts, once a day after the owner's yes (the platform says whether there is one). Never from a hosted
+  // Hewn, which isn't asked, nor from a copy whose network is off or GET-only (HEWN_NETWORK): neither reads how it runs.
+  const report = o.usageReport === false || o.hosted || o.network ? undefined : (o.usageReport ?? {});
+  const how = report ? (report.runs ? { runs: report.runs } : runsFromEnv()) : undefined;
+  if (how && "why" in how) log(`usage counts: never sent from this Hewn, since ${how.why}`);
+  const usage =
+    report && how && "runs" in how
+      ? startUsageReport({
+          file: join(o.home.root, "usage-report.json"),
+          counts: () => admin("usage", {}, 10_000),
+          version: VERSION,
+          runs: how.runs,
+          url: report.url ?? REPORT_URL,
+          log,
+          ...(report.firstAfterMs !== undefined ? { firstAfterMs: report.firstAfterMs } : {}),
+          ...(report.everyMs !== undefined ? { everyMs: report.everyMs } : {}),
+        })
+      : undefined;
+
   // ---------- watchdog ----------
   // Each process answers /health; one that stops answering for `stallMs` (the stall rule's 10 s) is restarted. The tools stop
   // answering when a tool's code never yields (the platform is told what was running, then they're restarted);
@@ -1514,6 +1540,7 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
       if (resumeTimer) clearInterval(resumeTimer);
       for (const t of recheckTimers) clearTimeout(t);
       for (const t of backupTimers) clearTimeout(t as ReturnType<typeof setTimeout>);
+      usage?.stop();
       await shutdown();
     },
   };

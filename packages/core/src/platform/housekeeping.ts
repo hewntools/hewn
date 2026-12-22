@@ -2,6 +2,7 @@
 // Housekeeping: the cleanup run at start and daily, and the aggregates for a host's metrics endpoint.
 import { explainFailure } from "../failure.ts";
 import { type Agent, requireOwner, USER } from "../auth.ts";
+import { STORE_CREATED } from "../registry.ts";
 import { Domain } from "./context.ts";
 
 /** Who calls a tool directly, by kind: how the metrics count calls, never by a tool's or an agent's name. */
@@ -10,6 +11,70 @@ export type CallerKind = (typeof CALLER_KINDS)[number];
 
 /** Capability call logs older than this are pruned (owner setting; 0 keeps them forever). */
 export const LOG_RETENTION_DAYS = 14;
+
+/** platform_kv: the usage counts' random install ID (docs/what-hewn-sends.md), made the first time the counts are taken. */
+export const USAGE_ID = "usage:id";
+/**
+ * platform_kv: when this Hewn first ran, for the counts' age in weeks. A store made since STORE_CREATED was kept has
+ * that; an older one is dated by the first thing it recorded (a tool, a build or an agent), and the date is kept.
+ */
+export const USAGE_FIRST_RUN = "usage:first-run";
+
+/** The counts of the daily usage report, in the order docs/what-hewn-sends.md lists them (the ID, version and how it runs come with them). */
+export interface UsageCounts {
+  id: string;
+  ageWeeks: number;
+  tools: number;
+  builds: number;
+  agents: number;
+  agentsActive7d: number;
+  personCalls24h: number;
+  personCalls7d: number;
+  agentCalls24h: number;
+  agentCalls7d: number;
+}
+
+/**
+ * A call-log entry: "<iso> <caller[ → caller…]> <operation> <ok | ERROR …> <n>ms". The first caller is the origin;
+ * one followed by "→" called through another tool.
+ */
+function parseEntry(e: string) {
+  const rest = e.slice(e.indexOf(" ") + 1);
+  const words = rest.split(" ");
+  return { agent: words[0] || "unknown", viaTool: words[1] === "→", ok: !/ ERROR /.test(` ${rest} `) };
+}
+
+/**
+ * The kind of whoever called a tool directly: the owner ("user", or "web" from the web client), a connected
+ * agent (logged by the name it was given), a tool's own page ("ui:<tool>"), a widget, a schedule, or another tool.
+ */
+function callerKind(agent: string, viaTool: boolean): CallerKind {
+  if (viaTool) return "capability";
+  if (agent === "user" || agent === "web") return "user";
+  const prefix = agent.split(":")[0];
+  return prefix === "ui" || prefix === "widget" || prefix === "schedule" ? prefix : "agent";
+}
+
+/** Calls by the kind of caller and how they went. */
+function tally(rows: { entry: string }[]) {
+  const byKind = Object.fromEntries(CALLER_KINDS.map((k) => [k, { ok: 0, error: 0 }])) as Record<CallerKind, { ok: number; error: number }>;
+  for (const { entry } of rows) {
+    const { agent, viaTool, ok } = parseEntry(entry);
+    const t = byKind[callerKind(agent, viaTool)];
+    ok ? t.ok++ : t.error++;
+  }
+  return byKind;
+}
+
+/**
+ * Calls that count as use (release-0.5 Q10): by a person, the owner ("user") or a tool's own screen ("ui"), and by
+ * agents. A schedule's run, a widget's own read and one tool calling another count for no one. A call that failed
+ * is still a use.
+ */
+const uses = (t: Record<CallerKind, { ok: number; error: number }>) => {
+  const n = (k: CallerKind) => t[k].ok + t[k].error;
+  return { person: n("user") + n("ui"), agent: n("agent") };
+};
 
 export class Housekeeping extends Domain {
   /**
@@ -22,36 +87,11 @@ export class Housekeeping extends Domain {
     const now = Date.now();
     const iso = (ms: number) => new Date(now - ms).toISOString();
     const snap = this.registry.metricsSnapshot(iso(86_400_000), iso(7 * 86_400_000), new Date(now).toISOString().slice(0, 7));
-    // A call-log entry: "<iso> <caller[ → caller…]> <operation> <ok | ERROR …> <n>ms". The first caller is the origin;
-    // one followed by "→" called through another tool.
-    const parse = (e: string) => {
-      const rest = e.slice(e.indexOf(" ") + 1);
-      const words = rest.split(" ");
-      return { agent: words[0] || "unknown", viaTool: words[1] === "→", ok: !/ ERROR /.test(` ${rest} `) };
-    };
-    // The kind of whoever called a tool directly: the owner ("user", or "web" from the web client), a connected
-    // agent (logged by the name it was given), a tool's own page ("ui:<tool>"), a widget, a schedule, or another tool.
-    const callerKind = (agent: string, viaTool: boolean): CallerKind => {
-      if (viaTool) return "capability";
-      if (agent === "user" || agent === "web") return "user";
-      const prefix = agent.split(":")[0];
-      return prefix === "ui" || prefix === "widget" || prefix === "schedule" ? prefix : "agent";
-    };
-    // Calls by the kind of caller and how they went.
-    const tally = (rows: { entry: string }[]) => {
-      const byKind = Object.fromEntries(CALLER_KINDS.map((k) => [k, { ok: 0, error: 0 }])) as Record<CallerKind, { ok: number; error: number }>;
-      for (const { entry } of rows) {
-        const { agent, viaTool, ok } = parse(entry);
-        const t = byKind[callerKind(agent, viaTool)];
-        ok ? t.ok++ : t.error++;
-      }
-      return byKind;
-    };
     // How many different tools each kind of caller called: counts only, never which tools.
     const toolsUsed = (rows: { capability_id: string; entry: string }[]) => {
       const seen = Object.fromEntries(CALLER_KINDS.map((k) => [k, new Set<string>()])) as Record<CallerKind, Set<string>>;
       for (const { capability_id, entry } of rows) {
-        const { agent, viaTool } = parse(entry);
+        const { agent, viaTool } = parseEntry(entry);
         seen[callerKind(agent, viaTool)].add(capability_id);
       }
       return Object.fromEntries(CALLER_KINDS.map((k) => [k, seen[k].size])) as Record<CallerKind, number>;
@@ -73,6 +113,49 @@ export class Housekeeping extends Domain {
       schedules: schedules.reduce<Record<string, number>>((m, x) => ((m[x.status] = (m[x.status] ?? 0) + 1), m), {}),
       schedulesFailing: schedules.filter((x) => (x.failures ?? 0) > 0).length,
     };
+  }
+
+  /**
+   * The counts of the daily usage report, sent only after the owner's yes (docs/what-hewn-sends.md): numbers only,
+   * never a name or a text. The ID and the first run's date are made here the first time and kept in the store, so
+   * a restored home keeps them. Calls come from the call logs, like the metrics'.
+   */
+  usageCounts(owner: Agent, now = Date.now()): UsageCounts {
+    requireOwner(owner);
+    const m = this.metrics(owner);
+    const calls24h = uses(m.calls24h);
+    const calls7d = uses(m.calls7d);
+    return {
+      id: this.installId(),
+      ageWeeks: Math.max(0, Math.floor((now - Date.parse(this.firstRun(now))) / (7 * 86_400_000))),
+      tools: m.tools.active,
+      // Builds run, finished or not: all Hewn keeps but those still waiting for another build to start.
+      builds: Object.entries(m.builds).reduce((a, [status, n]) => (status === "waiting" ? a : a + n), 0),
+      agents: m.agents.connected,
+      agentsActive7d: m.agents.active7d,
+      personCalls24h: calls24h.person,
+      personCalls7d: calls7d.person,
+      agentCalls24h: calls24h.agent,
+      agentCalls7d: calls7d.agent,
+    };
+  }
+
+  /** The random install ID, made once (a lower-case UUID v4). */
+  private installId(): string {
+    const kept = this.registry.getKv<string>(USAGE_ID);
+    if (typeof kept === "string" && kept) return kept;
+    const id = crypto.randomUUID();
+    this.registry.setKv(USAGE_ID, id);
+    return id;
+  }
+
+  /** When this Hewn first ran (see USAGE_FIRST_RUN), dated once and kept. */
+  private firstRun(now: number): string {
+    const kept = this.registry.getKv<string>(USAGE_FIRST_RUN);
+    if (typeof kept === "string" && !Number.isNaN(Date.parse(kept))) return kept;
+    const at = this.registry.getKv<string>(STORE_CREATED) ?? this.registry.firstRecordedAt() ?? new Date(now).toISOString();
+    this.registry.setKv(USAGE_FIRST_RUN, at);
+    return at;
   }
 
   /**

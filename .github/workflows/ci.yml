@@ -176,11 +176,50 @@ jobs:
           path: ${{ runner.temp }}/npm/*.tgz
           if-no-files-found: error
 
+  # Hewn's Docker image (docs/docker.md), on each architecture's own runner: built from this tree and started as the
+  # docs' compose file starts it (scripts/docker-check.sh). On a tag it is kept for `docker-publish`, which pushes
+  # what was checked here.
+  docker:
+    needs: gate
+    if: needs.gate.outputs.full == 'true' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        run: docker build -f docker/Dockerfile -t "hewn:${{ matrix.arch }}" .
+      # Ubuntu confines Docker's containers with AppArmor, as docs/docker.md says: Hewn's profile is loaded from the
+      # image, as the docs load it. The host's restriction on user namespaces stays on.
+      - name: Load Hewn's AppArmor profile, as the docs say
+        run: |
+          docker run --rm --entrypoint cat "hewn:${{ matrix.arch }}" /usr/local/share/hewn/apparmor | sudo tee /etc/apparmor.d/hewn >/dev/null
+          sudo apparmor_parser -r -W /etc/apparmor.d/hewn
+          sysctl kernel.apparmor_restrict_unprivileged_userns
+      - name: Start it as the docs say
+        run: scripts/docker-check.sh "hewn:${{ matrix.arch }}"
+      - name: Keep it for the push
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        run: docker save "hewn:${{ matrix.arch }}" | gzip > "$RUNNER_TEMP/hewn-${{ matrix.arch }}.tar.gz"
+      - if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@v7
+        with:
+          name: docker-${{ matrix.arch }}
+          path: ${{ runner.temp }}/hewn-${{ matrix.arch }}.tar.gz
+          if-no-files-found: error
+
   # One check for a branch rule to require, so that the rule doesn't name the shards. Green is the full suite, or on a
   # tree already green the light run; a tag needs its package check either way.
   ci:
     if: always()
-    needs: [gate, typecheck, test, e2e, package]
+    needs: [gate, typecheck, test, e2e, package, docker]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -188,14 +227,16 @@ jobs:
         env:
           GATE: ${{ needs.gate.result }}
           FULL: ${{ needs.gate.outputs.full }}
-          SUITE: ${{ needs.typecheck.result }} ${{ needs.test.result }} ${{ needs.e2e.result }}
+          SUITE: ${{ needs.typecheck.result }} ${{ needs.test.result }} ${{ needs.e2e.result }} ${{ needs.docker.result }}
           PACKAGE: ${{ needs.package.result }}
           TAG: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
         run: |
-          echo "gate: $GATE (full suite: $FULL); typecheck, test, e2e: $SUITE; package: $PACKAGE"
+          echo "gate: $GATE (full suite: $FULL); typecheck, test, e2e, docker: $SUITE; package: $PACKAGE"
           [ "$GATE" = success ] || exit 1
           if [ "$FULL" = true ]; then for r in $SUITE; do [ "$r" = success ] || exit 1; done; fi
           if [ "$FULL" != true ] || [ "$TAG" = true ]; then [ "$PACKAGE" = success ] || exit 1; fi
+          # A tag's light run still checks its Docker image: docker-publish pushes it.
+          if [ "$TAG" = true ]; then [ "${{ needs.docker.result }}" = success ] || exit 1; fi
 
   # A green tag gets its GitHub release: the version's section of CHANGELOG.md as the notes; a pre-release (a version
   # with a `-`) is marked as one, so it never becomes Latest. Green is `ci`.
@@ -264,3 +305,40 @@ jobs:
             echo
             echo "Approve with 2FA on npmjs.com (Staged Packages) or with \`npm stage approve <id>\`."
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # A green tag's Docker image goes to GitHub's registry: each architecture's, as `docker` checked it, under
+  # <version>-<arch>, then one image for both under <version>, and for a release (no `-`) <major.minor> and latest.
+  # A re-run pushes the same again. It waits in the `ghcr` environment for a maintainer's approval, as npm's staging
+  # does (docs/internal/releasing.md).
+  docker-publish:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [ci, docker]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: ghcr
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: docker-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/docker
+      - name: Push to ghcr.io
+        env:
+          TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+          REPO: ghcr.io/${{ github.repository }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          version="${GITHUB_REF_NAME#v}"
+          for arch in amd64 arm64; do
+            gunzip -c "$RUNNER_TEMP/docker/hewn-$arch.tar.gz" | docker load
+            docker tag "hewn:$arch" "$REPO:$version-$arch"
+            docker push "$REPO:$version-$arch"
+          done
+          tags=(-t "$REPO:$version")
+          case "$version" in *-*) ;; *) tags+=(-t "$REPO:${version%.*}" -t "$REPO:latest") ;; esac
+          docker buildx imagetools create "${tags[@]}" "$REPO:$version-amd64" "$REPO:$version-arm64"
+          docker buildx imagetools inspect "$REPO:$version"

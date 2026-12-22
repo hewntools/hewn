@@ -10,7 +10,8 @@
     "aurora-watch",
     "github",
     "telegram",
-    "garmin"
+    "garmin",
+    "issue-tracker"
   ],
   "firstRun": [
     "habits",
