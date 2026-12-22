@@ -1,0 +1,389 @@
+[
+ {
+  "name": "nothing followed yet",
+  "operation": "list_follows",
+  "expect": {
+   "follows": []
+  }
+ },
+ {
+  "name": "nothing followed yet: the widget says so",
+  "operation": "widget_attention",
+  "expect": {
+   "count": 0,
+   "nothing": true,
+   "none": false,
+   "text": "Issue Tracker follows nothing yet."
+  }
+ },
+ {
+  "name": "following a repository fetches its open issues; none of them is new",
+  "operation": "follow_repo",
+  "input": {
+   "repo": "O/R"
+  },
+  "calls": {
+   "github/list_issues@1": {
+    "repo": "o/r",
+    "issues": [
+     {
+      "number": 2,
+      "title": "Second",
+      "state": "open",
+      "author": "ada",
+      "labels": [
+       "bug"
+      ],
+      "milestone": null,
+      "comments": 1,
+      "created_at": "2026-12-01T10:00:00Z",
+      "updated_at": "2026-12-10T10:00:00Z",
+      "url": "https://github.com/o/r/issues/2"
+     },
+     {
+      "number": 1,
+      "title": "First",
+      "state": "open",
+      "author": "ada",
+      "labels": [],
+      "milestone": null,
+      "comments": 0,
+      "created_at": "2026-12-01T10:00:00Z",
+      "updated_at": "2026-12-10T10:00:00Z",
+      "url": "https://github.com/o/r/issues/1"
+     }
+    ],
+    "next_page": null
+   }
+  },
+  "expect": {
+   "follows": [
+    {
+     "repo": "o/r",
+     "number": null,
+     "issues": 2,
+     "error": null
+    }
+   ],
+   "changed": 0
+  }
+ },
+ {
+  "name": "its issues are kept",
+  "operation": "list_issues",
+  "expect": {
+   "issues": [
+    {
+     "number": 2,
+     "labels": [
+      "bug"
+     ],
+     "changes": []
+    },
+    {
+     "number": 1,
+     "changes": []
+    }
+   ]
+  }
+ },
+ {
+  "name": "a refresh: a new issue, new comments and a label, and one gone from the open ones read again as closed",
+  "operation": "refresh",
+  "calls": {
+   "github/list_issues@1": {
+    "repo": "o/r",
+    "issues": [
+     {
+      "number": 3,
+      "title": "Third",
+      "state": "open",
+      "author": "ada",
+      "labels": [],
+      "milestone": null,
+      "comments": 0,
+      "created_at": "2026-12-01T10:00:00Z",
+      "updated_at": "2026-12-12T10:00:00Z",
+      "url": "https://github.com/o/r/issues/3"
+     },
+     {
+      "number": 2,
+      "title": "Second",
+      "state": "open",
+      "author": "ada",
+      "labels": [
+       "bug",
+       "confirmed"
+      ],
+      "milestone": null,
+      "comments": 3,
+      "created_at": "2026-12-01T10:00:00Z",
+      "updated_at": "2026-12-11T10:00:00Z",
+      "url": "https://github.com/o/r/issues/2"
+     }
+    ],
+    "next_page": null
+   },
+   "github/get_issue@1": {
+    "number": 1,
+    "title": "First",
+    "state": "closed",
+    "author": "ada",
+    "labels": [],
+    "milestone": null,
+    "comments": [],
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-11T09:00:00Z",
+    "url": "https://github.com/o/r/issues/1",
+    "state_reason": "completed",
+    "body": "",
+    "comment_count": 0,
+    "closed_at": "2026-12-11T09:00:00Z",
+    "repo": "o/r"
+   }
+  },
+  "expect": {
+   "follows": [
+    {
+     "repo": "o/r",
+     "issues": 2,
+     "error": null
+    }
+   ],
+   "changed": 3
+  }
+ },
+ {
+  "name": "what changed in each",
+  "operation": "list_issues",
+  "input": {
+   "state": "all"
+  },
+  "expect": {
+   "issues": [
+    {
+     "number": 3,
+     "changes": [
+      {
+       "kind": "new",
+       "text": "New"
+      }
+     ]
+    },
+    {
+     "number": 2,
+     "changes": [
+      {
+       "kind": "comments",
+       "text": "2 new comments"
+      },
+      {
+       "kind": "labels",
+       "text": "Labelled confirmed"
+      }
+     ]
+    },
+    {
+     "number": 1,
+     "state": "closed",
+     "state_reason": "completed",
+     "changes": [
+      {
+       "kind": "closed",
+       "text": "Closed"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "a priority and a note of your own",
+  "operation": "set_note",
+  "input": {
+   "repo": "o/r",
+   "number": 2,
+   "priority": "urgent",
+   "note": "  Ask about the logs.  "
+  },
+  "expect": {
+   "number": 2,
+   "priority": "urgent",
+   "note": "Ask about the logs."
+  }
+ },
+ {
+  "name": "only what is passed changes",
+  "operation": "set_note",
+  "input": {
+   "repo": "o/r",
+   "number": 2,
+   "note": "Logs came."
+  },
+  "expect": {
+   "priority": "urgent",
+   "note": "Logs came."
+  }
+ },
+ {
+  "name": "looked at: what changed in #3 no longer counts",
+  "operation": "mark_seen",
+  "input": {
+   "repo": "o/r",
+   "number": 3
+  },
+  "expect": {
+   "marked": 1
+  }
+ },
+ {
+  "name": "what needs attention: urgent first, then what changed",
+  "operation": "needs_attention",
+  "expect": {
+   "count": 2,
+   "issues": [
+    {
+     "number": 2,
+     "reasons": [
+      "Urgent",
+      "2 new comments",
+      "Labelled confirmed"
+     ]
+    },
+    {
+     "number": 1,
+     "reasons": [
+      "Closed"
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "the widget: how many, and why",
+  "operation": "widget_attention",
+  "expect": {
+   "count": 2,
+   "word": "need you",
+   "nothing": false,
+   "top": {
+    "at": "r#2",
+    "why": "Urgent",
+    "more": "+2",
+    "tone": "urgent"
+   },
+   "m": [
+    {
+     "at": "r#2"
+    },
+    {
+     "at": "r#1",
+     "why": "Closed",
+     "tone": "closed"
+    }
+   ],
+   "text": "$any"
+  }
+ },
+ {
+  "name": "a note on an issue that isn't kept",
+  "operation": "set_note",
+  "input": {
+   "repo": "o/r",
+   "number": 99,
+   "priority": "high"
+  },
+  "expectError": true
+ },
+ {
+  "name": "issues read some other way are kept too",
+  "operation": "save_issues",
+  "input": {
+   "repo": "o/other",
+   "issues": [
+    {
+     "number": 5,
+     "title": "Fifth",
+     "state": "open",
+     "labels": [
+      "docs"
+     ]
+    }
+   ]
+  },
+  "expect": {
+   "saved": 1,
+   "changed": 2
+  }
+ },
+ {
+  "name": "every issue looked at",
+  "operation": "mark_seen",
+  "expect": {
+   "marked": 4
+  }
+ },
+ {
+  "name": "the widget with nothing to do",
+  "operation": "widget_attention",
+  "expect": {
+   "count": 1,
+   "none": false,
+   "top": {
+    "why": "Urgent"
+   }
+  }
+ },
+ {
+  "name": "what is followed",
+  "operation": "list_follows",
+  "expect": {
+   "follows": [
+    {
+     "repo": "o/other",
+     "number": null,
+     "issues": 1,
+     "error": null
+    },
+    {
+     "repo": "o/r",
+     "number": null,
+     "issues": 2,
+     "error": null
+    }
+   ]
+  }
+ },
+ {
+  "name": "unfollowing a repository lets its issues go; the note stays",
+  "operation": "unfollow",
+  "input": {
+   "repo": "o/r"
+  },
+  "expect": {
+   "unfollowed": true
+  }
+ },
+ {
+  "name": "gone from the list",
+  "operation": "list_issues",
+  "input": {
+   "state": "all"
+  },
+  "expect": {
+   "issues": [
+    {
+     "number": 5
+    }
+   ]
+  }
+ },
+ {
+  "name": "an issue's number needs its repo",
+  "operation": "mark_seen",
+  "input": {
+   "number": 3
+  },
+  "expectError": true
+ }
+]

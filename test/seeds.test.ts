@@ -2,7 +2,7 @@
 // The example tools in seeds/ install through the full validation (manifest, bundle, contracts,
 // migrations, their own test cases, widgets drawn in every size), and do what they say.
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
@@ -24,6 +24,9 @@ describe("seeds", () => {
 
   for (const id of readdirSync(SEEDS, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)) {
     test(`${id} installs and passes its own tests`, async () => {
+      // The tools it calls are installed first, as on the shelf.
+      const needs = (JSON.parse(readFileSync(join(SEEDS, id, "capability.json"), "utf8")).requires?.capabilities ?? []) as { id: string }[];
+      for (const d of needs) assert.equal((await installFrom(t.platform, join(SEEDS, d.id))).status, "promoted", d.id);
       const r = await installFrom(t.platform, join(SEEDS, id));
       assert.equal(r.status, "promoted");
     });
@@ -309,6 +312,75 @@ describe("seeds", () => {
       } finally {
         fake.restore();
       }
+    });
+    describe("Issue Tracker, through the GitHub connection", () => {
+      const tracker = async () => {
+        await installFrom(t.platform, join(SEEDS, "issue-tracker"));
+        t.platform.approveGrants(USER, "issue-tracker");
+      };
+
+      test("follows a repository: its issues aren't new at first; a refresh tells new, closed, comments and labels apart, keeps your note, and only reads", async () => {
+        await connect();
+        await tracker();
+        let round = 1;
+        const fake = fakeGitHub((url) => {
+          if (url.pathname === "/repos/o/r/issues") return Response.json(round === 1 ? [issue(3, { comments: 1 }), issue(2), issue(1)] : [issue(4, { updated_at: "2026-12-06T10:00:00Z" }), issue(3, { comments: 4, labels: [{ name: "bug" }, { name: "confirmed" }], updated_at: "2026-12-05T10:00:00Z" }), issue(2, { pull_request: {} })]);
+          if (url.pathname === "/repos/o/r/issues/1") return Response.json(issue(1, { state: "closed", state_reason: "not_planned", closed_at: "2026-12-04T10:00:00Z", updated_at: "2026-12-04T10:00:00Z" }));
+          if (url.pathname === "/repos/o/r/issues/2") return Response.json(issue(2));
+          return new Response("[]", { status: 404 });
+        });
+        try {
+          assert.deepEqual(await call("issue-tracker", "follow_repo", { repo: "O/R" }), { follows: [{ repo: "o/r", number: null, issues: 3, error: null }], changed: 0 });
+          assert.deepEqual((await call("issue-tracker", "needs_attention")).count, 0);
+          await call("issue-tracker", "set_note", { repo: "o/r", number: 2, priority: "high", note: "Mine." });
+
+          round = 2;
+          const r = await call("issue-tracker", "refresh");
+          assert.deepEqual(r.follows, [{ repo: "o/r", number: null, issues: 2, error: null }]);
+          const all = (await call("issue-tracker", "list_issues", { state: "all" })).issues as { number: number; state: string; changes: { kind: string; text: string }[]; priority: string | null; note: string }[];
+          const by = (n: number) => all.find((i) => i.number === n)!;
+          assert.deepEqual(by(4).changes, [{ kind: "new", text: "New" }]);
+          assert.deepEqual(by(3).changes, [{ kind: "comments", text: "3 new comments" }, { kind: "labels", text: "Labelled confirmed" }]);
+          assert.deepEqual(by(1).changes, [{ kind: "closed", text: "Closed as not planned" }]);
+          // A pull request's number among the issues isn't news about the issue: #2 was read again, still open.
+          assert.deepEqual([by(2).changes, by(2).priority, by(2).note], [[], "high", "Mine."]);
+
+          const attention = await call("issue-tracker", "needs_attention");
+          assert.deepEqual(attention.issues.map((i: { number: number; reasons: string[] }) => [i.number, i.reasons]), [[2, ["High priority"]], [4, ["New"]], [3, ["3 new comments", "Labelled confirmed"]], [1, ["Closed as not planned"]]]);
+          assert.equal((await call("issue-tracker", "widget_attention")).count, 4);
+          await call("issue-tracker", "mark_seen", { repo: "o/r" });
+          assert.deepEqual((await call("issue-tracker", "needs_attention")).issues.map((i: { number: number }) => i.number), [2]);
+
+          assert.ok(fake.seen.length > 0);
+          assert.deepEqual([...new Set(fake.seen.map((s) => `${s.method} ${s.url.host}`))], ["GET api.github.com"], "it only reads, and only GitHub's API");
+          assert.ok(fake.seen.every((s) => s.auth === `Bearer ${TOKEN}`), "the token goes with the connection's requests");
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("before the connection has its token, a follow is kept and says why; a refresh once it has one brings the issues", async () => {
+        await installFrom(t.platform, join(SEEDS, "github"));
+        t.platform.approveGrants(USER, "github");
+        await tracker();
+        const fake = fakeGitHub((url) => Response.json(url.pathname === "/repos/o/r/issues/5" ? issue(5) : []));
+        try {
+          const first = await call("issue-tracker", "follow_issue", { repo: "o/r", number: 5 });
+          assert.equal(first.follows[0].issues, 0);
+          assert.equal(first.follows[0].error, "The GitHub connection isn't set up yet: give it a token under Connections.");
+          assert.equal(fake.seen.length, 0, "no token: nothing is sent");
+          assert.match((await call("issue-tracker", "list_follows")).follows[0].error, /isn't set up yet/);
+          assert.equal((await call("issue-tracker", "widget_attention")).failed, true);
+
+          t.platform.setSecret(USER, "github", "GITHUB_TOKEN", TOKEN);
+          const again = await call("issue-tracker", "refresh");
+          assert.deepEqual(again.follows, [{ repo: "o/r", number: 5, issues: 1, error: null }]);
+          // Its first fetch is where you start from: nothing in it is new.
+          assert.deepEqual((await call("issue-tracker", "get_issue", { repo: "o/r", number: 5 })).changes, []);
+        } finally {
+          fake.restore();
+        }
+      });
     });
   });
   describe("telegram", () => {

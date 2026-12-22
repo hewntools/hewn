@@ -1,0 +1,1142 @@
+{
+  "id": "issue-tracker",
+  "name": "Issue Tracker",
+  "purpose": "Follow issues on GitHub across the repositories you care about: each issue's state and labels, what changed since you last looked, your own priority and note on each, and what needs your attention by one rule, on its screen, in a widget and for agents. It reads GitHub through the GitHub connection and writes nothing there.",
+  "description": "Follows whole repositories (their open issues) or single issues, read through the GitHub connection's list_issues and get_issue. It keeps each issue as GitHub last gave it and as you last saw it, so it can say what changed: new, closed, reopened, new comments, labels, a new title. Your priority and note on an issue stay in the tool. What needs attention: anything changed since you looked, and open issues you marked urgent or high.",
+  "abi": "2.8",
+  "license": "Apache-2.0",
+  "hue": 192,
+  "tags": [
+    "github",
+    "issues",
+    "triage"
+  ],
+  "ui": {
+    "available": true
+  },
+  "requires": {
+    "capabilities": [
+      {
+        "id": "github",
+        "operations": [
+          "list_issues@1",
+          "get_issue@1"
+        ]
+      }
+    ]
+  },
+  "operations": [
+    {
+      "name": "follow_repo",
+      "description": "Follow a repository's open issues, and fetch them now through the GitHub connection. Issues that are there when you start following don't count as new. When GitHub can't be reached (no connection yet, not allowed yet) it is followed anyway, and `error` says why nothing came.",
+      "version": 1,
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "repo"
+        ],
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$",
+            "description": "owner/name, e.g. hewntools/hewn"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "follows",
+          "changed"
+        ],
+        "properties": {
+          "follows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "repo",
+                "number",
+                "issues",
+                "error"
+              ],
+              "properties": {
+                "repo": {
+                  "type": "string"
+                },
+                "number": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "issues": {
+                  "type": "integer"
+                },
+                "error": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "changed": {
+            "type": "integer",
+            "description": "Issues with something new since the owner last looked."
+          }
+        }
+      }
+    },
+    {
+      "name": "follow_issue",
+      "description": "Follow one issue, in a repository you don't follow whole, and fetch it now. As follow_repo when GitHub can't be reached.",
+      "version": 1,
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "repo",
+          "number"
+        ],
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$",
+            "description": "owner/name, e.g. hewntools/hewn"
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "follows",
+          "changed"
+        ],
+        "properties": {
+          "follows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "repo",
+                "number",
+                "issues",
+                "error"
+              ],
+              "properties": {
+                "repo": {
+                  "type": "string"
+                },
+                "number": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "issues": {
+                  "type": "integer"
+                },
+                "error": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "changed": {
+            "type": "integer",
+            "description": "Issues with something new since the owner last looked."
+          }
+        }
+      }
+    },
+    {
+      "name": "unfollow",
+      "description": "Stop following a repository (no number) or one issue: its issues are no longer kept. Your notes and priorities on them stay, and come back if you follow it again.",
+      "version": 1,
+      "sideEffect": "destructive",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "repo"
+        ],
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$",
+            "description": "owner/name, e.g. hewntools/hewn"
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "unfollowed"
+        ],
+        "properties": {
+          "unfollowed": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "refresh",
+      "description": "Fetch what you follow again through the GitHub connection: every repository and issue, or one repository's. A repository brings its first 300 open issues; an issue it kept as open that is no longer among them is read again, to learn it was closed. Schedule it (say hourly) to have the widget up to date. One that fails keeps its last issues and says why in `error`.",
+      "version": 1,
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$",
+            "description": "owner/name, e.g. hewntools/hewn"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "follows",
+          "changed"
+        ],
+        "properties": {
+          "follows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "repo",
+                "number",
+                "issues",
+                "error"
+              ],
+              "properties": {
+                "repo": {
+                  "type": "string"
+                },
+                "number": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "issues": {
+                  "type": "integer"
+                },
+                "error": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "changed": {
+            "type": "integer",
+            "description": "Issues with something new since the owner last looked."
+          }
+        }
+      }
+    },
+    {
+      "name": "save_issues",
+      "description": "Keep issues read from GitHub some other way (an agent that read them itself, an export): each one as the GitHub connection's list_issues gives it. The repository is followed if it isn't. The first time a repository's issues are saved, they don't count as new.",
+      "version": 1,
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "repo",
+          "issues"
+        ],
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$",
+            "description": "owner/name, e.g. hewntools/hewn"
+          },
+          "issues": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 300,
+            "items": {
+              "type": "object",
+              "required": [
+                "number",
+                "title",
+                "state"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "number": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "open",
+                    "closed"
+                  ]
+                },
+                "state_reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "author": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 39
+                },
+                "labels": {
+                  "type": "array",
+                  "maxItems": 50,
+                  "items": {
+                    "type": "string",
+                    "maxLength": 100
+                  }
+                },
+                "milestone": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 200
+                },
+                "comments": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "created_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "updated_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "closed_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 300
+                }
+              }
+            }
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "saved",
+          "changed"
+        ],
+        "properties": {
+          "saved": {
+            "type": "integer"
+          },
+          "changed": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "set_note",
+      "description": "Your own priority (urgent, high, normal, low, or null for none) and note on an issue. Only what you pass changes. They stay in this tool: GitHub never sees them.",
+      "version": 1,
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "repo",
+          "number"
+        ],
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$",
+            "description": "owner/name, e.g. hewntools/hewn"
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "priority": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "urgent",
+              "high",
+              "normal",
+              "low",
+              null
+            ]
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "key",
+          "repo",
+          "number",
+          "title",
+          "state",
+          "author",
+          "labels",
+          "milestone",
+          "comments",
+          "updated_at",
+          "url",
+          "priority",
+          "note",
+          "changes"
+        ],
+        "properties": {
+          "key": {
+            "type": "integer",
+            "description": "This tool's own id for the issue."
+          },
+          "repo": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "closed"
+            ]
+          },
+          "state_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "author": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "milestone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "comments": {
+            "type": "integer"
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "priority": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "urgent",
+              "high",
+              "normal",
+              "low",
+              null
+            ]
+          },
+          "note": {
+            "type": "string"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "kind",
+                "text"
+              ],
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "new",
+                    "closed",
+                    "reopened",
+                    "comments",
+                    "labels",
+                    "title"
+                  ]
+                },
+                "text": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "What changed since the owner last looked. Empty when nothing did."
+          }
+        }
+      }
+    },
+    {
+      "name": "mark_seen",
+      "description": "Mark issues as looked at: what changed in them no longer counts. One issue (repo and number), one repository's (repo), or every one (nothing).",
+      "version": 1,
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$",
+            "description": "owner/name, e.g. hewntools/hewn"
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "marked"
+        ],
+        "properties": {
+          "marked": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "list_follows",
+      "description": "What you follow: each repository and issue, when it was last fetched, and why it couldn't be when it failed.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "follows"
+        ],
+        "properties": {
+          "follows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "repo",
+                "number",
+                "added_at",
+                "refreshed_at",
+                "error",
+                "issues"
+              ],
+              "properties": {
+                "repo": {
+                  "type": "string"
+                },
+                "number": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "null: the whole repository"
+                },
+                "added_at": {
+                  "type": "string"
+                },
+                "refreshed_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "error": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "issues": {
+                  "type": "integer",
+                  "description": "Open issues kept for it."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "list_issues",
+      "description": "The issues kept, newest change first, each with your priority and note and what changed since you last looked: open ones by default, or closed or all; one repository's when `repo` is given.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$",
+            "description": "owner/name, e.g. hewntools/hewn"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "closed",
+              "all"
+            ]
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "issues"
+        ],
+        "properties": {
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "key",
+                "repo",
+                "number",
+                "title",
+                "state",
+                "author",
+                "labels",
+                "milestone",
+                "comments",
+                "updated_at",
+                "url",
+                "priority",
+                "note",
+                "changes"
+              ],
+              "properties": {
+                "key": {
+                  "type": "integer",
+                  "description": "This tool's own id for the issue."
+                },
+                "repo": {
+                  "type": "string"
+                },
+                "number": {
+                  "type": "integer"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "open",
+                    "closed"
+                  ]
+                },
+                "state_reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "author": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "labels": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "milestone": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "comments": {
+                  "type": "integer"
+                },
+                "updated_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "priority": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "urgent",
+                    "high",
+                    "normal",
+                    "low",
+                    null
+                  ]
+                },
+                "note": {
+                  "type": "string"
+                },
+                "changes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "kind",
+                      "text"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "new",
+                          "closed",
+                          "reopened",
+                          "comments",
+                          "labels",
+                          "title"
+                        ]
+                      },
+                      "text": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "description": "What changed since the owner last looked. Empty when nothing did."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "get_issue",
+      "description": "One issue as kept, with your priority and note and what changed since you last looked.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "repo",
+          "number"
+        ],
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$",
+            "description": "owner/name, e.g. hewntools/hewn"
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "key",
+          "repo",
+          "number",
+          "title",
+          "state",
+          "author",
+          "labels",
+          "milestone",
+          "comments",
+          "updated_at",
+          "url",
+          "priority",
+          "note",
+          "changes"
+        ],
+        "properties": {
+          "key": {
+            "type": "integer",
+            "description": "This tool's own id for the issue."
+          },
+          "repo": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "closed"
+            ]
+          },
+          "state_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "author": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "milestone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "comments": {
+            "type": "integer"
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "priority": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "urgent",
+              "high",
+              "normal",
+              "low",
+              null
+            ]
+          },
+          "note": {
+            "type": "string"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "kind",
+                "text"
+              ],
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "new",
+                    "closed",
+                    "reopened",
+                    "comments",
+                    "labels",
+                    "title"
+                  ]
+                },
+                "text": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "What changed since the owner last looked. Empty when nothing did."
+          }
+        }
+      }
+    },
+    {
+      "name": "needs_attention",
+      "description": "What needs your attention, by one rule, the same list the screen and the widget show: every issue with something new since you last looked (new, closed, reopened, new comments, labels, retitled), and every open issue you marked urgent or high. Urgent first, then high, then the rest by their latest change. `reasons` says why each is there.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "count",
+          "issues"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "key",
+                "repo",
+                "number",
+                "title",
+                "state",
+                "author",
+                "labels",
+                "milestone",
+                "comments",
+                "updated_at",
+                "url",
+                "priority",
+                "note",
+                "changes",
+                "reasons"
+              ],
+              "properties": {
+                "key": {
+                  "type": "integer",
+                  "description": "This tool's own id for the issue."
+                },
+                "repo": {
+                  "type": "string"
+                },
+                "number": {
+                  "type": "integer"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "open",
+                    "closed"
+                  ]
+                },
+                "state_reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "author": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "labels": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "milestone": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "comments": {
+                  "type": "integer"
+                },
+                "updated_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "priority": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "urgent",
+                    "high",
+                    "normal",
+                    "low",
+                    null
+                  ]
+                },
+                "note": {
+                  "type": "string"
+                },
+                "changes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "kind",
+                      "text"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "new",
+                          "closed",
+                          "reopened",
+                          "comments",
+                          "labels",
+                          "title"
+                        ]
+                      },
+                      "text": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "description": "What changed since the owner last looked. Empty when nothing did."
+                },
+                "reasons": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "widget_attention",
+      "description": "Widget: what needs your attention, drawn by Issue Tracker in its own look: how many, and the issues with why each is there. Returns what its layout (ui/widgets/attention.html) is filled with, and its plain words as text.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object"
+      }
+    }
+  ],
+  "widgets": [
+    {
+      "name": "attention",
+      "version": 1,
+      "title": "Needs you",
+      "operation": "widget_attention@1",
+      "layout": "ui/widgets/attention.html",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "refresh": {
+        "every": "15m"
+      }
+    }
+  ]
+}

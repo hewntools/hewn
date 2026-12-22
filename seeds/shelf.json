@@ -9,7 +9,8 @@
     "running-log",
     "aurora-watch",
     "github",
-    "telegram"
+    "telegram",
+    "issue-tracker"
   ],
   "firstRun": [
     "habits",
