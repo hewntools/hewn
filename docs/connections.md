@@ -12,7 +12,7 @@ To let a tool use your account with a service, mention the service when you ask 
 
 The proposal says it **needs a new connection**, and Hewn builds the connection first, then the tool that uses it. Or start from the connection: **Connections → Add a connection**, name the service, and describe what you want from it.
 
-Four ship with Hewn, under **+ New** › **Or install** › **One of Hewn's tools**: [GitHub](#hewns-github-connection), [Telegram](#hewns-telegram-connection), [Todoist](#hewns-todoist-connection) and [Notion](#hewns-notion-connection).
+Five ship with Hewn, under **+ New** › **Or install** › **One of Hewn's tools**: [GitHub](#hewns-github-connection), [Telegram](#hewns-telegram-connection), [Todoist](#hewns-todoist-connection), [Garmin](#hewns-garmin-connection) and [Notion](#hewns-notion-connection).
 
 An agent you let make new tools can make a connection too. While it waits for [your approval](building-tools.md#your-approval), it's on Connections with the icon its build drew and the words **waits for your approval**, and in the [Inbox](using-hewn.md#the-inbox). Click it to open its build page, where you allow it or not.
 
@@ -68,6 +68,22 @@ Anyone can find a bot by its name and write to it, so only a message with the co
 The health check is what finds the code: it reads the bot's messages, and when one carries the code it keeps that chat. It is the one time this check changes anything: it keeps your chat, marks the bot's messages read at Telegram and sends your chat one message saying it sends there. It also makes more than one request then. Once your chat is set it makes one, reads no more messages and changes nothing. Telegram keeps a message for a day, so open the connection's page within a day of pressing **Start**.
 
 Ask for a tool that uses it ("Message me on Telegram when a build fails"), or let an agent call it.
+
+## Hewn's Garmin connection
+
+Hewn's own Garmin connection reads your own Garmin Connect data through Garmin's Personal API, and writes nothing to Garmin. Each operation takes a range of days, by default the last week up to today wherever you are:
+- **get_sleep:** sleep per night, up to 31 nights at a time
+- **list_activities:** your activities, newest first, with their kind, start, duration, distance, calories and heart rate
+- **get_steps:** steps per day, with the day's goal and distance, up to 28 days at a time
+- **get_recovery:** overnight heart rate variability and the daily Body Battery report, up to 31 days at a time
+
+It asks to reach `personal.connectapi.garmin.com` and for a Personal API key. Make one in Garmin Connect on the web, at [connect.garmin.com/app/settings/personalApiToken](https://connect.garmin.com/app/settings/personalApiToken), and paste it in the connection's **Set up** on Connections: Garmin shows it only once. No password is typed into Hewn. The connection trades the key for a short-lived token by itself and makes a new one when it runs out; that token stays in memory and is never stored.
+
+Garmin lets a key last a year at most. When it has run out (or you revoked it), the connection shows as **expired** on Connections, with where to make a new one. Open the connection from Connections and **Replace** its key with the new one: it works again without installing it again.
+
+Trading the key for a token is a POST, so with `HEWN_NETWORK=get` ([trying a backup](data.md#trying-a-backup-without-it-acting-for-you)) the connection can't read.
+
+On its own it shows nothing on Home. Ask for a tool that uses it ("Show last night's sleep from Garmin on Home"), or let an agent call it.
 
 ## Hewn's Todoist connection
 
