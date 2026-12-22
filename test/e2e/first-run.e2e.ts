@@ -664,6 +664,52 @@ try {
     await r1.waitFor({ state: "detached" });
   });
 
+  await step("an update from Official Tools (#472): none at their version; one offered shows a band on the tool's page and one Inbox row whose sheet has Update; only the owner's press sends it", async () => {
+    // At Official Tools' version: nothing offered, nothing in the Inbox.
+    const none = await okJson("updates", ownerApi("/hub-updates"));
+    if (none.length) throw new Error(`offered at their version: ${JSON.stringify(none)}`);
+    // A later version (Official Tools ship one version of each here): the page is told there is one.
+    const offer = { capabilityId: "kid-quotes", name: "Kid Quotes", id: "kid-quotes", from: 1, to: 2, official: { from: 2, to: 3 }, line: "Says who said it" };
+    const install = (await sv.admin("status", {})).builds.find((b: any) => b.capabilityId === "kid-quotes");
+    const posts: string[] = [];
+    const LIST = /\/api\/hub-updates$/;
+    const ONE = /\/api\/hub-updates\/[^/?]+$/;
+    const INBOX = /\/api\/inbox(\?.*)?$/;
+    await page.route(LIST, (route: any) => route.fulfill({ json: [offer] }));
+    // Sent: answered with a build of the tool's, whose page follows.
+    await page.route(ONE, (route: any) => (posts.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`), route.fulfill({ json: { buildId: install.buildId, capabilityId: "kid-quotes", status: "validating" } })));
+    await page.route(INBOX, async (route: any) => {
+      // A poll still on its way when the step unroutes is the page's own: let it go.
+      try {
+        const r = await (await route.fetch()).json();
+        await route.fulfill({ json: { ...r, needs: [...r.needs.filter((n: any) => n.kind !== "updates"), { kind: "updates", id: "updates", title: "Updates · 1", detail: "Kid Quotes", severity: "info", action: "Review", capabilityIds: ["kid-quotes"] }] } });
+      } catch {}
+    });
+    try {
+      await page.goto(`${web}/#/c/kid-quotes`);
+      const band = page.locator(".upd-band");
+      await band.getByText("v2 is available").waitFor();
+      await band.getByText("Says who said it").waitFor();
+      if ((await band.getByRole("link", { name: "What changed ›" }).getAttribute("href")) !== "#/new/tools/kid-quotes") throw new Error("What changed doesn't lead to its page in Official Tools");
+      await page.goto(`${web}/#/`);
+      await page.locator(".inbox-btn").click();
+      await page.locator(".inbox-row", { hasText: "Updates · 1" }).click();
+      const sheet = page.locator("dialog.upd-sheet");
+      await sheet.getByText("Kid Quotes · v1 → v2").waitFor();
+      await sheet.getByText("Says who said it").waitFor();
+      // One tool: its own Update, no button for all of them.
+      if (await sheet.getByRole("button", { name: /^Update (both|all)/ }).count()) throw new Error("a button for all with one tool");
+      if (posts.length) throw new Error(`sent before the press: ${posts.join(", ")}`);
+      await sheet.getByRole("button", { name: "Update", exact: true }).click();
+      await page.waitForURL(new RegExp(`#/b/${install.buildId}$`));
+      if (posts.join() !== "POST /api/hub-updates/kid-quotes") throw new Error(`sent: ${posts.join(", ")}`);
+    } finally {
+      await page.unroute(LIST);
+      await page.unroute(ONE);
+      await page.unroute(INBOX);
+    }
+  });
+
   await step("schedules: Info › Schedules › + Add schedule, add one daily, see the next run, pause it", async () => {
     await page.goto(`${web}/#/c/reading-list`);
     await page.locator(".info-section", { hasText: "Schedules" }).getByRole("button", { name: "+ Add schedule" }).click();
