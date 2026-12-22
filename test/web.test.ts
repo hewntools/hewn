@@ -570,7 +570,7 @@ describe("web client (owner surface)", () => {
       }
     });
 
-    test("Hewn's own tools from the release: a tool's page, its image and code; installed from them with its sample data", async () => {
+    test("Official Tools from the release: a tool's page, its image and code; installed from them with its sample data", async () => {
       const hub = await api("/hub");
       assert.equal(hub.status, 200, JSON.stringify(hub.json));
       const ids = hub.json.tools.map((t: any) => t.id);
@@ -1093,7 +1093,7 @@ describe("web client (owner surface)", () => {
     });
 
     for (const [id, name, host, key] of [["github", "GitHub", "api.github.com", "GITHUB_TOKEN"], ["telegram", "Telegram", "api.telegram.org", "TELEGRAM_BOT_TOKEN"], ["todoist", "Todoist", "api.todoist.com", "TODOIST_TOKEN"], ["garmin", "Garmin", "personal.connectapi.garmin.com", "GARMIN_API_KEY"]]) {
-      test(`Hewn's tools: the ${name} connection installs from + New under Connections and asks for its host and its key, nothing granted by the file`, async () => {
+      test(`Official Tools: the ${name} connection installs from + New under Connections and asks for its host and its key, nothing granted by the file`, async () => {
         const card = (await api("/hub")).json.tools.find((t: any) => t.id === id);
         assert.deepEqual([card.official, card.needs.hosts, card.images], [true, [host], []], "no screen: its card shows its icon");
         const preview = (await api(`/hub/${id}/stage`, { method: "POST" })).json;
@@ -1109,7 +1109,7 @@ describe("web client (owner surface)", () => {
       });
     }
 
-    test("Hewn's tools: the Notion connection installs from + New under Accounts and asks for its host and its key, nothing granted by the file", async () => {
+    test("Official Tools: the Notion connection installs from + New under Accounts and asks for its host and its key, nothing granted by the file", async () => {
       const card = (await api("/hub")).json.tools.find((t: any) => t.id === "notion");
       assert.deepEqual([card.official, card.needs.hosts, card.images], [true, ["api.notion.com"], []], "no screen: its card shows its icon");
       const preview = (await api("/hub/notion/stage", { method: "POST" })).json;

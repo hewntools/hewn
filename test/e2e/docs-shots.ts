@@ -249,7 +249,7 @@ try {
   reviewed();
   console.log("   bike-care:", (await settle(bike.buildId)).status);
 
-  // 6. Hewn's own tools, under + New: every card in the shot.
+  // 6. Official Tools, under + New: every card in the shot.
   await page.setViewportSize({ width: 1280, height: 1000 });
   await page.goto(`${web}/#/new/tools`);
   await page.locator(".hub-card").first().waitFor();
@@ -286,7 +286,7 @@ try {
   await shot("share", { width: 1280, height: 1000, clip: await dialog() });
   await page.keyboard.press("Escape");
 
-  // 8. Installing one of Hewn's tools: Hewn's reading, what it will ask for, the name, sample data.
+  // 8. Installing one of the Official Tools: Hewn's reading, what it will ask for, the name, sample data.
   await page.goto(`${web}/#/new/tools/plant-log`);
   await page.getByRole("button", { name: "Install" }).click();
   await page.locator("dialog[open]").getByText("It will ask for").waitFor();

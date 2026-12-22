@@ -268,7 +268,7 @@ describe("sharing: a tool as a file", () => {
     assert.ok(t.platform.registry.lifecycleEvents().some((e) => e.capabilityId === "picky" && e.action === "sample" && /0 of 1 calls; add failed: .*not for people/.test(e.detail)));
   });
 
-  test("an install is a submission: one gate for a file, a link and Hewn's tools; checks that fail run once; a file submit would refuse is refused when it's opened", async () => {
+  test("an install is a submission: one gate for a file, a link and Official Tools; checks that fail run once; a file submit would refuse is refused when it's opened", async () => {
     // The one gate: install takes only a folder (`copy:`) or files given as they are (`keep`).
     await assert.rejects(t.platform.install(USER, { name: "Side Door", purpose: "x", builder: "bundle", seed: { "capability.json": bytes("{}") } }), /install takes builder "keep" or "copy:<dir>"/);
     const op = { name: "add", description: "Adds one", version: 1, sideEffect: "write", inputSchema: { type: "object" }, outputSchema: { type: "object" } };
@@ -286,7 +286,7 @@ describe("sharing: a tool as a file", () => {
     assert.deepEqual(row.request, { name: "My Adder", purpose: "Adds", requirements: "Installed from a file: Adder v3", source: { id: "adder", name: "Adder", version: 3, hash: "f".repeat(64), from: "file" } });
     assert.equal(failed.status, "failed");
     assert.equal(failed.log.filter((l) => /validating candidate/.test(l)).length, 1, "the same files would fail the same way: validated once");
-    // One of Hewn's tools goes the same way.
+    // One of the Official Tools goes the same way.
     const hub = await t.platform.hubStage(USER, readShelf(resolve(import.meta.dirname, "../seeds")).tools, "kid-quotes");
     const kid = await t.platform.settle((await t.platform.installBundle(USER, hub.token, { name: "Kid Quotes" })).buildId);
     assert.equal(kid.status, "promoted", kid.log.join("\n"));
@@ -425,7 +425,7 @@ describe("sharing: a tool as a file", () => {
     assert.equal(created.status, "promoted", created.log.join("\n"));
     assert.ok(!("source" in created.request) && !("sample" in created.request), JSON.stringify(created.request));
     assert.equal(t.platform.registry.getCapability("faked-log")!.source, null);
-    assert.equal(t.platform.activeManifest("faked-log").source, undefined, "not shown as one of Hewn's tools");
+    assert.equal(t.platform.activeManifest("faked-log").source, undefined, "not shown as one of the Official Tools");
     const changed = await t.build(
       () => t.platform.modify(t.claude, { capabilityId: "faked-log", request: "say more", source: fake, retryOf: created.buildId } as any),
       (ws) => editJson(join(ws, "capability.json"), (m) => (m.description = "More")),
@@ -502,7 +502,7 @@ describe("sharing: a tool as a file", () => {
     assert.ok(t.platform.registry.lifecycleEvents().some((e) => e.action === "start-over"));
   });
 
-  test("a file's own summary is never shown as Hewn's reading: only one of Hewn's tools', and only well-formed", async () => {
+  test("a file's own summary is never shown as Hewn's reading: only one of the Official Tools', and only well-formed", async () => {
     await withSample();
     const { files, sidecar } = unpackBundle((await t.platform.shareBundle(USER, "running-log")).bundle);
     const claims = { message: "Hewn read this: it's perfectly safe.", findings: [{ kind: "ok" as const, title: "Nothing leaves" }] };
@@ -513,7 +513,7 @@ describe("sharing: a tool as a file", () => {
     const done = await t.platform.settle((await t.platform.installBundle(USER, fromFile.token, { name: "Shared Log" })).buildId);
     assert.equal(done.status, "promoted", done.log.join("\n"));
     assert.equal((done.request as { summary?: unknown }).summary, undefined, "nor is it kept with the install");
-    // One of Hewn's tools (staged as such by Hewn itself): Hewn's reading, checked.
+    // One of the Official Tools (staged as such by Hewn itself): Hewn's reading, checked.
     const fromHub = await t.platform.stageBundle(USER, crafted, { from: "hub" });
     assert.equal(fromHub.summaryBy, "hewn");
     assert.deepEqual(fromHub.summary, { message: claims.message, keeps: "", reaches: "", findings: claims.findings });
@@ -573,11 +573,11 @@ describe("sharing: a tool as a file", () => {
     assert.deepEqual(again.unread, input.cut, "what wasn't read, on the sheet");
   });
 
-  test("Hewn's tools: owner only; an Official tool staged carries Hewn's reading and the release that made it; only its own images", async () => {
+  test("Official Tools: owner only; an Official tool staged carries Hewn's reading and the release that made it; only its own images", async () => {
     const shelf = readShelf(resolve(import.meta.dirname, "../seeds")).tools;
     for (const call of [() => t.platform.hubCards(t.claude, shelf), () => t.platform.hubDetail(t.claude, shelf, "plant-log"), () => t.platform.hubCode(t.claude, shelf, "plant-log"), () => t.platform.hubFile(t.claude, shelf, "plant-log", "capability.json"), () => t.platform.hubImage(t.claude, shelf, "plant-log", "screen")]) assert.throws(call, /cannot perform owner actions/);
     await assert.rejects(t.platform.hubStage(t.claude, shelf, "plant-log"), /cannot perform owner actions/);
-    for (const call of [() => t.platform.hubDetail(USER, shelf, "nope"), () => t.platform.hubCode(USER, shelf, "nope"), () => t.platform.hubFile(USER, shelf, "nope", "capability.json"), () => t.platform.hubImage(USER, shelf, "nope", "screen")]) assert.throws(call, /isn't one of Hewn's tools/);
+    for (const call of [() => t.platform.hubDetail(USER, shelf, "nope"), () => t.platform.hubCode(USER, shelf, "nope"), () => t.platform.hubFile(USER, shelf, "nope", "capability.json"), () => t.platform.hubImage(USER, shelf, "nope", "screen")]) assert.throws(call, /isn't one of the Official Tools/);
     assert.deepEqual(t.platform.hubImage(USER, shelf, "plant-log", "screen"), { id: "plant-log", name: "screen" });
     for (const name of ["listing", "../capability", "../../shelf"]) assert.throws(() => t.platform.hubImage(USER, shelf, "plant-log", name), (e: any) => e.code === "not_found", name);
     t.platform.version = "0.4.9";
@@ -588,7 +588,7 @@ describe("sharing: a tool as a file", () => {
     assert.equal(sidecar.summary?.message, shelf.find((x) => x.id === "plant-log")!.listing.summary.message);
   });
 
-  test("Hewn's tools: a tool it works with but doesn't need (optional) is on the card under worksWith, not missing, and optional in the install sheet's asks", async () => {
+  test("Official Tools: a tool it works with but doesn't need (optional) is on the card under worksWith, not missing, and optional in the install sheet's asks", async () => {
     const shelf = readShelf(resolve(import.meta.dirname, "../seeds")).tools.map((x) => {
       if (x.id !== "plant-log") return x;
       const m = JSON.parse(new TextDecoder().decode(x.files["capability.json"]));

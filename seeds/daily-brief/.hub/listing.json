@@ -13,7 +13,7 @@
     }
   ],
   "summary": {
-    "message": "Sends you one short message a day on Telegram, through the Telegram connection: a line or two from Hewn's own tools you have, how yesterday's habits went and the issues that need you. On its screen you turn single lines off, see the brief as it would go, and send it now. Add a schedule on its page and it comes each morning. It keeps a record of what it sent.",
+    "message": "Sends you one short message a day on Telegram, through the Telegram connection: a line or two from the Official Tools you have, how yesterday's habits went and the issues that need you. On its screen you turn single lines off, see the brief as it would go, and send it now. Add a schedule on its page and it comes each morning. It keeps a record of what it sent.",
     "keeps": "Which lines you turned off, and every brief it sent or tried to send: its text, when, and to whose chat. The lines themselves stay in the tools they come from.",
     "reaches": "",
     "findings": [

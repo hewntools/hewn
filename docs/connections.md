@@ -12,7 +12,7 @@ To let a tool use your account with a service, mention the service when you ask 
 
 The proposal says it **needs a new connection**, and Hewn builds the connection first, then the tool that uses it. Or start from the connection: **Connections → Add a connection**, name the service, and describe what you want from it.
 
-Five ship with Hewn, under **+ New** › **Or install** › **One of Hewn's tools**: [GitHub](#hewns-github-connection), [Telegram](#hewns-telegram-connection), [Todoist](#hewns-todoist-connection), [Garmin](#hewns-garmin-connection) and [Notion](#hewns-notion-connection).
+Five ship with Hewn, under **+ New** › **Or install** › **Official Tools**: [GitHub](#hewns-github-connection), [Telegram](#hewns-telegram-connection), [Todoist](#hewns-todoist-connection), [Garmin](#hewns-garmin-connection) and [Notion](#hewns-notion-connection).
 
 An agent you let make new tools can make a connection too. While it waits for [your approval](building-tools.md#your-approval), it's on Connections with the icon its build drew and the words **waits for your approval**, and in the [Inbox](using-hewn.md#the-inbox). Click it to open its build page, where you allow it or not.
 
@@ -41,7 +41,7 @@ On its own it shows nothing on Home. Install [Issue Tracker](#issue-tracker), as
 
 ### Issue Tracker
 
-Issue Tracker, among Hewn's tools, follows issues on GitHub through this connection. Install the connection first: Issue Tracker's page among Hewn's tools says so, with a link to it, and its **Install** waits until you have it.
+Issue Tracker, in Official Tools, follows issues on GitHub through this connection. Install the connection first: Issue Tracker's page in Official Tools says so, with a link to it, and its **Install** waits until you have it.
 - **Follow:** a repository (`owner/name`, its open issues) or one issue (`owner/name#12`), or paste its GitHub link. What is there when you start following doesn't count as new.
 - **Refresh:** fetches what you follow again. Schedule `refresh` on its Info page (say hourly) to keep its widget up to date.
 - **Since you last looked:** each issue says what changed: new, closed, reopened, new comments, labels, a new title. **Looked at** clears it, for one issue or all.
@@ -71,7 +71,7 @@ Install [Daily Brief](#daily-brief), ask for a tool that uses it ("Message me on
 
 ### Daily Brief
 
-Daily Brief, among Hewn's tools, sends you one short message a day through this connection, with a line or two from Hewn's own tools you have. Install the connection first: its **Install** waits until you have it.
+Daily Brief, one of the Official Tools, sends you one short message a day through this connection, with a line or two from the Official Tools you have. Install the connection first: its **Install** waits until you have it.
 - **Its lines:** how yesterday's habits went and your streaks, from [Habits](sharing.md#hewns-own-tools), and how many issues need you, from [Issue Tracker](#issue-tracker). Each is optional: a tool you don't have, or haven't allowed it to read yet, is left out with no error. Once you install one, allow Daily Brief to read it on Daily Brief's page, under **Allowed to**.
 - **Its screen:** the brief as it would go now, **Send now**, a switch for each line, and every brief it sent, with why when one didn't go.
 - **Each morning:** the brief goes only when you press **Send now** or a schedule runs it. On its page, under **Schedules**, press **+ Add schedule** and pick `send_brief`, daily at the time you want it.

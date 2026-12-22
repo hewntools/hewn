@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A tool as a file or a link. Share…: what a version would ship (its files, the scan, sample
 // data), the bundle, and links to it (/share/<token>, one version each, until they expire or are
-// revoked). Install from a file, a link or Hewn's tools: staged first so the owner can read it,
+// revoked). Install from a file, a link or Official Tools: staged first so the owner can read it,
 // then submitted (`Builds.submit`, builder "bundle"): the one gate a client's tool goes through
 // too, so the same file rules and the same validation. Sample data: replayed after an
 // install or Start over, and written by the owner as a new version. Owner only, but for what a
@@ -71,15 +71,15 @@ export interface ShareLicense {
   /** The name the owner gave for the copyright line, kept on this Hewn for all their tools; null: "the <tool> authors". */
   holder: string | null;
   /**
-   * It came from elsewhere (a file, a link, Hewn's tools): someone else's work, so the owner's name never goes on it, and
+   * It came from elsewhere (a file, a link, Official Tools): someone else's work, so the owner's name never goes on it, and
    * a LICENSE it came with travels on, never replaced.
    */
   elsewhere: boolean;
-  /** It came from elsewhere (not one of Hewn's tools) with no license: the row says so, whatever is chosen. */
+  /** It came from elsewhere (not one of the Official Tools) with no license: the row says so, whatever is chosen. */
   arrivedWithout: boolean;
 }
 
-/** A card in Hewn's tools (Q2): enough to choose, and whether you have it. */
+/** A card in Official Tools (Q2): enough to choose, and whether you have it. */
 export interface HubCard {
   id: string;
   name: string;
@@ -102,13 +102,13 @@ export interface HubCard {
   release: string;
 }
 
-/** One of Hewn's tools, its page (Q3): the card, its reading, its operations and versions. */
+/** One of the Official Tools, its page (Q3): the card, its reading, its operations and versions. */
 export interface HubDetail extends HubCard {
   purpose: string;
   summary: BundleSummary;
   operations: { name: string; description: string; sideEffect: string }[];
   versions: HubListing["versions"];
-  /** Your tool that it is (installed from Hewn's tools, under any name, or one of the same id): Open opens it. */
+  /** Your tool that it is (installed from Official Tools, under any name, or one of the same id): Open opens it. */
   installedAs: string | null;
 }
 
@@ -128,7 +128,7 @@ export interface BundlePreview {
   /** A link that redirected to another host: the host the link itself was on. */
   linkHost: string | null;
   summary: BundleSummary | null;
-  /** Whose reading `summary` is: Hewn's, shipped with one of Hewn's tools, or the owner's own builder's. */
+  /** Whose reading `summary` is: Hewn's, shipped with one of the Official Tools, or the owner's own builder's. */
   summaryBy: "hewn" | "yours" | null;
   /** With the owner's own reading: what it left out or cut short (`SummaryInput.cut`); otherwise null. */
   unread: string[] | null;
@@ -147,7 +147,7 @@ export interface BundlePreview {
   icon: { hue: number | null; saturation: number | null; glyph: Cells | null };
 }
 
-/** Where a tool's file came from: a file, one of Hewn's tools, or a link (`host` the file's, and `linkHost` the link's own when it redirected elsewhere). */
+/** Where a tool's file came from: a file, one of the Official Tools, or a link (`host` the file's, and `linkHost` the link's own when it redirected elsewhere). */
 export interface BundleOrigin {
   from: ToolSource["from"];
   host?: string;
@@ -243,7 +243,7 @@ export class Sharing extends Domain {
     const m = this.registry.getVersion(capabilityId, version)!.manifest;
     const chosen = this.registry.getKv<string>(licenseKey(capabilityId));
     const own = m.license;
-    // Hewn's own tools are Apache-2.0 (seeds/LICENSE), also those installed before their manifests said so.
+    // Official Tools are Apache-2.0 (seeds/LICENSE), also those installed before their manifests said so.
     const hewn = m.source?.from === "hub";
     const id = chosen ?? own ?? (hewn ? "Apache-2.0" : m.source ? NO_LICENSE : "MIT");
     const why = chosen ? "chosen" : own ? "manifest" : hewn ? "hewn" : m.source ? "arrived-without" : "built-here";
@@ -553,7 +553,7 @@ export class Sharing extends Domain {
     if (changed) this.registry.setKv("bundles:staged", staged);
   }
 
-  // ---------- Hewn's own tools (Official), shipped in the release, under + New ----------
+  // ---------- Official Tools, shipped in the release, under + New ----------
   // (The methods keep the `hub` names of the Hub tab they served until 0.4.11.)
 
   /** The Official shelf as cards, in the shelf's order: installed when you have one from it (or one of the same id). */
@@ -562,7 +562,7 @@ export class Sharing extends Domain {
     return shelf.map((t) => this.card(t));
   }
 
-  /** One of Hewn's tools, its page: its card, Hewn's reading, its operations (the newest of each), its versions, and which of yours it is. */
+  /** One of the Official Tools, its page: its card, Hewn's reading, its operations (the newest of each), its versions, and which of yours it is. */
   hubDetail(owner: Agent, shelf: ShelfTool[], id: string): HubDetail {
     requireOwner(owner);
     const t = shelfTool(shelf, id);
@@ -602,7 +602,7 @@ export class Sharing extends Domain {
     return packBundle(t.files, { format: BUNDLE_FORMAT, hewn: this.platform.version ?? "dev", abi: abiOf(m), exportedAt: new Date().toISOString(), tool: { id: t.id, version: t.listing.version, hash: contentHash(t.files, "") }, summary: t.listing.summary });
   }
 
-  /** Your tool that is this one: installed from Hewn's tools (under any name) first, else one of the same id. */
+  /** Your tool that is this one: installed from Official Tools (under any name) first, else one of the same id. */
   private installedAs(t: ShelfTool): string | null {
     const active = this.registry.listActiveCapabilities();
     return (active.find((c) => c.source?.from === "hub" && c.source.id === t.id) ?? active.find((c) => c.id === t.id))?.id ?? null;
@@ -690,7 +690,7 @@ export class Sharing extends Domain {
 }
 
 /**
- * Hewn's own reading, shipped with one of Hewn's tools (where it's Hewn's to write; staged as such by
+ * Hewn's own reading, shipped with one of the Official Tools (where it's Hewn's to write; staged as such by
  * Hewn itself), when it's well-formed. A file's or a link's hewn-bundle.json could say anything, so
  * theirs is never shown as Hewn's: the owner's builder reads those.
  */
@@ -789,7 +789,7 @@ const manifestOf = (files: Files) => JSON.parse(text(files["capability.json"])) 
 /** A tool on the shelf, or not_found. */
 function shelfTool(shelf: ShelfTool[], id: string): ShelfTool {
   const t = shelf.find((x) => x.id === id);
-  if (!t) throw new PlatformError("not_found", `${id} isn't one of Hewn's tools`);
+  if (!t) throw new PlatformError("not_found", `${id} isn't one of the Official Tools`);
   return t;
 }
 

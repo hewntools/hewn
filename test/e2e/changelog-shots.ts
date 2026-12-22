@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The changelog's screenshots for a release (CONTRIBUTING.md, "The changelog"; docs/internal/releasing.md), from a test
-// host with Hewn's own tools installed and their sample data, in light mode at desktop width unless a scene is about a
+// host with Official Tools installed and their sample data, in light mode at desktop width unless a scene is about a
 // phone. Each release replaces the scenes with its own entries'.
 //   PLAYWRIGHT_NODE_MODULES=<playwright-core dir> node test/e2e/changelog-shots.ts [out dir]
 // The pictures go to the out dir (default: changelog-shots in the temp folder), named as the changelog's blocks name
@@ -93,7 +93,7 @@ try {
     }
     const r = await sv.admin("install", { name: m.name, purpose: m.purpose, dir, wait: true });
     if (r.error || r.status === "failed") throw new Error(`installing ${id}: ${JSON.stringify(r.error ?? r)}`);
-    // The sample data, as Hewn's tools under + New replay it.
+    // The sample data, as Official Tools under + New replay it.
     const calls = JSON.parse(readFileSync(join(SEEDS, id, "sample/calls.json"), "utf8")) as { operation: string; input: unknown }[];
     for (const c of calls) await invoke(id, c.operation, c.input);
     console.log("  installed", id, `(${calls.length} sample calls)`);
@@ -139,7 +139,7 @@ try {
   await home();
   await shot("own-widget", await top());
 
-  // Hewn's own tools draw theirs (New): four of them.
+  // Official Tools draw theirs (New): four of them.
   await layout([
     widget("plant-log", "due", "medium"),
     widget("gift-ideas", "upcoming", "medium"),

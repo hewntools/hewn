@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// R1–R4, R7 Install: one sheet for a file, a link and Hewn's own tools; only the "From …" line
+// R1–R4, R7 Install: one sheet for a file, a link and Official Tools; only the "From …" line
 // changes. R1 choose the file or paste its link; R2 your builder reads the code first (the sheet
 // fills in with what it found); R3 the sheet: what it does, its flags, Source code, what it will
 // ask for (a preview: grants still happen after install), Name, Start with sample data; R4 the
@@ -16,7 +16,7 @@ export { bundleTile, firstNotice, installFromFileOrLink, installSheet, sourceShe
 /** A file may be at most this big (Hewn says so too). */
 const MAX_BYTES = 5 * 1024 * 1024;
 
-/** The tile of a tool that isn't installed yet: its hue, saturation and glyph from the file (or its card in Hewn's tools). */
+/** The tile of a tool that isn't installed yet: its hue, saturation and glyph from the file (or its card in Official Tools). */
 function bundleTile(p, size = 48) {
   const cap = { id: p.id, name: p.name, hue: p.icon?.hue ?? undefined, saturation: p.icon?.saturation ?? undefined };
   if (!p.icon?.glyph?.length) return appIcon(cap, { size });
@@ -30,7 +30,7 @@ async function toolNames(ids) {
   return { all, shelf: hub.tools };
 }
 
-/** A tool another one names, by its name with its glyph: yours, else the one in Hewn's tools, else its id. */
+/** A tool another one names, by its name with its glyph: yours, else the one in Official Tools, else its id. */
 function toolRef(id, { all, shelf } = {}) {
   const mine = all?.get(id);
   if (mine) return capRef(mine, id);
@@ -106,7 +106,7 @@ async function installFromFileOrLink() {
 
 /**
  * Files and links get read by your builder before the sheet (R2); a tool that ships with Hewn's own
- * reading (one of Hewn's tools) goes straight to the sheet, where Check it yourself reads it again.
+ * reading (one of the Official Tools) goes straight to the sheet, where Check it yourself reads it again.
  */
 async function readThenInstall(p, { from }) {
   // Hewn's own reading, or code read only when you ask (Settings › AI): the sheet, where Check it yourself reads it.
@@ -226,7 +226,7 @@ function asksRows(a, names) {
 
 /**
  * Its code, before it's installed: the code browser, read-only. `code`: where its files are (the
- * staged file's, or one of Hewn's tools'); `at`: a file and line to show; `origin`: "Official" for Hewn's own.
+ * staged file's, or one of the Official Tools'); `at`: a file and line to show; `origin`: "Official" for Hewn's own.
  * A held change's files open in it too: then `p` is null, and `src` (the code browser's source), `tile`,
  * `title` and `sub` say what it shows.
  */
@@ -249,7 +249,7 @@ async function sourceSheet(p, { code = p && `/bundles/${enc(p.token)}/code`, at,
 
 /**
  * The tools a tool calls that you don't have yet: "This tool depends on the GitHub connection. Install it first.",
- * "Install it first" linked to its page among Hewn's tools when it's one of them (with several, each name is the
+ * "Install it first" linked to its page in Official Tools when it's one of them (with several, each name is the
  * link). Install waits until they're there (validation would refuse it). `close`: closes the sheet the link is in.
  */
 function firstNotice(ids, close) {
@@ -309,7 +309,7 @@ async function installSheet(p, { from }) {
         }
       });
       const flags = (p.summary?.findings ?? []).filter((f) => f.kind === "warn");
-      // Hewn's own reading ships with one of Hewn's tools; Check it yourself has your builder read it too, as it does
+      // Hewn's own reading ships with one of the Official Tools; Check it yourself has your builder read it too, as it does
       // a file or a link nobody read (code is read only when you ask).
       const check = (p.summaryBy === "hewn" || !p.summary) && h("button", { class: "link sm", onclick: () => ((checking = true), close()) }, "Check it yourself");
       return [

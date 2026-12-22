@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Real-browser E2E on a fresh workerd host (not part of npm test): the first run, an agent's
-// approval (from the Inbox), choosing who builds, a starter build, Hewn's tools under + New, schedules, Info's own
+// approval (from the Inbox), choosing who builds, a starter build, Official Tools under + New, schedules, Info's own
 // actions (Run, a rule, Deny then Authorize, Restore… cancelled), a version's Files, a destructive
 // call confirmed from the banner, Share… on a tool installed from a file (a file, a link served on the
 // public listener, Revoke), and the authority trail on
@@ -550,18 +550,18 @@ try {
     await page.screenshot({ path: shot("home") });
   });
 
-  await step("Hewn's tools under + New: the Official tools, a tool's page, its Source code, Install opens the install sheet (cancelled); no Hub tab; ⌘K has Hewn's tools last", async () => {
+  await step("Official Tools under + New: the Official tools, a tool's page, its Source code, Install opens the install sheet (cancelled); no Hub tab; ⌘K has Official Tools last", async () => {
     const tabs = await page.locator("nav.main-nav a").allTextContents();
     if (tabs.includes("Hub")) throw new Error(`tabs: ${tabs.join(", ")}`);
     await page.goto(`${web}/#/hub`);
     await page.getByText("That page doesn't exist.").waitFor();
     await page.goto(`${web}/#/new`);
-    await page.locator(".start-options").getByText("One of Hewn's tools").click();
+    await page.locator(".start-options").getByText("Official Tools", { exact: true }).click();
     await page.waitForURL(/#\/new\/tools$/);
-    await page.getByRole("heading", { name: "Hewn's tools" }).waitFor();
+    await page.getByRole("heading", { name: "Official Tools" }).waitFor();
     await page.locator(".hub-card", { hasText: "Plant Log" }).waitFor();
     const cards = await page.locator(".hub-card").count();
-    if (cards < 7) throw new Error(`${cards} of Hewn's tools`);
+    if (cards < 7) throw new Error(`${cards} of Official Tools`);
     // The starter is a Reading List: Hewn's counts as yours (same id), so it offers Open and Install a copy.
     await page.locator(".hub-card", { hasText: "Reading List" }).getByText("Installed").waitFor();
     await page.screenshot({ path: shot("hub") });
@@ -577,21 +577,21 @@ try {
     await code.waitFor({ state: "detached" });
     await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
     const sheet = page.locator("dialog[open]", { hasText: "Install Plant Log" });
-    // Hewn's own tools are Apache-2.0: the sheet says so.
+    // Official Tools are Apache-2.0: the sheet says so.
     await sheet.getByText("License: Apache 2.0").waitFor();
-    await sheet.getByText(/From Hewn's tools · Official/).waitFor();
+    await sheet.getByText(/From Official Tools/).waitFor();
     await page.screenshot({ path: shot("hub-install") });
     await sheet.getByRole("button", { name: "Cancel" }).click();
     await sheet.waitFor({ state: "detached" });
     await page.goto(`${web}/#/new/tools/reading-list`);
     await page.locator(".info-head").getByRole("button", { name: "Install a copy" }).waitFor();
     await page.locator(".info-head").getByRole("button", { name: "Open", exact: true }).waitFor();
-    // ⌘K: "log" names Hewn's tools (Plant Log, Running Log) and finds Activity by its words; yours first, Hewn's tools last.
+    // ⌘K: "log" names Official Tools (Plant Log, Running Log) and finds Activity by its words; yours first, Official Tools last.
     await page.getByRole("button", { name: "Search and commands" }).click();
     await page.getByPlaceholder("Search tools, pages and actions").fill("log");
     await page.locator(".palette-item", { hasText: "Plant Log" }).waitFor();
     const groups = await page.locator(".palette-group").allTextContents();
-    if (groups.at(-1) !== "Hewn's tools" || groups.indexOf("Hewn's tools") !== groups.length - 1 || groups.length < 2) throw new Error(`groups: ${groups.join(", ")}`);
+    if (groups.at(-1) !== "Official Tools" || groups.indexOf("Official Tools") !== groups.length - 1 || groups.length < 2) throw new Error(`groups: ${groups.join(", ")}`);
     // The arrows wrap: Up on the first item goes to the last, Down on the last back to the first.
     const active = () => page.locator(".palette-item").evaluateAll((els: Element[]) => els.findIndex((e) => e.classList.contains("active")));
     const last = (await page.locator(".palette-item").count()) - 1;
@@ -613,7 +613,7 @@ try {
     await page.keyboard.press("Escape");
   });
 
-  await step("a tool's page among Hewn's tools fits a phone's screen, with or without the phone's own viewport; its operations' lines are cut, not widening it (#514)", async () => {
+  await step("a tool's page in Official Tools fits a phone's screen, with or without the phone's own viewport; its operations' lines are cut, not widening it (#514)", async () => {
     for (const mobile of [true, false]) {
       const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: mobile, hasTouch: mobile, reducedMotion: "reduce" });
       try {
@@ -635,9 +635,9 @@ try {
     }
   });
 
-  await step("one of Hewn's tools installs from + New with its sample data", async () => {
+  await step("one of the Official Tools installs from + New with its sample data", async () => {
     await page.goto(`${web}/#/new`);
-    await page.locator(".start-options").getByText("One of Hewn's tools").click();
+    await page.locator(".start-options").getByText("Official Tools", { exact: true }).click();
     await page.locator(".hub-card", { hasText: "Kid Quotes" }).click();
     await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
     const sheet = page.locator("dialog[open]", { hasText: "Install Kid Quotes" });

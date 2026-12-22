@@ -25,7 +25,7 @@ const DEVICES = {
   desktop: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 },
   phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
 };
-/** Names as long as a builder may give: three of Hewn's own tools, each installed under one, with its sample data. */
+/** Names as long as a builder may give: three of the Official Tools, each installed under one, with its sample data. */
 const LONG: readonly (readonly [id: string, name: string])[] = [
   ["reading-list", "Every book, article and long read I mean to get to before the end of the year"],
   ["plant-log", "Which houseplants need watering, feeding or repotting this week, and what each got"],

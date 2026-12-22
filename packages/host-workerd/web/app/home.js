@@ -2014,7 +2014,7 @@ async function firstRun() {
       hosted && shelf,
     );
   };
-  // Hosted, with nothing built yet: three of Hewn's own tools to start from, and the rest a tap away.
+  // Hosted, with nothing built yet: three of the Official Tools to start from, and the rest a tap away.
   const shelf = h("div", { class: "stack-sm first-shelf" });
   if (hosted)
     api("/hub")

@@ -91,9 +91,9 @@ You can run an operation on a timetable, e.g. "daily 07:00", in your time zone. 
 
 ![Running Log's schedules: get_summary weekly on Sunday at 18:00, switched on, and list_runs daily at 07:00, proposed by Claude Code, with Enable](images/schedules.png)
 
-## Sharing and Hewn's own tools
+## Sharing and Official Tools
 
-A tool can travel as a file (`<tool>.hewn.zip`) or a link: its code, tests, migrations, screens and **[sample data](sharing.md#sample-data)** (made-up entries), with the [license](sharing.md#license) you pick, never your data, keys or settings. **Share…** checks the code for those first: one of your keys, or anything shaped like a key, stops the share. **Install from a file or link** makes someone else's a tool of yours, after your builder reads its code and says what it does with your data. **[Hewn's own tools](sharing.md#hewns-own-tools)** (**Official**, under **+ New**) ship with Hewn, already read.
+A tool can travel as a file (`<tool>.hewn.zip`) or a link: its code, tests, migrations, screens and **[sample data](sharing.md#sample-data)** (made-up entries), with the [license](sharing.md#license) you pick, never your data, keys or settings. **Share…** checks the code for those first: one of your keys, or anything shaped like a key, stops the share. **Install from a file or link** makes someone else's a tool of yours, after your builder reads its code and says what it does with your data. **[Official Tools](sharing.md#official-tools)** (under **+ New**) ship with Hewn, already read.
 
 However it arrives, a tool goes through the same checks as a build, runs in the same sandbox, asks for its [grants](#grants), and is yours from then on: nothing updates it from where it came. See [Sharing tools](sharing.md).
 

@@ -155,10 +155,10 @@ async function infoPage(id) {
   const ops = runnableOps(cap);
   const items = cap.authorization?.items ?? [];
   const config = cap.authorization?.config ?? [];
-  // The tools it needs, and those it works with but doesn't need (optional): "works with", as Hewn's tools say.
+  // The tools it needs, and those it works with but doesn't need (optional): "works with", as Official Tools say.
   const uses = (cap.requires?.capabilities ?? []).filter((u) => !u.optional).map((u) => u.id);
   const worksWith = [...new Set((cap.requires?.capabilities ?? []).filter((u) => u.optional).map((u) => u.id))].filter((x) => !uses.includes(x));
-  // One it works with that you don't have: by the name and glyph Hewn's tools give it (toolRef), not its id.
+  // One it works with that you don't have: by the name and glyph Official Tools give it (toolRef), not its id.
   const shelfNames = { all, ...(await toolNames(worksWith.filter((x) => !all.has(x)))) };
   const usedBy = (cap.usedBy ?? []).map((u) => u.id);
   const version = c.version ?? cap.versions[0]?.version;

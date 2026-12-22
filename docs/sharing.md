@@ -37,7 +37,7 @@ Share…'s **License** row says what others may do with your tool, one of five:
 - **CC0:** public domain: anyone may do anything with it, no credit needed.
 - **All rights reserved:** no license. Others may install it, but not change it or pass it on without asking you.
 
-A tool built on your Hewn starts at MIT, and one of Hewn's own tools at Apache 2.0. A tool that came from elsewhere starts at the license it came with, or at all rights reserved when it came without one (the row says so). You can always change it, and Hewn remembers your choice for that tool. Choosing one never makes a new version: Hewn writes it into the file when you download it or someone fetches a link, as the manifest's `license` and a `LICENSE` file with the license's text and a copyright line, "Copyright (c) 2026 the Running Log authors" (CC0's says the rights are waived instead). All rights reserved writes neither. A link serves the license you've chosen for the tool when it's fetched, and the install sheet shows the license a tool comes with.
+A tool built on your Hewn starts at MIT, and one of the Official Tools at Apache 2.0. A tool that came from elsewhere starts at the license it came with, or at all rights reserved when it came without one (the row says so). You can always change it, and Hewn remembers your choice for that tool. Choosing one never makes a new version: Hewn writes it into the file when you download it or someone fetches a link, as the manifest's `license` and a `LICENSE` file with the license's text and a copyright line, "Copyright (c) 2026 the Running Log authors" (CC0's says the rights are waived instead). All rights reserved writes neither. A link serves the license you've chosen for the tool when it's fetched, and the install sheet shows the license a tool comes with.
 
 **Your name** in the field under it goes on the tools built on your Hewn, all of them, links already made included. A tool that came from elsewhere is someone else's work: your name never goes on it, and a `LICENSE` it came with travels on. Shared under the same license, it goes as it came; under another, the new license comes first and the one it came with follows, as it was; all rights reserved adds nothing and drops nothing it came with.
 
@@ -56,7 +56,7 @@ A link's code is 192 random bits, so it can't be guessed, and search engines are
 
 ## Sample data
 
-Sample data (`sample/calls.json`) is a list of calls to a tool's operations that fill an empty tool with made-up entries. Whoever installs your tool can start with it instead of a blank screen, and screenshots show it (each build's, and Hewn's own tools' cards).
+Sample data (`sample/calls.json`) is a list of calls to a tool's operations that fill an empty tool with made-up entries. Whoever installs your tool can start with it instead of a blank screen, and screenshots show it (each build's, and Official Tools' cards).
 
 Builders write it with a new tool and keep it working through changes. For an older tool, **Ask builder** in Share… adds some, or **Write it yourself** opens an editor with each operation's inputs beside it. Saving makes a new version, live only if every call runs without error on an empty tool, with no keys, settings, network, other tools or model. The format is in [the tool spec](../spec/tools.md#sample-data-since-25).
 
@@ -99,11 +99,11 @@ Code that imports anything outside the tool fails to install.
 
 From the terminal: `hewn install <file.hewn.zip | https://…> [--name "Plant Log 2"] [--no-sample]`.
 
-## Hewn's own tools
+## Official Tools
 
-**+ New** › **Or install** › **One of Hewn's tools** lists Hewn's own (**Official**): Habits, Plant Log, Gift Ideas, Kid Quotes, Idea Tracker, Reading List, Running Log, Aurora Watch, the [GitHub](connections.md#hewns-github-connection), [Telegram](connections.md#hewns-telegram-connection), [Todoist](connections.md#hewns-todoist-connection), [Garmin](connections.md#hewns-garmin-connection) and [Notion](connections.md#hewns-notion-connection) connections, [Issue Tracker](connections.md#issue-tracker), which follows GitHub issues through the GitHub connection, and [Daily Brief](connections.md#daily-brief), which sends you one message a day on Telegram with lines from the others (`seeds/` in the repo). A tool that needs one you don't have yet says so on its page and its install sheet ("This tool depends on the GitHub connection. Install it first."), with a link to that one, and its **Install** waits until you have it. One it only works with doesn't hold it. **Install** opens the same sheet as for a file, with Hewn's reading already in it; **Check it yourself** has your builder read it too. They're yours once installed.
+**+ New** › **Or install** › **Official Tools** lists the tools that ship with Hewn: Habits, Plant Log, Gift Ideas, Kid Quotes, Idea Tracker, Reading List, Running Log, Aurora Watch, the [GitHub](connections.md#hewns-github-connection), [Telegram](connections.md#hewns-telegram-connection), [Todoist](connections.md#hewns-todoist-connection), [Garmin](connections.md#hewns-garmin-connection) and [Notion](connections.md#hewns-notion-connection) connections, [Issue Tracker](connections.md#issue-tracker), which follows GitHub issues through the GitHub connection, and [Daily Brief](connections.md#daily-brief), which sends you one message a day on Telegram with lines from the others (`seeds/` in the repo). A tool that needs one you don't have yet says so on its page and its install sheet ("This tool depends on the GitHub connection. Install it first."), with a link to that one, and its **Install** waits until you have it. One it only works with doesn't hold it. **Install** opens the same sheet as for a file, with Hewn's reading already in it; **Check it yourself** has your builder read it too. They're yours once installed.
 
-![Install Plant Log, one of Hewn's tools: what it does, keeps and sends where, a warning that it sends a photo to the model when asked, Source code, what it will ask for, its license (Apache 2.0), its name and Start with sample data](images/install.png)
+![Install Plant Log, one of the Official Tools: what it does, keeps and sends where, a warning that it sends a photo to the model when asked, Source code, what it will ask for, its license (Apache 2.0), its name and Start with sample data](images/install.png)
 
 ## Start over
 

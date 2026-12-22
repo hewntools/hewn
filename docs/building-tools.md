@@ -164,7 +164,7 @@ Who made a tool decides what it gets and when it goes live:
 | An agent, asking Hewn's builder | yes | no | a new tool with a screen | once [you approve it](#your-approval); on Full auto, right after the checks |
 | An agent, [writing it itself](#tools-an-agent-writes-itself) | yes | [by your builder](#what-the-code-does) | no | once [you approve it](#your-approval); on Full auto, right after the checks |
 | Someone else, as a [file or link](sharing.md#installing-a-tool-someone-shared) | yes, with no builder | by your builder | no | when you install it |
-| Hewn, as [one of its own tools](sharing.md#hewns-own-tools) | yes, with no builder | by Hewn, already | no | when you install it |
+| Hewn, as [one of its own tools](sharing.md#official-tools) | yes, with no builder | by Hewn, already | no | when you install it |
 
 Changes get the checks but no second look. Whoever made a tool, what it asks for (a host, a key, a model, another tool) waits for you; on Full auto, a new tool or change that asks for it waits too.
 

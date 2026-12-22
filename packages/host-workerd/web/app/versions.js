@@ -17,7 +17,7 @@ export { madeBy, versionRow, versionPage, versionsPage };
 const changed = (v) => changeLine(String(v.request?.request ?? v.request?.purpose ?? ""));
 /**
  * How a version came to be, in words: built with a builder, asked for by an agent, written and
- * submitted by one, installed from a file, a link, Hewn's tools or files (no builder ran), or a quick
+ * submitted by one, installed from a file, a link, Official Tools or files (no builder ran), or a quick
  * change (a new tier or model, no builder either).
  */
 const madeBy = (v, all) =>
