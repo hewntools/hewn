@@ -10,7 +10,8 @@
     "aurora-watch",
     "github",
     "telegram",
-    "todoist"
+    "todoist",
+    "issue-tracker"
   ],
   "firstRun": [
     "habits",

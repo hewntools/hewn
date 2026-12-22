@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Issue Tracker</title>
+  <link rel="stylesheet" href="/_platform/ui.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <main class="page">
+    <header class="hero">
+      <div class="hero-count">
+        <h1><span class="count" id="count">–</span> <span class="count-word" id="count-word">need you</span></h1>
+        <p class="hero-sub" id="hero-sub"></p>
+      </div>
+      <div class="hero-actions">
+        <button type="button" id="refresh">Refresh</button>
+        <button type="button" id="all-seen" hidden>All looked at</button>
+      </div>
+    </header>
+    <p class="fetched" id="fetched" hidden></p>
+
+    <div class="notice danger" id="load-error" role="alert" hidden>
+      <p id="load-error-text"></p>
+      <button type="button" class="sm" id="retry">Try again</button>
+    </div>
+
+    <nav class="tabs" role="tablist" aria-label="Show">
+      <button type="button" role="tab" data-tab="attention" aria-selected="true">Needs you</button>
+      <button type="button" role="tab" data-tab="open" aria-selected="false">Open</button>
+      <button type="button" role="tab" data-tab="follows" aria-selected="false">Following</button>
+    </nav>
+
+    <section id="issues-view" aria-live="polite">
+      <div class="filter" id="filter" hidden>
+        <label class="visually-hidden" for="repo-filter">Repository</label>
+        <select id="repo-filter"></select>
+      </div>
+      <ol class="issues" id="issues">
+        <li><span class="skeleton row-skeleton"></span></li>
+        <li><span class="skeleton row-skeleton"></span></li>
+        <li><span class="skeleton row-skeleton"></span></li>
+      </ol>
+      <div class="empty" id="empty" hidden></div>
+    </section>
+
+    <section id="follows-view" hidden>
+      <form class="follow" id="follow-form" autocomplete="off">
+        <label for="follow-what">Follow a repository or an issue</label>
+        <div class="follow-row">
+          <input type="text" id="follow-what" name="what" placeholder="owner/name or owner/name#12" spellcheck="false">
+          <button type="submit" class="primary" id="follow-btn">Follow</button>
+        </div>
+        <p class="hint" id="follow-hint">A repository brings its open issues, and what is there now doesn't count as new. A GitHub link works too.</p>
+      </form>
+      <div class="notice danger" id="follow-error" role="alert" hidden></div>
+      <ul class="follows" id="follows"></ul>
+      <p class="hint about">Issue Tracker reads GitHub through the GitHub connection and writes nothing there. Your priorities and notes stay here.</p>
+    </section>
+  </main>
+  <div class="toast-region" id="toasts" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>

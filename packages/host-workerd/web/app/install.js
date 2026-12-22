@@ -11,7 +11,7 @@ import { reachText } from "./grants.js";
 import { titleCase } from "./models.js";
 import { licenseWords } from "./share.js";
 
-export { bundleTile, installFromFileOrLink, installSheet, sourceSheet, toolNames, toolRef };
+export { bundleTile, firstNotice, installFromFileOrLink, installSheet, sourceSheet, toolNames, toolRef };
 
 /** A file may be at most this big (Hewn says so too). */
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -247,6 +247,34 @@ async function sourceSheet(p, { code = p && `/bundles/${enc(p.token)}/code`, at,
   return shown;
 }
 
+/**
+ * The tools a tool calls that you don't have yet: "This tool depends on the GitHub connection. Install it first.",
+ * "Install it first" linked to its page among Hewn's tools when it's one of them (with several, each name is the
+ * link). Install waits until they're there (validation would refuse it). `close`: closes the sheet the link is in.
+ */
+function firstNotice(ids, close) {
+  const box = h("div", { class: "notice warn install-first" });
+  const said = (cards) => {
+    const on = (id) => cards.find((x) => x.id === id);
+    const href = (id) => (on(id) ? `#/new/tools/${enc(id)}` : null);
+    const link = (id, words) => (href(id) ? h("a", { href: href(id), onclick: () => close?.() }, words) : words);
+    // The tool named inline as everywhere else (glyph + name), from its card: "the [GitHub] connection".
+    const named = (id, linked) => {
+      const c = on(id);
+      if (!c) return h("span", { class: "mono" }, id);
+      const ref = toolRef(id, { shelf: cards });
+      const words = c.kind === "connection" ? ["the ", linked ? link(id, ref) : ref, " connection"] : [linked ? link(id, ref) : ref];
+      return h("span", {}, ...words);
+    };
+    const one = ids.length === 1;
+    const list = ids.map((id) => named(id, !one)).flatMap((w, i) => (i === 0 ? [w] : [i === ids.length - 1 ? " and " : ", ", w]));
+    put(box, h("span", { class: "grow" }, "This tool depends on ", list, ". ", one ? link(ids[0], "Install it first") : "Install them first", "."));
+  };
+  said([]);
+  api("/hub").then((r) => said(r.tools ?? []), () => {});
+  return box;
+}
+
 /** R3 the install sheet. `from`: the line under the title ("From a file · plant-log.hewn.zip"). */
 async function installSheet(p, { from }) {
   const names = await toolNames(p.asks.tools.map((x) => x.id));
@@ -257,7 +285,10 @@ async function installSheet(p, { from }) {
       const name = h("input", { type: "text", value: p.suggestedName, "aria-label": "Name", maxLength: 60 });
       const sample = h("input", { type: "checkbox", checked: !!p.sample });
       const status = h("div", { class: "small error" });
-      const install = h("button", { class: "primary" }, "Install");
+      // A tool it calls that you don't have: installed first, so Install waits.
+      // Only a tool it needs holds Install; one it works with (optional) doesn't.
+      const missing = p.asks.tools.filter((x) => !x.installed && !x.optional).map((x) => x.id);
+      const install = h("button", { class: "primary", disabled: missing.length > 0 }, "Install");
       install.addEventListener("click", async () => {
         if (!name.value.trim()) return name.focus();
         const waited = buttonWaits(install, "Installing…");
@@ -288,6 +319,7 @@ async function installSheet(p, { from }) {
         p.summaryBy === "yours" && unreadNote(p.unread),
         sourceLink(p),
         h("div", {}, h("div", { class: "eyebrow share-eyebrow" }, "It will ask for"), h("ul", { class: "list" }, asksRows(p.asks, names))),
+        missing.length > 0 && firstNotice(missing, close),
         // The license it comes with (its LICENSE file says the rest).
         h("div", { class: "small faint" }, p.license ? `License: ${licenseWords(p.license)}` : "No license: all rights reserved by its authors"),
         h("label", { class: "field flush" }, h("span", { class: "label" }, "Name"), name),

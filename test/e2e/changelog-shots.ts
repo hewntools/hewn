@@ -25,6 +25,8 @@ const port = await freePort();
 const builder: CapabilityBuilder = { name: "claude", build: async () => {} };
 const sv = await startSupervisor({
   home: openHome(root),
+  // Never to hewn.tools from a test or a picture run.
+  usageReport: false,
   setup: { harnesses: () => [], userHome: root, appInstalled: () => false },
   port,
   publicPort: await freePort(),

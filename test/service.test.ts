@@ -261,11 +261,12 @@ describe("service and doctor", () => {
       const given = await runDoctor({ ...common, health: async () => true, control: async () => ({ restarts: 0, keySource: "given", sandbox: true }), settings: async () => ({ builder: "claude", intake: "claude" }) });
       assert.deepEqual(given.find((c) => c.name === "Secrets key"), { name: "Secrets key", state: "ok", detail: "handed in at start; Hewn keeps no copy of it, so keep yours safe" });
       // In Hewn's Docker image: Docker keeps it running, and Hewn runs as a normal user with no capabilities.
-      const docker = (container: { uid: number; capabilities: bigint }) =>
+      const docker = (container: { uid: number; capabilities: bigint } | undefined) =>
         runDoctor({ ...common, env: { HEWN_CONTAINER: "docker" }, container: () => container, health: async () => true, control: async () => ({ restarts: 0, keySource: "given", sandbox: true }), settings: async () => ({ builder: "claude", intake: "claude" }) });
       const inDocker = await docker({ uid: 10001, capabilities: 0n });
       assert.deepEqual(inDocker.find((c) => c.name === "Docker"), { name: "Docker", state: "ok", detail: "Hewn runs as uid 10001, with no capabilities" });
-      assert.deepEqual(inDocker.find((c) => c.name === "Service"), { name: "Service", state: "ok", detail: "Docker keeps it running (the compose file's restart: unless-stopped)" });
+      assert.deepEqual(inDocker.find((c) => c.name === "Service"), { name: "Service", state: "ok", detail: "run by Docker: the docs' compose file restarts it unless you stop it" });
+      assert.ok(!(await docker(undefined)).some((c) => c.name === "Docker"), "the running Hewn's process unknown: no line, not the doctor's own");
       assert.equal((await docker({ uid: 0, capabilities: 0xa80425fbn })).find((c) => c.name === "Docker")!.detail, "Hewn runs as root in its container");
       assert.equal((await docker({ uid: 10001, capabilities: 0x400n })).find((c) => c.name === "Docker")!.state, "warn");
       assert.ok(!given.some((c) => c.name === "Docker"), "said only in the image");
