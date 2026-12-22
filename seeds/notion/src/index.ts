@@ -53,7 +53,7 @@ type RichText = { plain_text?: string }[];
 type Option = { id: string; name: string };
 type Schema = Record<string, { id: string; name: string; type: string; select?: { options: Option[] }; multi_select?: { options: Option[] }; status?: { options: Option[]; groups: { name: string; option_ids: string[] }[] } }>;
 type Database = { id: string; title: RichText; url: string; properties: Schema };
-type Value = { type: string; [k: string]: unknown };
+type Value = { id?: string; type: string; [k: string]: unknown };
 type Page = { id: string; url: string; created_time: string; last_edited_time: string; parent: { type: string; database_id?: string }; properties: Record<string, Value> };
 type List<T> = { results: T[]; next_cursor: string | null; has_more: boolean };
 
@@ -93,21 +93,22 @@ function value(v: Value): unknown {
     case "unique_id":
       return x ? `${x.prefix ? `${x.prefix}-` : ""}${x.number}` : null;
     case "formula":
-      return x ? (x[x.type] ?? null) : null;
     case "rollup":
-      return x?.type === "array" ? null : (x?.[x?.type] ?? null);
+      if (!x || x.type === "array") return null;
+      return x.type === "date" ? (x.date?.start ?? null) : (x[x.type] ?? null);
     default:
       return null;
   }
 }
 
 function item(p: Page) {
-  const properties: Record<string, unknown> = {};
+  // Keyed by the owner's property names, so no prototype: a property called __proto__ is kept as one.
+  const properties: Record<string, unknown> = Object.create(null);
   let title = "";
   for (const [name, v] of Object.entries(p.properties)) {
     if (v.type === "title") title = plain(v.title);
     properties[name] = value(v);
-    if (v.type === "date" && (v.date as { end?: string } | null)?.end) properties[`${name} end`] = (v.date as { end: string }).end;
+    if (v.type === "date" && (v.date as { end?: string } | null)?.end && !Object.hasOwn(p.properties, `${name} end`)) properties[`${name} end`] = (v.date as { end: string }).end;
   }
   return { id: p.id, title, url: p.url, properties, created_time: p.created_time, last_edited_time: p.last_edited_time };
 }
@@ -125,10 +126,16 @@ const database = (d: Database) => ({
 const searchDatabases = (ctx: Ctx, page_size: number, cursor?: string) =>
   request<List<Database>>(ctx, "POST", "/search", "Notion's search", { filter: { property: "object", value: "database" }, page_size, ...(cursor ? { start_cursor: cursor } : {}) });
 
-/** A plain value as Notion's property value for a property of this type; throws for a type it doesn't set. */
-function toNotion(name: string, type: string, v: unknown): unknown {
+/** A plain value as Notion's property value for this property; throws for a type it doesn't set, and for a select
+ * or multi-select name that isn't one of its options (Notion would add it to the database). */
+function toNotion(name: string, s: Pick<Schema[string], "type" | "select" | "multi_select">, v: unknown): unknown {
+  const type = s.type;
   const want = (ok: boolean, what: string) => {
     if (!ok) throw new Error(`${name} is a ${type} property: give it ${what}.`);
+  };
+  const options = (s.select ?? s.multi_select)?.options.map((o) => o.name) ?? [];
+  const known = (n: string) => {
+    if (!options.includes(n)) throw new Error(`${name} has no option ${n}${options.length ? `: it has ${options.join(", ")}` : ""}. add_item doesn't add options.`);
   };
   switch (type) {
     case "title":
@@ -144,12 +151,14 @@ function toNotion(name: string, type: string, v: unknown): unknown {
     case "select":
     case "status":
       want(typeof v === "string", "an option's name");
+      if (type === "select") known(v as string);
       return { [type]: { name: v } };
     case "multi_select":
       want(Array.isArray(v), "a list of names");
+      (v as string[]).forEach(known);
       return { multi_select: (v as string[]).map((n) => ({ name: n })) };
     case "date":
-      want(typeof v === "string" && !Number.isNaN(Date.parse(v as string)), "an ISO date, such as 2026-12-24");
+      want(typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v) && !Number.isNaN(Date.parse(v)), "an ISO date, such as 2026-12-24");
       return { date: { start: v } };
     case "url":
     case "email":
@@ -202,12 +211,16 @@ export const operations = {
       throw new Error(doneable.length ? `Its database has more than one way to mark done (${doneable.join(", ")}): name one as property.` : "Its database has no status or checkbox property to mark done.");
     }
     let set: unknown = true;
+    const now = Object.values(page.properties).find((v) => v.id === chosen.id);
     if (chosen.type === "status") {
-      const complete = chosen.status?.groups.find((g) => g.name === "Complete")?.option_ids[0];
-      const option = chosen.status?.options.find((o) => o.id === complete);
+      const complete = chosen.status?.groups.find((g) => g.name === "Complete")?.option_ids ?? [];
+      // Done already (any option in the Complete group): left as the owner set it.
+      const current = now?.status as Option | null | undefined;
+      if (current && complete.includes(current.id)) return { id: page.id, property: chosen.name, value: current.name };
+      const option = chosen.status?.options.find((o) => o.id === complete[0]);
       if (!option) throw new Error(`${chosen.name} has no option in its Complete group.`);
       set = option.name;
-    }
+    } else if (now?.checkbox === true) return { id: page.id, property: chosen.name, value: true };
     // Only this one property is sent: Notion leaves every other one as it is.
     await request<Page>(ctx, "PATCH", `/pages/${encodeURIComponent(page.id)}`, what, { properties: { [chosen.id]: chosen.type === "status" ? { status: { name: set } } : { checkbox: true } } });
     return { id: page.id, property: chosen.name, value: set as boolean | string };
@@ -217,12 +230,12 @@ export const operations = {
     const db = await request<Database>(ctx, "GET", `/databases/${encodeURIComponent(input.database_id)}`, `The database ${input.database_id}`);
     const titled = Object.values(db.properties).find((s) => s.type === "title");
     if (!titled) throw new Error(`The database ${input.database_id} has no title property.`);
-    const properties: Record<string, unknown> = { [titled.id]: toNotion(titled.name, "title", input.title) };
+    const properties: Record<string, unknown> = { [titled.id]: toNotion(titled.name, { type: "title" }, input.title) };
     for (const [name, v] of Object.entries(input.properties ?? {})) {
       const s = Object.hasOwn(db.properties, name) ? db.properties[name] : undefined;
       if (!s) throw new Error(`The database has no property ${name}: it has ${Object.keys(db.properties).join(", ")}.`);
       if (s.type === "title") throw new Error(`${name} is the title: give it as title.`);
-      properties[s.id] = toNotion(name, s.type, v);
+      properties[s.id] = toNotion(name, s, v);
     }
     const page = await request<Page>(ctx, "POST", "/pages", `The database ${input.database_id}`, { parent: { database_id: db.id }, properties });
     return { id: page.id, url: page.url };

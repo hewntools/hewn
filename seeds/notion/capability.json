@@ -230,7 +230,7 @@
     },
     {
       "name": "mark_done",
-      "description": "Marks an item done, and changes nothing else on it: it ticks its checkbox, or sets its status to the first option in the status's Complete group. `property` names which, and can be left out when the item's database has one status or, with none, one checkbox.",
+      "description": "Marks an item done, and changes nothing else on it: it ticks its checkbox, or sets its status to the first option in the status's Complete group. An item already done (its checkbox ticked, or its status any option in the Complete group) is left as it is. `property` names which, and can be left out when the item's database has one status or, with none, one checkbox.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {
@@ -279,7 +279,7 @@
     },
     {
       "name": "add_item",
-      "description": "Adds an item to a database, with its title and, if you give them, other properties as plain values by name: text as a string, a number, a checkbox as true or false, a select or status as its name, a multi-select as a list of names, a date as an ISO date, a URL, email or phone number as a string. Other kinds of property can't be set here.",
+      "description": "Adds an item to a database, with its title and, if you give them, other properties as plain values by name: text as a string, a number, a checkbox as true or false, a select or status as one of its options' names, a multi-select as a list of them (a name that isn't an option is refused: it adds no options to the database), a date as an ISO date, a URL, email or phone number as a string. Other kinds of property can't be set here.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {

@@ -27,7 +27,7 @@
         "title": "Changes one property, and deletes nothing",
         "detail": "Marking done sends only the checkbox or status it sets, and no request archives or deletes a page.",
         "file": "src/index.ts",
-        "line": 212
+        "line": 225
       },
       {
         "kind": "ok",

@@ -353,6 +353,7 @@ describe("seeds", () => {
         Due: { id: "du", type: "date", date: { start: "2026-12-24", end: "2026-12-26" } },
         Count: { id: "co", type: "number", number: 2 },
         Note: { id: "no", type: "rich_text", rich_text: rich("Oat") },
+        Next: { id: "nx", type: "formula", formula: { type: "date", date: { start: "2026-12-25", end: null, time_zone: null } } },
       },
     };
     const connect = async () => {
@@ -386,7 +387,7 @@ describe("seeds", () => {
         });
         assert.deepEqual(fake.seen[0].body, { filter: { property: "object", value: "database" }, page_size: 10 });
         const items = await call("notion", "list_items", { database_id: DB, cursor: "abc" });
-        assert.deepEqual(items.items, [{ id: ITEM, title: "Milk", url: "https://www.notion.so/milk", properties: { Name: "Milk", Status: "Not started", Tags: ["dairy"], Due: "2026-12-24", "Due end": "2026-12-26", Count: 2, Note: "Oat" }, created_time: "2026-12-01T10:00:00.000Z", last_edited_time: "2026-12-02T10:00:00.000Z" }]);
+        assert.deepEqual(items.items, [{ id: ITEM, title: "Milk", url: "https://www.notion.so/milk", properties: { Name: "Milk", Status: "Not started", Tags: ["dairy"], Due: "2026-12-24", "Due end": "2026-12-26", Count: 2, Note: "Oat", Next: "2026-12-25" }, created_time: "2026-12-01T10:00:00.000Z", last_edited_time: "2026-12-02T10:00:00.000Z" }]);
         assert.equal(items.next_cursor, null);
         assert.deepEqual(fake.seen[1].body, { page_size: 30, start_cursor: "abc" });
         await assert.rejects(call("notion", "list_items", { database_id: "33333333333333333333333333333333" }), /isn't there, or isn't shared with this connection\. With an internal connection token .*••• › Connections/);
@@ -399,8 +400,9 @@ describe("seeds", () => {
     test("marks an item done: its status to the first Complete option, or its checkbox, and sends no other property", async () => {
       await connect();
       let schema: Record<string, unknown> = { Name: NAME, Status: STATUS, Urgent: { id: "ur", name: "Urgent", type: "checkbox", checkbox: {} } };
+      let current: any = page;
       const fake = fakeNotion((method, url) => {
-        if (method === "GET" && url.pathname === `/v1/pages/${ITEM}`) return Response.json(page);
+        if (method === "GET" && url.pathname === `/v1/pages/${ITEM}`) return Response.json(current);
         if (method === "GET" && url.pathname === `/v1/databases/${DB}`) return Response.json(database(schema));
         if (method === "PATCH" && url.pathname === `/v1/pages/${ITEM}`) return Response.json(page);
         return Response.json({ message: "no" }, { status: 400 });
@@ -417,6 +419,12 @@ describe("seeds", () => {
         schema = { Name: NAME, Done: { id: "dn", name: "Done", type: "checkbox", checkbox: {} }, Bought: { id: "bt", name: "Bought", type: "checkbox", checkbox: {} } };
         await assert.rejects(call("notion", "mark_done", { item_id: ITEM }), /more than one way to mark done \(Done, Bought\): name one as property/);
         assert.equal(patches().length, 3);
+        // Done already: an item Skipped (in the Complete group) or ticked is left as it is, with nothing sent.
+        schema = { Name: NAME, Status: STATUS, Done: { id: "dn", name: "Done", type: "checkbox", checkbox: {} } };
+        current = { ...page, properties: { ...page.properties, Status: { id: "st", type: "status", status: { id: "o4", name: "Skipped" } }, Done: { id: "dn", type: "checkbox", checkbox: true } } };
+        assert.deepEqual(await call("notion", "mark_done", { item_id: ITEM }), { id: ITEM, property: "Status", value: "Skipped" });
+        assert.deepEqual(await call("notion", "mark_done", { item_id: ITEM, property: "Done" }), { id: ITEM, property: "Done", value: true });
+        assert.equal(patches().length, 3);
         for (const s of fake.seen) assert.ok(!JSON.stringify(s.body ?? {}).match(/archived|in_trash/), "nothing archives");
       } finally {
         fake.restore();
@@ -426,15 +434,17 @@ describe("seeds", () => {
     test("adds an item with its title and plain property values; refuses a property it doesn't know or can't set", async () => {
       await connect();
       const fake = fakeNotion((method, url) => {
-        if (method === "GET" && url.pathname === `/v1/databases/${DB}`) return Response.json(database({ Name: NAME, Status: STATUS, Count: { id: "co", name: "Count", type: "number", number: {} }, Due: { id: "du", name: "Due", type: "date", date: {} }, Who: { id: "wh", name: "Who", type: "people", people: {} } }));
+        if (method === "GET" && url.pathname === `/v1/databases/${DB}`) return Response.json(database({ Name: NAME, Status: STATUS, Count: { id: "co", name: "Count", type: "number", number: {} }, Due: { id: "du", name: "Due", type: "date", date: {} }, Who: { id: "wh", name: "Who", type: "people", people: {} }, Tags: { id: "tg", name: "Tags", type: "multi_select", multi_select: { options: [{ id: "t1", name: "Dairy" }] } } }));
         if (method === "POST" && url.pathname === "/v1/pages") return Response.json({ ...page, id: ITEM });
         return Response.json({ message: "no" }, { status: 400 });
       });
       try {
-        assert.deepEqual(await call("notion", "add_item", { database_id: DB, title: "Bread", properties: { Count: 1, Due: "2026-12-24", Status: "In progress" } }), { id: ITEM, url: "https://www.notion.so/milk" });
+        assert.deepEqual(await call("notion", "add_item", { database_id: DB, title: "Bread", properties: { Count: 1, Due: "2026-12-24", Status: "In progress", Tags: ["Dairy"] } }), { id: ITEM, url: "https://www.notion.so/milk" });
         const sent = fake.seen.find((s) => s.method === "POST")!.body;
-        assert.deepEqual(sent, { parent: { database_id: DB }, properties: { title: { title: [{ type: "text", text: { content: "Bread" } }] }, co: { number: 1 }, du: { date: { start: "2026-12-24" } }, st: { status: { name: "In progress" } } } });
-        await assert.rejects(call("notion", "add_item", { database_id: DB, title: "Bread", properties: { Price: 3 } }), /no property Price: it has Name, Status, Count, Due, Who/);
+        assert.deepEqual(sent, { parent: { database_id: DB }, properties: { title: { title: [{ type: "text", text: { content: "Bread" } }] }, co: { number: 1 }, du: { date: { start: "2026-12-24" } }, st: { status: { name: "In progress" } }, tg: { multi_select: [{ name: "Dairy" }] } } });
+        await assert.rejects(call("notion", "add_item", { database_id: DB, title: "Bread", properties: { Price: 3 } }), /no property Price: it has Name, Status, Count, Due, Who, Tags/);
+        await assert.rejects(call("notion", "add_item", { database_id: DB, title: "Bread", properties: { Tags: ["Diary"] } }), /Tags has no option Diary: it has Dairy\. add_item doesn't add options\./);
+        await assert.rejects(call("notion", "add_item", { database_id: DB, title: "Bread", properties: { Due: "12/24/2026" } }), /Due is a date property: give it an ISO date/);
         await assert.rejects(call("notion", "add_item", { database_id: DB, title: "Bread", properties: { Who: "Ann" } }), /Who is a people property, which add_item can't set/);
         await assert.rejects(call("notion", "add_item", { database_id: DB, title: "Bread", properties: { Count: "one" } }), /Count is a number property: give it a number/);
         assert.equal(fake.seen.filter((s) => s.method === "POST").length, 1, "nothing is sent for a refused item");
