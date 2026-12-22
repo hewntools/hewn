@@ -2,13 +2,15 @@
 // R1–R4, R7 Install: one sheet for a file, a link and Hewn's own tools; only the "From …" line
 // changes. R1 choose the file or paste its link; R2 your builder reads the code first (the sheet
 // fills in with what it found); R3 the sheet: what it does, its flags, Source code, what it will
-// ask for (a preview: grants still happen after install), Name, Start with sample data; R4 the
+// ask for (a preview: grants still happen after install), the schedules one of Hewn's tools suggests (a switch
+// each), Name, Start with sample data; R4 the
 // build page; R7 one reason and one way forward when it can't be installed.
 import { api, appIcon, builderLabel, buttonWaits, capRef, caps, commandBlock, enc, fail, h, hueOf, kindTag, modal, pixelGlyph, postStream, satOf, sheetActions, sheetHead } from "../kit.js";
 import { goAfter, put, settings } from "./frame.js";
 import { codeBrowser } from "./files.js";
 import { reachText } from "./grants.js";
 import { titleCase } from "./models.js";
+import { cadenceText } from "./schedules.js";
 import { licenseWords } from "./share.js";
 
 export { bundleTile, firstNotice, installFromFileOrLink, installSheet, sourceSheet, toolNames, toolRef };
@@ -284,6 +286,8 @@ async function installSheet(p, { from }) {
     (close) => {
       const name = h("input", { type: "text", value: p.suggestedName, "aria-label": "Name", maxLength: 60 });
       const sample = h("input", { type: "checkbox", checked: !!p.sample });
+      // The schedules one of Hewn's tools suggests: a switch each, on until the owner turns it off.
+      const suggested = (p.schedules ?? []).map((x) => ({ ...x, on: h("input", { type: "checkbox", class: "switch", checked: true, "aria-label": `Run ${x.operation} ${cadenceText(x.cadence)}` }) }));
       const status = h("div", { class: "small error" });
       // A tool it calls that you don't have: installed first, so Install waits.
       // Only a tool it needs holds Install; one it works with (optional) doesn't.
@@ -295,7 +299,7 @@ async function installSheet(p, { from }) {
         const goOn = goAfter({ ignoreQuery: true });
         status.textContent = "";
         try {
-          const b = await api(`/bundles/${enc(p.token)}/install`, { method: "POST", body: { name: name.value.trim(), sample: sample.checked } });
+          const b = await api(`/bundles/${enc(p.token)}/install`, { method: "POST", body: { name: name.value.trim(), sample: sample.checked, schedules: suggested.filter((x) => x.on.checked).map((x) => x.operation) } });
           installed = true;
           waited(false);
           close();
@@ -320,6 +324,14 @@ async function installSheet(p, { from }) {
         sourceLink(p),
         h("div", {}, h("div", { class: "eyebrow share-eyebrow" }, "It will ask for"), h("ul", { class: "list" }, asksRows(p.asks, names))),
         missing.length > 0 && firstNotice(missing, close),
+        suggested.length > 0 &&
+          h(
+            "div",
+            { class: "install-schedules" },
+            h("div", { class: "eyebrow share-eyebrow" }, "Schedules"),
+            h("ul", { class: "list" }, suggested.map((x) => h("li", {}, h("div", { class: "grow" }, h("span", { class: "mono" }, x.operation), h("span", { class: "sub" }, `${cadenceText(x.cadence)} · ${x.why}`)), x.on))),
+            h("div", { class: "small faint" }, "The above operations will run at the suggested time once the tool is installed. Turn it off in Info › Schedules."),
+          ),
         // The license it comes with (its LICENSE file says the rest).
         h("div", { class: "small faint" }, p.license ? `License: ${licenseWords(p.license)}` : "No license: all rights reserved by its authors"),
         h("label", { class: "field flush" }, h("span", { class: "label" }, "Name"), name),

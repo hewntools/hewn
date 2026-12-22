@@ -529,7 +529,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     }
     if (id && sub === "install" && method === "POST") {
       const b = await readJson(req);
-      return platform.installBundle(owner, id, { name: String(b.name ?? ""), sample: !!b.sample });
+      return platform.installBundle(owner, id, { name: String(b.name ?? ""), sample: !!b.sample, ...(b.schedules !== undefined ? { schedules: b.schedules } : {}) });
     }
     if (id && !sub && method === "DELETE") {
       readings.get(id)?.abort();

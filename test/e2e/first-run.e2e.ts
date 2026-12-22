@@ -664,6 +664,45 @@ try {
     await r1.waitFor({ state: "detached" });
   });
 
+  await step("Aurora Watch from Hewn's tools: its install sheet offers its evening fetch as a switch, on, with what happens and how to turn it off; installed, it's under Info › Schedules with its switch (#471)", async () => {
+    const open = async (p: any) => {
+      await p.goto(`${web}/#/new/tools/aurora-watch`);
+      await p.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
+      const sheet = p.locator("dialog[open]", { hasText: "Install Aurora Watch" });
+      const row = sheet.locator(".install-schedules li", { hasText: "fetch_tonight" });
+      await row.getByText("Daily 18:00 · so tonight is ready when you look").waitFor();
+      return { sheet, row };
+    };
+    // Pictures for the owner's look: a phone and a desktop, light and dark, the section and its line in view.
+    for (const [form, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 860 }]] as const) {
+      for (const scheme of ["light", "dark"] as const) {
+        const ctx = await browser.newContext({ viewport, isMobile: form === "phone", hasTouch: form === "phone", deviceScaleFactor: 2, colorScheme: scheme, reducedMotion: "reduce" });
+        try {
+          await ctx.addCookies(await page.context().cookies());
+          const p = await ctx.newPage();
+          const { sheet } = await open(p);
+          await sheet.locator(".install-schedules > .small").evaluate((e: Element) => e.scrollIntoView({ block: "center" }));
+          await p.screenshot({ path: shot(`install-schedules-${form}-${scheme}`) });
+        } finally {
+          await ctx.close();
+        }
+      }
+    }
+    const { sheet, row } = await open(page);
+    if ((await row.getByRole("checkbox").count()) !== 1 || !(await row.getByRole("checkbox").isChecked())) throw new Error("the suggested schedule isn't a switch that's on");
+    await sheet.getByText("The above operations will run at the suggested time once the tool is installed. Turn it off in Info › Schedules.", { exact: true }).waitFor();
+    await sheet.getByRole("button", { name: "Install", exact: true }).click();
+    await page.waitForURL(/#\/b\//);
+    const until = Date.now() + 120_000;
+    let mine: any[] = [];
+    while (Date.now() < until && !(mine = (await sv.admin("call", { method: "listSchedules", args: ["aurora-watch"] })).result ?? []).length) await new Promise((r) => setTimeout(r, 500));
+    if (mine.length !== 1 || mine[0].operation !== "fetch_tonight" || mine[0].cadence !== "daily 18:00" || mine[0].status !== "active") throw new Error(`Aurora Watch's schedules: ${JSON.stringify(mine)}`);
+    await page.goto(`${web}/#/c/aurora-watch`);
+    const info = page.locator(".info-section", { hasText: "Schedules" }).locator("li", { hasText: "fetch_tonight" });
+    await info.getByText(/Daily 18:00 · next /).waitFor();
+    if (!(await info.getByRole("checkbox", { name: "On" }).isChecked())) throw new Error("Info › Schedules: its switch isn't on");
+  });
+
   await step("schedules: Info › Schedules › + Add schedule, add one daily, see the next run, pause it", async () => {
     await page.goto(`${web}/#/c/reading-list`);
     await page.locator(".info-section", { hasText: "Schedules" }).getByRole("button", { name: "+ Add schedule" }).click();
